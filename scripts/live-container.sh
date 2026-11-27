@@ -283,7 +283,7 @@ EOF
 # The feeders (send_tls, syslog, raw, rawfrom, portscan, recon) are shared
 # with live-env.sh (#1523) and dial "$SYSLOG_TLS_HOST":"$SYSLOG_TLS_PORT".
 # shellcheck source=lib/live-feed.sh
-. "$(dirname "$0")/lib/live-feed.sh"
+. "$(cd "$(dirname "$0")" && pwd -P)/lib/live-feed.sh"
 
 logs() { docker logs "$APP_NAME" 2>&1; }
 
