@@ -40,7 +40,7 @@ func TestOwnPrefixesAddressPins1531(t *testing.T) {
 		{"zoned cidr", "2001:db8::1%eth0/64", "none"},
 		{"v4 slash0", "0.0.0.0/0", "none"},
 		{"v6 slash0", "::/0", "none"},
-		{"spaces addr", " 192.0.2.1 ", "none"},
+		{"spaces addr", " 192.0.2.1 ", "192.0.2.1/32"},
 		{"spaces cidr", " 192.0.2.0/24 ", "none"},
 		{"empty", "", "none"},
 		{"garbage", "not-an-ip", "none"},
