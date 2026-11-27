@@ -38,6 +38,11 @@ const maxLineBytes = 256 * 1024
 
 var errLineTooLong = errors.New("line too long")
 
+// ErrNotAMatchLog is wrapped by Open and Check when the file at the path
+// starts with neither the match-log magic nor a torn header (#1533): it
+// was overwritten, not written by this store. The file is left untouched.
+var ErrNotAMatchLog = errors.New("not a match log")
+
 // storeName is the match log's name among the stores -backup carries,
 // and is bound into every frame's additional data.
 const storeName = "match_log"
@@ -200,7 +205,7 @@ func sniff(path string) (int64, error) {
 	case bytes.HasPrefix(bytes.TrimLeft(head, " \t\r\n"), []byte("{")):
 		return 0, fmt.Errorf("matchlog: store %q (%s): %w", storeName, path, persist.ErrPlaintextDocument)
 	default:
-		return 0, fmt.Errorf("matchlog: %s is not a match log", path)
+		return 0, fmt.Errorf("matchlog: %s is not a match log: %w", path, ErrNotAMatchLog)
 	}
 }
 

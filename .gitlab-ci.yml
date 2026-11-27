@@ -721,6 +721,7 @@ lint:script-tests:
     - bash scripts/ci-batch-intake.test.sh
     - bash scripts/merge-coverprofiles.test.sh
     - bash scripts/routeros-chr-open-mr.test.sh
+    - bash scripts/chr-image.test.sh
     # #1550: the allow file in the shape the private-details hook accepts,
     # checked by the hook's own allow-shape.awk (fetched from ai/agent-config
     # at a pinned commit) against the mounted rules' ids.
@@ -3248,7 +3249,7 @@ chr-exercise:run:
         result=pass
         summary="$(grep -m1 -E 'already covered|every starting command parsed' chr-exercise.log || true)"
       elif grep -q 'failed after 3 attempts' chr-exercise.log; then
-        # The retry loop in routeros-chr-boot.sh's chr_image() already
+        # The retry loop in scripts/lib/chr-image.sh's chr_image() already
         # gave the download three tries with a pause between (#929: a
         # reset partway through the ~43 MB image, reproduced on two
         # hosts, must not read as an exercise failure). Exhausting all

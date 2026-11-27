@@ -32,6 +32,15 @@ const (
 	// reader, not open-ended: a mute or hostile peer costs at most this
 	// long, once, on a connection that is being closed regardless.
 	wsCloseGrace = time.Second
+	// wsMaxMessageBytes caps one message from the client, fragments
+	// summed (#1490). The browser (frontend/src/lib/ws.ts) never calls
+	// send() on /api/ws -- its only traffic is control frames -- so 4 KiB
+	// leaves ample room for any small text frame a non-browser client
+	// might send while stopping a peer making the reader buffer
+	// arbitrarily large messages. Over the limit, gorilla sends close
+	// 1009 (message too big) and ReadMessage returns ErrReadLimit, which
+	// the reader loop treats like any other end of the connection.
+	wsMaxMessageBytes int64 = 4 << 10
 )
 
 // wsPingInterval also doubles as the session-revalidation cadence (see the
@@ -178,6 +187,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = conn.Close() }()
 
+	conn.SetReadLimit(wsMaxMessageBytes)
 	_ = conn.SetReadDeadline(time.Now().Add(wsPongTimeout))
 	conn.SetPongHandler(func(string) error {
 		_ = conn.SetReadDeadline(time.Now().Add(wsPongTimeout))
@@ -186,7 +196,9 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 
 	// gorilla/websocket requires a dedicated reader to process control
 	// frames (pong) and to detect the client going away; we don't expect
-	// any application messages from the client.
+	// any application messages from the client. Any read error ends the
+	// connection quietly, including ErrReadLimit from an oversize
+	// message (#1490): that is the client's fault, not a server error.
 	closed := make(chan struct{})
 	go func() {
 		defer close(closed)

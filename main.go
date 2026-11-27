@@ -1212,12 +1212,16 @@ func main() {
 		// without a key, so this is unreachable in a running server; it
 		// is kept so the rule is visible here.
 		logging.New("matchlog").Info("no history.keyFile, so no match log: it is sealed under the key and nothing is written in the clear")
-	} else if ml, err := matchlog.Open(cfg.Watchlist.MatchLogPath, cfg.Watchlist.MatchLogCapacity, persistence.key); err != nil {
-		// A plaintext log from an earlier release, or a sealed one with a
-		// frame that does not open, is refused like any other store that
+	} else if ml, err := openMatchLog(cfg.Watchlist.MatchLogPath, cfg.Watchlist.MatchLogCapacity, persistence.key); err != nil {
+		// A plaintext log from an earlier release, a sealed one with a
+		// frame that does not open, or a file that is not a match log at
+		// all (overwritten, #1533) is refused like any other store that
 		// fails to open (#378, #1202 ruling 19): running on would leave
-		// the plaintext on disk, or pass over an altered file.
-		if errors.Is(err, persist.ErrPlaintextDocument) || errors.Is(err, retention.ErrFrameDidNotOpen) {
+		// the plaintext on disk, or pass over an altered file. All three
+		// leave through mustOpenStore (log, os.Exit(1)), the same refusal
+		// as a persist.StartupError (#1478).
+		var se *persist.StartupError
+		if errors.Is(err, persist.ErrPlaintextDocument) || errors.Is(err, retention.ErrFrameDidNotOpen) || errors.As(err, &se) {
 			mustOpenStore(logging.New("matchlog"), err)
 		}
 		logging.New("matchlog").Error(fmt.Sprintf("opening the match log at %s failed: %v -- watchlist entries will not record any matches until this is fixed and MikroView is restarted", cfg.Watchlist.MatchLogPath, err))
@@ -3272,6 +3276,17 @@ func openAuthStoreForCLI(cmd string) (*gauntlet.Store, func(), error) {
 		return nil, nil, err
 	}
 	return store, st.Close, nil
+}
+
+// openMatchLog is the start-up seam for opening the file-backed match log
+// (#1533). A file that is not a match log comes back as a
+// *persist.StartupError wrapping matchlog.ErrNotAMatchLog.
+var openMatchLog = func(path string, capacity int, key *retention.Key) (*matchlog.FileStore, error) {
+	ml, err := matchlog.Open(path, capacity, key)
+	if errors.Is(err, matchlog.ErrNotAMatchLog) {
+		return nil, &persist.StartupError{Store: "the match log", Location: "file " + path, Err: err}
+	}
+	return ml, err
 }
 
 // mustOpenStore is main()'s boot-sequence policy for every persisted
