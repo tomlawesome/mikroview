@@ -110,4 +110,24 @@ rules whether the ratified reverse beat should instead be made visible.
 
 ## Owner verdicts
 
-None yet.
+**Not accepted** (owner, 2026-11-27, in chat, verbatim):
+
+- "this doesn't have the proper transition shown for 'today' at all,
+  much of this is worse than before"
+- On the wrong-password scene, with a screenshot of the red line sitting
+  left under centred fields: "This is just awful, off center?!"
+
+What checking found after the verdict:
+
+- **"Today", code to app, was filmed as the wrong kind of account.** The
+  record on #1573 signed in as a non-admin, for whom the door is never
+  held: a cut to a near-empty page. For an admin the app holds the door
+  until its first load is done (`WizardJourney.svelte` waits for
+  `appState.initialLoadDone`), then either plays the journey (wizard
+  about to open) or takes the door away over an app that is already
+  there. Neither is in this round's "Today".
+- **The red line is left-aligned in the running app too**
+  (`AuthScreen.svelte`, `.error` has no `text-align`); this round copied
+  it instead of fixing it.
+
+Nothing here is ratified. The next round starts from a corrected record.
