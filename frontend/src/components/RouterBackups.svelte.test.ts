@@ -526,6 +526,42 @@ describe('keeping a backup', () => {
     expect(keepRouterBackup).not.toHaveBeenCalled()
   })
 
+  // #1510: the field's old maxlength counted UTF-16 units while the
+  // check and the server count characters (runes), so a comment of 61
+  // emoji (two units each) was cut at 60 by the browser, silently.
+  // The attribute is gone; the rune check is the only limit, and the
+  // ceiling comes from the lock status (maxCommentLength), not from a
+  // constant carried in the front end.
+  it('has no maxlength on the comment field', async () => {
+    render(RouterBackups, { props: { resp: resp({ routers: [router] }), fetchedAt: 0, onopenlost: vi.fn() } })
+
+    await fireEvent.click(screen.getByRole('button', { name: 'keep…' }))
+    const field = screen.getByLabelText('why keep this one') as HTMLInputElement
+    expect(field.hasAttribute('maxlength')).toBe(false)
+  })
+
+  it('refuses 61 two-unit characters with the character-count message, not a truncation', async () => {
+    vi.mocked(keepRouterBackup).mockClear()
+    vi.mocked(keepRouterBackup).mockResolvedValue(routerWithKept)
+    render(RouterBackups, {
+      props: {
+        resp: resp({ routers: [router], lock: lock({ maxCommentLength: 60 } as Partial<VaultLock>) }),
+        fetchedAt: 0,
+        onopenlost: vi.fn(),
+      },
+    })
+
+    await fireEvent.click(screen.getByRole('button', { name: 'keep…' }))
+    const sixtyOne = '\u{1F600}'.repeat(61) // 61 characters, 122 UTF-16 units
+    await fireEvent.input(screen.getByLabelText('why keep this one'), { target: { value: sixtyOne } })
+    // Typed in full: nothing cut the value down to 60.
+    expect((screen.getByLabelText('why keep this one') as HTMLInputElement).value).toBe(sixtyOne)
+
+    await fireEvent.click(screen.getByRole('button', { name: 'keep' }))
+    expect(screen.getByText('At most 60 characters.')).toBeTruthy()
+    expect(keepRouterBackup).not.toHaveBeenCalled()
+  })
+
   // #1218 audit finding 6: the parent (EngineRoom) polls GET
   // /api/router-backups on its own timer and hands down whatever it
   // gets as a fresh `resp` object. A poll that was already in flight

@@ -422,3 +422,25 @@ func TestKeepControlsRefuseWithNoRetentionKey(t *testing.T) {
 		t.Errorf("SetComment with no key = %v, want ErrDisabled", err)
 	}
 }
+
+// #1510: the kept-backup comment renders in the UI and the audit trail,
+// so it is held to the one safe-text rule: a bidi override or a line
+// separator is refused, not just ASCII controls.
+func TestCheckCommentRefusesFormatAndSeparatorCharacters(t *testing.T) {
+	for name, comment := range map[string]string{
+		"a right-to-left override": "before the \u202eupgrade",
+		"a line separator":         "before the\u2028upgrade",
+		"a paragraph separator":    "before the\u2029upgrade",
+		"a zero-width joiner":      "before the\u200dupgrade",
+	} {
+		if got, err := checkComment(comment); !errors.Is(err, ErrBadComment) {
+			t.Errorf("checkComment with %s = (%q, %v), want ErrBadComment", name, got, err)
+		}
+	}
+	if got, err := checkComment("  before the upgrade  "); err != nil || got != "before the upgrade" {
+		t.Errorf("checkComment on plain text = (%q, %v), want it trimmed and accepted", got, err)
+	}
+	if _, err := checkComment("avant la mise à niveau"); err != nil {
+		t.Errorf("checkComment on a non-ASCII comment: %v", err)
+	}
+}

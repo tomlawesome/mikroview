@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/tomlawesome/mikroview/internal/audit"
+	"github.com/tomlawesome/mikroview/internal/backupvault"
 )
 
 const testVaultPassphrase = "correct horse battery staple"
@@ -623,5 +624,33 @@ func TestTheUnlockSweepSurvivesAPanicInOneTick(t *testing.T) {
 			t.Fatal("the sweeper never ran again after a tick panicked")
 		}
 		time.Sleep(2 * time.Millisecond)
+	}
+}
+
+// #1510: the comment ceiling is served beside minPassphraseLength so the
+// front end stops carrying the number. Read as raw JSON so the test pins
+// the wire name, and compared with the number the vault enforces.
+func TestLockStatusCarriesTheCommentCeiling(t *testing.T) {
+	_, ts, admin, _ := vaultLockFixture(t)
+	resp, err := admin.Get(ts.URL + "/api/router-backups")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out struct {
+		Lock map[string]any `json:"lock"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := out.Lock["maxCommentLength"].(float64)
+	if !ok {
+		t.Fatalf("lock status has no numeric maxCommentLength: %v", out.Lock)
+	}
+	if int(got) != backupvault.MaxCommentRunes {
+		t.Errorf("maxCommentLength = %v, want %d", got, backupvault.MaxCommentRunes)
+	}
+	if _, ok := out.Lock["minPassphraseLength"]; !ok {
+		t.Errorf("lock status lost minPassphraseLength: %v", out.Lock)
 	}
 }
