@@ -17,6 +17,10 @@ func TestNormalizeIPVerdicts(t *testing.T) {
 		{"empty unchanged", "", ""},
 		{"zoned unchanged (net.ParseIP refuses a zone)", "2001:db8::1%eth0", "2001:db8::1%eth0"},
 		{"a CIDR unchanged", "192.0.2.0/24", "192.0.2.0/24"},
+		// The registry key now goes through ipscope.Canonical, which also
+		// writes a zoned address in netip's form (review, #1531).
+		{"zoned v6 expanded form shortened", "2001:0DB8:0000::1%eth0", "2001:db8::1%eth0"},
+		{"zoned mapped v4 is unmapped", "::ffff:192.0.2.1%eth0", "192.0.2.1"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
