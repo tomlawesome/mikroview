@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
 #
-# The one way a live check stops a background server. Sourced, never run.
+# How a live check stops a background server before it removes the
+# server's directory. Sourced, never run.
 #
 # The pattern is a graceful stop with a deadline, then force (what
 # `docker stop` and systemd's stop timeout do): send TERM, wait up to a
