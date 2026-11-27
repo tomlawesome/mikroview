@@ -210,13 +210,6 @@ own rather than swelling that entry's count.
 - 2026-09-20 · 3744d7fe (dev, remote gate `scripts/gate-remote.sh --browser firefox --shards 4`, the suite's first Firefox run) · one shard of four · `FAIL no console errors` with `Failed to load 'http://127.0.0.1:PORT/favicon.svg'. A ServiceWorker intercepted the request and encountered an unexpected error.` raised from `workbox-*.js`. Every other check in the script passed. Re-run four times locally on the same commit under Firefox (`MV_BROWSER=firefox node scripts/live-sw-navigation.mjs`) and it passed every time, so the code is not what changed. Only Firefox surfaces a worker fetch failure as a page console error; Chromium and WebKit log it inside the worker where the harness never sees it, so if it recurs it recurs under Firefox only. Worth an issue on the third sighting about what workbox does with the favicon on a cold cache.
 - 2026-10-03 · 2b2089de (dev, v0.7.0 audit head) · local `scripts/gate-local.sh --browser firefox --shard 4/4`, rerun of the shard · the icon this time was `apple-touch-icon.png` (`Failed to load ... A ServiceWorker intercepted the request and encountered an unexpected error`); the full four-shard Firefox run on the same commit had passed it. #1424.
 
-## internal/api: TestHourTopsFollowsAHostRenameThroughTheRing reads an empty, complete "now" bucket (#1571)
-
-- 2026-11-26 · 7d3ffde1 (!1282, batch-a into dev) · CI pipeline 5552, `test:go` (job 67009) · `restamp_hourtops_test.go:52: before the rename, Talker = "" (Complete=true), want "old-name"`; the retry (job 67061) passed.
-
-- 2026-10-11 · b00a5bd5 (feat/1202-gauntlet, #1451) · local full `go test ./... -race` in a fresh clone of the branch, coverage switch off · the same `Talker = "" (Complete=true), want "old-name"` at `restamp_hourtops_test.go:52`; the test's setup logged at 08:43:59, a second before a minute boundary, as the diagnosis below predicts. Re-ran 3/3 alone, unchanged code: passed. The branch's change there touches only internal/api's routeroscommands test. Second sighting.
-- 2026-09-23 · d8632dce (feature/1253-backend, local `go test ./internal/api/ -count=1`, this sandboxed container) · full package run · `before the rename, Talker = "" (Complete=true), want "old-name"` at `restamp_hourtops_test.go:52`, on the very first assertion -- before any HTTP call the test itself makes. The event is stamped against a `now` captured before `registerAdmin` (which now drives two extra HTTP round trips to enrol and confirm a TOTP factor, #1253), and `thisMinute()` right after reads `s.Store.HourTops()`'s *last* bucket off the real clock -- if that setup crosses a minute boundary, the event lands in the previous minute's bucket while the assertion reads a fresh, empty, already-complete one. Re-ran 5/5 immediately after, unchanged code: passed every time. First sighting. Note the fixture change is what widened the window: the same test was not flaky before #1253 added those two round trips to `registerAdmin`.
-
 ## frontend state.svelte.test.ts: "costs about the same to append" (#1304 E2) timing test
 
 - 2026-09-26 · 18eb8dad · fix/1362-enrol-403, local `npx vitest run`, this host under nine parallel agents · the append-cost comparison failed in the full run and passed alone on the same commit. The branch touches api.ts and auth state, not the store the test measures. Like the syslog ratio test, it compares elapsed time, so it reads host load. First sighting.
@@ -254,11 +247,6 @@ own rather than swelling that entry's count.
 
 - 2026-11-18 · 9545c47a (batch-a, v0.7.0 audit head) · local `scripts/gate-local.sh --browser webkit --shards 4`, from a scratch clone with temporary logging in the Topography tunnel code (#1536 diagnosis, nothing here touched) · `unfoldStreamFilter` timed out waiting for `.filterline .fbox` (`live-browser.mjs:565`). The earlier full WebKit runs at 9545c47a passed it. First sighting.
 
-## Wizard: 'opens the builder in the wizard's frame' times out (frontend/src/components/wizard/Wizard.svelte.test.ts) (#1572)
-- 2026-11-19 · dad2c583 (fix/1426-g3-wizard) · local full `npx vitest run` · the test hit vitest's 5 s timeout once, then passed on rerun and in three runs of the file alone on the same commit. Host busy with parallel builders.
-- 2026-11-20 · 07ec22b4 (batch-b, !1245) · pipeline 4884, `test:frontend` (job 58680) · the same 5 s timeout; passed on retry (job 58724).
-
-- 2026-11-26 · 85131cf1 (!1286, batch-a into dev) · CI pipeline 5579, `test:frontend` (job 67463) · the same test timed out in `waitFor`; the next pipeline passed it.
 ## live-door-engines: the rain is frozen under WebKit ("0 strokes moved")
 
 - 2026-11-21 · 30cf435d (!1259) · CI pipeline 5064, `gate:scenarios 1/4` (job 60679) · `FAIL [webkit] the rain is falling, not frozen -- 0 strokes moved over 700ms`; every other check passed. The retry on the same commit (job 60743) passed. First sighting.
