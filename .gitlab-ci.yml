@@ -725,6 +725,7 @@ lint:script-tests:
     - bash scripts/chr-image.test.sh
     - bash scripts/live-cleanup-wait.test.sh
     - bash scripts/live-stop.test.sh
+    - bash scripts/live-feed.test.sh
     # #1550: the allow file in the shape the private-details hook accepts,
     # checked by the hook's own allow-shape.awk (fetched from ai/agent-config
     # at a pinned commit) against the mounted rules' ids.
