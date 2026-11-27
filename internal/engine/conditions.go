@@ -430,19 +430,22 @@ func isPublicIP(ip net.IP) bool {
 	return ok && homeScope.Load().IsPublic(addr)
 }
 
+// classificationMatches answers a matches_classification condition. It
+// classifies through ipscope.ClassOf, as classKeyFor does, so an address
+// with no class there (unparsable, padded or zoned) matches neither
+// "internal" nor "external" here either (#1531).
 func classificationMatches(scope *ipscope.Scope, class, addr string) bool {
 	if class == "any" {
 		return true
 	}
-	ip, err := netip.ParseAddr(addr)
-	if err != nil {
+	got, ok := scope.ClassOf(addr)
+	if !ok {
 		return false
 	}
-	public := scope.IsPublic(ip)
 	if class == "internal" {
-		return !public
+		return got == ipscope.Internal
 	}
-	return public // "external"
+	return got == ipscope.External // "external"
 }
 
 func compileAddressCondition(c Condition, scope *ipscope.Scope) (conditionMatcher, error) {

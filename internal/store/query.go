@@ -4,7 +4,6 @@ package store
 
 import (
 	"net"
-	"net/netip"
 	"regexp"
 	"strings"
 	"time"
@@ -367,15 +366,14 @@ func scopeMatches(home *ipscope.Scope, scope Scope, addr string) bool {
 	if scope == ScopeAny {
 		return true
 	}
-	ip, err := netip.ParseAddr(addr)
 	// A zoned address (2001:db8::1%eth0) matches neither internal nor
 	// external, as it did under net.ParseIP, which refuses the zone.
-	if err != nil || ip.Zone() != "" {
+	class, ok := home.ClassOf(addr)
+	if !ok {
 		return false
 	}
-	public := home.IsPublic(ip)
 	if scope == ScopeInternal {
-		return !public
+		return class == ipscope.Internal
 	}
-	return public // ScopeExternal
+	return class == ipscope.External // ScopeExternal
 }

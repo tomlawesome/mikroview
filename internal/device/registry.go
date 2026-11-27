@@ -18,7 +18,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/netip"
 	"sort"
 	"sync"
@@ -26,6 +25,7 @@ import (
 
 	"github.com/tomlawesome/mikroview/internal/config"
 	"github.com/tomlawesome/mikroview/internal/evict"
+	"github.com/tomlawesome/mikroview/internal/ipscope"
 	"github.com/tomlawesome/mikroview/internal/logging"
 	"github.com/tomlawesome/mikroview/internal/persist"
 )
@@ -888,12 +888,10 @@ func (r *Registry) MultihomedCandidates() []MultihomedCandidate {
 	return out
 }
 
-func normalizeIP(s string) string {
-	if ip := net.ParseIP(s); ip != nil {
-		return ip.String()
-	}
-	return s
-}
+// normalizeIP is the registry's source key: ipscope.Canonical, so every
+// spelling of one address (padded, IPv4-mapped, plain) is one device and
+// anything that is not an address is kept exactly as given.
+func normalizeIP(s string) string { return ipscope.Canonical(s) }
 
 // ErrPersistFailed is returned by Create, Register and Delete when the
 // change could not be written to the registry's backend. The in-memory

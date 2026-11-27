@@ -25,7 +25,7 @@ func TestNormalizeAddressListEntryPins1531(t *testing.T) {
 		{"v4 cidr clean", "192.0.2.0/24", "192.0.2.0/24"},
 		{"v6 cidr", "2001:db8::/32", "2001:db8::/32"},
 		{"v6 cidr host bits", "2001:db8::1/32", "2001:db8::/32"},
-		{"mapped addr", "::ffff:192.0.2.1", "::ffff:192.0.2.1/128"},
+		{"mapped addr", "::ffff:192.0.2.1", "192.0.2.1/32"}, // #1531: unmapped
 		{"mapped cidr", "::ffff:192.0.2.0/120", "::ffff:192.0.2.0/120"},
 		{"zoned addr", "2001:db8::1%eth0", "2001:db8::1/128"},
 		{"zoned cidr", "2001:db8::1%eth0/64", "err"},
