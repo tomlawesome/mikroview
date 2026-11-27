@@ -132,20 +132,13 @@ func (e *storeUnusable) Unwrap() error { return e.Err }
 // container uid remapping all change the answer, and only an attempt
 // accounts for every one of them.
 func checkPathUsable(path string) error {
-	err, _ := probePathUsable(path)
-	return err
-}
-
-// probePathUsable is checkPathUsable that also returns the error from
-// removing its throwaway probe file, for the caller that must not ignore it.
-func probePathUsable(path string) (err error, removeErr error) {
 	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err == nil {
 		_ = f.Close()
-		return nil, nil
+		return nil
 	}
 	if !os.IsNotExist(err) {
-		return &storeUnusable{Path: path, Dir: filepath.Dir(path), Err: unwrapPathErr(err)}, nil
+		return &storeUnusable{Path: path, Dir: filepath.Dir(path), Err: unwrapPathErr(err)}
 	}
 
 	// Not there yet: a first run, or a store that has never been
@@ -159,19 +152,19 @@ func probePathUsable(path string) (err error, removeErr error) {
 	// actually work.
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return &storeUnusable{Path: path, Dir: dir, Err: unwrapPathErr(err)}, nil
+		return &storeUnusable{Path: path, Dir: dir, Err: unwrapPathErr(err)}
 	}
 	probe, err := os.CreateTemp(dir, ".mikroview-preflight-*")
 	if err != nil {
 		// Report the directory, not the throwaway probe file: its
 		// random name is an implementation detail and only muddies an
 		// error the operator has to act on.
-		return &storeUnusable{Path: path, Dir: dir, Err: unwrapPathErr(err)}, nil
+		return &storeUnusable{Path: path, Dir: dir, Err: unwrapPathErr(err)}
 	}
 	name := probe.Name()
 	_ = probe.Close()
-	// #nosec G703 -- removes the probe file this function just created.
-	return nil, os.Remove(name)
+	_ = os.Remove(name)
+	return nil
 }
 
 // unwrapPathErr strips the *os.PathError wrapper so the message reads
