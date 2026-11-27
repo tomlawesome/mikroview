@@ -52,6 +52,22 @@ describe('the router address', () => {
     expect(addrProblem('fd00:13::1:')).toMatch(/No port/)
     expect(addrProblem('fd00::13::1')).toMatch(/No port/)
   })
+
+  // #1518: the same grammar as everywhere else, table-shaped. These
+  // already hold today and pin the behaviour through the move to
+  // parseAddress.
+  it('judges addresses with the shared grammar', () => {
+    const rows: [string, boolean][] = [
+      ['192.0.2.1', true],
+      ['192.0.2.010', false],
+      ['192.0.2.256', false],
+      ['2001:db8::1', true],
+      ['dead:beef', false],
+      ['12345::1', false],
+      ['1:2:3:4:5:6:7', false],
+    ]
+    for (const [v, ok] of rows) expect(addrProblem(v) === '', v).toBe(ok)
+  })
 })
 
 describe('the stage and the reach', () => {

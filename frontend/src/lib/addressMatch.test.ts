@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from 'vitest'
-import { matchesAddressQuery, parseAddress, parseCidr } from './addressMatch'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { isIPv4, isIPv6, matchesAddressQuery, parseAddress, parseCidr } from './addressMatch'
 
 // Table tests for the precedence rules #438 pins down: a full IP is an
 // exact match, a CIDR is containment, anything else is a substring
@@ -170,4 +172,91 @@ describe('parseCidr', () => {
   it('rejects an address with no slash', () => {
     expect(parseCidr('203.0.113.0')).toBeNull()
   })
+})
+
+// #1518: one address grammar. The rows are what Go's netip.ParseAddr
+// says, except where compose.ts's grammar (canonical: the value is
+// pasted into a router command) is stricter -- there compose.ts wins and
+// the row says so. Only null / not null is pinned for parseAddress, and
+// which family isIPv4/isIPv6 report.
+describe('one address grammar (#1518)', () => {
+  const cases: { name: string; input: string; family: 4 | 6 | null }[] = [
+    { name: 'plain IPv4', input: '192.0.2.1', family: 4 },
+    { name: 'all-zero IPv4', input: '0.0.0.0', family: 4 },
+    { name: 'a lone zero octet is not a leading zero', input: '192.0.2.0', family: 4 },
+    { name: 'highest octet', input: '255.255.255.255', family: 4 },
+    { name: 'leading zero (netip refuses; 010 must not read as 10)', input: '192.0.2.010', family: null },
+    { name: 'leading zero in the first octet', input: '010.0.0.1', family: null },
+    { name: 'a double zero is a leading zero', input: '192.0.2.00', family: null },
+    { name: 'octet over 255', input: '192.0.2.256', family: null },
+    { name: 'octet far over 255', input: '999.1.1.1', family: null },
+    { name: 'three octets', input: '192.0.2', family: null },
+    { name: 'five octets', input: '192.0.2.1.5', family: null },
+    { name: 'empty string', input: '', family: null },
+    { name: 'leading whitespace', input: ' 192.0.2.1', family: null },
+    { name: 'trailing whitespace', input: '192.0.2.1 ', family: null },
+    { name: 'hex octets', input: '0xc0.0.2.1', family: null },
+    { name: 'a prefix length is not an address', input: '192.0.2.0/24', family: null },
+    { name: 'an IPv4 port is not an address', input: '192.0.2.1:514', family: null },
+    { name: 'full IPv6, eight groups', input: '2001:db8:0:0:0:0:0:1', family: 6 },
+    { name: 'full IPv6, four-digit groups, upper case', input: '2001:0DB8:0000:0000:0000:0000:0000:0001', family: 6 },
+    { name: 'the unspecified address', input: '::', family: 6 },
+    { name: 'loopback', input: '::1', family: 6 },
+    { name: 'compressed in the middle', input: '2001:db8::1', family: 6 },
+    { name: 'compressed at the end', input: 'fd00:13::', family: 6 },
+    { name: 'compressed at the start', input: '::db8:1', family: 6 },
+    { name: 'two :: runs', input: 'fd00::13::1', family: null },
+    { name: ':: standing for no group at all (eight groups plus ::)', input: '1:2:3:4:5:6:7::8', family: null },
+    { name: 'a group of more than four hex digits', input: '12345::1', family: null },
+    { name: 'a non-hex digit', input: 'g::1', family: null },
+    { name: 'too few groups and no ::', input: '1:2:3:4:5:6:7', family: null },
+    { name: 'too many groups', input: '1:2:3:4:5:6:7:8:9', family: null },
+    { name: 'three colons', input: ':::', family: null },
+    { name: 'a single leading colon', input: ':1:2:3:4:5:6:7', family: null },
+    { name: 'a trailing single colon', input: 'fd00:13::1:', family: null },
+    { name: 'dead:beef is two groups, not a full address', input: 'dead:beef', family: null },
+    { name: 'an IPv6 prefix length is not an address', input: '2001:db8::/32', family: null },
+    // netip.ParseAddr accepts a zone ("fe80::1%eth0"); compose.ts's
+    // grammar does not, and compose.ts is canonical, so it is refused.
+    { name: 'a zone (netip accepts; compose.ts refuses, so refused)', input: 'fe80::1%eth0', family: null },
+    // netip and the existing parseAddress accept an embedded IPv4 tail.
+    // compose.ts's IPV6 pattern has no such form, so this row follows
+    // netip and the spec; the existing parseAddress test above pins it too.
+    { name: 'IPv4-mapped address', input: '::ffff:192.0.2.1', family: 6 },
+    { name: 'IPv4-mapped with a leading zero in the tail', input: '::ffff:192.0.2.010', family: null },
+    { name: 'IPv4-mapped with an octet over 255 in the tail', input: '::ffff:192.0.2.256', family: null },
+  ]
+
+  for (const c of cases) {
+    it(`${c.name}: ${JSON.stringify(c.input)}`, () => {
+      expect(parseAddress(c.input) === null).toBe(c.family === null)
+      expect(isIPv4(c.input)).toBe(c.family === 4)
+      expect(isIPv6(c.input)).toBe(c.family === 6)
+    })
+  }
+
+  it('parseAddress reports the family it parsed', () => {
+    expect(parseAddress('192.0.2.1')?.family).toBe(4)
+    expect(parseAddress('2001:db8::1')?.family).toBe(6)
+  })
+})
+
+// #1518: the callers hold no address grammar of their own. Read-the-file
+// check, the same style as narrowBreakpoint.test.ts.
+describe('callers use lib/addressMatch (#1518)', () => {
+  const read = (name: string) => readFileSync(fileURLToPath(new URL(name, import.meta.url)), 'utf8')
+  // Fragments of a hand-written address grammar: a dotted quad of
+  // \d{1,3} groups, the 25[0-5] octet alternation, hex-digit classes,
+  // {1,4} group lengths, and the no-leading-zero octet.
+  const ownGrammar = [/\\d\{1,3\}\)\\\./, /25\[0-5\]/, /\[0-9a-fA-F/, /\{1,4\}/, /\[1-9\]\[0-9\]\{0,2\}/]
+
+  for (const file of ['./format.ts', './flags.svelte.ts', './wizardRun.ts', './compose.ts']) {
+    it(`${file} imports from ./addressMatch`, () => {
+      expect(read(file)).toMatch(/from '\.\/addressMatch'/)
+    })
+    it(`${file} has no address regex of its own`, () => {
+      const src = read(file)
+      for (const re of ownGrammar) expect(src).not.toMatch(re)
+    })
+  }
 })

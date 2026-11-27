@@ -83,6 +83,26 @@ describe('extractSourceIp', () => {
   it('accepts a bare IPv6 address', () => {
     expect(extractSourceIp('2001:db8::1')).toBe('2001:db8::1')
   })
+
+  // #1518: isIpAddress is not exported, so it is pinned through
+  // extractSourceIp. Hex-and-colons alone is not an IPv6 address.
+  it('rejects a hex-and-colon string that is not a full IPv6 address', () => {
+    for (const t of ['dead:beef', 'dead:beef -> port 22', 'cafe:', ':', '2001:db8::1::2', '12345::1', '1:2:3:4:5:6:7', '2001:db8:1:2:3:4:5:6:7']) {
+      expect(extractSourceIp(t), t).toBeNull()
+    }
+  })
+
+  it('rejects an IPv4 with a leading zero', () => {
+    expect(extractSourceIp('192.0.2.010')).toBeNull()
+    expect(extractSourceIp('192.0.2.010 -> port 22')).toBeNull()
+  })
+
+  it('accepts real IPv6 forms', () => {
+    for (const t of ['::1', '2001:db8:0:0:0:0:0:1', 'fd00:13::', '::ffff:192.0.2.1']) {
+      expect(extractSourceIp(t), t).toBe(t)
+    }
+    expect(extractSourceIp('2001:db8::1 -> port 443')).toBe('2001:db8::1')
+  })
 })
 
 // buildCampaigns (#988, round 47): same source IP *and* inside one
