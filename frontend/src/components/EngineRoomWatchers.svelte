@@ -909,7 +909,6 @@
           class="kin"
           type="number"
           min="1"
-          step="any"
           bind:value={draftWindow}
           aria-label="the window it counts over, in seconds"
         />
@@ -1123,7 +1122,6 @@
                 class="kin"
                 type="number"
                 min="1"
-                step="any"
                 value={windowValue()}
                 oninput={(e) => setNumber('window', Number(e.currentTarget.value))}
                 onblur={() => (editingCount = null)}
