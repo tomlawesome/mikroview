@@ -25,6 +25,7 @@ cd "$REPO"
 DIR="$(mktemp -d)"
 cleanup() {
   [ -n "${PID:-}" ] && kill "$PID" 2>/dev/null || true
+  [ -n "${PID:-}" ] && wait "$PID" 2>/dev/null || true
   rm -rf "$DIR"
 }
 trap cleanup EXIT
