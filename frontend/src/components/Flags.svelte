@@ -223,10 +223,13 @@
   // view's filter (#1519 folded episodeParams and filterToTarget, which
   // were this switch twice). The value comes from lib/flags.svelte.ts's
   // targetParts. Null for global_spike (the surge is the whole window)
-  // and new_device (a MAC has no server-side match).
+  // and new_device (a MAC has no server-side match). Undefined for a
+  // type this switch has no case for (a custom detection): the episode
+  // is fetched unfiltered and "open in stream" opens the stream as it
+  // is. A rule label or a device id is the whole target, never split.
   type TargetFilter = { key: 'ip' | 'port' | 'rule' | 'device'; value: string }
 
-  function targetFilter(f: Flag): TargetFilter | null {
+  function targetFilter(f: Flag): TargetFilter | null | undefined {
     const t = targetParts(f)
     switch (f.type) {
       case 'port_scan':
@@ -244,9 +247,9 @@
         return { key: 'port', value: t.port ?? t.source }
       case 'rule_spike':
       case 'stale_rule':
-        return { key: 'rule', value: t.source }
+        return { key: 'rule', value: f.target }
       case 'device_silence':
-        return { key: 'device', value: t.source }
+        return { key: 'device', value: f.target }
       case 'global_spike':
       case 'new_device':
         return null
@@ -942,8 +945,8 @@
 
   function filterToTarget(f: Flag) {
     const tf = targetFilter(f)
-    if (!tf) return
-    appState.setFilter(tf.key === 'ip' ? 'srcQuery' : tf.key, tf.value)
+    if (tf === null) return
+    if (tf) appState.setFilter(tf.key === 'ip' ? 'srcQuery' : tf.key, tf.value)
     appState.view = 'live'
   }
 
