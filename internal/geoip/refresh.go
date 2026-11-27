@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/oschwald/maxminddb-golang/v2"
+	"github.com/tomlawesome/mikroview/internal/atomicfile"
 )
 
 const (
@@ -431,7 +432,8 @@ func (m *Manager) loadCache() {
 	}
 }
 
-// saveState writes the state document atomically (temp, 0600, rename).
+// saveState writes the state document atomically (internal/atomicfile:
+// temp, 0600, fsync, rename).
 // A failure is logged and otherwise ignored: the only cost is an
 // unconditional download next start.
 func (m *Manager) saveState() {
@@ -448,37 +450,13 @@ func (m *Manager) saveState() {
 	}
 	m.mu.RUnlock()
 
+	// One wording and level for every failure (#1511), the directory
+	// included: atomicfile.WriteFile creates it.
 	data, err := json.MarshalIndent(st, "", "  ")
-	if err != nil {
-		return
+	if err == nil {
+		err = atomicfile.WriteFile(filepath.Join(m.cacheDir, stateFileName), data, 0o600)
 	}
-	if err := os.MkdirAll(m.cacheDir, 0o700); err != nil {
-		m.log.Warn(fmt.Sprintf("country data cache: cannot create %s (%v)", m.cacheDir, err))
-		return
-	}
-	tmp, err := os.CreateTemp(m.cacheDir, ".geoip-state-*")
 	if err != nil {
 		m.log.Warn(fmt.Sprintf("country data cache: cannot write the state file (%v)", err))
-		return
-	}
-	name := tmp.Name()
-	defer func() { _ = os.Remove(name) }()
-	if err := tmp.Chmod(0o600); err != nil {
-		_ = tmp.Close()
-		return
-	}
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return
-	}
-	if err := tmp.Close(); err != nil {
-		return
-	}
-	if err := os.Rename(name, filepath.Join(m.cacheDir, stateFileName)); err != nil {
-		m.log.Warn(fmt.Sprintf("country data cache: cannot replace the state file (%v)", err))
 	}
 }

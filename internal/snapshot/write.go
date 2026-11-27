@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"sort"
 	"time"
+
+	"github.com/tomlawesome/mikroview/internal/atomicfile"
 )
 
 // Sealer is the encryption capability Writer and Load need: the same
@@ -123,53 +125,16 @@ func (w *Writer) writeDocument(doc Document) (string, error) {
 		return "", fmt.Errorf("snapshot: encrypting document: %w", err)
 	}
 
-	// The temp file gets a unique name (CreateTemp's O_EXCL), not a fixed
-	// one: internal/persist measured a shared ".tmp" name publishing a
-	// byte mixture of two writers' payloads, and a snapshot directory has
-	// the same exposure the moment a CLI command and the server both
-	// write one.
-	f, err := os.CreateTemp(w.dir, fileName(doc.Taken)+".tmp-*")
-	if err != nil {
-		return "", err
-	}
-	tmp := f.Name()
-	cleanup := func() {
-		_ = f.Close()
-		_ = os.Remove(tmp)
-	}
 	// 0600 to match every other document mikroview writes. A snapshot
 	// holds no event lines, but it does hold counts and identifiers that
-	// describe a network, which is not world-readable material.
-	if err := f.Chmod(0o600); err != nil {
-		cleanup()
+	// describe a network, which is not world-readable material. The write
+	// goes through internal/atomicfile: a unique temp name (a shared
+	// ".tmp" name was measured publishing a byte mixture of two writers'
+	// payloads, and a CLI command and the server can both write a
+	// snapshot), fsync before the rename and of the directory after it,
+	// so a crash cannot publish a truncated file for the loader to skip.
+	if err := atomicfile.WriteFile(path, payload, 0o600); err != nil {
 		return "", err
-	}
-	if _, err := f.Write(payload); err != nil {
-		cleanup()
-		return "", err
-	}
-	// Rename is atomic in ordering, not durability: without these syncs a
-	// crash can publish the new name over blocks still sitting in page
-	// cache, which is exactly the truncated file the loader then has to
-	// skip. Same reasoning as persist.FileBackend.Save.
-	if err := f.Sync(); err != nil {
-		cleanup()
-		return "", err
-	}
-	if err := f.Close(); err != nil {
-		_ = os.Remove(tmp)
-		return "", err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return "", err
-	}
-	if d, err := os.Open(w.dir); err == nil {
-		// Best effort: some filesystems refuse to sync a directory, and a
-		// failure costs durability of the rename, not correctness of the
-		// bytes.
-		_ = d.Sync()
-		_ = d.Close()
 	}
 	return path, nil
 }
