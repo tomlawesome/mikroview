@@ -24,7 +24,7 @@
   import { appState } from '../lib/state.svelte'
   import { watchlistState } from '../lib/watchlist.svelte'
   import { detectorSettingsState } from '../lib/detectorSettings.svelte'
-  import { formatHM } from '../lib/format'
+  import { calendarDaysApart, formatHM } from '../lib/format'
   import { compareText, matchesFilter } from '../lib/sortFilter'
   import type { SortDir } from '../lib/sortFilter'
   import { nextSort, ariaSort as sortAriaSort, sortGlyph } from '../lib/tableSort'
@@ -75,15 +75,10 @@
   // "yesterday", not "0d ago". Older than yesterday falls back to a
   // short day count, then a bare date -- the mockup's fixture never
   // reaches either, but the log itself is not bounded to two days.
-  function startOfDay(ms: number): number {
-    const d = new Date(ms)
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-  }
-
   function formatWhen(iso: string, nowMs: number): string {
     const t = new Date(iso).getTime()
     if (Number.isNaN(t)) return iso
-    const dayDiff = Math.round((startOfDay(nowMs) - startOfDay(t)) / 86_400_000)
+    const dayDiff = calendarDaysApart(t, nowMs)
     if (dayDiff <= 0) return formatHM(iso)
     if (dayDiff === 1) return 'yesterday'
     if (dayDiff < 7) return `${dayDiff}d ago`

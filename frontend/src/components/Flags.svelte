@@ -59,7 +59,7 @@
   import { fetchFlagEpisode, fetchExpectations } from '../lib/api'
   import { familyOf, worstFamilyOf } from '../lib/flagPalette'
   import { FLAG_TYPE_ORDER, labelFor } from '../lib/metricsSeries'
-  import { countryFlag, formatDayMonth, formatHM, formatTime, isPublicIp } from '../lib/format'
+  import { ageParts, countryFlag, formatDayMonth, formatHM, formatTime, isPublicIp } from '../lib/format'
   // #1199: the country flag beside the address and the IP lookup inside
   // the drawer, both already living on the Stream row/sheet
   // (EventRow.svelte, EventDetailSheet.svelte) -- reused rather than
@@ -603,20 +603,15 @@
   // scene (the scene-bar's own `15 m`/`1 h`/`24 h`/`14 d` span picker),
   // so seconds gets the same "N s" shape rather than "just now" or a
   // borrowed "Xs ago" -- sub-minute is still a number, not a phrase.
-  // Local rather than a shared lib/format.ts helper: formatRelative is
-  // the "ago" phrasing other views (Fleet's last-seen) still want.
+  // Local wording (#688: never "now") over the shared lib/format.ts step,
+  // ageParts: formatRelative is the "ago" phrasing other views (Fleet's
+  // last-seen) still want.
   function formatFlagAge(iso: string, nowMs: number): string {
     const t = new Date(iso).getTime()
     if (Number.isNaN(t)) return iso
     const deltaMs = Math.max(0, nowMs - t)
-    const s = Math.floor(deltaMs / 1000)
-    if (s < 60) return `${s} s`
-    const m = Math.floor(s / 60)
-    if (m < 60) return `${m} m`
-    const h = Math.floor(m / 60)
-    if (h < 24) return `${h} h`
-    const d = Math.floor(h / 24)
-    return `${d} d`
+    const { n, unit } = ageParts(deltaMs / 1000)
+    return `${n} ${unit}`
   }
 
   function clearedWhen(iso: string): string {

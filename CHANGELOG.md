@@ -27,6 +27,18 @@ rewritten.
   `PUT /api/settings/history` refuses a new `days` above 365 with a 400,
   but accepts the figure already in force; `GET` now carries `minDays`,
   `maxDays` and `minBytes`.
+- **A sub-second window shows and saves correctly, and untouched settings are
+  no longer rewritten** (#1517). A `500ms` detector window read as 60 in the
+  counting line and the clone draft and as 1 in the tuning field; all three
+  now say 0.5 s. Saving a detector with one field edited used to rewrite every
+  duration to whole seconds (`1m30.5s` became `91s`); a setting you did not
+  change now goes back exactly as it was stored, and a changed duration is
+  saved as entered.
+
+- **The setup wizard's live log no longer shows "Invalid Date"** (#1517). A
+  firewall event whose time could not be read printed the words "Invalid Date"
+  on the paste step's stream; it now shows the time text as received, like
+  every other clock in the app.
 
 - **Images reach GHCR again** (#1563). GitHub's hosted runners cannot reach
   the GitLab server the image is built on, so the copy to GHCR timed out
