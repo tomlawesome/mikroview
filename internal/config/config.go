@@ -23,6 +23,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/tomlawesome/mikroview/internal/baseline"
+	"github.com/tomlawesome/mikroview/internal/ipscope"
 	"github.com/tomlawesome/mikroview/internal/retention"
 )
 
@@ -164,16 +165,12 @@ func ParseTrustedProxies(entries []string) ([]netip.Prefix, error) {
 // address. The Unmap matters: internal/api's clientIP reports an
 // IPv4-mapped IPv6 peer as plain IPv4, so a prefix written the mapped
 // way would never match the address it was meant to.
+//
+// The rule itself is ipscope.ParsePrefixOrAddr (#1531), which every
+// bare-address-or-CIDR parser in the repo shares.
 func parseAddressEntry(entry string) (netip.Prefix, bool) {
-	if p, err := netip.ParsePrefix(entry); err == nil {
-		return p.Masked(), true
-	}
-	addr, err := netip.ParseAddr(entry)
-	if err != nil {
-		return netip.Prefix{}, false
-	}
-	addr = addr.Unmap()
-	return netip.PrefixFrom(addr, addr.BitLen()), true
+	p, err := ipscope.ParsePrefixOrAddr(entry)
+	return p, err == nil
 }
 
 // UI holds settings for the browser-facing web interface itself, as
@@ -1318,12 +1315,7 @@ func (c *Config) normaliseDevices() {
 		if strings.TrimSpace(c.Devices[i].ID) != "" {
 			continue
 		}
-		ip := strings.TrimSpace(c.Devices[i].SourceIP)
-		if addr, err := netip.ParseAddr(ip); err == nil {
-			c.Devices[i].ID = addr.Unmap().String()
-			continue
-		}
-		c.Devices[i].ID = ip
+		c.Devices[i].ID = ipscope.Canonical(strings.TrimSpace(c.Devices[i].SourceIP))
 	}
 }
 

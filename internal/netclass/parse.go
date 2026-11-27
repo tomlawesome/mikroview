@@ -5,6 +5,8 @@ package netclass
 import (
 	"net/netip"
 	"strings"
+
+	"github.com/tomlawesome/mikroview/internal/ipscope"
 )
 
 // minIPv4Bits / minIPv6Bits are the shortest prefixes we will ever load,
@@ -106,21 +108,15 @@ func parsePlainCIDRs(body []byte) []netip.Prefix {
 		if i := strings.IndexAny(line, "#;"); i >= 0 {
 			line = strings.TrimSpace(line[:i])
 		}
-		p, err := netip.ParsePrefix(line)
+		// A bare address is fine too: ipscope.ParsePrefixOrAddr promotes
+		// it to a host prefix, unmapping an IPv4-mapped one first so the
+		// IPv4 reserved ranges below see it as the IPv4 address it is.
+		p, err := ipscope.ParsePrefixOrAddr(line)
 		if err != nil {
-			// A bare address is fine too -- promote it to a host prefix.
-			if a, aerr := netip.ParseAddr(line); aerr == nil {
-				bits := 32
-				if a.Is6() {
-					bits = 128
-				}
-				p = netip.PrefixFrom(a, bits)
-			} else {
-				continue
-			}
+			continue
 		}
 		if acceptablePrefix(p) {
-			out = append(out, p.Masked())
+			out = append(out, p)
 		}
 	}
 	return out

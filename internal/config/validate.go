@@ -737,13 +737,12 @@ func (c *Config) validateDevices(fatal problemFunc) {
 		if ip == "" {
 			continue // unconfigured devices are discovered by their raw IP
 		}
-		addr, err := netip.ParseAddr(ip)
-		if err != nil {
+		if _, err := netip.ParseAddr(ip); err != nil {
 			fatal("CFG-0030", key, fmt.Sprintf("%q is not an IP address", d.SourceIP),
 				"use the address the router sends syslog from, e.g. 192.168.1.1")
 			continue
 		}
-		canonical := addr.Unmap().String()
+		canonical := ipscope.Canonical(ip)
 		if prev, dup := seen[canonical]; dup {
 			// A duplicate silently shadows the earlier device: events
 			// land under whichever entry wins, and the other never
@@ -779,7 +778,7 @@ func (c *Config) validateDevices(fatal problemFunc) {
 		// collision by a longer route: a router discovered from that
 		// address takes it as its own id (internal/device.Registry.
 		// Resolve), and the two merge.
-		if idAddr, err := netip.ParseAddr(id); err == nil && idAddr.Unmap().String() != canonical {
+		if _, err := netip.ParseAddr(id); err == nil && ipscope.Canonical(id) != canonical {
 			fatal("CFG-0033", fmt.Sprintf("devices[%d].id", i),
 				fmt.Sprintf("%q is an IP address that is not this device's sourceIp (%s)", id, canonical),
 				"use a name (e.g. \"edge-router\"), or this device's own sourceIp -- an address belonging to another router would merge the two")
