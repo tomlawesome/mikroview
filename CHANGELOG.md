@@ -18,6 +18,13 @@ rewritten.
 
 ### Fixed
 
+- **A rule label with a bar in it is read the same way everywhere** (#1529).
+  The screens that name a rule from its log-prefix (the rules popover,
+  the entities rules tab, the fall) used to read `D|a|b|` as the label
+  `a|b`, while the server reads `a`; they now follow the server's rule,
+  so a rule is matched to the events it fired. One browser helper now
+  quotes text for a pasted RouterOS command, in place of two copies.
+
 - **Images reach GHCR again** (#1563). GitHub's hosted runners cannot reach
   the GitLab server the image is built on, so the copy to GHCR timed out
   (v0.7.0's failed four times). GitLab now pushes the signed digest to

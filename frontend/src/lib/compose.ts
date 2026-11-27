@@ -7,6 +7,7 @@
 import { parseAddress } from './addressMatch'
 import type { PolicyEdge } from './policy.svelte'
 import { isPort } from './portMatch'
+import { escapeScript } from './routerosQuote'
 import type { ReachStrand } from './reach'
 
 export interface ComposeInput {
@@ -54,16 +55,6 @@ function logPrefix(action: 'accept' | 'drop', hostName: string, port: number): s
   const code = action === 'accept' ? 'A' : 'D'
   const room = PREFIX_MAX - 3 - String(port).length - 1
   return `${code}|${slug(hostName).slice(0, room).replace(/-+$/, '')}-${port}|`
-}
-
-// Mirrors internal/routeros/commands.go's QuoteScriptString exactly: a
-// RouterOS double-quoted string still expands `$name`/`$[cmd]` wherever
-// one appears, so hostName/targetName/placeBefore -- all read from the
-// network (a DHCP lease name a LAN device picks for itself, or a synced
-// policy comment) -- get escaped the same way before landing inside
-// comment="..." or place-before=[find comment="..."].
-function quoteRouterOS(s: string): string {
-  return s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$')
 }
 
 // The prefix lengths a CIDR may carry, without a leading zero. Not
@@ -130,8 +121,8 @@ export function composeCommand(c: ComposeInput): string | null {
     c.mode === 'allow'
       ? `${c.hostName} → ${c.targetName} :${c.port}`
       : `named block: ${c.hostName} → ${c.targetName} :${c.port}`
-  const quotedComment = quoteRouterOS(comment)
-  const placeBefore = c.mode === 'allow' && c.placeBefore ? ` place-before=[find comment="${quoteRouterOS(c.placeBefore)}"]` : ''
+  const quotedComment = escapeScript(comment)
+  const placeBefore = c.mode === 'allow' && c.placeBefore ? ` place-before=[find comment="${escapeScript(c.placeBefore)}"]` : ''
   const shared = `chain=forward src-address=${src} dst-address=${dst} protocol=${c.proto} dst-port=${c.port} action=${action} log=yes log-prefix="${prefix}"`
   return (
     `:if ([:len [/ip firewall filter find comment="${quotedComment}"]] = 0) do={ ` +

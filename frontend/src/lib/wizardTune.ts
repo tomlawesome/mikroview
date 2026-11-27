@@ -23,6 +23,7 @@
 
 import type { RouterFilterRule } from './api'
 import { boundariesFromRules, boundaryKeyOf, logPrefixSlug } from './fall.svelte'
+import { quoteScript } from './routerosQuote'
 
 export interface TuneRule {
   // The push's own 0-based position, which is also what RouterOS means
@@ -53,14 +54,9 @@ export interface TuneProposal {
 const MAX_PREFIX = 15
 const MAX_SLUG = MAX_PREFIX - 3
 
-// quoteScript renders s the way the server's export.Quote does
-// (internal/routeros.QuoteScriptString): '\' and '"' escaped, and '$'
-// too, because RouterOS expands `$name` and `$[cmd]` inside any
-// double-quoted string -- a comment is whoever edits rules on the
-// router's text, and it lands in a line the admin pastes.
-export function quoteScript(s: string): string {
-  return '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$') + '"'
-}
+// quoteScript lives in ./routerosQuote (#1529); re-exported so existing
+// imports keep working.
+export { quoteScript } from './routerosQuote'
 
 // slugBase turns a rule's comment into the slug's raw material:
 // lowercase, runs of anything but letters and digits as one hyphen,
