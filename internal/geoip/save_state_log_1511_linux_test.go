@@ -22,9 +22,14 @@ func logLines(l *logBuf) []string {
 	return out
 }
 
-// wordingOf is a log line with the variable error text removed: what is
-// left is the level and the message's fixed wording.
+// wordingOf is a log line with the timestamp and the variable error text
+// removed: what is left is the level and the message's fixed wording.
 func wordingOf(line string) string {
+	if strings.HasPrefix(line, "time=") {
+		if i := strings.IndexByte(line, ' '); i >= 0 {
+			line = line[i+1:]
+		}
+	}
 	if i := strings.Index(line, " ("); i >= 0 {
 		return line[:i]
 	}
