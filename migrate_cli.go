@@ -598,12 +598,13 @@ func checkDirUsable(dir string) error {
 	if _, err := os.Stat(dir); err != nil {
 		return &storeUnusable{Store: "destination", Path: dir, Dir: dir, Err: unwrapPathErr(err)}
 	}
-	err := checkPathUsable(filepath.Join(dir, ".mikroview-migrate-probe"))
+	err, removeErr := probePathUsable(filepath.Join(dir, ".mikroview-migrate-probe"))
 	var su *storeUnusable
 	if errors.As(err, &su) {
 		su.Store, su.Path = "destination", dir
+		return err
 	}
-	return err
+	return removeErr
 }
 
 func hashFile(path string) (string, error) {
