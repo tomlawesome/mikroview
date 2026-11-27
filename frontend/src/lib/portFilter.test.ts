@@ -61,6 +61,11 @@ describe('the typed port list (#1018)', () => {
     expect(parsePortList('1e2')).toBeNull()
     expect(parsePortList('0x50')).toBeNull()
   })
+
+  it('refuses a sign and a decimal point', () => {
+    expect(parsePortList('+80')).toBeNull()
+    expect(parsePortList('22.0')).toBeNull()
+  })
 })
 
 describe('what the pill says', () => {

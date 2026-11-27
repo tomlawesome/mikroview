@@ -107,6 +107,7 @@ func TestCoversPortRefusesOutOfGrammarSpecs(t *testing.T) {
 	}{
 		{"2000-1000", 1500},
 		{"-5", 5},
+		{"+80", 80},
 		{"99999", 99999},
 		{"65536", 65536},
 		{"1000-99999", 2000},
