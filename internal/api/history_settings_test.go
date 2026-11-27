@@ -140,7 +140,7 @@ func TestHistorySettingsWireShape(t *testing.T) {
 	}
 	want := `{"keyed":true,"enabled":true,"days":30,"maxBytes":1073741824,` +
 		`"held":{"days":27,"oldest":"2026-08-07","newest":"2026-09-02","bytes":851443712},` +
-		`"capped":false,"bytesPerDay":31457280}` + "\n"
+		`"capped":false,"bytesPerDay":31457280,"minDays":1,"maxDays":365,"minBytes":1048576}` + "\n"
 	if body != want {
 		t.Errorf("GET /api/settings/history returned\n  %s\nwant\n  %s", body, want)
 	}

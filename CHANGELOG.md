@@ -18,6 +18,16 @@ rewritten.
 
 ### Fixed
 
+- **A history longer than 365 days is kept, and Settings says so** (#1512).
+  `history.days` above 365, the most the Settings slider sets, is now
+  warned about ([CFG-0084](docs/configuration.md#cfg-0084)) and kept as
+  written; nothing is clamped, so upgrading deletes no history. The disk
+  card draws the slider at its end with a note naming the figure, and
+  changing the byte cap or the switch sends it back unchanged.
+  `PUT /api/settings/history` refuses a new `days` above 365 with a 400,
+  but accepts the figure already in force; `GET` now carries `minDays`,
+  `maxDays` and `minBytes`.
+
 - **Images reach GHCR again** (#1563). GitHub's hosted runners cannot reach
   the GitLab server the image is built on, so the copy to GHCR timed out
   (v0.7.0's failed four times). GitLab now pushes the signed digest to
