@@ -31,6 +31,8 @@ set -euo pipefail
 # standalone scripts -- two allocators handing out overlapping ranges,
 # which collided by construction rather than by luck.
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/live-slot.sh"
+# Stopping a server and waiting until it has really gone (#1562).
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/live-stop.sh"
 # The first admin needs the setup code from the server's log (#1415).
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/setup-code.sh"
 
@@ -686,11 +688,10 @@ PY
 }
 
 down() {
-  if [ -f "$MV_DIR/pid" ]; then kill "$(cat "$MV_DIR/pid")" 2>/dev/null || true; fi
+  if [ -f "$MV_DIR/pid" ]; then live_stop_pid "$(cat "$MV_DIR/pid")"; fi
   # Belt and braces: a run killed mid-way leaves no pid file but may leave
   # the process, and the next `up` would then silently talk to it.
-  pkill -f "$MV_DIR/mikroview" 2>/dev/null || true
-  sleep 0.4
+  live_stop_matching "$MV_DIR/mikroview"
   rm -rf "$MV_DIR"
 }
 

@@ -717,11 +717,14 @@ lint:script-tests:
     - bash scripts/ci-reuse-gate.test.sh
     - bash scripts/gate-remote.test.sh
     - bash scripts/coverage-floor.test.sh
+    - bash scripts/ci-cgroup-sample.test.sh
     - bash scripts/release-readiness.test.sh
     - bash scripts/ci-batch-intake.test.sh
     - bash scripts/merge-coverprofiles.test.sh
     - bash scripts/routeros-chr-open-mr.test.sh
     - bash scripts/chr-image.test.sh
+    - bash scripts/live-cleanup-wait.test.sh
+    - bash scripts/live-stop.test.sh
     # #1550: the allow file in the shape the private-details hook accepts,
     # checked by the hook's own allow-shape.awk (fetched from ai/agent-config
     # at a pinned commit) against the mounted rules' ids.
@@ -1015,6 +1018,7 @@ test:frontend:
   script:
     - cd frontend
     - npm ci
+    - sh ../scripts/ci-cgroup-sample.sh start
     # #1333: --coverage turns on vitest.config.ts's coverage.thresholds,
     # so a regression below the measured ratchet fails this job.
     # #1555: on a busy shared runner this job runs at half speed, and random
@@ -1022,6 +1026,13 @@ test:frontend:
     # 20 s, the value City/CityHosts/DeclareFooter tests already set, keeps
     # it a hang guard; #1555 stays open for why the runner slows.
     - npm test -- --coverage --testTimeout=20000
+  # How to read the two samples (the `end` one prints on failure too): between
+  # `start` and `end`, a rise in throttled_usec means the CPU quota, in
+  # mem_some_usec or pgmajfault memory pressure, in io_some_usec disk. A rise
+  # in cpu_some_usec with throttled_usec flat means the host itself is short
+  # of CPU, not this job's quota.
+  after_script:
+    - sh scripts/ci-cgroup-sample.sh end
 
 # The checks that need the frontend actually built, moved here from GitHub's
 # ci.yml `test` job (#935 step 7). Each one's reason is in the script it
