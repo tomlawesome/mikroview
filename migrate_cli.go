@@ -591,16 +591,19 @@ func verifyMigration(plan *migrationPlan, digests map[string]string) error {
 
 // checkDirUsable is checkPathUsable for a path that is a directory: an
 // O_RDWR open of a directory fails with EISDIR on Linux whatever its
-// permissions, so writability has to be established by writing.
+// permissions, so the probe runs on a file inside it. Unlike
+// checkPathUsable it never creates the directory, and it reports the
+// refusal against the "destination" store.
 func checkDirUsable(dir string) error {
-	probe, err := os.CreateTemp(dir, ".mikroview-migrate-*")
-	if err != nil {
+	if _, err := os.Stat(dir); err != nil {
 		return &storeUnusable{Store: "destination", Path: dir, Dir: dir, Err: unwrapPathErr(err)}
 	}
-	name := probe.Name()
-	_ = probe.Close()
-	// #nosec G703 -- removes the probe file this function just created under the operator's own destination.
-	return os.Remove(name)
+	err := checkPathUsable(filepath.Join(dir, ".mikroview-migrate-probe"))
+	var su *storeUnusable
+	if errors.As(err, &su) {
+		su.Store, su.Path = "destination", dir
+	}
+	return err
 }
 
 func hashFile(path string) (string, error) {
