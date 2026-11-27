@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from 'vitest'
+import * as metricsSeries from './metricsSeries'
 import {
   beforeCounting,
   buildAxis,
   buildHour,
+  FLAG_TYPE_ORDER,
   inkFor,
+  labelFor,
   METRIC_ACTION_ORDER,
   minuteIndexOf,
   readMinute,
   scaleFor,
   SCALE_FLOOR,
 } from './metricsSeries'
-import type { FlagTimeBucket, TimeBucket } from './types'
+import { DETECTORS } from './detectorCopy'
+import type { FlagTimeBucket, FlagType, TimeBucket } from './types'
 
 function minute(n: number): string {
   return new Date(Date.UTC(2026, 7, 24, 13, n, 0)).toISOString()
@@ -165,5 +169,109 @@ describe('beforeCounting (#1169)', () => {
     expect(beforeCounting(minute(0), undefined)).toBe(false)
     expect(beforeCounting(minute(0), 'not a time')).toBe(false)
     expect(beforeCounting('not a time', minute(2))).toBe(false)
+  })
+})
+
+// #1519: one record per FlagType -- label, short, chip, bench -- instead
+// of four tables that drifted ("Known-bad IP (blocklist match)" here,
+// "Known bad IP" there). The record's export name is the builder's to
+// choose, so it is found by shape: the one export that maps every
+// FlagType to an object with a `chip` field. No such export today.
+type FlagWording = { label: string; short: string; chip: string; bench: string }
+
+function findWordingRecord(): Record<FlagType, FlagWording> {
+  for (const value of Object.values(metricsSeries)) {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) continue
+    const first = (value as Record<string, unknown>)[FLAG_TYPE_ORDER[0]]
+    if (first !== null && typeof first === 'object' && 'chip' in first) {
+      return value as Record<FlagType, FlagWording>
+    }
+  }
+  throw new Error('metricsSeries.ts exports no per-FlagType record with label/short/chip/bench fields')
+}
+
+// Today's wording, copied from the four tables this replaces, with the
+// one hyphen the issue asks for (bench known_bad_ip). FLAG_TYPE_ORDER is
+// the runtime list of every FlagType.
+const WORDING: Record<FlagType, FlagWording> = {
+  port_scan: { label: 'Port scan', short: 'Port scan', chip: 'port scan', bench: 'Port scan' },
+  activity_spike: { label: 'Activity spike', short: 'Activity spike', chip: 'activity spike', bench: 'Activity spike' },
+  critical_port: { label: 'Critical-port attempts', short: 'Critical port', chip: 'critical port', bench: 'Critical-port attempts' },
+  global_spike: { label: 'Network-wide volume spike', short: 'Network spike', chip: 'network surge', bench: 'Network-wide volume spike' },
+  distributed_brute_force: { label: 'Distributed brute-force', short: 'Brute force', chip: 'brute force', bench: 'Distributed brute-force' },
+  outbound_anomaly: { label: 'Outbound anomaly', short: 'Outbound', chip: 'outbound', bench: 'Outbound anomaly' },
+  internal_recon: { label: 'Internal reconnaissance', short: 'Internal recon', chip: 'internal recon', bench: 'Internal reconnaissance' },
+  rule_spike: { label: 'Rule hit-rate spike', short: 'Rule spike', chip: 'rule spike', bench: 'Rule hit-rate spike' },
+  repeated_drops: { label: 'Repeated drops on a port', short: 'Repeated drops', chip: 'repeated drops', bench: 'Repeated drops on a port' },
+  low_slow_scan: { label: 'Low-and-slow port scan', short: 'Low and slow', chip: 'low & slow scan', bench: 'Low-and-slow port scan' },
+  off_hours_activity: { label: 'Off-hours activity', short: 'Off-hours', chip: 'off hours', bench: 'Off-hours activity' },
+  device_silence: { label: 'Device gone quiet', short: 'Device quiet', chip: 'gone quiet', bench: 'Device gone quiet' },
+  new_device: { label: 'New device', short: 'New device', chip: 'new device', bench: 'New device' },
+  stale_rule: { label: 'Stale firewall rule', short: 'Stale rule', chip: 'stale rule', bench: 'Stale firewall rule' },
+  unexpected_mail_sender: { label: 'Unexpected mail sender', short: 'Mail sender', chip: 'mail sender', bench: 'Unexpected mail sender' },
+  known_bad_ip: { label: 'Known-bad IP (blocklist match)', short: 'Known-bad IP', chip: 'known-bad IP', bench: 'Known-bad IP' },
+}
+
+describe('the one flag-type wording record (#1519)', () => {
+  it('gives every FlagType a non-empty label, short, chip and bench', () => {
+    const record = findWordingRecord()
+    for (const type of FLAG_TYPE_ORDER) {
+      for (const field of ['label', 'short', 'chip', 'bench'] as const) {
+        const text = record[type]?.[field]
+        expect(typeof text, `${type}.${field}`).toBe('string')
+        expect((text as string).trim(), `${type}.${field}`).not.toBe('')
+      }
+    }
+  })
+
+  it('holds exactly the registry\'s types, no more', () => {
+    expect(Object.keys(findWordingRecord()).sort()).toEqual([...FLAG_TYPE_ORDER].sort())
+  })
+
+  it('keeps every label, short, chip and bench word as today, bar the hyphen', () => {
+    const record = findWordingRecord()
+    for (const type of FLAG_TYPE_ORDER) {
+      expect(record[type], type).toEqual(WORDING[type])
+    }
+  })
+
+  it('spells known_bad_ip with the hyphenated adjective in every field', () => {
+    const record = findWordingRecord().known_bad_ip
+    for (const field of ['label', 'short', 'chip', 'bench'] as const) {
+      expect(record[field], field).toMatch(/known-bad IP/i)
+      expect(record[field], field).not.toMatch(/known bad/i)
+    }
+  })
+
+  it('has the watchers bench read its labels from the record', () => {
+    const record = findWordingRecord()
+    for (const type of FLAG_TYPE_ORDER) {
+      const info = DETECTORS[type]
+      if (info) expect(info.label, type).toBe(record[type].bench)
+    }
+  })
+
+  it('has the register series read label and short from the record', () => {
+    const record = findWordingRecord()
+    for (const s of buildHour(traffic, []).flags) {
+      expect(s.label, s.key).toBe(record[s.key as FlagType].label)
+      expect(s.short, s.key).toBe(record[s.key as FlagType].short)
+    }
+  })
+})
+
+describe('labelFor (#1519)', () => {
+  it('returns the record label for a known type', () => {
+    for (const type of FLAG_TYPE_ORDER) {
+      expect(labelFor(type), type).toBe(WORDING[type].label)
+    }
+  })
+
+  it('gives an unknown type one fixed, non-empty fallback', () => {
+    const odd = labelFor('odd_custom_type' as FlagType)
+    expect(odd.trim()).not.toBe('')
+    expect(odd).toBe(labelFor('odd_custom_type' as FlagType))
+    // It still names the type -- a blank would hide an author's detector.
+    expect(odd.toLowerCase().replace(/[_\s-]+/g, ' ')).toContain('odd custom type')
   })
 })

@@ -32,6 +32,7 @@ import { appState } from '../lib/state.svelte'
 import { topologyNavState } from '../lib/topologyNav.svelte'
 import { droplistNavState } from '../lib/droplistNav.svelte'
 import { countryFlag } from '../lib/format'
+import { labelFor } from '../lib/metricsSeries'
 import type { Flag } from '../lib/types'
 // Read as text for the CSS claims below, the same way
 // LiveTable.svelte.test.ts proves its sticky head's supporting rules.
@@ -200,6 +201,32 @@ describe('a custom detection type renders without crashing', () => {
     render(Flags)
     flushSync()
     expect(screen.getByText('▲ live-custom-detection watch')).toBeTruthy()
+  })
+})
+
+// #1519: AuditLog and Flags each had their own fallback for a type the
+// label table does not know; both now read metricsSeries.ts's one
+// labelFor. The exact fallback form is the builder's choice, so the test
+// compares against labelFor itself (AuditLog.svelte.test.ts holds the
+// other half, against the same function).
+describe('an unknown flag type reads labelFor\'s fallback (#1519)', () => {
+  it('shows labelFor(type) as the row\'s flag label', () => {
+    authState.state = 'authenticated'
+    authState.role = 'admin'
+    flagsState.list = [testFlag({ id: 'odd1', type: 'odd_custom_type' as never })]
+    render(Flags)
+    flushSync()
+    const cell = document.querySelector('tr.frow td')
+    const here = (cell?.textContent ?? '').trim().replace(/^\S+\s+/, '')
+    expect(here).toBe(labelFor('odd_custom_type' as never))
+  })
+})
+
+// #1519: Flags.svelte's episodeParams and filterToTarget were the same
+// per-type switch twice; the target now reads through one targetParts.
+describe('Flags.svelte parses a flag target in one place (#1519)', () => {
+  it('has at most one per-type switch over the target-shaped types', () => {
+    expect(flagsSource.split("case 'distributed_brute_force':").length - 1).toBeLessThanOrEqual(1)
   })
 })
 
