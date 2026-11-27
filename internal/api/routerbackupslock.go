@@ -592,7 +592,10 @@ type vaultLockStatusResponse struct {
 	// MinPassphraseLength lets the form refuse early rather than making
 	// the server say no to something it could have said first.
 	MinPassphraseLength int `json:"minPassphraseLength"`
-	IdleTimeoutSeconds  int `json:"idleTimeoutSeconds"`
+	// MaxCommentLength is backupvault.MaxCommentRunes, served for the
+	// same reason, so the front end does not carry its own copy (#1510).
+	MaxCommentLength   int `json:"maxCommentLength"`
+	IdleTimeoutSeconds int `json:"idleTimeoutSeconds"`
 }
 
 func (s *Server) vaultLockStatus(r *http.Request, now time.Time) vaultLockStatusResponse {
@@ -602,6 +605,7 @@ func (s *Server) vaultLockStatus(r *http.Request, now time.Time) vaultLockStatus
 		Locked:              s.Vault.Locked(),
 		UnlockedForYou:      set && s.vaultUnlock.isLive(s.requestSessionID(r), now),
 		MinPassphraseLength: backupvault.MinPassphraseRunes,
+		MaxCommentLength:    backupvault.MaxCommentRunes,
 		IdleTimeoutSeconds:  int(vaultUnlockIdle.Seconds()),
 	}
 }

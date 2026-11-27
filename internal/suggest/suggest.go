@@ -44,12 +44,11 @@ import (
 	"sort"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/tomlawesome/mikroview/internal/logging"
 	"github.com/tomlawesome/mikroview/internal/matchlog"
 	"github.com/tomlawesome/mikroview/internal/persist"
+	"github.com/tomlawesome/mikroview/internal/textcheck"
 )
 
 var persistLog = logging.New("suggest")
@@ -155,23 +154,11 @@ var ErrNotFound = errors.New("suggest: no candidate with that id")
 
 const maxTextLen = 256
 
-// validText mirrors internal/watchlist.validText (itself mirroring
-// internal/entities.validateEntityText) -- same reasoning: this renders
+// validText is internal/textcheck's rule, empty allowed: this renders
 // directly in the UI and lands in a persisted file an admin can read
 // back.
 func validText(s string) bool {
-	if !utf8.ValidString(s) {
-		return false
-	}
-	if utf8.RuneCountInString(s) > maxTextLen {
-		return false
-	}
-	for _, r := range s {
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
-			return false
-		}
-	}
-	return true
+	return textcheck.Safe(s, maxTextLen, true)
 }
 
 // storeFile is the on-disk shape.

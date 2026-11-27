@@ -76,11 +76,10 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/tomlawesome/mikroview/internal/logging"
 	"github.com/tomlawesome/mikroview/internal/persist"
+	"github.com/tomlawesome/mikroview/internal/textcheck"
 )
 
 var persistLog = logging.New("seen")
@@ -468,18 +467,9 @@ func normalise(f Field, raw string) (string, bool) {
 	if f == FieldProto {
 		v = strings.ToLower(v)
 	}
-	if !utf8.ValidString(v) || utf8.RuneCountInString(v) > maxValueLength {
+	// internal/textcheck's rule: this value flows into the UI.
+	if !textcheck.Safe(v, maxValueLength, false) {
 		return "", false
-	}
-	for _, r := range v {
-		// Control and Unicode-format characters (the bidi overrides that
-		// let a string render in an order other than the one it is
-		// stored in) are refused for the same reason
-		// internal/hosts.validateText refuses them: this value flows
-		// into the UI.
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
-			return "", false
-		}
 	}
 	return v, true
 }
