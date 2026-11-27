@@ -5,61 +5,14 @@ package flags
 import (
 	"context"
 	"fmt"
-	"github.com/tomlawesome/mikroview/internal/persist"
+	"github.com/tomlawesome/mikroview/internal/persist/persisttest"
 	"github.com/tomlawesome/mikroview/internal/reputation"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
-
-// countingSaveBackend is an in-memory persist.Backend that counts Save
-// calls -- used to prove write-behind coalescing by call count rather
-// than by racing a file write against a fixed sleep (the flakiness
-// TestPersistLockedRateLimitsWrites' own history already warns about).
-type countingSaveBackend struct {
-	mu      sync.Mutex
-	payload []byte
-	version int64
-	saves   int
-}
-
-func newCountingSaveBackend() *countingSaveBackend { return &countingSaveBackend{} }
-
-func (b *countingSaveBackend) Load(ctx context.Context) (persist.Snapshot, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return persist.Snapshot{Payload: b.payload, Version: b.version, Exists: b.version != 0}, nil
-}
-
-func (b *countingSaveBackend) Save(ctx context.Context, payload []byte, expect int64) (int64, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if expect != b.version {
-		return 0, persist.ErrConflict
-	}
-	b.saves++
-	b.payload = payload
-	b.version++
-	return b.version, nil
-}
-
-func (b *countingSaveBackend) Close() error     { return nil }
-func (b *countingSaveBackend) Describe() string { return "counting test backend" }
-
-func (b *countingSaveBackend) saveCount() int {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.saves
-}
-
-func (b *countingSaveBackend) lastPayload() []byte {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.payload
-}
 
 // flushForTest waits for s's write-behind writer to persist whatever is
 // currently dirty -- issue #400 moved persistence off the caller's
@@ -356,7 +309,7 @@ func TestPersistLockedRateLimitsWrites(t *testing.T) {
 	persistMinInterval = time.Hour
 	defer func() { persistMinInterval = orig }()
 
-	b := newCountingSaveBackend()
+	b := persisttest.NewCountingBackend()
 	s, err := OpenWithBackend(b)
 	if err != nil {
 		t.Fatal(err)
@@ -365,7 +318,7 @@ func TestPersistLockedRateLimitsWrites(t *testing.T) {
 	now := time.Now()
 	s.Add(TypePortScan, "192.0.2.1", "first", now)
 	flushForTest(t, s) // the very first write attempts immediately; wait for it as a baseline
-	if got := b.saveCount(); got != 1 {
+	if got := b.Saves(); got != 1 {
 		t.Fatalf("expected the first Add to write immediately, got %d saves", got)
 	}
 
@@ -374,13 +327,13 @@ func TestPersistLockedRateLimitsWrites(t *testing.T) {
 	s.Add(TypePortScan, "192.0.2.2", "second, still within the window", now)
 	s.Add(TypePortScan, "192.0.2.3", "third, still within the window", now)
 	flushForTest(t, s)
-	if got := b.saveCount(); got != 2 {
+	if got := b.Saves(); got != 2 {
 		t.Errorf("expected 2 total saves after 3 Adds inside one debounce window (1 immediate + 1 coalesced flush), got %d", got)
 	}
 	if len(s.List()) != 3 {
 		t.Fatalf("in-memory state should always have all 3 regardless of persistence timing, got %d", len(s.List()))
 	}
-	if payload := b.lastPayload(); !strings.Contains(string(payload), "192.0.2.3") {
+	if payload := b.LastPayload(); !strings.Contains(string(payload), "192.0.2.3") {
 		t.Errorf("expected the flushed write to include all 3 flags, got:\n%s", payload)
 	}
 }

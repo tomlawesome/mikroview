@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/tomlawesome/mikroview/internal/retention/retentiontest"
 )
 
 // #1533: a file that starts with neither the match-log magic nor a torn
@@ -24,7 +26,7 @@ func TestOverwrittenFileIsRefusedAsNotAMatchLogAndLeftUntouched(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, openErr := Open(path, 10, testKey(t))
+	_, openErr := Open(path, 10, retentiontest.TestKey(t))
 	if !errors.Is(openErr, ErrNotAMatchLog) {
 		t.Errorf("Open: err = %v, want one matching ErrNotAMatchLog", openErr)
 	}

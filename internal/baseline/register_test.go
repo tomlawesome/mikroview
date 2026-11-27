@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tomlawesome/mikroview/internal/persist"
+	"github.com/tomlawesome/mikroview/internal/persist/persisttest"
 )
 
 // noon is a fixed reference instant. Tests that care about calendar days
@@ -548,44 +548,6 @@ func testIP(i int) string {
 	return "10." + strconv.Itoa(i/65536%256) + "." + strconv.Itoa(i/256%256) + "." + strconv.Itoa(i%256)
 }
 
-// countingSaveBackend is an in-memory persist.Backend that counts Save
-// calls -- see device.countingSaveBackend, the twin of this type.
-type countingSaveBackend struct {
-	mu      sync.Mutex
-	payload []byte
-	version int64
-	saves   int
-}
-
-func newCountingSaveBackend() *countingSaveBackend { return &countingSaveBackend{} }
-
-func (b *countingSaveBackend) Load(ctx context.Context) (persist.Snapshot, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return persist.Snapshot{Payload: b.payload, Version: b.version, Exists: b.version != 0}, nil
-}
-
-func (b *countingSaveBackend) Save(ctx context.Context, payload []byte, expect int64) (int64, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if expect != b.version {
-		return 0, persist.ErrConflict
-	}
-	b.saves++
-	b.payload = payload
-	b.version++
-	return b.version, nil
-}
-
-func (b *countingSaveBackend) Close() error     { return nil }
-func (b *countingSaveBackend) Describe() string { return "counting test backend" }
-
-func (b *countingSaveBackend) saveCount() int {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.saves
-}
-
 // flushForTest waits for r's write-behind writer to persist whatever is
 // currently dirty -- see device.flushForTest, the twin of this helper.
 func flushForTest(t *testing.T, r *Register) {
@@ -607,7 +569,7 @@ func flushForTest(t *testing.T, r *Register) {
 // goroutine that debounces it, so the whole tight loop below should cost
 // on the order of one or two writes, not thousands.
 func TestObserveInATightLoopProducesFarFewerWritesThanCalls(t *testing.T) {
-	b := newCountingSaveBackend()
+	b := persisttest.NewCountingBackend()
 	r, err := OpenWithBackend(b, DefaultConfig())
 	if err != nil {
 		t.Fatal(err)
@@ -625,7 +587,7 @@ func TestObserveInATightLoopProducesFarFewerWritesThanCalls(t *testing.T) {
 	}
 	flushForTest(t, r)
 
-	if got := b.saveCount(); got >= n/10 {
+	if got := b.Saves(); got >= n/10 {
 		t.Errorf("%d Observe calls in a tight loop against the same line produced %d backend writes, want far fewer than %d", n, got, n)
 	}
 
@@ -653,7 +615,7 @@ func TestFlushWaitsForInFlightEncode(t *testing.T) {
 	}
 	defer func() { persistEncodeHookForTest = nil }()
 
-	b := newCountingSaveBackend()
+	b := persisttest.NewCountingBackend()
 	r, err := OpenWithBackend(b, DefaultConfig())
 	if err != nil {
 		t.Fatal(err)
@@ -667,7 +629,7 @@ func TestFlushWaitsForInFlightEncode(t *testing.T) {
 		close(release)
 	}()
 	flushForTest(t, r)
-	if got := b.saveCount(); got != 1 {
+	if got := b.Saves(); got != 1 {
 		t.Fatalf("Flush returned before the in-flight encode was written: saves = %d, want 1", got)
 	}
 }
