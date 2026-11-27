@@ -68,6 +68,15 @@ describe('the router address', () => {
     ]
     for (const [v, ok] of rows) expect(addrProblem(v) === '', v).toBe(ok)
   })
+
+  // #1518 review: a dotted IPv4 tail on an IPv6 literal is left to the
+  // server. Removing the dottedTail guard in isPlainIPv6 fails this: the
+  // address would then be accepted here.
+  it('leaves an IPv6 address with a dotted IPv4 tail to the server', () => {
+    expect(addrProblem('::ffff:192.0.2.1')).not.toBe('')
+    expect(addrProblem('64:ff9b::192.0.2.1')).not.toBe('')
+    expect(addrProblem('2001:db8::1')).toBe('')
+  })
 })
 
 describe('the stage and the reach', () => {

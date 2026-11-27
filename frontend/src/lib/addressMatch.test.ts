@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { isIPv4, isIPv6, matchesAddressQuery, parseAddress, parseCidr } from './addressMatch'
+import { isIPv4, isIPv6, isMacAddress, matchesAddressQuery, parseAddress, parseCidr } from './addressMatch'
 
 // Table tests for the precedence rules #438 pins down: a full IP is an
 // exact match, a CIDR is containment, anything else is a substring
@@ -259,4 +259,35 @@ describe('callers use lib/addressMatch (#1518)', () => {
       for (const re of ownGrammar) expect(src).not.toMatch(re)
     })
   }
+})
+
+// #1518 review: a new_device flag's target is a MAC address. It is not an
+// IP address (parseAddress refuses it), but the drawer still offers to
+// watch it, so the one grammar module also names what a MAC looks like.
+describe('isMacAddress (#1518)', () => {
+  const rows: [string, boolean][] = [
+    ['AA:BB:CC:00:11:22', true],
+    ['aa:bb:cc:00:11:22', true],
+    ['Aa:bB:cC:0a:1F:22', true],
+    ['AA:BB:CC:00:11', false],
+    ['AA:BB:CC:00:11:22:33', false],
+    ['A:BB:CC:00:11:22', false],
+    ['AA:BB:CC:00:11:2', false],
+    ['AA-BB-CC-00-11-22', false],
+    [' AA:BB:CC:00:11:22', false],
+    ['AA:BB:CC:00:11:22 ', false],
+    ['198.51.100.7', false],
+    ['dead:beef', false],
+    ['GG:BB:CC:00:11:22', false],
+    ['', false],
+  ]
+  for (const [input, want] of rows) {
+    it(`${JSON.stringify(input)} is ${want ? '' : 'not '}a MAC address`, () => {
+      expect(isMacAddress(input)).toBe(want)
+    })
+  }
+
+  it('a MAC address is not an IP address', () => {
+    expect(parseAddress('AA:BB:CC:00:11:22')).toBeNull()
+  })
 })

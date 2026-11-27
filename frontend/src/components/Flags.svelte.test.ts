@@ -2008,3 +2008,81 @@ describe('a failed verdict uses the shared failure line (#1540 C4)', () => {
     expect(line.classList.contains('failure-line')).toBe(true)
   })
 })
+
+// #1518 review: the drawer's "watch this source" and "block…" decide from
+// the flag's target. A new_device flag's target is a MAC address: it can be
+// watched (a fence on that device) but never blocked (the drop list holds
+// IP addresses). A target that is neither an address nor a MAC offers
+// neither.
+describe('the drawer’s watch and block actions by target kind (#1518)', () => {
+  async function openDrawer() {
+    render(Flags)
+    flushSync()
+    await fireEvent.click(document.querySelector('tr.frow') as HTMLElement)
+    flushSync()
+  }
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(fetchFlagEpisode).mockResolvedValue({
+      events: [],
+      hasMore: false,
+      windowStart: '2026-01-01T00:00:00Z',
+      serverTime: '2026-01-01T00:00:00Z',
+    })
+    authState.state = 'authenticated'
+    authState.role = 'admin'
+    appState.view = 'flags'
+    topologyNavState.pendingWatchDraft = null
+    droplistNavState.pendingDraft = null
+  })
+
+  it('offers "watch this source" for a new_device flag whose target is a MAC, and requests a fence on it', async () => {
+    flagsState.list = [testFlag({ id: 'm1', type: 'new_device', target: 'AA:BB:CC:00:11:22' })]
+    await openDrawer()
+
+    await fireEvent.click(screen.getByRole('button', { name: 'watch this source' }))
+    flushSync()
+
+    expect(topologyNavState.pendingWatchDraft).toEqual(expect.objectContaining({ who: 'AA:BB:CC:00:11:22', mode: 'fence' }))
+    expect(appState.view).toBe('watchlist')
+  })
+
+  it('offers it to a user who can edit but is not an admin', async () => {
+    authState.role = 'user'
+    flagsState.list = [testFlag({ id: 'm1', type: 'new_device', target: 'AA:BB:CC:00:11:22' })]
+    await openDrawer()
+
+    expect(screen.getByRole('button', { name: 'watch this source' })).toBeTruthy()
+  })
+
+  it('never offers "block…" for a MAC target, even to an admin', async () => {
+    flagsState.list = [testFlag({ id: 'm1', type: 'new_device', target: 'AA:BB:CC:00:11:22' })]
+    await openDrawer()
+
+    expect(screen.queryByRole('button', { name: 'block…' })).toBeNull()
+  })
+
+  const neither: [string, Partial<Flag>][] = [
+    ['a rule label', { type: 'rule_spike', target: 'drop-wan-in' }],
+    ['a port', { type: 'distributed_brute_force', target: 'port 22' }],
+    ['a malformed address', { type: 'port_scan', target: 'dead:beef' }],
+  ]
+  for (const [what, flag] of neither) {
+    it(`offers neither watch this source nor block… for ${what}`, async () => {
+      flagsState.list = [testFlag({ id: 'n1', ...flag })]
+      await openDrawer()
+
+      expect(screen.queryByRole('button', { name: 'watch this source' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'block…' })).toBeNull()
+    })
+  }
+
+  it('still offers both for an address target', async () => {
+    flagsState.list = [testFlag({ id: 'a1', type: 'port_scan', target: '198.51.100.7' })]
+    await openDrawer()
+
+    expect(screen.getByRole('button', { name: 'watch this source' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'block…' })).toBeTruthy()
+  })
+})
