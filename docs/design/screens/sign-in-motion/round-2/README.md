@@ -50,11 +50,13 @@ Decided for this round, for the owner to overrule:
 - The way in does not play on a reload or when a saved session is
   restored: only after signing in. Orbit does the same.
 
-Open for the owner (asked in chat, 2026-11-27):
+Asked of the owner in chat, 2026-11-27, and answered (see "Owner
+verdicts"):
 
-- Sign out: short as drawn, or a full flight out.
+- Sign out: short as drawn, or a full flight out. Answer: short, but a
+  brand new animated exit. Drawn in round 3.
 - Length of the way in: Full (about 6.5 s, as ratified at the door) or
-  Shorter (about 5 s, the speed Finish plays at). The page has both.
+  Shorter (about 5 s, the speed Finish plays at). Answer: Shorter.
 
 ## What the app does today
 
@@ -136,3 +138,15 @@ What checking found:
 Read as: the way in is to play on sign-in, landing on the app. This
 round's proposal draws that from the ratified journey and Finish's
 arrival on the fall. Not ratified until the owner has seen it.
+
+On `way-in.html` (owner, 2026-11-27, in chat, verbatim). Question 5 was
+sign-out, (a) short as drawn or (b) a full flight out; question 6 was
+the length of the way in, (a) Full or (b) Shorter:
+
+- "5a I'd like a brand new short animated exit ideally."
+- "6b"
+
+Read as: the way in plays on every sign-in at the Shorter length, about
+5 s. Sign-out stays about a second, but the dim-and-kindle drawn here is
+not it: a new short exit is wanted. Nothing else on the page was
+objected to. Round 3 carries this page forward with both.
