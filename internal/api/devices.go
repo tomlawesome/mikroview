@@ -248,11 +248,8 @@ func (s *Server) handleDeviceEnrolmentCreate(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	s.Audit.Record(auditActor(r), "device.enrolment_minted", id, "")
-	// The raw token is shown exactly once, in this response -- no-store
-	// so no cache along the way keeps a copy, same header every other
-	// one-time-secret response on this API sets (e.g. droplist's key
-	// mint).
-	w.Header().Set("Cache-Control", "no-store")
+	// The raw token is shown exactly once, in this response; the /api
+	// wrapper (noStore) keeps every cache from holding a copy.
 	writeJSON(w, http.StatusCreated, deviceEnrolmentResponse{Token: token, ExpiresAt: expiresAt})
 }
 

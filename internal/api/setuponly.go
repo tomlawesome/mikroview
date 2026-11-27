@@ -49,7 +49,7 @@ func (s *Server) SetupOnlyRoutes() http.Handler {
 		inner.HandleFunc(r.method+" "+r.path, r.handler)
 	}
 	inner.Handle("/api/auth/", s.gateRoutes(s.Gate.Routes()))
-	gated := s.Gate.Protect(withCaller(inner))
+	gated := noStore(s.Gate.Protect(withCaller(inner)))
 
 	outer := http.NewServeMux()
 	seen := map[string]bool{"/api/auth/": true}
@@ -60,9 +60,9 @@ func (s *Server) SetupOnlyRoutes() http.Handler {
 			outer.Handle(r.path, gated)
 		}
 	}
-	outer.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+	outer.Handle("/api/", noStore(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": SetupOnlyMessage})
-	})
+	})))
 	return outer
 }
 
