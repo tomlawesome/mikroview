@@ -26,6 +26,11 @@ rewritten.
   change now goes back exactly as it was stored, and a changed duration is
   saved as entered.
 
+- **The setup wizard's live log no longer shows "Invalid Date"** (#1517). A
+  firewall event whose time could not be read printed the words "Invalid Date"
+  on the paste step's stream; it now shows the time text as received, like
+  every other clock in the app.
+
 - **Images reach GHCR again** (#1563). GitHub's hosted runners cannot reach
   the GitLab server the image is built on, so the copy to GHCR timed out
   (v0.7.0's failed four times). GitLab now pushes the signed digest to

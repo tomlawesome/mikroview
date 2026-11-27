@@ -22,7 +22,7 @@ import { formatUntil } from './geo'
 import { describeReach } from './spans'
 import { formatHours } from './memory'
 import { deviceState } from './fleet'
-import { hmLocal, partsSummary } from './blocklistBuild'
+import { partsSummary } from './blocklistBuild'
 import { storyFor } from './flagNarrative'
 import { episodeShapeText } from './episodeShape'
 import { tokenLine } from './setupsteps'
@@ -42,7 +42,6 @@ describe('HH:MM and HH:MM:SS from an instant (UTC in this suite)', () => {
   ])('%s', (iso, hms, hm) => {
     expect(formatTime(iso)).toBe(hms)
     expect(formatHM(iso)).toBe(hm)
-    expect(hmLocal(iso)).toBe(hm)
   })
 
   it('formatTime and formatHM hand back text that is not a date, as it came', () => {
@@ -50,12 +49,6 @@ describe('HH:MM and HH:MM:SS from an instant (UTC in this suite)', () => {
     expect(formatHM('junk')).toBe('junk')
     expect(formatTime('')).toBe('')
     expect(formatHM('')).toBe('')
-  })
-
-  it('hmLocal says nothing for an empty, missing or unparseable instant', () => {
-    expect(hmLocal('')).toBe('')
-    expect(hmLocal(undefined)).toBe('')
-    expect(hmLocal('junk')).toBe('')
   })
 
   it('tokenLine words the expiry clock and the minutes left, rounding up', () => {

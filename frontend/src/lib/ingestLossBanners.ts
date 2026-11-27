@@ -21,6 +21,7 @@
 // warning, yellow below warning, cyan information. SEVERITY_ORDER below
 // is the sort key both paths use, worst first.
 
+import { noun } from './format'
 import type { SectionId } from './sectionLink'
 import type { SyslogIngestLoss } from './types'
 
@@ -92,13 +93,6 @@ export function toIngestLossInputs(syslog: {
     oversizedHost: syslog.oversizedHost,
     wsDropped,
   }
-}
-
-// noun picks the singular or plural form by count -- the drawing's
-// "singular when a count is 1" rule, applied consistently rather than
-// left for each call site to remember.
-function noun(n: number, singular: string, plural = `${singular}s`): string {
-  return n === 1 ? singular : plural
 }
 
 // --- #1015: freshness-based row selection, IngestLossDrawer.svelte's own path ---
