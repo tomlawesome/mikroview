@@ -46,7 +46,7 @@
       .then((t) => {
         if (stale) return
         table = t
-        chosen = new Set(proposeRules(t.rules).rules.map((r) => r.ordinal))
+        chosen = new Set(proposeRules(t.rules, t.prefixes ?? {}, t.renames ?? []).rules.map((r) => r.ordinal))
       })
       .catch(() => {
         if (!stale) table = { available: false, rules: [] }
@@ -57,7 +57,7 @@
   })
 
   const ev = $derived(wizardRun.evidence)
-  const proposal = $derived(proposeRules(table?.rules ?? []))
+  const proposal = $derived(proposeRules(table?.rules ?? [], table?.prefixes ?? {}, table?.renames ?? []))
   const chosenRules = $derived(proposal.rules.filter((r) => chosen.has(r.ordinal)))
   const block = $derived(table ? tagBlock(table.rules, chosenRules) : '')
   const copied = $derived(wizardRun.tuneCopied)

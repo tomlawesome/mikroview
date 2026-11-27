@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package routeros
+
+import (
+	"strconv"
+	"strings"
+)
+
+// maxSlugLen is the label budget inside a log-prefix: maxLogPrefixLen
+// less the one-letter code and the two bars.
+const maxSlugLen = maxLogPrefixLen - 3
+
+// PrefixRule is what the per-rule log-prefix is computed from: the fields
+// both a RouterOS export and the pushed filter table carry. Interface
+// lists stay out because the pushed table has no out-interface-list.
+type PrefixRule struct {
+	Action       string
+	Comment      string
+	Chain        string
+	InInterface  string
+	OutInterface string
+	LogPrefix    string
+}
+
+// slugLabel is the one slug rule, shared with the browser's slugLabel
+// (frontend/src/lib/slug.ts) through testdata/slug_label_cases.json:
+// ASCII A-Z lowered, a-z and 0-9 kept, every other character (non-ASCII
+// too, with no Unicode folding, so both languages agree) a hyphen, runs
+// collapsed, hyphens trimmed both ends, cut to budget, trailing hyphen
+// trimmed again.
+func slugLabel(text string, budget int) string {
+	var b strings.Builder
+	dash := false
+	for _, c := range text {
+		switch {
+		case c >= 'A' && c <= 'Z':
+			b.WriteRune(c + ('a' - 'A'))
+			dash = false
+		case (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'):
+			b.WriteRune(c)
+			dash = false
+		default:
+			if !dash {
+				b.WriteByte('-')
+				dash = true
+			}
+		}
+	}
+	s := strings.Trim(b.String(), "-")
+	if budget < 0 {
+		budget = 0
+	}
+	if len(s) > budget {
+		s = s[:budget]
+	}
+	return strings.TrimRight(s, "-")
+}
+
+// IsClassPrefix reports whether prefix is the class prefix the setup
+// guide's bulk block (RuleTaggingCommands) gives every rule of action:
+// a bootstrap name that says nothing about which rule it is, which the
+// per-rule paths replace.
+func IsClassPrefix(prefix, action string) bool {
+	return prefix != "" && prefix == LogPrefixForAction(action, "")
+}
+
+// ownPrefix reports whether r carries a log-prefix an operator chose: one
+// that is set and is not its action's class prefix. Such a prefix is
+// never replaced.
+func ownPrefix(r PrefixRule) bool {
+	return r.LogPrefix != "" && !IsClassPrefix(r.LogPrefix, r.Action)
+}
+
+// ruleLabelBase is the label a rule asks for before uniqueness: its
+// comment, else its interfaces (in, then out), else its chain, else
+// "rule".
+func ruleLabelBase(r PrefixRule) string {
+	if s := slugLabel(r.Comment, maxSlugLen); s != "" {
+		return s
+	}
+	var ifaces []string
+	for _, i := range []string{r.InInterface, r.OutInterface} {
+		if i != "" {
+			ifaces = append(ifaces, i)
+		}
+	}
+	if s := slugLabel(strings.Join(ifaces, "-"), maxSlugLen); s != "" {
+		return s
+	}
+	if s := slugLabel(r.Chain, maxSlugLen); s != "" {
+		return s
+	}
+	return "rule"
+}
+
+// LogPrefixForRule is the per-rule log-prefix r gets: an operator's own
+// prefix unchanged; "" for an action with no code (tarpit, an empty action
+// the caller has not normalised) and no prefix of its own; otherwise the
+// action's code and a label from ruleLabelBase made unique against taken
+// with -2, -3, ..., the base cut so the label stays within the 12-character
+// budget. A rule wearing its class prefix counts as unnamed. taken is not
+// changed; AssignLogPrefixes is what grows it across a table.
+func LogPrefixForRule(r PrefixRule, taken map[string]bool) string {
+	if ownPrefix(r) {
+		return r.LogPrefix
+	}
+	code, ok := logPrefixCode[r.Action]
+	if !ok {
+		return ""
+	}
+	base := ruleLabelBase(r)
+	label := base
+	for n := 2; taken[label]; n++ {
+		suffix := "-" + strconv.Itoa(n)
+		cut := base
+		if len(cut) > maxSlugLen-len(suffix) {
+			cut = strings.TrimRight(cut[:maxSlugLen-len(suffix)], "-")
+		}
+		label = cut + suffix
+	}
+	return string(code) + "|" + label + "|"
+}
+
+// AssignLogPrefixes gives every rule of one router's table its per-rule
+// log-prefix, in table order, independent of any selection: labels are
+// unique per router, so the answer depends on the whole table. taken
+// starts as every label an operator's own prefix already wears and grows
+// with each label handed out.
+func AssignLogPrefixes(rules []PrefixRule) []string {
+	taken := map[string]bool{}
+	for _, r := range rules {
+		if !ownPrefix(r) {
+			continue
+		}
+		if a, label, _ := stripPrefix(r.LogPrefix); a != "" {
+			taken[label] = true
+		}
+	}
+	out := make([]string, len(rules))
+	for i, r := range rules {
+		p := LogPrefixForRule(r, taken)
+		out[i] = p
+		if p != "" && !ownPrefix(r) {
+			if _, label, _ := stripPrefix(p); label != "" {
+				taken[label] = true
+			}
+		}
+	}
+	return out
+}

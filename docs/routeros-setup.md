@@ -262,6 +262,13 @@ NAT rules covered below.) Repeat for whichever rules you want to see in
 the live view — your default drop rule and a couple of accept rules is a
 good starting point.
 
+The block the setup page prints for this step is the bootstrap: it tags
+every drop, reject and accept rule at once with its action's own prefix
+(`D|drop|`, `R|reject|`, `A|accept|`), so one label names every rule of
+that action. Log every rule and the setup wizard's tag step then give each
+of those rules its own label, from its comment (else its interfaces, else
+its chain), and leave any prefix you chose yourself alone.
+
 Rules without a `log-prefix` (or without `log=yes` at all) still work —
 they show up with action "unknown" and no rule label, since MikroView has
 no way to know what RouterOS decided without one.

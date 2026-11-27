@@ -64,7 +64,7 @@ describe('the proposal', () => {
   it('leaves a rule on a watched boundary alone -- an accept as much as a drop', () => {
     // An input rule on the bridge already logs (in-ssh), so the second
     // bridge input rule sits on a watched boundary and is not proposed.
-    const p = proposeRules([...TABLE, rule({ ordinal: 8, chain: 'input', action: 'drop', comment: 'bridge drop', inInterface: 'bridge' })])
+    const p = proposeRules([...TABLE, rule({ ordinal: 8, chain: 'input', action: 'drop', comment: 'bridge drop', inInterface: 'bridge' })], { ...PREFIXES, 8: 'D|bridge-drop|' }, [])
     expect(p.rules.map((r) => r.ordinal)).toEqual([3, 4, 5, 6, 7])
   })
 
@@ -73,13 +73,13 @@ describe('the proposal', () => {
       rule({ ordinal: 0, comment: 'off', disabled: true, inInterface: 'ether1' }),
       rule({ ordinal: 1, action: 'accept', comment: 'fast', connectionState: ['established'], inInterface: 'ether2' }),
       rule({ ordinal: 2, comment: 'dark', inInterface: 'ether3' }),
-    ])
+    ], { 0: 'D|off|', 1: 'A|fast|', 2: 'D|dark|' }, [])
     expect(p.rules.map((r) => r.ordinal)).toEqual([2])
     expect(p.total).toBe(3)
   })
 
   it('is empty when nothing was pushed', () => {
-    expect(proposeRules([])).toEqual({ total: 0, alreadyLog: 0, rules: [] })
+    expect(proposeRules([], {}, [])).toEqual({ total: 0, alreadyLog: 0, rules: [] })
   })
 })
 
@@ -92,7 +92,7 @@ describe('the proposal: only prefixes MikroView reads back', () => {
       rule({ ordinal: 3, chain: 'forward', action: 'tarpit', comment: 'tarpit', inInterface: 'ether3', outInterface: 'bridge' }),
       rule({ ordinal: 4, chain: 'forward', action: 'drop', comment: 'guest', inInterface: 'bridge-guest', outInterface: 'bridge' }),
     ]
-    const p = proposeRules(table)
+    const p = proposeRules(table, { 0: 'L|to-wan-in|', 1: 'L|back|', 2: 'L|scanners|', 4: 'D|guest|' }, [])
     expect(p.total).toBe(5)
     expect(p.rules.map((r) => r.ordinal)).toEqual([0, 1, 2, 4])
     expect(p.rules.map((r) => r.prefix)).toEqual(['L|to-wan-in|', 'L|back|', 'L|scanners|', 'D|guest|'])
@@ -175,7 +175,7 @@ describe('the block', () => {
   })
 
   it('sets, never adds, one line per ticked rule in table order', () => {
-    const p = proposeRules(TABLE)
+    const p = proposeRules(TABLE, { 3: 'D|drop-everyth|', 4: 'D|drop-from-wa|', 5: 'A|port-forward|', 6: 'D|guest-lan|', 7: 'D|wg0-input|' }, [])
     const chosen = [p.rules[3], p.rules[0]]
     expect(tagBlock(TABLE, chosen)).toBe(
       [
@@ -187,7 +187,7 @@ describe('the block', () => {
   })
 
   it('undoes the same rules by switching logging back off', () => {
-    const p = proposeRules(TABLE)
+    const p = proposeRules(TABLE, { 3: 'D|drop-everyth|', 4: 'D|drop-from-wa|', 5: 'A|port-forward|', 6: 'D|guest-lan|', 7: 'D|wg0-input|' }, [])
     expect(undoBlock(TABLE, [p.rules[1]])).toBe('/ip firewall filter set [find comment="drop from WAN"] log=no log-prefix=""')
   })
 })
@@ -213,7 +213,7 @@ describe('the proposal never writes a prefix it cannot read back (#1426 A2-F12)'
     // boundary of its own, and one logging under a foreign prefix
     table.push(rule({ ordinal: odd.length, chain: 'input', action: 'return', comment: 'mine', inInterface: 'ether9', log: true, logPrefix: 'D|mine|' }))
     table.push(rule({ ordinal: odd.length + 1, chain: 'input', action: 'passthrough', comment: 'theirs', inInterface: 'ether8', log: true, logPrefix: 'vendor-x' }))
-    const p = proposeRules(table)
+    const p = proposeRules(table, { [odd.length]: 'D|mine|', [odd.length + 1]: 'vendor-x' }, [])
     for (const r of p.rules) {
       expect(r.prefix, `action ${JSON.stringify(r.action)}`).toMatch(/^[ADRL]\|[a-z0-9-]+\|$/)
       expect(logPrefixSlug(r.prefix), `action ${JSON.stringify(r.action)}`).toBe(r.prefix.slice(2, -1))

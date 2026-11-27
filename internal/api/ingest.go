@@ -5,10 +5,12 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/tomlawesome/mikroview/internal/hub"
 	"github.com/tomlawesome/mikroview/internal/ingest"
+	"github.com/tomlawesome/mikroview/internal/routeros"
 )
 
 // ingestLimiterThreshold/Window bound how often one ingest token may call
@@ -268,6 +270,13 @@ type routerTableResponse struct {
 	Available bool       `json:"available"`
 	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
 	Rules     any        `json:"rules"`
+	// Prefixes and Renames are the filter table's only (#1529): the
+	// per-rule log-prefix routeros.AssignLogPrefixes gives each rule,
+	// keyed by ordinal ("" for a rule with no code and no prefix), and the
+	// ordinals still wearing their action's class prefix, which the
+	// wizard's tune step proposes renaming. Absent when nothing is pushed.
+	Prefixes map[string]string `json:"prefixes,omitempty"`
+	Renames  []int             `json:"renames,omitempty"`
 }
 
 // handleRouterOSRules serves device's pushed firewall filter table in
@@ -282,11 +291,40 @@ func (s *Server) handleRouterOSRules(w http.ResponseWriter, r *http.Request) {
 	resp := routerTableResponse{Available: ok, Rules: rules}
 	if ok {
 		resp.UpdatedAt = &updatedAt
+		resp.Prefixes, resp.Renames = pushedRulePrefixes(rules)
 	}
 	if rules == nil {
 		resp.Rules = []ingest.FilterRule{}
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// pushedRulePrefixes is routeros.AssignLogPrefixes over a pushed filter
+// table, in its order: the same rule the Log every rule render reads from
+// an export, so both paths give a rule the same prefix (#1529).
+func pushedRulePrefixes(rules []ingest.FilterRule) (map[string]string, []int) {
+	in := make([]routeros.PrefixRule, len(rules))
+	for i, r := range rules {
+		in[i] = routeros.PrefixRule{
+			Action:       effectiveFilterAction(r.Action),
+			Comment:      r.Comment,
+			Chain:        r.Chain,
+			InInterface:  r.InInterface,
+			OutInterface: r.OutInterface,
+			LogPrefix:    r.LogPrefix,
+		}
+	}
+	assigned := routeros.AssignLogPrefixes(in)
+	prefixes := make(map[string]string, len(rules))
+	var renames []int
+	for i, r := range rules {
+		ord := int(r.Ordinal)
+		prefixes[strconv.Itoa(ord)] = assigned[i]
+		if routeros.IsClassPrefix(r.LogPrefix, in[i].Action) {
+			renames = append(renames, ord)
+		}
+	}
+	return prefixes, renames
 }
 
 // handleRouterOSNAT is handleRouterOSRules for the NAT table -- the

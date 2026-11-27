@@ -100,6 +100,19 @@ const TABLE: RouterFilterRule[] = [
   rule({ ordinal: 7, chain: 'input', action: 'drop', comment: 'wg0 to input', inInterface: 'wg0' }),
 ]
 
+// What the rules endpoint hands back beside the push above (#1529): the
+// prefix the server gives each rule, by ordinal, and no class prefixes.
+const PREFIXES: Record<string, string> = {
+  0: 'A|in-ssh|',
+  1: 'A|est-rel|',
+  2: 'A|icmp|',
+  3: 'D|drop-everyth|',
+  4: 'D|drop-from-wa|',
+  5: 'A|port-forward|',
+  6: 'D|guest-to-lan|',
+  7: 'D|wg0-to-input|',
+}
+
 function rows(): HTMLLabelElement[] {
   return Array.from(document.querySelectorAll<HTMLLabelElement>('.rules label:not(.h)'))
 }
@@ -147,7 +160,7 @@ describe('StepTune: the rule list proposed from the push', () => {
       totalBytes: 0,
       lock: 'open',
     } as never)
-    vi.mocked(fetchRouterRules).mockResolvedValue({ available: true, updatedAt: '2026-09-27T14:03:31Z', rules: TABLE })
+    vi.mocked(fetchRouterRules).mockResolvedValue({ available: true, updatedAt: '2026-09-27T14:03:31Z', rules: TABLE, prefixes: PREFIXES, renames: [] })
     wizardState.reset()
     wizardRun.reset()
     landOnTune()
@@ -276,7 +289,7 @@ describe('StepTune in the shell: Skip and the receipt', () => {
       totalBytes: 0,
       lock: 'open',
     } as never)
-    vi.mocked(fetchRouterRules).mockResolvedValue({ available: true, rules: TABLE })
+    vi.mocked(fetchRouterRules).mockResolvedValue({ available: true, rules: TABLE, prefixes: PREFIXES, renames: [] })
     wizardState.reset()
     wizardRun.reset()
     wizardState.open = true
@@ -336,7 +349,7 @@ describe('StepTune copy failure flash (#1542 C12)', () => {
     vi.mocked(fetchSetupStatus).mockResolvedValue(status(12))
     vi.mocked(fetchDevices).mockResolvedValue([device()])
     vi.mocked(fetchRefusedSenders).mockResolvedValue([])
-    vi.mocked(fetchRouterRules).mockResolvedValue({ available: true, updatedAt: '2026-09-27T14:03:31Z', rules: TABLE })
+    vi.mocked(fetchRouterRules).mockResolvedValue({ available: true, updatedAt: '2026-09-27T14:03:31Z', rules: TABLE, prefixes: PREFIXES, renames: [] })
     wizardState.reset()
     wizardRun.reset()
     landOnTune()

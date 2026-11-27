@@ -18,6 +18,14 @@ rewritten.
 
 ### Fixed
 
+- **Every rule is named by its own comment** (#1529). Log every rule used to
+  give each rule it tagged its action's name (`D|drop|`), so every drop rule
+  shared one label; it now names each rule from its comment (else its
+  interfaces, else its chain), the same name the setup wizard's tag step
+  gives it, and shows that name beside the rule. A rule still wearing the
+  setup page's `D|drop|`-style prefix starts ticked so it gets its own name;
+  a prefix you chose yourself is never changed.
+
 - **A rule label with a bar in it is read the same way everywhere** (#1529).
   The screens that name a rule from its log-prefix (the rules popover,
   the entities rules tab, the fall) used to read `D|a|b|` as the label

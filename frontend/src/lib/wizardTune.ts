@@ -16,10 +16,10 @@
 // The commands mirror the server's own per-rule tagging render
 // (internal/api/tunelogging.go's matcherFor and buildTuneLoggingCommands):
 // a rule is addressed by its comment when that comment is unique in the
-// table, by its position otherwise, and the prefix follows
-// docs/routeros-setup.md step 3 -- <ACTION>|<slug>|, 15 characters at
-// most, the slug from the operator's own comment so a live line can be
-// matched back to its rule (lib/fall.svelte.ts, slugs).
+// table, by its position otherwise. The prefix is the server's (#1529):
+// the rules endpoint hands back the per-rule log-prefix Go assigns each
+// rule (internal/routeros/prefixrule.go), the same one Log every rule
+// writes, so the browser carries it and never slugs a rule itself.
 
 import type { RouterFilterRule } from './api'
 import { boundariesFromRules, boundaryKeyOf, logPrefixSlug } from './fall.svelte'
@@ -48,82 +48,9 @@ export interface TuneProposal {
   rules: TuneRule[]
 }
 
-// docs/routeros-setup.md step 3: the whole prefix, trailing '|'
-// included, stays within 15 characters (internal/routeros/commands.go's
-// maxLogPrefixLen). One code letter and two bars leave twelve for the slug.
-const MAX_PREFIX = 15
-const MAX_SLUG = MAX_PREFIX - 3
-
 // quoteScript lives in ./routerosQuote (#1529); re-exported so existing
 // imports keep working.
 export { quoteScript } from './routerosQuote'
-
-// slugBase turns a rule's comment into the slug's raw material:
-// lowercase, runs of anything but letters and digits as one hyphen,
-// trimmed, cut to fit. '' when the comment gives nothing usable.
-function slugBase(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, MAX_SLUG)
-    .replace(/-+$/g, '')
-}
-
-// slugFor picks a rule's slug: its comment first (the operator's own
-// words), else the interfaces the rule names, else its chain; then made
-// unique against `taken` with a numeric suffix, shortened to keep the
-// whole slug within MAX_SLUG. A slug shared by two rules names neither
-// (lib/fall.svelte.ts), so uniqueness is the point, not a nicety.
-export function slugFor(rule: Pick<RouterFilterRule, 'comment' | 'chain' | 'inInterface' | 'outInterface'>, taken: Set<string>): string {
-  const base =
-    slugBase(rule.comment) ||
-    slugBase([rule.inInterface, rule.outInterface].filter(Boolean).join('-')) ||
-    slugBase(rule.chain) ||
-    'rule'
-  if (!taken.has(base)) return base
-  for (let n = 2; ; n++) {
-    const suffix = `-${n}`
-    const cut = base.slice(0, MAX_SLUG - suffix.length).replace(/-+$/g, '')
-    const candidate = cut + suffix
-    if (!taken.has(candidate)) return candidate
-  }
-}
-
-// prefixCodeFor is the convention's one-letter action code
-// (docs/routeros-setup.md step 3; internal/routeros/prefix.go's
-// actionFromCode, mirrored by lib/fall.svelte.ts's logPrefixSlug): A, D
-// and R for the three verdicts, and L for a rule that logs without
-// deciding the packet's fate -- action=log itself, and the filter actions
-// that hand the packet on to the next rule or chain: jump, return,
-// passthrough, add-src/dst-to-address-list, fasttrack-connection. An
-// action with no code here (tarpit) is one MikroView could not read back,
-// so proposeRules leaves it out rather than write a prefix that decodes
-// to nothing -- or, worse, to a verdict the rule never reached: the
-// action's own initial gave return R (read as reject) and
-// add-*-to-address-list A (read as accept). '' means no code.
-const PREFIX_CODE: Readonly<Record<string, string>> = {
-  accept: 'A',
-  drop: 'D',
-  reject: 'R',
-  log: 'L',
-  jump: 'L',
-  return: 'L',
-  passthrough: 'L',
-  'add-src-to-address-list': 'L',
-  'add-dst-to-address-list': 'L',
-  'fasttrack-connection': 'L',
-}
-function prefixCodeFor(action: string): string {
-  return Object.hasOwn(PREFIX_CODE, action) ? PREFIX_CODE[action] : ''
-}
-
-// prefixFor is the convention's <ACTION>|<slug>|; '' for an action with
-// no code (callers check prefixCodeFor first).
-export function prefixFor(action: string, slug: string): string {
-  const code = prefixCodeFor(action)
-  return code ? `${code}|${slug}|` : ''
-}
 
 // matcherFor addresses a rule the way the server's own render does:
 // `[find comment="…"]` when the comment is set and unique in the table,
@@ -146,30 +73,36 @@ function everyPacket(rule: RouterFilterRule): boolean {
 // proposeRules is the step's lead and its list: how many rules the push
 // read, how many already log, and the rules that log nothing on a
 // boundary nobody watches -- each with its boundary and the prefix the
-// block would give it.
-export function proposeRules(rules: readonly RouterFilterRule[]): TuneProposal {
+// block would give it -- plus the rules the server says still wear the
+// setup guide's class prefix (`renames`, D|drop|), which name every rule
+// of their action at once. `prefixes` is the rules endpoint's own map,
+// ordinal to prefix; a rule it gives no prefix (an action MikroView
+// cannot read back, such as tarpit) is never proposed.
+export function proposeRules(
+  rules: readonly RouterFilterRule[],
+  prefixes: Readonly<Record<string, string>>,
+  renames: readonly number[] = [],
+): TuneProposal {
   const boundaries = boundariesFromRules([...rules], rules.length > 0)
   const byKey = new Map(boundaries.map((b) => [b.key, b]))
-  const taken = new Set<string>()
-  for (const r of rules) {
-    const slug = logPrefixSlug(r.logPrefix)
-    if (slug) taken.add(slug)
-  }
+  const rename = new Set(renames)
   const out: TuneRule[] = []
   for (const r of rules) {
-    if (r.disabled === true || r.log || everyPacket(r) || !prefixCodeFor(r.action)) continue
+    const prefix = Object.hasOwn(prefixes, r.ordinal) ? prefixes[r.ordinal] : ''
+    if (r.disabled === true || everyPacket(r) || !prefix) continue
     const key = boundaryKeyOf(r.chain, r.inInterface, r.outInterface)
     const b = byKey.get(key)
-    if (!b || b.coverage !== 'dark') continue
-    const slug = slugFor(r, taken)
-    taken.add(slug)
+    let why: string
+    if (!r.log && b && b.coverage === 'dark') why = b.label
+    else if (rename.has(r.ordinal)) why = `shares its name with every ${r.action} rule`
+    else continue
     out.push({
       ordinal: r.ordinal,
       chain: r.chain,
       action: r.action,
       comment: r.comment,
-      why: b.label,
-      prefix: prefixFor(r.action, slug),
+      why,
+      prefix,
       boundaryKey: key,
     })
   }

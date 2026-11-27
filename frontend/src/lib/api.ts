@@ -719,6 +719,12 @@ export interface RouterTable<T> {
   available: boolean
   updatedAt?: string
   rules: T[]
+  // The filter table's only (#1529): the per-rule log-prefix the server
+  // assigns each rule, keyed by ordinal ('' for a rule with no code), and
+  // the ordinals still wearing their action's class prefix (D|drop|).
+  // Absent when nothing was pushed.
+  prefixes?: Record<string, string>
+  renames?: number[]
 }
 
 export async function fetchRouterRules(device: string): Promise<RouterTable<RouterFilterRule>> {
