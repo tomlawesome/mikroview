@@ -601,7 +601,7 @@ func TestObserveInATightLoopProducesFarFewerWritesThanCalls(t *testing.T) {
 }
 
 // TestFlushWaitsForInFlightEncode: Flush must not return while
-// runPersistLoop is between clearing r.dirty and handing the bytes to
+// the dirty loop (persist.DirtyLoop) is between clearing its dirty flag and handing the bytes to
 // the writer, or the caller's "it is on disk" is a write that lands
 // later (the device package's MAC registry hit exactly this on dev
 // pipeline 899: a temp dir removed under a late write).

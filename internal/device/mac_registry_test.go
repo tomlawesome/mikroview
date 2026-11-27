@@ -429,7 +429,7 @@ func TestMACRegistryListReturnsIndependentSnapshot(t *testing.T) {
 }
 
 // TestMACRegistryFlushWaitsForInFlightEncode: Flush must not return while
-// runPersistLoop is between clearing r.dirty and handing the bytes to
+// the dirty loop (persist.DirtyLoop) is between clearing its dirty flag and handing the bytes to
 // the writer, or the caller's "it is on disk" is a write that lands
 // later -- on dev pipeline 899 that was TestMACRegistryPersistenceRoundTrip's
 // temp dir being removed under it ("directory not empty").
