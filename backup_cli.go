@@ -4,6 +4,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -619,11 +621,21 @@ func runBackup(args []string) int {
 	return 0
 }
 
-// writeBackup creates the file with O_EXCL and mode 0600.
+// writeBackup writes the backup with mode 0600.
 //
-// O_EXCL matters beyond refusing to clobber: opening an existing file
-// ignores perm entirely, so a backup written over a world-readable
-// placeholder would silently inherit it.
+// Without -force the file is created with O_EXCL. O_EXCL matters beyond
+// refusing to clobber: opening an existing file ignores perm entirely, so
+// a backup written over a world-readable placeholder would silently
+// inherit it.
+//
+// With -force the backup is a crash-safe replace (#1488), the same
+// pattern as persist.WriteFileAtomic: a temp file created with O_EXCL in
+// dest's own directory is written, fsynced and closed, then renamed over
+// dest, and the directory is fsynced. The earlier backup is untouched
+// until the new one is complete, so a failure or a kill part-way leaves
+// it byte-for-byte as it was. WriteFileAtomic itself is not reused: it
+// takes the whole payload as []byte and opens its own file, where this
+// streams the gzip envelope through the openBackupFile seam.
 func writeBackup(dest string, force bool, stores map[string][]byte) error {
 	if dir := filepath.Dir(dest); dir != "" && !force {
 		// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
@@ -634,15 +646,14 @@ func writeBackup(dest string, force bool, stores map[string][]byte) error {
 		}
 	}
 
-	// O_EXCL is tried first even under -force, so created says exactly
-	// whether this run made the file: only then may a failure remove it.
-	created := true
-	// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
-	f, err := openBackupFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil && os.IsExist(err) && force {
-		created = false
+	target := dest
+	var f backupFile
+	var err error
+	if force {
+		target, f, err = createBackupTemp(dest)
+	} else {
 		// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
-		f, err = openBackupFile(dest, os.O_WRONLY|os.O_TRUNC, 0o600)
+		f, err = openBackupFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	}
 	if err != nil {
 		if os.IsExist(err) {
@@ -652,9 +663,10 @@ func writeBackup(dest string, force bool, stores map[string][]byte) error {
 		return err
 	}
 	// Durable write (#1483): write, fsync, close, each error checked, so
-	// success is only reported for a backup known to be on disk.
+	// success is only reported for a backup known to be on disk. The
+	// chmod pins 0600 against a umask that would narrow it further.
 	// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
-	err = os.Chmod(dest, 0o600)
+	err = os.Chmod(target, 0o600)
 	if err == nil {
 		err = backup.Write(f, version, stores)
 	}
@@ -664,17 +676,61 @@ func writeBackup(dest string, force bool, stores map[string][]byte) error {
 	if closeErr := f.Close(); err == nil {
 		err = closeErr
 	}
+	if err == nil && force {
+		// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
+		err = os.Rename(target, dest)
+	}
 	if err != nil {
-		if created {
-			// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
-			if rmErr := os.Remove(dest); rmErr != nil {
-				return fmt.Errorf("the backup is incomplete and could not be removed (%v); delete %s and do not use it: %w", rmErr, dest, err)
-			}
-			return fmt.Errorf("the backup is incomplete and has been removed: %w", err)
+		// target is always a file this run created: dest itself without
+		// -force, the temp file with it.
+		// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
+		if rmErr := os.Remove(target); rmErr != nil && !os.IsNotExist(rmErr) {
+			return fmt.Errorf("the backup is incomplete and could not be removed (%v); delete %s and do not use it: %w", rmErr, target, err)
 		}
-		return fmt.Errorf("the backup is incomplete -- do not use %s: %w", dest, err)
+		if force {
+			return fmt.Errorf("the backup is incomplete and has been removed; any earlier %s is unchanged: %w", dest, err)
+		}
+		return fmt.Errorf("the backup is incomplete and has been removed: %w", err)
+	}
+	if force {
+		syncDir(filepath.Dir(dest))
 	}
 	return nil
+}
+
+// createBackupTemp creates, with O_EXCL and mode 0600, a temp file next
+// to dest whose name marks it as temporary. It goes through
+// openBackupFile so tests can inject write, sync and close failures.
+func createBackupTemp(dest string) (string, backupFile, error) {
+	var lastErr error
+	for i := 0; i < 10; i++ {
+		var rnd [8]byte
+		if _, err := rand.Read(rnd[:]); err != nil {
+			return "", nil, err
+		}
+		name := filepath.Join(filepath.Dir(dest), "."+filepath.Base(dest)+".tmp-"+hex.EncodeToString(rnd[:]))
+		// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
+		f, err := openBackupFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err == nil {
+			return name, f, nil
+		}
+		if !os.IsExist(err) {
+			return "", nil, err
+		}
+		lastErr = err
+	}
+	return "", nil, fmt.Errorf("could not create a temporary file beside %s: %w", dest, lastErr)
+}
+
+// syncDir fsyncs dir so a rename into it survives a crash. Best effort,
+// as in persist.WriteFileAtomic: some filesystems refuse to sync a
+// directory, which costs durability of the rename, not the bytes.
+func syncDir(dir string) {
+	// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
 }
 
 // backupFile is what writeBackup writes through; an *os.File, or a test
