@@ -94,4 +94,15 @@ Round 2's README describes each.
 
 ## Owner verdicts
 
-None yet.
+On the close, the new way out (owner, 2026-11-27, in chat, verbatim):
+
+- "Absolutely rubbish. 4s length required, it's boring and I didn't even
+  notice it happened at all."
+- "i am talking about the exist"
+- "exit"
+
+Read as: the close is rejected. The way out is to last about 4 seconds
+and be bold enough that it cannot be missed. This replaces "short" in the
+owner's earlier answer 5a, now that a short one has been seen. The
+verdict is about the way out; the way in stays at the Shorter length.
+Round 4 draws the new way out.
