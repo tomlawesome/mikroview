@@ -132,11 +132,13 @@ export function formatUptimeDaysHours(totalSeconds: number): string {
 // parseGoDurationSeconds reads a Go time.Duration.String() value (the
 // wire format internal/engine's ValidateParams normalizes a "duration"
 // param to -- see validateDurationParam's `d.String()` -- e.g. "1m0s",
-// "500ms", "1h30m0s") into whole seconds. Used by the port-scan window
-// row (#677) to show/edit a definition's window param as a plain
-// second count ("60 s") rather than Go's compound notation.
+// "500ms", "1h30m0s") into seconds, fractions kept. Used by the port-scan
+// window row (#677) to show/edit a definition's window param as a plain
+// second count ("60 s") rather than Go's compound notation. Reads every
+// unit Go prints: h m s ms µs (also us, μs) ns. Text that is not a
+// duration gives 0.
 export function parseGoDurationSeconds(s: string): number {
-  const re = /(\d+(?:\.\d+)?)(h|ms|m|s)/g
+  const re = /(\d+(?:\.\d+)?)(h|ms|µs|μs|us|ns|m|s)/g
   let total = 0
   let m: RegExpExecArray | null
   while ((m = re.exec(s))) {
@@ -154,9 +156,27 @@ export function parseGoDurationSeconds(s: string): number {
       case 'ms':
         total += v / 1000
         break
+      case 'µs':
+      case 'μs':
+      case 'us':
+        total += v / 1e6
+        break
+      case 'ns':
+        total += v / 1e9
+        break
     }
   }
   return total
+}
+
+// wholeDaysSince is the number of whole days from iso to nowMs, taking the
+// clock as an argument so a caller can be tested without faking Date. A
+// date that does not parse, or one in the future, is 0 -- never NaN or
+// negative.
+export function wholeDaysSince(iso: string, nowMs: number): number {
+  const then = Date.parse(iso)
+  if (!Number.isFinite(then)) return 0
+  return Math.max(0, Math.floor((nowMs - then) / 86_400_000))
 }
 
 // formatDaysSince renders how long ago iso was as a whole-day count --
@@ -166,7 +186,7 @@ export function parseGoDurationSeconds(s: string): number {
 // d" here for #677's sessions row) rather than introducing a second way
 // to say the same kind of thing.
 export function formatDaysSince(iso: string): string {
-  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000)
+  const days = wholeDaysSince(iso, Date.now())
   return days >= 1 ? `${days} d` : 'under a day'
 }
 

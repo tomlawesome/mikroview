@@ -75,7 +75,13 @@
   import ResetCodeOverlay from './ResetCodeOverlay.svelte'
   import { tokensState } from '../lib/tokens.svelte'
   import { wizardState } from '../lib/wizard.svelte'
-  import { formatEps, formatRelative, parseGoDurationSeconds, formatDaysSince } from '../lib/format'
+  import {
+    formatEps,
+    formatRelative,
+    parseGoDurationSeconds,
+    formatDaysSince,
+    wholeDaysSince,
+  } from '../lib/format'
   import { listenPort } from '../lib/format'
   import { toIngestLossInputs } from '../lib/ingestLossBanners'
   import type {
@@ -690,7 +696,7 @@
     'https://github.com/tomlawesome/mikroview/blob/main/docs/routeros-setup.md'
 
   function quietFor(lastSeen: string): string | null {
-    const days = Math.floor((Date.now() - new Date(lastSeen).getTime()) / 86400000)
+    const days = wholeDaysSince(lastSeen, Date.now())
     return days >= 1 ? `quiet ${days} d — quiet is a fact, not a fault` : null
   }
 

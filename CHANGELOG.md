@@ -18,6 +18,14 @@ rewritten.
 
 ### Fixed
 
+- **A sub-second window shows and saves correctly, and untouched settings are
+  no longer rewritten** (#1517). A `500ms` detector window read as 60 in the
+  counting line and the clone draft and as 1 in the tuning field; all three
+  now say 0.5 s. Saving a detector with one field edited used to rewrite every
+  duration to whole seconds (`1m30.5s` became `91s`); a setting you did not
+  change now goes back exactly as it was stored, and a changed duration is
+  saved as entered.
+
 - **Images reach GHCR again** (#1563). GitHub's hosted runners cannot reach
   the GitLab server the image is built on, so the copy to GHCR timed out
   (v0.7.0's failed four times). GitLab now pushes the signed digest to

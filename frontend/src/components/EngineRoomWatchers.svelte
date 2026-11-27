@@ -909,6 +909,7 @@
           class="kin"
           type="number"
           min="1"
+          step="any"
           bind:value={draftWindow}
           aria-label="the window it counts over, in seconds"
         />
@@ -1122,6 +1123,7 @@
                 class="kin"
                 type="number"
                 min="1"
+                step="any"
                 value={windowValue()}
                 oninput={(e) => setNumber('window', Number(e.currentTarget.value))}
                 onblur={() => (editingCount = null)}
@@ -1302,7 +1304,7 @@
                   {#if f.control === 'number' || f.control === 'seconds'}
                     <input
                       type="number"
-                      step={f.schema.type === 'float' ? 'any' : '1'}
+                      step={f.schema.type === 'float' || f.control === 'seconds' ? 'any' : '1'}
                       min={f.min}
                       max={f.max}
                       value={String(f.value)}
