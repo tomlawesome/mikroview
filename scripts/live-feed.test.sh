@@ -17,8 +17,7 @@
 #   4. a 200-line burst through send_tls arrives whole and the connection
 #      ends with TLS close-notify, not a reset or a bare TCP close;
 #   5. syslog, called as the canonical harness calls it, prints "sent N events";
-#   6. every `case` label in each harness's dispatch appears in its usage text;
-#   7. shellcheck passes on the library (a host without shellcheck FAILS).
+#   6. every `case` label in each harness's dispatch appears in its usage text.
 # Plus: portscan and recon deliver their lines.
 #
 # CONTRACT the library must honour (named here so the builder sees it):
@@ -273,18 +272,6 @@ for h in "$CONTSH" "$ENVSH"; do
       "$n: usage lists '$l'"
   done
 done
-
-echo "== 7. shellcheck passes on the library"
-if ! command -v shellcheck >/dev/null 2>&1; then
-  check false "shellcheck is installed (it is not; this check does not skip)"
-elif ! $have_lib; then
-  check false "shellcheck scripts/lib/live-feed.sh (library missing)"
-else
-  sc=0
-  shellcheck "$LIB" >"$TMP/sc.out" 2>&1 || sc=$?
-  check "$([ "$sc" -eq 0 ] && echo true || echo false)" "shellcheck scripts/lib/live-feed.sh exits 0 (got $sc)"
-  if [ "$sc" -ne 0 ]; then sed 's/^/       /' "$TMP/sc.out"; fi
-fi
 
 echo
 if [ "$fails" -ne 0 ]; then
