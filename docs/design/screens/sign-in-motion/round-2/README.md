@@ -17,9 +17,9 @@ at a time.
 
 | Moment | Account | Build |
 |---|---|---|
-| Code to the app, as an admin | admin, instance has devices | `0.7.1+gc9158cbc4-dirty.20261127T185618Z` |
-| Code to the wizard, first admin on a fresh install | admin, no devices: the journey (#1386) plays | batch-a at 81f3315c5 |
-| Code to the app, as an ordinary user | user | same |
+| The animated way in (today: fresh install only) | admin, no devices: the journey (#1386) plays | batch-a at 81f3315c5 |
+| Code to the app, as an admin (no animation) | admin, instance has devices | `0.7.1+gc9158cbc4-dirty.20261127T185618Z` |
+| Code to the app, as an ordinary user (no animation) | user | batch-a at 81f3315c5 |
 | Sign out | admin | `0.7.1+gc9158cbc4-dirty.20261127T185618Z` |
 | Reload while signed in | admin | same |
 | The page loads, signed out | none | batch-a at 81f3315c5 |
@@ -47,4 +47,28 @@ frame times, is on #1573 under "Why".
 
 ## Owner verdicts
 
-None yet.
+On the first version of `today.html` (owner, 2026-11-27, in chat,
+verbatim):
+
+- "You're entirely missing the intro animation. There's a huge bold
+  animated flight/sequence/transition lasting 3-4s follow of colour,
+  that you're not showing"
+- "Where has it gone? We had an animated way in like orbit does, when
+  you login"
+
+What checking found:
+
+- The animation is the journey (#1386). It was on the page, second, as
+  "Code to the wizard, first admin on a fresh install". It is now first
+  and named "The animated way in".
+- It has not been removed. Since it was built (56f6120ed, 2026-09-30)
+  the way in plays only when the wizard is about to open: an admin, no
+  devices, no step skipped (`wizardState.wouldAutoLaunch`). Every other
+  sign-in plays none of it.
+- `docs/design/screens/wizard/DESIGN.md` says "One journey, played in
+  on Enter at the door and again on Finish, onto the fall". No owner
+  ruling limiting the way in to a fresh install was found on #1386.
+
+Read as: the way in is to play on sign-in, landing on the app. This
+round's proposal draws that from the ratified journey and Finish's
+arrival on the fall. Not ratified until the owner has seen it.

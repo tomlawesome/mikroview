@@ -1,107 +1,8 @@
 window.CLIPS = [
  {
-  "id": "app-admin",
-  "name": "Code to the app, as an admin",
-  "who": "Admin with an authenticator app, on an instance that already has devices. Clock starts on \"Continue\".",
-  "times": [
-   -24,
-   26,
-   60,
-   126,
-   143,
-   176,
-   210,
-   260,
-   293,
-   360,
-   410,
-   443,
-   460,
-   493,
-   526,
-   560,
-   626,
-   643,
-   660,
-   676,
-   710,
-   726,
-   743,
-   760,
-   776,
-   793,
-   810,
-   826,
-   843,
-   876,
-   1276,
-   1310,
-   1343,
-   1360,
-   1393,
-   1410,
-   1426,
-   1443,
-   1476,
-   1493,
-   1543,
-   1560,
-   1593,
-   1626,
-   1660,
-   1676,
-   1693,
-   1726,
-   1743,
-   1776,
-   1793,
-   1826,
-   1860,
-   1893,
-   1910,
-   1943,
-   1960,
-   1976,
-   2010,
-   2026,
-   2043,
-   2076,
-   2110,
-   2126,
-   2143,
-   2160,
-   2193,
-   2210,
-   2226,
-   2243
-  ],
-  "notes": [
-   {
-    "ms": 176,
-    "text": "The button says \"Please wait\u2026\""
-   },
-   {
-    "ms": 360,
-    "text": "Nothing on screen at all"
-   },
-   {
-    "ms": 410,
-    "text": "A bare sign-in form fades up: account, password, Enter. No rain, no code step"
-   },
-   {
-    "ms": 526,
-    "text": "One-frame cut to the app: top bar, alert chips and one line of text"
-   },
-   {
-    "ms": 1660,
-    "text": "The app is whole"
-   }
-  ]
- },
- {
   "id": "journey",
-  "name": "Code to the wizard, first admin on a fresh install",
-  "who": "Admin signing in to an instance with no devices yet, so the wizard is due. Clock starts on \"Continue\".",
+  "name": "The animated way in (today: fresh install only)",
+  "who": "Today this plays only for an admin signing in to an instance with no router yet, when the wizard is about to open. No other sign-in plays it. Clock starts on \"Continue\".",
   "times": [
    -5,
    29,
@@ -375,22 +276,137 @@ window.CLIPS = [
   ],
   "notes": [
    {
-    "ms": 1900,
-    "text": "The rain thickens"
+    "ms": 0,
+    "text": "The fields drop away; the box moves to the centre and grows"
    },
    {
-    "ms": 2900,
-    "text": "A line sweeps across"
+    "ms": 1100,
+    "text": "The swell: the rain thickens and takes every colour; the letters strike like neon"
+   },
+   {
+    "ms": 2500,
+    "text": "A line grows from each side of the box"
+   },
+   {
+    "ms": 3100,
+    "text": "The line catches the rain"
+   },
+   {
+    "ms": 3700,
+    "text": "The line rises and wipes the screen; the box rides up to the bar"
+   },
+   {
+    "ms": 4350,
+    "text": "The wizard arrives in groups"
    },
    {
     "ms": 5628,
-    "text": "The wizard has landed"
+    "text": "Landed"
+   }
+  ]
+ },
+ {
+  "id": "app-admin",
+  "name": "Code to the app, as an admin (no animation)",
+  "who": "Admin with an authenticator app, on an instance that already has devices. Clock starts on \"Continue\".",
+  "times": [
+   -24,
+   26,
+   60,
+   126,
+   143,
+   176,
+   210,
+   260,
+   293,
+   360,
+   410,
+   443,
+   460,
+   493,
+   526,
+   560,
+   626,
+   643,
+   660,
+   676,
+   710,
+   726,
+   743,
+   760,
+   776,
+   793,
+   810,
+   826,
+   843,
+   876,
+   1276,
+   1310,
+   1343,
+   1360,
+   1393,
+   1410,
+   1426,
+   1443,
+   1476,
+   1493,
+   1543,
+   1560,
+   1593,
+   1626,
+   1660,
+   1676,
+   1693,
+   1726,
+   1743,
+   1776,
+   1793,
+   1826,
+   1860,
+   1893,
+   1910,
+   1943,
+   1960,
+   1976,
+   2010,
+   2026,
+   2043,
+   2076,
+   2110,
+   2126,
+   2143,
+   2160,
+   2193,
+   2210,
+   2226,
+   2243
+  ],
+  "notes": [
+   {
+    "ms": 176,
+    "text": "The button says \"Please wait\u2026\""
+   },
+   {
+    "ms": 360,
+    "text": "Nothing on screen at all"
+   },
+   {
+    "ms": 410,
+    "text": "A bare sign-in form fades up: account, password, Enter. No rain, no code step"
+   },
+   {
+    "ms": 526,
+    "text": "One-frame cut to the app: top bar, alert chips and one line of text"
+   },
+   {
+    "ms": 1660,
+    "text": "The app is whole"
    }
   ]
  },
  {
   "id": "app-user",
-  "name": "Code to the app, as an ordinary user",
+  "name": "Code to the app, as an ordinary user (no animation)",
   "who": "Not an admin. Clock starts on \"Continue\".",
   "times": [
    -2,
