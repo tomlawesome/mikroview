@@ -42,10 +42,19 @@ func TestHourTopsFollowsAHostRenameThroughTheRing(t *testing.T) {
 	defer ts.Close()
 	client := registerAdmin(t, s, ts)
 
+	// The event's own minute, not the last bucket: setup (a TLS server and
+	// an admin sign-up with TOTP) can cross a minute boundary, and then the
+	// last bucket is a new, empty minute (#1571).
+	eventMinute := now.Truncate(time.Minute)
 	thisMinute := func() store.HourTop {
 		t.Helper()
-		tops := s.Store.HourTops()
-		return tops[len(tops)-1]
+		for _, top := range s.Store.HourTops() {
+			if top.Time.Equal(eventMinute) {
+				return top
+			}
+		}
+		t.Fatalf("HourTops has no bucket for %s", eventMinute)
+		return store.HourTop{}
 	}
 
 	if got := thisMinute(); got.Talker != "old-name" {

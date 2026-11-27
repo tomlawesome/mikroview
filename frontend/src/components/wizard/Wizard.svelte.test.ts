@@ -514,6 +514,10 @@ describe('Wizard: the first-run tail', () => {
 
   it('opens the builder in the wizard’s frame, with Back · Not now · Copy · Finish', async () => {
     await onTheLedger()
+    // The builder is a lazy chunk; the first test to open it pays vitest's
+    // transform, which on a busy runner outlasts waitFor's 1 s (#1572).
+    // Load it first so the waits below only wait on rendering.
+    await import('../blocklist/lazy')
     await fireEvent.click(screen.getByRole('button', { name: 'Set it up' }))
     await waitFor(() => expect(document.querySelector('.body.wide')).not.toBeNull())
     expect(screen.getByText('Block known-bad addresses on rb5009.')).toBeTruthy()
