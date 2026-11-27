@@ -164,4 +164,19 @@ and round 5's READMEs describe each.
 
 ## Owner verdicts
 
-None yet.
+On the two tiles (owner, 2026-11-27, in chat, verbatim). Question 10 was
+"Which tiles?":
+
+- "The lit tiles is probably better but it's still not right... it's
+  overly uniform, I guess. It's not glitchy or chaotic enough"
+
+And, sent while round 7 was being drawn (verbatim):
+
+- "In addition to the tiles, try some kind of transition into a
+  dysfunctional neon sign, that spells Mikroview. It's dodgy, it
+  flickers randomly and does other interesting things."
+
+Read as: the lit tiles are the base, not ratified as drawn. They are too
+even, and are to be made glitchy and chaotic. The lane tiles were not
+picked. A second way out is wanted beside them: the app turns into a
+faulty neon sign that spells MikroVIEW. Round 7 draws both.
