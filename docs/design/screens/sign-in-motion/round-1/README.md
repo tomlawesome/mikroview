@@ -124,10 +124,34 @@ What checking found after the verdict:
   held: a cut to a near-empty page. For an admin the app holds the door
   until its first load is done (`WizardJourney.svelte` waits for
   `appState.initialLoadDone`), then either plays the journey (wizard
-  about to open) or takes the door away over an app that is already
-  there. Neither is in this round's "Today".
+  about to open) or takes the door away. Neither is in this round's
+  "Today".
 - **The red line is left-aligned in the running app too**
   (`AuthScreen.svelte`, `.error` has no `text-align`); this round copied
   it instead of fixing it.
 
-Nothing here is ratified. The next round starts from a corrected record.
+An earlier version of this section said the held door comes away "over
+an app that is already there". That was read off the code and is wrong.
+Filmed as an admin on a seeded demo (build stamp
+`0.7.1+gc9158cbc4-dirty.20261127T185618Z`, Chromium, 1280x800, real
+time, two runs of the sign-in):
+
+- **Code to app, admin, wizard not due.** The code step shows "Please
+  wait…", then one fully empty frame (+505 / +360 ms). Then a bare
+  sign-in form (account, password, Enter; no code step, no rain) fades
+  up for 150 to 250 ms: the held door is a second, fresh copy of the
+  sign-in screen, not the one the person was looking at. It goes in one
+  frame (+755 / +526 ms) to an app that has only its top bar, four alert
+  chips and the line "Reading pushed firewall rules…". The app is whole
+  1.1 to 1.7 s after that (+2455 / +1660 ms). So `initialLoadDone` does
+  not mean the app has anything to show.
+- **Sign out, admin.** The app goes in one frame at about +280 ms. The
+  screen is then completely empty for about 650 ms (+361 to +1011 ms),
+  and the door fades in, settled by +1145 ms.
+- **Reload while signed in, admin.** No door. Empty at +221 ms, then the
+  bar-only app with a "Connecting to MikroView" banner; the banner goes
+  by +421 ms and the app is whole at +1388 ms.
+- **Admin on a fresh install** (wizard due) plays the journey; that was
+  filmed earlier and is unchanged.
+
+Nothing here is ratified. The next round starts from this record.
