@@ -721,6 +721,7 @@ lint:script-tests:
     - bash scripts/ci-batch-intake.test.sh
     - bash scripts/merge-coverprofiles.test.sh
     - bash scripts/routeros-chr-open-mr.test.sh
+    - bash scripts/chr-image.test.sh
     # #1550: the allow file in the shape the private-details hook accepts,
     # checked by the hook's own allow-shape.awk (fetched from ai/agent-config
     # at a pinned commit) against the mounted rules' ids.
