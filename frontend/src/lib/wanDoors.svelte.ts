@@ -3,6 +3,7 @@
 import { fetchWanDoors, type WanDeviceDoors } from './api'
 import { zonesState } from './zones.svelte'
 import { appState } from './state.svelte'
+import { expandPortList, isPort } from './portMatch'
 
 // portUnion is every concrete port a device's doors and pushed services
 // together name, ascending -- the printed nmap check's own port list
@@ -14,14 +15,13 @@ export function portUnion(d: WanDeviceDoors): number[] {
   const ports = new Set<number>()
   const add = (spec: string) => {
     for (const part of spec.split(',')) {
-      const t = part.trim()
-      if (t === '' || t.includes('-')) continue
-      const n = Number(t)
-      if (Number.isInteger(n) && n >= 1 && n <= 65535) ports.add(n)
+      if (part.includes('-')) continue
+      const one = expandPortList(part, 1)
+      if (one) ports.add(one[0])
     }
   }
   for (const door of d.doors) add(door.dstPort)
-  for (const svc of d.services ?? []) if (svc.port >= 1 && svc.port <= 65535) ports.add(svc.port)
+  for (const svc of d.services ?? []) if (isPort(svc.port)) ports.add(svc.port)
   return [...ports].sort((a, b) => a - b)
 }
 

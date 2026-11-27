@@ -14,6 +14,7 @@ import (
 
 	"github.com/tomlawesome/mikroview/internal/ipscope"
 	"github.com/tomlawesome/mikroview/internal/matchlog"
+	"github.com/tomlawesome/mikroview/internal/portspec"
 	"github.com/tomlawesome/mikroview/internal/store"
 )
 
@@ -282,7 +283,7 @@ func parsePort(s string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("engine: invalid port value %q: %w", s, err)
 	}
-	if n < 1 || n > 65535 {
+	if n < 1 || !portspec.Valid(n) {
 		return 0, fmt.Errorf("engine: port %d out of range [1,65535]", n)
 	}
 	return n, nil

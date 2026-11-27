@@ -17,6 +17,7 @@
 // remove.
 
 import { parseGoDurationSeconds } from './format'
+import { expandPortList, isPort } from './portMatch'
 import type { DefinitionParamSchema, DetectorScope, ListMode } from './types'
 
 // How a param's control is drawn. Deliberately a smaller set than
@@ -225,7 +226,7 @@ export function parsePortEntry(text: string): { ports: number[]; error?: string 
   if (range) {
     const lo = Number(range[1])
     const hi = Number(range[2])
-    if (!validPort(lo) || !validPort(hi)) {
+    if (!isPort(lo) || !isPort(hi)) {
       return { ports: [], error: `${raw} is not a port range: ports run from 1 to 65535` }
     }
     if (hi < lo) return { ports: [], error: `${raw} runs backwards: the low port comes first` }
@@ -235,18 +236,14 @@ export function parsePortEntry(text: string): { ports: number[]; error?: string 
         error: `${raw} is ${hi - lo + 1} ports; add at most ${MAX_RANGE_PORTS} at a time`,
       }
     }
-    const ports: number[] = []
-    for (let p = lo; p <= hi; p++) ports.push(p)
-    return { ports }
+    return { ports: expandPortList(raw, MAX_RANGE_PORTS) ?? [] }
   }
 
-  const one = Number(raw)
-  if (!validPort(one)) return { ports: [], error: `${raw} is not a port number` }
-  return { ports: [one] }
-}
-
-function validPort(n: number): boolean {
-  return Number.isInteger(n) && n >= 1 && n <= 65535
+  // One port only: a comma list is not what this box takes, and
+  // expandPortList would otherwise read `22,22` as the single port 22.
+  const one = raw.includes(',') ? null : expandPortList(raw, 1)
+  if (!one) return { ports: [], error: `${raw} is not a port number` }
+  return { ports: one }
 }
 
 // addChip appends value to list unless it is already there -- a scope
