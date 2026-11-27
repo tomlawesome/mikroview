@@ -74,7 +74,7 @@
   import { episodeShapeFor, RECENT_MS } from '../lib/episodeShape'
   import { groupPairsByHost, pairsTruncated, pairsTruncationLabel } from '../lib/evidencePairs'
   import { zonesState } from '../lib/zones.svelte'
-  import { parseCidr, addressInCidr } from '../lib/addressMatch'
+  import { parseCidr, addressInCidr, isMacAddress } from '../lib/addressMatch'
   import { topologyNavState } from '../lib/topologyNav.svelte'
   import { droplistNavState } from '../lib/droplistNav.svelte'
   import { goToSection } from '../lib/sectionLink'
@@ -100,6 +100,17 @@
   // draft's identity with a rule name or a bare port number -- a
   // confident-looking but wrong "who".
   function canWatchSource(f: Flag): boolean {
+    return watchWho(f) !== null
+  }
+
+  // Who "watch this source" fences: the flag's source address, or the
+  // MAC a new_device flag carries as its whole target (the watchlist
+  // takes a MAC). "block…" needs an address, so it asks canBlock.
+  function watchWho(f: Flag): string | null {
+    return extractSourceIp(f.target) ?? (isMacAddress(f.target) ? f.target : null)
+  }
+
+  function canBlock(f: Flag): boolean {
     return extractSourceIp(f.target) !== null
   }
 
@@ -125,10 +136,10 @@
   }
 
   // Both are only ever wired to a button gated on canWatchSource/
-  // canWatchPathway, so the source IP this reads has already been
-  // confirmed to exist -- never falls back to the raw target.
+  // canWatchPathway, so the source this reads has already been
+  // confirmed to exist -- an address, or for watchThisSource a MAC.
   function watchThisSource(f: Flag) {
-    const who = extractSourceIp(f.target)
+    const who = watchWho(f)
     if (!who) return
     topologyNavState.requestWatchDraft({ who, mode: 'fence' })
     appState.view = 'watchlist'
@@ -144,9 +155,9 @@
   // "block…" (#1225, #461): the drawer's own handoff into the drop
   // list group, same shape as watchThisSource/watchThisPathway above but
   // for droplistNavState rather than topologyNavState -- gated on
-  // canWatchSource for the identical reason ("watch this source" is
-  // narrower than isFilterable(): only a flag whose target resolves to a
-  // single source IP names an address worth dropping). Admin-only,
+  // canBlock, narrower than isFilterable() and than canWatchSource:
+  // only a flag whose target resolves to a single source IP names an
+  // address worth dropping (a MAC cannot go on the drop list). Admin-only,
   // since committing an address to the router's own pull list is a step
   // further than judging a flag -- every other drawer action here is
   // user-tier.
@@ -1585,7 +1596,7 @@
             {:else if canEdit && canWatchSource(f)}
               <button class="act" onclick={() => watchThisSource(f)}>watch this source</button>
             {/if}
-            {#if isAdminOrOpen && canWatchSource(f)}
+            {#if isAdminOrOpen && canBlock(f)}
               <button class="act" onclick={() => blockThis(f)}>block…</button>
             {/if}
           </div>

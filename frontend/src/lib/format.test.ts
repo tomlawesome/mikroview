@@ -255,6 +255,52 @@ describe('isPublicIp', () => {
     expect(isPublicIp('999.1.1.1')).toBe(false)
     expect(isPublicIp('203.0.113.256')).toBe(false)
   })
+
+  // #1518: one grammar -- a leading zero is refused, not read as the
+  // same octet without it ('192.0.2.010' is not '.10', and '8.8.8.08'
+  // is not '8.8.8.8').
+  it('refuses a leading zero in any octet', () => {
+    for (const ip of ['192.0.2.010', '8.8.8.08', '08.8.8.8', '8.08.8.8', '8.8.08.8', '008.008.008.008', '203.0.113.09']) {
+      expect(isPublicIp(ip), ip).toBe(false)
+    }
+  })
+
+  it('refuses anything that is not a whole IPv4 address', () => {
+    for (const ip of ['', '8.8.8', '8.8.8.8.8', ' 8.8.8.8', '8.8.8.8 ', '8.8.8.8/32', '2001:db8::1', 'dead:beef']) {
+      expect(isPublicIp(ip), ip).toBe(false)
+    }
+  })
+
+  // The private ranges as one table: each edge address inside is
+  // refused, and the address just outside is public.
+  it('refuses each private range and accepts the address beside it', () => {
+    const rows: [string, boolean][] = [
+      ['10.0.0.0', false],
+      ['10.255.255.255', false],
+      ['9.255.255.255', true],
+      ['11.0.0.0', true],
+      ['172.16.0.0', false],
+      ['172.31.255.255', false],
+      ['172.15.255.255', true],
+      ['172.32.0.0', true],
+      ['192.168.0.0', false],
+      ['192.168.255.255', false],
+      ['192.167.255.255', true],
+      ['192.169.0.0', true],
+      ['127.0.0.1', false],
+      ['127.255.255.255', false],
+      ['126.255.255.255', true],
+      ['128.0.0.1', true],
+      ['169.254.0.1', false],
+      ['169.254.255.255', false],
+      ['169.253.255.255', true],
+      ['169.255.0.0', true],
+      ['0.0.0.0', false],
+      ['0.255.255.255', false],
+      ['1.0.0.0', true],
+    ]
+    for (const [ip, want] of rows) expect(isPublicIp(ip), ip).toBe(want)
+  })
 })
 
 // #1481: networks.home -- configured inside ranges that are not RFC 1918.

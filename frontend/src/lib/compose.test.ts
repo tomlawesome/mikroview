@@ -155,6 +155,18 @@ describe('composeCommand', () => {
     const cmd = composeCommand({ ...base, hostIp: 'fe80::1', target: '2001:db8::1' })
     expect(cmd).toContain('src-address=fe80::1 dst-address=2001:db8::1')
   })
+
+  // #1518 review: an IPv6 address with an embedded IPv4 tail is a valid
+  // address to the shared grammar but is never printed into a router
+  // command. Removing the dottedTail guard in isRouterOsAddress fails these.
+  it('refuses to compose for an IPv6 address written with a dotted IPv4 tail', () => {
+    expect(composeCommand({ ...base, target: '::ffff:192.0.2.1' })).toBeNull()
+    expect(composeCommand({ ...base, target: '64:ff9b::192.0.2.1' })).toBeNull()
+    expect(composeCommand({ ...base, hostIp: '::ffff:192.0.2.1' })).toBeNull()
+    expect(composeCommand({ ...base, hostIp: '64:ff9b::192.0.2.1' })).toBeNull()
+    expect(composeCommand({ ...base, target: '64:ff9b::192.0.2.1/96' })).toBeNull()
+    expect(composeCommand({ ...base, target: '2001:db8::1' })).toContain('dst-address=2001:db8::1')
+  })
 })
 
 describe('refusingCommentFor', () => {
