@@ -116,4 +116,12 @@ each.
 
 ## Owner verdicts
 
-None yet.
+On the flight out (owner, 2026-11-27, in chat, verbatim). Question 8 was
+"Is this exit right?":
+
+- "8 it's alright, it's an option, but you copied the intro instead of
+  creating somwthing unique..."
+
+Read as: the flight out is kept as an option, not ratified. The exit
+wanted is one of its own, not the way in run backwards. Round 5 draws
+new ones and keeps this one beside them.
