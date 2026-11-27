@@ -73,49 +73,58 @@ export const FLAG_TYPE_ORDER: readonly FlagType[] = [
   'known_bad_ip',
 ] as const
 
-// The one flag-type label table: Flags.svelte, AuditLog.svelte and
-// Topography.svelte all read it. This copy replaces the one that lived
-// in the removed FlagsChart.svelte.
-export const FLAG_TYPE_LABELS: Record<FlagType, string> = {
-  port_scan: 'Port scan',
-  activity_spike: 'Activity spike',
-  critical_port: 'Critical-port attempts',
-  global_spike: 'Network-wide volume spike',
-  distributed_brute_force: 'Distributed brute-force',
-  outbound_anomaly: 'Outbound anomaly',
-  internal_recon: 'Internal reconnaissance',
-  rule_spike: 'Rule hit-rate spike',
-  repeated_drops: 'Repeated drops on a port',
-  low_slow_scan: 'Low-and-slow port scan',
-  off_hours_activity: 'Off-hours activity',
-  device_silence: 'Device gone quiet',
-  new_device: 'New device',
-  stale_rule: 'Stale firewall rule',
-  unexpected_mail_sender: 'Unexpected mail sender',
-  known_bad_ip: 'Known-bad IP (blocklist match)',
+// The one flag-type wording record (#1519): every FlagType's wording in
+// every place the app prints it, so a type cannot be spelled two ways.
+// This replaced four tables that had drifted (FLAG_TYPE_LABELS and its
+// short labels here, detectorCopy.ts's bench labels, EngineRoom.svelte's
+// chips).
+//   label: the full name -- Flags.svelte, AuditLog.svelte, Topography.svelte
+//   short: the record allows labels "abbreviated only where a gutter
+//     demands it" -- the register's rotated column heads are that gutter.
+//     Every one is still a word an operator can read, never an initialism.
+//   chip:  the engine room's lower-case, mockup-cased chip names -- a
+//     deliberately separate field, not a derived one.
+//   bench: the watchers bench's detector name (detectorCopy.ts).
+export interface FlagWording {
+  label: string
+  short: string
+  chip: string
+  bench: string
 }
 
-// The record allows labels "abbreviated only where a gutter demands
-// it" -- the register's rotated column heads are that gutter, and
-// nowhere else uses these. Every one is still a word an operator can
-// read, never an initialism.
-export const FLAG_TYPE_SHORT_LABELS: Record<FlagType, string> = {
-  port_scan: 'Port scan',
-  activity_spike: 'Activity spike',
-  critical_port: 'Critical port',
-  global_spike: 'Network spike',
-  distributed_brute_force: 'Brute force',
-  outbound_anomaly: 'Outbound',
-  internal_recon: 'Internal recon',
-  rule_spike: 'Rule spike',
-  repeated_drops: 'Repeated drops',
-  low_slow_scan: 'Low and slow',
-  off_hours_activity: 'Off-hours',
-  device_silence: 'Device quiet',
-  new_device: 'New device',
-  stale_rule: 'Stale rule',
-  unexpected_mail_sender: 'Mail sender',
-  known_bad_ip: 'Known-bad IP',
+export const FLAG_WORDING: Record<FlagType, FlagWording> = {
+  port_scan: { label: 'Port scan', short: 'Port scan', chip: 'port scan', bench: 'Port scan' },
+  activity_spike: { label: 'Activity spike', short: 'Activity spike', chip: 'activity spike', bench: 'Activity spike' },
+  critical_port: { label: 'Critical-port attempts', short: 'Critical port', chip: 'critical port', bench: 'Critical-port attempts' },
+  global_spike: { label: 'Network-wide volume spike', short: 'Network spike', chip: 'network surge', bench: 'Network-wide volume spike' },
+  distributed_brute_force: { label: 'Distributed brute-force', short: 'Brute force', chip: 'brute force', bench: 'Distributed brute-force' },
+  outbound_anomaly: { label: 'Outbound anomaly', short: 'Outbound', chip: 'outbound', bench: 'Outbound anomaly' },
+  internal_recon: { label: 'Internal reconnaissance', short: 'Internal recon', chip: 'internal recon', bench: 'Internal reconnaissance' },
+  rule_spike: { label: 'Rule hit-rate spike', short: 'Rule spike', chip: 'rule spike', bench: 'Rule hit-rate spike' },
+  repeated_drops: { label: 'Repeated drops on a port', short: 'Repeated drops', chip: 'repeated drops', bench: 'Repeated drops on a port' },
+  low_slow_scan: { label: 'Low-and-slow port scan', short: 'Low and slow', chip: 'low & slow scan', bench: 'Low-and-slow port scan' },
+  off_hours_activity: { label: 'Off-hours activity', short: 'Off-hours', chip: 'off hours', bench: 'Off-hours activity' },
+  device_silence: { label: 'Device gone quiet', short: 'Device quiet', chip: 'gone quiet', bench: 'Device gone quiet' },
+  new_device: { label: 'New device', short: 'New device', chip: 'new device', bench: 'New device' },
+  stale_rule: { label: 'Stale firewall rule', short: 'Stale rule', chip: 'stale rule', bench: 'Stale firewall rule' },
+  unexpected_mail_sender: { label: 'Unexpected mail sender', short: 'Mail sender', chip: 'mail sender', bench: 'Unexpected mail sender' },
+  known_bad_ip: { label: 'Known-bad IP (blocklist match)', short: 'Known-bad IP', chip: 'known-bad IP', bench: 'Known-bad IP' },
+}
+
+// Derived views of the record, kept for the importers that read one field.
+export const FLAG_TYPE_LABELS = Object.fromEntries(
+  FLAG_TYPE_ORDER.map((t) => [t, FLAG_WORDING[t].label]),
+) as Record<FlagType, string>
+
+export const FLAG_TYPE_SHORT_LABELS = Object.fromEntries(
+  FLAG_TYPE_ORDER.map((t) => [t, FLAG_WORDING[t].short]),
+) as Record<FlagType, string>
+
+// The one label lookup. A custom detection's type is its author's own
+// name for it -- the honest label, not a key the record could know -- so
+// a type the record does not hold comes back unchanged.
+export function labelFor(type: FlagType): string {
+  return FLAG_WORDING[type]?.label ?? type
 }
 
 /** One traffic action, as a rate per minute across the hour. */

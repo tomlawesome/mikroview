@@ -283,3 +283,11 @@ own rather than swelling that entry's count.
 ## gate:scenarios 3/4: a locator.waitFor times out after the journey checks
 
 - 2026-11-26 · 8240f1a6 (!1286, batch-a into dev) · CI pipeline 5594, `gate:scenarios 3/4` (job 67776) · the scenario crashed with `locator.waitFor: Timeout 30000ms exceeded` after its journey checks passed; the retry (job 67827) passed.
+
+## TestSSOOnlyAdminUnderTheRequiredPasskeyRuleIsHeldAtMustChangePassword: GET /api/auth/oidc/login returns EOF (internal/authe2e)
+
+- 2026-11-27 · 5149fcdc (fix/v080-grammars, #1509, #1518, #1519 combined) · local `go test ./internal/...` on a loaded host (load average about 80) · the test's `GET /api/auth/oidc/login` returned EOF. It passed on the next two runs of the same tree, and the change touches no auth code.
+
+## TestPlaintextFileAtSchema3RefusesStartUpAndIsLeftAlone: "binary started, but was expected to refuse" (internal/authe2e)
+
+- 2026-11-27 · 5149fcdc (fix/v080-grammars, #1509, #1518, #1519 combined) · local `go test -count=1 ./internal/authe2e/` on a loaded host (load average about 80) · `review1202_test.go:161: binary started, but was expected to refuse`, while the test's own log showed the refusal error. It passed when run alone on the same tree.

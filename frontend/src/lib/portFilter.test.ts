@@ -55,6 +55,17 @@ describe('the typed port list (#1018)', () => {
     expect(parsePortList('80-22')).toBeNull()
     expect(parsePortList('1-65535')).toBeNull()
   })
+
+  // Number() reads these as numbers; Go's Atoi (and RouterOS) do not (#1509).
+  it('refuses exponent and hex forms', () => {
+    expect(parsePortList('1e2')).toBeNull()
+    expect(parsePortList('0x50')).toBeNull()
+  })
+
+  it('refuses a sign and a decimal point', () => {
+    expect(parsePortList('+80')).toBeNull()
+    expect(parsePortList('22.0')).toBeNull()
+  })
 })
 
 describe('what the pill says', () => {

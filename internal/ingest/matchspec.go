@@ -4,8 +4,9 @@ package ingest
 
 import (
 	"net/netip"
-	"strconv"
 	"strings"
+
+	"github.com/tomlawesome/mikroview/internal/portspec"
 )
 
 // Interpreting a rule's own match conditions -- what addresses and ports
@@ -156,7 +157,9 @@ func plainAddressCovers(spec string, addr netip.Addr) Coverage {
 //
 // Accepts the shapes RouterOSPortSpec normalises to a string: a single
 // port ("3389"), a comma-separated list ("22,23"), and a range
-// ("1000-2000"), in any combination.
+// ("1000-2000"), in any combination -- portspec's grammar (#1509). A
+// spec outside it (a malformed part, a port past the top, a range that
+// runs backwards) is Unknown rather than a guess.
 func CoversPort(spec string, port int) Coverage {
 	spec = strings.TrimSpace(spec)
 	if spec == "" {
@@ -166,32 +169,14 @@ func CoversPort(spec string, port int) Coverage {
 		return Unknown
 	}
 
-	result := Excludes
-	for _, part := range strings.Split(spec, ",") {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			return Unknown
-		}
-		if lo, hi, found := strings.Cut(part, "-"); found {
-			loN, errLo := strconv.Atoi(strings.TrimSpace(lo))
-			hiN, errHi := strconv.Atoi(strings.TrimSpace(hi))
-			if errLo != nil || errHi != nil {
-				return Unknown
-			}
-			if port >= loN && port <= hiN {
-				result = Covers
-			}
-			continue
-		}
-		n, err := strconv.Atoi(part)
-		if err != nil {
-			return Unknown
-		}
-		if n == port {
-			result = Covers
-		}
+	switch portspec.Covers(spec, port) {
+	case portspec.Covered:
+		return Covers
+	case portspec.NotCovered:
+		return Excludes
+	default:
+		return Unknown
 	}
-	return result
 }
 
 // NamesPorts reports whether a rule's dst-port condition *names* the

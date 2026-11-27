@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { addressInCidr, parseCidr, type ParsedCidr } from './addressMatch'
+import { addressInCidr, parseAddress, parseCidr, type ParsedCidr } from './addressMatch'
 import { homeNetworks } from './homeNetworks.svelte'
 
 export function formatTime(iso: string): string {
@@ -28,16 +28,16 @@ export function formatAddr(ip?: string, port?: number): string {
 // RFC1918 / loopback / link-local, plus the configured networks.home) --
 // used client-side to decide whether the investigate affordance is worth
 // showing and which interface is a router's WAN, not as a security
-// boundary (the backend re-checks regardless).
+// boundary (the backend re-checks regardless). A courtesy, then, but it
+// reads the address with the one grammar (parseAddress, #1518): an
+// address the server would reject as malformed -- 999.1.1.1, or a
+// leading zero such as 192.0.2.010 -- is not offered a lookup button.
 export function isPublicIp(ip?: string): boolean {
   if (!ip) return false
-  const m = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
-  if (!m) return false
-  // Each octet must actually be an octet: the pattern above admits
-  // 999.1.1.1, which would offer a lookup button for an address the
-  // backend then rejects as malformed.
-  if (m.slice(1).some((o) => Number(o) > 255)) return false
-  const [a, b] = [Number(m[1]), Number(m[2])]
+  const addr = parseAddress(ip)
+  if (!addr || addr.family !== 4) return false
+  const a = Number(addr.value >> 24n)
+  const b = Number((addr.value >> 16n) & 0xffn)
   if (a === 10) return false
   if (a === 172 && b >= 16 && b <= 31) return false
   if (a === 192 && b === 168) return false

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tomlawesome/mikroview/internal/ingest"
+	"github.com/tomlawesome/mikroview/internal/portspec"
 )
 
 // The two reads behind #1018's tools on the living topology: "where is
@@ -128,7 +129,7 @@ type PortSummary struct {
 func (s *Store) Ports(q PortQuery) PortSummary {
 	want := make(map[int]struct{}, len(q.Ports))
 	for _, p := range q.Ports {
-		if p > 0 && p <= 65535 {
+		if p > 0 && portspec.Valid(p) {
 			want[p] = struct{}{}
 		}
 	}

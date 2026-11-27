@@ -42,6 +42,7 @@
   import { appState } from '../lib/state.svelte'
   import { authState } from '../lib/auth.svelte'
   import { flagsState } from '../lib/flags.svelte'
+  import { FLAG_TYPE_ORDER, FLAG_WORDING } from '../lib/metricsSeries'
   import { watchlistState } from '../lib/watchlist.svelte'
   import { detectorSettingsState } from '../lib/detectorSettings.svelte'
   import { deckCards } from '../lib/deckCards'
@@ -498,26 +499,11 @@
   }
 
   // --- detection -----------------------------------------------------------
-  // Short chip names, mockup-cased; the same deliberate duplication
-  // convention TYPE_LABELS follows elsewhere (see Flags.svelte).
-  const CHIP_LABELS: Record<FlagType, string> = {
-    port_scan: 'port scan',
-    activity_spike: 'activity spike',
-    critical_port: 'critical port',
-    global_spike: 'network surge',
-    distributed_brute_force: 'brute force',
-    outbound_anomaly: 'outbound',
-    internal_recon: 'internal recon',
-    rule_spike: 'rule spike',
-    repeated_drops: 'repeated drops',
-    low_slow_scan: 'low & slow scan',
-    off_hours_activity: 'off hours',
-    device_silence: 'gone quiet',
-    new_device: 'new device',
-    stale_rule: 'stale rule',
-    unexpected_mail_sender: 'mail sender',
-    known_bad_ip: 'known-bad IP',
-  }
+  // Short chip names, mockup-cased: the `chip` field of lib/metricsSeries.ts's
+  // FLAG_WORDING, the one wording record (#1519).
+  const CHIP_LABELS: Record<FlagType, string> = Object.fromEntries(
+    FLAG_TYPE_ORDER.map((t) => [t, FLAG_WORDING[t].chip]),
+  ) as Record<FlagType, string>
 
   // Newly-raised episodes this hour, by type -- flagsState.timeSeries is
   // exactly that window (see fetchFlags' comment). Only types that fired

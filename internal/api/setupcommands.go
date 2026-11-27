@@ -11,6 +11,7 @@ import (
 
 	"github.com/tomlawesome/gauntlet"
 
+	"github.com/tomlawesome/mikroview/internal/portspec"
 	"github.com/tomlawesome/mikroview/internal/routeros"
 	"github.com/tomlawesome/mikroview/internal/setup"
 )
@@ -543,7 +544,7 @@ func validSetupPortNumber(s string) bool {
 		}
 		n = n*10 + int(c-'0')
 	}
-	return n >= 1 && n <= 65535
+	return n >= 1 && portspec.Valid(n)
 }
 
 // validSetupSyslogPort accepts SyslogPort empty (handleSetupCommands

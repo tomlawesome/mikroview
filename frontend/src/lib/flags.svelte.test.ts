@@ -21,7 +21,7 @@ vi.mock('./api', async (importOriginal) => {
 
 import type { FlagsResponse } from './api'
 import { deleteFlagVerdict, fetchFlags, setFlagVerdict, updateFlagNote } from './api'
-import { buildCampaigns, extractSourceIp, flagsState } from './flags.svelte'
+import { buildCampaigns, extractSourceIp, flagsState, targetParts } from './flags.svelte'
 
 let nextId = 1
 
@@ -82,6 +82,77 @@ describe('extractSourceIp', () => {
 
   it('accepts a bare IPv6 address', () => {
     expect(extractSourceIp('2001:db8::1')).toBe('2001:db8::1')
+  })
+
+  // #1518: isIpAddress is not exported, so it is pinned through
+  // extractSourceIp. Hex-and-colons alone is not an IPv6 address.
+  it('rejects a hex-and-colon string that is not a full IPv6 address', () => {
+    for (const t of ['dead:beef', 'dead:beef -> port 22', 'cafe:', ':', '2001:db8::1::2', '12345::1', '1:2:3:4:5:6:7', '2001:db8:1:2:3:4:5:6:7']) {
+      expect(extractSourceIp(t), t).toBeNull()
+    }
+  })
+
+  it('rejects an IPv4 with a leading zero', () => {
+    expect(extractSourceIp('192.0.2.010')).toBeNull()
+    expect(extractSourceIp('192.0.2.010 -> port 22')).toBeNull()
+  })
+
+  it('accepts real IPv6 forms', () => {
+    for (const t of ['::1', '2001:db8:0:0:0:0:0:1', 'fd00:13::', '::ffff:192.0.2.1']) {
+      expect(extractSourceIp(t), t).toBe(t)
+    }
+    expect(extractSourceIp('2001:db8::1 -> port 443')).toBe('2001:db8::1')
+  })
+})
+
+// #1519: one parser for a flag's `target` -- { source, port, kind } --
+// where flags.svelte.ts, grouping.ts, Entities.svelte and Flags.svelte
+// each stripped " -> port N" their own way and disagreed on non-IP
+// targets. A non-IP target keeps its own text as `source` (the map users
+// that key by rule label or "port 22" are right); extractSourceIp stays
+// the "is this an address" question and is a wrapper over it. The kind
+// values are the builder's to name, so only their sameness is pinned.
+describe('targetParts (#1519)', () => {
+  const rows: Array<{
+    name: string
+    f: Flag
+    source: string
+    port: string | null
+    ip: boolean
+  }> = [
+    { name: 'plain IPv4', f: flag('port_scan', '203.0.113.9'), source: '203.0.113.9', port: null, ip: true },
+    { name: 'IPv6', f: flag('port_scan', '2001:db8::1'), source: '2001:db8::1', port: null, ip: true },
+    { name: 'IP -> port N', f: flag('repeated_drops', '203.0.113.9 -> port 22'), source: '203.0.113.9', port: '22', ip: true },
+    { name: 'IPv6 -> port N', f: flag('repeated_drops', '2001:db8::1 -> port 443'), source: '2001:db8::1', port: '443', ip: true },
+    { name: 'rule label', f: flag('rule_spike', 'wan-block-scan'), source: 'wan-block-scan', port: null, ip: false },
+    { name: 'global', f: flag('global_spike', 'global'), source: 'global', port: null, ip: false },
+    { name: 'bare port', f: flag('distributed_brute_force', 'port 22'), source: 'port 22', port: '22', ip: false },
+    { name: 'out-of-range IPv4 shape', f: flag('port_scan', '999.999.999.999'), source: '999.999.999.999', port: null, ip: false },
+    { name: 'empty target', f: flag('port_scan', ''), source: '', port: null, ip: false },
+  ]
+
+  for (const row of rows) {
+    it(`reads ${row.name}`, () => {
+      const parts = targetParts(row.f)
+      expect(parts.source).toBe(row.source)
+      if (row.port === null) expect(parts.port ?? null).toBeNull()
+      else expect(String(parts.port)).toBe(row.port)
+    })
+  }
+
+  it('gives every address-shaped target one kind, and every other target a different one', () => {
+    const ipKinds = new Set(rows.filter((r) => r.ip).map((r) => targetParts(r.f).kind))
+    expect(ipKinds.size).toBe(1)
+    const [ipKind] = [...ipKinds]
+    for (const r of rows.filter((r) => !r.ip)) {
+      expect(targetParts(r.f).kind, r.name).not.toBe(ipKind)
+    }
+  })
+
+  it('has extractSourceIp answer targetParts(flag).source for an address, and null for anything else', () => {
+    for (const r of rows) {
+      expect(extractSourceIp(r.f.target), r.name).toBe(r.ip ? targetParts(r.f).source : null)
+    }
   })
 })
 

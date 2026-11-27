@@ -5,6 +5,8 @@ package engine
 import (
 	"fmt"
 	"time"
+
+	"github.com/tomlawesome/mikroview/internal/portspec"
 )
 
 // ParamType is one param's data type -- what ParamSchema declares and
@@ -135,7 +137,7 @@ func validateParamValue(s ParamSchema, raw any) (any, error) {
 	case ParamTypeEnum:
 		return validateEnumParam(s, raw)
 	case ParamTypePortList:
-		return validateIntListParam(raw, s.Max, 1, 65535, "port")
+		return validateIntListParam(raw, s.Max, 1, portspec.Max, "port")
 	case ParamTypeHostList:
 		return validateHostListParam(raw, s.Max)
 	case ParamTypeStringList:

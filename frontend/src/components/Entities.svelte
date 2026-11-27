@@ -86,7 +86,7 @@
   import { appState } from '../lib/state.svelte'
   import { authState } from '../lib/auth.svelte'
   import { dossierState } from '../lib/dossier.svelte'
-  import { flagsState } from '../lib/flags.svelte'
+  import { flagsState, targetParts } from '../lib/flags.svelte'
   import { watchlistState } from '../lib/watchlist.svelte'
   import { zonesState } from '../lib/zones.svelte'
   import { familyOf } from '../lib/flagPalette'
@@ -417,7 +417,7 @@
         continue
       }
       if (familyOf(f.type).mark !== '✱') continue
-      const addr = f.target.replace(/ -> port \d+$/, '')
+      const addr = targetParts(f).source
       alarmsByAddress.set(addr, (alarmsByAddress.get(addr) ?? 0) + 1)
     }
     // One watch can be reached by three keys -- its destination IP, its

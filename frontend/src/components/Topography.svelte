@@ -74,6 +74,7 @@
   import { coverageState } from '../lib/coverage.svelte'
   import { edgeCoverage, type Coverage } from '../lib/coverageRule'
   import { composeCommand, reachComposeInput, refusingCommentFor } from '../lib/compose'
+  import { isPort } from '../lib/portMatch'
   import type { ReachStrand, ReachSubject } from '../lib/reach'
   import { hostSubject, portsLine, reachFor, reachLineSummary } from '../lib/reach'
   import { authState } from '../lib/auth.svelte'
@@ -86,7 +87,7 @@
   import { wizardState } from '../lib/wizard.svelte'
   import { familyOf, ADVISORY_INK } from '../lib/flagPalette'
   import { parseCidr, addressInCidr, type ParsedCidr } from '../lib/addressMatch'
-  import { FLAG_TYPE_LABELS } from '../lib/metricsSeries'
+  import { labelFor } from '../lib/metricsSeries'
   import { nightlySummary } from '../lib/watchWindow'
   import type { Flag, WatchlistEntry } from '../lib/types'
   import City from './City.svelte'
@@ -2583,7 +2584,7 @@
   const composePeerName = $derived(compose?.peers[0] ?? (compose?.counterpart === 'internet' ? 'the internet' : (compose?.counterpart ?? '')))
   const chosenPort = $derived.by((): { port: number; proto: string } | null => {
     const free = Number.parseInt(composeFree, 10)
-    if (!Number.isNaN(free) && free > 0 && free < 65536) return { port: free, proto: 'tcp' }
+    if (isPort(free)) return { port: free, proto: 'tcp' }
     if (composePort === null) return null
     const hit = compose?.portHits.find((h) => h.port === composePort)
     return hit ? { port: hit.port, proto: hit.proto } : { port: composePort, proto: 'tcp' }
@@ -3443,7 +3444,7 @@
   const flagPanelRows = $derived(
     sortedActiveFlags.slice(0, PANEL_ROW_CAP).map((f: Flag): FlagPanelRow => {
       const fam = familyOf(f.type)
-      const label = FLAG_TYPE_LABELS[f.type] ?? f.type
+      const label = labelFor(f.type)
       const time = formatHM(f.lastSeen)
       return {
         key: f.id,
