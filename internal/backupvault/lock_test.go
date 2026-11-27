@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/tomlawesome/mikroview/internal/retention"
+	"github.com/tomlawesome/mikroview/internal/retention/retentiontest"
 )
 
 // testPassphrase is long enough to clear MinPassphraseRunes.
@@ -37,7 +38,7 @@ func openVaultAt(t *testing.T, dir string, key *retention.Key) *Vault {
 }
 
 func TestNoPassphraseLeavesTheVaultAsItWas(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	now := time.Now()
 	body := plainBackup(64)
 	if err := v.Store("rb5009", KindBackup, body, now); err != nil {
@@ -61,7 +62,7 @@ func TestNoPassphraseLeavesTheVaultAsItWas(t *testing.T) {
 
 func TestSetPassphraseResealsWhatIsAlreadyStored(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	v := openVaultAt(t, dir, key)
 	now := time.Now()
 	body := plainBackup(64)
@@ -109,7 +110,7 @@ func TestSetPassphraseResealsWhatIsAlreadyStored(t *testing.T) {
 }
 
 func TestLockedVaultStillAcceptsPushesButRefusesReads(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	now := time.Now()
 	if err := v.SetPassphrase(testPassphrase); err != nil {
 		t.Fatalf("SetPassphrase: %v", err)
@@ -147,7 +148,7 @@ func TestLockedVaultStillAcceptsPushesButRefusesReads(t *testing.T) {
 
 func TestReopenedVaultIsLockedAndTheKeyFileAloneDoesNotOpenIt(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	v := openVaultAt(t, dir, key)
 	now := time.Now()
 	if err := v.SetPassphrase(testPassphrase); err != nil {
@@ -189,7 +190,7 @@ func TestReopenedVaultIsLockedAndTheKeyFileAloneDoesNotOpenIt(t *testing.T) {
 }
 
 func TestWrongPassphraseIsRefusedAndLeavesTheVaultLocked(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	if err := v.SetPassphrase(testPassphrase); err != nil {
 		t.Fatalf("SetPassphrase: %v", err)
 	}
@@ -217,7 +218,7 @@ func TestWrongPassphraseIsRefusedAndLeavesTheVaultLocked(t *testing.T) {
 }
 
 func TestPassphraseLengthFloorAndDoubleSetRefused(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	if err := v.SetPassphrase("short"); !errors.Is(err, ErrPassphraseTooShort) {
 		t.Fatalf("SetPassphrase(short) = %v, want ErrPassphraseTooShort", err)
 	}
@@ -233,7 +234,7 @@ func TestPassphraseLengthFloorAndDoubleSetRefused(t *testing.T) {
 }
 
 func TestUnlockAndRemoveNeedAPassphraseToExist(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	if err := v.Unlock(testPassphrase); !errors.Is(err, ErrNoPassphrase) {
 		t.Fatalf("Unlock with no passphrase set = %v, want ErrNoPassphrase", err)
 	}
@@ -244,7 +245,7 @@ func TestUnlockAndRemoveNeedAPassphraseToExist(t *testing.T) {
 
 func TestRemovePassphraseNeedsThePassphraseAndRestoresPlainReads(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	v := openVaultAt(t, dir, key)
 	body := plainBackup(48)
 	if err := v.Store("rb5009", KindBackup, body, time.Now()); err != nil {
@@ -284,7 +285,7 @@ func TestRemovePassphraseNeedsThePassphraseAndRestoresPlainReads(t *testing.T) {
 }
 
 func TestSealedBodyCannotBeMovedToAnotherSlot(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	now := time.Now()
 	if err := v.SetPassphrase(testPassphrase); err != nil {
 		t.Fatalf("SetPassphrase: %v", err)
@@ -316,7 +317,7 @@ func TestSealedBodyCannotBeMovedToAnotherSlot(t *testing.T) {
 }
 
 func TestTamperedEphemeralKeyIsRefused(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	if err := v.SetPassphrase(testPassphrase); err != nil {
 		t.Fatalf("SetPassphrase: %v", err)
 	}
@@ -344,7 +345,7 @@ func TestTamperedEphemeralKeyIsRefused(t *testing.T) {
 
 func TestABackupArrivingDuringRemovePassphraseStaysReadable(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	v := openVaultAt(t, dir, key)
 	now := time.Now()
 	first := plainBackup(64)
@@ -393,7 +394,7 @@ func TestABackupArrivingDuringRemovePassphraseStaysReadable(t *testing.T) {
 
 func TestConcurrentSetPassphraseLeavesEveryFileReadable(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	v := openVaultAt(t, dir, key)
 	now := time.Now()
 	bodies := map[string][]byte{}
@@ -455,7 +456,7 @@ func TestConcurrentSetPassphraseLeavesEveryFileReadable(t *testing.T) {
 
 func TestUnlockRacingRemovePassphraseDoesNotRevive(t *testing.T) {
 	dir := t.TempDir()
-	v := openVaultAt(t, dir, testKey(t))
+	v := openVaultAt(t, dir, retentiontest.TestKey(t))
 	if err := v.Store("rb5009", KindBackup, plainBackup(64), time.Now()); err != nil {
 		t.Fatalf("Store: %v", err)
 	}
@@ -488,7 +489,7 @@ func TestUnlockRacingRemovePassphraseDoesNotRevive(t *testing.T) {
 
 func TestARemovalThatCannotFinishLeavesTheVaultLocked(t *testing.T) {
 	dir := t.TempDir()
-	v := openVaultAt(t, dir, testKey(t))
+	v := openVaultAt(t, dir, retentiontest.TestKey(t))
 	if err := v.Store("rb5009", KindBackup, plainBackup(64), time.Now()); err != nil {
 		t.Fatalf("Store: %v", err)
 	}
@@ -586,7 +587,7 @@ func TestSealingToTheVaultKeyDoesNotCopyTheBody(t *testing.T) {
 
 func TestLockDuringRemovePassphraseDoesNotStrandTheConversion(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	v := openVaultAt(t, dir, key)
 	now := time.Now()
 	bodies := map[string][]byte{}
@@ -628,7 +629,7 @@ func TestLockDuringRemovePassphraseDoesNotStrandTheConversion(t *testing.T) {
 }
 
 func TestLockDuringSetPassphraseKeepsTheKeyTheCallerIsPromised(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	now := time.Now()
 	for i := range 3 {
 		if err := v.Store("rb5009", KindBackup, plainBackup(48+i), now.Add(time.Duration(i)*time.Minute)); err != nil {
@@ -662,7 +663,7 @@ func TestLockDuringSetPassphraseKeepsTheKeyTheCallerIsPromised(t *testing.T) {
 // to be hit rather than asserting on what came out.
 
 func TestOpenRacingLockIsNotADataRace(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	if err := v.Store("rb5009", KindBackup, plainBackup(64), time.Now()); err != nil {
 		t.Fatalf("Store: %v", err)
 	}
@@ -695,7 +696,7 @@ func TestOpenRacingLockIsNotADataRace(t *testing.T) {
 }
 
 func TestUnlockRacingSetPassphraseIsNotADataRace(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	if err := v.Store("rb5009", KindBackup, plainBackup(64), time.Now()); err != nil {
 		t.Fatalf("Store: %v", err)
 	}
@@ -728,7 +729,7 @@ func TestUnlockRacingSetPassphraseIsNotADataRace(t *testing.T) {
 // pass costs.
 func resealFixture(t *testing.T, count, size int) *Vault {
 	t.Helper()
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	now := time.Now()
 	for i := range count {
 		if err := v.Store("rb5009", KindBackup, plainBackup(size), now.Add(time.Duration(i)*time.Minute)); err != nil {
@@ -773,7 +774,7 @@ func TestAResealPassSkipsAConvertedFileWithoutReadingIt(t *testing.T) {
 
 func TestChangePassphraseSwapsWhichOneUnlocksAndKeepsStoredBackups(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	v := openVaultAt(t, dir, key)
 	body := plainBackup(48)
 	if err := v.Store("rb5009", KindBackup, body, time.Now()); err != nil {
@@ -819,7 +820,7 @@ func TestChangePassphraseSwapsWhichOneUnlocksAndKeepsStoredBackups(t *testing.T)
 }
 
 func TestChangePassphraseWithTheWrongCurrentOneIsRefused(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	if err := v.SetPassphrase(testPassphrase); err != nil {
 		t.Fatalf("SetPassphrase: %v", err)
 	}
@@ -842,7 +843,7 @@ func TestAnInterruptedChangeLeavesTheOldPassphraseWorking(t *testing.T) {
 		t.Skip("running as root: a read-only directory would not refuse the write")
 	}
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	v := openVaultAt(t, dir, key)
 	if err := v.Store("rb5009", KindBackup, plainBackup(32), time.Now()); err != nil {
 		t.Fatalf("Store: %v", err)
@@ -892,7 +893,7 @@ func TestAnInterruptedChangeLeavesTheOldPassphraseWorking(t *testing.T) {
 }
 
 func TestChangePassphraseNeedsOneToAlreadyBeSet(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	if err := v.ChangePassphrase(testPassphrase, "a different passphrase entirely"); !errors.Is(err, ErrNoPassphrase) {
 		t.Fatalf("ChangePassphrase with none set = %v, want ErrNoPassphrase", err)
 	}
@@ -901,7 +902,7 @@ func TestChangePassphraseNeedsOneToAlreadyBeSet(t *testing.T) {
 func TestChangePassphraseLeavesLockedStateAsItFoundIt(t *testing.T) {
 	const newPassphrase = "a different passphrase entirely"
 
-	unlocked := openVault(t, testKey(t))
+	unlocked := openVault(t, retentiontest.TestKey(t))
 	if err := unlocked.SetPassphrase(testPassphrase); err != nil {
 		t.Fatalf("SetPassphrase: %v", err)
 	}
@@ -912,7 +913,7 @@ func TestChangePassphraseLeavesLockedStateAsItFoundIt(t *testing.T) {
 		t.Fatal("a change locked a vault that was unlocked when it started")
 	}
 
-	locked := openVault(t, testKey(t))
+	locked := openVault(t, retentiontest.TestKey(t))
 	if err := locked.SetPassphrase(testPassphrase); err != nil {
 		t.Fatalf("SetPassphrase: %v", err)
 	}
