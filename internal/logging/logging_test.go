@@ -299,3 +299,22 @@ func TestAttrValueQuotesABidiOverride(t *testing.T) {
 		t.Errorf("quoteAttrValue left a bidi override unescaped: %q", got)
 	}
 }
+
+func TestPrintableAndAttrQuotingDoNotPassLineAndParagraphSeparators(t *testing.T) {
+	for name, sep := range map[string]string{
+		"line separator":      " ",
+		"paragraph separator": " ",
+	} {
+		in := "alice" + sep + "admin"
+		if got := Printable(in); strings.Contains(got, sep) {
+			t.Errorf("Printable(%q) = %q, still contains the %s", in, got, name)
+		}
+
+		var buf strings.Builder
+		h := &handler{w: &buf, level: slog.LevelInfo, color: false, mu: &sync.Mutex{}}
+		slog.New(h).With(slog.String("component", "test")).Warn("msg", "who", in)
+		if strings.Contains(buf.String(), sep) {
+			t.Errorf("a logged attribute value kept the raw %s: %q", name, buf.String())
+		}
+	}
+}

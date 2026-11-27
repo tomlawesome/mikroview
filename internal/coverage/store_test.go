@@ -292,3 +292,18 @@ func TestDeleteLeavesTheDeclarationInPlaceWhenPersistFails(t *testing.T) {
 		t.Errorf("expected the declaration to still exist after a failed persist, got %+v", s.List())
 	}
 }
+
+func TestPutRejectsLineAndParagraphSeparators(t *testing.T) {
+	s, _ := Open("")
+	for name, sep := range map[string]string{
+		"line separator":      " ",
+		"paragraph separator": " ",
+	} {
+		if _, err := s.Put("ether1|bridge1", "safe"+sep+"wrong", "admin"); err != ErrInvalidDeclaration {
+			t.Errorf("Put with a %s in the reason = %v, want ErrInvalidDeclaration", name, err)
+		}
+		if _, err := s.Put("ether1"+sep+"bridge1", "a reason", "admin"); err != ErrInvalidDeclaration {
+			t.Errorf("Put with a %s in the key = %v, want ErrInvalidDeclaration", name, err)
+		}
+	}
+}
