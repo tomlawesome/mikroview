@@ -49,20 +49,18 @@ func levelOf(line string) string {
 // failure while it warned about the others. Every failure is logged, at
 // the same level, with one wording. The write failure is caused with
 // RLIMIT_FSIZE (every write fails with EFBIG, the runtime ignores the
-// SIGXFSZ); the already-logged failure (a directory the process cannot
-// create a file in) is the reference for level and wording. The marshal
+// SIGXFSZ); the already-logged failure (a cache directory that cannot be
+// created) is the reference for level and wording. The marshal
 // and chmod failures cannot be caused from outside.
 func TestSaveStateLogsEveryFailureAlike1511(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("running as root: directory permissions do not stop root, so the reference failure cannot be caused")
-	}
-
-	// Reference: a read-only cache directory (already logged today).
-	roDir := filepath.Join(t.TempDir(), "geoip")
-	if err := os.Mkdir(roDir, 0o500); err != nil {
+	// Reference: a cache directory that cannot exist, because a regular
+	// file sits where its parent should be (already logged today, and it
+	// fails for root too, so the test runs in CI).
+	blocker := filepath.Join(t.TempDir(), "not-a-directory")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(roDir, 0o700) })
+	roDir := filepath.Join(blocker, "geoip")
 	roLogs := &logBuf{}
 	m := New(Options{CacheDir: roDir, Log: slog.New(slog.NewTextHandler(roLogs, nil))})
 	t.Cleanup(m.Close)
