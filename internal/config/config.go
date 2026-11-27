@@ -1686,391 +1686,175 @@ func loadYAML(path string, cfg *Config) error {
 	return nil
 }
 
+// envString, envInt, envDuration, envBool and envFloat apply one
+// environment override. v is the raw value (callers pass os.Getenv with a
+// literal name so TestEveryEnvOverrideIsDocumented can find it). Empty or
+// unparseable values leave *dst untouched.
+func envString(v string, dst *string) {
+	if v != "" {
+		*dst = v
+	}
+}
+
+func envInt(v string, dst *int) {
+	if v == "" {
+		return
+	}
+	if n, err := strconv.Atoi(v); err == nil {
+		*dst = n
+	}
+}
+
+func envDuration(v string, dst *time.Duration) {
+	if v == "" {
+		return
+	}
+	if d, err := time.ParseDuration(v); err == nil {
+		*dst = d
+	}
+}
+
+func envBool(v string, dst *bool) {
+	if v == "" {
+		return
+	}
+	if b, err := strconv.ParseBool(v); err == nil {
+		*dst = b
+	}
+}
+
+func envFloat(v string, dst *float64) {
+	if v == "" {
+		return
+	}
+	if f, err := strconv.ParseFloat(v, 64); err == nil {
+		*dst = f
+	}
+}
+
 func applyEnv(cfg *Config) {
-	if v := os.Getenv("MIKROVIEW_LISTEN_SYSLOG_TLS"); v != "" {
-		cfg.Listen.SyslogTLS = v
-	}
-	if v := os.Getenv("MIKROVIEW_LISTEN_HTTP"); v != "" {
-		cfg.Listen.HTTP = v
-	}
-	if v := os.Getenv("MIKROVIEW_LISTEN_HTTP_REDIRECT"); v != "" {
-		cfg.Listen.HTTPRedirect = v
-	}
-	if v := os.Getenv("MIKROVIEW_RECOVERY_PEPPER_FILE"); v != "" {
-		cfg.Auth.RecoveryPepperPath = v
-	}
+	envString(os.Getenv("MIKROVIEW_LISTEN_SYSLOG_TLS"), &cfg.Listen.SyslogTLS)
+	envString(os.Getenv("MIKROVIEW_LISTEN_HTTP"), &cfg.Listen.HTTP)
+	envString(os.Getenv("MIKROVIEW_LISTEN_HTTP_REDIRECT"), &cfg.Listen.HTTPRedirect)
+	envString(os.Getenv("MIKROVIEW_RECOVERY_PEPPER_FILE"), &cfg.Auth.RecoveryPepperPath)
 	if v := os.Getenv("MIKROVIEW_TRUSTED_PROXIES"); v != "" {
 		cfg.Listen.TrustedProxies = parseStringList(v)
 	}
-	if v := os.Getenv("MIKROVIEW_CLIENT_IP_HEADER"); v != "" {
-		cfg.Listen.ClientIPHeader = v
-	}
-	if v := os.Getenv("MIKROVIEW_STORE_RETENTION"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			cfg.Store.Retention = d
-		}
-	}
+	envString(os.Getenv("MIKROVIEW_CLIENT_IP_HEADER"), &cfg.Listen.ClientIPHeader)
+	envDuration(os.Getenv("MIKROVIEW_STORE_RETENTION"), &cfg.Store.Retention)
 	if v := os.Getenv("MIKROVIEW_STORE_MAX_MEMORY"); v != "" {
 		if b, err := ParseByteSize(v); err == nil {
 			cfg.Store.MaxMemory = b
 		}
 	}
-	if v := os.Getenv("MIKROVIEW_LOG_LEVEL"); v != "" {
-		cfg.Log.Level = v
-	}
-	if v := os.Getenv("MIKROVIEW_ABUSEIPDB_KEY"); v != "" {
-		cfg.Reputation.AbuseIPDBKey = v
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_STORE_PATH"); v != "" {
-		cfg.Flags.StorePath = v
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_PORT_SCAN_THRESHOLD"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.Flags.PortScanThreshold = n
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_PORT_SCAN_WINDOW"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			cfg.Flags.PortScanWindow = d
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_ACTIVITY_SPIKE_THRESHOLD"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.Flags.ActivitySpikeThreshold = n
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_ACTIVITY_SPIKE_WINDOW"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			cfg.Flags.ActivitySpikeWindow = d
-		}
-	}
+	envString(os.Getenv("MIKROVIEW_LOG_LEVEL"), &cfg.Log.Level)
+	envString(os.Getenv("MIKROVIEW_ABUSEIPDB_KEY"), &cfg.Reputation.AbuseIPDBKey)
+	envString(os.Getenv("MIKROVIEW_FLAGS_STORE_PATH"), &cfg.Flags.StorePath)
+	envInt(os.Getenv("MIKROVIEW_FLAGS_PORT_SCAN_THRESHOLD"), &cfg.Flags.PortScanThreshold)
+	envDuration(os.Getenv("MIKROVIEW_FLAGS_PORT_SCAN_WINDOW"), &cfg.Flags.PortScanWindow)
+	envInt(os.Getenv("MIKROVIEW_FLAGS_ACTIVITY_SPIKE_THRESHOLD"), &cfg.Flags.ActivitySpikeThreshold)
+	envDuration(os.Getenv("MIKROVIEW_FLAGS_ACTIVITY_SPIKE_WINDOW"), &cfg.Flags.ActivitySpikeWindow)
 	if v := os.Getenv("MIKROVIEW_FLAGS_CRITICAL_PORTS"); v != "" {
 		if ports, ok := parseIntList(v); ok {
 			cfg.Flags.CriticalPorts = ports
 		}
 	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_CRITICAL_PORT_THRESHOLD"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.Flags.CriticalPortThreshold = n
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_CRITICAL_PORT_WINDOW"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			cfg.Flags.CriticalPortWindow = d
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_GLOBAL_SPIKE_MULTIPLIER"); v != "" {
-		if f, err := strconv.ParseFloat(v, 64); err == nil {
-			cfg.Flags.GlobalSpikeMultiplier = f
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_GLOBAL_SPIKE_MIN_EPS"); v != "" {
-		if f, err := strconv.ParseFloat(v, 64); err == nil {
-			cfg.Flags.GlobalSpikeMinEPS = f
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_GLOBAL_SPIKE_WARMUP_SAMPLES"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.Flags.GlobalSpikeWarmupSamples = n
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_DISTRIBUTED_BRUTE_FORCE_THRESHOLD"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.Flags.DistributedBruteForceThreshold = n
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_DISTRIBUTED_BRUTE_FORCE_WINDOW"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			cfg.Flags.DistributedBruteForceWindow = d
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_OUTBOUND_ANOMALY_THRESHOLD"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.Flags.OutboundAnomalyThreshold = n
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_OUTBOUND_ANOMALY_WINDOW"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			cfg.Flags.OutboundAnomalyWindow = d
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_INTERNAL_RECON_THRESHOLD"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.Flags.InternalReconThreshold = n
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_INTERNAL_RECON_WINDOW"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			cfg.Flags.InternalReconWindow = d
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_RULE_SPIKE_MULTIPLIER"); v != "" {
-		if f, err := strconv.ParseFloat(v, 64); err == nil {
-			cfg.Flags.RuleSpikeMultiplier = f
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_RULE_SPIKE_MIN_RATE"); v != "" {
-		if f, err := strconv.ParseFloat(v, 64); err == nil {
-			cfg.Flags.RuleSpikeMinRate = f
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_RULE_SPIKE_WINDOW"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			cfg.Flags.RuleSpikeWindow = d
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_RULE_SPIKE_WARMUP_SAMPLES"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.Flags.RuleSpikeWarmupSamples = n
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_REPEATED_DROPS_THRESHOLD"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.Flags.RepeatedDropsThreshold = n
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_REPEATED_DROPS_WINDOW"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			cfg.Flags.RepeatedDropsWindow = d
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_HOST_ACTIVITY_MULTIPLIER"); v != "" {
-		if f, err := strconv.ParseFloat(v, 64); err == nil {
-			cfg.Flags.HostActivityMultiplier = f
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_HOST_ACTIVITY_WARMUP_SAMPLES"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.Flags.HostActivityWarmupSamples = n
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_LOW_SLOW_SCAN_WINDOW"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			cfg.Flags.LowSlowScanWindow = d
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_LOW_SLOW_SCAN_PORT_THRESHOLD"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.Flags.LowSlowScanPortThreshold = n
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_LOW_SLOW_SCAN_HOST_THRESHOLD"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.Flags.LowSlowScanHostThreshold = n
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_LOW_SLOW_SCAN_MIN_OBSERVATION"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			cfg.Flags.LowSlowScanMinObservation = d
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_LOW_SLOW_SCAN_DROP_RATIO"); v != "" {
-		if f, err := strconv.ParseFloat(v, 64); err == nil {
-			cfg.Flags.LowSlowScanDropRatio = f
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_LOW_SLOW_SCAN_BASELINE_MULTIPLIER"); v != "" {
-		if f, err := strconv.ParseFloat(v, 64); err == nil {
-			cfg.Flags.LowSlowScanBaselineMultiplier = f
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_OFF_HOURS_START_HOUR"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.Flags.OffHoursStartHour = n
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_OFF_HOURS_END_HOUR"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.Flags.OffHoursEndHour = n
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_OFF_HOURS_MIN_SAMPLE_DAYS"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.Flags.OffHoursMinSampleDays = n
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_OFF_HOURS_MIN_COUNT"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.Flags.OffHoursMinCount = n
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_DEVICE_STALE_AFTER"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			cfg.Flags.DeviceStaleAfter = d
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_RULE_USAGE_STORE_PATH"); v != "" {
-		cfg.Flags.RuleUsageStorePath = v
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_STALE_RULE_DAYS"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.Flags.StaleRuleDays = n
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_STALE_RULE_CHECK_INTERVAL"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			cfg.Flags.StaleRuleCheckInterval = d
-		}
-	}
+	envInt(os.Getenv("MIKROVIEW_FLAGS_CRITICAL_PORT_THRESHOLD"), &cfg.Flags.CriticalPortThreshold)
+	envDuration(os.Getenv("MIKROVIEW_FLAGS_CRITICAL_PORT_WINDOW"), &cfg.Flags.CriticalPortWindow)
+	envFloat(os.Getenv("MIKROVIEW_FLAGS_GLOBAL_SPIKE_MULTIPLIER"), &cfg.Flags.GlobalSpikeMultiplier)
+	envFloat(os.Getenv("MIKROVIEW_FLAGS_GLOBAL_SPIKE_MIN_EPS"), &cfg.Flags.GlobalSpikeMinEPS)
+	envInt(os.Getenv("MIKROVIEW_FLAGS_GLOBAL_SPIKE_WARMUP_SAMPLES"), &cfg.Flags.GlobalSpikeWarmupSamples)
+	envInt(os.Getenv("MIKROVIEW_FLAGS_DISTRIBUTED_BRUTE_FORCE_THRESHOLD"), &cfg.Flags.DistributedBruteForceThreshold)
+	envDuration(os.Getenv("MIKROVIEW_FLAGS_DISTRIBUTED_BRUTE_FORCE_WINDOW"), &cfg.Flags.DistributedBruteForceWindow)
+	envInt(os.Getenv("MIKROVIEW_FLAGS_OUTBOUND_ANOMALY_THRESHOLD"), &cfg.Flags.OutboundAnomalyThreshold)
+	envDuration(os.Getenv("MIKROVIEW_FLAGS_OUTBOUND_ANOMALY_WINDOW"), &cfg.Flags.OutboundAnomalyWindow)
+	envInt(os.Getenv("MIKROVIEW_FLAGS_INTERNAL_RECON_THRESHOLD"), &cfg.Flags.InternalReconThreshold)
+	envDuration(os.Getenv("MIKROVIEW_FLAGS_INTERNAL_RECON_WINDOW"), &cfg.Flags.InternalReconWindow)
+	envFloat(os.Getenv("MIKROVIEW_FLAGS_RULE_SPIKE_MULTIPLIER"), &cfg.Flags.RuleSpikeMultiplier)
+	envFloat(os.Getenv("MIKROVIEW_FLAGS_RULE_SPIKE_MIN_RATE"), &cfg.Flags.RuleSpikeMinRate)
+	envDuration(os.Getenv("MIKROVIEW_FLAGS_RULE_SPIKE_WINDOW"), &cfg.Flags.RuleSpikeWindow)
+	envInt(os.Getenv("MIKROVIEW_FLAGS_RULE_SPIKE_WARMUP_SAMPLES"), &cfg.Flags.RuleSpikeWarmupSamples)
+	envInt(os.Getenv("MIKROVIEW_FLAGS_REPEATED_DROPS_THRESHOLD"), &cfg.Flags.RepeatedDropsThreshold)
+	envDuration(os.Getenv("MIKROVIEW_FLAGS_REPEATED_DROPS_WINDOW"), &cfg.Flags.RepeatedDropsWindow)
+	envFloat(os.Getenv("MIKROVIEW_FLAGS_HOST_ACTIVITY_MULTIPLIER"), &cfg.Flags.HostActivityMultiplier)
+	envInt(os.Getenv("MIKROVIEW_FLAGS_HOST_ACTIVITY_WARMUP_SAMPLES"), &cfg.Flags.HostActivityWarmupSamples)
+	envDuration(os.Getenv("MIKROVIEW_FLAGS_LOW_SLOW_SCAN_WINDOW"), &cfg.Flags.LowSlowScanWindow)
+	envInt(os.Getenv("MIKROVIEW_FLAGS_LOW_SLOW_SCAN_PORT_THRESHOLD"), &cfg.Flags.LowSlowScanPortThreshold)
+	envInt(os.Getenv("MIKROVIEW_FLAGS_LOW_SLOW_SCAN_HOST_THRESHOLD"), &cfg.Flags.LowSlowScanHostThreshold)
+	envDuration(os.Getenv("MIKROVIEW_FLAGS_LOW_SLOW_SCAN_MIN_OBSERVATION"), &cfg.Flags.LowSlowScanMinObservation)
+	envFloat(os.Getenv("MIKROVIEW_FLAGS_LOW_SLOW_SCAN_DROP_RATIO"), &cfg.Flags.LowSlowScanDropRatio)
+	envFloat(os.Getenv("MIKROVIEW_FLAGS_LOW_SLOW_SCAN_BASELINE_MULTIPLIER"), &cfg.Flags.LowSlowScanBaselineMultiplier)
+	envInt(os.Getenv("MIKROVIEW_FLAGS_OFF_HOURS_START_HOUR"), &cfg.Flags.OffHoursStartHour)
+	envInt(os.Getenv("MIKROVIEW_FLAGS_OFF_HOURS_END_HOUR"), &cfg.Flags.OffHoursEndHour)
+	envInt(os.Getenv("MIKROVIEW_FLAGS_OFF_HOURS_MIN_SAMPLE_DAYS"), &cfg.Flags.OffHoursMinSampleDays)
+	envInt(os.Getenv("MIKROVIEW_FLAGS_OFF_HOURS_MIN_COUNT"), &cfg.Flags.OffHoursMinCount)
+	envDuration(os.Getenv("MIKROVIEW_FLAGS_DEVICE_STALE_AFTER"), &cfg.Flags.DeviceStaleAfter)
+	envString(os.Getenv("MIKROVIEW_FLAGS_RULE_USAGE_STORE_PATH"), &cfg.Flags.RuleUsageStorePath)
+	envInt(os.Getenv("MIKROVIEW_FLAGS_STALE_RULE_DAYS"), &cfg.Flags.StaleRuleDays)
+	envDuration(os.Getenv("MIKROVIEW_FLAGS_STALE_RULE_CHECK_INTERVAL"), &cfg.Flags.StaleRuleCheckInterval)
 	if v := os.Getenv("MIKROVIEW_FLAGS_VPN_INTERFACES"); v != "" {
 		cfg.Flags.VPNInterfaces = parseStringList(v)
 	}
-	if v := os.Getenv("MIKROVIEW_FLAGS_VPN_CONFIDENCE_MULTIPLIER"); v != "" {
-		if f, err := strconv.ParseFloat(v, 64); err == nil {
-			cfg.Flags.VPNConfidenceMultiplier = f
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_AUTH_STORE_PATH"); v != "" {
-		cfg.Auth.StorePath = v
-	}
-	if v := os.Getenv("MIKROVIEW_AUTH_SECURE_COOKIE"); v != "" {
-		if b, err := strconv.ParseBool(v); err == nil {
-			cfg.Auth.SecureCookie = b
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_AUTH_SESSION_TTL"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			cfg.Auth.SessionTTL = d
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_AUTH_SESSION_MAX_LIFETIME"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			cfg.Auth.SessionMaxLifetime = d
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_ENTITIES_STORE_PATH"); v != "" {
-		cfg.Entities.StorePath = v
-	}
-	if v := os.Getenv("MIKROVIEW_COVERAGE_STORE_PATH"); v != "" {
-		cfg.Coverage.StorePath = v
-	}
-	if v := os.Getenv("MIKROVIEW_HOSTS_STORE_PATH"); v != "" {
-		cfg.Hosts.StorePath = v
-	}
-	if v := os.Getenv("MIKROVIEW_SEEN_STORE_PATH"); v != "" {
-		cfg.Seen.StorePath = v
-	}
-	if v := os.Getenv("MIKROVIEW_BASELINE_STORE_PATH"); v != "" {
-		cfg.Baseline.StorePath = v
-	}
-	if v := os.Getenv("MIKROVIEW_AUDIT_STORE_PATH"); v != "" {
-		cfg.Audit.StorePath = v
-	}
-	if v := os.Getenv("MIKROVIEW_SETUP_STORE_PATH"); v != "" {
-		cfg.Setup.StorePath = v
-	}
-	if v := os.Getenv("MIKROVIEW_WATCHLIST_MATCH_LOG_PATH"); v != "" {
-		cfg.Watchlist.MatchLogPath = v
-	}
-	if v := os.Getenv("MIKROVIEW_WATCHLIST_MATCH_LOG_CAPACITY"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.Watchlist.MatchLogCapacity = n
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_WATCHLIST_SUGGESTIONS_STORE_PATH"); v != "" {
-		cfg.Watchlist.SuggestionsStorePath = v
-	}
-	if v := os.Getenv("MIKROVIEW_WATCHLIST_MATCH_LOG_RETENTION"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			cfg.Watchlist.MatchLogRetention = d
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_AUTH_TOKENS_STORE_PATH"); v != "" {
-		cfg.Auth.TokensStorePath = v
-	}
-	if v := os.Getenv("MIKROVIEW_AUTH_SIGN_INS_STORE_PATH"); v != "" {
-		cfg.Auth.SignInsStorePath = v
-	}
-	if v := os.Getenv("MIKROVIEW_AUTH_ADMIN_PASSKEY"); v != "" {
-		cfg.Auth.AdminPasskey = v
-	}
-	if v := os.Getenv("MIKROVIEW_NOTIFY_BATCH_WINDOW"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			cfg.Notify.BatchWindow = d
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_NOTIFY_SMTP_HOST"); v != "" {
-		cfg.Notify.SMTP.Host = v
-	}
-	if v := os.Getenv("MIKROVIEW_NOTIFY_SMTP_PORT"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.Notify.SMTP.Port = n
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_NOTIFY_SMTP_USERNAME"); v != "" {
-		cfg.Notify.SMTP.Username = v
-	}
+	envFloat(os.Getenv("MIKROVIEW_FLAGS_VPN_CONFIDENCE_MULTIPLIER"), &cfg.Flags.VPNConfidenceMultiplier)
+	envString(os.Getenv("MIKROVIEW_AUTH_STORE_PATH"), &cfg.Auth.StorePath)
+	envBool(os.Getenv("MIKROVIEW_AUTH_SECURE_COOKIE"), &cfg.Auth.SecureCookie)
+	envDuration(os.Getenv("MIKROVIEW_AUTH_SESSION_TTL"), &cfg.Auth.SessionTTL)
+	envDuration(os.Getenv("MIKROVIEW_AUTH_SESSION_MAX_LIFETIME"), &cfg.Auth.SessionMaxLifetime)
+	envString(os.Getenv("MIKROVIEW_ENTITIES_STORE_PATH"), &cfg.Entities.StorePath)
+	envString(os.Getenv("MIKROVIEW_COVERAGE_STORE_PATH"), &cfg.Coverage.StorePath)
+	envString(os.Getenv("MIKROVIEW_HOSTS_STORE_PATH"), &cfg.Hosts.StorePath)
+	envString(os.Getenv("MIKROVIEW_SEEN_STORE_PATH"), &cfg.Seen.StorePath)
+	envString(os.Getenv("MIKROVIEW_BASELINE_STORE_PATH"), &cfg.Baseline.StorePath)
+	envString(os.Getenv("MIKROVIEW_AUDIT_STORE_PATH"), &cfg.Audit.StorePath)
+	envString(os.Getenv("MIKROVIEW_SETUP_STORE_PATH"), &cfg.Setup.StorePath)
+	envString(os.Getenv("MIKROVIEW_WATCHLIST_MATCH_LOG_PATH"), &cfg.Watchlist.MatchLogPath)
+	envInt(os.Getenv("MIKROVIEW_WATCHLIST_MATCH_LOG_CAPACITY"), &cfg.Watchlist.MatchLogCapacity)
+	envString(os.Getenv("MIKROVIEW_WATCHLIST_SUGGESTIONS_STORE_PATH"), &cfg.Watchlist.SuggestionsStorePath)
+	envDuration(os.Getenv("MIKROVIEW_WATCHLIST_MATCH_LOG_RETENTION"), &cfg.Watchlist.MatchLogRetention)
+	envString(os.Getenv("MIKROVIEW_AUTH_TOKENS_STORE_PATH"), &cfg.Auth.TokensStorePath)
+	envString(os.Getenv("MIKROVIEW_AUTH_SIGN_INS_STORE_PATH"), &cfg.Auth.SignInsStorePath)
+	envString(os.Getenv("MIKROVIEW_AUTH_ADMIN_PASSKEY"), &cfg.Auth.AdminPasskey)
+	envDuration(os.Getenv("MIKROVIEW_NOTIFY_BATCH_WINDOW"), &cfg.Notify.BatchWindow)
+	envString(os.Getenv("MIKROVIEW_NOTIFY_SMTP_HOST"), &cfg.Notify.SMTP.Host)
+	envInt(os.Getenv("MIKROVIEW_NOTIFY_SMTP_PORT"), &cfg.Notify.SMTP.Port)
+	envString(os.Getenv("MIKROVIEW_NOTIFY_SMTP_USERNAME"), &cfg.Notify.SMTP.Username)
 	// Password is the one field here worth a secret-via-env path even
 	// with a config file in play, same reasoning MIKROVIEW_ABUSEIPDB_KEY
 	// already establishes -- a credential doesn't have to sit in
 	// config.yaml just because the rest of the block does.
-	if v := os.Getenv("MIKROVIEW_NOTIFY_SMTP_PASSWORD"); v != "" {
-		cfg.Notify.SMTP.Password = v
-	}
-	if v := os.Getenv("MIKROVIEW_NOTIFY_SMTP_TLS_MODE"); v != "" {
-		cfg.Notify.SMTP.TLSMode = v
-	}
-	if v := os.Getenv("MIKROVIEW_NOTIFY_SMTP_FROM"); v != "" {
-		cfg.Notify.SMTP.From = v
-	}
+	envString(os.Getenv("MIKROVIEW_NOTIFY_SMTP_PASSWORD"), &cfg.Notify.SMTP.Password)
+	envString(os.Getenv("MIKROVIEW_NOTIFY_SMTP_TLS_MODE"), &cfg.Notify.SMTP.TLSMode)
+	envString(os.Getenv("MIKROVIEW_NOTIFY_SMTP_FROM"), &cfg.Notify.SMTP.From)
 	if v := os.Getenv("MIKROVIEW_NOTIFY_SMTP_TO"); v != "" {
 		cfg.Notify.SMTP.To = parseStringList(v)
 	}
-	if v := os.Getenv("MIKROVIEW_NOTIFY_PUSHOVER_TOKEN"); v != "" {
-		cfg.Notify.Pushover.Token = v
-	}
-	if v := os.Getenv("MIKROVIEW_NOTIFY_PUSHOVER_USER"); v != "" {
-		cfg.Notify.Pushover.User = v
-	}
-	if v := os.Getenv("MIKROVIEW_NOTIFY_WEBHOOK_URL"); v != "" {
-		cfg.Notify.Webhook.URL = v
-	}
+	envString(os.Getenv("MIKROVIEW_NOTIFY_PUSHOVER_TOKEN"), &cfg.Notify.Pushover.Token)
+	envString(os.Getenv("MIKROVIEW_NOTIFY_PUSHOVER_USER"), &cfg.Notify.Pushover.User)
+	envString(os.Getenv("MIKROVIEW_NOTIFY_WEBHOOK_URL"), &cfg.Notify.Webhook.URL)
 	// Headers is deliberately not env-configurable: it's a map, not a
 	// scalar, same "structured value doesn't map cleanly onto one env
 	// var" reasoning Flags.Detectors/Devices/RuleNames/HostNames already
 	// give for staying YAML-only.
-	if v := os.Getenv("MIKROVIEW_TLS_ENABLED"); v != "" {
-		if b, err := strconv.ParseBool(v); err == nil {
-			cfg.TLS.Enabled = b
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_POSTGRES_DSN_FILE"); v != "" {
-		cfg.Postgres.DSNFile = v
-	}
-	if v := os.Getenv("MIKROVIEW_TLS_CERT_FILE"); v != "" {
-		cfg.TLS.CertFile = v
-	}
-	if v := os.Getenv("MIKROVIEW_TLS_KEY_FILE"); v != "" {
-		cfg.TLS.KeyFile = v
-	}
+	envBool(os.Getenv("MIKROVIEW_TLS_ENABLED"), &cfg.TLS.Enabled)
+	envString(os.Getenv("MIKROVIEW_POSTGRES_DSN_FILE"), &cfg.Postgres.DSNFile)
+	envString(os.Getenv("MIKROVIEW_TLS_CERT_FILE"), &cfg.TLS.CertFile)
+	envString(os.Getenv("MIKROVIEW_TLS_KEY_FILE"), &cfg.TLS.KeyFile)
 	if v := os.Getenv("MIKROVIEW_TLS_HOSTS"); v != "" {
 		cfg.TLS.Hosts = parseStringList(v)
 	}
-	if v := os.Getenv("MIKROVIEW_TLS_STORE_PATH"); v != "" {
-		cfg.TLS.StorePath = v
-	}
+	envString(os.Getenv("MIKROVIEW_TLS_STORE_PATH"), &cfg.TLS.StorePath)
 	// MIKROVIEW_PUBLIC_URL, not MV_PUBLIC_URL as issue #1250 first
 	// proposed -- every env var in this codebase is MIKROVIEW_*, so the
 	// issue's name loses to the convention (see the ratified design,
 	// docs/plans/passkeys-second-factor.md).
-	if v := os.Getenv("MIKROVIEW_PUBLIC_URL"); v != "" {
-		cfg.PublicURL = v
-	}
-	if v := os.Getenv("MIKROVIEW_OIDC_ISSUER_URL"); v != "" {
-		cfg.OIDC.IssuerURL = v
-	}
-	if v := os.Getenv("MIKROVIEW_OIDC_CLIENT_ID"); v != "" {
-		cfg.OIDC.ClientID = v
-	}
+	envString(os.Getenv("MIKROVIEW_PUBLIC_URL"), &cfg.PublicURL)
+	envString(os.Getenv("MIKROVIEW_OIDC_ISSUER_URL"), &cfg.OIDC.IssuerURL)
+	envString(os.Getenv("MIKROVIEW_OIDC_CLIENT_ID"), &cfg.OIDC.ClientID)
 	// Secret-via-env, same precedent as MIKROVIEW_NOTIFY_SMTP_PASSWORD/
 	// MIKROVIEW_ABUSEIPDB_KEY -- a credential doesn't have to sit in
 	// config.yaml just because the rest of the block does.
-	if v := os.Getenv("MIKROVIEW_OIDC_CLIENT_SECRET"); v != "" {
-		cfg.OIDC.ClientSecret = v
-	}
-	if v := os.Getenv("MIKROVIEW_OIDC_PUBLIC_BASE_URL"); v != "" {
-		cfg.OIDC.PublicBaseURL = v
-	}
+	envString(os.Getenv("MIKROVIEW_OIDC_CLIENT_SECRET"), &cfg.OIDC.ClientSecret)
+	envString(os.Getenv("MIKROVIEW_OIDC_PUBLIC_BASE_URL"), &cfg.OIDC.PublicBaseURL)
 	if v := os.Getenv("MIKROVIEW_OIDC_SCOPES"); v != "" {
 		cfg.OIDC.Scopes = parseStringList(v)
 	}
@@ -2082,102 +1866,46 @@ func applyEnv(cfg *Config) {
 	if v := os.Getenv("MIKROVIEW_OIDC_ALLOWED_GROUPS"); v != "" {
 		cfg.OIDC.AllowedGroups = parseStringList(v)
 	}
-	if v := os.Getenv("MIKROVIEW_OIDC_GROUPS_CLAIM"); v != "" {
-		cfg.OIDC.GroupsClaim = v
-	}
+	envString(os.Getenv("MIKROVIEW_OIDC_GROUPS_CLAIM"), &cfg.OIDC.GroupsClaim)
 	if v := os.Getenv("MIKROVIEW_OIDC_ALLOWED_EMAILS"); v != "" {
 		cfg.OIDC.AllowedEmails = parseStringList(v)
 	}
 	if v := os.Getenv("MIKROVIEW_OIDC_ALLOWED_EMAIL_DOMAINS"); v != "" {
 		cfg.OIDC.AllowedEmailDomains = parseStringList(v)
 	}
-	if v := os.Getenv("MIKROVIEW_DEVICE_MAC_STORE_PATH"); v != "" {
-		cfg.DeviceMAC.StorePath = v
-	}
+	envString(os.Getenv("MIKROVIEW_DEVICE_MAC_STORE_PATH"), &cfg.DeviceMAC.StorePath)
 	if v := os.Getenv("MIKROVIEW_BLOCKLIST_SOURCES"); v != "" {
 		cfg.Blocklist.Sources = parseStringList(v)
 	}
-	if v := os.Getenv("MIKROVIEW_DROPLIST_STORE_PATH"); v != "" {
-		cfg.Droplist.StorePath = v
-	}
-	if v := os.Getenv("MIKROVIEW_PREFS_STORE_PATH"); v != "" {
-		cfg.Prefs.StorePath = v
-	}
-	if v := os.Getenv("MIKROVIEW_OUI_ENABLED"); v != "" {
-		if b, err := strconv.ParseBool(v); err == nil {
-			cfg.OUI.Enabled = b
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_OUI_CACHE_PATH"); v != "" {
-		cfg.OUI.CachePath = v
-	}
-	if v := os.Getenv("MIKROVIEW_GEOIP_CACHE_PATH"); v != "" {
-		cfg.GeoIP.CachePath = v
-	}
-	if v := os.Getenv("MIKROVIEW_ENGINE_STORE_PATH"); v != "" {
-		cfg.Engine.StorePath = v
-	}
-	if v := os.Getenv("MIKROVIEW_ENGINE_DEFINITIONS_STORE_PATH"); v != "" {
-		cfg.Engine.DefinitionsStorePath = v
-	}
-	if v := os.Getenv("MIKROVIEW_ENGINE_DECOMMISSION_STORE_PATH"); v != "" {
-		cfg.Engine.DecommissionStorePath = v
-	}
-	if v := os.Getenv("MIKROVIEW_ENGINE_DECOMMISSION_CLEAN_WINDOW"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			cfg.Engine.DecommissionCleanWindow = d
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_SNAPSHOT_INTERVAL"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			cfg.Snapshot.Interval = d
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_SNAPSHOT_KEEP"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.Snapshot.Keep = n
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_SNAPSHOT_DIR"); v != "" {
-		cfg.Snapshot.Dir = v
-	}
+	envString(os.Getenv("MIKROVIEW_DROPLIST_STORE_PATH"), &cfg.Droplist.StorePath)
+	envString(os.Getenv("MIKROVIEW_PREFS_STORE_PATH"), &cfg.Prefs.StorePath)
+	envBool(os.Getenv("MIKROVIEW_OUI_ENABLED"), &cfg.OUI.Enabled)
+	envString(os.Getenv("MIKROVIEW_OUI_CACHE_PATH"), &cfg.OUI.CachePath)
+	envString(os.Getenv("MIKROVIEW_GEOIP_CACHE_PATH"), &cfg.GeoIP.CachePath)
+	envString(os.Getenv("MIKROVIEW_ENGINE_STORE_PATH"), &cfg.Engine.StorePath)
+	envString(os.Getenv("MIKROVIEW_ENGINE_DEFINITIONS_STORE_PATH"), &cfg.Engine.DefinitionsStorePath)
+	envString(os.Getenv("MIKROVIEW_ENGINE_DECOMMISSION_STORE_PATH"), &cfg.Engine.DecommissionStorePath)
+	envDuration(os.Getenv("MIKROVIEW_ENGINE_DECOMMISSION_CLEAN_WINDOW"), &cfg.Engine.DecommissionCleanWindow)
+	envDuration(os.Getenv("MIKROVIEW_SNAPSHOT_INTERVAL"), &cfg.Snapshot.Interval)
+	envInt(os.Getenv("MIKROVIEW_SNAPSHOT_KEEP"), &cfg.Snapshot.Keep)
+	envString(os.Getenv("MIKROVIEW_SNAPSHOT_DIR"), &cfg.Snapshot.Dir)
 	// MIKROVIEW_HISTORY_KEY_FILE is a path, never the key itself.
 	// There is deliberately no environment variable carrying key
 	// material: the house secret rule keeps secrets out of the
 	// environment, where a process listing, a crash dump or a container
 	// inspect would expose them.
-	if v := os.Getenv("MIKROVIEW_HISTORY_KEY_FILE"); v != "" {
-		cfg.History.KeyFile = v
-	}
-	if v := os.Getenv("MIKROVIEW_HISTORY_ENABLED"); v != "" {
-		if b, err := strconv.ParseBool(v); err == nil {
-			cfg.History.Enabled = b
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_HISTORY_DAYS"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.History.Days = n
-		}
-	}
+	envString(os.Getenv("MIKROVIEW_HISTORY_KEY_FILE"), &cfg.History.KeyFile)
+	envBool(os.Getenv("MIKROVIEW_HISTORY_ENABLED"), &cfg.History.Enabled)
+	envInt(os.Getenv("MIKROVIEW_HISTORY_DAYS"), &cfg.History.Days)
 	if v := os.Getenv("MIKROVIEW_HISTORY_MAX_BYTES"); v != "" {
 		if n, err := strconv.ParseInt(v, 10, 64); err == nil {
 			cfg.History.MaxBytes = n
 		}
 	}
-	if v := os.Getenv("MIKROVIEW_HISTORY_DIR"); v != "" {
-		cfg.History.Dir = v
-	}
-	if v := os.Getenv("MIKROVIEW_BACKUP_ENABLED"); v != "" {
-		if b, err := strconv.ParseBool(v); err == nil {
-			cfg.Backup.Enabled = b
-		}
-	}
-	if v := os.Getenv("MIKROVIEW_BACKUP_LISTEN"); v != "" {
-		cfg.Backup.Listen = v
-	}
-	if v := os.Getenv("MIKROVIEW_BACKUP_VAULT_DIR"); v != "" {
-		cfg.Backup.VaultDir = v
-	}
+	envString(os.Getenv("MIKROVIEW_HISTORY_DIR"), &cfg.History.Dir)
+	envBool(os.Getenv("MIKROVIEW_BACKUP_ENABLED"), &cfg.Backup.Enabled)
+	envString(os.Getenv("MIKROVIEW_BACKUP_LISTEN"), &cfg.Backup.Listen)
+	envString(os.Getenv("MIKROVIEW_BACKUP_VAULT_DIR"), &cfg.Backup.VaultDir)
 }
 
 // parseStringList parses a comma-separated list of plain strings (e.g.
