@@ -108,9 +108,15 @@ describe('a stored days value above the cap', () => {
     expect(setHistorySettings.mock.calls[0][0]).toEqual({ enabled: false, days: 1000, maxBytes: GIB })
   })
 
-  it('gives way to the slider: a chosen value is sent, at most the cap', async () => {
+  // The cap itself is reachable from above, as a step from inside a
+  // proposal: the move to 365 is the operator's second key, not the first.
+  // This fixture holds fewer days than 364, so the proposal reads apply.
+  it('the cap itself is reachable from above, as a step from inside a proposal', async () => {
     render(DiskControl, { props: { settings: over(), stats, canEdit: true } })
     const slider = screen.getByRole('slider', { name: 'Days kept on disk' })
+    await fireEvent.keyDown(slider, { key: 'ArrowLeft' })
+    expect(slider.getAttribute('aria-valuenow')).toBe('364')
+    expect(screen.getByRole('button', { name: /^(apply|delete)/ })).toBeTruthy()
     await fireEvent.keyDown(slider, { key: 'End' })
     expect(slider.getAttribute('aria-valuenow')).toBe('365')
     await fireEvent.click(screen.getByRole('button', { name: /^(apply|delete)/ }))
