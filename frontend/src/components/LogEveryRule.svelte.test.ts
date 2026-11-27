@@ -106,7 +106,7 @@ function analyseResponse(over: Partial<TuneLoggingAnalyseResponse> = {}): TuneLo
 function renderResponse(over: Partial<TuneLoggingRenderResponse> = {}): TuneLoggingRenderResponse {
   return {
     annotated: 'ANNOTATED EXPORT TEXT',
-    commands: '/ip firewall filter set [find comment="lan to wan"] log=yes log-prefix="A|accept|"',
+    commands: '/ip firewall filter set [find comment="lan to wan"] log=yes log-prefix="A|lan-to-wan|"',
     changed: 1,
     routeros: { version: '7.24.1', standing: 'reviewed', dialect: 'a' },
     ...over,

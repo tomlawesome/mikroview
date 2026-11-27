@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RouterFilterRule } from './api'
 import { logPrefixSlug } from './fall.svelte'
-import { matcherFor, prefixFor, proposeRules, quoteScript, slugFor, tagBlock, taggedInPush, undoBlock } from './wizardTune'
+import { matcherFor, proposeRules, quoteScript, tagBlock, taggedInPush, undoBlock } from './wizardTune'
 
 // The proposal and the block, as the ratified record has them (#1384):
 // rules that log nothing on a boundary nobody watches, each named by
@@ -37,14 +37,27 @@ const TABLE: RouterFilterRule[] = [
   rule({ ordinal: 7, chain: 'input', action: 'drop', comment: 'wg0 → input', inInterface: 'wg0' }),
 ]
 
+// What the server's rules endpoint hands back for the push above: the
+// prefix each rule would be given, by ordinal. Chosen to differ from
+// anything the browser would have slugged itself, so a proposal that
+// carries them verbatim is told from one that makes its own.
+const PREFIXES: Record<string, string> = {
+  3: 'D|dflt-deny|',
+  4: 'D|wan-input|',
+  5: 'A|fwd-443|',
+  6: 'D|guest-lan|',
+  7: 'D|wg0-input|',
+}
+
 describe('the proposal', () => {
   it('lists the rules that log nothing on a dark boundary, with the boundary as why', () => {
-    const p = proposeRules(TABLE)
+    // The server assigns the prefixes (#1529); the browser only carries them.
+    const p = proposeRules(TABLE, PREFIXES)
     expect(p.total).toBe(8)
     expect(p.alreadyLog).toBe(3)
     expect(p.rules.map((r) => r.ordinal)).toEqual([3, 4, 5, 6, 7])
     expect(p.rules.map((r) => r.why)).toEqual(['bridge → ether1', 'ether1 · input', 'ether1 → bridge', 'bridge-guest → bridge', 'wg0 · input'])
-    expect(p.rules.map((r) => r.prefix)).toEqual(['D|drop-everyth|', 'D|drop-from-wa|', 'A|port-forward|', 'D|guest-lan|', 'D|wg0-input|'])
+    expect(p.rules.map((r) => r.prefix)).toEqual(['D|dflt-deny|', 'D|wan-input|', 'A|fwd-443|', 'D|guest-lan|', 'D|wg0-input|'])
     for (const r of p.rules) expect(r.prefix.length).toBeLessThanOrEqual(15)
   })
 
@@ -105,42 +118,45 @@ describe('taggedInPush (A2-F7)', () => {
 })
 
 describe('the prefix', () => {
-  it('is the action initial, the slug, and both bars', () => {
-    expect(prefixFor('drop', 'wan-in')).toBe('D|wan-in|')
-    expect(prefixFor('accept', 'nat')).toBe('A|nat|')
-    expect(prefixFor('reject', 'x')).toBe('R|x|')
-    expect(prefixFor('log', 'x')).toBe('L|x|')
+  it('does not propose a rule the server gave no prefix, or an empty one', () => {
+    const table = [
+      rule({ ordinal: 0, comment: 'a', inInterface: 'ether1' }),
+      rule({ ordinal: 1, comment: 'b', inInterface: 'ether2' }),
+      rule({ ordinal: 2, comment: 'c', inInterface: 'ether3' }),
+    ]
+    const p = proposeRules(table, { 0: 'D|a|', 1: '' })
+    expect(p.rules.map((r) => r.ordinal)).toEqual([0])
+    expect(p.rules.map((r) => r.prefix)).toEqual(['D|a|'])
   })
 
-  it('gives a rule that hands the packet on the L code, never a verdict it did not reach', () => {
-    for (const action of ['return', 'add-src-to-address-list', 'add-dst-to-address-list', 'jump', 'passthrough', 'fasttrack-connection']) {
-      expect(prefixFor(action, 'x'), action).toBe('L|x|')
-    }
+  it('writes the given prefix into the block verbatim', () => {
+    const table = [rule({ ordinal: 0, comment: 'wan in', inInterface: 'ether1' })]
+    const p = proposeRules(table, { 0: 'D|from-server|' })
+    expect(tagBlock(table, p.rules)).toBe('/ip firewall filter set [find comment="wan in"] log=yes log-prefix="D|from-server|"')
   })
 
-  it('slugs the comment, falls back to the interfaces then the chain, and stays unique', () => {
-    const taken = new Set<string>()
-    expect(slugFor({ comment: 'Guest → LAN', chain: 'forward' }, taken)).toBe('guest-lan')
-    expect(slugFor({ comment: '', chain: 'forward', inInterface: 'ether1', outInterface: 'bridge' }, taken)).toBe('ether1-bridg')
-    expect(slugFor({ comment: '', chain: 'input' }, taken)).toBe('input')
-    expect(slugFor({ comment: '!!!', chain: '' }, taken)).toBe('rule')
-    taken.add('guest-lan')
-    expect(slugFor({ comment: 'guest → lan', chain: 'forward' }, taken)).toBe('guest-lan-2')
-    taken.add('guest-lan-2')
-    expect(slugFor({ comment: 'guest → lan', chain: 'forward' }, taken)).toBe('guest-lan-3')
-    // A long comment is cut so the suffix still fits within the slug.
-    taken.add('drop-everyth')
-    const long = slugFor({ comment: 'drop everything else', chain: 'forward' }, taken)
-    expect(long).toBe('drop-every-2')
-    expect(long.length).toBeLessThanOrEqual(12)
+  it('also proposes a rule the server says to rename, which already wears the class prefix', () => {
+    const table = [
+      rule({ ordinal: 0, comment: 'wan in', inInterface: 'ether1', log: true, logPrefix: 'D|drop|' }),
+      rule({ ordinal: 1, comment: 'ssh', action: 'accept', inInterface: 'ether2', log: true, logPrefix: 'A|accept|' }),
+      rule({ ordinal: 2, comment: 'mine', inInterface: 'ether3', log: true, logPrefix: 'D|mine|' }),
+    ]
+    const prefixes = { 0: 'D|wan-in|', 1: 'A|ssh|', 2: 'D|mine|' }
+    const p = proposeRules(table, prefixes, [0, 1])
+    expect(p.rules.map((r) => r.ordinal)).toEqual([0, 1])
+    expect(p.rules.map((r) => r.prefix)).toEqual(['D|wan-in|', 'A|ssh|'])
+    expect(p.rules[0].why).toBe('shares its name with every drop rule')
+    expect(p.rules[1].why).toBe('shares its name with every accept rule')
+    expect(p.rules[0].action).toBe('drop')
   })
 
-  it('never reuses a slug a logging rule already wears', () => {
-    const p = proposeRules([
-      rule({ ordinal: 0, comment: 'wan in', inInterface: 'ether2', log: true, logPrefix: 'D|wan-in|' }),
-      rule({ ordinal: 1, comment: 'wan in', inInterface: 'ether1' }),
-    ])
-    expect(p.rules.map((r) => r.prefix)).toEqual(['D|wan-in-2|'])
+  it('does not propose a rule with a prefix of its own that is not in renames', () => {
+    const table = [
+      rule({ ordinal: 0, comment: 'wan in', inInterface: 'ether1', log: true, logPrefix: 'D|drop|' }),
+      rule({ ordinal: 1, comment: 'mine', inInterface: 'ether3', log: true, logPrefix: 'D|mine|' }),
+    ]
+    const p = proposeRules(table, { 0: 'D|wan-in|', 1: 'D|mine|' }, [0])
+    expect(p.rules.map((r) => r.ordinal)).toEqual([0])
   })
 })
 
