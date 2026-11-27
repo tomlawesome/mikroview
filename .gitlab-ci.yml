@@ -3249,7 +3249,7 @@ chr-exercise:run:
         result=pass
         summary="$(grep -m1 -E 'already covered|every starting command parsed' chr-exercise.log || true)"
       elif grep -q 'failed after 3 attempts' chr-exercise.log; then
-        # The retry loop in routeros-chr-boot.sh's chr_image() already
+        # The retry loop in scripts/lib/chr-image.sh's chr_image() already
         # gave the download three tries with a pause between (#929: a
         # reset partway through the ~43 MB image, reproduced on two
         # hosts, must not read as an exercise failure). Exhausting all
