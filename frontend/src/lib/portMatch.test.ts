@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from 'vitest'
-import { matchesPortQuery } from './portMatch'
+import { expandPortList, isPort, matchesPortQuery } from './portMatch'
 
 describe('matchesPortQuery', () => {
   it('matches an exact port number on either side', () => {
@@ -43,5 +43,86 @@ describe('matchesPortQuery', () => {
   it('any candidate matching is enough (source or destination)', () => {
     expect(matchesPortQuery('443', [{ port: 51512 }, { port: 443 }])).toBe(true)
     expect(matchesPortQuery('https', [{ port: 51512 }, { port: 443 }])).toBe(true)
+  })
+})
+
+// The one browser port grammar (#1509): the same rows as the Go table in
+// internal/portspec/portspec_test.go, narrowed to 1..65535 because every
+// browser input is user-typed (0 is valid RouterOS but not typeable here).
+// expandPortList returns the sorted ports, or null for anything it cannot
+// read whole, as parsePortList always has.
+describe('isPort', () => {
+  const cases: [string, unknown, boolean][] = [
+    ['0', 0, false],
+    ['-1', -1, false],
+    ['1', 1, true],
+    ['80', 80, true],
+    ['65535', 65535, true],
+    ['65536', 65536, false],
+    ['a fraction', 1.5, false],
+    ['NaN', NaN, false],
+    ['Infinity', Infinity, false],
+    ['a numeric string', '80', false],
+    ['an empty string', '', false],
+    ['undefined', undefined, false],
+  ]
+  for (const [name, input, want] of cases) {
+    it(`${name} -> ${want}`, () => {
+      expect(isPort(input as number)).toBe(want)
+    })
+  }
+})
+
+describe('expandPortList', () => {
+  const cap = 64
+  const ok: [string, string, number[]][] = [
+    ['single', '80', [80]],
+    ['list', '22,80,443', [22, 80, 443]],
+    ['range', '1000-1003', [1000, 1001, 1002, 1003]],
+    ['mixed list and range', '22,1000-1002', [22, 1000, 1001, 1002]],
+    ['range of one', '80-80', [80]],
+    ['top of the range', '65535', [65535]],
+    ['spaces around a single', ' 80 ', [80]],
+    ['spaces around list parts', '80 , 443', [80, 443]],
+    ['spaces around a range dash', '1000 - 1002', [1000, 1001, 1002]],
+  ]
+  for (const [name, text, want] of ok) {
+    it(`${name}: ${JSON.stringify(text)}`, () => {
+      expect(expandPortList(text, cap)).toEqual(want)
+    })
+  }
+
+  const bad: [string, string][] = [
+    ['lo above hi', '2000-1000'],
+    ['zero', '0'],
+    ['range from zero', '0-10'],
+    ['one past the top', '65536'],
+    ['range hi one past the top', '65535-65536'],
+    ['far past the top', '99999'],
+    ['negative', '-5'],
+    ['open range', '80-'],
+    ['three-part range', '1-2-3'],
+    ['empty', ''],
+    ['blank', '   '],
+    ['empty part in the middle', '80,,443'],
+    ['trailing comma', '80,'],
+    ['leading comma', ',80'],
+    ['exponent form', '1e2'],
+    ['hex form', '0x50'],
+    ['name', 'ssh'],
+    ['one bad part poisons the list', '80,ssh,443'],
+    ['space inside a number', '8 0'],
+  ]
+  for (const [name, text] of bad) {
+    it(`${name} is refused: ${JSON.stringify(text)}`, () => {
+      expect(expandPortList(text, cap)).toBeNull()
+    })
+  }
+
+  it('honours the cap: exactly at it is read, one over is refused', () => {
+    expect(expandPortList('1-3', 3)).toEqual([1, 2, 3])
+    expect(expandPortList('1-4', 3)).toBeNull()
+    expect(expandPortList('1,2,3,4', 3)).toBeNull()
+    expect(expandPortList('1-65535', cap)).toBeNull()
   })
 })

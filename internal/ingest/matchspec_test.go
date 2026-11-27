@@ -96,3 +96,24 @@ func TestUnparseableElementIsNotSilentlySkipped(t *testing.T) {
 		t.Errorf("CoversPort with an unreadable element = %v, want Unknown", got)
 	}
 }
+
+// The RouterOS dst-port grammar is 0..65535 with lo <= hi (#1509). A
+// spec outside it is unreadable, so the verdict is Unknown rather than a
+// guess at Covers or Excludes.
+func TestCoversPortRefusesOutOfGrammarSpecs(t *testing.T) {
+	tests := []struct {
+		spec string
+		port int
+	}{
+		{"2000-1000", 1500},
+		{"-5", 5},
+		{"99999", 99999},
+		{"65536", 65536},
+		{"1000-99999", 2000},
+	}
+	for _, tt := range tests {
+		if got := CoversPort(tt.spec, tt.port); got != Unknown {
+			t.Errorf("CoversPort(%q, %d) = %v, want Unknown", tt.spec, tt.port, got)
+		}
+	}
+}
