@@ -256,27 +256,13 @@ func (c *Config) validateListen(fatal problemFunc) {
 	// An unparseable listen address means the server cannot bind and
 	// would fail moments later anyway -- catching it here turns a
 	// confusing runtime bind error into a named config key.
-	for key, addr := range map[string]string{
-		"listen.http": c.Listen.HTTP,
-	} {
-		if addr == "" {
-			fatal("CFG-0001", key, "is empty", "set an address such as \":8080\" or \"192.168.1.10:8080\"")
-			continue
-		}
-		if _, _, err := net.SplitHostPort(addr); err != nil {
-			fatal("CFG-0002", key, fmt.Sprintf("%q is not a valid listen address", addr),
-				"use host:port, or :port to listen on every interface")
-		}
-	}
+	checkListenAddr(fatal, "listen.http", c.Listen.HTTP, false,
+		"set an address such as \":8080\" or \"192.168.1.10:8080\"",
+		"use host:port, or :port to listen on every interface")
 	// httpRedirect is optional -- empty disables it entirely, which is a
 	// documented, supported choice, not a mistake.
-	if c.Listen.HTTPRedirect != "" {
-		if _, _, err := net.SplitHostPort(c.Listen.HTTPRedirect); err != nil {
-			fatal("CFG-0002", "listen.httpRedirect",
-				fmt.Sprintf("%q is not a valid listen address", c.Listen.HTTPRedirect),
-				"use host:port, or set it to \"\" to disable the redirect listener")
-		}
-	}
+	checkListenAddr(fatal, "listen.httpRedirect", c.Listen.HTTPRedirect, true, "",
+		"use host:port, or set it to \"\" to disable the redirect listener")
 
 	// Already fatal at startup (see main.go), repeated here so
 	// -validate-config catches it before a deploy rather than after.
@@ -291,12 +277,9 @@ func (c *Config) validateListen(fatal problemFunc) {
 	// chooses -- not only while a config-file flag says so -- and a bad
 	// one has to be caught before that, not discovered as a startup
 	// failure the moment somebody opens it from Settings.
-	if c.Backup.Listen == "" {
-		fatal("CFG-0001", "backup.listen", "is empty", "set an address such as \":47022\"")
-	} else if _, _, err := net.SplitHostPort(c.Backup.Listen); err != nil {
-		fatal("CFG-0002", "backup.listen", fmt.Sprintf("%q is not a valid listen address", c.Backup.Listen),
-			"use host:port, or :port to listen on every interface")
-	}
+	checkListenAddr(fatal, "backup.listen", c.Backup.Listen, false,
+		"set an address such as \":47022\"",
+		"use host:port, or :port to listen on every interface")
 }
 
 // highMaxMemoryWarnThreshold is where store.maxMemory stops being a
@@ -872,5 +855,19 @@ func (c *Config) validateBaseline(warn warnFunc) {
 			fmt.Sprintf("%s is not a usable quiet window -- every host would be drawn quiet the moment it was heard from", was),
 			c.Baseline.HostQuietAfter.String(),
 			"set how long a host may be silent before the map greys it out, e.g. 24h")
+	}
+}
+
+// checkListenAddr reports CFG-0001 for an empty address (unless allowEmpty)
+// and CFG-0002 for one net.SplitHostPort rejects.
+func checkListenAddr(fatal problemFunc, key, addr string, allowEmpty bool, emptyHint, badHint string) {
+	if addr == "" {
+		if !allowEmpty {
+			fatal("CFG-0001", key, "is empty", emptyHint)
+		}
+		return
+	}
+	if _, _, err := net.SplitHostPort(addr); err != nil {
+		fatal("CFG-0002", key, fmt.Sprintf("%q is not a valid listen address", addr), badHint)
 	}
 }
