@@ -22,6 +22,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd "$REPO"
 . "$REPO/scripts/live-stores.sh"
 . "$REPO/scripts/live-slot.sh"
+. "$REPO/scripts/live-stop.sh"
 . "$REPO/scripts/live-web-dist.sh"
 . "$REPO/scripts/setup-code.sh"
 
@@ -37,8 +38,7 @@ PID=""
 failed=0
 
 cleanup() {
-  [ -n "$PID" ] && kill "$PID" 2>/dev/null || true
-  [ -n "${PID:-}" ] && wait "$PID" 2>/dev/null || true
+  live_stop_pid "${PID:-}"
   rm -rf "$DIR"
 }
 trap cleanup EXIT
