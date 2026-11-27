@@ -6,6 +6,15 @@ symptom`. The third sighting under a heading gets an issue, linked from
 the heading; fixing the cause deletes the heading. Rule and format:
 testing-and-ci skill (owner, 2026-09-08).
 
+## live-enrolment: the wizard page does not close, or the refused card is missing, on a loaded runner
+
+- 2026-11-27 · 467c8fd8 (dev, v0.7.1 preview MR !1292) · pipeline 5629, `gate:scenarios 2/4` (job 68245) · `locator('.page.wiz').waitFor` (hidden) timed out at 10 s, and the scenario exited without a result. The rerun (job 68475) passed on the same commit. The runner was carrying all four WebKit and Firefox shards at once.
+- 2026-11-27 · 467c8fd8 (dev, v0.7.1 preview MR !1292) · pipeline 5629, `gate:scenarios:firefox 2/4` (job 68249) · a different symptom: `FAIL Entities draws a refused card for 127.0.0.21 -- got "null"`, then `FAIL the card says what it is rather than diagnosing whose it is`. The rerun (job 68473) passed. Second sighting.
+
+## live-connection-states: goTo("Metrics") times out (10 s) under Firefox
+
+- 2026-11-27 · 467c8fd8 (dev, v0.7.1 preview MR !1292) · pipeline 5629, `gate:scenarios:firefox 1/4` (job 68248) · `goTo("Metrics") timed out waiting for card "metrics"`, with the card present but `offsetFromDeckTop: -686` (scrolled past). The rerun (job 68474) passed on the same commit.
+
 ## TestKeyedLimiterReportsWhatItSuppressed: count = 2, want 7 (internal/logging)
 - 2026-10-28 · 028699f5 (chore/1440-go1.27.3-advisories) · pipeline 3101 / test:go · `handshake_test.go:122: count = 2, want 7`. The test opens a 1 ms window, makes six calls and sleeps 2 ms; on a busy runner the six calls straddled the window's end, so the limiter had already reset. The previous pipeline on the same test code (3097) passed it, and `-race -count=30` passes locally.
 
