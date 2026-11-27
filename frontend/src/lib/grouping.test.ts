@@ -143,4 +143,12 @@ describe('the flag marker', () => {
   it('understands a target carrying a port suffix', () => {
     expect(flagsBySource([flag({ target: '192.0.2.4 -> port 22' })]).has('192.0.2.4')).toBe(true)
   })
+
+  // #1519: a non-IP target is still a key of its own text -- the map
+  // users that key by rule label are right, and must stay so when the
+  // target parser is unified.
+  it('keys a non-IP target by its own text', () => {
+    const bySource = flagsBySource([flag({ type: 'rule_spike', target: 'wan-block-scan' })])
+    expect(bySource.get('wan-block-scan')).toHaveLength(1)
+  })
 })

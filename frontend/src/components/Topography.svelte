@@ -86,7 +86,7 @@
   import { wizardState } from '../lib/wizard.svelte'
   import { familyOf, ADVISORY_INK } from '../lib/flagPalette'
   import { parseCidr, addressInCidr, type ParsedCidr } from '../lib/addressMatch'
-  import { FLAG_TYPE_LABELS } from '../lib/metricsSeries'
+  import { labelFor } from '../lib/metricsSeries'
   import { nightlySummary } from '../lib/watchWindow'
   import type { Flag, WatchlistEntry } from '../lib/types'
   import City from './City.svelte'
@@ -3443,7 +3443,7 @@
   const flagPanelRows = $derived(
     sortedActiveFlags.slice(0, PANEL_ROW_CAP).map((f: Flag): FlagPanelRow => {
       const fam = familyOf(f.type)
-      const label = FLAG_TYPE_LABELS[f.type] ?? f.type
+      const label = labelFor(f.type)
       const time = formatHM(f.lastSeen)
       return {
         key: f.id,
