@@ -19,28 +19,28 @@ describe('the day range is the served one', () => {
   })
 
   it('puts the served maximum at the right-hand end of the track', () => {
-    expect(dayX(200, 200)).toBeCloseTo(TRACK_X1, 9)
-    expect(dayX(1, 200)).toBe(TRACK_X0)
+    expect(dayX(200, 1, 200)).toBeCloseTo(TRACK_X1, 9)
+    expect(dayX(1, 1, 200)).toBe(TRACK_X0)
   })
 
   it('reads the right-hand end of the track back as the served maximum', () => {
-    expect(daysAtX(TRACK_X1, 200)).toBe(200)
-    expect(daysAtX(TRACK_X1 + 40, 200)).toBe(200)
-    expect(daysAtX(TRACK_X0, 200)).toBe(1)
+    expect(daysAtX(TRACK_X1, 1, 200)).toBe(200)
+    expect(daysAtX(TRACK_X1 + 40, 1, 200)).toBe(200)
+    expect(daysAtX(TRACK_X0, 1, 200)).toBe(1)
   })
 
   it('does not let the keys step past the served maximum', () => {
-    expect(stepDays(200, 1, 200)).toBe(200)
-    expect(stepDays(199, 1, 200)).toBe(200)
-    expect(pageStepDays(150, 1, 200)).toBe(200)
+    expect(stepDays(200, 1, 1, 200)).toBe(200)
+    expect(stepDays(199, 1, 1, 200)).toBe(200)
+    expect(pageStepDays(150, 1, 1, 200)).toBe(200)
   })
 
   it('lets a larger served maximum reach past 365', () => {
-    expect(daysAtX(TRACK_X1, 400)).toBe(400)
-    expect(stepDays(365, 1, 400)).toBe(366)
+    expect(daysAtX(TRACK_X1, 1, 400)).toBe(400)
+    expect(stepDays(365, 1, 1, 400)).toBe(366)
   })
 
   it('draws a stored value above the maximum at the maximum, not off the track', () => {
-    expect(dayX(1000, 365)).toBeCloseTo(TRACK_X1, 9)
+    expect(dayX(1000, 1, 365)).toBeCloseTo(TRACK_X1, 9)
   })
 })
