@@ -141,6 +141,71 @@ describe('A. a value in force above the maximum', () => {
   }, 20000)
 })
 
+// Once a proposal is open the slider is an ordinary slider again: a step
+// or a drag back to the end proposes exactly the maximum (#1512).
+describe('A2. back at the end from inside a proposal', () => {
+  const MAX = 365
+  const del = () => screen.getByRole('button', { name: /^delete \d+ days?$/ })
+
+  function expectProposalAtEnd(slider: SVGSVGElement) {
+    expect(slider.getAttribute('aria-valuenow')).toBe(String(MAX))
+    expect(screen.getAllByRole('button', { name: /^delete \d+ days?$/ })).toHaveLength(1)
+    expect(screen.queryByText(/more than the 365 this slider reaches/)).toBeNull()
+    expect(setHistorySettings).not.toHaveBeenCalled()
+  }
+
+  it.each(['ArrowRight', 'End'])('ArrowLeft then %s proposes 365, not dropped', async (key) => {
+    const slider = sliderOf(over())
+    await fireEvent.keyDown(slider, { key: 'ArrowLeft' })
+    expect(slider.getAttribute('aria-valuenow')).toBe('364')
+    await fireEvent.keyDown(slider, { key })
+    expectProposalAtEnd(slider)
+    await fireEvent.click(del())
+    expect(setHistorySettings).toHaveBeenCalledTimes(1)
+    expect(setHistorySettings.mock.calls[0][0]).toEqual({ enabled: true, days: MAX, maxBytes: GIB })
+  }, 20000)
+
+  it('ArrowLeft, ArrowRight, ArrowRight again: still 365, one proposal, no PUT', async () => {
+    const slider = sliderOf(over())
+    await fireEvent.keyDown(slider, { key: 'ArrowLeft' })
+    await fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    await fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    expectProposalAtEnd(slider)
+  }, 20000)
+
+  it('a drag from the left back to the right end proposes 365, and apply sends it', async () => {
+    const slider = sliderOf(over())
+    layOut(slider)
+    await fireEvent.pointerDown(slider, { pointerId: 1, button: 0, clientX: 300, clientY: 20 })
+    expect(Number(slider.getAttribute('aria-valuenow'))).toBeLessThan(MAX)
+    await fireEvent.pointerMove(slider, { pointerId: 1, clientX: 520, clientY: 20 })
+    await fireEvent.pointerUp(slider, { pointerId: 1, clientX: 520, clientY: 20 })
+    expectProposalAtEnd(slider)
+    await fireEvent.click(del())
+    expect(setHistorySettings).toHaveBeenCalledTimes(1)
+    expect(setHistorySettings.mock.calls[0][0]).toEqual({ enabled: true, days: MAX, maxBytes: GIB })
+  }, 20000)
+
+  // Pin: a drag that never leaves the end is still a no-op at rest.
+  it('at rest, a press and drag that stay at the right end open no proposal', async () => {
+    const slider = sliderOf(over())
+    layOut(slider)
+    await fireEvent.pointerDown(slider, { pointerId: 1, button: 0, clientX: 520, clientY: 20 })
+    await fireEvent.pointerMove(slider, { pointerId: 1, clientX: 520, clientY: 20 })
+    await fireEvent.pointerUp(slider, { pointerId: 1, clientX: 520, clientY: 20 })
+    expectNoProposal(slider)
+  }, 20000)
+
+  it('Escape from the 365 proposal drops it: the note is back, 365 shown, no PUT', async () => {
+    const slider = sliderOf(over())
+    await fireEvent.keyDown(slider, { key: 'ArrowLeft' })
+    await fireEvent.keyDown(slider, { key: 'End' })
+    expectProposalAtEnd(slider)
+    await fireEvent.keyDown(slider, { key: 'Escape' })
+    expectNoProposal(slider)
+  }, 20000)
+})
+
 describe('B. the lower bounds are the served ones', () => {
   const served = () => story({ minDays: 3, days: 30 })
 
