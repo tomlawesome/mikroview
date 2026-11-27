@@ -47,11 +47,10 @@ package watchlist
 import (
 	"errors"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/tomlawesome/mikroview/internal/matchlog"
 	"github.com/tomlawesome/mikroview/internal/store"
+	"github.com/tomlawesome/mikroview/internal/textcheck"
 )
 
 // Entry is one watchlist entry. Source and DestIP are both optional for
@@ -252,31 +251,19 @@ var ErrInvertedRequiresSource = errors.New("watchlist: an inverted entry must sc
 var ErrBoundaryRequiresChain = errors.New("watchlist: a boundary naming an interface must also name a chain")
 
 // ErrInvalidText is returned by ValidateEntry for a Name, DestIP or Source
-// field containing control or format characters, or one that is too
-// long -- the same contract internal/entities.Upsert enforces on its own
-// free-text fields, for the same reason: these values render directly in
-// the UI and land in a persisted file an admin can read back.
+// field that fails internal/textcheck's rule (a control, format or
+// line-separator character, or too long): these values render directly
+// in the UI and land in a persisted file an admin can read back.
 var ErrInvalidText = errors.New("watchlist: name, destIp and source fields must not contain control characters, and must be 256 characters or fewer")
 
-// maxTextLen and validText mirror internal/entities.validateEntityText
-// exactly (control/format characters, malformed UTF-8, length) -- the
-// same reasoning applies unchanged: these values render directly in the
-// UI (#243 slice 4) and land in a persisted file an admin can read back.
+// maxTextLen and validText hold these fields to internal/textcheck's
+// rule: they render directly in the UI (#243 slice 4) and land in a
+// persisted file an admin can read back. Empty is allowed; ValidateEntry
+// checks the fields that need a value itself.
 const maxTextLen = 256
 
 func validText(s string) bool {
-	if !utf8.ValidString(s) {
-		return false
-	}
-	if utf8.RuneCountInString(s) > maxTextLen {
-		return false
-	}
-	for _, r := range s {
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
-			return false
-		}
-	}
-	return true
+	return textcheck.Safe(s, maxTextLen, true)
 }
 
 // ValidateEntry rejects an entry with no ID, invalid text, or a scoping

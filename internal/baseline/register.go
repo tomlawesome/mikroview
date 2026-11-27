@@ -71,12 +71,11 @@ import (
 	"strconv"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/tomlawesome/mikroview/internal/hosts"
 	"github.com/tomlawesome/mikroview/internal/logging"
 	"github.com/tomlawesome/mikroview/internal/persist"
+	"github.com/tomlawesome/mikroview/internal/textcheck"
 )
 
 var persistLog = logging.New("baseline")
@@ -110,11 +109,13 @@ const (
 	DefaultOf   = 14
 )
 
-// maxKeyLength/maxReasonLength bound an expected mark's key and reason,
-// the same ceilings and reasoning as internal/hosts': generous next to
-// any real four-part line key (two IPv6 addresses, a port and a protocol
-// name reach about 110 characters) or human-written note, tight enough
-// that the UI and the audit trail stay renderable.
+// maxKeyLength/maxReasonLength bound an expected mark's key and reason.
+// The reason ceiling is internal/hosts' 400; the key ceiling is 160, not
+// hosts' 120, on purpose: a line key has four parts (two addresses, a
+// port and a protocol name -- two IPv6 addresses alone reach about 110
+// characters), where a host key has two. Generous next to any real key
+// or human-written note, tight enough that the UI and the audit trail
+// stay renderable.
 const (
 	maxKeyLength    = 160
 	maxReasonLength = 400
@@ -576,10 +577,8 @@ func (r *Register) evictLocked() bool {
 }
 
 // ErrInvalidExpected is returned when the key or reason fails
-// validation: text that is empty, too long, not valid UTF-8, or carrying
-// a control or Unicode format character. Same rule as
-// internal/hosts.validateText, since both flow into the UI and the audit
-// trail.
+// validation: text that is empty or fails internal/textcheck's rule,
+// since both flow into the UI and the audit trail.
 var ErrInvalidExpected = errors.New("baseline: key and reason must be valid text within the length limit, and a reason is required")
 
 // ErrUnknownLine is returned by Expect for a key no event has ever
@@ -882,25 +881,12 @@ func (r *Register) Close(ctx context.Context) error {
 	return r.wb.Close(ctx)
 }
 
-// validateText rejects an empty string, text over maxLen runes, invalid
-// UTF-8, or control/Unicode-format characters (the bidi overrides that
-// let a string render in an order other than the one it is stored in).
-// Same rule and same reasoning as internal/hosts.validateText: key and
-// reason both flow into the UI and the audit trail.
+// validateText rejects an empty string or text that fails
+// internal/textcheck's rule within maxLen runes: key and reason both
+// flow into the UI and the audit trail.
 func validateText(s string, maxLen int) error {
-	if s == "" {
+	if !textcheck.Safe(s, maxLen, false) {
 		return ErrInvalidExpected
-	}
-	if !utf8.ValidString(s) {
-		return ErrInvalidExpected
-	}
-	if utf8.RuneCountInString(s) > maxLen {
-		return ErrInvalidExpected
-	}
-	for _, r := range s {
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
-			return ErrInvalidExpected
-		}
 	}
 	return nil
 }

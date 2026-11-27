@@ -29,11 +29,10 @@ import (
 	"sort"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/tomlawesome/mikroview/internal/logging"
 	"github.com/tomlawesome/mikroview/internal/persist"
+	"github.com/tomlawesome/mikroview/internal/textcheck"
 )
 
 var persistLog = logging.New("coverage")
@@ -49,10 +48,8 @@ const (
 )
 
 // ErrInvalidDeclaration is returned by Put when Key or Reason fails
-// validation: empty, too long, not valid UTF-8, or containing a control
-// or Unicode format character (the same no-control-characters rule
-// internal/entities.validateEntityText and auth.ValidateUsername apply,
-// since Key and Reason both flow into the admin UI and the audit trail).
+// validation: empty, or failing internal/textcheck's rule, since Key and
+// Reason both flow into the admin UI and the audit trail.
 var ErrInvalidDeclaration = errors.New("coverage: key and reason are required, must be valid text, and must respect the length limit")
 
 // Declaration is one persisted, human-authored record that a boundary-
@@ -244,26 +241,12 @@ func (s *Store) tryPersistLocked() error {
 	return nil
 }
 
-// validateText rejects an empty string, text over maxLen runes, invalid
-// UTF-8, or control/Unicode-format characters (the bidi overrides that
-// let a string render in an order other than the one it is stored in) --
-// same reasoning internal/entities.validateEntityText and
-// auth.ValidateUsername apply, since Key and Reason both flow into the
-// admin UI and the audit trail.
+// validateText rejects an empty string or text that fails
+// internal/textcheck's rule within maxLen runes: Key and Reason both
+// flow into the admin UI and the audit trail.
 func validateText(s string, maxLen int) error {
-	if s == "" {
+	if !textcheck.Safe(s, maxLen, false) {
 		return ErrInvalidDeclaration
-	}
-	if !utf8.ValidString(s) {
-		return ErrInvalidDeclaration
-	}
-	if utf8.RuneCountInString(s) > maxLen {
-		return ErrInvalidDeclaration
-	}
-	for _, r := range s {
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
-			return ErrInvalidDeclaration
-		}
 	}
 	return nil
 }

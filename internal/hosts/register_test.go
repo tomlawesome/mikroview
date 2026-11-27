@@ -589,3 +589,20 @@ func TestFlushWaitsForInFlightEncode(t *testing.T) {
 		t.Fatalf("Flush returned before the in-flight encode was written: saves = %d, want 1", got)
 	}
 }
+
+// #1510: the one safe-text rule refuses a line or paragraph separator
+// (Zl/Zp) as droplist already does; hosts' copy checked control and
+// format characters only, so these rendered as a line break in a reason.
+func TestMarkRejectsLineAndParagraphSeparators(t *testing.T) {
+	r := newTestRegister(t)
+	r.Observe("bridge-lan", "10.0.10.5", "", time.Now())
+	key := "bridge-lan|10.0.10.5"
+	for name, reason := range map[string]string{
+		"line separator":      "safe wrong",
+		"paragraph separator": "safe wrong",
+	} {
+		if _, err := r.Mark(key, MarkIntended, reason, "admin"); err != ErrInvalidMark {
+			t.Errorf("Mark with a %s in the reason = %v, want ErrInvalidMark", name, err)
+		}
+	}
+}
