@@ -14,6 +14,7 @@ import (
 	"github.com/tomlawesome/mikroview/internal/baseline"
 	"github.com/tomlawesome/mikroview/internal/decommission"
 	"github.com/tomlawesome/mikroview/internal/ipscope"
+	"github.com/tomlawesome/mikroview/internal/retention"
 )
 
 // Validate checks a loaded configuration and reports everything wrong
@@ -209,6 +210,8 @@ auth:
 	"CFG-0083": `history:
   keyFile: /etc/mikroview/keys/history.key   # outside the data directory
 # made once, only if no key exists yet, with: head -c 32 /dev/urandom | base64 > mikroview/keys/history.key`,
+	"CFG-0084": `history:
+  days: 365   # the most Settings can set; a larger figure is kept as written`,
 
 	"CFG-0022": `auth:
   adminPasskey: required   # or optional`,
@@ -414,21 +417,30 @@ func (c *Config) validateHistory(warn warnFunc) {
 			"false",
 			"set retention.keyFile to a key mounted outside the data directory, or leave retention off")
 	}
-	if c.History.Days < 1 {
+	if c.History.Days < retention.MinDays {
 		was := c.History.Days
-		c.History.Days = defaultRetentionDays
+		c.History.Days = retention.DefaultDays
 		warn("CFG-0081", "history.days",
 			fmt.Sprintf("%d days is not a usable history -- the day just written would be dropped on the next flush, leaving retention on and holding nothing", was),
 			fmt.Sprintf("%d", c.History.Days),
 			"set a positive number of days to keep, e.g. 30")
+	} else if c.History.Days > retention.MaxDays {
+		// No Applied -- the figure is kept as written (#1512, owner
+		// 2026-11-27). Clamping it would delete the older history an
+		// install asked to keep, on nothing more than an upgrade; the
+		// warning only says Settings cannot draw it or set it again.
+		warn("CFG-0084", "history.days",
+			fmt.Sprintf("%d days is more than the %d days Settings can set -- it is kept as written and no history is deleted, but the Settings slider only reaches %d", c.History.Days, retention.MaxDays, retention.MaxDays),
+			"",
+			fmt.Sprintf("leave it to keep %d days, or set %d or fewer to manage it from Settings", c.History.Days, retention.MaxDays))
 	}
-	if c.History.MaxBytes < MinRetentionBytes {
+	if c.History.MaxBytes < retention.MinBytes {
 		was := c.History.MaxBytes
-		c.History.MaxBytes = defaultRetentionMaxBytes
+		c.History.MaxBytes = retention.DefaultMaxBytes
 		warn("CFG-0082", "history.maxBytes",
 			fmt.Sprintf("%d bytes is smaller than a single day at any realistic rate, so every flush would drop all but the open day", was),
 			fmt.Sprintf("%d", c.History.MaxBytes),
-			fmt.Sprintf("set a cap of at least %d bytes, e.g. 1073741824 for 1 GiB", MinRetentionBytes))
+			fmt.Sprintf("set a cap of at least %d bytes, e.g. 1073741824 for 1 GiB", retention.MinBytes))
 	}
 }
 
@@ -725,13 +737,12 @@ func (c *Config) validateDevices(fatal problemFunc) {
 		if ip == "" {
 			continue // unconfigured devices are discovered by their raw IP
 		}
-		addr, err := netip.ParseAddr(ip)
-		if err != nil {
+		if _, err := netip.ParseAddr(ip); err != nil {
 			fatal("CFG-0030", key, fmt.Sprintf("%q is not an IP address", d.SourceIP),
 				"use the address the router sends syslog from, e.g. 192.168.1.1")
 			continue
 		}
-		canonical := addr.Unmap().String()
+		canonical := ipscope.Canonical(ip)
 		if prev, dup := seen[canonical]; dup {
 			// A duplicate silently shadows the earlier device: events
 			// land under whichever entry wins, and the other never
@@ -767,7 +778,7 @@ func (c *Config) validateDevices(fatal problemFunc) {
 		// collision by a longer route: a router discovered from that
 		// address takes it as its own id (internal/device.Registry.
 		// Resolve), and the two merge.
-		if idAddr, err := netip.ParseAddr(id); err == nil && idAddr.Unmap().String() != canonical {
+		if _, err := netip.ParseAddr(id); err == nil && ipscope.Canonical(id) != canonical {
 			fatal("CFG-0033", fmt.Sprintf("devices[%d].id", i),
 				fmt.Sprintf("%q is an IP address that is not this device's sourceIp (%s)", id, canonical),
 				"use a name (e.g. \"edge-router\"), or this device's own sourceIp -- an address belonging to another router would merge the two")

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/tomlawesome/mikroview/internal/persist"
+	"github.com/tomlawesome/mikroview/internal/retention/retentiontest"
 )
 
 // #1470 review: Check says what is at the path without writing, so the
@@ -23,7 +24,7 @@ func TestCheckTellsSealedFromPlaintextAndWritesNothing(t *testing.T) {
 		t.Error("Check created a file")
 	}
 
-	sealed, _ := writeN(t, testKey(t), 1)
+	sealed, _ := writeN(t, retentiontest.TestKey(t), 1)
 	if err := Check(sealed); err != nil {
 		t.Errorf("sealed: %v, want nil", err)
 	}

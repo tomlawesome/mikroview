@@ -16,16 +16,8 @@ import (
 
 	"github.com/tomlawesome/mikroview/internal/persist"
 	"github.com/tomlawesome/mikroview/internal/retention"
+	"github.com/tomlawesome/mikroview/internal/retention/retentiontest"
 )
-
-func testKey(t *testing.T) *retention.Key {
-	t.Helper()
-	k, err := retention.NewKeyFromMaterial([]byte(strings.Repeat("k", retention.MinKeyBytes)))
-	if err != nil {
-		t.Fatalf("NewKeyFromMaterial: %v", err)
-	}
-	return k
-}
 
 func openVault(t *testing.T, key *retention.Key) *Vault {
 	t.Helper()
@@ -133,7 +125,7 @@ func TestNoKeyMeansDisabled(t *testing.T) {
 }
 
 func TestHeaderCheckAcceptsPlainAndEncryptedRefusesJunk(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	now := time.Now()
 
 	if err := v.Store("rb5009", KindBackup, plainBackup(100), now); err != nil {
@@ -165,7 +157,7 @@ func TestHeaderCheckAcceptsPlainAndEncryptedRefusesJunk(t *testing.T) {
 }
 
 func TestOverCapRefusedAndNothingKept(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	big := plainBackup(MaxFileBytes + 1)
 	if err := v.Store("rb5009", KindBackup, big, time.Now()); !errors.Is(err, ErrOverCap) {
 		t.Fatalf("over-cap store = %v, want ErrOverCap", err)
@@ -176,7 +168,7 @@ func TestOverCapRefusedAndNothingKept(t *testing.T) {
 }
 
 func TestBackupThenRscPairIntoOneGeneration(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	now := time.Now()
 	if err := v.Store("rb5009", KindBackup, plainBackup(10), now); err != nil {
 		t.Fatal(err)
@@ -194,7 +186,7 @@ func TestBackupThenRscPairIntoOneGeneration(t *testing.T) {
 }
 
 func TestRetentionKeepsTenNewestPerRouter(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	base := time.Now()
 	for i := 0; i < MaxGenerations+3; i++ {
 		now := base.Add(time.Duration(i) * time.Hour)
@@ -217,7 +209,7 @@ func TestRetentionKeepsTenNewestPerRouter(t *testing.T) {
 }
 
 func TestRetentionIsPerRouter(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	now := time.Now()
 	if err := v.Store("rb5009", KindBackup, plainBackup(1), now); err != nil {
 		t.Fatal(err)
@@ -231,7 +223,7 @@ func TestRetentionIsPerRouter(t *testing.T) {
 }
 
 func TestDownloadRoundTripsAndUnknownGenerationIsRefused(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	now := time.Now()
 	backup := plainBackup(123)
 	if err := v.Store("rb5009", KindBackup, backup, now); err != nil {
@@ -256,7 +248,7 @@ func TestDownloadRoundTripsAndUnknownGenerationIsRefused(t *testing.T) {
 }
 
 func TestMissedNeedsTwoArrivalsBeforeReportingAnInterval(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	now := time.Now()
 	if err := v.Store("rb5009", KindBackup, plainBackup(1), now); err != nil {
 		t.Fatal(err)
@@ -271,7 +263,7 @@ func TestMissedNeedsTwoArrivalsBeforeReportingAnInterval(t *testing.T) {
 }
 
 func TestMissedFlagsAfterOneMissedInterval(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	base := time.Now()
 	// Three nightly pushes, 24h apart, establish a 24h interval.
 	for i := 0; i < 3; i++ {
@@ -296,7 +288,7 @@ func TestMissedFlagsAfterOneMissedInterval(t *testing.T) {
 }
 
 func TestStatsCountsGenerationsRoutersAndBytes(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	now := time.Now()
 	if err := v.Store("rb5009", KindBackup, plainBackup(100), now); err != nil {
 		t.Fatal(err)
@@ -316,7 +308,7 @@ func TestStatsCountsGenerationsRoutersAndBytes(t *testing.T) {
 
 func TestReopenLoadsPersistedMeta(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	v1, err := Open(dir, key, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -364,7 +356,7 @@ func listNames(t *testing.T, dir string) []string {
 // the blob files and the index must exist and be readable.
 func TestStoreLeavesNoTempLitterAndArtifactsExist(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	v, err := Open(dir, key, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -408,7 +400,7 @@ func TestStoreLeavesNoTempLitterAndArtifactsExist(t *testing.T) {
 // its own, before or after a reopen.
 func TestLeftoverCrashTempFileNotTreatedAsGeneration(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	v, err := Open(dir, key, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -480,7 +472,7 @@ func TestFailedWriteLeavesTheIndexUnchanged(t *testing.T) {
 		t.Skip("running as root: a read-only directory would not refuse the write")
 	}
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	v, err := Open(dir, key, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -540,7 +532,7 @@ func TestFailedWriteLeavesTheIndexUnchanged(t *testing.T) {
 // growing instead of the vault refusing anything.
 func TestLowSpaceKeepsTheAnchorAndTheNewestArrival(t *testing.T) {
 	disk := &fakeDisk{free: testDiskRoomy, total: testDiskTotal}
-	v := openVaultOnDisk(t, t.TempDir(), testKey(t), disk)
+	v := openVaultOnDisk(t, t.TempDir(), retentiontest.TestKey(t), disk)
 	base := time.Now()
 
 	for i := 0; i < 3; i++ {
@@ -594,7 +586,7 @@ func TestLowSpaceKeepsTheAnchorAndTheNewestArrival(t *testing.T) {
 // arrival is kept beside it rather than refused.
 func TestLowSpaceWithOnlyTheAnchorLeftWritesAlongsideIt(t *testing.T) {
 	disk := &fakeDisk{free: testDiskRoomy, total: testDiskTotal}
-	v := openVaultOnDisk(t, t.TempDir(), testKey(t), disk)
+	v := openVaultOnDisk(t, t.TempDir(), retentiontest.TestKey(t), disk)
 	base := time.Now()
 	mustStore(t, v, "rb5009", 10, base)
 	anchor := generationIDs(v, "rb5009")[0]
@@ -618,7 +610,7 @@ func TestLowSpaceWithOnlyTheAnchorLeftWritesAlongsideIt(t *testing.T) {
 // anchors go with it, and the set grows again.
 func TestLeavingLowSpaceClearsAnchorsAndResumesRetention(t *testing.T) {
 	disk := &fakeDisk{free: testDiskTight, total: testDiskTotal}
-	v := openVaultOnDisk(t, t.TempDir(), testKey(t), disk)
+	v := openVaultOnDisk(t, t.TempDir(), retentiontest.TestKey(t), disk)
 	base := time.Now()
 	mustStore(t, v, "rb5009", 10, base)
 	mustStore(t, v, "rb5009", 11, base.Add(time.Hour))
@@ -653,7 +645,7 @@ func TestLeavingLowSpaceClearsAnchorsAndResumesRetention(t *testing.T) {
 // the trouble must not forget which copy was the safe one.
 func TestLowSpaceModeAndAnchorsSurviveAReopen(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	disk := &fakeDisk{free: testDiskTight, total: testDiskTotal}
 	v1 := openVaultOnDisk(t, dir, key, disk)
 	base := time.Now()
@@ -682,7 +674,7 @@ func TestLowSpaceModeAndAnchorsSurviveAReopen(t *testing.T) {
 // wired one up.
 func TestLowSpaceChangeIsReportedToTheCaller(t *testing.T) {
 	disk := &fakeDisk{free: testDiskRoomy, total: testDiskTotal}
-	v := openVaultOnDisk(t, t.TempDir(), testKey(t), disk)
+	v := openVaultOnDisk(t, t.TempDir(), retentiontest.TestKey(t), disk)
 	var changes []bool
 	v.OnLowSpaceChange(func(low bool, detail string) {
 		if detail == "" {
@@ -713,7 +705,7 @@ func TestLowSpaceChangeIsReportedToTheCaller(t *testing.T) {
 // its anchor one failed push at a time.
 func TestLowSpaceWriteFailureKeepsEveryGenerationItAlreadyHad(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	disk := &fakeDisk{free: testDiskRoomy, total: testDiskTotal}
 	v := openVaultOnDisk(t, dir, key, disk)
 	base := time.Now()
@@ -779,7 +771,7 @@ func TestStatfsBytesReadsTheRealFilesystem(t *testing.T) {
 // queue behind it if it ran under v.mu (#1125). It is taken before the
 // lock and handed to the store path.
 func TestFreeSpaceIsMeasuredWithoutHoldingTheIndexLock(t *testing.T) {
-	v, err := Open(t.TempDir(), testKey(t), nil)
+	v, err := Open(t.TempDir(), retentiontest.TestKey(t), nil)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -804,7 +796,7 @@ func TestFreeSpaceIsMeasuredWithoutHoldingTheIndexLock(t *testing.T) {
 // space (ENOSPC) earns the dangerous order -- drop, then retry.
 func TestLowSpaceFallsBackToDroppingFirstOnlyWhenTheDiskIsFull(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	disk := &fakeDisk{free: testDiskRoomy, total: testDiskTotal}
 	v := openVaultOnDisk(t, dir, key, disk)
 	base := time.Now()
@@ -852,7 +844,7 @@ func TestLowSpaceFallsBackToDroppingFirstOnlyWhenTheDiskIsFull(t *testing.T) {
 // 16MiB nothing will ever reference. It is removed instead (#1125).
 func TestIndexWriteFailureLeavesNoOrphanFile(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	v := openVaultOnDisk(t, dir, key, &fakeDisk{free: testDiskRoomy, total: testDiskTotal})
 	base := time.Now()
 	mustStore(t, v, "rb5009", 10, base)
@@ -902,7 +894,7 @@ func TestIndexWriteFailureLeavesNoOrphanFile(t *testing.T) {
 // hash, same placement rebuildFromDisk gives a fully lost index).
 func TestOpenAdoptsWellFormedOrphansInsteadOfDeletingThem(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	disk := &fakeDisk{free: testDiskRoomy, total: testDiskTotal}
 	v := openVaultOnDisk(t, dir, key, disk)
 	mustStore(t, v, "rb5009", 10, time.Now())
@@ -945,7 +937,7 @@ func TestOpenAdoptsWellFormedOrphansInsteadOfDeletingThem(t *testing.T) {
 // sweep may touch.
 func TestOpenRemovesGenuineJunkNotShapedLikeOneOfOurs(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	disk := &fakeDisk{free: testDiskRoomy, total: testDiskTotal}
 	v := openVaultOnDisk(t, dir, key, disk)
 	mustStore(t, v, "rb5009", 10, time.Now())
@@ -967,7 +959,7 @@ func TestOpenRemovesGenuineJunkNotShapedLikeOneOfOurs(t *testing.T) {
 // disk. Believing it would pin the vault in low-space mode for good --
 // free=0 is under every floor and can never climb over the exit margin.
 func TestAZeroTotalMeasurementDoesNotEnterLowSpace(t *testing.T) {
-	v := openVaultOnDisk(t, t.TempDir(), testKey(t), &fakeDisk{free: 0, total: 0})
+	v := openVaultOnDisk(t, t.TempDir(), retentiontest.TestKey(t), &fakeDisk{free: 0, total: 0})
 	base := time.Now()
 	mustStore(t, v, "rb5009", 10, base)
 	mustStore(t, v, "rb5009", 11, base.Add(time.Hour))
@@ -986,7 +978,7 @@ func TestAZeroTotalMeasurementDoesNotEnterLowSpace(t *testing.T) {
 // it and keeps the repaired index.
 func TestOpenDropsIndexEntriesWhoseFileIsMissing(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	disk := &fakeDisk{free: testDiskRoomy, total: testDiskTotal}
 	v := openVaultOnDisk(t, dir, key, disk)
 	base := time.Now()
@@ -1026,7 +1018,7 @@ func TestOpenDropsIndexEntriesWhoseFileIsMissing(t *testing.T) {
 // no placeholder, no waiting for a push.
 func TestOpenRebuildsFromDiskMatchingACandidateName(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	disk := &fakeDisk{free: testDiskRoomy, total: testDiskTotal}
 	v1 := openVaultOnDisk(t, dir, key, disk)
 	base := time.Now()
@@ -1086,7 +1078,7 @@ func TestOpenRebuildsFromDiskMatchingACandidateName(t *testing.T) {
 // real name, re-associates the placeholder and makes them readable.
 func TestOpenRebuildsFromDiskWithNoMatchingCandidate(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	disk := &fakeDisk{free: testDiskRoomy, total: testDiskTotal}
 	v1 := openVaultOnDisk(t, dir, key, disk)
 	base := time.Now()
@@ -1171,7 +1163,7 @@ func TestOpenRebuildsFromDiskWithNoMatchingCandidate(t *testing.T) {
 // bug could reach.
 func TestRecoveredRouterSurvivesAFurtherReopenBeforeItPushesAgain(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	disk := &fakeDisk{free: testDiskRoomy, total: testDiskTotal}
 	v1 := openVaultOnDisk(t, dir, key, disk)
 	base := time.Now()
@@ -1228,7 +1220,7 @@ func TestReconcileDemotesRatherThanDropsAHalfPresentProtectedGeneration(t *testi
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			key := testKey(t)
+			key := retentiontest.TestKey(t)
 			disk := &fakeDisk{free: testDiskRoomy, total: testDiskTotal}
 			v := openVaultOnDisk(t, dir, key, disk)
 			now := time.Now()
@@ -1278,7 +1270,7 @@ func TestReconcileDemotesRatherThanDropsAHalfPresentProtectedGeneration(t *testi
 // lost half.
 func TestReconcileLeavesAGenerationWhoseExportNeverArrivedAlone(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	disk := &fakeDisk{free: testDiskRoomy, total: testDiskTotal}
 	v := openVaultOnDisk(t, dir, key, disk)
 	now := time.Now()
@@ -1312,7 +1304,7 @@ func TestReconcileLeavesAGenerationWhoseExportNeverArrivedAlone(t *testing.T) {
 // rediscover the hard way that it is not the backups themselves.
 func TestUnreadableIndexErrorNamesWhatDeletingCosts(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	v := openVaultOnDisk(t, dir, key, &fakeDisk{free: testDiskRoomy, total: testDiskTotal})
 	if err := v.Store("rb5009", KindBackup, plainBackup(10), time.Now()); err != nil {
 		t.Fatal(err)

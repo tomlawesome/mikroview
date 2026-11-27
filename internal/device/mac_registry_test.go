@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tomlawesome/mikroview/internal/persist"
+	"github.com/tomlawesome/mikroview/internal/persist/persisttest"
 )
 
 // flushForTest waits for r's write-behind writer to persist whatever is
@@ -27,50 +27,6 @@ func flushForTest(t *testing.T, r *MACRegistry) {
 	if err := r.Flush(ctx); err != nil {
 		t.Fatalf("flushForTest: %v", err)
 	}
-}
-
-// countingSaveBackend is an in-memory persist.Backend that counts Save
-// calls -- see flags.countingSaveBackend, the twin of this type.
-type countingSaveBackend struct {
-	mu      sync.Mutex
-	payload []byte
-	version int64
-	saves   int
-}
-
-func newCountingSaveBackend() *countingSaveBackend { return &countingSaveBackend{} }
-
-func (b *countingSaveBackend) Load(ctx context.Context) (persist.Snapshot, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return persist.Snapshot{Payload: b.payload, Version: b.version, Exists: b.version != 0}, nil
-}
-
-func (b *countingSaveBackend) Save(ctx context.Context, payload []byte, expect int64) (int64, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if expect != b.version {
-		return 0, persist.ErrConflict
-	}
-	b.saves++
-	b.payload = payload
-	b.version++
-	return b.version, nil
-}
-
-func (b *countingSaveBackend) Close() error     { return nil }
-func (b *countingSaveBackend) Describe() string { return "counting test backend" }
-
-func (b *countingSaveBackend) saveCount() int {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.saves
-}
-
-func (b *countingSaveBackend) lastPayload() []byte {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.payload
 }
 
 func TestOpenMACRegistryEmptyPathIsUsable(t *testing.T) {
@@ -283,7 +239,7 @@ func TestSeenNormalizesMACCase(t *testing.T) {
 // than racing a file write against a fixed sleep -- see
 // flags.TestPersistLockedRateLimitsWrites for the same rewrite and why.
 func TestMACRegistryPersistLockedRateLimitsWrites(t *testing.T) {
-	b := newCountingSaveBackend()
+	b := persisttest.NewCountingBackend()
 	r, err := OpenMACRegistryWithBackend(b)
 	if err != nil {
 		t.Fatal(err)
@@ -292,7 +248,7 @@ func TestMACRegistryPersistLockedRateLimitsWrites(t *testing.T) {
 	now := time.Now()
 	r.Seen("11:11:11:11:11:11", now)
 	flushForTest(t, r) // the very first write attempts immediately; wait for it as a baseline
-	if got := b.saveCount(); got != 1 {
+	if got := b.Saves(); got != 1 {
 		t.Fatalf("expected the first Seen to write immediately, got %d saves", got)
 	}
 
@@ -301,13 +257,13 @@ func TestMACRegistryPersistLockedRateLimitsWrites(t *testing.T) {
 	r.Seen("22:22:22:22:22:22", now)
 	r.Seen("33:33:33:33:33:33", now)
 	flushForTest(t, r)
-	if got := b.saveCount(); got != 2 {
+	if got := b.Saves(); got != 2 {
 		t.Errorf("expected 2 total saves after 3 Seens inside one debounce window (1 immediate + 1 coalesced flush), got %d", got)
 	}
 	if len(r.List()) != 3 {
 		t.Fatalf("in-memory state should always have all 3 regardless of persistence timing, got %d", len(r.List()))
 	}
-	if payload := b.lastPayload(); !strings.Contains(string(payload), "33:33:33:33:33:33") {
+	if payload := b.LastPayload(); !strings.Contains(string(payload), "33:33:33:33:33:33") {
 		t.Errorf("expected the flushed write to include all 3 entries, got:\n%s", payload)
 	}
 }
@@ -320,7 +276,7 @@ func TestMACRegistryPersistLockedRateLimitsWrites(t *testing.T) {
 // practice. A sustained stream of Seen calls against the same MAC must
 // not turn into anywhere near one backend write per call.
 func TestSeenInATightLoopProducesFarFewerWritesThanCalls(t *testing.T) {
-	b := newCountingSaveBackend()
+	b := persisttest.NewCountingBackend()
 	r, err := OpenMACRegistryWithBackend(b)
 	if err != nil {
 		t.Fatal(err)
@@ -338,7 +294,7 @@ func TestSeenInATightLoopProducesFarFewerWritesThanCalls(t *testing.T) {
 	}
 	flushForTest(t, r)
 
-	if got := b.saveCount(); got >= n/10 {
+	if got := b.Saves(); got >= n/10 {
 		t.Errorf("%d Seen calls in a tight loop against the same MAC produced %d backend writes, want far fewer than %d", n, got, n)
 	}
 	if len(r.List()) != 1 {
@@ -473,7 +429,7 @@ func TestMACRegistryListReturnsIndependentSnapshot(t *testing.T) {
 }
 
 // TestMACRegistryFlushWaitsForInFlightEncode: Flush must not return while
-// runPersistLoop is between clearing r.dirty and handing the bytes to
+// the dirty loop (persist.DirtyLoop) is between clearing its dirty flag and handing the bytes to
 // the writer, or the caller's "it is on disk" is a write that lands
 // later -- on dev pipeline 899 that was TestMACRegistryPersistenceRoundTrip's
 // temp dir being removed under it ("directory not empty").
@@ -487,7 +443,7 @@ func TestMACRegistryFlushWaitsForInFlightEncode(t *testing.T) {
 	}
 	defer func() { macRegistryEncodeHookForTest = nil }()
 
-	b := newCountingSaveBackend()
+	b := persisttest.NewCountingBackend()
 	r, err := OpenMACRegistryWithBackend(b)
 	if err != nil {
 		t.Fatal(err)
@@ -501,7 +457,7 @@ func TestMACRegistryFlushWaitsForInFlightEncode(t *testing.T) {
 		close(release)
 	}()
 	flushForTest(t, r)
-	if got := b.saveCount(); got != 1 {
+	if got := b.Saves(); got != 1 {
 		t.Fatalf("Flush returned before the in-flight encode was written: saves = %d, want 1", got)
 	}
 }

@@ -367,7 +367,8 @@ export interface HistorySettings {
   // whatever `enabled` says, and the group draws no control at all.
   keyed: boolean
   enabled: boolean
-  // The days allowed, 1-365.
+  // The days allowed. Normally minDays-maxDays; a figure above maxDays
+  // that was already in force is kept, never clamped (#1512).
   days: number
   // The byte cap applied alongside days -- whichever is reached first
   // lets the oldest day go.
@@ -380,6 +381,12 @@ export interface HistorySettings {
   // no rate to reckon from yet, in which case every "at today's rate"
   // phrase is left off rather than invented.
   bytesPerDay: number
+  // The bounds a new figure must sit within, from the server
+  // (internal/retention), as StoreMemory carries min and max: the
+  // slider's range is these, not a copy kept here.
+  minDays: number
+  maxDays: number
+  minBytes: number
 }
 
 // The three country sources (#1352). Precedence is fixed server-side,

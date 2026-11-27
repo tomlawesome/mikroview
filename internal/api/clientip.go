@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+
+	"github.com/tomlawesome/mikroview/internal/ipscope"
 )
 
 // defaultClientIPHeader is what essentially every reverse proxy sets
@@ -142,8 +144,5 @@ func peerHost(r *http.Request) string {
 	// A Go server reports IPv4 connections plainly, but an IPv4-mapped
 	// IPv6 peer would otherwise key as a different string than the same
 	// client arriving over v4 -- two buckets for one host.
-	if addr, err := netip.ParseAddr(host); err == nil {
-		return addr.Unmap().String()
-	}
-	return host
+	return ipscope.Canonical(host)
 }

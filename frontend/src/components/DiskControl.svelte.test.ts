@@ -32,6 +32,9 @@ function story(overrides: Partial<HistorySettings> = {}): HistorySettings {
     held: { days: 27, oldest: '2026-08-07', newest: '2026-09-02', bytes: 812 * MIB },
     capped: false,
     bytesPerDay: 30 * MIB,
+    minDays: 1,
+    maxDays: 365,
+    minBytes: MIB,
     ...overrides,
   }
 }
