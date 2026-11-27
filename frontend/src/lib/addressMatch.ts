@@ -98,6 +98,16 @@ export function isIPv6(s: string): boolean {
   return parseAddress(s)?.family === 6
 }
 
+// A MAC address as the server writes one: six two-digit hex groups
+// joined by colons. Not an IP address (parseAddress refuses it), but a
+// new_device flag's target is one and the watchlist takes one, so what
+// a MAC looks like is written here once.
+const MAC = /^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$/i
+
+export function isMacAddress(s: string): boolean {
+  return MAC.test(s)
+}
+
 export interface ParsedCidr {
   family: AddressFamily
   base: bigint
