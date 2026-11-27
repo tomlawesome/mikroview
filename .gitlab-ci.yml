@@ -1016,6 +1016,7 @@ test:frontend:
   script:
     - cd frontend
     - npm ci
+    - sh ../scripts/ci-cgroup-sample.sh start
     # #1333: --coverage turns on vitest.config.ts's coverage.thresholds,
     # so a regression below the measured ratchet fails this job.
     # #1555: on a busy shared runner this job runs at half speed, and random
@@ -1023,6 +1024,11 @@ test:frontend:
     # 20 s, the value City/CityHosts/DeclareFooter tests already set, keeps
     # it a hang guard; #1555 stays open for why the runner slows.
     - npm test -- --coverage --testTimeout=20000
+  # How to read the two samples (the `end` one prints on failure too): between
+  # `start` and `end`, a rise in throttled_usec means the CPU quota, in
+  # mem_some_usec or pgmajfault memory pressure, in io_some_usec disk.
+  after_script:
+    - sh scripts/ci-cgroup-sample.sh end
 
 # The checks that need the frontend actually built, moved here from GitHub's
 # ci.yml `test` job (#935 step 7). Each one's reason is in the script it

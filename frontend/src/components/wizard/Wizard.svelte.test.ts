@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte'
 import { tick } from 'svelte'
 
@@ -412,6 +412,14 @@ describe('Wizard: the full-screen shell', () => {
 
 // #1360's first-run tail (round 2, tail.html; owner, 2a).
 describe('Wizard: the first-run tail', () => {
+  // The builder is a lazy chunk; the first test to open it pays vitest's
+  // transform, which on a busy runner outlasts waitFor's 1 s (#1572). Load it
+  // here, outside any test body, so the test that opens the builder only waits
+  // on rendering and the transform is not charged to its time limit (#1555).
+  beforeAll(async () => {
+    await import('../blocklist/lazy')
+  })
+
   const sending = () =>
     status({
       sources: [{ source: '192.0.2.1', caFetchedAt: '2026-09-27T14:02:58Z', syslogFirstSeenAt: '2026-09-27T14:03:04Z' }],
@@ -514,10 +522,6 @@ describe('Wizard: the first-run tail', () => {
 
   it('opens the builder in the wizard’s frame, with Back · Not now · Copy · Finish', async () => {
     await onTheLedger()
-    // The builder is a lazy chunk; the first test to open it pays vitest's
-    // transform, which on a busy runner outlasts waitFor's 1 s (#1572).
-    // Load it first so the waits below only wait on rendering.
-    await import('../blocklist/lazy')
     await fireEvent.click(screen.getByRole('button', { name: 'Set it up' }))
     await waitFor(() => expect(document.querySelector('.body.wide')).not.toBeNull())
     expect(screen.getByText('Block known-bad addresses on rb5009.')).toBeTruthy()
