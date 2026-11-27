@@ -199,12 +199,11 @@
 
   function openDays(days: number) {
     // A figure in force above the maximum is not cut down by a move that
-    // stays at the slider's end (#1512): no proposal. Coming back to
-    // the end from a proposal drops it, as the figure in force is again
-    // what the slider shows.
-    if (days >= maxDays && settings.days > maxDays) {
-      proposedDays = null
-      error = null
+    // stays at the resting slider's end (#1512): the handle already shows
+    // the maximum, so nothing visible changed. Once a proposal is open the
+    // slider is ordinary again, and moving back to the end proposes the
+    // maximum itself.
+    if (proposedDays === null && days >= maxDays && settings.days > maxDays) {
       return
     }
     capEditing = false
