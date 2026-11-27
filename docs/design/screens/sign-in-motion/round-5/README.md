@@ -174,4 +174,12 @@ READMEs describe each.
 
 ## Owner verdicts
 
-None yet.
+On the four ways out (owner, 2026-11-27, in chat, verbatim). Question 9
+was "Which way out?":
+
+- "Hmmm I quite like the tiles, but its not quite right.. it doesn't
+  quite fit with the identity of mikroview yet"
+
+Read as: the tiles are the direction, not ratified as drawn. They are to
+be redrawn so they look like MikroView. The iris, the shutters and the
+flight out were not picked. Round 6 redraws the tiles.
