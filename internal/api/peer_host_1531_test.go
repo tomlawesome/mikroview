@@ -18,6 +18,7 @@ func TestPeerHostVerdicts(t *testing.T) {
 		{"v6 expanded form with port is shortened", "[2001:0db8:0000::1]:41234", "2001:db8::1"},
 		{"zoned v6 with port keeps its zone", "[2001:db8::1%eth0]:41234", "2001:db8::1%eth0"},
 		{"unparsable host with port", "not-an-ip:41234", "not-an-ip"},
+		{"padded host with port is trimmed", " 192.0.2.1 :41234", "192.0.2.1"},
 		// No port: SplitHostPort fails and the raw RemoteAddr comes back
 		// without normalisation. #1531 does not list this as a change; a
 		// builder who routes it through Canonical must say so.
