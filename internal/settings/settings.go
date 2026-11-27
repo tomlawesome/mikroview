@@ -281,7 +281,7 @@ func (s *Store) History() (History, bool) {
 // Bounds are the caller's business for the same reason SetMaxMemory
 // says so: internal/config owns what an acceptable history.days and
 // history.maxBytes are (see Config.validateHistory and
-// MinRetentionBytes), and a second opinion here is how two answers to
+// retention.MinBytes), and a second opinion here is how two answers to
 // one question come to disagree. What is refused here is only what this
 // store cannot represent: a day count or cap below 1 is
 // indistinguishable from "nothing stored" once written, so accepting

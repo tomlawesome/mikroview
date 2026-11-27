@@ -23,6 +23,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/tomlawesome/mikroview/internal/baseline"
+	"github.com/tomlawesome/mikroview/internal/retention"
 )
 
 // DefaultDataDir is where every optional persistence path defaults to
@@ -1184,14 +1185,16 @@ type History struct {
 	// Days is how many days are kept. Below 1 the default is applied
 	// (CFG-0081): zero would mean the day just written is deleted on the
 	// next flush, which is retention that reports itself as on and keeps
-	// nothing.
+	// nothing. Above retention.MaxDays it is warned about (CFG-0084) and
+	// kept as written: an install that asked for more must not lose its
+	// older history by upgrading (#1512).
 	Days int `yaml:"days"`
 	// MaxBytes is the second cap, applied alongside Days -- the oldest
 	// day is dropped when either is hit. It exists because the day count
 	// alone does not bound anything on a deployment logging far more
 	// than it should: the ADR's sizing puts thirty days at roughly
 	// 600MB at the recommended posture, and at ~560 events/sec the same
-	// thirty days would be tens of gigabytes. Below MinRetentionBytes
+	// thirty days would be tens of gigabytes. Below retention.MinBytes
 	// the default is applied (CFG-0082).
 	MaxBytes int64 `yaml:"maxBytes"`
 	// Dir is where the daily files live, mode 0600 in a 0700 directory.
@@ -1199,25 +1202,6 @@ type History struct {
 	// main.retentionDirectory.
 	Dir string `yaml:"dir"`
 }
-
-const (
-	// defaultRetentionDays: thirty days is what docs/decisions/event-retention.md
-	// settled on -- long enough that a threshold can be loosened against
-	// a fortnight of real traffic rather than an afternoon of it.
-	defaultRetentionDays = 30
-	// defaultRetentionMaxBytes: 1 GiB. At the recommended logging
-	// posture thirty days is about 600MB, so this is only reached by a
-	// deployment that is logging too much -- which is exactly the case
-	// needing a bound the day count cannot give it.
-	defaultRetentionMaxBytes = 1 << 30
-	// MinRetentionBytes is the smallest byte cap accepted. Below about a
-	// megabyte the cap is smaller than a single day at any realistic
-	// rate, so every flush would drop everything but the open day and
-	// the feature would report itself on while holding hours. A smaller
-	// value is treated as a mistake and the default applied -- see
-	// CFG-0082.
-	MinRetentionBytes = 1 << 20
-)
 
 // Backup configures the SFTP drop box that receives RouterOS
 // configuration backups pushed on a schedule (#394) -- named to match
@@ -1551,8 +1535,8 @@ func defaults() Config {
 			// comes up, memory-only, and says why. Dir is resolved from
 			// the data directory at startup, same as Snapshot.Dir.
 			Enabled:  true,
-			Days:     defaultRetentionDays,
-			MaxBytes: defaultRetentionMaxBytes,
+			Days:     retention.DefaultDays,
+			MaxBytes: retention.DefaultMaxBytes,
 		},
 		Backup: Backup{
 			// Enabled's default no longer matters (#1361: retired, see

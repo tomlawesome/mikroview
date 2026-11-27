@@ -45,6 +45,9 @@ function story(overrides: Partial<HistorySettings> = {}): HistorySettings {
     held: { days: 27, oldest: '2026-08-07', newest: '2026-09-02', bytes: 812 * MIB },
     capped: false,
     bytesPerDay: 30 * MIB,
+    minDays: 1,
+    maxDays: 365,
+    minBytes: MIB,
     ...overrides,
   }
 }
@@ -52,37 +55,37 @@ function story(overrides: Partial<HistorySettings> = {}): HistorySettings {
 describe('round 42 draws these exact positions', () => {
   it('places the handle where build.py places it', () => {
     // tx(30) = 296, tx(14) = 232, tx(90) = 389, tx(34) = 307, tx(25) = 281, tx(17) = 248
-    expect(Math.round(dayX(30))).toBe(296)
-    expect(Math.round(dayX(14))).toBe(232)
-    expect(Math.round(dayX(90))).toBe(389)
-    expect(Math.round(dayX(34))).toBe(307)
-    expect(Math.round(dayX(25))).toBe(281)
-    expect(Math.round(dayX(17))).toBe(248)
-    expect(dayX(1)).toBe(8)
-    expect(dayX(365)).toBeCloseTo(508, 9)
+    expect(Math.round(dayX(30, 365))).toBe(296)
+    expect(Math.round(dayX(14, 365))).toBe(232)
+    expect(Math.round(dayX(90, 365))).toBe(389)
+    expect(Math.round(dayX(34, 365))).toBe(307)
+    expect(Math.round(dayX(25, 365))).toBe(281)
+    expect(Math.round(dayX(17, 365))).toBe(248)
+    expect(dayX(1, 365)).toBe(8)
+    expect(dayX(365, 365)).toBeCloseTo(508, 9)
   })
 
   it('marks the same doublings', () => {
     expect(DAY_TICKS).toEqual([2, 4, 8, 16, 32, 64, 128, 256])
-    expect(Math.round(dayX(2))).toBe(67)
-    expect(Math.round(dayX(256))).toBe(478)
+    expect(Math.round(dayX(2, 365))).toBe(67)
+    expect(Math.round(dayX(256, 365))).toBe(478)
   })
 
   it('reads a position back as a whole day, and the ends as 1 and 365', () => {
-    expect(daysAtX(296)).toBe(30)
-    expect(daysAtX(8)).toBe(1)
-    expect(daysAtX(508)).toBe(365)
-    expect(daysAtX(-40)).toBe(1)
-    expect(daysAtX(900)).toBe(365)
+    expect(daysAtX(296, 365)).toBe(30)
+    expect(daysAtX(8, 365)).toBe(1)
+    expect(daysAtX(508, 365)).toBe(365)
+    expect(daysAtX(-40, 365)).toBe(1)
+    expect(daysAtX(900, 365)).toBe(365)
   })
 
   it('steps a day at a time by arrow and doubles by page, within 1-365', () => {
-    expect(stepDays(30, 1)).toBe(31)
-    expect(stepDays(1, -1)).toBe(1)
-    expect(stepDays(365, 1)).toBe(365)
-    expect(pageStepDays(30, 1)).toBe(60)
-    expect(pageStepDays(30, -1)).toBe(15)
-    expect(pageStepDays(200, 1)).toBe(365)
+    expect(stepDays(30, 1, 365)).toBe(31)
+    expect(stepDays(1, -1, 365)).toBe(1)
+    expect(stepDays(365, 1, 365)).toBe(365)
+    expect(pageStepDays(30, 1, 365)).toBe(60)
+    expect(pageStepDays(30, -1, 365)).toBe(15)
+    expect(pageStepDays(200, 1, 365)).toBe(365)
   })
 })
 
@@ -91,14 +94,14 @@ describe('the cap mark', () => {
     expect(capDays(GIB, 30 * MIB)).toBe(34)
     expect(capDays(768 * MIB, 30 * MIB)).toBe(25)
     expect(capDays(512 * MIB, 30 * MIB)).toBe(17)
-    expect(capMark(GIB, 30 * MIB)).toEqual({ days: 34, label: "~34 d — where 1 GiB runs out at today's rate" })
-    expect(capMark(768 * MIB, 30 * MIB)?.label).toBe("~25 d — where 768 MiB runs out at today's rate")
+    expect(capMark(GIB, 30 * MIB, 365)).toEqual({ days: 34, label: "~34 d — where 1 GiB runs out at today's rate" })
+    expect(capMark(768 * MIB, 30 * MIB, 365)?.label).toBe("~25 d — where 768 MiB runs out at today's rate")
   })
 
   it('is left off without a rate, or when it would fall past the track', () => {
     expect(capDays(GIB, 0)).toBeNull()
-    expect(capMark(GIB, 0)).toBeNull()
-    expect(capMark(100 * GIB, 30 * MIB)).toBeNull()
+    expect(capMark(GIB, 0, 365)).toBeNull()
+    expect(capMark(100 * GIB, 30 * MIB, 365)).toBeNull()
   })
 })
 
