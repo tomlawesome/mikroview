@@ -62,12 +62,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/tomlawesome/mikroview/internal/ipscope"
 	"github.com/tomlawesome/mikroview/internal/logging"
 	"github.com/tomlawesome/mikroview/internal/persist"
+	"github.com/tomlawesome/mikroview/internal/textcheck"
 )
 
 var persistLog = logging.New("hosts")
@@ -137,11 +136,9 @@ type Host struct {
 }
 
 // ErrInvalidMark is returned by Register.Mark when the key, kind or
-// reason fails validation: an unknown kind, or text that is empty, too
-// long, not valid UTF-8, or carrying a control or Unicode format
-// character. Same no-control-characters rule as
-// internal/coverage.validateText and internal/entities, since both Key
-// and Reason flow into the UI and the audit trail.
+// reason fails validation: an unknown kind, or text that is empty or
+// fails internal/textcheck's rule, since both Key and Reason flow into
+// the UI and the audit trail.
 var ErrInvalidMark = errors.New("hosts: kind must be intended or dismissed, and key/reason must be valid text within the length limit")
 
 // ErrUnknownHost is returned by Register.Mark for a key no event has
@@ -151,8 +148,8 @@ var ErrInvalidMark = errors.New("hosts: kind must be intended or dismissed, and 
 var ErrUnknownHost = errors.New("hosts: no host with that key has been seen on the feed")
 
 // ValidateKey reports whether key is text this package will address: a
-// non-empty, valid-UTF-8 string within maxKeyLength that carries no
-// control or Unicode-format characters. Exported so an HTTP handler can
+// non-empty string within maxKeyLength that passes internal/textcheck's
+// rule. Exported so an HTTP handler can
 // check a key taken from a URL path *before* using it -- a key from a
 // route is caller-controlled input, and it reaches the audit trail on
 // the way past. Returns ErrInvalidMark or nil.
@@ -721,25 +718,12 @@ func (r *Register) Close(ctx context.Context) error {
 	return r.wb.Close(ctx)
 }
 
-// validateText rejects an empty string, text over maxLen runes, invalid
-// UTF-8, or control/Unicode-format characters (the bidi overrides that
-// let a string render in an order other than the one it is stored in).
-// Same rule and same reasoning as internal/coverage.validateText: Key
-// and Reason both flow into the UI and the audit trail.
+// validateText rejects an empty string or text that fails
+// internal/textcheck's rule within maxLen runes: Key and Reason both
+// flow into the UI and the audit trail.
 func validateText(s string, maxLen int) error {
-	if s == "" {
+	if !textcheck.Safe(s, maxLen, false) {
 		return ErrInvalidMark
-	}
-	if !utf8.ValidString(s) {
-		return ErrInvalidMark
-	}
-	if utf8.RuneCountInString(s) > maxLen {
-		return ErrInvalidMark
-	}
-	for _, r := range s {
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
-			return ErrInvalidMark
-		}
 	}
 	return nil
 }

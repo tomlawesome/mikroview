@@ -671,3 +671,20 @@ func TestFlushWaitsForInFlightEncode(t *testing.T) {
 		t.Fatalf("Flush returned before the in-flight encode was written: saves = %d, want 1", got)
 	}
 }
+
+func TestExpectRejectsLineAndParagraphSeparators(t *testing.T) {
+	r := newTestRegister(t)
+	key := KeyFor("10.0.10.5", "10.0.0.1", 443, "tcp")
+	r.Observe("bridge-lan", "10.0.10.5", "10.0.0.1", 443, "tcp", OutcomeAccept, day(0))
+	for name, sep := range map[string]string{
+		"line separator":      " ",
+		"paragraph separator": " ",
+	} {
+		if _, err := r.Expect(key, "safe"+sep+"wrong", "admin"); err != ErrInvalidExpected {
+			t.Errorf("Expect with a %s in the reason = %v, want ErrInvalidExpected", name, err)
+		}
+		if err := ValidateKey("a" + sep + "b"); err != ErrInvalidExpected {
+			t.Errorf("ValidateKey with a %s = %v, want ErrInvalidExpected", name, err)
+		}
+	}
+}

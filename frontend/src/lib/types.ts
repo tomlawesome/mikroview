@@ -1702,6 +1702,13 @@ export interface VaultLock {
   // minPassphraseLength lets the set/change form refuse early, before
   // the server has to say no to something it could have said first.
   minPassphraseLength: number
+  // maxCommentLength is backupvault.MaxCommentRunes, served so the keep
+  // form refuses an over-long comment early without carrying its own
+  // copy of the number (#1510). Counted in characters (runes). The
+  // server always sends it; optional so a lock object built without it
+  // still type-checks, and the form then leaves the refusal to the
+  // server.
+  maxCommentLength?: number
   idleTimeoutSeconds: number
 }
 

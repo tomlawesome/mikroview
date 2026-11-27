@@ -22,11 +22,10 @@ import (
 	"fmt"
 	"sort"
 	"sync"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/tomlawesome/mikroview/internal/logging"
 	"github.com/tomlawesome/mikroview/internal/persist"
+	"github.com/tomlawesome/mikroview/internal/textcheck"
 )
 
 var persistLog = logging.New("entities")
@@ -74,7 +73,8 @@ type Entity struct {
 var ErrInvalidEntity = errors.New("entities: type and key are both required")
 
 // ErrInvalidEntityText is returned by Upsert for a key, label or tag
-// containing control or format characters, or one that is too long.
+// that fails internal/textcheck's rule: a control, format or
+// line-separator character, or too long.
 var ErrInvalidEntityText = errors.New("entities: key, label and tags must not contain control characters, and must be 256 characters or fewer")
 
 // id is the storage key for an entity.
@@ -452,27 +452,15 @@ func (s *Store) tryPersistLocked() error {
 // the UI table stay renderable.
 const maxEntityTextLength = 256
 
-// validateEntityText rejects text that stops being text downstream.
+// validateEntityText rejects text that stops being text downstream,
+// by internal/textcheck's rule (see that package for what is refused
+// and why).
 //
-// Control characters (ANSI escapes, newlines) and Unicode format
-// characters (the bidi overrides that let a string render in an order
-// other than the one it is stored in) are refused for the same reasons
-// they are refused in a username -- see auth.ValidateUsername, which
-// carries the full reasoning and the CVE references.
-//
-// An empty string is allowed: Label and Tags are optional, and Upsert
-// checks Key separately.
+// An empty string is allowed, on purpose: Label and Tags are optional,
+// and Upsert checks Key separately.
 func validateEntityText(s string) error {
-	if !utf8.ValidString(s) {
+	if !textcheck.Safe(s, maxEntityTextLength, true) {
 		return ErrInvalidEntityText
-	}
-	if utf8.RuneCountInString(s) > maxEntityTextLength {
-		return ErrInvalidEntityText
-	}
-	for _, r := range s {
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
-			return ErrInvalidEntityText
-		}
 	}
 	return nil
 }

@@ -33,12 +33,11 @@ import (
 	"sort"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/tomlawesome/mikroview/internal/audit"
 	"github.com/tomlawesome/mikroview/internal/logging"
 	"github.com/tomlawesome/mikroview/internal/persist"
+	"github.com/tomlawesome/mikroview/internal/textcheck"
 )
 
 var entryPersistLog = logging.New("droplist")
@@ -71,29 +70,13 @@ var ErrBadText = errors.New("droplist: addedBy, reason and flagID must be plain,
 
 const maxTextLen = 256
 
-// validText mirrors internal/suggest.validText (itself mirroring
-// internal/watchlist.validText and internal/entities.validateEntityText)
-// -- same reasoning: Reason and AddedBy both render directly in the UI
-// (a later stage) and land in a persisted file an admin can read back.
+// validText is internal/textcheck's rule (this package's own copy was
+// the one it was taken from, Zl/Zp included): Reason and AddedBy both
+// render directly in the UI and land in a persisted file an admin can
+// read back. Empty is allowed, as it always was here; the callers that
+// need a value check for one themselves.
 func validText(s string) bool {
-	if !utf8.ValidString(s) {
-		return false
-	}
-	if utf8.RuneCountInString(s) > maxTextLen {
-		return false
-	}
-	for _, r := range s {
-		// Cf (formatting, e.g. the bidi-override characters #1224's
-		// review of this same package already worried about) and control
-		// characters were the original guard; Zl/Zp (line/paragraph
-		// separator) are the same class of "renders as whitespace but
-		// isn't a plain space" character a reason or actor name has no
-		// legitimate reason to carry, added after a security review.
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r) {
-			return false
-		}
-	}
-	return true
+	return textcheck.Safe(s, maxTextLen, true)
 }
 
 // Auditor is the one method of internal/audit.Store this package needs

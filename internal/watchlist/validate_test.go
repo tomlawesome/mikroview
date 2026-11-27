@@ -92,3 +92,18 @@ func TestValidateEntryAllowsChainScopedBoundary(t *testing.T) {
 		}
 	}
 }
+
+// #1510: the one safe-text rule refuses a line or paragraph separator
+// (Zl/Zp), as droplist does; this package's copy checked control and
+// format characters only.
+func TestValidateEntryRejectsLineAndParagraphSeparators(t *testing.T) {
+	for name, text := range map[string]string{
+		"line separator":      "web server",
+		"paragraph separator": "web server",
+	} {
+		err := ValidateEntry(Entry{ID: "e1", Name: text, Ports: []int{22}})
+		if !errors.Is(err, ErrInvalidText) {
+			t.Errorf("ValidateEntry with a %s in Name = %v, want ErrInvalidText", name, err)
+		}
+	}
+}
