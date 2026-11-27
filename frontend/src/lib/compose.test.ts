@@ -24,6 +24,12 @@ describe('composeCommand', () => {
     expect(cmd).toContain('place-before=[find comment="iot-to-lan-drop"]')
   })
 
+  // 0 is a valid RouterOS port number but never one an operator can name
+  // here, and a pasteable `dst-port=0` rule is not what they meant (#1509).
+  it('port 0 is refused rather than drafted as dst-port=0', () => {
+    expect(composeCommand({ ...base, port: 0 })).toBeNull()
+  })
+
   it('an inbound strand swaps the ends', () => {
     const cmd = composeCommand({ ...base, direction: 'in' })
     expect(cmd).toContain('src-address=10.0.40.10 dst-address=10.0.20.31')

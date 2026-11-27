@@ -6,6 +6,7 @@
 // runs: composing text is the whole job of this module.
 import { parseAddress } from './addressMatch'
 import type { PolicyEdge } from './policy.svelte'
+import { isPort } from './portMatch'
 import type { ReachStrand } from './reach'
 
 export interface ComposeInput {
@@ -119,7 +120,7 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/
 export function composeCommand(c: ComposeInput): string | null {
   if (!isRouterOsAddress(c.hostIp) || !isRouterOsAddress(c.target)) return null
   if (!PROTOCOL.test(c.proto)) return null
-  if (!Number.isInteger(c.port) || c.port < 0 || c.port > 65535) return null
+  if (!isPort(c.port)) return null
   if (CONTROL.test(c.hostName) || CONTROL.test(c.targetName) || CONTROL.test(c.placeBefore ?? '')) return null
   const src = c.direction === 'out' ? c.hostIp : c.target
   const dst = c.direction === 'out' ? c.target : c.hostIp
@@ -192,7 +193,7 @@ export function reachComposeInput(strand: ReachStrand, ctx: ReachComposeContext,
 
   const free = Number.parseInt(over.free ?? '', 10)
   const chosenPort =
-    !Number.isNaN(free) && free > 0 && free < 65536
+    isPort(free)
       ? { port: free, proto: 'tcp' }
       : (() => {
           const port = over.port ?? strand.portHits[0]?.port ?? null
