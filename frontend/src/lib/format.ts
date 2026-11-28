@@ -268,12 +268,19 @@ export function counted(n: number, singular: string, plural?: string): string {
 // clock skew between client and server reads as "just now", not
 // "-1s ago").
 export function formatRelative(iso: string, nowMs: number): string {
+  const age = ageSince(iso, nowMs)
+  if (!age) return iso
+  if (age.unit === 's' && age.n < 5) return 'just now'
+  return `${age.n}${age.unit} ago`
+}
+
+// ageSince is the shared front half of formatRelative and formatSpacedAge:
+// the age of `iso` at `nowMs` in ageParts' steps, never negative, or null
+// when `iso` does not parse.
+function ageSince(iso: string, nowMs: number): ReturnType<typeof ageParts> | null {
   const t = new Date(iso).getTime()
-  if (Number.isNaN(t)) return iso
-  const deltaMs = Math.max(0, nowMs - t)
-  const { n, unit } = ageParts(deltaMs / 1000)
-  if (unit === 's' && n < 5) return 'just now'
-  return `${n}${unit} ago`
+  if (Number.isNaN(t)) return null
+  return ageParts(Math.max(0, nowMs - t) / 1000)
 }
 
 // formatSpacedAge renders how long ago `iso` was in round 30's own
@@ -293,12 +300,10 @@ export function formatRelative(iso: string, nowMs: number): string {
 // and its comment records that seconds there read "N s" instead (#688).
 // That is Flags' own wording over the shared step, ageParts.
 export function formatSpacedAge(iso: string, nowMs: number): string {
-  const t = new Date(iso).getTime()
-  if (Number.isNaN(t)) return iso
-  const deltaMs = Math.max(0, nowMs - t)
-  const { n, unit } = ageParts(deltaMs / 1000)
-  if (unit === 's' && n < 5) return 'now'
-  return `${n} ${unit}`
+  const age = ageSince(iso, nowMs)
+  if (!age) return iso
+  if (age.unit === 's' && age.n < 5) return 'now'
+  return `${age.n} ${age.unit}`
 }
 
 // formatLastHeard renders Fleet's and Entities' "last heard" line in
