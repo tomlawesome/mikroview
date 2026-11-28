@@ -250,6 +250,11 @@ floors:
 # which the ratchet refused -- CI measured 84.4% on go1.27.4 (pipeline
 # 4075) -- so persist went back to 84. The margin is 0.4 points: a small
 # drop in persist coverage fails test:postgres.
+#
+# v0.8.0 batch-a into dev (2026-11-28): CI measured persist 89.5%
+# (pipeline 5755, !1311), more than five points above 84, so the ratchet
+# asked for a raise. Set to 88, not 89, to keep a 1.5-point margin: the
+# 0.4-point margin above already failed once on a small drop.
 postgres-floors:
-  internal/persist: 84
+  internal/persist: 88
   internal/matchlog: 86
