@@ -38,12 +38,23 @@
   // ledger, and not past its failing (wizardState.error): the wizard is
   // not launched for anyone else. initialLoadDone settles on a failed
   // load too, so a server that stops answering after the sign-in still
-  // lets the door go, onto the app's own failure line.
+  // lets the door go, onto the app's own failure line. A load that never
+  // answers (no request times out) would hold the door for good, with
+  // no way on and no way to sign out: past LOAD_WAIT_MS it decides on
+  // what it has, onto the shell's own loading states.
+  const LOAD_WAIT_MS = 4000
+  let waitOver = $state(false)
+  $effect(() => {
+    if (!wizardJourney.pending) return
+    waitOver = false
+    const id = setTimeout(() => (waitOver = true), LOAD_WAIT_MS)
+    return () => clearTimeout(id)
+  })
   $effect(() => {
     if (!wizardJourney.pending) return
     if (authState.state !== 'authenticated') return
-    if (!appState.initialLoadDone) return
-    if (authState.isAdmin && !wizardState.status && !wizardState.error) return
+    if (!waitOver && !appState.initialLoadDone) return
+    if (!waitOver && authState.isAdmin && !wizardState.status && !wizardState.error) return
     untrack(() => {
       const how = wizardJourney.decide()
       if (how === 'play') wayIn()

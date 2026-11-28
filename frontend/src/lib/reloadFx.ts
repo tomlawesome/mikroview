@@ -17,6 +17,9 @@ export const RELOAD_FADE_MS = 300
 /** the longest the dark stage waits for the fall's columns after the first load */
 export const FALL_WAIT_MS = 3000
 
+/** the longest the dark stage waits for the app's first load at all */
+export const DARK_MAX_MS = 4000
+
 const MOTION = ['reload', 'reload-dark', 'journey', 'way-in', 'am', 'ak-landed', 'ak-bar', 'ak-strip', 'ak-fb']
 const FADE = ['reload', 'reload-fade', 'reload-in']
 
@@ -55,23 +58,31 @@ export function beginReload(): ReloadFx {
     after(950, clear)
   }
 
+  const land = (waitForFall: boolean) => {
+    if (over) return
+    over = true
+    if (reduced) {
+      body.classList.add('reload-in')
+      after(RELOAD_FADE_MS, clear)
+      return
+    }
+    if (!waitForFall) return arrive()
+    // The fall loads its own rule tables and window after the app's
+    // first load, so its columns may not be drawn yet: stay dark until
+    // it says they are (Fall.svelte's data-ready), at most FALL_WAIT_MS.
+    const waited = Date.now()
+    const ready = () => !screen()?.querySelector('.fall:not([data-ready])')
+    const go = () => (ready() || Date.now() - waited >= FALL_WAIT_MS ? arrive() : after(50, go))
+    go()
+  }
+
+  // No request times out, so a first load that never answers would leave
+  // a dark page with nothing to use, not even the menu to sign out. Past
+  // DARK_MAX_MS the shell arrives anyway, onto its own loading states.
+  after(DARK_MAX_MS, () => land(false))
+
   return {
-    dataIn() {
-      if (over) return
-      over = true
-      if (reduced) {
-        body.classList.add('reload-in')
-        after(RELOAD_FADE_MS, clear)
-        return
-      }
-      // The fall loads its own rule tables and window after the app's
-      // first load, so its columns may not be drawn yet: stay dark until
-      // it says they are (Fall.svelte's data-ready), at most FALL_WAIT_MS.
-      const waited = Date.now()
-      const ready = () => !screen()?.querySelector('.fall:not([data-ready])')
-      const go = () => (ready() || Date.now() - waited >= FALL_WAIT_MS ? arrive() : after(50, go))
-      go()
-    },
+    dataIn: () => land(true),
     cancel() {
       over = true
       timers.forEach(clearTimeout)
