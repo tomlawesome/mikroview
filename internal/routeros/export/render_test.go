@@ -7,11 +7,10 @@ import (
 	"testing"
 )
 
-func upperPrefix(action string) string {
-	if action == "" {
-		return ""
-	}
-	return strings.ToUpper(action[:1]) + "|" + action + "|"
+// upperPrefix is the test's own per-rule prefix function: a fixed answer
+// by Index, "" (leave the rule's own prefix alone) for any rule not listed.
+func upperPrefix(r Rule) string {
+	return map[int]string{1: "A|lan-wan|", 4: "D|fwd-def|"}[r.Index]
 }
 
 // assertEqualLines fails the test if got and want differ anywhere,
@@ -83,12 +82,12 @@ func TestRenderTouchesOnlySelectedRules(t *testing.T) {
 	}
 
 	r1After := after.FilterRules[1]
-	if !r1After.Log || r1After.LogPrefix != "A|accept|" {
-		t.Errorf("rule 1 = log=%v prefix=%q, want log=true prefix=A|accept| (derived, was empty)", r1After.Log, r1After.LogPrefix)
+	if !r1After.Log || r1After.LogPrefix != "A|lan-wan|" {
+		t.Errorf("rule 1 = log=%v prefix=%q, want log=true prefix=A|lan-wan| (from the function, was empty)", r1After.Log, r1After.LogPrefix)
 	}
 	r4After := after.FilterRules[4]
-	if !r4After.Log || r4After.LogPrefix != "D|drop|" {
-		t.Errorf("rule 4 = log=%v prefix=%q, want log=true prefix=D|drop| (derived, was absent)", r4After.Log, r4After.LogPrefix)
+	if !r4After.Log || r4After.LogPrefix != "D|fwd-def|" {
+		t.Errorf("rule 4 = log=%v prefix=%q, want log=true prefix=D|fwd-def| (from the function, was absent)", r4After.Log, r4After.LogPrefix)
 	}
 
 	// Untouched rules keep exactly their original logging state.

@@ -93,7 +93,9 @@ class WizardRun {
   tunedAt = $state('')
   // The rules the tagging block was copied for (#1384): what the rail's
   // receipt counts, and what the ledger's Undo for tagged rules lists.
-  tuneChosen = $state<TuneRule[]>([])
+  // Neither reads which kind of row it was, so the store does not keep
+  // TuneRule.renames (#1529).
+  tuneChosen = $state<Omit<TuneRule, 'renames'>[]>([])
   // The router's pushed rule table, read when the walk begins (A2-F7): the
   // push's own witness of tagged rules, for a ledger reopened after the run
   // that tagged them has forgotten its Copy. pushedFor is the router it was

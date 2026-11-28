@@ -348,6 +348,13 @@ func UndoSyslogCommands(dialect string) string {
 // accept/drop/reject from the prefix, so a single generic prefix would
 // label every row the same.
 //
+// It is the bootstrap, not the per-rule name (#1529): it is pasted before
+// the router has pushed its table, so it knows no comment, and RouterOS
+// scripting cannot slug a comment the way Go does. Each rule it tags
+// wears its action's class prefix (D|drop|, IsClassPrefix), which Log
+// every rule and the wizard's tune step recognise and replace with the
+// rule's own from AssignLogPrefixes.
+//
 // Filter rules only, deliberately. The prefix convention also covers
 // mangle (M) and NAT (N) rules -- see docs/routeros-setup.md -- but
 // bulk-enabling log=yes across every mangle rule can turn a router's
