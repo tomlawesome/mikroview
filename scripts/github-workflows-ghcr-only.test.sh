@@ -75,7 +75,20 @@ needs = re.search(r"^  needs:\n((?:    .*\n?|  #.*\n?)*)", job + "\n", re.M)
 print("needs_channel=" + ("yes" if needs and re.search(r"^\s+- (job: )?publish:channel\b|job: publish:channel\b", needs.group(1), re.M) else "no"))
 rules = re.search(r"^  rules:\n((?:    .*\n?)*)", job + "\n", re.M)
 r = rules.group(1) if rules else ""
-protected = "publish_ref" in r or ("preview" in r and "v[0-9" in r)
+# Exactly the protected-ref rules and nothing else: the one shared
+# .publish_ref reference (whose own rules are the preview push and the v*
+# tag push), or those two inline `if:` rules alone. An extra rule widens it.
+rule_lines = [l.strip() for l in r.split("\n") if l.strip()]
+shared = block(".publish_ref")
+shared_ifs = [l.strip() for l in code(shared or "").split("\n") if l.strip().startswith("- if:")]
+def only_protected(ifs):
+    return len(ifs) == 2 and all('$CI_PIPELINE_SOURCE == "push"' in l for l in ifs) and \
+        any('$CI_COMMIT_BRANCH == "preview"' in l for l in ifs) and \
+        any("$CI_COMMIT_TAG =~ /^v[0-9]" in l for l in ifs)
+if rule_lines == ["- !reference [.publish_ref, rules]"]:
+    protected = only_protected(shared_ifs)
+else:
+    protected = only_protected(rule_lines)
 print("protected_refs=" + ("yes" if protected else "no"))
 tag_re = r"^  tags:.*$"
 jt = re.search(tag_re, job, re.M)
