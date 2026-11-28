@@ -9,6 +9,7 @@
 // that could drift apart. The deck-facing surface says "Entities", never
 // "fleet" (round 23's verdict) -- this module is the "internal
 // code/state" the record allows to keep the name.
+import { wholeDaysSince } from './format'
 import { prose, TITLES } from './setupsteps'
 import type { ClientEvent, Device, LoggingLeftover, UnattributedSource } from './types'
 
@@ -81,7 +82,7 @@ export interface DeviceStateMark {
 export function deviceState(d: Device, nowMs: number): DeviceStateMark {
   if (d.status === 'live') return { mark: '●', cls: 'ok', text: 'LIVE' }
   if (d.status === 'never_seen') return { mark: '◌', cls: 'quiet', text: STATUS_LABEL.never_seen.toUpperCase() }
-  const days = Math.floor((nowMs - new Date(d.lastSeen).getTime()) / 86_400_000)
+  const days = wholeDaysSince(d.lastSeen, nowMs)
   return { mark: '◌', cls: 'quiet', text: `QUIET${days >= 1 ? ` · ${days} d` : ''}` }
 }
 

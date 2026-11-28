@@ -27,6 +27,33 @@ rewritten.
   `PUT /api/settings/history` refuses a new `days` above 365 with a 400,
   but accepts the figure already in force; `GET` now carries `minDays`,
   `maxDays` and `minBytes`.
+- **A sub-second window shows and saves correctly, and untouched settings are
+  no longer rewritten** (#1517). A `500ms` detector window read as 60 in the
+  counting line and the clone draft and as 1 in the tuning field; all three
+  now say 0.5 s. Saving a detector with one field edited used to rewrite every
+  duration to whole seconds (`1m30.5s` became `91s`); a setting you did not
+  change now goes back exactly as it was stored, and a changed duration is
+  saved as entered.
+
+- **The setup wizard's live log no longer shows "Invalid Date"** (#1517). A
+  firewall event whose time could not be read printed the words "Invalid Date"
+  on the paste step's stream; it now shows the time text as received, like
+  every other clock in the app.
+
+- **Every rule is named by its own comment** (#1529). Log every rule used to
+  give each rule it tagged its action's name (`D|drop|`), so every drop rule
+  shared one label; it now names each rule from its comment (else its
+  interfaces, else its chain), the same name the setup wizard's tag step
+  gives it, and shows that name beside the rule. A rule still wearing the
+  setup page's `D|drop|`-style prefix starts ticked so it gets its own name;
+  a prefix you chose yourself is never changed.
+
+- **A rule label with a bar in it is read the same way everywhere** (#1529).
+  The screens that name a rule from its log-prefix (the rules popover,
+  the entities rules tab, the fall) used to read `D|a|b|` as the label
+  `a|b`, while the server reads `a`; they now follow the server's rule,
+  so a rule is matched to the events it fired. One browser helper now
+  quotes text for a pasted RouterOS command, in place of two copies.
 
 - **Images reach GHCR again** (#1563). GitHub's hosted runners cannot reach
   the GitLab server the image is built on, so the copy to GHCR timed out

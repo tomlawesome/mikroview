@@ -91,23 +91,42 @@ export function boundaryKeyOf(chain: string, inInterface: string | undefined, ou
   return `${chain}|${inInterface ?? ''}|${outInterface ?? ''}`
 }
 
+export type LogPrefixAction = 'accept' | 'drop' | 'reject' | 'log' | 'marked' | 'natted'
+
 /**
- * logPrefixSlug reads the rule slug out of a pushed rule's log-prefix.
- * Mirrors internal/routeros/prefix.go's stripPrefix, which is what turns
- * the same convention on a live log line into the event's `ruleLabel`:
- * "<ACTION>|<rule-slug>|", e.g. "A|lan-wan|" -> "lan-wan". Anything not
- * in the convention (a third-party prefix, or none at all) reads as '',
- * no slug, rather than half a string nothing will ever equal.
+ * LOG_PREFIX_ACTIONS is the one front-end definition of the log-prefix
+ * action codes: the set internal/routeros/prefix.go's actionFromCode
+ * accepts (A D R L M N), with Go's store.Action strings (#1529).
  */
-export function logPrefixSlug(prefix: string | undefined): string {
-  if (!prefix || prefix.length < 2 || prefix[1] !== '|') return ''
-  // The same action codes actionFromCode accepts; an unknown code is
-  // not the convention, and the parser leaves such a line's ruleLabel
-  // empty, so a slug read out of one could never match anything.
-  if (!'ADRLMN'.includes(prefix[0])) return ''
+export const LOG_PREFIX_ACTIONS: Readonly<Record<string, LogPrefixAction>> = {
+  A: 'accept',
+  D: 'drop',
+  R: 'reject',
+  L: 'log',
+  M: 'marked',
+  N: 'natted',
+}
+
+/**
+ * decodeLogPrefix is internal/routeros/prefix.go's stripPrefix: at least
+ * two characters, the second a '|', the first a known action code, and a
+ * second '|' later. The label is the text between the first and second
+ * bar (possibly empty); whatever follows the second bar is not part of
+ * it. Anything else -- a third-party prefix, or none -- is null, so no
+ * half-string that nothing will ever equal gets read out of it.
+ */
+export function decodeLogPrefix(prefix: string): { action: LogPrefixAction; label: string } | null {
+  if (prefix.length < 2 || prefix[1] !== '|') return null
+  const action = Object.hasOwn(LOG_PREFIX_ACTIONS, prefix[0]) ? LOG_PREFIX_ACTIONS[prefix[0]] : undefined
+  if (!action) return null
   const end = prefix.indexOf('|', 2)
-  if (end < 0) return ''
-  return prefix.slice(2, end)
+  if (end < 0) return null
+  return { action, label: prefix.slice(2, end) }
+}
+
+/** logPrefixSlug is the label decodeLogPrefix reads out of a pushed rule's log-prefix, or '' when there is none. */
+export function logPrefixSlug(prefix: string | undefined): string {
+  return (prefix && decodeLogPrefix(prefix)?.label) || ''
 }
 
 /** The part of a live FirewallEvent the fall matches a boundary on. */

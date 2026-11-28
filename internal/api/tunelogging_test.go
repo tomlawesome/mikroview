@@ -321,8 +321,8 @@ func TestTuneLoggingRenderProducesAnnotatedAndCommands(t *testing.T) {
 	if err != nil {
 		t.Fatalf("re-parsing Annotated failed: %v", err)
 	}
-	if !ex.FilterRules[0].Log || ex.FilterRules[0].LogPrefix != "A|accept|" {
-		t.Errorf("rule 0 in Annotated = log=%v prefix=%q, want log=true prefix=A|accept|", ex.FilterRules[0].Log, ex.FilterRules[0].LogPrefix)
+	if !ex.FilterRules[0].Log || ex.FilterRules[0].LogPrefix != "A|lan-to-wan|" {
+		t.Errorf("rule 0 in Annotated = log=%v prefix=%q, want log=true prefix=A|lan-to-wan|", ex.FilterRules[0].Log, ex.FilterRules[0].LogPrefix)
 	}
 	if ex.FilterRules[1].Log {
 		t.Error("rule 1 (not selected) logs in Annotated, want it untouched")
@@ -411,8 +411,8 @@ func TestTuneLoggingRenderNoActionIsAccept(t *testing.T) {
 	if err != nil {
 		t.Fatalf("re-parsing Annotated failed: %v", err)
 	}
-	if got := ex.FilterRules[idx].LogPrefix; got != "A|accept|" {
-		t.Errorf("no-action rule prefix = %q, want A|accept|", got)
+	if got := ex.FilterRules[idx].LogPrefix; got != "A|implicit-acc|" {
+		t.Errorf("no-action rule prefix = %q, want A|implicit-acc|", got)
 	}
 }
 

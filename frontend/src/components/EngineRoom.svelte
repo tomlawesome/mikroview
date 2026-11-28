@@ -75,7 +75,13 @@
   import ResetCodeOverlay from './ResetCodeOverlay.svelte'
   import { tokensState } from '../lib/tokens.svelte'
   import { wizardState } from '../lib/wizard.svelte'
-  import { formatEps, formatRelative, parseGoDurationSeconds, formatDaysSince } from '../lib/format'
+  import {
+    formatEps,
+    formatRelative,
+    parseGoDurationSeconds,
+    formatDaysSince,
+    wholeDaysSince,
+  } from '../lib/format'
   import { listenPort } from '../lib/format'
   import { toIngestLossInputs } from '../lib/ingestLossBanners'
   import type {
@@ -541,6 +547,10 @@
   let psEditing = $state(false)
   let psThreshold = $state(1)
   let psWindowSeconds = $state(1)
+  // The stored wire value and the seconds first shown, so a window the
+  // operator did not change goes back exactly as stored (#1517).
+  let psWindowWire = ''
+  let psWindowShown = 1
   let psSaving = $state(false)
   let psError = $state<string | null>(null)
 
@@ -548,7 +558,9 @@
     const p = portScan?.params
     if (!p || typeof p.threshold !== 'number' || typeof p.window !== 'string') return
     psThreshold = p.threshold
-    psWindowSeconds = Math.round(parseGoDurationSeconds(p.window))
+    psWindowWire = p.window
+    psWindowShown = parseGoDurationSeconds(p.window)
+    psWindowSeconds = psWindowShown
     psError = null
     psEditing = true
   }
@@ -557,7 +569,7 @@
     psSaving = true
     const err = await detectorSettingsState.updateParams('port_scan', {
       threshold: psThreshold,
-      window: `${psWindowSeconds}s`,
+      window: psWindowSeconds === psWindowShown ? psWindowWire : `${Number(psWindowSeconds)}s`,
     })
     psSaving = false
     psError = err ? couldNot('save', 'the port-scan window', err) : null
@@ -690,7 +702,7 @@
     'https://github.com/tomlawesome/mikroview/blob/main/docs/routeros-setup.md'
 
   function quietFor(lastSeen: string): string | null {
-    const days = Math.floor((Date.now() - new Date(lastSeen).getTime()) / 86400000)
+    const days = wholeDaysSince(lastSeen, Date.now())
     return days >= 1 ? `quiet ${days} d — quiet is a fact, not a fault` : null
   }
 
@@ -1496,7 +1508,7 @@
                     <input
                       type="number"
                       min="1"
-                      step="1"
+                      step="any"
                       class="psn"
                       aria-label="window in seconds"
                       disabled={psSaving}

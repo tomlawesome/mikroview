@@ -74,13 +74,21 @@ type tuneLoggingRule struct {
 	// is reachable one rule at a time from here otherwise, and a rule
 	// with no interface scoping crosses every dark boundary, so the
 	// default selection would have ticked it.
-	EveryPacket   bool   `json:"everyPacket"`
-	Log           bool   `json:"log"`
-	LogPrefix     string `json:"logPrefix"`
-	Packets       int64  `json:"packets"`
-	Bytes         int64  `json:"bytes"`
-	CountersKnown bool   `json:"countersKnown"`
-	Line          int    `json:"line"`
+	EveryPacket bool   `json:"everyPacket"`
+	Log         bool   `json:"log"`
+	LogPrefix   string `json:"logPrefix"`
+	// Prefix is the log-prefix render would leave this rule with: its
+	// per-rule one from routeros.AssignLogPrefixes, or an operator's own
+	// prefix unchanged; "" for a rule with no code and no prefix (#1529).
+	Prefix string `json:"prefix"`
+	// Renames is true for an enabled, logging rule still wearing its
+	// action's class prefix (the setup guide's bootstrap, D|drop|),
+	// which render replaces with Prefix (#1529).
+	Renames       bool  `json:"renames"`
+	Packets       int64 `json:"packets"`
+	Bytes         int64 `json:"bytes"`
+	CountersKnown bool  `json:"countersKnown"`
+	Line          int   `json:"line"`
 }
 
 type tuneLoggingAnalyseRequest struct {
@@ -208,9 +216,7 @@ func (s *Server) handleTuneLoggingRender(w http.ResponseWriter, r *http.Request)
 	if row, ok := routeros.RowFor(before.Version); ok {
 		dialect = row.Dialect
 	}
-	prefixFor := func(action string) string {
-		return routeros.LogPrefixForAction(effectiveFilterAction(action), dialect)
-	}
+	prefixFor := renderPrefixFunc(before)
 
 	if reason := noPrefixCodeReason(before, req.Selected, prefixFor); reason != "" {
 		writeJSON(w, http.StatusBadRequest, map[string]tuneLoggingRejectReason{
@@ -245,6 +251,48 @@ func effectiveFilterAction(action string) string {
 	return action
 }
 
+// exportPrefixRule is r as routeros.PrefixRule reads it, the omitted
+// accept action filled in.
+func exportPrefixRule(r export.Rule) routeros.PrefixRule {
+	return routeros.PrefixRule{
+		Action:       effectiveFilterAction(r.Action),
+		Comment:      r.Comment,
+		Chain:        r.Chain,
+		InInterface:  r.InInterface,
+		OutInterface: r.OutInterface,
+		LogPrefix:    r.LogPrefix,
+	}
+}
+
+// assignExportPrefixes is routeros.AssignLogPrefixes over ex's whole
+// filter section, keyed by rule Index: the same answer for a rule however
+// many of the others are selected (#1529).
+func assignExportPrefixes(ex *export.Export) map[int]string {
+	rules := make([]routeros.PrefixRule, len(ex.FilterRules))
+	for i, r := range ex.FilterRules {
+		rules[i] = exportPrefixRule(r)
+	}
+	assigned := routeros.AssignLogPrefixes(rules)
+	out := make(map[int]string, len(assigned))
+	for i, r := range ex.FilterRules {
+		out[r.Index] = assigned[i]
+	}
+	return out
+}
+
+// renderPrefixFunc is the prefix render writes (#1529): the rule's
+// per-rule prefix when its own is empty or its class prefix, and "" --
+// leave it alone -- for a prefix an operator chose.
+func renderPrefixFunc(ex *export.Export) export.LogPrefixFunc {
+	assigned := assignExportPrefixes(ex)
+	return func(r export.Rule) string {
+		if r.LogPrefix == "" || routeros.IsClassPrefix(r.LogPrefix, effectiveFilterAction(r.Action)) {
+			return assigned[r.Index]
+		}
+		return ""
+	}
+}
+
 // noPrefixCodeReason (#1546) names the first selected rule that has no
 // log-prefix of its own and whose action has no code MikroView can read
 // back (prefixFor gives ""), or "" when every selected rule can be tagged.
@@ -254,7 +302,7 @@ func noPrefixCodeReason(ex *export.Export, selected []int, prefixFor export.LogP
 		want[id] = true
 	}
 	for _, r := range ex.FilterRules {
-		if want[r.Index] && r.LogPrefix == "" && prefixFor(r.Action) == "" {
+		if want[r.Index] && r.LogPrefix == "" && prefixFor(r) == "" {
 			return fmt.Sprintf("rule %d (action=%s, comment %q) has no log-prefix code MikroView can read back; untick it or give it a log-prefix yourself", r.Index, effectiveFilterAction(r.Action), r.Comment)
 		}
 	}
@@ -341,6 +389,7 @@ func buildTuneLoggingRules(s *Server, device string, ex *export.Export, darkBoun
 		pushedByOrdinal[int(p.Ordinal)] = p
 	}
 
+	assigned := assignExportPrefixes(ex)
 	out := make([]tuneLoggingRule, 0, len(ex.FilterRules))
 	for _, rule := range ex.FilterRules {
 		boundary := ""
@@ -372,6 +421,8 @@ func buildTuneLoggingRules(s *Server, device string, ex *export.Export, darkBoun
 			EveryPacket:      rule.LogsEveryPacket(),
 			Log:              rule.Log,
 			LogPrefix:        rule.LogPrefix,
+			Prefix:           assigned[rule.Index],
+			Renames:          rule.Log && !rule.Disabled && routeros.IsClassPrefix(rule.LogPrefix, effectiveFilterAction(rule.Action)),
 			Packets:          packets,
 			Bytes:            bytesCount,
 			CountersKnown:    known,
@@ -409,8 +460,8 @@ func matcherFor(rules []export.Rule, r export.Rule) string {
 // buildTuneLoggingCommands renders the render response's "commands"
 // field: one `/ip firewall filter set ... log=yes log-prefix=...` line
 // per selected rule, using the identical prefix resolution Render
-// itself used (empty log-prefix only) so the two outputs can never
-// disagree about what a rule ends up logging as.
+// itself used (prefixFor, else the rule's own) so the two outputs can
+// never disagree about what a rule ends up logging as.
 func buildTuneLoggingCommands(ex *export.Export, selected []int, prefixFor export.LogPrefixFunc) string {
 	byIndex := make(map[int]export.Rule, len(ex.FilterRules))
 	for _, r := range ex.FilterRules {
@@ -433,9 +484,9 @@ func buildTuneLoggingCommands(ex *export.Export, selected []int, prefixFor expor
 	var lines []string
 	for _, id := range ids {
 		r := byIndex[id]
-		prefix := r.LogPrefix
+		prefix := prefixFor(r)
 		if prefix == "" {
-			prefix = prefixFor(r.Action)
+			prefix = r.LogPrefix
 		}
 		lines = append(lines, fmt.Sprintf("/ip firewall filter set %s log=yes log-prefix=%s", matcherFor(ex.FilterRules, r), export.Quote(prefix)))
 	}
