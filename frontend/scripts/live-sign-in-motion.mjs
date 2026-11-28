@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+// Sign-in motion (#1573) against a real running mikroview. What a unit
+// test cannot see, and what the issue's "done when" asks of the running
+// app:
+//
+//  (a) cold load: the first painted frame is dark, not white, even while
+//      the app's own stylesheet is still on its way;
+//  (b) wrong password: the error line sits centred under the fields and
+//      the wordmark box does not move;
+//  (c) sign-in on an account whose wizard is not due plays the journey
+//      (body.journey) and never shows an empty password form on the way
+//      to the app;
+//  (d) sign-out: the exit canvas is up at once, the sign-in screen is not
+//      there before 3.9 s and is there by 5.5 s;
+//  (e) reduced motion: no canvas, the sign-in screen back within 1.5 s.
+//
+// The harness instance already has its setup recorded (session() below
+// dismisses the wizard), so the account signing in here is one whose
+// wizard is not due. Everything here signs in and out of the same
+// admin account; nothing is left behind.
+
+import { session, check, done, completeSecondFactor, openAccountMenu } from './live-browser.mjs'
+
+const URL_BASE = process.env.MV_URL
+const USER = process.env.MV_USER
+const PASS = process.env.MV_PASS
+
+const { page, consoleErrors } = await session()
+const browser = page.context().browser()
+
+async function freshPage({ reducedMotion = 'no-preference', blockWorker = true } = {}) {
+  const ctx = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    reducedMotion,
+    ...(blockWorker ? { serviceWorkers: 'block' } : {}),
+  })
+  return ctx.newPage()
+}
+
+async function enterCredentials(p, password = PASS) {
+  await p.fill('input[autocomplete="username"]', USER)
+  await p.fill('input[autocomplete="current-password"]', password)
+}
+
+async function signIn(p) {
+  await p.goto(URL_BASE, { waitUntil: 'networkidle' })
+  await enterCredentials(p)
+  await p.click('button[type="submit"]')
+  await completeSecondFactor(p)
+  await p.waitForSelector('#main-content', { timeout: 20000 })
+  // The journey, when it plays, runs for about five seconds over the
+  // loading app; wait until it has landed.
+  await p.waitForFunction(() => !document.body.classList.contains('journey'), null, { timeout: 20000 })
+}
+
+// --- (a) Cold load: the first frame is dark ------------------------------
+
+const cold = await freshPage()
+// Hold the app's own stylesheet back, so the only thing that can colour
+// the first frame is /boot.css.
+await cold.route(/\/assets\/[^/]+\.css$/, async (route) => {
+  await new Promise((r) => setTimeout(r, 1500))
+  await route.continue()
+})
+await cold.addInitScript(() => {
+  window.__firstFrame = {}
+  const read = () => getComputedStyle(document.documentElement).backgroundColor
+  document.addEventListener('DOMContentLoaded', () => {
+    window.__firstFrame.dcl = read()
+  })
+  requestAnimationFrame(() => {
+    window.__firstFrame.raf = read()
+  })
+})
+await cold.goto(URL_BASE, { waitUntil: 'domcontentloaded' })
+await cold.waitForFunction(() => window.__firstFrame && window.__firstFrame.dcl && window.__firstFrame.raf)
+const first = await cold.evaluate(() => window.__firstFrame)
+const isDark = (rgb) => {
+  const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(rgb || '')
+  return !!m && Math.max(Number(m[1]), Number(m[2]), Number(m[3])) < 40
+}
+check(isDark(first.dcl), `cold load: page background at DOMContentLoaded is dark -- ${first.dcl}`)
+check(isDark(first.raf), `cold load: page background at the first animation frame is dark -- ${first.raf}`)
+await cold.context().close()
+
+// --- (b) Wrong password: centred error, the box stays put ----------------
+
+const wrong = await freshPage()
+await wrong.goto(URL_BASE, { waitUntil: 'networkidle' })
+await wrong.waitForSelector('.wm-box')
+const boxBefore = await wrong.locator('.wm-box').boundingBox()
+await enterCredentials(wrong, 'not-the-password-' + Date.now())
+await wrong.click('button[type="submit"]')
+await wrong.waitForSelector('p.error', { state: 'visible', timeout: 10000 })
+// Its room opens first, then the words fade in: let both finish.
+await wrong.waitForTimeout(800)
+const errBox = await wrong.locator('p.error').boundingBox()
+const fieldBox = await wrong.locator('input[autocomplete="current-password"]').boundingBox()
+const boxAfter = await wrong.locator('.wm-box').boundingBox()
+const errCentre = errBox.x + errBox.width / 2
+const fieldCentre = fieldBox.x + fieldBox.width / 2
+check(
+  Math.abs(errCentre - fieldCentre) <= 1,
+  `wrong password: the error line is centred under the fields -- centre ${errCentre.toFixed(1)} vs ${fieldCentre.toFixed(1)}`,
+)
+check(
+  Math.abs(boxAfter.x - boxBefore.x) <= 0.5 && Math.abs(boxAfter.y - boxBefore.y) <= 0.5,
+  `wrong password: the wordmark box has not moved -- (${boxBefore.x},${boxBefore.y}) to (${boxAfter.x},${boxAfter.y})`,
+)
+await wrong.context().close()
+
+// --- (c) Sign in, wizard not due: the journey plays, no empty form -------
+
+const inP = await freshPage()
+await inP.goto(URL_BASE, { waitUntil: 'networkidle' })
+await enterCredentials(inP)
+await inP.evaluate(() => {
+  window.__samples = []
+  window.__sampler = setInterval(() => {
+    const pw = document.querySelector('input[autocomplete="current-password"]')
+    const visible = !!pw && pw.getClientRects().length > 0 && getComputedStyle(pw).visibility !== 'hidden'
+    window.__samples.push({
+      t: performance.now(),
+      journey: document.body.classList.contains('journey'),
+      emptyPassword: visible && pw.value === '',
+    })
+  }, 100)
+})
+await inP.click('button[type="submit"]')
+await completeSecondFactor(inP)
+await inP.waitForSelector('#main-content', { timeout: 20000 })
+await inP.waitForFunction(
+  () => window.__samples.some((s) => s.journey) && !document.body.classList.contains('journey'),
+  null,
+  { timeout: 25000 },
+).catch(() => {})
+const samples = await inP.evaluate(() => {
+  clearInterval(window.__sampler)
+  return window.__samples
+})
+check(samples.some((s) => s.journey), 'sign-in, wizard not due: body.journey appeared')
+check(
+  !samples.some((s) => s.emptyPassword),
+  `sign-in, wizard not due: no sample showed an empty password field (${samples.length} samples)`,
+)
+
+// --- (d) Sign out: the exit, then the dark, then the box strikes on ------
+
+await openAccountMenu(inP)
+const t0 = Date.now()
+await inP.click('.account .menu button.row:text-is("Sign out")')
+const exitUp = await inP
+  .waitForSelector('#signout-fx', { state: 'visible', timeout: 300 })
+  .then(() => true)
+  .catch(() => false)
+check(exitUp, 'sign out: #signout-fx is visible within 300 ms of the click')
+await inP.waitForTimeout(Math.max(0, 3850 - (Date.now() - t0)))
+check(
+  !(await inP.locator('.wm-box').isVisible().catch(() => false)),
+  'sign out: the sign-in screen box is not visible before 3.9 s',
+)
+const backIn = await inP
+  .waitForSelector('.wm-box', { state: 'visible', timeout: Math.max(1, 5500 - (Date.now() - t0)) })
+  .then(() => true)
+  .catch(() => false)
+check(backIn, `sign out: the sign-in screen box is visible by 5.5 s (${Date.now() - t0} ms)`)
+await inP.context().close()
+
+// --- (e) Reduced motion: a fade, no canvas, back within 1.5 s -------------
+
+const rm = await freshPage({ reducedMotion: 'reduce' })
+await signIn(rm)
+await openAccountMenu(rm)
+await rm.evaluate(() => {
+  window.__sawCanvas = false
+  new MutationObserver(() => {
+    if (document.querySelector('#signout-fx')) window.__sawCanvas = true
+  }).observe(document.documentElement, { childList: true, subtree: true })
+})
+const r0 = Date.now()
+await rm.click('.account .menu button.row:text-is("Sign out")')
+const rmBack = await rm
+  .waitForSelector('.wm-box', { state: 'visible', timeout: 1500 })
+  .then(() => true)
+  .catch(() => false)
+check(rmBack, `reduced motion: the sign-in screen is back within 1.5 s (${Date.now() - r0} ms)`)
+check(
+  (await rm.locator('#signout-fx').count()) === 0,
+  'reduced motion: no #signout-fx canvas after the sign-out',
+)
+await rm.context().close()
+
+check(consoleErrors.length === 0, `no console errors: ${consoleErrors.join(' | ')}`)
+done()
