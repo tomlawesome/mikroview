@@ -14,6 +14,9 @@ import { reducedMotion, strike } from './wizardJourney'
 /** the reduced-motion fade, as the way in's crossfade */
 export const RELOAD_FADE_MS = 300
 
+/** the longest the dark stage waits for the fall's columns after the first load */
+export const FALL_WAIT_MS = 3000
+
 const MOTION = ['reload', 'reload-dark', 'journey', 'way-in', 'am', 'ak-landed', 'ak-bar', 'ak-strip', 'ak-fb']
 const FADE = ['reload', 'reload-fade', 'reload-in']
 
@@ -40,6 +43,18 @@ export function beginReload(): ReloadFx {
   // ak-landed: the bar's own wordmark stands while the rest waits.
   else body.classList.add('reload', 'reload-dark', 'journey', 'way-in', 'am', 'ak-landed')
 
+  const screen = () =>
+    document.querySelector<HTMLElement>('.deck .card:not([aria-hidden="true"])') ??
+    document.querySelector<HTMLElement>('#main-content')
+
+  const arrive = () => {
+    body.classList.remove('reload-dark')
+    body.classList.add('ak-bar', 'ak-strip')
+    after(100, () => strike([...(screen()?.querySelectorAll<HTMLElement>('.fall .rig g.band') ?? [])], 90))
+    after(450, () => body.classList.add('ak-fb'))
+    after(950, clear)
+  }
+
   return {
     dataIn() {
       if (over) return
@@ -49,16 +64,13 @@ export function beginReload(): ReloadFx {
         after(RELOAD_FADE_MS, clear)
         return
       }
-      body.classList.remove('reload-dark')
-      body.classList.add('ak-bar', 'ak-strip')
-      after(100, () => {
-        const screen =
-          document.querySelector<HTMLElement>('.deck .card:not([aria-hidden="true"])') ??
-          document.querySelector<HTMLElement>('#main-content')
-        strike([...(screen?.querySelectorAll<HTMLElement>('.fall .rig g.band') ?? [])], 90)
-      })
-      after(450, () => body.classList.add('ak-fb'))
-      after(950, clear)
+      // The fall loads its own rule tables and window after the app's
+      // first load, so its columns may not be drawn yet: stay dark until
+      // it says they are (Fall.svelte's data-ready), at most FALL_WAIT_MS.
+      const waited = Date.now()
+      const ready = () => !screen()?.querySelector('.fall:not([data-ready])')
+      const go = () => (ready() || Date.now() - waited >= FALL_WAIT_MS ? arrive() : after(50, go))
+      go()
     },
     cancel() {
       over = true
