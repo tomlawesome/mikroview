@@ -21,6 +21,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/svelte'
 
+// #1573: logout() now plays the sign-out exit and waits for it before
+// it reloads. The exit itself is tested in lib/signOutFx.test.ts; here it
+// is finished at once, so logout() runs straight through as before.
+vi.mock('../lib/signOutFx', () => ({ playSignOut: () => ({ done: Promise.resolve(), cancel: () => {} }), EXIT_MS: 4000 }))
+
 vi.mock('../lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/api')>()
   return {

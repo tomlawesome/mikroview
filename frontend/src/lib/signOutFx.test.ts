@@ -64,14 +64,14 @@ beforeEach(() => {
   })
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => fakeContext()) as never)
   document.body.className = ''
-  document.body.innerHTML = '<div id="app"></div>'
+  document.body.replaceChildren(Object.assign(document.createElement('div'), { id: 'app' }))
 })
 
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   document.body.className = ''
-  document.body.innerHTML = ''
+  document.body.replaceChildren()
 })
 
 describe('playSignOut with reduced motion (#1573)', () => {

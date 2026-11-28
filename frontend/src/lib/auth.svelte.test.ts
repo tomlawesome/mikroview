@@ -19,6 +19,11 @@ const { getCapturedForcedAuthGateHandler, setCapturedForcedAuthGateHandler } = v
 // auth.svelte.ts talks to the backend exclusively through these
 // lib/api.ts functions -- mock the whole module so tests exercise only
 // AuthState's own state-transition logic, never a real fetch().
+// #1573: logout() now plays the sign-out exit and waits for it before
+// it reloads. The exit itself is tested in lib/signOutFx.test.ts; here it
+// is finished at once, so logout() runs straight through as before.
+vi.mock('./signOutFx', () => ({ playSignOut: () => ({ done: Promise.resolve(), cancel: () => {} }), EXIT_MS: 4000 }))
+
 vi.mock('./api', () => ({
   fetchAuthSession: vi.fn(),
   login: vi.fn(),
