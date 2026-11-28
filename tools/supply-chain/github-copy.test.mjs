@@ -379,7 +379,19 @@ describe("#1563 countersign.yml: GHCR verify, then keyless signature", () => {
     assert.ok(va >= 0, "verify-attestation is not run");
     assert.ok(sg >= 0, "no keyless cosign sign --yes");
     assert.ok(vs < sg && va < sg, "both verifies must precede the keyless sign");
-    assert.match(t.slice(vs, vs + 400), /ghcr\.io|IMAGE|GHCR/, "the signature verify does not name the GHCR image");
+    const lineAt = (i) => t.slice(i).split("\n")[0];
+    assert.match(
+      lineAt(vs),
+      /verify-release-signature\.sh "(ghcr\.io\/tomlawesome\/mikroview|\$\{IMAGE\})@\$\{DIGEST\}"\s*$/,
+      "the signature verify does not target the GHCR image at the digest",
+    );
+    assert.match(
+      lineAt(va),
+      /cosign verify-attestation --key cosign\.pub --type spdxjson "\$\{IMAGE\}@\$\{DIGEST\}"/,
+      "the attestation verify does not target IMAGE@DIGEST",
+    );
+    assert.match(load("countersign.yml").text, /^\s+IMAGE: ghcr\.io\/\$\{\{ github\.repository \}\}\s*$/m, "IMAGE is not the GHCR repository");
+    assert.match(lineAt(sg), /cosign sign --yes "\$\{IMAGE\}@\$\{DIGEST\}"/, "the keyless sign targets another reference than the one verified");
     const kl = t.slice(sg).split("\n").find((l) => /cosign verify (?!-)/.test(l) && !/--key/.test(l));
     assert.ok(kl, "no keyless cosign verify after the sign");
     assert.match(kl, /--certificate-identity-regexp '\^https:\/\/github\.com\/tomlawesome\/mikroview\/'/);
