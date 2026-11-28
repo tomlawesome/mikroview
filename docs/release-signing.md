@@ -60,7 +60,7 @@ jobs in pipeline order, so a preview push also checks that its commit is still
 `preview`'s head (`git ls-remote`) and fails, publishing nothing, when a newer
 push has superseded it. That is how an older pipeline is kept from rolling
 `:preview` back. Tags skip the check: a tag names one commit for good.
-`latest` is not a GitLab registry tag: it stays GHCR's, moved by GitHub on the highest
+`latest` is not a GitLab registry tag: it stays GHCR's, moved by GitLab's `publish:ghcr` job on the highest
 release tag (below).
 
 To check an image in the GitLab registry by hand (registry login needed):
