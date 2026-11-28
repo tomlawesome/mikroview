@@ -379,3 +379,14 @@ func TestAnIdleSaveLoopIsWokenByTheNextChangeAndSavesIt(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+func TestNormaliseRejectsLineAndParagraphSeparators(t *testing.T) {
+	for name, sep := range map[string]string{
+		"line separator":      " ",
+		"paragraph separator": " ",
+	} {
+		if v, ok := normalise(FieldInterface, "ether"+sep+"1"); ok || v != "" {
+			t.Errorf("normalise with a %s = (%q, %v), want (\"\", false)", name, v, ok)
+		}
+	}
+}

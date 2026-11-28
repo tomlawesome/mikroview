@@ -261,6 +261,10 @@ type app struct {
 	offset   time.Duration
 }
 
+// pickPort chooses the port a started instance will listen on. It is a
+// variable so a test can force a collision.
+var pickPort = freePort
+
 func freePort(t *testing.T) int {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -370,7 +374,7 @@ func prepare(t *testing.T, o Opts) (*app, []string) {
 	if !o.NoKey {
 		writeKey(t, a.key)
 	}
-	a.port = freePort(t)
+	a.port = pickPort(t)
 	scheme := "http"
 	if o.TLS {
 		scheme = "https"
@@ -456,9 +460,28 @@ func cli(t *testing.T, o Opts, stdin string, args ...string) (int, string, *app)
 	return code, out, a
 }
 
+// maxPortAttempts bounds how often start retries with a fresh port.
+const maxPortAttempts = 5
+
 // start launches the binary and waits until it answers /api/healthz, or
-// until it exits, in which case the error carries its output.
+// until it exits, in which case the error carries its output. A port is
+// picked and released before the child binds it, so a parallel test can take
+// it in between (#1556); when the child exits with "address already in use"
+// the start is retried with a fresh pick, a bounded number of times.
 func start(t *testing.T, o Opts) (*app, error) {
+	t.Helper()
+	var a *app
+	var err error
+	for i := 0; i < maxPortAttempts; i++ {
+		a, err = startOnce(t, o)
+		if err == nil || !strings.Contains(a.out.String(), "address already in use") {
+			return a, err
+		}
+	}
+	return a, err
+}
+
+func startOnce(t *testing.T, o Opts) (*app, error) {
 	t.Helper()
 	a, env := prepare(t, o)
 	cmd := exec.Command(buildBinary(t))

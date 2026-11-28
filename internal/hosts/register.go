@@ -46,7 +46,7 @@
 // synchronously because a declaration is a rare interactive write, this
 // is updated on *every ingested event*, so it follows internal/flags
 // instead: write-behind and encoded off the ingest goroutine (see
-// persistDirtyLocked and runPersistLoop), never a disk write -- nor a
+// persistDirtyLocked and persist.DirtyLoop), never a disk write -- nor a
 // JSON marshal -- on the ingest path.
 package hosts
 
@@ -62,12 +62,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/tomlawesome/mikroview/internal/ipscope"
 	"github.com/tomlawesome/mikroview/internal/logging"
 	"github.com/tomlawesome/mikroview/internal/persist"
+	"github.com/tomlawesome/mikroview/internal/textcheck"
 )
 
 var persistLog = logging.New("hosts")
@@ -137,11 +136,9 @@ type Host struct {
 }
 
 // ErrInvalidMark is returned by Register.Mark when the key, kind or
-// reason fails validation: an unknown kind, or text that is empty, too
-// long, not valid UTF-8, or carrying a control or Unicode format
-// character. Same no-control-characters rule as
-// internal/coverage.validateText and internal/entities, since both Key
-// and Reason flow into the UI and the audit trail.
+// reason fails validation: an unknown kind, or text that is empty or
+// fails internal/textcheck's rule, since both Key and Reason flow into
+// the UI and the audit trail.
 var ErrInvalidMark = errors.New("hosts: kind must be intended or dismissed, and key/reason must be valid text within the length limit")
 
 // ErrUnknownHost is returned by Register.Mark for a key no event has
@@ -151,8 +148,8 @@ var ErrInvalidMark = errors.New("hosts: kind must be intended or dismissed, and 
 var ErrUnknownHost = errors.New("hosts: no host with that key has been seen on the feed")
 
 // ValidateKey reports whether key is text this package will address: a
-// non-empty, valid-UTF-8 string within maxKeyLength that carries no
-// control or Unicode-format characters. Exported so an HTTP handler can
+// non-empty string within maxKeyLength that passes internal/textcheck's
+// rule. Exported so an HTTP handler can
 // check a key taken from a URL path *before* using it -- a key from a
 // route is caller-controlled input, and it reaches the audit trail on
 // the way past. Returns ErrInvalidMark or nil.
@@ -276,29 +273,11 @@ type Register struct {
 	wb    *persist.WriteBehind
 	byKey map[string]*Host
 
-	// dirty is set by any mutating method under mu and cleared once
-	// runPersistLoop has encoded and handed the current state to wb --
-	// see persistDirtyLocked and runPersistLoop. This is the whole fix
-	// for #1087: the ingest goroutine only ever flips a bool under a
-	// lock it already holds, never marshals.
-	dirty bool
-
-	// wake/stopPersist/persistDone drive runPersistLoop, the one
-	// background goroutine a Register with a backend runs -- started in
-	// OpenWithBackend, stopped by Close. All nil when wb is nil (no
-	// backend configured, nothing to run off the ingest goroutine). wake
-	// is buffered 1, the same "never block the caller, coalesce a burst
-	// into one wakeup" shape persist.WriteBehind's own wake channel
-	// uses.
-	wake        chan struct{}
-	stopPersist chan struct{}
-	persistDone chan struct{}
-
-	// encodeMu is held for the whole of persistIfDirty -- from taking
-	// the dirty flag to handing the bytes to wb -- so a Flush arriving
-	// while runPersistLoop is mid-encode waits for that encode instead of
-	// finding nothing dirty anywhere and returning before the write.
-	encodeMu sync.Mutex
+	// loop owns every encode, on its own goroutine (#1087, #1514):
+	// mutating methods only call persistDirtyLocked under mu, which sets a
+	// flag and never marshals. Nil when wb is nil (no backend configured);
+	// every method on it is then a safe no-op.
+	loop *persist.DirtyLoop
 
 	// shed counts observations dropped at the cap because every entry
 	// held a mark, over this process's lifetime. Worth being able to say
@@ -358,12 +337,7 @@ func OpenWithBackend(b persist.Backend) (*Register, error) {
 		return nil, err
 	}
 	r.wb = wb
-	if r.wb != nil {
-		r.wake = make(chan struct{}, 1)
-		r.stopPersist = make(chan struct{})
-		r.persistDone = make(chan struct{})
-		go r.runPersistLoop()
-	}
+	r.loop = persist.NewDirtyLoop(wb, persist.DirtyLoopOptions{}, r.encode)
 	return r, nil
 }
 
@@ -386,7 +360,7 @@ func OpenWithBackend(b persist.Backend) (*Register, error) {
 // Called once per ingested event, on the single ingest goroutine (see
 // main.go's ingestOneRecovered). One mutex-protected map update and a
 // dirty flag flip. No JSON encode and no disk write ever happen on this
-// path -- see persistDirtyLocked and runPersistLoop.
+// path -- see persistDirtyLocked and persist.DirtyLoop.
 func (r *Register) Observe(iface, ip, label string, at time.Time) bool {
 	// Nil-receiver safe, the same convention engine.Engine.Enqueue and
 	// persist.WriteBehind follow: a caller with no register configured
@@ -563,117 +537,29 @@ func copyHost(h *Host) Host {
 
 // persistMinInterval rate-limits the actual backend write inside
 // persist.WriteBehind -- unrelated to how often this register itself
-// encodes (see persistFlushInterval). A var rather than a const so a
+// encodes (see persist.DefaultFlushInterval). A var rather than a const so a
 // test needing every write to reach the backend immediately can shrink
 // it, the same convention internal/flags.persistMinInterval uses.
-var persistMinInterval = time.Second
+var persistMinInterval = persist.DefaultMinInterval
 
-// persistEncodeHookForTest, when set, runs inside persistIfDirty after
-// r.dirty is cleared and before the encoded bytes reach wb -- the window
+// persistEncodeHookForTest, when set, runs inside encode after the
+// loop has cleared its dirty flag and before the bytes reach wb -- the window
 // a Flush must not slip through. Tests only; nil otherwise.
 var persistEncodeHookForTest func()
 
-// persistFlushInterval is the minimum spacing runPersistLoop leaves
-// between one encode finishing and the next starting, stamped after an
-// encode completes rather than before it starts -- the same "stamped
-// after" reasoning persist.WriteBehind's own MinInterval documents (its
-// fix for #377), applied one layer up. A var rather than a const so a
-// test can shrink it rather than wait out two real seconds, the same
-// "var so tests can shrink it" convention persistMinInterval already
-// uses.
-//
-// #1087: this, not a rate limit on the caller's own goroutine, is what
-// keeps Observe off the JSON encode entirely. Every mutating method
-// used to marshal up to MaxHosts entries itself -- on the ingest
-// goroutine, under r.mu -- at least once per persistMinInterval, and
-// immediately for a structural change. Now every mutating method only
-// ever flips r.dirty and pings a wake channel, both O(1) under a lock
-// it already holds; the encode -- the actual cost -- happens on
-// runPersistLoop's own goroutine, never on the path an event arrives
-// on.
-var persistFlushInterval = 2 * time.Second
-
 // persistDirtyLocked records that the in-memory state has changed since
-// the last encode and wakes runPersistLoop -- a non-blocking, buffered
-// send, so a burst of calls while the loop is already awake (or busy
-// encoding) costs nothing beyond the flag write. It never marshals and
-// never touches wb directly -- see runPersistLoop and persistIfDirty for
-// where that work actually happens, off this goroutine. Must be called
-// with r.mu held.
+// the last encode. It only sets the loop's flag and nudges it: it never
+// marshals and never touches wb, so the encode stays off this goroutine
+// (see persist.DirtyLoop). Called with r.mu held.
 func (r *Register) persistDirtyLocked() {
-	if r.wb == nil {
-		return
-	}
-	r.dirty = true
-	select {
-	case r.wake <- struct{}{}:
-	default:
-	}
+	r.loop.MarkDirty()
 }
 
-// runPersistLoop is this register's one background goroutine -- started
-// by OpenWithBackend when a backend is configured, stopped by Close --
-// that owns every encode. Idle (nothing dirty), it blocks on wake so it
-// costs nothing between changes. Once woken, it encodes right away if
-// this is the first dirty change in a while (the same "no wait, since
-// the last-attempt stamp starts zero" first-call behaviour
-// persist.WriteBehind.run documents), then leaves at least
-// persistFlushInterval before the next encode, however many further
-// mutations land in between -- exactly the coalescing MarkDirty already
-// gives the backend write, one layer up for the encode itself. Nothing
-// else ever calls persistIfDirty concurrently with this loop except
-// Close, which joins the loop first.
-func (r *Register) runPersistLoop() {
-	defer close(r.persistDone)
-	var lastEncode time.Time
-	for {
-		r.mu.Lock()
-		dirty := r.dirty
-		r.mu.Unlock()
-
-		if !dirty {
-			select {
-			case <-r.wake:
-				continue
-			case <-r.stopPersist:
-				return
-			}
-		}
-
-		if !lastEncode.IsZero() {
-			if wait := persistFlushInterval - time.Since(lastEncode); wait > 0 {
-				timer := time.NewTimer(wait)
-				select {
-				case <-timer.C:
-				case <-r.stopPersist:
-					timer.Stop()
-					r.persistIfDirty()
-					return
-				}
-			}
-		}
-
-		r.persistIfDirty()
-		lastEncode = time.Now()
-	}
-}
-
-// persistIfDirty encodes and hands the current state to wb if anything
-// has changed since the last successful encode, and is a no-op
-// otherwise. The dirty flag is cleared in the same critical section that
-// takes the listLocked snapshot, so a mutation landing after this
-// unlocks is never lost -- it simply sets r.dirty again for the next
-// call to pick up. A marshal failure puts the flag back so the next call
-// retries rather than silently giving up on the change.
-func (r *Register) persistIfDirty() {
-	r.encodeMu.Lock()
-	defer r.encodeMu.Unlock()
+// encode is the loop's encode: it snapshots the register under r.mu and
+// marshals it outside the lock. A marshal failure is logged here and
+// returned, so the loop keeps the change dirty and retries it.
+func (r *Register) encode() ([]byte, error) {
 	r.mu.Lock()
-	if !r.dirty || r.wb == nil {
-		r.mu.Unlock()
-		return
-	}
-	r.dirty = false
 	list := r.listLocked()
 	r.mu.Unlock()
 
@@ -687,12 +573,9 @@ func (r *Register) persistIfDirty() {
 	data, err := json.MarshalIndent(storeFile{Hosts: ptrs}, "", "  ")
 	if err != nil {
 		persistLog.Error(fmt.Sprintf("encoding the host presence register failed: %v -- this change exists only in memory and will be lost on restart", err))
-		r.mu.Lock()
-		r.dirty = true
-		r.mu.Unlock()
-		return
+		return nil, err
 	}
-	r.wb.MarkDirty(data)
+	return data, nil
 }
 
 // Flush forces whatever is currently dirty to the backend now, without
@@ -703,43 +586,28 @@ func (r *Register) persistIfDirty() {
 // routine use: persistence off the hot path is the whole point. A
 // register with no backend configured is a safe no-op.
 func (r *Register) Flush(ctx context.Context) error {
-	r.persistIfDirty()
+	r.loop.Flush()
 	return r.wb.Flush(ctx)
 }
 
-// Close stops runPersistLoop and the write-behind writer, flushing
-// whatever is still dirty before returning -- main's shutdown joins on
-// this (closeStoreOnShutdown) so a host seen right before exit is not
-// silently dropped. A register with no backend configured is a safe
-// no-op. Not safe to call any mutating method after Close.
+// Close stops the dirty loop, which encodes once more if anything is
+// still dirty, then closes the write-behind writer, which saves those
+// bytes within ctx -- in that order, so the final encode reaches the
+// writer before it stops. main's shutdown joins on this
+// (closeStoreOnShutdown) so a host seen right before exit is not silently
+// dropped. A register with no backend configured is a safe no-op. A change
+// made after Close stays in memory only.
 func (r *Register) Close(ctx context.Context) error {
-	if r.wb != nil {
-		close(r.stopPersist)
-		<-r.persistDone
-	}
-	r.persistIfDirty()
+	r.loop.Close()
 	return r.wb.Close(ctx)
 }
 
-// validateText rejects an empty string, text over maxLen runes, invalid
-// UTF-8, or control/Unicode-format characters (the bidi overrides that
-// let a string render in an order other than the one it is stored in).
-// Same rule and same reasoning as internal/coverage.validateText: Key
-// and Reason both flow into the UI and the audit trail.
+// validateText rejects an empty string or text that fails
+// internal/textcheck's rule within maxLen runes: Key and Reason both
+// flow into the UI and the audit trail.
 func validateText(s string, maxLen int) error {
-	if s == "" {
+	if !textcheck.Safe(s, maxLen, false) {
 		return ErrInvalidMark
-	}
-	if !utf8.ValidString(s) {
-		return ErrInvalidMark
-	}
-	if utf8.RuneCountInString(s) > maxLen {
-		return ErrInvalidMark
-	}
-	for _, r := range s {
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
-			return ErrInvalidMark
-		}
 	}
 	return nil
 }

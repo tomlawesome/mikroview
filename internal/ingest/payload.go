@@ -19,6 +19,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/tomlawesome/mikroview/internal/portspec"
 )
 
 // Kind identifies which RouterOS data source a payload's records came
@@ -818,7 +820,7 @@ func (p *RouterOSPortSpec) UnmarshalJSON(data []byte) error {
 	if f != math.Trunc(f) {
 		return fmt.Errorf("ingest: expected a whole port number, got %v", f)
 	}
-	if f < 0 || f > 65535 {
+	if f < 0 || f > portspec.Max {
 		return fmt.Errorf("ingest: port %v out of range", f)
 	}
 	*p = RouterOSPortSpec(strconv.FormatFloat(f, 'f', 0, 64))

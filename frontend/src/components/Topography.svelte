@@ -74,6 +74,7 @@
   import { coverageState } from '../lib/coverage.svelte'
   import { edgeCoverage, type Coverage } from '../lib/coverageRule'
   import { composeCommand, reachComposeInput, refusingCommentFor } from '../lib/compose'
+  import { isPort } from '../lib/portMatch'
   import type { ReachStrand, ReachSubject } from '../lib/reach'
   import { hostSubject, portsLine, reachFor, reachLineSummary } from '../lib/reach'
   import { authState } from '../lib/auth.svelte'
@@ -86,7 +87,7 @@
   import { wizardState } from '../lib/wizard.svelte'
   import { familyOf, ADVISORY_INK } from '../lib/flagPalette'
   import { parseCidr, addressInCidr, type ParsedCidr } from '../lib/addressMatch'
-  import { FLAG_TYPE_LABELS } from '../lib/metricsSeries'
+  import { labelFor } from '../lib/metricsSeries'
   import { nightlySummary } from '../lib/watchWindow'
   import type { Flag, WatchlistEntry } from '../lib/types'
   import City from './City.svelte'
@@ -2021,7 +2022,7 @@
 
   async function submitHostMark() {
     const open = hostCard
-    if (!open || !hostReason.trim()) return
+    if (!open || !hostReason.trim() || hostBusy || !open.key) return
     hostBusy = true
     const ok = await hostsState.mark(open.key, 'intended', hostReason.trim())
     hostBusy = false
@@ -2036,7 +2037,7 @@
    * again -- so this is never a deletion, only a "not now". */
   async function dismissHost() {
     const open = hostCard
-    if (!open) return
+    if (!open || hostBusy || !open.key) return
     hostBusy = true
     const ok = await hostsState.mark(open.key, 'dismissed')
     hostBusy = false
@@ -2065,7 +2066,7 @@
   /** Takes the statement back, whichever kind it was. */
   async function unmarkHost() {
     const open = hostCard
-    if (!open) return
+    if (!open || hostBusy || !open.key) return
     hostBusy = true
     const ok = await hostsState.unmark(open.key)
     hostBusy = false
@@ -2261,16 +2262,17 @@
     const reason = offReason.trim()
     if (targets.length === 0 || reason === '' || offBusy) return
     offBusy = true
-    for (const l of targets) {
-      // Stops at the first refusal rather than pressing on: the error is
-      // shown, and a half-written statement the operator cannot see the
-      // shape of is worse than none.
-      if (!(await baselineState.expected(l.key, reason))) break
-    }
-    offBusy = false
-    if (baselineState.error === null) {
+    try {
+      for (const l of targets) {
+        // Stops at the first refusal rather than pressing on: the error is
+        // shown, and a half-written statement the operator cannot see the
+        // shape of is worse than none.
+        if (!(await baselineState.expected(l.key, reason))) return
+      }
       offScope = null
       offReason = ''
+    } finally {
+      offBusy = false
     }
   }
 
@@ -2321,8 +2323,16 @@
     cardPinned = !cardPinned
   }
 
+  /** Which keys a declaration writes: this direction, or both -- a wall
+   * has no direction, so both is the default. */
+  function declareKeys(): string[] {
+    const c = boundaryCard
+    if (!c) return []
+    return declareBoth ? [c.key, reverseKey(c.from, c.to)] : [c.key]
+  }
+
   async function submitDeclaration() {
-    if (!boundaryCard || !declareReason.trim()) return
+    if (!boundaryCard || !declareReason.trim() || declareBusy) return
     declareBusy = true
     const reason = declareReason.trim()
     // "Both directions" is two declarations, because the API's key is a
@@ -2331,18 +2341,19 @@
     // fact. The back direction is declared even where no pushed rule
     // names it: the declaration is about the boundary, and a rule
     // arriving later then lands on a gap already accounted for.
-    let ok = await coverageState.declare(boundaryCard.key, reason)
-    if (ok && declareBoth) ok = await coverageState.declare(reverseKey(boundaryCard.from, boundaryCard.to), reason)
+    // Every direction is tried even after a refusal, as the city does.
+    let ok = true
+    for (const key of declareKeys()) ok = (await coverageState.declare(key, reason)) && ok
     declareBusy = false
     if (ok) closeBoundary()
   }
 
   async function removeDeclaration() {
-    if (!boundaryCard) return
+    const c = boundaryCard
+    if (!c || declareBusy) return
     declareBusy = true
-    const back = reverseKey(boundaryCard.from, boundaryCard.to)
-    let ok = await coverageState.undeclare(boundaryCard.key)
-    if (ok && coverageState.byKey.has(back)) ok = await coverageState.undeclare(back)
+    let ok = true
+    for (const key of [c.key, reverseKey(c.from, c.to)]) if (coverageState.byKey.has(key)) ok = (await coverageState.undeclare(key)) && ok
     declareBusy = false
     if (ok) closeBoundary()
   }
@@ -2456,9 +2467,8 @@
     if (bar <= 0) return null
     const a = r.id.slice(0, bar)
     const b = r.id.slice(bar + 1)
-    if (!b) return null
     const isDistrict = (id: string) => ground.districts.some((d) => d.id === id)
-    return isDistrict(a) && isDistrict(b) ? [a, b] : null
+    return b && isDistrict(a) && isDistrict(b) ? [a, b] : null
   }
 
   /** A zone's own reach (#1016): the plate is the subject, and its
@@ -2574,7 +2584,7 @@
   const composePeerName = $derived(compose?.peers[0] ?? (compose?.counterpart === 'internet' ? 'the internet' : (compose?.counterpart ?? '')))
   const chosenPort = $derived.by((): { port: number; proto: string } | null => {
     const free = Number.parseInt(composeFree, 10)
-    if (!Number.isNaN(free) && free > 0 && free < 65536) return { port: free, proto: 'tcp' }
+    if (isPort(free)) return { port: free, proto: 'tcp' }
     if (composePort === null) return null
     const hit = compose?.portHits.find((h) => h.port === composePort)
     return hit ? { port: hit.port, proto: hit.proto } : { port: composePort, proto: 'tcp' }
@@ -3434,7 +3444,7 @@
   const flagPanelRows = $derived(
     sortedActiveFlags.slice(0, PANEL_ROW_CAP).map((f: Flag): FlagPanelRow => {
       const fam = familyOf(f.type)
-      const label = FLAG_TYPE_LABELS[f.type] ?? f.type
+      const label = labelFor(f.type)
       const time = formatHM(f.lastSeen)
       return {
         key: f.id,
@@ -4713,6 +4723,7 @@
 <svelte:window onkeydown={onKeydown} onclick={onWindowClick} />
 
 <div class="topo" bind:this={topoEl}>
+  {#if !appState.initialLoadDone}<p class="first-load" role="status">Mapping the network…</p>{/if}
   <!-- The aggregate bar (#648, round 23): absent, purple-only, red-only,
        or split with a centre divider -- reused under every zone island
        and every reach counterpart cluster below. -->
@@ -7563,6 +7574,19 @@
 </div>
 
 <style>
+  /* #1540 (C5): the one-line status while the first load is in flight, for
+     a screen with no room for ghost rows. */
+  .first-load {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+    margin: 0;
+    padding: 8px 16px;
+    font-size: 12.5px;
+    color: var(--fg-muted);
+  }
+
   .topo {
     flex: 1;
     min-height: 0;

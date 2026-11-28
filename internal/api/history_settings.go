@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"github.com/tomlawesome/mikroview/internal/config"
+	"github.com/tomlawesome/mikroview/internal/retention"
 )
 
 // HistorySettings is the disk group's whole state on the wire: what is
@@ -47,6 +48,25 @@ type HistorySettings struct {
 	// being written is a partial figure, and multiplying it out would
 	// tell an operator their month fits when it does not.
 	BytesPerDay int64 `json:"bytesPerDay"`
+	// MinDays, MaxDays and MinBytes are the bounds a new figure must sit
+	// within, as StoreMemory carries min and max, so the slider reads
+	// them rather than keeping its own copy (#1512). Set by the handler
+	// from internal/retention whatever the control reports. Days above
+	// MaxDays can still be in force -- a figure written or stored before
+	// the cap is honoured, never clamped -- and the card says so.
+	MinDays  int   `json:"minDays"`
+	MaxDays  int   `json:"maxDays"`
+	MinBytes int64 `json:"minBytes"`
+}
+
+// withBounds puts the bounds on a state about to be answered with, so
+// every response of this group -- GET, PUT and the files DELETE, which
+// all answer with the same shape -- carries them.
+func withBounds(h HistorySettings) HistorySettings {
+	h.MinDays = retention.MinDays
+	h.MaxDays = retention.MaxDays
+	h.MinBytes = retention.MinBytes
+	return h
 }
 
 // HistoryHeld is the window of days actually on disk.
@@ -113,7 +133,7 @@ func (s *Server) handleHistorySettings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the on-disk event history is not adjustable on this instance", http.StatusServiceUnavailable)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.HistoryControl.HistorySettings())
+	writeJSON(w, http.StatusOK, withBounds(s.HistoryControl.HistorySettings()))
 }
 
 // handleHistorySettingsUpdate turns the on-disk history on or off and
@@ -157,13 +177,22 @@ func (s *Server) handleHistorySettingsUpdate(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "no history key file is mounted, and there is no unencrypted mode -- mount a key file and restart before turning the history on", http.StatusConflict)
 		return
 	}
-	if req.Days < 1 {
+	if req.Days < retention.MinDays {
 		http.Error(w, fmt.Sprintf("%d days is not a history to keep -- ask for at least one day", req.Days), http.StatusBadRequest)
 		return
 	}
-	if req.MaxBytes < config.MinRetentionBytes {
+	// Above the cap only a figure already in force is accepted (#1512,
+	// owner 2026-11-27): an install that kept more than the cap from
+	// config.yaml or an earlier release must still be able to change
+	// the byte cap or the switch without its days being cut, but a new
+	// figure above the cap is not one Settings offers.
+	if req.Days > retention.MaxDays && req.Days != before.Days {
+		http.Error(w, fmt.Sprintf("%d days is more than the %d days that can be set here -- ask for %d or fewer", req.Days, retention.MaxDays, retention.MaxDays), http.StatusBadRequest)
+		return
+	}
+	if req.MaxBytes < retention.MinBytes {
 		http.Error(w, fmt.Sprintf("%d bytes is smaller than a single day at any realistic rate -- set a cap of at least %d bytes, e.g. 1073741824 for 1 GiB",
-			req.MaxBytes, int64(config.MinRetentionBytes)), http.StatusBadRequest)
+			req.MaxBytes, int64(retention.MinBytes)), http.StatusBadRequest)
 		return
 	}
 
@@ -178,7 +207,7 @@ func (s *Server) handleHistorySettingsUpdate(w http.ResponseWriter, r *http.Requ
 	s.Audit.Record(auditActor(r), "settings.history", "history", detail)
 	settingsLog.Info("on-disk event history: " + detail)
 
-	writeJSON(w, http.StatusOK, after)
+	writeJSON(w, http.StatusOK, withBounds(after))
 }
 
 // historyFilesDeleteRequest is DELETE /api/settings/history/files' body.
@@ -248,7 +277,7 @@ func (s *Server) handleHistoryFilesDelete(w http.ResponseWriter, r *http.Request
 	s.Audit.Record(auditActor(r), "history.delete", "history", detail)
 	settingsLog.Info("on-disk event history files deleted: " + detail)
 
-	writeJSON(w, http.StatusOK, s.HistoryControl.HistorySettings())
+	writeJSON(w, http.StatusOK, withBounds(s.HistoryControl.HistorySettings()))
 }
 
 // describeHeld is history.delete's audit detail: what was on disk when

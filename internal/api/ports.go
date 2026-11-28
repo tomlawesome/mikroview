@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tomlawesome/mikroview/internal/ingest"
+	"github.com/tomlawesome/mikroview/internal/portspec"
 	"github.com/tomlawesome/mikroview/internal/store"
 )
 
@@ -217,34 +218,24 @@ func parsePortSelection(w http.ResponseWriter, spec string) ([]int, bool) {
 		out = append(out, p)
 		return len(out) <= maxSelectedPorts
 	}
-	for _, part := range strings.Split(spec, ",") {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
+	const grammar = "ports and ranges between 1 and 65535, comma separated"
+	ranges, err := portspec.Parse(spec)
+	if err != nil {
+		badQueryParam(w, "port", grammar)
+		return nil, false
+	}
+	for _, r := range ranges {
+		// A typed port starts at 1: 0 is RouterOS grammar, not a port
+		// anyone can select here.
+		if r.Lo < 1 {
+			badQueryParam(w, "port", grammar)
+			return nil, false
 		}
-		if lo, hi, isRange := strings.Cut(part, "-"); isRange {
-			loN, err1 := strconv.Atoi(strings.TrimSpace(lo))
-			hiN, err2 := strconv.Atoi(strings.TrimSpace(hi))
-			if err1 != nil || err2 != nil || loN < 1 || hiN < loN || hiN > 65535 {
-				badQueryParam(w, "port", "ports and ranges between 1 and 65535, comma separated")
+		for p := r.Lo; p <= r.Hi; p++ {
+			if !add(p) {
+				badQueryParam(w, "port", "at most "+strconv.Itoa(maxSelectedPorts)+" ports")
 				return nil, false
 			}
-			for p := loN; p <= hiN; p++ {
-				if !add(p) {
-					badQueryParam(w, "port", "at most "+strconv.Itoa(maxSelectedPorts)+" ports")
-					return nil, false
-				}
-			}
-			continue
-		}
-		n, err := strconv.Atoi(part)
-		if err != nil || n < 1 || n > 65535 {
-			badQueryParam(w, "port", "ports and ranges between 1 and 65535, comma separated")
-			return nil, false
-		}
-		if !add(n) {
-			badQueryParam(w, "port", "at most "+strconv.Itoa(maxSelectedPorts)+" ports")
-			return nil, false
 		}
 	}
 	sort.Ints(out)
@@ -301,12 +292,11 @@ func (s *Server) namedPorts(device string) map[int]bool {
 				continue
 			}
 			for _, part := range strings.Split(string(rule.DstPort), ",") {
-				part = strings.TrimSpace(part)
-				if part == "" || strings.Contains(part, "-") {
+				if strings.Contains(part, "-") {
 					continue
 				}
-				if n, err := strconv.Atoi(part); err == nil && n >= 1 && n <= 65535 {
-					out[n] = true
+				if r, err := portspec.Parse(part); err == nil && r[0].Lo >= 1 {
+					out[r[0].Lo] = true
 				}
 			}
 		}
@@ -462,7 +452,7 @@ func (s *Server) handleTrace(w http.ResponseWriter, r *http.Request) {
 	}
 	if v := qs.Get("port"); v != "" {
 		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 || n > 65535 {
+		if err != nil || n < 1 || !portspec.Valid(n) {
 			badQueryParam(w, "port", "a port between 1 and 65535")
 			return
 		}

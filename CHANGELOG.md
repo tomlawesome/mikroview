@@ -16,6 +16,30 @@ rewritten.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A history longer than 365 days is kept, and Settings says so** (#1512).
+  `history.days` above 365, the most the Settings slider sets, is now
+  warned about ([CFG-0084](docs/configuration.md#cfg-0084)) and kept as
+  written; nothing is clamped, so upgrading deletes no history. The disk
+  card draws the slider at its end with a note naming the figure, and
+  changing the byte cap or the switch sends it back unchanged.
+  `PUT /api/settings/history` refuses a new `days` above 365 with a 400,
+  but accepts the figure already in force; `GET` now carries `minDays`,
+  `maxDays` and `minBytes`.
+
+- **Images reach GHCR again** (#1563). GitHub's hosted runners cannot reach
+  the GitLab server the image is built on, so the copy to GHCR timed out
+  (v0.7.0's failed four times). GitLab now pushes the signed digest to
+  `ghcr.io/tomlawesome/mikroview` itself and signs and attests it there;
+  GitHub reads only GHCR, verifies that signature and the SBOM attestation
+  against `cosign.pub`, then adds its provenance and SBOM attestations. The
+  key-based signature can now be checked on GHCR directly:
+  `cosign verify --key cosign.pub ghcr.io/tomlawesome/mikroview@sha256:...`
+  ([SECURITY.md](SECURITY.md)).
+
+## [0.7.0] - 2026-11-21
+
 ### Breaking changes
 
 - **An upgraded keyed install with an existing match log will not start
@@ -309,6 +333,17 @@ rewritten.
 
 ### Changed
 
+- **Failures read the same way on the rest of the screens** (#1540). A
+  failed load or save on the engine room, the events table, router backups,
+  the droplist, the config editor and upgrade check, the flags verdicts,
+  clear all, entity rename and router removal, and the passkeys overlay now
+  shows one line, announced to screen readers: "Could not <verb> <thing>:
+  <what the server said>". When no answer came at all, it reads "can't reach
+  MikroView — check the connection and try again", and a bare "fetchHostDossier:
+  503" reads "the server could not do that (503)". The map, the city and the
+  metrics now say "Mapping the network…" or "Reading the metrics…" until the
+  first load lands.
+
 - **Drafting a rule keeps its line card open** (#1496). On the map and in
   the city, `draft the rule ▸` pins the card it was clicked on, so the
   ports and counts stay beside the draft; unpin or Escape closes it.
@@ -490,6 +525,11 @@ rewritten.
   `[data-colorway]` switch.
 
 ### Fixed
+
+- **Confirming a second factor on a slow or busy host shows the recovery
+  codes instead of dropping the connection** (#1552). Making and checking
+  recovery codes can take longer than the server's 15-second reply limit;
+  those sign-in requests now get 60 seconds.
 
 - **The "Doors from the internet" panel now lists rules it could not
   judge instead of dropping them** (#1426). A rule scoped to an interface

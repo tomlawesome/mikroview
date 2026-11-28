@@ -489,7 +489,6 @@ func (s *Server) handleConfigDownload(w http.ResponseWriter, r *http.Request) {
 	s.Audit.Record(user.Username, "config.download", name, "downloaded a config file from the editor")
 	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
-	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(file))
 }

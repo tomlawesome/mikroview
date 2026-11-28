@@ -13,6 +13,8 @@
 // router (the invariant in docs/decisions/observe-never-probe.md). Evidence is read; it is never
 // fetched from this module.
 
+import { isIPv4, parseAddress } from './addressMatch'
+
 // 'block' is the first-run tail (#1360): an offer after the five steps,
 // not a step of them -- STEPS stays five, and the rail adds the tail's
 // row only when Evidence.tail offers it.
@@ -150,31 +152,24 @@ export function freshAnswers(): RunAnswers {
 // literal. The check is a courtesy; the server keeps rejecting.
 export function addrProblem(v: string): string {
   if (!v) return ''
-  if (v.includes(':') && !v.includes('.') && isIPv6(v)) return ''
+  if (isPlainIPv6(v)) return ''
   if (/[:/]/.test(v)) {
     return v.includes(':')
       ? 'No port here — just the address. The port is MikroView’s side.'
       : 'No prefix length — the router’s own address, not its network.'
   }
   if (/[^0-9.]/.test(v)) return 'A name will not do: the enrolment window binds to an address.'
-  const p = v.split('.')
-  if (p.length !== 4 || p.some((x) => !/^(0|[1-9][0-9]{0,2})$/.test(x) || Number(x) > 255)) {
-    return 'Four numbers, 0–255, separated by dots.'
-  }
+  if (!isIPv4(v)) return 'Four numbers, 0–255, separated by dots.'
   return ''
 }
 
-// isIPv6 is the shape netip.ParseAddr accepts for a plain IPv6 literal:
-// eight hex groups of up to four digits, or fewer with one "::". Zones
-// and embedded IPv4 tails are left to the server -- the client accepting
-// less than the server is the safe direction.
-function isIPv6(v: string): boolean {
-  if (!/^[0-9a-fA-F:]+$/.test(v)) return false
-  const halves = v.split('::')
-  if (halves.length > 2) return false
-  const groups = halves.flatMap((h) => (h === '' ? [] : h.split(':')))
-  if (groups.some((g) => g === '' || g.length > 4)) return false
-  return halves.length === 2 ? groups.length <= 7 : groups.length === 8
+// isPlainIPv6 is an IPv6 literal by the one grammar (lib/addressMatch.ts,
+// #1518) written without an embedded IPv4 tail. Zones and embedded IPv4
+// tails ("::ffff:192.0.2.1") are left to the server -- the client
+// accepting less than the server is the safe direction.
+function isPlainIPv6(v: string): boolean {
+  const a = parseAddress(v)
+  return a !== null && a.family === 6 && !a.dottedTail
 }
 
 export function routerDone(s: RunAnswers): boolean {

@@ -413,10 +413,8 @@ func (s *Server) handleDroplistKeyCreate(w http.ResponseWriter, r *http.Request)
 		detail = "replaced the previous key"
 	}
 	s.Audit.Record(auditActor(r), "droplist.key_minted", tok.Name, detail)
-	// The raw key is shown exactly once, in this response -- no-store so
-	// no cache along the way keeps a copy of it, the same header the pull
-	// handler below already sets on the feed itself.
-	w.Header().Set("Cache-Control", "no-store")
+	// The raw key is shown exactly once, in this response; the /api
+	// wrapper (noStore) keeps every cache from holding a copy.
 	writeJSON(w, http.StatusCreated, droplistKeyCreateResponse{
 		Key:       raw,
 		CreatedAt: tok.CreatedAt,
@@ -491,7 +489,6 @@ func (s *Server) handleDroplistPull(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(droplist.Script(entries, now))
 }

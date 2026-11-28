@@ -16,39 +16,46 @@
 import type { HistoryHeld, HistorySettings, PersistenceInfo } from './types'
 import { TRACK_X0, TRACK_X1, formatHours, formatSize } from './memory'
 
-export const DAYS_MIN = 1
-export const DAYS_MAX = 365
+// The doubling scale runs from the served minDays at the track's left
+// end to the served maxDays at its right (#1512): the server owns both
+// bounds (internal/retention) and this file keeps no copy of either,
+// so every helper below is passed them.
 const TRACK_W = TRACK_X1 - TRACK_X0
 const MIB = 1024 * 1024
 
 /**
  * dayX places a day figure along the track: round 42's doubling scale
- * from 1 d to 365 d, x = 8 + 500 * log2(v) / log2(365) (build.py's tx).
+ * from the served minimum to the served maximum, x = 8 + 500 *
+ * log2(v / min) / log2(max / min) (build.py's tx, which has min = 1). A
+ * figure outside the range -- one already in force from before a bound
+ * moved -- is drawn at the nearer end, not off it.
  */
-export function dayX(days: number): number {
-  const d = clampDays(days)
-  return TRACK_X0 + (TRACK_W * Math.log2(d)) / Math.log2(DAYS_MAX)
+export function dayX(days: number, minDays: number, maxDays: number): number {
+  const d = clampDays(days, minDays, maxDays)
+  const span = Math.log2(maxDays / minDays)
+  if (!(span > 0)) return TRACK_X0
+  return TRACK_X0 + (TRACK_W * Math.log2(d / minDays)) / span
 }
 
 /** daysAtX is the inverse: the whole day a track position proposes. */
-export function daysAtX(x: number): number {
+export function daysAtX(x: number, minDays: number, maxDays: number): number {
   const fraction = Math.min(1, Math.max(0, (x - TRACK_X0) / TRACK_W))
-  return clampDays(Math.round(Math.pow(DAYS_MAX, fraction)))
+  return clampDays(Math.round(minDays * Math.pow(maxDays / minDays, fraction)), minDays, maxDays)
 }
 
-function clampDays(days: number): number {
-  if (!Number.isFinite(days)) return DAYS_MIN
-  return Math.min(DAYS_MAX, Math.max(DAYS_MIN, Math.round(days)))
+function clampDays(days: number, minDays: number, maxDays: number): number {
+  if (!Number.isFinite(days)) return minDays
+  return Math.min(maxDays, Math.max(minDays, Math.round(days)))
 }
 
 /** stepDays is one arrow key: one day, so every figure is reachable. */
-export function stepDays(days: number, direction: 1 | -1): number {
-  return clampDays(days + direction)
+export function stepDays(days: number, direction: 1 | -1, minDays: number, maxDays: number): number {
+  return clampDays(days + direction, minDays, maxDays)
 }
 
 /** pageStepDays is one Page Up or Page Down: a doubling on a doubling scale. */
-export function pageStepDays(days: number, direction: 1 | -1): number {
-  return clampDays(direction > 0 ? days * 2 : days / 2)
+export function pageStepDays(days: number, direction: 1 | -1, minDays: number, maxDays: number): number {
+  return clampDays(direction > 0 ? days * 2 : days / 2, minDays, maxDays)
 }
 
 /** The marks under the rail: every doubling from 2 d to 256 d, as drawn. */
@@ -118,6 +125,21 @@ function nDays(n: number): string {
   return n === 1 ? '1 day' : `${n} days`
 }
 
+/**
+ * overCapNote is the card's note for a days figure above the served
+ * maximum, or null when there is none (#1512, owner 2026-11-27): "1000
+ * days are set — more than the 365 this slider reaches, so it sits at
+ * its end. …". A figure already in force is honoured, never clamped, so
+ * the note says what keeps it and what would replace it.
+ */
+export function overCapNote(days: number, maxDays: number): string | null {
+  if (!(days > maxDays)) return null
+  return (
+    `${nDays(days)} are set — more than the ${maxDays} this slider reaches, so it sits at its end. ` +
+    `Changing the cap or turning history off and on keeps ${nDays(days)}; moving the slider sets a new figure of up to ${maxDays}.`
+  )
+}
+
 // --- the row on the right ----------------------------------------------------
 
 /**
@@ -166,9 +188,13 @@ function heldSuffix(s: HistorySettings): string {
 }
 
 /** capMark is the dashed mark's own line: "~34 d — where 1 GiB runs out at today's rate". */
-export function capMark(maxBytes: number, bytesPerDay: number): { days: number; label: string } | null {
+export function capMark(
+  maxBytes: number,
+  bytesPerDay: number,
+  maxDays: number,
+): { days: number; label: string } | null {
   const days = capDays(maxBytes, bytesPerDay)
-  if (days === null || days > DAYS_MAX) return null
+  if (days === null || days > maxDays) return null
   return { days, label: `~${days} d — where ${formatSize(maxBytes)} runs out at today's rate` }
 }
 
@@ -252,7 +278,7 @@ function letsGo(deletes: number, newOldest: string | null, locale?: string): str
  * today's rate" clauses are left off rather than invented.
  */
 export function proposeDays(s: HistorySettings, proposed: number, opts: ProposalOptions = {}): DiskProposal | null {
-  const days = clampDays(proposed)
+  const days = clampDays(proposed, s.minDays, s.maxDays)
   if (days === s.days) return null
   const rate = s.bytesPerDay > 0
   const cap = formatSize(s.maxBytes)
@@ -322,7 +348,9 @@ export function proposeDays(s: HistorySettings, proposed: number, opts: Proposal
  * day. Null when the figure is the one in effect.
  */
 export function proposeCap(s: HistorySettings, maxBytes: number, opts: ProposalOptions = {}): DiskProposal | null {
-  if (!(maxBytes > 0) || maxBytes === s.maxBytes) return null
+  // Never below the served minimum (#1512): no proposal, so nothing
+  // under it can be applied or sent.
+  if (!(maxBytes > 0) || maxBytes < s.minBytes || maxBytes === s.maxBytes) return null
   const rate = s.bytesPerDay > 0
   const size = formatSize(maxBytes)
   const base = { enabled: s.enabled, days: s.days, maxBytes, kind: 'dcap' as const }

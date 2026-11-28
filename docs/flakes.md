@@ -6,6 +6,15 @@ symptom`. The third sighting under a heading gets an issue, linked from
 the heading; fixing the cause deletes the heading. Rule and format:
 testing-and-ci skill (owner, 2026-09-08).
 
+## live-enrolment: the wizard page does not close, or the refused card is missing, on a loaded runner
+
+- 2026-11-27 · 467c8fd8 (dev, v0.7.1 preview MR !1292) · pipeline 5629, `gate:scenarios 2/4` (job 68245) · `locator('.page.wiz').waitFor` (hidden) timed out at 10 s, and the scenario exited without a result. The rerun (job 68475) passed on the same commit. The runner was carrying all four WebKit and Firefox shards at once.
+- 2026-11-27 · 467c8fd8 (dev, v0.7.1 preview MR !1292) · pipeline 5629, `gate:scenarios:firefox 2/4` (job 68249) · a different symptom: `FAIL Entities draws a refused card for 127.0.0.21 -- got "null"`, then `FAIL the card says what it is rather than diagnosing whose it is`. The rerun (job 68473) passed. Second sighting.
+
+## live-connection-states: goTo("Metrics") times out (10 s) under Firefox
+
+- 2026-11-27 · 467c8fd8 (dev, v0.7.1 preview MR !1292) · pipeline 5629, `gate:scenarios:firefox 1/4` (job 68248) · `goTo("Metrics") timed out waiting for card "metrics"`, with the card present but `offsetFromDeckTop: -686` (scrolled past). The rerun (job 68474) passed on the same commit.
+
 ## TestKeyedLimiterReportsWhatItSuppressed: count = 2, want 7 (internal/logging)
 - 2026-10-28 · 028699f5 (chore/1440-go1.27.3-advisories) · pipeline 3101 / test:go · `handshake_test.go:122: count = 2, want 7`. The test opens a 1 ms window, makes six calls and sleeps 2 ms; on a busy runner the six calls straddled the window's end, so the limiter had already reset. The previous pipeline on the same test code (3097) passed it, and `-race -count=30` passes locally.
 
@@ -210,11 +219,6 @@ own rather than swelling that entry's count.
 - 2026-09-20 · 3744d7fe (dev, remote gate `scripts/gate-remote.sh --browser firefox --shards 4`, the suite's first Firefox run) · one shard of four · `FAIL no console errors` with `Failed to load 'http://127.0.0.1:PORT/favicon.svg'. A ServiceWorker intercepted the request and encountered an unexpected error.` raised from `workbox-*.js`. Every other check in the script passed. Re-run four times locally on the same commit under Firefox (`MV_BROWSER=firefox node scripts/live-sw-navigation.mjs`) and it passed every time, so the code is not what changed. Only Firefox surfaces a worker fetch failure as a page console error; Chromium and WebKit log it inside the worker where the harness never sees it, so if it recurs it recurs under Firefox only. Worth an issue on the third sighting about what workbox does with the favicon on a cold cache.
 - 2026-10-03 · 2b2089de (dev, v0.7.0 audit head) · local `scripts/gate-local.sh --browser firefox --shard 4/4`, rerun of the shard · the icon this time was `apple-touch-icon.png` (`Failed to load ... A ServiceWorker intercepted the request and encountered an unexpected error`); the full four-shard Firefox run on the same commit had passed it. #1424.
 
-## internal/api: TestHourTopsFollowsAHostRenameThroughTheRing reads an empty, complete "now" bucket
-
-- 2026-10-11 · b00a5bd5 (feat/1202-gauntlet, #1451) · local full `go test ./... -race` in a fresh clone of the branch, coverage switch off · the same `Talker = "" (Complete=true), want "old-name"` at `restamp_hourtops_test.go:52`; the test's setup logged at 08:43:59, a second before a minute boundary, as the diagnosis below predicts. Re-ran 3/3 alone, unchanged code: passed. The branch's change there touches only internal/api's routeroscommands test. Second sighting.
-- 2026-09-23 · d8632dce (feature/1253-backend, local `go test ./internal/api/ -count=1`, this sandboxed container) · full package run · `before the rename, Talker = "" (Complete=true), want "old-name"` at `restamp_hourtops_test.go:52`, on the very first assertion -- before any HTTP call the test itself makes. The event is stamped against a `now` captured before `registerAdmin` (which now drives two extra HTTP round trips to enrol and confirm a TOTP factor, #1253), and `thisMinute()` right after reads `s.Store.HourTops()`'s *last* bucket off the real clock -- if that setup crosses a minute boundary, the event lands in the previous minute's bucket while the assertion reads a fresh, empty, already-complete one. Re-ran 5/5 immediately after, unchanged code: passed every time. First sighting. Note the fixture change is what widened the window: the same test was not flaky before #1253 added those two round trips to `registerAdmin`.
-
 ## frontend state.svelte.test.ts: "costs about the same to append" (#1304 E2) timing test
 
 - 2026-09-26 · 18eb8dad · fix/1362-enrol-403, local `npx vitest run`, this host under nine parallel agents · the append-cost comparison failed in the full run and passed alone on the same commit. The branch touches api.ts and auth state, not the store the test measures. Like the syslog ratio test, it compares elapsed time, so it reads host load. First sighting.
@@ -252,5 +256,38 @@ own rather than swelling that entry's count.
 
 - 2026-11-18 · 9545c47a (batch-a, v0.7.0 audit head) · local `scripts/gate-local.sh --browser webkit --shards 4`, from a scratch clone with temporary logging in the Topography tunnel code (#1536 diagnosis, nothing here touched) · `unfoldStreamFilter` timed out waiting for `.filterline .fbox` (`live-browser.mjs:565`). The earlier full WebKit runs at 9545c47a passed it. First sighting.
 
-## Wizard: 'opens the builder in the wizard's frame' times out (frontend/src/components/wizard/Wizard.svelte.test.ts)
-- 2026-11-19 · dad2c583 (fix/1426-g3-wizard) · local full `npx vitest run` · the test hit vitest's 5 s timeout once, then passed on rerun and in three runs of the file alone on the same commit. Host busy with parallel builders.
+## live-door-engines: the rain is frozen under WebKit ("0 strokes moved")
+
+- 2026-11-21 · 30cf435d (!1259) · CI pipeline 5064, `gate:scenarios 1/4` (job 60679) · `FAIL [webkit] the rain is falling, not frozen -- 0 strokes moved over 700ms`; every other check passed. The retry on the same commit (job 60743) passed. First sighting.
+
+## WriteDeadline: a listed slow-auth path gets EOF instead of a reply (write_deadline_test.go)
+
+- 2026-11-26 · 7d3ffde1 (!1282, batch-a into dev) · CI pipeline 5552, `test:go` (job 67009) · `write_deadline_test.go:48: POST /api/auth/totp/confirm: want a reply, got ... EOF`; the retry (job 67061) passed.
+
+## writebehind: the writer gives up after 1 attempt (writebehind_test.go:286)
+
+- 2026-11-26 · 7d3ffde1 (!1282, batch-a into dev) · CI pipeline 5552, `test:go` (job 67009) · `got 1 attempts -- expected the writer to keep retrying across windows, not give up`; the retry (job 67061) passed.
+
+## tls_listener: ServeTLS does not return after cancel (tls_listener_test.go:147)
+
+- 2026-11-26 · 7d3ffde1 (!1282, batch-a into dev) · CI pipeline 5552, `test:go` (job 67009) · `ServeTLS did not return after context cancellation`; the retry (job 67061) passed.
+
+## authe2e: TestPlaintextMatchLogRefusesStartUpAndIsLeftAlone sees the binary start
+
+- 2026-11-26 · d3766450 (!1286, batch-a into dev) · CI pipeline 5586, `test:go` (job 67598) · `matchlog_plaintext_startup_test.go:27: the binary started, but was expected to refuse:` with empty output; the same code passed on pipeline 5552.
+
+## TestDefinitionsStorePersistenceRoundTrip/roundtrip/file: Flush deadline exceeded
+
+- 2026-11-26 · d3766450 (!1286, batch-a into dev) · CI pipeline 5586, `test:go` (job 67633, a retry) · `definitions_store_test.go:189: Flush: context deadline exceeded`; the next retry (job 67635) passed.
+
+## gate:scenarios 3/4: a locator.waitFor times out after the journey checks
+
+- 2026-11-26 · 8240f1a6 (!1286, batch-a into dev) · CI pipeline 5594, `gate:scenarios 3/4` (job 67776) · the scenario crashed with `locator.waitFor: Timeout 30000ms exceeded` after its journey checks passed; the retry (job 67827) passed.
+
+## TestSSOOnlyAdminUnderTheRequiredPasskeyRuleIsHeldAtMustChangePassword: GET /api/auth/oidc/login returns EOF (internal/authe2e)
+
+- 2026-11-27 · 5149fcdc (fix/v080-grammars, #1509, #1518, #1519 combined) · local `go test ./internal/...` on a loaded host (load average about 80) · the test's `GET /api/auth/oidc/login` returned EOF. It passed on the next two runs of the same tree, and the change touches no auth code.
+
+## TestPlaintextFileAtSchema3RefusesStartUpAndIsLeftAlone: "binary started, but was expected to refuse" (internal/authe2e)
+
+- 2026-11-27 · 5149fcdc (fix/v080-grammars, #1509, #1518, #1519 combined) · local `go test -count=1 ./internal/authe2e/` on a loaded host (load average about 80) · `review1202_test.go:161: binary started, but was expected to refuse`, while the test's own log showed the refusal error. It passed when run alone on the same tree.

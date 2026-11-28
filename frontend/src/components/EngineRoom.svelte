@@ -36,10 +36,13 @@
   // on the closer, backend-consistent reading (both groups admin-only,
   // like people already is) and flagged in the PR rather than guessed
   // past.
+  import FailureLine from './FailureLine.svelte'
+  import { couldNot } from '../lib/plainWords'
   import { onMount, tick } from 'svelte'
   import { appState } from '../lib/state.svelte'
   import { authState } from '../lib/auth.svelte'
   import { flagsState } from '../lib/flags.svelte'
+  import { FLAG_TYPE_ORDER, FLAG_WORDING } from '../lib/metricsSeries'
   import { watchlistState } from '../lib/watchlist.svelte'
   import { detectorSettingsState } from '../lib/detectorSettings.svelte'
   import { deckCards } from '../lib/deckCards'
@@ -458,7 +461,7 @@
     }
     soSaving = false
     if (err) {
-      soError = err
+      soError = couldNot('sign out', 'everywhere', err)
       if (soAsking) {
         // The field was disabled while the call ran, which drops focus;
         // put the person back in it once it is enabled again.
@@ -496,26 +499,11 @@
   }
 
   // --- detection -----------------------------------------------------------
-  // Short chip names, mockup-cased; the same deliberate duplication
-  // convention TYPE_LABELS follows elsewhere (see Flags.svelte).
-  const CHIP_LABELS: Record<FlagType, string> = {
-    port_scan: 'port scan',
-    activity_spike: 'activity spike',
-    critical_port: 'critical port',
-    global_spike: 'network surge',
-    distributed_brute_force: 'brute force',
-    outbound_anomaly: 'outbound',
-    internal_recon: 'internal recon',
-    rule_spike: 'rule spike',
-    repeated_drops: 'repeated drops',
-    low_slow_scan: 'low & slow scan',
-    off_hours_activity: 'off hours',
-    device_silence: 'gone quiet',
-    new_device: 'new device',
-    stale_rule: 'stale rule',
-    unexpected_mail_sender: 'mail sender',
-    known_bad_ip: 'known-bad IP',
-  }
+  // Short chip names, mockup-cased: the `chip` field of lib/metricsSeries.ts's
+  // FLAG_WORDING, the one wording record (#1519).
+  const CHIP_LABELS: Record<FlagType, string> = Object.fromEntries(
+    FLAG_TYPE_ORDER.map((t) => [t, FLAG_WORDING[t].chip]),
+  ) as Record<FlagType, string>
 
   // Newly-raised episodes this hour, by type -- flagsState.timeSeries is
   // exactly that window (see fetchFlags' comment). Only types that fired
@@ -572,7 +560,7 @@
       window: `${psWindowSeconds}s`,
     })
     psSaving = false
-    psError = err
+    psError = err ? couldNot('save', 'the port-scan window', err) : null
     if (!err) psEditing = false
   }
 
@@ -766,7 +754,7 @@
     minting = false
     if (err) {
       newKeyPassword = ''
-      keyError = err
+      keyError = couldNot('mint', 'this key', err)
       return
     }
     cancelMintKey()
@@ -802,7 +790,7 @@
       // button lives in that panel, and a refused fetch here used to
       // leave the operator clicking "copy for RouterOS" with nothing on
       // screen saying why nothing was copied.
-      keyError = result
+      keyError = couldNot('copy', 'the router commands', result)
       return
     }
     try {
@@ -829,7 +817,7 @@
 
   async function revokeKey(id: string) {
     const err = await tokensState.revoke(id)
-    if (err) keyError = err
+    if (err) keyError = couldNot('revoke', 'this key', err)
   }
 
   // --- people (#767, round 32) -------------------------------------------
@@ -855,6 +843,12 @@
   let adminPassword = $state('')
   let adminError = $state<string | null>(null)
   let adminBusy = $state(false)
+  const adminVerb: Record<AdminAction['kind'], [string, string]> = {
+    remove: ['remove', 'this person'],
+    reset: ['reset', 'their password'],
+    factor: ['clear', 'their authenticator app'],
+    passkeys: ['clear', 'their passkeys'],
+  }
   let adminField = $state<HTMLInputElement | undefined>(undefined)
   // The issued code, held only for as long as the dialog showing it is
   // open. Cleared on close: this is the one place it exists in clear,
@@ -889,7 +883,7 @@
     const err = await usersState.create(newPersonName.trim(), newPersonPass, newPersonRole)
     addingPerson = false
     if (err) {
-      personError = err
+      personError = couldNot('add', 'this person', err)
       return
     }
     cancelAddPerson()
@@ -983,7 +977,7 @@
         closeAdminPrompt()
         return
       }
-      adminError = refusal
+      adminError = couldNot(adminVerb[action.kind][0], adminVerb[action.kind][1], refusal)
       adminField?.focus()
       return
     }
@@ -1375,7 +1369,7 @@
                 ·
                 {tok.lastUsedAt ? `spoke ${formatRelative(tok.lastUsedAt, appState.now)}` : 'never spoke — yet'}
                 <!-- #1202: gauntlet gives a read-only key a one-year life;
-                     an ingest key never expires, so it carries no date.
+                     an ingest token never expires, so it carries no date.
                      A date already past reads "expired": the key no longer
                      works, and revoke tidies it away. -->
                 {#if tok.expiresAt}
@@ -1396,7 +1390,7 @@
             </div>
           {/each}
 
-          {#if keyError}<p class="oghint err">{keyError}</p>{/if}
+          {#if keyError}<FailureLine text={keyError} />{/if}
 
           {#if showMintKey}
             <div class="pform wf">
@@ -1521,7 +1515,7 @@
               </span>
             </div>
             {#if psError}
-              <p class="oghint err">{psError}</p>
+              <FailureLine text={psError} />
             {/if}
           {/if}
         </div>
@@ -1826,10 +1820,10 @@
                 {soSaving ? 'working…' : 'confirm — ends every other session'}
               </button>
             </span>
-            <p class="oghint err" role="status" aria-live="polite">{soError ?? ''}</p>
+            {#if soError}<FailureLine text={soError} />{/if}
           </div>
         {:else if soError}
-          <p class="oghint err">{soError}</p>
+          <FailureLine text={soError} />
         {/if}
         {#if soDone}
           <p class="oghint">done — every other session has been ended</p>
@@ -1978,12 +1972,12 @@
                     {/if}
                   </button>
                 </span>
-                <p class="oghint err pwerr" role="alert">{adminError ?? ''}</p>
+                <div class="pwerr">{#if adminError}<FailureLine text={adminError} />{/if}</div>
               </div>
             {/if}
           {/each}
 
-          {#if personError}<p class="oghint err">{personError}</p>{/if}
+          {#if personError}<FailureLine text={personError} />{/if}
 
           {#if showAddPerson}
             <div class="pform wf">
@@ -2419,11 +2413,6 @@
     padding: 3px 5px;
     font-size: 12px;
     font-family: var(--font-mono);
-  }
-
-  .oghint.err {
-    color: var(--reject);
-    font-style: normal;
   }
 
   /* --- memory -------------------------------------------------------------- */

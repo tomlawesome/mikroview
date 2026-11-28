@@ -418,7 +418,9 @@ without one, so the wizard is never reached keyless.
 - `history.days` — how many days of files to keep, initially. Below 1 the
   30-day default is applied (see [CFG-0081](#cfg-0081)): zero would drop
   the day just written on the very next flush, leaving history "on" and
-  holding nothing. Lowering it from Settings drops the surplus days
+  holding nothing. Settings sets at most 365; a larger figure here is
+  kept as written, with a warning ([CFG-0084](#cfg-0084)), so upgrading
+  deletes no history. Lowering it from Settings drops the surplus days
   straight away, not at the next flush.
 - `history.maxBytes` — a second cap, applied alongside `days` — whichever
   is hit first drops the oldest day. Below 1 MiB the 1 GiB default is
@@ -903,7 +905,7 @@ does `deploy/config.example.yaml`:
 ```
 # MikroView configuration -- keep these four lines; MikroView reads them.
 # schema: 8            (which settings this file should have; goes up when keys change)
-# written-by: mikroview v0.6.1
+# written-by: mikroview v0.7.0
 # layout: 1            (the order and banners below)
 ```
 
@@ -1460,6 +1462,21 @@ sealed copy or move them aside and start fresh; see
 store](#the-state-store-sealed-under-the-key-853-1202). Keep a copy of
 the key somewhere safe, apart from the data: without it nothing sealed
 can be read, so a lost key means the accounts are gone.
+
+#### CFG-0084
+
+`history.days` is more than 365, the most the Settings slider can set.
+It is kept as written — nothing is clamped and no history is deleted —
+and Settings shows the figure in a note beside the slider, which sits at
+its right-hand end. Saving the byte cap or the on/off switch from
+Settings keeps it; moving the slider sets a new figure of 365 or fewer.
+Leave it if you mean to keep that many days, or set 365 or fewer to
+manage it from Settings.
+
+```yaml
+history:
+  days: 365   # the most Settings can set; a larger figure is kept as written
+```
 
 #### CFG-0090
 
@@ -5678,7 +5695,7 @@ route keeps as-is, such as the preferences document, accept any keys.
 | `POST /api/config/snapshots` | admin-only: given `{"text": "...", "note": "..."}`, keeps a snapshot (secrets put back) and returns its metadata (the list's shape), 201. 503 with no retention key. Audited as `config.snapshot` |
 | `GET /api/config/snapshots/{id}` | admin-only, within the unlock: one snapshot in the list's shape plus its `text`, secrets masked (their values become the ones this session's placeholders stand for). 404 for an unknown id; 401 with an `X-Config-Reauth` header (plain-text body) once the unlock has lapsed |
 | `DELETE /api/config/snapshots/{id}` | admin-only: deletes one snapshot, 204. Audited as `config.snapshot.delete` |
-| `GET /api/router-backups` | admin-only: Settings' router-backups group -- every router's held generations (arrival times, sizes, `.backup` header), a `protected` array of the ones kept by hand (id, arrival times, sizes, comment, `protectedAt`, `protectedBy`), the SFTP drop box's own port, a missed-push count derived from the learned interval, `lowSpace` -- true when the disk is nearly full and the vault is replacing the oldest generation with each new arrival rather than adding one, never refusing a backup -- and `lock`, the optional vault passphrase's status (`passphraseSet`, `locked`, `unlockedForYou`, `minPassphraseLength`, `idleTimeoutSeconds`), always present even when no passphrase is set (see [Router backups over SFTP](#router-backups-over-sftp-issue-394)) |
+| `GET /api/router-backups` | admin-only: Settings' router-backups group -- every router's held generations (arrival times, sizes, `.backup` header), a `protected` array of the ones kept by hand (id, arrival times, sizes, comment, `protectedAt`, `protectedBy`), the SFTP drop box's own port, a missed-push count derived from the learned interval, `lowSpace` -- true when the disk is nearly full and the vault is replacing the oldest generation with each new arrival rather than adding one, never refusing a backup -- and `lock`, the optional vault passphrase's status (`passphraseSet`, `locked`, `unlockedForYou`, `minPassphraseLength`, `maxCommentLength` (the longest kept-backup comment, in characters), `idleTimeoutSeconds`), always present even when no passphrase is set (see [Router backups over SFTP](#router-backups-over-sftp-issue-394)) |
 | `GET /api/router-backups/{device}/{generation}/{kind}` | admin-only: streams one generation's file back decrypted -- `kind` is `backup` or `rsc`. Audit-logged with who, which router, which generation and which half of the pair, since a router's whole configuration (credentials included) is never an unaccountable download |
 | `GET /api/router-backups/{device}/{generation}/text` | admin-only (#895): read one generation's redacted text export on screen. Same tier and the same vault passphrase gate as the download above (see [Router backups over SFTP](#router-backups-over-sftp-issue-394)) |
 | `GET /api/router-backups/{device}/diff` | admin-only (#895): compare two of a router's stored exports, `?from=&to=` naming the two generations. Opens both, so it is gated like the read above; one audit entry names the pair |
@@ -5702,8 +5719,8 @@ route keeps as-is, such as the preferences document, accept any keys.
 | `POST /api/ingest/routeros` | ingest-token-only, not session-gated (#186): the router's scheduled push of its own state, one kind per payload -- firewall filter, NAT and raw rules, address lists and their sizes, IP addresses, DNS static entries, DHCP leases, ARP, WireGuard interfaces and peers, active PPP sessions, logging rules and `/ip/service` rows. Accepted only from the address that device enrolled from, rate-limited per token, body capped at 64KiB; unknown fields are refused. No other token kind reaches it |
 | `POST /api/ingest/router-backup` | ingest-token-only, not session-gated -- the sliced HTTPS alternative to the SFTP drop box (see [Router backups over SFTP](#router-backups-over-sftp-issue-394) and [routeros-setup.md](routeros-setup.md#7c-ii-https-only-alternative-for-a-deployment-with-no-open-sftp-port)). `{"op":"begin",...}` declares a transfer's kind, total size and slice count; `{"op":"slice",...}` posts each piece, up to 32KiB, up to the vault's 16MiB-per-file cap, one transfer per device at a time. One ingest-limiter reservation is spent per whole transfer (at `begin`), not per slice. Refused with 400 (a malformed or out-of-spec request), 404 (an unrecognised transfer id, or another device's), 429 (too many devices already in flight, or this device's ingest allowance spent), or 503 (the vault is not enabled, or MikroView itself could not store the finished file). A completed transfer is audited as `ingest.router_backup`; a refusal as `ingest.router_backup.refused`; a storage fault as `ingest.router_backup.failed` |
 | `PUT /api/settings/store` | admin-only: set `store.maxMemory` on the running instance -- stores the figure and resizes the event ring to match, growing keeps everything held, shrinking drops the oldest events first. Body `{"maxMemory": <bytes>}`. Refused with 400 if outside the allowed range, rather than clamped (see [How events are stored](#how-events-are-stored)). Audit-logged as `settings.store_max_memory` |
-| `GET /api/settings/history` | admin-only: the on-disk event history's state -- `keyed` (a usable key file is mounted), `enabled`, the two caps, `held` (the window actually on disk: days, oldest, newest, bytes -- `null` when nothing is), `capped` (the byte cap rather than the day count is what last dropped a day) and `bytesPerDay` (the newest complete day's file size, 0 if there isn't one). Admin for the read as well as the write, unlike the memory group: it names how much custody data this deployment keeps and how far back it reaches |
-| `PUT /api/settings/history` | admin-only: turn the on-disk event history on or off and set its two caps. Body `{"enabled": <bool>, "days": <int>, "maxBytes": <bytes>}`, answering with the same shape `GET` returns. Turning it on takes what the event buffer already holds and everything after; turning it off stops writing and keeps every retained file (#1354) -- deleting them is the route below. `days` below 1 or `maxBytes` below 1 MiB is refused with a 400; a request to turn it on with no key file mounted is refused with a 409. Audit-logged as `settings.history` |
+| `GET /api/settings/history` | admin-only: the on-disk event history's state -- `keyed` (a usable key file is mounted), `enabled`, the two caps, `held` (the window actually on disk: days, oldest, newest, bytes -- `null` when nothing is), `capped` (the byte cap rather than the day count is what last dropped a day), `bytesPerDay` (the newest complete day's file size, 0 if there isn't one), and the bounds a new figure must sit within: `minDays` (1), `maxDays` (365) and `minBytes` (1 MiB). `days` can be above `maxDays` when a larger figure was already in force; it is kept, never clamped. Admin for the read as well as the write, unlike the memory group: it names how much custody data this deployment keeps and how far back it reaches |
+| `PUT /api/settings/history` | admin-only: turn the on-disk event history on or off and set its two caps. Body `{"enabled": <bool>, "days": <int>, "maxBytes": <bytes>}`, answering with the same shape `GET` returns. Turning it on takes what the event buffer already holds and everything after; turning it off stops writing and keeps every retained file (#1354) -- deleting them is the route below. `days` below 1 or `maxBytes` below 1 MiB is refused with a 400, and so is `days` above 365 unless it is the figure already in force (so an install that kept more can still change the byte cap or the switch); a request to turn it on with no key file mounted is refused with a 409. Audit-logged as `settings.history` |
 | `DELETE /api/settings/history/files` | admin-only: delete every retained history file while history is off (#1354) -- the only way retained history is deleted wholesale. Body `{"password": "<your password>"}`, re-checked like the other password prompts and rate-limited with them: a wrong one is a 401 (`incorrect password`). Refused with a 409 while history is on. Answers with the same shape `GET` returns. Audit-logged as `history.delete`, with the days, bytes and date range deleted |
 | `GET /api/settings/geo` | admin-only (#1352): the Engine Room's "Country and network owner" card -- which country source is live, each source's fetch state, and whether an IPinfo or MaxMind key is set and by whom. Never the key itself (see [GeoIP country flags](#geoip-country-flags-optional)) |
 | `PUT /api/settings/geo/ipinfo` | admin-only (#1352): store an IPinfo Lite token, `{"token": "..."}`, sealed under the history key. Needs a mounted `history.keyFile` |

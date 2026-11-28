@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/tomlawesome/mikroview/internal/logging"
+	"github.com/tomlawesome/mikroview/internal/portspec"
 	"github.com/tomlawesome/mikroview/internal/store"
 )
 
@@ -443,7 +444,7 @@ func splitHostPort(s string) (string, int) {
 // what splitHostPort already returns for input it can't parse at all.
 func parsePort(s string) (int, bool) {
 	n, err := strconv.Atoi(s)
-	if err != nil || n < 0 || n > 65535 {
+	if err != nil || !portspec.Valid(n) {
 		return 0, false
 	}
 	return n, true

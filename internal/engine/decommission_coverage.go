@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/tomlawesome/mikroview/internal/ingest"
+	"github.com/tomlawesome/mikroview/internal/ipscope"
 )
 
 // This file answers, for a retiring segment, the only question that
@@ -146,15 +147,16 @@ func specCoversPrefix(spec string, prefix netip.Prefix) ingest.Coverage {
 // elementCoversPrefix answers for one element of an address spec: a bare
 // address, a CIDR, or a dash range.
 func elementCoversPrefix(spec string, prefix netip.Prefix) ingest.Coverage {
-	if p, err := netip.ParsePrefix(spec); err == nil {
-		p = p.Masked()
-		if p.Overlaps(prefix) {
-			return ingest.Covers
+	if p, err := ipscope.ParsePrefixOrAddr(spec); err == nil {
+		// A zone can only come in through the bare-address path, and a
+		// zoned IPv6 address is inside no prefix (netip.Prefix.Contains
+		// says so), so it excludes every prefix as it always has. A
+		// zoned IPv4-mapped address lost its zone when it was unmapped,
+		// as it always did, and is answered as its IPv4 address.
+		if strings.Contains(spec, "%") && p.Addr().Is6() {
+			return ingest.Excludes
 		}
-		return ingest.Excludes
-	}
-	if addr, err := netip.ParseAddr(spec); err == nil {
-		if prefix.Contains(addr.Unmap()) {
+		if p.Overlaps(prefix) {
 			return ingest.Covers
 		}
 		return ingest.Excludes

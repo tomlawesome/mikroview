@@ -1411,3 +1411,13 @@ func TestFilterAndNATRuleRoundTripInInterfaceList(t *testing.T) {
 	decodeErr(t, `{"kind":"filter-rule","page":1,"pages":1,"records":[{"ordinal":0,"chain":"input","action":"accept","inInterfaceList":"LAN\u0007"}]}`)
 	decodeErr(t, `{"kind":"nat-rule","page":1,"pages":1,"records":[{"ordinal":0,"chain":"dstnat","action":"dst-nat","toAddresses":"192.0.2.10","inInterfaceList":"LAN\u0007"}]}`)
 }
+
+// #1510: router-pushed text is held to the one safe-text rule, which
+// refuses a line or paragraph separator (Zl/Zp) as droplist does; this
+// package's copy checked control and format characters only. Written as
+// JSON escapes so the decoder accepts them and validateFieldText gets a
+// real rune to refuse.
+func TestIPAddressRejectsLineAndParagraphSeparators(t *testing.T) {
+	decodeErr(t, `{"kind":"ip-address","page":1,"pages":1,"records":[{"address":"192.168.1.1/24","network":"","interface":"","comment":"a b"}]}`)
+	decodeErr(t, `{"kind":"ip-address","page":1,"pages":1,"records":[{"address":"192.168.1.1/24","network":"","interface":"","comment":"a b"}]}`)
+}

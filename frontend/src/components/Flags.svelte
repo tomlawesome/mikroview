@@ -51,20 +51,22 @@
   // then call it; what you wrote is carried with the verdict you chose
   // and read back in full when the flag returns.
   import { onMount } from 'svelte'
-  import { flagsState, extractSourceIp, buildCampaigns } from '../lib/flags.svelte'
+  import { flagsState, extractSourceIp, buildCampaigns, targetParts } from '../lib/flags.svelte'
   import type { Campaign } from '../lib/flags.svelte'
   import { anyBaselineWarming } from '../lib/learningShelf'
   import { appState } from '../lib/state.svelte'
   import { authState } from '../lib/auth.svelte'
   import { fetchFlagEpisode, fetchExpectations } from '../lib/api'
   import { familyOf, worstFamilyOf } from '../lib/flagPalette'
-  import { FLAG_TYPE_ORDER, FLAG_TYPE_LABELS } from '../lib/metricsSeries'
+  import { FLAG_TYPE_ORDER, labelFor } from '../lib/metricsSeries'
   import { countryFlag, formatDayMonth, formatHM, formatTime, isPublicIp } from '../lib/format'
   // #1199: the country flag beside the address and the IP lookup inside
   // the drawer, both already living on the Stream row/sheet
   // (EventRow.svelte, EventDetailSheet.svelte) -- reused rather than
   // reimplemented, same as e51193b2 did for the stream side (#1200).
   import IpInvestigateButton from './IpInvestigateButton.svelte'
+  import FailureLine from './FailureLine.svelte'
+  import { plainWords } from '../lib/plainWords'
   import { compareNumeric, compareText, matchesFilter } from '../lib/sortFilter'
   import type { SortDir } from '../lib/sortFilter'
   import { headlineFor, returningNoteFor, storyFor } from '../lib/flagNarrative'
@@ -72,7 +74,7 @@
   import { episodeShapeFor, RECENT_MS } from '../lib/episodeShape'
   import { groupPairsByHost, pairsTruncated, pairsTruncationLabel } from '../lib/evidencePairs'
   import { zonesState } from '../lib/zones.svelte'
-  import { parseCidr, addressInCidr } from '../lib/addressMatch'
+  import { parseCidr, addressInCidr, isMacAddress } from '../lib/addressMatch'
   import { topologyNavState } from '../lib/topologyNav.svelte'
   import { droplistNavState } from '../lib/droplistNav.svelte'
   import { goToSection } from '../lib/sectionLink'
@@ -98,6 +100,17 @@
   // draft's identity with a rule name or a bare port number -- a
   // confident-looking but wrong "who".
   function canWatchSource(f: Flag): boolean {
+    return watchWho(f) !== null
+  }
+
+  // Who "watch this source" fences: the flag's source address, or the
+  // MAC a new_device flag carries as its whole target (the watchlist
+  // takes a MAC). "block…" needs an address, so it asks canBlock.
+  function watchWho(f: Flag): string | null {
+    return extractSourceIp(f.target) ?? (isMacAddress(f.target) ? f.target : null)
+  }
+
+  function canBlock(f: Flag): boolean {
     return extractSourceIp(f.target) !== null
   }
 
@@ -123,10 +136,10 @@
   }
 
   // Both are only ever wired to a button gated on canWatchSource/
-  // canWatchPathway, so the source IP this reads has already been
-  // confirmed to exist -- never falls back to the raw target.
+  // canWatchPathway, so the source this reads has already been
+  // confirmed to exist -- an address, or for watchThisSource a MAC.
   function watchThisSource(f: Flag) {
-    const who = extractSourceIp(f.target)
+    const who = watchWho(f)
     if (!who) return
     topologyNavState.requestWatchDraft({ who, mode: 'fence' })
     appState.view = 'watchlist'
@@ -142,16 +155,16 @@
   // "block…" (#1225, #461): the drawer's own handoff into the drop
   // list group, same shape as watchThisSource/watchThisPathway above but
   // for droplistNavState rather than topologyNavState -- gated on
-  // canWatchSource for the identical reason ("watch this source" is
-  // narrower than isFilterable(): only a flag whose target resolves to a
-  // single source IP names an address worth dropping). Admin-only,
+  // canBlock, narrower than isFilterable() and than canWatchSource:
+  // only a flag whose target resolves to a single source IP names an
+  // address worth dropping (a MAC cannot go on the drop list). Admin-only,
   // since committing an address to the router's own pull list is a step
   // further than judging a flag -- every other drawer action here is
   // user-tier.
   function blockThis(f: Flag) {
     const ip = extractSourceIp(f.target)
     if (!ip) return
-    const label = FLAG_TYPE_LABELS[f.type]?.toLowerCase() ?? f.type
+    const label = labelFor(f.type).toLowerCase()
     droplistNavState.requestDraft({ cidr: ip, reason: `${label} from ${ip}`, flagID: f.id })
     goToSection('engineroom/droplist')
   }
@@ -200,7 +213,7 @@
   let error = $state<string | null>(null)
 
   function reportFailure(action: string, err: unknown) {
-    error = err instanceof Error ? `${action}: ${err.message}` : `${action} failed`
+    error = `${action}: ${plainWords(err)}`
   }
 
   let expandedId: string | null = $state(null)
@@ -216,11 +229,19 @@
   // differently each time it opens reads as noise, not evidence.
   let episodes = $state<Record<string, FirewallEvent[] | 'loading' | 'error'>>({})
 
-  // The same target mapping filterToTarget uses, as query params: which
-  // server-side filter this flag's target actually is (see that
-  // function's own comment). Empty for global_spike (the surge is the
-  // whole window) and new_device (a MAC has no server-side match).
-  function episodeParams(f: Flag): { ip?: string; port?: string; rule?: string; device?: string } {
+  // What a flag's target is a filter *on*, per detector type -- the one
+  // switch behind both the episode lookback's query params and the live
+  // view's filter (#1519 folded episodeParams and filterToTarget, which
+  // were this switch twice). The value comes from lib/flags.svelte.ts's
+  // targetParts. Null for global_spike (the surge is the whole window)
+  // and new_device (a MAC has no server-side match). Undefined for a
+  // type this switch has no case for (a custom detection): the episode
+  // is fetched unfiltered and "open in stream" opens the stream as it
+  // is. A rule label or a device id is the whole target, never split.
+  type TargetFilter = { key: 'ip' | 'port' | 'rule' | 'device'; value: string }
+
+  function targetFilter(f: Flag): TargetFilter | null | undefined {
+    const t = targetParts(f)
     switch (f.type) {
       case 'port_scan':
       case 'activity_spike':
@@ -231,20 +252,24 @@
       case 'off_hours_activity':
       case 'unexpected_mail_sender':
       case 'known_bad_ip':
-        return { ip: f.target }
+      case 'repeated_drops':
+        return { key: 'ip', value: t.source }
       case 'distributed_brute_force':
-        return { port: f.target.replace(/^port /, '') }
+        return { key: 'port', value: t.port ?? t.source }
       case 'rule_spike':
       case 'stale_rule':
-        return { rule: f.target }
-      case 'repeated_drops':
-        return { ip: f.target.split(' -> ')[0] }
+        return { key: 'rule', value: f.target }
       case 'device_silence':
-        return { device: f.target }
+        return { key: 'device', value: f.target }
       case 'global_spike':
       case 'new_device':
-        return {}
+        return null
     }
+  }
+
+  function episodeParams(f: Flag): { ip?: string; port?: string; rule?: string; device?: string } {
+    const tf = targetFilter(f)
+    return tf ? { [tf.key]: tf.value } : {}
   }
 
   async function loadEpisode(f: Flag) {
@@ -333,15 +358,14 @@
     return `${formatTime(e.time)} ${e.action}|${e.ruleLabel}| ${e.chain}: ${io}${proto}${flow}`
   }
 
-  // The labels are lib/metricsSeries.ts's FLAG_TYPE_LABELS, already
-  // imported above for the droplist reason text; this file carried a
+  // The labels are lib/metricsSeries.ts's wording record, already
+  // imported above; this file carried a
   // second copy of the same sixteen entries until the v0.6.0 audit. The
   // record sets the flag column in caps; that is done in CSS, so the
   // label a filter matches on stays the label everything else in the
   // app uses.
-  // A custom detection's type is its author's own name for it -- the
-  // honest label, not a key the sixteen-entry table above could know.
-  const labelFor = (t: FlagType) => FLAG_TYPE_LABELS[t] ?? t
+  // labelFor (lib/metricsSeries.ts) gives a custom detection's type back
+  // as its author's own name for it -- the honest label.
 
   // Ids this visit judged, kept in the settled or shelf table -- dimmed,
   // carrying their stamp -- rather than dropped the instant the server
@@ -931,35 +955,9 @@
   }
 
   function filterToTarget(f: Flag) {
-    switch (f.type) {
-      case 'port_scan':
-      case 'activity_spike':
-      case 'critical_port':
-      case 'outbound_anomaly':
-      case 'internal_recon':
-      case 'low_slow_scan':
-      case 'off_hours_activity':
-      case 'unexpected_mail_sender':
-      case 'known_bad_ip':
-        appState.setFilter('srcQuery', f.target)
-        break
-      case 'distributed_brute_force':
-        appState.setFilter('port', f.target.replace(/^port /, ''))
-        break
-      case 'rule_spike':
-      case 'stale_rule':
-        appState.setFilter('rule', f.target)
-        break
-      case 'repeated_drops':
-        appState.setFilter('srcQuery', f.target.split(' -> ')[0])
-        break
-      case 'device_silence':
-        appState.setFilter('device', f.target)
-        break
-      case 'global_spike':
-      case 'new_device':
-        return
-    }
+    const tf = targetFilter(f)
+    if (tf === null) return
+    if (tf) appState.setFilter(tf.key === 'ip' ? 'srcQuery' : tf.key, tf.value)
     appState.view = 'live'
   }
 
@@ -1007,7 +1005,7 @@
 <div class="flags-page">
   <div class="flags scrollbar">
     {#if error}
-      <p class="mutation-error" role="alert">{error}</p>
+      <FailureLine text={error} />
     {/if}
 
     <!-- No heading over the table (#697/#700): round 30 draws the flags
@@ -1598,7 +1596,7 @@
             {:else if canEdit && canWatchSource(f)}
               <button class="act" onclick={() => watchThisSource(f)}>watch this source</button>
             {/if}
-            {#if isAdminOrOpen && canWatchSource(f)}
+            {#if isAdminOrOpen && canBlock(f)}
               <button class="act" onclick={() => blockThis(f)}>block…</button>
             {/if}
           </div>
@@ -1762,11 +1760,6 @@
 
   /* Same treatment Watchlist and Entities give their own mutation
      errors, so a failed clear reads the same way everywhere. */
-  .mutation-error {
-    margin: 0;
-    color: var(--reject);
-    font-size: 12px;
-  }
 
 
   /* The ratified table (round 29, `#s7`'s `.panel table`): the record's

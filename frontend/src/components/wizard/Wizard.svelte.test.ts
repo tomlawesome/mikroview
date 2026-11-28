@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte'
 import { tick } from 'svelte'
 
@@ -412,6 +412,16 @@ describe('Wizard: the full-screen shell', () => {
 
 // #1360's first-run tail (round 2, tail.html; owner, 2a).
 describe('Wizard: the first-run tail', () => {
+  // The builder is a lazy chunk; the first test to open it pays vitest's
+  // transform, which on a busy runner outlasts waitFor's 1 s (#1572). Load it
+  // here, outside any test body, so the test that opens the builder only waits
+  // on rendering and the transform is not charged to its time limit (#1555).
+  // 20 s matches CI's per-test limit: a hook's default is 10 s, and a runner
+  // pause during the load would otherwise fail every test in this block.
+  beforeAll(async () => {
+    await import('../blocklist/lazy')
+  }, 20_000)
+
   const sending = () =>
     status({
       sources: [{ source: '192.0.2.1', caFetchedAt: '2026-09-27T14:02:58Z', syslogFirstSeenAt: '2026-09-27T14:03:04Z' }],

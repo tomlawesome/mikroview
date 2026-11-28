@@ -25,8 +25,10 @@
 #   scripts/live-routeros.sh down
 set -euo pipefail
 
-CHR_VERSION="${CHR_VERSION:-7.23.3}"
-CHR_DIR="${CHR_DIR:-/tmp/mikroview-chr}"
+# CHR_VERSION, CHR_DIR, BASE_URL, chr_image and friends (#1524).
+# shellcheck source=lib/chr-image.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/chr-image.sh"
+
 SERIAL_PORT="${MVCHR_SERIAL_PORT:-15901}"
 CONTAINER="${MVCHR_CONTAINER:-mikroview-chr}"
 QEMU_IMAGE="${MVCHR_QEMU_IMAGE:-mikroview-qemu:local}"
@@ -58,14 +60,10 @@ FORWARD_PORT="${MVCHR_FORWARD_PORT:-15903}"
 GUEST_ADDR="10.0.2.15"
 
 # CHR's free tier is rate-limited per interface rather than time-limited,
-# which is ample for configuration and scripting. Confirmed on 7.23.3:
+# which is ample for configuration and scripting. Confirmed on the pinned
+# CHR_VERSION (scripts/lib/chr-image.sh):
 # `/system license get level` returns "free" on a booted image with no
 # licence key applied.
-# Overridable so the download-failure path above can actually be
-# exercised. It could not be, which is part of why that path was wrong.
-BASE_URL="${MVCHR_BASE_URL:-https://download.mikrotik.com/routeros}"
-
-log() { printf '%s\n' "$*" >&2; }
 
 # qemu_image builds the QEMU container once. The build needs
 # --network=host: rootless BuildKit's default build network cannot reach
@@ -77,49 +75,6 @@ qemu_image() {
     docker build --network=host -q \
       -f "$REPO/scripts/live-routeros.dockerfile" -t "$QEMU_IMAGE" "$REPO/scripts" >/dev/null
   fi
-}
-
-# chr_image downloads and unpacks MikroTik's image into the cache. It is
-# never committed: it is 45MiB of someone else's binary, and it is one
-# HTTP request to get a fresh one.
-chr_image() {
-  mkdir -p "$CHR_DIR"
-  local zip="$CHR_DIR/chr-$CHR_VERSION.img.zip"
-  local img="$CHR_DIR/chr-$CHR_VERSION.img"
-  if [ ! -f "$img" ]; then
-    log "downloading CHR $CHR_VERSION"
-    # Each step checked, and a failed download deleted rather than left
-    # in the cache.
-    #
-    # Without this the failure does not surface here at all: a reset
-    # connection leaves a truncated zip, unzip fails, no .img appears,
-    # the qemu container starts with no disk, and the first thing that
-    # actually stops is the console driver -- reporting "connection
-    # refused" on the serial port. Observed exactly that, and the real
-    # cause (MikroTik's CDN resetting) was four errors up the log with
-    # nothing tying them together.
-    # -C - and --retry-all-errors: download.mikrotik.com resets the
-    # connection partway through the ~43 MB image rather than refusing
-    # it, which plain --retry does not cover (curl exit 56). The server
-    # answers Range requests, so resuming is the fix. Reasoning in full
-    # on routeros-chr-boot.sh's copy, which this mirrors.
-    if ! curl -fsS -C - --retry 10 --retry-delay 3 --retry-all-errors \
-      -o "$zip" "$BASE_URL/$CHR_VERSION/chr-$CHR_VERSION.img.zip"; then
-      rm -f "$zip"
-      log "downloading CHR $CHR_VERSION from $BASE_URL failed -- this fixture needs to reach download.mikrotik.com"
-      return 1
-    fi
-    if ! unzip -oq "$zip" -d "$CHR_DIR"; then
-      rm -f "$zip"
-      log "the downloaded CHR archive is not a readable zip -- removed, so the next run fetches it again"
-      return 1
-    fi
-    if [ ! -f "$img" ]; then
-      log "the CHR archive unpacked without producing $img"
-      return 1
-    fi
-  fi
-  printf '%s\n' "$img"
 }
 
 # accel picks KVM only when this user can genuinely open the device.
@@ -145,11 +100,8 @@ up() {
   if ! base="$(chr_image)"; then
     return 1
   fi
-  scratch="$CHR_DIR/run-$CHR_VERSION.img"
-  # Every run starts from the pristine image. A fixture that inherits the
-  # previous run's config is a fixture that passes because of something
-  # the change under test did not do.
-  cp -f "$base" "$scratch"
+  scratch="$(chr_scratch_path)"
+  chr_scratch_copy "$base"
 
   mode="$(accel)"
   if [ "$mode" = kvm ]; then
@@ -170,12 +122,7 @@ up() {
     -device virtio-net-pci,netdev=n0 \
     -display none -serial "tcp:0.0.0.0:$SERIAL_PORT,server=on,wait=off" >/dev/null
 
-  # The port publish is ready slightly after the container is, and
-  # connecting into the gap yields a socket that accepts and then says
-  # nothing -- which reads as a hung boot.
-  sleep 6
-  python3 "$REPO/scripts/live-routeros-console.py" --port "$SERIAL_PORT" \
-    ':put [/system resource get version]' >/dev/null
+  chr_wait_ready
 
   echo "export MVCHR_SERIAL_PORT=$SERIAL_PORT"
   echo "export MVCHR_CONTAINER=$CONTAINER"
