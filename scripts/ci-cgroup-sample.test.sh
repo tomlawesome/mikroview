@@ -303,5 +303,45 @@ if command -v busybox >/dev/null 2>&1; then
 fi
 [ "$ran_other" = 1 ] || echo "note: neither dash nor busybox is installed; plain-sh case skipped"
 
+# D-F3: test:frontend's `end` sample must be taken in `script`, not
+# `after_script` (which runs as its own executor step in a different cgroup, so
+# cumulative counters restart: see the gate:scenarios shard comment), and must
+# still run when `npm test` fails: either in the same script item as `npm test`
+# or in an EXIT/ERR trap registered in an earlier item. Needs python3 + PyYAML
+# (lint:script-tests installs both).
+ci_yml="$here/../.gitlab-ci.yml"
+if python3 -c 'import yaml' 2>/dev/null; then
+  if python3 - "$ci_yml" <<'PYEOF'
+import sys, yaml
+class L(yaml.SafeLoader): pass
+L.add_multi_constructor('!', lambda l, s, n: None)
+doc = yaml.load(open(sys.argv[1]), Loader=L)
+job = doc['test:frontend']
+def flat(x):
+    for i in x or []:
+        yield from flat(i) if isinstance(i, list) else [str(i)]
+script = list(flat(job.get('script')))
+after = list(flat(job.get('after_script')))
+end = 'ci-cgroup-sample.sh end'
+if any(end in a for a in after):
+    sys.exit('test:frontend takes the end sample in after_script (different cgroup)')
+ends = [i for i, c in enumerate(script) if end in c]
+if not ends:
+    sys.exit('test:frontend has no end sample in script')
+npm = next((i for i, c in enumerate(script) if 'npm test' in c), None)
+if npm is None:
+    sys.exit('test:frontend has no npm test step')
+e = ends[0]
+same_item = e == npm
+trapped = e < npm and 'trap' in script[e] and end in script[e]
+if not (same_item or trapped):
+    sys.exit('end sample is not guaranteed to run when npm test fails (needs a trap before npm test, or the same item as it)')
+PYEOF
+  then pass=$((pass+1)); echo "ok   test:frontend end sample is in script and survives a failing npm test"
+  else fail=$((fail+1)); echo "FAIL test:frontend end sample placement (D-F3)"; fi
+else
+  echo "note: python3 with PyYAML missing; D-F3 CI-shape check skipped"
+fi
+
 echo "$pass passed, $fail failed"
 [ "$fail" = 0 ]
