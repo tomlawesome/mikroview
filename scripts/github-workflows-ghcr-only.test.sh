@@ -73,22 +73,67 @@ if job is None:
 job = code(job)
 needs = re.search(r"^  needs:\n((?:    .*\n?|  #.*\n?)*)", job + "\n", re.M)
 print("needs_channel=" + ("yes" if needs and re.search(r"^\s+- (job: )?publish:channel\b|job: publish:channel\b", needs.group(1), re.M) else "no"))
-rules = re.search(r"^  rules:\n((?:    .*\n?)*)", job + "\n", re.M)
-r = rules.group(1) if rules else ""
-# Exactly the protected-ref rules and nothing else: the one shared
-# .publish_ref reference (whose own rules are the preview push and the v*
-# tag push), or those two inline `if:` rules alone. An extra rule widens it.
-rule_lines = [l.strip() for l in r.split("\n") if l.strip()]
-shared = block(".publish_ref")
-shared_ifs = [l.strip() for l in code(shared or "").split("\n") if l.strip().startswith("- if:")]
-def only_protected(ifs):
-    return len(ifs) == 2 and all('$CI_PIPELINE_SOURCE == "push"' in l for l in ifs) and \
-        any('$CI_COMMIT_BRANCH == "preview"' in l for l in ifs) and \
-        any("$CI_COMMIT_TAG =~ /^v[0-9]" in l for l in ifs)
-if rule_lines == ["- !reference [.publish_ref, rules]"]:
-    protected = only_protected(shared_ifs)
+def scalar(v):
+    """One YAML flow scalar, comment and quoting removed."""
+    v = v.strip()
+    if v[:1] == "'":
+        i = 1
+        while i < len(v):
+            if v[i] == "'":
+                if v[i + 1:i + 2] == "'":
+                    i += 2
+                    continue
+                break
+            i += 1
+        return v[1:i].replace("''", "'")
+    if v[:1] == '"':
+        i = 1
+        while i < len(v) and v[i] != '"':
+            i += 2 if v[i] == "\\" else 1
+        return re.sub(r"\\(.)", r"\1", v[1:i])
+    return re.split(r"\s#", v)[0].strip()
+
+def rule_items(text):
+    """Every list item under the `  rules:` key, normalised, nothing skipped.
+    `- if: X` becomes ("if", X) with quoting and comments gone; any other
+    item (a `when:` rule, a `!reference`, ...) is its whitespace-collapsed
+    text, so an unexpected item can never be ignored."""
+    m = re.search(r"^  rules:[ ]*\n((?:    .*\n?|\s*\n)*)", code(text or "") + "\n", re.M)
+    if not m:
+        return None
+    body = [l for l in m.group(1).split("\n") if l.strip()]
+    if not body:
+        return []
+    base = min(len(l) - len(l.lstrip()) for l in body)
+    items = []
+    for l in body:
+        if len(l) - len(l.lstrip()) == base and l.lstrip().startswith("- "):
+            items.append([l.strip()[2:].strip()])
+        elif items:
+            items[-1].append(l.strip())
+        else:
+            return None
+    out = []
+    for it in items:
+        txt = " ".join(it)
+        mm = re.match(r"if:\s*(.*)$", txt)
+        out.append(("if", scalar(mm.group(1))) if mm else re.sub(r"\s+", " ", txt))
+    return out
+
+PUSH = '$CI_PIPELINE_SOURCE == "push"'
+protected_ifs = [
+    ("if", PUSH + ' && $CI_COMMIT_BRANCH == "preview"'),
+    ("if", PUSH + ' && $CI_COMMIT_TAG =~ /^v[0-9]/'),
+]
+# The job's rules are exactly the one shared .publish_ref reference, whose
+# own rules are exactly the preview push and the v* tag push; or exactly
+# those two rules inline. Whole items are compared, so an extra rule of any
+# kind or a widened condition fails.
+job_rules = rule_items(job)
+if job_rules == ["!reference [.publish_ref, rules]"]:
+    protected = rule_items(block(".publish_ref")) == protected_ifs
 else:
-    protected = only_protected(rule_lines)
+    protected = job_rules == protected_ifs
 print("protected_refs=" + ("yes" if protected else "no"))
 tag_re = r"^  tags:.*$"
 jt = re.search(tag_re, job, re.M)
