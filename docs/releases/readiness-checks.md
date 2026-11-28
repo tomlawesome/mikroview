@@ -286,7 +286,7 @@ Every other job in a promotion pipeline waits on it:
 - Jobs with `needs: []` start at once whatever their stage, so each gets
   `needs: [{job: release_readiness, optional: true}]` instead. `optional`
   keeps them starting at once in every pipeline that has no readiness job
-  (pushes, ordinary merge requests). Today that is: `policy:promotion-hop`,
+  (pushes, ordinary merge requests). When written, that was (the pipeline has grown since; `scripts/release-readiness.test.sh` checks the current wiring): `policy:promotion-hop`,
   `policy:release-surfaces`, `lint:changed-paths-guard`, `lint:flake-check`,
   `private-details`, `lint:script-tests`, `lint:shellcheck`, `lint:golangci`,
   `lint:ruff`, `lint:knip`, `lint:jscpd`, `build:image`, `gate:image`,

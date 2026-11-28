@@ -55,17 +55,14 @@ rewritten.
   so a rule is matched to the events it fired. One browser helper now
   quotes text for a pasted RouterOS command, in place of two copies.
 
-- **Images reach GHCR again** (#1563). GitHub's hosted runners cannot reach
-  the GitLab server the image is built on, so the copy to GHCR timed out
-  (v0.7.0's failed four times). GitLab now pushes the signed digest to
-  `ghcr.io/tomlawesome/mikroview` itself and signs and attests it there;
-  GitHub reads only GHCR, verifies that signature and the SBOM attestation
-  against `cosign.pub`, then adds its provenance and SBOM attestations. The
-  key-based signature can now be checked on GHCR directly:
+- **You can check an image's signature on GHCR directly** (#1563). Run
   `cosign verify --key cosign.pub ghcr.io/tomlawesome/mikroview@sha256:...`
-  ([SECURITY.md](SECURITY.md)).
+  ([SECURITY.md](SECURITY.md)). Images now reach GHCR again: the old copy
+  from GitHub timed out (v0.7.0's failed four times), so GitLab now pushes
+  and signs the image on GHCR itself, and GitHub checks that signature before
+  it adds its own.
 
-## [0.7.0] - 2026-11-21
+## [0.7.0] - 2026-11-25
 
 ### Breaking changes
 
