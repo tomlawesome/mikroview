@@ -12,9 +12,8 @@
   // screen behind the form, masked out of the centre so it never
   // crosses the login elements; the amber draws as a thin (1.5px) box
   // framing the wordmark; credential fields are underlined, not boxed.
-  // The mockups' storyboard strip for the way out is mockup-only
-  // annotation (round 23/24) -- not built here; the way out is instead
-  // the same beat in reverse (reverseBeat below), no strip.
+  // After a sign-out (reverseBeat below) the box strikes on where the
+  // exit's sign went out (#1573).
   import { onMount, tick, untrack } from 'svelte'
   import { authState } from '../lib/auth.svelte'
   import { passkeysUsableAt } from '../lib/passkeys.svelte'
@@ -50,9 +49,8 @@
     // the ratified door itself passes neither, so it is unchanged.
     enterLabel = 'Enter',
     // Set by AuthLogin when this mount follows a sign-out (see
-    // authState.consumeJustSignedOut()) -- plays the door's beat in
-    // reverse first (the brink collapses, goes dark), then the ordinary
-    // entrance below: brief, then the login, no storyboard strip.
+    // authState.consumeJustSignedOut()): the box strikes on like a tube,
+    // then the fields rise and the rain comes up (#1573, `.reverse`).
     reverseBeat = false,
     // #1251's forced change: the same door, with the account field gone.
     // The person is already signed in -- with a one-time code an
@@ -619,40 +617,50 @@
     }
   }
 
-  /* The way out (round 5's storyboard, built without its mockup-only
-     strip per round 23/24 -- just the beat, reversed): the box
-     collapses and goes dark, then kindles back in, before the ordinary
-     rise below plays. Transform/opacity/box-shadow only -- no layout
-     property is touched. */
-  .screen.reverse .wm-box {
-    animation: doorway-reverse 0.55s ease-out;
-  }
-
-  @keyframes doorway-reverse {
-    0% {
-      opacity: 1;
-      transform: scale(1);
-    }
-    35% {
-      opacity: 0.3;
-      box-shadow: none;
-      border-color: transparent;
-      transform: scale(0.94);
-    }
-    55% {
-      opacity: 0;
-      box-shadow: none;
-      border-color: transparent;
-      transform: scale(0.9);
-    }
-    100% {
-      opacity: 1;
-      transform: scale(1);
-    }
-  }
-
+  /* #1573: the sign-in screen after a sign-out (class `reverse`, set
+     once after the reload). The exit ended on the sign lit alone where
+     this box now stands, then went dark; so the box strikes on like a
+     tube in that place, glowing hot for a moment, then the fields rise
+     and the rain comes up. Port of the round-8 mock-up's `.door.back`
+     rules (docs/design/screens/sign-in-motion/round-8/way-in.css). */
   .screen.reverse .stack {
-    animation: rise 0.3s ease-out 0.35s both;
+    animation: none;
+  }
+
+  .screen.reverse .wm-box {
+    animation: box-strike 420ms linear both;
+  }
+
+  .screen.reverse .col {
+    animation: rise 300ms ease-out 240ms backwards;
+  }
+
+  .screen.reverse :global(.fullfall) {
+    animation: fade 700ms ease-out 240ms backwards;
+  }
+
+  @keyframes box-strike {
+    0% {
+      opacity: 0;
+    }
+    18% {
+      opacity: 0.85;
+    }
+    26% {
+      opacity: 0.12;
+    }
+    40% {
+      opacity: 1;
+      box-shadow:
+        0 0 30px color-mix(in srgb, var(--now) 60%, transparent),
+        inset 0 0 16px color-mix(in srgb, var(--now) 22%, transparent);
+    }
+    52% {
+      opacity: 0.45;
+    }
+    62% {
+      opacity: 1;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -661,10 +669,16 @@
     .stack,
     .wm-box,
     .screen.reverse .stack,
-    .screen.reverse .wm-box,
-    .error,
     .form-body.entering > :not(.error) {
       animation: none !important;
+    }
+
+    /* After a sign-out, as the mock-up: a plain 200 ms fade in. */
+    .error,
+    .screen.reverse .wm-box,
+    .screen.reverse .col,
+    .screen.reverse :global(.fullfall) {
+      animation: fade 200ms linear backwards !important;
     }
   }
 
