@@ -28,6 +28,8 @@
 .screen.in .fullfall { transition: opacity 450ms ease; opacity: 0; }
 .screen .wm-box.gone { visibility: hidden; }
 .door-hold .wm.gone { visibility: hidden; }
+/* the setup screen (#1573) gives way as the sign-in screen does */
+.door.in .stack > :not(.wm) { transition: opacity 320ms ease, transform 420ms cubic-bezier(.35, 0, .2, 1); opacity: 0; transform: translateY(18px); }
 
 /* the riding box: the letters live in the DOM above the rain; its border
    is drawn on the canvas, where it can wobble */

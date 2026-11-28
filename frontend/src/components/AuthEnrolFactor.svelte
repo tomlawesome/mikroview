@@ -235,6 +235,8 @@
   // re-read, the way in is armed only if it ends authenticated, and the
   // door is released either way. Every exit that goes on into the app
   // comes through here.
+  const wayIn = $derived(wizardJourney.phase === 'in')
+
   async function enter() {
     wizardJourney.signingIn()
     try {
@@ -398,12 +400,15 @@
 
 <!-- data-void, same as AuthScreen: the door is always the void (#645);
      the mockup's :root palette is the void token block. -->
-<main class="door" data-void>
+<!-- #1573: while the way in rides from here, the screen gives way as the
+     sign-in screen does (AuthScreen.svelte): the wordmark is the one riding,
+     so it goes; the rest fades and the stack slides with the flight. -->
+<main class="door" class:in={wayIn} data-void>
   <div class="beat">
     <Fullfall mask="enrol" />
 
-    <div class="stack">
-      <div class="wm">MIKRO<em>VIEW</em></div>
+    <div class="stack" style:transform={wayIn ? `translateY(${-wizardJourney.slideY}px)` : null}>
+      <div class="wm" class:gone={wayIn}>MIKRO<em>VIEW</em></div>
 
       <div class="thread" aria-label="Steps: choose, prove it, keep the codes, enter">
         {#if stage === 'choose'}
