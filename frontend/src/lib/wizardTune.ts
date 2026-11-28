@@ -38,6 +38,10 @@ export interface TuneRule {
   // The full log-prefix the block sets ("D|fwd-drop|").
   prefix: string
   boundaryKey: string
+  // True for a rule proposed because it still logs under the setup
+  // guide's class prefix (renamed), false for one that logs nothing on
+  // a dark boundary (#1529).
+  renames: boolean
 }
 
 export interface TuneProposal {
@@ -93,9 +97,12 @@ export function proposeRules(
     const key = boundaryKeyOf(r.chain, r.inInterface, r.outInterface)
     const b = byKey.get(key)
     let why: string
+    let renames = false
     if (!r.log && b && b.coverage === 'dark') why = b.label
-    else if (rename.has(r.ordinal)) why = `shares its name with every ${r.action} rule`
-    else continue
+    else if (rename.has(r.ordinal)) {
+      why = `shares its name with every ${r.action} rule`
+      renames = true
+    } else continue
     out.push({
       ordinal: r.ordinal,
       chain: r.chain,
@@ -104,6 +111,7 @@ export function proposeRules(
       why,
       prefix,
       boundaryKey: key,
+      renames,
     })
   }
   return { total: rules.length, alreadyLog: rules.filter((r) => r.log).length, rules: out }

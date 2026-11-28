@@ -81,9 +81,9 @@ type tuneLoggingRule struct {
 	// per-rule one from routeros.AssignLogPrefixes, or an operator's own
 	// prefix unchanged; "" for a rule with no code and no prefix (#1529).
 	Prefix string `json:"prefix"`
-	// Renames is true when the rule still wears its action's class
-	// prefix (the setup guide's bootstrap, D|drop|), which render
-	// replaces with Prefix (#1529).
+	// Renames is true for an enabled, logging rule still wearing its
+	// action's class prefix (the setup guide's bootstrap, D|drop|),
+	// which render replaces with Prefix (#1529).
 	Renames       bool  `json:"renames"`
 	Packets       int64 `json:"packets"`
 	Bytes         int64 `json:"bytes"`
@@ -422,7 +422,7 @@ func buildTuneLoggingRules(s *Server, device string, ex *export.Export, darkBoun
 			Log:              rule.Log,
 			LogPrefix:        rule.LogPrefix,
 			Prefix:           assigned[rule.Index],
-			Renames:          routeros.IsClassPrefix(rule.LogPrefix, effectiveFilterAction(rule.Action)),
+			Renames:          rule.Log && !rule.Disabled && routeros.IsClassPrefix(rule.LogPrefix, effectiveFilterAction(rule.Action)),
 			Packets:          packets,
 			Bytes:            bytesCount,
 			CountersKnown:    known,

@@ -99,8 +99,9 @@ func ruleLabelBase(r PrefixRule) string {
 // the caller has not normalised) and no prefix of its own; otherwise the
 // action's code and a label from ruleLabelBase made unique against taken
 // with -2, -3, ..., the base cut so the label stays within the 12-character
-// budget. A rule wearing its class prefix counts as unnamed. taken is not
-// changed; AssignLogPrefixes is what grows it across a table.
+// budget; a label that would spell the action's class prefix is skipped
+// like a taken one. A rule wearing its class prefix counts as unnamed.
+// taken is not changed; AssignLogPrefixes is what grows it across a table.
 func LogPrefixForRule(r PrefixRule, taken map[string]bool) string {
 	if ownPrefix(r) {
 		return r.LogPrefix
@@ -111,7 +112,7 @@ func LogPrefixForRule(r PrefixRule, taken map[string]bool) string {
 	}
 	base := ruleLabelBase(r)
 	label := base
-	for n := 2; taken[label]; n++ {
+	for n := 2; taken[label] || IsClassPrefix(string(code)+"|"+label+"|", r.Action); n++ {
 		suffix := "-" + strconv.Itoa(n)
 		cut := base
 		if len(cut) > maxSlugLen-len(suffix) {

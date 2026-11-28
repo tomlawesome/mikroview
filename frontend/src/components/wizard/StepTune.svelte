@@ -5,10 +5,13 @@
   // detail"), ported from the prototype's tuneBody. The lead counts what
   // the push read; the rule list (chain · action · rule · why it matters
   // · prefix) proposes the rules that log nothing on a boundary nobody
-  // watches, a checkbox each and every one ticked to start; the tagging
-  // block below it (or "# nothing ticked"); Copy — N rules, "Safe to
-  // paste again; it sets, never adds."; and the observation line: quiet
-  // until Copy, waiting after, counting once the first new prefix lands.
+  // watches and, since #1529, the rules still logging under the setup
+  // guide's one name per action (D|drop|), which it renames; the lead
+  // counts the two apart; a checkbox each and every one ticked to start;
+  // the tagging block below it (or "# nothing ticked"); Copy — N rules,
+  // "Safe to paste again; it sets, never adds."; and the observation
+  // line: quiet until Copy, waiting after, counting once the first new
+  // prefix lands.
   //
   // The proposal is read from MikroView's own copy of the pushed rule
   // table (fetchRouterRules -- the store, never the router), and the
@@ -58,6 +61,8 @@
 
   const ev = $derived(wizardRun.evidence)
   const proposal = $derived(proposeRules(table?.rules ?? [], table?.prefixes ?? {}, table?.renames ?? []))
+  const renaming = $derived(proposal.rules.filter((r) => r.renames).length)
+  const dark = $derived(proposal.rules.length - renaming)
   const chosenRules = $derived(proposal.rules.filter((r) => chosen.has(r.ordinal)))
   const block = $derived(table ? tagBlock(table.rules, chosenRules) : '')
   const copied = $derived(wizardRun.tuneCopied)
@@ -104,11 +109,26 @@
 {:else if !table}
   <h3>Tag firewall rules</h3>
 {:else}
-  <h3>{proposal.rules.length} rules log nothing.</h3>
-  <p class="hint">
-    The push read {proposal.total} rules; {proposal.alreadyLog} already log. These {proposal.rules.length} sit on boundaries
-    nobody watches — a rule, but no line. Tick the ones to tag; this is the only second paste.
-  </p>
+  {#if renaming === 0}
+    <h3>{dark} rules log nothing.</h3>
+    <p class="hint">
+      The push read {proposal.total} rules; {proposal.alreadyLog} already log. These {dark} sit on boundaries nobody watches —
+      a rule, but no line. Tick the ones to tag; this is the only second paste.
+    </p>
+  {:else if dark > 0}
+    <h3>{dark} rules log nothing; {renaming} share a name.</h3>
+    <p class="hint">
+      The push read {proposal.total} rules; {proposal.alreadyLog} already log. These {dark} sit on boundaries nobody watches —
+      a rule, but no line. The other {renaming} log under the setup guide's one name per action, so a line cannot say which
+      rule wrote it. Tick the ones to tag; this is the only second paste.
+    </p>
+  {:else}
+    <h3>{renaming} rules share a name.</h3>
+    <p class="hint">
+      The push read {proposal.total} rules; {proposal.alreadyLog} already log, {renaming} of them under the setup guide's one
+      name per action, so a line cannot say which rule wrote it. Tick the ones to rename; this is the only second paste.
+    </p>
+  {/if}
   <div class="rules">
     <div class="h"><span></span><span>chain</span><span>action</span><span>rule</span><span>why it matters</span><span>prefix</span></div>
     {#each proposal.rules as r (r.ordinal)}

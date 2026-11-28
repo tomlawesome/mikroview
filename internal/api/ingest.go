@@ -273,8 +273,8 @@ type routerTableResponse struct {
 	// Prefixes and Renames are the filter table's only (#1529): the
 	// per-rule log-prefix routeros.AssignLogPrefixes gives each rule,
 	// keyed by ordinal ("" for a rule with no code and no prefix), and the
-	// ordinals still wearing their action's class prefix, which the
-	// wizard's tune step proposes renaming. Absent when nothing is pushed.
+	// ordinals of enabled, logging rules still wearing their action's
+	// class prefix, which the wizard's tune step proposes renaming. Absent when nothing is pushed.
 	Prefixes map[string]string `json:"prefixes,omitempty"`
 	Renames  []int             `json:"renames,omitempty"`
 }
@@ -320,7 +320,7 @@ func pushedRulePrefixes(rules []ingest.FilterRule) (map[string]string, []int) {
 	for i, r := range rules {
 		ord := int(r.Ordinal)
 		prefixes[strconv.Itoa(ord)] = assigned[i]
-		if routeros.IsClassPrefix(r.LogPrefix, in[i].Action) {
+		if r.Log && !r.Disabled && routeros.IsClassPrefix(r.LogPrefix, in[i].Action) {
 			renames = append(renames, ord)
 		}
 	}
