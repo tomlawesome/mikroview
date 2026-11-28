@@ -215,3 +215,94 @@ func TestBulkTaggingPrefixesAreClassPrefixes1529(t *testing.T) {
 		t.Errorf("found prefixes for %v, want exactly drop, reject and accept", seen)
 	}
 }
+
+// TestLogPrefixForRuleOddActions1529: the action arrives from the router's
+// own text and the code lookup is an exact-key map read, so a mis-cased,
+// padded or object-property-shaped action misses and gets no prefix.
+func TestLogPrefixForRuleOddActions1529(t *testing.T) {
+	for _, tc := range []struct{ action, want string }{
+		{"DROP", ""}, {"Drop", ""}, {"Accept", ""}, {"RETURN", ""},
+		{"return", "L|wan|"}, {"passthrough", "L|wan|"},
+		{"__proto__", ""}, {"constructor", ""}, {"toString", ""},
+		{"", ""}, {" drop", ""}, {"drop ", ""}, {"accept\n", ""},
+		{"fasttrack", ""}, // only fasttrack-connection has a code
+		{"unknown-action", ""}, {"tarpit", ""},
+	} {
+		r := PrefixRule{Action: tc.action, Comment: "wan", Chain: "forward"}
+		if got := LogPrefixForRule(r, map[string]bool{}); got != tc.want {
+			t.Errorf("LogPrefixForRule(action %q) = %q, want %q", tc.action, got, tc.want)
+		}
+	}
+	// A codeless rule takes no label, so the first real drop keeps the plain one.
+	got := AssignLogPrefixes([]PrefixRule{
+		{Action: "DROP", Comment: "wan"},
+		{Action: "drop", Comment: "wan"},
+		{Action: "", Comment: "wan"},
+		{Action: "drop", Comment: "wan"},
+	})
+	want := []string{"", "D|wan|", "", "D|wan-2|"}
+	if strings.Join(got, "\x00") != strings.Join(want, "\x00") {
+		t.Errorf("AssignLogPrefixes over odd actions = %q, want %q", got, want)
+	}
+}
+
+// TestLogPrefixForRuleClassLabels1529: a label that would spell the action's
+// own class prefix is skipped like a taken one; another action's class name
+// is free.
+func TestLogPrefixForRuleClassLabels1529(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		rule PrefixRule
+		want string
+	}{
+		{"drop commented drop", PrefixRule{Action: "drop", Comment: "drop", Chain: "input"}, "D|drop-2|"},
+		{"reject commented Reject", PrefixRule{Action: "reject", Comment: "Reject", Chain: "input"}, "R|reject-2|"},
+		{"accept commented drop", PrefixRule{Action: "accept", Comment: "drop", Chain: "input"}, "A|drop|"},
+		{"fasttrack commented fasttrack", PrefixRule{Action: "fasttrack-connection", Comment: "fasttrack", Chain: "forward"}, "L|fasttrack-2|"},
+		{"drop commented drop everything", PrefixRule{Action: "drop", Comment: "drop everything", Chain: "input"}, "D|drop-everyth|"},
+	} {
+		if got := LogPrefixForRule(tc.rule, map[string]bool{}); got != tc.want {
+			t.Errorf("%s: LogPrefixForRule = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestClassLabelIsNeverHandedOut1529: no rule is given a prefix that
+// IsClassPrefix reads as unnamed, so analyse never flags it as a rename on
+// every visit; and feeding the answers back in as each rule's own prefix
+// changes nothing.
+func TestClassLabelIsNeverHandedOut1529(t *testing.T) {
+	got := AssignLogPrefixes([]PrefixRule{
+		{Action: "drop", Chain: "input", LogPrefix: "D|drop|"},
+		{Action: "drop", Comment: "drop"},
+	})
+	if want := []string{"D|input|", "D|drop-2|"}; strings.Join(got, "\x00") != strings.Join(want, "\x00") {
+		t.Errorf("AssignLogPrefixes = %q, want %q", got, want)
+	}
+
+	for action := range logPrefixCode {
+		label := strings.TrimSuffix(strings.TrimPrefix(LogPrefixForAction(action, ""), string(logPrefixCode[action])+"|"), "|")
+		r := PrefixRule{Action: action, Comment: label, Chain: "input"}
+		p := LogPrefixForRule(r, map[string]bool{})
+		if p == "" || IsClassPrefix(p, action) {
+			t.Errorf("action %s, comment %q: got %q, want a prefix that is not the class prefix", action, label, p)
+		}
+	}
+
+	table := []PrefixRule{
+		{Action: "drop", Comment: "drop"},
+		{Action: "drop", Comment: "drop"},
+		{Action: "reject", Comment: "reject"},
+		{Action: "accept", Comment: "accept"},
+		{Action: "fasttrack-connection", Comment: "fasttrack"},
+	}
+	first := AssignLogPrefixes(table)
+	fed := make([]PrefixRule, len(table))
+	copy(fed, table)
+	for i := range fed {
+		fed[i].LogPrefix = first[i]
+	}
+	if again := AssignLogPrefixes(fed); strings.Join(again, "\x00") != strings.Join(first, "\x00") {
+		t.Errorf("feeding the results back gave %q, first pass %q", again, first)
+	}
+}
