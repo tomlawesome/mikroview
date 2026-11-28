@@ -156,4 +156,8 @@ each.
 
 ## Owner verdicts
 
-None yet.
+- 2026-11-28, in chat, verbatim, answering "Is this the way out?" (12a
+  was "Yes, build it"): "12a"
+
+  Read as: ratified. The faulty tiles as drawn in this round are the
+  way out. Recorded in `docs/decisions/sign-in-motion.md`.
