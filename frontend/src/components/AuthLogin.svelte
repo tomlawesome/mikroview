@@ -61,30 +61,29 @@
   )
 </script>
 
-{#if settingNewPassword}
-  <AuthScreen
-    title="Set a new password"
-    subtitle="Your one-time code got you in. Choose a password only you know, and that is the last you'll need the code for."
-    submitLabel="Set password"
-    passwordOnly
-    onsubmit={(_username, password) => authState.setNewPassword(password)}
-  />
-{:else if enteringCode}
-  <AuthScreen
-    title={factorTitle}
-    subtitle={factorSubtitle}
-    submitLabel="Continue"
-    factorOnly
-    onSubmitFactor={(code) => armed(authState.submitFactor(code))}
-    onLoginWithPasskey={() => armed(authState.loginWithPasskey())}
-  />
-{:else}
-  <!-- No title: on the door the framed wordmark is the title, and the
-       submit is the scene's own "Enter" (round-29 door, #645). -->
-  <AuthScreen
-    submitLabel="Enter"
-    onsubmit={(username, password) => armed(authState.login(username, password))}
-    ssoAvailable={authState.ssoAvailable}
-    {reverseBeat}
-  />
-{/if}
+<!-- One screen across the steps (#1573): the box and the rain stay
+     mounted; AuthScreen swaps only the fields under the box, with a
+     fade, when these props change. No title on the password step: the
+     framed wordmark is the title and the submit is the scene's own
+     "Enter" (round-29 door, #645). -->
+<AuthScreen
+  hung
+  title={settingNewPassword ? 'Set a new password' : enteringCode ? factorTitle : ''}
+  subtitle={settingNewPassword
+    ? "Your one-time code got you in. Choose a password only you know, and that is the last you'll need the code for."
+    : enteringCode
+      ? factorSubtitle
+      : ''}
+  submitLabel={settingNewPassword ? 'Set password' : enteringCode ? 'Continue' : 'Enter'}
+  passwordOnly={settingNewPassword}
+  factorOnly={enteringCode && !settingNewPassword}
+  onsubmit={settingNewPassword
+    ? (_username, password) => authState.setNewPassword(password)
+    : enteringCode
+      ? undefined
+      : (username, password) => armed(authState.login(username, password))}
+  onSubmitFactor={enteringCode && !settingNewPassword ? (code) => armed(authState.submitFactor(code)) : undefined}
+  onLoginWithPasskey={enteringCode && !settingNewPassword ? () => armed(authState.loginWithPasskey()) : undefined}
+  ssoAvailable={!settingNewPassword && !enteringCode && authState.ssoAvailable}
+  reverseBeat={reverseBeat}
+/>

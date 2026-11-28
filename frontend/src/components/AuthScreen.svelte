@@ -15,11 +15,13 @@
   // The mockups' storyboard strip for the way out is mockup-only
   // annotation (round 23/24) -- not built here; the way out is instead
   // the same beat in reverse (reverseBeat below), no strip.
-  import { untrack } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { authState } from '../lib/auth.svelte'
   import { passkeysUsableAt } from '../lib/passkeys.svelte'
   import Fullfall from './Fullfall.svelte'
   import { wizardJourney } from '../lib/wizardJourney.svelte'
+  import { reducedMotion } from '../lib/wizardJourney'
+  import { doorMeasure, hangTop, rememberDoor } from '../lib/doorPlace'
 
   // The way in (#1386): while the journey plays, the door is held over
   // the shell and its stack slides away (journey.css, .screen.in); the
@@ -82,6 +84,12 @@
     // button in 'passkey' mode below fires this directly, with no code
     // to carry.
     onLoginWithPasskey,
+    // #1573: the sign-in door's own placement. The stack hangs from a top
+    // worked out once from the plain password form (lib/doorPlace.ts), so
+    // the wordmark's box never moves when the fields under it change.
+    // Only the sign-in door asks for it; the other screens centre as
+    // they always did.
+    hung = false,
   }: {
     title?: string
     subtitle?: string
@@ -112,6 +120,7 @@
       forgetPassword: () => void,
     ) => Promise<string | null>
     onLoginWithPasskey?: () => Promise<string | null>
+    hung?: boolean
   } = $props()
 
   // A password-only door always confirms; every other one does as its
@@ -124,6 +133,21 @@
   let code = $state('')
   let error = $state<string | null>(null)
   let submitting = $state(false)
+  // #1573: "Please wait…" only once the answer has taken longer than 400 ms;
+  // the button is disabled from the moment of submitting either way.
+  let slow = $state(false)
+  let slowTimer: ReturnType<typeof setTimeout> | undefined
+  function beginWait() {
+    submitting = true
+    slow = false
+    clearTimeout(slowTimer)
+    slowTimer = setTimeout(() => (slow = true), 400)
+  }
+  function endWait() {
+    clearTimeout(slowTimer)
+    slow = false
+    submitting = false
+  }
   // Requires clicking through to a separate warning screen rather than
   // reacting to one click on the form -- this is a permanent, only-
   // CLI-reversible decision (see the plan's "informed choice, not
@@ -190,9 +214,9 @@
         return
       }
       const sentFrom = factorWay
-      submitting = true
+      beginWait()
       const result = await onSubmitFactor?.(code)
-      submitting = false
+      endWait()
       if (result && factorWay === sentFrom) error = result
       return
     }
@@ -228,15 +252,103 @@
       return
     }
 
-    submitting = true
+    beginWait()
     const forgetPassword = () => {
       password = ''
       passwordConfirm = ''
     }
     const result = setupCode ? await onSubmitSetup?.(code, username, password, forgetPassword) : await onsubmit?.(username, password)
-    submitting = false
+    endWait()
     if (result) error = result
   }
+
+  // ---- #1573: one screen across the steps ----
+  // AuthLogin keeps one screen mounted and changes these props as the
+  // sign-in moves on (password, code, set a new password). The box and
+  // the rain stay; only what is under the box changes. Port of the
+  // ratified mock-up's change(): the old fields fade out over 120 ms, then
+  // the new step's fade in (round-8 way-in.js / way-in.css).
+  const stepKey = $derived(gate ? 'gate' : factorOnly ? 'factor' : passwordOnly ? 'new-password' : 'form')
+  let prevKey = untrack(() => stepKey)
+  let screenEl: HTMLDivElement
+  let boxEl: HTMLDivElement
+  let wmEl: HTMLSpanElement
+  let stackEl: HTMLDivElement
+  let colEl = $state<HTMLDivElement>()
+  let formEl = $state<HTMLFormElement>()
+  let entering = $state(false)
+  let ghost: HTMLElement | null = null
+  let ghostTimer: ReturnType<typeof setTimeout> | undefined
+  let enterTimer: ReturnType<typeof setTimeout> | undefined
+
+  $effect.pre(() => {
+    const key = stepKey
+    if (key === prevKey) return
+    prevKey = key
+    untrack(() => {
+      // The old fields, as they are now: a copy fades out where they were
+      // while the real ones, already the new step's, wait and fade in.
+      // Typed values are not copied (cloneNode copies markup only).
+      if (!reducedMotion() && formEl && colEl) {
+        ghost?.remove()
+        const g = formEl.cloneNode(true) as HTMLElement
+        g.classList.add('ghost')
+        g.setAttribute('aria-hidden', 'true')
+        g.setAttribute('inert', '')
+        g.querySelectorAll('.sr-only').forEach((n) => n.remove())
+        g.querySelectorAll('input, button').forEach((n) => n.setAttribute('tabindex', '-1'))
+        // Where the form stood, whatever lines sit above it in the column.
+        g.style.top = `${formEl.offsetTop}px`
+        colEl.append(g)
+        ghost = g
+        clearTimeout(ghostTimer)
+        ghostTimer = setTimeout(() => {
+          g.remove()
+          if (ghost === g) ghost = null
+        }, 120)
+        entering = true
+        clearTimeout(enterTimer)
+        enterTimer = setTimeout(() => (entering = false), 120 + 220)
+      }
+      // A fresh step starts as a fresh screen did: nothing typed carries over.
+      username = ''
+      password = ''
+      passwordConfirm = ''
+      code = ''
+      error = null
+      endWait()
+      factorWay = passkeyOffered ? 'passkey' : totpOffered ? 'totp' : 'recovery'
+      void tick().then(() => formEl?.querySelector('input')?.focus({ preventScroll: true }))
+    })
+  })
+
+  // ---- #1573: the box never moves ----
+  // Port of the mock-up's hang(): the stack's top is fixed from the plain
+  // password form's height (measured once), so a taller step grows
+  // downwards and the box stays put. The rule lives in lib/doorPlace.ts.
+  let hangPx = $state<number | null>(null)
+  let restH = 0
+  function rehang() {
+    if (hung && restH > 0) hangPx = hangTop(window.innerHeight, restH)
+  }
+  onMount(() => {
+    if (!hung) return
+    if (stepKey === 'form' && stackEl.offsetHeight > 0) {
+      restH = stackEl.offsetHeight
+      rememberDoor({ restH, boxH: boxEl.offsetHeight, wmW: wmEl.offsetWidth })
+    } else {
+      restH = doorMeasure().restH
+    }
+    rehang()
+    window.addEventListener('resize', rehang)
+    return () => window.removeEventListener('resize', rehang)
+  })
+
+  $effect(() => () => {
+    clearTimeout(slowTimer)
+    clearTimeout(ghostTimer)
+    clearTimeout(enterTimer)
+  })
 </script>
 
 <!-- data-void: the door is always the void (#645). The ratified scene
@@ -245,7 +357,7 @@
      whose job is that identity: night outside, the operator's own view
      once they enter. app.css's [data-void] rule re-declares the dark
      token block on this subtree. -->
-<div class="screen" class:reverse={reverseBeat} class:in={wayIn} data-void>
+<div class="screen" class:hung class:reverse={reverseBeat} class:in={wayIn} data-void>
   <!-- The fall, rained across the whole void behind the door -- never
        over the login elements: the shared layer's `door` mask carves
        the centre out entirely (round 5 fourth batch). Fullfall.svelte
@@ -254,12 +366,17 @@
        weather). -->
   <Fullfall mask="door" />
 
-  <div class="stack" style:transform={wayIn ? `translateY(${-wizardJourney.slideY}px)` : null}>
+  <div
+    class="stack"
+    bind:this={stackEl}
+    style:top={hung && hangPx !== null ? `${hangPx}px` : null}
+    style:transform={wayIn ? `translateY(${-wizardJourney.slideY}px)` : null}
+  >
     <!-- The amber 1.5px box framing the wordmark (round 5 third batch,
          "v2 accepted... the amber draws as a thin box... instead of the
          underline"). Replaces the pre-door top-left corner lockup --
          this page is the door, not a scene carrying SceneBar's chrome. -->
-    <div class="wm-box" class:gone={wayIn}><span class="wm">MIKRO<em>VIEW</em></span></div>
+    <div class="wm-box" class:gone={wayIn} bind:this={boxEl}><span class="wm" bind:this={wmEl}>MIKRO<em>VIEW</em></span></div>
 
     {#if gate}
       <div class="col">
@@ -272,7 +389,7 @@
         <button type="button" class="submit-btn" onclick={() => onEnter?.()}>{enterLabel}</button>
       </div>
     {:else}
-      <div class="col">
+      <div class="col" bind:this={colEl}>
         {#if authState.ssoError}
           <p class="error">{authState.ssoError}</p>
         {/if}
@@ -286,7 +403,7 @@
           <p class="error">Your sign-in timed out -- enter your password again.</p>
         {/if}
 
-        <form class="form-body" onsubmit={handleSubmit} novalidate>
+        <form class="form-body" class:entering bind:this={formEl} onsubmit={handleSubmit} novalidate>
           <!-- No heading on the door itself: the framed wordmark is the
                title (the round-29 scene carries none). Setup still
                passes one -- that form explains itself. -->
@@ -405,7 +522,7 @@
           {/if}
 
           {#if !(factorOnly && factorWay === 'passkey')}
-            <button type="submit" class="submit-btn" disabled={submitting}>{submitting ? 'Please wait…' : submitLabel}</button>
+            <button type="submit" class="submit-btn" disabled={submitting}>{slow ? 'Please wait…' : submitLabel}</button>
           {/if}
 
           {#if factorOnly && !noFactorUsable}
@@ -544,12 +661,32 @@
     .stack,
     .wm-box,
     .screen.reverse .stack,
-    .screen.reverse .wm-box {
+    .screen.reverse .wm-box,
+    .error,
+    .form-body.entering > :not(.error) {
       animation: none !important;
     }
   }
 
+  /* #1573: the sign-in door hangs from a fixed top (set from script, see
+     rehang) instead of being centred by its own height, so a taller step
+     grows downwards. Port of way-in.css `.door .stack`. A short window
+     scrolls rather than clips. */
+  .screen.hung {
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .screen.hung .stack {
+    position: absolute;
+    left: 0;
+    top: 0;
+    padding: 0 20px;
+    box-sizing: border-box;
+  }
+
   .col {
+    position: relative;
     width: 100%;
     max-width: 260px;
     display: flex;
@@ -643,11 +780,57 @@
     border-bottom-color: var(--accent);
   }
 
+  /* #1573: the red line, centred. Its room opens first, the line easing
+     down, then the words fade in (way-in.css `.door .error`). */
   .error {
     width: 100%;
     margin: 0;
     color: var(--reject);
     font-size: 13px;
+    line-height: 1.5;
+    text-align: center;
+    overflow: hidden;
+    animation:
+      error-room 220ms cubic-bezier(0.2, 0, 0, 1),
+      fade 220ms ease-out 100ms backwards;
+  }
+
+  @keyframes error-room {
+    from {
+      max-height: 0;
+      margin-top: -14px;
+    }
+    to {
+      max-height: 40px;
+      margin-top: 0;
+    }
+  }
+
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* A step changes (way-in.css): what is under the box fades out over
+     120 ms (the copy), then the new step's fields fade in. */
+  .col :global(.ghost) {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    pointer-events: none;
+    animation: ghost-out 120ms linear forwards;
+  }
+
+  @keyframes ghost-out {
+    to {
+      opacity: 0;
+    }
+  }
+
+  .form-body.entering > :not(.error) {
+    animation: fade 220ms ease-out 120ms backwards;
   }
 
   /* The round-29 scene's Enter: a quiet outlined pill, centred -- not a
@@ -665,6 +848,9 @@
     padding: 7px 30px;
     font-size: 13px;
     cursor: pointer;
+    transition:
+      opacity 120ms linear,
+      border-color 120ms linear;
   }
 
   .submit-btn:hover {
