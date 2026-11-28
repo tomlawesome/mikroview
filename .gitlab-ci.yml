@@ -1026,14 +1026,21 @@ test:frontend:
     # tests crossed vitest's 5 s hang guard with every assertion passing.
     # 20 s, the value City/CityHosts/DeclareFooter tests already set, keeps
     # it a hang guard; #1555 stays open for why the runner slows.
-    - npm test -- --coverage --testTimeout=20000
-  # How to read the two samples (the `end` one prints on failure too): between
-  # `start` and `end`, a rise in throttled_usec means the CPU quota, in
-  # mem_some_usec or pgmajfault memory pressure, in io_some_usec disk. A rise
-  # in cpu_some_usec with throttled_usec flat means the host itself is short
-  # of CPU, not this job's quota.
-  after_script:
-    - sh scripts/ci-cgroup-sample.sh end
+    # The `end` sample sits in the same item as `npm test`, not in
+    # after_script: after_script runs as its own executor step with its own
+    # cgroup, so its counters would not be comparable with `start` (see the
+    # gate:scenarios shard comment). `|| rc=$?` keeps a failing run going
+    # long enough to take it, then the job exits with npm's status.
+    # How to read the two samples (the `end` one prints on failure too): between
+    # `start` and `end`, a rise in throttled_usec means the CPU quota, in
+    # mem_some_usec or pgmajfault memory pressure, in io_some_usec disk. A rise
+    # in cpu_some_usec with throttled_usec flat means the host itself is short
+    # of CPU, not this job's quota.
+    - |
+      rc=0
+      npm test -- --coverage --testTimeout=20000 || rc=$?
+      sh ../scripts/ci-cgroup-sample.sh end
+      exit $rc
 
 # The checks that need the frontend actually built, moved here from GitHub's
 # ci.yml `test` job (#935 step 7). Each one's reason is in the script it

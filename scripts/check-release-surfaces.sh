@@ -263,7 +263,7 @@ for f in docs/reviews/*-v*.md; do
     # that release (owner decision recorded on an issue, #1570). Every
     # marker line must name the release being cut.
     unallowed=0
-    while IFS= read -r line; do
+    while IFS= read -r line || [ -n "$line" ]; do
       case "$line" in
         *pending-disclosure*)
           case "$line" in
