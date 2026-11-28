@@ -26,6 +26,7 @@
   import { couldNot, NO_ANSWER } from '../lib/plainWords'
   import { tick } from 'svelte'
   import { authState } from '../lib/auth.svelte'
+  import { wizardJourney } from '../lib/wizardJourney.svelte'
   import { ApiError, STEP_EXPIRED, enrolTOTP, confirmTOTP, confirmRecoveryCodes } from '../lib/api'
   import { leaveGuard } from '../lib/leaveGuard.svelte'
   import { passkeysSupported, registerPasskey } from '../lib/passkeys.svelte'
@@ -228,8 +229,20 @@
   // mustEnrolSecondFactor false, and App.svelte plays its ordinary
   // entrance -- the app is simply there, no extra confirmation screen
   // (round 61's own words).
+  //
+  // #1573: wrapped the way AuthLogin's armed() wraps a sign-in step, so
+  // the way in plays once setup is done: the door is taken before the
+  // re-read, the way in is armed only if it ends authenticated, and the
+  // door is released either way. Every exit that goes on into the app
+  // comes through here.
   async function enter() {
-    await authState.check()
+    wizardJourney.signingIn()
+    try {
+      await authState.check()
+      if (authState.state === 'authenticated') wizardJourney.signedIn()
+    } finally {
+      wizardJourney.signInSettled()
+    }
   }
 
   async function confirm(e: Event) {

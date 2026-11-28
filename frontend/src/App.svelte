@@ -122,6 +122,16 @@
       authState.state === 'must-change-password' ||
       authState.state === 'pending-factor',
   )
+  const atEnrol = $derived(
+    authState.state === 'must-enrol-factor' || authState.state === 'must-enrol-passkey',
+  )
+  // Which door the sign-in left from, so the one held is that one: set
+  // while at either door and left alone once authenticated.
+  let doorFrom = $state<'login' | 'enrol'>('login')
+  $effect.pre(() => {
+    if (atDoor) doorFrom = 'login'
+    else if (atEnrol) doorFrom = 'enrol'
+  })
   const doorHeld = $derived(
     wizardJourney.holdDoor &&
       authState.state === 'authenticated' &&
@@ -436,13 +446,21 @@
   })
 </script>
 
-{#if atDoor || doorHeld}
+{#if atDoor || (doorHeld && doorFrom === 'login')}
   <!-- At rest the wrapper is display: contents, so the screen lays out
        in #app exactly as when it stood alone. Held, it is fixed over the
        shell and inert: a picture of the step just completed, not a form
        to send again. -->
   <div class={doorHeld ? 'door-hold' : 'door-rest'} inert={doorHeld}>
     <AuthLogin />
+  </div>
+{/if}
+{#if atEnrol || (doorHeld && doorFrom === 'enrol')}
+  <!-- The forced authenticator setup (#1202, #1336, #1573): one instance,
+       rendered here like AuthLogin, so when its setup arms the way in the
+       same screen is held, never remounted. -->
+  <div class={doorHeld ? 'door-hold' : 'door-rest'} inert={doorHeld}>
+    <AuthEnrolFactor />
   </div>
 {/if}
 {#if authState.state === 'loading'}
@@ -463,8 +481,7 @@
        (only the four enrolment routes answer), but its own component
        rather than another AuthLogin field swap: the ratified design is
        the door opened out into a short staged walk, not a field
-       change. -->
-  <AuthEnrolFactor />
+       change. Rendered above the switch (#1573), so it can be held. -->
 {:else if !serverModeState.loaded}
   <!-- Blank for the one healthz round-trip, like 'loading' above: the
        shell must not mount before it is known whether the server is in

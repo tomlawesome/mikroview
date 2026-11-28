@@ -69,7 +69,10 @@
     // The wizard has just been launched (decide()); it mounts under the
     // door this frame. Two frames on, both rects can be read.
     raf(() => {
-      const src = document.querySelector<HTMLElement>('.door-hold .wm-box .wm')
+      const src = (
+        document.querySelector<HTMLElement>('.door-hold .wm-box .wm') ??
+        document.querySelector<HTMLElement>('.door-hold .wm')
+      )
       const bar = document.querySelector<HTMLElement>('.wiz .bar .wm')
       if (!src || !bar || !canvas || !ride) {
         wizardJourney.end()
@@ -79,7 +82,8 @@
       const to = bar.getBoundingClientRect()
       wizardJourney.begin('in')
       body().classList.add('journey', 'am')
-      src.closest('.wm-box')?.classList.add('gone')
+      // The sign-in screen's wordmark sits in a box; the setup screen's has none.
+      ;(src.closest('.wm-box') ?? src).classList.add('gone')
       const ok = journey({
         canvas,
         ride,
@@ -154,7 +158,10 @@
   // fade in over 300 ms where the fall's body would arrive.
   function wayInApp() {
     raf(() => {
-      const src = document.querySelector<HTMLElement>('.door-hold .wm-box .wm')
+      const src = (
+        document.querySelector<HTMLElement>('.door-hold .wm-box .wm') ??
+        document.querySelector<HTMLElement>('.door-hold .wm')
+      )
       // The first screen: the deck's card in view, or the page outside
       // the deck.
       const screen =
