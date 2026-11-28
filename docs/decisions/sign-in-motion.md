@@ -30,6 +30,11 @@ README.
    to the bar, the bar lights, and their own first screen fades in
    where the fall's body would arrive (owner's "13a", 2026-11-28). The
    mock-up draws only the fall, so that fade is the one part not drawn.
+   A sign-in that ends by setting up an authenticator ("Add a second
+   step", the forced enrolment) gets the way in too, once the setup is
+   done: the setup screen's wordmark rides to the bar as the box does
+   (owner's "14a", 2026-11-28, after the demo's first sign-in landed
+   there with no motion).
 2. **The way out.** Signing out plays the faulty tiles for four seconds
    (round 8, owner's "12a"), then the dark, the reload in the dark, and
    the sign-in screen's box striking on with the fields and rain
@@ -76,7 +81,8 @@ can overrule any of them):
 Not designed, so not invented in the build. Each keeps what the app
 does today, apart from the dark first frame:
 
-- Session expiry, forced enrolment, passkeys and set-a-new-password.
+- Session expiry, passkeys and set-a-new-password. (Forced enrolment
+  was here until "14a", above.)
 - The journey's landing on a phone.
 - The way out from a screen with no columns: the mock-up uses even
   bands of lane ink there.
