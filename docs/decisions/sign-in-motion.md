@@ -25,7 +25,11 @@ README.
 1. **The way in.** After the code is accepted, the journey plays as
    ratified on #1386 and lands on the app, on every sign-in, for every
    account, at the length Finish plays it (about 5 s; owner's "6b").
-   No skip. Not on a reload or a restored session.
+   No skip. Not on a reload or a restored session. When the account's
+   first screen is not the fall, the way in plays anyway: the box rides
+   to the bar, the bar lights, and their own first screen fades in
+   where the fall's body would arrive (owner's "13a", 2026-11-28). The
+   mock-up draws only the fall, so that fade is the one part not drawn.
 2. **The way out.** Signing out plays the faulty tiles for four seconds
    (round 8, owner's "12a"), then the dark, the reload in the dark, and
    the sign-in screen's box striking on with the fields and rain
