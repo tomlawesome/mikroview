@@ -67,6 +67,27 @@ body.journey .fall .rig g.band { opacity: 0; }
 body.journey .fall .rig svg .nowline, body.journey .fall .rig svg .now-dot { animation: none; }
 body.journey .deck-shell .roll-rail { opacity: 0; transition: none; }
 
+/* The way in on a sign-in, onto the app (#1573): round 8's enter() over
+   its stand-in's an.css, wizard.css and way-in.css. `way-in` is on
+   <body> for that journey only; the wizard's way in and Finish's way out
+   never carry it. The bar's wordmark waits for the riding box and comes
+   up as it lands (the stand-in's `.bar .wm`, 400 ms); the rest of the bar
+   fades on with ak-bar (`.chips`, `.right`, `.acctwrap`: 500 ms); the
+   fall's overview strip with ak-strip, at the swap (`.striprow`); its
+   columns strike and its body arrives as Finish plays them, above. */
+body.journey.way-in .fall > .bar { opacity: 1; }
+body.journey.way-in .fall > .bar > .wm, body.journey.way-in .scene-bar > .wm { opacity: 0; transition: opacity 400ms; }
+body.journey.way-in.ak-landed .fall > .bar > .wm, body.journey.way-in.ak-landed .scene-bar > .wm { opacity: 1; }
+body.journey.way-in .fall > .bar > :not(.wm), body.journey.way-in .scene-bar > :not(.wm) { opacity: 0; transition: opacity 500ms ease; }
+body.journey.way-in.ak-bar .fall > .bar > :not(.wm), body.journey.way-in.ak-bar .scene-bar > :not(.wm) { opacity: 1; }
+body.journey.way-in .fall .ovstrip { opacity: 0; transition: opacity 500ms ease; }
+body.journey.way-in.ak-strip .fall .ovstrip { opacity: 1; }
+/* Any other first screen (the owner's "13a", 2026-11-28; the one part
+   the mock-up does not draw, kept plain): the screen's own body fades in
+   over 300 ms where the fall's body would arrive. */
+body.journey.way-in .deck .card > .card-body, body.journey.way-in #main-content:not(.bare) > :not(.scene-bar) { opacity: 0; transition: opacity 300ms ease; }
+body.journey.way-in.ak-fb .deck .card > .card-body, body.journey.way-in.ak-fb #main-content:not(.bare) > :not(.scene-bar) { opacity: 1; }
+
 /* Reduced motion: both journeys are a short crossfade (DESIGN.md). The
    held door fades over the wizard that has mounted under it; the wizard
    page fades over the fall standing behind it. wizardJourney.svelte.ts

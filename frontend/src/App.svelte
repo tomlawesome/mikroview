@@ -109,6 +109,25 @@
   ])
   const inDeck = $derived(DECK_VIEWS.has(appState.view))
 
+  // The sign-in screen (#1573): one AuthLogin across its steps and on
+  // into the way in, held over the loading shell (journey.css's
+  // .door-hold) until the journey's swap or the crossfade takes it down.
+  // Rendered in one place, above the state switch, so the screen the
+  // account signed in on is the one held: a second copy in the shell's
+  // branch remounted with its entrance replaying and a fresh password
+  // form on it.
+  const atDoor = $derived(
+    authState.state === 'unauthenticated' ||
+      authState.state === 'must-change-password' ||
+      authState.state === 'pending-factor',
+  )
+  const doorHeld = $derived(
+    wizardJourney.holdDoor &&
+      authState.state === 'authenticated' &&
+      serverModeState.loaded &&
+      !serverModeState.setupOnly,
+  )
+
   // Any polling call that fails with a 401 (an expired or reset-
   // invalidated session -- see internal/api's sessionUser) bounces to
   // the login view instead of failing silently forever.
@@ -377,17 +396,25 @@
   })
 </script>
 
+{#if atDoor || doorHeld}
+  <!-- At rest the wrapper is display: contents, so the screen lays out
+       in #app exactly as when it stood alone. Held, it is fixed over the
+       shell and inert: a picture of the step just completed, not a form
+       to send again. -->
+  <div class={doorHeld ? 'door-hold' : 'door-rest'} inert={doorHeld}>
+    <AuthLogin />
+  </div>
+{/if}
 {#if authState.state === 'loading'}
   <!-- Deliberately blank rather than a spinner -- this resolves within
        one fetch round-trip on the same origin, not worth the flash. -->
 {:else if authState.state === 'setup-required'}
   <AuthSetup />
-{:else if authState.state === 'unauthenticated' || authState.state === 'must-change-password' || authState.state === 'pending-factor'}
-  <!-- 'must-change-password' draws the same door with one field swapped
-       (#1251), and 'pending-factor' the same again with a code box
-       (#1249) -- both are sessions that can reach one route and nothing
-       else, so every scene below would be a wall of 403s. -->
-  <AuthLogin />
+{:else if atDoor}
+  <!-- The door, above. 'must-change-password' draws the same door with
+       one field swapped (#1251), and 'pending-factor' the same again with
+       a code box (#1249) -- both are sessions that can reach one route
+       and nothing else, so every scene below would be a wall of 403s. -->
 {:else if authState.state === 'must-enrol-factor' || authState.state === 'must-enrol-passkey'}
   <!-- #1202: 'must-enrol-passkey' is the same door for an admin, with
        passkey-only wording (AuthEnrolFactor reads authState.state). -->
@@ -408,14 +435,9 @@
   <ConfigEditor setupOnly />
   <Toast />
 {:else}
-  {#if wizardJourney.holdDoor}
-    <!-- The door, held over the shell for the way in (#1386): the real
-         AuthScreen, so the journey's box leaves the real wordmark. It
-         comes down at the swap, or at once if no wizard is launching. -->
-    <div class="door-hold">
-      <AuthLogin />
-    </div>
-  {/if}
+  <!-- The door is held over the shell for the way in (#1386, #1573) by
+       the block above the switch: the real AuthScreen, so the journey's
+       box leaves the real wordmark. It comes down at the swap. -->
   <!-- First in tab order: rendered ahead of BottomBar and every scene's
        own bar, so a keyboard user reaches it before any navigation
        chrome rather than having to tab past it. -->
@@ -491,6 +513,10 @@
 {/if}
 
 <style>
+  .door-rest {
+    display: contents;
+  }
+
   .skip-link {
     position: absolute;
     left: -9999px;
