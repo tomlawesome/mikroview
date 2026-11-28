@@ -200,11 +200,17 @@ for (const name of NEW) {
       assert.doesNotMatch(text, /gitlab\.tomlawson\.io|registry\.tomlawson\.io|GITLAB_READ_TOKEN|gitlab-await-tested-image/);
     });
     it("waits for the tag on GHCR to resolve, with a bounded wait", () => {
-      const run = joinCont(allRun(load(name).doc));
+      const step = stepsOf(load(name).doc).find((s) => s.id === "wait");
+      assert.ok(step, "no step with id wait");
+      const run = joinCont(runOf(step));
       assert.match(run, /imagetools inspect|manifest inspect|crane digest/, "the GHCR tag is never resolved");
-      assert.match(run, /\b(for|while|until)\b[^\n]*|attempt|deadline|timeout/i, "no wait loop");
-      assert.match(run, /sleep\b/, "wait loop does not pause between tries");
-      assert.match(run, /exit 1/, "the wait never gives up");
+      assert.match(run, /deadline=\$\(\( \$\(date \+%s\) \+ WAIT_MINUTES \* 60 \)\)/, "no WAIT_MINUTES deadline");
+      const loop = run.match(/\bwhile\b[^\n]*; do\n([\s\S]*)\ndone\b/);
+      assert.ok(loop, "no while loop");
+      // The give-up check: a deadline comparison whose block exits 1, inside the loop.
+      assert.match(loop[1], /if \[ "\$\(date \+%s\)" -ge "\$\{deadline\}" \]; then[^]*?\bexit 1\b[^]*?\bfi\b/, "the wait never gives up at the deadline");
+      assert.match(loop[1], /\bsleep \d+\b/, "wait loop does not pause between tries");
+      assert.ok(loop[1].search(/-ge "\$\{deadline\}"/) < loop[1].search(/\bsleep\b/), "sleep must follow the deadline check");
     });
     it("fails when the tag resolves to more than one digest or none (one digest only)", () => {
       const run = joinCont(allRun(load(name).doc));
