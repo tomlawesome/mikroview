@@ -203,4 +203,12 @@ each.
 
 ## Owner verdicts
 
-None yet.
+- 2026-11-28, in chat, verbatim, answering "which way out" (11c was
+  "neither yet"): "11c Tiles is the way to go but there's a couple of
+  big full screen 'glitches' that just look like the page has stalled.
+  Those are too far, as to the user they just read as genuine lag."
+
+  Read as: the faulty tiles are the direction. The broken sign is not
+  picked. What has to go is anything done to the whole screen at once:
+  the two jumps of the whole screen, and the dip of every cell together
+  as the sign strikes. Round 8 draws the tiles without them.
