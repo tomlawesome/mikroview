@@ -112,3 +112,17 @@ body.am .fall .rig g.band { transition: none; }
   body.am .strike { animation: none; opacity: 1; transform: none; }
   body.am .wiz .rail li { opacity: 1; }
 }
+
+/* A reload while signed in (#1573, round 8's reload(); lib/reloadFx.ts).
+   The groups are the way in's own (`journey way-in am`, above): the bar's
+   wordmark stands (ak-landed), the rest of the bar, the strip and the
+   fall's body wait for their classes. This adds the dark ground: until
+   the first data is in nothing else shows, and nothing eases while it is
+   dark (an.css's `body.dark`). */
+body.reload-dark .shell { visibility: hidden; }
+body.reload-dark .shell * { transition: none !important; }
+body.reload-dark .fall > .bar > .wm, body.reload-dark .scene-bar > .wm { visibility: visible; }
+body.reload-dark .bottom-bar, body.reload-dark .skip-link { visibility: hidden; }
+/* Reduced motion: the whole shell fades up over 300 ms instead. */
+body.reload-fade .shell, body.reload-fade .bottom-bar { opacity: 0; }
+body.reload-fade.reload-in .shell, body.reload-fade.reload-in .bottom-bar { opacity: 1; transition: opacity 300ms ease; }

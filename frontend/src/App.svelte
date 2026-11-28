@@ -59,6 +59,7 @@
   // deciding or playing, the door itself is held over the shell below.
   import WizardJourney from './components/wizard/WizardJourney.svelte'
   import { wizardJourney } from './lib/wizardJourney.svelte'
+  import { beginReload, type ReloadFx } from './lib/reloadFx'
   // The config editor (#1347) is a full-screen document over the shell,
   // mounted here like the wizard and opened from Settings' Config card
   // through configEditorState. In setup-only mode (a refused config) it
@@ -127,6 +128,45 @@
       serverModeState.loaded &&
       !serverModeState.setupOnly,
   )
+
+  // A reload while signed in (#1573, contract part 4): decided once, the
+  // first time the session check has landed and healthz is known. A
+  // restored session is 'authenticated' with no way in armed; a sign-in
+  // takes the door (wizardJourney.signingIn) before its state flips, and
+  // starts from 'unauthenticated' besides, so it is never decided here.
+  // Only the ordinary app shell: setup-only, enrolment and the other
+  // states never begin it, and the wizard opening over it ends it.
+  // Dark with only the bar's wordmark until appState.initialLoadDone,
+  // which loadInitial() sets on failure too (its `finally`) -- a request
+  // that never answers would hold it, as it holds the shell's own
+  // "still loading" state.
+  let reloadFx = $state.raw<ReloadFx | undefined>(undefined)
+  let reloadDecided = false
+  $effect.pre(() => {
+    if (reloadDecided || authState.state === 'loading' || !serverModeState.loaded) return
+    reloadDecided = true
+    if (
+      authState.state === 'authenticated' &&
+      !serverModeState.setupOnly &&
+      !wizardJourney.holdDoor &&
+      !wizardJourney.pending &&
+      !wizardJourney.active &&
+      !appState.initialLoadDone
+    ) {
+      reloadFx = beginReload()
+    }
+  })
+  $effect(() => {
+    if (!reloadFx) return
+    if (authState.state !== 'authenticated' || wizardState.open || wizardJourney.active) {
+      reloadFx.cancel()
+      reloadFx = undefined
+    } else if (appState.initialLoadDone) {
+      reloadFx.dataIn()
+      reloadFx = undefined
+    }
+  })
+  $effect(() => () => reloadFx?.cancel())
 
   // Any polling call that fails with a 401 (an expired or reset-
   // invalidated session -- see internal/api's sessionUser) bounces to
