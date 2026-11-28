@@ -93,3 +93,8 @@ The feel at full speed, Firefox and Safari, the cost on a slow machine,
 and the flicker against the three-flashes-a-second limit in WCAG 2.3.1.
 The build checks the first three on the running app; the last needs a
 measurement before release.
+
+Measured on the build (#1573, 2026-11-28, an approximation of the
+standard method, not PEAT): both pass. The way out peaks at 2 flashes in
+a second, the way in at 3, the limit itself, while the rain is densest.
+A denser or brighter rain needs measuring again.
