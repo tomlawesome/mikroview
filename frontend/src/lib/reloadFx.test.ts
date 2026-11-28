@@ -6,7 +6,7 @@
 // `data-ready` (at most 3000 ms), then plays the usual sequence.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { beginReload } from './reloadFx'
+import { beginReload, DARK_MAX_MS } from './reloadFx'
 
 function reduce(on: boolean) {
   window.matchMedia = vi
@@ -163,5 +163,102 @@ describe('the reload arrival waits for the fall (#1573)', () => {
     vi.advanceTimersByTime(300)
     expect(body().contains('reload')).toBe(false)
     expect(body().contains('reload-fade')).toBe(false)
+  })
+})
+
+describe('the reload gives up waiting for the first data (#1573)', () => {
+  const noFall = () => {
+    const main = el('main')
+    main.id = 'main-content'
+    document.body.replaceChildren(main)
+  }
+
+  it('exports the deadline as 4000 ms', () => {
+    expect(DARK_MAX_MS).toBe(4000)
+  })
+
+  it('stays dark until the deadline, then plays by itself', () => {
+    noFall()
+    beginReload()
+    vi.advanceTimersByTime(DARK_MAX_MS - 1)
+    expect(body().contains('reload-dark')).toBe(true)
+    expect(body().contains('ak-bar')).toBe(false)
+    vi.advanceTimersByTime(1)
+    expect(body().contains('reload-dark')).toBe(false)
+    expect(body().contains('ak-bar')).toBe(true)
+    expect(body().contains('ak-strip')).toBe(true)
+    vi.advanceTimersByTime(450)
+    expect(body().contains('ak-fb')).toBe(true)
+    vi.advanceTimersByTime(500)
+    expect(body().contains('reload')).toBe(false)
+  })
+
+  it('a later dataIn() after the deadline plays nothing more', () => {
+    noFall()
+    const fx = beginReload()
+    vi.advanceTimersByTime(DARK_MAX_MS + 1000)
+    expect(body().contains('reload')).toBe(false)
+    fx.dataIn()
+    expect(body().contains('reload-dark')).toBe(false)
+    expect(body().contains('ak-bar')).toBe(false)
+    vi.advanceTimersByTime(2000)
+    expect(body().contains('ak-bar')).toBe(false)
+    expect(body().contains('reload')).toBe(false)
+  })
+
+  it('dataIn() mid-arrival after the deadline does not restart it', () => {
+    noFall()
+    const fx = beginReload()
+    vi.advanceTimersByTime(DARK_MAX_MS + 100)
+    expect(body().contains('ak-bar')).toBe(true)
+    fx.dataIn()
+    vi.advanceTimersByTime(900)
+    expect(body().contains('reload')).toBe(false)
+  })
+
+  it('cancel() before the deadline: nothing plays at 4000 ms', () => {
+    noFall()
+    const fx = beginReload()
+    vi.advanceTimersByTime(1000)
+    fx.cancel()
+    vi.advanceTimersByTime(DARK_MAX_MS * 2)
+    expect(body().contains('reload')).toBe(false)
+    expect(body().contains('ak-bar')).toBe(false)
+    expect(body().contains('ak-strip')).toBe(false)
+  })
+
+  it('dataIn() first: nothing extra at 4000 ms', () => {
+    noFall()
+    const fx = beginReload()
+    vi.advanceTimersByTime(100)
+    fx.dataIn()
+    vi.advanceTimersByTime(1000)
+    expect(body().contains('reload')).toBe(false)
+    vi.advanceTimersByTime(DARK_MAX_MS)
+    expect(body().contains('reload')).toBe(false)
+    expect(body().contains('ak-bar')).toBe(false)
+    expect(body().contains('ak-strip')).toBe(false)
+  })
+
+  it('reduced motion: reload-in goes on at the deadline, then clears', () => {
+    reduce(true)
+    noFall()
+    beginReload()
+    vi.advanceTimersByTime(DARK_MAX_MS - 1)
+    expect(body().contains('reload-in')).toBe(false)
+    vi.advanceTimersByTime(1)
+    expect(body().contains('reload-in')).toBe(true)
+    vi.advanceTimersByTime(300)
+    expect(body().contains('reload')).toBe(false)
+  })
+
+  it('reduced motion: a later dataIn() adds no second arrival', () => {
+    reduce(true)
+    noFall()
+    const fx = beginReload()
+    vi.advanceTimersByTime(DARK_MAX_MS + 300)
+    expect(body().contains('reload')).toBe(false)
+    fx.dataIn()
+    expect(body().contains('reload-in')).toBe(false)
   })
 })
