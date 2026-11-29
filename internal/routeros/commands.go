@@ -460,6 +460,13 @@ var blockSpecs = map[string]blockSpec{
 	// packets and bytes out of every row, so ($v->"packets") sent null on
 	// every push, and on 7.18.2 it leaves disabled out too, so a disabled
 	// rule arrived enabled.
+	//
+	// dynamic is read the same way (#1577): with fasttrack on, RouterOS
+	// keeps a dynamic "special dummy rule to show fasttrack counters"
+	// first in the table, `print as-value` returns it, and `numbers=N`
+	// counts it, while /export leaves it out. The row stays in the push so
+	// ordinals keep matching numbers=; the flag lets MikroView skip it.
+	// `.proplist` is refused on print as-value, so `get` is the only way.
 	"filter-rule": {
 		varName: "rule",
 		source:  "/ip/firewall/filter",
@@ -467,7 +474,7 @@ var blockSpecs = map[string]blockSpec{
 			`"srcAddressList"=($v->"src-address-list"); "logPrefix"=($v->"log-prefix"); "dstPort"=($v->"dst-port"); ` +
 			`"protocol"=($v->"protocol"); "log"=($v->"log"); "dstAddress"=($v->"dst-address"); "srcAddress"=($v->"src-address"); ` +
 			`"connectionState"=($v->"connection-state"); "inInterface"=($v->"in-interface"); "inInterfaceList"=($v->"in-interface-list"); "outInterface"=($v->"out-interface"); ` +
-			`"disabled"=[/ip/firewall/filter get ($v->".id") disabled]; ` +
+			`"disabled"=[/ip/firewall/filter get ($v->".id") disabled]; "dynamic"=[/ip/firewall/filter get ($v->".id") dynamic]; ` +
 			`"packets"=[/ip/firewall/filter get ($v->".id") packets]; "bytes"=[/ip/firewall/filter get ($v->".id") bytes]}`,
 	},
 	// The where is #1360's: the blocklist builder's lists (mv-bl-*) run

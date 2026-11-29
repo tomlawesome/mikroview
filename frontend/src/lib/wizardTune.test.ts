@@ -248,7 +248,7 @@ describe('a dynamic rule in the pushed table (#1577)', () => {
     action: 'passthrough',
     comment: 'special dummy rule to show fasttrack counters',
     dynamic: true,
-  } as Partial<RouterFilterRule> & { ordinal: number })
+  })
   const fasttrack = rule({ ordinal: 1, chain: 'forward', action: 'fasttrack-connection', comment: 'ft', connectionState: ['established', 'related'] })
   const accept = rule({ ordinal: 2, chain: 'forward', action: 'accept', comment: 'after-ft', connectionState: ['established', 'related'] })
   const drop = rule({ ordinal: 3, chain: 'input', action: 'drop', comment: 'last', inInterface: 'ether1' })
