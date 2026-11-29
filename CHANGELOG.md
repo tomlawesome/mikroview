@@ -16,6 +16,15 @@ rewritten.
 
 ## [Unreleased]
 
+### Changed
+
+- **API refusals use one wording each** (#1513). A bad request body
+  answers `invalid request body`, a missing admin role `admin role
+  required`, and too many attempts `too many attempts, try again later`.
+  The status codes are unchanged; a script that matched the old body text
+  (`invalid JSON body`, `bad request`, `forbidden`, or the backup vault's
+  `too many attempts -- wait a little and try again`) needs the new text.
+
 ### Fixed
 
 - **A history longer than 365 days is kept, and Settings says so** (#1512).
