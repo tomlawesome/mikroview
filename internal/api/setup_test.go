@@ -279,6 +279,38 @@ func TestSetupStatusWitnessesLiveEvidence(t *testing.T) {
 	}
 }
 
+// TestSetupStatusEvidenceCarriesTheCertFetchingAddress pins #1588: after
+// NoteCAFetch the status the wizard reads names the address that fetched
+// /ca.crt, as the "certFrom" field of the evidence, with no enrol line
+// anywhere.
+func TestSetupStatusEvidenceCarriesTheCertFetchingAddress(t *testing.T) {
+	s := newAuthTestServer(t)
+	s.Setup = setup.New()
+	s.Setup.NoteCAFetch("192.0.2.9", time.Now())
+	ts := httptest.NewServer(s.Routes())
+	defer ts.Close()
+
+	adminClient := setUpAdmin(t, s, ts)
+	resp, err := adminClient.Get(ts.URL + "/api/setup/status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var raw struct {
+		CertFrom string `json:"certFrom"`
+		Sources  []struct {
+			Source      string `json:"source"`
+			CAFetchedAt string `json:"caFetchedAt"`
+		} `json:"sources"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if raw.CertFrom != "192.0.2.9" {
+		t.Errorf("certFrom = %q, want %q (sources: %+v)", raw.CertFrom, "192.0.2.9", raw.Sources)
+	}
+}
+
 // TestSetupStatusSyslogWitnessNeedsRealEvidenceNotJustAConnection is
 // issue #1281's tightening of step 2's witness: before this issue, any
 // address completing a TLS handshake satisfied it (NoteSyslogConnection

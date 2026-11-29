@@ -324,7 +324,7 @@ describe('the router’s turn: the track', () => {
     expect(latestArrivalHeadline(trackStations(answered({ copied: true }), ev(), 't'), ev(), 'rb5009')).toBeNull()
     const cert = ev({ cert: '2026-09-27T14:02:58Z' })
     expect(latestArrivalHeadline(trackStations(answered({ copied: true }), cert, 't'), cert, 'rb5009')).toEqual({
-      text: 'Certificate fetched by ',
+      text: 'Certificate fetched',
       small: '14:02:58',
     })
     const push = ev({ cert: 'c', enrol: 'e', from: '192.0.2.1', push: '2026-09-27T14:03:31Z' })
@@ -335,6 +335,30 @@ describe('the router’s turn: the track', () => {
     const backup = ev({ cert: 'c', enrol: 'e', backup: '2026-09-27T14:03:32Z' })
     expect(latestArrivalHeadline(trackStations(answered({ copied: true }), backup, 't'), backup, 'rb5009')?.text).toBe(
       'Nightly backup scheduled',
+    )
+  })
+
+  // #1588: the certificate is fetched before the enrol line, so the
+  // sentence names the fetching address (certFrom), never ev.from.
+  it('names the address that fetched the certificate before any enrol line lands', () => {
+    const cert = ev({ cert: '2026-09-27T14:02:58Z', certFrom: '192.0.2.7' })
+    expect(latestArrivalHeadline(trackStations(answered({ copied: true }), cert, 't'), cert, 'rb5009')).toEqual({
+      text: 'Certificate fetched by 192.0.2.7',
+      small: '14:02:58',
+    })
+  })
+
+  it('says only "Certificate fetched" when no fetching address is known', () => {
+    const cert = ev({ cert: '2026-09-27T14:02:58Z', certFrom: '' })
+    expect(latestArrivalHeadline(trackStations(answered({ copied: true }), cert, 't'), cert, 'rb5009')?.text).toBe('Certificate fetched')
+  })
+
+  it('uses certFrom, not the enrol line address, once both have landed', () => {
+    const both = ev({ cert: '2026-09-27T14:02:58Z', certFrom: '192.0.2.7', enrol: '2026-09-27T14:03:04Z', from: '192.0.2.1' })
+    expect(latestArrivalHeadline(trackStations(answered({ copied: true }), both, 't'), both, 'rb5009')?.text).toBe('Enrol line from 192.0.2.1')
+    const certOnly = ev({ cert: '2026-09-27T14:02:58Z', certFrom: '192.0.2.7', from: '192.0.2.1' })
+    expect(latestArrivalHeadline(trackStations(answered({ copied: true }), certOnly, 't'), certOnly, 'rb5009')?.text).toBe(
+      'Certificate fetched by 192.0.2.7',
     )
   })
 
@@ -382,11 +406,16 @@ describe('rules tagged, read from the push alone (A2-F7)', () => {
 
 describe('✓ · Where setup stands: the ledger (#1385)', () => {
   it('reads certificate and logs as always done, in their own ink, with Undo', () => {
-    const rows = ledgerRows(answered(), ev({ cert: '2026-09-27T14:02:58Z', enrol: '2026-09-27T14:03:04Z', from: '192.0.2.1', lines: 69 }))
+    const rows = ledgerRows(answered(), ev({ cert: '2026-09-27T14:02:58Z', certFrom: '192.0.2.7', enrol: '2026-09-27T14:03:04Z', from: '192.0.2.1', lines: 69 }))
     expect(rows[0]).toMatchObject({ done: true, t: 'Certificate trusted', ink: 'cert', u: 'cert' })
-    expect(rows[0].r).toBe('fetched by 192.0.2.1 · 14:02:58')
+    expect(rows[0].r).toBe('fetched by 192.0.2.7 · 14:02:58')
     expect(rows[1]).toMatchObject({ done: true, t: 'Logs flowing', ink: 'logs', u: 'logs' })
     expect(rows[1].r).toBe('enrolled at 192.0.2.1 · 14:03:04 · 69 lines')
+  })
+
+  it('words the certificate receipt without a dangling "by" when no fetching address is known (#1588)', () => {
+    const rows = ledgerRows(answered(), ev({ cert: '2026-09-27T14:02:58Z', certFrom: '', from: '192.0.2.1' }))
+    expect(rows[0].r).toBe('fetched · 14:02:58')
   })
 
   it('reads router state and backup as dashed and struck, no Undo, exactly as the design words it, when set aside', () => {
