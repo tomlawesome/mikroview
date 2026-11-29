@@ -126,3 +126,5 @@ mid-column because it rides the scroll (pinned to the top for the shots).
    copy-everything), or dropped.
 
 ## Owner verdicts
+
+- 2026-11-29, 46a: **AR**, the list then the block. AS is dropped.
