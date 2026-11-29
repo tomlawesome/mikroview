@@ -235,8 +235,8 @@ describe('StepTune: the rule list proposed from the push', () => {
     expect(written[0].split('\n')).toHaveLength(4)
     expect(written[0]).not.toContain('port-forward')
     expect(copyButton().textContent?.trim()).toBe('Copied')
-    expect(copyButton().disabled).toBe(true)
-    expect(boxes().every((b) => b.disabled)).toBe(true)
+    expect(copyButton().disabled).toBe(false)
+    expect(boxes().every((b) => !b.disabled)).toBe(true)
     expect(wizardRun.tuneCopied).toBe(true)
     expect(wizardRun.chosenCount).toBe(4)
     expect(wizardRun.tuneChosen.map((r) => r.ordinal)).toEqual([3, 4, 6, 7])
@@ -367,7 +367,7 @@ describe('StepTune copy failure flash (#1542 C12)', () => {
     wizardRun.reset()
   })
 
-  it('flips to "copy failed", still marks the step copied, and returns to "Copied"', async () => {
+  it('flips to "copy failed", still marks the step copied, and returns to "Copy — N rules"', async () => {
     render(StepTune)
     await waitFor(() => expect(rows()).toHaveLength(5))
     const btn = copyButton()
@@ -378,7 +378,7 @@ describe('StepTune copy failure flash (#1542 C12)', () => {
     expect(wizardRun.tuneCopied).toBe(true)
     expect(wizardRun.tuneChosen).toHaveLength(5)
     await vi.advanceTimersByTimeAsync(1600)
-    expect(btn.textContent?.trim()).toBe('Copied')
+    expect(btn.textContent?.trim()).toBe('Copy — 5 rules')
   })
 
   it('a second click while the write is pending does not copy twice', async () => {
