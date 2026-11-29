@@ -1,8 +1,8 @@
 # Release readiness checks: specification (#1504)
 
-What `scripts/release-readiness.py` and the `release_readiness` CI job must
-do. The guide that uses them is [docs/releasing.md](../releasing.md); its
-numbered steps are the "guide steps" below. The model is ai/orbit#1860; this
+What `scripts/release-readiness.py` and the `release_readiness` and
+`release_readiness:main` CI jobs must do. The guide that uses them is
+[docs/releasing.md](../releasing.md); its numbered steps are the "guide steps" below. The model is ai/orbit#1860; this
 is mikroview's own list, worked out from its guide and its failed promotions.
 
 ## The command
