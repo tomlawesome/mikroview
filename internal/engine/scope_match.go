@@ -5,6 +5,7 @@ package engine
 import (
 	"net"
 
+	"github.com/tomlawesome/mikroview/internal/ipscope"
 	"github.com/tomlawesome/mikroview/internal/store"
 )
 
@@ -133,15 +134,14 @@ func scopeClassificationMatches(scope store.Scope, ip string) bool {
 	if scope == store.ScopeAny {
 		return true
 	}
-	parsed := net.ParseIP(ip)
-	if parsed == nil {
+	class, ok := homeScope.Load().ClassOf(ip)
+	if !ok {
 		return false
 	}
-	public := isPublicIP(parsed)
 	if scope == store.ScopeInternal {
-		return !public
+		return class == ipscope.Internal
 	}
-	return public // store.ScopeExternal
+	return class == ipscope.External // store.ScopeExternal
 }
 
 // thresholdOvershootCeiling/overshootConfidence are

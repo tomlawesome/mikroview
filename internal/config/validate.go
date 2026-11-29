@@ -14,6 +14,7 @@ import (
 	"github.com/tomlawesome/mikroview/internal/baseline"
 	"github.com/tomlawesome/mikroview/internal/decommission"
 	"github.com/tomlawesome/mikroview/internal/ipscope"
+	"github.com/tomlawesome/mikroview/internal/retention"
 )
 
 // Validate checks a loaded configuration and reports everything wrong
@@ -209,6 +210,8 @@ auth:
 	"CFG-0083": `history:
   keyFile: /etc/mikroview/keys/history.key   # outside the data directory
 # made once, only if no key exists yet, with: head -c 32 /dev/urandom | base64 > mikroview/keys/history.key`,
+	"CFG-0084": `history:
+  days: 365   # the most Settings can set; a larger figure is kept as written`,
 
 	"CFG-0022": `auth:
   adminPasskey: required   # or optional`,
@@ -256,27 +259,13 @@ func (c *Config) validateListen(fatal problemFunc) {
 	// An unparseable listen address means the server cannot bind and
 	// would fail moments later anyway -- catching it here turns a
 	// confusing runtime bind error into a named config key.
-	for key, addr := range map[string]string{
-		"listen.http": c.Listen.HTTP,
-	} {
-		if addr == "" {
-			fatal("CFG-0001", key, "is empty", "set an address such as \":8080\" or \"192.168.1.10:8080\"")
-			continue
-		}
-		if _, _, err := net.SplitHostPort(addr); err != nil {
-			fatal("CFG-0002", key, fmt.Sprintf("%q is not a valid listen address", addr),
-				"use host:port, or :port to listen on every interface")
-		}
-	}
+	checkListenAddr(fatal, "listen.http", c.Listen.HTTP, false,
+		"set an address such as \":8080\" or \"192.168.1.10:8080\"",
+		"use host:port, or :port to listen on every interface")
 	// httpRedirect is optional -- empty disables it entirely, which is a
 	// documented, supported choice, not a mistake.
-	if c.Listen.HTTPRedirect != "" {
-		if _, _, err := net.SplitHostPort(c.Listen.HTTPRedirect); err != nil {
-			fatal("CFG-0002", "listen.httpRedirect",
-				fmt.Sprintf("%q is not a valid listen address", c.Listen.HTTPRedirect),
-				"use host:port, or set it to \"\" to disable the redirect listener")
-		}
-	}
+	checkListenAddr(fatal, "listen.httpRedirect", c.Listen.HTTPRedirect, true, "",
+		"use host:port, or set it to \"\" to disable the redirect listener")
 
 	// Already fatal at startup (see main.go), repeated here so
 	// -validate-config catches it before a deploy rather than after.
@@ -291,12 +280,9 @@ func (c *Config) validateListen(fatal problemFunc) {
 	// chooses -- not only while a config-file flag says so -- and a bad
 	// one has to be caught before that, not discovered as a startup
 	// failure the moment somebody opens it from Settings.
-	if c.Backup.Listen == "" {
-		fatal("CFG-0001", "backup.listen", "is empty", "set an address such as \":47022\"")
-	} else if _, _, err := net.SplitHostPort(c.Backup.Listen); err != nil {
-		fatal("CFG-0002", "backup.listen", fmt.Sprintf("%q is not a valid listen address", c.Backup.Listen),
-			"use host:port, or :port to listen on every interface")
-	}
+	checkListenAddr(fatal, "backup.listen", c.Backup.Listen, false,
+		"set an address such as \":47022\"",
+		"use host:port, or :port to listen on every interface")
 }
 
 // highMaxMemoryWarnThreshold is where store.maxMemory stops being a
@@ -431,21 +417,30 @@ func (c *Config) validateHistory(warn warnFunc) {
 			"false",
 			"set retention.keyFile to a key mounted outside the data directory, or leave retention off")
 	}
-	if c.History.Days < 1 {
+	if c.History.Days < retention.MinDays {
 		was := c.History.Days
-		c.History.Days = defaultRetentionDays
+		c.History.Days = retention.DefaultDays
 		warn("CFG-0081", "history.days",
 			fmt.Sprintf("%d days is not a usable history -- the day just written would be dropped on the next flush, leaving retention on and holding nothing", was),
 			fmt.Sprintf("%d", c.History.Days),
 			"set a positive number of days to keep, e.g. 30")
+	} else if c.History.Days > retention.MaxDays {
+		// No Applied -- the figure is kept as written (#1512, owner
+		// 2026-11-27). Clamping it would delete the older history an
+		// install asked to keep, on nothing more than an upgrade; the
+		// warning only says Settings cannot draw it or set it again.
+		warn("CFG-0084", "history.days",
+			fmt.Sprintf("%d days is more than the %d days Settings can set -- it is kept as written and no history is deleted, but the Settings slider only reaches %d", c.History.Days, retention.MaxDays, retention.MaxDays),
+			"",
+			fmt.Sprintf("leave it to keep %d days, or set %d or fewer to manage it from Settings", c.History.Days, retention.MaxDays))
 	}
-	if c.History.MaxBytes < MinRetentionBytes {
+	if c.History.MaxBytes < retention.MinBytes {
 		was := c.History.MaxBytes
-		c.History.MaxBytes = defaultRetentionMaxBytes
+		c.History.MaxBytes = retention.DefaultMaxBytes
 		warn("CFG-0082", "history.maxBytes",
 			fmt.Sprintf("%d bytes is smaller than a single day at any realistic rate, so every flush would drop all but the open day", was),
 			fmt.Sprintf("%d", c.History.MaxBytes),
-			fmt.Sprintf("set a cap of at least %d bytes, e.g. 1073741824 for 1 GiB", MinRetentionBytes))
+			fmt.Sprintf("set a cap of at least %d bytes, e.g. 1073741824 for 1 GiB", retention.MinBytes))
 	}
 }
 
@@ -742,13 +737,12 @@ func (c *Config) validateDevices(fatal problemFunc) {
 		if ip == "" {
 			continue // unconfigured devices are discovered by their raw IP
 		}
-		addr, err := netip.ParseAddr(ip)
-		if err != nil {
+		if _, err := netip.ParseAddr(ip); err != nil {
 			fatal("CFG-0030", key, fmt.Sprintf("%q is not an IP address", d.SourceIP),
 				"use the address the router sends syslog from, e.g. 192.168.1.1")
 			continue
 		}
-		canonical := addr.Unmap().String()
+		canonical := ipscope.Canonical(ip)
 		if prev, dup := seen[canonical]; dup {
 			// A duplicate silently shadows the earlier device: events
 			// land under whichever entry wins, and the other never
@@ -784,7 +778,7 @@ func (c *Config) validateDevices(fatal problemFunc) {
 		// collision by a longer route: a router discovered from that
 		// address takes it as its own id (internal/device.Registry.
 		// Resolve), and the two merge.
-		if idAddr, err := netip.ParseAddr(id); err == nil && idAddr.Unmap().String() != canonical {
+		if _, err := netip.ParseAddr(id); err == nil && ipscope.Canonical(id) != canonical {
 			fatal("CFG-0033", fmt.Sprintf("devices[%d].id", i),
 				fmt.Sprintf("%q is an IP address that is not this device's sourceIp (%s)", id, canonical),
 				"use a name (e.g. \"edge-router\"), or this device's own sourceIp -- an address belonging to another router would merge the two")
@@ -872,5 +866,19 @@ func (c *Config) validateBaseline(warn warnFunc) {
 			fmt.Sprintf("%s is not a usable quiet window -- every host would be drawn quiet the moment it was heard from", was),
 			c.Baseline.HostQuietAfter.String(),
 			"set how long a host may be silent before the map greys it out, e.g. 24h")
+	}
+}
+
+// checkListenAddr reports CFG-0001 for an empty address (unless allowEmpty)
+// and CFG-0002 for one net.SplitHostPort rejects.
+func checkListenAddr(fatal problemFunc, key, addr string, allowEmpty bool, emptyHint, badHint string) {
+	if addr == "" {
+		if !allowEmpty {
+			fatal("CFG-0001", key, "is empty", emptyHint)
+		}
+		return
+	}
+	if _, _, err := net.SplitHostPort(addr); err != nil {
+		fatal("CFG-0002", key, fmt.Sprintf("%q is not a valid listen address", addr), badHint)
 	}
 }

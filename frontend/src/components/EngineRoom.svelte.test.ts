@@ -217,6 +217,9 @@ function historyWith(days: number): HistorySettings {
     held: { days, oldest: '2026-09-01', newest: '2026-09-01', bytes: 1024 },
     capped: false,
     bytesPerDay: 0,
+    minDays: 1,
+    maxDays: 365,
+    minBytes: 1024 * 1024,
   }
 }
 
@@ -1036,6 +1039,9 @@ describe('The settings shelf (#633)', () => {
       held: null,
       capped: false,
       bytesPerDay: 0,
+      minDays: 1,
+      maxDays: 365,
+      minBytes: 1024 * 1024,
     })
     render(EngineRoom)
     await settle()
@@ -1051,6 +1057,9 @@ describe('The settings shelf (#633)', () => {
       held: null,
       capped: false,
       bytesPerDay: 0,
+      minDays: 1,
+      maxDays: 365,
+      minBytes: 1024 * 1024,
     })
     render(EngineRoom)
     await settle()

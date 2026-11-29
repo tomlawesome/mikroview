@@ -28,7 +28,7 @@
   import { compareText, matchesFilter } from '../lib/sortFilter'
   import type { SortDir } from '../lib/sortFilter'
   import { nextSort, ariaSort as sortAriaSort, sortGlyph } from '../lib/tableSort'
-  import { FLAG_TYPE_LABELS } from '../lib/metricsSeries'
+  import { labelFor } from '../lib/metricsSeries'
   import type { AuditEntry, FlagType } from '../lib/types'
 
   onMount(() => {
@@ -94,18 +94,18 @@
   // internal/flags.flagID -- into the mockup's "TYPE · target" reading,
   // e.g. "port_scan:198.51.100.77" -> "PORT SCAN · 198.51.100.77". The
   // docket's own flag-type label (lib/metricsSeries.ts's
-  // FLAG_TYPE_LABELS -- the same map Flags.svelte's badges read, which
-  // CSS then uppercases) is looked up rather than reinvented from the
+  // labelFor -- the same lookup Flags.svelte's badges read, which CSS
+  // then uppercases) is used rather than reinventing the label from the
   // id's words: a second, independent underscore-to-words mapping is
   // exactly how this used to read "DISTRIBUTED BRUTE FORCE" where the
   // docket says "DISTRIBUTED BRUTE-FORCE" (#1161; #1127 names the same
-  // mistake shape elsewhere). A type this map doesn't recognise falls
-  // back to the old plain reading rather than a blank.
+  // mistake shape elsewhere). A type the record doesn't know reads as
+  // its own text, as it does in Flags.svelte (#1519).
   function flagKey(id: string): string {
     const i = id.indexOf(':')
     if (i < 0) return id
     const type = id.slice(0, i)
-    const label = FLAG_TYPE_LABELS[type as FlagType] ?? type.replace(/_/g, ' ')
+    const label = labelFor(type as FlagType)
     return `${label.toUpperCase()} · ${id.slice(i + 1)}`
   }
 

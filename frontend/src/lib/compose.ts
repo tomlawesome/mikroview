@@ -4,7 +4,9 @@
 // becomes a rule in two clicks -- drafted here, pasted by the operator,
 // per the observes-never-connects invariant. mikroview prints, it never
 // runs: composing text is the whole job of this module.
+import { parseAddress } from './addressMatch'
 import type { PolicyEdge } from './policy.svelte'
+import { isPort } from './portMatch'
 import type { ReachStrand } from './reach'
 
 export interface ComposeInput {
@@ -64,24 +66,26 @@ function quoteRouterOS(s: string): string {
   return s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$')
 }
 
-const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/
+// The prefix lengths a CIDR may carry, without a leading zero. Not
+// parseCidr: that one reads "/08" as "/8" for the filter boxes, and
+// nothing ambiguous goes into a pasted line.
 const IPV4_CIDR = /^\/(3[0-2]|[12]?\d)$/
-const IPV6 =
-  /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$/
 const IPV6_CIDR = /^\/(12[0-8]|1[01]\d|[1-9]?\d)$/
 
 // Everything placed in src-address=/dst-address= comes straight off the
 // wire (a syslog line anyone reaching that port can send), unquoted and
 // unquotable in RouterOS's own syntax -- so instead of escaping it, this
 // rejects anything that is not a plain IPv4/IPv6 address or CIDR before
-// it ever reaches the printed line.
+// it ever reaches the printed line. The address is read with the one
+// grammar (parseAddress, #1518); an IPv6 address written with an
+// embedded IPv4 tail ("::ffff:192.0.2.1") is valid there but is not
+// printed, so what reaches a router command does not widen.
 function isRouterOsAddress(s: string): boolean {
   const slash = s.indexOf('/')
-  const addr = slash === -1 ? s : s.slice(0, slash)
+  const addr = parseAddress(slash === -1 ? s : s.slice(0, slash))
   const suffix = slash === -1 ? '' : s.slice(slash)
-  if (IPV4.test(addr)) return suffix === '' || IPV4_CIDR.test(suffix)
-  if (IPV6.test(addr)) return suffix === '' || IPV6_CIDR.test(suffix)
-  return false
+  if (!addr || addr.dottedTail) return false
+  return suffix === '' || (addr.family === 4 ? IPV4_CIDR : IPV6_CIDR).test(suffix)
 }
 
 // protocol= is bare too, and the value is the flow event's own
@@ -116,7 +120,7 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/
 export function composeCommand(c: ComposeInput): string | null {
   if (!isRouterOsAddress(c.hostIp) || !isRouterOsAddress(c.target)) return null
   if (!PROTOCOL.test(c.proto)) return null
-  if (!Number.isInteger(c.port) || c.port < 0 || c.port > 65535) return null
+  if (!isPort(c.port)) return null
   if (CONTROL.test(c.hostName) || CONTROL.test(c.targetName) || CONTROL.test(c.placeBefore ?? '')) return null
   const src = c.direction === 'out' ? c.hostIp : c.target
   const dst = c.direction === 'out' ? c.target : c.hostIp
@@ -189,7 +193,7 @@ export function reachComposeInput(strand: ReachStrand, ctx: ReachComposeContext,
 
   const free = Number.parseInt(over.free ?? '', 10)
   const chosenPort =
-    !Number.isNaN(free) && free > 0 && free < 65536
+    isPort(free)
       ? { port: free, proto: 'tcp' }
       : (() => {
           const port = over.port ?? strand.portHits[0]?.port ?? null

@@ -4,7 +4,6 @@ package engine
 
 import (
 	"fmt"
-	"net"
 	"strconv"
 
 	"github.com/tomlawesome/mikroview/internal/store"
@@ -188,17 +187,14 @@ func logDispatchIndexBuilt(total int, global []*DeclarativeDefinition) {
 }
 
 // classKeyFor computes the classKey an event's field address would hit
-// in idx.byClass, if the address parses at all.
+// in idx.byClass, if the address has a class at all (ipscope.ClassOf,
+// the same call classificationMatches makes).
 func classKeyFor(field Field, addr string) (string, bool) {
-	ip := net.ParseIP(addr)
-	if ip == nil {
+	class, ok := homeScope.Load().ClassOf(addr)
+	if !ok {
 		return "", false
 	}
-	class := "external"
-	if !isPublicIP(ip) {
-		class = "internal"
-	}
-	return classKey(field, class), true
+	return classKey(field, string(class)), true
 }
 
 // Candidates returns the bounded subset of definitions that could match

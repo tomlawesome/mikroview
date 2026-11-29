@@ -8,13 +8,13 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net"
-	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/tomlawesome/mikroview/internal/ipscope"
 	"github.com/tomlawesome/mikroview/internal/logging"
 )
 
@@ -972,13 +972,12 @@ func remoteHost(conn net.Conn) string {
 // normaliseHost puts an address into the one form the configured-source
 // set is keyed on, so "::ffff:192.0.2.1" from a dual-stack listener and
 // "192.0.2.1" from config.yaml are the same device -- the same
-// normalisation device.Registry already applies to its own source keys.
+// normalisation device.Registry applies to its own source keys
+// (ipscope.Canonical). The trim in front is this listener's own: a host
+// that is not an address still loses its padding here, where Canonical
+// would return it as given.
 func normaliseHost(host string) string {
-	host = strings.TrimSpace(host)
-	if addr, err := netip.ParseAddr(host); err == nil {
-		return addr.Unmap().String()
-	}
-	return host
+	return ipscope.Canonical(strings.TrimSpace(host))
 }
 
 // rfc3164HeaderLen reports how many bytes at the start of data form a

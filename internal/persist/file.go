@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"sync"
 	"syscall"
+
+	"github.com/tomlawesome/mikroview/internal/atomicfile"
 )
 
 // LockFileSuffix names the sidecar lock file beside each file store:
@@ -129,57 +131,13 @@ func contentVersion(data []byte) int64 {
 // WriteFileAtomic replaces path's contents crash-safely: a temp file is
 // written in path's own directory, fsynced, renamed over path, and the
 // directory is fsynced after the rename. This is the same pattern
-// FileBackend.Save uses for its own document, factored out here so other
-// packages persisting a security-sensitive file (a sealed blob, a host
-// key) get the same durability guarantee without copying the dance --
-// see Save's own comment for why the plain rename alone is not enough.
+// FileBackend.Save uses for its own document; the sequence itself lives
+// in internal/atomicfile (#1511) so other packages persisting a
+// security-sensitive file (a sealed blob, a host key) get the same
+// durability guarantee without copying the dance -- see Save's own
+// comment for why the plain rename alone is not enough.
 func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
-	dir := filepath.Dir(path)
-	// #nosec G703 -- the path is this deployment's own configured store path, never file contents; gosec only reaches it through AdoptFile's os.ReadFile payload passed to Save.
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(dir, filepath.Base(path)+".tmp-*")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	cleanup := func() {
-		_ = f.Close()
-		// #nosec G703 -- the path is this deployment's own configured store path, never file contents; gosec only reaches it through AdoptFile's os.ReadFile payload passed to Save.
-		_ = os.Remove(tmp)
-	}
-	if err := f.Chmod(perm); err != nil {
-		cleanup()
-		return err
-	}
-	if _, err := f.Write(data); err != nil {
-		cleanup()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		cleanup()
-		return err
-	}
-	// #nosec G703 -- the path is this deployment's own configured store path, never file contents; gosec only reaches it through AdoptFile's os.ReadFile payload passed to Save.
-	if err := f.Close(); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	// #nosec G703 -- the path is this deployment's own configured store path, never file contents; gosec only reaches it through AdoptFile's os.ReadFile payload passed to Save.
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	// #nosec G703 -- the path is this deployment's own configured store path, never file contents; gosec only reaches it through AdoptFile's os.ReadFile payload passed to Save.
-	if d, err := os.Open(dir); err == nil {
-		// Best effort: some filesystems refuse to sync a directory, and
-		// a failure here costs durability of the rename, not
-		// correctness of the bytes.
-		_ = d.Sync()
-		_ = d.Close()
-	}
-	return nil
+	return atomicfile.WriteFile(path, data, perm)
 }
 
 // Save atomically replaces the file.
@@ -242,9 +200,10 @@ func (b *FileBackend) Save(ctx context.Context, payload []byte, expect int64) (i
 	// hypothetical: it is the recovery workflow docs/configuration.md
 	// documents, `docker compose exec ... -recover-admin-account`
 	// against a running server.
-	// The dance itself lives in WriteFileAtomic so the vault and the SFTP
-	// host key share it; the unique temp name and the fsync-before-rename
-	// are what the two comments above and in WriteFileAtomic explain.
+	// The dance itself lives in WriteFileAtomic (internal/atomicfile) so the
+	// vault and the SFTP host key share it; the unique temp name and the
+	// fsync-before-rename are what the two comments above and in
+	// atomicfile.WriteFile explain.
 	if err := WriteFileAtomic(b.path, payload, 0o600); err != nil {
 		return 0, err
 	}

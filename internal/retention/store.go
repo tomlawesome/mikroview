@@ -24,9 +24,34 @@ var logger = logging.New("retention")
 // by a deployment logging far more than it should -- which is exactly
 // the case that needs a second bound, because the day count alone would
 // let it fill the disk.
+//
+// These and the bounds below are the history's one set of figures
+// (#1512): internal/config and internal/api reference them rather than
+// typing their own copies.
 const (
 	DefaultDays     = 30
 	DefaultMaxBytes = 1 << 30 // 1 GiB
+)
+
+// The bounds on what an operator may newly ask for.
+//
+// MinDays: fewer than one day would drop the day just written on the
+// next flush, retention that reports itself on and keeps nothing.
+//
+// MinBytes: below about a megabyte the byte cap is smaller than a
+// single day at any realistic rate, so every flush would drop all but
+// the open day and the feature would report itself on while holding
+// hours.
+//
+// MaxDays is the right-hand end of the Settings slider. It bounds a new
+// figure only: a larger one already in force -- written in config.yaml
+// or stored before the cap existed -- is honoured and never clamped, so
+// upgrading deletes no history (owner, 2026-11-27). clamp below does
+// not apply it, by design.
+const (
+	MinDays  = 1
+	MinBytes = 1 << 20 // 1 MiB
+	MaxDays  = 365
 )
 
 // Flush policy. A batch is written when either bound is hit.

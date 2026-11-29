@@ -20,6 +20,7 @@ import { topologyNavState } from '../lib/topologyNav.svelte'
 import { authState } from '../lib/auth.svelte'
 import { coverageState } from '../lib/coverage.svelte'
 import { baselineState } from '../lib/baseline.svelte'
+import { hostsState } from '../lib/hosts.svelte'
 import { EMPTY_OFF_BASELINE, type OffBaselineLine } from '../lib/baseline'
 import type { ClientEvent, Device, FirewallEvent } from '../lib/types'
 import { emptyFilters } from '../lib/types'
@@ -72,6 +73,26 @@ afterEach(() => {
 const key = (el: Element, k: string, shift = false) => {
   el.dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey: shift, bubbles: true }))
   flushSync()
+}
+
+// #1521: a request that has not answered yet, so a second firing lands
+// while the first is still in flight.
+function pendingWrite() {
+  let release!: (ok: boolean) => void
+  const promise = new Promise<boolean>((r) => (release = r))
+  return { promise, release }
+}
+
+// Fires an action twice the ways the button's own `disabled` cannot stop:
+// twice in the same tick (before the re-render has set the attribute),
+// then once more with the attribute forced off after the re-render. What
+// is left to refuse the repeat is the handler itself.
+function fireRepeatedly(btn: HTMLButtonElement) {
+  btn.click()
+  btn.click()
+  flushSync()
+  btn.disabled = false
+  btn.click()
 }
 
 describe('City', () => {
@@ -409,6 +430,67 @@ describe('City', () => {
     expect(declare.mock.calls[0][1]).toBe('the servers answer, they never call back')
     authState.role = ''
     authState.username = ''
+  })
+
+  // #1521: the same tests Topography is held to, so the two surfaces'
+  // re-entry and refusal behaviour cannot drift apart again.
+  async function openDeclareForm(container: Element, reason: string) {
+    const wall = [...container.querySelectorAll('[data-wall]')].find((w) => w.getAttribute('aria-label')?.includes('dark'))
+    await fireEvent.pointerEnter(wall!)
+    flushSync()
+    await fireEvent.click(container.querySelector('.bcard .pin') as HTMLElement)
+    flushSync()
+    await fireEvent.input(container.querySelector('.bcard .form input:not([type])') as HTMLInputElement, { target: { value: reason } })
+    flushSync()
+    return container.querySelector('.bcard .go') as HTMLButtonElement
+  }
+
+  it('sends one declaration when Declare is fired again before the first answers (#1521)', async () => {
+    authState.role = 'admin'
+    authState.username = 'alex'
+    const gate = pendingWrite()
+    const declare = vi.spyOn(coverageState, 'declare').mockReturnValue(gate.promise)
+    const { container } = render(City, { props: { stop: 'district', ground } })
+    fireRepeatedly(await openDeclareForm(container, 'noise'))
+    await tick()
+    expect(declare).toHaveBeenCalledTimes(1)
+    gate.release(true)
+    await tick()
+    authState.role = ''
+    authState.username = ''
+  })
+
+  it('still tries the other direction when the first is refused (#1521)', async () => {
+    authState.role = 'admin'
+    authState.username = 'alex'
+    const declare = vi.spyOn(coverageState, 'declare').mockResolvedValueOnce(false).mockResolvedValue(true)
+    const { container } = render(City, { props: { stop: 'district', ground } })
+    await fireEvent.click(await openDeclareForm(container, 'noise'))
+    await tick()
+    expect(declare.mock.calls.map((c) => c[0])).toEqual(['bridge-lan|vlan-srv', 'vlan-srv|bridge-lan'])
+    authState.role = ''
+    authState.username = ''
+  })
+
+  it('sends one undeclare when undeclare is fired again before the first answers (#1521)', async () => {
+    authState.role = 'admin'
+    coverageState.declarations = [
+      { key: 'bridge-lan|vlan-srv', reason: 'noise', declaredBy: 'alex', declaredAt: '2026-09-01T14:20:00Z' },
+      { key: 'vlan-srv|bridge-lan', reason: 'noise', declaredBy: 'alex', declaredAt: '2026-09-01T14:20:00Z' },
+    ]
+    const gate = pendingWrite()
+    const undeclare = vi.spyOn(coverageState, 'undeclare').mockReturnValue(gate.promise)
+    const { container } = render(City, { props: { stop: 'district', ground } })
+    const wall = [...container.querySelectorAll('[data-wall]')].find((w) => w.getAttribute('aria-label')?.includes('dark'))
+    await fireEvent.pointerEnter(wall!)
+    flushSync()
+    fireRepeatedly(container.querySelector('.bcard .acts button.hot') as HTMLButtonElement)
+    await tick()
+    expect(undeclare).toHaveBeenCalledTimes(1)
+    gate.release(true)
+    await tick()
+    coverageState.declarations = []
+    authState.role = ''
   })
 
   it('shows a declared boundary’s reason, who and when, and offers undeclare', async () => {
@@ -1103,6 +1185,79 @@ describe('the host card says each fact once, and only the ones it has (#1165)', 
     const guest = [...container.querySelectorAll('.plate')].find((p) => p.getAttribute('aria-label')?.startsWith('Guest'))
     expect(guest?.getAttribute('aria-label')).toContain('1 host,')
     expect(guest?.getAttribute('aria-label')).not.toContain('1 hosts')
+  })
+})
+
+// #1521: the host card's writes refuse re-entry (markBusy). The same tests
+// Topography is held to; its no-key case has no twin here because this
+// card draws no mark control at all for a host with no register key.
+describe('the host card writes once however often it is pressed (#1521)', () => {
+  const GUEST = 'vlan-guest/10.40.0.10'
+  const keyedGround = (over: Partial<ReturnType<typeof bufferHost>> = {}) =>
+    layoutGround({
+      ...mockupEstate(),
+      zones: mockupEstate().zones.map((z) =>
+        z.id === 'vlan-guest' ? { ...z, hosts: [{ ...bufferHost('10.40.0.10', '10.40.0.10'), key: 'bridge4|10.40.0.10', ...over }] } : z,
+      ),
+    })
+
+  async function openCard(g: ReturnType<typeof keyedGround>) {
+    const { container } = render(City, { props: { stop: 'street', ground: g } })
+    fireEvent.pointerEnter(container.querySelector('[data-cid="' + GUEST + '"]') as Element)
+    flushSync()
+    await tick()
+    return container
+  }
+
+  const act = (container: Element, label: string) =>
+    [...container.querySelectorAll<HTMLButtonElement>('.bcard.hcard .acts button')].find((b) => b.textContent?.trim() === label)!
+
+  beforeEach(() => {
+    authState.role = 'admin'
+    authState.username = 'alex'
+    vi.spyOn(hostsState, 'refresh').mockResolvedValue(undefined)
+  })
+
+  afterEach(() => {
+    authState.role = ''
+    authState.username = ''
+  })
+
+  it('sends one mark when Mark is fired again before the first answers', async () => {
+    const gate = pendingWrite()
+    const mark = vi.spyOn(hostsState, 'mark').mockReturnValue(gate.promise)
+    const container = await openCard(keyedGround())
+    act(container, 'mark quiet on purpose ▸').click()
+    flushSync()
+    await fireEvent.input(container.querySelector('.bcard.hcard .form input') as HTMLInputElement, { target: { value: 'switched off at the wall' } })
+    flushSync()
+    fireRepeatedly(container.querySelector('.bcard.hcard .form .go') as HTMLButtonElement)
+    await tick()
+    expect(mark).toHaveBeenCalledTimes(1)
+    gate.release(true)
+    await tick()
+  })
+
+  it('sends one dismissal when dismiss is fired again before the first answers', async () => {
+    const gate = pendingWrite()
+    const mark = vi.spyOn(hostsState, 'mark').mockReturnValue(gate.promise)
+    const container = await openCard(keyedGround())
+    fireRepeatedly(act(container, 'dismiss ▸'))
+    await tick()
+    expect(mark).toHaveBeenCalledTimes(1)
+    gate.release(true)
+    await tick()
+  })
+
+  it('sends one unmark when unmark is fired again before the first answers', async () => {
+    const gate = pendingWrite()
+    const unmark = vi.spyOn(hostsState, 'unmark').mockReturnValue(gate.promise)
+    const container = await openCard(keyedGround({ presence: 'intended', reason: 'switched off at the wall', markedBy: 'alex', markedAt: '2026-09-01T14:20:00Z' }))
+    fireRepeatedly(act(container, 'unmark ▸'))
+    await tick()
+    expect(unmark).toHaveBeenCalledTimes(1)
+    gate.release(true)
+    await tick()
   })
 })
 
@@ -1986,6 +2141,24 @@ describe('City: brightness by baseline', () => {
 
       const c = await openCard(container, pick.r.id)
       expect(perLineActs(c).map((b) => b.dataset.expectedOne)).toEqual(['k1', 'k2', 'k3'])
+    })
+
+    // #1521: stops at the first refusal, clears busy, leaves the form open.
+    it('stops at the first refusal, clears busy, and leaves the form open (#1521)', async () => {
+      const expected = vi.spyOn(baselineState, 'expected').mockResolvedValue(false)
+      const pick = pairRoad()!
+      baselineState.off = offDoc(threeOn(pick))
+      const { container } = render(City, { props: { stop: 'district', ground } })
+
+      await openCard(container, pick.r.id)
+      bulkAct(card(container))!.click()
+      flushSync()
+      await say(container, 'the whole road is the new replication link')
+
+      expect(expected).toHaveBeenCalledTimes(1)
+      const go = card(container).querySelector<HTMLButtonElement>('.form .go')
+      expect(go, 'the form should still be open after a refusal').not.toBeNull()
+      expect(go!.disabled).toBe(false)
     })
 
     it('marks only the line whose own action was clicked', async () => {

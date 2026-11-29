@@ -14,6 +14,7 @@ import (
 
 	"github.com/tomlawesome/mikroview/internal/ipscope"
 	"github.com/tomlawesome/mikroview/internal/matchlog"
+	"github.com/tomlawesome/mikroview/internal/portspec"
 	"github.com/tomlawesome/mikroview/internal/store"
 )
 
@@ -282,7 +283,7 @@ func parsePort(s string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("engine: invalid port value %q: %w", s, err)
 	}
-	if n < 1 || n > 65535 {
+	if n < 1 || !portspec.Valid(n) {
 		return 0, fmt.Errorf("engine: port %d out of range [1,65535]", n)
 	}
 	return n, nil
@@ -430,19 +431,22 @@ func isPublicIP(ip net.IP) bool {
 	return ok && homeScope.Load().IsPublic(addr)
 }
 
+// classificationMatches answers a matches_classification condition. It
+// classifies through ipscope.ClassOf, as classKeyFor does, so an address
+// with no class there (unparsable, padded or zoned) matches neither
+// "internal" nor "external" here either (#1531).
 func classificationMatches(scope *ipscope.Scope, class, addr string) bool {
 	if class == "any" {
 		return true
 	}
-	ip, err := netip.ParseAddr(addr)
-	if err != nil {
+	got, ok := scope.ClassOf(addr)
+	if !ok {
 		return false
 	}
-	public := scope.IsPublic(ip)
 	if class == "internal" {
-		return !public
+		return got == ipscope.Internal
 	}
-	return public // "external"
+	return got == ipscope.External // "external"
 }
 
 func compileAddressCondition(c Condition, scope *ipscope.Scope) (conditionMatcher, error) {

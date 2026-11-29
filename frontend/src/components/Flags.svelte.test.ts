@@ -32,6 +32,7 @@ import { appState } from '../lib/state.svelte'
 import { topologyNavState } from '../lib/topologyNav.svelte'
 import { droplistNavState } from '../lib/droplistNav.svelte'
 import { countryFlag } from '../lib/format'
+import { labelFor } from '../lib/metricsSeries'
 import type { Flag } from '../lib/types'
 // Read as text for the CSS claims below, the same way
 // LiveTable.svelte.test.ts proves its sticky head's supporting rules.
@@ -200,6 +201,32 @@ describe('a custom detection type renders without crashing', () => {
     render(Flags)
     flushSync()
     expect(screen.getByText('▲ live-custom-detection watch')).toBeTruthy()
+  })
+})
+
+// #1519: AuditLog and Flags each had their own fallback for a type the
+// label table does not know; both now read metricsSeries.ts's one
+// labelFor. The exact fallback form is the builder's choice, so the test
+// compares against labelFor itself (AuditLog.svelte.test.ts holds the
+// other half, against the same function).
+describe('an unknown flag type reads labelFor\'s fallback (#1519)', () => {
+  it('shows labelFor(type) as the row\'s flag label', () => {
+    authState.state = 'authenticated'
+    authState.role = 'admin'
+    flagsState.list = [testFlag({ id: 'odd1', type: 'odd_custom_type' as never })]
+    render(Flags)
+    flushSync()
+    const cell = document.querySelector('tr.frow td')
+    const here = (cell?.textContent ?? '').trim().replace(/^\S+\s+/, '')
+    expect(here).toBe(labelFor('odd_custom_type' as never))
+  })
+})
+
+// #1519: Flags.svelte's episodeParams and filterToTarget were the same
+// per-type switch twice; the target now reads through one targetParts.
+describe('Flags.svelte parses a flag target in one place (#1519)', () => {
+  it('has at most one per-type switch over the target-shaped types', () => {
+    expect(flagsSource.split("case 'distributed_brute_force':").length - 1).toBeLessThanOrEqual(1)
   })
 })
 
@@ -2006,5 +2033,188 @@ describe('a failed verdict uses the shared failure line (#1540 C4)', () => {
     const line = screen.getByRole('alert')
     expect(line.textContent?.trim()).toBe('Could not record the verdict: network unreachable')
     expect(line.classList.contains('failure-line')).toBe(true)
+  })
+})
+
+// #1519 (one flag wording table): what a flag's target turns into, per flag
+// type -- the query sent through fetchFlagEpisode when the drawer opens, and
+// what the drawer's "open in stream" button sets on appState. Written from
+// the ratified table, not from the code that reads the target.
+describe('what each flag type filters on (#1519)', () => {
+  type Episode = { ip?: string; port?: string; rule?: string; device?: string }
+  type Stream = { key: 'srcQuery' | 'port' | 'rule' | 'device'; value: string }
+  type Row = { type: string; target: string; episode: Episode; stream: Stream | null | 'none' }
+  // stream: a filter pair -> view becomes live with that one filter set;
+  // null -> view becomes live with no filter set; 'none' -> no effect at all.
+
+  const ipTypes = [
+    'port_scan',
+    'activity_spike',
+    'critical_port',
+    'outbound_anomaly',
+    'internal_recon',
+    'low_slow_scan',
+    'off_hours_activity',
+    'unexpected_mail_sender',
+    'known_bad_ip',
+  ]
+  const rows: Row[] = [
+    ...ipTypes.map((type): Row => ({
+      type,
+      target: '198.51.100.7',
+      episode: { ip: '198.51.100.7' },
+      stream: { key: 'srcQuery', value: '198.51.100.7' },
+    })),
+    {
+      type: 'repeated_drops',
+      target: '198.51.100.7 -> port 22',
+      episode: { ip: '198.51.100.7' },
+      stream: { key: 'srcQuery', value: '198.51.100.7' },
+    },
+    { type: 'distributed_brute_force', target: 'port 22', episode: { port: '22' }, stream: { key: 'port', value: '22' } },
+    { type: 'rule_spike', target: 'drop-wan-in', episode: { rule: 'drop-wan-in' }, stream: { key: 'rule', value: 'drop-wan-in' } },
+    { type: 'stale_rule', target: 'drop-wan-in', episode: { rule: 'drop-wan-in' }, stream: { key: 'rule', value: 'drop-wan-in' } },
+    // A rule label that happens to end like a "-> port N" target is still
+    // the whole label.
+    { type: 'rule_spike', target: 'fwd -> port 5', episode: { rule: 'fwd -> port 5' }, stream: { key: 'rule', value: 'fwd -> port 5' } },
+    { type: 'device_silence', target: 'router-1', episode: { device: 'router-1' }, stream: { key: 'device', value: 'router-1' } },
+    { type: 'device_silence', target: 'gw -> port 9', episode: { device: 'gw -> port 9' }, stream: { key: 'device', value: 'gw -> port 9' } },
+    { type: 'global_spike', target: 'global', episode: {}, stream: 'none' },
+    { type: 'new_device', target: 'AA:BB:CC:00:11:22', episode: {}, stream: 'none' },
+    { type: 'odd_custom_type', target: 'anything', episode: {}, stream: null },
+  ]
+
+  async function openDrawer(type: string, target: string) {
+    authState.state = 'authenticated'
+    authState.role = 'admin'
+    flagsState.list = [testFlag({ id: 'pt1', type: type as never, target })]
+    render(Flags)
+    flushSync()
+    await fireEvent.click(document.querySelector('tr.frow') as HTMLElement)
+    flushSync()
+  }
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(fetchFlagEpisode).mockResolvedValue({
+      events: [],
+      hasMore: false,
+      windowStart: '2026-01-01T00:00:00Z',
+      serverTime: '2026-01-01T00:00:00Z',
+    })
+    appState.resetFilters()
+    appState.view = 'flags'
+  })
+
+  it.each(rows)('$type, target "$target": the episode query', async ({ type, target, episode }) => {
+    await openDrawer(type, target)
+
+    expect(fetchFlagEpisode).toHaveBeenCalledTimes(1)
+    const query = vi.mocked(fetchFlagEpisode).mock.calls[0][0] as Episode
+    for (const key of ['ip', 'port', 'rule', 'device'] as const) {
+      expect(query[key], key).toBe(episode[key])
+    }
+  })
+
+  it.each(rows)('$type, target "$target": what "open in stream" sets', async ({ type, target, stream }) => {
+    await openDrawer(type, target)
+    const button = screen.queryByRole('button', { name: /open in stream/ })
+
+    if (stream === 'none') {
+      // Either the button is not offered, or pressing it does nothing.
+      if (button) {
+        await fireEvent.click(button)
+        flushSync()
+      }
+      expect(appState.view).toBe('flags')
+      expect(appState.hasActiveFilters).toBe(false)
+      return
+    }
+
+    expect(button).not.toBeNull()
+    await fireEvent.click(button as HTMLElement)
+    flushSync()
+
+    expect(appState.view).toBe('live')
+    const set = Object.entries(appState.filters).filter(([k, v]) => k !== 'ruleRegex' && v !== '')
+    expect(set).toEqual(stream === null ? [] : [[stream.key, stream.value]])
+  })
+})
+
+// #1518 review: the drawer's "watch this source" and "block…" decide from
+// the flag's target. A new_device flag's target is a MAC address: it can be
+// watched (a fence on that device) but never blocked (the drop list holds
+// IP addresses). A target that is neither an address nor a MAC offers
+// neither.
+describe('the drawer’s watch and block actions by target kind (#1518)', () => {
+  async function openDrawer() {
+    render(Flags)
+    flushSync()
+    await fireEvent.click(document.querySelector('tr.frow') as HTMLElement)
+    flushSync()
+  }
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(fetchFlagEpisode).mockResolvedValue({
+      events: [],
+      hasMore: false,
+      windowStart: '2026-01-01T00:00:00Z',
+      serverTime: '2026-01-01T00:00:00Z',
+    })
+    authState.state = 'authenticated'
+    authState.role = 'admin'
+    appState.view = 'flags'
+    topologyNavState.pendingWatchDraft = null
+    droplistNavState.pendingDraft = null
+  })
+
+  it('offers "watch this source" for a new_device flag whose target is a MAC, and requests a fence on it', async () => {
+    flagsState.list = [testFlag({ id: 'm1', type: 'new_device', target: 'AA:BB:CC:00:11:22' })]
+    await openDrawer()
+
+    await fireEvent.click(screen.getByRole('button', { name: 'watch this source' }))
+    flushSync()
+
+    expect(topologyNavState.pendingWatchDraft).toEqual(expect.objectContaining({ who: 'AA:BB:CC:00:11:22', mode: 'fence' }))
+    expect(appState.view).toBe('watchlist')
+  })
+
+  it('offers it to a user who can edit but is not an admin', async () => {
+    authState.role = 'user'
+    flagsState.list = [testFlag({ id: 'm1', type: 'new_device', target: 'AA:BB:CC:00:11:22' })]
+    await openDrawer()
+
+    expect(screen.getByRole('button', { name: 'watch this source' })).toBeTruthy()
+  })
+
+  it('never offers "block…" for a MAC target, even to an admin', async () => {
+    flagsState.list = [testFlag({ id: 'm1', type: 'new_device', target: 'AA:BB:CC:00:11:22' })]
+    await openDrawer()
+
+    expect(screen.queryByRole('button', { name: 'block…' })).toBeNull()
+  })
+
+  const neither: [string, Partial<Flag>][] = [
+    ['a rule label', { type: 'rule_spike', target: 'drop-wan-in' }],
+    ['a port', { type: 'distributed_brute_force', target: 'port 22' }],
+    ['a malformed address', { type: 'port_scan', target: 'dead:beef' }],
+  ]
+  for (const [what, flag] of neither) {
+    it(`offers neither watch this source nor block… for ${what}`, async () => {
+      flagsState.list = [testFlag({ id: 'n1', ...flag })]
+      await openDrawer()
+
+      expect(screen.queryByRole('button', { name: 'watch this source' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'block…' })).toBeNull()
+    })
+  }
+
+  it('still offers both for an address target', async () => {
+    flagsState.list = [testFlag({ id: 'a1', type: 'port_scan', target: '198.51.100.7' })]
+    await openDrawer()
+
+    expect(screen.getByRole('button', { name: 'watch this source' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'block…' })).toBeTruthy()
   })
 })

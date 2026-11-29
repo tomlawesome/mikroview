@@ -22,10 +22,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/term"
+
+	"github.com/tomlawesome/mikroview/internal/textcheck"
 )
 
 // componentWidth is the padded width of the component column, sized to
@@ -329,9 +330,9 @@ func formatLine(ts string, level slog.Level, component, message, attrs string, c
 // accounts than the one it actually read -- which is the exact defect in
 // CVE-2025-55754 (Tomcat) and CVE-2025-48432 (Django).
 //
-// Control characters and Unicode format characters (the bidi overrides
+// Control characters, Unicode format characters (the bidi overrides
 // that let text render in an order other than the one it is stored in)
-// are replaced with U+FFFD, so their presence is visible rather than
+// and line/paragraph separators are replaced with U+FFFD, so their presence is visible rather than
 // silently dropped.
 func Printable(s string) string {
 	if !strings.ContainsFunc(s, unsafeForTerminal) {
@@ -345,6 +346,10 @@ func Printable(s string) string {
 	}, s)
 }
 
+// unsafeForTerminal is internal/textcheck's character rule plus
+// utf8.RuneError, which is how an invalid byte arrives here: text
+// already stored is replaced character by character rather than
+// refused, so the invalid-UTF-8 half of the rule becomes a character.
 func unsafeForTerminal(r rune) bool {
-	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == utf8.RuneError
+	return textcheck.UnsafeRune(r) || r == utf8.RuneError
 }

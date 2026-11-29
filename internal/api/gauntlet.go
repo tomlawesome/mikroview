@@ -558,7 +558,19 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("/api/auth/", auth)
 	mux.Handle("/api/tokens", auth)
 	mux.Handle("/api/tokens/", auth)
-	return s.Gate.Protect(withCaller(mux))
+	return noStore(s.Gate.Protect(withCaller(mux)))
+}
+
+// noStore is the one place every /api reply gets Cache-Control: no-store
+// (#1503), so no browser or proxy keeps account or log data. It wraps the
+// whole gate, so replies the gate serves itself (401/403/404, /api/auth/*)
+// are covered. The header is set before the handler runs, so a handler
+// that deliberately sets another Cache-Control still overrides it.
+func noStore(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
 }
 
 // registerBearerRoutes gives gate the three bearer muxes, in the order
