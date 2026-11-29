@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign-in motion — round 1</title>
+<style>
+body { margin: 0; background: #06080e; color: #e9eefb; font: 15px/1.5 -apple-system, 'Segoe UI', system-ui, sans-serif; padding: 40px; }
+main { max-width: 1240px; }
+h1 { font-size: 22px; margin: 0 0 6px; } h1 small { font-size: 14px; color: #e8b05a; font-weight: 400; }
+h2 { font-size: 17px; margin: 38px 0 6px; }
+p, li { color: #97a4c4; max-width: 760px; } li { margin: 3px 0; } b, strong { color: #e9eefb; font-weight: 600; }
+a { color: #9db8e8; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 18px; }
+.card { border: 1px solid rgba(160,185,230,0.2); border-radius: 10px; overflow: hidden; background: #0f1422; display: flex; flex-direction: column; }
+.card > a.open { display: block; color: inherit; text-decoration: none; }
+.card > a.open:hover b { color: #9db8e8; }
+.card img { width: 100%; display: block; border-bottom: 1px solid rgba(160,185,230,0.15); }
+.card .b { padding: 14px 16px 4px; } .card b { display: block; font-size: 17px; } .card .b span { color: #97a4c4; font-size: 13.5px; }
+.card dl { margin: 6px 16px 12px; font-size: 13px; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; }
+.card dt { color: #55628a; white-space: nowrap; } .card dd { margin: 0; color: #97a4c4; }
+.card .more { margin-top: auto; padding: 10px 16px 14px; font-size: 13px; color: #55628a; border-top: 1px solid rgba(160,185,230,0.1); }
+.sheets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 14px; }
+.sheets a { display: block; text-decoration: none; }
+.sheets img { width: 100%; display: block; aspect-ratio: 16/9; object-fit: cover; object-position: top left; border-radius: 6px; border: 1px solid rgba(160,185,230,0.15); }
+.sheets a:hover img { border-color: #9db8e8; }
+.sheets small { display: block; color: #97a4c4; font-size: 12px; margin-top: 4px; }
+@media (max-width: 900px) { body { padding: 18px; } .grid { grid-template-columns: 1fr; } .sheets { grid-template-columns: repeat(2, 1fr); } }
+</style></head><body><main>
+<h1>Sign-in motion — round 1 <small>— #1573, not yet ruled on</small></h1>
+<p>The door and the long way in to the wizard stay exactly as ratified. This round is about the moments around them, which today cut, blink or flash white: loading the page, a wrong password, password to code, code to the app, and signing out.</p>
+<p>Each page below plays all six moments. Use the bar along the bottom: pick a moment, switch between <b>Today</b> and <b>Proposed</b>, and tick <b>Quarter speed</b> to watch it slowly. The door is live too: type <i>wrong</i> as the password to be refused.</p>
+
+<h2>Three ways for the door to hand over to the app</h2>
+<p>They differ in three moments only: the page loading, the door giving way to the app, and signing out.</p>
+<div class="grid">
+  <div class="card">
+    <a class="open" href="ao-fade.html?scene=app"><img src="shots/ao-card.png" alt="Four stills: the door fades over the finished app"><div class="b"><b>Fade</b><span>The quiet one. The door fades away over an app that is already whole.</span></div></a>
+    <dl><dt>Page loads</dt><dd>Dark from the first frame, then the door arrives as it does today.</dd>
+      <dt>Into the app</dt><dd>One fade, a third of a second.</dd>
+      <dt>Sign out</dt><dd>The app dims to dark, then the door arrives.</dd></dl>
+    <div class="more">Stills: <a href="shots/ao-cold.png">page loads</a> · <a href="shots/ao-app.png">into the app</a> · <a href="shots/ao-app-slow.png">slow server</a> · <a href="shots/ao-out.png">sign out</a> · record letter AO</div>
+  </div>
+  <div class="card">
+    <a class="open" href="ap-let-go.html?scene=app"><img src="shots/ap-card.png" alt="Four stills: the door fades while the app rises in groups"><div class="b"><b>Let go</b><span>The door fades and the app comes up behind it in groups, left to right.</span></div></a>
+    <dl><dt>Page loads</dt><dd>Dark, then the box lights, then the fields rise one after another.</dd>
+      <dt>Into the app</dt><dd>The box opens a little as it fades; the app's parts rise in turn.</dd>
+      <dt>Sign out</dt><dd>The app's parts leave in turn, then the box lights and the fields rise.</dd></dl>
+    <div class="more">Stills: <a href="shots/ap-cold.png">page loads</a> · <a href="shots/ap-app.png">into the app</a> · <a href="shots/ap-app-slow.png">slow server</a> · <a href="shots/ap-out.png">sign out</a> · record letter AP</div>
+  </div>
+  <div class="card">
+    <a class="open" href="aq-wordmark.html?scene=app"><img src="shots/aq-card.png" alt="Four stills: the wordmark flies from the door to the top bar"><div class="b"><b>The wordmark travels</b><span>The MIKROVIEW box flies from the door to its place in the top bar, and back on sign-out.</span></div></a>
+    <dl><dt>Page loads</dt><dd>Dark and the box from the first frame; the fields rise when the app is up.</dd>
+      <dt>Into the app</dt><dd>The box shrinks into the bar's wordmark; the rest of the app rises once it has landed.</dd>
+      <dt>Sign out</dt><dd>The app goes dark and the wordmark flies back to the middle, where it becomes the door's box.</dd></dl>
+    <div class="more">Stills: <a href="shots/aq-cold.png">page loads</a> · <a href="shots/aq-app.png">into the app</a> · <a href="shots/aq-app-slow.png">slow server</a> · <a href="shots/aq-out.png">sign out</a> · record letter AQ</div>
+  </div>
+</div>
+
+<h2>The same in all three</h2>
+<ul>
+  <li><b>Never white.</b> The page is dark from its very first frame.</li>
+  <li><b>The door stands still while a step changes.</b> Password to code: the old fields fade, the box glides up, the new step fades in. The box and the rain never blink or start over.</li>
+  <li><b>A wrong password does not jump.</b> Room opens, then the red line fades in.</li>
+  <li><b>"Use a recovery code instead"</b> fades only the field and the link that change.</li>
+  <li><b>The button dims at once</b> and says "Please wait…" only when the wait is long enough to be worth saying (0.4 s).</li>
+  <li><b>The door waits for the app.</b> On a right code the fields let go at once; the box and the rain hold until the app has something to show, up to 1.5 s, the box breathing if it is more than half a second. No more cut to a near-empty page.</li>
+  <li><b>Sign-out leaves on purpose</b> before the page reloads, instead of a cut and a third of a second of nothing.</li>
+  <li><b>Reduced motion:</b> short fades only, nothing moves, the rain stands still.</li>
+</ul>
+<div class="sheets">
+  <a href="shots/all-code.png"><img src="shots/all-code.png" alt=""><small>Password → code</small></a>
+  <a href="shots/all-wrong.png"><img src="shots/all-wrong.png" alt=""><small>Wrong password</small></a>
+  <a href="shots/all-wrong-slow.png"><img src="shots/all-wrong-slow.png" alt=""><small>Wrong password, slow server</small></a>
+  <a href="shots/all-recovery.png"><img src="shots/all-recovery.png" alt=""><small>Recovery code instead</small></a>
+</div>
+
+<h2>What it does today</h2>
+<p>The prototype's replay of the running app, from the frame-by-frame record on #1573.</p>
+<div class="sheets">
+  <a href="shots/today-cold.png"><img src="shots/today-cold.png" alt=""><small>Page loads: white, then a cut to dark</small></a>
+  <a href="shots/today-wrong.png"><img src="shots/today-wrong.png" alt=""><small>Wrong password: the line pops in</small></a>
+  <a href="shots/today-code.png"><img src="shots/today-code.png" alt=""><small>Password → code: an empty frame, the rain starts over</small></a>
+  <a href="shots/today-recovery.png"><img src="shots/today-recovery.png" alt=""><small>Recovery code instead: instant</small></a>
+  <a href="shots/today-app.png"><img src="shots/today-app.png" alt=""><small>Code → app: a cut to a near-empty page</small></a>
+  <a href="shots/today-app-slow.png"><img src="shots/today-app-slow.png" alt=""><small>Code → app, slow server</small></a>
+  <a href="shots/today-out.png"><img src="shots/today-out.png" alt=""><small>Sign out: a cut, then nothing, then the door</small></a>
+</div>
+
+<h2>Reduced motion</h2>
+<div class="sheets">
+  <a href="shots/reduced-cold.png"><img src="shots/reduced-cold.png" alt=""><small>Page loads</small></a>
+  <a href="shots/reduced-code.png"><img src="shots/reduced-code.png" alt=""><small>Password → code</small></a>
+  <a href="shots/reduced-app.png"><img src="shots/reduced-app.png" alt=""><small>Code → app</small></a>
+  <a href="shots/reduced-out.png"><img src="shots/reduced-out.png" alt=""><small>Sign out</small></a>
+</div>
+
+<h2>Not drawn in this round</h2>
+<ul>
+  <li>The app behind the door is the fall page from the wizard rounds, standing in for the real shell.</li>
+  <li>Session expiry would play as sign-out does. Setting up a second factor, first run, passkeys and "set a new password" would change steps the same way password to code does.</li>
+  <li>The waits (0.4 s, 0.5 s, 1.5 s) are first guesses and easy to change.</li>
+</ul>
+<p>Record: <a href="README.md">README.md</a> in this folder.</p>
+</main></body></html>

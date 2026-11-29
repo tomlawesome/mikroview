@@ -1,0 +1,114 @@
+/* Sign-in motion, round 6: what the round adds on top of wizard round
+   15's files (round 2's copies in ../round-2/way-in/), which are loaded
+   first and not edited.
+     1. the real door: AuthScreen.svelte's style block, so the door here
+        is the one in the app and not round 15's stand-in;
+     2. the door's own small moves, proposed;
+     3. the door after a way out (each drawn in way-in.js), and a
+        reload, proposed;
+     4. furniture: the account menu stand-in and the play buttons. */
+
+/* ---- 1. the real door (AuthScreen.svelte), scoped under .door because
+   the fall's column header is also called .col ---- */
+.door .stack { position: absolute; left: 0; top: 0; width: 100%; transform: none; gap: 0; padding: 0 20px; box-sizing: border-box; }
+.door .wm-box { margin: 0 auto 22px; background: transparent; }
+.door .col { width: 100%; max-width: 260px; display: flex; flex-direction: column; gap: 12px; position: static; }
+.door .form-body { width: 100%; display: flex; flex-direction: column; gap: 14px; }
+.door h1 { margin: 0; font-size: 30px; font-weight: 600; letter-spacing: -0.01em; color: var(--fg); text-align: center; }
+.door .subtitle { margin: -6px 0 14px; font-size: 13px; line-height: 1.5; color: var(--fg-dim); text-align: center; }
+.door label { width: 100%; display: flex; flex-direction: column; gap: 6px; }
+.door input { width: 100%; box-sizing: border-box; background: transparent; border: 0; border-bottom: 1px solid var(--border); color: var(--fg); border-radius: 0; padding: 7px 4px; font: 13.5px var(--font-sans); text-align: center; }
+.door input::placeholder { color: var(--fg-dim); opacity: 1; }
+.door input:focus { outline: none; border-bottom-color: var(--accent); }
+.door .submit-btn { align-self: center; margin-top: 12px; background: transparent; border: 1px solid var(--hair-2); color: var(--accent); font: 600 13px var(--font-sans); letter-spacing: 0.04em; border-radius: 999px; padding: 7px 30px; cursor: pointer; white-space: nowrap; }
+.door .submit-btn:hover { border-color: var(--accent); }
+.door .submit-btn:disabled { opacity: 0.5; cursor: default; }
+.door .link-btn { width: 100%; background: transparent; border: 0; color: var(--fg-dim); font: 12px var(--font-sans); text-decoration: underline; text-underline-offset: 2px; padding: 2px; cursor: pointer; }
+.door .link-btn:hover { color: var(--fg-muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---- 2. the door's own small moves, proposed ---- */
+/* The box never moves. The stack hangs from a fixed top (set from script
+   to where the app centres the password step today) instead of being
+   centred by its own height, so a taller step grows downwards. */
+
+/* the red line: centred (today it sits left under centred fields). Its
+   room opens first, the pill easing down, then the words fade in. */
+.door .error { width: 100%; margin: 0; color: var(--reject); font-size: 13px; line-height: 1.5; text-align: center; overflow: hidden; animation: error-room 220ms cubic-bezier(.2, 0, 0, 1), fade 220ms ease-out 100ms backwards; }
+@keyframes error-room { from { max-height: 0; margin-top: -14px; } to { max-height: 40px; margin-top: 0; } }
+@keyframes fade { from { opacity: 0; } }
+
+/* a step changes: what is under the box fades out, the new step fades
+   in. The box and the rain are not taken down. */
+.door .form-body.out > * { opacity: 0; transition: opacity 120ms linear; }
+.door .form-body > .in { animation: fade 220ms ease-out backwards; }
+/* the pill dims at once; its width eases if its word has to change */
+.door .submit-btn { transition: opacity 120ms linear, border-color 120ms linear; }
+
+/* ---- 3. back to the door, and a reload ---- */
+/* sign out is one of the ways out, drawn on the canvas by way-in.js. Only
+   reduced motion uses this dim instead. */
+body.leaving .page { opacity: 0; transition: opacity 200ms linear; }
+body.leaving .door .stack, body.leaving .door .fullfall, body.leaving .door .clear { visibility: hidden; }   /* the door is not under the app: nothing shows through as it dims */
+/* the reload itself: only the dark ground. Nothing eases while it is
+   dark, so nothing is caught half-faded when the page comes back. */
+body.dark .page, body.dark .door .stack, body.dark .door .fullfall, body.dark .door .clear { visibility: hidden; }
+body.dark .page, body.dark .page * { transition: none !important; }
+/* the door after sign-out: the box strikes on like a tube, where the
+   sign went out (the app's own strike, an.css, without its
+   rise), glowing hot for a moment. Then the fields rise and the rain
+   comes up. */
+.door.back .stack { animation: none; }
+.door.back .wm-box { animation: box-strike 420ms linear both; }
+.door.back .col { animation: rise 300ms ease-out 240ms backwards; }
+.door.back .fullfall { animation: fade 700ms ease-out 240ms backwards; }
+@keyframes box-strike {
+  0% { opacity: 0; } 18% { opacity: 0.85; } 26% { opacity: 0.12; }
+  40% { opacity: 1; box-shadow: 0 0 30px color-mix(in srgb, var(--now) 60%, transparent), inset 0 0 16px color-mix(in srgb, var(--now) 22%, transparent); }
+  52% { opacity: 0.45; } 62% { opacity: 1; }
+}
+/* a reload while signed in needs no rules of its own: the bar's wordmark
+   is there from the first frame, and the groups strike on by round 15's
+   rules when data is in */
+
+@media (prefers-reduced-motion: reduce) {
+  .door .error, .door .form-body > .in, .door.back .wm-box, .door.back .col, .door.back .fullfall { animation: fade 200ms linear backwards !important; }
+}
+
+/* ---- 4. furniture ---- */
+/* round 15's own scenario bar is not used here */
+.proto-bar { display: none !important; }
+/* the account menu, standing in for the real one */
+.acctwrap { position: relative; margin-left: 4px; }
+body.ak .page .acctwrap { opacity: 0; transition: opacity 500ms ease; }
+body.ak.ak-bar .page .acctwrap { opacity: 1; }
+/* round 15's bar was not drawn to hold an account button: nothing in it wraps */
+.bar .chips { min-width: 0; flex-shrink: 1; }
+.bar .chips > * { flex: none; }
+.bar .right { flex: none; white-space: nowrap; }
+.acct { white-space: nowrap; background: transparent; border: 1px solid var(--border); border-radius: 5px; padding: 3px 10px; font: 12px var(--font-mono); color: var(--fg-muted); cursor: pointer; }
+.acct:hover { color: var(--fg); border-color: var(--fg-muted); }
+.menu { position: absolute; right: 0; top: 30px; z-index: 5; min-width: 150px; padding: 4px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 12px 30px -8px rgba(0, 0, 0, 0.6); }
+.menu button { display: block; width: 100%; text-align: left; background: transparent; border: 0; border-radius: 4px; padding: 6px 10px; font: 13px var(--font-sans); color: var(--fg-muted); cursor: pointer; }
+.menu button:hover { background: var(--bg-hover); color: var(--fg); }
+.menu[hidden] { display: none; }
+/* the sign in the ways out: the door's box, lit where the door will have it */
+.ride.sign { border: 1.5px solid var(--now); box-shadow: 0 0 14px color-mix(in srgb, var(--now) 22%, transparent), inset 0 0 10px color-mix(in srgb, var(--now) 6%, transparent); }
+/* the play buttons: not part of the design */
+.play { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px dashed var(--hair-2); border-radius: 8px; background: rgba(11, 14, 23, 0.92); font: 12px var(--font-sans); color: var(--fg-muted); white-space: nowrap; }
+.play button { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 4px; color: var(--fg); font: 12px var(--font-sans); padding: 4px 9px; cursor: pointer; }
+.play button:hover { border-color: var(--fg-muted); }
+.play button[aria-pressed=true] { border-color: var(--now); color: var(--now); }
+.play .lbl { color: var(--fg-dim); }
+.play .sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+.play a { color: var(--fg-muted); }
+.play .hint { position: absolute; left: -200px; right: -200px; bottom: 100%; padding-bottom: 7px; text-align: center; font-size: 11.5px; color: var(--fg-dim); white-space: normal; pointer-events: none; }
+body.in .play .hint { display: none; }
+@media (max-width: 1040px) {   /* the bar is wider this round: wrap before it runs off the sides */
+  .play { flex-wrap: wrap; justify-content: center; white-space: normal; width: calc(100vw - 24px); box-sizing: border-box; bottom: 8px; }
+  .play .sep { display: none; }
+  .play .hint { left: 0; right: 0; }
+}
+@media (max-width: 700px) {
+  .bar .right > span, .bar .chips { display: none; }
+}

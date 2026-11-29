@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign-in motion — the way in, and the tiles way out</title>
+<script>/* the journey was ratified without sparks; round 15 reads that off the address */
+if (!location.search.includes('nosparks')) history.replaceState(null, '', location.pathname + '?nosparks' + location.hash)</script>
+<link rel="stylesheet" href="../round-2/way-in/shell.css">
+<link rel="stylesheet" href="../round-2/way-in/fall.css">
+<link rel="stylesheet" href="../round-2/way-in/inks.css">
+<link rel="stylesheet" href="../round-2/way-in/wizard.css">
+<link rel="stylesheet" href="../round-2/way-in/fullfall.css">
+<link rel="stylesheet" href="../round-2/way-in/door.css">
+<link rel="stylesheet" href="../round-2/way-in/an.css">
+<link rel="stylesheet" href="way-in.css">
+</head>
+<body>
+<!-- the app: wizard round 15's page, standing in for the real shell -->
+<div class="page" id="page" aria-hidden="true">
+  <div class="bar"><span class="wm" id="barwm">MIKRO<em>VIEW</em></span><div class="chips" id="chips"></div><div class="right" id="barright"></div><div class="acctwrap"><button type="button" class="acct" id="acct" aria-haspopup="menu" aria-expanded="false">alex ▾</button><div class="menu" id="menu" role="menu" hidden><button type="button" role="menuitem">Account</button><button type="button" role="menuitem" id="signout">Sign out</button></div></div></div>
+  <div class="striprow" id="strip"></div>
+  <nav class="rail away" id="rail" aria-label="Setup steps"><ol id="steps"></ol></nav>
+  <div class="main" id="main"><div class="body away" id="body"></div><div class="foot away" id="foot"></div></div>
+  <div class="fallframe" id="fallframe"><div class="axis" id="axis"></div><div class="fall"><div class="cols" id="cols"></div><div class="fallbody" id="fb"></div></div></div>
+  <nav class="siderail" id="siderail" aria-label="Sections"><div class="stcards"><div class="stcard on"><span class="nm">The fall</span></div><div class="stcard"><span class="nm">Topography</span></div><div class="stcard"><span class="nm">Metrics</span></div><div class="stcard"><span class="nm">Stream</span></div><div class="stcard"><span class="nm">The docket</span></div><div class="stcard"><span class="nm">Entities</span></div><div class="stcard"><span class="nm">Settings</span></div><div class="stcard"><span class="nm">Log every rule</span></div></div></nav>
+</div>
+<canvas id="fx" aria-hidden="true"></canvas>
+<!-- the door: AuthScreen.svelte's markup inside round 15's rain and world -->
+<div class="door" id="door">
+  <div class="fullfall door" id="fullfall" aria-hidden="true"><i></i><i></i><i class="r"></i><i></i><i></i><i class="v"></i><i></i><i class="r"></i><i></i><i></i><i></i><i class="v"></i><i class="r"></i><i></i><i></i><i class="r"></i><i></i><i></i><i></i><i class="v"></i><i></i><i></i><i class="r"></i><i></i><i></i><i></i><i class="r"></i><i></i><i class="v"></i><i></i><i></i><i class="r"></i><i></i><i></i><i class="r"></i><i></i><i class="v"></i><i></i><i class="r"></i><i></i></div>
+  <div class="clear" aria-hidden="true"></div>
+  <div class="world" id="world">
+  <div class="stack" id="stack">
+    <div class="wm-box" id="wmbox"><span class="wm">MIKRO<em>VIEW</em></span></div>
+    <div class="col"><form class="form-body" id="form" novalidate></form></div>
+  </div>
+  </div>
+</div>
+<!-- not part of the design: the buttons that play each moment -->
+<div class="play" id="play">
+  <span class="hint">Press a button, or sign in yourself: any account and password, then any code. The password “wrong” shows the error. Once in, Sign out under “alex”, top right, plays the way out that is lit amber below.</span>
+  <button type="button" data-play="start">Start again</button>
+  <span class="sep"></span>
+  <button type="button" data-play="wrong">Wrong password</button>
+  <button type="button" data-play="in">Sign in</button>
+  <span class="lbl">Sign out:</span>
+  <button type="button" data-play="out" data-exit="lit" aria-pressed="true">The lit tiles</button>
+  <button type="button" data-play="out" data-exit="lane" aria-pressed="false">The lane tiles</button>
+  <button type="button" data-play="out" data-exit="tiles5" aria-pressed="false">Round 5’s tiles</button>
+  <span class="sep"></span>
+  <button type="button" data-play="reload">Reload, signed in</button>
+  <span class="sep"></span>
+  <a href="../round-2/today.html">Today, filmed</a>
+</div>
+<script src="../round-2/way-in/engine.js"></script>
+<script src="../round-2/way-in/fall.js"></script>
+<script src="../round-2/way-in/track.js"></script>
+<script src="../round-2/way-in/wizard.js"></script>
+<script src="../round-2/way-in/fx.js"></script>
+<script src="../round-2/way-in/journey.js"></script>
+<script src="way-in.js"></script>
+</body>
+</html>
