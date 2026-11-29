@@ -263,6 +263,10 @@ class AuthState {
   // Mirrors sessionResponse.mustEnrolSecondFactor (#1336), kept beside
   // `state` for the same reason mustChangePassword above is.
   mustEnrolSecondFactor = $state(false);
+  // Mirrors sessionResponse.passwordFresh (#1582): the first factor may be
+  // set up without the password again. Only ever true while
+  // mustEnrolSecondFactor is.
+  passwordFresh = $state(false);
   // Mirrors sessionResponse.mustEnrolPasskey (#1202), kept beside `state`
   // for the same reason.
   mustEnrolPasskey = $state(false);
@@ -372,6 +376,7 @@ class AuthState {
     } else if (session.authenticated) {
       this.mustChangePassword = session.mustChangePassword ?? false;
       this.mustEnrolSecondFactor = session.mustEnrolSecondFactor ?? false;
+      this.passwordFresh = this.mustEnrolSecondFactor && (session.passwordFresh ?? false);
       this.mustEnrolPasskey = session.mustEnrolPasskey ?? false;
       // The password change comes first when several are owed, matching
       // requireAuth's gate order (see AuthViewState's own comment); the
@@ -418,6 +423,7 @@ class AuthState {
       this.ssoConnected = false;
       this.mustChangePassword = false;
       this.mustEnrolSecondFactor = false;
+      this.passwordFresh = false;
       this.mustEnrolPasskey = false;
       this.signedInSince = "";
       this.hasTOTP = false;
@@ -566,6 +572,7 @@ class AuthState {
     this.role = "";
     this.mustChangePassword = false;
     this.mustEnrolSecondFactor = false;
+    this.passwordFresh = false;
     this.mustEnrolPasskey = false;
     this.pendingSecondFactor = [];
     this.pendingPasskeyOrigin = undefined;
@@ -591,6 +598,7 @@ class AuthState {
     this.role = "";
     this.mustChangePassword = false;
     this.mustEnrolSecondFactor = false;
+    this.passwordFresh = false;
     this.mustEnrolPasskey = false;
     this.pendingSecondFactor = [];
     this.pendingPasskeyOrigin = undefined;
@@ -659,6 +667,7 @@ class AuthState {
       this.role = "";
       this.mustChangePassword = false;
       this.mustEnrolSecondFactor = false;
+      this.passwordFresh = false;
       this.mustEnrolPasskey = false;
       clearSessionState();
       pageReload.now();

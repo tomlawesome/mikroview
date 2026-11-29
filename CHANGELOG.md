@@ -18,6 +18,11 @@ rewritten.
 
 ### Changed
 
+- **First-time second-step setup skips the password just after sign-in**
+  (#1582). Setting up the first authenticator app or passkey no longer asks
+  for the password again within 5 minutes of typing it at sign-in; after
+  that, and when adding a factor from Settings, it still asks. Needs
+  gauntlet v0.4.8.
 - **API refusals use one wording each** (#1513). A bad request body
   answers `invalid request body`, a missing admin role `admin role
   required`, and too many attempts `too many attempts, try again later`.

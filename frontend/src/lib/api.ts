@@ -1082,6 +1082,16 @@ export const INCORRECT_PASSWORD = 'incorrect password'
 // type ending #invalid-credentials, whatever its detail says. The type
 // decides alone, so another 401 class whose detail happens to read
 // "incorrect password" is still the session being gone.
+// #1582: the sentinel for a first-factor call made without a password once
+// the 5-minute window has run out (gauntlet's #password-required). Not a
+// wrong password: the screen falls back to asking for one, with no
+// wrong-password wording.
+export const PASSWORD_REQUIRED = 'password required'
+
+function isPasswordRequired({ kind }: ReadError): boolean {
+  return kind === 'password-required'
+}
+
 function isIncorrectPassword({ kind }: ReadError): boolean {
   return kind === 'invalid-credentials'
 }
@@ -1091,6 +1101,9 @@ function isIncorrectPassword({ kind }: ReadError): boolean {
 // it -- calling this again before confirming replaces the pending secret,
 // which is what lets AuthenticatorOverlay's "scan didn't work, try again"
 // just call it a second time rather than needing a dedicated retry route.
+//
+// #1582: inside the 5-minute window after sign-in the password may be left
+// out; outside it, a missing password comes back as PASSWORD_REQUIRED.
 //
 // #1418/#1422: starting enrolment is gated by the caller's current
 // password, re-checked on the same budget handleTOTPDelete already uses --
@@ -1108,12 +1121,13 @@ function isIncorrectPassword({ kind }: ReadError): boolean {
 // text, so the forced-enrolment door -- which otherwise has no way out at
 // all -- can send it to authState.handleUnauthorized() instead of
 // stranding the caller on an error line with nothing else on screen.
-export async function enrolTOTP(password: string): Promise<TotpEnrollment | string> {
+export async function enrolTOTP(password?: string): Promise<TotpEnrollment | string> {
   const res = await postJSON('/api/auth/totp/enrol', { password })
   if (res.ok) return res.json()
   if (res.status === 401) {
     const err = await readError(res)
     if (isIncorrectPassword(err)) return INCORRECT_PASSWORD
+    if (isPasswordRequired(err)) return PASSWORD_REQUIRED
     throw new ApiError(err.detail.trim() || `enrolTOTP: ${res.status}`, res.status)
   }
   return (await errorText(res)) || `enrolTOTP: ${res.status}`
@@ -1279,7 +1293,7 @@ export async function fetchPasskeys(): Promise<PasskeySummary[]> {
 // password or a spent budget come back as plain text, same exception to
 // the 401-means-session-gone rule below; an SSO-only account's 409 (no
 // local password to check) is returned as text the same way.
-export async function beginPasskeyRegistration(password: string): Promise<PasskeyCeremonyBegin | string> {
+export async function beginPasskeyRegistration(password?: string): Promise<PasskeyCeremonyBegin | string> {
   const res = await postJSON('/api/auth/passkeys/register/begin', { password })
   if (res.ok) return res.json()
   // Same reasoning as enrolTOTP's own comment: this is one of the four
@@ -1288,6 +1302,7 @@ export async function beginPasskeyRegistration(password: string): Promise<Passke
   if (res.status === 401) {
     const err = await readError(res)
     if (isIncorrectPassword(err)) return INCORRECT_PASSWORD
+    if (isPasswordRequired(err)) return PASSWORD_REQUIRED
     throw new ApiError(err.detail.trim() || `beginPasskeyRegistration: ${res.status}`, res.status)
   }
   return (await errorText(res)) || `beginPasskeyRegistration: ${res.status}`

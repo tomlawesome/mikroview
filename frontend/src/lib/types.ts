@@ -587,6 +587,10 @@ export interface AuthSession {
   // an older server, read as false -- same reasoning as
   // mustChangePassword above.
   mustEnrolSecondFactor?: boolean
+  // #1582: sent only while mustEnrolSecondFactor is true. The sign-in
+  // password is under 5 minutes old, so the first factor needs no password
+  // again. Absent at any other time, read as false.
+  passwordFresh?: boolean
   // #1202, gauntlet's session body. mustEnrolPasskey: an admin held at the
   // passkey door until one is registered; adminPasskeyRequired: the admin
   // passkey rule is in force on this deployment; resumable: a timed-out
