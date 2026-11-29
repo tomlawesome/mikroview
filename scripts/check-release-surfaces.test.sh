@@ -424,6 +424,23 @@ printf '\n<!-- pending-disclosure: #1 allowed-for: v0.2.0 -->\n<!-- pending-disc
 run "$c7h"
 check "$([ "$rc" -eq 0 ] && echo true || echo false)" "two markers both allowed-for the version being cut pass (rc=$rc)"
 
+# D-F1: a marker on the last line with no trailing newline still fails
+c7i="$TMP/case7i-unterminated-marker"
+cp -r "$good" "$c7i"
+cut_release "$c7i" 0.2.0
+printf '\n<!-- pending-disclosure: #1 -->' >>"$c7i/docs/reviews/2026-01-01-v0.1.0.md"
+run "$c7i"
+check "$([ "$rc" -ne 0 ] && echo true || echo false)" "an older record whose last line is an unterminated pending-disclosure marker fails (rc=$rc)"
+check "$(case "$out" in *"FAIL: docs/reviews/2026-01-01-v0.1.0.md -- still carries a pending-disclosure marker"*) echo true;; *) echo false;; esac)" \
+  "and names the file"
+
+# D-F1 control: an older record with no marker at all passes
+c7j="$TMP/case7j-no-marker-older"
+cp -r "$good" "$c7j"
+cut_release "$c7j" 0.2.0
+run "$c7j"
+check "$([ "$rc" -eq 0 ] && echo true || echo false)" "an older record with no pending-disclosure marker passes (rc=$rc)"
+
 # --- check 8: install/compose hardening parity ------------------------------
 
 # removing a flag from install.sh's docker run fails, names the drift

@@ -174,8 +174,12 @@ floors:
   internal/oidc: 85
   internal/retention: 84
   internal/servertls: 81
-  internal/snapshot: 79
   internal/tlssniff: 77
+  # new on batch-a for v0.8.0, measured 2026-11-28 (statements covered/total):
+  internal/atomicfile: 75             # 22/29, 75.9% (#1511)
+  internal/persist/persisttest: 75    # 39/52, test helper package (#1514)
+  internal/portspec: 75               # 33/44 (#1509)
+  internal/retention/retentiontest: 80  # 4/5, test helper package
   web: 71
 
   # --- above the band: done, not chased toward 100 ---
@@ -187,12 +191,12 @@ floors:
   internal/baseline: 89
   internal/blcatalogue: 100  # new with #1360; 100.0% measured 2026-10-01
   internal/blocklist: 92
-  internal/config: 86
+  internal/config: 93         # 93.4% on batch-a for v0.8.0 (2026-11-28); was 86
   internal/configsnap: 88    # new with #1347; 88.9% measured 2026-11-18 (#1537)
   internal/coverage: 95
   internal/device: 89
   internal/dossier: 90
-  internal/droplist: 90
+  internal/droplist: 95       # 95.5% on batch-a for v0.8.0 (2026-11-28); was 90
   internal/engine: 85
   internal/entities: 94
   internal/flags: 94
@@ -215,12 +219,14 @@ floors:
   internal/routeros/export: 96
   internal/routerstate: 93
   internal/rules: 96
-  internal/seen: 85         # 85.8% on the host run of 2026-09-27
+  internal/seen: 90         # 90.1% on batch-a for v0.8.0 (2026-11-28); was 85
+  internal/snapshot: 86     # 86.1% on batch-a for v0.8.0 (2026-11-28); was 79
   internal/settings: 96
   internal/setup: 87
   internal/store: 95
   internal/suggest: 90
   internal/syslog: 95
+  internal/textcheck: 100   # new on batch-a for v0.8.0 (#1510); 14/14 measured 2026-11-28
   internal/watchlist: 94
 
 # --- test:postgres's own floors (#1290) ---
@@ -250,6 +256,11 @@ floors:
 # which the ratchet refused -- CI measured 84.4% on go1.27.4 (pipeline
 # 4075) -- so persist went back to 84. The margin is 0.4 points: a small
 # drop in persist coverage fails test:postgres.
+#
+# v0.8.0 batch-a into dev (2026-11-28): CI measured persist 89.5%
+# (pipeline 5755, !1311), more than five points above 84, so the ratchet
+# asked for a raise. Set to 88, not 89, to keep a 1.5-point margin: the
+# 0.4-point margin above already failed once on a small drop.
 postgres-floors:
-  internal/persist: 84
+  internal/persist: 88
   internal/matchlog: 86

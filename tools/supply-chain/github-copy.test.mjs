@@ -200,15 +200,30 @@ for (const name of NEW) {
       assert.doesNotMatch(text, /gitlab\.tomlawson\.io|registry\.tomlawson\.io|GITLAB_READ_TOKEN|gitlab-await-tested-image/);
     });
     it("waits for the tag on GHCR to resolve, with a bounded wait", () => {
-      const run = joinCont(allRun(load(name).doc));
+      const step = stepsOf(load(name).doc).find((s) => s.id === "wait");
+      assert.ok(step, "no step with id wait");
+      const run = joinCont(runOf(step));
       assert.match(run, /imagetools inspect|manifest inspect|crane digest/, "the GHCR tag is never resolved");
-      assert.match(run, /\b(for|while|until)\b[^\n]*|attempt|deadline|timeout/i, "no wait loop");
-      assert.match(run, /sleep\b/, "wait loop does not pause between tries");
-      assert.match(run, /exit 1/, "the wait never gives up");
+      assert.match(run, /deadline=\$\(\( \$\(date \+%s\) \+ WAIT_MINUTES \* 60 \)\)/, "no WAIT_MINUTES deadline");
+      const loop = run.match(/\bwhile\b[^\n]*; do\n([\s\S]*)\ndone\b/);
+      assert.ok(loop, "no while loop");
+      // The give-up check: a deadline comparison whose block exits 1, inside the loop.
+      assert.match(loop[1], /if \[ "\$\(date \+%s\)" -ge "\$\{deadline\}" \]; then[^]*?\bexit 1\b[^]*?\bfi\b/, "the wait never gives up at the deadline");
+      assert.match(loop[1], /\bsleep \d+\b/, "wait loop does not pause between tries");
+      assert.ok(loop[1].search(/-ge "\$\{deadline\}"/) < loop[1].search(/\bsleep\b/), "sleep must follow the deadline check");
     });
     it("fails when the tag resolves to more than one digest or none (one digest only)", () => {
-      const run = joinCont(allRun(load(name).doc));
-      assert.match(run, /sha256:\[0-9a-f\]\{64\}|\^sha256:/, "the resolved digest is not validated");
+      const step = stepsOf(load(name).doc).find((s) => s.id === "wait");
+      assert.ok(step, "no step with id wait");
+      const run = joinCont(runOf(step));
+      // Only one image manifest is accepted: any other mediaType (an index) exits 1.
+      const cs = run.match(/case "\$\{media\}" in([\s\S]*?)\besac\b/);
+      assert.ok(cs, "no mediaType case");
+      assert.match(cs[1], /application\/vnd\.oci\.image\.manifest\.v1\+json[^\n]*\) ;;/, "single manifest type not accepted");
+      assert.doesNotMatch(cs[1], /image\.index|manifest\.list/, "an index type is accepted");
+      assert.match(cs[1], /\*\) [^\n]*exit 1 ;;/, "any other mediaType does not exit 1");
+      // An empty or malformed digest never breaks out of the loop.
+      assert.match(run, /if \[\[ "\$\{digest\}" =~ \^sha256:\[0-9a-f\]\{64\}\$ \]\] &&[^\n]*\n[^\n]*; then\n\s*break\b/, "the digest regex does not guard the break");
     });
   });
 
@@ -364,7 +379,19 @@ describe("#1563 countersign.yml: GHCR verify, then keyless signature", () => {
     assert.ok(va >= 0, "verify-attestation is not run");
     assert.ok(sg >= 0, "no keyless cosign sign --yes");
     assert.ok(vs < sg && va < sg, "both verifies must precede the keyless sign");
-    assert.match(t.slice(vs, vs + 400), /ghcr\.io|IMAGE|GHCR/, "the signature verify does not name the GHCR image");
+    const lineAt = (i) => t.slice(i).split("\n")[0];
+    assert.match(
+      lineAt(vs),
+      /verify-release-signature\.sh "(ghcr\.io\/tomlawesome\/mikroview|\$\{IMAGE\})@\$\{DIGEST\}"\s*$/,
+      "the signature verify does not target the GHCR image at the digest",
+    );
+    assert.match(
+      lineAt(va),
+      /cosign verify-attestation --key cosign\.pub --type spdxjson "\$\{IMAGE\}@\$\{DIGEST\}"/,
+      "the attestation verify does not target IMAGE@DIGEST",
+    );
+    assert.match(load("countersign.yml").text, /^\s+IMAGE: ghcr\.io\/\$\{\{ github\.repository \}\}\s*$/m, "IMAGE is not the GHCR repository");
+    assert.match(lineAt(sg), /cosign sign --yes "\$\{IMAGE\}@\$\{DIGEST\}"/, "the keyless sign targets another reference than the one verified");
     const kl = t.slice(sg).split("\n").find((l) => /cosign verify (?!-)/.test(l) && !/--key/.test(l));
     assert.ok(kl, "no keyless cosign verify after the sign");
     assert.match(kl, /--certificate-identity-regexp '\^https:\/\/github\.com\/tomlawesome\/mikroview\/'/);
