@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Round 9 — the list, then the block (#1587)</title>
+<style>
+/*SHARED_CSS*/
+
+  /* ---------- AR: the list, then the block ---------- */
+  .vA .tally { margin: 12px 0 10px; }
+  .vA .srow, .vA .colhead {
+    grid-template-columns: 14px 176px minmax(0, 1fr) 190px 62px;
+    grid-template-areas: 'cb nm ds un rf';
+  }
+  .vA .colhead {
+    display: grid; column-gap: 14px; align-items: baseline;
+    padding: 0 10px 8px 13px; margin-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .vA .under { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+  .vP.vA .under { margin-top: 14px; }
+
+</style>
+</head>
+<body>
+
+<div class="concept">
+  <b>ROUND 9 · AR</b>
+  <span>new settings as a tickable list, one line a setting; the block follows underneath (#1587)</span>
+  <a href="index.html">round 9 index</a>
+</div>
+
+<section class="scene" id="s1">
+  <div class="scene-tag"><b>s1</b> 29 new settings after 0.6.1 → 0.7.1, none ticked</div>
+  <div class="sheet">
+    <div class="og">
+      <div class="stsection stub"><h3>ingest</h3><p>syslog-tls :6514 · receiving — the group above, not redrawn</p></div>
+      <div class="stsection panel vA" data-cfg='{"v":"A","keys":"all"}'></div>
+      <div class="stsection stub"><h3>config</h3><p>config.yaml · open the config editor — the group below, not redrawn</p></div>
+    </div>
+  </div>
+  <p class="anno"><b>One line a setting.</b> The tick, the key as the file spells it, what it does, what MikroView does while it is left out, and a link to its entry in the configuration reference. Grouped by what you would be trying to do. The ten that only move a file are one folded line: most people never want them. With nothing ticked there is no block and no Copy, only the list.</p>
+</section>
+
+<section class="scene" id="s2">
+  <div class="scene-tag"><b>s2</b> three ticked, the block showing — and the file group opened, so all 29 rows are drawn</div>
+  <div class="sheet">
+    <div class="og">
+      <div class="stsection stub"><h3>ingest</h3><p>syslog-tls :6514 · receiving — the group above, not redrawn</p></div>
+      <div class="stsection panel vA" data-cfg='{"v":"A","keys":"all","ticked":["reputation","networks","log"],"open":true}'></div>
+      <div class="stsection stub"><h3>config</h3><p>config.yaml · open the config editor — the group below, not redrawn</p></div>
+    </div>
+  </div>
+  <p class="anno"><b>The block appears under the list</b> the moment something is ticked, holding only the ticked settings with their own comments, in the file's order, whatever order they were ticked in. Explanation is muted and the lines you would edit are bright. The tally at the head carries the count and a second Copy, because with all 29 rows open the block is a long way down.</p>
+</section>
+
+<section class="scene" id="s3">
+  <div class="scene-tag"><b>s3</b> 2 new settings — nothing ticked, then both</div>
+  <div class="sheet">
+    <div class="og">
+      <div class="stsection stub"><h3>ingest</h3><p>syslog-tls :6514 · receiving — the group above, not redrawn</p></div>
+      <div class="stsection panel vA" data-cfg='{"v":"A","keys":["publicUrl","seen"]}'></div>
+      <div class="stsection stub"><h3>config</h3><p>config.yaml · open the config editor — the group below, not redrawn</p></div>
+    </div>
+    <div class="gapabove"></div>
+    <div class="og">
+      <div class="stsection stub"><h3>ingest</h3><p>syslog-tls :6514 · receiving — the group above, not redrawn</p></div>
+      <div class="stsection panel vA" data-cfg='{"v":"A","keys":["publicUrl","seen"],"ticked":["publicUrl","seen"]}'></div>
+      <div class="stsection stub"><h3>config</h3><p>config.yaml · open the config editor — the group below, not redrawn</p></div>
+    </div>
+  </div>
+  <p class="anno"><b>Two settings need no groups and no “tick all”</b>: the same rows, straight under the head. The column labels stay so the row reads the same at 2 as at 29.</p>
+</section>
+
+<section class="scene" id="s4">
+  <div class="scene-tag"><b>s4</b> at 390 px</div>
+  <div class="sheet">
+    <div class="cuts">
+<div>
+        <div class="cutlab"><span class="lab">390 px · three ticked, whole page</span></div>
+        <div class="phone "><div class="og"><div class="stsection panel vP vA" data-cfg='{"v":"PA","keys":"all","ticked":["reputation","networks","log"]}'></div></div></div>
+      </div>
+<div>
+        <div class="cutlab"><span class="lab">390 px · 2 settings, none ticked</span></div>
+        <div class="phone "><div class="og"><div class="stsection panel vP vA" data-cfg='{"v":"PA","keys":["publicUrl","seen"]}'></div></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="anno"><b>On a phone each row is three short lines</b>: the key and its reference link, what it does, the default. The tally and Copy stay at the head; the block is at the foot of the list.</p>
+</section>
+
+<script>
+  const DATA = /*DATA*/;
+/*SHARED_JS*/
+</script>
+</body>
+</html>
