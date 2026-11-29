@@ -3,7 +3,6 @@
 package api
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"sort"
@@ -156,8 +155,7 @@ func (s *Server) blocklistVersion(device string) (version string, at time.Time, 
 // handleBlocklistBuilder is GET /api/blocklist/builder?device=: everything
 // the page draws for one router before the operator clicks anything.
 func (s *Server) handleBlocklistBuilder(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	device := r.URL.Query().Get("device")
@@ -369,16 +367,11 @@ func validateBlocklistCommandsRequest(req blocklistCommandsRequest) error {
 // block for the lists the operator switched on, re-rendered on every
 // click.
 func (s *Server) handleBlocklistCommands(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req blocklistCommandsRequest
-	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+	if !decodeJSONBodyMax(w, r, &req, maxJSONBodyBytes) {
 		return
 	}
 	if req.Address == "" && s.Setup != nil {

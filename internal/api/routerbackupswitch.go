@@ -76,8 +76,7 @@ type routerBackupSwitchResponse struct {
 //
 // Admin-only, like every other control in this settings group.
 func (s *Server) handleRouterBackupSwitchUpdate(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	if s.RouterBackupSwitch == nil || s.Settings == nil {
@@ -87,7 +86,7 @@ func (s *Server) handleRouterBackupSwitchUpdate(w http.ResponseWriter, r *http.R
 
 	var req routerBackupSwitchRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 

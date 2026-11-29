@@ -24,13 +24,6 @@ import (
 // RouterOS filter table.
 const tuneLoggingMaxBodyBytes = 2 * 1024 * 1024
 
-// decodeTuneLoggingBody is decodeJSONBody with tuneLoggingMaxBodyBytes
-// in place of the shared cap -- see that constant's doc comment.
-func decodeTuneLoggingBody(w http.ResponseWriter, r *http.Request, v any) error {
-	r.Body = http.MaxBytesReader(w, r.Body, tuneLoggingMaxBodyBytes)
-	return strictDecode(r.Body, v)
-}
-
 // tuneLoggingObserving is #435 decision 5's honesty bound: the page is
 // always reachable, but says how long mikroview has been watching
 // rather than pretending to have an opinion before it has one.
@@ -134,8 +127,7 @@ func (s *Server) handleTuneLoggingAnalyse(w http.ResponseWriter, r *http.Request
 	}
 
 	var req tuneLoggingAnalyseRequest
-	if err := decodeTuneLoggingBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+	if !decodeJSONBodyMax(w, r, &req, tuneLoggingMaxBodyBytes) {
 		return
 	}
 
@@ -200,8 +192,7 @@ func (s *Server) handleTuneLoggingRender(w http.ResponseWriter, r *http.Request)
 	}
 
 	var req tuneLoggingRenderRequest
-	if err := decodeTuneLoggingBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+	if !decodeJSONBodyMax(w, r, &req, tuneLoggingMaxBodyBytes) {
 		return
 	}
 

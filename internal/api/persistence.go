@@ -46,8 +46,7 @@ type PersistenceInfo struct {
 // happens to be empty" for the authorization matrix, the same
 // distinction handleConfigProblems' own doc comment explains.
 func (s *Server) handlePersistence(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.Persistence)

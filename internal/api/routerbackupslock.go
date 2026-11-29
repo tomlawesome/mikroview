@@ -385,13 +385,12 @@ func vaultUnlockLimiterKey(r *http.Request) string {
 
 // handleRouterBackupUnlock opens the vault for the calling session.
 func (s *Server) handleRouterBackupUnlock(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req vaultPassphraseRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	sessionID := s.requestSessionID(r)
@@ -403,7 +402,7 @@ func (s *Server) handleRouterBackupUnlock(w http.ResponseWriter, r *http.Request
 	now := time.Now()
 	key := vaultUnlockLimiterKey(r)
 	if !s.LoginLimiter.Reserve(key, now) {
-		http.Error(w, "too many attempts -- wait a little and try again", http.StatusTooManyRequests)
+		tooManyAttempts(w)
 		return
 	}
 
@@ -432,8 +431,7 @@ func (s *Server) handleRouterBackupUnlock(w http.ResponseWriter, r *http.Request
 // is never something to be refused on the grounds that somebody else
 // opened it.
 func (s *Server) handleRouterBackupLock(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	if !s.Vault.PassphraseSet() {
@@ -453,13 +451,12 @@ func (s *Server) handleRouterBackupLock(w http.ResponseWriter, r *http.Request) 
 
 // handleRouterBackupSetPassphrase turns the lock on.
 func (s *Server) handleRouterBackupSetPassphrase(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req vaultPassphraseRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	sessionID := s.requestSessionID(r)
@@ -497,20 +494,19 @@ func (s *Server) handleRouterBackupSetPassphrase(w http.ResponseWriter, r *http.
 // handleRouterBackupRemovePassphrase turns the lock off, which needs the
 // passphrase currently on it.
 func (s *Server) handleRouterBackupRemovePassphrase(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req vaultPassphraseRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 
 	now := time.Now()
 	key := vaultUnlockLimiterKey(r)
 	if !s.LoginLimiter.Reserve(key, now) {
-		http.Error(w, "too many attempts -- wait a little and try again", http.StatusTooManyRequests)
+		tooManyAttempts(w)
 		return
 	}
 	if err := s.Vault.RemovePassphrase(req.Passphrase); err != nil {
@@ -550,20 +546,19 @@ type vaultPassphraseChangeRequest struct {
 // change, so s.vaultUnlock is left exactly as it is -- an admin who was
 // unlocked stays unlocked, and one who was not stays that way too.
 func (s *Server) handleRouterBackupChangePassphrase(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req vaultPassphraseChangeRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 
 	now := time.Now()
 	key := vaultUnlockLimiterKey(r)
 	if !s.LoginLimiter.Reserve(key, now) {
-		http.Error(w, "too many attempts -- wait a little and try again", http.StatusTooManyRequests)
+		tooManyAttempts(w)
 		return
 	}
 	if err := s.Vault.ChangePassphrase(req.Current, req.Passphrase); err != nil {

@@ -2,7 +2,11 @@
 
 package audit
 
-import "time"
+import (
+	"time"
+
+	"github.com/tomlawesome/mikroview/internal/clamp"
+)
 
 // defaultLimit/maxLimit mirror internal/store/query.go's own constants --
 // same "generous default, hard ceiling" convention, scaled down since an
@@ -12,18 +16,10 @@ const (
 	maxLimit     = 2000
 )
 
-// clampLimit maps a caller-supplied limit onto [1, maxLimit]. Every
-// return is either a constant or a value already proven to sit inside
-// the range, so the result's bound is evident without having to trace
-// the caller.
+// clampLimit maps a caller-supplied limit onto [1, maxLimit] -- see
+// clamp.Limit.
 func clampLimit(requested int) int {
-	if requested <= 0 {
-		return defaultLimit
-	}
-	if requested > maxLimit {
-		return maxLimit
-	}
-	return requested
+	return clamp.Limit(requested, defaultLimit, maxLimit)
 }
 
 // Query selects a windowed slice of the audit log -- the same

@@ -117,8 +117,7 @@ type storeSettingsRequest struct {
 // settings that change what the instance *is* rather than what it is
 // watching.
 func (s *Server) handleStoreSettingsUpdate(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	if s.Settings == nil || s.Store == nil {
@@ -128,7 +127,7 @@ func (s *Server) handleStoreSettingsUpdate(w http.ResponseWriter, r *http.Reques
 
 	var req storeSettingsRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 
