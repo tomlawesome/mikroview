@@ -502,14 +502,16 @@ workflow:
   python3 scripts/merge-coverprofiles.py coverage.out coverage-unit.out coverage-program.out
 
 # ---------------------------------------------------------------------------
-# RELEASE READINESS (#1504). Runs first on a promotion merge request, dev ->
-# preview and preview -> main, and every other job in that pipeline waits
-# for it: by stage order where a job has no needs:, by an optional need where
+# RELEASE READINESS (#1504). Runs first on a dev -> preview merge request,
+# and every other job in that pipeline waits for it: by stage order where a job has no needs:, by an optional need where
 # it has `needs: []` (optional, so pipelines without this job still start
 # those jobs at once). Spec: docs/releases/readiness-checks.md. The checks
 # read the source commit; GIT_DEPTH 0 gives them the history. CI_COMMIT_SHA
 # is the source tip while merged-results pipelines are off; if they are ever
 # turned on, check out $CI_MERGE_REQUEST_SOURCE_BRANCH_SHA instead.
+# A preview -> main merge request never gets a pipeline (its author, a
+# Developer, may not run pipelines on protected preview), so that leg runs
+# as release_readiness:main in preview's push pipeline (#1581).
 # ---------------------------------------------------------------------------
 release_readiness:
   stage: readiness
@@ -523,7 +525,7 @@ release_readiness:
   rules:
     - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && (($CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "dev" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview") || ($CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "preview" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"))'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "dev" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview"'
   before_script:
     - apk add --no-cache git python3 >/dev/null
     - git config --global --add safe.directory "$CI_PROJECT_DIR"
@@ -531,6 +533,35 @@ release_readiness:
     - git fetch --quiet --tags origin "+refs/heads/$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" "+refs/heads/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
     - git checkout --quiet --detach "$CI_COMMIT_SHA"
     - python3 scripts/release-readiness.py --target "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" --remote origin
+
+# #1581: the main leg's checks, in preview's push pipeline. needs: [] so it
+# starts at once and does not hold up publish:* or sign:release-digest; a red
+# job here turns the pipeline red, which blocks the preview -> main merge.
+# --in-source-pipeline skips check 10 (this is that pipeline). Retried once on
+# a script failure: only the owner may retry a job on protected preview.
+release_readiness:main:
+  stage: sync
+  tags: [light]
+  image: alpine:3.24
+  needs: []
+  interruptible: false
+  timeout: 10m
+  retry:
+    max: 1
+    when: [script_failure]
+  variables:
+    GIT_DEPTH: 0
+  rules:
+    - !reference [.dev-landing, job_rule]
+    - !reference [.catchup-check, job_rule]
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "preview"'
+  before_script:
+    - apk add --no-cache git python3 >/dev/null
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+  script:
+    - git fetch --quiet --tags origin "+refs/heads/preview:refs/remotes/origin/preview" "+refs/heads/main:refs/remotes/origin/main"
+    - git checkout --quiet --detach "$CI_COMMIT_SHA"
+    - python3 scripts/release-readiness.py --target main --remote origin --in-source-pipeline
 
 # ---------------------------------------------------------------------------
 # POLICY — the three-lane promotion order, dev -> preview -> main, with no

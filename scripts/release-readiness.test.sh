@@ -689,7 +689,7 @@ else:
     for need in ("apk add --no-cache git python3", "release-readiness.py --target", "--remote origin", "safe.directory", "CI_COMMIT_SHA"):
         if need not in txt: errs.append("release_readiness script lacks %r" % need)
     rs = " ".join(str(r) for r in rules_of(job))
-    if "preview" not in rs or "main" not in rs: errs.append("release_readiness rules do not name preview and main")
+    if "preview" not in rs: errs.append("release_readiness rules do not name preview")
 
 def waits(name, seen=()):
     j = doc.get(name)

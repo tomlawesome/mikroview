@@ -5,7 +5,9 @@
 Specification: docs/releases/readiness-checks.md. Guide: docs/releasing.md.
 Python 3, standard library only. The script never fetches; the caller does.
 
-Usage: release-readiness.py --target preview|main [--remote NAME]
+Usage: release-readiness.py --target preview|main [--remote NAME] [--in-source-pipeline]
+--in-source-pipeline: the run is inside the source branch's own push pipeline
+(#1581); check 10 prints SKIP and makes no API call.
 Exit: 0 ready, 1 a check failed, 2 usage error (no checks run).
 """
 import datetime
@@ -26,9 +28,10 @@ class CouldNot(Exception):
 
 
 class Ctx:
-    def __init__(self, target, remote):
+    def __init__(self, target, remote, in_source_pipeline=False):
         self.target = target
         self.remote = remote
+        self.in_source_pipeline = in_source_pipeline
         self.source = "dev" if target == "preview" else "preview"
         self.sha = git("rev-parse", "HEAD").strip()
         self.sha12 = self.sha[:12]
@@ -129,6 +132,10 @@ class Fail(Exception):
     pass
 
 
+class Skip(Exception):
+    """A check that does not apply to this run; not a failure."""
+
+
 def check_source_tip(c):
     tip = c.ref(c.source)
     dirty = git("status", "--porcelain", "--untracked-files=no").strip()
@@ -142,6 +149,13 @@ def check_contains_target(c):
     tip = c.ref(c.target)
     r = subprocess.run(["git", "merge-base", "--is-ancestor", tip, c.sha], check=False)
     if r.returncode == 0:
+        if c.target == "preview":
+            # #1581: the preview leg also needs main's tip (the last release's back-merge)
+            mtip = c.ref("main")
+            if subprocess.run(["git", "merge-base", "--is-ancestor", mtip, c.sha], check=False).returncode != 0:
+                raise Fail(f"dev does not contain main's tip {mtip[:12]} -- the main -> dev back-merge "
+                           "of the last release is missing; merge it first (docs/releasing.md step 12)")
+            return f"dev contains preview's tip {tip[:12]} and main's tip {mtip[:12]}"
         return f"{c.source} contains {c.target}'s tip {tip[:12]}"
     if c.target == "preview":
         raise Fail(f"dev does not contain preview's tip {tip[:12]} -- the main -> dev back-merge "
@@ -311,6 +325,8 @@ def check_milestone(c):
 
 
 def check_source_pipeline(c):
+    if c.in_source_pipeline:
+        raise Skip("running inside the source branch's own push pipeline; the merge's pipeline gate covers it")
     q = urllib.parse.quote
     ps = api("pipelines?sha={}&ref={}&source=push".format(c.sha, q(c.source, safe="")))
     tail = "wait for it, or fix it and push again, before promoting"
@@ -457,17 +473,21 @@ CHECKS = [
 
 def usage(msg):
     print(f"release-readiness: {msg}", file=sys.stderr)
-    print("usage: release-readiness.py --target preview|main [--remote NAME]", file=sys.stderr)
+    print("usage: release-readiness.py --target preview|main [--remote NAME] [--in-source-pipeline]", file=sys.stderr)
     return 2
 
 
 def main(argv):
     target = None
     remote = "gitlab"
+    in_source = False
     i = 0
     while i < len(argv):
         a = argv[i]
-        if a in ("--target", "--remote"):
+        if a == "--in-source-pipeline":
+            in_source = True
+            i += 1
+        elif a in ("--target", "--remote"):
             if i + 1 >= len(argv):
                 return usage(f"{a} needs a value")
             if a == "--target":
@@ -483,7 +503,7 @@ def main(argv):
     if r.returncode != 0 or r.stdout.strip() != "true":
         return usage("not inside a git work tree")
     try:
-        c = Ctx(target, remote)
+        c = Ctx(target, remote, in_source)
     except (CouldNot, OSError) as e:
         return usage(f"cannot read the repository ({e})")
     print("release-readiness: target {}, source {} at {}, version {}".format(c.target, c.source, c.sha12, c.version or c.version_raw or "unknown"))
@@ -492,6 +512,8 @@ def main(argv):
         try:
             msg = fn(c)
             print(f"ok: {cid}: {msg}")
+        except Skip as e:
+            print(f"SKIP: {cid}: {e.args[0]}")
         except Fail as e:
             failed.append(f"FAIL: {cid}: {e.args[0]}")
             print(failed[-1])

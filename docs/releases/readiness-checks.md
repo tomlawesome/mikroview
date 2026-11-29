@@ -8,7 +8,7 @@ is mikroview's own list, worked out from its guide and its failed promotions.
 ## The command
 
 ```sh
-python3 scripts/release-readiness.py --target preview|main [--remote NAME]
+python3 scripts/release-readiness.py --target preview|main [--remote NAME] [--in-source-pipeline]
 ```
 
 - `--target` is required: `preview` checks a promotion from `dev`, `main` a
@@ -20,6 +20,9 @@ python3 scripts/release-readiness.py --target preview|main [--remote NAME]
   the source commit (`git show <sha>:<path>`), never the working tree, except
   check 6, which runs an existing script on the working tree (check 1 makes
   that the same thing).
+- `--in-source-pipeline` says the run is inside the source branch's own push
+  pipeline (#1581). Check 10 then makes no API call and prints a SKIP line
+  (below); every other check runs as before. Without it nothing changes.
 - The script never fetches. The caller fetches the three branches and the
   tags first (the guide says how; the CI job does it in its script).
 - GitLab API: base URL from `CI_API_V4_URL`, else
@@ -88,11 +91,14 @@ Both legs run all twelve. Where a check reads differently per leg it says so.
 
 - Reads: `<remote>/<target branch>`.
 - Passes: the target tip is an ancestor of the source commit
-  (`git merge-base --is-ancestor`).
+  (`git merge-base --is-ancestor`). On the `preview` leg `main`'s tip must
+  be an ancestor too (#1581), so a missing back-merge of the last release
+  fails at dev -> preview, not later.
 - Fails: it is not. The project merges with rebase (`rebase_merge`), so
   GitLab would refuse the merge as needing a rebase of a protected branch.
 - Message, `preview` leg: `FAIL: contains-target: dev does not contain preview's tip {tip12} -- the main -> dev back-merge of the last release is missing; merge it first (docs/releasing.md step 12)`
-- Message, `main` leg: `FAIL: contains-target: preview does not contain main's tip {tip12} -- main has a commit preview lacks; back-merge main -> dev and promote dev -> preview again`
+- Message, `preview` leg, `main`'s tip missing: `FAIL: contains-target: dev does not contain main's tip {tip12} -- the main -> dev back-merge of the last release is missing; merge it first (docs/releasing.md step 12)`
+- Message, `main` leg (unchanged): `FAIL: contains-target: preview does not contain main's tip {tip12} -- main has a commit preview lacks; back-merge main -> dev and promote dev -> preview again`
 - Past failure: none directly; v0.5.1 needed an extra `dev` -> `preview`
   promotion (!1032) to unblock its back-merge.
 
@@ -190,6 +196,11 @@ Both legs run all twelve. Where a check reads differently per leg it says so.
 - Fails: none found, or the newest is anything but `success` (running counts
   as a fail, with its own message).
 - Message: `FAIL: source-pipeline: the {source} push pipeline for {sha12} is {status} ({web_url}) -- wait for it, or fix it and push again, before promoting`
+- With `--in-source-pipeline` the check does not run and makes no API call.
+  It prints `SKIP: source-pipeline: running inside the source branch's own push pipeline; the merge's pipeline gate covers it`.
+  A SKIP is not a failure and does not change the exit code. The pipeline it
+  would read is the one that is running, and GitLab already requires it to be
+  green before the merge.
 - Past failure: none seen as a promotion failure. It also covers
   `check:upgrade-fixture-recorded`, which runs only on `dev` pushes and
   would have flagged v0.6.1's missing fixture after its tag (pipeline 1671).
@@ -266,8 +277,10 @@ reads the same in every project:
   `interruptible: false`, `timeout: 10m`, `GIT_DEPTH: 0` (check 12 reads the
   record's commit, check 2 the target's history);
 - rules: the `.dev-landing` and `.catchup-check` job rules first, as every job
-  here has, then only a merge request from `dev` into `preview` or from
-  `preview` into `main`; nothing else;
+  here has, then only a merge request from `dev` into `preview`; nothing
+  else. A `preview` -> `main` merge request gets no pipeline (its author is a
+  Developer and may not run pipelines on protected `preview`), so that leg
+  has its own job, below;
 - `before_script`: `apk add --no-cache git python3`, and
   `git config --global --add safe.directory "$CI_PROJECT_DIR"`;
 - script: fetch the source and target branches and the tags from `origin`
@@ -278,6 +291,20 @@ reads the same in every project:
   `$CI_MERGE_REQUEST_SOURCE_BRANCH_SHA` instead;
 - it reads `CI_REUSE_TOKEN`, the `read_api` token the reuse gate already
   uses.
+
+The `main` leg's job is `release_readiness:main` (#1581). It runs only on a
+push to `preview`, in stage `sync` with `needs: []`, so it starts at once and
+does not delay `publish:*` or `sign:release-digest`. A red job turns the
+pipeline red, and that blocks the `preview` -> `main` merge. Settings are as
+above (`tags`, `image`, `interruptible`, `timeout`, `GIT_DEPTH`,
+`before_script`, the two job rules first) plus `retry: {max: 1, when: [script_failure]}`,
+because only the owner may retry a job on protected `preview`. Its script
+fetches `preview`, `main` and the tags from `origin`, checks out
+`$CI_COMMIT_SHA` detached, and runs
+`python3 scripts/release-readiness.py --target main --remote origin --in-source-pipeline`.
+Of the checks, only 2 and 10 can answer differently from the dev -> preview
+run; 10 is skipped because GitLab's pipeline gate covers it. The agent runs
+the `main` leg by hand when it opens the merge request (docs/releasing.md).
 
 Every other job in a promotion pipeline waits on it:
 
