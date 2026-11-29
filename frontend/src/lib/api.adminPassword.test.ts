@@ -10,6 +10,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clearUserPasskeys, clearUserTOTP, deleteUser, INCORRECT_PASSWORD, resetUserPassword } from './api'
+import { jsonResponse as json } from './testing/fixtures'
 
 const ERRORS_MD = 'https://github.com/tomlawesome/gauntlet/blob/main/docs/api/errors.md'
 
@@ -18,10 +19,6 @@ function problem(status: number, cls: string, detail: string): Response {
     status,
     headers: { 'Content-Type': 'application/problem+json' },
   })
-}
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
 afterEach(() => {

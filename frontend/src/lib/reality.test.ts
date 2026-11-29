@@ -6,10 +6,11 @@ import { describe, expect, it } from 'vitest'
 import type { FirewallEvent } from './types'
 import type { PolicyEdge } from './policy.svelte'
 import { realityEdges, unexercisedIntents } from './reality'
+import { firewallEvent } from './testing/fixtures'
 
 let id = 0
 function ev(over: Partial<FirewallEvent> = {}): FirewallEvent {
-  return {
+  return firewallEvent({
     id: ++id,
     time: '2026-08-30T12:00:00Z',
     deviceId: 'r1',
@@ -21,7 +22,7 @@ function ev(over: Partial<FirewallEvent> = {}): FirewallEvent {
     outInterface: 'ether1',
     raw: '',
     ...over,
-  } as FirewallEvent
+  })
 }
 
 function intent(over: Partial<PolicyEdge> = {}): PolicyEdge {

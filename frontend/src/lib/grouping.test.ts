@@ -10,10 +10,11 @@ import {
   maxDrawerEvents,
 } from './grouping'
 import type { FirewallEvent, Flag } from './types'
+import { firewallEvent, flag as flagFixture } from './testing/fixtures'
 
 let nextId = 1
 function ev(over: Partial<FirewallEvent> = {}): FirewallEvent {
-  return {
+  return firewallEvent({
     id: nextId++,
     time: '2026-08-13T10:00:00Z',
     deviceId: 'r1',
@@ -26,7 +27,7 @@ function ev(over: Partial<FirewallEvent> = {}): FirewallEvent {
     dstPort: 3389,
     protocol: 'TCP',
     ...over,
-  } as FirewallEvent
+  })
 }
 
 describe('the golden group', () => {
@@ -117,7 +118,7 @@ describe('the drawer', () => {
 })
 
 function flag(over: Partial<Flag> = {}): Flag {
-  return {
+  return flagFixture({
     id: `f${nextId++}`,
     type: 'port_scan',
     target: '192.0.2.4',
@@ -127,7 +128,7 @@ function flag(over: Partial<Flag> = {}): Flag {
     lastSeen: '2026-08-13T10:00:00Z',
     cleared: false,
     ...over,
-  } as Flag
+  })
 }
 
 describe('the flag marker', () => {

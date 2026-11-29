@@ -50,6 +50,7 @@ import { flagsState } from '../lib/flags.svelte'
 import { geoipState } from '../lib/geoip.svelte'
 import { appState } from '../lib/state.svelte'
 import type { WatchlistEntry } from '../lib/types'
+import { clientEvent, flag } from '../lib/testing/fixtures'
 
 // jsdom implements no ResizeObserver, and `bind:clientWidth` on `.rig`
 // (#722 -- the sizing policy needs to know its own real pixel width) is
@@ -69,7 +70,7 @@ const { default: Fall } = await import('./Fall.svelte')
 let nextId = 1
 
 function makeEvent(overrides: Partial<ClientEvent> = {}): ClientEvent {
-  return {
+  return clientEvent({
     id: nextId++,
     time: new Date(Date.now() - 60_000).toISOString(),
     deviceId: 'router1',
@@ -80,11 +81,11 @@ function makeEvent(overrides: Partial<ClientEvent> = {}): ClientEvent {
     raw: '',
     receivedAt: Date.now(),
     ...overrides,
-  }
+  })
 }
 
 function makeFlag(type: FlagType, target: string, overrides: Partial<Flag> = {}): Flag {
-  return {
+  return flag({
     id: `f${nextId++}`,
     type,
     target,
@@ -94,7 +95,7 @@ function makeFlag(type: FlagType, target: string, overrides: Partial<Flag> = {})
     lastSeen: new Date(Date.now() - 60_000).toISOString(),
     cleared: false,
     ...overrides,
-  }
+  })
 }
 
 function boundary(overrides: Partial<FallBoundary> = {}): FallBoundary {

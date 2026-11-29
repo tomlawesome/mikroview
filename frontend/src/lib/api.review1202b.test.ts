@@ -29,6 +29,7 @@
 // reads a body.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { jsonResponse as json } from './testing/fixtures'
 import {
   beginPasskeyLogin,
   deleteUser,
@@ -49,10 +50,6 @@ function problem(status: number, cls: string, detail: string): Response {
     status,
     headers: { 'Content-Type': 'application/problem+json' },
   })
-}
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
 function stub(res: () => Response) {

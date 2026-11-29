@@ -16,6 +16,7 @@ import { buildHour } from '../lib/metricsSeries'
 import { emptyFilters } from '../lib/types'
 import type { ClientEvent, Device, FlagTimeBucket, RuleCount, Stats, TimeBucket } from '../lib/types'
 import MetricsTotals from './MetricsTotals.svelte'
+import { clientEvent } from '../lib/testing/fixtures'
 
 function minute(n: number): string {
   return new Date(Date.UTC(2026, 7, 24, 13, n, 0)).toISOString()
@@ -36,7 +37,7 @@ function device(over: Partial<Device>): Device {
 }
 
 function event(over: Partial<ClientEvent>): ClientEvent {
-  return {
+  return clientEvent({
     id: over.id ?? Math.random(),
     time: minute(0),
     deviceId: 'd1',
@@ -49,7 +50,7 @@ function event(over: Partial<ClientEvent>): ClientEvent {
     // raw is required on ClientEvent, and Partial<ClientEvent> makes it
     // string | undefined, so the spread alone cannot satisfy the type.
     raw: over.raw ?? '',
-  }
+  })
 }
 
 function stats(overrides: Partial<Stats> = {}): Stats {
