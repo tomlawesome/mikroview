@@ -28,7 +28,7 @@ describe('wizardRun clock text (#1517 part 2)', () => {
   })
 
   it('a ledger row carries an enrol time that is not a date as given, where the time goes', () => {
-    const rows = ledgerRows(answered(), ev({ cert: '2026-01-01T09:05:07Z', enrol: 'junk', from: '192.0.2.1', lines: 3 }))
+    const rows = ledgerRows(answered(), ev({ cert: '2026-01-01T09:05:07Z', certFrom: '192.0.2.1', enrol: 'junk', from: '192.0.2.1', lines: 3 }))
     expect(rows[0].r).toBe('fetched by 192.0.2.1 · 09:05:07')
     expect(rows[1].r).toBe('enrolled at 192.0.2.1 · junk · 3 lines')
   })
