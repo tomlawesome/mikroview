@@ -11,7 +11,7 @@ let id = 0
 function ev(over: Partial<FirewallEvent> = {}): FirewallEvent {
   return {
     id: ++id,
-    timestamp: '2026-08-30T12:00:00Z',
+    time: '2026-08-30T12:00:00Z',
     deviceId: 'r1',
     action: 'accept',
     chain: 'forward',
