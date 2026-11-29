@@ -9,7 +9,9 @@ DIRS = [
     ('ap-form-row', 'AP', 'A row of the form', "{ drop: 'ap', paste: 'aq' }"),
     ('aq-track-joins', 'AQ', 'The track joins below', "{ drop: 'ao', paste: 'aq' }"),
     ('ar-instruction-at-copy', 'AR', 'The instruction sits with Copy', "{ drop: 'ao', paste: 'ar' }"),
-    ('today', 'today', 'As built in v0.7.1, for comparison', "{ drop: 'today', paste: 'today', close: false }"),
+    ('as-finished-green', 'AS', 'Finished is green', "{ drop: 'ao', paste: 'ar', inks: 'green' }"),
+    ('at-lane-blue', 'AT', 'Rules wear the lane blue', "{ drop: 'ao', paste: 'ar', inks: 'blue' }"),
+    ('today', 'today', 'As built in v0.7.1, for comparison', "{ drop: 'today', paste: 'today', close: false, inks: 'guest' }"),
 ]
 for slug, letter, title, cfg in DIRS:
     page = base.replace('<title>MikroView setup — AN · The neon, sparks done properly</title>', '<title>MikroView setup — %s · %s</title>' % (letter, title))

@@ -80,11 +80,32 @@
 .fold.shown > pre.script:has(+ .bfoot) { border-radius: 6px 6px 0 0; }
 .body .note.under { margin-top: -4px; }
 
+/* the wait (#1594): elapsed on the waiting line; past the usual, what to check */
+.obs.waiting small { margin-left: auto; font-size: 12px; color: var(--fg-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cautionbox.longwait { max-width: 720px; }
+.longwait p { margin: 0; }
+.longwait ol { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
+.longwait ol b { color: var(--fg); }
+.longwait b span { font-variant-numeric: tabular-nums; }
+
 /* Re-enrol… (#1592): what stands, and what was never seen */
 .form .v .fixed { margin: 0; padding: 9px 0; font: 14px var(--font-mono); color: var(--fg); }
 .form .v .stood, .form .v .unknown { margin: 4px 0 0; max-width: 500px; font-size: 12.5px; line-height: 1.55; }
 .form .v .stood { color: var(--accept); }
 .form .v .unknown { color: var(--log); }
+
+/* #1597 — the ink of a finished step. AS draws nothing: round 15's files
+   already wear the one green. `inks` is the built wizard's one ink per
+   thing (frontend wizard.css, rail and ledger); the rules ink is the only
+   thing AT changes. */
+html.inks { --r16-rules: var(--lane-guest); }
+html.inks.rules-blue { --r16-rules: var(--lane-lan); }
+html.inks #steps li:nth-child(2) .step-row.done .step-n, html.inks #steps li:nth-child(2) .step-row.done .step-receipt { border-color: var(--log); color: var(--log); }
+html.inks #steps li:nth-child(4) .step-row.done .step-n, html.inks #steps li:nth-child(4) .step-row.done .step-receipt { border-color: var(--r16-rules); color: var(--r16-rules); }
+html.inks .ledger .row:nth-child(1) .step-n.done, html.inks .ledger .row:nth-child(1) .r.done { border-color: var(--accent); color: var(--accent); }
+html.inks .ledger .row:nth-child(3) .step-n.done, html.inks .ledger .row:nth-child(3) .r.done { border-color: var(--fall-nat); color: var(--fall-nat); }
+html.inks .ledger .row:nth-child(4) .step-n.done, html.inks .ledger .row:nth-child(4) .r.done { border-color: var(--now); color: var(--now); }
+html.inks .ledger .row:nth-child(5) .step-n.done, html.inks .ledger .row:nth-child(5) .r.done { border-color: var(--r16-rules); color: var(--r16-rules); }
 
 /* a short screen: the block's window shortens so the track and the waiting line stay in view */
 @media (max-height: 820px) { .page pre.script { max-height: calc(8 * 1.6em + 24px); } }

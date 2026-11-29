@@ -77,11 +77,35 @@
   const tokenLife = () => `<span class="token-life">Token good until ${S.tokenUntil} (15 minutes) · <button type="button" class="linkish" data-act="reroll">Reroll</button></span>`;
   const pre = () => `<pre class="script" aria-label="The block to paste">${blockHtml()}</pre>`;
   const again = s => `<button type="button" data-act="r16-again">${s.r16flash ? 'Copied' : 'Copy again'}</button>`;
+  /* #1594 — the wait between the paste and an arrival. One figure, S.usual
+     (seconds), is the longest a part usually takes; it is not measured yet,
+     so everything below reads it and nothing else. */
+  S.usual = 180;
+  const mmss = n => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}`;
+  const usual = () => { const m = Math.round(S.usual / 60); return m <= 1 ? 'a minute' : `${m} minutes`; };
+  const NEXT = { cert: 'the certificate fetch', enrol: 'the enrol line', push: 'the first push', backup: 'the backup’s schedule' };
+  const SINCE = { copy: 'Copy', cert: 'the certificate', enrol: 'the enrol line', push: 'the first push' };
+  const CHECKS = {
+    cert: () => [`Was the block pasted into the router’s <b>terminal</b>? Copy again is above if the clipboard has moved on.`, `Read the terminal: a line in red there is a part that did not run.`, `Can the router reach <span class="mono">${S.mv}</span>? The certificate fetch is its first call to this host.`],
+    enrol: () => [`Read the terminal: a line in red there is a part that did not run.`, `Look in the router’s own log for <span class="mono">mikroview-enrol</span>. If it is not there, paste the enrol line again — Show the block has it.`, `If it is there, the line is not reaching this host: check the logging action’s address and anything between that drops it. Lines from another address show here as refused.`],
+    other: () => [`Read the terminal: a line in red there is a part that did not run.`, `Paste that part again — Show the block has it. Parts already arrived are not undone by it.`],
+  };
+  function waitPart(s) {
+    const sts = TRACK.stations(s); const next = sts.find(x => x.state === 'wait' && x.id !== 'copy');
+    if (!next || s.refused) return '';
+    const last = sts.filter(x => x.state === 'done').at(-1); const from = last.id === 'copy' ? 0 : S.at[last.id];
+    const el = Math.max(0, s.clock - from); const since = SINCE[last.id] || 'Copy';
+    if (el <= S.usual) return `<div class="obs waiting"><span>${next.id === 'cert' ? 'Waiting for the router — the certificate fetch comes first.' : `Waiting for ${NEXT[next.id]}.`}</span><small><span data-el="${from}">${mmss(el)}</span> since ${since} · usually within ${usual()}</small></div>`;
+    const checks = (CHECKS[next.id] || CHECKS.other)();
+    return `<div class="cautionbox longwait" aria-live="polite"><p><b><span data-el="${from}">${mmss(el)}</span> since ${since}, and ${next.id === 'cert' ? 'nothing has arrived' : `no ${NEXT[next.id].replace(/^the /, '')}`}</b> — longer than the usual ${usual()}. Nothing is lost and nothing needs doing over: this page keeps waiting, and the token is good until ${S.tokenUntil}.</p><ol>${checks.map(c => `<li>${c}</li>`).join('')}</ol></div>`;
+  }
   function trackPart(s) {
     const last = TRACK.stations(s).filter(x => x.state === 'done').at(-1);
-    const latest = last && last.id !== 'copy' ? `<div class="obs arrived">${esc(MV.ev(last.undo === 'logs' ? 'enrol' : last.id) ? MV.ev(last.undo === 'logs' ? 'enrol' : last.id).h : last.lab)}<small>${esc(last.st.split(' · ')[0])}</small></div>` : `<div class="obs waiting">Copied. Waiting for the router — the certificate fetch comes first.</div>`;
-    return `${TRACK.render(s)}${latest}`;
+    const latest = last && last.id !== 'copy' ? `<div class="obs arrived">${esc(MV.ev(last.undo === 'logs' ? 'enrol' : last.id) ? MV.ev(last.undo === 'logs' ? 'enrol' : last.id).h : last.lab)}<small>${esc(last.st.split(' · ')[0])}</small></div>` : '';
+    return `${TRACK.render(s)}${latest}${waitPart(s)}`;
   }
+  /* the elapsed time keeps counting between renders */
+  setInterval(() => document.querySelectorAll('[data-el]').forEach(e => { if (!document.documentElement.classList.contains('still')) e.textContent = mmss(Math.max(0, MV.state.clock - +e.dataset.el)); }), 500);
   /* the two recoveries and the stream, exactly as round 15 drew them */
   function tail(s) {
     const refused = s.refused ? `<div class="warnbox" style="max-width:720px"><span><b>Lines from ${S.other} arrived without the enrol line and were refused.</b> If that is this router, its logging action is sending from another address — usually an older <span class="mono">remote</span> action, or a <span class="mono">src-address</span> left from a previous setup. Fix it on the router, then paste the last line of the block again:</span><pre>${esc(MV.fixSrc())}\n${esc(MV.sections().at(-1).lines[0])}</pre><span>Or, if ${S.other} is the address it should send from: <button type="button" class="linkish" data-act="use-other">enrol at ${S.other} instead</button>.</span></div>` : '';
@@ -167,10 +191,15 @@
     'paste-before': () => Object.assign(st, answers, { dropbox: 'open', pass: 'correct horse', q: 4, stage: 'paste' }),
     'paste-copied': () => Object.assign(st, answers, { dropbox: 'open', pass: 'correct horse', q: 4, stage: 'watch', copied: true, clock: 4 }),
     'paste-first': () => Object.assign(st, answers, { dropbox: 'open', pass: 'correct horse', q: 4, stage: 'watch', copied: true, clock: 10, evidence: [evd('cert', `Certificate fetched by ${S.addr}`, 8)] }),
+    'paste-long': () => { scenes['paste-copied'](); st.clock = 260; },
+    'paste-first-long': () => { scenes['paste-first'](); st.clock = 268; },
     'paste-first-shown': () => { scenes['paste-first'](); st.r16show = true; },
     'paste-arrived': () => Object.assign(st, answers, { dropbox: 'open', pass: 'correct horse', q: 4, stage: 'watch', copied: true, clock: 39, version: '7.24.4', standing: 'reviewed', lines: 37,
       evidence: [evd('cert', `Certificate fetched by ${S.addr}`, 8), evd('enrol', `Enrol line from ${S.addr}`, 14), evd('push', `First push from ${S.router}`, 31), evd('backup', 'Nightly backup scheduled', 32)],
       tail: LINES.map(([p, x], i) => ({ t: MV.hms(S.t0 + 33 + i), pre: p, text: `${p} ${x}` })) }),
   };
+  /* #1597 — where setup stands, every step finished: the scene the rules ink is judged in */
+  scenes.stand = () => { scenes['paste-arrived'](); Object.assign(st, { stage: 'done', tagged: true, tuneCopied: true, tunedAt: '14:04:12', lines: 212 }); };
+  if (R.inks && R.inks !== 'green') document.documentElement.classList.add('inks', 'rules-' + R.inks);
   if (scenes[scene]) { scenes[scene](); document.documentElement.classList.add('still'); window.addEventListener('load', () => setTimeout(() => { if (scene === 'drop-unfolded') focusPass(); }, 60)); }
 })();

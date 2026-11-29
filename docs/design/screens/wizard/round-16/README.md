@@ -2,7 +2,9 @@
 
 2026-11-29. Issues: #1584 (drop box caution reads loose), #1585 (Copy
 drops the block and the paste instruction), #1586 (no way out of the
-wizard), #1592 (step 1 on Re-enrol…). Open `index.html`; every picture
+wizard), #1592 (step 1 on Re-enrol…), #1594 (nothing says the enrol
+line can take minutes), #1597 (the finished rules step reads as a
+failure). Open `index.html`; every picture
 opens that scene live.
 
 ## The problems, in the owner's words
@@ -23,6 +25,16 @@ opens that scene live.
   still says "Your first router." and shows Push and Backup as No,
   because they are filled from evidence that arrived, not from what was
   chosen.
+
+- #1594: on a real router the enrol line took some minutes to register
+  after the paste, nothing said it was on its way, and the operator
+  took it for a failure and did setup over. The owner asks for a
+  countdown or a notice that it can take a few minutes.
+
+- #1597: the finished rules step ("29 rules tagged" in the rail, "Rules
+  tagged" in Where setup stands) wears `--ink-rules`, which is
+  `--lane-guest`, a pink close to the app's alarm red. On a real screen
+  the owner could not tell pink from red and read it as a failure.
 
 ## The ratified base, carried verbatim
 
@@ -61,6 +73,18 @@ Step 3, block, instruction and track together (#1585).
 |---|---|---|
 | **AQ** | **The track joins below** (`aq-track-joins.html`) | The page keeps its shape. The instruction stays in the lead; after Copy the lead becomes "Now paste it." and still carries it. Copy becomes Copy again with "Copied 14:02:50" beside it, and the track and the waiting line arrive under the block. |
 | **AR** | **The instruction sits with Copy** (`ar-instruction-at-copy.html`) | Block, Copy and where-to-paste are one card. Before Copy the card's foot reads "Copy · Then paste it into the router's terminal …"; after Copy that same line lights and reads "Copied 14:02:50. Now paste it into the router's terminal …", with Copy again at its right. The lead no longer repeats the instruction. Token life sits under the card. |
+
+The ink of a finished step (#1597), judged on Where setup stands with
+every step finished.
+
+| | Plain name | What is different |
+|---|---|---|
+| **AS** | **Finished is green** (`as-finished-green.html`) | Every finished step, in the rail and in the ledger, wears the one green, as the track already does. The things are told apart by their words. Nothing finished can be any colour but green, so nothing finished can read as an error. This is what round 15's own files draw; the build followed the "One ink per thing" table instead. |
+| **AT** | **Rules wear the lane blue** (`at-lane-blue.html`) | One ink per thing stays, as built (the owner, round 8: "give the 'success' things a mix of mikroview colours"). Only the rules ink moves, from `--lane-guest` to `--lane-lan`: still the lane family, the first lane, and as far from the alarm red as the family goes. It sits near the token's blue; neither is a warning. |
+
+`today.html?scene=stand` is the pink as built. The other lanes were
+ruled out: `--lane-srv` is a dull green beside the logs' green,
+`--lane-iot` an amber beside the backup's and near the caution.
 
 `today.html` is v0.7.1 as built, redrawn from `StepRouter.svelte`,
 `RouterBackupOpenDialog.svelte` and `StepPaste.svelte` for comparison;
@@ -116,32 +140,52 @@ One sane answer each; the owner can overrule any of them.
   Re-enrol… lands on Mint the ingest token only when nothing is
   unanswered, and on step 1 otherwise: a block cannot be built from an
   answer nobody gave.
+- **The wait (#1594).** While anything chosen has not arrived, a
+  waiting line under the track names what is awaited and counts up:
+  "Waiting for the enrol line. · 0:02 since the certificate · usually
+  within 3 minutes". It counts from the last thing MikroView saw (Copy,
+  then each arrival), because MikroView cannot see the paste itself.
+  Elapsed, not a countdown: a countdown promises an arrival at zero and
+  the wizard cannot keep that promise; the one true deadline, the
+  token's, is already on the page. Past the usual figure the line
+  becomes a caution: "4:20 since the certificate, and no enrol line —
+  longer than the usual 3 minutes. Nothing is lost and nothing needs
+  doing over: this page keeps waiting, and the token is good until
+  14:17.", then two or three things to check, chosen by which station
+  is awaited (nothing arrived: was it pasted, the terminal's red lines,
+  can the router reach this host; certificate lit but no enrol line:
+  red lines, the router's own log, the logging action). The refused
+  box stays the only word on a refused sender. **The figure is one
+  value** (`S.usual` in `r16.js`, 180 seconds here, not measured): the
+  "usually within" words, the threshold and the caution all read it.
 - **Step 2's title** reads "Mint the ingest token", DESIGN.md's name;
   the prototype predated it.
 
 ## Scenes
 
 Step 1: closed · unfolded · opened · Re-enrol…. Step 3: before Copy ·
-after Copy, nothing arrived · first station lit · first station lit
-with the block shown again · all arrived. Each is `?scene=…` on its
+after Copy, nothing arrived · the same, running long · first station
+lit · the same, the enrol line running long · first station lit with
+the block shown again · all arrived. Step 5: every step finished
+(`stand`). Each is `?scene=…` on its
 direction page (`drop-closed`, `drop-unfolded`, `drop-opened`,
-`reenrol`, `paste-before`, `paste-copied`, `paste-first`,
-`paste-first-shown`, `paste-arrived`); without `?scene` a page runs
+`reenrol`, `paste-before`, `paste-copied`, `paste-long`, `paste-first`,
+`paste-first-long`, `paste-first-shown`, `paste-arrived`); without `?scene` a page runs
 live from step 1 with the drop box closed.
 
 ## Capture
 
 From `frontend/` (any checkout with its packages installed):
-`node ../docs/design/screens/wizard/round-16/drive.mjs`. 25 shots in
+`node ../docs/design/screens/wizard/round-16/drive.mjs`. 32 shots in
 `shots/` at 1600 × 1000, deviceScaleFactor 2, plus two at 1366 × 768.
 The script fails if any scene's body scrolls, and runs AP and AR live:
 Open is held until a password is typed, Enter opens the drop box
 without leaving step 1, the block, the instruction, Copy again and Back
 are on screen after Copy, Back goes and "Show the block" appears at the
-first arrival, the run arrives, Close is in the bar. Last run: 25 shots,
+first arrival, the run arrives, Close is in the bar. Last run: 32 shots,
 no errors, exit 0.
 
-All 25 were looked at. Fixed on the way: AP's label lost its small
+All 32 were looked at. Fixed on the way: AP's label lost its small
 print's styling; AR's bold "terminal" did not read as bold on the lit
 foot; Close was wiped by the bar's own redraw once lines flowed; at
 1366 × 768 the waiting line fell under the footer, which is where the
@@ -162,6 +206,14 @@ shorter block window comes from.
   is the prototype's and was not taught about a known router.
 - The rail's rows are not clickable after Copy in the prototype; Back
   in the footer is.
+- The running-long caution is still scenes only: the live prototype's
+  router answers in seconds. Its checks are a first draft; what really
+  delayed the enrol line (#1594) is not diagnosed yet, and the list
+  should follow that. On a 768px-high screen the caution before any
+  arrival, under the open block, makes the step's body scroll.
+- The finished-step scene shows 5 rules, the prototype's story, not the
+  29 of the report. The bar's chips and the strip are round 15's and
+  are not part of the question.
 - Phone form: later, with #635, as DESIGN.md says.
 
 ## Owner verdicts

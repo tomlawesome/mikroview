@@ -11,11 +11,12 @@ let executablePath; try { chromium.executablePath() } catch { executablePath = '
 const browser = await chromium.launch(executablePath ? { executablePath } : {})
 const errors = []
 const DROP = ['drop-closed', 'drop-unfolded', 'drop-opened', 'reenrol']
-const PASTE = ['paste-before', 'paste-copied', 'paste-first', 'paste-first-shown', 'paste-arrived']
+const PASTE = ['paste-before', 'paste-copied', 'paste-long', 'paste-first', 'paste-first-long', 'paste-first-shown', 'paste-arrived']
 const SHOTS = [
   ['ao-one-box', DROP], ['ap-form-row', DROP],
   ['aq-track-joins', PASTE], ['ar-instruction-at-copy', PASTE],
-  ['today', ['drop-closed', 'drop-unfolded', 'drop-opened', 'paste-before', 'paste-copied']],
+  ['today', ['drop-closed', 'drop-unfolded', 'drop-opened', 'paste-before', 'paste-copied', 'stand']],
+  ['as-finished-green', ['stand']], ['at-lane-blue', ['stand']],
 ]
 const page = await browser.newPage({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 2 })
 let cur = ''
