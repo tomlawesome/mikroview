@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Pastes the wizard's whole block into a booted CHR in ONE console write,
+# the way an operator's paste arrives (#1589), then checks within 3
+# minutes that the router enrolled and its first push was accepted.
+# Needs a live MikroView; run by hand against one, never from CI as is.
+#
+# Environment (nothing is hard-coded; credentials are never printed):
+#   MV_URL            required  base URL of the running MikroView, as this
+#                               script reaches it, e.g. https://127.0.0.1:8443
+#   MV_ADMIN_USER     required  admin username
+#   MV_ADMIN_PASSWORD required  that admin's password (login, and the
+#                               re-proof token and enrolment minting ask for)
+#   MV_SETUP_ADDRESS  required  host:port the CHR reaches MikroView on
+#                               (QEMU user networking: its host gateway)
+#   MV_EXPECTED_ADDRESS required the source address MikroView will see the
+#                               CHR's syslog arrive from
+#   MV_SYSLOG_PORT    optional  syslog port (default: the instance's own)
+#   MV_CURL_OPTS      optional  extra curl flags, e.g. "--cacert ca.pem"
+#   MV_DEVICE_NAME    optional  device to create (default: chr-paste-<pid>)
+#   MV_KEEP_DEVICE    optional  1 = do not delete the device afterwards
+#   CHR_VERSION       optional  RouterOS version to boot (boot script's own)
+#
+# The block is joined exactly as frontend/src/lib/wizardRun.svelte.ts
+# blockText does: "{", then "# N · title" and the section's commands for
+# certificate, logging, push, backup, then "}".
+#
+# Exit 0: enrolled and first push accepted. 1: not within 3 minutes, or the
+# router left a continuation prompt. 2: could not set up (login, API, boot).
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+cd "$REPO"
+
+log() { printf '%s\n' "$*" >&2; }
+die() { log "routeros-chr-paste: $*"; exit 2; }
+
+: "${MV_URL:?set MV_URL}"
+: "${MV_ADMIN_USER:?set MV_ADMIN_USER}"
+: "${MV_ADMIN_PASSWORD:?set MV_ADMIN_PASSWORD}"
+: "${MV_SETUP_ADDRESS:?set MV_SETUP_ADDRESS}"
+: "${MV_EXPECTED_ADDRESS:?set MV_EXPECTED_ADDRESS}"
+command -v jq >/dev/null 2>&1 || die "jq is required"
+
+DEVICE_NAME="${MV_DEVICE_NAME:-chr-paste-$$}"
+WORK="$(mktemp -d)"
+JAR="$WORK/cookies"
+DEVICE_ID=""
+
+# MV_CURL_OPTS is a word-split list of flags on purpose.
+# shellcheck disable=SC2206
+CURL_EXTRA=(${MV_CURL_OPTS:-})
+
+# api METHOD PATH [JSON]: prints the body; fails on an HTTP error status.
+# The JSON goes through stdin so passwords never reach a process listing.
+api() {
+  local method="$1" path="$2" body="${3:-}"
+  if [ -n "$body" ]; then
+    printf '%s' "$body" | curl -fsS "${CURL_EXTRA[@]}" -b "$JAR" -c "$JAR" -X "$method" \
+      -H 'Content-Type: application/json' -H 'X-Requested-With: mikroview' \
+      --data-binary @- "$MV_URL$path"
+  else
+    curl -fsS "${CURL_EXTRA[@]}" -b "$JAR" -c "$JAR" -X "$method" \
+      -H 'X-Requested-With: mikroview' "$MV_URL$path"
+  fi
+}
+
+# shellcheck disable=SC2317,SC2329  # only invoked indirectly, via 'trap cleanup EXIT'
+cleanup() {
+  scripts/routeros-chr-boot.sh down >/dev/null 2>&1 || true
+  if [ -n "$DEVICE_ID" ] && [ "${MV_KEEP_DEVICE:-0}" != 1 ]; then
+    api DELETE "/api/devices/$DEVICE_ID" >/dev/null 2>&1 || true
+  fi
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+log "routeros-chr-paste: logging in"
+api POST /api/auth/login "$(jq -n --arg u "$MV_ADMIN_USER" --arg p "$MV_ADMIN_PASSWORD" '{username:$u,password:$p}')" >/dev/null ||
+  die "login failed"
+
+DEVICE_ID="$(api POST /api/devices "$(jq -n --arg n "$DEVICE_NAME" '{name:$n}')" | jq -r '.id')" ||
+  die "could not create the device"
+[ -n "$DEVICE_ID" ] && [ "$DEVICE_ID" != null ] || die "device creation returned no id"
+
+INGEST_TOKEN="$(api POST /api/tokens "$(jq -n --arg n "chr-paste-$$" --arg d "$DEVICE_ID" --arg p "$MV_ADMIN_PASSWORD" \
+  '{name:$n,kind:"ingest",device:$d,password:$p,expiresAt:"never"}')" | jq -r '.token')" ||
+  die "could not mint the ingest token"
+ENROL_TOKEN="$(api POST "/api/devices/$DEVICE_ID/enrolment" "$(jq -n --arg p "$MV_ADMIN_PASSWORD" --arg a "$MV_EXPECTED_ADDRESS" \
+  '{password:$p,expectedAddress:$a}')" | jq -r '.token')" ||
+  die "could not mint the enrolment token"
+[ -n "$INGEST_TOKEN" ] && [ "$INGEST_TOKEN" != null ] || die "no ingest token in the response"
+[ -n "$ENROL_TOKEN" ] && [ "$ENROL_TOKEN" != null ] || die "no enrolment token in the response"
+
+KINDS="$(api GET /api/setup/status | jq -c '.pushKinds // []')"
+REQ="$(jq -n --arg a "$MV_SETUP_ADDRESS" --arg sp "${MV_SYSLOG_PORT:-}" --arg t "$INGEST_TOKEN" \
+  --arg d "$DEVICE_ID" --arg e "$ENROL_TOKEN" --argjson k "$KINDS" \
+  '{address:$a,token:$t,kinds:$k,device:$d,enrolToken:$e} + (if $sp != "" then {syslogPort:$sp} else {} end)')"
+COMMANDS="$(api POST /api/setup/commands "$REQ")" || die "POST /api/setup/commands failed"
+
+# Join exactly as blockText: sections certificate, logging, push, backup;
+# a section with no commands is left out; headings numbered after that.
+BLOCK="$(printf '%s' "$COMMANDS" | jq -r '
+  [ {t: "Trust the certificate", c: .steps.caTrust.commands},
+    {t: "Send logs",             c: .steps.syslog.commands},
+    {t: "Push router state",     c: .steps.schedule.commands},
+    {t: "Back up the router",    c: ([.steps.backup.commands, .steps.backupSchedule.commands] | map(select(. != "")) | join("\n"))}
+  ] | map(select(.c != "")) | to_entries
+  | map("# \(.key + 1) · \(.value.t)\n\(.value.c)") | join("\n")
+  | "{\n" + . + "\n}"')"
+[ -n "$BLOCK" ] || die "the server returned no commands"
+
+log "routeros-chr-paste: booting CHR"
+up_output="$(scripts/routeros-chr-boot.sh up)" || die "CHR would not boot"
+eval "$up_output"
+
+log "routeros-chr-paste: pasting $(printf '%s\n' "$BLOCK" | wc -l) lines in one write"
+# One argument = one console write (live-routeros-console.py sends a
+# command with a single sendall); real newlines inside it make it a paste.
+paste_out="$(scripts/routeros-chr-boot.sh run --timeout 300 "$BLOCK" 2>&1)" || {
+  log "$paste_out"
+  die "the console never returned to a prompt after the paste"
+}
+if printf '%s\n' "$paste_out" | grep -qiE 'bad command name|syntax error|expected end of command|unknown parameter|invalid value for'; then
+  log "$paste_out"
+  log "routeros-chr-paste: RouterOS refused part of the block"
+  exit 1
+fi
+
+deadline=$(( $(date +%s) + 180 ))
+enrolled=0
+pushed=0
+while [ "$(date +%s)" -lt "$deadline" ]; do
+  status="$(api GET /api/setup/status)" || die "GET /api/setup/status failed"
+  enrolled="$(printf '%s' "$status" | jq --arg d "$DEVICE_ID" '[.devices[]? | select(.device == $d and ((.acceptedIp // "") != ""))] | length')"
+  pushed="$(printf '%s' "$status" | jq --arg d "$DEVICE_ID" '[.devices[]? | select(.device == $d and ((.pushedKinds // {}) | length) > 0)] | length')"
+  if [ "$enrolled" -gt 0 ] && [ "$pushed" -gt 0 ]; then
+    log "routeros-chr-paste: enrolled and first push accepted"
+    exit 0
+  fi
+  sleep 5
+done
+
+log "routeros-chr-paste: after 3 minutes enrolled=$enrolled pushed=$pushed (1 = yes)"
+exit 1
