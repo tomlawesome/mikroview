@@ -217,3 +217,25 @@ shorter block window comes from.
 - Phone form: later, with #635, as DESIGN.md says.
 
 ## Owner verdicts
+
+2026-11-29, as relayed by the coordinator; the owner's own words are on
+#1584, #1585, #1597 and #1592.
+
+- **49, the drop box: AP accepted** (a fifth row of the form). AO dropped.
+- **50, block, instruction and track: neither AQ nor AR.** The progress
+  track comes first, and the paste instruction and the block go below it.
+  Both dropped; redrawn in round 17. The owner also caught that both still
+  offered the old one-paste block, which cannot work (#1589, #1591, #1593).
+  Left behind as ideas: AR's instruction beside Copy; the fold.
+- **51, the ink of a finished step: AS accepted** — every finished step is
+  the one green. AT dropped.
+- **52, when the block folds: not answered**; stays as drawn.
+- **53, Re-enrol… opens on step 1 when a choice has no evidence: yes**,
+  leaving that choice unanswered.
+- **#1594, the wait:** the "0:04 since Copy · usually within 3 minutes"
+  words are replaced: the owner wants a visual timer that starts at 0 and
+  runs to 3 minutes, changing colour as it goes. Round 17.
+
+The build ports AP's step 1 and the Re-enrol… form from `r16.js` /
+`r16.css` (`dropRow`, `routerBody`), the way out from the same files, and
+AS from round 15's own `wizard.css`. Step 3 is round 17's.
