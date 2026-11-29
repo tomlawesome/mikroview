@@ -17,6 +17,7 @@ import { appState, applyFilters } from './state.svelte'
 import { MAX_CLIENT_EVENTS } from './constants'
 import { matchingIds } from './ruleMatcher'
 import { emptyFilters, type ClientEvent, type FirewallEvent, type Filters, type Stats } from './types'
+import { clientEvent, firewallEvent } from './testing/fixtures'
 
 // Covers applyFilters's rule/ruleRegex branch specifically -- a
 // performance audit found the regex used to be constructed inside the
@@ -26,7 +27,7 @@ import { emptyFilters, type ClientEvent, type FirewallEvent, type Filters, type 
 // unfiltered" case -- these tests would fail under either a matching
 // regression or the invalid-pattern case now differing per-event.
 function evt(overrides: Partial<FirewallEvent> = {}): FirewallEvent {
-  return {
+  return firewallEvent({
     id: 1,
     time: '2026-01-01T00:00:00Z',
     deviceId: 'core',
@@ -36,7 +37,7 @@ function evt(overrides: Partial<FirewallEvent> = {}): FirewallEvent {
     chain: 'forward',
     raw: 'A|lan-wan|forward: ...',
     ...overrides,
-  }
+  })
 }
 
 describe('applyFilters rule/ruleRegex', () => {
@@ -574,7 +575,7 @@ describe('#1304 E2: chain/country option lists stay correct incrementally', () =
   // cost about the same whether the buffer already holds 200 or 20,000.
   it('costs about the same to append a handful of events whether the buffer holds hundreds or tens of thousands', () => {
     function clientEvt(overrides: Partial<FirewallEvent> = {}): ClientEvent {
-      return { ...evt(overrides), receivedAt: Date.now() }
+      return clientEvent({ ...evt(overrides), receivedAt: Date.now() })
     }
     // Measured through applyOptionCountDelta directly, not appendLive or
     // even appendUnseen -- both of those also pay an unrelated O(buffer)

@@ -45,6 +45,7 @@ import { registerPasskey } from '../lib/passkeys.svelte'
 import { authState, pageReload } from '../lib/auth.svelte'
 import { preferencesState } from '../lib/preferences.svelte'
 import AuthEnrolFactor from './AuthEnrolFactor.svelte'
+import { stubNetwork } from '../lib/testing/fixtures'
 
 const ERRORS_MD = 'https://github.com/tomlawesome/gauntlet/blob/main/docs/api/errors.md'
 const CONFIRM_URL = '/api/auth/recovery-codes/confirm'
@@ -93,17 +94,6 @@ function problem(status: number, cls: string, detail: string): Response {
 
 function ok(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
-}
-
-// Routes the two calls the door makes for real; anything else is a test bug.
-function stubNetwork(routes: Record<string, () => Response | Promise<Response>>) {
-  const fetchMock = vi.fn(async (url: string) => {
-    const route = routes[url]
-    if (!route) throw new Error(`unexpected fetch ${url}`)
-    return route()
-  })
-  vi.stubGlobal('fetch', fetchMock)
-  return fetchMock
 }
 
 async function flush() {

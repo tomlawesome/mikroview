@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { leftoverFixCommands, loggingLeftovers, RECENT_WINDOW_MS, recentCount, routerAddress, setupEcho } from './fleet'
 import type { ClientEvent, Device, LoggingLeftover } from './types'
+import { clientEvent } from './testing/fixtures'
 
 function device(setup?: Device['setup']): Device {
   return {
@@ -76,7 +77,7 @@ describe('loggingLeftovers and leftoverFixCommands', () => {
 })
 
 function clientEvt(overrides: Partial<ClientEvent> = {}): ClientEvent {
-  return {
+  return clientEvent({
     id: 1,
     time: '2026-01-01T00:00:00Z',
     deviceId: 'core',
@@ -87,7 +88,7 @@ function clientEvt(overrides: Partial<ClientEvent> = {}): ClientEvent {
     raw: 'A|lan-wan|forward: ...',
     receivedAt: 0,
     ...overrides,
-  }
+  })
 }
 
 describe('recentCount', () => {
