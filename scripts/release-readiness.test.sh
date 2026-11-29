@@ -499,6 +499,7 @@ for leg in preview main; do
   chk "10 source-pipeline: --in-source-pipeline, no FAIL line ($leg leg, #1581)" hasnt "$OUT" "FAIL:"
   chk "10 source-pipeline: --in-source-pipeline, no ok line for it ($leg leg, #1581)" eq "$(grep -c '^ok: source-pipeline:' <<<"$OUT")" 0
   chk "10 source-pipeline: --in-source-pipeline, the other checks still run ($leg leg, #1581)" eq "$(sed -nE 's/^ok: ([a-z0-9-]+):.*/\1/p' <<<"$OUT" | tr '\n' ' ')" "source-tip contains-target version tag-free changelog release-surfaces release-audit review-issue milestone go-toolchain release-record "
+  chk "10 source-pipeline: --in-source-pipeline, the Ready line counts the skip ($leg leg, #1581)" has "$OUT" "release-readiness: Ready (11 of 12 checks passed, 1 skipped)"
   chk "10 source-pipeline: --in-source-pipeline, the API checks still ask the API ($leg leg, #1581)" has "$(cat "$STUB/log")" "/issues/1426"
 done
 new preview; PIPE_BODY='[{"id":9,"status":"failed","web_url":"http://gl.example.org/p/9"}]'; run_rr --target preview --remote "$REMOTE" --in-source-pipeline

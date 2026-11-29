@@ -508,11 +508,13 @@ def main(argv):
         return usage(f"cannot read the repository ({e})")
     print("release-readiness: target {}, source {} at {}, version {}".format(c.target, c.source, c.sha12, c.version or c.version_raw or "unknown"))
     failed = []
+    skipped = 0
     for cid, fn in CHECKS:
         try:
             msg = fn(c)
             print(f"ok: {cid}: {msg}")
         except Skip as e:
+            skipped += 1
             print(f"SKIP: {cid}: {e.args[0]}")
         except Fail as e:
             failed.append(f"FAIL: {cid}: {e.args[0]}")
@@ -528,7 +530,9 @@ def main(argv):
         for f in failed:
             print("  " + f)
         return 1
-    print(f"release-readiness: Ready ({len(CHECKS)} of {len(CHECKS)} checks passed)")
+    passed = len(CHECKS) - skipped
+    note = f", {skipped} skipped" if skipped else ""
+    print(f"release-readiness: Ready ({passed} of {len(CHECKS)} checks passed{note})")
     return 0
 
 
