@@ -411,3 +411,93 @@ describe('StepTune copy failure flash (#1542 C12)', () => {
     expect(wizardRun.tuneCopied).toBe(true)
   })
 })
+
+describe('StepTune: Copy and the ticks stay usable after a copy (#1596)', () => {
+  let written: string[]
+
+  beforeEach(() => {
+    written = []
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: (t: string) => (written.push(t), Promise.resolve()) },
+    })
+    vi.mocked(fetchSetupStatus).mockResolvedValue(status(12))
+    vi.mocked(fetchDevices).mockResolvedValue([device()])
+    vi.mocked(fetchRefusedSenders).mockResolvedValue([])
+    vi.mocked(fetchRouterRules).mockResolvedValue({ available: true, updatedAt: '2026-09-27T14:03:31Z', rules: TABLE, prefixes: PREFIXES, renames: [] })
+    wizardState.reset()
+    wizardRun.reset()
+    landOnTune()
+    wizardState.open = true
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    wizardState.reset()
+    wizardRun.reset()
+    vi.clearAllMocks()
+  })
+
+  it('Copy is still enabled after a copy, returns to "Copy — N rules", and copies again on the next click', async () => {
+    render(StepTune)
+    await waitFor(() => expect(rows()).toHaveLength(5))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await fireEvent.click(copyButton())
+    await vi.advanceTimersByTimeAsync(10)
+    expect(written).toHaveLength(1)
+    expect(copyButton().textContent?.trim()).toBe('Copied')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(copyButton().textContent?.trim()).toBe('Copy — 5 rules')
+    expect(copyButton().disabled).toBe(false)
+    await fireEvent.click(copyButton())
+    await vi.advanceTimersByTimeAsync(10)
+    expect(written).toHaveLength(2)
+    expect(written[1]).toBe(written[0])
+  })
+
+  it('the tick boxes stay enabled after a copy', async () => {
+    render(StepTune)
+    await waitFor(() => expect(rows()).toHaveLength(5))
+    await fireEvent.click(copyButton())
+    await waitFor(() => expect(wizardRun.tuneCopied).toBe(true))
+    expect(boxes().some((b) => b.disabled)).toBe(false)
+  })
+
+  it('changing the ticks after a copy changes the block, and the next Copy carries the new block', async () => {
+    render(StepTune)
+    await waitFor(() => expect(rows()).toHaveLength(5))
+    await fireEvent.click(copyButton())
+    await waitFor(() => expect(wizardRun.tuneCopied).toBe(true))
+    const first = written[0]
+    await fireEvent.click(boxes()[2])
+    await tick()
+    const block = screen.getByLabelText('Tagging block').textContent ?? ''
+    expect(block).not.toContain('port-forward')
+    expect(block.split('\n')).toHaveLength(4)
+    expect(copyButton().textContent?.trim()).toMatch(/^Copy — 4 rules$|^Copied$/)
+    await waitFor(() => expect(copyButton().textContent?.trim()).toBe('Copy — 4 rules'), { timeout: 4000 })
+    expect(copyButton().disabled).toBe(false)
+    await fireEvent.click(copyButton())
+    await waitFor(() => expect(written).toHaveLength(2))
+    expect(written[1]).toBe(block)
+    expect(written[1]).not.toBe(first)
+  })
+
+  it('after a copy the step waits for the first new prefix, counted for the rules ticked at the latest copy', async () => {
+    render(StepTune)
+    await waitFor(() => expect(rows()).toHaveLength(5))
+    await fireEvent.click(copyButton())
+    await waitFor(() => expect(wizardRun.tuneCopied).toBe(true))
+    await tick()
+    expect(document.querySelector('.obs.waiting')?.textContent).toBe('Waiting for the first line carrying a new prefix.')
+    await fireEvent.click(boxes()[0])
+    await tick()
+    await waitFor(() => expect(copyButton().textContent?.trim()).toBe('Copy — 4 rules'), { timeout: 4000 })
+    await fireEvent.click(copyButton())
+    await waitFor(() => expect(written).toHaveLength(2))
+    await tick()
+    expect(wizardRun.chosenCount).toBe(4)
+    expect(wizardRun.tuneChosen.map((r) => r.ordinal)).toEqual([4, 5, 6, 7])
+    expect(document.querySelector('.obs.waiting')?.textContent).toBe('Waiting for the first line carrying a new prefix.')
+  })
+})
