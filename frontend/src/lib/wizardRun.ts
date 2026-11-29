@@ -720,8 +720,10 @@ export function latestArrivalHeadline(stations: TrackStation[], ev: Evidence, na
 // refusedFixBlock is the refused-sender warning box's copyable fix
 // (DESIGN.md, "Refused sender"): the syslog step's own guarded action
 // line -- which sets src-address back to 0.0.0.0, "let the router
-// pick" (internal/routeros/commands.go's SyslogCommands, #1370) -- and
-// the enrol line last, skipping the topics guard in between since that
+// pick" (internal/routeros/commands.go's SyslogCommands, #1370) -- the
+// guarded topics=script rule that carries the enrol line off the router
+// (#1593; a router set up before it never sends the line without it),
+// and the enrol line last, skipping the firewall rule's guard since that
 // line never needed re-pasting. Built from the server's own rendered
 // syslog block rather than a hand-written RouterOS line (docs/decisions/observe-never-probe.md);
 // falls back to the whole block if it is not the shape this expects
@@ -731,6 +733,9 @@ export function refusedFixBlock(syslogCommands: string): string {
   if (lines.length === 0) return ''
   const first = lines[0]
   const last = lines[lines.length - 1]
-  if (lines.length > 1 && last.startsWith('/log info "mikroview-enrol')) return `${first}\n${last}`
+  if (lines.length > 1 && last.startsWith('/log info "mikroview-enrol')) {
+    const enrolRule = lines.slice(1, -1).filter((l) => /\/system logging add topics=script /.test(l))
+    return [first, ...enrolRule, last].join('\n')
+  }
   return first
 }

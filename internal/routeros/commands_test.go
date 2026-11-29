@@ -882,7 +882,7 @@ func TestScriptAddIsOneConsoleLine(t *testing.T) {
 			if strings.HasPrefix(line, ":if ([:len [/system script find") && !strings.HasSuffix(line, "\" }") {
 				t.Errorf("%s: the script add does not end on its own line:\n%.300s", name, line)
 			}
-			if !strings.HasPrefix(line, ":if (") && !strings.HasPrefix(line, "/") {
+			if !strings.HasPrefix(line, ":if (") && !strings.HasPrefix(line, ":execute ") && !strings.HasPrefix(line, "/") {
 				t.Errorf("%s: a line that is no console command -- a source broken across lines?\n%.200s", name, line)
 			}
 		}
@@ -1094,8 +1094,8 @@ func TestBothNightlyScriptsExportHideSensitive(t *testing.T) {
 
 func TestBackupScheduleCommandsMatchesRound45(t *testing.T) {
 	got := BackupScheduleCommands("a")
-	want := ":if ([:len [/system scheduler find name=mv-backup]] = 0) do={ /system scheduler add name=mv-backup interval=1d start-time=03:00:00 policy=read,write,test,sensitive on-event=\"/system script run mv-backup\" } else={ /system scheduler set [find name=mv-backup] interval=1d start-time=03:00:00 policy=read,write,test,sensitive on-event=\"/system script run mv-backup\" disabled=no }\n" +
-		"/system script run mv-backup"
+	want := ":if ([:len [/system scheduler find name=mv-backup]] = 0) do={ /system scheduler add name=mv-backup interval=1d start-time=03:00:00 policy=read,write,test,sensitive on-event=\"/system script run mv-backup\" } else={ /system scheduler set [find name=mv-backup] interval=1d start-time=03:00:00 policy=read,write,test,sensitive on-event=\"/system script run mv-backup\" disabled=no }"
+	got = scheduleWithoutBackgroundRun(got) // #1589: the first run moved into :execute
 	if got != want {
 		t.Errorf("BackupScheduleCommands =\n%s\nwant\n%s", got, want)
 	}
@@ -1189,8 +1189,8 @@ func TestBackupPushScheduleCommandsMatchesTheHTTPSIdiom(t *testing.T) {
 	got := BackupPushScheduleCommands(body, "a")
 	const name = "mv-backup-https"
 	want := ":if ([:len [/system script find name=" + name + "]] = 0) do={ /system script add name=" + name + " policy=read,write,test,sensitive source=\"" + scriptSource(body) + "\" } else={ /system script set [find name=" + name + "] policy=read,write,test,sensitive source=\"" + scriptSource(body) + "\" }\n" +
-		":if ([:len [/system scheduler find name=mv-backup-https]] = 0) do={ /system scheduler add name=mv-backup-https interval=1d start-time=03:00:00 policy=read,write,test,sensitive on-event=\"/system script run mv-backup-https\" } else={ /system scheduler set [find name=mv-backup-https] interval=1d start-time=03:00:00 policy=read,write,test,sensitive on-event=\"/system script run mv-backup-https\" disabled=no }\n" +
-		"/system script run mv-backup-https"
+		":if ([:len [/system scheduler find name=mv-backup-https]] = 0) do={ /system scheduler add name=mv-backup-https interval=1d start-time=03:00:00 policy=read,write,test,sensitive on-event=\"/system script run mv-backup-https\" } else={ /system scheduler set [find name=mv-backup-https] interval=1d start-time=03:00:00 policy=read,write,test,sensitive on-event=\"/system script run mv-backup-https\" disabled=no }"
+	got = scheduleWithoutBackgroundRun(got) // #1589: the first run moved into :execute
 	if got != want {
 		t.Errorf("BackupPushScheduleCommands =\n%s\nwant\n%s", got, want)
 	}

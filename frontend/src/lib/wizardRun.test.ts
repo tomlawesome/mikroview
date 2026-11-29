@@ -456,6 +456,19 @@ describe('the refused-sender fix', () => {
     ])
   })
 
+  it('keeps the enrol-line rule too, so a router set up before it sends the line (#1593)', () => {
+    const withRule =
+      ':if ([:len [/system logging action find name=mikroview]] = 0) do={ /system logging action add name=mikroview }\n' +
+      ':if ([:len [/system logging find action=mikroview]] = 0) do={ /system logging add topics=firewall,info action=mikroview }\n' +
+      ':if ([:len [/system logging find where action=mikroview and topics~"script"]] = 0) do={ /system logging add topics=script action=mikroview }\n' +
+      '/log info "mikroview-enrol demo0000demo0000demo"'
+    expect(refusedFixBlock(withRule).split('\n')).toEqual([
+      ':if ([:len [/system logging action find name=mikroview]] = 0) do={ /system logging action add name=mikroview }',
+      ':if ([:len [/system logging find where action=mikroview and topics~"script"]] = 0) do={ /system logging add topics=script action=mikroview }',
+      '/log info "mikroview-enrol demo0000demo0000demo"',
+    ])
+  })
+
   it('falls back to the whole thing when there is no enrol line to keep last', () => {
     expect(refusedFixBlock(':if ([:len [/system logging action find name=mikroview]] = 0) do={ add }')).toBe(
       ':if ([:len [/system logging action find name=mikroview]] = 0) do={ add }',

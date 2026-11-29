@@ -27,6 +27,19 @@ rewritten.
 
 ### Fixed
 
+- **The setup wizard's one paste works on a real router** (#1589, #1591,
+  #1593). Pasted whole, the block lost the start of every line that arrived
+  while a `/tool fetch` was printing its progress, so the push and backup
+  scripts were never saved. The block is now wrapped in `{` … `}`, so the
+  router reads all of it before running any of it. Its parts run
+  certificate, logs, push, backup: the enrol line now comes before anything
+  that posts to MikroView, and a new logging rule sends it, because the
+  firewall rule never forwarded a line logged from the terminal, so the
+  router never enrolled. The first push and backup start in the background
+  and retry for about three minutes until MikroView accepts them, instead of
+  running at once and being refused. A certificate fetch that fails stops
+  the paste with one sentence saying so. Routers already set up need
+  nothing pasted again.
 - **A history longer than 365 days is kept, and Settings says so** (#1512).
   `history.days` above 365, the most the Settings slider sets, is now
   warned about ([CFG-0084](docs/configuration.md#cfg-0084)) and kept as

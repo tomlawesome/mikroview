@@ -12,6 +12,12 @@
 #   MV_ADMIN_USER     required  admin username
 #   MV_ADMIN_PASSWORD required  that admin's password (login, and the
 #                               re-proof token and enrolment minting ask for)
+#   MV_COOKIE_JAR     optional  a cookie jar already holding a signed-in
+#                               admin session, used instead of logging in.
+#                               A local admin must hold a second factor, so
+#                               a password login alone stops short of a
+#                               session; scripts/live-env.sh up leaves one
+#                               at $MV_DIR/admin.cookies.
 #   MV_SETUP_ADDRESS  required  host:port the CHR reaches MikroView on
 #                               (QEMU user networking: its host gateway)
 #   MV_EXPECTED_ADDRESS required the source address MikroView will see the
@@ -21,6 +27,10 @@
 #   MV_DEVICE_NAME    optional  device to create (default: chr-paste-<pid>)
 #   MV_KEEP_DEVICE    optional  1 = do not delete the device afterwards
 #   CHR_VERSION       optional  RouterOS version to boot (boot script's own)
+#   CHR_BOOT          optional  the boot script: scripts/routeros-chr-boot.sh
+#                               (QEMU on this host) when qemu-system-x86_64
+#                               is on PATH, else scripts/live-routeros.sh
+#                               (QEMU in a rootless container)
 #
 # The block is joined exactly as frontend/src/lib/wizardRun.svelte.ts
 # blockText does: "{", then "# N · title" and the section's commands for
@@ -47,6 +57,13 @@ DEVICE_NAME="${MV_DEVICE_NAME:-chr-paste-$$}"
 WORK="$(mktemp -d)"
 JAR="$WORK/cookies"
 DEVICE_ID=""
+if [ -z "${CHR_BOOT:-}" ]; then
+  if command -v qemu-system-x86_64 >/dev/null 2>&1; then
+    CHR_BOOT=scripts/routeros-chr-boot.sh
+  else
+    CHR_BOOT=scripts/live-routeros.sh
+  fi
+fi
 
 # MV_CURL_OPTS is a word-split list of flags on purpose.
 # shellcheck disable=SC2206
@@ -68,7 +85,7 @@ api() {
 
 # shellcheck disable=SC2317,SC2329  # only invoked indirectly, via 'trap cleanup EXIT'
 cleanup() {
-  scripts/routeros-chr-boot.sh down >/dev/null 2>&1 || true
+  "$CHR_BOOT" down >/dev/null 2>&1 || true
   if [ -n "$DEVICE_ID" ] && [ "${MV_KEEP_DEVICE:-0}" != 1 ]; then
     api DELETE "/api/devices/$DEVICE_ID" >/dev/null 2>&1 || true
   fi
@@ -76,16 +93,20 @@ cleanup() {
 }
 trap cleanup EXIT
 
-log "routeros-chr-paste: logging in"
-api POST /api/auth/login "$(jq -n --arg u "$MV_ADMIN_USER" --arg p "$MV_ADMIN_PASSWORD" '{username:$u,password:$p}')" >/dev/null ||
-  die "login failed"
+if [ -n "${MV_COOKIE_JAR:-}" ]; then
+  cp "$MV_COOKIE_JAR" "$JAR" || die "cannot read MV_COOKIE_JAR"
+else
+  log "routeros-chr-paste: logging in"
+  api POST /api/auth/login "$(jq -n --arg u "$MV_ADMIN_USER" --arg p "$MV_ADMIN_PASSWORD" '{username:$u,password:$p}')" >/dev/null ||
+    die "login failed"
+fi
 
 DEVICE_ID="$(api POST /api/devices "$(jq -n --arg n "$DEVICE_NAME" '{name:$n}')" | jq -r '.id')" ||
   die "could not create the device"
 [ -n "$DEVICE_ID" ] && [ "$DEVICE_ID" != null ] || die "device creation returned no id"
 
 INGEST_TOKEN="$(api POST /api/tokens "$(jq -n --arg n "chr-paste-$$" --arg d "$DEVICE_ID" --arg p "$MV_ADMIN_PASSWORD" \
-  '{name:$n,kind:"ingest",device:$d,password:$p,expiresAt:"never"}')" | jq -r '.token')" ||
+  '{name:$n,kind:"ingest",device:$d,password:$p,expiresAt:"never"}')" | jq -r '.value')" ||
   die "could not mint the ingest token"
 ENROL_TOKEN="$(api POST "/api/devices/$DEVICE_ID/enrolment" "$(jq -n --arg p "$MV_ADMIN_PASSWORD" --arg a "$MV_EXPECTED_ADDRESS" \
   '{password:$p,expectedAddress:$a}')" | jq -r '.token')" ||
@@ -112,13 +133,14 @@ BLOCK="$(printf '%s' "$COMMANDS" | jq -r '
 [ -n "$BLOCK" ] || die "the server returned no commands"
 
 log "routeros-chr-paste: booting CHR"
-up_output="$(scripts/routeros-chr-boot.sh up)" || die "CHR would not boot"
+up_output="$("$CHR_BOOT" up)" || die "CHR would not boot"
 eval "$up_output"
 
 log "routeros-chr-paste: pasting $(printf '%s\n' "$BLOCK" | wc -l) lines in one write"
 # One argument = one console write (live-routeros-console.py sends a
 # command with a single sendall); real newlines inside it make it a paste.
-paste_out="$(scripts/routeros-chr-boot.sh run --timeout 300 "$BLOCK" 2>&1)" || {
+paste_start=$(date +%s)
+paste_out="$("$CHR_BOOT" run --timeout 300 "$BLOCK" 2>&1)" || {
   log "$paste_out"
   die "the console never returned to a prompt after the paste"
 }
@@ -128,15 +150,24 @@ if printf '%s\n' "$paste_out" | grep -qiE 'bad command name|syntax error|expecte
   exit 1
 fi
 
-deadline=$(( $(date +%s) + 180 ))
+log "routeros-chr-paste: the block ran in $(( $(date +%s) - paste_start ))s"
+
+# The 3 minutes count from the moment the paste was sent, not from when
+# the console came back, so the time the block itself took is inside it.
+deadline=$(( paste_start + 180 ))
 enrolled=0
 pushed=0
+enrolled_at=""
 while [ "$(date +%s)" -lt "$deadline" ]; do
   status="$(api GET /api/setup/status)" || die "GET /api/setup/status failed"
   enrolled="$(printf '%s' "$status" | jq --arg d "$DEVICE_ID" '[.devices[]? | select(.device == $d and ((.acceptedIp // "") != ""))] | length')"
   pushed="$(printf '%s' "$status" | jq --arg d "$DEVICE_ID" '[.devices[]? | select(.device == $d and ((.pushedKinds // {}) | length) > 0)] | length')"
+  if [ "$enrolled" -gt 0 ] && [ -z "$enrolled_at" ]; then
+    enrolled_at=$(( $(date +%s) - paste_start ))
+    log "routeros-chr-paste: enrolled ${enrolled_at}s after the paste"
+  fi
   if [ "$enrolled" -gt 0 ] && [ "$pushed" -gt 0 ]; then
-    log "routeros-chr-paste: enrolled and first push accepted"
+    log "routeros-chr-paste: first push accepted $(( $(date +%s) - paste_start ))s after the paste"
     exit 0
   fi
   sleep 5
