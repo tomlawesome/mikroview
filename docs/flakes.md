@@ -191,6 +191,7 @@ own rather than swelling that entry's count.
 ## test:go: flushForTest and a backupvault race time out on a loaded runner
 
 - 2026-09-16 · 65fadaab (feature/1247-upgrade-fixtures-postgres, !1063) · pipeline 1180, test:go job 14963 · `internal/flags` ×4 (`TestSizedExpectationPersistenceRoundTrip`, `TestPermittedRecordSurvivesReload`, `TestClearedCountSurvivesReload`, `TestSetVerdictPersistsAndSurvivesReload`: `flushForTest: context deadline exceeded`) and `internal/backupvault` `TestUnlockRacingRemovePassphraseDoesNotRevive` (`returned <nil>, want ErrNoPassphrase`); `internal/api` took 214 s. Pipeline 1179's gate:image build was running alongside. Retry 14983 on the same commit passed.
+- 2026-11-28 · 7e0cae11 (!1311, batch-a into dev) · CI pipeline 5755, `test:go` (job 70247) · `TestRememberedVerdictSurvivesReload`: `verdict_memory_test.go:140: flushForTest: context deadline exceeded`, then the late write failed its rename into the removed temp dir. Locally on the same commit it passed 40 runs alone and 8 runs of the whole package with `-race`.
 
 ## live-log-every-rule: goTo("Log every rule") times out (10 s) on the runner
 

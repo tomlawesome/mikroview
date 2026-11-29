@@ -270,7 +270,7 @@ func TestWriteBackupForceKeepsEarlierBytesOnEveryFailure(t *testing.T) {
 			if string(got) != string(old) {
 				t.Fatalf("earlier backup changed: got %q, want %q", got, old)
 			}
-			assertOnlyTempBesides(t, dir, dest, true)
+			assertOnlyTempBesides(t, dir, dest, false)
 		})
 	}
 }
