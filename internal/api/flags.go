@@ -145,7 +145,7 @@ func (s *Server) handleFlagsVerdict(w http.ResponseWriter, r *http.Request) {
 	// make this process hold.
 	var req verdictRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	if !req.Verdict.Valid() {
@@ -241,7 +241,7 @@ func (s *Server) handleFlagNote(w http.ResponseWriter, r *http.Request) {
 	}
 	var req noteRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 

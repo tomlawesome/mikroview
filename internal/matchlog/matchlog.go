@@ -25,6 +25,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tomlawesome/mikroview/internal/clamp"
 	"github.com/tomlawesome/mikroview/internal/store"
 )
 
@@ -231,13 +232,7 @@ const (
 )
 
 func clampLimit(n int) int {
-	if n <= 0 {
-		return DefaultLimit
-	}
-	if n > MaxLimit {
-		return MaxLimit
-	}
-	return n
+	return clamp.Limit(n, DefaultLimit, MaxLimit)
 }
 
 // Stats reports a store's current size, for the "this ceiling is real

@@ -125,8 +125,7 @@ type historySettingsRequest struct {
 // are already admin-gated for; and the whole group is drawn on an admin
 // surface, so no other tier has anywhere to put it.
 func (s *Server) handleHistorySettings(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	if s.HistoryControl == nil {
@@ -153,8 +152,7 @@ func (s *Server) handleHistorySettings(w http.ResponseWriter, r *http.Request) {
 // Admin-only for the reason the memory slider is, only more so: a
 // smaller day count or cap deletes the oldest retained days at once.
 func (s *Server) handleHistorySettingsUpdate(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	if s.HistoryControl == nil {
@@ -164,7 +162,7 @@ func (s *Server) handleHistorySettingsUpdate(w http.ResponseWriter, r *http.Requ
 
 	var req historySettingsRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 
@@ -230,8 +228,7 @@ type historyFilesDeleteRequest struct {
 // attacker is in, and this destroys up to a year of evidence in one
 // call. Admin-only for the PUT's reasons.
 func (s *Server) handleHistoryFilesDelete(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	if s.HistoryControl == nil {
@@ -246,7 +243,7 @@ func (s *Server) handleHistoryFilesDelete(w http.ResponseWriter, r *http.Request
 
 	var req historyFilesDeleteRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 

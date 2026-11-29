@@ -182,8 +182,7 @@ func writeEditorError(w http.ResponseWriter, status int, msg string) {
 // caller, and an editor this server was built with. It writes the
 // refusal and reports false, so a caller's only job is to stop.
 func (s *Server) editorGate(w http.ResponseWriter, r *http.Request) bool {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return false
 	}
 	if s.ConfigEditor == nil {
@@ -191,13 +190,6 @@ func (s *Server) editorGate(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	return true
-}
-
-// decodeEditorBody decodes a request carrying a config text, under
-// editorMaxBodyBytes rather than the general JSON cap.
-func decodeEditorBody(w http.ResponseWriter, r *http.Request, v any) error {
-	r.Body = http.MaxBytesReader(w, r.Body, editorMaxBodyBytes)
-	return strictDecode(r.Body, v)
 }
 
 // scrubSecrets replaces any secret value that found its way into a
@@ -253,7 +245,7 @@ func (s *Server) handleConfigEditorOpen(w http.ResponseWriter, r *http.Request) 
 	user := userFromContext(r)
 	var req editorOpenRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 
@@ -359,8 +351,7 @@ func (s *Server) handleConfigValidate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req editorTextRequest
-	if err := decodeEditorBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+	if !decodeJSONBodyMax(w, r, &req, editorMaxBodyBytes) {
 		return
 	}
 	values := s.editorValues(r)
@@ -398,8 +389,7 @@ func (s *Server) handleConfigCarryForward(w http.ResponseWriter, r *http.Request
 	}
 	user := userFromContext(r)
 	var req editorTextRequest
-	if err := decodeEditorBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+	if !decodeJSONBodyMax(w, r, &req, editorMaxBodyBytes) {
 		return
 	}
 	values := s.editorValues(r)
@@ -470,8 +460,7 @@ func (s *Server) handleConfigDownload(w http.ResponseWriter, r *http.Request) {
 	}
 	user := userFromContext(r)
 	var req editorTextRequest
-	if err := decodeEditorBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+	if !decodeJSONBodyMax(w, r, &req, editorMaxBodyBytes) {
 		return
 	}
 	if !s.editorUnlocked(r, time.Now()) {
@@ -581,8 +570,7 @@ func (s *Server) handleConfigSnapshotCreate(w http.ResponseWriter, r *http.Reque
 	}
 	user := userFromContext(r)
 	var req snapshotCreateRequest
-	if err := decodeEditorBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+	if !decodeJSONBodyMax(w, r, &req, editorMaxBodyBytes) {
 		return
 	}
 	store := s.snapshotStore(w)

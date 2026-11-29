@@ -180,7 +180,7 @@ func (s *Server) handleBaselineExpectedPut(w http.ResponseWriter, r *http.Reques
 
 	var req baselineExpectedRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 

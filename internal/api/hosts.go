@@ -70,7 +70,7 @@ func (s *Server) handleHostMarkPut(w http.ResponseWriter, r *http.Request) {
 
 	var req hostMarkRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 

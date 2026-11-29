@@ -143,8 +143,7 @@ func toRouterBackupGenerations(gens []backupvault.Generation) []routerBackupGene
 // like the disk group's own state and key rows beside it -- a viewer
 // never sees this group at all.
 func (s *Server) handleRouterBackupsList(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 
@@ -184,8 +183,7 @@ func (s *Server) handleRouterBackupsList(w http.ResponseWriter, r *http.Request)
 // "rsc" (routerbackups' own vocabulary, not a file extension the caller
 // gets to invent).
 func (s *Server) handleRouterBackupDownload(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	device := r.PathValue("device")
@@ -254,7 +252,7 @@ func (s *Server) handleRouterBackupProtect(w http.ResponseWriter, r *http.Reques
 	}
 	var req routerBackupKeepRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	now := time.Now()
@@ -293,7 +291,7 @@ func (s *Server) handleRouterBackupComment(w http.ResponseWriter, r *http.Reques
 	}
 	var req routerBackupKeepRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	if err := s.Vault.SetComment(device, generation, req.Comment); err != nil {
@@ -306,8 +304,7 @@ func (s *Server) handleRouterBackupComment(w http.ResponseWriter, r *http.Reques
 
 // keepRequest is the gate and the path values the three share.
 func (s *Server) keepRequest(w http.ResponseWriter, r *http.Request) (device, generation string, ok bool) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return "", "", false
 	}
 	device = r.PathValue("device")

@@ -60,14 +60,13 @@ type testClockRequest struct {
 // it is how a scenario asks what the server thinks the time is before
 // computing a window against it.
 func (s *Server) handleTestClockAdvance(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 
 	var req testClockRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	advance := time.Duration(0)
@@ -115,8 +114,7 @@ func (s *Server) handleTestClockAdvance(w http.ResponseWriter, r *http.Request) 
 // re-read, so there is nothing here to clear, and dropping the clients
 // would disconnect the very page the scenario is driving.
 func (s *Server) handleTestReset(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 

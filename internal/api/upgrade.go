@@ -86,8 +86,7 @@ func (s *Server) handleUpgrade(w http.ResponseWriter, r *http.Request) {
 // wizard's own writes, and audited like every other admin-privileged
 // mutation.
 func (s *Server) handleUpgradeAcknowledge(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	if s.Setup == nil {
