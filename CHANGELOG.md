@@ -34,9 +34,9 @@ rewritten.
   (#1577). RouterOS keeps a hidden fasttrack counter rule at the top of the
   filter table: Log every rule could name the rule one place too early and
   show its neighbour's hit count, and the setup wizard could offer to tag
-  the counter rule itself. The fix needs each router's push script
-  re-pasted from the setup wizard, and a router on the older script is not
-  flagged as behind for it.
+  the counter rule itself. The push script changed for this, so a router
+  still running the older one is now flagged "setup behind" and needs the
+  block pasted again before the fix applies to it.
 
 - **A history longer than 365 days is kept, and Settings says so** (#1512).
   `history.days` above 365, the most the Settings slider sets, is now

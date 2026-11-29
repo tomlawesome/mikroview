@@ -760,7 +760,7 @@ appear in a `read`-policy script's view at all, only public ones.
 
 MikroView's blocklist page writes address lists named `mv-bl-<list>`
 (`mv-bl-spamhaus6` for IPv6) and drop rules in raw prerouting. The push
-script the wizard renders today (version 6) does three things for them,
+script the wizard renders today (version 7) does three things for them,
 verified against real RouterOS 7.18.2 and 7.24.4 routers
 (`docs/routeros-verification-logs/<version>-push-blocklist.log`):
 
@@ -780,7 +780,7 @@ verified against real RouterOS 7.18.2 and 7.24.4 routers
   :local rec {"family"="ipv6"; "ordinal"=$i; "comment"=($v->"comment"); "chain"=($v->"chain"); "action"=($v->"action"); "srcAddressList"=($v->"src-address-list"); "dstAddressList"=($v->"dst-address-list"); "logPrefix"=($v->"log-prefix"); "log"=($v->"log"); "disabled"=[/ipv6/firewall/raw get ($v->".id") disabled]; "packets"=[/ipv6/firewall/raw get ($v->".id") packets]; "bytes"=[/ipv6/firewall/raw get ($v->".id") bytes]}
   :set rawRecs ($rawRecs, {$rec})
 }
-:local rawPayload [:serialize to=json value={"kind"="raw-rule"; "page"=1; "pages"=1; "routerosVersion"=[/system/resource get version]; "wizardVersion"=6; "records"=$rawRecs}]
+:local rawPayload [:serialize to=json value={"kind"="raw-rule"; "page"=1; "pages"=1; "routerosVersion"=[/system/resource get version]; "wizardVersion"=7; "records"=$rawRecs}]
 /tool fetch url="https://<mikroview-host:port>/api/ingest/routeros" http-method=post http-data=$rawPayload http-header-field=("Content-Type: application/json,Authorization: Bearer <your ingest token>") check-certificate=yes output=none
 ```
 
@@ -808,7 +808,7 @@ verified against real RouterOS 7.18.2 and 7.24.4 routers
   :if ($c6 > 0) do={ :set t6 [/ipv6/firewall/address-list get ([find where list=$n]->0) creation-time] }
   :set blcRecs ($blcRecs, {{"list"=$n; "family"="ipv6"; "count"=$c6; "loadedAt"=$t6}})
 }
-:local blcPayload [:serialize to=json value={"kind"="address-list-count"; "page"=1; "pages"=1; "routerosVersion"=[/system/resource get version]; "wizardVersion"=6; "records"=$blcRecs}]
+:local blcPayload [:serialize to=json value={"kind"="address-list-count"; "page"=1; "pages"=1; "routerosVersion"=[/system/resource get version]; "wizardVersion"=7; "records"=$blcRecs}]
 /tool fetch url="https://<mikroview-host:port>/api/ingest/routeros" http-method=post http-data=$blcPayload http-header-field=("Content-Type: application/json,Authorization: Bearer <your ingest token>") check-certificate=yes output=none
 ```
 

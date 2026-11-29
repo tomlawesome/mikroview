@@ -223,7 +223,14 @@ func UndoCaTrustCommands(dialect string) string {
 // a 6 that lacks #1409's reads. Still 6, for the same reason, after
 // the filter-rule block gained inInterfaceList for the doors panel
 // (v0.7.0 pre-release audit, A4-F1).
-const WizardVersion = 6
+//
+// Bumped to 7 by issue #1577: the filter-rule record now carries
+// RouterOS's own "dynamic", so fasttrack's dummy rule (first in the
+// table, counted by numbers=, absent from /export) is skipped when rules
+// are labelled, proposed or matched to an export. A router on 6 sends no
+// "dynamic", so its dummy row reads as a real rule and every later rule
+// is one place off; the bump is what flags that router "setup behind".
+const WizardVersion = 7
 
 // LoggingSetup is what the current wizard's SyslogCommands leaves on a
 // router, in the router's own vocabulary: the mikroview logging
