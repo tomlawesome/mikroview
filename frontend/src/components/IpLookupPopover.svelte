@@ -38,12 +38,94 @@
     }
   })
 
+  // Placement (#1600): the standard anchored-popover pattern -- below the
+  // (i) if it fits, else above if there is more room there, else the larger
+  // side with the height capped and the content scrolling -- re-computed
+  // from the live button on every scroll (capture, so the list's own scroll
+  // counts) and resize.
+  const GAP = 6
+  const MARGIN = 8
+  const FALLBACK_HEIGHT = 300 // before the box has been measured
+
+  let rect: { left: number; top: number; bottom: number } | null = $state(null)
+  let contentHeight = $state(0)
+
+  // Is any part of the (i) still visible, within the window and within every
+  // scrolling ancestor that would clip it (the live list's body)?
+  function isVisible(el: HTMLElement): boolean {
+    const r = el.getBoundingClientRect()
+    let top = 0
+    let bottom = window.innerHeight
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const o = getComputedStyle(p).overflowY
+      if (o === 'visible') continue
+      const pr = p.getBoundingClientRect()
+      top = Math.max(top, pr.top)
+      bottom = Math.min(bottom, pr.bottom)
+    }
+    return r.bottom > top && r.top < bottom
+  }
+
+  function measure() {
+    if (popoverEl) {
+      contentHeight = popoverEl.scrollHeight + (popoverEl.offsetHeight - popoverEl.clientHeight)
+    }
+  }
+
+  function replace() {
+    const a = ipLookupState.anchor
+    if (!a) return
+    const btn = ipLookupState.trigger
+    if (btn) {
+      if (!btn.isConnected || !isVisible(btn)) {
+        ipLookupState.close()
+        return
+      }
+      const r = btn.getBoundingClientRect()
+      rect = { left: r.left, top: r.top, bottom: r.bottom }
+    } else {
+      rect = { left: a.rect.left, top: a.rect.top, bottom: a.rect.bottom }
+    }
+    measure()
+  }
+
+  $effect(() => {
+    if (!ipLookupState.anchor) {
+      rect = null
+      return
+    }
+    replace()
+    window.addEventListener('scroll', replace, true)
+    window.addEventListener('resize', replace)
+    return () => {
+      window.removeEventListener('scroll', replace, true)
+      window.removeEventListener('resize', replace)
+    }
+  })
+
+  // Content arrives after open (lookup result, owner line): re-measure.
+  $effect(() => {
+    void ipLookupState.loading
+    void ipLookupState.result
+    void ipLookupState.error
+    void ipLookupState.owner
+    if (popoverEl) queueMicrotask(measure)
+  })
+
   const style = $derived.by(() => {
     const a = ipLookupState.anchor
     if (!a) return ''
-    const x = Math.min(a.x, window.innerWidth - POPOVER_WIDTH - 12)
-    const y = Math.min(a.y + 6, window.innerHeight - 60)
-    return `left: ${Math.max(8, x)}px; top: ${y}px`
+    const r = rect ?? a.rect
+    const h = contentHeight || FALLBACK_HEIGHT
+    const x = Math.min(r.left, window.innerWidth - POPOVER_WIDTH - 12)
+    const left = `left: ${Math.max(MARGIN, x)}px; overflow-y: auto`
+    const below = window.innerHeight - r.bottom - GAP - MARGIN
+    const above = r.top - GAP - MARGIN
+    if (h <= below) return `${left}; top: ${r.bottom + GAP}px; max-height: ${below}px`
+    if (h <= above || above > below) {
+      return `${left}; bottom: ${window.innerHeight - r.top + GAP}px; max-height: ${Math.max(0, above)}px`
+    }
+    return `${left}; top: ${r.bottom + GAP}px; max-height: ${Math.max(0, below)}px`
   })
 </script>
 
@@ -102,6 +184,7 @@
     box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.4);
     z-index: 40;
     font-size: 13px;
+    box-sizing: border-box;
   }
 
   .header {

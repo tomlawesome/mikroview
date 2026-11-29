@@ -27,6 +27,11 @@ rewritten.
 
 ### Fixed
 
+- **The (i) info box stays on screen and follows its row** (#1600). Near
+  the bottom of the screen it now opens above the (i) instead of running
+  off the edge, and if it fits neither way it scrolls inside itself. It
+  moves with the list when you scroll, and closes when its (i) scrolls out
+  of view.
 - **The wizard names the address that fetched the certificate** (#1588).
   It no longer reads "Certificate fetched by ''" before the enrol line
   arrives; with no known address it just says "Certificate fetched".
