@@ -236,3 +236,52 @@ describe("the proposal carries the server's prefix and never builds one (#1426 A
     expect(tagBlock(table, p.rules)).toContain('log-prefix="L|r0|"')
   })
 })
+
+// #1577: with fasttrack on, RouterOS keeps a dynamic "special dummy rule to
+// show fasttrack counters" first in the filter table. The push carries it
+// (dynamic: true, read off a real 7.23.3 router), and `numbers=N` counts
+// it: N is the print index, so the first real rule is numbers=1.
+describe('a dynamic rule in the pushed table (#1577)', () => {
+  const dummy = rule({
+    ordinal: 0,
+    chain: 'forward',
+    action: 'passthrough',
+    comment: 'special dummy rule to show fasttrack counters',
+    dynamic: true,
+  } as Partial<RouterFilterRule> & { ordinal: number })
+  const fasttrack = rule({ ordinal: 1, chain: 'forward', action: 'fasttrack-connection', comment: 'ft', connectionState: ['established', 'related'] })
+  const accept = rule({ ordinal: 2, chain: 'forward', action: 'accept', comment: 'after-ft', connectionState: ['established', 'related'] })
+  const drop = rule({ ordinal: 3, chain: 'input', action: 'drop', comment: 'last', inInterface: 'ether1' })
+  const TABLE_DYN: RouterFilterRule[] = [dummy, fasttrack, accept, drop]
+  // The same table with no comments, so every matcher falls back to numbers=.
+  const bare = TABLE_DYN.map((r) => ({ ...r, comment: '' }))
+
+  it('never proposes the dynamic rule, even when the server hands it a prefix and a rename', () => {
+    const p = proposeRules(TABLE_DYN, { 0: 'A|special-dumm|', 3: 'D|last|' }, [0])
+    expect(p.rules.map((r) => r.ordinal)).not.toContain(0)
+    expect(p.rules.map((r) => r.ordinal)).toEqual([3])
+  })
+
+  it('still proposes the real rules after it, by their print index', () => {
+    const p = proposeRules(TABLE_DYN, { 3: 'D|last|' }, [])
+    expect(p.rules.map((r) => r.ordinal)).toEqual([3])
+    expect(tagBlock(bare, p.rules)).toBe('/ip firewall filter set [find numbers=3] log=yes log-prefix="D|last|"')
+  })
+
+  it('counts the dynamic row in numbers=: the first real rule is numbers=1', () => {
+    expect(matcherFor(bare, bare[1])).toBe('[find numbers=1]')
+    expect(matcherFor(bare, bare[2])).toBe('[find numbers=2]')
+    expect(matcherFor(bare, bare[3])).toBe('[find numbers=3]')
+  })
+
+  it('addresses a comment-carrying real rule by its comment, and never by the dummy\'s position', () => {
+    expect(matcherFor(TABLE_DYN, accept)).toBe('[find comment="after-ft"]')
+  })
+
+  it('does not let the dummy\'s comment make a real rule\'s comment look unique', () => {
+    // A real rule sharing the dummy's comment is not addressable by it:
+    // `find comment=` would also hit the builtin row.
+    const twin = rule({ ordinal: 4, chain: 'input', action: 'drop', comment: 'special dummy rule to show fasttrack counters' })
+    expect(matcherFor([...TABLE_DYN, twin], twin)).toBe('[find numbers=4]')
+  })
+})

@@ -294,6 +294,26 @@ func TestPushBlockRenamesFilterRuleFields(t *testing.T) {
 	}
 }
 
+// #1577: with fasttrack on, RouterOS keeps a dynamic "special dummy rule
+// to show fasttrack counters" first in the filter table, and print
+// as-value returns it. The record carries `dynamic` so the rest of
+// MikroView can tell it from a rule an operator wrote. Read with `get`
+// by .id like disabled, since 7.18.2's print as-value leaves fields out
+// of its rows; .proplist is refused on print as-value, so there is no
+// cheaper way to ask.
+func TestPushBlockFilterRuleCarriesDynamic1577(t *testing.T) {
+	block := PushBlock("h", "t", "filter-rule", "a")
+	if want := `"dynamic"=[/ip/firewall/filter get ($v->".id") dynamic]`; !strings.Contains(block, want) {
+		t.Errorf("pushBlock(filter-rule) missing %q:\n%s", want, block)
+	}
+	if off := `($v->"dynamic")`; strings.Contains(block, off) {
+		t.Errorf("pushBlock(filter-rule) reads dynamic off print as-value, which 7.18.2 leaves out:\n%s", block)
+	}
+	if strings.Contains(block, "where") && strings.Contains(block, "!dynamic") {
+		t.Errorf("pushBlock(filter-rule) filters the dynamic row out; it must stay in the push so ordinals match RouterOS's numbers=:\n%s", block)
+	}
+}
+
 // #1409: 7.18.2's print as-value leaves an address-list entry's dynamic
 // out, so it is read back by the entry's own id.
 func TestPushBlockReadsAddressListDynamicWithGet(t *testing.T) {
