@@ -12,10 +12,10 @@
 import { reducedMotion, strike } from './wizardJourney'
 
 /** the reduced-motion fade, as the way in's crossfade */
-export const RELOAD_FADE_MS = 300
+const RELOAD_FADE_MS = 300
 
 /** the longest the dark stage waits for the fall's columns after the first load */
-export const FALL_WAIT_MS = 3000
+const FALL_WAIT_MS = 3000
 
 /** the longest the dark stage waits for the app's first load at all */
 export const DARK_MAX_MS = 4000

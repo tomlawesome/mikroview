@@ -19,7 +19,7 @@
 
 import { doorBoxCentre, doorMeasure } from './doorPlace'
 import { clamp, loop, open, pick, readInks, rnd, type Inks } from './neonFx'
-import { patterns, reducedMotion, rgb } from './wizardJourney'
+import { dueStep, reducedMotion, rgb, schedule, type Letter } from './wizardJourney'
 
 /** From the click to the dark. */
 export const EXIT_MS = 4000
@@ -49,9 +49,6 @@ const brown = (u: number) => (u < 0 || u >= 1 ? 1 : u < 0.2 ? 0.1 : u < 0.4 ? 0.
 const stutterOn = (a: number) => (a < 50 ? 1 : a < 85 ? 0.1 : a < 155 ? 1 : a < 185 ? 0.1 : 1)
 
 /* ---- the tube letters, as the mock-up's ---- */
-type StepState = 'lit' | 'dark' | 'plain'
-type Step = { at: number; st: StepState; ink: string }
-type Letter = HTMLElement & { _seq?: Step[] | null }
 
 const lit = (L: HTMLElement, ink: string) => {
   L.style.color = ink
@@ -65,19 +62,10 @@ const plain = (L: HTMLElement) => {
   L.style.color = ''
   L.style.textShadow = ''
 }
-function schedule(L: Letter, ink: string, kind: string, t: number, delay = 0) {
-  let at = t + delay
-  L._seq = patterns[kind]().map(([ms, st]) => {
-    const step = { at, st, ink }
-    at += ms
-    return step
-  })
-}
 function runLetters(letters: Letter[], t: number) {
   for (const L of letters) {
     if (!L._seq) continue
-    let step: Step | null = null
-    while (L._seq.length && L._seq[0].at <= t) step = L._seq.shift()!
+    const step = dueStep(L, t)
     if (step) {
       if (step.st === 'lit') lit(L, step.ink)
       else if (step.st === 'dark') unlit(L)
