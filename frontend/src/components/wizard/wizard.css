@@ -37,8 +37,14 @@
 .wiz .bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 0 20px; }
 .wiz .bar .wm { opacity: 0; transition: opacity 400ms; }
 .wiz.page.live .bar .wm { opacity: 1; }
-.wiz .bar .chips { display: flex; gap: 8px; margin-left: 18px; overflow: hidden; }
+.wiz .bar .chips { display: flex; gap: 8px; margin-left: 18px; overflow: hidden; min-width: 0; }
+.wiz .bar .right { flex: none; }
 .wiz .bar .right { margin-left: auto; display: flex; gap: 10px; align-items: center; font: 12px var(--font-mono); color: var(--fg-dim); }
+/* Close (#1586): last in the bar, never shrinks or clips; the chips give way first. */
+.wiz .bar button.wclose { flex: none; display: inline-flex; align-items: center; gap: 8px; margin-left: 8px; padding: 4px 10px 4px 12px; border: 1px solid var(--border); border-radius: 5px; background: transparent; font: 12px var(--font-sans); color: var(--fg-muted); white-space: nowrap; cursor: pointer; }
+.wiz .bar button.wclose span { font-size: 13px; line-height: 1; color: var(--fg); }
+.wiz .bar button.wclose:hover { color: var(--fg); border-color: var(--fg-muted); }
+.wiz .bar button.wclose:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .wiz .striprow { grid-column: 1 / 3; padding: 0 20px 0 20px; }
 .wiz .striprow .ovstrip { transition: gap 500ms; }
 .wiz .striprow .ovtick { transition: background 400ms, opacity 400ms, flex 500ms; }
