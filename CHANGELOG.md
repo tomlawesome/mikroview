@@ -27,6 +27,10 @@ rewritten.
 
 ### Fixed
 
+- **Finished wizard steps are green** (#1597). Every finished step in the
+  setup wizard's rail and in "Where setup stands" is drawn in the one green,
+  so the finished rules step no longer reads as a failure in pink.
+
 - **Country flags line up in the live view** (#1599). The flag no longer
   moves with the length of the address or host name and no longer sits
   against its last character. It now has its own slot at the right edge

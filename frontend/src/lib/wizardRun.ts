@@ -206,7 +206,7 @@ export function reachedIdx(s: RunAnswers): number {
 type RowClass = '' | 'done' | 'chosen' | 'offer'
 
 // The ink a row's receipt wears: the ink of what it records (DESIGN.md,
-// "One ink per thing"). '' is the rail's own muted colour.
+// "One ink per thing"; a finished step is always the one green, #1597). '' is the rail's own muted colour.
 type Ink = '' | 'cert' | 'logs' | 'push' | 'backup' | 'token' | 'rules' | 'off'
 
 export interface RowState {
@@ -232,7 +232,7 @@ export function rowState(s: RunAnswers, ev: Evidence, id: StepId): RowState {
     case 'pass':
       if (ev.tokenUntil) {
         a.cls = ev.cert ? 'done' : 'chosen'
-        a.ink = 'token'
+        a.ink = ev.cert ? 'logs' : 'token'
         a.receipt = `token good until ${ev.tokenUntil}`
       } else a.receipt = 'your password, once'
       break
@@ -252,7 +252,7 @@ export function rowState(s: RunAnswers, ev: Evidence, id: StepId): RowState {
       if (s.push === false) a.receipt = 'needs the push'
       else if (taggedStands(ev)) {
         a.cls = 'done'
-        a.ink = 'rules'
+        a.ink = 'logs'
         a.receipt = ev.tagged
           ? `${s.chosenCount} rules tagged · ${s.tunedAt}`
           : `${ev.taggedRules} rules tagged · pushed ${formatTime(ev.taggedAt)}`
@@ -623,7 +623,7 @@ export function taggedStands(ev: Evidence): boolean {
 
 export function ledgerRows(s: RunAnswers, ev: Evidence): LedgerRow[] {
   const rows: LedgerRow[] = [
-    { done: true, t: 'Certificate trusted', r: `${ev.certFrom ? `fetched by ${ev.certFrom}` : 'fetched'} · ${formatTime(ev.cert)}`, ink: 'cert', u: 'cert' },
+    { done: true, t: 'Certificate trusted', r: `${ev.certFrom ? `fetched by ${ev.certFrom}` : 'fetched'} · ${formatTime(ev.cert)}`, ink: 'logs', u: 'cert' },
     {
       done: true,
       t: 'Logs flowing',
@@ -637,14 +637,14 @@ export function ledgerRows(s: RunAnswers, ev: Evidence): LedgerRow[] {
       done: true,
       t: 'Router state pushed',
       r: `every 20 minutes · first ${formatTime(ev.push)} · RouterOS ${ev.version}`,
-      ink: 'push',
+      ink: 'logs',
       u: 'push',
     })
   } else {
     rows.push({ done: false, t: 'Router state', r: 'not now · the fall stays address-only', ink: '', u: '' })
   }
   if (s.backup && !s.backupLeftOut) {
-    rows.push({ done: true, t: 'Nightly backup', r: `03:00 · scheduled ${formatTime(ev.backup)}`, ink: 'backup', u: 'backup' })
+    rows.push({ done: true, t: 'Nightly backup', r: `03:00 · scheduled ${formatTime(ev.backup)}`, ink: 'logs', u: 'backup' })
   } else if (s.backupLeftOut) {
     rows.push({
       done: false,
@@ -662,7 +662,7 @@ export function ledgerRows(s: RunAnswers, ev: Evidence): LedgerRow[] {
         done: true,
         t: 'Rules tagged',
         r: ev.tagged ? `${s.chosenCount} rules log · since ${s.tunedAt}` : `${ev.taggedRules} rules log · pushed ${formatTime(ev.taggedAt)}`,
-        ink: 'rules',
+        ink: 'logs',
         u: 'tune',
       })
     } else {
