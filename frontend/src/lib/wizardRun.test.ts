@@ -462,11 +462,11 @@ describe('the refused-sender fix', () => {
     const withRule =
       ':if ([:len [/system logging action find name=mikroview]] = 0) do={ /system logging action add name=mikroview }\n' +
       ':if ([:len [/system logging find action=mikroview]] = 0) do={ /system logging add topics=firewall,info action=mikroview }\n' +
-      ':if ([:len [/system logging find where action=mikroview and topics~"script"]] = 0) do={ /system logging add topics=script action=mikroview }\n' +
+      ':if ([:len [/system logging find where action=mikroview and regex~"mikroview-enrol"]] = 0) do={ /system logging add topics=script regex="^mikroview-enrol " action=mikroview }\n' +
       '/log info "mikroview-enrol demo0000demo0000demo"'
     expect(refusedFixBlock(withRule).split('\n')).toEqual([
       ':if ([:len [/system logging action find name=mikroview]] = 0) do={ /system logging action add name=mikroview }',
-      ':if ([:len [/system logging find where action=mikroview and topics~"script"]] = 0) do={ /system logging add topics=script action=mikroview }',
+      ':if ([:len [/system logging find where action=mikroview and regex~"mikroview-enrol"]] = 0) do={ /system logging add topics=script regex="^mikroview-enrol " action=mikroview }',
       '/log info "mikroview-enrol demo0000demo0000demo"',
     ])
   })

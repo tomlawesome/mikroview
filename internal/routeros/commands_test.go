@@ -1710,15 +1710,29 @@ func TestSyslogCommandsForwardsTheEnrolLineWithAToken(t *testing.T) {
 	// Guarded: its own find, before its add, and one the firewall rule
 	// (also action=mikroview) cannot satisfy -- else pasting a fresh router
 	// would never add it.
-	guard := regexp.MustCompile(`\[:len \[/system logging find [^\]]*script[^\]]*\]\] = 0`)
+	guard := regexp.MustCompile(`\[:len \[/system logging find [^\]]*mikroview-enrol[^\]]*\]\] = 0`)
 	if !guard.MatchString(rule) {
-		t.Errorf("the enrol rule is not guarded by a find that names script: %s", rule)
+		t.Errorf("the enrol rule is not guarded by a find that names the enrol marker: %s", rule)
 	}
 	if strings.Index(rule, "find") > strings.Index(rule, "add") {
 		t.Errorf("the enrol rule's find must come before its add: %s", rule)
 	}
 	if !strings.Contains(lines[1], "topics=firewall,info") {
 		t.Errorf("line 2 is no longer the firewall rule: %s", lines[1])
+	}
+}
+
+// The enrol-line rule forwards the marker and nothing else (#1589 review):
+// topics=script alone sends every script line the router logs to
+// mikroview. regex= on /system logging, the guard's find on it, and the
+// anchored match were tried on CHR 7.18 (MinimumVersion) and 7.23.3: only
+// "mikroview-enrol ..." lines left the router, and a second paste added
+// no second rule.
+func TestSyslogCommandsEnrolRuleForwardsOnlyTheMarker(t *testing.T) {
+	lines := strings.Split(SyslogCommands("192.0.2.10:8080", ":6514", "a", "abcdefghijklmnopqrst"), "\n")
+	want := `:if ([:len [/system logging find where action=mikroview and regex~"mikroview-enrol"]] = 0) do={ /system logging add topics=script regex="^mikroview-enrol " action=mikroview }`
+	if len(lines) < 3 || lines[2] != want {
+		t.Errorf("the enrol-line rule is not the regex-narrowed one:\n got: %v\nwant: %s", lines, want)
 	}
 }
 
