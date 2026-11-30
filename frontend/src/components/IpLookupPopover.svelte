@@ -94,7 +94,10 @@
 
   $effect(() => {
     if (!ipLookupState.anchor) {
+      // Forget the last box's height too, so the next one is placed from
+      // the fallback until measured, not from a stale height.
       rect = null
+      contentHeight = 0
       return
     }
     replace()
