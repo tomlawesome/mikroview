@@ -156,8 +156,9 @@ the groups and goes with the bar.
   field.
 - **Esc** does what Close does, from anywhere in the wizard, a focused
   field included — no field in the wizard uses Esc for itself. One
-  exception: while something is unfolded in the step (the drop box's
-  password), Esc folds that away first and a second Esc closes. Esc
+  exception: while something is unfolded or armed in the step (the drop
+  box's password, the last step's armed Forget), Esc folds or disarms
+  that first and a second Esc closes. Esc
   does nothing during the way in or the way out.
 - **No confirmation and no journey.** Closing loses nothing, so it asks
   nothing; the wizard goes at once (the journey belongs to Enter and

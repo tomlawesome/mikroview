@@ -183,7 +183,12 @@
   // control that opened the wizard.
   let opener: HTMLElement | null = null
   $effect.pre(() => {
-    if (!wizardState.open) return
+    // However the wizard closed (Close, Esc or Finish), forget the opener,
+    // so the next open remembers its own.
+    if (!wizardState.open) {
+      opener = null
+      return
+    }
     const was = untrack(() => opener)
     const at = document.activeElement
     // Only remember a control outside the wizard, once per open.
@@ -203,6 +208,8 @@
     if (e.key !== 'Escape' || !wizardState.open) return
     if (wizardJourney.phase !== 'idle') return
     if (document.querySelector('.wiz .dbox')) return
+    // An armed Forget on the last step disarms on this Esc (StepStand).
+    if (document.querySelector('.wiz button.armed')) return
     closeSetup()
   }
 

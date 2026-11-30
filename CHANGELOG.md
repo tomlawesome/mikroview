@@ -30,8 +30,9 @@ rewritten.
 - **The setup wizard has a way out again** (#1586). A **Close ✕** button
   sits last in the top bar, and Esc does the same from anywhere in the
   wizard; with the drop box's password open, the first Esc folds it and the
-  second closes. Nothing is undone, focus returns to the control that
-  opened the wizard, and Run setup… reopens it where it left off.
+  second closes, and an armed Forget is disarmed the same way. Nothing is
+  undone, focus returns to the control that opened the wizard, and Run
+  setup… reopens it at the first step still waiting.
 
 - **The wizard names the address that fetched the certificate** (#1588).
   It no longer reads "Certificate fetched by ''" before the enrol line
