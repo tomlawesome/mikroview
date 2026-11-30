@@ -1665,20 +1665,23 @@ func splitExecute(s string) (rest, stmt string) {
 	for ; j < len(s); j++ {
 		c := s[j]
 		if inQuote {
-			if c == '\\' {
+			switch c {
+			case '\\':
 				j++
-			} else if c == '"' {
+			case '"':
 				inQuote = false
 			}
 			continue
 		}
-		if c == '"' {
+		switch c {
+		case '"':
 			inQuote = true
-		} else if c == '{' {
+		case '{':
 			depth++
-		} else if c == '}' {
+		case '}':
 			depth--
-		} else if c == '\n' && depth <= 0 {
+		}
+		if c == '\n' && depth <= 0 {
 			break
 		}
 	}

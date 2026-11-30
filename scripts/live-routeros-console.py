@@ -17,7 +17,7 @@
 # breaks are sent as CR, as a terminal sends a pasted one: RouterOS 7.18
 # drops a bare LF from console input, so an LF-joined block reaches it as
 # one line, its first # comment swallows the rest, closing } included,
-# and the console waits at "{... " for ever (7.23.3 takes either). A
+# and the console waits at "{... " for ever (7.23 takes either). A
 # non-zero exit means a command never came back.
 
 import argparse
