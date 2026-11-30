@@ -562,6 +562,17 @@ class WizardRun {
     if (this.routerDone) this.q = 4
   }
 
+  // adoptEvidence is Re-enrol…'s late read (#1592): begin() places the run
+  // before the backups read (or a push) has landed, so a choice left
+  // unanswered for want of evidence takes it when it arrives. An answer
+  // the operator already gave is never touched.
+  adoptEvidence() {
+    if (!this.reEnrol) return
+    const ev = this.evidence
+    if (this.push === null && ev.push) this.push = true
+    if (this.backup === null && ev.backup) this.backup = true
+  }
+
   // ---- the footer's acts, as wizard.js's click handler has them ----
 
   routerNext() {

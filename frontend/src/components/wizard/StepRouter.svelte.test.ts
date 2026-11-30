@@ -262,7 +262,8 @@ describe('StepRouter: the drop box, when closed (#1361)', () => {
     expect(screen.getByRole('button', { name: 'Open it now' })).toBeTruthy()
     // The caution is the form's own row (#1584), after the Yes / No.
     const seg = document.querySelector('[aria-labelledby="l-backup"]')!
-    expect(seg.parentElement).not.toBe(box!.parentElement)
+    const row = [...document.querySelectorAll<HTMLElement>('.form .k')].find((k) => /^The drop box/.test(k.textContent ?? ''))
+    expect(row?.nextElementSibling).toBe(box)
     expect(seg.compareDocumentPosition(box!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     // No dialog, no call, until asked.
     expect(screen.queryByLabelText('your password')).toBeNull()
