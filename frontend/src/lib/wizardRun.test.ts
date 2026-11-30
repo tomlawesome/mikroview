@@ -297,6 +297,8 @@ describe('the router’s turn: the track', () => {
     expect(st.map((x) => x.id)).toEqual(['copy', 'cert', 'enrol', 'push', 'backup'])
     expect(st.map((x) => x.state)).toEqual(['done', 'wait', 'later', 'later', 'later'])
     expect(st[0].st).toBe('14:00:05')
+    // #1589: backup follows push in the block, so push is not "the end of the block".
+    expect(st[3].st).toBe('end of the push part')
   })
 
   it('lights each station as its own evidence lands, in wire order', () => {

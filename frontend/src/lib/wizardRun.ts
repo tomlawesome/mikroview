@@ -534,7 +534,7 @@ export function trackStations(s: RunAnswers, ev: Evidence, copiedAt: string): Tr
     stations.push({
       id: 'push',
       lab: 'push',
-      st: ev.push ? `${formatTime(ev.push)} · v${ev.version}` : 'end of the block',
+      st: ev.push ? `${formatTime(ev.push)} · v${ev.version}` : 'end of the push part',
       state: ev.push ? 'done' : ev.enrol ? 'wait' : 'later',
     })
   }

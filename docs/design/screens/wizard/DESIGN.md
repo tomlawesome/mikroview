@@ -30,7 +30,7 @@ Five steps:
 |---|---|---|
 | 1 | The router | one form — name, address, push Yes / No, backup Yes / No; Next when all four are answered |
 | 2 | Mint the ingest token | asks for the password at the moment of minting; the token's life is 15 minutes; Reroll asks again |
-| 3 | Paste once | one block built from the answers, the enrol line last; Copy; then the router's turn — the track — until everything chosen has arrived |
+| 3 | Paste once | one block built from the answers, the enrol line at the end of the logs part, push and backup after it; Copy; then the router's turn — the track — until everything chosen has arrived |
 | 4 | Tag firewall rules | a rule list proposed from the push; tick, Copy, paste — the only second paste; Skip leaves them dark |
 | ✓ | Where setup stands | the ledger: what stands on evidence, what was set aside, Undo per row, undo everything; Add another router; Finish |
 
@@ -174,12 +174,12 @@ part appears. Nothing is said before the read has landed.
 
 **2 · Mint the ingest token.** Lead: "Your password, to mint <name>'s token.
 Minting opens the log port for <address>, for 15 minutes, so it asks for
-your password at that moment. The token goes at the end of the block."
+your password at that moment. The token goes at the end of the logs part."
 One password field; Back; **Mint the ingest token** primary. (#1291's model:
 minting is what opens the port, so it asks every time.)
 
-**3 · Paste once.** Lead: "One paste. N parts, in order — <titles> — and
-the enrol line last. Into the router's **terminal** (WinBox ▸ New
+**3 · Paste once.** Lead: "One paste. N parts, in order — <titles> — with
+the enrol line at the end of the logs part. Into the router's **terminal** (WinBox ▸ New
 Terminal, or ssh), not a script." (#1368: never call a terminal block a
 script.) The block, sections numbered and titled, in a folded `pre`
 with one prominent **Copy**; "Token good until hh:mm (15 minutes) ·

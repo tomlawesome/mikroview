@@ -173,11 +173,11 @@ describe('StepPaste: the block and Copy', () => {
     vi.clearAllMocks()
   })
 
-  it('numbers and titles every section, in order, with the enrol line last -- and never calls it a script', async () => {
+  it('numbers and titles every section, in order, with the enrol line ending the logs part -- and never calls it a script', async () => {
     render(StepPaste)
     await tick()
     expect(norm(screen.getByText(/^4 parts, in order/).textContent)).toBe(
-      '4 parts, in order — trust the certificate, send logs, push router state, back up the router — and the enrol line last. Into the router’s terminal (WinBox ▸ New Terminal, or ssh), not a script.',
+      '4 parts, in order — trust the certificate, send logs, push router state, back up the router — with the enrol line at the end of the logs part. Into the router’s terminal (WinBox ▸ New Terminal, or ssh), not a script.',
     )
     const text = block()
     const lines = text.split('\n')
@@ -206,7 +206,7 @@ describe('StepPaste: the block and Copy', () => {
     render(StepPaste)
     await tick()
     expect(norm(screen.getByText(/^2 parts, in order/).textContent)).toMatch(
-      /^2 parts, in order — trust the certificate, send logs — and the enrol line last\./,
+      /^2 parts, in order — trust the certificate, send logs — with the enrol line at the end of the logs part\./,
     )
     expect(block()).not.toContain('Push router state')
     expect(block()).not.toContain('Back up the router')
@@ -243,7 +243,7 @@ describe('StepPaste: the block and Copy', () => {
     render(StepPaste)
     await tick()
     expect(norm(screen.getByText(/^3 parts, in order/).textContent)).toMatch(
-      /^3 parts, in order — trust the certificate, send logs, push router state — and the enrol line last\./,
+      /^3 parts, in order — trust the certificate, send logs, push router state — with the enrol line at the end of the logs part\./,
     )
     expect(block()).not.toContain('Back up the router')
     expect(norm(document.querySelector('.cautionbox')?.textContent)).toBe(
