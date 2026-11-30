@@ -206,7 +206,8 @@ export function reachedIdx(s: RunAnswers): number {
 type RowClass = '' | 'done' | 'chosen' | 'offer'
 
 // The ink a row's receipt wears: the ink of what it records (DESIGN.md,
-// "One ink per thing"; a finished step is always the one green, #1597). '' is the rail's own muted colour.
+// "One ink per thing"), except that a finished step is always the one
+// green (#1597). '' is the rail's own muted colour.
 type Ink = '' | 'cert' | 'logs' | 'push' | 'backup' | 'token' | 'rules' | 'off'
 
 export interface RowState {
