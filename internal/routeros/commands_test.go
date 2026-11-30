@@ -1761,6 +1761,16 @@ func TestSchedulesStartTheFirstRunInTheBackground(t *testing.T) {
 			if !strings.Contains(stmt, ":do") || !strings.Contains(stmt, "on-error") {
 				t.Errorf("the background run does not retry on failure (:do ... on-error): %s", stmt)
 			}
+			// The loop stops at the first success: a try that runs sets the
+			// flag, and every later try is skipped on it. The flag's $ is
+			// escaped (\$done): :execute's script string would otherwise
+			// expand it in the console, before the job ever runs.
+			if !strings.Contains(stmt, `/system script run `+tc.script+`; :set done true }`) {
+				t.Errorf("a successful try does not set done straight after the run: %s", stmt)
+			}
+			if !strings.Contains(stmt, `:if (!\$done) do=`) {
+				t.Errorf("a later try is not skipped once done (escaped \\$done): %s", stmt)
+			}
 			count := regexp.MustCompile(`\bto=(\d+)`).FindStringSubmatch(stmt)
 			delay := regexp.MustCompile(`:delay (\d+)(ms|s|m)?\b`).FindStringSubmatch(stmt)
 			if count == nil || delay == nil {

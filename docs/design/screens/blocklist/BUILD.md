@@ -553,8 +553,11 @@ Page, 7.24.4 and 7.19.4 (`page-7.24.4.png`, `page-7.19.4.png`):
   list. Drawn: part 1 is one line and part 2 is on the first screen.
   `internal/routeros/blocklist.go` `pushPart`: `shown` carries only the
   script add-or-set line (source elided as now); the scheduler line
-  and `/system script run mv-push` stay in `Commands`/`copyText` and
-  are named in the fold, which becomes "   the push script, re-set
+  and the first-run line stay in `Commands`/`copyText` and
+  are named in the fold. (Since #1589 the first-run line is an
+  `:execute` job that tries `/system script run mv-push` up to 12
+  times, 15 s apart, the same line the wizard's block uses; it was a
+  plain `/system script run mv-push`.) The fold becomes "   the push script, re-set
   with the two new kinds · N lines · its schedule and run line re-set
   unchanged · a new token; the one before stays valid until revoked in
   Settings". The copy text is unchanged. Same rule as the loaders:
