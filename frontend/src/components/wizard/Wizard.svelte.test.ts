@@ -310,8 +310,29 @@ describe('Wizard: the full-screen shell', () => {
     wizardState.devices = [device({ acceptedIp: '192.0.2.1', enrolledAt: '2026-09-27T14:03:04Z' })]
     wizardState.status = status({
       sources: [{ source: '192.0.2.1', caFetchedAt: '2026-09-27T14:02:58Z', syslogFirstSeenAt: '2026-09-27T14:03:04Z' }],
-      devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 69, decodedActions: 12 }],
+      devices: [
+        {
+          device: 'rb5009',
+          configured: true,
+          sourceIp: '192.0.2.1',
+          events: 69,
+          decodedActions: 12,
+          pushedKinds: { 'filter-rule': '2026-09-27T14:03:31Z' },
+        },
+      ],
     })
+    // A push and a backup have both arrived: every choice stands on
+    // evidence, so Re-enrol… goes to Mint (#1592 sends it to step 1
+    // otherwise).
+    wizardState.backups = {
+      enabled: true,
+      keyUnreadable: false,
+      transport: 'sftp',
+      routers: [{ device: 'rb5009', lastArrival: '2026-09-27T14:03:32Z', generations: [] }],
+      totalGenerations: 0,
+      totalRouters: 1,
+      totalBytes: 0,
+    } as unknown as NonNullable<typeof wizardState.backups>
     wizardState.openReEnrol('rb5009')
     render(Wizard)
     await tick()

@@ -79,6 +79,9 @@ class WizardRun {
   pass = $state('')
   push = $state<boolean | null>(null)
   backup = $state<boolean | null>(null)
+  // Re-enrol… (#1592): set by begin() when the door was a router's
+  // Re-enrol…; step 1 then names the router and fixes the name.
+  reEnrol = $state(false)
   // true once Copy carried a block with no backup part although Back up
   // nightly was Yes (the drop box was closed, #1361): set by markCopied.
   backupLeftOut = $state(false)
@@ -137,6 +140,7 @@ class WizardRun {
       tuneSkipped: this.tuneSkipped,
       chosenCount: this.chosenCount,
       tunedAt: this.tunedAt,
+      reEnrol: this.reEnrol,
     }
   }
 
@@ -491,7 +495,8 @@ class WizardRun {
   // router already sending lands on the router's turn, or on the
   // ledger once everything that stands has arrived -- unless the door
   // was Re-enrol… (wizardState.reEnrolling), which lands on Mint the
-  // token instead (DESIGN.md, "Adding a router, re-enrolling"): that
+  // token instead (DESIGN.md, "Adding a router, re-enrolling") -- or on
+  // step 1 while a choice has no evidence to stand on (#1592): that
   // door exists precisely to mint a fresh token for a router whose logs
   // already stand as evidence, so reading ev.enrol first would send it
   // straight back to the ledger it was asked to leave.
@@ -525,10 +530,13 @@ class WizardRun {
       wizardState.reEnrolling = false
       // What stood before still stands until a fresh paste says
       // otherwise -- Re-enrol… only replaces the token, not the
-      // router's other answers.
-      this.push = !!ev.push
-      this.backup = !!ev.backup
-      this.q = 4
+      // router's other answers. A choice with no evidence from the
+      // router is not known: it stays unanswered (null), never No
+      // (#1592), and the walk opens on step 1 until it is answered.
+      this.reEnrol = true
+      this.push = ev.push ? true : null
+      this.backup = ev.backup ? true : null
+      this.q = this.routerDone ? 4 : 0
       return
     }
     if (ev.enrol) {

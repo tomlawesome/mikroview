@@ -56,6 +56,9 @@ export interface RunAnswers {
   tuneSkipped: boolean
   chosenCount: number
   tunedAt: string
+  // Re-enrol… (#1592): the run is for a router MikroView already knows,
+  // so step 1 names it and fixes the name.
+  reEnrol?: boolean
 }
 
 // What the server holds. Each timestamp is '' until that proof landed;
@@ -145,6 +148,7 @@ export function freshAnswers(): RunAnswers {
     tuneSkipped: false,
     chosenCount: 0,
     tunedAt: '',
+    reEnrol: false,
   }
 }
 
@@ -383,7 +387,7 @@ export function footSpec(s: RunAnswers, ev: Evidence, copyLabel = '', canCopy = 
     const ok = routerDone(s)
     return {
       left: null,
-      hint: ok ? '' : 'All four, then Next',
+      hint: ok ? '' : s.reEnrol ? 'Both answered, then Next' : 'All four, then Next',
       right: [{ label: 'Next', action: 'router-next', primary: true, disabled: !ok }],
     }
   }

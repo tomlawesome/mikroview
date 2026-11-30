@@ -38,7 +38,7 @@ vi.mock('../../lib/api', async (orig) => ({
 import { deleteDevice, fetchDevices, fetchRefusedSenders, fetchRouterBackups, fetchRouterRules, fetchSetupStatus, type RouterFilterRule, type RouterTable } from '../../lib/api'
 import { wizardState } from '../../lib/wizard.svelte'
 import { wizardRun } from '../../lib/wizardRun.svelte'
-import type { Device, SetupCommandsResponse, SetupStatus } from '../../lib/types'
+import type { Device, RouterBackupsResponse, SetupCommandsResponse, SetupStatus } from '../../lib/types'
 import StepStand from './StepStand.svelte'
 
 function status(): SetupStatus {
@@ -425,9 +425,21 @@ describe('the doors: Entities berth and Re-enrol open the wizard at the right st
     expect(wizardRun.name).toBe('')
   })
 
+  // Every choice stands on evidence here (a push and a backup have
+  // arrived), so Re-enrol… keeps going straight to Mint the token; with a
+  // choice that has none it opens on step 1 (#1592).
   it('Re-enrol… opens at Mint the token for that router, carrying its push/backup answers, with a fresh token to come', () => {
     wizardState.devices = [device()]
     wizardState.status = status()
+    wizardState.backups = {
+      enabled: true,
+      keyUnreadable: false,
+      transport: 'sftp',
+      routers: [{ device: 'rb5009', lastArrival: '2026-09-27T14:03:32Z', generations: [] }],
+      totalGenerations: 0,
+      totalRouters: 1,
+      totalBytes: 0,
+    } as unknown as RouterBackupsResponse
 
     wizardState.openReEnrol('rb5009')
     wizardRun.begin()
