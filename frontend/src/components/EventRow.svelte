@@ -428,10 +428,9 @@
           title={event.srcHostName ? `${event.srcHostName} — filter to source: ${event.srcIp}` : `Filter to source: ${event.srcIp}`}
           use:activate={() => appState.setFilter('srcQuery', event.srcIp ?? '')}
         >
-          {event.srcHostName || event.srcIp}{#if srcFlag}
-            <span class="geo" title={srcGeoTitle} use:onFirstHover={askSrcOwner}>{srcFlag}</span
-            >{/if}
+          {event.srcHostName || event.srcIp}
         </span>
+        {#if srcFlag}<span class="geo" title={srcGeoTitle} use:onFirstHover={askSrcOwner}>{srcFlag}</span>{:else}<span class="geo"></span>{/if}
         <CopyButton value={event.srcIp} label="source IP" />
         {#if editAvailable}
           <EditNameButton type="host" value={event.srcIp} device={event.deviceId} label={event.srcIp} available={editAvailable} />
@@ -496,10 +495,9 @@
           title={event.dstHostName ? `${event.dstHostName} — filter to destination: ${event.dstIp}` : `Filter to destination: ${event.dstIp}`}
           use:activate={() => appState.setFilter('dstQuery', event.dstIp ?? '')}
         >
-          {event.dstHostName || event.dstIp}{#if dstFlag}
-            <span class="geo" title={dstGeoTitle} use:onFirstHover={askDstOwner}>{dstFlag}</span
-            >{/if}
+          {event.dstHostName || event.dstIp}
         </span>
+        {#if dstFlag}<span class="geo" title={dstGeoTitle} use:onFirstHover={askDstOwner}>{dstFlag}</span>{:else}<span class="geo"></span>{/if}
         <CopyButton value={event.dstIp} label="destination IP" />
         {#if editAvailable}
           <EditNameButton type="host" value={event.dstIp} device={event.deviceId} label={event.dstIp} available={editAvailable} />
@@ -682,10 +680,9 @@
           title={event.srcHostName ? `${event.srcHostName} — filter to source: ${event.srcIp}` : `Filter to source: ${event.srcIp}`}
           use:activate={() => appState.setFilter('srcQuery', event.srcIp ?? '')}
         >
-          {event.srcHostName || event.srcIp}{#if srcFlag}
-            <span class="geo" title={srcGeoTitle} use:onFirstHover={askSrcOwner}>{srcFlag}</span
-            >{/if}
+          {event.srcHostName || event.srcIp}
         </span>
+        {#if srcFlag}<span class="geo" title={srcGeoTitle} use:onFirstHover={askSrcOwner}>{srcFlag}</span>{:else}<span class="geo"></span>{/if}
         <CopyButton value={event.srcIp} label="source IP" />
         {#if editAvailable}
           <EditNameButton type="host" value={event.srcIp} device={event.deviceId} label={event.srcIp} available={editAvailable} />
@@ -725,10 +722,9 @@
           title={event.dstHostName ? `${event.dstHostName} — filter to destination: ${event.dstIp}` : `Filter to destination: ${event.dstIp}`}
           use:activate={() => appState.setFilter('dstQuery', event.dstIp ?? '')}
         >
-          {event.dstHostName || event.dstIp}{#if dstFlag}
-            <span class="geo" title={dstGeoTitle} use:onFirstHover={askDstOwner}>{dstFlag}</span
-            >{/if}
+          {event.dstHostName || event.dstIp}
         </span>
+        {#if dstFlag}<span class="geo" title={dstGeoTitle} use:onFirstHover={askDstOwner}>{dstFlag}</span>{:else}<span class="geo"></span>{/if}
         <CopyButton value={event.dstIp} label="destination IP" />
         {#if editAvailable}
           <EditNameButton type="host" value={event.dstIp} device={event.deviceId} label={event.dstIp} available={editAvailable} />
@@ -1083,7 +1079,7 @@
   .cell.addr {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 8px;
     color: var(--fg);
   }
 
@@ -1099,7 +1095,13 @@
     color: var(--fg-dim);
   }
 
+  /* #1599: a fixed slot at the right edge of the address column, outside
+     the truncating .addr-btn, so flags line up whatever the address
+     length; an empty one keeps the same width when there is no country. */
   .geo {
+    flex: none;
+    width: 16px;
+    text-align: center;
     color: var(--fg-dim);
     font-size: 11px;
   }
