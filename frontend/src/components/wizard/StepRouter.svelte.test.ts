@@ -224,7 +224,7 @@ describe('StepRouter: the drop box, when closed (#1361)', () => {
   })
 
   function caution(): HTMLElement | null {
-    return document.querySelector('.cautionbox.dropbox')
+    return document.querySelector('.dbv:not(.open)')
   }
 
   it('says nothing until the backups read has landed', async () => {
@@ -250,7 +250,7 @@ describe('StepRouter: the drop box, when closed (#1361)', () => {
     expect(caution()).toBeNull()
   })
 
-  it('shows the caution with one act under Back up nightly when the drop box is closed, and Yes / No still answer', async () => {
+  it('shows the caution with one act in the drop box row when the drop box is closed, and Yes / No still answer', async () => {
     wizardState.backups = backups({ port: undefined })
     render(StepRouter)
     await tick()
@@ -260,9 +260,9 @@ describe('StepRouter: the drop box, when closed (#1361)', () => {
     expect(said).toMatch(/The drop box is closed — a backup would have nowhere to arrive\./)
     expect(said).toMatch(/Open it now, or later from Settings → router backups\./)
     expect(screen.getByRole('button', { name: 'Open it now' })).toBeTruthy()
-    // The caution sits in the backup choice's own column, after its Yes / No.
+    // The caution is the form's own row (#1584), after the Yes / No.
     const seg = document.querySelector('[aria-labelledby="l-backup"]')!
-    expect(seg.parentElement).toBe(box!.parentElement)
+    expect(seg.parentElement).not.toBe(box!.parentElement)
     expect(seg.compareDocumentPosition(box!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     // No dialog, no call, until asked.
     expect(screen.queryByLabelText('your password')).toBeNull()

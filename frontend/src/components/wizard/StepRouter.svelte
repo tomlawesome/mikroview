@@ -25,6 +25,24 @@
 
   const problem = $derived(wizardRun.addrProblem)
 
+  // Re-enrol… (#1592): the router already exists. A choice that stands
+  // on evidence is Yes with its receipt; one that never produced
+  // evidence is left unanswered (the run set it to null) and says why.
+  const reEnrol = $derived(wizardRun.reEnrol)
+  const ev = $derived(wizardRun.evidence)
+  function hms(iso: string): string {
+    const d = new Date(iso)
+    return Number.isNaN(d.getTime()) ? iso : d.toLocaleTimeString(undefined, { hour12: false })
+  }
+  const pushStood = $derived(
+    reEnrol && wizardRun.push === true && ev.push
+      ? `Arriving — last push ${hms(ev.push)}${ev.version ? `, RouterOS ${ev.version}` : ''}.`
+      : '',
+  )
+  const backupStood = $derived(
+    reEnrol && wizardRun.backup === true && ev.backup ? `Arriving — last backup ${hms(ev.backup)}.` : '',
+  )
+
   // The router's name field has focus when the step arrives (the
   // record's last beat of the way in).
   let nameEl = $state<HTMLInputElement | null>(null)
@@ -35,8 +53,9 @@
   // The drop box, when it is closed (#1361; DESIGN.md, "1 · The
   // router"): the one instance-wide fact this per-router form has to
   // show, because a Yes here prints a script whose backup would have
-  // nowhere to arrive. It sits under the Back up nightly choice -- where
-  // backups are chosen -- as a caution with one act, "Open it now",
+  // nowhere to arrive. It is the form's fifth row (#1584, design AP),
+  // labelled "The drop box", after Back up nightly -- no box of its own --
+  // with one act, "Open it now",
   // which unfolds the same dialog and endpoint Settings → router backups
   // uses (RouterBackupOpenDialog). Yes and No stay what they are: a
   // per-router answer never closes the drop box for the whole instance,
@@ -49,7 +68,7 @@
   const dropBoxClosed = $derived(wizardState.dropBoxClosed)
   let opening = $state(false)
   // openedPort is the receipt for an open made from here: shown in the
-  // caution's place until the step is left, so the act reads as done.
+  // row's place until the step is left, so the act reads as done.
   let openedPort = $state('')
 
   async function dropBoxOpened(state: RouterBackupSwitchState) {
@@ -63,16 +82,40 @@
   }
 </script>
 
-<h3>Your first router.</h3>
-<p class="hint">
-  Four things, then one paste. Nothing touches the router until you paste, and MikroView never connects to it — the
-  router sends.
-</p>
+{#snippet stood(said: string)}
+  {#if said}<p class="stood">{said}</p>{/if}
+{/snippet}
+{#snippet unknown(what: string, answer: boolean | null)}
+  {#if reEnrol && answer === null}
+    <p class="unknown">
+      No {what} has arrived from {wizardRun.name}, so MikroView cannot tell what you chose before. Choose again.
+    </p>
+  {/if}
+{/snippet}
+
+{#if reEnrol}
+  <h3>Re-enrol {wizardRun.name}.</h3>
+  <p class="hint">
+    A fresh token for a router MikroView already knows. Its name stands; check the rest, then one paste. Nothing touches
+    the router until you paste, and MikroView never connects to it — the router sends.
+  </p>
+{:else}
+  <h3>Your first router.</h3>
+  <p class="hint">
+    Four things, then one paste. Nothing touches the router until you paste, and MikroView never connects to it — the
+    router sends.
+  </p>
+{/if}
 <div class="form">
-  <label class="k" for="f-name">Name<small>What MikroView calls it on the fall, the stream and Entities.</small></label>
-  <div class="v">
-    <input id="f-name" type="text" bind:value={wizardRun.name} bind:this={nameEl} placeholder="rb5009" autocomplete="off" />
-  </div>
+  {#if reEnrol}
+    <span class="k" id="l-name">Name<small>What MikroView calls it on the fall, the stream and Entities.</small></span>
+    <div class="v"><p class="fixed">{wizardRun.name}</p></div>
+  {:else}
+    <label class="k" for="f-name">Name<small>What MikroView calls it on the fall, the stream and Entities.</small></label>
+    <div class="v">
+      <input id="f-name" type="text" bind:value={wizardRun.name} bind:this={nameEl} placeholder="rb5009" autocomplete="off" />
+    </div>
+  {/if}
   <label class="k" for="f-addr"
     >Its address<small
       >Its own address on the network MikroView sits on. The enrolment window opens for this address alone.</small
@@ -99,6 +142,8 @@
       <button type="button" class:on={wizardRun.push === true} role="radio" aria-checked={wizardRun.push === true} onclick={() => (wizardRun.push = true)}>Yes</button>
       <button type="button" class:on={wizardRun.push === false} class:no={wizardRun.push === false} role="radio" aria-checked={wizardRun.push === false} onclick={() => (wizardRun.push = false)}>No</button>
     </div>
+    {@render stood(pushStood)}
+    {@render unknown('push', wizardRun.push)}
   </div>
   <span class="k" id="l-backup"
     >Back up nightly<small
@@ -110,23 +155,32 @@
       <button type="button" class:on={wizardRun.backup === true} role="radio" aria-checked={wizardRun.backup === true} onclick={() => (wizardRun.backup = true)}>Yes</button>
       <button type="button" class:on={wizardRun.backup === false} class:no={wizardRun.backup === false} role="radio" aria-checked={wizardRun.backup === false} onclick={() => (wizardRun.backup = false)}>No</button>
     </div>
-    {#if dropBoxClosed}
-      <div class="cautionbox dropbox" aria-live="polite">
-        <b>The drop box is closed</b> — a backup would have nowhere to arrive.
-        {#if !opening}
-          <button type="button" class="linkish" onclick={() => (opening = true)}>Open it now</button>, or later from
-          Settings → router backups.
-        {:else}
-          Opening it listens on a new port for the routers to send to.
-        {/if}
-      </div>
-      {#if opening}
-        <RouterBackupOpenDialog look="wizard" onopened={dropBoxOpened} oncancel={() => (opening = false)} />
-      {/if}
-    {:else if openedPort}
-      <p class="opened" aria-live="polite">
-        The drop box is open on port {listenPort(openedPort)} — the router must be able to reach this host there.
-      </p>
-    {/if}
+    {@render stood(backupStood)}
+    {@render unknown('backup', wizardRun.backup)}
   </div>
+  {#if dropBoxClosed || openedPort}
+    <span class="k dbk" class:open={!dropBoxClosed} id="l-dropbox"
+      ><i></i>The drop box<small>Where every router’s backup arrives.</small></span
+    >
+    <div class="v dbv" class:open={!dropBoxClosed} aria-live="polite">
+      {#if dropBoxClosed}
+        <p class="dbx-say">
+          <b>The drop box is closed</b> — a backup would have nowhere to arrive.
+          {#if !opening}
+            <button type="button" class="linkish" onclick={() => (opening = true)}>Open it now</button>, or later from
+            Settings → router backups.
+          {:else}
+            Opening it listens on a new port for the routers to send to.
+          {/if}
+        </p>
+        {#if opening}
+          <RouterBackupOpenDialog look="wizard" onopened={dropBoxOpened} oncancel={() => (opening = false)} />
+        {/if}
+      {:else}
+        <p class="dbx-say opened">
+          <b>The drop box is open on port {listenPort(openedPort)}</b> — the router must be able to reach this host there.
+        </p>
+      {/if}
+    </div>
+  {/if}
 </div>
