@@ -305,3 +305,154 @@ describe('#1594: the lead before Copy says why nothing more is asked', () => {
     )
   })
 })
+
+// ---- review regressions on the build (be6c288fe) ----
+
+function clipboardSpy(): string[] {
+  const written: string[] = []
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: (t: string) => (written.push(t), Promise.resolve()) },
+  })
+  return written
+}
+
+describe('review 1: the folded Copy again keeps its name and is announced', () => {
+  it('stays "Copy ..." through the copied flash, and a status region says copied', async () => {
+    vi.setSystemTime(Date.parse(CERT) + 5_000)
+    const written = clipboardSpy()
+    afterCopy({ cert: true })
+    render(StepPaste)
+    await tick()
+    await fireEvent.click(screen.getByRole('button', { name: 'Show the block' }))
+    await tick()
+    await fireEvent.click(screen.getByRole('button', { name: /^Copy/ }))
+    await tick()
+    expect(written).toHaveLength(1)
+    // case-sensitive: the flash label alone ("copied") must not be the name
+    expect(screen.getByRole('button', { name: /^Copy/ })).toBeTruthy()
+    const status = screen.getAllByRole('status').map((e) => e.textContent ?? '')
+    expect(status.join(' ')).toMatch(/copied/i)
+  })
+})
+
+describe('review 2: a reopen with copied set and no copiedAt shows no bare "Copied"', () => {
+  it('has no "Copied" line without a time before the certificate lights', async () => {
+    vi.setSystemTime(Date.parse(CERT) - 8_000)
+    afterCopy()
+    wizardRun.copiedAt = ''
+    render(StepPaste)
+    await tick()
+    for (const el of document.querySelectorAll('.copied-at')) expect(el.textContent).toMatch(/\d/)
+    expect(norm(document.body.textContent)).not.toMatch(/\bCopied(?! ?[.\d])/)
+  })
+})
+
+describe('review 3: past 3:00 names only what the router started', () => {
+  async function overText(push: boolean, backup: boolean): Promise<string> {
+    vi.setSystemTime(Date.parse(CERT))
+    afterCopy({ cert: true })
+    wizardRun.push = push
+    wizardRun.backup = backup
+    render(StepPaste)
+    await tick()
+    await advance(260_000)
+    return norm(timerEl()?.textContent)
+  }
+
+  it('push off, backup on: no push mentioned', async () => {
+    const t = await overText(false, true)
+    expect(t).toContain('3 minutes have passed, and no enrol line.')
+    expect(t).not.toMatch(/push/i)
+  })
+
+  it('push on, backup off: no backup mentioned', async () => {
+    const t = await overText(true, false)
+    expect(t).not.toMatch(/backup/i)
+  })
+
+  it('both off: neither named', async () => {
+    const t = await overText(false, false)
+    expect(t).toContain('3 minutes have passed, and no enrol line.')
+    expect(t).not.toMatch(/push|backup/i)
+  })
+})
+
+describe('review 4: Re-enrol does not read the old enrolment as this paste', () => {
+  const MINT = '2026-09-27T14:10:00Z'
+
+  function reEnrol() {
+    afterCopy({ cert: true, enrol: true }) // old cert 14:02:58, old enrol 14:03:40
+    wizardState.walkMintedAt = MINT
+    wizardState.enrolmentMintedAt = MINT
+    wizardRun.reEnrol = true
+  }
+
+  it('after Copy it is not green and not folded until a fetch and enrol line newer than the mint arrive', async () => {
+    vi.setSystemTime(Date.parse(MINT) + 30_000)
+    reEnrol()
+    render(StepPaste)
+    await tick()
+    expect(norm(document.body.textContent)).not.toContain('arrived after')
+    expect(document.querySelector('[role="timer"].landed')).toBeNull()
+    expect(screen.getByLabelText('The block to paste')).toBeTruthy()
+    expect(wizardRun.arrivedAll).toBe(false)
+  })
+
+  it('a fetch newer than the mint starts the bar running, still not landed', async () => {
+    vi.setSystemTime(Date.parse(MINT) + 30_000)
+    reEnrol()
+    wizardState.status = status({
+      sources: [{ source: '192.0.2.1', caFetchedAt: '2026-09-27T14:10:20Z' }],
+      devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 0, decodedActions: 0 }],
+    })
+    render(StepPaste)
+    await tick()
+    expect(timerEl()?.classList.contains('run')).toBe(true)
+    expect(clockText()).toBe('0:10')
+    expect(screen.queryByLabelText('The block to paste')).toBeNull()
+  })
+
+  it('the enrol line newer than the mint lands it', async () => {
+    vi.setSystemTime(Date.parse(MINT) + 60_000)
+    reEnrol()
+    wizardState.devices = [device({ acceptedIp: '192.0.2.1', enrolledAt: '2026-09-27T14:10:50Z' })]
+    wizardState.status = status({
+      sources: [{ source: '192.0.2.1', caFetchedAt: '2026-09-27T14:10:20Z', syslogFirstSeenAt: '2026-09-27T14:10:50Z' }],
+      devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 0, decodedActions: 0 }],
+    })
+    render(StepPaste)
+    await tick()
+    expect(timerEl()?.classList.contains('landed')).toBe(true)
+    expect(clockText()).toBe('0:30')
+  })
+})
+
+describe('review gaps', () => {
+  it('a second Copy does not change copiedAt', async () => {
+    vi.setSystemTime(Date.parse(CERT) - 8_000)
+    clipboardSpy()
+    afterCopy()
+    wizardRun.copied = false
+    wizardRun.copiedAt = ''
+    wizardRun.stage = 'paste'
+    render(StepPaste)
+    await tick()
+    await fireEvent.click(screen.getByRole('button', { name: /^copy/i }))
+    await tick()
+    const first = wizardRun.copiedAt
+    expect(first).not.toBe('')
+    await advance(5_000)
+    await fireEvent.click(screen.getByRole('button', { name: /^copy/i }))
+    await tick()
+    expect(wizardRun.copiedAt).toBe(first)
+  })
+
+  it('Reroll is hidden after Copy', async () => {
+    vi.setSystemTime(Date.parse(CERT) - 8_000)
+    afterCopy()
+    render(StepPaste)
+    await tick()
+    expect(screen.queryByRole('button', { name: 'Reroll' })).toBeNull()
+  })
+})
