@@ -146,9 +146,18 @@ func PortOf(listenAddr string) string {
 
 // CaTrustCommands is step 1: fetch mikroview's certificate authority and
 // import it, so the router will open a TLS connection to it at all.
+//
+// The fetch sits in `:do { } on-error={ :error "..." }` (#1589): the
+// wizard's block is pasted wrapped whole in `{ ... }`, where a runtime
+// error ends the rest of the block, so a fetch that cannot reach this
+// instance stops the setup with one plain sentence naming what failed
+// rather than RouterOS's bare "failure: timeout connecting" and a
+// half-applied router.
 func CaTrustCommands(address, dialect string) string {
+	url := fmt.Sprintf(`https://%s/ca.crt`, address)
+	reason := fmt.Sprintf(`MikroView setup stopped: this router could not fetch the MikroView certificate from %s. Check the router can reach %s, then paste the block again.`, url, address)
 	return strings.Join([]string{
-		fmt.Sprintf(`/tool fetch url="https://%s/ca.crt" check-certificate=no dst-path=mikroview-ca.crt`, quote(address)),
+		fmt.Sprintf(`:do { /tool fetch url="%s" check-certificate=no dst-path=mikroview-ca.crt } on-error={ :error "%s" }`, quote(url), QuoteScriptString(reason)),
 		`/certificate import file-name=mikroview-ca.crt passphrase=""`,
 	}, "\n")
 }
@@ -230,6 +239,15 @@ func UndoCaTrustCommands(dialect string) string {
 // are labelled, proposed or matched to an export. A router on 6 sends no
 // "dynamic", so its dummy row reads as a real rule and every later rule
 // is one place off; the bump is what flags that router "setup behind".
+//
+// #1589 (with #1591 and #1593) did not bump it. It wrapped the block,
+// wrapped the certificate fetch, added the enrol-line logging rule and
+// moved every first run into a background retry. Every one of those
+// changes the first paste only: a router already set up -- enrolled, its
+// scripts saved and scheduled -- runs and pushes exactly as before
+// without them, and the pushed scripts themselves are unchanged. A
+// router that never enrolled because of #1593 cannot push, so it never
+// reports a number a bump could flag.
 const WizardVersion = 7
 
 // LoggingSetup is what the current wizard's SyslogCommands leaves on a
@@ -256,6 +274,10 @@ type LoggingSetup struct {
 	RemotePort      string
 	RemoteLogFormat string
 	Topics          []string
+	// EnrolTopics are the topics of the enrol-line rule (#1593), which
+	// also feeds the mikroview action: a rule with exactly these topics
+	// is the wizard's own, not drift and not the firewall rule.
+	EnrolTopics []string
 }
 
 // wizardLogFormat/wizardTopics are the two constants SyslogCommands and
@@ -264,6 +286,22 @@ type LoggingSetup struct {
 const (
 	wizardLogFormat = "syslog"
 	wizardTopics    = "firewall,info"
+)
+
+// wizardEnrolTopics and wizardEnrolRegex are the second rule
+// SyslogCommands adds when it renders an enrol line (#1593): the one that
+// carries `/log info "mikroview-enrol <token>"` -- logged by RouterOS as
+// script,info -- to the mikroview action, and nothing else. The regex
+// keeps the router's other script-topic lines off mikroview: topics=
+// script alone forwarded every one of them, and none is a firewall line.
+// regex= on /system logging, matched against the message text, was tried
+// on CHR 7.18 (MinimumVersion), 7.18.2, 7.23.3 and 7.25.1: only lines
+// starting "mikroview-enrol " left the router (7.18 and 7.18.2 checked
+// with the rule alone, 7.23.3 and 7.25.1 by the whole pasted block
+// enrolling, scripts/routeros-chr-paste.sh).
+const (
+	wizardEnrolTopics = "script"
+	wizardEnrolRegex  = "^mikroview-enrol "
 )
 
 // WizardLogging is what SyslogCommands would leave on a router for this
@@ -275,6 +313,7 @@ func WizardLogging(address, syslogPort, dialect string) LoggingSetup {
 		RemotePort:      PortOf(syslogPort),
 		RemoteLogFormat: wizardLogFormat,
 		Topics:          strings.Split(wizardTopics, ","),
+		EnrolTopics:     strings.Split(wizardEnrolTopics, ","),
 	}
 }
 
@@ -296,11 +335,10 @@ func WizardLogging(address, syslogPort, dialect string) LoggingSetup {
 // enrolToken, when non-empty, appends issue #1281's enrolment line:
 // `/log info "mikroview-enrol <token>"`, a one-shot marker the listener
 // gate matches to attribute this router's syslog source address to the
-// device the operator minted the token for. Unlike the two guarded
-// blocks above it, this line is bare -- there is nothing to guard: it
-// changes no router-side configuration, so pasting it twice (or the
-// router itself repeating it on every restart, since it is not wrapped
-// in a script) costs nothing beyond a redundant, already-burned
+// device the operator minted the token for, after its own guarded
+// logging rule (#1593, below). The enrol line itself is bare -- there
+// is nothing to guard: it changes no router-side configuration, so
+// pasting it twice costs nothing beyond a redundant, already-burned
 // enrolment attempt the gate simply ignores. Empty when the caller has
 // no pending token to embed, in which case this block is unchanged from
 // before #1281.
@@ -337,7 +375,17 @@ func SyslogCommands(address, syslogPort, dialect, enrolToken string) string {
 		// places inside a quoted string goes through it regardless -- see
 		// quote's own doc comment for why that is the one rule that must
 		// never have an exception.
-		lines = append(lines, fmt.Sprintf(`/log info "mikroview-enrol %s"`, quote(enrolToken)))
+		// #1593: the firewall rule above passes only messages carrying
+		// both its topics, and `/log info` from the console is logged as
+		// script,info -- so without a rule of its own the enrol line never
+		// left the router. Narrowed by regex= to the marker alone: see
+		// wizardEnrolRegex. Guarded by a find on that regex, which the
+		// firewall rule (also action=mikroview, regex empty) cannot
+		// satisfy, so a fresh router gets it and a re-paste adds nothing
+		// (both checked on CHR 7.18 and 7.18.2).
+		lines = append(lines,
+			fmt.Sprintf(`:if ([:len [/system logging find where action=mikroview and regex~"mikroview-enrol"]] = 0) do={ /system logging add topics=%s regex="%s" action=mikroview }`, wizardEnrolTopics, quote(wizardEnrolRegex)),
+			fmt.Sprintf(`/log info "mikroview-enrol %s"`, quote(enrolToken)))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -840,16 +888,46 @@ const PushScriptPolicy = "read,test"
 
 // ScheduleCommands is step 4's whole hand-over: body saved as the
 // mv-push script, the scheduler entry that runs it every 20 minutes,
-// and one run now so the first push does not wait for the interval to
-// pass. One block, pasted into a RouterOS terminal as it stands
+// and a first run started in the background (firstRunInBackground) so
+// the first push does not wait for the interval to pass. One block, pasted into a RouterOS terminal as it stands
 // (#1131) -- body is the push script PushScript built, already escaped
 // for the source="..." it sits inside.
 func ScheduleCommands(body, dialect string) string {
 	return strings.Join([]string{
 		scriptAdd("mv-push", PushScriptPolicy, body),
 		SchedulerAdd("mv-push", fmt.Sprintf(`interval=20m policy=%s on-event="/system script run mv-push"`, PushScriptPolicy)),
-		`/system script run mv-push`,
+		firstRunInBackground("mv-push"),
 	}, "\n")
+}
+
+// firstRunTries and firstRunPause bound firstRunInBackground's retry:
+// 12 tries 15 seconds apart, about 3 minutes, long enough for the enrol
+// line pasted just before to land.
+const (
+	firstRunTries = 12
+	firstRunPause = "15s"
+)
+
+// firstRunInBackground is the "one run now" every schedule block ends
+// with, so the first push or backup does not wait for the interval
+// (#1589, #1591). It used to be a foreground `/system script run`,
+// which failed twice over on a real router: the push posts to mikroview
+// before the router is enrolled, so its first run was always refused
+// (403, #1591), and its fetch status output took the console's input,
+// so the pasted lines after it lost their start (#1589).
+//
+// Now `:execute` starts it as a background job, which retries while it
+// fails -- before enrolment mikroview refuses it -- for about 3 minutes,
+// stops on the first success and otherwise gives up quietly; the
+// schedule takes over from there. Each try is in `:do { } on-error={ }`
+// so a refused fetch is a failed try rather than the end of the job.
+// The job's script is one quoted string, escaped by QuoteScriptString
+// so its `$done` reaches the job rather than being expanded (to
+// nothing) by the console reading the paste. Safe to paste again: a
+// second paste only starts a second first run.
+func firstRunInBackground(script string) string {
+	job := fmt.Sprintf(`:local done false; :for i from=1 to=%d do={ :if (!$done) do={ :do { /system script run %s; :set done true } on-error={ :delay %s } } }`, firstRunTries, script, firstRunPause)
+	return fmt.Sprintf(`:execute script="%s"`, QuoteScriptString(job))
 }
 
 // UndoScheduleCommands is the ledger's Undo for "Router state pushed"
@@ -942,12 +1020,13 @@ func BackupScript(address, port, device, token, dialect string) string {
 }
 
 // BackupScheduleCommands is step 6's scheduler entry: nightly at 03:00,
-// then one run now so the first pair does not wait for the interval to
-// pass -- same "run once immediately" idiom as ScheduleCommands.
+// then a first run started in the background so the first pair does
+// not wait for the interval to pass -- same firstRunInBackground as
+// ScheduleCommands.
 func BackupScheduleCommands(dialect string) string {
 	return strings.Join([]string{
 		SchedulerAdd("mv-backup", fmt.Sprintf(`interval=1d start-time=03:00:00 policy=%s on-event="/system script run mv-backup"`, BackupScriptPolicy)),
-		`/system script run mv-backup`,
+		firstRunInBackground("mv-backup"),
 	}, "\n")
 }
 
@@ -1066,17 +1145,17 @@ func BackupPushScript(address, token, dialect string) string {
 
 // BackupPushScheduleCommands is BackupPushScript's whole hand-over,
 // the same shape ScheduleCommands has: body saved as the
-// mv-backup-https script, the nightly scheduler entry, and one run now
-// (#1131). Named mv-backup-https, distinct from the SFTP script's
+// mv-backup-https script, the nightly scheduler entry, and a first run
+// started in the background (#1131, #1589). Named mv-backup-https, distinct from the SFTP script's
 // mv-backup, so an operator can have both set up without a name
 // collision. Same nightly 03:00 interval as BackupScheduleCommands and
-// the same run-once-now idiom every scheduler helper in this file uses,
-// so the first push does not wait for the interval to pass.
+// the same firstRunInBackground every scheduler helper in this file
+// uses, so the first push does not wait for the interval to pass.
 func BackupPushScheduleCommands(body, dialect string) string {
 	return strings.Join([]string{
 		scriptAdd("mv-backup-https", BackupScriptPolicy, body),
 		SchedulerAdd("mv-backup-https", fmt.Sprintf(`interval=1d start-time=03:00:00 policy=%s on-event="/system script run mv-backup-https"`, BackupScriptPolicy)),
-		`/system script run mv-backup-https`,
+		firstRunInBackground("mv-backup-https"),
 	}, "\n")
 }
 

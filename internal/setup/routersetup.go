@@ -218,6 +218,11 @@ func driftsFrom(report LoggingReport, want routeros.LoggingSetup) bool {
 				return true
 			}
 		case ingest.LoggingTypeRule:
+			// The enrol-line rule (#1593) feeds the same action; it is the
+			// wizard's own, so it is neither drift nor the firewall rule.
+			if len(want.EnrolTopics) > 0 && sameTopics(rec.Topics, want.EnrolTopics) {
+				continue
+			}
 			rules++
 			if len(want.Topics) > 0 && !sameTopics(rec.Topics, want.Topics) {
 				return true

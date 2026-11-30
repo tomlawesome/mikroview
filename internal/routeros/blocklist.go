@@ -314,7 +314,10 @@ func BlocklistPushKinds(kinds []string) []string {
 func pushPart(push BlocklistPush, dialect string) Part {
 	body := PushScript(push.Address, push.Token, BlocklistPushKinds(push.Kinds), dialect)
 	// Three one-line commands: the script add (its source's line breaks
-	// escaped, see scriptSource), the scheduler, and a run.
+	// escaped, see scriptSource), the scheduler, and the first run --
+	// since #1589 an :execute job that retries for about 3 minutes
+	// (firstRunInBackground), the same line the wizard's block ends its
+	// push part with.
 	steps := strings.Split(ScheduleCommands(body, dialect), "\n")
 	lines := strings.Count(body, "\n") + 1
 	// The preview is the script add-or-set alone, so part 2 is on the

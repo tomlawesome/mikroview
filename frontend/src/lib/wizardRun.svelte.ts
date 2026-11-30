@@ -314,19 +314,22 @@ class WizardRun {
   }
 
   // blockSections is the paste-once block (DESIGN.md, "3 · Paste
-  // once"): the certificate, the push and the backup where they were
-  // said yes to, and the logging step last -- last because its own
-  // commands (SyslogCommands, internal/routeros/commands.go) are the
-  // ones ending in the enrol line, so keeping it last is what makes
-  // "the enrol line last" true without slicing the server's own text
-  // apart. push's section is the schedule step's commands, not push's
-  // own -- schedule has carried the whole hand-over (script, scheduler,
-  // one run now) as a single block since #1131; push stays the bare
-  // script body for the Engine Room's re-key affordance, which nothing
-  // here needs. backup's section joins backup and backupSchedule, the
-  // one place this build concatenates two of the server's blocks
-  // itself -- both are rendered text already, so this is not writing
-  // RouterOS, only laying two blocks under one heading.
+  // once"): the certificate, the logging step, then the push and the
+  // backup where they were said yes to (#1589, #1591). Logging comes
+  // second because its own commands (SyslogCommands,
+  // internal/routeros/commands.go) end in the enrol line, and the push
+  // and backup post to MikroView, which refuses them until the router
+  // is enrolled -- so the enrol line goes before anything that posts,
+  // and their first runs start in the background and retry for about
+  // three minutes (firstRunInBackground) rather than running at once.
+  // push's section is the schedule step's commands, not push's own --
+  // schedule has carried the whole hand-over (script, scheduler, first
+  // run) as a single block since #1131; push stays the bare script body
+  // for the Engine Room's re-key affordance, which nothing here needs.
+  // backup's section joins backup and backupSchedule, the one place
+  // this build concatenates two of the server's blocks itself -- both
+  // are rendered text already, so this is not writing RouterOS, only
+  // laying two blocks under one heading.
   //
   // A section with no commands yet (still loading, or its own
   // precondition unmet) is left out rather than shown half-formed,
@@ -334,13 +337,15 @@ class WizardRun {
   get blockSections(): BlockSection[] {
     const steps = wizardState.commands?.steps
     if (!steps) return []
-    const sections: BlockSection[] = [{ id: 'ca', title: TITLES.ca, commands: steps.caTrust.commands }]
+    const sections: BlockSection[] = [
+      { id: 'ca', title: TITLES.ca, commands: steps.caTrust.commands },
+      { id: 'syslog', title: TITLES.syslog, commands: steps.syslog.commands },
+    ]
     if (this.push === true) sections.push({ id: 'push', title: TITLES.push, commands: steps.schedule.commands })
     if (this.backup === true) {
       const commands = [steps.backup.commands, steps.backupSchedule.commands].filter(Boolean).join('\n')
       sections.push({ id: 'backup', title: TITLES.backup, commands })
     }
-    sections.push({ id: 'syslog', title: TITLES.syslog, commands: steps.syslog.commands })
     return sections.filter((s) => s.commands)
   }
 
@@ -357,9 +362,15 @@ class WizardRun {
   }
 
   // blockText is what Copy puts on the clipboard and the folded `pre`
-  // shows: every section numbered and titled, in order.
+  // shows: every section numbered and titled, in order, wrapped whole in
+  // `{` ... `}` (#1589). RouterOS reads a braced block to its end before
+  // running any of it; unwrapped, the lines pasted after a command that
+  // prints progress (a /tool fetch) were read by that output's pager
+  // instead and lost their start. '' while there is nothing to paste.
   get blockText(): string {
-    return this.blockSections.map((s, i) => `# ${i + 1} · ${s.title}\n${s.commands}`).join('\n')
+    const sections = this.blockSections
+    if (sections.length === 0) return ''
+    return ['{', ...sections.map((s, i) => `# ${i + 1} · ${s.title}\n${s.commands}`), '}'].join('\n')
   }
 
   get trackStations(): TrackStation[] {

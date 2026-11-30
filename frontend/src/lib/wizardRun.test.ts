@@ -297,6 +297,8 @@ describe('the router’s turn: the track', () => {
     expect(st.map((x) => x.id)).toEqual(['copy', 'cert', 'enrol', 'push', 'backup'])
     expect(st.map((x) => x.state)).toEqual(['done', 'wait', 'later', 'later', 'later'])
     expect(st[0].st).toBe('14:00:05')
+    // #1589: backup follows push in the block, so push is not "the end of the block".
+    expect(st[3].st).toBe('end of the push part')
   })
 
   it('lights each station as its own evidence lands, in wire order', () => {
@@ -481,6 +483,19 @@ describe('the refused-sender fix', () => {
   it('keeps the guarded action line (which resets src-address) and the enrol line, dropping the topics guard between them', () => {
     expect(refusedFixBlock(syslog).split('\n')).toEqual([
       ':if ([:len [/system logging action find name=mikroview]] = 0) do={ /system logging action add name=mikroview }',
+      '/log info "mikroview-enrol demo0000demo0000demo"',
+    ])
+  })
+
+  it('keeps the enrol-line rule too, so a router set up before it sends the line (#1593)', () => {
+    const withRule =
+      ':if ([:len [/system logging action find name=mikroview]] = 0) do={ /system logging action add name=mikroview }\n' +
+      ':if ([:len [/system logging find action=mikroview]] = 0) do={ /system logging add topics=firewall,info action=mikroview }\n' +
+      ':if ([:len [/system logging find where action=mikroview and regex~"mikroview-enrol"]] = 0) do={ /system logging add topics=script regex="^mikroview-enrol " action=mikroview }\n' +
+      '/log info "mikroview-enrol demo0000demo0000demo"'
+    expect(refusedFixBlock(withRule).split('\n')).toEqual([
+      ':if ([:len [/system logging action find name=mikroview]] = 0) do={ /system logging action add name=mikroview }',
+      ':if ([:len [/system logging find where action=mikroview and regex~"mikroview-enrol"]] = 0) do={ /system logging add topics=script regex="^mikroview-enrol " action=mikroview }',
       '/log info "mikroview-enrol demo0000demo0000demo"',
     ])
   })
