@@ -37,6 +37,10 @@ rewritten.
   the counter rule itself. The push script changed for this, so a router
   still running the older one is now flagged "setup behind" and needs the
   block pasted again before the fix applies to it.
+- **The rules table on the wizard's Tag firewall rules step no longer collapses** (#1595).
+  The table keeps its full height instead of shrinking to a sliver.
+- **Copy and the tick boxes on the Tag firewall rules step work after a copy** (#1596).
+  Copy flashes "Copied", returns to "Copy — N rules", and each copy re-records the chosen rules.
 
 - **A history longer than 365 days is kept, and Settings says so** (#1512).
   `history.days` above 365, the most the Settings slider sets, is now
