@@ -54,12 +54,15 @@
   // scrolling ancestor that would clip it (the live list's body)?
   function isVisible(el: HTMLElement): boolean {
     const r = el.getBoundingClientRect()
+    // No layout (zero-size rect, as in jsdom): nothing to judge, so not "out of view".
+    if (r.width === 0 && r.height === 0) return true
     let top = 0
     let bottom = window.innerHeight
     for (let p = el.parentElement; p; p = p.parentElement) {
       const o = getComputedStyle(p).overflowY
       if (o === 'visible') continue
       const pr = p.getBoundingClientRect()
+      if (pr.width === 0 && pr.height === 0) continue
       top = Math.max(top, pr.top)
       bottom = Math.min(bottom, pr.bottom)
     }
