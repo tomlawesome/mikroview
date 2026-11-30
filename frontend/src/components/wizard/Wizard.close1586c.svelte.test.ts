@@ -69,7 +69,7 @@ const closedBox = {
   lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, idleTimeoutSeconds: 900 },
 }
 
-const escape = (target: EventTarget = document.body) => fireEvent.keyDown(target, { key: 'Escape', code: 'Escape' })
+const escape = (target: Node | Window = document.body) => fireEvent.keyDown(target, { key: 'Escape', code: 'Escape' })
 
 describe('Wizard: Close, review defects (#1586)', () => {
   beforeEach(() => {

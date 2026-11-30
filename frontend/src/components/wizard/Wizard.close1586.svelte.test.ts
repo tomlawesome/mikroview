@@ -82,7 +82,7 @@ function status(over: Partial<SetupStatus> = {}): SetupStatus {
 
 const closeButton = () => screen.queryByRole('button', { name: /close|✕|×/i })
 const isOpen = () => document.querySelector('.page.wiz') !== null
-const escape = (target: EventTarget = document.body) => fireEvent.keyDown(target, { key: 'Escape', code: 'Escape' })
+const escape = (target: Node | Window = document.body) => fireEvent.keyDown(target, { key: 'Escape', code: 'Escape' })
 
 function seedCommands() {
   wizardState.commands = {
