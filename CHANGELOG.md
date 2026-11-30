@@ -41,6 +41,8 @@ rewritten.
   The table keeps its full height instead of shrinking to a sliver.
 - **Copy and the tick boxes on the Tag firewall rules step work after a copy** (#1596).
   Copy flashes "Copied", returns to "Copy — N rules", and each copy re-records the chosen rules.
+- **The first start after upgrading from 0.6.1 no longer warns that another process changed settings, setup and suggestions** (#1583).
+  The warnings came from MikroView's own one-time re-seal of those files; no data was lost. A change made by a real second process still warns.
 
 - **A history longer than 365 days is kept, and Settings says so** (#1512).
   `history.days` above 365, the most the Settings slider sets, is now
