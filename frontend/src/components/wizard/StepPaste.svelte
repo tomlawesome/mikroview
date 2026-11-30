@@ -226,7 +226,7 @@
       {:else if timer.state === 'over'}
         <b>{usualMinutes} minutes have passed, and no enrol line.</b>
         <span>
-          The router has stopped trying the first push; it will come on its schedule once the router is enrolled. This page
+          {#if rest}The router has stopped trying {rest}; {rest.includes(' and ') ? 'they' : 'it'} will come on {rest.includes(' and ') ? 'their' : 'its'} schedule once the router is enrolled. {/if}This page
           keeps waiting.
         </span>
       {:else}
@@ -327,7 +327,7 @@
           onclick={() => copy('paste')}>{flash.label('paste', live ? 'Copy again' : 'Copy')}</button
         >
         <span class="wiz-sr-only" role="status">{flash.key === 'paste' ? flash.label('paste', '') : ''}</span>
-        {#if live}<span class="copied-at">Copied {formatTime(wizardRun.copiedAt)}</span>{/if}
+        {#if live && wizardRun.copiedAt}<span class="copied-at">Copied {formatTime(wizardRun.copiedAt)}</span>{/if}
         <span class="token-life">
           Token good until {ev.tokenUntil} (15 minutes){#if !live}
             ·
@@ -374,7 +374,8 @@
       {#if showBlock}
         <pre class="script" aria-label="The block to paste">{blockText}</pre>
         <div class="copyrow">
-          <button type="button" onclick={() => copy('again')}>{flash.label('again', 'Copy again')}</button>
+          <button type="button" aria-label="Copy again" onclick={() => copy('again')}>{flash.label('again', 'Copy again')}</button>
+          <span class="wiz-sr-only" role="status">{flash.key === 'again' ? flash.label('again', '') : ''}</span>
           <span class="instr">Into the router’s <b>terminal</b> (WinBox ▸ New Terminal, or ssh), not a script.</span>
         </div>
       {/if}
