@@ -128,3 +128,50 @@ mid-column because it rides the scroll (pinned to the top for the shots).
 ## Owner verdicts
 
 - 2026-11-29, 46a: **AR**, the list then the block. AS is dropped.
+
+## Design rulings for the build
+
+2026-11-30. These settle the two points the owner's verdict left open.
+Both are decided here, not asked; the owner can overrule either.
+
+### The ten settings that only move a file: folded
+
+The screen is for picking which new settings to adopt. These ten each
+only move one file out of `/var/lib/mikroview`, and most operators want
+none of them. Listed in full they are a third of the list and push the
+block further down. So they fold, as AR draws them.
+
+- The group "Where files are kept" is the only group that folds. It is
+  always the last group.
+- Which settings belong to it is a per-setting fact from the shared
+  source, like the group name. Do not work it out from the key or the
+  default.
+- Folded, the group is one line: its name, its count, the caption
+  `each only moves one file out of /var/lib/mikroview`, and `show`.
+- `show` opens it and becomes `hide`. It is a button that says whether
+  the group is open (`aria-expanded`).
+- While any of its rows is ticked, the group is open and has no `hide`.
+  A ticked row is never out of sight.
+- It starts folded on every visit. The fold is not remembered.
+- `clear` unticks everything and leaves the fold as the operator last
+  set it; if they never opened it, it folds again.
+- The fold needs at least three rows in the group and at least one row
+  in another group. Otherwise the group is drawn open with no `show`.
+  A fold that hides one row, or leaves an empty list, saves nothing.
+- With five settings or fewer there are no groups, so nothing folds.
+- The tally always counts every new setting, folded or not: `of 29`.
+
+### `tick all 29`: kept
+
+Today's panel copies everything in one go. Some operators paste the
+whole block to keep it in the file as reference. The block arrives
+commented out, so pasting all of it changes nothing. Dropping the
+action would take that away and leave 29 ticks in its place.
+
+- It is offered only while nothing is ticked and there are more than
+  five new settings. The number is the real count.
+- It ticks every setting, the folded ones too. The file group then
+  opens, by the rule above, so every ticked row can be seen.
+- Once anything is ticked it is gone and `clear` stands in its place.
+  There is no "tick the rest".
+- There is no tick-all on a group.
