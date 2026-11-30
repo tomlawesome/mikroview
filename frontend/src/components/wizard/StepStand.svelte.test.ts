@@ -219,16 +219,16 @@ describe('StepStand: the ledger (#1385)', () => {
     expect(backup.textContent).toContain('not now · no backups kept here')
   })
 
-  it('wears each row’s own ink through the CSS custom property, never the rail’s style', async () => {
+  it('wears the one green on every finished row through the CSS custom property, never the rail’s style', async () => {
     landOnStand()
     const { container } = render(StepStand)
     await tick()
 
     const rows = container.querySelectorAll('.ledger .row')
     const cert = rows[0] as HTMLElement
-    expect(cert.style.getPropertyValue('--ink')).toBe('var(--ink-cert)')
+    expect(cert.style.getPropertyValue('--ink')).toBe('var(--ink-logs)')
     const push = Array.from(rows).find((r) => r.textContent?.includes('Router state pushed')) as HTMLElement
-    expect(push.style.getPropertyValue('--ink')).toBe('var(--ink-push)')
+    expect(push.style.getPropertyValue('--ink')).toBe('var(--ink-logs)')
   })
 
   it('shows the compact track with no per-station timestamps', async () => {

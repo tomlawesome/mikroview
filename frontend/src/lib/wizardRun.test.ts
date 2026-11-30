@@ -179,7 +179,7 @@ describe('the receipts, in the ink of what they record', () => {
     expect(rowState(answered(), ev(), 'tune').receipt).toBe('proposed from the push')
     expect(rowState(answered({ tuneSkipped: true }), ev(), 'tune')).toEqual({ cls: 'chosen', receipt: 'left dark', ink: 'off' })
     const tagged = rowState(answered({ chosenCount: 4, tunedAt: '14:03:57' }), ev({ tagged: true }), 'tune')
-    expect(tagged).toEqual({ cls: 'done', receipt: '4 rules tagged · 14:03:57', ink: 'rules' })
+    expect(tagged).toEqual({ cls: 'done', receipt: '4 rules tagged · 14:03:57', ink: 'logs' })
   })
 })
 
@@ -398,7 +398,7 @@ describe('rules tagged, read from the push alone (A2-F7)', () => {
   it('rail receipt, track station and strip chip read the push’s tagged rules the same way', () => {
     const s = answered({ stage: 'done' })
     const e = ev({ cert: '2026-09-27T14:02:58Z', enrol: '2026-09-27T14:03:04Z', push: '2026-09-27T14:03:31Z', taggedRules: 4, taggedAt: '2026-09-27T14:23:31Z' })
-    expect(rowState(s, e, 'tune')).toEqual({ cls: 'done', ink: 'rules', receipt: '4 rules tagged · pushed 14:23:31' })
+    expect(rowState(s, e, 'tune')).toEqual({ cls: 'done', ink: 'logs', receipt: '4 rules tagged · pushed 14:23:31' })
     expect(trackStations(s, e, 't').at(-1)).toEqual({ id: 'rules', lab: '4 rules', st: 'pushed 14:23:31', state: 'done' })
     expect(chipsFor(s, e)).toContainEqual({ kind: 'rules', text: '4 rules' })
     // The in-run path is unchanged.
@@ -409,7 +409,7 @@ describe('rules tagged, read from the push alone (A2-F7)', () => {
 describe('✓ · Where setup stands: the ledger (#1385)', () => {
   it('reads certificate and logs as always done, in their own ink, with Undo', () => {
     const rows = ledgerRows(answered(), ev({ cert: '2026-09-27T14:02:58Z', certFrom: '192.0.2.7', enrol: '2026-09-27T14:03:04Z', from: '192.0.2.1', lines: 69 }))
-    expect(rows[0]).toMatchObject({ done: true, t: 'Certificate trusted', ink: 'cert', u: 'cert' })
+    expect(rows[0]).toMatchObject({ done: true, t: 'Certificate trusted', ink: 'logs', u: 'cert' })
     expect(rows[0].r).toBe('fetched by 192.0.2.7 · 14:02:58')
     expect(rows[1]).toMatchObject({ done: true, t: 'Logs flowing', ink: 'logs', u: 'logs' })
     expect(rows[1].r).toBe('enrolled at 192.0.2.1 · 14:03:04 · 69 lines')
@@ -436,10 +436,10 @@ describe('✓ · Where setup stands: the ledger (#1385)', () => {
       answered({ push: true, backup: true, chosenCount: 4, tunedAt: '14:06:00' }),
       ev({ push: '2026-09-27T14:03:31Z', version: '7.24.4', backup: '2026-09-27T14:03:32Z', tagged: true }),
     )
-    expect(rows.find((r) => r.t === 'Router state pushed')).toMatchObject({ done: true, ink: 'push', u: 'push' })
-    expect(rows.find((r) => r.t === 'Nightly backup')).toMatchObject({ done: true, ink: 'backup', u: 'backup' })
+    expect(rows.find((r) => r.t === 'Router state pushed')).toMatchObject({ done: true, ink: 'logs', u: 'push' })
+    expect(rows.find((r) => r.t === 'Nightly backup')).toMatchObject({ done: true, ink: 'logs', u: 'backup' })
     const rules = rows.find((r) => r.t === 'Rules tagged')!
-    expect(rules).toMatchObject({ done: true, ink: 'rules', u: 'tune', r: '4 rules log · since 14:06:00' })
+    expect(rules).toMatchObject({ done: true, ink: 'logs', u: 'tune', r: '4 rules log · since 14:06:00' })
   })
 
   it('reads a backup left out of the block as set aside, pointing at Settings, with no Undo', () => {
@@ -452,7 +452,7 @@ describe('✓ · Where setup stands: the ledger (#1385)', () => {
 
   it('reads rules as tagged from the push alone when the run has no memory of its own Copy (A2-F7)', () => {
     const rows = ledgerRows(answered({ push: true }), ev({ taggedRules: 4, taggedAt: '2026-09-27T14:23:31Z', boundaries: [{ lane: 'x', watched: true, dark: false }] }))
-    expect(rows.find((r) => r.t === 'Rules tagged')).toMatchObject({ done: true, ink: 'rules', u: 'tune', r: '4 rules log · pushed 14:23:31' })
+    expect(rows.find((r) => r.t === 'Rules tagged')).toMatchObject({ done: true, ink: 'logs', u: 'tune', r: '4 rules log · pushed 14:23:31' })
     expect(rows.some((r) => r.t === 'Rules')).toBe(false)
     expect(undoOrder(rows)).toEqual(['cert', 'logs', 'push', 'backup', 'tune'])
   })

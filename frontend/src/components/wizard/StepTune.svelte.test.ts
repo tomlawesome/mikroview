@@ -338,7 +338,7 @@ describe('StepTune in the shell: Skip and the receipt', () => {
     await tick()
     expect(tuneRow().classList.contains('done')).toBe(true)
     expect(tuneRow().querySelector('.step-receipt')?.textContent).toMatch(/^5 rules tagged · \d\d:\d\d:\d\d$/)
-    expect(tuneRow().style.getPropertyValue('--ink')).toBe('var(--ink-rules)')
+    expect(tuneRow().style.getPropertyValue('--ink')).toBe('var(--ink-logs)')
     expect(document.querySelector('.bar .chips .att.rules')?.textContent).toBe('5 rules')
     expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(false)
   })
