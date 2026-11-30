@@ -1,0 +1,225 @@
+  :root {
+    /* app.css, verbatim -- carried from round 8 */
+    --bg: #06080e;
+    --bg-elevated: #0f1422;
+    --bg-hover: rgba(160, 185, 230, 0.08);
+    --border: rgba(160, 185, 230, 0.13);
+    --hair-2: rgba(160, 185, 230, 0.26);
+    --fg: #e9eefb;
+    --fg-muted: #97a4c4;
+    --fg-dim: #55628a;
+    --accent: #9db8e8;
+    --alarm: #ff5470;
+    --now: #e8b05a;
+    --accept: #3ecf7e;
+    --font-sans: -apple-system, 'Segoe UI', system-ui, Roboto, sans-serif;
+    --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 15px;
+    color: var(--fg);
+    background:
+      radial-gradient(1100px 600px at 75% -15%, rgba(80, 115, 205, 0.07), transparent 60%),
+      var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------- sheet chrome (not part of the app), round 8 verbatim ---------- */
+  .concept {
+    position: sticky; top: 0; z-index: 90;
+    display: flex; gap: 14px; align-items: baseline;
+    padding: 8px 22px;
+    background: rgba(6, 8, 14, 0.96);
+    border-bottom: 1px solid var(--border);
+    font-size: 11px; color: var(--fg-dim);
+  }
+  .concept b { color: var(--accent); letter-spacing: 0.14em; font-weight: 650; }
+  .concept a { color: var(--accent); margin-left: auto; }
+  .scene { border-bottom: 1px solid var(--hair-2); padding: 0 0 30px; }
+  .scene-tag {
+    position: sticky; top: 33px; z-index: 80;
+    padding: 7px 22px;
+    background: rgba(6, 8, 14, 0.94);
+    border-bottom: 1px solid var(--border);
+    font-size: 11px; color: var(--fg-muted);
+  }
+  .scene-tag b { color: var(--accent); font-family: var(--font-mono); font-weight: 600; margin-right: 4px; }
+  .sheet { width: min(1180px, 94%); margin: 26px auto 0; }
+  .anno {
+    width: min(1180px, 94%); margin: 16px auto 0;
+    font-size: 11.5px; line-height: 1.55; color: var(--fg-muted);
+    border-left: 2px solid var(--accent); padding: 2px 0 2px 12px;
+  }
+  .anno b { color: var(--fg); font-weight: 600; }
+  .cuts { display: flex; gap: 40px; align-items: flex-start; flex-wrap: wrap; }
+  .cutlab { display: flex; gap: 10px; align-items: baseline; margin-bottom: 10px; }
+  .gapabove { margin-top: 30px; }
+
+  /* ---------- round 8 verbatim: the .lab, the text action, the pill ---------- */
+  .lab {
+    font-family: var(--font-mono); font-size: 9px; font-weight: 600;
+    letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-dim);
+  }
+  .olink {
+    background: none; border: none; padding: 0;
+    font-size: inherit; font-family: inherit;
+    color: var(--accent); cursor: pointer;
+    text-decoration: underline; text-decoration-color: transparent;
+  }
+  .olink:hover { text-decoration-color: currentColor; }
+  .olink.quiet { color: var(--fg-dim); }
+  .olink.quiet:hover { color: var(--accent); }
+  .p {
+    font-family: var(--font-mono); font-size: 10.5px;
+    color: var(--fg-muted); background: transparent;
+    border: 1px solid var(--border); border-radius: 999px;
+    padding: 2px 11px 2px 9px; cursor: pointer; line-height: 16px;
+  }
+  .p i { font-style: normal; color: var(--accent); margin-right: 6px; font-weight: 700; }
+  .p:hover { color: var(--fg); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .p.live { color: var(--fg); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+  /* device outline only -- a phone, not a panel */
+  .phone {
+    width: 390px; border: 1px solid var(--border); border-radius: 22px;
+    padding: 14px 12px; background: var(--bg);
+  }
+
+  /* ---------- the settings card, EngineRoom.svelte verbatim ---------- */
+  .og {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .og h3 {
+    margin: 0 0 6px;
+    font-size: 10px; font-weight: 650;
+    letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--fg-dim);
+  }
+  .stsection + .stsection {
+    margin-top: 14px; padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+  /* the groups either side, named and not redrawn */
+  .stub { opacity: 0.55; }
+  .stub p { margin: 0; font-size: 12px; color: var(--fg-dim); }
+
+  /* ---------- the panel's head, ConfigUpgrade.svelte verbatim ---------- */
+  .head { display: flex; align-items: flex-start; gap: 12px; padding-top: 2px; }
+  .intro { margin: 0; max-width: 92ch; font-size: 13px; color: var(--fg-muted); line-height: 1.5; }
+  .intro b { color: var(--fg); font-weight: 600; }
+  .intro code { font-family: var(--font-mono); font-size: 12px; color: var(--fg); }
+  .close {
+    flex-shrink: 0; margin-left: auto;
+    border-radius: 5px; padding: 2px 8px; line-height: 1; font-size: 16px;
+    background: transparent; border: 1px solid var(--border); color: var(--fg-muted);
+    cursor: pointer;
+  }
+  .close:hover { color: var(--fg); border-color: var(--fg-muted); }
+
+  /* ---------- new this round: the tally ---------- */
+  .tally {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    min-height: 24px;
+    font-size: 12px; color: var(--fg-muted);
+  }
+  .tally b { color: var(--fg); font-weight: 600; }
+  .tally .dot { color: var(--fg-dim); }
+
+  /* ---------- new this round: the list ---------- */
+  .grp + .grp { margin-top: 16px; }
+  .grphead {
+    display: flex; align-items: baseline; gap: 10px;
+    padding: 0 10px 5px 13px;
+  }
+  .grphead .n { color: var(--fg-muted); }
+  .grphead .cap { font-size: 11.5px; color: var(--fg-dim); }
+  .grphead .olink { font-size: 11.5px; }
+
+  /* A row is round 8's bench line: the tick, the name, then facts. The
+     accent stripe and the wash arrive with the tick -- accent is the
+     admin's own ink, and a ticked row is the admin's choice. */
+  .srow {
+    display: grid; column-gap: 14px; align-items: baseline;
+    padding: 6px 10px 6px 13px;
+    font-size: 12.5px; cursor: pointer;
+    border-radius: 0 4px 4px 0;
+  }
+  .srow:hover { background: color-mix(in srgb, var(--bg-hover) 55%, transparent); }
+  .srow.on { background: var(--bg-hover); box-shadow: inset 3px 0 0 var(--accent); }
+  .srow > * { min-width: 0; }
+  .cbx {
+    grid-area: cb; align-self: center;
+    appearance: none; -webkit-appearance: none;
+    width: 14px; height: 14px; margin: 0;
+    border: 1px solid var(--hair-2); border-radius: 3px;
+    background: transparent; cursor: pointer;
+    display: grid; place-content: center;
+  }
+  .cbx:checked { background: var(--accent); border-color: var(--accent); }
+  .cbx:checked::after {
+    content: ''; width: 8px; height: 4px; margin-top: -2px;
+    border-left: 2px solid var(--bg); border-bottom: 2px solid var(--bg);
+    transform: rotate(-45deg);
+  }
+  .cbx:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .nm {
+    grid-area: nm;
+    font-family: var(--font-mono); font-size: 12px; font-weight: 700;
+    color: var(--fg); white-space: nowrap;
+  }
+  .ds { grid-area: ds; color: var(--fg-muted); line-height: 1.45; }
+  .srow.on .ds { color: var(--fg); }
+  .un { grid-area: un; font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-muted); }
+  .un .pre { color: var(--fg-dim); }
+  .rf { grid-area: rf; font-size: 11px; white-space: nowrap; justify-self: end; }
+
+  /* ---------- the block: the wizard's paste idiom, as built ---------- */
+  .blockhead { display: flex; align-items: baseline; gap: 10px; margin-bottom: 7px; }
+  .paste { display: flex; align-items: stretch; }
+  pre.script {
+    flex: 1; min-width: 0; margin: 0; padding: 12px;
+    background: var(--bg);
+    border: 1px solid var(--border); border-right: none;
+    border-radius: 6px 0 0 6px;
+    font-family: var(--font-mono); font-size: 12px; line-height: 1.5;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+    color: var(--fg);
+    max-height: calc(26 * 1.5em + 24px); overflow-y: auto;
+  }
+  pre.script .c { color: var(--fg-muted); }
+  pre.script .y { color: var(--fg); }
+  pre.script .fresh { animation: land 0.9s ease-out; }
+  @keyframes land {
+    from { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+    to { background: transparent; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    pre.script .fresh { animation: none; }
+  }
+  button.copy {
+    border-radius: 0 5px 5px 0; padding: 7px 13px; font-size: 13px;
+    background: transparent; border: 1px solid var(--border);
+    color: var(--fg-muted); cursor: pointer; align-self: stretch;
+    font-family: var(--font-sans);
+  }
+  button.copy:hover { color: var(--fg); border-color: var(--fg-muted); }
+
+  /* ---------- phone rows: three short lines, both directions ---------- */
+  .panel.vP .srow {
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+    grid-template-areas: 'cb nm rf' '. ds ds' '. un un';
+    row-gap: 2px; column-gap: 10px;
+    padding: 8px 6px 8px 9px;
+  }
+  .panel.vP .grphead { padding-left: 9px; flex-wrap: wrap; }
+  .panel.vP .intro { font-size: 12.5px; }
+  .vP pre.script { font-size: 11px; padding: 10px; }
+  .panel.vP .tally { margin: 10px 0 8px; }
+  .panel.vP .blockwrap { margin-top: 16px; }
