@@ -22,6 +22,7 @@ import { topologyNavState } from '../lib/topologyNav.svelte'
 import { emptyFilters, type ClientEvent, type Device } from '../lib/types'
 import Topography from './Topography.svelte'
 import City from './City.svelte'
+import { clientEvent } from '../lib/testing/fixtures'
 
 const HOST_IP = '192.168.1.50'
 const FAR_IP = '10.0.9.9'
@@ -42,7 +43,7 @@ function router(over: Partial<Device> = {}): Device {
 
 let nextId = 1
 function event(over: Partial<ClientEvent> = {}): ClientEvent {
-  return {
+  return clientEvent({
     id: nextId++,
     time: '2026-09-03T12:00:00Z',
     receivedAt: Date.now(),
@@ -53,7 +54,7 @@ function event(over: Partial<ClientEvent> = {}): ClientEvent {
     chain: 'forward',
     raw: '',
     ...over,
-  }
+  })
 }
 
 beforeEach(() => {

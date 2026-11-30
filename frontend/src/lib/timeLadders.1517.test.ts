@@ -26,7 +26,8 @@ import { partsSummary } from './blocklistBuild'
 import { storyFor } from './flagNarrative'
 import { episodeShapeText } from './episodeShape'
 import { tokenLine } from './setupsteps'
-import type { Device, Flag } from './types'
+import type { Device, Flag, FlagType } from './types'
+import { flag as flagFixture } from './testing/fixtures'
 
 const now = Date.parse('2026-03-10T12:00:00Z')
 const ago = (s: number) => new Date(now - s * 1000).toISOString()
@@ -181,8 +182,8 @@ describe('the duration bucket steps', () => {
   })
 
   // flagNarrative's humanizeDuration, through the stories that use it.
-  const flag = (type: string, count: number, spanMs: number): Flag =>
-    ({
+  const flag = (type: FlagType, count: number, spanMs: number): Flag =>
+    flagFixture({
       id: 'f',
       type,
       target: '198.51.100.7',
@@ -191,7 +192,7 @@ describe('the duration bucket steps', () => {
       firstSeen: '2026-01-01T13:00:00Z',
       lastSeen: new Date(Date.parse('2026-01-01T13:00:00Z') + spanMs).toISOString(),
       cleared: false,
-    }) as Flag
+    })
 
   it.each([
     [1, ' over 1 second'],
@@ -254,8 +255,8 @@ describe('plural', () => {
     expect(partsSummary(1, 5)).toBe('Copy — 1 list · 5 parts')
   })
 
-  const flag = (type: string, count: number): Flag =>
-    ({
+  const flag = (type: FlagType, count: number): Flag =>
+    flagFixture({
       id: 'f',
       type,
       target: '198.51.100.7',
@@ -264,7 +265,7 @@ describe('plural', () => {
       firstSeen: '2026-01-01T13:00:00Z',
       lastSeen: '2026-01-01T13:00:00Z',
       cleared: false,
-    }) as Flag
+    })
 
   it.each([
     [0, '0 times', '0 attempts', '0 occurrences'],
@@ -277,6 +278,6 @@ describe('plural', () => {
     expect(storyFor(flag('critical_port', count))).toBe(
       `198.51.100.7 made ${attempts} against a critical port -- ports this deployment has flagged as worth knowing about the moment anything external asks.`,
     )
-    expect(storyFor(flag('custom_thing', count))).toBe(`198.51.100.7: d -- ${occurrences} since 13:00.`)
+    expect(storyFor(flag('custom_thing' as FlagType, count))).toBe(`198.51.100.7: d -- ${occurrences} since 13:00.`)
   })
 })

@@ -301,8 +301,17 @@ func (s *Server) handleRouterOSRules(w http.ResponseWriter, r *http.Request) {
 
 // pushedRulePrefixes is routeros.AssignLogPrefixes over a pushed filter
 // table, in its order: the same rule the Log every rule render reads from
-// an export, so both paths give a rule the same prefix (#1529).
-func pushedRulePrefixes(rules []ingest.FilterRule) (map[string]string, []int) {
+// an export, so both paths give a rule the same prefix (#1529). A
+// dynamic row (#1577: fasttrack's dummy rule) is not in /export, so it
+// takes no label slot here either: it gets "" and is never a rename.
+func pushedRulePrefixes(all []ingest.FilterRule) (map[string]string, []int) {
+	prefixes := make(map[string]string, len(all))
+	for _, r := range all {
+		if r.Dynamic {
+			prefixes[strconv.Itoa(int(r.Ordinal))] = ""
+		}
+	}
+	rules := nonDynamicFilterRules(all)
 	in := make([]routeros.PrefixRule, len(rules))
 	for i, r := range rules {
 		in[i] = routeros.PrefixRule{
@@ -315,7 +324,6 @@ func pushedRulePrefixes(rules []ingest.FilterRule) (map[string]string, []int) {
 		}
 	}
 	assigned := routeros.AssignLogPrefixes(in)
-	prefixes := make(map[string]string, len(rules))
 	var renames []int
 	for i, r := range rules {
 		ord := int(r.Ordinal)

@@ -113,6 +113,7 @@ import { ROUTER_STEPS } from '../lib/setupsteps'
 import { wizardState } from '../lib/wizard.svelte'
 import { discoverHosts, discoverPorts } from '../lib/discoveredEntities'
 import Entities from './Entities.svelte'
+import { flag as flagFixture } from '../lib/testing/fixtures'
 
 async function settle() {
   await Promise.resolve()
@@ -1024,7 +1025,7 @@ describe('Entities named-things table (#675)', () => {
       { type: 'host', key: '10.0.50.3', label: 'printer', tags: [] },
       { type: 'host', key: '10.0.50.4', label: 'desk', tags: [] },
     ])
-    const flag = (id: string, type: FlagType, target: string, cleared = false): Flag => ({
+    const flag = (id: string, type: FlagType, target: string, cleared = false): Flag => (flagFixture({
       id,
       type,
       target,
@@ -1032,7 +1033,7 @@ describe('Entities named-things table (#675)', () => {
       count: 1,
       ...seen,
       cleared,
-    })
+    }))
     flagsState.list = [
       flag('n1', 'new_device', 'aa:bb:cc:00:00:01'),
       flag('a1', 'port_scan', '10.0.50.2 -> port 22'),

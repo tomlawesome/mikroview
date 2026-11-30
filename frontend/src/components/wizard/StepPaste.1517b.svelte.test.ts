@@ -137,9 +137,10 @@ function landOnPaste(over: { push?: boolean; backup?: boolean } = {}) {
 
 
 import type { FirewallEvent } from '../../lib/types'
+import { firewallEvent } from '../../lib/testing/fixtures'
 
 function fwEvent(time: string): FirewallEvent {
-  return {
+  return firewallEvent({
     id: 1,
     time,
     deviceId: 'rb5009',
@@ -152,7 +153,7 @@ function fwEvent(time: string): FirewallEvent {
     dstIp: '192.0.2.1',
     dstPort: 22,
     raw: '',
-  }
+  })
 }
 
 describe('StepPaste: the stream line time (#1517 part 2)', () => {

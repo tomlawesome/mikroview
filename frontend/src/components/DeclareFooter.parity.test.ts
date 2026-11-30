@@ -40,6 +40,7 @@ import Topography from './Topography.svelte'
 // `node:fs`, which the browser-only app tsconfig has no types for.
 import citySource from './City.svelte?raw'
 import topographySource from './Topography.svelte?raw'
+import { clientEvent } from '../lib/testing/fixtures'
 
 // Both components build a wide SVG into jsdom, and this file mounts one
 // of each. The same 20000ms both their own suites set, for the reason
@@ -49,7 +50,7 @@ vi.setConfig({ testTimeout: 20000 })
 const ground = layoutGround(mockupEstate())
 
 function event(overrides: Partial<ClientEvent> = {}): ClientEvent {
-  return {
+  return clientEvent({
     id: 1,
     time: '2026-08-08T12:00:00Z',
     deviceId: 'router1',
@@ -60,7 +61,7 @@ function event(overrides: Partial<ClientEvent> = {}): ClientEvent {
     raw: '',
     receivedAt: Date.now(),
     ...overrides,
-  }
+  })
 }
 
 beforeEach(() => {

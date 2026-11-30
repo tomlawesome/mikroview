@@ -4,9 +4,10 @@ import { describe, expect, it } from 'vitest'
 import { headlineFor, returningNoteFor, storyFor } from './flagNarrative'
 import { formatDayMonth } from './format'
 import type { Flag } from './types'
+import { flag } from './testing/fixtures'
 
 function baseFlag(overrides: Partial<Flag> = {}): Flag {
-  return {
+  return flag({
     id: 'f1',
     type: 'port_scan',
     target: '198.51.100.77',
@@ -16,7 +17,7 @@ function baseFlag(overrides: Partial<Flag> = {}): Flag {
     lastSeen: '2026-01-01T13:41:42Z',
     cleared: false,
     ...overrides,
-  }
+  })
 }
 
 // Every headline/story must be non-empty, one-or-more sentences, and

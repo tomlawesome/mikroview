@@ -944,6 +944,28 @@ func TestDecodeRealFilterRulePush(t *testing.T) {
 	}
 }
 
+// TestFilterRuleDynamicDecodes1577: the dynamic row RouterOS keeps first
+// in the filter table when fasttrack is on (checked on a 7.23.3 CHR) comes
+// through as a dynamic rule; real rules carry dynamic=false, and a push
+// from before the field existed omits it, which is false.
+func TestFilterRuleDynamicDecodes1577(t *testing.T) {
+	const body = `{"kind":"filter-rule","page":1,"pages":1,"records":[
+	  {"ordinal":0,"chain":"forward","action":"passthrough","comment":"special dummy rule to show fasttrack counters","dynamic":true,"disabled":false},
+	  {"ordinal":1,"chain":"forward","action":"fasttrack-connection","comment":"ft","dynamic":false,"disabled":false},
+	  {"ordinal":2,"chain":"forward","action":"accept","comment":"after-ft","disabled":false},
+	  {"ordinal":3,"chain":"input","action":"drop","comment":"last","dynamic":null}
+	]}`
+	p := decodeOK(t, body)
+	if len(p.FilterRules) != 4 {
+		t.Fatalf("decoded %d rules, want 4", len(p.FilterRules))
+	}
+	for i, want := range []bool{true, false, false, false} {
+		if got := p.FilterRules[i].Dynamic; got != want {
+			t.Errorf("rule %d: Dynamic = %v, want %v", i, got, want)
+		}
+	}
+}
+
 // TestWireguardPeerHandshakeFieldsRoundTrip is issue #874's reproducer
 // for the new optional peer fields, against a realistic
 // :serialize-shaped push: keys alphabetical, an unset property as null,
