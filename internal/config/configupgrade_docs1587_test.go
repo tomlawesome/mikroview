@@ -107,3 +107,20 @@ func TestMissingSettingsDescriptionsAreInTheConfigurationReference(t *testing.T)
 		}
 	}
 }
+
+// Name is the key itself, except the one row that joins two keys. A key
+// picked up from a commented prose line (e.g. "# engine: ...") would
+// show as a wrong or extra name.
+func TestMissingSettingsNameIsTheKeyExceptTheJoinedRow(t *testing.T) {
+	for _, m := range allMissing(t) {
+		if m.Key == "ruleNames" {
+			if m.Name != "ruleNames · hostNames" {
+				t.Errorf("ruleNames: Name = %q, want %q", m.Name, "ruleNames · hostNames")
+			}
+			continue
+		}
+		if m.Name != m.Key {
+			t.Errorf("%s: Name = %q, want the key itself", m.Key, m.Name)
+		}
+	}
+}

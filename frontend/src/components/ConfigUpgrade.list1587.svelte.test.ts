@@ -187,7 +187,12 @@ describe('the files group folds (#1587 design rulings)', () => {
     expect(screen.getByText(/each only moves one file out of \/var\/lib\/mikroview/)).toBeTruthy()
     const show = screen.getByRole('button', { name: /show/ })
     expect(show.getAttribute('aria-expanded')).toBe('false')
-    expect(document.body.textContent).toMatch(/3/)
+    // the group's own count, in its own element
+    const head = Array.from(document.querySelectorAll('.n')).filter((n) =>
+      n.parentElement?.textContent?.includes(FILES),
+    )
+    expect(head).toHaveLength(1)
+    expect(head[0].textContent?.replace(/\s+/g, '')).toBe('·3')
   })
 
   it('show opens it and becomes hide; hide folds it again', async () => {
@@ -200,6 +205,16 @@ describe('the files group folds (#1587 design rulings)', () => {
     await fireEvent.click(hide)
     flushSync()
     expect(screen.queryByLabelText('include deviceMac')).toBeNull()
+  })
+
+  it('names what the fold button shows or hides, keeping aria-expanded', async () => {
+    await mount(SEVEN)
+    const show = screen.getByRole('button', { name: /show.*where files are kept/i })
+    expect(show.getAttribute('aria-expanded')).toBe('false')
+    await fireEvent.click(show)
+    flushSync()
+    const hide = screen.getByRole('button', { name: /hide.*where files are kept/i })
+    expect(hide.getAttribute('aria-expanded')).toBe('true')
   })
 
   it('has no hide while one of its rows is ticked', async () => {
