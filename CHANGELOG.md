@@ -39,9 +39,30 @@ rewritten.
   the router's other script lines are sent. The first push and backup start in the background
   and retry for about three minutes until MikroView accepts them, instead of
   running at once and being refused. A certificate fetch that fails stops
-  the paste with one sentence saying so. A router that enrolled and is
-  sending needs nothing pasted again; one set up with v0.7.1 or earlier
-  that never enrolled needs the new block pasted once.
+  the paste with one sentence saying so. Pasting the new block once also
+  enrols a router set up with v0.7.1 or earlier that never enrolled; every
+  router is asked to paste again in this release anyway, for #1577 below.
+- **Country flags line up in the live view** (#1599). The flag no longer
+  moves with the length of the address or host name and no longer sits
+  against its last character. It now has its own slot at the right edge
+  of the Source and Destination columns, with a clear gap; a long name is
+  cut short with an ellipsis before it. Rows with no flag keep the same
+  empty slot, so addresses line up too.
+- **The wizard names the address that fetched the certificate** (#1588).
+  It no longer reads "Certificate fetched by ''" before the enrol line
+  arrives; with no known address it just says "Certificate fetched".
+- **With fasttrack on, a suggested logging change names the right rule**
+  (#1577). RouterOS keeps a hidden fasttrack counter rule at the top of the
+  filter table: Log every rule could name the rule one place too early and
+  show its neighbour's hit count, and the setup wizard could offer to tag
+  the counter rule itself. The push script changed for this, so a router
+  still running the older one is now flagged "setup behind" and needs the
+  block pasted again before the fix applies to it.
+- **The rules table on the wizard's Tag firewall rules step no longer collapses** (#1595).
+  The table keeps its full height instead of shrinking to a sliver.
+- **Copy and the tick boxes on the Tag firewall rules step work after a copy** (#1596).
+  Copy flashes "Copied", returns to "Copy — N rules", and each copy re-records the chosen rules.
+
 - **A history longer than 365 days is kept, and Settings says so** (#1512).
   `history.days` above 365, the most the Settings slider sets, is now
   warned about ([CFG-0084](docs/configuration.md#cfg-0084)) and kept as

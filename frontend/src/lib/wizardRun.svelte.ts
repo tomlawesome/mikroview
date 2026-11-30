@@ -217,6 +217,7 @@ class WizardRun {
     const lanes = laneColors(fallState.boundaries)
     return {
       cert: certSrc?.caFetchedAt ?? '',
+      certFrom: certSrc?.source ?? '',
       enrol,
       push,
       backup,

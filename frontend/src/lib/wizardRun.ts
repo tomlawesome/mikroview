@@ -62,6 +62,9 @@ export interface RunAnswers {
 // a chip, a receipt and a station all read the same field.
 export interface Evidence {
   cert: string
+  // The address that fetched the certificate ('' if none known); it
+  // lands before the enrol line, so `from` is empty while cert is set.
+  certFrom: string
   enrol: string
   push: string
   backup: string
@@ -110,6 +113,7 @@ export const NO_TAIL: Tail = { state: 'none', lists: 0, rail: '', ledger: '', fl
 
 export const NO_EVIDENCE: Evidence = {
   cert: '',
+  certFrom: '',
   enrol: '',
   push: '',
   backup: '',
@@ -619,7 +623,7 @@ export function taggedStands(ev: Evidence): boolean {
 
 export function ledgerRows(s: RunAnswers, ev: Evidence): LedgerRow[] {
   const rows: LedgerRow[] = [
-    { done: true, t: 'Certificate trusted', r: `fetched by ${ev.from} · ${formatTime(ev.cert)}`, ink: 'cert', u: 'cert' },
+    { done: true, t: 'Certificate trusted', r: `${ev.certFrom ? `fetched by ${ev.certFrom}` : 'fetched'} · ${formatTime(ev.cert)}`, ink: 'cert', u: 'cert' },
     {
       done: true,
       t: 'Logs flowing',
@@ -708,7 +712,7 @@ export function latestArrivalHeadline(stations: TrackStation[], ev: Evidence, na
   if (!last || last.id === 'copy') return null
   const text =
     last.id === 'cert'
-      ? `Certificate fetched by ${ev.from}`
+      ? `Certificate fetched${ev.certFrom ? ` by ${ev.certFrom}` : ''}`
       : last.id === 'enrol'
         ? `Enrol line from ${ev.from}`
         : last.id === 'push'
