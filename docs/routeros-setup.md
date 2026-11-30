@@ -201,7 +201,7 @@ MikroView's own setup wizard prints two more lines at the end of this
 block, the second with a live token already filled in:
 
 ```
-:if ([:len [/system logging find where action=mikroview and topics~"script"]] = 0) do={ /system logging add topics=script action=mikroview }
+:if ([:len [/system logging find where action=mikroview and regex~"mikroview-enrol"]] = 0) do={ /system logging add topics=script regex="^mikroview-enrol " action=mikroview }
 /log info "mikroview-enrol <token>"
 ```
 
@@ -209,10 +209,10 @@ The first is a rule of its own for the second. RouterOS passes a
 message to a rule only when the message carries every topic the rule
 lists, and a line logged from the terminal is `script,info`, never
 `firewall` — so the firewall rule above never sends it, and without
-this rule the router never enrols (#1593). It sends the router's
-`script` topic to MikroView, the narrowest match every supported
-RouterOS release is known to take. It is guarded like the others, so
-pasting it again adds nothing.
+this rule the router never enrols (#1593). Its `regex=` narrows it to
+lines starting `mikroview-enrol `, so the router's other `script` lines
+stay on the router. It is guarded like the others, so pasting it again
+adds nothing.
 
 ![The end of the wizard's Paste once block just after minting a token: the logging part, then the enrol line with its token blanked out, and the token's expiry beside Copy and Reroll beneath it](screenshots/setup-wizard-send-logs.png)
 

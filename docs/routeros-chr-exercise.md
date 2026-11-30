@@ -30,6 +30,13 @@ only on a human having read about it.
 5. It runs each of those commands on the booted router over its console
    and checks whether RouterOS accepted it.
 
+It sends the commands one at a time, not as the wizard's wrapped
+one-paste block (#1589): with no MikroView to reach, the certificate
+fetch fails by design, and inside the block a failed fetch stops
+everything after it. Pasting the whole block in one write, and checking
+the router enrols and its first push is accepted within 3 minutes, is
+`scripts/routeros-chr-paste.sh`, run by hand against a live instance.
+
 ## What "green" and "red" mean
 
 **Red** means RouterOS refused one of the commands outright — the kind

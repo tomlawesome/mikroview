@@ -282,17 +282,21 @@ const (
 	wizardTopics    = "firewall,info"
 )
 
-// wizardEnrolTopics is the topic of the second rule SyslogCommands adds
-// when it renders an enrol line (#1593): the one that carries
-// `/log info "mikroview-enrol <token>"` -- logged by RouterOS as
-// script,info -- to the mikroview action. A `regex=` on the marker
-// would be narrower, but the vendored reference
-// (internal/routeros/reference/menus.json) records only topics and
-// action as verified on /system logging, so regex is not known to be
-// accepted by every release in the supported table back to
-// MinimumVersion; topics=script alone is. The cost is that the
-// router's other script-topic lines reach mikroview too.
-const wizardEnrolTopics = "script"
+// wizardEnrolTopics and wizardEnrolRegex are the second rule
+// SyslogCommands adds when it renders an enrol line (#1593): the one that
+// carries `/log info "mikroview-enrol <token>"` -- logged by RouterOS as
+// script,info -- to the mikroview action, and nothing else. The regex
+// keeps the router's other script-topic lines off mikroview: topics=
+// script alone forwarded every one of them, and none is a firewall line.
+// regex= on /system logging, matched against the message text, was tried
+// on CHR 7.18 (MinimumVersion), 7.18.2, 7.23.3 and 7.25.1: only lines
+// starting "mikroview-enrol " left the router (7.18 and 7.18.2 checked
+// with the rule alone, 7.23.3 and 7.25.1 by the whole pasted block
+// enrolling, scripts/routeros-chr-paste.sh).
+const (
+	wizardEnrolTopics = "script"
+	wizardEnrolRegex  = "^mikroview-enrol "
+)
 
 // WizardLogging is what SyslogCommands would leave on a router for this
 // instance's address and syslog port -- the same two values that block
@@ -368,15 +372,13 @@ func SyslogCommands(address, syslogPort, dialect, enrolToken string) string {
 		// #1593: the firewall rule above passes only messages carrying
 		// both its topics, and `/log info` from the console is logged as
 		// script,info -- so without a rule of its own the enrol line never
-		// left the router. topics=script, not a regex= on the marker:
-		// see wizardEnrolTopics. Guarded by a find naming its own topic,
-		// which the firewall rule (also action=mikroview) cannot satisfy,
-		// so a fresh router gets it and a re-paste adds nothing. The find
-		// is `where ... topics~"script"`, not `topics=script`: on CHR
-		// 7.23.3 the bare form matched nothing, so each paste added
-		// another rule.
+		// left the router. Narrowed by regex= to the marker alone: see
+		// wizardEnrolRegex. Guarded by a find on that regex, which the
+		// firewall rule (also action=mikroview, regex empty) cannot
+		// satisfy, so a fresh router gets it and a re-paste adds nothing
+		// (both checked on CHR 7.18 and 7.18.2).
 		lines = append(lines,
-			fmt.Sprintf(`:if ([:len [/system logging find where action=mikroview and topics~"%s"]] = 0) do={ /system logging add topics=%s action=mikroview }`, wizardEnrolTopics, wizardEnrolTopics),
+			fmt.Sprintf(`:if ([:len [/system logging find where action=mikroview and regex~"mikroview-enrol"]] = 0) do={ /system logging add topics=%s regex="%s" action=mikroview }`, wizardEnrolTopics, quote(wizardEnrolRegex)),
 			fmt.Sprintf(`/log info "mikroview-enrol %s"`, quote(enrolToken)))
 	}
 	return strings.Join(lines, "\n")

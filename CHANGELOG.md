@@ -35,9 +35,8 @@ rewritten.
   certificate, logs, push, backup: the enrol line now comes before anything
   that posts to MikroView, and a new logging rule sends it, because the
   firewall rule never forwarded a line logged from the terminal, so the
-  router never enrolled. That rule forwards the router's other script lines
-  too; MikroView drops every line that is not a firewall line, so they never
-  reach the live view. The first push and backup start in the background
+  router never enrolled. That rule matches the enrol line alone, so none of
+  the router's other script lines are sent. The first push and backup start in the background
   and retry for about three minutes until MikroView accepts them, instead of
   running at once and being refused. A certificate fetch that fails stops
   the paste with one sentence saying so. A router that enrolled and is

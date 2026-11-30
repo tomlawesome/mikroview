@@ -26,6 +26,13 @@
 #   MV_CURL_OPTS      optional  extra curl flags, e.g. "--cacert ca.pem"
 #   MV_DEVICE_NAME    optional  device to create (default: chr-paste-<pid>)
 #   MV_KEEP_DEVICE    optional  1 = do not delete the device afterwards
+#   MV_WITHHOLD_ENROL optional  1 = paste the block without its enrol line,
+#                               check nothing is enrolled or pushed 60s
+#                               later (MikroView refusing each try), then
+#                               send the enrol line alone: the background
+#                               first run must still land its push inside
+#                               the 3 minutes, which it can only do if a
+#                               refused try counts as failed and is retried
 #   CHR_VERSION       optional  RouterOS version to boot (boot script's own)
 #   CHR_BOOT          optional  the boot script: scripts/routeros-chr-boot.sh
 #                               (QEMU on this host) when qemu-system-x86_64
@@ -35,6 +42,12 @@
 # The block is joined exactly as frontend/src/lib/wizardRun.svelte.ts
 # blockText does: "{", then "# N · title" and the section's commands for
 # certificate, logging, push, backup, then "}".
+#
+# Why this is its own script rather than a step of the weekly
+# scripts/routeros-chr-exercise.sh: that job has no MikroView to reach, so
+# its certificate fetch fails by design, and in the wrapped block a failed
+# fetch stops everything after it. Enrolling and an accepted first push
+# need a live instance, which only a run by hand (or the live gate) has.
 #
 # Exit 0: enrolled and first push accepted. 1: not within 3 minutes, or the
 # router left a continuation prompt. 2: could not set up (login, API, boot).
@@ -137,6 +150,10 @@ BLOCK="$(printf '%s' "$COMMANDS" | jq -r '
   | map("# \(.key + 1) · \(.value.t)\n\(.value.c)") | join("\n")
   | "{\n" + . + "\n}"')"
 [ -n "$BLOCK" ] || die "the server returned no commands"
+if [ "${MV_WITHHOLD_ENROL:-0}" = 1 ]; then
+  printf '%s\n' "$BLOCK" | grep -q '^/log info "mikroview-enrol ' || die "the block has no enrol line to withhold"
+  BLOCK="$(printf '%s\n' "$BLOCK" | grep -v '^/log info "mikroview-enrol ')"
+fi
 
 log "routeros-chr-paste: booting CHR"
 up_output="$("$CHR_BOOT" up)" || die "CHR would not boot"
@@ -167,6 +184,37 @@ fi
 
 log "routeros-chr-paste: the block ran in $(( $(date +%s) - paste_start ))s"
 
+# progress prints how many of the device's enrol and first push MikroView
+# has seen (1 = yes) as "enrolled pushed".
+progress() {
+  local status
+  status="$(api GET /api/setup/status)" || die "GET /api/setup/status failed"
+  printf '%s' "$status" | jq -r --arg d "$DEVICE_ID" '
+    [.devices[]? | select(.device == $d)] as $m
+    | "\([$m[] | select((.acceptedIp // "") != "")] | length) \([$m[] | select(((.pushedKinds // {}) | length) > 0)] | length)"'
+}
+
+if [ "${MV_WITHHOLD_ENROL:-0}" = 1 ]; then
+  # Up to 60s after the paste the router is not enrolled, so MikroView
+  # refuses every try the background first run makes.
+  while [ "$(date +%s)" -lt $(( paste_start + 60 )) ]; do
+    read -r enrolled pushed <<<"$(progress)"
+    [ -n "${pushed:-}" ] || die "GET /api/setup/status failed"
+    if [ "$enrolled" -gt 0 ] || [ "$pushed" -gt 0 ]; then
+      log "routeros-chr-paste: enrolled=$enrolled pushed=$pushed with the enrol line withheld"
+      exit 1
+    fi
+    sleep 5
+  done
+  log "routeros-chr-paste: 60s after the paste, enrol line withheld: not enrolled, nothing pushed"
+  enrol_out="$(printf '/log info "mikroview-enrol %s"' "$ENROL_TOKEN" | "$CHR_BOOT" run --stdin 2>&1)" || {
+    paste_out="$enrol_out"
+    redacted
+    die "the console never returned after the enrol line"
+  }
+  log "routeros-chr-paste: sent the enrol line alone $(( $(date +%s) - paste_start ))s after the paste"
+fi
+
 # The 3 minutes count from the moment the paste was sent, not from when
 # the console came back, so the time the block itself took is inside it.
 deadline=$(( paste_start + 180 ))
@@ -174,9 +222,8 @@ enrolled=0
 pushed=0
 enrolled_at=""
 while [ "$(date +%s)" -lt "$deadline" ]; do
-  status="$(api GET /api/setup/status)" || die "GET /api/setup/status failed"
-  enrolled="$(printf '%s' "$status" | jq --arg d "$DEVICE_ID" '[.devices[]? | select(.device == $d and ((.acceptedIp // "") != ""))] | length')"
-  pushed="$(printf '%s' "$status" | jq --arg d "$DEVICE_ID" '[.devices[]? | select(.device == $d and ((.pushedKinds // {}) | length) > 0)] | length')"
+  read -r enrolled pushed <<<"$(progress)"
+  [ -n "${pushed:-}" ] || die "GET /api/setup/status failed"
   if [ "$enrolled" -gt 0 ] && [ -z "$enrolled_at" ]; then
     enrolled_at=$(( $(date +%s) - paste_start ))
     log "routeros-chr-paste: enrolled ${enrolled_at}s after the paste"
@@ -188,5 +235,6 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
   sleep 5
 done
 
+redacted
 log "routeros-chr-paste: after 3 minutes enrolled=$enrolled pushed=$pushed (1 = yes)"
 exit 1

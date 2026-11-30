@@ -721,7 +721,8 @@ export function latestArrivalHeadline(stations: TrackStation[], ev: Evidence, na
 // (DESIGN.md, "Refused sender"): the syslog step's own guarded action
 // line -- which sets src-address back to 0.0.0.0, "let the router
 // pick" (internal/routeros/commands.go's SyslogCommands, #1370) -- the
-// guarded topics=script rule that carries the enrol line off the router
+// guarded enrol-line rule (topics=script, regex= on the marker) that
+// carries the enrol line off the router
 // (#1593; a router set up before it never sends the line without it),
 // and the enrol line last, skipping the firewall rule's guard since that
 // line never needed re-pasting. Built from the server's own rendered
