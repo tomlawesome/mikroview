@@ -29,7 +29,10 @@ func TestCoverageSkipsTheFasttrackDummyRule(t *testing.T) {
 	}
 	// Dummy first, then a real logging rule: the real one decides.
 	real := coverageLogs(ingest.FilterRule{Chain: "forward", Action: "accept"})
-	if got := coverageForEntry(entry, coverageDevice(fasttrackDummy(), real)); got != CoverageOutOfScope && got != CoverageOK {
-		t.Errorf("dummy then logging rule = %v, want a logging verdict", got)
+	if got := coverageForEntry(entry, coverageDevice(fasttrackDummy(), real)); got != CoverageOK {
+		// The accept rule has no port restriction, so it admits port 22:
+		// ruleCovers says Covers and the entry is CoverageOK. Any other
+		// verdict means the dummy row changed what a real rule decides.
+		t.Errorf("dummy then logging rule = %v, want %v", got, CoverageOK)
 	}
 }
