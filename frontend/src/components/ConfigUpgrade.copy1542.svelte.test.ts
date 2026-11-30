@@ -25,6 +25,9 @@ async function clickCopy(): Promise<HTMLElement> {
   await Promise.resolve()
   await Promise.resolve()
   flushSync()
+  // #1587: Copy is there only once something is ticked.
+  await fireEvent.click(screen.getByLabelText('include geoip'))
+  flushSync()
   const btn = screen.getByRole('button', { name: 'copy' })
   await fireEvent.click(btn)
   await Promise.resolve()
