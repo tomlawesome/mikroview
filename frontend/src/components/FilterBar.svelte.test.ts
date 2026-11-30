@@ -21,6 +21,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/svelte'
 import { flushSync } from 'svelte'
 import type { FirewallEvent } from '../lib/types'
+import { firewallEvent } from '../lib/testing/fixtures'
 
 // jsdom has no window.matchMedia -- viewport.svelte.ts's ViewportState
 // singleton calls it at module-load time (same fix used throughout this
@@ -68,7 +69,7 @@ async function expandRow() {
 // Minimal event fixture, mirroring lib/state.svelte.test.ts's own evt() --
 // only the fields applyFilters' rule branch reads.
 function evt(overrides: Partial<FirewallEvent> = {}): FirewallEvent {
-  return {
+  return firewallEvent({
     id: 1,
     time: '2026-01-01T00:00:00Z',
     deviceId: 'core',
@@ -78,7 +79,7 @@ function evt(overrides: Partial<FirewallEvent> = {}): FirewallEvent {
     chain: 'forward',
     raw: 'A|lan-wan|forward: ...',
     ...overrides,
-  }
+  })
 }
 
 beforeEach(() => {

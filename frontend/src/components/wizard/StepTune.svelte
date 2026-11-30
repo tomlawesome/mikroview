@@ -68,7 +68,6 @@
   const copied = $derived(wizardRun.tuneCopied)
 
   function toggle(r: TuneRule) {
-    if (copied) return
     const next = new Set(chosen)
     if (next.has(r.ordinal)) next.delete(r.ordinal)
     else next.add(r.ordinal)
@@ -83,7 +82,7 @@
   let copying = false
 
   async function copy() {
-    if (copied || copying || chosenRules.length === 0) return
+    if (copying || chosenRules.length === 0) return
     // Snapshot before the await: a rule toggled while the write is pending
     // must not change what was copied or what the count starts from. A
     // double-click during the await copies once.
@@ -133,7 +132,7 @@
     <div class="h"><span></span><span>chain</span><span>action</span><span>rule</span><span>why it matters</span><span>prefix</span></div>
     {#each proposal.rules as r (r.ordinal)}
       <label class:lit={ev.tagged && chosen.has(r.ordinal)}>
-        <input type="checkbox" checked={chosen.has(r.ordinal)} disabled={copied} onchange={() => toggle(r)} />
+        <input type="checkbox" checked={chosen.has(r.ordinal)} onchange={() => toggle(r)} />
         <span class="mono">{r.chain}</span>
         <span class="act {r.action}">{r.action}</span>
         <span>{r.comment || `rule ${r.ordinal}`}</span>
@@ -144,8 +143,8 @@
   </div>
   <pre class="script tagblock" aria-label="Tagging block">{#if block}{block}{:else}<span class="sec"># nothing ticked</span>{/if}</pre>
   <div class="copyrow">
-    <button type="button" class="primary" disabled={copied || chosenRules.length === 0} onclick={copy}>
-      {flash.label('tune', copied ? 'Copied' : `Copy — ${chosenRules.length} rule${chosenRules.length === 1 ? '' : 's'}`, { copied: 'Copied', failed: 'copy failed' })}
+    <button type="button" class="primary" disabled={chosenRules.length === 0} onclick={copy}>
+      {flash.label('tune', `Copy — ${chosenRules.length} rule${chosenRules.length === 1 ? '' : 's'}`, { copied: 'Copied', failed: 'copy failed' })}
     </button>
     <span class="note">Safe to paste again; it sets, never adds.</span>
   </div>
