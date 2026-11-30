@@ -27,6 +27,11 @@ rewritten.
 
 ### Fixed
 
+- **The (i) info box stays on screen and follows its row** (#1600). Near
+  the bottom of the screen it now opens above the (i) instead of running
+  off the edge, and if it fits neither way it scrolls inside itself. It
+  moves with the list when you scroll, and closes when its (i) scrolls out
+  of view.
 - **Country flags line up in the live view** (#1599). The flag no longer
   moves with the length of the address or host name and no longer sits
   against its last character. It now has its own slot at the right edge
