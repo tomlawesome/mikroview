@@ -8,9 +8,13 @@
 # Usage:
 #   live-routeros-console.py '/system resource print' ':put [/user find]'
 #   live-routeros-console.py --port 15901 --timeout 120 '<command>'
+#   printf '%s' "$block" | live-routeros-console.py --stdin
 #
 # Each argument is one console command; output is printed under a header
-# per command. A non-zero exit means a command never came back.
+# per command. --stdin adds all of stdin as one more command, sent in one
+# write like a paste, for input that must not show in a process listing
+# (a block carrying tokens); its header does not repeat it. A non-zero
+# exit means a command never came back.
 
 import argparse
 import re
@@ -146,13 +150,17 @@ def main():
     ap.add_argument('--timeout', type=int, default=120)
     ap.add_argument('--login', default='admin')
     ap.add_argument('--password', default='')
+    ap.add_argument('--stdin', action='store_true')
     ap.add_argument('commands', nargs='*')
     args = ap.parse_args()
+    commands = [(c, c) for c in args.commands]
+    if args.stdin:
+        commands.append(('(stdin)', sys.stdin.read().rstrip('\n')))
 
     console = Console(args.host, args.port, args.timeout, args.login, args.password)
     console.login()
-    for command in args.commands:
-        print(f'== {command}')
+    for header, command in commands:
+        print(f'== {header}')
         print(console.cmd(command))
     return 0
 

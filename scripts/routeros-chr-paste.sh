@@ -69,16 +69,21 @@ fi
 # shellcheck disable=SC2206
 CURL_EXTRA=(${MV_CURL_OPTS:-})
 
-# api METHOD PATH [JSON]: prints the body; fails on an HTTP error status.
-# The JSON goes through stdin so passwords never reach a process listing.
+# Secrets never go on a command line, where ps shows them: jq reads the
+# password and tokens from its environment (env.X), api() hands curl the
+# JSON on stdin, and the block reaches the console on stdin too.
+export MV_ADMIN_PASSWORD
+
+# api METHOD PATH [JSON]: prints the body; fails on an HTTP error status,
+# or after 30 seconds. The JSON goes through stdin (printf is a builtin).
 api() {
   local method="$1" path="$2" body="${3:-}"
   if [ -n "$body" ]; then
-    printf '%s' "$body" | curl -fsS "${CURL_EXTRA[@]}" -b "$JAR" -c "$JAR" -X "$method" \
+    printf '%s' "$body" | curl -fsS --max-time 30 "${CURL_EXTRA[@]}" -b "$JAR" -c "$JAR" -X "$method" \
       -H 'Content-Type: application/json' -H 'X-Requested-With: mikroview' \
       --data-binary @- "$MV_URL$path"
   else
-    curl -fsS "${CURL_EXTRA[@]}" -b "$JAR" -c "$JAR" -X "$method" \
+    curl -fsS --max-time 30 "${CURL_EXTRA[@]}" -b "$JAR" -c "$JAR" -X "$method" \
       -H 'X-Requested-With: mikroview' "$MV_URL$path"
   fi
 }
@@ -97,7 +102,7 @@ if [ -n "${MV_COOKIE_JAR:-}" ]; then
   cp "$MV_COOKIE_JAR" "$JAR" || die "cannot read MV_COOKIE_JAR"
 else
   log "routeros-chr-paste: logging in"
-  api POST /api/auth/login "$(jq -n --arg u "$MV_ADMIN_USER" --arg p "$MV_ADMIN_PASSWORD" '{username:$u,password:$p}')" >/dev/null ||
+  api POST /api/auth/login "$(jq -n --arg u "$MV_ADMIN_USER" '{username:$u,password:env.MV_ADMIN_PASSWORD}')" >/dev/null ||
     die "login failed"
 fi
 
@@ -105,19 +110,20 @@ DEVICE_ID="$(api POST /api/devices "$(jq -n --arg n "$DEVICE_NAME" '{name:$n}')"
   die "could not create the device"
 [ -n "$DEVICE_ID" ] && [ "$DEVICE_ID" != null ] || die "device creation returned no id"
 
-INGEST_TOKEN="$(api POST /api/tokens "$(jq -n --arg n "chr-paste-$$" --arg d "$DEVICE_ID" --arg p "$MV_ADMIN_PASSWORD" \
-  '{name:$n,kind:"ingest",device:$d,password:$p,expiresAt:"never"}')" | jq -r '.value')" ||
+INGEST_TOKEN="$(api POST /api/tokens "$(jq -n --arg n "chr-paste-$$" --arg d "$DEVICE_ID" \
+  '{name:$n,kind:"ingest",device:$d,password:env.MV_ADMIN_PASSWORD,expiresAt:"never"}')" | jq -r '.value')" ||
   die "could not mint the ingest token"
-ENROL_TOKEN="$(api POST "/api/devices/$DEVICE_ID/enrolment" "$(jq -n --arg p "$MV_ADMIN_PASSWORD" --arg a "$MV_EXPECTED_ADDRESS" \
-  '{password:$p,expectedAddress:$a}')" | jq -r '.token')" ||
+ENROL_TOKEN="$(api POST "/api/devices/$DEVICE_ID/enrolment" "$(jq -n --arg a "$MV_EXPECTED_ADDRESS" \
+  '{password:env.MV_ADMIN_PASSWORD,expectedAddress:$a}')" | jq -r '.token')" ||
   die "could not mint the enrolment token"
 [ -n "$INGEST_TOKEN" ] && [ "$INGEST_TOKEN" != null ] || die "no ingest token in the response"
 [ -n "$ENROL_TOKEN" ] && [ "$ENROL_TOKEN" != null ] || die "no enrolment token in the response"
+export INGEST_TOKEN ENROL_TOKEN
 
 KINDS="$(api GET /api/setup/status | jq -c '.pushKinds // []')"
-REQ="$(jq -n --arg a "$MV_SETUP_ADDRESS" --arg sp "${MV_SYSLOG_PORT:-}" --arg t "$INGEST_TOKEN" \
-  --arg d "$DEVICE_ID" --arg e "$ENROL_TOKEN" --argjson k "$KINDS" \
-  '{address:$a,token:$t,kinds:$k,device:$d,enrolToken:$e} + (if $sp != "" then {syslogPort:$sp} else {} end)')"
+REQ="$(jq -n --arg a "$MV_SETUP_ADDRESS" --arg sp "${MV_SYSLOG_PORT:-}" \
+  --arg d "$DEVICE_ID" --argjson k "$KINDS" \
+  '{address:$a,token:env.INGEST_TOKEN,kinds:$k,device:$d,enrolToken:env.ENROL_TOKEN} + (if $sp != "" then {syslogPort:$sp} else {} end)')"
 COMMANDS="$(api POST /api/setup/commands "$REQ")" || die "POST /api/setup/commands failed"
 
 # Join exactly as blockText: sections certificate, logging, push, backup;
@@ -136,16 +142,25 @@ log "routeros-chr-paste: booting CHR"
 up_output="$("$CHR_BOOT" up)" || die "CHR would not boot"
 eval "$up_output"
 
+# redacted logs the console's output with both tokens masked: RouterOS
+# echoes the pasted block, tokens included.
+redacted() {
+  local out="${paste_out//"$INGEST_TOKEN"/<ingest-token>}"
+  log "${out//"$ENROL_TOKEN"/<enrol-token>}"
+}
+
 log "routeros-chr-paste: pasting $(printf '%s\n' "$BLOCK" | wc -l) lines in one write"
-# One argument = one console write (live-routeros-console.py sends a
-# command with a single sendall); real newlines inside it make it a paste.
+# --stdin reads the whole block as one command = one console write
+# (live-routeros-console.py sends a command with a single sendall); real
+# newlines inside it make it a paste. Stdin, not an argument: the block
+# carries both tokens.
 paste_start=$(date +%s)
-paste_out="$("$CHR_BOOT" run --timeout 300 "$BLOCK" 2>&1)" || {
-  log "$paste_out"
+paste_out="$(printf '%s' "$BLOCK" | "$CHR_BOOT" run --timeout 300 --stdin 2>&1)" || {
+  redacted
   die "the console never returned to a prompt after the paste"
 }
 if printf '%s\n' "$paste_out" | grep -qiE 'bad command name|syntax error|expected end of command|unknown parameter|invalid value for'; then
-  log "$paste_out"
+  redacted
   log "routeros-chr-paste: RouterOS refused part of the block"
   exit 1
 fi
