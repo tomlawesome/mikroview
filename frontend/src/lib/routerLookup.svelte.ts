@@ -11,6 +11,7 @@ import { decodeLogPrefix } from './fall.svelte'
 import { plainWords } from './plainWords'
 import { partitionNatTable, type NatEventFacts, type NatPartition } from './natMatch'
 import { appState } from './state.svelte'
+import { operatorRules } from './dynamicRule'
 
 interface Anchor {
   x: number
@@ -117,8 +118,8 @@ class RouterLookupState {
     this.open(rect, async () => {
       const table: RouterTable<RouterFilterRule> = await fetchRouterRules(device)
       this.available = table.available
-      this.tableSize = table.rules.length
-      this.rules = table.rules.filter((r) => prefixMatchesLabel(r.logPrefix, ruleLabel))
+      this.tableSize = operatorRules(table.rules).length
+      this.rules = operatorRules(table.rules).filter((r) => prefixMatchesLabel(r.logPrefix, ruleLabel))
     })
   }
 
