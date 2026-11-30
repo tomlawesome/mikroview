@@ -18,6 +18,11 @@ rewritten.
 
 ### Changed
 
+- **The fasttrack dummy rule no longer counts as a rule** (#1590). The
+  Fall's bands, the Topography, Entities and router-lookup rule counts and
+  a watchlist entry's coverage skip the dynamic row RouterOS adds when
+  fasttrack is on, so it no longer sets a band's subtitle or makes "no
+  rule" read as "rules exist but none log".
 - **API refusals use one wording each** (#1513). A bad request body
   answers `invalid request body`, a missing admin role `admin role
   required`, and too many attempts `too many attempts, try again later`.

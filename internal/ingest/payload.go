@@ -213,6 +213,10 @@ type FilterRule struct {
 	Dynamic bool `json:"dynamic"`
 }
 
+// IsDynamic reports a row RouterOS made, not the operator (#1577, #1590):
+// readers that count or group the operator's rules skip it.
+func (r FilterRule) IsDynamic() bool { return r.Dynamic }
+
 // NATRule mirrors one /ip/firewall/nat rule.
 //
 // #186 step 4c ruled that a NAT log line "gives a translation result,
