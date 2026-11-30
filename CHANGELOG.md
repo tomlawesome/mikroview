@@ -32,6 +32,12 @@ rewritten.
   off the edge, and if it fits neither way it scrolls inside itself. It
   moves with the list when you scroll, and closes when its (i) scrolls out
   of view.
+- **Country flags line up in the live view** (#1599). The flag no longer
+  moves with the length of the address or host name and no longer sits
+  against its last character. It now has its own slot at the right edge
+  of the Source and Destination columns, with a clear gap; a long name is
+  cut short with an ellipsis before it. Rows with no flag keep the same
+  empty slot, so addresses line up too.
 - **The wizard names the address that fetched the certificate** (#1588).
   It no longer reads "Certificate fetched by ''" before the enrol line
   arrives; with no known address it just says "Certificate fetched".

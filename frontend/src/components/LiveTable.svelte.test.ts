@@ -1044,13 +1044,17 @@ describe('LiveTable squared columns (#644)', () => {
   // "no match" case that owns its own honest explanation elsewhere (the
   // country filter's disabled row, the ingest settings line) -- a bare
   // row has no country to guess at, so it renders nothing rather than a
-  // placeholder.
-  it('renders no flag at all when the event carries no country code', () => {
+  // placeholder. #1599: it still renders an empty slot of the same size, so
+  // the address stays where it would be with a flag.
+  it('renders an empty flag slot, no flag, when the event carries no country code', () => {
     const e = makeEvent('no-country-row', { srcIp: '10.0.10.2' })
     const { container } = render(LiveTable, { props: { events: [e] } })
     flushSync()
 
-    expect(container.querySelector('.cell.addr .geo')).toBeNull()
+    const slot = container.querySelector('.cell.addr .geo')
+    expect(slot).not.toBeNull()
+    expect(slot?.textContent?.trim()).toBe('')
+    expect(slot?.getAttribute('title') ?? '').toBe('')
   })
 })
 
