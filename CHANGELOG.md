@@ -52,6 +52,12 @@ rewritten.
   the paste with one sentence saying so. Pasting the new block once also
   enrols a router set up with v0.7.1 or earlier that never enrolled; every
   router is asked to paste again in this release anyway, for #1577 below.
+- **The setup wizard has a way out again** (#1586). A **Close ✕** button
+  sits last in the top bar, and Esc does the same from anywhere in the
+  wizard; with the drop box's password open, the first Esc folds it and the
+  second closes, and an armed Forget is disarmed the same way. Nothing is
+  undone, focus returns to the control that opened the wizard, and Run
+  setup… reopens it at the first step still waiting.
 - **Country flags line up in the live view** (#1599). The flag no longer
   moves with the length of the address or host name and no longer sits
   against its last character. It now has its own slot at the right edge
