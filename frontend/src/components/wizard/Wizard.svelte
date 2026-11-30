@@ -135,6 +135,15 @@
     return () => clearInterval(timer)
   })
 
+  // Re-enrol… (#1592): evidence that lands after the run was placed
+  // answers a choice still unanswered.
+  $effect(() => {
+    if (!wizardState.open || !wizardRun.reEnrol) return
+    void wizardRun.evidence.push
+    void wizardRun.evidence.backup
+    untrack(() => wizardRun.adoptEvidence())
+  })
+
   // The strip's boundaries come from the pushed rule tables, the same
   // read the fall makes (MikroView's own store, never the router).
   // Asked for once per open, once the push has arrived.

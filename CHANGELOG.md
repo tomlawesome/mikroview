@@ -23,6 +23,10 @@ rewritten.
   a watchlist entry's coverage skip the dynamic row RouterOS adds when
   fasttrack is on, so it no longer sets a band's subtitle or makes "no
   rule" read as "rules exist but none log".
+- **The setup wizard's drop box is a row of the router form** (#1584). The
+  "drop box is closed" caution is no longer a separate box under Back up
+  nightly: it is a labelled fifth row, with the password field, Open and
+  Cancel in that row at the form's own width.
 - **API refusals use one wording each** (#1513). A bad request body
   answers `invalid request body`, a missing admin role `admin role
   required`, and too many attempts `too many attempts, try again later`.
@@ -61,6 +65,10 @@ rewritten.
 - **Finished wizard steps are green** (#1597). Every finished step in the
   setup wizard's rail and in "Where setup stands" is drawn in the one green,
   so the finished rules step no longer reads as a failure.
+- **Re-enrol… opens on the router step when a choice has no evidence** (#1592).
+  A push or backup the router never sent is left unanswered, with a note
+  saying why, instead of shown as No; the heading names the router, its name
+  is fixed, and Next waits until the choice is answered.
 - **Country flags line up in the live view** (#1599). The flag no longer
   moves with the length of the address or host name and no longer sits
   against its last character. It now has its own slot at the right edge
