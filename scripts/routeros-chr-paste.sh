@@ -151,9 +151,9 @@ redacted() {
 
 log "routeros-chr-paste: pasting $(printf '%s\n' "$BLOCK" | wc -l) lines in one write"
 # --stdin reads the whole block as one command = one console write
-# (live-routeros-console.py sends a command with a single sendall); real
-# newlines inside it make it a paste. Stdin, not an argument: the block
-# carries both tokens.
+# (live-routeros-console.py sends a command with a single sendall), its
+# line breaks sent as CR the way a terminal sends a paste; that is what
+# makes it a paste. Stdin, not an argument: the block carries both tokens.
 paste_start=$(date +%s)
 paste_out="$(printf '%s' "$BLOCK" | "$CHR_BOOT" run --timeout 300 --stdin 2>&1)" || {
   redacted
