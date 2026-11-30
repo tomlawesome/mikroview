@@ -39,7 +39,8 @@ Round 15's files unchanged (`shell.css`, `fall.css`, `inks.css`,
 and round 16's `r16.css` / `r16.js` unchanged, with the answers the
 owner gave on it switched on: the drop box as a row of the form (AP,
 verdict 49), Re-enrol… on step 1 with an unanswered choice (53), every
-finished step the one green (AS, 51), Close in the bar (#1586). Round
+finished step the one green (AS, 51). Close in the bar (#1586) is
+switched on too, but it was a design ruling, not an owner answer. Round
 17 is `r17.css` and `r17.js` on top; `pages.py` writes the two pages.
 
 ## Data story
