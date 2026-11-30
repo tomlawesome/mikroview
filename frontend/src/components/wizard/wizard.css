@@ -171,7 +171,7 @@
 .wiz .stream .l { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wiz .stream .l b { font-weight: 500; color: var(--log); }
 /* rules list */
-.wiz .rules { align-self: stretch; max-width: 760px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.wiz .rules { align-self: stretch; max-width: 760px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; flex-shrink: 0; }
 .wiz .rules label, .wiz .rules .h { display: grid; grid-template-columns: 22px 70px 60px 1fr 1fr 90px; gap: 10px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 12.5px; cursor: pointer; }
 .wiz .rules label:first-child, .wiz .rules .h:first-child { border-top: 0; }
 .wiz .rules label:hover { background: var(--bg-hover); }

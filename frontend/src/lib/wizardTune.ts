@@ -27,7 +27,7 @@ import { quoteScript } from './routerosQuote'
 
 export interface TuneRule {
   // The push's own 0-based position, which is also what RouterOS means
-  // by `numbers=N` for a table with no dynamic rules.
+  // by `numbers=N`: both count dynamic rows (#1577).
   ordinal: number
   chain: string
   action: string
@@ -58,7 +58,9 @@ export { quoteScript } from './routerosQuote'
 
 // matcherFor addresses a rule the way the server's own render does:
 // `[find comment="…"]` when the comment is set and unique in the table,
-// `[find numbers=N]` for every rule without one or sharing one.
+// `[find numbers=N]` for every rule without one or sharing one. The
+// table includes dynamic rows (#1577), so a comment fasttrack's dummy
+// rule also carries is not unique, and N counts them as RouterOS does.
 export function matcherFor(rules: readonly Pick<RouterFilterRule, 'ordinal' | 'comment'>[], rule: Pick<RouterFilterRule, 'ordinal' | 'comment'>): string {
   if (rule.comment && rules.filter((r) => r.comment === rule.comment).length === 1) {
     return `[find comment=${quoteScript(rule.comment)}]`
@@ -81,12 +83,15 @@ function everyPacket(rule: RouterFilterRule): boolean {
 // setup guide's class prefix (`renames`, D|drop|), which name every rule
 // of their action at once. `prefixes` is the rules endpoint's own map,
 // ordinal to prefix; a rule it gives no prefix (an action MikroView
-// cannot read back, such as tarpit) is never proposed.
+// cannot read back, such as tarpit) is never proposed. A dynamic row
+// (#1577: fasttrack's dummy rule) is RouterOS's, not the operator's: it
+// is left out of the counts, the boundaries and the proposal.
 export function proposeRules(
-  rules: readonly RouterFilterRule[],
+  pushed: readonly RouterFilterRule[],
   prefixes: Readonly<Record<string, string>>,
   renames: readonly number[] = [],
 ): TuneProposal {
+  const rules = pushed.filter((r) => r.dynamic !== true)
   const boundaries = boundariesFromRules([...rules], rules.length > 0)
   const byKey = new Map(boundaries.map((b) => [b.key, b]))
   const rename = new Set(renames)
