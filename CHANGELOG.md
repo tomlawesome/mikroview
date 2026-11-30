@@ -35,11 +35,14 @@ rewritten.
   certificate, logs, push, backup: the enrol line now comes before anything
   that posts to MikroView, and a new logging rule sends it, because the
   firewall rule never forwarded a line logged from the terminal, so the
-  router never enrolled. The first push and backup start in the background
+  router never enrolled. That rule forwards the router's other script lines
+  too; MikroView drops every line that is not a firewall line, so they never
+  reach the live view. The first push and backup start in the background
   and retry for about three minutes until MikroView accepts them, instead of
   running at once and being refused. A certificate fetch that fails stops
-  the paste with one sentence saying so. Routers already set up need
-  nothing pasted again.
+  the paste with one sentence saying so. A router that enrolled and is
+  sending needs nothing pasted again; one set up with v0.7.1 or earlier
+  that never enrolled needs the new block pasted once.
 - **A history longer than 365 days is kept, and Settings says so** (#1512).
   `history.days` above 365, the most the Settings slider sets, is now
   warned about ([CFG-0084](docs/configuration.md#cfg-0084)) and kept as

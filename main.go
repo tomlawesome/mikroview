@@ -3502,6 +3502,13 @@ func ingestOneRecovered(logger *slog.Logger, rm syslog.RawMessage, st *store.Sto
 	defer logging.Recover(logger)
 
 	env := syslog.ParseEnvelope(rm.Data, rm.RecvTime)
+	// #1589: the wizard's topics=script rule, there for the enrol line,
+	// also forwards every other script line the router logs. Those are
+	// not firewall lines: dropped here, before they become events or
+	// count against the prefix-decoded ratio below. See IsFirewallLine.
+	if !routeros.IsFirewallLine(env.Message) {
+		return
+	}
 	parsed := routeros.Parse(env.Message)
 	deviceID := devices.Resolve(rm.SourceIP, rm.RecvTime)
 	// Whether the rule's log-prefix decoded (#320 step 3): a router

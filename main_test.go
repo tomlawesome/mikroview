@@ -30,6 +30,7 @@ import (
 	"github.com/tomlawesome/mikroview/internal/recoverykeys"
 	"github.com/tomlawesome/mikroview/internal/retention"
 	"github.com/tomlawesome/mikroview/internal/rules"
+	"github.com/tomlawesome/mikroview/internal/setup"
 	"github.com/tomlawesome/mikroview/internal/store"
 	"github.com/tomlawesome/mikroview/internal/syslog"
 )
@@ -685,5 +686,40 @@ func TestRedeemDoesNotConsumeAKeyUntilCommitted(t *testing.T) {
 	if _, err := again.Redeem(keys[0]); err != nil {
 		t.Errorf("the key was consumed by an abandoned transfer: %v -- "+
 			"backing out at the account list must cost nothing", err)
+	}
+}
+
+// TestIngestDropsLinesThatAreNotFirewallLines (#1589): the enrol-line
+// rule (topics=script) forwards every script line the router logs. Such
+// a line must not become an event, and must not count against the
+// prefix-decoded ratio, while a firewall line still does both. The
+// script lines are as CHR 7.23.3 sent them (remote-log-format=syslog).
+func TestIngestDropsLinesThatAreNotFirewallLines(t *testing.T) {
+	st, devices, macRegistry, fs, h, geo, ru := newIngestTestDeps(t)
+	setupStore := setup.New()
+	logger := slog.Default()
+	now := time.Now()
+	for _, line := range []string{
+		"<30>Nov 30 08:04:30 CHR probe2-console-info",
+		"<27>Nov 30 08:04:31 CHR executing script from console failed, please check it manually",
+		"<27>Nov 30 08:04:31 CHR (console:admin+ct200w@ttyS0) probe-boom (:error; line 1)",
+	} {
+		rm := syslog.RawMessage{SourceIP: "192.168.1.1", Data: []byte(line), RecvTime: now}
+		ingestOneRecovered(logger, rm, st, devices, macRegistry, fs, h, geo, ru, naming.Resolver{}, nil, setupStore, nil, nil, nil, nil)
+	}
+	if got := st.Query(store.Query{}).Events; len(got) != 0 {
+		t.Fatalf("script lines became events: %+v", got)
+	}
+	if _, devs := setupStore.Snapshot(); len(devs) != 0 {
+		t.Fatalf("script lines counted against the prefix ratio: %+v", devs)
+	}
+
+	rm := syslog.RawMessage{SourceIP: "192.168.1.1", Data: []byte("<30>Nov 30 08:04:33 CHR " + firewallLineWithMAC), RecvTime: now}
+	ingestOneRecovered(logger, rm, st, devices, macRegistry, fs, h, geo, ru, naming.Resolver{}, nil, setupStore, nil, nil, nil, nil)
+	if got := st.Query(store.Query{}).Events; len(got) != 1 {
+		t.Fatalf("firewall line: %d events, want 1", len(got))
+	}
+	if _, devs := setupStore.Snapshot(); len(devs) != 1 || devs[0].Events != 1 || devs[0].Decoded != 1 {
+		t.Fatalf("firewall line: prefix ratio %+v, want one device with 1 of 1 decoded", devs)
 	}
 }

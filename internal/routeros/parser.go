@@ -276,6 +276,23 @@ func applyField(seg string, p *Parsed) {
 	}
 }
 
+// IsFirewallLine reports whether msg (a syslog message body) is a
+// firewall log line: every one RouterOS writes, from any table and
+// chain, names the chain and then the in-interface -- "<chain>: in:" --
+// after whatever log-prefix the rule carries (seen on CHR 7.23.3 for
+// output, and in every real line this package's tests hold).
+//
+// It exists for #1589's enrol-line rule (topics=script on the mikroview
+// action): that rule stays on the router and forwards every script line,
+// not just the marker. RouterOS puts no topic in a remote-log-format=
+// syslog line (CHR 7.23.3: "<30>Nov 30 08:04:30 CHR probe-console-info"),
+// so the shape is the only thing that tells such a line from a firewall
+// one. The enrol marker itself never reaches here: the listener's gate
+// consumes it (internal/syslog's gateAllows).
+func IsFirewallLine(msg string) bool {
+	return strings.Contains(msg, ": in:")
+}
+
 // stripTopics removes a leading RouterOS topic tag (e.g. "firewall,info ")
 // if the message starts with one. Whether topics are included as literal
 // text in the forwarded syslog message body -- ahead of our own
