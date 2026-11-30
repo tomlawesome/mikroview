@@ -22,10 +22,11 @@ import { appState } from '../lib/state.svelte'
 import type { ClientEvent } from '../lib/types'
 import WanDoors from './WanDoors.svelte'
 import { expectTabWraps, focusedTrigger } from './dialogKit'
+import { clientEvent } from '../lib/testing/fixtures'
 
 let nextId = 1
 function event(overrides: Partial<ClientEvent>): ClientEvent {
-  return {
+  return clientEvent({
     id: nextId++,
     time: '2026-09-29T12:00:00Z',
     receivedAt: Date.now(),
@@ -36,7 +37,7 @@ function event(overrides: Partial<ClientEvent>): ClientEvent {
     chain: 'forward',
     raw: '',
     ...overrides,
-  }
+  })
 }
 
 // Gives zonesState.deviceWans exactly one entry per device, the same

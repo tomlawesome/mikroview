@@ -16,7 +16,37 @@ rewritten.
 
 ## [Unreleased]
 
+### Changed
+
+- **API refusals use one wording each** (#1513). A bad request body
+  answers `invalid request body`, a missing admin role `admin role
+  required`, and too many attempts `too many attempts, try again later`.
+  The status codes are unchanged; a script that matched the old body text
+  (`invalid JSON body`, `bad request`, `forbidden`, or the backup vault's
+  `too many attempts -- wait a little and try again`) needs the new text.
+
 ### Fixed
+
+- **Country flags line up in the live view** (#1599). The flag no longer
+  moves with the length of the address or host name and no longer sits
+  against its last character. It now has its own slot at the right edge
+  of the Source and Destination columns, with a clear gap; a long name is
+  cut short with an ellipsis before it. Rows with no flag keep the same
+  empty slot, so addresses line up too.
+- **The wizard names the address that fetched the certificate** (#1588).
+  It no longer reads "Certificate fetched by ''" before the enrol line
+  arrives; with no known address it just says "Certificate fetched".
+- **With fasttrack on, a suggested logging change names the right rule**
+  (#1577). RouterOS keeps a hidden fasttrack counter rule at the top of the
+  filter table: Log every rule could name the rule one place too early and
+  show its neighbour's hit count, and the setup wizard could offer to tag
+  the counter rule itself. The push script changed for this, so a router
+  still running the older one is now flagged "setup behind" and needs the
+  block pasted again before the fix applies to it.
+- **The rules table on the wizard's Tag firewall rules step no longer collapses** (#1595).
+  The table keeps its full height instead of shrinking to a sliver.
+- **Copy and the tick boxes on the Tag firewall rules step work after a copy** (#1596).
+  Copy flashes "Copied", returns to "Copy — N rules", and each copy re-records the chosen rules.
 
 - **A history longer than 365 days is kept, and Settings says so** (#1512).
   `history.days` above 365, the most the Settings slider sets, is now
@@ -27,6 +57,33 @@ rewritten.
   `PUT /api/settings/history` refuses a new `days` above 365 with a 400,
   but accepts the figure already in force; `GET` now carries `minDays`,
   `maxDays` and `minBytes`.
+- **A sub-second window shows and saves correctly, and untouched settings are
+  no longer rewritten** (#1517). A `500ms` detector window read as 60 in the
+  counting line and the clone draft and as 1 in the tuning field; all three
+  now say 0.5 s. Saving a detector with one field edited used to rewrite every
+  duration to whole seconds (`1m30.5s` became `91s`); a setting you did not
+  change now goes back exactly as it was stored, and a changed duration is
+  saved as entered.
+
+- **The setup wizard's live log no longer shows "Invalid Date"** (#1517). A
+  firewall event whose time could not be read printed the words "Invalid Date"
+  on the paste step's stream; it now shows the time text as received, like
+  every other clock in the app.
+
+- **Every rule is named by its own comment** (#1529). Log every rule used to
+  give each rule it tagged its action's name (`D|drop|`), so every drop rule
+  shared one label; it now names each rule from its comment (else its
+  interfaces, else its chain), the same name the setup wizard's tag step
+  gives it, and shows that name beside the rule. A rule still wearing the
+  setup page's `D|drop|`-style prefix starts ticked so it gets its own name;
+  a prefix you chose yourself is never changed.
+
+- **A rule label with a bar in it is read the same way everywhere** (#1529).
+  The screens that name a rule from its log-prefix (the rules popover,
+  the entities rules tab, the fall) used to read `D|a|b|` as the label
+  `a|b`, while the server reads `a`; they now follow the server's rule,
+  so a rule is matched to the events it fired. One browser helper now
+  quotes text for a pasted RouterOS command, in place of two copies.
 
 ## [0.7.1] - 2026-11-26
 
@@ -49,7 +106,7 @@ rewritten.
   `cosign verify --key cosign.pub ghcr.io/tomlawesome/mikroview@sha256:...`
   ([SECURITY.md](SECURITY.md)).
 
-## [0.7.0] - 2026-11-21
+## [0.7.0] - 2026-11-25
 
 ### Breaking changes
 

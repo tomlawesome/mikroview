@@ -321,8 +321,8 @@ func TestTuneLoggingRenderProducesAnnotatedAndCommands(t *testing.T) {
 	if err != nil {
 		t.Fatalf("re-parsing Annotated failed: %v", err)
 	}
-	if !ex.FilterRules[0].Log || ex.FilterRules[0].LogPrefix != "A|accept|" {
-		t.Errorf("rule 0 in Annotated = log=%v prefix=%q, want log=true prefix=A|accept|", ex.FilterRules[0].Log, ex.FilterRules[0].LogPrefix)
+	if !ex.FilterRules[0].Log || ex.FilterRules[0].LogPrefix != "A|lan-to-wan|" {
+		t.Errorf("rule 0 in Annotated = log=%v prefix=%q, want log=true prefix=A|lan-to-wan|", ex.FilterRules[0].Log, ex.FilterRules[0].LogPrefix)
 	}
 	if ex.FilterRules[1].Log {
 		t.Error("rule 1 (not selected) logs in Annotated, want it untouched")
@@ -411,8 +411,8 @@ func TestTuneLoggingRenderNoActionIsAccept(t *testing.T) {
 	if err != nil {
 		t.Fatalf("re-parsing Annotated failed: %v", err)
 	}
-	if got := ex.FilterRules[idx].LogPrefix; got != "A|accept|" {
-		t.Errorf("no-action rule prefix = %q, want A|accept|", got)
+	if got := ex.FilterRules[idx].LogPrefix; got != "A|implicit-acc|" {
+		t.Errorf("no-action rule prefix = %q, want A|implicit-acc|", got)
 	}
 }
 
@@ -590,5 +590,152 @@ func TestTuneLoggingHandlersRequireUserRole(t *testing.T) {
 		if resp.StatusCode != http.StatusForbidden {
 			t.Errorf("%s with no session = %d, want 403 (mux() carries no auth middleware, so callerIsUser itself must refuse)", path, resp.StatusCode)
 		}
+	}
+}
+
+// #1577: with fasttrack on, RouterOS keeps a dynamic "special dummy rule to
+// show fasttrack counters" at index 0 of the filter table. The push reads
+// it (print as-value returns it, checked on a 7.23.3 CHR) and `numbers=N`
+// counts it: N is the print index, so the first real rule is numbers=1.
+// /export leaves it out, so the export's rule i is the push's i-th
+// non-dynamic row.
+const dynDummyPush1577 = `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
+	`{"ordinal":0,"chain":"forward","action":"passthrough","comment":"special dummy rule to show fasttrack counters","dynamic":true,"disabled":false,"packets":0,"bytes":0},` +
+	`{"ordinal":1,"chain":"forward","action":"fasttrack-connection","comment":"ft","connectionState":["established","related"],"dynamic":false,"disabled":false,"packets":700,"bytes":70000},` +
+	`{"ordinal":2,"chain":"forward","action":"accept","comment":"after-ft","connectionState":["established","related"],"dynamic":false,"disabled":false,"packets":500,"bytes":50000},` +
+	`{"ordinal":3,"chain":"input","action":"drop","comment":"last","dynamic":false,"disabled":false,"packets":9,"bytes":900}` +
+	`]}`
+
+// The same router's /export: the dummy is absent.
+const dynDummyExport1577 = `# 2026/11/29 21:00:34 by RouterOS 7.23.3
+/ip firewall filter
+add action=fasttrack-connection chain=forward comment=ft connection-state=established,related
+add action=accept chain=forward comment=after-ft connection-state=established,related
+add action=drop chain=input comment=last
+`
+
+// TestTuneLoggingAnalyseCountersSkipDynamicRow1577: the export's rule 0
+// (ft) is pushed ordinal 1, so its counters are 700/70000, not the
+// dummy's; likewise rule 1 is ordinal 2 and rule 2 is ordinal 3.
+func TestTuneLoggingAnalyseCountersSkipDynamicRow1577(t *testing.T) {
+	s, _ := newTestServer(t)
+	setDeviceFirstSeen(s, 25*time.Hour)
+	if err := s.RouterState.Apply("core", mustPayload(t, dynDummyPush1577), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(asUser(s.mux()))
+	defer ts.Close()
+
+	body, _ := json.Marshal(tuneLoggingAnalyseRequest{Device: "core", Export: dynDummyExport1577})
+	resp := postTuneLogging(t, ts.URL, "/api/tune-logging/analyse", body)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	var out tuneLoggingAnalyseResponse
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Rules) != 3 {
+		t.Fatalf("Rules has %d entries, want the export's 3 (the dummy is never proposed): %+v", len(out.Rules), out.Rules)
+	}
+	for i, want := range []struct{ packets, bytes int64 }{{700, 70000}, {500, 50000}, {9, 900}} {
+		r := out.Rules[i]
+		if !r.CountersKnown || r.Packets != want.packets || r.Bytes != want.bytes {
+			t.Errorf("rule %d counters = known=%v %d/%d, want known=true %d/%d (the push's i-th non-dynamic row)", i, r.CountersKnown, r.Packets, r.Bytes, want.packets, want.bytes)
+		}
+	}
+}
+
+// TestTuneLoggingRenderNumbersCountDynamicRow1577: a rule with no comment
+// is addressed by numbers=N, and N must be RouterOS's print index, dynamic
+// row included. The export's rule 1 is the first accept after the
+// fasttrack rule: numbers=2 on that router, not numbers=1.
+func TestTuneLoggingRenderNumbersCountDynamicRow1577(t *testing.T) {
+	s, _ := newTestServer(t)
+	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
+		`{"ordinal":0,"chain":"forward","action":"passthrough","comment":"special dummy rule to show fasttrack counters","dynamic":true},` +
+		`{"ordinal":1,"chain":"forward","action":"fasttrack-connection","dynamic":false},` +
+		`{"ordinal":2,"chain":"forward","action":"accept","dynamic":false},` +
+		`{"ordinal":3,"chain":"input","action":"drop","dynamic":false}` +
+		`]}`
+	if err := s.RouterState.Apply("core", mustPayload(t, push), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(asUser(s.mux()))
+	defer ts.Close()
+
+	text := "# 2026/11/29 21:00:34 by RouterOS 7.23.3\n" +
+		"/ip firewall filter\n" +
+		"add action=fasttrack-connection chain=forward connection-state=established,related\n" +
+		"add action=accept chain=forward connection-state=established,related\n" +
+		"add action=drop chain=input\n"
+	body, _ := json.Marshal(tuneLoggingRenderRequest{Device: "core", Export: text, Selected: []int{1, 2}})
+	resp := postTuneLogging(t, ts.URL, "/api/tune-logging/render", body)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	var out tuneLoggingRenderResponse
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"[find numbers=2]", "[find numbers=3]"} {
+		if !strings.Contains(out.Commands, want) {
+			t.Errorf("Commands = %q, want %s (print index, dynamic row counted)", out.Commands, want)
+		}
+	}
+	for _, bad := range []string{"[find numbers=1]"} {
+		if strings.Contains(out.Commands, bad) {
+			t.Errorf("Commands = %q, must not contain %s: on this router numbers=1 is the fasttrack rule", out.Commands, bad)
+		}
+	}
+}
+
+// TestRulesEndpointDynamicRuleGetsNoPrefix1577: the dummy gets no
+// per-rule prefix and is never a rename; real rules after it keep the
+// prefix the export path gives them, and a real rule whose comment slugs
+// to the dummy's label is not pushed to "-2" by a row /export never lists.
+func TestRulesEndpointDynamicRuleGetsNoPrefix1577(t *testing.T) {
+	s, _ := newTestServer(t)
+	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
+		`{"ordinal":0,"chain":"forward","action":"passthrough","comment":"special dummy rule to show fasttrack counters","dynamic":true,"log":true,"logPrefix":"A|special|"},` +
+		`{"ordinal":1,"chain":"forward","action":"fasttrack-connection","comment":"ft","dynamic":false},` +
+		`{"ordinal":2,"chain":"forward","action":"accept","comment":"after-ft","dynamic":false},` +
+		`{"ordinal":3,"chain":"input","action":"drop","comment":"last","dynamic":false},` +
+		`{"ordinal":4,"chain":"input","action":"drop","comment":"special dummy rule to show fasttrack counters","dynamic":false}` +
+		`]}`
+	if err := s.RouterState.Apply("core", mustPayload(t, push), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(asUser(s.mux()))
+	defer ts.Close()
+
+	res, err := http.Get(ts.URL + "/api/routeros/core/rules")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var table struct {
+		Prefixes map[string]string `json:"prefixes"`
+		Renames  []int             `json:"renames"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&table); err != nil {
+		t.Fatal(err)
+	}
+	if got := table.Prefixes["0"]; got != "" {
+		t.Errorf("the dynamic rule has prefix %q, want none", got)
+	}
+	for _, o := range table.Renames {
+		if o == 0 {
+			t.Errorf("renames = %v, want the dynamic rule never proposed", table.Renames)
+		}
+	}
+	if got := table.Prefixes["2"]; got != "A|after-ft|" {
+		t.Errorf("rule 2 prefix = %q, want A|after-ft|", got)
+	}
+	got := table.Prefixes["4"]
+	if got == "" || strings.Contains(got, "-2|") {
+		t.Errorf("rule 4 prefix = %q, want the unsuffixed label the export path would give it", got)
 	}
 }

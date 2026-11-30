@@ -8,6 +8,7 @@
 // whether api.ts reads a body with .text() or .json().
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { jsonResponse as json } from './testing/fixtures'
 import {
   beginPasskeyRegistration,
   confirmRecoveryCodes,
@@ -33,10 +34,6 @@ function problem(status: number, cls: string, detail: string, headers: Record<st
     status,
     headers: { 'Content-Type': 'application/problem+json', ...headers },
   })
-}
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
 function plain(status: number, body: string): Response {

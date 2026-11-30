@@ -1,0 +1,7 @@
+/* The first frame, before the app's own stylesheet has loaded: the app's
+   background (--bg in src/app.css), so a cold load is never white. A
+   linked file because the page's CSP (default-src 'self') refuses an
+   inline style. */
+html {
+  background: #06080e;
+}

@@ -1226,7 +1226,11 @@
   const FALL_DOCS_URL = 'https://github.com/tomlawesome/mikroview/blob/main/docs/reading-the-fall.md'
 </script>
 
-<div class="fall">
+<!-- data-ready: the rule tables and the first window have both answered
+     (or failed), so the columns this fall will draw are on the page. A
+     reload's arrival waits for it before striking them (#1573,
+     lib/reloadFx.ts). -->
+<div class="fall" data-ready={(!fallState.loading && !windowLoading) || undefined}>
   <div class="bar">
     <span class="wm">MIKRO<em>VIEW</em></span>
     <!-- No name and no strap (#697/#700, owner verbatim: "I meant all...

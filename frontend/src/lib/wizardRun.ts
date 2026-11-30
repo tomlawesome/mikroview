@@ -14,6 +14,7 @@
 // fetched from this module.
 
 import { isIPv4, parseAddress } from './addressMatch'
+import { formatTime } from './format'
 
 // 'block' is the first-run tail (#1360): an offer after the five steps,
 // not a step of them -- STEPS stays five, and the rail adds the tail's
@@ -61,6 +62,9 @@ export interface RunAnswers {
 // a chip, a receipt and a station all read the same field.
 export interface Evidence {
   cert: string
+  // The address that fetched the certificate ('' if none known); it
+  // lands before the enrol line, so `from` is empty while cert is set.
+  certFrom: string
   enrol: string
   push: string
   backup: string
@@ -109,6 +113,7 @@ export const NO_TAIL: Tail = { state: 'none', lists: 0, rail: '', ledger: '', fl
 
 export const NO_EVIDENCE: Evidence = {
   cert: '',
+  certFrom: '',
   enrol: '',
   push: '',
   backup: '',
@@ -198,16 +203,6 @@ export function reachedIdx(s: RunAnswers): number {
   return s.q === 4 ? 1 : 0
 }
 
-// hms formats an instant as the wall-clock time the receipts and chips
-// show (14:03:04). '' stays ''; an unparseable value is shown as given
-// rather than hidden.
-function hms(iso: string): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleTimeString(undefined, { hour12: false })
-}
-
 type RowClass = '' | 'done' | 'chosen' | 'offer'
 
 // The ink a row's receipt wears: the ink of what it records (DESIGN.md,
@@ -227,7 +222,7 @@ export function rowState(s: RunAnswers, ev: Evidence, id: StepId): RowState {
       if (ev.enrol) {
         a.cls = 'done'
         a.ink = 'logs'
-        a.receipt = `${s.name} · enrolled ${ev.from} · ${hms(ev.enrol)}`
+        a.receipt = `${s.name} · enrolled ${ev.from} · ${formatTime(ev.enrol)}`
       } else if (routerDone(s)) {
         a.cls = 'chosen'
         a.ink = 'token'
@@ -260,7 +255,7 @@ export function rowState(s: RunAnswers, ev: Evidence, id: StepId): RowState {
         a.ink = 'rules'
         a.receipt = ev.tagged
           ? `${s.chosenCount} rules tagged · ${s.tunedAt}`
-          : `${ev.taggedRules} rules tagged · pushed ${hms(ev.taggedAt)}`
+          : `${ev.taggedRules} rules tagged · pushed ${formatTime(ev.taggedAt)}`
       } else if (s.tuneSkipped) {
         a.cls = 'chosen'
         a.ink = 'off'
@@ -448,8 +443,8 @@ export function chipsFor(s: RunAnswers, ev: Evidence): Chip[] {
   const chips: Chip[] = []
   if (s.name) chips.push({ kind: 'dec', text: s.name })
   if (ev.refused) chips.push({ kind: 'alarm', text: `refused · ${ev.refused}` })
-  if (ev.cert) chips.push({ kind: 'cert', text: `cert · ${hms(ev.cert)}` })
-  if (ev.enrol) chips.push({ kind: 'logs', text: `logs · ${hms(ev.enrol)}` })
+  if (ev.cert) chips.push({ kind: 'cert', text: `cert · ${formatTime(ev.cert)}` })
+  if (ev.enrol) chips.push({ kind: 'logs', text: `logs · ${formatTime(ev.enrol)}` })
   if (ev.push) {
     chips.push({ kind: 'push', text: 'push · 20 min' })
     const dark = ev.boundaries.filter((b) => b.dark).length
@@ -518,13 +513,13 @@ export function trackStations(s: RunAnswers, ev: Evidence, copiedAt: string): Tr
   stations.push({
     id: 'copy',
     lab: 'copied',
-    st: s.copied ? hms(copiedAt) : 'not yet',
+    st: s.copied ? formatTime(copiedAt) : 'not yet',
     state: s.copied ? 'done' : 'wait',
   })
   stations.push({
     id: 'cert',
     lab: 'certificate',
-    st: ev.cert ? hms(ev.cert) : 'fetches /ca.crt',
+    st: ev.cert ? formatTime(ev.cert) : 'fetches /ca.crt',
     state: ev.cert ? 'done' : s.copied ? 'wait' : 'later',
   })
   if (ev.refused) {
@@ -533,7 +528,7 @@ export function trackStations(s: RunAnswers, ev: Evidence, copiedAt: string): Tr
     stations.push({
       id: 'enrol',
       lab: 'logs',
-      st: ev.enrol ? `${hms(ev.enrol)} · ${ev.lines.toLocaleString()} lines` : `enrol line from ${s.addr}`,
+      st: ev.enrol ? `${formatTime(ev.enrol)} · ${ev.lines.toLocaleString()} lines` : `enrol line from ${s.addr}`,
       state: ev.enrol ? 'done' : ev.cert ? 'wait' : 'later',
     })
   }
@@ -543,7 +538,7 @@ export function trackStations(s: RunAnswers, ev: Evidence, copiedAt: string): Tr
     stations.push({
       id: 'push',
       lab: 'push',
-      st: ev.push ? `${hms(ev.push)} · v${ev.version}` : 'end of the block',
+      st: ev.push ? `${formatTime(ev.push)} · v${ev.version}` : 'end of the block',
       state: ev.push ? 'done' : ev.enrol ? 'wait' : 'later',
     })
   }
@@ -555,7 +550,7 @@ export function trackStations(s: RunAnswers, ev: Evidence, copiedAt: string): Tr
     stations.push({
       id: 'backup',
       lab: 'backup',
-      st: ev.backup ? `${hms(ev.backup)} · 03:00` : 'after the push',
+      st: ev.backup ? `${formatTime(ev.backup)} · 03:00` : 'after the push',
       state: ev.backup ? 'done' : ev.push || (s.push === false && !!ev.enrol) ? 'wait' : 'later',
     })
   }
@@ -571,7 +566,7 @@ export function trackStations(s: RunAnswers, ev: Evidence, copiedAt: string): Tr
       stations.push(
         ev.tagged
           ? { id: 'rules', lab: `${s.chosenCount} rules`, st: `lit since ${s.tunedAt}`, state: 'done' }
-          : { id: 'rules', lab: `${ev.taggedRules} rules`, st: `pushed ${hms(ev.taggedAt)}`, state: 'done' },
+          : { id: 'rules', lab: `${ev.taggedRules} rules`, st: `pushed ${formatTime(ev.taggedAt)}`, state: 'done' },
       )
     } else if (s.tuneSkipped) {
       stations.push({ id: 'rules', lab: 'rules', st: 'left dark', state: 'skip' })
@@ -628,11 +623,11 @@ export function taggedStands(ev: Evidence): boolean {
 
 export function ledgerRows(s: RunAnswers, ev: Evidence): LedgerRow[] {
   const rows: LedgerRow[] = [
-    { done: true, t: 'Certificate trusted', r: `fetched by ${ev.from} · ${hms(ev.cert)}`, ink: 'cert', u: 'cert' },
+    { done: true, t: 'Certificate trusted', r: `${ev.certFrom ? `fetched by ${ev.certFrom}` : 'fetched'} · ${formatTime(ev.cert)}`, ink: 'cert', u: 'cert' },
     {
       done: true,
       t: 'Logs flowing',
-      r: `enrolled at ${ev.from} · ${hms(ev.enrol)} · ${ev.lines.toLocaleString()} lines`,
+      r: `enrolled at ${ev.from} · ${formatTime(ev.enrol)} · ${ev.lines.toLocaleString()} lines`,
       ink: 'logs',
       u: 'logs',
     },
@@ -641,7 +636,7 @@ export function ledgerRows(s: RunAnswers, ev: Evidence): LedgerRow[] {
     rows.push({
       done: true,
       t: 'Router state pushed',
-      r: `every 20 minutes · first ${hms(ev.push)} · RouterOS ${ev.version}`,
+      r: `every 20 minutes · first ${formatTime(ev.push)} · RouterOS ${ev.version}`,
       ink: 'push',
       u: 'push',
     })
@@ -649,7 +644,7 @@ export function ledgerRows(s: RunAnswers, ev: Evidence): LedgerRow[] {
     rows.push({ done: false, t: 'Router state', r: 'not now · the fall stays address-only', ink: '', u: '' })
   }
   if (s.backup && !s.backupLeftOut) {
-    rows.push({ done: true, t: 'Nightly backup', r: `03:00 · scheduled ${hms(ev.backup)}`, ink: 'backup', u: 'backup' })
+    rows.push({ done: true, t: 'Nightly backup', r: `03:00 · scheduled ${formatTime(ev.backup)}`, ink: 'backup', u: 'backup' })
   } else if (s.backupLeftOut) {
     rows.push({
       done: false,
@@ -666,7 +661,7 @@ export function ledgerRows(s: RunAnswers, ev: Evidence): LedgerRow[] {
       rows.push({
         done: true,
         t: 'Rules tagged',
-        r: ev.tagged ? `${s.chosenCount} rules log · since ${s.tunedAt}` : `${ev.taggedRules} rules log · pushed ${hms(ev.taggedAt)}`,
+        r: ev.tagged ? `${s.chosenCount} rules log · since ${s.tunedAt}` : `${ev.taggedRules} rules log · pushed ${formatTime(ev.taggedAt)}`,
         ink: 'rules',
         u: 'tune',
       })
@@ -717,7 +712,7 @@ export function latestArrivalHeadline(stations: TrackStation[], ev: Evidence, na
   if (!last || last.id === 'copy') return null
   const text =
     last.id === 'cert'
-      ? `Certificate fetched by ${ev.from}`
+      ? `Certificate fetched${ev.certFrom ? ` by ${ev.certFrom}` : ''}`
       : last.id === 'enrol'
         ? `Enrol line from ${ev.from}`
         : last.id === 'push'

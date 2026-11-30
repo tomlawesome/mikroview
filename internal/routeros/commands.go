@@ -223,7 +223,14 @@ func UndoCaTrustCommands(dialect string) string {
 // a 6 that lacks #1409's reads. Still 6, for the same reason, after
 // the filter-rule block gained inInterfaceList for the doors panel
 // (v0.7.0 pre-release audit, A4-F1).
-const WizardVersion = 6
+//
+// Bumped to 7 by issue #1577: the filter-rule record now carries
+// RouterOS's own "dynamic", so fasttrack's dummy rule (first in the
+// table, counted by numbers=, absent from /export) is skipped when rules
+// are labelled, proposed or matched to an export. A router on 6 sends no
+// "dynamic", so its dummy row reads as a real rule and every later rule
+// is one place off; the bump is what flags that router "setup behind".
+const WizardVersion = 7
 
 // LoggingSetup is what the current wizard's SyslogCommands leaves on a
 // router, in the router's own vocabulary: the mikroview logging
@@ -348,6 +355,13 @@ func UndoSyslogCommands(dialect string) string {
 // accept/drop/reject from the prefix, so a single generic prefix would
 // label every row the same.
 //
+// It is the bootstrap, not the per-rule name (#1529): it is pasted before
+// the router has pushed its table, so it knows no comment, and RouterOS
+// scripting cannot slug a comment the way Go does. Each rule it tags
+// wears its action's class prefix (D|drop|, IsClassPrefix), which Log
+// every rule and the wizard's tune step recognise and replace with the
+// rule's own from AssignLogPrefixes.
+//
 // Filter rules only, deliberately. The prefix convention also covers
 // mangle (M) and NAT (N) rules -- see docs/routeros-setup.md -- but
 // bulk-enabling log=yes across every mangle rule can turn a router's
@@ -453,6 +467,13 @@ var blockSpecs = map[string]blockSpec{
 	// packets and bytes out of every row, so ($v->"packets") sent null on
 	// every push, and on 7.18.2 it leaves disabled out too, so a disabled
 	// rule arrived enabled.
+	//
+	// dynamic is read the same way (#1577): with fasttrack on, RouterOS
+	// keeps a dynamic "special dummy rule to show fasttrack counters"
+	// first in the table, `print as-value` returns it, and `numbers=N`
+	// counts it, while /export leaves it out. The row stays in the push so
+	// ordinals keep matching numbers=; the flag lets MikroView skip it.
+	// `.proplist` is refused on print as-value, so `get` is the only way.
 	"filter-rule": {
 		varName: "rule",
 		source:  "/ip/firewall/filter",
@@ -460,7 +481,7 @@ var blockSpecs = map[string]blockSpec{
 			`"srcAddressList"=($v->"src-address-list"); "logPrefix"=($v->"log-prefix"); "dstPort"=($v->"dst-port"); ` +
 			`"protocol"=($v->"protocol"); "log"=($v->"log"); "dstAddress"=($v->"dst-address"); "srcAddress"=($v->"src-address"); ` +
 			`"connectionState"=($v->"connection-state"); "inInterface"=($v->"in-interface"); "inInterfaceList"=($v->"in-interface-list"); "outInterface"=($v->"out-interface"); ` +
-			`"disabled"=[/ip/firewall/filter get ($v->".id") disabled]; ` +
+			`"disabled"=[/ip/firewall/filter get ($v->".id") disabled]; "dynamic"=[/ip/firewall/filter get ($v->".id") dynamic]; ` +
 			`"packets"=[/ip/firewall/filter get ($v->".id") packets]; "bytes"=[/ip/firewall/filter get ($v->".id") bytes]}`,
 	},
 	// The where is #1360's: the blocklist builder's lists (mv-bl-*) run

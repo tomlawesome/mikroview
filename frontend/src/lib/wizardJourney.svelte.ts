@@ -11,14 +11,17 @@
 // install plays this way in straight after the admin account is made
 // (AuthSetup's Continue), and the tour is offered after Finish instead.
 //
-// The sequence on the way in: a sign-in that lands a session -- the
-// password alone, or the second factor after it, or AuthSetup's
-// Continue -- calls signedIn(); the door stays mounted (holdDoor) while the shell loads
-// underneath; once the ledger and the device list are known,
-// WizardJourney.svelte asks decide(): if the wizard would auto-launch,
-// the journey launches it and plays (the wizard mounts under the door,
-// hidden until the swap); otherwise the door is simply released, the
-// shell being already there.
+// The sequence on the way in: a sign-in step that can land a session --
+// the password alone, the second factor after it, a new password after a
+// one-time code, or AuthSetup's Continue -- holds the door while its
+// answer is awaited (signingIn) and arms the way in once it has landed
+// (signedIn), for every account (#1573). The door stays mounted
+// (holdDoor) while the shell loads underneath; once the first load and,
+// for an admin, the ledger are known, WizardJourney.svelte asks
+// decide(): if the wizard would auto-launch, the journey launches it and
+// plays onto it (#1386); otherwise the journey plays onto the app
+// itself, the account's own first screen (#1573, round 8's enter()).
+// A reload or a restored session (authState.check()) never arms it.
 
 import { appState } from './state.svelte'
 import { authState } from './auth.svelte'
@@ -79,23 +82,56 @@ class WizardJourneyState {
     this.holdDoor = true
   }
 
+  /** signingIn holds the door while a sign-in step's answer is awaited,
+   * so the sign-in screen the account is looking at is the one held over
+   * the loading app (#1573): the state flips to 'authenticated' before
+   * the step's promise settles, and without the hold the screen would be
+   * unmounted in that flush and a fresh copy mounted after it. */
+  signingIn(): void {
+    if (!this.active) this.holdDoor = true
+  }
+
   /** signedIn arms the way in once a sign-in step has settled, if it
-   * actually landed an admin session. Called after every step that can
-   * finish signing in, not only the password: with a second factor
-   * owed the password step leaves 'pending-factor' and no role yet. */
+   * actually landed a session -- any account, admin or not (#1573).
+   * Called after every step that can finish signing in, not only the
+   * password: with a second factor owed the password step leaves
+   * 'pending-factor'. Where it did not land one, signingIn's hold is let
+   * go. */
   signedIn(): void {
-    if (authState.state === 'authenticated' && authState.isAdmin) this.enter()
+    if (authState.state === 'authenticated') this.enter()
+    else this.signInSettled()
+  }
+
+  /** signInSettled lets signingIn's hold go when the step did not arm
+   * the way in (a refusal, a second factor owed, an error). */
+  signInSettled(): void {
+    if (!this.pending && !this.active) this.holdDoor = false
   }
 
   /** decide is called once the shell has loaded under the held door.
    * Returns 'play' when the wizard is launching and the journey should
-   * run, 'release' when the door simply comes down. */
-  decide(): 'play' | 'release' {
+   * run onto it, 'app' when the journey should run onto the app itself
+   * (#1573), and 'release' when there is no journey: nothing was armed,
+   * or reduced motion's crossfade takes the door down. */
+  decide(): 'play' | 'app' | 'release' {
     if (!this.pending) return 'release'
     this.pending = false
-    if (!wizardState.wouldAutoLaunch(appState.devices.length > 0)) {
-      this.holdDoor = false
-      return 'release'
+    // The wizard is an admin's (Wizard.svelte's own auto-launch is gated
+    // the same way): the ledger is readable by every account, so its
+    // answer alone would launch it for a viewer.
+    if (!authState.isAdmin || !wizardState.wouldAutoLaunch(appState.devices.length > 0)) {
+      if (reducedMotion()) {
+        // The same short crossfade: the held door fades over the app
+        // standing under it, then comes down.
+        crossfade(() => {
+          this.holdDoor = false
+        })
+        return 'release'
+      }
+      // The journey runs the door away (AuthScreen's `.in`) as it does
+      // onto the wizard; WizardJourney.svelte plays it onto the app.
+      this.phase = 'in'
+      return 'app'
     }
     wizardState.markAutoLaunchSpent()
     if (reducedMotion()) {

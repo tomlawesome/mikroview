@@ -21,7 +21,8 @@ import {
   type RouterTable,
 } from './api'
 import { blocklistState } from './blocklist.svelte'
-import { hm as routerHm, hmLocal, num } from './blocklistBuild'
+import { hm as routerHm, num } from './blocklistBuild'
+import { formatHM } from './format'
 import { appState } from './state.svelte'
 import { fallState, laneColors } from './fall.svelte'
 import { RECORD_NUMBERS, SETUP_STEPS, TITLES, caStep, type StepStatus } from './setupsteps'
@@ -62,14 +63,6 @@ interface BlockSection {
   commands: string
 }
 
-// The token's expiry as the paste step's line shows it (14:17).
-function hm(iso: string): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleTimeString(undefined, { hour12: false, hour: '2-digit', minute: '2-digit' })
-}
-
 // BLOCK_RECORD is the first-run tail's record (setupsteps.ts's
 // RECORD_NUMBERS.block, internal/setup.StepBlocklist).
 const BLOCK_RECORD = RECORD_NUMBERS.block
@@ -100,7 +93,9 @@ class WizardRun {
   tunedAt = $state('')
   // The rules the tagging block was copied for (#1384): what the rail's
   // receipt counts, and what the ledger's Undo for tagged rules lists.
-  tuneChosen = $state<TuneRule[]>([])
+  // Neither reads which kind of row it was, so the store does not keep
+  // TuneRule.renames (#1529).
+  tuneChosen = $state<Omit<TuneRule, 'renames'>[]>([])
   // The router's pushed rule table, read when the walk begins (A2-F7): the
   // push's own witness of tagged rules, for a ledger reopened after the run
   // that tagged them has forgotten its Copy. pushedFor is the router it was
@@ -222,6 +217,7 @@ class WizardRun {
     const lanes = laneColors(fallState.boundaries)
     return {
       cert: certSrc?.caFetchedAt ?? '',
+      certFrom: certSrc?.source ?? '',
       enrol,
       push,
       backup,
@@ -233,7 +229,7 @@ class WizardRun {
       tagged: this.tuneCopied && this.decoded > this.decodedAtCopy,
       taggedRules: taggedInPush(this.pushed?.rules ?? []).length,
       taggedAt: this.pushed?.updatedAt ?? '',
-      tokenUntil: hm(wizardState.enrolment?.expiresAt ?? ''),
+      tokenUntil: formatHM(wizardState.enrolment?.expiresAt, ''),
       tail: this.tail,
       boundaries: fallState.boundaries.map((b) => ({
         lane: lanes.get(b.key) ?? '',
@@ -301,7 +297,7 @@ class WizardRun {
       const fired = held.reduce((n, l) => n + (l.firedToday ?? 0), 0)
       const names = held.map((l) => `${mine.catalogue.find((e) => e.key === l.key)?.short ?? l.key} ${num(l.count)} held`)
       const n = held.length
-      const confirmed = hmLocal(mine.reportedAt)
+      const confirmed = formatHM(mine.reportedAt, '')
       return {
         state: 'done',
         lists: n,

@@ -4,7 +4,6 @@ package engine
 
 import (
 	"fmt"
-	"math"
 	"time"
 
 	"github.com/tomlawesome/mikroview/internal/store"
@@ -205,29 +204,16 @@ func (d *ruleSpikeDefinition) Learning(now time.Time) (LearningState, bool) {
 // "the corpus is short": a corpus shorter than two windows cannot
 // contain a single judgement this definition would have made.
 func (d *ruleSpikeDefinition) Replay(corpus Corpus, candidate Params) (Result, error) {
-	window, multiplier, minRate := d.window, d.multiplier, d.minRate
-	if len(candidate) > 0 {
-		validated, err := ValidateParams(ruleSpikeReplaySchema, candidate)
-		if err != nil {
-			return Result{}, fmt.Errorf("engine: definition %q: replay candidate params: %w", d.def.ID, err)
-		}
-		if raw, ok := validated["window"]; ok {
-			parsed, err := time.ParseDuration(raw.(string))
-			if err != nil {
-				return Result{}, fmt.Errorf("engine: definition %q: replay candidate window: %w", d.def.ID, err)
-			}
-			window = parsed
-		}
-		if raw, ok := validated["multiplier"]; ok {
-			multiplier = toFloat(raw)
-		}
-		if raw, ok := validated["minRate"]; ok {
-			minRate = toFloat(raw)
-		}
+	overrides, err := applyReplayParams(d.def.ID, ruleSpikeReplaySchema, candidate)
+	if err != nil {
+		return Result{}, err
 	}
-	if window <= 0 {
-		return Result{}, fmt.Errorf("engine: definition %q: replay window must be positive, got %s", d.def.ID, window)
+	window, err := overrides.Window("window", d.window)
+	if err != nil {
+		return Result{}, err
 	}
+	multiplier := overrides.Float("multiplier", d.multiplier)
+	minRate := overrides.Float("minRate", d.minRate)
 
 	rings := map[string]*CountRing{}
 	baselines := map[string]*Baseline{}
@@ -301,15 +287,4 @@ var ruleSpikeReplaySchema = []ParamSchema{
 	{Name: "window", Type: ParamTypeDuration, Min: durationBound(time.Second)},
 	{Name: "multiplier", Type: ParamTypeFloat, Min: floatBound(0)},
 	{Name: "minRate", Type: ParamTypeFloat, Min: floatBound(0)},
-}
-
-func toFloat(v any) float64 {
-	switch n := v.(type) {
-	case float64:
-		return n
-	case int:
-		return float64(n)
-	default:
-		return math.NaN()
-	}
 }

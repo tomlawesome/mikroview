@@ -7,6 +7,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/svelte'
+import { jsonResponse as json } from './lib/testing/fixtures'
 
 vi.mock('./lib/ws', () => ({
   liveSocket: { connect: vi.fn(), disconnect: vi.fn(), onChange: vi.fn(() => vi.fn()) },
@@ -47,10 +48,6 @@ const { default: App } = await import('./App.svelte')
 const { authState, pageReload } = await import('./lib/auth.svelte')
 
 const ERRORS_MD = 'https://github.com/tomlawesome/gauntlet/blob/main/docs/api/errors.md'
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-}
 
 // The server as a signed-in admin meets it: the first session read is the
 // full one (the page opened fine); every other route is then refused at the

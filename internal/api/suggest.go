@@ -213,7 +213,7 @@ func (s *Server) handleSuggestionsReset(w http.ResponseWriter, r *http.Request) 
 
 	var req suggestResetRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	if !req.Confirm {

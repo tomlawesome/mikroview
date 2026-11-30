@@ -9,6 +9,7 @@ import { journey, mix, patterns, reducedMotion, rgb, strike } from "./wizardJour
 import { CROSSFADE_MS, wizardJourney } from "./wizardJourney.svelte";
 import { wizardState } from "./wizard.svelte";
 import { appState } from "./state.svelte";
+import { authState } from "./auth.svelte";
 import type { SetupStatus } from "./types";
 
 function status(): SetupStatus {
@@ -100,6 +101,9 @@ describe("the way in decides once the shell has loaded", () => {
     wizardState.close();
     wizardState.reset();
     appState.devices = [];
+    // The wizard is an admin's: decide() launches it for no one else
+    // (#1573 moved that gate here from signedIn()).
+    authState.role = "admin";
     window.matchMedia = vi
       .fn()
       .mockReturnValue({
@@ -113,14 +117,16 @@ describe("the way in decides once the shell has loaded", () => {
     expect(wizardState.open).toBe(false);
   });
 
-  it("lets the door down when the wizard would not launch (a router already sends)", () => {
+  // #1573: the way in plays on every sign-in. Where the wizard is not
+  // due it plays onto the app, so the door stays held until its swap.
+  it("plays onto the app when the wizard would not launch (a router already sends)", () => {
     wizardJourney.enter();
     expect(wizardJourney.holdDoor).toBe(true);
     appState.devices = [{ id: "rb", name: "rb" } as never];
     wizardState.status = status();
-    expect(wizardJourney.decide()).toBe("release");
-    expect(wizardJourney.holdDoor).toBe(false);
-    expect(wizardJourney.active).toBe(false);
+    expect(wizardJourney.decide()).toBe("app");
+    expect(wizardJourney.holdDoor).toBe(true);
+    expect(wizardJourney.phase).toBe("in");
     expect(wizardState.open).toBe(false);
   });
 

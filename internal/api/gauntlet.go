@@ -362,7 +362,7 @@ func (s *Server) recheckPassword(w http.ResponseWriter, r *http.Request, user *g
 	now := s.now()
 	if !s.LoginLimiter.ReserveRecheck(user.ID, now) {
 		s.recheckRefused(user)
-		http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)
+		tooManyAttempts(w)
 		return false
 	}
 	if !s.Auth.PasswordMatches(user.ID, password) {

@@ -160,7 +160,7 @@ type setupCommandsResponse struct {
 func (s *Server) handleSetupCommands(w http.ResponseWriter, r *http.Request) {
 	var req setupCommandsRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	// Address falls back to the operator's own stored answer (#1213) the

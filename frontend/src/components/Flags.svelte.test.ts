@@ -37,6 +37,7 @@ import type { Flag } from '../lib/types'
 // Read as text for the CSS claims below, the same way
 // LiveTable.svelte.test.ts proves its sticky head's supporting rules.
 import flagsSource from './Flags.svelte?raw'
+import { flag } from '../lib/testing/fixtures'
 
 // jsdom has no window.matchMedia -- polyfilled before the dynamic import
 // below (a static import would already have run this file's top-level
@@ -63,7 +64,7 @@ const { default: Flags } = await import('./Flags.svelte')
 const { viewportState } = await import('../lib/viewport.svelte')
 
 function testFlag(overrides: Partial<Flag> = {}): Flag {
-  return {
+  return flag({
     id: 'f1',
     type: 'port_scan',
     target: '203.0.113.9',
@@ -73,7 +74,7 @@ function testFlag(overrides: Partial<Flag> = {}): Flag {
     lastSeen: '2026-01-01T00:00:00Z',
     cleared: false,
     ...overrides,
-  }
+  })
 }
 
 // #688: round 29 (`#s7`) ratified a *table* -- flag · where · evidence ·

@@ -1,0 +1,22 @@
+[
+  {"text": "Block SSH brute force from WAN", "budget": 12, "slug": "block-ssh-br"},
+  {"text": "Guest → LAN", "budget": 12, "slug": "guest-lan"},
+  {"text": "  --Hello--  ", "budget": 12, "slug": "hello"},
+  {"text": "!!!", "budget": 12, "slug": ""},
+  {"text": "drop everything else", "budget": 12, "slug": "drop-everyth"},
+  {"text": "ÉCOLE fin", "budget": 12, "slug": "cole-fin"},
+  {"text": "İstanbul", "budget": 12, "slug": "stanbul"},
+  {"text": "a-b-c-d-e-f-g-h", "budget": 12, "slug": "a-b-c-d-e-f"},
+  {"text": "MiXeD 123", "budget": 12, "slug": "mixed-123"},
+  {"text": "cam porc", "budget": 8, "slug": "cam-porc"},
+  {"text": "Weird \"Host\"!", "budget": 8, "slug": "weird-ho"},
+  {"text": "x", "budget": 0, "slug": ""},
+  {"text": "weird-host", "budget": 6, "slug": "weird"},
+  {"text": "abc", "budget": 1, "slug": "a"},
+  {"text": "a   b", "budget": 12, "slug": "a-b"},
+  {"text": "Ünï", "budget": 12, "slug": "n"},
+  {"text": "UPPER_lower", "budget": 12, "slug": "upper-lower"},
+  {"text": "", "budget": 12, "slug": ""},
+  {"text": "123", "budget": 12, "slug": "123"},
+  {"text": "ａｂ", "budget": 12, "slug": ""}
+]

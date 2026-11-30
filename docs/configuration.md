@@ -905,7 +905,7 @@ does `deploy/config.example.yaml`:
 ```
 # MikroView configuration -- keep these four lines; MikroView reads them.
 # schema: 8            (which settings this file should have; goes up when keys change)
-# written-by: mikroview v0.7.0
+# written-by: mikroview v0.7.1
 # layout: 1            (the order and banners below)
 ```
 
@@ -5593,7 +5593,7 @@ route keeps as-is, such as the preferences document, accept any keys.
 | `GET /api/ws` | live-tail WebSocket feed |
 | `GET /api/lookup/ip/{ip}` | on-demand reputation/threat-intel lookup for one public IP (see [IP reputation lookup](#ip-reputation-lookup-optional)) |
 | `GET /api/geo/lookup` | open to any signed-in user (#1352): the country and network owner (ASN and name) for one public address, `?ip=`, read on demand for the IP popover and host dossier and never attached to every event. A field is `null` when unknown (see [GeoIP country flags](#geoip-country-flags-optional)) |
-| `GET /api/routeros/{device}/rules` | the pushed firewall filter table for one router, in RouterOS's own display order (#186) -- read from MikroView's own stored state, never a live call to the router |
+| `GET /api/routeros/{device}/rules` | the pushed firewall filter table for one router, in RouterOS's own display order (#186) -- read from MikroView's own stored state, never a live call to the router. When a table has been pushed the response also carries `prefixes` (ordinal, as a string key, to the per-rule log-prefix MikroView would give that rule -- the same one Log every rule writes; `""` for a rule it cannot tag, such as tarpit) and `renames` (the ordinals of enabled, logging rules still wearing the setup guide's one name per action, such as `D|drop|`), which the wizard's tune step reads (#1529); both are absent when `available` is false |
 | `GET /api/routeros/{device}/nat` | the pushed NAT table for one router, same shape and tier as the rules table above |
 | `GET /api/routeros/{device}/addresses` | the pushed `/ip/address` table for one router (#627) -- an interface's own configured address, distinct from the ARP/DHCP tables' observed-elsewhere addresses |
 | `GET /api/routeros/{device}/wireguard` | the pushed WireGuard interface and peer tables for one router, with per-tunnel up/down state derived from each peer's last handshake (issue #874) -- same tier and read-only shape as the three routeros routes above |

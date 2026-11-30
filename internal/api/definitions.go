@@ -703,7 +703,7 @@ func (s *Server) handleDefinitionsCreate(w http.ResponseWriter, r *http.Request)
 	}
 	var req createDefinitionRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	if req.Kind == engine.KindProgrammatic {
@@ -873,7 +873,7 @@ func (s *Server) handleDefinitionsUpdate(w http.ResponseWriter, r *http.Request)
 
 	var req updateDefinitionRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 
@@ -1126,7 +1126,7 @@ func (s *Server) handleDefinitionsClone(w http.ResponseWriter, r *http.Request) 
 	var req cloneRequest
 	if r.ContentLength > 0 {
 		if err := decodeJSONBody(w, r, &req); err != nil {
-			http.Error(w, "invalid request body", http.StatusBadRequest)
+			badBody(w)
 			return
 		}
 	}
@@ -1466,7 +1466,7 @@ func (s *Server) handleDefinitionsReplay(w http.ResponseWriter, r *http.Request)
 	var req replayRequest
 	if r.ContentLength > 0 {
 		if err := decodeJSONBody(w, r, &req); err != nil {
-			http.Error(w, "invalid request body", http.StatusBadRequest)
+			badBody(w)
 			return
 		}
 	}
@@ -1559,7 +1559,7 @@ func (s *Server) handleDefinitionsPromote(w http.ResponseWriter, r *http.Request
 	id := r.PathValue("id")
 	var req promoteRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	err := s.Definitions.UpdateExpectation(id, func(e *watchlist.Entry) error {
@@ -1598,7 +1598,7 @@ func (s *Server) handleDefinitionsSetObserving(w http.ResponseWriter, r *http.Re
 	id := r.PathValue("id")
 	var req setObservingRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	err := s.Definitions.UpdateExpectation(id, func(e *watchlist.Entry) error {

@@ -21,6 +21,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/svelte'
 
+// #1573: logout() now plays the sign-out exit and waits for it before
+// it reloads. The exit itself is tested in lib/signOutFx.test.ts; here it
+// is finished at once, so logout() runs straight through as before.
+vi.mock('../lib/signOutFx', () => ({ playSignOut: () => ({ done: Promise.resolve(), cancel: () => {} }), EXIT_MS: 4000 }))
+
 vi.mock('../lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/api')>()
   return {
@@ -54,6 +59,7 @@ import { passkeysSupported, registerPasskey } from '../lib/passkeys.svelte'
 import { authState, pageReload } from '../lib/auth.svelte'
 import { preferencesState } from '../lib/preferences.svelte'
 import AuthEnrolFactor from './AuthEnrolFactor.svelte'
+import { stubNetwork } from '../lib/testing/fixtures'
 
 const ERRORS_MD = 'https://github.com/tomlawesome/gauntlet/blob/main/docs/api/errors.md'
 const CONFIRM_URL = '/api/auth/recovery-codes/confirm'
@@ -102,17 +108,6 @@ function problem(status: number, cls: string, detail: string): Response {
 
 function ok(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
-}
-
-// Routes the two calls the door makes for real; anything else is a test bug.
-function stubNetwork(routes: Record<string, () => Response | Promise<Response>>) {
-  const fetchMock = vi.fn(async (url: string) => {
-    const route = routes[url]
-    if (!route) throw new Error(`unexpected fetch ${url}`)
-    return route()
-  })
-  vi.stubGlobal('fetch', fetchMock)
-  return fetchMock
 }
 
 async function flush() {

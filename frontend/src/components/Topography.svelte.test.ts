@@ -47,6 +47,7 @@ import { CARD_GRACE_MS } from '../lib/cardAnchor'
 // into a file svelte-check type-checks under the browser-only app
 // tsconfig (no `node` types there).
 import componentSource from './Topography.svelte?raw'
+import { clientEvent, flag as flagFixture } from '../lib/testing/fixtures'
 
 // Topography's own $effect only reaches the network (zonesState.refresh
 // etc.) once appState.devices is non-empty (see the component's doc
@@ -106,7 +107,7 @@ let nextFlagId = 1
 let nextEntryId = 1
 
 function event(overrides: Partial<ClientEvent> = {}): ClientEvent {
-  return {
+  return clientEvent({
     id: nextEventId++,
     time: '2026-08-08T12:00:00Z',
     deviceId: 'router1',
@@ -117,11 +118,11 @@ function event(overrides: Partial<ClientEvent> = {}): ClientEvent {
     raw: '',
     receivedAt: Date.now(),
     ...overrides,
-  }
+  })
 }
 
 function flag(type: FlagType, target: string, overrides: Partial<Flag> = {}): Flag {
-  return {
+  return flagFixture({
     id: `f${nextFlagId++}`,
     type,
     target,
@@ -131,7 +132,7 @@ function flag(type: FlagType, target: string, overrides: Partial<Flag> = {}): Fl
     lastSeen: '2026-01-01T00:00:00Z',
     cleared: false,
     ...overrides,
-  }
+  })
 }
 
 function address(overrides: Partial<RouterIPAddress> = {}): RouterIPAddress {

@@ -678,6 +678,12 @@ export interface RouterFilterRule {
   // the fields above: a push predating #435 sends nothing.
   packets?: number
   bytes?: number
+  // A row RouterOS made itself (#1577): with fasttrack on, a "special
+  // dummy rule to show fasttrack counters" sits first in the table.
+  // /export leaves it out, but numbers=N counts it, so it stays in the
+  // push for its position and is never proposed. Absent from an older
+  // push script, which reads as false.
+  dynamic?: boolean
 }
 
 // The NAT record's full rule anatomy (#408) plus the operator-set
@@ -719,6 +725,12 @@ export interface RouterTable<T> {
   available: boolean
   updatedAt?: string
   rules: T[]
+  // The filter table's only (#1529): the per-rule log-prefix the server
+  // assigns each rule, keyed by ordinal ('' for a rule with no code), and
+  // the ordinals still wearing their action's class prefix (D|drop|).
+  // Absent when nothing was pushed.
+  prefixes?: Record<string, string>
+  renames?: number[]
 }
 
 export async function fetchRouterRules(device: string): Promise<RouterTable<RouterFilterRule>> {

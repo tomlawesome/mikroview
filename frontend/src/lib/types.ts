@@ -2198,6 +2198,13 @@ export interface TuneLoggingRule {
   everyPacket: boolean
   log: boolean
   logPrefix: string
+  // prefix: the log-prefix Log every rule leaves this rule with -- its
+  // per-rule one from the server, or the operator's own kept; '' for a
+  // rule with no code and no prefix (#1529).
+  prefix: string
+  // renames: the rule still wears its action's class prefix (D|drop|),
+  // which a render replaces with prefix; it starts ticked (#1529).
+  renames: boolean
   packets: number
   bytes: number
   countersKnown: boolean

@@ -14,7 +14,7 @@
 // wasn't" would be worse than no wizard at all.
 
 import { formatSize } from './memory'
-import { listenPort } from './format'
+import { formatDayMonth, formatHM, formatTime, listenPort } from './format'
 import type {
   BackupTransport,
   Device,
@@ -612,7 +612,7 @@ function when(iso: string): string {
     d.getFullYear() === today.getFullYear() &&
     d.getMonth() === today.getMonth() &&
     d.getDate() === today.getDate()
-  const time = d.toLocaleTimeString(undefined, { hour12: false })
+  const time = formatTime(iso)
   return sameDay ? time : `${d.toLocaleDateString()} ${time}`
 }
 
@@ -841,11 +841,8 @@ function witnessFor(witnesses: SetupWitness[], step: number): SetupWitness | und
 // now" is never true of it, and the date has to say so rather than
 // leaving a bare time that reads as today's.
 function witnessedWhen(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  const day = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
-  const time = d.toLocaleTimeString(undefined, { hour12: false, hour: '2-digit', minute: '2-digit' })
-  return `${day} at ${time}`
+  if (Number.isNaN(new Date(iso).getTime())) return iso
+  return `${formatDayMonth(iso)} at ${formatHM(iso)}`
 }
 
 // witnessReceipt words a step read back from the server's own witness:

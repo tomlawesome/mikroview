@@ -48,7 +48,8 @@ export const mix = (a: number[], b: number[], q: number): string => `rgb(${a.map
 /* ---- the tube: how a letter fails ---- */
 export type LetterState = 'lit' | 'dark' | 'plain'
 type Step = { at: number; st: LetterState; ink: string }
-type Letter = HTMLElement & { _seq?: Step[] | null; _cur?: Step | null }
+/** A wordmark letter with its flicker queue; signOutFx.ts drives the same letters. */
+export type Letter = HTMLElement & { _seq?: Step[] | null; _cur?: Step | null }
 
 function lit(L: HTMLElement, ink: string) {
   L.classList.remove('dark')
@@ -79,7 +80,7 @@ export const patterns: Record<string, () => [number, LetterState][]> = {
 }
 const PICK = ['buzz', 'stutter', 'dropout', 'hold', 'buzz', 'stutter']
 
-function schedule(L: Letter, ink: string, kind: string, t: number, delay = 0) {
+export function schedule(L: Letter, ink: string, kind: string, t: number, delay = 0) {
   let at = t + delay
   L._seq = patterns[kind]().map(([ms, st]) => {
     const step = { at, st, ink }
@@ -88,11 +89,16 @@ function schedule(L: Letter, ink: string, kind: string, t: number, delay = 0) {
   })
   L._cur = null
 }
+/** The latest step of L's queue due by t, taking every due step off the queue. */
+export function dueStep(L: Letter, t: number): Step | null {
+  let step: Step | null = null
+  while (L._seq?.length && L._seq[0].at <= t) step = L._seq.shift()!
+  return step
+}
 function runLetters(letters: Letter[], t: number) {
   for (const L of letters) {
     if (!L._seq) continue
-    let step: Step | null = null
-    while (L._seq.length && L._seq[0].at <= t) step = L._seq.shift()!
+    const step = dueStep(L, t)
     if (step && step !== L._cur) {
       L._cur = step
       step.st === 'lit' ? lit(L, step.ink) : step.st === 'dark' ? dark(L) : plain(L)
