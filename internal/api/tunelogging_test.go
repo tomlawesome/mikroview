@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -737,5 +738,94 @@ func TestRulesEndpointDynamicRuleGetsNoPrefix1577(t *testing.T) {
 	got := table.Prefixes["4"]
 	if got == "" || strings.Contains(got, "-2|") {
 		t.Errorf("rule 4 prefix = %q, want the unsuffixed label the export path would give it", got)
+	}
+}
+
+// renderA3F1 posts a render for "core" against a three-rule export whose
+// rules carry no comment, selecting the middle rule (index 1), and returns
+// the status and raw body.
+func renderA3F1(t *testing.T, push string, selected []int) (int, []byte) {
+	t.Helper()
+	s, _ := newTestServer(t)
+	if err := s.RouterState.Apply("core", mustPayload(t, push), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(asUser(s.mux()))
+	defer ts.Close()
+	text := "# 2026/11/29 21:00:34 by RouterOS 7.23.3\n" +
+		"/ip firewall filter\n" +
+		"add action=fasttrack-connection chain=forward connection-state=established,related\n" +
+		"add action=accept chain=forward connection-state=established,related\n" +
+		"add action=drop chain=input\n"
+	body, _ := json.Marshal(tuneLoggingRenderRequest{Device: "core", Export: text, Selected: selected})
+	resp := postTuneLogging(t, ts.URL, "/api/tune-logging/render", body)
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, raw
+}
+
+// TestTuneLoggingRenderOldScriptPushNeverAddressesWrongRule_A3F1: a router
+// still on wizard script 6 pushes the fasttrack dummy row (ordinal 0) with
+// no "dynamic" field. The export's rule 1 (no comment) is really at
+// RouterOS position 2. The render must not hand back numbers=N for any
+// other N: either no numbers= command and a warning/refusal telling the
+// operator to paste the router's setup again, or numbers=2.
+func TestTuneLoggingRenderOldScriptPushNeverAddressesWrongRule_A3F1(t *testing.T) {
+	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
+		`{"ordinal":0,"chain":"forward","action":"passthrough","comment":"special dummy rule to show fasttrack counters"},` +
+		`{"ordinal":1,"chain":"forward","action":"fasttrack-connection"},` +
+		`{"ordinal":2,"chain":"forward","action":"accept"},` +
+		`{"ordinal":3,"chain":"input","action":"drop"}` +
+		`]}`
+	status, raw := renderA3F1(t, push, []int{1})
+	body := string(raw)
+
+	nums := regexp.MustCompile(`numbers=(\d+)`).FindAllStringSubmatch(body, -1)
+	if status == http.StatusOK {
+		var out map[string]any
+		if err := json.Unmarshal(raw, &out); err != nil {
+			t.Fatal(err)
+		}
+		cmds, _ := out["commands"].(string)
+		nums = regexp.MustCompile(`numbers=(\d+)`).FindAllStringSubmatch(cmds, -1)
+	}
+	if len(nums) > 0 {
+		for _, m := range nums {
+			if m[1] != "2" {
+				t.Errorf("render hands back numbers=%s for the rule at RouterOS position 2 (status %d): %s", m[1], status, body)
+			}
+		}
+		return
+	}
+	// No numbers= command: the operator must be told to paste the setup again.
+	if !strings.Contains(strings.ToLower(body), "paste") {
+		t.Errorf("no numbers= command and no warning/refusal telling the operator to paste the router's setup again (status %d): %s", status, body)
+	}
+}
+
+// TestTuneLoggingRenderCurrentScriptKeepsNumbers_A3F1 is the control: a
+// push with the dynamic field still yields numbers=2 and numbers=3.
+func TestTuneLoggingRenderCurrentScriptKeepsNumbers_A3F1(t *testing.T) {
+	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
+		`{"ordinal":0,"chain":"forward","action":"passthrough","comment":"special dummy rule to show fasttrack counters","dynamic":true},` +
+		`{"ordinal":1,"chain":"forward","action":"fasttrack-connection","dynamic":false},` +
+		`{"ordinal":2,"chain":"forward","action":"accept","dynamic":false},` +
+		`{"ordinal":3,"chain":"input","action":"drop","dynamic":false}` +
+		`]}`
+	status, raw := renderA3F1(t, push, []int{1, 2})
+	if status != http.StatusOK {
+		t.Fatalf("status = %d: %s", status, raw)
+	}
+	var out tuneLoggingRenderResponse
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"[find numbers=2]", "[find numbers=3]"} {
+		if !strings.Contains(out.Commands, want) {
+			t.Errorf("Commands = %q, want %s", out.Commands, want)
+		}
 	}
 }
