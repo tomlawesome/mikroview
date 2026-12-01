@@ -282,6 +282,9 @@
     // 401 bouncing back to the login view) -- same fine-grained
     // reactivity the filter-sync effect below relies on.
     if (authState.state !== 'authenticated') return
+    // #1610: the sign-out request has ended the session; the exit still
+    // plays, but nothing more is polled (cleanup below stops it all).
+    if (authState.sessionEnded) return
     // #1347: in setup-only mode every one of these routes answers 503
     // until the config is fixed and MikroView restarted, so none of them
     // start -- no polls, no socket, no stale-numbers banner. Reading

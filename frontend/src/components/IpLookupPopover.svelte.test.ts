@@ -127,3 +127,22 @@ describe('placement near the bottom of the screen (#1600)', () => {
     expect(bottomEdge).toBeLessThanOrEqual(600)
   })
 })
+
+// #1611: a layout shift (no scroll, no resize) moves the (i); the open box
+// follows it.
+describe('following its (i) through a layout shift (#1611)', () => {
+  it('re-places when the trigger moves without a scroll or resize', async () => {
+    let top = 300
+    const btn = document.createElement('button')
+    btn.getBoundingClientRect = () => new DOMRect(40, top, 20, 20)
+    document.body.appendChild(btn)
+    render(IpLookupPopover)
+    ipLookupState.open('192.0.2.2', new DOMRect(40, top, 20, 20), btn)
+    flushSync()
+    const box = screen.getByRole('dialog') as HTMLElement
+    const before = parseFloat(box.style.top)
+    top -= 66
+    await vi.waitFor(() => expect(parseFloat(box.style.top)).toBe(before - 66))
+    btn.remove()
+  })
+})

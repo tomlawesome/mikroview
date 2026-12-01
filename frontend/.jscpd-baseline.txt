@@ -3,7 +3,6 @@
 # entry that no longer matches. Only ever delete lines; never add one.
 lib/api.ts ~ lib/api.ts | 6 lines | 55 tokens
 lib/api.ts ~ lib/api.ts | 6 lines | 77 tokens
-lib/auth.svelte.ts ~ lib/auth.svelte.ts | 11 lines | 60 tokens
 lib/blocklist.svelte.ts ~ lib/blocklist.svelte.ts | 9 lines | 73 tokens
 lib/city/blocks.ts ~ lib/city/project.ts | 7 lines | 125 tokens
 lib/city/devices.ts ~ lib/city/project.ts | 8 lines | 69 tokens
