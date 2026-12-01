@@ -36,6 +36,15 @@ rewritten.
 
 ### Fixed
 
+- **Log every rule no longer hands you a command for the wrong rule**
+  (#1602). On a router whose setup block predates v0.8.0, with fasttrack
+  on, the `[find numbers=N]` commands it gave pointed one rule too early,
+  so pasting them switched logging on for the rule before the one you
+  ticked. It now refuses instead, and says why: paste the setup block
+  again on that router and wait for its next push. It also refuses before
+  a router's first push after a MikroView restart, rather than guess the
+  position. Rules with a comment no other rule has still render as
+  before, and hit counts are no longer shown for such a router.
 - **The (i) info box stays on screen and follows its row** (#1600). Near
   the bottom of the screen it now opens above the (i) instead of running
   off the edge, and if it fits neither way it scrolls inside itself. It

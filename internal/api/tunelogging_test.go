@@ -95,8 +95,8 @@ func TestTuneLoggingAnalyseCrossesDarkAndCounters(t *testing.T) {
 	// 1's real action ("drop") -> counters must NOT be attributed.
 	// Ordinal 2 (rule 2, chain=input) has no matching push at all.
 	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
-		`{"ordinal":0,"chain":"forward","action":"accept","packets":100,"bytes":2000},` +
-		`{"ordinal":1,"chain":"forward","action":"accept","packets":50,"bytes":900}` +
+		`{"ordinal":0,"chain":"forward","action":"accept","packets":100,"bytes":2000,"dynamic":false},` +
+		`{"ordinal":1,"chain":"forward","action":"accept","packets":50,"bytes":900,"dynamic":false}` +
 		`]}`
 	pushPayload, err := ingest.DecodePayload(strings.NewReader(push))
 	if err != nil {
@@ -483,19 +483,55 @@ func TestTuneLoggingRenderRejectsControlCharInComment(t *testing.T) {
 	}
 }
 
+// duplicateCommentExport has two rules sharing a comment, so neither can
+// be addressed by it uniquely.
+const duplicateCommentExport = "# 2026/09/01 10:00:00 by RouterOS 7.24.1\n" +
+	"/ip firewall filter\n" +
+	`add action=drop chain=forward comment="duplicate"` + "\n" +
+	`add action=drop chain=forward comment="duplicate"` + "\n"
+
 // TestTuneLoggingRenderMatcherFallsBackToNumbers covers the "or else
-// numbers=" half of the matcher choice: two rules sharing a comment
-// cannot be addressed by it uniquely.
+// numbers=" half of the matcher choice with no push held: the position is
+// unknown, so render refuses rather than guess numbers=1 (#1602 A3-F1, B1).
 func TestTuneLoggingRenderMatcherFallsBackToNumbers(t *testing.T) {
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asUser(s.mux()))
 	defer ts.Close()
 
-	text := "# 2026/09/01 10:00:00 by RouterOS 7.24.1\n" +
-		"/ip firewall filter\n" +
-		`add action=drop chain=forward comment="duplicate"` + "\n" +
-		`add action=drop chain=forward comment="duplicate"` + "\n"
-	body, _ := json.Marshal(tuneLoggingRenderRequest{Device: "core", Export: text, Selected: []int{1}})
+	body, _ := json.Marshal(tuneLoggingRenderRequest{Device: "core", Export: duplicateCommentExport, Selected: []int{1}})
+	resp := postTuneLogging(t, ts.URL, "/api/tune-logging/render", body)
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400: %s", resp.StatusCode, raw)
+	}
+	var out map[string]tuneLoggingRejectReason
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out["rejected"].Reason, "no rule list from this router yet") {
+		t.Errorf("reason = %q, want the no-push cause", out["rejected"].Reason)
+	}
+	if strings.Contains(string(raw), "numbers=") {
+		t.Errorf("body %s carries a numbers= command", raw)
+	}
+}
+
+// TestTuneLoggingRenderMatcherFallsBackToNumbersWithPush is its twin with
+// a push that marks dynamic rows: numbers=1 from the pushed ordinal.
+func TestTuneLoggingRenderMatcherFallsBackToNumbersWithPush(t *testing.T) {
+	s, _ := newTestServer(t)
+	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
+		`{"ordinal":0,"chain":"forward","action":"drop","comment":"duplicate","dynamic":false},` +
+		`{"ordinal":1,"chain":"forward","action":"drop","comment":"duplicate","dynamic":false}` +
+		`]}`
+	if err := s.RouterState.Apply("core", mustPayload(t, push), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(asUser(s.mux()))
+	defer ts.Close()
+
+	body, _ := json.Marshal(tuneLoggingRenderRequest{Device: "core", Export: duplicateCommentExport, Selected: []int{1}})
 	resp := postTuneLogging(t, ts.URL, "/api/tune-logging/render", body)
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -826,6 +862,120 @@ func TestTuneLoggingRenderCurrentScriptKeepsNumbers_A3F1(t *testing.T) {
 	for _, want := range []string{"[find numbers=2]", "[find numbers=3]"} {
 		if !strings.Contains(out.Commands, want) {
 			t.Errorf("Commands = %q, want %s", out.Commands, want)
+		}
+	}
+}
+
+// rejectReasonA3F1 asserts a 400 refusal whose reason holds want and whose
+// body holds no numbers= command.
+func rejectReasonA3F1(t *testing.T, status int, raw []byte, want string) {
+	t.Helper()
+	if status != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400: %s", status, raw)
+	}
+	var out map[string]tuneLoggingRejectReason
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out["rejected"].Reason, want) {
+		t.Errorf("reason = %q, want it to hold %q", out["rejected"].Reason, want)
+	}
+	if strings.Contains(string(raw), "numbers=") {
+		t.Errorf("refusal %s carries a numbers= command", raw)
+	}
+}
+
+// TestTuneLoggingRenderKeylessPushRefuses_A3F1: a push with no "dynamic"
+// key and a comment-less rule selected is refused with the paste-again cause.
+func TestTuneLoggingRenderKeylessPushRefuses_A3F1(t *testing.T) {
+	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
+		`{"ordinal":0,"chain":"forward","action":"fasttrack-connection"},` +
+		`{"ordinal":1,"chain":"forward","action":"accept"},` +
+		`{"ordinal":2,"chain":"input","action":"drop"}` +
+		`]}`
+	status, raw := renderA3F1(t, push, []int{1})
+	rejectReasonA3F1(t, status, raw, "Paste the setup block again")
+}
+
+// TestTuneLoggingRenderMixedKeyPushRefuses_A3F1: one row without the key
+// among rows with it is refused the same way.
+func TestTuneLoggingRenderMixedKeyPushRefuses_A3F1(t *testing.T) {
+	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
+		`{"ordinal":0,"chain":"forward","action":"passthrough","comment":"special dummy rule to show fasttrack counters"},` +
+		`{"ordinal":1,"chain":"forward","action":"fasttrack-connection","dynamic":false},` +
+		`{"ordinal":2,"chain":"forward","action":"accept","dynamic":false},` +
+		`{"ordinal":3,"chain":"input","action":"drop","dynamic":false}` +
+		`]}`
+	status, raw := renderA3F1(t, push, []int{1})
+	rejectReasonA3F1(t, status, raw, "Paste the setup block again")
+}
+
+// TestTuneLoggingRenderKeylessPushUniqueCommentRenders_A3F1: a rule with a
+// unique comment still renders on a keyless push, by comment.
+func TestTuneLoggingRenderKeylessPushUniqueCommentRenders_A3F1(t *testing.T) {
+	s, _ := newTestServer(t)
+	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
+		`{"ordinal":0,"chain":"forward","action":"accept","comment":"lan to wan"}` +
+		`]}`
+	if err := s.RouterState.Apply("core", mustPayload(t, push), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(asUser(s.mux()))
+	defer ts.Close()
+	body, _ := json.Marshal(tuneLoggingRenderRequest{Device: "core", Export: smallExport, Selected: []int{0}})
+	resp := postTuneLogging(t, ts.URL, "/api/tune-logging/render", body)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	var out tuneLoggingRenderResponse
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.Commands, `[find comment="lan to wan"]`) {
+		t.Errorf("Commands = %q, want the comment matcher", out.Commands)
+	}
+}
+
+// TestTuneLoggingRenderShortPushRefuses_A3F1: a keyed push of two rows
+// cannot place the export's third rule.
+func TestTuneLoggingRenderShortPushRefuses_A3F1(t *testing.T) {
+	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
+		`{"ordinal":0,"chain":"forward","action":"fasttrack-connection","dynamic":false},` +
+		`{"ordinal":1,"chain":"forward","action":"accept","dynamic":false}` +
+		`]}`
+	status, raw := renderA3F1(t, push, []int{2})
+	rejectReasonA3F1(t, status, raw, "fewer rules than this export")
+}
+
+// TestTuneLoggingAnalyseKeylessPushNoCounters_A3F1: a push without the
+// "dynamic" key gives no rule a hit count.
+func TestTuneLoggingAnalyseKeylessPushNoCounters_A3F1(t *testing.T) {
+	s, _ := newTestServer(t)
+	setDeviceFirstSeen(s, 25*time.Hour)
+	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
+		`{"ordinal":0,"chain":"forward","action":"accept","packets":100,"bytes":2000},` +
+		`{"ordinal":1,"chain":"forward","action":"drop","packets":50,"bytes":900},` +
+		`{"ordinal":2,"chain":"input","action":"accept","packets":7,"bytes":70}` +
+		`]}`
+	if err := s.RouterState.Apply("core", mustPayload(t, push), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(asUser(s.mux()))
+	defer ts.Close()
+	body, _ := json.Marshal(tuneLoggingAnalyseRequest{Device: "core", Export: smallExport})
+	resp := postTuneLogging(t, ts.URL, "/api/tune-logging/analyse", body)
+	defer resp.Body.Close()
+	var out tuneLoggingAnalyseResponse
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Rules) != 3 {
+		t.Fatalf("Rules has %d entries, want 3", len(out.Rules))
+	}
+	for _, r := range out.Rules {
+		if r.CountersKnown {
+			t.Errorf("rule %d countersKnown = true, want false on a push without dynamic", r.ID)
 		}
 	}
 }

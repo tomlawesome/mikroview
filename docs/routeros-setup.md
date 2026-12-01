@@ -602,7 +602,10 @@ A counter can pass 2^31 on a busy rule; MikroView takes it up to 2^53.
 way: with fasttrack on, RouterOS keeps a dynamic "special dummy rule to
 show fasttrack counters" first in the table, `print as-value` returns
 it and `numbers=N` counts it, but `/export` leaves it out, so MikroView
-keeps the row for its position and never labels or proposes it.
+keeps the row for its position and never labels or proposes it. A push
+from a setup block older than this field cannot say which row that is,
+so Log every rule refuses to address a rule by its position on that
+router, and shows no hit counts, until the setup block is pasted again.
 
 `routerosVersion` on the payload (not on a record — it describes the
 router, not a rule) is the router telling MikroView which RouterOS it is

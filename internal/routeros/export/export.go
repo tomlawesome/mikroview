@@ -24,9 +24,10 @@ import "strings"
 // Rule is one /ip firewall filter add line, decoded.
 //
 // Index is the 0-based ordinal among the filter section's add lines in
-// this export -- stable for the same text, and (for a config with no
-// dynamic filter rules, which /export never emits) the same number
-// RouterOS's own `numbers=` addressing means. Line and LineEnd are the
+// this export -- stable for the same text. It is not RouterOS's own
+// `numbers=`: that counts dynamic filter rules /export never emits
+// (#1577), so the tune-logging render reads the position from the
+// router's push and never from Index (#1602 A3-F1). Line and LineEnd are the
 // 1-based line numbers of the statement's first and last physical line
 // in the source text, continuation lines included -- Line is what a
 // caller shows an operator ("line 41"); the pair is what Export.Render
