@@ -41,21 +41,23 @@ rewritten.
   off the edge, and if it fits neither way it scrolls inside itself. It
   moves with the list when you scroll, and closes when its (i) scrolls out
   of view.
-- **The setup wizard's one paste works on a real router** (#1589, #1591,
-  #1593). Pasted whole, the block lost the start of every line that arrived
-  while a `/tool fetch` was printing its progress, so the push and backup
-  scripts were never saved. The block is now wrapped in `{` … `}`, so the
-  router reads all of it before running any of it. Its parts run
-  certificate, logs, push, backup: the enrol line now comes before anything
-  that posts to MikroView, and a new logging rule sends it, because the
-  firewall rule never forwarded a line logged from the terminal, so the
-  router never enrolled. That rule matches the enrol line alone, so none of
-  the router's other script lines are sent. The first push and backup start in the background
-  and retry for about three minutes until MikroView accepts them, instead of
-  running at once and being refused. A certificate fetch that fails stops
-  the paste with one sentence saying so. Pasting the new block once also
+- **Paste the new setup block again on each router** (#1589). Pasted
+  whole, the old block lost the start of every line that arrived while a
+  `/tool fetch` was printing its progress, so the push and backup scripts
+  were never saved. The block is now wrapped in `{` … `}`, so the router
+  reads all of it before running any of it. Pasting the new block once also
   enrols a router set up with v0.7.1 or earlier that never enrolled; every
   router is asked to paste again in this release anyway, for #1577 below.
+- **The setup block's parts run in a safer order** (#1591). They run
+  certificate, logs, push, backup: the enrol line now comes before anything
+  that posts to MikroView. The first push and backup start in the
+  background and retry for about three minutes until MikroView accepts
+  them, instead of running at once and being refused. A certificate fetch
+  that fails stops the paste with one sentence saying so.
+- **A new logging rule sends the enrol line** (#1593). The firewall rule
+  never forwarded a line logged from the terminal, so the router never
+  enrolled. The new rule matches the enrol line alone, so none of the
+  router's other script lines are sent.
 - **The setup wizard has a way out again** (#1586). A **Close ✕** button
   sits last in the top bar, and Esc does the same from anywhere in the
   wizard; with the drop box's password open, the first Esc folds it and the
