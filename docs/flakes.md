@@ -308,3 +308,11 @@ own rather than swelling that entry's count.
 ## LiveTable.svelte.test.ts #728: row-render cost ratio over its bound under load
 
 - 2026-11-27 · 24c271d31 (fix/1517-time-format, #1517) · local vitest on a loaded host (load average about 38) · the #728 row-render cost check measured an 8x ratio of 29.3 against a bound of 24. It passed when run alone on the same tree, and the change touches no table code.
+
+## live-sign-in-motion.mjs: the 300 ms sign-out canvas check
+
+- 2026-12-01 · de6c3ea1d (fix/1602-audit-tests, #1602 test fixes) · local live run · the 300 ms canvas check after sign-out failed on the first run and passed on the rerun of the same tree, before the script was changed.
+
+## Live wordmark-box check
+
+- 2026-12-01 · fix/1602-audit-tests (#1602 test fixes) · local live run during a mutation run of an unrelated check · the wordmark-box check failed once and passed on the rerun with no code change.

@@ -42,7 +42,9 @@ the operator's intent, so acceptance of the enrol line is registration
 locked — dashed number, dim, not clickable, titled "After the step
 before it". An earlier completed step is clickable while the run is
 still yours to change (before the paste lands); once the router is
-answering, the list is the record and nothing goes back. Each row
+answering, the list is the record and nothing goes back. The ledger's
+**Tag them** is not going back: it is the one optional step still open,
+and the rail itself stays shut (#1608). Each row
 carries its receipt in the ink of what it records.
 
 **Shown when needed** (the issue's first theme): nothing router-side is
@@ -165,7 +167,9 @@ the groups and goes with the bar.
   Finish) and what was under it stands as it was — the page it was
   opened from, focus back on the control that opened it. Nothing is
   undone or marked. Run setup… / Re-enrol… reopen placed on the
-  evidence; the first-run auto-launch does not fire again.
+  evidence; once everything chosen has arrived that place is the ledger,
+  also when the rules were never tagged, and its rules row is the way back
+  to step 4 (#1608). The first-run auto-launch does not fire again.
 - **A click outside closes nothing**: there is no outside. Only Close,
   Esc and Finish leave.
 
@@ -267,7 +271,10 @@ evidence; K were set aside. Finish takes you to the fall, with <name>
 already flowing." The compact track, then the **ledger**: a row per
 thing — certificate trusted, logs flowing, router state pushed, nightly
 backup, rules tagged — green with its receipt, or dashed and struck
-where set aside ("not now · the fall stays address-only"). Each green
+where set aside ("not now · the fall stays address-only"). A rules row
+left dark keeps that look and carries **Tag them** (#1608) where the
+others have Undo: it opens step 4 as Paste once's Next does, and Skip this
+step there comes back to the ledger. Each green
 row has **Undo**: the lines to paste on the router, and "MikroView
 notices when the lines stop and this row goes back to waiting." Below:
 "Admin ▸ Run setup… reopens this ledger any time. To start again from

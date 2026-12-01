@@ -617,6 +617,9 @@ export interface LedgerRow {
   // offer marks the tail's row while it is still offered: neither a
   // proof nor set aside, with Set it up where the others have Undo.
   offer?: boolean
+  // tag marks the rules row left dark (#1608): set aside, and still with
+  // Tag them where the others have Undo, which opens step 4.
+  tag?: boolean
 }
 
 // taggedStands: the rules row stands on either witness -- this run saw its
@@ -672,7 +675,7 @@ export function ledgerRows(s: RunAnswers, ev: Evidence): LedgerRow[] {
       })
     } else {
       const dark = ev.boundaries.filter((b) => b.dark).length
-      rows.push({ done: false, t: 'Rules', r: `left dark · ${dark} boundaries log nothing`, ink: '', u: '' })
+      rows.push({ done: false, t: 'Rules', r: `left dark · ${dark} boundaries log nothing`, ink: '', u: '', tag: true })
     }
   }
   // The first-run tail's row (round 2, tail.html): offered, set aside,
