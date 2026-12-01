@@ -159,11 +159,33 @@ log "routeros-chr-paste: booting CHR"
 up_output="$("$CHR_BOOT" up)" || die "CHR would not boot"
 eval "$up_output"
 
-# redacted logs the console's output with both tokens masked: RouterOS
-# echoes the pasted block, tokens included.
+# holds_token_piece LINE: true if LINE holds any 8-character run of either
+# token (a whole token, or a piece of one the console wrapped or redrew).
+holds_token_piece() {
+  local tok i
+  for tok in "$INGEST_TOKEN" "$ENROL_TOKEN"; do
+    for ((i = 0; i + 8 <= ${#tok}; i++)); do
+      case "$1" in *"${tok:i:8}"*) return 0 ;; esac
+    done
+  done
+  return 1
+}
+
+# redacted logs only the RouterOS error lines of the console's output, never
+# its echo of the pasted block (which carries both tokens, wrapped and
+# redrawn with terminal sequences). Escapes are stripped, a line holding a
+# piece of a token is dropped, and the rest is masked as a last resort.
 redacted() {
-  local out="${paste_out//"$INGEST_TOKEN"/<ingest-token>}"
-  log "${out//"$ENROL_TOKEN"/<enrol-token>}"
+  local line shown=0
+  while IFS= read -r line; do
+    line="${line//$'\r'/}"
+    printf '%s\n' "$line" | grep -qiE 'bad command name|syntax error|expected end of command|unknown parameter|invalid value for|failure:' || continue
+    holds_token_piece "$line" && continue
+    line="${line//"$INGEST_TOKEN"/<ingest-token>}"
+    log "${line//"$ENROL_TOKEN"/<enrol-token>}"
+    shown=1
+  done < <(printf '%s\n' "$paste_out" | tr '\r' '\n' | sed -E $'s/\x1b\\[[0-9;?]*[A-Za-z]//g')
+  [ "$shown" = 1 ] || log "routeros-chr-paste: no RouterOS error line to show (the console echo is withheld: it holds the tokens)"
 }
 
 log "routeros-chr-paste: pasting $(printf '%s\n' "$BLOCK" | wc -l) lines in one write"
