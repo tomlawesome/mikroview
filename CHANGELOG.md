@@ -18,6 +18,15 @@ rewritten.
 
 ### Changed
 
+- **New settings are a list you tick** (#1587). Settings ▸ Upgrade lists
+  each setting this version understands that your config.yaml does not
+  set, with one line on what it does and what MikroView does without it.
+  Tick the ones you want and copy one block built from them, ready to
+  paste into config.yaml.
+- **RouterOS below 7.23 is no longer supported** (#1601). The setup block
+  the wizard pastes fails on 7.18, 7.18.2 and every release up to 7.22.2,
+  so the minimum is now 7.23. Upgrade RouterOS first, then paste the
+  block.
 - **The fasttrack dummy rule no longer counts as a rule** (#1590). The
   Fall's bands, the Topography, Entities and router-lookup rule counts and
   a watchlist entry's coverage skip the dynamic row RouterOS adds when
@@ -27,6 +36,9 @@ rewritten.
   "drop box is closed" caution is no longer a separate box under Back up
   nightly: it is a labelled fifth row, with the password field, Open and
   Cancel in that row at the form's own width.
+- **The learning notice leads on a fresh setup** (#1598). While baselines
+  are still warming, one notice at the top of the Flags panel says so and
+  links to the provisional flags below, instead of explaining it on the shelf.
 - **API refusals use one wording each** (#1513). A bad request body
   answers `invalid request body`, a missing admin role `admin role
   required`, and too many attempts `too many attempts, try again later`.
@@ -36,6 +48,10 @@ rewritten.
 
 ### Fixed
 
+- **The paste instructions stay on screen after Copy** (#1585, #1594). The
+  block and Copy stay until the router answers, so a lost clipboard is one
+  press away. A bar shows the wait for the router's first message, which
+  can take up to 3 minutes.
 - **The (i) info box stays on screen and follows its row** (#1600). Near
   the bottom of the screen it now opens above the (i) instead of running
   off the edge, and if it fits neither way it scrolls inside itself. It

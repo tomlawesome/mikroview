@@ -510,7 +510,7 @@ func TestHandleDevicesOmitsMultihomedCandidatesOnceDeclaredDeviceSpeaks(t *testi
 }
 
 // TestHandleDevicesReportsRouterOSVersion covers issue #675's router
-// cards, which need "RouterOS 7.20.1" alongside the device's status: the
+// cards, which need "RouterOS 7.23.3" alongside the device's status: the
 // version comes from RouterState (a routerstate push), not from Devices
 // itself, so a device that never pushed any router state must not report
 // one, and a Server with no RouterState at all (an older test fixture)
@@ -519,7 +519,7 @@ func TestHandleDevicesReportsRouterOSVersion(t *testing.T) {
 	s, _ := newTestServer(t)
 	s.Devices.Resolve("203.0.113.9", time.Now())
 	p, err := ingest.DecodePayload(strings.NewReader(
-		`{"kind":"arp","page":1,"pages":1,"routerosVersion":"7.20.1 (stable)","records":[{"address":"192.0.2.50","mac":"aa:bb:cc:dd:ee:01"}]}`,
+		`{"kind":"arp","page":1,"pages":1,"routerosVersion":"7.23.3 (stable)","records":[{"address":"192.0.2.50","mac":"aa:bb:cc:dd:ee:01"}]}`,
 	))
 	if err != nil {
 		t.Fatal(err)
@@ -550,7 +550,7 @@ func TestHandleDevicesReportsRouterOSVersion(t *testing.T) {
 	for _, d := range body.Devices {
 		byID[d.ID] = d.RouterOSVersion
 	}
-	if byID["core"] != "7.20.1 (stable)" {
+	if byID["core"] != "7.23.3 (stable)" {
 		t.Errorf("core's routerosVersion = %q, want the pushed version", byID["core"])
 	}
 	if byID["203.0.113.9"] != "" {
@@ -585,7 +585,7 @@ func TestHandleDevicesRouterOSVersionNilRouterState(t *testing.T) {
 func TestHandleDevicesReportsRouterOSStanding(t *testing.T) {
 	s, _ := newTestServer(t)
 	p, err := ingest.DecodePayload(strings.NewReader(
-		`{"kind":"arp","page":1,"pages":1,"routerosVersion":"7.20.1 (stable)","records":[{"address":"192.0.2.50","mac":"aa:bb:cc:dd:ee:01"}]}`,
+		`{"kind":"arp","page":1,"pages":1,"routerosVersion":"7.23.3 (stable)","records":[{"address":"192.0.2.50","mac":"aa:bb:cc:dd:ee:01"}]}`,
 	))
 	if err != nil {
 		t.Fatal(err)
@@ -637,7 +637,7 @@ func TestHandleDevicesReportsRouterOSStanding(t *testing.T) {
 func TestHandleDevicesFallsBackToVersionHint(t *testing.T) {
 	s, _ := newTestServer(t)
 	// "core" is declared with sourceIp 192.168.1.1 in newTestServer.
-	s.RouterState.NoteVersionHint("192.168.1.1", "7.18", time.Now())
+	s.RouterState.NoteVersionHint("192.168.1.1", "7.23", time.Now())
 
 	fetchDevices := func() map[string]struct {
 		Version  string
@@ -674,7 +674,7 @@ func TestHandleDevicesFallsBackToVersionHint(t *testing.T) {
 	}
 
 	got := fetchDevices()
-	if got["core"].Version != "7.18" || got["core"].Standing != "reviewed" {
+	if got["core"].Version != "7.23" || got["core"].Standing != "reviewed" {
 		t.Fatalf("core = %+v, want the hinted version and its standing", got["core"])
 	}
 

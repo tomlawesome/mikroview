@@ -39,7 +39,7 @@ type Row struct {
 // real CHR on 2026-10-01 (#1411); the 7.24.1 row was read on 2026-08-29
 // and has not been run since.
 var Rows = []Row{ //nolint:dupl // TestRowsMatchTheContract copies this table on purpose, to pin it.
-	{From: "7.18", To: "7.23.3", Dialect: "a", VerifiedBy: "exercised on CHR 7.23.3, 2026-09-04", Note: ""},
+	{From: "7.23", To: "7.23.3", Dialect: "a", VerifiedBy: "exercised on CHR 7.23 and 7.23.3: the wizard paste enrols and lands its first push (scripts/routeros-chr-paste.sh, 2026-12-01, #1601)", Note: ""},
 	{
 		From: "7.24", To: "7.24", Dialect: "a", VerifiedBy: "exercised on CHR 7.24, 2026-10-01",
 		Note: "7.24.0 was recorded as having a `find` argument-lookup bug fixed in 7.24.1. That was a misreading of #924: the bulk tagging command was missing `where`, which is a syntax error on every release tested, not a 7.24.0 defect. A real CHR 7.24 ran the push on 2026-10-01 (#1411, docs/routeros-verification-logs/7.24-push-ip-service-address.log): it is the release that renamed /ip/service's address restriction to available-from, which the push reads under either name.",

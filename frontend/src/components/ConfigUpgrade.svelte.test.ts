@@ -60,7 +60,9 @@ describe('ConfigUpgrade (#1218)', () => {
     expect(screen.queryByText(/Nothing new/)).toBeNull()
   })
 
-  it('renders each missing setting as its own paste block, verbatim', async () => {
+  // #1587 replaced one paste block per setting with one block built from
+  // the ticked settings, each verbatim, in the file's order.
+  it('renders the ticked settings as one paste block, each verbatim', async () => {
     await renderPanel(
       response({
         settings: [
@@ -69,10 +71,12 @@ describe('ConfigUpgrade (#1218)', () => {
         ],
       }),
     )
+    await fireEvent.click(screen.getByLabelText('include backup'))
+    await fireEvent.click(screen.getByLabelText('include geoip'))
+    flushSync()
     const blocks = Array.from(document.querySelectorAll('pre.script')).map((el) => el.textContent)
     expect(blocks).toEqual([
-      '# geoip:\n#   dbPath: /etc/mikroview/GeoLite2-Country.mmdb',
-      '# backup:\n#   enabled: false',
+      '# geoip:\n#   dbPath: /etc/mikroview/GeoLite2-Country.mmdb\n\n# backup:\n#   enabled: false',
     ])
   })
 
@@ -80,6 +84,8 @@ describe('ConfigUpgrade (#1218)', () => {
     await renderPanel(
       response({ settings: [{ key: 'geoip', block: '# geoip:\n#   dbPath: x' }] }),
     )
+    await fireEvent.click(screen.getByLabelText('include geoip'))
+    flushSync()
     const button = screen.getByRole('button', { name: 'copy' })
     await fireEvent.click(button)
     flushSync()

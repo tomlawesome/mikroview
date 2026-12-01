@@ -49,7 +49,7 @@ type setupCommandsRequest struct {
 }
 
 // routerosTable is the dialect table itself, so the wizard can quote its
-// bounds ("commands were written for 7.18 and later ... last checked
+// bounds ("commands were written for 7.23 and later ... last checked
 // against 7.24.1") without hard-coding them a second time.
 type routerosTable struct {
 	Minimum string         `json:"minimum"`

@@ -1999,7 +1999,7 @@ list standing. It never runs anything a list contains as a command,
 and it refuses a line that is not an address or prefix, anything wider
 than /8 (IPv6 /16), and anything overlapping private, loopback,
 link-local, CGNAT or multicast space: dropped first in raw, such an
-entry would cut you off your own router. From RouterOS 7.19 it fetches
+entry would cut you off your own router. It fetches
 with `check-certificate=yes` against the router's built-in root store.
 
 The lists, with what each source says about using it:
@@ -2035,8 +2035,8 @@ drop list's own rule. To stop dropping without removing anything,
 disable the rules, IPv4 and IPv6: `/ip firewall raw disable [find comment~"^mikroview blocklist"]; /ipv6 firewall raw disable [find comment~"^mikroview blocklist"]`;
 pasting the block again turns them back on.
 
-**RouterOS 7.18 and later only.** Below it the page refuses and shows the
-upgrade instead -- the router cannot read a list file in pieces there.
+**RouterOS 7.23 and later only.** Below it the page refuses and shows the
+upgrade instead -- older releases refuse the setup block.
 The page writes for the version the router's push reported, so the
 choices shown (and the block) follow that version.
 
@@ -2788,9 +2788,15 @@ file), MikroView checks which settings this build understands that your
 5 new setting(s) are available -- see Settings ▸ Upgrade to review and copy them in
 ```
 
-**Settings ▸ Upgrade** shows the actual YAML for each one -- comment and
-all, in the same order and style as `deploy/config.example.yaml` --
-ready to paste under your own `devices:` line. It never rewrites
+**Settings ▸ Upgrade** lists them, one line each: the key, what it
+does, what MikroView does while it is left out, and a link to its entry
+here (#1587). Tick the ones you want and it builds one block from them --
+each setting's own YAML from `deploy/config.example.yaml`, comments and
+all, in the file's order -- ready to paste into `config.yaml` at the top
+level. The block arrives commented out, so pasting it changes nothing
+until you take the `#` off a line. With more than five new settings the
+list is grouped, and the settings that only move a file out of
+`/var/lib/mikroview` are folded behind **show**. It never rewrites
 `config.yaml` itself: the compose file mounts it read-only, and even
 writably, reordering an operator's keys and dropping their own comments
 was rejected as worse than leaving the file alone (see the issue's
@@ -2812,6 +2818,72 @@ MikroView comes up in
 [setup-only mode](#setup-only-mode-when-the-config-is-refused) instead,
 where the config editor's Carry forward drops or renames those keys for
 you.
+
+### New settings at a glance
+
+The one-line descriptions Settings ▸ Upgrade shows. "Left out" is what
+MikroView does while the setting is not in `config.yaml`.
+
+<!-- BEGIN upgrade notes: generated from internal/config/upgradenotes.go -->
+
+**Access and sign-in**
+
+| Setting | What it does | Left out |
+|---|---|---|
+| [`ui`](#limiting-which-addresses-can-reach-the-web-ui) | Limit which addresses may open the web UI. | every address may |
+| [`publicUrl`](#public-url-publicurl-optional-for-passkeys) | The address people reach MikroView on. Passkeys need it. | no passkeys |
+| [`oidc`](#single-sign-on-oidcsso) | Sign in through your own identity provider (SSO). | local accounts only |
+| [`auth`](#authentication) | Session length, the secure cookie and the passkey rule for admins. | 1h sessions, 24h at most |
+| [`tls`](#tls) | Use your own certificate instead of the one MikroView makes. | its own certificate |
+
+**Lookups and names**
+
+| Setting | What it does | Left out |
+|---|---|---|
+| [`geoip`](#geoip-country-flags-optional) | Where the country-flag databases are cached between restarts. | flags on, cached in the data directory |
+| [`reputation`](#ip-reputation-lookup-optional) | Add AbuseIPDB's abuse score to the IP lookup. Needs a free key. | Shodan InternetDB only |
+| [`blocklist`](#local-ipcidr-blocklist-matching-optional-on-by-default) | Which known-bad address feeds raise a flag on a match. | both feeds on |
+| [`netClass`](#network-attribution-optional-on-by-default) | Label an address as Tor, VPN, cloud or privacy relay. | Tor, Private Relay, VPN |
+| [`networks`](#home-networks-optional) | Public ranges that are inside your network. | private ranges only |
+| [`oui`](#mac-vendor-lookups-optional-on-by-default) | Name a device's maker from its hardware address. | on |
+| [`ruleNames`](#friendly-names-optional) | Friendly names in place of rule labels and host addresses. | raw labels and addresses |
+
+**Detection**
+
+| Setting | What it does | Left out |
+|---|---|---|
+| [`notify`](#notifications-optional) | Send new flags by email, Pushover or webhook. | no alerts sent |
+| [`watchlist`](#watchlist-optional) | Where watchlist matches are logged, and how many are kept. | 200,000 matches |
+| [`flags`](#behavioral-flags-optional-on-by-default) | Thresholds and time windows for every detector. | shipped thresholds |
+| [`engine`](#network-segment-decommissioning-issue-460-optional) | Detector state files, and how long a retired range must stay silent. | 6h silent |
+| [`baseline`](#baseline-line-register-issue-1016-optional) | How many days make a line on the map count as established. | 3 days of 14 |
+
+**Keeping and recovery**
+
+| Setting | What it does | Left out |
+|---|---|---|
+| [`history`](#on-disk-event-history-on-by-default) | How long events are kept on disk, how much, and the key they are sealed with. | on, 30 days, 1 GiB |
+| [`backup`](#router-backups-over-sftp-issue-394) | Address and folder of the drop box routers push backups to. | port 47022 |
+| [`postgres`](#postgres-optional) | Keep accounts, flags and tokens in Postgres, off this host. One-way. | JSON files on this host |
+| [`log`](#logging) | How much the server log says: debug, info, warn or error. | info |
+| [`snapshot`](#warm-restart-what-survives-a-restart) | How often the warm-restart snapshot is written, and how many are kept. | every 5m, 6 kept |
+
+**Where files are kept**
+
+| Setting | What it does | Left out |
+|---|---|---|
+| [`deviceMac`](#new-device-detection-optional-on-by-default) | The register of every device MikroView has seen. | mac-registry.json |
+| `deviceRegistry` | Enrolled routers, and devices declared through the API. | device-registry.json |
+| [`droplist`](#drop-list-operator-authored-ranges-to-block-optional-12231224) | The ranges you have chosen to block. | droplist.json |
+| [`prefs`](#preferences-settings-live-on-the-server-per-user-1283) | Each person's presets, widgets and layout. | preferences.json |
+| [`entities`](#entities-ui-managed-hostruleport-labels-and-tags-optional) | Labels and tags set under Admin, Entities. | entities.json |
+| [`coverage`](#coverage-gap-declarations-issue-630392-optional) | Boundaries you have declared quiet on purpose. | coverage.json |
+| [`hosts`](#host-presence-register-issue-1016-optional) | Every host seen, and your marks on the quiet ones. | hosts.json |
+| [`seen`](#seen-filter-values-issue-1226-optional) | Protocols and interfaces seen, for the filter menus. | seen-values.json |
+| [`audit`](#audit-log-admin-action-accountability-optional) | The log of who changed what, and when. | audit.json |
+| [`setup`](#setup-wizard-ledger-optional) | Which setup steps were skipped or forced past. | setup.json |
+
+<!-- END upgrade notes -->
 
 ### The config editor (issue #1347)
 

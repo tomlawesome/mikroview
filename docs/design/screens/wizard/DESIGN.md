@@ -211,18 +211,58 @@ your password at that moment. The token goes at the end of the logs part."
 One password field; Back; **Mint the ingest token** primary. (#1291's model:
 minting is what opens the port, so it asks every time.)
 
-**3 · Paste once.** Lead: "One paste. N parts, in order — <titles> — with
-the enrol line at the end of the logs part. Into the router's **terminal** (WinBox ▸ New
-Terminal, or ssh), not a script." (#1368: never call a terminal block a
-script.) The block, sections numbered and titled, in a folded `pre`
-with one prominent **Copy**; "Token good until hh:mm (15 minutes) ·
-Reroll". The observation line under it: waiting — "Nothing has arrived
-yet. Copy, paste, and this line will say what the router did." Next is
-disabled until Copy.
+**3 · Paste once** (round 17, AV; #1585, #1594; owner 55a). One step, one
+page, from before Copy to the last arrival; the order down it never
+changes: lead, the **track** (all stations waiting before Copy), the
+observation line, then the instruction, the block and **Copy**. Lead
+before Copy: "One paste. N parts — <titles>. MikroView takes nothing from
+a router until its enrol line has arrived, so the router starts its first
+push and backup in the background and keeps trying them by itself." (it
+names only what the router really starts: push, backup, both or neither).
+Instruction: "Paste this into the router's **terminal** (WinBox ▸ New
+Terminal, or ssh), not a script. The braces make the router read all of it
+before it runs any of it." (#1368: never call a terminal block a script.)
+The block is one `{ ... }` with sections numbered and titled, in a `pre`
+that wraps; one prominent **Copy**; "Token good until hh:mm (15 minutes) ·
+Reroll". The observation line: "Nothing has arrived yet. Copy, paste, and
+this line will say what the router did." Next is disabled until the
+router has answered.
 
-**The router's turn** (same step, after Copy). Lead: "The router's turn.
-The block is on the router. Each part answers in its own time — every
-station that lights is something that arrived." Then the **track**, all
+**The router's turn** (same step, after Copy). Nothing is taken away by
+Copy: the instruction, the block and the button stay, Copy now reading
+"Copy again" with "Copied hh:mm" beside it, and Reroll goes (a new token
+would not match what was copied). Lead "Now paste it. The block is on your
+clipboard, not on the router yet." and the old waiting line "Copied.
+Waiting for the router — the certificate fetch comes first." until the
+certificate lights. Then "The router's turn. The block is on the router.
+Each part answers in its own time — every station that lights is something
+that arrived." and:
+
+- **The block folds** to one line under the timer: "The block · N parts ·
+  copied hh:mm" with **Show the block** / **Hide the block**; shown, it
+  has the block, **Copy again** and the terminal instruction. It is gone
+  once everything chosen has arrived.
+- **The timer is a bar**, as wide as the track, running 0 to 3:00 from
+  the certificate fetch (not from Copy, which would count the operator's
+  own delay), minutes marked under it (0, 1m, 2m, 3m), the time riding on
+  its head. The whole journey of colour is painted along it — blue
+  (`--log`), amber (`--now`), orange (`--warn`) — and the fill uncovers
+  it; it never reaches the alarm red, because running out of time is not a
+  failure (#1597). Running: "Waiting for the enrol line. It can take up to
+  3 minutes. The router keeps trying by itself — nothing to do, and
+  nothing to paste again." Landed early it stops where it is and turns
+  green: "The enrol line arrived after 0:42." Past 3 minutes it stays
+  full and keeps counting ("4:20"): "3 minutes have passed, and no enrol
+  line. The router has stopped trying the first push; it will come on its
+  schedule once the router is enrolled. This page keeps waiting.", with a
+  **What to check** box of three checks (the terminal's red line is where
+  the block stopped; the router's own log for `mikroview-enrol`; the
+  logging action's address). The figure, 180 seconds, is written once
+  (`ENROL_USUAL_SECONDS` in `lib/wizardRun.ts`); the bar, the marks and
+  the words read it. Reduced motion: the time still changes; the colour
+  does not ease.
+
+The **track**, all
 green (owner, round 9: "it should stay just green"): one wire from Copy
 to Done, a station per proof — certificate, enrol line, first push,
 backup — grey until its event lands, the amber NOW cursor travelling the
