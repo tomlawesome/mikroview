@@ -41,7 +41,7 @@ over syslog (steps 1–3, required), optionally a copy of its own config
 for host names and rule lookups (step 4), and optionally a nightly
 config backup MikroView keeps encrypted (step 7, issue #394). The
 wizard's logging part adds two lines this page's does not — see
-"The wizard's enrol line" there. The optional
+"The wizard's enrol rule and enrol line" there. The optional
 pushes carry an ingest token MikroView mints for that device — a
 MikroView credential on the router, never a router credential in
 MikroView. Either way, the router always initiates; MikroView never
@@ -195,7 +195,7 @@ RouterOS tags firewall rule matches with both the `firewall` category and
 This is also safe to paste again — it only adds the rule when it is not
 already there (#1208).
 
-### The wizard's enrol line
+### The wizard's enrol rule and enrol line
 
 MikroView's own setup wizard prints two more lines at the end of this
 block, the second with a live token already filled in:

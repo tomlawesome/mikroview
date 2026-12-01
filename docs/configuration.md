@@ -122,7 +122,7 @@ devices:
   — you minted it an ingest token (the setup wizard's **Mint the ingest token**
   step, or **Re-enrol…** on its card) and the token's line arrived from
   that address (#1281; see
-  [routeros-setup.md](routeros-setup.md#the-wizards-enrol-line)). There
+  [routeros-setup.md](routeros-setup.md#the-wizards-enrol-rule-and-enrol-line)). There
   is no (c): an address that is neither is refused at the syslog port,
   its lines are not stored, and it is listed as a refused sender beside
   your routers on the Entities screen. A router's own pushed
