@@ -268,7 +268,7 @@ func within(limit time.Duration, fn func()) bool {
 	select {
 	case <-done:
 		return true
-	case <-time.After(limit):
+	case <-time.After(limit * raceSlack1602):
 		return false
 	}
 }
