@@ -263,6 +263,10 @@ class AuthState {
   // Mirrors sessionResponse.mustEnrolSecondFactor (#1336), kept beside
   // `state` for the same reason mustChangePassword above is.
   mustEnrolSecondFactor = $state(false);
+  // Mirrors sessionResponse.passwordFresh (#1582): the first factor may be
+  // set up without the password again. Only ever true while
+  // mustEnrolSecondFactor is.
+  passwordFresh = $state(false);
   // Mirrors sessionResponse.mustEnrolPasskey (#1202), kept beside `state`
   // for the same reason.
   mustEnrolPasskey = $state(false);
@@ -372,6 +376,7 @@ class AuthState {
     } else if (session.authenticated) {
       this.mustChangePassword = session.mustChangePassword ?? false;
       this.mustEnrolSecondFactor = session.mustEnrolSecondFactor ?? false;
+      this.passwordFresh = this.mustEnrolSecondFactor && (session.passwordFresh ?? false);
       this.mustEnrolPasskey = session.mustEnrolPasskey ?? false;
       // The password change comes first when several are owed, matching
       // requireAuth's gate order (see AuthViewState's own comment); the
@@ -418,6 +423,7 @@ class AuthState {
       this.ssoConnected = false;
       this.mustChangePassword = false;
       this.mustEnrolSecondFactor = false;
+      this.passwordFresh = false;
       this.mustEnrolPasskey = false;
       this.signedInSince = "";
       this.hasTOTP = false;
@@ -550,6 +556,22 @@ class AuthState {
     return run;
   }
 
+  // The local half of signing out, shared by runLogout and
+  // signOutAfterFactorRemoved: forget who was signed in and everything owed.
+  private dropLocalSession(): void {
+    this.state = "unauthenticated";
+    this.username = "";
+    this.role = "";
+    this.mustChangePassword = false;
+    this.mustEnrolSecondFactor = false;
+    this.passwordFresh = false;
+    this.mustEnrolPasskey = false;
+    this.pendingSecondFactor = [];
+    this.pendingPasskeyOrigin = undefined;
+    this.justSignedOut = true;
+    clearSessionState();
+  }
+
   private async runLogout(): Promise<string | null> {
     const exit = playSignOut();
     // #1283: send any preference change still sitting inside its 500ms
@@ -561,16 +583,7 @@ class AuthState {
     const err = await logout();
     if (err) exit.cancel();
     else await exit.done;
-    this.state = "unauthenticated";
-    this.username = "";
-    this.role = "";
-    this.mustChangePassword = false;
-    this.mustEnrolSecondFactor = false;
-    this.mustEnrolPasskey = false;
-    this.pendingSecondFactor = [];
-    this.pendingPasskeyOrigin = undefined;
-    this.justSignedOut = true;
-    clearSessionState();
+    this.dropLocalSession();
     if (err) return err;
     sessionStorage.setItem(JUST_SIGNED_OUT_KEY, "1");
     pageReload.now();
@@ -586,16 +599,7 @@ class AuthState {
   // removal itself is the action being confirmed here, not a second one.
   async signOutAfterFactorRemoved(): Promise<void> {
     await preferencesState.flush();
-    this.state = "unauthenticated";
-    this.username = "";
-    this.role = "";
-    this.mustChangePassword = false;
-    this.mustEnrolSecondFactor = false;
-    this.mustEnrolPasskey = false;
-    this.pendingSecondFactor = [];
-    this.pendingPasskeyOrigin = undefined;
-    this.justSignedOut = true;
-    clearSessionState();
+    this.dropLocalSession();
     sessionStorage.setItem(JUST_SIGNED_OUT_KEY, "1");
     pageReload.now();
   }
@@ -659,6 +663,7 @@ class AuthState {
       this.role = "";
       this.mustChangePassword = false;
       this.mustEnrolSecondFactor = false;
+      this.passwordFresh = false;
       this.mustEnrolPasskey = false;
       clearSessionState();
       pageReload.now();

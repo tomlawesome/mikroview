@@ -18,6 +18,18 @@ rewritten.
 
 ### Changed
 
+- **First-time second-step setup skips the password just after sign-in**
+  (#1582). Setting up the first authenticator app or passkey no longer asks
+  for the password again within 5 minutes of typing it at sign-in; after
+  that, and when adding a factor from Settings, it still asks.
+- **Sign-in library moves to gauntlet v0.4.8, and the accounts cannot be
+  rolled back** (#1565, #1582). The first time this version saves the
+  accounts -- a sign-in or any account change can -- it writes them in a
+  newer format (gauntlet's accounts document version 11), and an older
+  MikroView refuses to read it. Once this
+  version has run, going back to an earlier one means restoring the
+  accounts from a backup taken before the upgrade, losing any account
+  changes made since. Take that backup before upgrading.
 - **New settings are a list you tick** (#1587). Settings ▸ Upgrade lists
   each setting this version understands that your config.yaml does not
   set, with one line on what it does and what MikroView does without it.
