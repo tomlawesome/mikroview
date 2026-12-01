@@ -31,6 +31,12 @@ const rules = Array.from({ length: RULES }, (_, i) => ({
 }))
 const prefixes = Object.fromEntries(rules.map((r) => [String(r.ordinal), `D|tune-table-${r.ordinal}|`]))
 
+// Opened with every piece of evidence in, the reopened ledger lands on
+// Where setup stands, and from there nothing goes back. So the status read
+// holds the certificate fetch back until the walk has landed on Paste once,
+// then lets it through, and Paste once's Next goes on to the tune step.
+let holdCert = true
+
 const { page, consoleErrors } = await session({
   dismissSetup: false,
   mocksApi: true,
@@ -40,6 +46,7 @@ const { page, consoleErrors } = await session({
       async (route) => {
         const res = await route.fetch()
         const body = await res.json()
+        if (holdCert) body.sources = (body.sources ?? []).map((s) => ({ ...s, caFetchedAt: undefined }))
         body.devices = (body.devices ?? []).map((d) => ({
           ...d,
           pushedKinds: { ...(d.pushedKinds ?? {}), 'filter-rule': '2026-09-27T14:03:31Z' },
@@ -60,8 +67,8 @@ const { page, consoleErrors } = await session({
   ],
 })
 
-// The reopened ledger lands on Paste once or later on an instance that has
-// already heard from its router (live-journey.mjs's reachFinish does the same).
+// The instance must have heard from its router and served its certificate
+// for the walk to get past Paste once.
 feedSyslog(1, 'live-wizard-tune-table')
 await page.request.get(`${URL_BASE}/ca.crt`)
 
@@ -70,9 +77,9 @@ const wizard = page.locator('.page.wiz')
 await wizard.waitFor({ state: 'visible' })
 const foot = wizard.locator('.foot')
 const heading = wizard.locator('.body h3')
-if (!(await wizard.locator('.body .rules').count())) {
-  await foot.locator('button.primary:text-is("Next")').click()
-}
+await wizard.locator('.rail li:nth-child(3) .step-row[aria-current="step"]').waitFor({ state: 'visible', timeout: 15000 })
+holdCert = false
+await foot.locator('button.primary:text-is("Next"):enabled').click({ timeout: 30000 })
 await wizard.locator('.body .rules label:not(.h)').first().waitFor({ state: 'visible', timeout: 15000 })
 
 check((await wizard.locator('.body .rules label:not(.h)').count()) === RULES, `the step proposes all ${RULES} rules`)
@@ -98,6 +105,29 @@ check(m.bodyScroll > m.bodyClient, `the proposal overflows the wizard body, so t
 check(m.minRow > 8, `no row is squeezed to a sliver (shortest ${m.minRow}px)`)
 check(m.tableClient >= m.sumRows - 1, `the rules table keeps the height of all its rows (${m.tableClient}px of ${m.sumRows}px)`)
 check(m.lastBottom <= m.tableBottom + 1, `the last row lies inside the table (${m.lastBottom} <= ${m.tableBottom})`)
+
+// #1602: scrollHeight > clientHeight also holds for a body that clips
+// (overflow hidden or visible), so prove the body scrolls the way a person
+// would: a wheel over it moves it, and brings the last row into its view.
+const overflowY = await page.evaluate(() => getComputedStyle(document.querySelector('.wiz .body')).overflowY)
+check(overflowY === 'auto' || overflowY === 'scroll', `the wizard body is a scroll container (overflow-y ${overflowY})`)
+const box = await wizard.locator('.body').boundingBox()
+await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+await page.mouse.wheel(0, m.bodyScroll)
+const reached = await page
+  .waitForFunction(
+    () => {
+      const body = document.querySelector('.wiz .body')
+      const kids = document.querySelector('.wiz .body .rules').children
+      const last = kids[kids.length - 1].getBoundingClientRect()
+      return body.scrollTop > 0 && last.bottom <= body.getBoundingClientRect().bottom + 1
+    },
+    null,
+    { timeout: 3000 },
+  )
+  .then(() => true, () => false)
+const scrollTop = await page.evaluate(() => document.querySelector('.wiz .body').scrollTop)
+check(reached, `a wheel over the body scrolls it until the last row is in view (scrollTop ${scrollTop})`)
 
 check(consoleErrors.length === 0, `no console errors (${consoleErrors.join('; ')})`)
 done()
