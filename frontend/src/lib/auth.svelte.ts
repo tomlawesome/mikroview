@@ -558,6 +558,21 @@ class AuthState {
     return run;
   }
 
+  // The local half of signing out, shared by runLogout and
+  // signOutAfterFactorRemoved: forget who was signed in and everything owed.
+  private dropLocalSession(): void {
+    this.state = "unauthenticated";
+    this.username = "";
+    this.role = "";
+    this.mustChangePassword = false;
+    this.mustEnrolSecondFactor = false;
+    this.mustEnrolPasskey = false;
+    this.pendingSecondFactor = [];
+    this.pendingPasskeyOrigin = undefined;
+    this.justSignedOut = true;
+    clearSessionState();
+  }
+
   private async runLogout(): Promise<string | null> {
     const exit = playSignOut();
     // #1283: send any preference change still sitting inside its 500ms
@@ -573,16 +588,7 @@ class AuthState {
       this.sessionEnded = true;
       await exit.done;
     }
-    this.state = "unauthenticated";
-    this.username = "";
-    this.role = "";
-    this.mustChangePassword = false;
-    this.mustEnrolSecondFactor = false;
-    this.mustEnrolPasskey = false;
-    this.pendingSecondFactor = [];
-    this.pendingPasskeyOrigin = undefined;
-    this.justSignedOut = true;
-    clearSessionState();
+    this.dropLocalSession();
     if (err) return err;
     sessionStorage.setItem(JUST_SIGNED_OUT_KEY, "1");
     pageReload.now();
@@ -598,16 +604,7 @@ class AuthState {
   // removal itself is the action being confirmed here, not a second one.
   async signOutAfterFactorRemoved(): Promise<void> {
     await preferencesState.flush();
-    this.state = "unauthenticated";
-    this.username = "";
-    this.role = "";
-    this.mustChangePassword = false;
-    this.mustEnrolSecondFactor = false;
-    this.mustEnrolPasskey = false;
-    this.pendingSecondFactor = [];
-    this.pendingPasskeyOrigin = undefined;
-    this.justSignedOut = true;
-    clearSessionState();
+    this.dropLocalSession();
     sessionStorage.setItem(JUST_SIGNED_OUT_KEY, "1");
     pageReload.now();
   }
