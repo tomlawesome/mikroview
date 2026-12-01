@@ -1084,10 +1084,6 @@ export async function submitPasskeyLoginAssertion(assertion: unknown): Promise<s
 // own two 401s apart.
 export const INCORRECT_PASSWORD = 'incorrect password'
 
-// #1202: gauntlet marks a wrong password at a re-check with a problem
-// type ending #invalid-credentials, whatever its detail says. The type
-// decides alone, so another 401 class whose detail happens to read
-// "incorrect password" is still the session being gone.
 // #1582: the sentinel for a first-factor call made without a password once
 // the 5-minute window has run out (gauntlet's #password-required). Not a
 // wrong password: the screen falls back to asking for one, with no
@@ -1098,6 +1094,11 @@ function isPasswordRequired({ kind }: ReadError): boolean {
   return kind === 'password-required'
 }
 
+// #1202: gauntlet marks a wrong password at a re-check with a problem
+// type ending #invalid-credentials, whatever its detail says. The type
+// decides alone, so another 401 class whose detail happens to read
+// "incorrect password" -- or #password-required, which is not a wrong
+// password -- is never treated as one.
 function isIncorrectPassword({ kind }: ReadError): boolean {
   return kind === 'invalid-credentials'
 }

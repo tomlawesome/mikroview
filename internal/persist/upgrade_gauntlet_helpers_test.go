@@ -233,8 +233,8 @@ func runGauntletChecks(t *testing.T, c gauntletCase) {
 	if admin2 == nil || admin2.HasActiveTOTP() != c.totp {
 		t.Errorf("the admin's authenticator app state changed across the round trip")
 	}
-	if v := docVersion(t, decryptedDocument(t, c.accounts())); v != 10 {
-		t.Errorf("accounts document version after the first save = %d, want 10", v)
+	if v := docVersion(t, decryptedDocument(t, c.accounts())); v != 11 {
+		t.Errorf("accounts document version after the first save = %d, want 11 (gauntlet v0.4.7, #1565)", v)
 	}
 
 	creator, _ := st2.ByUsername(c.admin)
