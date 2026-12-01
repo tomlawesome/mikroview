@@ -65,21 +65,54 @@ await cold.route(/\/assets\/[^/]+\.css$/, async (route) => {
 })
 await cold.addInitScript(() => {
   window.__firstFrame = {}
-  const read = () => getComputedStyle(document.documentElement).backgroundColor
+  // The painted ground: the root's colour, else the body's (the canvas
+  // takes the body's background when the root has none).
+  const read = () => {
+    const root = getComputedStyle(document.documentElement).backgroundColor
+    if (!/^rgba\(.*,\s*0\)$/.test(root) && root !== 'transparent') return root
+    return document.body ? getComputedStyle(document.body).backgroundColor : root
+  }
   document.addEventListener('DOMContentLoaded', () => {
     window.__firstFrame.dcl = read()
   })
   requestAnimationFrame(() => {
     window.__firstFrame.raf = read()
   })
+  // #1602: the app's stylesheet is render-blocking, so by DOMContentLoaded
+  // and the first animation frame it has landed and colours the page on
+  // its own -- those two reads stay dark without /boot.css. The read that
+  // proves /boot.css paints the ground is the one taken as it loads, while
+  // the app's stylesheet is still held back.
+  new MutationObserver((_, obs) => {
+    const link = document.querySelector('link[rel="stylesheet"][href$="/boot.css"]')
+    if (!link) return
+    obs.disconnect()
+    const atBoot = () => {
+      window.__firstFrame.boot = read()
+      window.__firstFrame.appCssIn = [...document.styleSheets].some((x) => /\/assets\//.test(x.href || ''))
+    }
+    if (link.sheet) atBoot()
+    else link.addEventListener('load', atBoot)
+  }).observe(document, { childList: true, subtree: true })
 })
 await cold.goto(URL_BASE, { waitUntil: 'domcontentloaded' })
 await cold.waitForFunction(() => window.__firstFrame && window.__firstFrame.dcl && window.__firstFrame.raf)
 const first = await cold.evaluate(() => window.__firstFrame)
+// #1602: the colour the browser paints is the root's background, or the
+// body's when the root's is transparent; with neither set it paints white.
+// So a transparent colour (rgba(0, 0, 0, 0), what an unstyled root
+// computes to) is not dark, and only an opaque one counts.
 const isDark = (rgb) => {
-  const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(rgb || '')
-  return !!m && Math.max(Number(m[1]), Number(m[2]), Number(m[3])) < 40
+  const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(rgb || '')
+  if (!m) return false
+  const alpha = m[4] === undefined ? 1 : Number(m[4])
+  return alpha === 1 && Math.max(Number(m[1]), Number(m[2]), Number(m[3])) < 40
 }
+check(
+  first.boot !== undefined && first.appCssIn === false,
+  `cold load: /boot.css loaded before the app's own stylesheet (app stylesheet in: ${first.appCssIn})`,
+)
+check(isDark(first.boot), `cold load: page background from /boot.css alone is dark -- ${first.boot}`)
 check(isDark(first.dcl), `cold load: page background at DOMContentLoaded is dark -- ${first.dcl}`)
 check(isDark(first.raf), `cold load: page background at the first animation frame is dark -- ${first.raf}`)
 await cold.context().close()
