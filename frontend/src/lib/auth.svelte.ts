@@ -556,17 +556,9 @@ class AuthState {
     return run;
   }
 
-  private async runLogout(): Promise<string | null> {
-    const exit = playSignOut();
-    // #1283: send any preference change still sitting inside its 500ms
-    // debounce window before the server call below ends the session --
-    // clearSessionState() further down drops the in-memory record
-    // (preferencesState.reset()) but does not itself flush, since by
-    // then the session may already be gone.
-    await preferencesState.flush();
-    const err = await logout();
-    if (err) exit.cancel();
-    else await exit.done;
+  // The local half of signing out, shared by runLogout and
+  // signOutAfterFactorRemoved: forget who was signed in and everything owed.
+  private dropLocalSession(): void {
     this.state = "unauthenticated";
     this.username = "";
     this.role = "";
@@ -578,6 +570,20 @@ class AuthState {
     this.pendingPasskeyOrigin = undefined;
     this.justSignedOut = true;
     clearSessionState();
+  }
+
+  private async runLogout(): Promise<string | null> {
+    const exit = playSignOut();
+    // #1283: send any preference change still sitting inside its 500ms
+    // debounce window before the server call below ends the session --
+    // clearSessionState() further down drops the in-memory record
+    // (preferencesState.reset()) but does not itself flush, since by
+    // then the session may already be gone.
+    await preferencesState.flush();
+    const err = await logout();
+    if (err) exit.cancel();
+    else await exit.done;
+    this.dropLocalSession();
     if (err) return err;
     sessionStorage.setItem(JUST_SIGNED_OUT_KEY, "1");
     pageReload.now();
@@ -593,17 +599,7 @@ class AuthState {
   // removal itself is the action being confirmed here, not a second one.
   async signOutAfterFactorRemoved(): Promise<void> {
     await preferencesState.flush();
-    this.state = "unauthenticated";
-    this.username = "";
-    this.role = "";
-    this.mustChangePassword = false;
-    this.mustEnrolSecondFactor = false;
-    this.passwordFresh = false;
-    this.mustEnrolPasskey = false;
-    this.pendingSecondFactor = [];
-    this.pendingPasskeyOrigin = undefined;
-    this.justSignedOut = true;
-    clearSessionState();
+    this.dropLocalSession();
     sessionStorage.setItem(JUST_SIGNED_OUT_KEY, "1");
     pageReload.now();
   }

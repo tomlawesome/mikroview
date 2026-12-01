@@ -1103,6 +1103,19 @@ function isIncorrectPassword({ kind }: ReadError): boolean {
   return kind === 'invalid-credentials'
 }
 
+// The refusal of a forced-enrolment begin call: a wrong password and a
+// missing one (#1582) come back as text for the form to show; any other 401
+// is the session being gone and is thrown for the caller to route to sign-in.
+async function forcedEnrolRefusal(res: Response, name: string): Promise<string> {
+  if (res.status === 401) {
+    const err = await readError(res)
+    if (isIncorrectPassword(err)) return INCORRECT_PASSWORD
+    if (isPasswordRequired(err)) return PASSWORD_REQUIRED
+    throw new ApiError(err.detail.trim() || `${name}: ${res.status}`, res.status)
+  }
+  return (await errorText(res)) || `${name}: ${res.status}`
+}
+
 // enrolTOTP mints a pending secret and returns the otpauth:// URI to draw
 // (#1249). Not active until confirmTOTP below verifies a code against
 // it -- calling this again before confirming replaces the pending secret,
@@ -1131,13 +1144,7 @@ function isIncorrectPassword({ kind }: ReadError): boolean {
 export async function enrolTOTP(password?: string): Promise<TotpEnrollment | string> {
   const res = await postJSON('/api/auth/totp/enrol', { password })
   if (res.ok) return res.json()
-  if (res.status === 401) {
-    const err = await readError(res)
-    if (isIncorrectPassword(err)) return INCORRECT_PASSWORD
-    if (isPasswordRequired(err)) return PASSWORD_REQUIRED
-    throw new ApiError(err.detail.trim() || `enrolTOTP: ${res.status}`, res.status)
-  }
-  return (await errorText(res)) || `enrolTOTP: ${res.status}`
+  return forcedEnrolRefusal(res, 'enrolTOTP')
 }
 
 // #1250: recovery codes are minted once, by whichever factor -- TOTP
@@ -1306,13 +1313,7 @@ export async function beginPasskeyRegistration(password?: string): Promise<Passk
   // Same reasoning as enrolTOTP's own comment: this is one of the four
   // forced-enrolment routes, all of which need an existing session, so any
   // other 401 here means that session is gone, not a ceremony refusal.
-  if (res.status === 401) {
-    const err = await readError(res)
-    if (isIncorrectPassword(err)) return INCORRECT_PASSWORD
-    if (isPasswordRequired(err)) return PASSWORD_REQUIRED
-    throw new ApiError(err.detail.trim() || `beginPasskeyRegistration: ${res.status}`, res.status)
-  }
-  return (await errorText(res)) || `beginPasskeyRegistration: ${res.status}`
+  return forcedEnrolRefusal(res, 'beginPasskeyRegistration')
 }
 
 // #1250, mirroring TotpConfirmResult above: recoveryCodes is null when
