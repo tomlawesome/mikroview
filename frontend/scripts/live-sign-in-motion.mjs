@@ -205,10 +205,15 @@ await inP.context().close()
 const rm = await freshPage({ reducedMotion: 'reduce' })
 await signIn(rm)
 await openAccountMenu(rm)
+// Sign-out reloads the page, so what the observer sees is reported out to
+// this script rather than kept on a window the reload throws away.
+let sawCanvas = false
+await rm.exposeFunction('__sawSignoutFx', () => {
+  sawCanvas = true
+})
 await rm.evaluate(() => {
-  window.__sawCanvas = false
   new MutationObserver(() => {
-    if (document.querySelector('#signout-fx')) window.__sawCanvas = true
+    if (document.querySelector('#signout-fx')) window.__sawSignoutFx()
   }).observe(document.documentElement, { childList: true, subtree: true })
 })
 const r0 = Date.now()
@@ -218,9 +223,13 @@ const rmBack = await rm
   .then(() => true)
   .catch(() => false)
 check(rmBack, `reduced motion: the sign-in screen is back within 1.5 s (${Date.now() - r0} ms)`)
+// #1602: the canvas is gone by the time the screen is back even when it
+// played, so read what the observer saw during the sign-out, not the end
+// state -- and only once the screen is back, so a stalled sign-out cannot
+// pass as "no canvas".
 check(
-  (await rm.locator('#signout-fx').count()) === 0,
-  'reduced motion: no #signout-fx canvas after the sign-out',
+  rmBack && sawCanvas === false,
+  `reduced motion: no #signout-fx canvas appeared at any point during the sign-out (seen: ${sawCanvas})`,
 )
 await rm.context().close()
 
