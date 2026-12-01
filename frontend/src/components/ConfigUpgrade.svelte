@@ -153,6 +153,7 @@
                     type="button"
                     class="olink"
                     aria-expanded={filesOpen}
+                    aria-label="{filesOpen ? 'hide' : 'show'} {g.name}"
                     onclick={() => (filesOpen = !filesOpen)}>{filesOpen ? 'hide' : 'show'}</button
                   >
                 {/if}
