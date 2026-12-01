@@ -78,6 +78,33 @@ func TestRouterSetupReadsTopicsDriftAtTheCurrentVersionAsBehind(t *testing.T) {
 	}
 }
 
+// #1593: the wizard now also adds a topics=script rule feeding the same
+// action, so the enrol line leaves the router. That rule is the wizard's
+// own: a router carrying it is current, and it does not stand in for a
+// missing firewall rule.
+func TestRouterSetupTakesTheEnrolRuleAsTheWizardsOwn(t *testing.T) {
+	page := func(rules ...string) ingest.Payload {
+		recs := `{"type":"action","name":"mikroview","target":"remote","remote":"10.0.0.5","remotePort":"6514","remoteProtocol":"tls","remoteLogFormat":"syslog","checkCertificate":"yes"}`
+		for _, topics := range rules {
+			recs += fmt.Sprintf(`,{"type":"rule","topics":%q,"action":"mikroview","disabled":"no"}`, topics)
+		}
+		p, err := ingest.DecodePayload(strings.NewReader(fmt.Sprintf(`{"kind":"logging","page":1,"pages":1,"routerosVersion":"7.16.1","wizardVersion":%d,"records":[%s]}`, routeros.WizardVersion, recs)))
+		if err != nil {
+			t.Fatalf("DecodePayload: %v", err)
+		}
+		return p
+	}
+	s := New()
+	s.NoteLoggingReport("core", page("firewall,info", "script"), time.Now())
+	if got := s.RouterSetup("core", wantFor()).Standing; got != StandingCurrent {
+		t.Errorf("with the enrol rule: standing = %q, want %q", got, StandingCurrent)
+	}
+	s.NoteLoggingReport("edge", page("script"), time.Now())
+	if got := s.RouterSetup("edge", wantFor()).Standing; got != StandingBehind {
+		t.Errorf("enrol rule only, no firewall rule: standing = %q, want %q", got, StandingBehind)
+	}
+}
+
 // Topics are a set, and RouterOS prints them in its own order.
 func TestRouterSetupIgnoresTopicOrder(t *testing.T) {
 	s := New()

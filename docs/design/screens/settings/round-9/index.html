@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MikroView settings design — round 9</title>
+<style>
+  body { background: #10162b; color: #e9eefb; font: 14px/1.6 system-ui, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 20px; }
+  h1 { font-size: 18px; letter-spacing: 0.06em; }
+  h1 em { color: #9db8e8; font-style: normal; }
+  a { color: #9db8e8; }
+  .dir { border: 1px solid rgba(160,185,230,0.25); border-radius: 12px; padding: 16px 20px; margin-top: 18px; }
+  .dir h2 { font-size: 15px; margin: 0 0 6px; }
+  .dir h2 span { font-size: 11px; color: #97a4c4; font-weight: 400; }
+  .dir p { color: #97a4c4; font-size: 13px; margin: 4px 0; }
+  .scenes { color: #97a4c4; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<h1>MIKRO<em>VIEW</em> · Settings ▸ new settings (#1587) · round 9</h1>
+<p class="scenes">Today the panel is one long block of YAML for every new setting, and one Copy. This round turns it into a list you tick, with one line saying what each setting does, and one block built from the ticks. Two arrangements of the same list, the same wording and the same four scenes. Every scene is live: tick, fold and copy work.</p>
+
+<div class="dir">
+  <h2><a href="ar-list-then-block.html">The list, then the block</a> <span>— direction AR</span></h2>
+  <p>One line a setting, in columns: the key, what it does, its default, a link to its reference entry. The block appears under the list once something is ticked.</p>
+  <p class="scenes">
+    <a href="ar-list-then-block.html#s1">29 settings, none ticked</a> ·
+    <a href="ar-list-then-block.html#s2">three ticked, the block</a> ·
+    <a href="ar-list-then-block.html#s3">2 settings</a> ·
+    <a href="ar-list-then-block.html#s4">phone</a>
+  </p>
+</div>
+
+<div class="dir">
+  <h2><a href="as-list-beside-block.html">The list beside the block</a> <span>— direction AS</span></h2>
+  <p>Two lines a setting on the left; the block builds on the right and stays in view while the list scrolls. On a phone it rides the bottom edge as a bar.</p>
+  <p class="scenes">
+    <a href="as-list-beside-block.html#s1">29 settings, none ticked</a> ·
+    <a href="as-list-beside-block.html#s2">three ticked, the block</a> ·
+    <a href="as-list-beside-block.html#s3">2 settings</a> ·
+    <a href="as-list-beside-block.html#s4">phone</a>
+  </p>
+</div>
+
+<p class="scenes">Earlier Settings rounds: <a href="../round-8/conditions-editor.html">round 8</a> (the conditions editor, ratified) · the design record is <a href="../DESIGN.md">DESIGN.md</a>.</p>
+</body>
+</html>

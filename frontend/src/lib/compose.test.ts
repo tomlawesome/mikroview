@@ -52,6 +52,22 @@ describe('composeCommand', () => {
     expect(cmd).toMatch(/log-prefix="A\|weird-ho-445\|"/)
   })
 
+  // #1529 part 2: a host that slugs to nothing keeps the label the port
+  // alone would leave, and a long host with the longest port still fits.
+  it('a host that slugs to nothing is named strand in the prefix', () => {
+    const cmd = composeCommand({ ...base, hostName: '!!!' })!
+    expect(cmd).toContain('log-prefix="A|strand-445|"')
+  })
+
+  it('a 40-character host with port 65535 still gives a prefix of at most 15 characters', () => {
+    const hostName = 'camera-'.repeat(6).slice(0, 40)
+    expect(hostName).toHaveLength(40)
+    const cmd = composeCommand({ ...base, hostName, port: 65535 })!
+    const prefix = /log-prefix="([^"]*)"/.exec(cmd)![1]
+    expect(prefix).toMatch(/^A\|[a-z0-9-]+-65535\|$/)
+    expect(prefix.length).toBeLessThanOrEqual(15)
+  })
+
   // The convention the parser reads (internal/routeros/prefix.go) and
   // the length cap docs/routeros-setup.md sets: any other shape lands
   // every hit as "unknown".

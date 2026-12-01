@@ -14,7 +14,7 @@
 // wasn't" would be worse than no wizard at all.
 
 import { formatSize } from './memory'
-import { listenPort } from './format'
+import { formatDayMonth, formatHM, formatTime, listenPort } from './format'
 import type {
   BackupTransport,
   Device,
@@ -118,7 +118,7 @@ export function syslogStep(
     }
   }
   // Enrolment (#1281) is this step's own arrival once the ledger is
-  // about one router: the enrol line at the end of the block names the
+  // about one router: the enrol line at the end of the logs part names the
   // address, and that address is the only one this router's logs are
   // accepted from afterwards. Read ahead of the fleet-wide sources
   // below, because it is a reading of the router in front of the
@@ -145,7 +145,7 @@ export function syslogStep(
     if (accepted) {
       return { state: 'waiting', detail: `Enrolled at ${accepted} · waiting for the new line` }
     }
-    return { state: 'waiting', detail: 'Waiting for the enrol line at the end of the block.' }
+    return { state: 'waiting', detail: 'Waiting for the enrol line at the end of the logs part.' }
   }
   // The source-address split (#442) reads as partial, in the voice step
   // 3 uses when events arrive without an action: evidence has arrived,
@@ -612,7 +612,7 @@ function when(iso: string): string {
     d.getFullYear() === today.getFullYear() &&
     d.getMonth() === today.getMonth() &&
     d.getDate() === today.getDate()
-  const time = d.toLocaleTimeString(undefined, { hour12: false })
+  const time = formatTime(iso)
   return sameDay ? time : `${d.toLocaleDateString()} ${time}`
 }
 
@@ -841,11 +841,8 @@ function witnessFor(witnesses: SetupWitness[], step: number): SetupWitness | und
 // now" is never true of it, and the date has to say so rather than
 // leaving a bare time that reads as today's.
 function witnessedWhen(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  const day = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
-  const time = d.toLocaleTimeString(undefined, { hour12: false, hour: '2-digit', minute: '2-digit' })
-  return `${day} at ${time}`
+  if (Number.isNaN(new Date(iso).getTime())) return iso
+  return `${formatDayMonth(iso)} at ${formatHM(iso)}`
 }
 
 // witnessReceipt words a step read back from the server's own witness:

@@ -312,7 +312,7 @@ func (s *Server) handleDecommissionCreate(w http.ResponseWriter, r *http.Request
 	}
 	var req createDecommissionRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 
@@ -396,7 +396,7 @@ func (s *Server) handleDecommissionDismiss(w http.ResponseWriter, r *http.Reques
 	}
 	var req dismissDecommissionRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	cidr, err := decommission.NormaliseCIDR(req.CIDR)
@@ -441,7 +441,7 @@ func (s *Server) handleDecommissionForce(w http.ResponseWriter, r *http.Request)
 	}
 	var req forceDecommissionRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	if strings.TrimSpace(req.Reason) == "" {
@@ -523,7 +523,7 @@ func (s *Server) handleDecommissionDelete(w http.ResponseWriter, r *http.Request
 	var req deleteDecommissionRequest
 	if r.ContentLength != 0 {
 		if err := decodeJSONBody(w, r, &req); err != nil {
-			http.Error(w, "invalid request body", http.StatusBadRequest)
+			badBody(w)
 			return
 		}
 	}

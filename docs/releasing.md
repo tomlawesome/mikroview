@@ -95,9 +95,13 @@ The rest of this guide says what is checked for you and what is not.
 Promotions used to fail late on mistakes the repository could have shown
 before the long pipeline ran: a changelog still under `[Unreleased]`, a
 `VERSION` nobody bumped, a stale screenshot (#1504). The `release_readiness`
-job runs first on every merge request from `dev` into `preview` and from
-`preview` into `main`, and nothing else in that pipeline starts until it is
-green. It runs every check, does not stop at the first failure, and ends with
+job runs first on every merge request from `dev` into `preview`, and
+nothing else in that pipeline starts until it is green. A `preview` -> `main`
+merge request gets no pipeline, so the `main` leg runs as
+`release_readiness:main` in `preview`'s push pipeline; a red job there blocks
+that merge. When you open the `preview` -> `main` merge request, run
+`--target main` by hand too (below) and post the output on it as a comment:
+that catches drift since the push. It runs every check, does not stop at the first failure, and ends with
 the list of every failure and what to do about it. A green job never
 replaces the owner's approval.
 
@@ -110,7 +114,8 @@ git switch --detach gitlab/dev            # gitlab/preview for the main leg
 GITLAB_TOKEN=... python3 scripts/release-readiness.py --target preview
 ```
 
-`--target main` for the second leg. `GITLAB_TOKEN` is a `read_api` token, set
+`--target main` for the second leg (no `--in-source-pipeline` by hand: the
+pipeline check runs). `GITLAB_TOKEN` is a `read_api` token, set
 in the environment, never on the command line; the checks that read issues
 and pipelines fail without it. `make release-readiness TARGET=preview` runs the
 same thing. The list of checks, what each reads and the message it prints is

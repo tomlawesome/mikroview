@@ -27,6 +27,9 @@
 .screen.in .stack > :not(.wm-box) { transition: opacity 320ms ease, transform 420ms cubic-bezier(.35, 0, .2, 1); opacity: 0; transform: translateY(18px); }
 .screen.in .fullfall { transition: opacity 450ms ease; opacity: 0; }
 .screen .wm-box.gone { visibility: hidden; }
+.door-hold .wm.gone { visibility: hidden; }
+/* the setup screen (#1573) gives way as the sign-in screen does */
+.door.in .stack > :not(.wm) { transition: opacity 320ms ease, transform 420ms cubic-bezier(.35, 0, .2, 1); opacity: 0; transform: translateY(18px); }
 
 /* the riding box: the letters live in the DOM above the rain; its border
    is drawn on the canvas, where it can wobble */
@@ -67,6 +70,27 @@ body.journey .fall .rig g.band { opacity: 0; }
 body.journey .fall .rig svg .nowline, body.journey .fall .rig svg .now-dot { animation: none; }
 body.journey .deck-shell .roll-rail { opacity: 0; transition: none; }
 
+/* The way in on a sign-in, onto the app (#1573): round 8's enter() over
+   its stand-in's an.css, wizard.css and way-in.css. `way-in` is on
+   <body> for that journey only; the wizard's way in and Finish's way out
+   never carry it. The bar's wordmark waits for the riding box and comes
+   up as it lands (the stand-in's `.bar .wm`, 400 ms); the rest of the bar
+   fades on with ak-bar (`.chips`, `.right`, `.acctwrap`: 500 ms); the
+   fall's overview strip with ak-strip, at the swap (`.striprow`); its
+   columns strike and its body arrives as Finish plays them, above. */
+body.journey.way-in .fall > .bar { opacity: 1; }
+body.journey.way-in .fall > .bar > .wm, body.journey.way-in .scene-bar > .wm { opacity: 0; transition: opacity 400ms; }
+body.journey.way-in.ak-landed .fall > .bar > .wm, body.journey.way-in.ak-landed .scene-bar > .wm { opacity: 1; }
+body.journey.way-in .fall > .bar > :not(.wm), body.journey.way-in .scene-bar > :not(.wm) { opacity: 0; transition: opacity 500ms ease; }
+body.journey.way-in.ak-bar .fall > .bar > :not(.wm), body.journey.way-in.ak-bar .scene-bar > :not(.wm) { opacity: 1; }
+body.journey.way-in .fall .ovstrip { opacity: 0; transition: opacity 500ms ease; }
+body.journey.way-in.ak-strip .fall .ovstrip { opacity: 1; }
+/* Any other first screen (the owner's "13a", 2026-11-28; the one part
+   the mock-up does not draw, kept plain): the screen's own body fades in
+   over 300 ms where the fall's body would arrive. */
+body.journey.way-in .deck .card > .card-body, body.journey.way-in #main-content:not(.bare) > :not(.scene-bar) { opacity: 0; transition: opacity 300ms ease; }
+body.journey.way-in.ak-fb .deck .card > .card-body, body.journey.way-in.ak-fb #main-content:not(.bare) > :not(.scene-bar) { opacity: 1; }
+
 /* Reduced motion: both journeys are a short crossfade (DESIGN.md). The
    held door fades over the wizard that has mounted under it; the wizard
    page fades over the fall standing behind it. wizardJourney.svelte.ts
@@ -91,3 +115,17 @@ body.am .fall .rig g.band { transition: none; }
   body.am .strike { animation: none; opacity: 1; transform: none; }
   body.am .wiz .rail li { opacity: 1; }
 }
+
+/* A reload while signed in (#1573, round 8's reload(); lib/reloadFx.ts).
+   The groups are the way in's own (`journey way-in am`, above): the bar's
+   wordmark stands (ak-landed), the rest of the bar, the strip and the
+   fall's body wait for their classes. This adds the dark ground: until
+   the first data is in nothing else shows, and nothing eases while it is
+   dark (an.css's `body.dark`). */
+body.reload-dark .shell { visibility: hidden; }
+body.reload-dark .shell * { transition: none !important; }
+body.reload-dark .fall > .bar > .wm, body.reload-dark .scene-bar > .wm { visibility: visible; }
+body.reload-dark .bottom-bar, body.reload-dark .skip-link { visibility: hidden; }
+/* Reduced motion: the whole shell fades up over 300 ms instead. */
+body.reload-fade .shell, body.reload-fade .bottom-bar { opacity: 0; }
+body.reload-fade.reload-in .shell, body.reload-fade.reload-in .bottom-bar { opacity: 1; transition: opacity 300ms ease; }

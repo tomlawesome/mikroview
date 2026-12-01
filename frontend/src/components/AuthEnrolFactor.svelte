@@ -26,6 +26,7 @@
   import { couldNot, NO_ANSWER } from '../lib/plainWords'
   import { tick } from 'svelte'
   import { authState } from '../lib/auth.svelte'
+  import { wizardJourney } from '../lib/wizardJourney.svelte'
   import { ApiError, STEP_EXPIRED, enrolTOTP, confirmTOTP, confirmRecoveryCodes } from '../lib/api'
   import { leaveGuard } from '../lib/leaveGuard.svelte'
   import { passkeysSupported, registerPasskey } from '../lib/passkeys.svelte'
@@ -228,8 +229,22 @@
   // mustEnrolSecondFactor false, and App.svelte plays its ordinary
   // entrance -- the app is simply there, no extra confirmation screen
   // (round 61's own words).
+  //
+  // #1573: wrapped the way AuthLogin's armed() wraps a sign-in step, so
+  // the way in plays once setup is done: the door is taken before the
+  // re-read, the way in is armed only if it ends authenticated, and the
+  // door is released either way. Every exit that goes on into the app
+  // comes through here.
+  const wayIn = $derived(wizardJourney.phase === 'in')
+
   async function enter() {
-    await authState.check()
+    wizardJourney.signingIn()
+    try {
+      await authState.check()
+      if (authState.state === 'authenticated') wizardJourney.signedIn()
+    } finally {
+      wizardJourney.signInSettled()
+    }
   }
 
   async function confirm(e: Event) {
@@ -385,12 +400,15 @@
 
 <!-- data-void, same as AuthScreen: the door is always the void (#645);
      the mockup's :root palette is the void token block. -->
-<main class="door" data-void>
+<!-- #1573: while the way in rides from here, the screen gives way as the
+     sign-in screen does (AuthScreen.svelte): the wordmark is the one riding,
+     so it goes; the rest fades and the stack slides with the flight. -->
+<main class="door" class:in={wayIn} data-void>
   <div class="beat">
     <Fullfall mask="enrol" />
 
-    <div class="stack">
-      <div class="wm">MIKRO<em>VIEW</em></div>
+    <div class="stack" style:transform={wayIn ? `translateY(${-wizardJourney.slideY}px)` : null}>
+      <div class="wm" class:gone={wayIn}>MIKRO<em>VIEW</em></div>
 
       <div class="thread" aria-label="Steps: choose, prove it, keep the codes, enter">
         {#if stage === 'choose'}

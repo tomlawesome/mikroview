@@ -204,7 +204,18 @@ type FilterRule struct {
 	// refuse that router's whole filter page.
 	Packets RouterOSInt64 `json:"packets"`
 	Bytes   RouterOSInt64 `json:"bytes"`
+	// Dynamic marks a row RouterOS made, not the operator (#1577): with
+	// fasttrack on, a "special dummy rule to show fasttrack counters"
+	// sits first in the table. /export never lists it, but `numbers=N`
+	// counts it, so the row is kept and skipped wherever a rule is
+	// labelled or proposed. A push from an older script omits the key,
+	// which decodes as false.
+	Dynamic bool `json:"dynamic"`
 }
+
+// IsDynamic reports a row RouterOS made, not the operator (#1577, #1590):
+// readers that count or group the operator's rules skip it.
+func (r FilterRule) IsDynamic() bool { return r.Dynamic }
 
 // NATRule mirrors one /ip/firewall/nat rule.
 //

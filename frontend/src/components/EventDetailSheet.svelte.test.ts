@@ -5,9 +5,10 @@ import { render } from '@testing-library/svelte'
 import EventDetailSheet from './EventDetailSheet.svelte'
 import { expectFocusInside, expectTabWraps, focusedTrigger } from './dialogKit'
 import type { FirewallEvent } from '../lib/types'
+import { firewallEvent } from '../lib/testing/fixtures'
 
 function makeEvent(overrides: Partial<FirewallEvent> = {}): FirewallEvent {
-  return {
+  return firewallEvent({
     id: 1,
     time: '2026-09-12T10:56:00Z',
     deviceId: 'router1',
@@ -17,7 +18,7 @@ function makeEvent(overrides: Partial<FirewallEvent> = {}): FirewallEvent {
     chain: 'srcnat',
     raw: 'srcnat: in:bridge-lan out:ether1',
     ...overrides,
-  }
+  })
 }
 
 // #1151: every row in the sheet is a flex box with

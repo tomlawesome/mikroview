@@ -79,6 +79,7 @@
   // that omits it is not the rule table. It stays unnameable: the row
   // is plain dim text with no rename affordance, for every tier.
   import { onMount } from 'svelte'
+  import { operatorRules } from '../lib/dynamicRule'
   import GhostRows from './GhostRows.svelte'
   import FailureLine from './FailureLine.svelte'
   import { couldNot } from '../lib/plainWords'
@@ -308,7 +309,7 @@
       fetchRouterAddresses(deviceId).catch(() => null),
     ])
     routerDetail[deviceId] = {
-      ruleCount: rules?.available ? rules.rules.length : null,
+      ruleCount: rules?.available ? operatorRules(rules.rules).length : null,
       zoneCount: addrs?.available ? new Set(addrs.rules.map((a) => a.interface)).size : null,
       lastPush: rules?.updatedAt ?? addrs?.updatedAt ?? null,
     }

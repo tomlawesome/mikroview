@@ -43,13 +43,14 @@ vi.mock('../lib/api', () => ({
   fetchHealthz: vi.fn(() => new Promise(() => {})),
 }))
 
-import { fetchEventsWindow } from '../lib/api'
+import { fetchDevices, fetchEventsWindow } from '../lib/api'
 import { formatHM } from '../lib/format'
 import { fallState, type FallBoundary } from '../lib/fall.svelte'
 import { flagsState } from '../lib/flags.svelte'
 import { geoipState } from '../lib/geoip.svelte'
 import { appState } from '../lib/state.svelte'
 import type { WatchlistEntry } from '../lib/types'
+import { clientEvent, flag } from '../lib/testing/fixtures'
 
 // jsdom implements no ResizeObserver, and `bind:clientWidth` on `.rig`
 // (#722 -- the sizing policy needs to know its own real pixel width) is
@@ -69,7 +70,7 @@ const { default: Fall } = await import('./Fall.svelte')
 let nextId = 1
 
 function makeEvent(overrides: Partial<ClientEvent> = {}): ClientEvent {
-  return {
+  return clientEvent({
     id: nextId++,
     time: new Date(Date.now() - 60_000).toISOString(),
     deviceId: 'router1',
@@ -80,11 +81,11 @@ function makeEvent(overrides: Partial<ClientEvent> = {}): ClientEvent {
     raw: '',
     receivedAt: Date.now(),
     ...overrides,
-  }
+  })
 }
 
 function makeFlag(type: FlagType, target: string, overrides: Partial<Flag> = {}): Flag {
-  return {
+  return flag({
     id: `f${nextId++}`,
     type,
     target,
@@ -94,7 +95,7 @@ function makeFlag(type: FlagType, target: string, overrides: Partial<Flag> = {})
     lastSeen: new Date(Date.now() - 60_000).toISOString(),
     cleared: false,
     ...overrides,
-  }
+  })
 }
 
 function boundary(overrides: Partial<FallBoundary> = {}): FallBoundary {
@@ -1235,5 +1236,57 @@ describe('one label column, one rhythm (#1204)', () => {
     // somewhere in the pour rather than being dropped with the tick.
     expect(onTheMinute[0].y).toBeGreaterThan(FALL_TOP)
     expect(onTheMinute[0].y).toBeLessThan(FALL_BOT)
+  })
+})
+
+describe('the fall says when its columns can be drawn (#1573)', () => {
+  const deferred = <T>() => {
+    let resolve!: (v: T) => void
+    const promise = new Promise<T>((r) => (resolve = r))
+    return { promise, resolve }
+  }
+  const win = {
+    events: [] as ClientEvent[],
+    hasMore: false,
+    windowStart: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
+    serverTime: new Date().toISOString(),
+  }
+  const ready = (c: HTMLElement) => c.querySelector('.fall')?.hasAttribute('data-ready')
+
+  it('has no data-ready while the rule tables and the window are pending, and has it once both answered', async () => {
+    const tables = deferred<never[]>()
+    const windowReq = deferred<typeof win>()
+    vi.mocked(fetchDevices).mockImplementationOnce(() => tables.promise)
+    vi.mocked(fetchEventsWindow).mockImplementation(() => windowReq.promise)
+    const { container } = render(Fall)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(container.querySelector('.fall')).toBeTruthy()
+    expect(ready(container)).toBe(false)
+    tables.resolve([])
+    await waitFor(() => expect(fallState.loading).toBe(false))
+    flushSync()
+    // tables in, window still pending
+    expect(ready(container)).toBe(false)
+    windowReq.resolve(win)
+    await waitFor(() => expect(ready(container)).toBe(true))
+  })
+
+  it('has no data-ready while only the window has answered', async () => {
+    const tables = deferred<never[]>()
+    vi.mocked(fetchDevices).mockImplementationOnce(() => tables.promise)
+    vi.mocked(fetchEventsWindow).mockResolvedValue(win)
+    const { container } = render(Fall)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(fallState.loading).toBe(true)
+    expect(ready(container)).toBe(false)
+    tables.resolve([])
+    await waitFor(() => expect(ready(container)).toBe(true))
+  })
+
+  it('has data-ready once the window request fails', async () => {
+    vi.mocked(fetchEventsWindow).mockRejectedValue(new Error('window down'))
+    const { container } = render(Fall)
+    await waitFor(() => expect(fallState.loading).toBe(false))
+    await waitFor(() => expect(ready(container)).toBe(true))
   })
 })

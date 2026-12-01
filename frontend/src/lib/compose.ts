@@ -7,6 +7,8 @@
 import { parseAddress } from './addressMatch'
 import type { PolicyEdge } from './policy.svelte'
 import { isPort } from './portMatch'
+import { escapeScript } from './routerosQuote'
+import { MAX_SLUG, slugLabel } from './slug'
 import type { ReachStrand } from './reach'
 
 export interface ComposeInput {
@@ -30,40 +32,23 @@ export interface ComposeInput {
   placeBefore?: string
 }
 
-// A RouterOS comment/prefix takes no quotes of its own; keep to a safe
-// alphabet rather than escaping (these are drafts for a human to read).
-function slug(s: string): string {
-  return (
-    s
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 24) || 'strand'
-  )
-}
-
 // The log-prefix in MikroView's own convention (docs/routeros-setup.md,
 // "how MikroView reads your rules"): <A|D>|<label>|, the whole thing at
 // most 15 characters, because internal/routeros/prefix.go reads the
 // action off the first letter and the label up to the closing bar, and
 // a prefix in any other shape lands every hit as "unknown" -- the
 // anonymity a named block exists to retire. The label is the host and
-// the port; the comment carries the full names.
-const PREFIX_MAX = 15
+// the port; the comment carries the full names. A RouterOS prefix takes
+// no quotes of its own, so the label keeps to the slug alphabet
+// (lib/slug.ts) rather than escaping; a host that slugs to nothing is
+// named "strand". Not the comment slug the server gives a rule on the
+// router (#1529): this rule exists only in the browser, and the comment
+// cut to twelve would drop the port and collide across one host's ports.
 function logPrefix(action: 'accept' | 'drop', hostName: string, port: number): string {
   const code = action === 'accept' ? 'A' : 'D'
-  const room = PREFIX_MAX - 3 - String(port).length - 1
-  return `${code}|${slug(hostName).slice(0, room).replace(/-+$/, '')}-${port}|`
-}
-
-// Mirrors internal/routeros/commands.go's QuoteScriptString exactly: a
-// RouterOS double-quoted string still expands `$name`/`$[cmd]` wherever
-// one appears, so hostName/targetName/placeBefore -- all read from the
-// network (a DHCP lease name a LAN device picks for itself, or a synced
-// policy comment) -- get escaped the same way before landing inside
-// comment="..." or place-before=[find comment="..."].
-function quoteRouterOS(s: string): string {
-  return s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$')
+  const room = MAX_SLUG - String(port).length - 1
+  const label = slugLabel(hostName, room) || slugLabel('strand', room)
+  return `${code}|${label}-${port}|`
 }
 
 // The prefix lengths a CIDR may carry, without a leading zero. Not
@@ -130,8 +115,8 @@ export function composeCommand(c: ComposeInput): string | null {
     c.mode === 'allow'
       ? `${c.hostName} → ${c.targetName} :${c.port}`
       : `named block: ${c.hostName} → ${c.targetName} :${c.port}`
-  const quotedComment = quoteRouterOS(comment)
-  const placeBefore = c.mode === 'allow' && c.placeBefore ? ` place-before=[find comment="${quoteRouterOS(c.placeBefore)}"]` : ''
+  const quotedComment = escapeScript(comment)
+  const placeBefore = c.mode === 'allow' && c.placeBefore ? ` place-before=[find comment="${escapeScript(c.placeBefore)}"]` : ''
   const shared = `chain=forward src-address=${src} dst-address=${dst} protocol=${c.proto} dst-port=${c.port} action=${action} log=yes log-prefix="${prefix}"`
   return (
     `:if ([:len [/ip firewall filter find comment="${quotedComment}"]] = 0) do={ ` +

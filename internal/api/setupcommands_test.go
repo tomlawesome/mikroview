@@ -339,8 +339,9 @@ func TestHandleSetupCommandsPushRendersOnlyWithTokenAndKinds(t *testing.T) {
 	if !strings.HasPrefix(schedule, `:if ([:len [/system script find name=mv-push]] = 0) do={ /system script add name=mv-push policy=read,test source="`) {
 		t.Errorf("schedule commands = %q, want the guarded script add that saves the push script", schedule)
 	}
-	if !strings.Contains(schedule, "Bearer tok-123") || !strings.HasSuffix(schedule, "\n/system script run mv-push") {
-		t.Errorf("schedule commands = %q, want the push script inside it and one run now", schedule)
+	// #1589: the first run is started in the background, not run at once.
+	if !strings.Contains(schedule, "Bearer tok-123") || !strings.Contains(schedule, "\n:execute script=") {
+		t.Errorf("schedule commands = %q, want the push script inside it and a first run started", schedule)
 	}
 	if strings.Contains(schedule, "paste the script") {
 		t.Errorf("schedule commands still ask the operator to paste a script in: %q", schedule)

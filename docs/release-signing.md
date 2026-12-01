@@ -60,7 +60,7 @@ jobs in pipeline order, so a preview push also checks that its commit is still
 `preview`'s head (`git ls-remote`) and fails, publishing nothing, when a newer
 push has superseded it. That is how an older pipeline is kept from rolling
 `:preview` back. Tags skip the check: a tag names one commit for good.
-`latest` is not a GitLab registry tag: it stays GHCR's, moved by GitHub on the highest
+`latest` is not a GitLab registry tag: it stays GHCR's, moved by GitLab's `publish:ghcr` job on the highest
 release tag (below).
 
 To check an image in the GitLab registry by hand (registry login needed):
@@ -165,21 +165,21 @@ daemon access to earn a digest lookup would be a poor trade.
 
 Assistants cannot do any of this: it needs `sudo` on `gitlab-runners`.
 
-The host's Docker is **rootless**, run by `gitlab-runner` (uid 988). Root
-inside the job container is uid 988 on the host, so root-owned key material
+The signing runner's Docker is **rootless**, run by `gitlab-signer` (uid 1002). Root
+inside the job container is uid 1002 on the host, so root-owned key material
 is unreadable there — it reads as `nobody`. The key must be owned by
-`gitlab-runner`, not by root.
+`gitlab-signer`, not by root.
 
 ```sh
-install -d -m 0700 -o gitlab-runner -g gitlab-runner /etc/mikroview-signing
-install -m 0600 -o gitlab-runner -g gitlab-runner /path/to/cosign.key \
+install -d -m 0700 -o gitlab-signer -g gitlab-signer /etc/mikroview-signing
+install -m 0600 -o gitlab-signer -g gitlab-signer /path/to/cosign.key \
   /etc/mikroview-signing/cosign.key
 ( umask 077 && IFS= read -r -s -p 'key password: ' p && \
   printf '%s' "$p" > /etc/mikroview-signing/password ); echo
-chown gitlab-runner:gitlab-runner /etc/mikroview-signing/password
+chown gitlab-signer:gitlab-signer /etc/mikroview-signing/password
 ( umask 077 && IFS= read -r -s -p 'GHCR token: ' t && \
   printf '%s' "$t" > /etc/mikroview-signing/ghcr-token ); echo
-chown gitlab-runner:gitlab-runner /etc/mikroview-signing/ghcr-token
+chown gitlab-signer:gitlab-signer /etc/mikroview-signing/ghcr-token
 ```
 
 `read -s` keeps the password and the token off the command line and out of shell history.
@@ -193,8 +193,8 @@ After creating the directory, restart that user's Docker once. It kills any
 job then running on the host.
 
 ```sh
-sudo -u gitlab-runner XDG_RUNTIME_DIR=/run/user/988 \
-  DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/988/bus \
+sudo -u gitlab-signer XDG_RUNTIME_DIR=/run/user/1002 \
+  DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1002/bus \
   systemctl --user restart docker
 ```
 
@@ -208,7 +208,7 @@ not exist:
 
 ```toml
 [runners.docker]
-  host = "unix:///run/user/988/docker.sock"
+  host = "unix:///run/user/1002/docker.sock"
   volumes = ["/etc/mikroview-signing:/etc/mikroview-signing:ro", "/cache"]
 ```
 
@@ -230,7 +230,7 @@ sudo sh -c 'cd /etc/mikroview-signing || { echo "DIR MISSING"; exit 1; }; \
     && echo "PAIRING OK" || echo "PAIRING FAIL - got: ${h:-nothing}"'
 ```
 
-All three files should be owned by `gitlab-runner`, and the pairing should pass.
+All three files should be owned by `gitlab-signer`, and the pairing should pass.
 If cosign is not installed on that host the file checks still stand, and the
 job does the real pairing check the first time it runs.
 

@@ -388,13 +388,12 @@ type setupMarkRequest struct {
 // internal/audit prunes to maxEntries, so marks read back out of the
 // log would silently vanish once enough entries accumulated.
 func (s *Server) handleSetupMark(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req setupMarkRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	if s.Setup == nil {
@@ -457,13 +456,12 @@ type setupAddressResponse struct {
 // space here would smuggle a second command into what the operator
 // pastes.
 func (s *Server) handleSetupAddress(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req setupAddressRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	if !validSetupAddress(req.Address) {
@@ -521,13 +519,12 @@ type setupBackupTransportResponse struct {
 // handleSetupCommands renders a script from it with no "unrenderable"
 // state to fall back on.
 func (s *Server) handleSetupBackupTransport(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req setupBackupTransportRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	if s.Setup == nil {

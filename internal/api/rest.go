@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"syscall"
@@ -535,29 +536,15 @@ func parseQuery(w http.ResponseWriter, r *http.Request) (store.Query, bool) {
 		Rule:      qs.Get("rule"),
 		RuleRegex: qs.Get("ruleRegex") == "true",
 	}
-	if v := qs.Get("port"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil {
-			badQueryParam(w, "port", "an integer")
-			return store.Query{}, false
-		}
-		q.Port = n
+	var ok bool
+	if q.Port, ok = queryInt(w, qs, "port"); !ok {
+		return store.Query{}, false
 	}
-	if v := qs.Get("since"); v != "" {
-		t, err := time.Parse(time.RFC3339, v)
-		if err != nil {
-			badQueryParam(w, "since", "RFC 3339")
-			return store.Query{}, false
-		}
-		q.Since = t
+	if q.Since, ok = queryTime(w, qs, "since"); !ok {
+		return store.Query{}, false
 	}
-	if v := qs.Get("until"); v != "" {
-		t, err := time.Parse(time.RFC3339, v)
-		if err != nil {
-			badQueryParam(w, "until", "RFC 3339")
-			return store.Query{}, false
-		}
-		q.Until = t
+	if q.Until, ok = queryTime(w, qs, "until"); !ok {
+		return store.Query{}, false
 	}
 	// around+window (issue #29) is sugar for a bounded before/after
 	// lookback centered on a timestamp -- overrides since/until if both
@@ -589,13 +576,8 @@ func parseQuery(w http.ResponseWriter, r *http.Request) (store.Query, bool) {
 		}
 		q.SinceID = n
 	}
-	if v := qs.Get("limit"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil {
-			badQueryParam(w, "limit", "an integer")
-			return store.Query{}, false
-		}
-		q.Limit = n
+	if q.Limit, ok = queryInt(w, qs, "limit"); !ok {
+		return store.Query{}, false
 	}
 	return q, true
 }
@@ -680,6 +662,78 @@ func strictDecode(body io.Reader, v any) error {
 func decodeJSONBody(w http.ResponseWriter, r *http.Request, v any) error {
 	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
 	return strictDecode(r.Body, v)
+}
+
+// decodeJSONBodyMax is decodeJSONBody under the caller's own cap, for
+// the few routes whose body is a whole config text rather than small
+// structured data. On failure it has already answered badBody and
+// reports false, so a caller's only job is to stop.
+func decodeJSONBodyMax(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
+	if err := strictDecode(r.Body, v); err != nil {
+		badBody(w)
+		return false
+	}
+	return true
+}
+
+// The refusals below are the API's one wording for each (#1513): a
+// handler calls these rather than spelling the text itself, so the same
+// refusal never reaches a client in two forms.
+
+// badBody answers 400 for a request body that does not decode or does
+// not validate as the route's shape.
+func badBody(w http.ResponseWriter) {
+	http.Error(w, "invalid request body", http.StatusBadRequest)
+}
+
+// tooManyAttempts answers 429 for a caller a limiter has refused.
+func tooManyAttempts(w http.ResponseWriter) {
+	http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)
+}
+
+// requireAdmin is the admin gate: callerIsAdmin, answering 403 when it
+// fails. It reports whether the caller may go on; on false the refusal
+// is already written and the caller's only job is to stop. Call it
+// first, before anything with a side effect.
+func requireAdmin(w http.ResponseWriter, r *http.Request) bool {
+	if callerIsAdmin(r) {
+		return true
+	}
+	http.Error(w, "admin role required", http.StatusForbidden)
+	return false
+}
+
+// queryInt reads an optional integer query parameter: absent or empty
+// is 0 and ok; present and unparseable is refused through badQueryParam
+// and reports false.
+func queryInt(w http.ResponseWriter, qs url.Values, name string) (int, bool) {
+	v := qs.Get(name)
+	if v == "" {
+		return 0, true
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		badQueryParam(w, name, "an integer")
+		return 0, false
+	}
+	return n, true
+}
+
+// queryTime reads an optional RFC 3339 query parameter: absent or empty
+// is the zero time and ok; present and unparseable is refused through
+// badQueryParam and reports false.
+func queryTime(w http.ResponseWriter, qs url.Values, name string) (time.Time, bool) {
+	v := qs.Get(name)
+	if v == "" {
+		return time.Time{}, true
+	}
+	t, err := time.Parse(time.RFC3339, v)
+	if err != nil {
+		badQueryParam(w, name, "RFC 3339")
+		return time.Time{}, false
+	}
+	return t, true
 }
 
 // handleThirdPartyNotices serves THIRD-PARTY-NOTICES.md verbatim, as

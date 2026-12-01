@@ -121,6 +121,11 @@ func coverageForEntry(entry watchlist.Entry, rulesByDevice map[string][]ingest.F
 			if !entry.Boundary.Empty() && !entry.Boundary.Matches(rule.Chain, rule.InInterface, rule.OutInterface) {
 				continue
 			}
+			// The fasttrack dummy row is RouterOS's, not the operator's
+			// (#1590): it is no rule for "rules exist but none log".
+			if rule.IsDynamic() {
+				continue
+			}
 			sawRule = true
 			// A rule that does not log feeds nothing, whatever else it
 			// matches. This is the check the whole feature turns on, and

@@ -6,6 +6,18 @@ symptom`. The third sighting under a heading gets an issue, linked from
 the heading; fixing the cause deletes the heading. Rule and format:
 testing-and-ci skill (owner, 2026-09-08).
 
+## TestTCPOversizedMessageFragmentedAcrossManyReadsStaysBounded: times out with no messages received (internal/syslog)
+
+- 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70421) · `tcp_listener_test.go:648: timed out; received 0 messages with lengths []` after 5.10 s. The retry passed on the same commit. The same job also failed `TestDispatcherBatchesWithinWindow` (below), so the runner was likely loaded.
+
+## TestDispatcherBatchesWithinWindow: times out waiting for its batch (internal/notify)
+
+- 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70421) · `dispatcher_test.go:60: timed out waiting for 1 batch(es), got 1`. The retry passed on the same commit.
+
+## internal/api: the package hits the 20 minute go test timeout
+
+- 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70501) · `FAIL github.com/tomlawesome/mikroview/internal/api 1202.994s`, a test timeout dump of goroutines (httptest server in `Accept`), with `internal/authe2e` also taking 1171 s in the same run. The retry (job 70547) passed every test on the same commit; it failed only on the coverage ratchet, a real failure fixed in !1314.
+
 ## live-enrolment: the wizard page does not close, or the refused card is missing, on a loaded runner
 
 - 2026-11-27 · 467c8fd8 (dev, v0.7.1 preview MR !1292) · pipeline 5629, `gate:scenarios 2/4` (job 68245) · `locator('.page.wiz').waitFor` (hidden) timed out at 10 s, and the scenario exited without a result. The rerun (job 68475) passed on the same commit. The runner was carrying all four WebKit and Firefox shards at once.
@@ -292,3 +304,7 @@ own rather than swelling that entry's count.
 ## TestPlaintextFileAtSchema3RefusesStartUpAndIsLeftAlone: "binary started, but was expected to refuse" (internal/authe2e)
 
 - 2026-11-27 · 5149fcdc (fix/v080-grammars, #1509, #1518, #1519 combined) · local `go test -count=1 ./internal/authe2e/` on a loaded host (load average about 80) · `review1202_test.go:161: binary started, but was expected to refuse`, while the test's own log showed the refusal error. It passed when run alone on the same tree.
+
+## LiveTable.svelte.test.ts #728: row-render cost ratio over its bound under load
+
+- 2026-11-27 · 24c271d31 (fix/1517-time-format, #1517) · local vitest on a loaded host (load average about 38) · the #728 row-render cost check measured an 8x ratio of 29.3 against a bound of 24. It passed when run alone on the same tree, and the change touches no table code.

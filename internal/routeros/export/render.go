@@ -7,12 +7,13 @@ import (
 	"strings"
 )
 
-// LogPrefixFunc computes the log-prefix a rule should get when it has
-// none of its own, given its action -- routeros.LogPrefixForAction is
-// the production implementation; Render takes it as a parameter rather
-// than reaching into the dialect table, so this package's only use of
+// LogPrefixFunc gives the log-prefix Render writes on a selected rule, or
+// "" to leave the rule's own log-prefix exactly as it is. The production
+// implementation (internal/api) answers from routeros.AssignLogPrefixes
+// over the whole export (#1529); Render takes it as a parameter rather
+// than reaching into that rule, so this package's only use of
 // internal/routeros is the quoting rule (see Quote).
-type LogPrefixFunc func(action string) string
+type LogPrefixFunc func(r Rule) string
 
 // Render returns e's text with logging switched on for every rule in
 // selected (by Index), and how many rules were actually changed -- an
@@ -21,8 +22,9 @@ type LogPrefixFunc func(action string) string
 // call.
 //
 // For each selected rule: log is set to yes; log-prefix is set to
-// prefixFor(rule.Action) only when the rule's own log-prefix is
-// currently empty, otherwise left exactly as it was. Every other
+// prefixFor(rule) when that is non-empty and differs from the rule's own
+// log-prefix, otherwise left exactly as it was, token and quoting
+// included. Every other
 // attribute's original token text -- including its original quoting --
 // is reused verbatim, and every line outside a selected rule's own
 // Line..LineEnd range is copied through completely unchanged. That is
@@ -53,7 +55,7 @@ func (e *Export) Render(selected []int, prefixFor LogPrefixFunc) (annotated stri
 	for _, r := range edited {
 		start := r.Line - 1
 		out = append(out, e.Lines[pos:start]...)
-		out = append(out, r.setLogging(prefixFor(r.Action)))
+		out = append(out, r.setLogging(prefixFor(r)))
 		pos = r.LineEnd
 		changed++
 	}
@@ -62,12 +64,14 @@ func (e *Export) Render(selected []int, prefixFor LogPrefixFunc) (annotated stri
 	return joinLines(out), changed
 }
 
-// setLogging returns r's add line rewritten with log=yes and, if r's
-// own log-prefix is empty, log-prefix=prefixIfEmpty. Every other
+// setLogging returns r's add line rewritten with log=yes and, when
+// prefix is non-empty and differs from r's own log-prefix,
+// log-prefix=prefix. An empty prefix, or one equal to what the token
+// already says, leaves the log-prefix token as it was. Every other
 // attribute is reused from r's original tokens verbatim, in their
 // original order; log/log-prefix are appended at the end when r did
 // not already carry them.
-func (r Rule) setLogging(prefixIfEmpty string) string {
+func (r Rule) setLogging(prefix string) string {
 	toks := append([]ruleToken(nil), r.tokens...)
 	logSet, prefixSet := false, false
 	for i, t := range toks {
@@ -77,16 +81,16 @@ func (r Rule) setLogging(prefixIfEmpty string) string {
 			logSet = true
 		case "log-prefix":
 			prefixSet = true
-			if unquote(t.raw) == "" && prefixIfEmpty != "" {
-				toks[i].raw = Quote(prefixIfEmpty)
+			if prefix != "" && unquote(t.raw) != prefix {
+				toks[i].raw = Quote(prefix)
 			}
 		}
 	}
 	if !logSet {
 		toks = append(toks, ruleToken{key: "log", raw: "yes"})
 	}
-	if !prefixSet && prefixIfEmpty != "" {
-		toks = append(toks, ruleToken{key: "log-prefix", raw: Quote(prefixIfEmpty)})
+	if !prefixSet && prefix != "" {
+		toks = append(toks, ruleToken{key: "log-prefix", raw: Quote(prefix)})
 	}
 
 	var b strings.Builder

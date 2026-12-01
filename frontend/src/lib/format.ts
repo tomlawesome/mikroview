@@ -3,9 +3,13 @@
 import { addressInCidr, parseAddress, parseCidr, type ParsedCidr } from './addressMatch'
 import { homeNetworks } from './homeNetworks.svelte'
 
-export function formatTime(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
+// formatTime / formatHM: `fallback` is what a value that does not parse
+// (missing, empty, junk) reads as. None given: the text as given, so a
+// ledger or table never hides what arrived; '' for sentences that must
+// not carry junk.
+export function formatTime(iso: string | undefined, fallback?: string): string {
+  const d = new Date(iso ?? '')
+  if (!iso || Number.isNaN(d.getTime())) return fallback ?? iso ?? ''
   return d.toLocaleTimeString(undefined, { hour12: false })
 }
 
@@ -68,9 +72,9 @@ export function countryFlag(code?: string): string {
   return String.fromCodePoint(...points)
 }
 
-export function formatHM(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
+export function formatHM(iso: string | undefined, fallback?: string): string {
+  const d = new Date(iso ?? '')
+  if (!iso || Number.isNaN(d.getTime())) return fallback ?? iso ?? ''
   return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })
 }
 
@@ -132,11 +136,13 @@ export function formatUptimeDaysHours(totalSeconds: number): string {
 // parseGoDurationSeconds reads a Go time.Duration.String() value (the
 // wire format internal/engine's ValidateParams normalizes a "duration"
 // param to -- see validateDurationParam's `d.String()` -- e.g. "1m0s",
-// "500ms", "1h30m0s") into whole seconds. Used by the port-scan window
-// row (#677) to show/edit a definition's window param as a plain
-// second count ("60 s") rather than Go's compound notation.
+// "500ms", "1h30m0s") into seconds, fractions kept. Used by the port-scan
+// window row (#677) to show/edit a definition's window param as a plain
+// second count ("60 s") rather than Go's compound notation. Reads every
+// unit Go prints: h m s ms µs (also us, μs) ns. Text that is not a
+// duration gives 0.
 export function parseGoDurationSeconds(s: string): number {
-  const re = /(\d+(?:\.\d+)?)(h|ms|m|s)/g
+  const re = /(\d+(?:\.\d+)?)(h|ms|µs|μs|us|ns|m|s)/g
   let total = 0
   let m: RegExpExecArray | null
   while ((m = re.exec(s))) {
@@ -154,9 +160,27 @@ export function parseGoDurationSeconds(s: string): number {
       case 'ms':
         total += v / 1000
         break
+      case 'µs':
+      case 'μs':
+      case 'us':
+        total += v / 1e6
+        break
+      case 'ns':
+        total += v / 1e9
+        break
     }
   }
   return total
+}
+
+// wholeDaysSince is the number of whole days from iso to nowMs, taking the
+// clock as an argument so a caller can be tested without faking Date. A
+// date that does not parse, or one in the future, is 0 -- never NaN or
+// negative.
+export function wholeDaysSince(iso: string, nowMs: number): number {
+  const then = Date.parse(iso)
+  if (!Number.isFinite(then)) return 0
+  return Math.max(0, Math.floor((nowMs - then) / 86_400_000))
 }
 
 // formatDaysSince renders how long ago iso was as a whole-day count --
@@ -166,7 +190,7 @@ export function parseGoDurationSeconds(s: string): number {
 // d" here for #677's sessions row) rather than introducing a second way
 // to say the same kind of thing.
 export function formatDaysSince(iso: string): string {
-  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000)
+  const days = wholeDaysSince(iso, Date.now())
   return days >= 1 ? `${days} d` : 'under a day'
 }
 
@@ -197,6 +221,41 @@ export function formatBufferDepth(capacity: number, count: number, eventsPerSeco
   return `holding last ${formatDurationShort(capacity / eventsPerSecond)}`
 }
 
+// ageParts is the one s/m/h/d age ladder: whole seconds in (floored,
+// clamped at 0), the largest unit that fits out, by the 60/60/24 floor
+// steps. Each caller words the result itself (suffix, spacing, what a
+// few seconds are called).
+export function ageParts(seconds: number): { n: number; unit: 's' | 'm' | 'h' | 'd' } {
+  const s = Math.floor(Math.max(0, seconds))
+  if (s < 60) return { n: s, unit: 's' }
+  const m = Math.floor(s / 60)
+  if (m < 60) return { n: m, unit: 'm' }
+  const h = Math.floor(m / 60)
+  if (h < 24) return { n: h, unit: 'h' }
+  return { n: Math.floor(h / 24), unit: 'd' }
+}
+
+// calendarDaysApart is how many whole calendar days `thenMs` is before
+// `nowMs` in this browser's local time (negative for a `then` after
+// `now`): 23:59 read at 00:01 the next day is 1, not 0.
+export function calendarDaysApart(thenMs: number, nowMs: number): number {
+  const startOfDay = (ms: number): number => {
+    const x = new Date(ms)
+    return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  }
+  return Math.round((startOfDay(nowMs) - startOfDay(thenMs)) / 86_400_000)
+}
+
+// noun picks the singular or plural word by count (singular at exactly
+// 1); counted puts the number in front of it.
+export function noun(n: number, singular: string, plural = `${singular}s`): string {
+  return n === 1 ? singular : plural
+}
+
+export function counted(n: number, singular: string, plural?: string): string {
+  return `${n} ${noun(n, singular, plural)}`
+}
+
 // formatRelative renders how long ago `iso` was, as a short "Xs/Xm/Xh/Xd
 // ago" string -- used where "how long ago" reads faster at a glance than
 // an exact clock time (see formatHM/formatTime for that instead), e.g.
@@ -209,18 +268,19 @@ export function formatBufferDepth(capacity: number, count: number, eventsPerSeco
 // clock skew between client and server reads as "just now", not
 // "-1s ago").
 export function formatRelative(iso: string, nowMs: number): string {
+  const age = ageSince(iso, nowMs)
+  if (!age) return iso
+  if (age.unit === 's' && age.n < 5) return 'just now'
+  return `${age.n}${age.unit} ago`
+}
+
+// ageSince is the shared front half of formatRelative and formatSpacedAge:
+// the age of `iso` at `nowMs` in ageParts' steps, never negative, or null
+// when `iso` does not parse.
+function ageSince(iso: string, nowMs: number): ReturnType<typeof ageParts> | null {
   const t = new Date(iso).getTime()
-  if (Number.isNaN(t)) return iso
-  const deltaMs = Math.max(0, nowMs - t)
-  const s = Math.floor(deltaMs / 1000)
-  if (s < 5) return 'just now'
-  if (s < 60) return `${s}s ago`
-  const m = Math.floor(s / 60)
-  if (m < 60) return `${m}m ago`
-  const h = Math.floor(m / 60)
-  if (h < 24) return `${h}h ago`
-  const d = Math.floor(h / 24)
-  return `${d}d ago`
+  if (Number.isNaN(t)) return null
+  return ageParts(Math.max(0, nowMs - t) / 1000)
 }
 
 // formatSpacedAge renders how long ago `iso` was in round 30's own
@@ -238,19 +298,12 @@ export function formatRelative(iso: string, nowMs: number): string {
 // a fact, not a fault"), and from Flags.svelte's own age formatter,
 // which never says "now": round 30's flags table has no sub-minute row
 // and its comment records that seconds there read "N s" instead (#688).
+// That is Flags' own wording over the shared step, ageParts.
 export function formatSpacedAge(iso: string, nowMs: number): string {
-  const t = new Date(iso).getTime()
-  if (Number.isNaN(t)) return iso
-  const deltaMs = Math.max(0, nowMs - t)
-  const s = Math.floor(deltaMs / 1000)
-  if (s < 5) return 'now'
-  if (s < 60) return `${s} s`
-  const m = Math.floor(s / 60)
-  if (m < 60) return `${m} m`
-  const h = Math.floor(m / 60)
-  if (h < 24) return `${h} h`
-  const d = Math.floor(h / 24)
-  return `${d} d`
+  const age = ageSince(iso, nowMs)
+  if (!age) return iso
+  if (age.unit === 's' && age.n < 5) return 'now'
+  return `${age.n} ${age.unit}`
 }
 
 // formatLastHeard renders Fleet's and Entities' "last heard" line in
@@ -282,11 +335,7 @@ export function formatLastHeard(iso: string, nowMs: number): string {
 
   const d = new Date(t)
   const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })
-  const startOfDay = (ms: number): number => {
-    const x = new Date(ms)
-    return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
-  }
-  const dayDiff = Math.round((startOfDay(nowMs) - startOfDay(t)) / 86_400_000)
+  const dayDiff = calendarDaysApart(t, nowMs)
   if (dayDiff <= 0) return time
   if (dayDiff <= 6) return `${d.toLocaleDateString(undefined, { weekday: 'long' })} ${time}`
   return `${formatDayMonth(iso)} ${time}`

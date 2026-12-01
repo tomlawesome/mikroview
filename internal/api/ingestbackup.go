@@ -15,7 +15,6 @@ package api
 // in the way.
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -108,11 +107,8 @@ func (s *Server) handleIngestRouterBackup(w http.ResponseWriter, r *http.Request
 	// the next tick.
 	s.BackupSlices.Sweep(now)
 
-	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
 	var req backupSliceRequest
-	if err := dec.Decode(&req); err != nil {
+	if err := decodeJSONBody(w, r, &req); err != nil {
 		http.Error(w, "the request body is not a router-backup slice", http.StatusBadRequest)
 		return
 	}

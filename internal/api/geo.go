@@ -56,8 +56,7 @@ func (s *Server) geoStatus() geoip.Status {
 //
 // Admin-only, like the rest of the Engine Room grid the card sits in.
 func (s *Server) handleGeoSettings(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.geoStatus())
@@ -74,13 +73,12 @@ type geoMaxMindRequest struct {
 
 // handleGeoIPinfoSet is PUT /api/settings/geo/ipinfo.
 func (s *Server) handleGeoIPinfoSet(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req geoIPinfoRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	s.geoKeyChange(w, r, geoip.IPinfo, "key set", func(actor string) error {
@@ -90,13 +88,12 @@ func (s *Server) handleGeoIPinfoSet(w http.ResponseWriter, r *http.Request) {
 
 // handleGeoMaxMindSet is PUT /api/settings/geo/maxmind.
 func (s *Server) handleGeoMaxMindSet(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req geoMaxMindRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	s.geoKeyChange(w, r, geoip.MaxMind, "key set", func(actor string) error {
@@ -115,8 +112,7 @@ func (s *Server) handleGeoMaxMindDelete(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) geoKeyRemove(w http.ResponseWriter, r *http.Request, id geoip.SourceID) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	s.geoKeyChange(w, r, id, "key removed", func(string) error {

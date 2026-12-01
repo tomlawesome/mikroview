@@ -692,29 +692,16 @@ func (d *activitySpikeDefinition) Learning(now time.Time) (LearningState, bool) 
 // Candidate params override window/threshold/baselineMultiplier -- the
 // three that decide firing -- exactly as before.
 func (d *activitySpikeDefinition) Replay(corpus Corpus, candidate Params) (Result, error) {
-	window, threshold, multiplier := d.window, d.threshold, d.multiplier
-	if len(candidate) > 0 {
-		validated, err := ValidateParams(activitySpikeReplaySchema, candidate)
-		if err != nil {
-			return Result{}, fmt.Errorf("engine: definition %q: replay candidate params: %w", d.def.ID, err)
-		}
-		if raw, ok := validated["window"]; ok {
-			parsed, err := time.ParseDuration(raw.(string))
-			if err != nil {
-				return Result{}, fmt.Errorf("engine: definition %q: replay candidate window: %w", d.def.ID, err)
-			}
-			window = parsed
-		}
-		if raw, ok := validated["threshold"]; ok {
-			threshold = raw.(int)
-		}
-		if raw, ok := validated["baselineMultiplier"]; ok {
-			multiplier = toFloat(raw)
-		}
+	overrides, err := applyReplayParams(d.def.ID, activitySpikeReplaySchema, candidate)
+	if err != nil {
+		return Result{}, err
 	}
-	if window <= 0 {
-		return Result{}, fmt.Errorf("engine: definition %q: replay window must be positive, got %s", d.def.ID, window)
+	window, err := overrides.Window("window", d.window)
+	if err != nil {
+		return Result{}, err
 	}
+	threshold := overrides.Int("threshold", d.threshold)
+	multiplier := overrides.Float("baselineMultiplier", d.multiplier)
 
 	rings := map[string]*CountRing{}
 	// Fresh, call-local, corpus-only state -- never the live d.baselines/

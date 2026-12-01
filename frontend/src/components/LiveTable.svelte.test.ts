@@ -26,6 +26,7 @@ import componentSource from './LiveTable.svelte?raw'
 // its own, and its cells share this table's one grid, so the two are
 // read together here (#1150).
 import eventRowSource from './EventRow.svelte?raw'
+import { clientEvent, flag } from '../lib/testing/fixtures'
 
 // The render cap is read through a getter so the two eviction tests below
 // can shrink it (#1543): eviction only needs the cap to be exceeded, and at
@@ -78,7 +79,7 @@ if (typeof ResizeObserver === 'undefined') {
 const { default: LiveTable } = await import('./LiveTable.svelte')
 
 function makeEvent(raw: string, overrides: Partial<ClientEvent> = {}): ClientEvent {
-  return {
+  return clientEvent({
     id: Math.random(),
     time: '2026-08-08T12:00:00Z',
     deviceId: 'router1',
@@ -89,7 +90,7 @@ function makeEvent(raw: string, overrides: Partial<ClientEvent> = {}): ClientEve
     raw,
     receivedAt: Date.now(),
     ...overrides,
-  }
+  })
 }
 
 beforeEach(() => {
@@ -1043,13 +1044,17 @@ describe('LiveTable squared columns (#644)', () => {
   // "no match" case that owns its own honest explanation elsewhere (the
   // country filter's disabled row, the ingest settings line) -- a bare
   // row has no country to guess at, so it renders nothing rather than a
-  // placeholder.
-  it('renders no flag at all when the event carries no country code', () => {
+  // placeholder. #1599: it still renders an empty slot of the same size, so
+  // the address stays where it would be with a flag.
+  it('renders an empty flag slot, no flag, when the event carries no country code', () => {
     const e = makeEvent('no-country-row', { srcIp: '10.0.10.2' })
     const { container } = render(LiveTable, { props: { events: [e] } })
     flushSync()
 
-    expect(container.querySelector('.cell.addr .geo')).toBeNull()
+    const slot = container.querySelector('.cell.addr .geo')
+    expect(slot).not.toBeNull()
+    expect(slot?.textContent?.trim()).toBe('')
+    expect(slot?.getAttribute('title') ?? '').toBe('')
   })
 })
 
@@ -1225,7 +1230,7 @@ describe('LiveTable restored columns (#717)', () => {
 // it breaks the left edge the tabular numerals line up on.
 describe('Flagged pathway row wash and mark (#685, #691)', () => {
   function activeFlag(target: string): Flag {
-    return {
+    return flag({
       id: 'f1',
       type: 'port_scan',
       target,
@@ -1234,7 +1239,7 @@ describe('Flagged pathway row wash and mark (#685, #691)', () => {
       firstSeen: '2026-01-01T00:00:00Z',
       lastSeen: '2026-01-01T00:00:00Z',
       cleared: false,
-    }
+    })
   }
 
   it('marks a row whose source carries an active flag, and leaves an ordinary row unmarked', () => {
@@ -1321,7 +1326,7 @@ describe('Flagged pathway row wash and mark (#685, #691)', () => {
 // there is more than one honest choice.
 describe('The ⚑ mark opens the flag it points at (#1201)', () => {
   function openFlag(id: string, target: string, firstSeen = '2026-01-01T00:00:00Z'): Flag {
-    return { id, type: 'port_scan', target, detail: '', count: 1, firstSeen, lastSeen: firstSeen, cleared: false }
+    return flag({ id, type: 'port_scan', target, detail: '', count: 1, firstSeen, lastSeen: firstSeen, cleared: false })
   }
 
   beforeEach(() => {
@@ -1381,7 +1386,7 @@ describe('The ⚑ mark opens the flag it points at (#1201)', () => {
 // a handful of flagged sources cost rows x flags instead of one pass.
 describe("EventRow reuses LiveTable's flag join instead of rescanning (#1269)", () => {
   function activeFlag(target: string): Flag {
-    return {
+    return flag({
       id: 'f1',
       type: 'port_scan',
       target,
@@ -1390,7 +1395,7 @@ describe("EventRow reuses LiveTable's flag join instead of rescanning (#1269)", 
       firstSeen: '2026-01-01T00:00:00Z',
       lastSeen: '2026-01-01T00:00:00Z',
       cleared: false,
-    }
+    })
   }
 
   it('never filters flagsState.list itself, however many flagged rows are drawn', async () => {
@@ -1430,7 +1435,7 @@ describe("EventRow reuses LiveTable's flag join instead of rescanning (#1269)", 
 // needed. These pin that nothing draws it and nothing fetches for it.
 describe('the foot band is gone (round 36/37)', () => {
   function repeatedDrops(): Flag {
-    return {
+    return flag({
       id: 'rd1',
       type: 'repeated_drops',
       target: '10.0.20.11 -> port 445',
@@ -1440,7 +1445,7 @@ describe('the foot band is gone (round 36/37)', () => {
       lastSeen: new Date(Date.now() - 60_000).toISOString(),
       cleared: false,
       evidence: { hosts: ['10.0.40.5'] },
-    }
+    })
   }
 
   it('renders no band, even with every fact it used to draw available', () => {

@@ -24,7 +24,7 @@
 <h3>Your password, to mint {wizardRun.name}’s token.</h3>
 <p class="hint">
   Minting opens the log port for {wizardRun.addr}, for 15 minutes, so it asks for your password at that moment. The
-  token goes at the end of the block.
+  token goes at the end of the logs part.
 </p>
 <div class="form single">
   <div class="v">

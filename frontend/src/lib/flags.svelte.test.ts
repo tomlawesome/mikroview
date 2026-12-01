@@ -22,11 +22,12 @@ vi.mock('./api', async (importOriginal) => {
 import type { FlagsResponse } from './api'
 import { deleteFlagVerdict, fetchFlags, setFlagVerdict, updateFlagNote } from './api'
 import { buildCampaigns, extractSourceIp, flagsState, targetParts } from './flags.svelte'
+import { flag as flagFixture } from './testing/fixtures'
 
 let nextId = 1
 
 function flag(type: FlagType, target: string, overrides: Partial<Flag> = {}): Flag {
-  return {
+  return flagFixture({
     id: `f${nextId++}`,
     type,
     target,
@@ -36,7 +37,7 @@ function flag(type: FlagType, target: string, overrides: Partial<Flag> = {}): Fl
     lastSeen: '2026-01-01T00:00:00Z',
     cleared: false,
     ...overrides,
-  }
+  })
 }
 
 // flagsState is a module-level singleton (see flags.svelte.ts), so every

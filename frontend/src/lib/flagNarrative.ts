@@ -9,7 +9,7 @@
 // sentence below states only what that evidence actually shows. Plain,
 // specific, never scolding: no "malicious", no exclamation, no
 // security-vendor register.
-import { formatDayMonth, formatHM } from './format'
+import { counted, formatDayMonth, formatHM } from './format'
 import type { Flag, FlagType } from './types'
 
 const SMALL_NUMBERS = [
@@ -79,10 +79,6 @@ function listPortsPhrase(ports: number[]): string {
   return `ports ${unique.slice(0, -1).join(', ')} and ${unique[unique.length - 1]}`
 }
 
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? '' : 's'}`
-}
-
 // Sentence-initial capitalisation for a spelled-out count -- "Nine
 // identical attempts", "Three distinct sources" -- the two stories
 // below that open a sentence with spellSmall() rather than the target.
@@ -123,26 +119,26 @@ const STORIES: Partial<Record<FlagType, (f: Flag) => string>> = {
     const ports = f.evidence?.ports ?? []
     const desc =
       ports.length >= 2
-        ? `${plural(ports.length, 'port')} (${Math.min(...ports)}–${Math.max(...ports)})`
+        ? `${counted(ports.length, 'port')} (${Math.min(...ports)}–${Math.max(...ports)})`
         : ports.length === 1
           ? `port ${ports[0]}`
-          : plural(f.count, 'port')
+          : counted(f.count, 'port')
     return `${f.target} touched ${desc}${durationClause(span(f))} -- one source, walking the doors in order.`
   },
   critical_port: (f) => {
     const portsPhrase = listPortsPhrase(f.evidence?.ports ?? [])
-    return `${f.target} made ${plural(f.count, 'attempt')} against ${portsPhrase}${durationClause(span(f))} -- ports this deployment has flagged as worth knowing about the moment anything external asks.`
+    return `${f.target} made ${counted(f.count, 'attempt')} against ${portsPhrase}${durationClause(span(f))} -- ports this deployment has flagged as worth knowing about the moment anything external asks.`
   },
   // The confidence number is not cited here (#988, round 47): the
   // drawer's own scored line under the story carries it, for every
   // scored type, as the detector's number rather than a likelihood.
   activity_spike: (f) =>
-    `${f.target} fired ${plural(f.count, 'time')}${durationClause(span(f))}, well above what this host normally does in that stretch.`,
+    `${f.target} fired ${counted(f.count, 'time')}${durationClause(span(f))}, well above what this host normally does in that stretch.`,
   global_spike: (f) =>
-    `The whole network fired ${plural(f.count, 'time')}${durationClause(span(f))}, well above its usual baseline for the hour. No single source stands out -- the rise is broad, not one actor.`,
+    `The whole network fired ${counted(f.count, 'time')}${durationClause(span(f))}, well above its usual baseline for the hour. No single source stands out -- the rise is broad, not one actor.`,
   distributed_brute_force: (f) => {
     const hostCount = f.evidence?.hosts?.length || f.count
-    return `${capitalize(spellSmall(hostCount))} distinct source${hostCount === 1 ? '' : 's'} tried ${f.target}${durationClause(span(f))}, ${plural(f.count, 'attempt')} between them -- no single one repeating enough to explain the total alone.`
+    return `${capitalize(spellSmall(hostCount))} distinct source${hostCount === 1 ? '' : 's'} tried ${f.target}${durationClause(span(f))}, ${counted(f.count, 'attempt')} between them -- no single one repeating enough to explain the total alone.`
   },
   outbound_anomaly: (f) => {
     const hostCount = f.evidence?.hosts?.length || f.count
@@ -153,22 +149,22 @@ const STORIES: Partial<Record<FlagType, (f: Flag) => string>> = {
     return `${f.target} reached ${spellSmall(hostCount)} other host${hostCount === 1 ? '' : 's'} on the network${durationClause(span(f))}, more than a single device usually needs to talk to inside its own zone.`
   },
   rule_spike: (f) =>
-    `Rule ${f.target} fired ${plural(f.count, 'time')}${durationClause(span(f))}, well above its own usual rate -- the rule itself hasn't changed, only how often something is hitting it.`,
+    `Rule ${f.target} fired ${counted(f.count, 'time')}${durationClause(span(f))}, well above its own usual rate -- the rule itself hasn't changed, only how often something is hitting it.`,
   repeated_drops: (f) => {
     const cadence = f.count > 1 ? `, one every ${humanizeDuration(span(f) / (f.count - 1))}` : ''
     return `${capitalize(spellSmall(f.count))} identical attempt${f.count === 1 ? '' : 's'}${cadence} -- machine-regular, not a person retrying -- every one refused at the same boundary.`
   },
   low_slow_scan: (f) =>
-    `${f.target} has been probing slowly enough to stay under a burst threshold -- ${plural(f.count, 'attempt')} spread over ${humanizeDuration(span(f)) || 'a long stretch'}, still adding up to a scan.`,
+    `${f.target} has been probing slowly enough to stay under a burst threshold -- ${counted(f.count, 'attempt')} spread over ${humanizeDuration(span(f)) || 'a long stretch'}, still adding up to a scan.`,
   off_hours_activity: (f) => {
     const stretch = humanizeDuration(span(f))
-    return `${f.target} logged ${plural(f.count, 'event')}${stretch ? ` over ${stretch}` : ''} during a stretch of the clock it has no established history of using.`
+    return `${f.target} logged ${counted(f.count, 'event')}${stretch ? ` over ${stretch}` : ''} during a stretch of the clock it has no established history of using.`
   },
   device_silence: (f) => `${f.target} has gone quiet -- nothing heard from it since ${formatHM(f.lastSeen)}, longer than its usual check-in gap.`,
   new_device: (f) => `${f.target} has never been seen on this network before now -- MikroView's device history has no prior record of it.`,
   stale_rule: (f) => `Rule ${f.target} hasn't fired in a long time -- dead weight, or a hole nobody needs open anymore, either way worth a look.`,
   unexpected_mail_sender: (f) =>
-    `${f.target} has no record of ever being tagged a mail sender, and just made ${f.count > 1 ? plural(f.count, 'outbound connection') : 'an outbound connection'} on an SMTP port${durationClause(span(f))}. Quiet devices don't send mail on their own; compromised ones do.`,
+    `${f.target} has no record of ever being tagged a mail sender, and just made ${f.count > 1 ? counted(f.count, 'outbound connection') : 'an outbound connection'} on an SMTP port${durationClause(span(f))}. Quiet devices don't send mail on their own; compromised ones do.`,
   known_bad_ip: (f) => {
     const detail = f.detail ? f.detail.charAt(0).toLowerCase() + f.detail.slice(1) : 'matches a known-bad range'
     return `${f.target} ${detail} -- a locally-cached range from a vetted threat-intel feed, not a judgment based on anything seen here.`
@@ -184,7 +180,7 @@ function defaultHeadline(f: Flag): string {
 }
 
 function defaultStory(f: Flag): string {
-  return `${f.target}: ${f.detail} -- ${plural(f.count, 'occurrence')} since ${formatHM(f.firstSeen)}.`
+  return `${f.target}: ${f.detail} -- ${counted(f.count, 'occurrence')} since ${formatHM(f.firstSeen)}.`
 }
 
 export function headlineFor(f: Flag): string {

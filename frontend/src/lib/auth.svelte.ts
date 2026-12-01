@@ -29,6 +29,7 @@ import { configEditorState } from "./configEditor.svelte";
 import { serverModeState } from "./serverMode.svelte";
 import { preferencesState } from "./preferences.svelte";
 import { tourState } from "./tour.svelte";
+import { playSignOut } from "./signOutFx";
 import type { AuthSession } from "./types";
 
 // 2a of the v0.6.0 audit's #1083 follow-up: after a sign-out or a 401
@@ -513,15 +514,44 @@ class AuthState {
     return null;
   }
 
-  // The local session is cleared either way, deliberately: a user who
-  // pressed Sign out must not be left looking signed in because the
-  // request failed. The error is returned so the caller can say the
+  // #1573: Sign out plays the way out (lib/signOutFx.ts) from the click,
+  // with the preference flush and the sign-out request alongside it, and
+  // reloads once, when the request has succeeded and the exit is done.
+  //
+  // While the exit plays, the app under its tiles must look undisturbed:
+  // nothing here sets state to 'unauthenticated' or clears the session
+  // stores until it has finished, or the sign-in screen would mount under
+  // the canvas and the app would empty out through the gaps between
+  // tiles. For the same reason handleUnauthorized() does nothing while
+  // `signingOut` is set: once the request has ended the server session,
+  // the polls still running answer 401, and the sign-out owns the one
+  // reload.
+  //
+  // A second call while one runs starts nothing new: it gets the first
+  // one's result.
+  //
+  // On a failed request the exit is cancelled first (the app shows again)
+  // and the local session is then cleared all the same, deliberately: a
+  // user who pressed Sign out must not be left looking signed in because
+  // the request failed. The error is returned so the caller can say the
   // server-side session may still be live, which is the part that
   // actually matters to them -- and that is also why the reload only
   // happens on success: with the cookie still valid, a reload would
   // check() straight back into the account the user just tried to
   // leave.
-  async logout(): Promise<string | null> {
+  private signingOut: Promise<string | null> | null = null;
+
+  logout(): Promise<string | null> {
+    if (this.signingOut) return this.signingOut;
+    const run = this.runLogout().finally(() => {
+      this.signingOut = null;
+    });
+    this.signingOut = run;
+    return run;
+  }
+
+  private async runLogout(): Promise<string | null> {
+    const exit = playSignOut();
     // #1283: send any preference change still sitting inside its 500ms
     // debounce window before the server call below ends the session --
     // clearSessionState() further down drops the in-memory record
@@ -529,6 +559,8 @@ class AuthState {
     // then the session may already be gone.
     await preferencesState.flush();
     const err = await logout();
+    if (err) exit.cancel();
+    else await exit.done;
     this.state = "unauthenticated";
     this.username = "";
     this.role = "";
@@ -591,6 +623,8 @@ class AuthState {
   // burst of 401s from several in-flight polls reloading more than
   // once.
   handleUnauthorized() {
+    // #1573: a sign-out in progress owns the one reload (see logout()).
+    if (this.signingOut) return;
     if (!this.inSession()) return;
     if (!unauthorizedClaim) {
       this.bounceUnauthorized();
@@ -616,6 +650,9 @@ class AuthState {
   }
 
   private bounceUnauthorized() {
+    // #1573: a claim that started before the sign-out may answer during
+    // it; the sign-out still owns the one reload (see logout()).
+    if (this.signingOut) return;
     if (this.inSession()) {
       this.state = "unauthenticated";
       this.username = "";
