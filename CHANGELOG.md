@@ -18,6 +18,11 @@ rewritten.
 
 ### Changed
 
+- **New settings are a list you tick** (#1587). Settings ▸ Upgrade lists
+  each setting this version understands that your config.yaml does not
+  set, with one line on what it does and what MikroView does without it.
+  Tick the ones you want and copy one block built from them, ready to
+  paste into config.yaml.
 - **The fasttrack dummy rule no longer counts as a rule** (#1590). The
   Fall's bands, the Topography, Entities and router-lookup rule counts and
   a watchlist entry's coverage skip the dynamic row RouterOS adds when
