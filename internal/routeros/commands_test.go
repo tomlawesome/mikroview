@@ -79,9 +79,21 @@ func TestCaTrustCommands(t *testing.T) {
 	if placeholders.MatchString(cmd) {
 		t.Errorf("caTrustCommands leaked a placeholder: %s", cmd)
 	}
-	// #1589: the exact text moved into TestCaTrustCommandsWrapsTheFetchInADo.
+	// #1589: the :do wrapper is pinned in TestCaTrustCommandsWrapsTheFetchInADo.
 	if !strings.Contains(cmd, "/certificate import file-name=mikroview-ca.crt passphrase=\"\"") {
 		t.Errorf("caTrustCommands lost the import line: %s", cmd)
+	}
+	// The fetch must save the file the import reads, and must not check
+	// the certificate: the router does not trust this CA until the import
+	// has run, so check-certificate=yes would refuse the fetch (#1602).
+	fetch := regexp.MustCompile(`/tool fetch [^\n]*`).FindString(cmd)
+	dst := regexp.MustCompile(`\bdst-path=(\S+)`).FindStringSubmatch(fetch)
+	imp := regexp.MustCompile(`/certificate import file-name=(\S+)`).FindStringSubmatch(cmd)
+	if dst == nil || imp == nil || dst[1] != imp[1] {
+		t.Errorf("the fetch's dst-path does not match the import's file-name:\n%s", cmd)
+	}
+	if cc := regexp.MustCompile(`\bcheck-certificate=(\S+)`).FindStringSubmatch(fetch); cc == nil || cc[1] != "no" {
+		t.Errorf("the fetch must say check-certificate=no:\n%s", cmd)
 	}
 }
 
