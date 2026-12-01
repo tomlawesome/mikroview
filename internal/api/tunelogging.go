@@ -479,33 +479,51 @@ func buildTuneLoggingRules(s *Server, device string, ex *export.Export, darkBoun
 // and says which rows are dynamic (#1602 A3-F1): with no push, a push
 // without the "dynamic" field, or a push too short to hold r, matcherFor
 // returns no matcher and why, the cause the render refusal names.
-func matcherFor(rules []export.Rule, r export.Rule, pushed []ingest.FilterRule, havePushed bool) (matcher, why string) {
-	if r.Comment != "" {
-		count := 0
-		for _, other := range rules {
-			if other.Comment == r.Comment {
-				count++
-			}
-		}
-		for _, p := range pushed {
-			if p.Dynamic && p.Comment == r.Comment {
-				count++
-			}
-		}
-		if count == 1 {
-			return fmt.Sprintf("[find comment=%s]", export.Quote(r.Comment)), ""
-		}
+func matcherFor(r export.Rule, m matchIndex) (matcher, why string) {
+	if r.Comment != "" && m.comments[r.Comment] == 1 {
+		return fmt.Sprintf("[find comment=%s]", export.Quote(r.Comment)), ""
 	}
-	rows := nonDynamicFilterRules(pushed)
 	switch {
-	case !havePushed:
+	case !m.havePushed:
 		return "", "it has no rule list from this router yet (one arrives with each push, about every 20 minutes, and none is kept across a MikroView restart). Wait for the next push, then render again"
-	case !dynamicKnown(pushed):
+	case !m.dynamicKnown:
 		return "", "this router is still running an older setup block, whose push does not mark the rows RouterOS adds itself (fasttrack adds one). Paste the setup block again on the router (Run setup…), wait for its next push (about 20 minutes), then render again"
-	case r.Index < 0 || r.Index >= len(rows):
+	case r.Index < 0 || r.Index >= len(m.rows):
 		return "", "the router's last push has fewer rules than this export. Wait for its next push (about 20 minutes), then render again"
 	}
-	return fmt.Sprintf("[find numbers=%d]", int(rows[r.Index].Ordinal)), ""
+	return fmt.Sprintf("[find numbers=%d]", int(m.rows[r.Index].Ordinal)), ""
+}
+
+// matchIndex is what matcherFor reads, built once per render by
+// newMatchIndex so each lookup is constant time (#1602 P2-X1: scanning
+// every rule for every selected rule was quadratic). comments counts each
+// comment across the export's filter rules and the push's dynamic rows;
+// rows is the push's non-dynamic rows.
+type matchIndex struct {
+	comments     map[string]int
+	rows         []ingest.FilterRule
+	havePushed   bool
+	dynamicKnown bool
+}
+
+func newMatchIndex(rules []export.Rule, pushed []ingest.FilterRule, havePushed bool) matchIndex {
+	comments := make(map[string]int, len(rules))
+	for _, r := range rules {
+		if r.Comment != "" {
+			comments[r.Comment]++
+		}
+	}
+	for _, p := range pushed {
+		if p.Dynamic && p.Comment != "" {
+			comments[p.Comment]++
+		}
+	}
+	return matchIndex{
+		comments:     comments,
+		rows:         nonDynamicFilterRules(pushed),
+		havePushed:   havePushed,
+		dynamicKnown: dynamicKnown(pushed),
+	}
 }
 
 // buildTuneLoggingCommands renders the render response's "commands"
@@ -536,6 +554,7 @@ func buildTuneLoggingCommands(ex *export.Export, selected []int, prefixFor expor
 	}
 	sort.Ints(ids)
 
+	m := newMatchIndex(ex.FilterRules, pushed, havePushed)
 	var lines []string
 	for _, id := range ids {
 		r := byIndex[id]
@@ -543,7 +562,7 @@ func buildTuneLoggingCommands(ex *export.Export, selected []int, prefixFor expor
 		if prefix == "" {
 			prefix = r.LogPrefix
 		}
-		matcher, why := matcherFor(ex.FilterRules, r, pushed, havePushed)
+		matcher, why := matcherFor(r, m)
 		if why != "" {
 			return "", fmt.Sprintf("rule %d (action=%s, comment %q) can only be picked out by its position in the router's rule list, and MikroView cannot be sure of that position: %s; or untick the rule, or give it a comment no other rule has and export again.", r.Index, effectiveFilterAction(r.Action), r.Comment, why)
 		}

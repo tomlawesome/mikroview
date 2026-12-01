@@ -140,6 +140,15 @@ rewritten.
   so a rule is matched to the events it fired. One browser helper now
   quotes text for a pasted RouterOS command, in place of two copies.
 
+### Security
+
+- **A huge rule export no longer ties up a CPU** (#1602). Working out
+  each rule's log-prefix, and which rules a render can pick out by
+  comment, took time that grew with the square of the rule count, so one
+  2 MiB export to Tune logging, sent by any signed-in account, kept a core
+  busy for minutes. Both now grow in step with the rule count; every
+  label handed out is the same as before.
+
 ## [0.7.1] - 2026-11-26
 
 ### Security

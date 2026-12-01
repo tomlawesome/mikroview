@@ -103,6 +103,46 @@ func ruleLabelBase(r PrefixRule) string {
 // like a taken one. A rule wearing its class prefix counts as unnamed.
 // taken is not changed; AssignLogPrefixes is what grows it across a table.
 func LogPrefixForRule(r PrefixRule, taken map[string]bool) string {
+	return logPrefixForRule(r, taken, nil)
+}
+
+// suffixBand names one run of suffixed candidates: the cut stem and the
+// suffix's digit count. Every candidate cut+"-"+n with a w-digit n belongs
+// to exactly one band, whichever base it was cut from (truncation makes
+// different bases share bands).
+type suffixBand struct {
+	cut string
+	w   int
+}
+
+// bandStart is the first suffix number of a w-digit band: 2 for one digit
+// (the walk starts at -2), else 10^(w-1).
+func bandStart(w int) int {
+	if w == 1 {
+		return 2
+	}
+	n := 1
+	for ; w > 1; w-- {
+		n *= 10
+	}
+	return n
+}
+
+// logPrefixForRule is LogPrefixForRule with an optional next-free cursor
+// per suffixBand (#1602 P2-X1): the smallest n in the band not yet seen
+// taken. The cursor is only a hint for where the walk resumes; every
+// candidate is still checked against taken and the class-prefix test, so
+// the label is the one the plain walk from -2 finds. That holds because
+// taken only grows while a cursor map lives (one AssignLogPrefixes call):
+// a candidate the cursor stepped over was taken then and is taken now. The
+// cursor advances only past a taken candidate it stood on, never past one
+// skipped for spelling the class prefix, which another action may still
+// use. The unsuffixed base is always checked first, uncached: whether it
+// is free depends on the action. With next nil this is the plain walk and
+// writes nothing. With a cursor, a table costs time linear in its rules:
+// each call checks at most one candidate per band plus the taken ones it
+// steps over, and each taken candidate is stepped over once per band.
+func logPrefixForRule(r PrefixRule, taken map[string]bool, next map[suffixBand]int) string {
 	if ownPrefix(r) {
 		return r.LogPrefix
 	}
@@ -110,24 +150,49 @@ func LogPrefixForRule(r PrefixRule, taken map[string]bool) string {
 	if !ok {
 		return ""
 	}
+	blocked := func(label string) bool {
+		return taken[label] || IsClassPrefix(string(code)+"|"+label+"|", r.Action)
+	}
 	base := ruleLabelBase(r)
-	label := base
-	for n := 2; taken[label] || IsClassPrefix(string(code)+"|"+label+"|", r.Action); n++ {
+	if !blocked(base) {
+		return string(code) + "|" + base + "|"
+	}
+	for n := 2; ; n++ {
 		suffix := "-" + strconv.Itoa(n)
 		cut := base
 		if len(cut) > maxSlugLen-len(suffix) {
 			cut = strings.TrimRight(cut[:maxSlugLen-len(suffix)], "-")
 		}
-		label = cut + suffix
+		label := cut + suffix
+		if next != nil {
+			band := suffixBand{cut: cut, w: len(suffix) - 1}
+			cur, seen := next[band]
+			if !seen {
+				cur = bandStart(band.w)
+			}
+			if cur > n {
+				// Resume at the cursor. It may be the next band's first
+				// number, so the next pass recomputes suffix and cut.
+				n = cur - 1
+				continue
+			}
+			if n == cur && taken[label] {
+				next[band] = n + 1
+			}
+		}
+		if !blocked(label) {
+			return string(code) + "|" + label + "|"
+		}
 	}
-	return string(code) + "|" + label + "|"
 }
 
 // AssignLogPrefixes gives every rule of one router's table its per-rule
 // log-prefix, in table order, independent of any selection: labels are
 // unique per router, so the answer depends on the whole table. taken
 // starts as every label an operator's own prefix already wears and grows
-// with each label handed out.
+// with each label handed out; next holds the per-band cursors that keep a
+// table with many repeated labels linear rather than quadratic (#1602
+// P2-X1), without changing any label.
 func AssignLogPrefixes(rules []PrefixRule) []string {
 	taken := map[string]bool{}
 	for _, r := range rules {
@@ -138,9 +203,10 @@ func AssignLogPrefixes(rules []PrefixRule) []string {
 			taken[label] = true
 		}
 	}
+	next := map[suffixBand]int{}
 	out := make([]string, len(rules))
 	for i, r := range rules {
-		p := LogPrefixForRule(r, taken)
+		p := logPrefixForRule(r, taken, next)
 		out[i] = p
 		if p != "" && !ownPrefix(r) {
 			if _, label, _ := stripPrefix(p); label != "" {
