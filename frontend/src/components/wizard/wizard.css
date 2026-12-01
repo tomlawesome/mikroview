@@ -37,8 +37,14 @@
 .wiz .bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 0 20px; }
 .wiz .bar .wm { opacity: 0; transition: opacity 400ms; }
 .wiz.page.live .bar .wm { opacity: 1; }
-.wiz .bar .chips { display: flex; gap: 8px; margin-left: 18px; overflow: hidden; }
+.wiz .bar .chips { display: flex; gap: 8px; margin-left: 18px; overflow: hidden; min-width: 0; }
+.wiz .bar .right { flex: none; }
 .wiz .bar .right { margin-left: auto; display: flex; gap: 10px; align-items: center; font: 12px var(--font-mono); color: var(--fg-dim); }
+/* Close (#1586): last in the bar, never shrinks or clips; the chips give way first. */
+.wiz .bar button.wclose { flex: none; display: inline-flex; align-items: center; gap: 8px; margin-left: 8px; padding: 4px 10px 4px 12px; border: 1px solid var(--border); border-radius: 5px; background: transparent; font: 12px var(--font-sans); color: var(--fg-muted); white-space: nowrap; cursor: pointer; }
+.wiz .bar button.wclose span { font-size: 13px; line-height: 1; color: var(--fg); }
+.wiz .bar button.wclose:hover { color: var(--fg); border-color: var(--fg-muted); }
+.wiz .bar button.wclose:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .wiz .striprow { grid-column: 1 / 3; padding: 0 20px 0 20px; }
 .wiz .striprow .ovstrip { transition: gap 500ms; }
 .wiz .striprow .ovtick { transition: background 400ms, opacity 400ms, flex 500ms; }
@@ -137,8 +143,23 @@
 .wiz .form .v input { width: 320px; }
 .wiz .form .problem { margin: 0; min-height: 1.3em; font-size: 12.5px; color: var(--warn); }
 /* the drop box, when closed (#1361): a caution under Back up nightly with one act, and its receipt once opened from here */
-.wiz .form .v .cautionbox.dropbox { margin-top: 6px; max-width: 480px; }
-.wiz .form .v .opened { margin: 6px 0 0; max-width: 480px; font-size: 12.5px; line-height: 1.55; color: var(--accept); }
+/* The drop box is the form's fifth row (#1584, design AP): the label column
+   names it, the value column holds the words, and the password field is the
+   form's own 320px. A caution dot sits beside the label until it is open. */
+.wiz .form .k.dbk { position: relative; }
+.wiz .form .k.dbk i { position: absolute; left: -14px; top: 15px; width: 6px; height: 6px; border-radius: 50%; background: var(--caution); }
+.wiz .form .k.dbk.open i { background: var(--accept); }
+.wiz .form .v.dbv { padding-top: 9px; gap: 10px; max-width: 500px; }
+.wiz .form .v .dbx-say { margin: 0; font-size: 13px; line-height: 1.55; color: var(--fg-muted); }
+.wiz .form .v .dbx-say b { color: var(--caution); font-weight: 600; }
+.wiz .form .v.dbv.open .dbx-say { color: var(--fg); }
+.wiz .form .v.dbv.open .dbx-say b { color: var(--accept); }
+
+/* Re-enrol… (#1592): what stands, and what was never seen */
+.wiz .form .v .fixed { margin: 0; padding: 9px 0; font: 14px var(--font-mono); color: var(--fg); }
+.wiz .form .v .stood, .wiz .form .v .unknown { margin: 4px 0 0; max-width: 500px; font-size: 12.5px; line-height: 1.55; }
+.wiz .form .v .stood { color: var(--accept); }
+.wiz .form .v .unknown { color: var(--log); }
 .wiz .seg { display: inline-flex; align-self: flex-start; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .wiz.page .seg button { border: 0; border-radius: 0; padding: 8px 14px; background: transparent; color: var(--fg-muted); }
 .wiz.page .seg button + button { border-left: 1px solid var(--border); }

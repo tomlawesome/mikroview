@@ -18,6 +18,15 @@ rewritten.
 
 ### Changed
 
+- **The fasttrack dummy rule no longer counts as a rule** (#1590). The
+  Fall's bands, the Topography, Entities and router-lookup rule counts and
+  a watchlist entry's coverage skip the dynamic row RouterOS adds when
+  fasttrack is on, so it no longer sets a band's subtitle or makes "no
+  rule" read as "rules exist but none log".
+- **The setup wizard's drop box is a row of the router form** (#1584). The
+  "drop box is closed" caution is no longer a separate box under Back up
+  nightly: it is a labelled fifth row, with the password field, Open and
+  Cancel in that row at the form's own width.
 - **API refusals use one wording each** (#1513). A bad request body
   answers `invalid request body`, a missing admin role `admin role
   required`, and too many attempts `too many attempts, try again later`.
@@ -32,6 +41,34 @@ rewritten.
   off the edge, and if it fits neither way it scrolls inside itself. It
   moves with the list when you scroll, and closes when its (i) scrolls out
   of view.
+- **The setup wizard's one paste works on a real router** (#1589, #1591,
+  #1593). Pasted whole, the block lost the start of every line that arrived
+  while a `/tool fetch` was printing its progress, so the push and backup
+  scripts were never saved. The block is now wrapped in `{` … `}`, so the
+  router reads all of it before running any of it. Its parts run
+  certificate, logs, push, backup: the enrol line now comes before anything
+  that posts to MikroView, and a new logging rule sends it, because the
+  firewall rule never forwarded a line logged from the terminal, so the
+  router never enrolled. That rule matches the enrol line alone, so none of
+  the router's other script lines are sent. The first push and backup start in the background
+  and retry for about three minutes until MikroView accepts them, instead of
+  running at once and being refused. A certificate fetch that fails stops
+  the paste with one sentence saying so. Pasting the new block once also
+  enrols a router set up with v0.7.1 or earlier that never enrolled; every
+  router is asked to paste again in this release anyway, for #1577 below.
+- **The setup wizard has a way out again** (#1586). A **Close ✕** button
+  sits last in the top bar, and Esc does the same from anywhere in the
+  wizard; with the drop box's password open, the first Esc folds it and the
+  second closes, and an armed Forget is disarmed the same way. Nothing is
+  undone, focus returns to the control that opened the wizard, and Run
+  setup… reopens it at the first step still waiting.
+- **Finished wizard steps are green** (#1597). Every finished step in the
+  setup wizard's rail and in "Where setup stands" is drawn in the one green,
+  so the finished rules step no longer reads as a failure.
+- **Re-enrol… opens on the router step when a choice has no evidence** (#1592).
+  A push or backup the router never sent is left unanswered, with a note
+  saying why, instead of shown as No; the heading names the router, its name
+  is fixed, and Next waits until the choice is answered.
 - **Country flags line up in the live view** (#1599). The flag no longer
   moves with the length of the address or host name and no longer sits
   against its last character. It now has its own slot at the right edge
@@ -52,6 +89,8 @@ rewritten.
   The table keeps its full height instead of shrinking to a sliver.
 - **Copy and the tick boxes on the Tag firewall rules step work after a copy** (#1596).
   Copy flashes "Copied", returns to "Copy — N rules", and each copy re-records the chosen rules.
+- **The first start after upgrading from 0.6.1 no longer warns that another process changed settings, setup and suggestions** (#1583).
+  The warnings came from MikroView's own one-time re-seal of those files; no data was lost. A change made by a real second process still warns.
 
 - **A history longer than 365 days is kept, and Settings says so** (#1512).
   `history.days` above 365, the most the Settings slider sets, is now

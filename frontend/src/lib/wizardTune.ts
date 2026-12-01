@@ -23,6 +23,7 @@
 
 import type { RouterFilterRule } from './api'
 import { boundariesFromRules, boundaryKeyOf, logPrefixSlug } from './fall.svelte'
+import { isDynamicRule } from './dynamicRule'
 import { quoteScript } from './routerosQuote'
 
 export interface TuneRule {
@@ -91,7 +92,7 @@ export function proposeRules(
   prefixes: Readonly<Record<string, string>>,
   renames: readonly number[] = [],
 ): TuneProposal {
-  const rules = pushed.filter((r) => r.dynamic !== true)
+  const rules = pushed.filter((r) => !isDynamicRule(r))
   const boundaries = boundariesFromRules([...rules], rules.length > 0)
   const byKey = new Map(boundaries.map((b) => [b.key, b]))
   const rename = new Set(renames)

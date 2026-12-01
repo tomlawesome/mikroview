@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -78,11 +79,9 @@ func TestCaTrustCommands(t *testing.T) {
 	if placeholders.MatchString(cmd) {
 		t.Errorf("caTrustCommands leaked a placeholder: %s", cmd)
 	}
-	// Byte-identical to setupsteps.ts's caTrustCommands('192.0.2.10:8080').
-	want := "/tool fetch url=\"https://192.0.2.10:8080/ca.crt\" check-certificate=no dst-path=mikroview-ca.crt\n" +
-		"/certificate import file-name=mikroview-ca.crt passphrase=\"\""
-	if cmd != want {
-		t.Errorf("caTrustCommands =\n%s\nwant\n%s", cmd, want)
+	// #1589: the exact text moved into TestCaTrustCommandsWrapsTheFetchInADo.
+	if !strings.Contains(cmd, "/certificate import file-name=mikroview-ca.crt passphrase=\"\"") {
+		t.Errorf("caTrustCommands lost the import line: %s", cmd)
 	}
 }
 
@@ -903,7 +902,7 @@ func TestScriptAddIsOneConsoleLine(t *testing.T) {
 			if strings.HasPrefix(line, ":if ([:len [/system script find") && !strings.HasSuffix(line, "\" }") {
 				t.Errorf("%s: the script add does not end on its own line:\n%.300s", name, line)
 			}
-			if !strings.HasPrefix(line, ":if (") && !strings.HasPrefix(line, "/") {
+			if !strings.HasPrefix(line, ":if (") && !strings.HasPrefix(line, ":execute ") && !strings.HasPrefix(line, "/") {
 				t.Errorf("%s: a line that is no console command -- a source broken across lines?\n%.200s", name, line)
 			}
 		}
@@ -935,7 +934,9 @@ func TestScheduleCommands(t *testing.T) {
 		":set recs (\\$recs, 1)"
 	want := ":if ([:len [/system script find name=mv-push]] = 0) do={ /system script add name=mv-push policy=read,test source=\"" + source + "\" } else={ /system script set [find name=mv-push] policy=read,test source=\"" + source + "\" }\n" +
 		":if ([:len [/system scheduler find name=mv-push]] = 0) do={ /system scheduler add name=mv-push interval=20m policy=read,test on-event=\"/system script run mv-push\" } else={ /system scheduler set [find name=mv-push] interval=20m policy=read,test on-event=\"/system script run mv-push\" disabled=no }\n" +
-		"/system script run mv-push"
+		""
+	want = strings.TrimSuffix(want, "\n") // #1589: no foreground run line any more
+	cmd = scheduleWithoutBackgroundRun(cmd)
 	if cmd != want {
 		t.Errorf("scheduleCommands =\n%s\nwant\n%s", cmd, want)
 	}
@@ -954,8 +955,8 @@ func TestScheduleCommandsCarriesTheWholePushScript(t *testing.T) {
 	if !strings.HasPrefix(got, `:if ([:len [/system script find name=mv-push]] = 0) do={ /system script add name=mv-push policy=read,test source="`) {
 		t.Errorf("ScheduleCommands did not open with the guarded script add:\n%s", got)
 	}
-	if !strings.HasSuffix(got, "\n/system script run mv-push") {
-		t.Errorf("ScheduleCommands did not end by running it once:\n%s", got)
+	if !strings.Contains(got, ":execute") {
+		t.Errorf("ScheduleCommands did not start the first run in the background:\n%s", got)
 	}
 	// The body is in there, escaped -- which is the whole point, so it
 	// is checked by un-escaping rather than by substring.
@@ -1113,8 +1114,8 @@ func TestBothNightlyScriptsExportHideSensitive(t *testing.T) {
 
 func TestBackupScheduleCommandsMatchesRound45(t *testing.T) {
 	got := BackupScheduleCommands("a")
-	want := ":if ([:len [/system scheduler find name=mv-backup]] = 0) do={ /system scheduler add name=mv-backup interval=1d start-time=03:00:00 policy=read,write,test,sensitive on-event=\"/system script run mv-backup\" } else={ /system scheduler set [find name=mv-backup] interval=1d start-time=03:00:00 policy=read,write,test,sensitive on-event=\"/system script run mv-backup\" disabled=no }\n" +
-		"/system script run mv-backup"
+	want := ":if ([:len [/system scheduler find name=mv-backup]] = 0) do={ /system scheduler add name=mv-backup interval=1d start-time=03:00:00 policy=read,write,test,sensitive on-event=\"/system script run mv-backup\" } else={ /system scheduler set [find name=mv-backup] interval=1d start-time=03:00:00 policy=read,write,test,sensitive on-event=\"/system script run mv-backup\" disabled=no }"
+	got = scheduleWithoutBackgroundRun(got) // #1589: the first run moved into :execute
 	if got != want {
 		t.Errorf("BackupScheduleCommands =\n%s\nwant\n%s", got, want)
 	}
@@ -1208,8 +1209,8 @@ func TestBackupPushScheduleCommandsMatchesTheHTTPSIdiom(t *testing.T) {
 	got := BackupPushScheduleCommands(body, "a")
 	const name = "mv-backup-https"
 	want := ":if ([:len [/system script find name=" + name + "]] = 0) do={ /system script add name=" + name + " policy=read,write,test,sensitive source=\"" + scriptSource(body) + "\" } else={ /system script set [find name=" + name + "] policy=read,write,test,sensitive source=\"" + scriptSource(body) + "\" }\n" +
-		":if ([:len [/system scheduler find name=mv-backup-https]] = 0) do={ /system scheduler add name=mv-backup-https interval=1d start-time=03:00:00 policy=read,write,test,sensitive on-event=\"/system script run mv-backup-https\" } else={ /system scheduler set [find name=mv-backup-https] interval=1d start-time=03:00:00 policy=read,write,test,sensitive on-event=\"/system script run mv-backup-https\" disabled=no }\n" +
-		"/system script run mv-backup-https"
+		":if ([:len [/system scheduler find name=mv-backup-https]] = 0) do={ /system scheduler add name=mv-backup-https interval=1d start-time=03:00:00 policy=read,write,test,sensitive on-event=\"/system script run mv-backup-https\" } else={ /system scheduler set [find name=mv-backup-https] interval=1d start-time=03:00:00 policy=read,write,test,sensitive on-event=\"/system script run mv-backup-https\" disabled=no }"
+	got = scheduleWithoutBackgroundRun(got) // #1589: the first run moved into :execute
 	if got != want {
 		t.Errorf("BackupPushScheduleCommands =\n%s\nwant\n%s", got, want)
 	}
@@ -1623,5 +1624,238 @@ func TestSchedulerAddReEnablesAnExistingEntry(t *testing.T) {
 	}
 	if !strings.Contains(elseBranch, "disabled=no") {
 		t.Errorf("SchedulerAdd's else branch leaves a disabled entry disabled, so a re-paste reports success and the schedule never runs:\n%s", elseBranch)
+	}
+}
+
+// ---- #1589: the whole paste is one { ... } block (#1591, #1593) ----
+
+// bracesBalance reports whether { and } balance outside quoted strings,
+// honouring RouterOS's backslash escapes inside quotes. An unbalanced block
+// leaves the console at a continuation prompt and runs nothing.
+func bracesBalance(s string) bool {
+	depth, inQuote := 0, false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case inQuote && c == '\\':
+			i++
+		case c == '"':
+			inQuote = !inQuote
+		case inQuote:
+		case c == '{':
+			depth++
+		case c == '}':
+			depth--
+			if depth < 0 {
+				return false
+			}
+		}
+	}
+	return depth == 0 && !inQuote
+}
+
+// splitExecute returns s with the first :execute statement cut out, and the
+// statement itself (up to the newline that ends it, outside quotes and braces).
+func splitExecute(s string) (rest, stmt string) {
+	i := strings.Index(s, ":execute")
+	if i < 0 {
+		return s, ""
+	}
+	depth, inQuote, j := 0, false, i
+	for ; j < len(s); j++ {
+		c := s[j]
+		if inQuote {
+			switch c {
+			case '\\':
+				j++
+			case '"':
+				inQuote = false
+			}
+			continue
+		}
+		switch c {
+		case '"':
+			inQuote = true
+		case '{':
+			depth++
+		case '}':
+			depth--
+		}
+		if c == '\n' && depth <= 0 {
+			break
+		}
+	}
+	if j > len(s) {
+		j = len(s)
+	}
+	return s[:i] + s[j:], s[i:j]
+}
+
+// scheduleWithoutBackgroundRun drops the :execute statement, so a test that
+// pins the script and scheduler lines does not depend on how the first run
+// is spelled (the background-run tests below pin that).
+func scheduleWithoutBackgroundRun(cmd string) string {
+	rest, _ := splitExecute(cmd)
+	return strings.TrimRight(rest, "\n")
+}
+
+func TestCaTrustCommandsWrapsTheFetchInADo(t *testing.T) {
+	cmd := CaTrustCommands("192.0.2.10:8080", "a")
+	re := regexp.MustCompile(`(?s):do\s*\{[^\n]*?/tool fetch url="https://192\.0\.2\.10:8080/ca\.crt".*?\}\s*on-error=\{\s*:error\s+"([^"]+)"\s*\}`)
+	m := re.FindStringSubmatch(cmd)
+	if m == nil {
+		t.Fatalf("the fetch is not inside :do { ... } on-error={ :error \"...\" }:\n%s", cmd)
+	}
+	if !strings.Contains(strings.ToLower(m[1]), "certificate") {
+		t.Errorf("the on-error message %q does not mention the certificate", m[1])
+	}
+	fetch := strings.Index(cmd, "/tool fetch")
+	imp := strings.Index(cmd, "/certificate import file-name=mikroview-ca.crt")
+	if imp < 0 || imp < fetch {
+		t.Errorf("the certificate import must still follow the fetch:\n%s", cmd)
+	}
+}
+
+func TestSyslogCommandsForwardsTheEnrolLineWithAToken(t *testing.T) {
+	cmd := SyslogCommands("192.0.2.10:8080", ":6514", "a", "abcdefghijklmnopqrst")
+	lines := strings.Split(cmd, "\n")
+	if len(lines) != 4 {
+		t.Fatalf("want action, firewall rule, enrol rule, enrol line (4 lines), got %d:\n%s", len(lines), cmd)
+	}
+	topicsScript := regexp.MustCompile(`topics=(?:[a-z!,-]*,)?script(?:[ ,]|$)`)
+	rule := lines[2]
+	if !topicsScript.MatchString(rule) || !strings.Contains(rule, "action=mikroview") || !strings.Contains(rule, "/system logging add") {
+		t.Errorf("line 3 is not a logging rule with topics including script, action=mikroview: %s", rule)
+	}
+	if !strings.HasPrefix(lines[3], `/log info "mikroview-enrol `) {
+		t.Errorf("the enrol line is not last: %q", lines[3])
+	}
+	// Guarded: its own find, before its add, and one the firewall rule
+	// (also action=mikroview) cannot satisfy -- else pasting a fresh router
+	// would never add it.
+	guard := regexp.MustCompile(`\[:len \[/system logging find [^\]]*mikroview-enrol[^\]]*\]\] = 0`)
+	if !guard.MatchString(rule) {
+		t.Errorf("the enrol rule is not guarded by a find that names the enrol marker: %s", rule)
+	}
+	if strings.Index(rule, "find") > strings.Index(rule, "add") {
+		t.Errorf("the enrol rule's find must come before its add: %s", rule)
+	}
+	if !strings.Contains(lines[1], "topics=firewall,info") {
+		t.Errorf("line 2 is no longer the firewall rule: %s", lines[1])
+	}
+}
+
+// The enrol-line rule forwards the marker and nothing else (#1589 review):
+// topics=script alone sends every script line the router logs to
+// mikroview. regex= on /system logging, the guard's find on it, and the
+// anchored match were tried on CHR 7.18 (MinimumVersion) and 7.23.3: only
+// "mikroview-enrol ..." lines left the router, and a second paste added
+// no second rule.
+func TestSyslogCommandsEnrolRuleForwardsOnlyTheMarker(t *testing.T) {
+	lines := strings.Split(SyslogCommands("192.0.2.10:8080", ":6514", "a", "abcdefghijklmnopqrst"), "\n")
+	want := `:if ([:len [/system logging find where action=mikroview and regex~"mikroview-enrol"]] = 0) do={ /system logging add topics=script regex="^mikroview-enrol " action=mikroview }`
+	if len(lines) < 3 || lines[2] != want {
+		t.Errorf("the enrol-line rule is not the regex-narrowed one:\n got: %v\nwant: %s", lines, want)
+	}
+}
+
+func TestSyslogCommandsHasNoEnrolRuleWithNoToken(t *testing.T) {
+	cmd := SyslogCommands("192.0.2.10:8080", ":6514", "a", "")
+	if strings.Contains(cmd, "script") || len(strings.Split(cmd, "\n")) != 2 {
+		t.Errorf("with no token the block must stay action + firewall rule only:\n%s", cmd)
+	}
+}
+
+func TestUndoSyslogCommandsRemovesTheEnrolRule(t *testing.T) {
+	// Passes today: the undo removes every rule by action, which covers it.
+	// Pinned so narrowing the undo to topics cannot leave the new rule behind.
+	undo := UndoSyslogCommands("a")
+	if !strings.Contains(undo, "/system logging remove [find action=mikroview]") {
+		t.Errorf("the undo must remove every rule sending to mikroview, the enrol rule included:\n%s", undo)
+	}
+}
+
+func TestSchedulesStartTheFirstRunInTheBackground(t *testing.T) {
+	for _, tc := range []struct{ name, script, cmd string }{
+		{"mv-push", "mv-push", ScheduleCommands(PushScript("192.0.2.10:8080", "tok", []string{"filter-rule"}, "a"), "a")},
+		{"mv-backup", "mv-backup", BackupScheduleCommands("a")},
+		{"mv-backup-https", "mv-backup-https", BackupPushScheduleCommands(BackupPushScript("192.0.2.10:8080", "tok", "a"), "a")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rest, stmt := splitExecute(tc.cmd)
+			if stmt == "" {
+				t.Fatalf("no :execute starts the first run:\n%s", tc.cmd)
+			}
+			run := regexp.MustCompile(`/system script run ` + regexp.QuoteMeta(tc.script) + `\b`)
+			for _, l := range strings.Split(rest, "\n") {
+				if run.MatchString(l) && !strings.Contains(l, "/system scheduler") {
+					t.Errorf("a line still runs %s in the foreground: %s", tc.script, l)
+				}
+			}
+			if !run.MatchString(stmt) {
+				t.Errorf(":execute does not run %s: %s", tc.script, stmt)
+			}
+			if !strings.Contains(stmt, ":do") || !strings.Contains(stmt, "on-error") {
+				t.Errorf("the background run does not retry on failure (:do ... on-error): %s", stmt)
+			}
+			// The loop stops at the first success: a try that runs sets the
+			// flag, and every later try is skipped on it. The flag's $ is
+			// escaped (\$done): :execute's script string would otherwise
+			// expand it in the console, before the job ever runs.
+			if !strings.Contains(stmt, `/system script run `+tc.script+`; :set done true }`) {
+				t.Errorf("a successful try does not set done straight after the run: %s", stmt)
+			}
+			if !strings.Contains(stmt, `:if (!\$done) do=`) {
+				t.Errorf("a later try is not skipped once done (escaped \\$done): %s", stmt)
+			}
+			count := regexp.MustCompile(`\bto=(\d+)`).FindStringSubmatch(stmt)
+			delay := regexp.MustCompile(`:delay (\d+)(ms|s|m)?\b`).FindStringSubmatch(stmt)
+			if count == nil || delay == nil {
+				t.Fatalf("cannot read a loop count (:for ... to=N) and a :delay from: %s", stmt)
+			}
+			n, _ := strconv.Atoi(count[1])
+			d, _ := strconv.Atoi(delay[1])
+			secs := float64(d)
+			switch delay[2] {
+			case "m":
+				secs *= 60
+			case "ms":
+				secs /= 1000
+			}
+			total := float64(n) * secs
+			if total < 150 || total > 240 {
+				t.Errorf("the retry is bounded to %.0fs; want about 3 minutes (150s to 240s): %s", total, stmt)
+			}
+		})
+	}
+}
+
+func TestSchedulerLinesKeepTheirIntervalAndOnEvent(t *testing.T) {
+	push := ScheduleCommands(":local x 1", "a")
+	if !strings.Contains(push, `interval=20m policy=read,test on-event="/system script run mv-push"`) {
+		t.Errorf("mv-push scheduler changed:\n%s", push)
+	}
+	bk := BackupScheduleCommands("a")
+	if !strings.Contains(bk, `interval=1d start-time=03:00:00`) || !strings.Contains(bk, `on-event="/system script run mv-backup"`) {
+		t.Errorf("mv-backup scheduler changed:\n%s", bk)
+	}
+	bh := BackupPushScheduleCommands(":local x 1", "a")
+	if !strings.Contains(bh, `interval=1d start-time=03:00:00`) || !strings.Contains(bh, `on-event="/system script run mv-backup-https"`) {
+		t.Errorf("mv-backup-https scheduler changed:\n%s", bh)
+	}
+}
+
+func TestEveryBlockHasBalancedBraces(t *testing.T) {
+	for name, cmd := range map[string]string{
+		"CaTrust":            CaTrustCommands("192.0.2.10:8080", "a"),
+		"Syslog":             SyslogCommands("192.0.2.10:8080", ":6514", "a", "abcdefghijklmnopqrst"),
+		"SyslogNoToken":      SyslogCommands("192.0.2.10:8080", ":6514", "a", ""),
+		"Schedule":           ScheduleCommands(PushScript("192.0.2.10:8080", "tok", []string{"filter-rule", "arp"}, "a"), "a"),
+		"BackupSchedule":     BackupScheduleCommands("a"),
+		"BackupPushSchedule": BackupPushScheduleCommands(BackupPushScript("192.0.2.10:8080", "tok", "a"), "a"),
+	} {
+		if !bracesBalance(cmd) {
+			t.Errorf("%s: { and } do not balance outside quotes:\n%s", name, cmd)
+		}
 	}
 }

@@ -1742,3 +1742,23 @@ describe('rename and delete failures use the shared failure line (#1540 C4)', ()
     expect(line.classList.contains('failure-line')).toBe(true)
   })
 })
+
+describe('Entities router rule count skips the fasttrack dummy rule (#1590)', () => {
+  it('counts the operator rules only, with the dummy row first in the table', async () => {
+    appState.devices = [
+      { id: 'rb5009', name: 'rb5009', configured: true, status: 'live', lastSeen: new Date().toISOString(), sourceIp: '10.0.0.1', eventCount: 0 },
+    ] as unknown as (typeof appState)['devices']
+    fetchRouterRules.mockResolvedValue({
+      available: true,
+      rules: [
+        filterRule({ ordinal: 0, action: 'passthrough', comment: 'special dummy rule to show fasttrack counters', logPrefix: '', log: false, dynamic: true }),
+        filterRule({ ordinal: 1, logPrefix: 'A|lan-wan|' }),
+      ],
+    })
+    const { container } = render(Entities)
+    await settle()
+    const card = container.querySelector('.fcard')
+    expect(card?.textContent).toMatch(/· 1 rule(?!s)/)
+    expect(card?.textContent).not.toContain('2 rules')
+  })
+})

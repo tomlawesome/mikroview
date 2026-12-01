@@ -46,6 +46,7 @@
 
 import { fetchDevices, fetchRouterNat, fetchRouterRules, fetchWatchlistEntries, type RouterFilterRule, type RouterNatRule } from './api'
 import { appState } from './state.svelte'
+import { operatorRules } from './dynamicRule'
 import type { WatchlistBoundary, WatchlistEntry } from './types'
 
 type BoundaryCoverage = 'unknown' | 'dark' | 'observed'
@@ -245,6 +246,7 @@ interface BoundaryRule {
   log?: boolean
   srcAddressList?: string
   logPrefix?: string
+  dynamic?: boolean
 }
 
 /**
@@ -254,7 +256,9 @@ interface BoundaryRule {
  * internal/engine/coverage.go uses for a watchlist entry. Exported (not
  * just used internally) so it is unit-testable without a DOM.
  */
-export function boundariesFromRules(rules: BoundaryRule[], anyRulesPushed: boolean): FallBoundary[] {
+export function boundariesFromRules(allRules: BoundaryRule[], anyRulesPushed: boolean): FallBoundary[] {
+  // The fasttrack dummy row is not an operator rule (#1590).
+  const rules = operatorRules(allRules)
   const byKey = new Map<
     string,
     {

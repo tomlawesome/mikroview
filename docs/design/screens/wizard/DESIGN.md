@@ -30,7 +30,7 @@ Five steps:
 |---|---|---|
 | 1 | The router | one form — name, address, push Yes / No, backup Yes / No; Next when all four are answered |
 | 2 | Mint the ingest token | asks for the password at the moment of minting; the token's life is 15 minutes; Reroll asks again |
-| 3 | Paste once | one block built from the answers, the enrol line last; Copy; then the router's turn — the track — until everything chosen has arrived |
+| 3 | Paste once | one block built from the answers, the enrol line at the end of the logs part, push and backup after it; Copy; then the router's turn — the track — until everything chosen has arrived |
 | 4 | Tag firewall rules | a rule list proposed from the push; tick, Copy, paste — the only second paste; Skip leaves them dark |
 | ✓ | Where setup stands | the ledger: what stands on evidence, what was set aside, Undo per row, undo everything; Add another router; Finish |
 
@@ -136,6 +136,39 @@ tick until the router speaks; green when logs flow; one tick per
 boundary once the push names them. The bar and the strip are the
 wizard's; the fall keeps its own scene bar (owner, 2026-10-01, #1386).
 
+**Close** (#1586; drawn in round 16's `r16.css` / `r16.js`, `.wclose`,
+carried in round 17 — port from there). The last thing in the bar, at
+its far right past the rate and the line count, on every step and on
+"Where setup stands": one button reading **Close ✕**. The word is 12px
+sans in `--fg-muted`, the ✕ 13px in `--fg`; 1px `--border` outline, 5px
+radius, transparent, padding 4px 10px 4px 12px; hover takes `--fg` and
+a `--fg-muted` border; focus-visible is the 2px `--accent` ring. It is
+named "Close setup" and titled "Close setup (Esc). Admin ▸ Run setup…
+reopens it at the first step still waiting." It is a word and a mark,
+not the modal's bare 30px ✕: on a full screen a lone muted glyph in a
+corner is the control the owner could not find. It never shrinks or
+clips; the chips give way first. It arrives with the bar's chips in
+the groups and goes with the bar.
+
+- **Focus.** It is the first Tab stop on the page (the chips and the
+  rate are not focusable), then the step rail, the body, the footer.
+  It never takes focus on arrival: that stays with the step's first
+  field.
+- **Esc** does what Close does, from anywhere in the wizard, a focused
+  field included — no field in the wizard uses Esc for itself. One
+  exception: while something is unfolded or armed in the step (the drop
+  box's password, the last step's armed Forget), Esc folds or disarms
+  that first and a second Esc closes. Esc
+  does nothing during the way in or the way out.
+- **No confirmation and no journey.** Closing loses nothing, so it asks
+  nothing; the wizard goes at once (the journey belongs to Enter and
+  Finish) and what was under it stands as it was — the page it was
+  opened from, focus back on the control that opened it. Nothing is
+  undone or marked. Run setup… / Re-enrol… reopen placed on the
+  evidence; the first-run auto-launch does not fire again.
+- **A click outside closes nothing**: there is no outside. Only Close,
+  Esc and Finish leave.
+
 ## The steps, in detail
 
 **1 · The router.** Lead: "Your first router. Four things, then one
@@ -174,12 +207,12 @@ part appears. Nothing is said before the read has landed.
 
 **2 · Mint the ingest token.** Lead: "Your password, to mint <name>'s token.
 Minting opens the log port for <address>, for 15 minutes, so it asks for
-your password at that moment. The token goes at the end of the block."
+your password at that moment. The token goes at the end of the logs part."
 One password field; Back; **Mint the ingest token** primary. (#1291's model:
 minting is what opens the port, so it asks every time.)
 
-**3 · Paste once.** Lead: "One paste. N parts, in order — <titles> — and
-the enrol line last. Into the router's **terminal** (WinBox ▸ New
+**3 · Paste once.** Lead: "One paste. N parts, in order — <titles> — with
+the enrol line at the end of the logs part. Into the router's **terminal** (WinBox ▸ New
 Terminal, or ssh), not a script." (#1368: never call a terminal block a
 script.) The block, sections numbered and titled, in a folded `pre`
 with one prominent **Copy**; "Token good until hh:mm (15 minutes) ·
@@ -345,7 +378,8 @@ where if you make a mistake there's nothing in the wizard to help you
 fix it." Kept here as history. What carries forward is named above:
 the claim ledger, statelessness beyond the evidence, the four
 observation flavours (waiting · arrived · counting · quiet), the
-partial-step warning box in `--warn` (#1132), explicit close, Run
+partial-step warning box in `--warn` (#1132), explicit close (placed
+under "The bar and the strip"), Run
 setup… as the same door, the router ledger's minting model (#1284,
 #1291). What does not: the modal and its geometry, the seven-step list,
 the heavy warning on Next, the finish readback as a modal page, the

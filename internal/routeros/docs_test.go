@@ -282,3 +282,31 @@ func TestDocHandEscapeRuleMatchesGenerators(t *testing.T) {
 		t.Errorf("routeros-setup.md 7c-ii's script does not match BackupPushScript:\n doc:\n%s\n generator:\n%s", got, want)
 	}
 }
+
+// #1589/#1593: the lines the wizard's block gained -- the first runs
+// started in the background, the enrol-line rule and the wrapped
+// certificate fetch -- are printed in routeros-setup.md exactly as the
+// generators write them.
+func TestDocCarriesTheWrappedBlocksNewLines(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "docs", "routeros-setup.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := string(data)
+	last := func(block string) string {
+		lines := strings.Split(block, "\n")
+		return lines[len(lines)-1]
+	}
+	syslog := strings.Split(routeros.SyslogCommands("203.0.113.10:8443", "6514", "a", "tok"), "\n")
+	for name, line := range map[string]string{
+		"mv-push first run":         last(routeros.ScheduleCommands(":local x 1", "a")),
+		"mv-backup first run":       last(routeros.BackupScheduleCommands("a")),
+		"mv-backup-https first run": last(routeros.BackupPushScheduleCommands(":local x 1", "a")),
+		"enrol-line rule":           syslog[len(syslog)-2],
+		"certificate fetch":         strings.Split(routeros.CaTrustCommands("<mikroview-host:port>", "a"), "\n")[0],
+	} {
+		if !strings.Contains(doc, line) {
+			t.Errorf("routeros-setup.md does not print the %s as the generator writes it:\n%s", name, line)
+		}
+	}
+}

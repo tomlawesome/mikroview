@@ -137,8 +137,8 @@
 {#if wizardRun.stage === 'paste'}
   <h3>One paste.</h3>
   <p class="hint">
-    {sections.length} parts, in order — {sections.map((s) => s.title.toLowerCase()).join(', ')} — and the enrol line
-    last. Into the router’s <b>terminal</b> (WinBox ▸ New Terminal, or ssh), not a script.
+    {sections.length} parts, in order — {sections.map((s) => s.title.toLowerCase()).join(', ')} — with the enrol line
+    at the end of the logs part. Into the router’s <b>terminal</b> (WinBox ▸ New Terminal, or ssh), not a script.
   </p>
   {#if certProblem}{@render certWarning(certProblem)}{/if}
   <pre class="script" aria-label="The block to paste">{blockText}</pre>

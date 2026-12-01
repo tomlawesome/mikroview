@@ -118,7 +118,7 @@ export function syslogStep(
     }
   }
   // Enrolment (#1281) is this step's own arrival once the ledger is
-  // about one router: the enrol line at the end of the block names the
+  // about one router: the enrol line at the end of the logs part names the
   // address, and that address is the only one this router's logs are
   // accepted from afterwards. Read ahead of the fleet-wide sources
   // below, because it is a reading of the router in front of the
@@ -145,7 +145,7 @@ export function syslogStep(
     if (accepted) {
       return { state: 'waiting', detail: `Enrolled at ${accepted} · waiting for the new line` }
     }
-    return { state: 'waiting', detail: 'Waiting for the enrol line at the end of the block.' }
+    return { state: 'waiting', detail: 'Waiting for the enrol line at the end of the logs part.' }
   }
   // The source-address split (#442) reads as partial, in the voice step
   // 3 uses when events arrive without an action: evidence has arrived,
