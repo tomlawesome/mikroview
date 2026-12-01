@@ -10,8 +10,8 @@
 //   1. opened on a row near the bottom, the box lies wholly inside the
 //      viewport, and its last row is visible or reachable by scrolling
 //      inside the box;
-//   2. scrolling the list moves the box with its (i): top within 2px of
-//      the (i)'s bottom, or bottom within 2px of the (i)'s top if flipped;
+//   2. scrolling the list moves the box with its (i): top 6px (+-2) below
+//      the (i)'s bottom, or bottom 6px (+-2) above the (i)'s top if flipped;
 //   3. scrolling the (i) out of view closes the box;
 //   4. Escape still closes it.
 
@@ -21,6 +21,9 @@ const VIEWPORT = { width: 1366, height: 600 }
 const BOX = '[role="dialog"][aria-label^="IP investigation"]'
 const TRIGGER = '.grid .row button[aria-label^="Investigate "]'
 const TOL = 2
+// The box sits GAP px off its (i) (IpLookupPopover.svelte's GAP); "attached"
+// means that gap holds, within TOL, wherever the (i) moves (#1611).
+const GAP = 6
 
 const { page } = await session({ viewport: VIEWPORT })
 feedSyslog(120, 'live-ip-popover-placement')
@@ -110,8 +113,8 @@ await page.$eval(BOX, (el) => { el.scrollTop = 0 })
 async function attached() {
   const b = await boxRect()
   const t = await triggerRect()
-  const below = Math.abs(b.top - t.bottom)
-  const above = Math.abs(b.bottom - t.top)
+  const below = Math.abs(b.top - t.bottom - GAP)
+  const above = Math.abs(t.top - b.bottom - GAP)
   return { b, t, ok: below <= TOL || above <= TOL }
 }
 const flush = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
