@@ -743,8 +743,13 @@ class WizardRun {
     await blocklistState.copy()
   }
 
+  // Two ways in (#1608): Paste once's Next, and the ledger's Tag them on a
+  // rules row left dark. A fresh walk of the step forgets an earlier Skip.
   toTune() {
-    if (this.arrivedAll) this.stage = 'tune'
+    if (this.stage !== 'done' && this.stage !== 'watch') return
+    if (!this.arrivedAll) return
+    this.tuneSkipped = false
+    this.stage = 'tune'
   }
 
   // Copy on the rules step: the count starts from here.

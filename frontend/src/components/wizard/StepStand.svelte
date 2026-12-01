@@ -110,6 +110,8 @@
       </span>
       {#if r.offer}
         <button type="button" class="linkish u" onclick={() => wizardRun.toBlock()}>Set it up</button>
+      {:else if r.tag}
+        <button type="button" class="linkish u" onclick={() => wizardRun.toTune()}>Tag them</button>
       {:else if r.u}
         <button type="button" class="linkish u" onclick={() => wizardRun.toggleUndo(r.u as LedgerRowId)}>
           {wizardRun.undoOpen === r.u ? 'Hide' : 'Undo'}
