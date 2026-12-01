@@ -749,3 +749,57 @@ export function refusedFixBlock(syslogCommands: string): string {
   }
   return first
 }
+
+// --- The wait for the enrol line (#1594; round 17, AV, owner verdict 55a) ---
+//
+// ENROL_USUAL_SECONDS is the one figure: how long the router keeps
+// trying (the block's own background retry runs for about this long).
+// The bar's length, its minute marks, the "up to 3 minutes" words and
+// the "3 minutes have passed" sentence all read it; nothing else writes
+// 180.
+export const ENROL_USUAL_SECONDS = 180
+
+// formatElapsed writes whole seconds as m:ss ("1:35", "10:00").
+export function formatElapsed(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+export type EnrolTimerState = 'idle' | 'run' | 'landed' | 'over'
+
+export interface EnrolTimer {
+  state: EnrolTimerState
+  // Whole seconds from the certificate fetch to the enrol line (landed)
+  // or to now (run, over); never negative.
+  elapsed: number
+  // elapsed / ENROL_USUAL_SECONDS, held at 1 once past it.
+  fraction: number
+  label: string
+}
+
+// enrolTimer is a pure function of the two server timestamps and the
+// clock. It starts at the certificate fetch -- the first thing MikroView
+// sees of the paste and the moment the router's own retrying starts, so
+// the operator's own delay before pasting is not counted. Landed it stops
+// where it is; past the usual figure it stays full and keeps counting.
+export function enrolTimer(certAt: string, enrolAt: string, nowMs: number): EnrolTimer {
+  const idle: EnrolTimer = { state: 'idle', elapsed: 0, fraction: 0, label: formatElapsed(0) }
+  const start = certAt ? Date.parse(certAt) : NaN
+  if (Number.isNaN(start)) return idle
+  const landed = !!enrolAt
+  const end = landed ? Date.parse(enrolAt) : nowMs
+  const elapsed = Number.isNaN(end) ? 0 : Math.max(0, Math.floor((end - start) / 1000))
+  const state: EnrolTimerState = landed ? 'landed' : elapsed > ENROL_USUAL_SECONDS ? 'over' : 'run'
+  return { state, elapsed, fraction: Math.min(1, elapsed / ENROL_USUAL_SECONDS), label: formatElapsed(elapsed) }
+}
+
+// enrolTimerInk travels blue (--log) to amber (--now) to orange (--warn)
+// and never reaches the alarm red: running out of time is not a failure
+// (#1597). Landed it is the one green.
+export function enrolTimerInk(fraction: number, state: EnrolTimerState): string {
+  if (state === 'landed') return 'var(--accept)'
+  const f = Math.max(0, Math.min(1, fraction))
+  return f < 0.5
+    ? `color-mix(in oklab, var(--now) ${Math.round(f * 200)}%, var(--log))`
+    : `color-mix(in oklab, var(--warn) ${Math.round((f - 0.5) * 200)}%, var(--now))`
+}

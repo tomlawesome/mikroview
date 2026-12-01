@@ -187,6 +187,16 @@ class WizardRun {
         from = seen.source
       }
     }
+    // Re-enrol… (#1592): the device keeps its old enrolment, and the server
+    // its old fetches, until a new line arrives, so only what is at or after
+    // this walk's mint counts as this paste's. Every reader of the evidence
+    // (the bar, the fold, the track, arrivedAll) sees the same answer.
+    const mintedAt = wizardState.walkMintedAt ? Date.parse(wizardState.walkMintedAt) : NaN
+    const sinceMint = (t: string): boolean => !this.reEnrol || Number.isNaN(mintedAt) || Date.parse(t) >= mintedAt
+    if (enrol && !sinceMint(enrol)) {
+      enrol = ''
+      from = ''
+    }
     const sources = st?.sources ?? []
     // The certificate is fetched over plain HTTPS, so its source is
     // whatever address the router's route to MikroView leaves from --
@@ -196,9 +206,8 @@ class WizardRun {
     // only pasted after that, so an older fetch is another router's
     // (#1397) and a newer one is this paste's (#1400). The walk's first
     // mint, not its latest: a re-mint does not re-fetch (#1401).
-    const mintedAt = wizardState.walkMintedAt ? Date.parse(wizardState.walkMintedAt) : NaN
     const certSrc =
-      sources.find((s) => s.caFetchedAt && (s.source === from || s.source === this.addr)) ??
+      sources.find((s) => s.caFetchedAt && sinceMint(s.caFetchedAt) && (s.source === from || s.source === this.addr)) ??
       (fleetWide
         ? sources.find((s) => s.caFetchedAt)
         : Number.isNaN(mintedAt)

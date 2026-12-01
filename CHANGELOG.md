@@ -44,6 +44,10 @@ rewritten.
 
 ### Fixed
 
+- **The paste instructions stay on screen after Copy** (#1585, #1594). The
+  block and Copy stay until the router answers, so a lost clipboard is one
+  press away. A bar shows the wait for the router's first message, which
+  can take up to 3 minutes.
 - **The (i) info box stays on screen and follows its row** (#1600). Near
   the bottom of the screen it now opens above the (i) instead of running
   off the edge, and if it fits neither way it scrolls inside itself. It
