@@ -32,10 +32,8 @@ const rules = Array.from({ length: RULES }, (_, i) => ({
 const prefixes = Object.fromEntries(rules.map((r) => [String(r.ordinal), `D|tune-table-${r.ordinal}|`]))
 
 // Opened with every piece of evidence in, the reopened ledger lands on
-// Where setup stands, and from there nothing goes back. So the status read
-// holds the certificate fetch back until the walk has landed on Paste once,
-// then lets it through, and Paste once's Next goes on to the tune step.
-let holdCert = true
+// Where setup stands; its rules row left dark carries Tag them (#1608),
+// which is how an operator reaches the tune step from here.
 
 const { page, consoleErrors } = await session({
   dismissSetup: false,
@@ -46,7 +44,6 @@ const { page, consoleErrors } = await session({
       async (route) => {
         const res = await route.fetch()
         const body = await res.json()
-        if (holdCert) body.sources = (body.sources ?? []).map((s) => ({ ...s, caFetchedAt: undefined }))
         body.devices = (body.devices ?? []).map((d) => ({
           ...d,
           pushedKinds: { ...(d.pushedKinds ?? {}), 'filter-rule': '2026-09-27T14:03:31Z' },
@@ -77,9 +74,7 @@ const wizard = page.locator('.page.wiz')
 await wizard.waitFor({ state: 'visible' })
 const foot = wizard.locator('.foot')
 const heading = wizard.locator('.body h3')
-await wizard.locator('.rail li:nth-child(3) .step-row[aria-current="step"]').waitFor({ state: 'visible', timeout: 15000 })
-holdCert = false
-await foot.locator('button.primary:text-is("Next"):enabled').click({ timeout: 30000 })
+await wizard.getByRole('button', { name: 'Tag them' }).click({ timeout: 30000 })
 await wizard.locator('.body .rules label:not(.h)').first().waitFor({ state: 'visible', timeout: 15000 })
 
 check((await wizard.locator('.body .rules label:not(.h)').count()) === RULES, `the step proposes all ${RULES} rules`)
