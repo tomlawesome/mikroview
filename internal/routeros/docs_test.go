@@ -193,7 +193,7 @@ func TestDocBlocklistPushBlocksMatchGenerators(t *testing.T) {
 // #1412: routeros-setup.md 7c prints the SFTP backup script for pasting
 // by hand. Before RouterOS 7.19 the console drops a line break typed
 // inside a quoted argument, so a multi-line source="..." saved as one
-// run-on line on 7.18 -- MikroView's floor -- and the script did
+// run-on line on 7.18 (once MikroView's floor) -- and the script did
 // nothing. The wizard writes each break as \n (scriptSource); the guide
 // prints the same one line, held to BackupScript byte for byte with the
 // doc's own placeholders.

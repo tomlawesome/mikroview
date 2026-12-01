@@ -95,11 +95,11 @@ MikroView, and `<mikroview-host:port>` with its hostname or IP and
 port — the same one shown in your browser's address bar when you open
 MikroView (leave off `:port` only when it is 443).
 
-**Requires RouterOS 7.18 or later.** `remote-protocol=tls` is rejected
-on older releases (verified against booted CHR images: 6.49.18 and
-7.1–7.17 all reject it; 7.18 and later accept it) — this is MikroView's
-only syslog listener, so it's the effective minimum for this whole
-guide, not just this step.
+**Requires RouterOS 7.23 or later.** The setup block this guide pastes
+is refused by every older release (checked on booted CHR images: 7.22.2
+and earlier fail, 7.23 and 7.23.3 enrol and land their first push), and
+`remote-protocol=tls`, MikroView's only syslog listener, needs 7.18 or
+later in any case. Upgrade RouterOS first.
 
 The router is the one *initiating* the connection here, so — unlike a
 browser, where you visit MikroView and get a one-time warning — the
@@ -434,7 +434,7 @@ scoped to exactly one router.
 **Requires RouterOS 7.13 or later** for `:serialize to=json`, which the
 script below uses to build its payload, and does not exist before 7.13
 (`bad command name serialize`) — moot in practice, since step 1's
-`remote-protocol=tls` already requires 7.18 or later for the whole
+`remote-protocol=tls` already requires 7.23 or later for the whole
 guide.
 
 ### 4a. Certificate trust
@@ -1379,7 +1379,7 @@ the blocks above; it re-sets the push from step 4 with the two kinds in
 [4c-iii](#4c-iii-blocklist-rules-and-counts), so the page can see what
 the router holds. The lists, their terms and the undo are in
 [configuration.md](configuration.md#block-known-bad-addresses-on-the-router-optional-1360).
-It needs RouterOS 7.18 or later; checked end to end on real 7.18.2,
+It needs RouterOS 7.23 or later; checked end to end on real 7.18.2,
 7.22.3 and 7.24.4 routers
 (`docs/routeros-verification-logs/<version>-blocklist.log`).
 

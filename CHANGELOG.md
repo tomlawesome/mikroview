@@ -18,6 +18,10 @@ rewritten.
 
 ### Changed
 
+- **RouterOS below 7.23 is no longer supported** (#1601). The setup block
+  the wizard pastes fails on 7.18, 7.18.2 and every release up to 7.22.2,
+  so the minimum is now 7.23. Upgrade RouterOS first, then paste the
+  block.
 - **The fasttrack dummy rule no longer counts as a rule** (#1590). The
   Fall's bands, the Topography, Entities and router-lookup rule counts and
   a watchlist entry's coverage skip the dynamic row RouterOS adds when

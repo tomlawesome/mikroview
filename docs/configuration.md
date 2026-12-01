@@ -2035,7 +2035,7 @@ drop list's own rule. To stop dropping without removing anything,
 disable the rules, IPv4 and IPv6: `/ip firewall raw disable [find comment~"^mikroview blocklist"]; /ipv6 firewall raw disable [find comment~"^mikroview blocklist"]`;
 pasting the block again turns them back on.
 
-**RouterOS 7.18 and later only.** Below it the page refuses and shows the
+**RouterOS 7.23 and later only.** Below it the page refuses and shows the
 upgrade instead -- the router cannot read a list file in pieces there.
 The page writes for the version the router's push reported, so the
 choices shown (and the block) follow that version.

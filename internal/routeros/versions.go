@@ -25,7 +25,7 @@ const (
 	// presents are expected to work on. Stated in docs/routeros-setup.md
 	// as the supported floor, and the lower bound of dialects.go's first
 	// row.
-	MinimumVersion = "7.18"
+	MinimumVersion = "7.23"
 
 	// ReviewedVersion is the newest RouterOS release whose changes have
 	// actually been read against the commands in this repository. Held

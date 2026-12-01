@@ -30,8 +30,8 @@ func TestVersionStanding(t *testing.T) {
 		{"newer than reviewed", "9.99.99", StandingAheadOfReview},
 		{"newer major", "99.0", StandingAheadOfReview},
 		// A pre-release drops its marker rather than being ordered
-		// against one -- 7.19beta2 is treated as 7.19.
-		{"beta inside the range", "7.19beta2", StandingReviewed},
+		// against one -- 7.23beta2 is treated as 7.23.
+		{"beta inside the range", "7.23beta2", StandingReviewed},
 		// Unknown is its own answer, never a guess.
 		{"empty", "", StandingUnknown},
 		{"not a version", "stable", StandingUnknown},

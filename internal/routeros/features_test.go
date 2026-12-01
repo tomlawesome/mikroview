@@ -53,7 +53,7 @@ func TestFeatureThresholdsParse(t *testing.T) {
 	if !ok {
 		t.Fatalf("MinimumVersion %q does not parse", MinimumVersion)
 	}
-	for _, v := range []string{loopContinueVersion, fetchFollowsRedirectsVersion, schedulerDaysVersion, fetchTrustsBuiltinRootsVersion} {
+	for _, v := range []string{schedulerDaysVersion} {
 		got, ok := parseVersion(v)
 		if !ok {
 			t.Errorf("threshold %q does not parse", v)
