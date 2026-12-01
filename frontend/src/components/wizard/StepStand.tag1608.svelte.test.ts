@@ -194,7 +194,7 @@ describe('StepStand: Tag them on the left-dark rules row (#1608)', () => {
     vi.clearAllMocks()
   })
 
-  const rulesRow = (c: HTMLElement) => Array.from(c.querySelectorAll('.ledger .row')).find((r) => /^\s*(Rules|Rules tagged)\b/.test(r.textContent ?? '')) as HTMLElement
+  const rulesRow = (c: HTMLElement) => Array.from(c.querySelectorAll('.ledger .row')).find((r) => /^\s*[–✓]?\s*Rules( tagged)?\b/.test(r.textContent ?? '')) as HTMLElement
 
   it('7. shows a Tag them button, type=button, classes linkish u, in the row\'s action column', async () => {
     landOnStand()
@@ -234,7 +234,7 @@ describe('StepStand: Tag them on the left-dark rules row (#1608)', () => {
   })
 
   it('9b. clicking it calls toTune (the run moves to step 4)', async () => {
-    landOnStand()
+    landOnStand({ backup: false })
     render(StepStand)
     await tick()
     await fireEvent.click(screen.getByRole('button', { name: 'Tag them' }))
