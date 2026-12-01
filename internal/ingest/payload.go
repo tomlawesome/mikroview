@@ -688,7 +688,7 @@ const (
 //
 // LoadedAt is the router's own creation-time for the list's first entry,
 // in the router's local time and RouterOS's own format ("2026-10-01
-// 12:24:44" on 7.18 and later), or "" when the list is empty. Kept as
+// 12:24:44" on 7.23 and later), or "" when the list is empty. Kept as
 // the router wrote it: the router's clock and timezone are its own, and
 // reading it as an instant is the ledger's call, not the schema's.
 type AddressListCount struct {

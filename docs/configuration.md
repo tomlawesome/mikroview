@@ -1999,7 +1999,7 @@ list standing. It never runs anything a list contains as a command,
 and it refuses a line that is not an address or prefix, anything wider
 than /8 (IPv6 /16), and anything overlapping private, loopback,
 link-local, CGNAT or multicast space: dropped first in raw, such an
-entry would cut you off your own router. From RouterOS 7.19 it fetches
+entry would cut you off your own router. It fetches
 with `check-certificate=yes` against the router's built-in root store.
 
 The lists, with what each source says about using it:
@@ -2035,8 +2035,8 @@ drop list's own rule. To stop dropping without removing anything,
 disable the rules, IPv4 and IPv6: `/ip firewall raw disable [find comment~"^mikroview blocklist"]; /ipv6 firewall raw disable [find comment~"^mikroview blocklist"]`;
 pasting the block again turns them back on.
 
-**RouterOS 7.18 and later only.** Below it the page refuses and shows the
-upgrade instead -- the router cannot read a list file in pieces there.
+**RouterOS 7.23 and later only.** Below it the page refuses and shows the
+upgrade instead -- older releases refuse the setup block.
 The page writes for the version the router's push reported, so the
 choices shown (and the block) follow that version.
 

@@ -9,27 +9,16 @@ package routeros
 // the builder keys on these thresholds instead (BUILD.md, "Version
 // features, not dialect rows").
 //
-// Each threshold is the release whose CHANGELOG
+// The threshold is the release whose CHANGELOG
 // (https://download.mikrotik.com/routeros/<version>/CHANGELOG) first
-// carries the feature; catalogue.md's "Sources" lists them. Each line
-// quoted below was re-read from those changelogs on 2026-10-01.
+// carries the feature; catalogue.md's "Sources" lists them.
+//
+// #1601: the floor is 7.23, so :continue (7.22), the redirect default
+// (7.22) and the built-in root store (7.19) are on every supported
+// router and have no threshold any more.
 const (
-	// loopContinueVersion: 7.22 "added :continue and :break commands for
-	// various loops". Before it a loader skips a bad line with an
-	// `:onerror` flag.
-	loopContinueVersion = "7.22"
-	// fetchFollowsRedirectsVersion: 7.18 "added http-max-redirect-count
-	// parameter, allows to follow redirects"; 7.22 "increased default
-	// maximum redirect count to 2". Before 7.22 the loader sets it.
-	fetchFollowsRedirectsVersion = "7.22"
 	// schedulerDaysVersion: 7.24 "added days to scheduler".
 	schedulerDaysVersion = "7.24"
-	// fetchTrustsBuiltinRootsVersion: 7.19 "certificate - added built-in
-	// root certificate authorities store". From it a loader fetches with
-	// check-certificate=yes and needs nothing imported; before it the
-	// router has no roots to check a list's server against, so the fetch
-	// goes unchecked rather than failing every time.
-	fetchTrustsBuiltinRootsVersion = "7.19"
 )
 
 // SchedulerDaysSince is the release that brought the scheduler's days=,
@@ -61,10 +50,10 @@ func FeaturesFor(version string) (Features, bool) {
 		return Features{}, false
 	}
 	return Features{
-		LoopContinue:            atLeast(got, loopContinueVersion),
-		FetchFollowsRedirects:   atLeast(got, fetchFollowsRedirectsVersion),
+		LoopContinue:            true,
+		FetchFollowsRedirects:   true,
 		SchedulerDays:           atLeast(got, schedulerDaysVersion),
-		FetchTrustsBuiltinRoots: atLeast(got, fetchTrustsBuiltinRootsVersion),
+		FetchTrustsBuiltinRoots: true,
 	}, true
 }
 

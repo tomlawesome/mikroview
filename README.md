@@ -46,7 +46,7 @@ with access to the host can claim the admin role:
 `docker logs mikroview | grep 'setup code'`
 ([more](docs/configuration.md#the-setup-code)). Then the setup
 wizard writes every RouterOS command with your values already filled in
-— syslog over TLS, RouterOS 7.18+. Paste it into the router once and the
+— syslog over TLS, RouterOS 7.23+. Paste it into the router once and the
 picture builds itself. The browser warns about the self-signed
 certificate on first visit, as any self-hosted admin interface does;
 [docs/configuration.md](docs/configuration.md#tls) covers bringing your
