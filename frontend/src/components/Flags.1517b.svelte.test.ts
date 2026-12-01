@@ -34,6 +34,7 @@ import { flagsState } from '../lib/flags.svelte'
 import { authState } from '../lib/auth.svelte'
 import { appState } from '../lib/state.svelte'
 import type { Flag } from '../lib/types'
+import { flag } from '../lib/testing/fixtures'
 
 // jsdom has no window.matchMedia -- polyfilled before the dynamic import
 // below (a static import would already have run this file's top-level
@@ -55,7 +56,7 @@ if (!window.matchMedia) {
 const { default: Flags } = await import('./Flags.svelte')
 
 function testFlag(overrides: Partial<Flag> = {}): Flag {
-  return {
+  return flag({
     id: 'f1',
     type: 'port_scan',
     target: '203.0.113.9',
@@ -65,7 +66,7 @@ function testFlag(overrides: Partial<Flag> = {}): Flag {
     lastSeen: '2026-01-01T00:00:00Z',
     cleared: false,
     ...overrides,
-  }
+  })
 }
 
 describe('the flags age cell over the shared ladder (#1517 part 2)', () => {

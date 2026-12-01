@@ -10,13 +10,14 @@ import {
   topTalker,
 } from './whisperStats'
 import type { ClientEvent, TimeBucket } from './types'
+import { clientEvent } from './testing/fixtures'
 
 function bucket(time: string, byAction: TimeBucket['byAction']): TimeBucket {
   return { time, byAction }
 }
 
 function evt(overrides: Partial<ClientEvent> = {}): ClientEvent {
-  return {
+  return clientEvent({
     id: Math.random(),
     time: '2026-01-01T00:00:00Z',
     deviceId: 'router1',
@@ -27,7 +28,7 @@ function evt(overrides: Partial<ClientEvent> = {}): ClientEvent {
     raw: '',
     receivedAt: 0,
     ...overrides,
-  }
+  })
 }
 
 describe('recentBuckets', () => {

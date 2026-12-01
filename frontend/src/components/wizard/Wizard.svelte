@@ -22,7 +22,7 @@
   // admin sign-in with no router sending, Admin ▸ Run setup…, Add a
   // router and Re-enrol… (all through wizardState).
 
-  import { untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { authState } from '../../lib/auth.svelte'
   import { appState } from '../../lib/state.svelte'
   import { fallState } from '../../lib/fall.svelte'
@@ -135,6 +135,15 @@
     return () => clearInterval(timer)
   })
 
+  // Re-enrol… (#1592): evidence that lands after the run was placed
+  // answers a choice still unanswered.
+  $effect(() => {
+    if (!wizardState.open || !wizardRun.reEnrol) return
+    void wizardRun.evidence.push
+    void wizardRun.evidence.backup
+    untrack(() => wizardRun.adoptEvidence())
+  })
+
   // The strip's boundaries come from the pushed rule tables, the same
   // read the fall makes (MikroView's own store, never the router).
   // Asked for once per open, once the push has arrived.
@@ -176,6 +185,42 @@
     import('../blocklist/lazy').then((m) => (bodyModule = m)).catch(() => {})
   })
   const announcement = $derived(announce(rows))
+
+  // Close (#1586; DESIGN.md, "The bar and the strip"): the explicit way
+  // out, from the bar's button or Esc. Nothing is undone or marked --
+  // wizardState.close() is all of it -- and focus goes back to the
+  // control that opened the wizard.
+  let opener: HTMLElement | null = null
+  $effect.pre(() => {
+    // However the wizard closed (Close, Esc or Finish), forget the opener,
+    // so the next open remembers its own.
+    if (!wizardState.open) {
+      opener = null
+      return
+    }
+    const was = untrack(() => opener)
+    const at = document.activeElement
+    // Only remember a control outside the wizard, once per open.
+    if (!was?.isConnected && at instanceof HTMLElement && at !== document.body && !at.closest('.wiz')) opener = at
+  })
+  function closeSetup() {
+    const back = opener
+    opener = null
+    wizardState.close()
+    if (back) tick().then(() => back.isConnected && back.focus())
+  }
+  // Esc does what Close does, from anywhere in the wizard -- except while
+  // the drop box's password is unfolded (it folds itself on that Esc, and
+  // the next one closes) and during the way in or out. Capture, so the
+  // dialog is still in the DOM when this looks.
+  function onKeydown(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || !wizardState.open) return
+    if (wizardJourney.phase !== 'idle') return
+    if (document.querySelector('.wiz .dbox')) return
+    // An armed Forget on the last step disarms on this Esc (StepStand).
+    if (document.querySelector('.wiz button.armed')) return
+    closeSetup()
+  }
 
   function act(a: FootAction) {
     switch (a) {
@@ -224,6 +269,8 @@
   }
 </script>
 
+<svelte:window onkeydowncapture={onKeydown} />
+
 {#if wizardState.open}
   <div class="page wiz" class:live={barLive}>
     <div class="bar">
@@ -241,6 +288,7 @@
           <span class="att"><i></i>no router yet</span>
         {/if}
       </div>
+      <button type="button" class="wclose" aria-label="Close setup" title="Close setup (Esc). Admin ▸ Run setup… reopens it at the first step still waiting." onclick={closeSetup}>Close<span aria-hidden="true">✕</span></button>
     </div>
     <!-- The strip: one grey tick until the router speaks, green when
          logs flow, one tick per boundary in its lane once the push

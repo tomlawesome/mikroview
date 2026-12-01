@@ -79,6 +79,9 @@ class WizardRun {
   pass = $state('')
   push = $state<boolean | null>(null)
   backup = $state<boolean | null>(null)
+  // Re-enrol… (#1592): set by begin() when the door was a router's
+  // Re-enrol…; step 1 then names the router and fixes the name.
+  reEnrol = $state(false)
   // true once Copy carried a block with no backup part although Back up
   // nightly was Yes (the drop box was closed, #1361): set by markCopied.
   backupLeftOut = $state(false)
@@ -137,6 +140,7 @@ class WizardRun {
       tuneSkipped: this.tuneSkipped,
       chosenCount: this.chosenCount,
       tunedAt: this.tunedAt,
+      reEnrol: this.reEnrol,
     }
   }
 
@@ -183,6 +187,16 @@ class WizardRun {
         from = seen.source
       }
     }
+    // Re-enrol… (#1592): the device keeps its old enrolment, and the server
+    // its old fetches, until a new line arrives, so only what is at or after
+    // this walk's mint counts as this paste's. Every reader of the evidence
+    // (the bar, the fold, the track, arrivedAll) sees the same answer.
+    const mintedAt = wizardState.walkMintedAt ? Date.parse(wizardState.walkMintedAt) : NaN
+    const sinceMint = (t: string): boolean => !this.reEnrol || Number.isNaN(mintedAt) || Date.parse(t) >= mintedAt
+    if (enrol && !sinceMint(enrol)) {
+      enrol = ''
+      from = ''
+    }
     const sources = st?.sources ?? []
     // The certificate is fetched over plain HTTPS, so its source is
     // whatever address the router's route to MikroView leaves from --
@@ -192,9 +206,8 @@ class WizardRun {
     // only pasted after that, so an older fetch is another router's
     // (#1397) and a newer one is this paste's (#1400). The walk's first
     // mint, not its latest: a re-mint does not re-fetch (#1401).
-    const mintedAt = wizardState.walkMintedAt ? Date.parse(wizardState.walkMintedAt) : NaN
     const certSrc =
-      sources.find((s) => s.caFetchedAt && (s.source === from || s.source === this.addr)) ??
+      sources.find((s) => s.caFetchedAt && sinceMint(s.caFetchedAt) && (s.source === from || s.source === this.addr)) ??
       (fleetWide
         ? sources.find((s) => s.caFetchedAt)
         : Number.isNaN(mintedAt)
@@ -217,6 +230,7 @@ class WizardRun {
     const lanes = laneColors(fallState.boundaries)
     return {
       cert: certSrc?.caFetchedAt ?? '',
+      certFrom: certSrc?.source ?? '',
       enrol,
       push,
       backup,
@@ -313,19 +327,22 @@ class WizardRun {
   }
 
   // blockSections is the paste-once block (DESIGN.md, "3 · Paste
-  // once"): the certificate, the push and the backup where they were
-  // said yes to, and the logging step last -- last because its own
-  // commands (SyslogCommands, internal/routeros/commands.go) are the
-  // ones ending in the enrol line, so keeping it last is what makes
-  // "the enrol line last" true without slicing the server's own text
-  // apart. push's section is the schedule step's commands, not push's
-  // own -- schedule has carried the whole hand-over (script, scheduler,
-  // one run now) as a single block since #1131; push stays the bare
-  // script body for the Engine Room's re-key affordance, which nothing
-  // here needs. backup's section joins backup and backupSchedule, the
-  // one place this build concatenates two of the server's blocks
-  // itself -- both are rendered text already, so this is not writing
-  // RouterOS, only laying two blocks under one heading.
+  // once"): the certificate, the logging step, then the push and the
+  // backup where they were said yes to (#1589, #1591). Logging comes
+  // second because its own commands (SyslogCommands,
+  // internal/routeros/commands.go) end in the enrol line, and the push
+  // and backup post to MikroView, which refuses them until the router
+  // is enrolled -- so the enrol line goes before anything that posts,
+  // and their first runs start in the background and retry for about
+  // three minutes (firstRunInBackground) rather than running at once.
+  // push's section is the schedule step's commands, not push's own --
+  // schedule has carried the whole hand-over (script, scheduler, first
+  // run) as a single block since #1131; push stays the bare script body
+  // for the Engine Room's re-key affordance, which nothing here needs.
+  // backup's section joins backup and backupSchedule, the one place
+  // this build concatenates two of the server's blocks itself -- both
+  // are rendered text already, so this is not writing RouterOS, only
+  // laying two blocks under one heading.
   //
   // A section with no commands yet (still loading, or its own
   // precondition unmet) is left out rather than shown half-formed,
@@ -333,13 +350,15 @@ class WizardRun {
   get blockSections(): BlockSection[] {
     const steps = wizardState.commands?.steps
     if (!steps) return []
-    const sections: BlockSection[] = [{ id: 'ca', title: TITLES.ca, commands: steps.caTrust.commands }]
+    const sections: BlockSection[] = [
+      { id: 'ca', title: TITLES.ca, commands: steps.caTrust.commands },
+      { id: 'syslog', title: TITLES.syslog, commands: steps.syslog.commands },
+    ]
     if (this.push === true) sections.push({ id: 'push', title: TITLES.push, commands: steps.schedule.commands })
     if (this.backup === true) {
       const commands = [steps.backup.commands, steps.backupSchedule.commands].filter(Boolean).join('\n')
       sections.push({ id: 'backup', title: TITLES.backup, commands })
     }
-    sections.push({ id: 'syslog', title: TITLES.syslog, commands: steps.syslog.commands })
     return sections.filter((s) => s.commands)
   }
 
@@ -356,9 +375,15 @@ class WizardRun {
   }
 
   // blockText is what Copy puts on the clipboard and the folded `pre`
-  // shows: every section numbered and titled, in order.
+  // shows: every section numbered and titled, in order, wrapped whole in
+  // `{` ... `}` (#1589). RouterOS reads a braced block to its end before
+  // running any of it; unwrapped, the lines pasted after a command that
+  // prints progress (a /tool fetch) were read by that output's pager
+  // instead and lost their start. '' while there is nothing to paste.
   get blockText(): string {
-    return this.blockSections.map((s, i) => `# ${i + 1} · ${s.title}\n${s.commands}`).join('\n')
+    const sections = this.blockSections
+    if (sections.length === 0) return ''
+    return ['{', ...sections.map((s, i) => `# ${i + 1} · ${s.title}\n${s.commands}`), '}'].join('\n')
   }
 
   get trackStations(): TrackStation[] {
@@ -490,7 +515,8 @@ class WizardRun {
   // router already sending lands on the router's turn, or on the
   // ledger once everything that stands has arrived -- unless the door
   // was Re-enrol… (wizardState.reEnrolling), which lands on Mint the
-  // token instead (DESIGN.md, "Adding a router, re-enrolling"): that
+  // token instead (DESIGN.md, "Adding a router, re-enrolling") -- or on
+  // step 1 while a choice has no evidence to stand on (#1592): that
   // door exists precisely to mint a fresh token for a router whose logs
   // already stand as evidence, so reading ev.enrol first would send it
   // straight back to the ledger it was asked to leave.
@@ -524,10 +550,13 @@ class WizardRun {
       wizardState.reEnrolling = false
       // What stood before still stands until a fresh paste says
       // otherwise -- Re-enrol… only replaces the token, not the
-      // router's other answers.
-      this.push = !!ev.push
-      this.backup = !!ev.backup
-      this.q = 4
+      // router's other answers. A choice with no evidence from the
+      // router is not known: it stays unanswered (null), never No
+      // (#1592), and the walk opens on step 1 until it is answered.
+      this.reEnrol = true
+      this.push = ev.push ? true : null
+      this.backup = ev.backup ? true : null
+      this.q = this.routerDone ? 4 : 0
       return
     }
     if (ev.enrol) {
@@ -551,6 +580,17 @@ class WizardRun {
       return
     }
     if (this.routerDone) this.q = 4
+  }
+
+  // adoptEvidence is Re-enrol…'s late read (#1592): begin() places the run
+  // before the backups read (or a push) has landed, so a choice left
+  // unanswered for want of evidence takes it when it arrives. An answer
+  // the operator already gave is never touched.
+  adoptEvidence() {
+    if (!this.reEnrol) return
+    const ev = this.evidence
+    if (this.push === null && ev.push) this.push = true
+    if (this.backup === null && ev.backup) this.backup = true
   }
 
   // ---- the footer's acts, as wizard.js's click handler has them ----

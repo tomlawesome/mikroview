@@ -37,8 +37,14 @@
 .wiz .bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 0 20px; }
 .wiz .bar .wm { opacity: 0; transition: opacity 400ms; }
 .wiz.page.live .bar .wm { opacity: 1; }
-.wiz .bar .chips { display: flex; gap: 8px; margin-left: 18px; overflow: hidden; }
+.wiz .bar .chips { display: flex; gap: 8px; margin-left: 18px; overflow: hidden; min-width: 0; }
+.wiz .bar .right { flex: none; }
 .wiz .bar .right { margin-left: auto; display: flex; gap: 10px; align-items: center; font: 12px var(--font-mono); color: var(--fg-dim); }
+/* Close (#1586): last in the bar, never shrinks or clips; the chips give way first. */
+.wiz .bar button.wclose { flex: none; display: inline-flex; align-items: center; gap: 8px; margin-left: 8px; padding: 4px 10px 4px 12px; border: 1px solid var(--border); border-radius: 5px; background: transparent; font: 12px var(--font-sans); color: var(--fg-muted); white-space: nowrap; cursor: pointer; }
+.wiz .bar button.wclose span { font-size: 13px; line-height: 1; color: var(--fg); }
+.wiz .bar button.wclose:hover { color: var(--fg); border-color: var(--fg-muted); }
+.wiz .bar button.wclose:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .wiz .striprow { grid-column: 1 / 3; padding: 0 20px 0 20px; }
 .wiz .striprow .ovstrip { transition: gap 500ms; }
 .wiz .striprow .ovtick { transition: background 400ms, opacity 400ms, flex 500ms; }
@@ -137,8 +143,23 @@
 .wiz .form .v input { width: 320px; }
 .wiz .form .problem { margin: 0; min-height: 1.3em; font-size: 12.5px; color: var(--warn); }
 /* the drop box, when closed (#1361): a caution under Back up nightly with one act, and its receipt once opened from here */
-.wiz .form .v .cautionbox.dropbox { margin-top: 6px; max-width: 480px; }
-.wiz .form .v .opened { margin: 6px 0 0; max-width: 480px; font-size: 12.5px; line-height: 1.55; color: var(--accept); }
+/* The drop box is the form's fifth row (#1584, design AP): the label column
+   names it, the value column holds the words, and the password field is the
+   form's own 320px. A caution dot sits beside the label until it is open. */
+.wiz .form .k.dbk { position: relative; }
+.wiz .form .k.dbk i { position: absolute; left: -14px; top: 15px; width: 6px; height: 6px; border-radius: 50%; background: var(--caution); }
+.wiz .form .k.dbk.open i { background: var(--accept); }
+.wiz .form .v.dbv { padding-top: 9px; gap: 10px; max-width: 500px; }
+.wiz .form .v .dbx-say { margin: 0; font-size: 13px; line-height: 1.55; color: var(--fg-muted); }
+.wiz .form .v .dbx-say b { color: var(--caution); font-weight: 600; }
+.wiz .form .v.dbv.open .dbx-say { color: var(--fg); }
+.wiz .form .v.dbv.open .dbx-say b { color: var(--accept); }
+
+/* Re-enrol… (#1592): what stands, and what was never seen */
+.wiz .form .v .fixed { margin: 0; padding: 9px 0; font: 14px var(--font-mono); color: var(--fg); }
+.wiz .form .v .stood, .wiz .form .v .unknown { margin: 4px 0 0; max-width: 500px; font-size: 12.5px; line-height: 1.55; }
+.wiz .form .v .stood { color: var(--accept); }
+.wiz .form .v .unknown { color: var(--log); }
 .wiz .seg { display: inline-flex; align-self: flex-start; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .wiz.page .seg button { border: 0; border-radius: 0; padding: 8px 14px; background: transparent; color: var(--fg-muted); }
 .wiz.page .seg button + button { border-left: 1px solid var(--border); }
@@ -171,7 +192,7 @@
 .wiz .stream .l { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wiz .stream .l b { font-weight: 500; color: var(--log); }
 /* rules list */
-.wiz .rules { align-self: stretch; max-width: 760px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.wiz .rules { align-self: stretch; max-width: 760px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; flex-shrink: 0; }
 .wiz .rules label, .wiz .rules .h { display: grid; grid-template-columns: 22px 70px 60px 1fr 1fr 90px; gap: 10px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 12.5px; cursor: pointer; }
 .wiz .rules label:first-child, .wiz .rules .h:first-child { border-top: 0; }
 .wiz .rules label:hover { background: var(--bg-hover); }
@@ -245,3 +266,43 @@
   .wiz .track .seg, .wiz .track .now { transition: none; }
   .wiz .att i, .wiz .obs::before, .wiz .track .stn .dot { animation: none !important; }
 }
+
+/* Paste once, round 17 AV (#1585, #1594): the instruction and the block
+   below the track, folded to one line when the certificate lights, and the
+   enrol timer as a bar -- the whole blue-amber-orange journey painted on
+   the rail, the fill uncovering it, the time riding on its head. */
+.wiz .pastebox { align-self: stretch; max-width: 720px; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+.wiz .pastebox .instr { margin: 0; font-size: 13px; line-height: 1.55; color: var(--fg-muted); }
+.wiz .pastebox .copyrow .token-life { margin-left: auto; }
+.wiz .copied-at { font-size: 12.5px; color: var(--fg-muted); }
+.wiz .fold { align-self: stretch; max-width: 720px; border: 1px solid var(--border); border-radius: 6px; display: flex; flex-direction: column; }
+.wiz .fold-h { display: flex; align-items: center; gap: 12px; padding: 9px 12px; font-size: 13px; color: var(--fg-muted); }
+.wiz .fold-h b { color: var(--fg); font-weight: 600; }
+.wiz .fold-h .linkish { margin-left: auto; }
+.wiz .fold.shown { padding-bottom: 12px; }
+.wiz .fold.shown .fold-h { border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+.wiz .fold.shown > pre.script, .wiz .fold.shown > .copyrow { margin: 0 12px; align-self: stretch; }
+.wiz .fold.shown > pre.script { max-height: calc(9 * 1.6em + 24px); }
+.wiz .fold.shown > .copyrow { margin-top: 10px; }
+.wiz .fold .copyrow .instr { font-size: 12.5px; color: var(--fg-muted); }
+.wiz .cautionbox.longwait p { margin: 0 0 6px; }
+.wiz .cautionbox.longwait ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+
+.wiz .tm { align-self: stretch; max-width: 720px; box-sizing: border-box; border: 1px solid color-mix(in oklab, var(--ink) 45%, transparent); border-radius: 8px; background: color-mix(in oklab, var(--ink) 6%, transparent); transition: border-color 600ms, background-color 600ms; flex-shrink: 0; }
+.wiz .tm-say { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.wiz .tm-say b { font-size: 14px; font-weight: 600; color: var(--fg); }
+.wiz .tm-say span { font-size: 12.5px; line-height: 1.5; color: var(--fg-muted); }
+.wiz .tm [data-tm] { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink); }
+.wiz .tm.long { display: flex; flex-direction: column; gap: 30px; padding: 14px 18px 30px; }
+.wiz .tm-rail { position: relative; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--hair-2) 50%, transparent); }
+.wiz .tm-fill { position: absolute; inset: 0; border-radius: 4px; background: linear-gradient(90deg, var(--log), var(--now) 50%, var(--warn)); clip-path: inset(0 calc((1 - var(--f)) * 100%) 0 0 round 4px); box-shadow: 0 0 10px color-mix(in oklab, var(--ink) 50%, transparent); }
+.wiz .tm.long.landed .tm-fill { background: var(--accept); }
+.wiz .tm-head { position: absolute; left: calc(var(--f) * 100%); top: -5px; width: 2px; height: 18px; background: var(--ink); border-radius: 1px; }
+.wiz .tm-head b { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.wiz .tm-head.end b { left: auto; right: 0; transform: none; }
+.wiz .tm-head.start b { left: 0; transform: none; }
+.wiz .tm-rail i { position: absolute; top: 12px; width: 1px; height: 5px; background: var(--fg-dim); }
+.wiz .tm-rail i em { position: absolute; top: 7px; left: 50%; transform: translateX(-50%); font: normal 11px var(--font-mono); color: var(--fg-dim); }
+.wiz .tm-rail i:first-of-type em { transform: none; left: 0; }
+.wiz .tm-rail i:last-of-type em { transform: none; left: auto; right: 0; }
+@media (prefers-reduced-motion: reduce) { .wiz .tm { transition: none; } }

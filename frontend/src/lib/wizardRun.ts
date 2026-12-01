@@ -56,12 +56,18 @@ export interface RunAnswers {
   tuneSkipped: boolean
   chosenCount: number
   tunedAt: string
+  // Re-enrol… (#1592): the run is for a router MikroView already knows,
+  // so step 1 names it and fixes the name.
+  reEnrol?: boolean
 }
 
 // What the server holds. Each timestamp is '' until that proof landed;
 // a chip, a receipt and a station all read the same field.
 export interface Evidence {
   cert: string
+  // The address that fetched the certificate ('' if none known); it
+  // lands before the enrol line, so `from` is empty while cert is set.
+  certFrom: string
   enrol: string
   push: string
   backup: string
@@ -110,6 +116,7 @@ export const NO_TAIL: Tail = { state: 'none', lists: 0, rail: '', ledger: '', fl
 
 export const NO_EVIDENCE: Evidence = {
   cert: '',
+  certFrom: '',
   enrol: '',
   push: '',
   backup: '',
@@ -141,6 +148,7 @@ export function freshAnswers(): RunAnswers {
     tuneSkipped: false,
     chosenCount: 0,
     tunedAt: '',
+    reEnrol: false,
   }
 }
 
@@ -202,7 +210,8 @@ export function reachedIdx(s: RunAnswers): number {
 type RowClass = '' | 'done' | 'chosen' | 'offer'
 
 // The ink a row's receipt wears: the ink of what it records (DESIGN.md,
-// "One ink per thing"). '' is the rail's own muted colour.
+// "One ink per thing"), except that a finished step is always the one
+// green (#1597). '' is the rail's own muted colour.
 type Ink = '' | 'cert' | 'logs' | 'push' | 'backup' | 'token' | 'rules' | 'off'
 
 export interface RowState {
@@ -228,7 +237,7 @@ export function rowState(s: RunAnswers, ev: Evidence, id: StepId): RowState {
     case 'pass':
       if (ev.tokenUntil) {
         a.cls = ev.cert ? 'done' : 'chosen'
-        a.ink = 'token'
+        a.ink = ev.cert ? 'logs' : 'token'
         a.receipt = `token good until ${ev.tokenUntil}`
       } else a.receipt = 'your password, once'
       break
@@ -248,7 +257,7 @@ export function rowState(s: RunAnswers, ev: Evidence, id: StepId): RowState {
       if (s.push === false) a.receipt = 'needs the push'
       else if (taggedStands(ev)) {
         a.cls = 'done'
-        a.ink = 'rules'
+        a.ink = 'logs'
         a.receipt = ev.tagged
           ? `${s.chosenCount} rules tagged · ${s.tunedAt}`
           : `${ev.taggedRules} rules tagged · pushed ${formatTime(ev.taggedAt)}`
@@ -379,7 +388,7 @@ export function footSpec(s: RunAnswers, ev: Evidence, copyLabel = '', canCopy = 
     const ok = routerDone(s)
     return {
       left: null,
-      hint: ok ? '' : 'All four, then Next',
+      hint: ok ? '' : s.reEnrol ? 'Both answered, then Next' : 'All four, then Next',
       right: [{ label: 'Next', action: 'router-next', primary: true, disabled: !ok }],
     }
   }
@@ -534,7 +543,7 @@ export function trackStations(s: RunAnswers, ev: Evidence, copiedAt: string): Tr
     stations.push({
       id: 'push',
       lab: 'push',
-      st: ev.push ? `${formatTime(ev.push)} · v${ev.version}` : 'end of the block',
+      st: ev.push ? `${formatTime(ev.push)} · v${ev.version}` : 'end of the push part',
       state: ev.push ? 'done' : ev.enrol ? 'wait' : 'later',
     })
   }
@@ -619,7 +628,7 @@ export function taggedStands(ev: Evidence): boolean {
 
 export function ledgerRows(s: RunAnswers, ev: Evidence): LedgerRow[] {
   const rows: LedgerRow[] = [
-    { done: true, t: 'Certificate trusted', r: `fetched by ${ev.from} · ${formatTime(ev.cert)}`, ink: 'cert', u: 'cert' },
+    { done: true, t: 'Certificate trusted', r: `${ev.certFrom ? `fetched by ${ev.certFrom}` : 'fetched'} · ${formatTime(ev.cert)}`, ink: 'logs', u: 'cert' },
     {
       done: true,
       t: 'Logs flowing',
@@ -633,14 +642,14 @@ export function ledgerRows(s: RunAnswers, ev: Evidence): LedgerRow[] {
       done: true,
       t: 'Router state pushed',
       r: `every 20 minutes · first ${formatTime(ev.push)} · RouterOS ${ev.version}`,
-      ink: 'push',
+      ink: 'logs',
       u: 'push',
     })
   } else {
     rows.push({ done: false, t: 'Router state', r: 'not now · the fall stays address-only', ink: '', u: '' })
   }
   if (s.backup && !s.backupLeftOut) {
-    rows.push({ done: true, t: 'Nightly backup', r: `03:00 · scheduled ${formatTime(ev.backup)}`, ink: 'backup', u: 'backup' })
+    rows.push({ done: true, t: 'Nightly backup', r: `03:00 · scheduled ${formatTime(ev.backup)}`, ink: 'logs', u: 'backup' })
   } else if (s.backupLeftOut) {
     rows.push({
       done: false,
@@ -658,7 +667,7 @@ export function ledgerRows(s: RunAnswers, ev: Evidence): LedgerRow[] {
         done: true,
         t: 'Rules tagged',
         r: ev.tagged ? `${s.chosenCount} rules log · since ${s.tunedAt}` : `${ev.taggedRules} rules log · pushed ${formatTime(ev.taggedAt)}`,
-        ink: 'rules',
+        ink: 'logs',
         u: 'tune',
       })
     } else {
@@ -708,7 +717,7 @@ export function latestArrivalHeadline(stations: TrackStation[], ev: Evidence, na
   if (!last || last.id === 'copy') return null
   const text =
     last.id === 'cert'
-      ? `Certificate fetched by ${ev.from}`
+      ? `Certificate fetched${ev.certFrom ? ` by ${ev.certFrom}` : ''}`
       : last.id === 'enrol'
         ? `Enrol line from ${ev.from}`
         : last.id === 'push'
@@ -720,8 +729,11 @@ export function latestArrivalHeadline(stations: TrackStation[], ev: Evidence, na
 // refusedFixBlock is the refused-sender warning box's copyable fix
 // (DESIGN.md, "Refused sender"): the syslog step's own guarded action
 // line -- which sets src-address back to 0.0.0.0, "let the router
-// pick" (internal/routeros/commands.go's SyslogCommands, #1370) -- and
-// the enrol line last, skipping the topics guard in between since that
+// pick" (internal/routeros/commands.go's SyslogCommands, #1370) -- the
+// guarded enrol-line rule (topics=script, regex= on the marker) that
+// carries the enrol line off the router
+// (#1593; a router set up before it never sends the line without it),
+// and the enrol line last, skipping the firewall rule's guard since that
 // line never needed re-pasting. Built from the server's own rendered
 // syslog block rather than a hand-written RouterOS line (docs/decisions/observe-never-probe.md);
 // falls back to the whole block if it is not the shape this expects
@@ -731,6 +743,63 @@ export function refusedFixBlock(syslogCommands: string): string {
   if (lines.length === 0) return ''
   const first = lines[0]
   const last = lines[lines.length - 1]
-  if (lines.length > 1 && last.startsWith('/log info "mikroview-enrol')) return `${first}\n${last}`
+  if (lines.length > 1 && last.startsWith('/log info "mikroview-enrol')) {
+    const enrolRule = lines.slice(1, -1).filter((l) => /\/system logging add topics=script /.test(l))
+    return [first, ...enrolRule, last].join('\n')
+  }
   return first
+}
+
+// --- The wait for the enrol line (#1594; round 17, AV, owner verdict 55a) ---
+//
+// ENROL_USUAL_SECONDS is the one figure: how long the router keeps
+// trying (the block's own background retry runs for about this long).
+// The bar's length, its minute marks, the "up to 3 minutes" words and
+// the "3 minutes have passed" sentence all read it; nothing else writes
+// 180.
+export const ENROL_USUAL_SECONDS = 180
+
+// formatElapsed writes whole seconds as m:ss ("1:35", "10:00").
+export function formatElapsed(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+export type EnrolTimerState = 'idle' | 'run' | 'landed' | 'over'
+
+export interface EnrolTimer {
+  state: EnrolTimerState
+  // Whole seconds from the certificate fetch to the enrol line (landed)
+  // or to now (run, over); never negative.
+  elapsed: number
+  // elapsed / ENROL_USUAL_SECONDS, held at 1 once past it.
+  fraction: number
+  label: string
+}
+
+// enrolTimer is a pure function of the two server timestamps and the
+// clock. It starts at the certificate fetch -- the first thing MikroView
+// sees of the paste and the moment the router's own retrying starts, so
+// the operator's own delay before pasting is not counted. Landed it stops
+// where it is; past the usual figure it stays full and keeps counting.
+export function enrolTimer(certAt: string, enrolAt: string, nowMs: number): EnrolTimer {
+  const idle: EnrolTimer = { state: 'idle', elapsed: 0, fraction: 0, label: formatElapsed(0) }
+  const start = certAt ? Date.parse(certAt) : NaN
+  if (Number.isNaN(start)) return idle
+  const landed = !!enrolAt
+  const end = landed ? Date.parse(enrolAt) : nowMs
+  const elapsed = Number.isNaN(end) ? 0 : Math.max(0, Math.floor((end - start) / 1000))
+  const state: EnrolTimerState = landed ? 'landed' : elapsed > ENROL_USUAL_SECONDS ? 'over' : 'run'
+  return { state, elapsed, fraction: Math.min(1, elapsed / ENROL_USUAL_SECONDS), label: formatElapsed(elapsed) }
+}
+
+// enrolTimerInk travels blue (--log) to amber (--now) to orange (--warn)
+// and never reaches the alarm red: running out of time is not a failure
+// (#1597). Landed it is the one green.
+export function enrolTimerInk(fraction: number, state: EnrolTimerState): string {
+  if (state === 'landed') return 'var(--accept)'
+  const f = Math.max(0, Math.min(1, fraction))
+  return f < 0.5
+    ? `color-mix(in oklab, var(--now) ${Math.round(f * 200)}%, var(--log))`
+    : `color-mix(in oklab, var(--warn) ${Math.round((f - 0.5) * 200)}%, var(--now))`
 }

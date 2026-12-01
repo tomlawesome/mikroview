@@ -10,6 +10,9 @@ interface Anchor {
   ip: string
   x: number
   y: number
+  // The (i)'s rect at click time: the starting place until the popover
+  // re-measures the live button (#1600).
+  rect: DOMRect
 }
 
 // Drives the single IpLookupPopover instance mounted at the app root (see
@@ -43,7 +46,7 @@ class IpLookupState {
   // that keeps moving is hostile. Guarded on anchor so re-opening for a
   // different token does not take a second hold it will never release.
     if (this.anchor === null) appState.holdStream()
-    this.anchor = { ip, x: rect.left, y: rect.bottom }
+    this.anchor = { ip, x: rect.left, y: rect.bottom, rect }
     this.trigger = trigger
     this.result = null
     this.error = null

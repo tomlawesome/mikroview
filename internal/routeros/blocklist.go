@@ -253,7 +253,7 @@ func BlocklistBlock(req BlocklistRequest) (Block, error) {
 	}
 	for i, c := range chosen {
 		l, _ := blcatalogue.Lookup(c.Key)
-		add(loaderPart(l, c, feat, i == 0))
+		add(loaderPart(l, c, i == 0))
 		add(schedulePart(l, c, feat))
 		add(rulesPart(l, c, req))
 	}
@@ -314,7 +314,10 @@ func BlocklistPushKinds(kinds []string) []string {
 func pushPart(push BlocklistPush, dialect string) Part {
 	body := PushScript(push.Address, push.Token, BlocklistPushKinds(push.Kinds), dialect)
 	// Three one-line commands: the script add (its source's line breaks
-	// escaped, see scriptSource), the scheduler, and a run.
+	// escaped, see scriptSource), the scheduler, and the first run --
+	// since #1589 an :execute job that retries for about 3 minutes
+	// (firstRunInBackground), the same line the wizard's block ends its
+	// push part with.
 	steps := strings.Split(ScheduleCommands(body, dialect), "\n")
 	lines := strings.Count(body, "\n") + 1
 	// The preview is the script add-or-set alone, so part 2 is on the
@@ -337,9 +340,9 @@ func pushPart(push BlocklistPush, dialect string) Part {
 // loaderPart is a list's fetch-and-load script, saved under mv-bl-<key>.
 // first is whether it is the block's first loader: that one's head and
 // fold say what every loader does, and the rest say "the same".
-func loaderPart(l blcatalogue.List, c BlocklistChoice, feat Features, first bool) Part {
+func loaderPart(l blcatalogue.List, c BlocklistChoice, first bool) Part {
 	name := blcatalogue.ListName(l.Key)
-	body := loaderScript(l, c, feat)
+	body := loaderScript(l, c)
 	step := scriptAdd(name, BlocklistScriptPolicy, body)
 	note := "the fetch-and-load script"
 	if first {
@@ -351,13 +354,13 @@ func loaderPart(l blcatalogue.List, c BlocklistChoice, feat Features, first bool
 		Title: l.Name,
 		Note:  plain(note),
 		Shown: shownSteps([]string{step}),
-		Fold:  loaderFold(l, c, feat, first, lines),
+		Fold:  loaderFold(l, c, first, lines),
 		Steps: []string{step},
 	}
 }
 
 // loaderFold is the drawn summary of a loader's source.
-func loaderFold(l blcatalogue.List, c BlocklistChoice, feat Features, first bool, lines int) []Span {
+func loaderFold(l blcatalogue.List, c BlocklistChoice, first bool, lines int) []Span {
 	var s []Span
 	text := func(t string) { s = append(s, Span{Text: t}) }
 	ver := func(t string) { s = append(s, Span{Text: t, Mark: MarkVersion}) }
@@ -373,19 +376,8 @@ func loaderFold(l blcatalogue.List, c BlocklistChoice, feat Features, first bool
 	if first {
 		text(" to a file")
 	}
-	if !feat.FetchFollowsRedirects {
-		text(" ")
-		ver("http-max-redirect-count=2")
-	}
 	skip := func() {
-		if feat.LoopContinue {
-			text(", a bad line skipped with ")
-			ver(":continue")
-		} else {
-			text(", a bad line skipped with an ")
-			ver(":onerror")
-			text(" flag")
-		}
+		text(", a bad line skipped with :continue")
 	}
 	if first {
 		text(" · read in 32 KiB chunks with /file read · ")

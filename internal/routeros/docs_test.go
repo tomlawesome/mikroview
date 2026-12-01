@@ -193,7 +193,7 @@ func TestDocBlocklistPushBlocksMatchGenerators(t *testing.T) {
 // #1412: routeros-setup.md 7c prints the SFTP backup script for pasting
 // by hand. Before RouterOS 7.19 the console drops a line break typed
 // inside a quoted argument, so a multi-line source="..." saved as one
-// run-on line on 7.18 -- MikroView's floor -- and the script did
+// run-on line on 7.18 (once MikroView's floor) -- and the script did
 // nothing. The wizard writes each break as \n (scriptSource); the guide
 // prints the same one line, held to BackupScript byte for byte with the
 // doc's own placeholders.
@@ -280,5 +280,64 @@ func TestDocHandEscapeRuleMatchesGenerators(t *testing.T) {
 	// it to that, so the body the rule is applied to is the wizard's own.
 	if got, want := docFence(t, setupDoc, `"kind"="backup"`), routeros.BackupPushScript("<mikroview-host:port>", "<your ingest token>", "a"); got != want {
 		t.Errorf("routeros-setup.md 7c-ii's script does not match BackupPushScript:\n doc:\n%s\n generator:\n%s", got, want)
+	}
+}
+
+// #1589/#1593: the lines the wizard's block gained -- the first runs
+// started in the background, the enrol-line rule and the wrapped
+// certificate fetch -- are printed in routeros-setup.md exactly as the
+// generators write them.
+func TestDocCarriesTheWrappedBlocksNewLines(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "docs", "routeros-setup.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := string(data)
+	last := func(block string) string {
+		lines := strings.Split(block, "\n")
+		return lines[len(lines)-1]
+	}
+	syslog := strings.Split(routeros.SyslogCommands("203.0.113.10:8443", "6514", "a", "tok"), "\n")
+	for name, line := range map[string]string{
+		"mv-push first run":         last(routeros.ScheduleCommands(":local x 1", "a")),
+		"mv-backup first run":       last(routeros.BackupScheduleCommands("a")),
+		"mv-backup-https first run": last(routeros.BackupPushScheduleCommands(":local x 1", "a")),
+		"enrol-line rule":           syslog[len(syslog)-2],
+		"certificate fetch":         strings.Split(routeros.CaTrustCommands("<mikroview-host:port>", "a"), "\n")[0],
+	} {
+		if !strings.Contains(doc, line) {
+			t.Errorf("routeros-setup.md does not print the %s as the generator writes it:\n%s", name, line)
+		}
+	}
+}
+
+// #1601: the wizard's paste is refused below 7.23, so every place the
+// docs state the minimum must say 7.23 and none may still say 7.18.
+func TestDocsStateTheMinimumRouterOS(t *testing.T) {
+	root := filepath.Join("..", "..")
+	for _, tc := range []struct {
+		file string
+		want []string
+	}{
+		{"docs/routeros-setup.md", []string{"**Requires RouterOS 7.23 or later.**", "requires 7.23 or later for the whole", "It needs RouterOS 7.23 or later"}},
+		{"docs/configuration.md", []string{"**RouterOS 7.23 and later only.**"}},
+		{"README.md", []string{"RouterOS 7.23+"}},
+		{"site/index.html", []string{"RouterOS 7.23+"}},
+	} {
+		data, err := os.ReadFile(filepath.Join(root, tc.file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(data)
+		for _, w := range tc.want {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s does not say %q", tc.file, w)
+			}
+		}
+		for _, stale := range []string{"7.18 or later", "7.18 and later", "RouterOS 7.18+"} {
+			if strings.Contains(text, stale) {
+				t.Errorf("%s still states the old minimum: %q", tc.file, stale)
+			}
+		}
 	}
 }

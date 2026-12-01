@@ -170,23 +170,23 @@ func TestBlocklistStandings(t *testing.T) {
 // The block is written for the version the router pushed; the request
 // cannot name one, and saying one anyway is refused rather than ignored.
 func TestBlocklistCommandsUseThePushedVersion(t *testing.T) {
-	s, ts, admin := blocklistTestServer(t, "7.19.4")
+	s, ts, admin := blocklistTestServer(t, "7.23")
 	s.Setup = nil
 	code, cmd, raw := postBlocklistCommands(t, admin, ts.URL, blocklistCommandsRequest{Device: "rb5009", Address: "mikroview.lan:8443", Token: "tok-123",
 		Lists: []routeros.BlocklistChoice{{Key: "et", Direction: "both", Log: true, Refresh: "daily"}}})
 	if code != http.StatusOK {
 		t.Fatalf("status %d: %s", code, raw)
 	}
-	if !strings.Contains(cmd.CopyText, "http-max-redirect-count=2") || strings.Contains(cmd.CopyText, ":continue") {
-		t.Error("the block is not written for 7.19.4")
+	if strings.Contains(cmd.CopyText, "http-max-redirect-count=2") || !strings.Contains(cmd.CopyText, ":continue") || strings.Contains(cmd.CopyText, "days=") {
+		t.Error("the block is not written for 7.23")
 	}
 	if len(cmd.Parts) != 5 || cmd.Parts[0].Ink != "push" || !strings.Contains(cmd.Parts[0].Commands, "Bearer tok-123") {
 		t.Errorf("parts %d, first %q", len(cmd.Parts), cmd.Parts[0].Ink)
 	}
-	// Weekdays is 7.24's; on the pushed 7.19.4 it is refused even though
+	// Weekdays is 7.24's; on the pushed 7.23 it is refused even though
 	// a client might think the router newer.
 	if code, _, _ := postBlocklistCommands(t, admin, ts.URL, blocklistCommandsRequest{Device: "rb5009", Token: "tok", Lists: []routeros.BlocklistChoice{etDefaults}}); code != http.StatusBadRequest {
-		t.Errorf("weekdays on a 7.19.4 router: %d, want 400", code)
+		t.Errorf("weekdays on a 7.23 router: %d, want 400", code)
 	}
 	resp := postJSON(t, admin, ts.URL+"/api/blocklist/builder/commands", map[string]any{
 		"device": "rb5009", "token": "tok", "routerosVersion": "7.24.4",

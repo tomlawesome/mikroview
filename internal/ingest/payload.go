@@ -204,7 +204,18 @@ type FilterRule struct {
 	// refuse that router's whole filter page.
 	Packets RouterOSInt64 `json:"packets"`
 	Bytes   RouterOSInt64 `json:"bytes"`
+	// Dynamic marks a row RouterOS made, not the operator (#1577): with
+	// fasttrack on, a "special dummy rule to show fasttrack counters"
+	// sits first in the table. /export never lists it, but `numbers=N`
+	// counts it, so the row is kept and skipped wherever a rule is
+	// labelled or proposed. A push from an older script omits the key,
+	// which decodes as false.
+	Dynamic bool `json:"dynamic"`
 }
+
+// IsDynamic reports a row RouterOS made, not the operator (#1577, #1590):
+// readers that count or group the operator's rules skip it.
+func (r FilterRule) IsDynamic() bool { return r.Dynamic }
 
 // NATRule mirrors one /ip/firewall/nat rule.
 //
@@ -677,7 +688,7 @@ const (
 //
 // LoadedAt is the router's own creation-time for the list's first entry,
 // in the router's local time and RouterOS's own format ("2026-10-01
-// 12:24:44" on 7.18 and later), or "" when the list is empty. Kept as
+// 12:24:44" on 7.23 and later), or "" when the list is empty. Kept as
 // the router wrote it: the router's clock and timezone are its own, and
 // reading it as an instant is the ledger's call, not the schema's.
 type AddressListCount struct {

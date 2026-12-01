@@ -37,6 +37,7 @@ import type { Flag } from '../lib/types'
 // Read as text for the CSS claims below, the same way
 // LiveTable.svelte.test.ts proves its sticky head's supporting rules.
 import flagsSource from './Flags.svelte?raw'
+import { flag } from '../lib/testing/fixtures'
 
 // jsdom has no window.matchMedia -- polyfilled before the dynamic import
 // below (a static import would already have run this file's top-level
@@ -63,7 +64,7 @@ const { default: Flags } = await import('./Flags.svelte')
 const { viewportState } = await import('../lib/viewport.svelte')
 
 function testFlag(overrides: Partial<Flag> = {}): Flag {
-  return {
+  return flag({
     id: 'f1',
     type: 'port_scan',
     target: '203.0.113.9',
@@ -73,7 +74,7 @@ function testFlag(overrides: Partial<Flag> = {}): Flag {
     lastSeen: '2026-01-01T00:00:00Z',
     cleared: false,
     ...overrides,
-  }
+  })
 }
 
 // #688: round 29 (`#s7`) ratified a *table* -- flag · where · evidence ·
@@ -914,18 +915,18 @@ describe('the learning shelf (#642)', () => {
     expect(screen.getByText(/2 provisional/)).toBeTruthy()
   })
 
-  it('a warming baseline with no provisional flags states the case in words', async () => {
+  it('a warming baseline with no provisional flags states the case in the learning notice (#1598), not on a shelf', async () => {
     flagsState.baselinesWarming = true
     flagsState.list = [testFlag({ id: 's1' })]
     render(Flags)
     flushSync()
 
-    expect(await screen.findByText(/still warming/)).toBeTruthy()
-    // Worded, not a table of nothing.
-    expect(document.querySelector('section[aria-label^="Learning shelf"] table')).toBeNull()
+    expect(await screen.findByText(/still learning what is normal/)).toBeTruthy()
+    // The notice carries the words; with nothing provisional there is no shelf (#1598).
+    expect(document.querySelector('section[aria-label^="Learning shelf"]')).toBeNull()
   })
 
-  it('a viewer gets the warming line too -- #768 made the signal viewer-readable', async () => {
+  it('a viewer gets the learning notice too -- #768 made the signal viewer-readable', async () => {
     authState.role = 'viewer'
     flagsState.baselinesWarming = true
     // A well-stocked ledger (#640), so the shelf's other reason to
@@ -940,7 +941,7 @@ describe('the learning shelf (#642)', () => {
     await Promise.resolve()
     flushSync()
 
-    expect(await screen.findByText(/still warming/)).toBeTruthy()
+    expect(await screen.findByText(/still learning what is normal/)).toBeTruthy()
     // The shelf no longer reaches for the definitions catalogue at all:
     // one surface, one request (#768).
     expect(fetchDefinitions).not.toHaveBeenCalled()

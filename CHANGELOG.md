@@ -23,6 +23,27 @@ rewritten.
   for the password again within 5 minutes of typing it at sign-in; after
   that, and when adding a factor from Settings, it still asks. Needs
   gauntlet v0.4.8.
+- **New settings are a list you tick** (#1587). Settings ▸ Upgrade lists
+  each setting this version understands that your config.yaml does not
+  set, with one line on what it does and what MikroView does without it.
+  Tick the ones you want and copy one block built from them, ready to
+  paste into config.yaml.
+- **RouterOS below 7.23 is no longer supported** (#1601). The setup block
+  the wizard pastes fails on 7.18, 7.18.2 and every release up to 7.22.2,
+  so the minimum is now 7.23. Upgrade RouterOS first, then paste the
+  block.
+- **The fasttrack dummy rule no longer counts as a rule** (#1590). The
+  Fall's bands, the Topography, Entities and router-lookup rule counts and
+  a watchlist entry's coverage skip the dynamic row RouterOS adds when
+  fasttrack is on, so it no longer sets a band's subtitle or makes "no
+  rule" read as "rules exist but none log".
+- **The setup wizard's drop box is a row of the router form** (#1584). The
+  "drop box is closed" caution is no longer a separate box under Back up
+  nightly: it is a labelled fifth row, with the password field, Open and
+  Cancel in that row at the form's own width.
+- **The learning notice leads on a fresh setup** (#1598). While baselines
+  are still warming, one notice at the top of the Flags panel says so and
+  links to the provisional flags below, instead of explaining it on the shelf.
 - **API refusals use one wording each** (#1513). A bad request body
   answers `invalid request body`, a missing admin role `admin role
   required`, and too many attempts `too many attempts, try again later`.
@@ -31,6 +52,66 @@ rewritten.
   `too many attempts -- wait a little and try again`) needs the new text.
 
 ### Fixed
+
+- **The paste instructions stay on screen after Copy** (#1585, #1594). The
+  block and Copy stay until the router answers, so a lost clipboard is one
+  press away. A bar shows the wait for the router's first message, which
+  can take up to 3 minutes.
+- **The (i) info box stays on screen and follows its row** (#1600). Near
+  the bottom of the screen it now opens above the (i) instead of running
+  off the edge, and if it fits neither way it scrolls inside itself. It
+  moves with the list when you scroll, and closes when its (i) scrolls out
+  of view.
+- **The setup wizard's one paste works on a real router** (#1589, #1591,
+  #1593). Pasted whole, the block lost the start of every line that arrived
+  while a `/tool fetch` was printing its progress, so the push and backup
+  scripts were never saved. The block is now wrapped in `{` … `}`, so the
+  router reads all of it before running any of it. Its parts run
+  certificate, logs, push, backup: the enrol line now comes before anything
+  that posts to MikroView, and a new logging rule sends it, because the
+  firewall rule never forwarded a line logged from the terminal, so the
+  router never enrolled. That rule matches the enrol line alone, so none of
+  the router's other script lines are sent. The first push and backup start in the background
+  and retry for about three minutes until MikroView accepts them, instead of
+  running at once and being refused. A certificate fetch that fails stops
+  the paste with one sentence saying so. Pasting the new block once also
+  enrols a router set up with v0.7.1 or earlier that never enrolled; every
+  router is asked to paste again in this release anyway, for #1577 below.
+- **The setup wizard has a way out again** (#1586). A **Close ✕** button
+  sits last in the top bar, and Esc does the same from anywhere in the
+  wizard; with the drop box's password open, the first Esc folds it and the
+  second closes, and an armed Forget is disarmed the same way. Nothing is
+  undone, focus returns to the control that opened the wizard, and Run
+  setup… reopens it at the first step still waiting.
+- **Finished wizard steps are green** (#1597). Every finished step in the
+  setup wizard's rail and in "Where setup stands" is drawn in the one green,
+  so the finished rules step no longer reads as a failure.
+- **Re-enrol… opens on the router step when a choice has no evidence** (#1592).
+  A push or backup the router never sent is left unanswered, with a note
+  saying why, instead of shown as No; the heading names the router, its name
+  is fixed, and Next waits until the choice is answered.
+- **Country flags line up in the live view** (#1599). The flag no longer
+  moves with the length of the address or host name and no longer sits
+  against its last character. It now has its own slot at the right edge
+  of the Source and Destination columns, with a clear gap; a long name is
+  cut short with an ellipsis before it. Rows with no flag keep the same
+  empty slot, so addresses line up too.
+- **The wizard names the address that fetched the certificate** (#1588).
+  It no longer reads "Certificate fetched by ''" before the enrol line
+  arrives; with no known address it just says "Certificate fetched".
+- **With fasttrack on, a suggested logging change names the right rule**
+  (#1577). RouterOS keeps a hidden fasttrack counter rule at the top of the
+  filter table: Log every rule could name the rule one place too early and
+  show its neighbour's hit count, and the setup wizard could offer to tag
+  the counter rule itself. The push script changed for this, so a router
+  still running the older one is now flagged "setup behind" and needs the
+  block pasted again before the fix applies to it.
+- **The rules table on the wizard's Tag firewall rules step no longer collapses** (#1595).
+  The table keeps its full height instead of shrinking to a sliver.
+- **Copy and the tick boxes on the Tag firewall rules step work after a copy** (#1596).
+  Copy flashes "Copied", returns to "Copy — N rules", and each copy re-records the chosen rules.
+- **The first start after upgrading from 0.6.1 no longer warns that another process changed settings, setup and suggestions** (#1583).
+  The warnings came from MikroView's own one-time re-seal of those files; no data was lost. A change made by a real second process still warns.
 
 - **A history longer than 365 days is kept, and Settings says so** (#1512).
   `history.days` above 365, the most the Settings slider sets, is now

@@ -173,19 +173,23 @@ describe('StepPaste: the block and Copy', () => {
     vi.clearAllMocks()
   })
 
-  it('numbers and titles every section, in order, with the enrol line last -- and never calls it a script', async () => {
+  it('numbers and titles every section, in order, with the enrol line ending the logs part -- and never calls it a script', async () => {
     render(StepPaste)
     await tick()
-    expect(norm(screen.getByText(/^4 parts, in order/).textContent)).toBe(
-      '4 parts, in order — trust the certificate, push router state, back up the router, send logs — and the enrol line last. Into the router’s terminal (WinBox ▸ New Terminal, or ssh), not a script.',
+    expect(norm(screen.getByText(/^4 parts — /).textContent)).toBe(
+      '4 parts — trust the certificate, send logs, push router state, back up the router. MikroView takes nothing from a router until its enrol line has arrived, so the router starts its first push and backup in the background and keeps trying them by itself.',
     )
     const text = block()
     const lines = text.split('\n')
-    expect(lines[0]).toBe('# 1 · Trust the certificate')
-    expect(lines.find((l) => l.startsWith('# 2 ·'))).toBe('# 2 · Push router state')
-    expect(lines.find((l) => l.startsWith('# 3 ·'))).toBe('# 3 · Back up the router')
-    expect(lines.find((l) => l.startsWith('# 4 ·'))).toBe('# 4 · Send logs')
-    expect(lines.at(-1)).toBe(ENROL_LINE)
+    expect(lines[1]).toBe('# 1 · Trust the certificate')
+    expect(lines.find((l) => l.startsWith('# 2 ·'))).toBe('# 2 · Send logs')
+    expect(lines.find((l) => l.startsWith('# 3 ·'))).toBe('# 3 · Push router state')
+    expect(lines.find((l) => l.startsWith('# 4 ·'))).toBe('# 4 · Back up the router')
+    // #1589: the whole block is wrapped, so { and } are the outer lines;
+    // the enrol line stays last of the logging section.
+    expect(lines[0]).toBe('{')
+    expect(lines.at(-1)).toBe('}')
+    expect(lines.indexOf(ENROL_LINE)).toBeLessThan(lines.findIndex((l) => l.startsWith('# 3 ·')))
     // "not a script" is the ratified wording (#1368) -- nowhere in the
     // step's own prose (outside the pasted RouterOS commands themselves,
     // which legitimately use RouterOS's own "/system script" feature)
@@ -201,8 +205,8 @@ describe('StepPaste: the block and Copy', () => {
     landOnPaste({ push: false, backup: false })
     render(StepPaste)
     await tick()
-    expect(norm(screen.getByText(/^2 parts, in order/).textContent)).toMatch(
-      /^2 parts, in order — trust the certificate, send logs — and the enrol line last\./,
+    expect(norm(screen.getByText(/^2 parts — /).textContent)).toMatch(
+      /^2 parts — trust the certificate, send logs\. MikroView takes nothing from a router until its enrol line has arrived\.$/,
     )
     expect(block()).not.toContain('Push router state')
     expect(block()).not.toContain('Back up the router')
@@ -222,7 +226,8 @@ describe('StepPaste: the block and Copy', () => {
     expect(wizardRun.copied).toBe(true)
     expect(wizardRun.stage).toBe('watch')
     expect(written).toContain(ENROL_LINE)
-    expect(written.split('\n')[0]).toBe('# 1 · Trust the certificate')
+    expect(written.split('\n')[0]).toBe('{')
+    expect(written.split('\n')[1]).toBe('# 1 · Trust the certificate')
   })
 
   // A2-F1: the drop box is closed, so the server blanks the backup part
@@ -237,8 +242,8 @@ describe('StepPaste: the block and Copy', () => {
     landOnPaste()
     render(StepPaste)
     await tick()
-    expect(norm(screen.getByText(/^3 parts, in order/).textContent)).toMatch(
-      /^3 parts, in order — trust the certificate, push router state, send logs — and the enrol line last\./,
+    expect(norm(screen.getByText(/^3 parts — /).textContent)).toMatch(
+      /^3 parts — trust the certificate, send logs, push router state\. MikroView takes nothing from a router until its enrol line has arrived, so the router starts its first push in the background and keeps trying it by itself\.$/,
     )
     expect(block()).not.toContain('Back up the router')
     expect(norm(document.querySelector('.cautionbox')?.textContent)).toBe(

@@ -678,6 +678,12 @@ export interface RouterFilterRule {
   // the fields above: a push predating #435 sends nothing.
   packets?: number
   bytes?: number
+  // A row RouterOS made itself (#1577): with fasttrack on, a "special
+  // dummy rule to show fasttrack counters" sits first in the table.
+  // /export leaves it out, but numbers=N counts it, so it stays in the
+  // push for its position and is never proposed. Absent from an older
+  // push script, which reads as false.
+  dynamic?: boolean
 }
 
 // The NAT record's full rule anatomy (#408) plus the operator-set

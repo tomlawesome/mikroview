@@ -224,9 +224,14 @@ func (s *Server) handleTuneLoggingRender(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	var pushed []ingest.FilterRule
+	if s.RouterState != nil {
+		pushed, _, _ = s.RouterState.FilterRules(req.Device)
+	}
+
 	writeJSON(w, http.StatusOK, tuneLoggingRenderResponse{
 		Annotated: annotated,
-		Commands:  buildTuneLoggingCommands(before, req.Selected, prefixFor),
+		Commands:  buildTuneLoggingCommands(before, req.Selected, prefixFor, pushed),
 		Changed:   changed,
 		RouterOS:  tuneLoggingRouterOS{Version: before.Version, Standing: standing, Dialect: dialect},
 	})
@@ -365,20 +370,34 @@ func crossesDarkBoundary(in, out string, darkBoundaries []string) bool {
 	return false
 }
 
+// nonDynamicFilterRules is a pushed filter table (in ordinal order) with
+// RouterOS's own dynamic rows left out (#1577): with fasttrack on, a
+// "special dummy rule to show fasttrack counters" sits first in the
+// pushed table but never in /export, so an export's rule i is the i-th
+// row returned here, while that row's Ordinal is still the `numbers=`
+// RouterOS addresses it by.
+func nonDynamicFilterRules(pushed []ingest.FilterRule) []ingest.FilterRule {
+	out := make([]ingest.FilterRule, 0, len(pushed))
+	for _, p := range pushed {
+		if !p.Dynamic {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // buildTuneLoggingRules derives every rule in ex's filter section into
 // the wire shape, matching each against the device's latest push for
-// its packet/byte counters (ordinal == id, chain and action agreeing --
-// the contract's stated match).
+// its packet/byte counters (the export's rule i against the push's i-th
+// non-dynamic row, chain and action agreeing -- the contract's stated
+// match, with #1577's dynamic rows skipped).
 func buildTuneLoggingRules(s *Server, device string, ex *export.Export, darkBoundaries []string) []tuneLoggingRule {
 	var pushed []ingest.FilterRule
 	havePushed := false
 	if s.RouterState != nil {
 		pushed, _, havePushed = s.RouterState.FilterRules(device)
 	}
-	pushedByOrdinal := make(map[int]ingest.FilterRule, len(pushed))
-	for _, p := range pushed {
-		pushedByOrdinal[int(p.Ordinal)] = p
-	}
+	rows := nonDynamicFilterRules(pushed)
 
 	assigned := assignExportPrefixes(ex)
 	out := make([]tuneLoggingRule, 0, len(ex.FilterRules))
@@ -392,8 +411,8 @@ func buildTuneLoggingRules(s *Server, device string, ex *export.Export, darkBoun
 
 		var packets, bytesCount int64
 		known := false
-		if havePushed {
-			if p, ok := pushedByOrdinal[rule.Index]; ok && p.Chain == rule.Chain && p.Action == rule.Action {
+		if havePushed && rule.Index >= 0 && rule.Index < len(rows) {
+			if p := rows[rule.Index]; p.Chain == rule.Chain && p.Action == rule.Action {
 				packets, bytesCount, known = int64(p.Packets), int64(p.Bytes), true
 			}
 		}
@@ -430,10 +449,13 @@ func buildTuneLoggingRules(s *Server, device string, ex *export.Export, darkBoun
 // `[find numbers=N]`, N being r's own 0-based position among the filter
 // section's add lines, for every rule that has no comment or shares one
 // with another rule (a comment match there could hit the wrong line).
-// `numbers=` addressing by that position is exactly what RouterOS means
-// by it for a config with no dynamic filter rules, which /export never
-// emits.
-func matcherFor(rules []export.Rule, r export.Rule) string {
+//
+// RouterOS's numbers= counts dynamic rows /export never emits (#1577:
+// fasttrack's dummy rule sits at numbers=0), so with a push to hand, N is
+// the Ordinal of the push's r.Index-th non-dynamic row, and a comment a
+// dynamic row also carries is not unique. With no push, or a push too
+// short to hold r, N is r.Index: right for a table with no dynamic rows.
+func matcherFor(rules []export.Rule, r export.Rule, pushed []ingest.FilterRule) string {
 	if r.Comment != "" {
 		count := 0
 		for _, other := range rules {
@@ -441,19 +463,30 @@ func matcherFor(rules []export.Rule, r export.Rule) string {
 				count++
 			}
 		}
+		for _, p := range pushed {
+			if p.Dynamic && p.Comment == r.Comment {
+				count++
+			}
+		}
 		if count == 1 {
 			return fmt.Sprintf("[find comment=%s]", export.Quote(r.Comment))
 		}
 	}
-	return fmt.Sprintf("[find numbers=%d]", r.Index)
+	n := r.Index
+	if rows := nonDynamicFilterRules(pushed); r.Index >= 0 && r.Index < len(rows) {
+		n = int(rows[r.Index].Ordinal)
+	}
+	return fmt.Sprintf("[find numbers=%d]", n)
 }
 
 // buildTuneLoggingCommands renders the render response's "commands"
 // field: one `/ip firewall filter set ... log=yes log-prefix=...` line
 // per selected rule, using the identical prefix resolution Render
 // itself used (prefixFor, else the rule's own) so the two outputs can
-// never disagree about what a rule ends up logging as.
-func buildTuneLoggingCommands(ex *export.Export, selected []int, prefixFor export.LogPrefixFunc) string {
+// never disagree about what a rule ends up logging as. pushed is the
+// device's latest pushed filter table (nil when none), for matcherFor's
+// numbers=.
+func buildTuneLoggingCommands(ex *export.Export, selected []int, prefixFor export.LogPrefixFunc, pushed []ingest.FilterRule) string {
 	byIndex := make(map[int]export.Rule, len(ex.FilterRules))
 	for _, r := range ex.FilterRules {
 		byIndex[r.Index] = r
@@ -479,7 +512,7 @@ func buildTuneLoggingCommands(ex *export.Export, selected []int, prefixFor expor
 		if prefix == "" {
 			prefix = r.LogPrefix
 		}
-		lines = append(lines, fmt.Sprintf("/ip firewall filter set %s log=yes log-prefix=%s", matcherFor(ex.FilterRules, r), export.Quote(prefix)))
+		lines = append(lines, fmt.Sprintf("/ip firewall filter set %s log=yes log-prefix=%s", matcherFor(ex.FilterRules, r, pushed), export.Quote(prefix)))
 	}
 	return strings.Join(lines, "\n")
 }
