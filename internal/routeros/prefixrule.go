@@ -141,7 +141,8 @@ func bandStart(w int) int {
 // is free depends on the action. With next nil this is the plain walk and
 // writes nothing. With a cursor, a table costs time linear in its rules:
 // each call checks at most one candidate per band plus the taken ones it
-// steps over, and each taken candidate is stepped over once per band.
+// steps over, and each taken candidate is stepped over once in all (a
+// label belongs to exactly one band).
 func logPrefixForRule(r PrefixRule, taken map[string]bool, next map[suffixBand]int) string {
 	if ownPrefix(r) {
 		return r.LogPrefix
