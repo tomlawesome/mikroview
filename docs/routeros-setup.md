@@ -433,8 +433,8 @@ scoped to exactly one router.
 
 **Requires RouterOS 7.13 or later** for `:serialize to=json`, which the
 script below uses to build its payload, and does not exist before 7.13
-(`bad command name serialize`) — moot in practice, since step 1's
-`remote-protocol=tls` already requires 7.23 or later for the whole
+(`bad command name serialize`) — moot in practice, since MikroView's
+setup already requires 7.23 or later for the whole
 guide.
 
 ### 4a. Certificate trust
@@ -1380,7 +1380,7 @@ the blocks above; it re-sets the push from step 4 with the two kinds in
 the router holds. The lists, their terms and the undo are in
 [configuration.md](configuration.md#block-known-bad-addresses-on-the-router-optional-1360).
 It needs RouterOS 7.23 or later; checked end to end on real 7.18.2,
-7.22.3 and 7.24.4 routers
+7.22.3 and 7.24.4 routers (before the floor moved to 7.23), and on CHR 7.23 (#1601)
 (`docs/routeros-verification-logs/<version>-blocklist.log`).
 
 ## Adding another router

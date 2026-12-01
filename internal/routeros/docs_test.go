@@ -322,6 +322,7 @@ func TestDocsStateTheMinimumRouterOS(t *testing.T) {
 		{"docs/routeros-setup.md", []string{"**Requires RouterOS 7.23 or later.**", "requires 7.23 or later for the whole", "It needs RouterOS 7.23 or later"}},
 		{"docs/configuration.md", []string{"**RouterOS 7.23 and later only.**"}},
 		{"README.md", []string{"RouterOS 7.23+"}},
+		{"site/index.html", []string{"RouterOS 7.23+"}},
 	} {
 		data, err := os.ReadFile(filepath.Join(root, tc.file))
 		if err != nil {
