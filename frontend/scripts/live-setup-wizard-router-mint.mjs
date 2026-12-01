@@ -133,7 +133,7 @@ await page.locator(`${row(2)}[aria-current="step"]`).waitFor({ state: 'visible' 
 check((await text('.wiz .body h3')) === `Your password, to mint ${ROUTER_NAME}’s token.`, 'the lead names the router')
 check(
   (await text('.wiz .body .hint')) ===
-    `Minting opens the log port for ${ROUTER_ADDR}, for 15 minutes, so it asks for your password at that moment. The token goes at the end of the block.`,
+    `Minting opens the log port for ${ROUTER_ADDR}, for 15 minutes, so it asks for your password at that moment. The token goes at the end of the logs part.`,
   'and says why it asks',
 )
 check((await page.locator(row(1)).isDisabled()) === false, 'The router is a real button again: the run is still yours to change')

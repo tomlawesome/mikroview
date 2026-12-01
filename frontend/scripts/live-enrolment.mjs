@@ -210,11 +210,17 @@ const block = wiz.locator('pre[aria-label="The block to paste"]')
 await block.waitFor({ timeout: 10000 })
 const blockText = (await block.textContent()) ?? ''
 const blockLines = blockText.trim().split('\n')
-check(blockLines[0] === '# 1 · Trust the certificate', 'the certificate section is numbered first')
-check(blockLines.at(-1) === `/log info "mikroview-enrol ${token}"`, 'and the enrol line, with the minted token, is last')
+const enrolBlockLine = `/log info "mikroview-enrol ${token}"`
+check(blockLines[0] === '{' && blockLines.at(-1) === '}', 'the block is wrapped whole in { ... } (#1589)')
+check(blockLines[1] === '# 1 · Trust the certificate', 'the certificate section is numbered first, inside the braces')
+const enrolAt = blockLines.indexOf(enrolBlockLine)
+check(
+  enrolAt > blockLines.findIndex((l) => l.startsWith('# 2 ')) && enrolAt < blockLines.length - 1,
+  'and the enrol line, with the minted token, is in the logs part, inside the braces',
+)
 check(
   (await text(body.locator('.hint'))) ===
-    '2 parts, in order — trust the certificate, send logs — and the enrol line last. Into the router’s terminal (WinBox ▸ New Terminal, or ssh), not a script.',
+    '2 parts, in order — trust the certificate, send logs — with the enrol line at the end of the logs part. Into the router’s terminal (WinBox ▸ New Terminal, or ssh), not a script.',
   'push and backup both No leaves a 2-part block, and it is never called a script',
 )
 
@@ -237,10 +243,10 @@ const [rerolled] = await Promise.all([
 ])
 token = (await rerolled.json()).token
 const rerolledLine = await waitForCondition(async () => {
-  const last = ((await block.textContent()) ?? '').trim().split('\n').at(-1)
-  return last?.includes(token) ? last : null
+  const lines = ((await block.textContent()) ?? '').trim().split('\n')
+  return lines.find((l) => l.includes(token)) ?? null
 }, 10000)
-check(!!rerolledLine, `Reroll changes the token on the page (now ends in "${token}")`)
+check(!!rerolledLine, `Reroll changes the token on the page (the block now carries "${token}")`)
 
 // --- f. Copy: the router's turn begins ---------------------------------
 
@@ -421,28 +427,30 @@ check(
 // --- m. Re-enrol: move the router to a new address -----------------------
 
 // Entities' own Re-enrol… (DESIGN.md, "Adding a router, re-enrolling"):
-// the ledger reopens at Mint the ingest token for this router, with a fresh
+// the ledger reopens for this router (on The router when push or backup has no evidence yet, #1592), with a fresh
 // token -- #1398, fixed by wizardRun.begin() consulting
 // wizardState.reEnrolling before evidence.enrol (see the header
 // comment).
 await page.click(`.fcard button.row-action[aria-label^="Re-enrol ${ROUTER_NAME}"]`)
 await wiz.waitFor({ state: 'visible', timeout: 10000 })
 check((await page.locator('#f-name').count()) === 0, 'Re-enrol… skips The router -- there is nothing left to name')
+// #1592: with no evidence for push or backup yet, Re-enrol… opens on The
+// router (step 1), not on Mint -- those two answers are still to give.
+// Answer both No (as the first walk did), move the router to a new
+// address the way an operator whose router changed address would, and go
+// on to Mint.
+await page.locator('#f-addr').waitFor({ timeout: 5000 })
+check((await page.locator('#f-addr').inputValue()) === WRONG_IP, `Re-enrol… opens on The router, which remembers where it stands (${WRONG_IP})`)
+await page.fill('#f-addr', REENROL_IP)
+const reenrolGroups = wiz.locator('.form .seg[role="radiogroup"]')
+await reenrolGroups.nth(0).locator('button:text-is("No")').click()
+await reenrolGroups.nth(1).locator('button:text-is("No")').click()
+await foot.locator('button.primary:text-is("Next")').click()
+await body.locator('input[type="password"]').waitFor({ timeout: 10000 })
 check(
   (await text(body.locator('h3'))) === `Your password, to mint ${ROUTER_NAME}’s token.`,
-  'and lands straight on Mint the ingest token, not the finished ledger (#1398)',
+  'and Next lands on Mint the ingest token, not the finished ledger (#1398)',
 )
-
-// Back still reaches The router: Mint's own 'ask' stage is not the
-// watch/tune/done a first-time walk reaches once its own paste has
-// landed (railRows' `can`), so the run is still the operator's to
-// change -- move the router to a new address before minting, the way
-// an operator whose router changed address would.
-await foot.locator('button:text-is("Back")').click()
-await page.locator('#f-addr').waitFor({ timeout: 5000 })
-check((await page.locator('#f-addr').inputValue()) === WRONG_IP, `The router remembers where it stands (${WRONG_IP})`)
-await page.fill('#f-addr', REENROL_IP)
-await foot.locator('button.primary:text-is("Next")').click()
 await body.locator('input[type="password"]').waitFor({ timeout: 10000 })
 check((await text(body.locator('.hint'))).includes(REENROL_IP), `Mint now names the new address (${REENROL_IP})`)
 
