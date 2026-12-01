@@ -135,16 +135,22 @@ describe('the s/m/h/d ladders', () => {
     expect(formatUntil('zzz', now)).toBe('zzz')
   })
 
+  // The weekday and day-month names follow the reader's locale (format.ts
+  // is deliberately locale-driven), so the expected text is built with the
+  // same Intl calls; the ladder branch is still proven by which shape wins.
+  const weekday = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekday: 'long' })
+  const dayMonth = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+
   // One calendar-day boundary each side of midnight, and the 6/7 day edge.
   it.each([
     ['2026-03-10T11:00:01Z', '2026-03-10T12:00:00Z', '59 m'],
     ['2026-03-10T11:00:00Z', '2026-03-10T12:00:00Z', '11:00'],
     ['2026-03-09T23:59:00Z', '2026-03-10T00:01:00Z', '2 m'],
     ['2026-03-10T00:00:00Z', '2026-03-10T00:30:00Z', '30 m'],
-    ['2026-03-04T10:00:00Z', '2026-03-10T12:00:00Z', 'Wednesday 10:00'],
-    ['2026-03-04T00:00:00Z', '2026-03-10T23:59:00Z', 'Wednesday 00:00'],
-    ['2026-03-03T10:00:00Z', '2026-03-10T12:00:00Z', '3 Mar 10:00'],
-    ['2026-03-03T23:59:00Z', '2026-03-10T00:01:00Z', '3 Mar 23:59'],
+    ['2026-03-04T10:00:00Z', '2026-03-10T12:00:00Z', `${weekday('2026-03-04T10:00:00Z')} 10:00`],
+    ['2026-03-04T00:00:00Z', '2026-03-10T23:59:00Z', `${weekday('2026-03-04T00:00:00Z')} 00:00`],
+    ['2026-03-03T10:00:00Z', '2026-03-10T12:00:00Z', `${dayMonth('2026-03-03T10:00:00Z')} 10:00`],
+    ['2026-03-03T23:59:00Z', '2026-03-10T00:01:00Z', `${dayMonth('2026-03-03T23:59:00Z')} 23:59`],
   ])('formatLastHeard %s read at %s', (iso, at, text) => {
     expect(formatLastHeard(iso, Date.parse(at))).toBe(text)
   })
