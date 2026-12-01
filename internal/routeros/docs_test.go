@@ -310,3 +310,33 @@ func TestDocCarriesTheWrappedBlocksNewLines(t *testing.T) {
 		}
 	}
 }
+
+// #1601: the wizard's paste is refused below 7.23, so every place the
+// docs state the minimum must say 7.23 and none may still say 7.18.
+func TestDocsStateTheMinimumRouterOS(t *testing.T) {
+	root := filepath.Join("..", "..")
+	for _, tc := range []struct {
+		file string
+		want []string
+	}{
+		{"docs/routeros-setup.md", []string{"**Requires RouterOS 7.23 or later.**", "requires 7.23 or later for the whole", "It needs RouterOS 7.23 or later"}},
+		{"docs/configuration.md", []string{"**RouterOS 7.23 and later only.**"}},
+		{"README.md", []string{"RouterOS 7.23+"}},
+	} {
+		data, err := os.ReadFile(filepath.Join(root, tc.file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(data)
+		for _, w := range tc.want {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s does not say %q", tc.file, w)
+			}
+		}
+		for _, stale := range []string{"7.18 or later", "7.18 and later", "RouterOS 7.18+"} {
+			if strings.Contains(text, stale) {
+				t.Errorf("%s still states the old minimum: %q", tc.file, stale)
+			}
+		}
+	}
+}
