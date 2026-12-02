@@ -48,7 +48,9 @@ unless it comes from `dev`, and into `main` unless it comes from `preview`.
   through `GIT_ASKPASS`.
 - `scripts/gate-local.sh` uses a read-only deploy token in
   `~/.config/mikroview/gitlab-credentials`.
-- GitLab CI/CD variables: `GITHUB_MIRROR_SSH_KEY` (file, protected),
+- GitLab CI/CD variables: `GITHUB_MIRROR_SSH_KEY` (file, protected, Environment scope
+  `github-mirror` -- set by the owner; only `sync:mirror-to-github` declares
+  that environment, #1614),
   `MIRROR_TO_GITHUB` (protected) and `GITLAB_MR_TOKEN`.
 
 ## Issues and merge requests

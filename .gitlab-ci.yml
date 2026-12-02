@@ -811,7 +811,7 @@ lint:frontend:
     # node:test suites that no other job runs, so they run here.
     - node --test scripts/chr-watch/*.test.js scripts/ci-reuse-inputs.test.js scripts/ci-reuse-gate.test.js
     - cd frontend
-    - npm ci
+    - npm ci --ignore-scripts
     - npx svelte-check --tsconfig ./tsconfig.app.json
 
 # The approved scanners (#1462, #1463; owner answer 13, 2026-11-15), all
@@ -906,7 +906,7 @@ lint:knip:
   # blocking since its findings reached zero (#1463)
   script:
     - cd frontend
-    - npm ci
+    - npm ci --ignore-scripts
     - rc=0
     - npx knip > ../knip-report.txt || rc=$?
     - cat ../knip-report.txt
@@ -934,7 +934,7 @@ lint:jscpd:
   interruptible: true
   script:
     - cd frontend
-    - npm ci
+    - npm ci --ignore-scripts
     - npm audit signatures
     - cd ..
     - frontend/node_modules/.bin/jscpd --exit-code 0
@@ -1050,7 +1050,7 @@ test:frontend:
   # no runner image beyond the one lint:frontend already uses.
   script:
     - cd frontend
-    - npm ci
+    - npm ci --ignore-scripts
     - sh ../scripts/ci-cgroup-sample.sh start
     # #1333: --coverage turns on vitest.config.ts's coverage.thresholds,
     # so a regression below the measured ratchet fails this job.
@@ -1123,7 +1123,7 @@ test:build-checks:
     - test -f .go-toolchain-cache/go1.27.4.linux-amd64.tar.gz || curl -fsSL https://go.dev/dl/go1.27.4.linux-amd64.tar.gz -o .go-toolchain-cache/go1.27.4.linux-amd64.tar.gz
     - tar -C /usr/local -xzf .go-toolchain-cache/go1.27.4.linux-amd64.tar.gz
     - export PATH="/usr/local/go/bin:$PATH" && go version
-    - (cd frontend && npm ci && npm run build)
+    - (cd frontend && npm ci --ignore-scripts && npm run build)
     - node frontend/scripts/check-bundle-budget.mjs
     - node tools/licenses/generate-notices.mjs --check
     - node tools/docs/check-anchors.mjs
@@ -1770,7 +1770,7 @@ gate:image:
     # starting the clock on the first line costs nothing and clobbers
     # nothing.
     - echo "MV_CPU_START=$(awk '/^usage_usec/{print $2}' /sys/fs/cgroup/cpu.stat 2>/dev/null) MV_T_START=$(date +%s) MV_CPUS=$(nproc)" > /tmp/mv-cpu-$CI_NODE_INDEX
-    - (cd frontend && npm ci)
+    - (cd frontend && npm ci --ignore-scripts)
     # Both cgroup samples must be taken by this shell. The first attempt
     # closed the clock in `after_script`, which the executor runs as its
     # own step with its own cgroup, so `usage_usec` there started again
@@ -1924,7 +1924,7 @@ gate:scenarios:quarantined:
         echo "gate:scenarios:quarantined: scripts/quarantine.txt lists no scenarios -- nothing to run"
         exit 0
       fi
-    - (cd frontend && npm ci)
+    - (cd frontend && npm ci --ignore-scripts)
     - make live-check 2>&1 | tee gate-quarantined.log
   artifacts:
     when: always
@@ -1948,7 +1948,7 @@ gate:scripts:
     - *live_check_npm_cache_entry
   script:
     - set -o pipefail
-    - (cd frontend && npm ci)
+    - (cd frontend && npm ci --ignore-scripts)
     - make live-check-scripts 2>&1 | tee gate-scripts.log
     - deploy/quiet-host/quiet-host-apply.test.sh
     - scripts/quiet-host.test.sh
@@ -2100,7 +2100,7 @@ perf:promotion:
   script:
     - set -o pipefail
     - t0=$(date +%s)
-    - (cd frontend && npm ci)
+    - (cd frontend && npm ci --ignore-scripts)
     - 't1=$(date +%s); echo "npm ci wall seconds: $((t1 - t0))"'
     - scripts/quiet-host.sh hold
     - scripts/wait-quiet-host.sh
@@ -2419,7 +2419,7 @@ security:npm-audit:
     # does not need to be: the explicit pin above is what decides which npm
     # runs, so the image's own bundled version never gets a say.
     - npm install -g npm@12.0.2
-    - npm ci
+    - npm ci --ignore-scripts
     # #1505: `npm audit --audit-level=high` cannot express a time-limited
     # exemption. Write the JSON report (npm exits non-zero when it finds
     # anything, which is tolerated here), and let the script decide:
@@ -2677,6 +2677,11 @@ security:trivy-image:
 # variable is empty on an unprotected branch: preview and main must be
 # protected here before their first promotion.
 #
+# #1614: the variable is also scoped to the `github-mirror` environment
+# (Settings > CI/CD > Variables > Environment scope, set by the owner), and
+# only this job declares that environment, so dependency install scripts in
+# other jobs cannot read the key. Every `npm ci` runs with --ignore-scripts.
+#
 # GitHub's SSH host keys come from api.github.com/meta over TLS rather than
 # ssh-keyscan, so the first connection is verified rather than trusted.
 #
@@ -2701,6 +2706,14 @@ sync:mirror-to-github:
     - {job: release_readiness, optional: true}
   # #952: pushes to GitHub -- never cut mid-write.
   interruptible: false
+  # #1614: scopes GITHUB_MIRROR_SSH_KEY to this one job. The owner sets the
+  # variable's Environment scope to `github-mirror`; no other job names an
+  # environment, so none of them (npm installs included) can see the key.
+  # `action: access` because the job deploys nothing: it creates no
+  # deployment record and starts no environment lifecycle.
+  environment:
+    name: github-mirror
+    action: access
   # Not gated by #1038: the mirror reflects the branch, not the diff. A
   # docs-only merge is a commit GitHub must receive like any other, and
   # this job's rule keys off `push` rather than .dev_or_mr anyway.
