@@ -140,15 +140,18 @@ for (const delta of [40, -25]) {
 }
 
 // --- 3. Its (i) scrolled out of view: the box is gone ------------------
-await page.$eval(scrollerSel, (el) => { el.scrollTop = el.scrollHeight })
-await flush()
-// Read right away: once the box closes its stream hold is released and new
-// rows snap the list back to the top, putting the (i) back in view (#1611).
+// Scroll and read in one synchronous step: the box closes on the scroll
+// event, which releases its stream hold, and new rows then snap the list
+// back to the top and put the (i) back in view (#1611). A later read, even
+// one flush later, can see that.
 const outOfView = await trigger.evaluate((el) => {
+  const body = el.closest('.grid-body')
+  body.scrollTop = body.scrollHeight
   if (!el.isConnected) return true
   const r = el.getBoundingClientRect()
   return r.bottom < 0 || r.top > window.innerHeight
 }).catch(() => true)
+await flush()
 check(outOfView, 'the (i) has been scrolled out of view')
 await page.locator(BOX).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
 check((await page.locator(BOX).count()) === 0, 'scrolling the (i) out of view closes the box')
