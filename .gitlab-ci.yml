@@ -755,6 +755,8 @@ lint:script-tests:
     - bash scripts/routeros-chr-open-mr.test.sh
     - bash scripts/chr-image.test.sh
     - bash scripts/ci/install-go.test.sh
+    - bash scripts/ci/renovate-notices-commit.test.sh
+    - bash scripts/ci/renovate-branch-guard.test.sh
     - bash scripts/live-cleanup-wait.test.sh
     - bash scripts/live-stop.test.sh
     - bash scripts/live-feed.test.sh
@@ -3459,14 +3461,142 @@ renovate:run:
   # #952: opens and updates merge requests via the GitLab API -- never cut
   # mid-write.
   interruptible: false
-  rules:
+  # #1408 (#1614 pattern): the owner sets RENOVATE_TOKEN's Environment scope
+  # to `renovate-bot`. Only this job and renovate:notices-commit declare it,
+  # so no other job -- renovate:notices, which runs dependency code, least of
+  # all -- can see the token. `action: access` because nothing is deployed.
+  environment:
+    name: renovate-bot
+    action: access
+  # The three Renovate jobs share these rules, so they select themselves
+  # together.
+  rules: &renovate_rules
     - if: '$RENOVATE == "true" && $CI_PIPELINE_SOURCE == "schedule"'
     - if: '$RENOVATE == "true" && $CI_PIPELINE_SOURCE == "web"'
     - if: '$RENOVATE == "true" && $CI_PIPELINE_SOURCE == "api"'
   variables:
     RENOVATE_GIT_AUTHOR: "mikroview-bot <mikroview-bot@noreply.gitlab.tomlawson.io>"
     RENOVATE_ONBOARDING: "false"
+    # #1408: the only post-upgrade command renovate.json may run, as one
+    # anchored regex. It must match the command in renovate.json's npm
+    # packageRule exactly (renovate-notices.test.mjs checks both). The v44 name
+    # of the option is allowedCommands; older docs say
+    # allowedPostUpgradeCommands. Nothing here runs package code:
+    # --ignore-scripts and --package-lock-only.
+    RENOVATE_ALLOWED_COMMANDS: >-
+      ["^npm --prefix frontend install --package-lock-only --ignore-scripts$"]
     RENOVATE_REQUIRE_CONFIG: "required"
     LOG_LEVEL: info
   script:
     - renovate --platform gitlab --endpoint "$CI_API_V4_URL" "$CI_PROJECT_PATH"
+
+# ---------------------------------------------------------------------------
+# #1408: THIRD-PARTY-NOTICES.md for Renovate's npm branches, in two more jobs
+# -- "build untrusted, publish trusted". The notices come from a vite build,
+# which runs code from the dependency versions the update brings in, so that
+# build must never share a job with the bot token (note 79810 on #1408; the
+# owner chose this split on 2026-12-02).
+#
+#   renovate:run             holds the token; edits files only
+#   renovate:notices         no bot token, no environment, no cache: builds each
+#                            renovate/ npm branch and keeps its notices file
+#   renovate:notices-commit  holds the token; runs only git and shell, in a
+#                            digest-pinned minimal image, and commits that one
+#                            file (scripts/ci/renovate-notices-commit.sh)
+#
+# A bad release can at worst write arbitrary text into the notices file,
+# which shows in the merge request diff.
+# ---------------------------------------------------------------------------
+
+renovate:notices:
+  stage: renovate
+  tags: [light]
+  # node plus Go in one image, as test:build-checks: generate-notices.mjs
+  # runs `go list` and a vite build. Go comes from install-go.sh.
+  image: node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d
+  needs:
+    - {job: renovate:run, artifacts: false}
+  rules: *renovate_rules
+  <<: *git_safe
+  variables:
+    # Branches are compared with dev by merge base, so history is needed.
+    GIT_DEPTH: 0
+  script:
+    - bash scripts/ci/install-go.sh /usr/local .go-toolchain-cache
+    - |
+      set -eu
+      export PATH="/usr/local/go/bin:$PATH"
+      # Read-only: the job's own checkout credentials fetch the branches;
+      # nothing here pushes, and the only output is notices/.
+      git fetch --quiet origin '+refs/heads/dev:refs/remotes/origin/dev'
+      git ls-remote origin 'refs/heads/renovate/*' |
+        awk 'index($2, "refs/heads/renovate/") == 1 { print substr($2, 12) }' >renovate-branches.txt
+      mkdir -p notices
+      failed=0
+      while IFS= read -r branch; do
+        [ -n "$branch" ] || continue
+        git fetch --quiet origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+        tip="$(git rev-parse "refs/remotes/origin/$branch")"
+        # renovate/* is not protected, so a branch is built only when it is
+        # a dependency bump and nothing else (the guard script, from this
+        # trusted checkout, says why when it is not); then the only
+        # branch-controlled code is the dependencies themselves.
+        if ! reason="$(bash scripts/ci/renovate-branch-guard.sh refs/remotes/origin/dev "$tip")"; then
+          echo "$branch: not built: $reason"
+          continue
+        fi
+        echo "== $branch ($tip)"
+        work="$(mktemp -d)"
+        git worktree add --quiet --detach "$work" "$tip"
+        if (cd "$work" && npm --prefix frontend ci --ignore-scripts && node tools/licenses/generate-notices.mjs); then
+          key="$(printf '%s' "$branch" | sed 's|/|__|g')"
+          mkdir -p "notices/$key"
+          cp "$work/THIRD-PARTY-NOTICES.md" "notices/$key/THIRD-PARTY-NOTICES.md"
+          printf '%s\n' "$tip" >"notices/$key/TIP"
+        else
+          echo "$branch: notices could not be built"
+          failed=1
+        fi
+        git worktree remove --force "$work"
+      done <renovate-branches.txt
+      exit "$failed"
+  artifacts:
+    paths:
+      - notices/
+    expire_in: 1 day
+
+renovate:notices-commit:
+  stage: renovate
+  tags: [light]
+  # Holds the token, so it installs nothing and its image is pinned by
+  # digest: the one sync:mirror-to-github uses (git, bash, coreutils, no
+  # package manager run). It runs no npm and no node, and no repository
+  # code but the reviewed shell script on the pipeline's own ref. The
+  # artifact is untrusted input and the script treats it so.
+  image: buildpack-deps:trixie-scm@sha256:23479f0336f9f8dca3bc45bb0d5ad61c47993892cc31248455e08f43117fb682
+  needs:
+    - {job: renovate:notices, artifacts: true}
+  # Pushes to renovate/ branches -- never cut mid-write (#952).
+  interruptible: false
+  environment:
+    name: renovate-bot
+    action: access
+  rules: *renovate_rules
+  variables:
+    # The same author as renovate:run, built from the host so no address
+    # is written out a second time.
+    RENOVATE_GIT_AUTHOR: "mikroview-bot <mikroview-bot@noreply.${CI_SERVER_HOST}>"
+  # Never enable `set -x`, GIT_TRACE or GIT_CURL_VERBOSE in this job: the
+  # Authorization header below is base64 of the token, and GitLab masks only
+  # the token itself, so a trace would print a usable credential.
+  script:
+    - test -n "$RENOVATE_TOKEN" || { echo "RENOVATE_TOKEN is not set -- is it scoped to the renovate-bot environment, and is the ref protected?"; exit 1; }
+    - |
+      set -eu
+      # The token travels as an HTTP header set through git's environment
+      # config, never in a URL or on a command line (as the signing jobs do).
+      GIT_CONFIG_COUNT=1
+      GIT_CONFIG_KEY_0=http.extraHeader
+      GIT_CONFIG_VALUE_0="Authorization: Basic $(printf '%s' "oauth2:${RENOVATE_TOKEN}" | base64 -w0)"
+      export GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+      RENOVATE_REMOTE="${CI_SERVER_URL}/${CI_PROJECT_PATH}.git" bash scripts/ci/renovate-notices-commit.sh

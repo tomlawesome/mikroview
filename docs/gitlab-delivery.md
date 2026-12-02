@@ -110,5 +110,37 @@ experimental flag, under which it silently type-checks 46 files instead of
 because taking it would have made a *check* quieter while still reporting
 success.
 
+### Renovate's token and the `renovate-bot` environment (#1408)
+
+`THIRD-PARTY-NOTICES.md` comes from a vite build, which runs code from the
+dependency versions an update brings in. That build must not share a job with
+`RENOVATE_TOKEN`, so the work is three jobs in the `renovate` stage:
+`renovate:run` (token; edits files, and its one post-upgrade task is a
+lockfile-only, scripts-off `npm install`), `renovate:notices` (not given the bot token, no
+environment, no cache; builds each open `renovate/` npm branch and keeps the
+notices file as an artifact) and `renovate:notices-commit` (token; git and
+shell only, in the digest-pinned image `sync:mirror-to-github` uses; commits
+that one file to the branch as the bot). Pins-policy stays hand-edited, for
+the reason in `renovate.json`.
+
+Owner step, once: set `RENOVATE_TOKEN`'s **Environment scope** to
+`renovate-bot` (Settings, CI/CD, Variables). Only `renovate:run` and
+`renovate:notices-commit` declare that environment (`action: access`, so no
+deployment is recorded), the same pattern as `github-mirror` for the GitHub
+key (#1614). Until the scope is set the token is still visible to every job on
+a protected ref, `renovate:notices` included. `RENOVATE_TOKEN` must be
+protected, masked and scoped to `renovate-bot`. `GITHUB_COM_TOKEN`, if it is
+set, should get the same scope: nothing in this repository reads it except
+Renovate itself, so `renovate:run` is its only user. What the scope cannot
+take from `renovate:notices` is every other variable a protected pipeline
+carries, `GITLAB_MR_TOKEN`, `MIRROR_TO_GITHUB` and `CI_REGISTRY_PASSWORD`
+among them. The defence there is provenance: `renovate/*` branches are not
+protected, so `renovate:notices` builds a branch only when its diff against
+the merge base touches nothing but `frontend/package.json`,
+`frontend/package-lock.json` and (Renovate's own earlier commit, as a regular
+file) `THIRD-PARTY-NOTICES.md`
+(`scripts/ci/renovate-branch-guard.sh`). The only branch-controlled code that
+then runs is the dependencies themselves, which is the accepted risk.
+
 Base images are pinned by tag, not digest:
 [base-images-on-tags](decisions/base-images-on-tags.md).
