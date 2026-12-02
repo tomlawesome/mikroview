@@ -209,6 +209,82 @@ export function diffGoVersionPins(pins) {
   return [`Go toolchain versions disagree across the repository: ${detail}`];
 }
 
+const GO_MOD_TOOLCHAIN = /^toolchain\s+go(\d+\.\d+\.\d+)\s*$/m;
+const GO_SHA256_ARG = /^\s*ARG\s+GO_SHA256=([0-9a-f]{64})\s*$/m;
+const GO_VERSION_LITERAL = /\b(?:go)?\d+\.\d+\.\d+\b/;
+export const GO_SUMS_FILE = "scripts/ci/go-sha256.txt";
+export const INSTALL_GO_SCRIPT = "scripts/ci/install-go.sh";
+
+/**
+ * #1526, #1615: the Go tarball the CI jobs install is checked against one
+ * committed sha256 (scripts/ci/go-sha256.txt) by scripts/ci/install-go.sh,
+ * which takes the version from go.mod. Returns problems when:
+ *  - go.mod's version (its `toolchain` line, else its `go` line) has no
+ *    64-hex line for `go<version>.linux-amd64.tar.gz` in the checksum file,
+ *    so a version edit without the checksum fails here;
+ *  - live-check.Dockerfile's GO_SHA256 is not that same checksum;
+ *  - install-go.sh is missing, names a Go version itself, or does not read
+ *    go.mod and the checksum file;
+ *  - .gitlab-ci.yml still downloads a Go tarball inline instead of calling
+ *    install-go.sh.
+ * Each input is `{file, text}` or undefined (not present in this tree).
+ */
+export function diffGoToolchainChecksum({ goMod, sums, liveCheckDockerfile, installScript, gitlabCi }) {
+  const problems = [];
+  if (goMod === undefined) return problems;
+  const version = (GO_MOD_TOOLCHAIN.exec(goMod.text) ?? GO_MOD_DIRECTIVE.exec(goMod.text))?.[1];
+  if (version === undefined || version.split(".").length !== 3) {
+    problems.push(`${goMod.file} names no full Go version (X.Y.Z) in a toolchain or go line, so the tarball checksum cannot be looked up`);
+    return problems;
+  }
+  const tarball = `go${version}.linux-amd64.tar.gz`;
+  let expected;
+  if (sums === undefined) {
+    problems.push(`${GO_SUMS_FILE} is missing: install-go.sh has no checksum for ${tarball}`);
+  } else {
+    for (const line of sums.text.split("\n")) {
+      const match = /^([0-9a-f]{64})\s+(\S+)\s*$/.exec(line);
+      if (match && match[2] === tarball) expected = match[1];
+    }
+    if (expected === undefined) {
+      problems.push(
+        `${sums.file} has no sha256 line for ${tarball} (go.mod says Go ${version}); copy it from https://go.dev/dl/ when go.mod changes`,
+      );
+    }
+  }
+  if (liveCheckDockerfile !== undefined && expected !== undefined) {
+    const arg = GO_SHA256_ARG.exec(liveCheckDockerfile.text)?.[1];
+    if (arg !== expected) {
+      problems.push(
+        `${liveCheckDockerfile.file} GO_SHA256 (${arg ?? "none"}) is not the checksum ${sums.file} records for ${tarball} (${expected})`,
+      );
+    }
+  }
+  if (installScript === undefined) {
+    problems.push(`${INSTALL_GO_SCRIPT} is missing`);
+  } else {
+    const code = installScript.text.split("\n").filter((line) => !/^\s*#/.test(line)).join("\n");
+    if (GO_VERSION_LITERAL.test(code)) {
+      problems.push(`${installScript.file} names a Go version itself; the version belongs in go.mod only`);
+    }
+    if (!code.includes("go.mod") || !code.includes("go-sha256.txt")) {
+      problems.push(`${installScript.file} must read the version from go.mod and the checksum from go-sha256.txt`);
+    }
+    if (!/sha256sum/.test(code)) {
+      problems.push(`${installScript.file} does not check the tarball with sha256sum`);
+    }
+  }
+  if (gitlabCi !== undefined) {
+    gitlabCi.text.split("\n").forEach((line, index) => {
+      if (/^\s*#/.test(line)) return;
+      if (/go\.dev\/dl/.test(line)) {
+        problems.push(`${gitlabCi.file}:${index + 1} downloads a Go tarball inline; call ${INSTALL_GO_SCRIPT} instead`);
+      }
+    });
+  }
+  return problems;
+}
+
 function readIfExists(path) {
   try {
     return readFileSync(path, "utf8");
@@ -265,10 +341,20 @@ export function collectRepositoryPins(root = repositoryRoot) {
     workflows: fileTexts,
   });
 
+  const present = (file, text) => (text === undefined ? undefined : { file, text });
+  const goChecksumInputs = {
+    goMod: present("go.mod", goModText),
+    sums: present(GO_SUMS_FILE, readIfExists(join(root, GO_SUMS_FILE))),
+    liveCheckDockerfile: present("live-check.Dockerfile", liveCheckDockerfileText),
+    installScript: present(INSTALL_GO_SCRIPT, readIfExists(join(root, INSTALL_GO_SCRIPT))),
+    gitlabCi: present(".gitlab-ci.yml", gitlabCiText),
+  };
+
   return {
     actionPins: extractActionPins(fileTexts),
     imagePins,
     goVersionPins,
+    goChecksumInputs,
   };
 }
 
@@ -330,8 +416,12 @@ export function diffPolicy(policy, { actionPins, imagePins }) {
 function runCli() {
   const policyPath = process.argv[2] ?? "supply-chain/pins-policy.json";
   const policy = loadPolicy(policyPath);
-  const { actionPins, imagePins, goVersionPins } = collectRepositoryPins();
-  const problems = [...diffPolicy(policy, { actionPins, imagePins }), ...diffGoVersionPins(goVersionPins)];
+  const { actionPins, imagePins, goVersionPins, goChecksumInputs } = collectRepositoryPins();
+  const problems = [
+    ...diffPolicy(policy, { actionPins, imagePins }),
+    ...diffGoVersionPins(goVersionPins),
+    ...diffGoToolchainChecksum(goChecksumInputs),
+  ];
   if (problems.length > 0) {
     process.stderr.write(
       `Supply-chain pins policy is out of date (${problems.length} problem(s)):\n` +

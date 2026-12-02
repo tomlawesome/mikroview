@@ -754,6 +754,7 @@ lint:script-tests:
     - bash scripts/merge-coverprofiles.test.sh
     - bash scripts/routeros-chr-open-mr.test.sh
     - bash scripts/chr-image.test.sh
+    - bash scripts/ci/install-go.test.sh
     - bash scripts/live-cleanup-wait.test.sh
     - bash scripts/live-stop.test.sh
     - bash scripts/live-feed.test.sh
@@ -1119,9 +1120,7 @@ test:build-checks:
     - *npm_cache_entry
     - *go_toolchain_cache_entry
   script:
-    - mkdir -p .go-toolchain-cache
-    - test -f .go-toolchain-cache/go1.27.4.linux-amd64.tar.gz || curl -fsSL https://go.dev/dl/go1.27.4.linux-amd64.tar.gz -o .go-toolchain-cache/go1.27.4.linux-amd64.tar.gz
-    - tar -C /usr/local -xzf .go-toolchain-cache/go1.27.4.linux-amd64.tar.gz
+    - bash scripts/ci/install-go.sh /usr/local .go-toolchain-cache
     - export PATH="/usr/local/go/bin:$PATH" && go version
     - (cd frontend && npm ci --ignore-scripts && npm run build)
     - node frontend/scripts/check-bundle-budget.mjs
@@ -2277,9 +2276,7 @@ security:gosec:
     # the one line the other two jobs' node:26-bookworm image does not
     # need.
     - apk add --no-cache curl
-    - mkdir -p .go-toolchain-cache
-    - test -f .go-toolchain-cache/go1.27.4.linux-amd64.tar.gz || curl -fsSL https://go.dev/dl/go1.27.4.linux-amd64.tar.gz -o .go-toolchain-cache/go1.27.4.linux-amd64.tar.gz
-    - tar -C /usr/local -xzf .go-toolchain-cache/go1.27.4.linux-amd64.tar.gz
+    - bash scripts/ci/install-go.sh /usr/local .go-toolchain-cache
     - export PATH="/usr/local/go/bin:$PATH" && go version
     - gosec -fmt=sarif -out=gosec.sarif -severity=high -confidence=high ./...
   artifacts:
@@ -2480,9 +2477,7 @@ security:licence-policy:
     - *go_toolchain_cache_entry
   script:
     - node --test tools/licenses/licence-policy.test.mjs
-    - mkdir -p .go-toolchain-cache
-    - test -f .go-toolchain-cache/go1.27.4.linux-amd64.tar.gz || curl -fsSL https://go.dev/dl/go1.27.4.linux-amd64.tar.gz -o .go-toolchain-cache/go1.27.4.linux-amd64.tar.gz
-    - tar -C /usr/local -xzf .go-toolchain-cache/go1.27.4.linux-amd64.tar.gz
+    - bash scripts/ci/install-go.sh /usr/local .go-toolchain-cache
     - export PATH="/usr/local/go/bin:$PATH" && go version
     # `go install` drops the binary in $(go env GOPATH)/bin, which the node
     # image does not have on PATH; pipeline 287 failed with "command not
