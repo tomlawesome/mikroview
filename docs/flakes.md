@@ -6,6 +6,30 @@ symptom`. The third sighting under a heading gets an issue, linked from
 the heading; fixing the cause deletes the heading. Rule and format:
 testing-and-ci skill (owner, 2026-09-08).
 
+## TestBroadcastNeverBlocksOnFullSlowClient: Broadcast reported blocked after 2 s (internal/hub)
+
+- 2026-12-02 · bd89258d (batch-b into dev MR !1346) · pipeline 6225, `test:go` (job 75249) · `hub_test.go:67: Broadcast blocked on a full, undrained client queue` after 2.18 s under `-race`. It passed in pipeline 6231 (job 75312) on the same commit.
+
+## TestWriteDeadline_ListedPathGetsFullReply: the login factor POST gets EOF (mikroview)
+
+- 2026-12-02 · bd89258d (batch-b into dev MR !1346) · pipeline 6231, `test:go` (job 75312) · `write_deadline_test.go:48: POST /api/auth/login/factor: want a reply, got ... EOF` after 3.00 s. It passed in pipeline 6225 (job 75249) on the same commit.
+
+## TestWriteBehindBackoffCostsOneAttemptPerWindow: 2 attempts in one back-off window, want at most 1 (internal/persist)
+
+- 2026-12-02 · bd89258d (batch-b into dev MR !1346) · pipeline 6231, `test:go` (job 75312) · `writebehind_test.go:275: 500 events inside one back-off window produced 2 attempts, want at most 1` after 2.45 s. It passed in pipeline 6225 (job 75249) on the same commit.
+
+## TestTCPOversizedMessageFragmentedAcrossManyReadsStaysBounded: times out with no messages received (internal/syslog)
+
+- 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70421) · `tcp_listener_test.go:648: timed out; received 0 messages with lengths []` after 5.10 s. The retry passed on the same commit. The same job also failed `TestDispatcherBatchesWithinWindow` (below), so the runner was likely loaded.
+
+## TestDispatcherBatchesWithinWindow: times out waiting for its batch (internal/notify)
+
+- 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70421) · `dispatcher_test.go:60: timed out waiting for 1 batch(es), got 1`. The retry passed on the same commit.
+
+## internal/api: the package hits the 20 minute go test timeout
+
+- 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70501) · `FAIL github.com/tomlawesome/mikroview/internal/api 1202.994s`, a test timeout dump of goroutines (httptest server in `Accept`), with `internal/authe2e` also taking 1171 s in the same run. The retry (job 70547) passed every test on the same commit; it failed only on the coverage ratchet, a real failure fixed in !1314.
+
 ## live-enrolment: the wizard page does not close, or the refused card is missing, on a loaded runner
 
 - 2026-11-27 · 467c8fd8 (dev, v0.7.1 preview MR !1292) · pipeline 5629, `gate:scenarios 2/4` (job 68245) · `locator('.page.wiz').waitFor` (hidden) timed out at 10 s, and the scenario exited without a result. The rerun (job 68475) passed on the same commit. The runner was carrying all four WebKit and Firefox shards at once.
@@ -214,6 +238,8 @@ own rather than swelling that entry's count.
 
 ## live-sw-navigation: Firefox reports the service worker failed on favicon.svg (#1424)
 
+- 2026-12-02 · 242865d2 (batch-b, !1346) · pipeline 6215, `gate:scenarios:quarantined` · the same `FAIL no console errors` on `favicon.svg`; quarantined, so it did not block the gate. Sixth sighting.
+- 2026-12-01 · 3494d4ab (batch-b, !1346) · pipeline 6180, `gate:scenarios:quarantined` · the same `FAIL no console errors` on `favicon.svg`; the scenario is quarantined, so it did not block the gate's other shards. Fifth sighting.
 - 2026-10-03 · b6427ac1 (dev) · local `scripts/gate-local.sh --browser firefox --shard 4/4`, rerun of the sighting below · the same `FAIL no console errors`, this time on `favicon.svg`. The first rerun that failed too. Diagnosed on #1424: the scenario navigates away while Firefox is still fetching the page's icons, so the cancelled fetch is reported as a worker error (3 of 15 runs alone; 0 of 8 with a wait for loading to finish). Test-side, so moved to v0.8.0. Fourth sighting.
 - 2026-10-03 · b6427ac1 (dev) · local `scripts/gate-local.sh --browser firefox --shards 4`, shard 4/4 · the same `FAIL no console errors`, on `apple-touch-icon.png`. Third sighting; filed as #1424.
 - 2026-10-02 · 8759b3ac (dev, v0.7.0 audit head) · local `scripts/gate-local.sh --browser firefox --shards 4`, shard 4/4 · the same `FAIL no console errors` (`Failed to load 'http://127.0.0.1:PORT/favicon.svg'. A ServiceWorker intercepted the request and encountered an unexpected error.`, from `workbox-2fbc6a65.js`). A rerun of shard 4/4 under Firefox on the same commit passed 27/27. Second sighting.
@@ -292,3 +318,15 @@ own rather than swelling that entry's count.
 ## TestPlaintextFileAtSchema3RefusesStartUpAndIsLeftAlone: "binary started, but was expected to refuse" (internal/authe2e)
 
 - 2026-11-27 · 5149fcdc (fix/v080-grammars, #1509, #1518, #1519 combined) · local `go test -count=1 ./internal/authe2e/` on a loaded host (load average about 80) · `review1202_test.go:161: binary started, but was expected to refuse`, while the test's own log showed the refusal error. It passed when run alone on the same tree.
+
+## LiveTable.svelte.test.ts #728: row-render cost ratio over its bound under load
+
+- 2026-11-27 · 24c271d31 (fix/1517-time-format, #1517) · local vitest on a loaded host (load average about 38) · the #728 row-render cost check measured an 8x ratio of 29.3 against a bound of 24. It passed when run alone on the same tree, and the change touches no table code.
+
+## live-sign-in-motion.mjs: the 300 ms sign-out canvas check
+
+- 2026-12-01 · de6c3ea1d (fix/1602-audit-tests, #1602 test fixes) · local live run · the 300 ms canvas check after sign-out failed on the first run and passed on the rerun of the same tree, before the script was changed.
+
+## Live wordmark-box check
+
+- 2026-12-01 · fix/1602-audit-tests (#1602 test fixes) · local live run during a mutation run of an unrelated check · the wordmark-box check failed once and passed on the rerun with no code change.

@@ -71,6 +71,7 @@ eq() { [ "$1" = "$2" ]; }
 glob() { local p="${2//\[/\\[}"; p="${p//\]/\\]}"; [[ "$1" == $p ]]; }  # glob <value> <pattern>; [ ] are literal, * ? wild
 has() { grep -qF -- "$2" <<<"$1"; }
 hasnt() { ! grep -qF -- "$2" <<<"$1"; }
+nglob() { ! glob "$@"; }
 
 # ---------------------------------------------------------------- stub server
 cat >"$TMP/stub.py" <<'PY'
@@ -307,6 +308,23 @@ chk "2 contains-target preview leg: only that fails" only_fail contains-target
 new main; remote_extra main; run_rr
 chk "2 contains-target main leg fails with its message" eq "$(failline contains-target)" "FAIL: contains-target: preview does not contain main's tip $(tip12 main) -- main has a commit preview lacks; back-merge main -> dev and promote dev -> preview again"
 chk "2 contains-target main leg: only that fails" only_fail contains-target
+# #1581: the preview leg also needs main's tip in the source's history
+MSG2M() { echo "FAIL: contains-target: dev does not contain main's tip $(tip12 main) -- the main -> dev back-merge of the last release is missing; merge it first (docs/releasing.md step 12)"; }
+new preview; remote_extra main; run_rr
+chk "2 contains-target preview leg: main's tip missing fails with the main message (#1581)" eq "$(failline contains-target)" "$(MSG2M)"
+chk "2 contains-target preview leg: main's tip missing, only that fails (#1581)" only_fail contains-target
+new preview; remote_extra preview; remote_extra main; run_rr
+chk "2 contains-target preview leg: both tips missing reports one contains-target FAIL (#1581)" eq "$(grep -c '^FAIL: contains-target: ' <<<"$OUT")" 1
+new preview; remote_extra main
+git -C "$WORK" merge -q --no-edit "$REMOTE/main" && push_tip; run_rr
+chk "2 contains-target preview leg: main's tip merged into dev passes (#1581)" eq "$RC" 0
+chk "2 contains-target preview leg: main's tip merged into dev, ok line (#1581)" has_ok contains-target
+new preview; remote_extra preview; remote_extra main
+git -C "$WORK" merge -q --no-edit "$REMOTE/preview" "$REMOTE/main" && push_tip; run_rr
+chk "2 contains-target preview leg: both tips ancestors passes (#1581)" eq "$RC" 0
+chk "2 contains-target preview leg: both tips ancestors, ok line (#1581)" has_ok contains-target
+new main; remote_extra main; run_rr
+chk "2 contains-target main leg message is unchanged by #1581" eq "$(failline contains-target)" "FAIL: contains-target: preview does not contain main's tip $(tip12 main) -- main has a commit preview lacks; back-merge main -> dev and promote dev -> preview again"
 
 # ------------------------------------------------------------------- 3 version
 new preview; add_tag v1.2.4; run_rr
@@ -469,6 +487,31 @@ new main; run_rr
 chk "10 source-pipeline: ref=preview on the main leg" has "$(cat "$STUB/log")" "ref=preview"
 new main; PIPE_BODY='[{"id":9,"status":"failed","web_url":"http://gl.example.org/p/9"}]'; run_rr
 chk "10 source-pipeline: main leg names preview" eq "$(failline source-pipeline)" "FAIL: source-pipeline: the preview push pipeline for $(head12) is failed (http://gl.example.org/p/9)$FIX10"
+
+# #1581: --in-source-pipeline skips check 10 and makes no pipelines request
+SKIP10="SKIP: source-pipeline: running inside the source branch's own push pipeline; the merge's pipeline gate covers it"
+pipelines_reqs() { apilog | grep -c '/pipelines'; true; }
+for leg in preview main; do
+  new $leg; PIPE_STATUS=500; PIPE_BODY='{"message":"must not be asked"}'; run_rr --target "$T" --remote "$REMOTE" --in-source-pipeline
+  chk "10 source-pipeline: --in-source-pipeline prints the exact SKIP line ($leg leg, #1581)" eq "$(grep -m1 '^SKIP: ' <<<"$OUT")" "$SKIP10"
+  chk "10 source-pipeline: --in-source-pipeline sends no pipelines request ($leg leg, #1581)" eq "$(pipelines_reqs)" 0
+  chk "10 source-pipeline: --in-source-pipeline, a SKIP does not fail the run ($leg leg, #1581)" eq "$RC" 0
+  chk "10 source-pipeline: --in-source-pipeline, no FAIL line ($leg leg, #1581)" hasnt "$OUT" "FAIL:"
+  chk "10 source-pipeline: --in-source-pipeline, no ok line for it ($leg leg, #1581)" eq "$(grep -c '^ok: source-pipeline:' <<<"$OUT")" 0
+  chk "10 source-pipeline: --in-source-pipeline, the other checks still run ($leg leg, #1581)" eq "$(sed -nE 's/^ok: ([a-z0-9-]+):.*/\1/p' <<<"$OUT" | tr '\n' ' ')" "source-tip contains-target version tag-free changelog release-surfaces release-audit review-issue milestone go-toolchain release-record "
+  chk "10 source-pipeline: --in-source-pipeline, the Ready line counts the skip ($leg leg, #1581)" has "$OUT" "release-readiness: Ready (11 of 12 checks passed, 1 skipped)"
+  chk "10 source-pipeline: --in-source-pipeline, the API checks still ask the API ($leg leg, #1581)" has "$(cat "$STUB/log")" "/issues/1426"
+done
+new preview; PIPE_BODY='[{"id":9,"status":"failed","web_url":"http://gl.example.org/p/9"}]'; run_rr --target preview --remote "$REMOTE" --in-source-pipeline
+chk "10 source-pipeline: --in-source-pipeline ignores a failed pipeline, exit 0 (#1581)" eq "$RC" 0
+new preview; ISSUE_BODY='{"iid":1426,"state":"opened"}'; run_rr --target preview --remote "$REMOTE" --in-source-pipeline
+chk "10 source-pipeline: --in-source-pipeline, another failing check still fails the run (#1581)" eq "$RC" 1
+chk "10 source-pipeline: --in-source-pipeline, that failure is review-issue (#1581)" has_fail review-issue
+chk "10 source-pipeline: --in-source-pipeline, SKIP still printed beside a failure (#1581)" has "$OUT" "$SKIP10"
+new preview; run_rr
+chk "10 source-pipeline: without the flag the pipelines API is asked (#1581)" eq "$([ "$(pipelines_reqs)" -ge 1 ] && echo yes)" yes
+chk "10 source-pipeline: without the flag there is no SKIP line (#1581)" hasnt "$OUT" "SKIP:"
+chk "10 source-pipeline: without the flag the ok line stays (#1581)" has_ok source-pipeline
 
 # ------------------------------------------------------------ 11 go-toolchain
 new preview; printf 'FROM golang:1.27.3-alpine AS build\n' | set_file Dockerfile; commit_push "old go"
@@ -647,7 +690,7 @@ else:
     for need in ("apk add --no-cache git python3", "release-readiness.py --target", "--remote origin", "safe.directory", "CI_COMMIT_SHA"):
         if need not in txt: errs.append("release_readiness script lacks %r" % need)
     rs = " ".join(str(r) for r in rules_of(job))
-    if "preview" not in rs or "main" not in rs: errs.append("release_readiness rules do not name preview and main")
+    if "preview" not in rs: errs.append("release_readiness rules do not name preview")
 
 def waits(name, seen=()):
     j = doc.get(name)
@@ -683,6 +726,77 @@ newjob: {stage: lint, needs: [], script: [true], rules: [{if: '$CI_PIPELINE_SOUR
 Y
 bad="$(python3 "$TMP/wiring.py" "$TMP/w-bad.yml" 2>&1)"
 chk "CI wiring: a needs: [] job without the readiness need is named" glob "$bad" "*job newjob can run in a promotion pipeline*"
+
+# ---------------------------------------------------- CI wiring, main leg (#1581)
+# release_readiness:main runs in preview's push pipeline; release_readiness no
+# longer runs on a preview -> main merge request. Rules are evaluated against
+# pipeline scenarios (only `if` is read; `when: never` and unresolved
+# !reference rules never match; a job with no rules matches every scenario).
+cat >"$TMP/wiring-main.py" <<'PY'
+import sys, re, yaml
+class L(yaml.SafeLoader): pass
+L.add_constructor("!reference", lambda ld, n: {"!reference": ld.construct_sequence(n)})
+doc = yaml.load(open(sys.argv[1]), Loader=L)
+def ref(v):
+    while isinstance(v, dict) and "!reference" in v:
+        a, b = v["!reference"]; v = (doc.get(a) or {}).get(b)
+    return v
+def rules_of(j):
+    out = []
+    for r in j.get("rules") or []:
+        r = ref(r)
+        if isinstance(r, list): out += [ref(x) for x in r]
+        elif r is not None: out.append(r)
+    return out
+MR = "merge_request_event"
+def mr(s, t): return {"CI_PIPELINE_SOURCE": MR, "CI_MERGE_REQUEST_SOURCE_BRANCH_NAME": s, "CI_MERGE_REQUEST_TARGET_BRANCH_NAME": t, "CI_COMMIT_BRANCH": None}
+SC = {
+  "push:preview": {"CI_PIPELINE_SOURCE": "push", "CI_COMMIT_BRANCH": "preview"},
+  "push:dev": {"CI_PIPELINE_SOURCE": "push", "CI_COMMIT_BRANCH": "dev"},
+  "push:main": {"CI_PIPELINE_SOURCE": "push", "CI_COMMIT_BRANCH": "main"},
+  "push:feature": {"CI_PIPELINE_SOURCE": "push", "CI_COMMIT_BRANCH": "feature/x"},
+  "tag:v1.2.3": {"CI_PIPELINE_SOURCE": "push", "CI_COMMIT_TAG": "v1.2.3"},
+  "web:preview": {"CI_PIPELINE_SOURCE": "web", "CI_COMMIT_BRANCH": "preview"},
+  "schedule:preview": {"CI_PIPELINE_SOURCE": "schedule", "CI_COMMIT_BRANCH": "preview"},
+  "mr:dev->preview": mr("dev", "preview"),
+  "mr:preview->main": mr("preview", "main"),
+  "mr:feature->dev": mr("feature/x", "dev"),
+}
+def ev(cond, V):
+    if "=~" in cond: raise ValueError("unsupported =~ in: " + cond)
+    e = re.sub(r"\$([A-Z0-9_]+)", lambda m: "V.get('%s')" % m.group(1), cond)
+    e = e.replace("&&", " and ").replace("||", " or ").replace("null", "None")
+    return bool(eval(e, {"__builtins__": {}}, {"V": V}))
+def matches(j, V):
+    if "rules" not in j: return True
+    for r in rules_of(j):
+        if not isinstance(r, dict) or r.get("when") == "never": continue
+        if "if" not in r or ev(r["if"], V): return True
+    return False
+def hit(j): return ",".join(k for k, V in SC.items() if matches(j, V))
+rr = doc.get("release_readiness") or {}
+m = doc.get("release_readiness:main")
+print("main_exists=%s" % ("yes" if isinstance(m, dict) else "no"))
+print("rr_hits=%s" % hit(rr))
+if isinstance(m, dict):
+    print("main_hits=%s" % hit(m))
+    print("main_needs=%s" % ("empty" if m.get("needs") == [] else repr(m.get("needs"))))
+    print("main_stage=%s" % m.get("stage"))
+    sc = m.get("script") or []
+    print("main_script=%s" % " ".join(str(x) for x in sc if isinstance(x, str)))
+PY
+wm="$(python3 "$TMP/wiring-main.py" "$HERE/../.gitlab-ci.yml" 2>&1)"; wmrc=$?
+wmget() { sed -n "s/^$1=//p" <<<"$wm"; }
+chk "CI wiring (#1581): the wiring probe runs" eq "$wmrc" 0
+[ "$wmrc" != 0 ] && printf '  wiring: %s\n' "$wm"
+chk "CI wiring (#1581): job release_readiness:main exists" eq "$(wmget main_exists)" yes
+chk "CI wiring (#1581): release_readiness:main matches only a push to preview" eq "$(wmget main_hits)" "push:preview"
+chk "CI wiring (#1581): release_readiness:main has needs: []" eq "$(wmget main_needs)" empty
+chk "CI wiring (#1581): release_readiness:main is not in stage readiness" test -n "$(wmget main_stage)" -a "$(wmget main_stage)" != readiness
+chk "CI wiring (#1581): release_readiness:main script passes --target main" glob "$(wmget main_script)" "*--target main*"
+chk "CI wiring (#1581): release_readiness:main script passes --in-source-pipeline" glob "$(wmget main_script)" "*--in-source-pipeline*"
+chk "CI wiring (#1581): release_readiness still matches dev -> preview" glob ",$(wmget rr_hits)," "*,mr:dev->preview,*"
+chk "CI wiring (#1581): release_readiness no longer matches preview -> main" nglob ",$(wmget rr_hits)," "*,mr:preview->main,*"
 
 echo "# $COUNT checks"
 exit "$fail"

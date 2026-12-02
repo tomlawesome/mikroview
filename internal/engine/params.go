@@ -322,3 +322,64 @@ func validateStringListParam(raw any, max *float64) (any, error) {
 	}
 	return out, nil
 }
+
+// replayOverrides holds the validated candidate params of one Replay call.
+// An absent name keeps the definition's own value. Built by
+// applyReplayParams; the six detection Replay methods share it (#1515).
+type replayOverrides struct {
+	defID  string
+	values Params
+}
+
+// applyReplayParams validates a candidate against a definition's replay
+// schema. An empty candidate gives an empty set and no error.
+func applyReplayParams(defID string, schema []ParamSchema, candidate Params) (replayOverrides, error) {
+	o := replayOverrides{defID: defID}
+	if len(candidate) == 0 {
+		return o, nil
+	}
+	validated, err := ValidateParams(schema, candidate)
+	if err != nil {
+		return replayOverrides{}, fmt.Errorf("engine: definition %q: replay candidate params: %w", defID, err)
+	}
+	o.values = validated
+	return o, nil
+}
+
+// Float returns the candidate's value for name, or current when absent.
+func (o replayOverrides) Float(name string, current float64) float64 {
+	if raw, ok := o.values[name]; ok {
+		if f, ok := asFloat(raw); ok {
+			return f
+		}
+	}
+	return current
+}
+
+// Int returns the candidate's value for name, or current when absent.
+func (o replayOverrides) Int(name string, current int) int {
+	if raw, ok := o.values[name]; ok {
+		if n, ok := raw.(int); ok {
+			return n
+		}
+	}
+	return current
+}
+
+// Window returns the candidate's duration for name, or current when
+// absent, and refuses a result that is not positive. On error it returns
+// current unchanged.
+func (o replayOverrides) Window(name string, current time.Duration) (time.Duration, error) {
+	window := current
+	if raw, ok := o.values[name]; ok {
+		parsed, err := time.ParseDuration(raw.(string))
+		if err != nil {
+			return current, fmt.Errorf("engine: definition %q: replay candidate window: %w", o.defID, err)
+		}
+		window = parsed
+	}
+	if window <= 0 {
+		return current, fmt.Errorf("engine: definition %q: replay window must be positive, got %s", o.defID, window)
+	}
+	return window, nil
+}

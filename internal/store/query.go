@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tomlawesome/mikroview/internal/clamp"
 	"github.com/tomlawesome/mikroview/internal/ipscope"
 )
 
@@ -45,16 +46,9 @@ var maxScannedPerQuery = 50_000
 var queryScanHook func()
 
 // clampLimit maps a caller-supplied limit onto [1, maxLimit] -- see
-// internal/audit/query.go's identical helper for why this is written as
-// plain comparisons.
+// clamp.Limit.
 func clampLimit(requested int) int {
-	if requested <= 0 {
-		return defaultLimit
-	}
-	if requested > maxLimit {
-		return maxLimit
-	}
-	return requested
+	return clamp.Limit(requested, defaultLimit, maxLimit)
 }
 
 // Scope restricts a query to only-internal or only-external addresses on

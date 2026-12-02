@@ -121,7 +121,7 @@ describe('StepMint: your password, to mint the token', () => {
     await tick()
     expect(screen.getByText('Your password, to mint rb5009’s token.')).toBeTruthy()
     expect(screen.getByText(/Minting opens the log port for 192\.0\.2\.1, for 15 minutes/)).toBeTruthy()
-    expect(screen.getByText(/The token goes at the end of the block\./)).toBeTruthy()
+    expect(screen.getByText(/The token goes at the end of the logs part\./)).toBeTruthy()
     expect(password().type).toBe('password')
     expect(document.activeElement).toBe(password())
     // Nothing of the token is drawn here: it goes at the end of the

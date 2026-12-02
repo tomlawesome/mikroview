@@ -14,6 +14,7 @@
 // fetched from this module.
 
 import { isIPv4, parseAddress } from './addressMatch'
+import { formatTime } from './format'
 
 // 'block' is the first-run tail (#1360): an offer after the five steps,
 // not a step of them -- STEPS stays five, and the rail adds the tail's
@@ -55,12 +56,18 @@ export interface RunAnswers {
   tuneSkipped: boolean
   chosenCount: number
   tunedAt: string
+  // Re-enrol… (#1592): the run is for a router MikroView already knows,
+  // so step 1 names it and fixes the name.
+  reEnrol?: boolean
 }
 
 // What the server holds. Each timestamp is '' until that proof landed;
 // a chip, a receipt and a station all read the same field.
 export interface Evidence {
   cert: string
+  // The address that fetched the certificate ('' if none known); it
+  // lands before the enrol line, so `from` is empty while cert is set.
+  certFrom: string
   enrol: string
   push: string
   backup: string
@@ -109,6 +116,7 @@ export const NO_TAIL: Tail = { state: 'none', lists: 0, rail: '', ledger: '', fl
 
 export const NO_EVIDENCE: Evidence = {
   cert: '',
+  certFrom: '',
   enrol: '',
   push: '',
   backup: '',
@@ -140,6 +148,7 @@ export function freshAnswers(): RunAnswers {
     tuneSkipped: false,
     chosenCount: 0,
     tunedAt: '',
+    reEnrol: false,
   }
 }
 
@@ -198,20 +207,11 @@ export function reachedIdx(s: RunAnswers): number {
   return s.q === 4 ? 1 : 0
 }
 
-// hms formats an instant as the wall-clock time the receipts and chips
-// show (14:03:04). '' stays ''; an unparseable value is shown as given
-// rather than hidden.
-function hms(iso: string): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleTimeString(undefined, { hour12: false })
-}
-
 type RowClass = '' | 'done' | 'chosen' | 'offer'
 
 // The ink a row's receipt wears: the ink of what it records (DESIGN.md,
-// "One ink per thing"). '' is the rail's own muted colour.
+// "One ink per thing"), except that a finished step is always the one
+// green (#1597). '' is the rail's own muted colour.
 type Ink = '' | 'cert' | 'logs' | 'push' | 'backup' | 'token' | 'rules' | 'off'
 
 export interface RowState {
@@ -227,7 +227,7 @@ export function rowState(s: RunAnswers, ev: Evidence, id: StepId): RowState {
       if (ev.enrol) {
         a.cls = 'done'
         a.ink = 'logs'
-        a.receipt = `${s.name} · enrolled ${ev.from} · ${hms(ev.enrol)}`
+        a.receipt = `${s.name} · enrolled ${ev.from} · ${formatTime(ev.enrol)}`
       } else if (routerDone(s)) {
         a.cls = 'chosen'
         a.ink = 'token'
@@ -237,7 +237,7 @@ export function rowState(s: RunAnswers, ev: Evidence, id: StepId): RowState {
     case 'pass':
       if (ev.tokenUntil) {
         a.cls = ev.cert ? 'done' : 'chosen'
-        a.ink = 'token'
+        a.ink = ev.cert ? 'logs' : 'token'
         a.receipt = `token good until ${ev.tokenUntil}`
       } else a.receipt = 'your password, once'
       break
@@ -257,10 +257,10 @@ export function rowState(s: RunAnswers, ev: Evidence, id: StepId): RowState {
       if (s.push === false) a.receipt = 'needs the push'
       else if (taggedStands(ev)) {
         a.cls = 'done'
-        a.ink = 'rules'
+        a.ink = 'logs'
         a.receipt = ev.tagged
           ? `${s.chosenCount} rules tagged · ${s.tunedAt}`
-          : `${ev.taggedRules} rules tagged · pushed ${hms(ev.taggedAt)}`
+          : `${ev.taggedRules} rules tagged · pushed ${formatTime(ev.taggedAt)}`
       } else if (s.tuneSkipped) {
         a.cls = 'chosen'
         a.ink = 'off'
@@ -388,7 +388,7 @@ export function footSpec(s: RunAnswers, ev: Evidence, copyLabel = '', canCopy = 
     const ok = routerDone(s)
     return {
       left: null,
-      hint: ok ? '' : 'All four, then Next',
+      hint: ok ? '' : s.reEnrol ? 'Both answered, then Next' : 'All four, then Next',
       right: [{ label: 'Next', action: 'router-next', primary: true, disabled: !ok }],
     }
   }
@@ -448,8 +448,8 @@ export function chipsFor(s: RunAnswers, ev: Evidence): Chip[] {
   const chips: Chip[] = []
   if (s.name) chips.push({ kind: 'dec', text: s.name })
   if (ev.refused) chips.push({ kind: 'alarm', text: `refused · ${ev.refused}` })
-  if (ev.cert) chips.push({ kind: 'cert', text: `cert · ${hms(ev.cert)}` })
-  if (ev.enrol) chips.push({ kind: 'logs', text: `logs · ${hms(ev.enrol)}` })
+  if (ev.cert) chips.push({ kind: 'cert', text: `cert · ${formatTime(ev.cert)}` })
+  if (ev.enrol) chips.push({ kind: 'logs', text: `logs · ${formatTime(ev.enrol)}` })
   if (ev.push) {
     chips.push({ kind: 'push', text: 'push · 20 min' })
     const dark = ev.boundaries.filter((b) => b.dark).length
@@ -518,13 +518,13 @@ export function trackStations(s: RunAnswers, ev: Evidence, copiedAt: string): Tr
   stations.push({
     id: 'copy',
     lab: 'copied',
-    st: s.copied ? hms(copiedAt) : 'not yet',
+    st: s.copied ? formatTime(copiedAt) : 'not yet',
     state: s.copied ? 'done' : 'wait',
   })
   stations.push({
     id: 'cert',
     lab: 'certificate',
-    st: ev.cert ? hms(ev.cert) : 'fetches /ca.crt',
+    st: ev.cert ? formatTime(ev.cert) : 'fetches /ca.crt',
     state: ev.cert ? 'done' : s.copied ? 'wait' : 'later',
   })
   if (ev.refused) {
@@ -533,7 +533,7 @@ export function trackStations(s: RunAnswers, ev: Evidence, copiedAt: string): Tr
     stations.push({
       id: 'enrol',
       lab: 'logs',
-      st: ev.enrol ? `${hms(ev.enrol)} · ${ev.lines.toLocaleString()} lines` : `enrol line from ${s.addr}`,
+      st: ev.enrol ? `${formatTime(ev.enrol)} · ${ev.lines.toLocaleString()} lines` : `enrol line from ${s.addr}`,
       state: ev.enrol ? 'done' : ev.cert ? 'wait' : 'later',
     })
   }
@@ -543,7 +543,7 @@ export function trackStations(s: RunAnswers, ev: Evidence, copiedAt: string): Tr
     stations.push({
       id: 'push',
       lab: 'push',
-      st: ev.push ? `${hms(ev.push)} · v${ev.version}` : 'end of the block',
+      st: ev.push ? `${formatTime(ev.push)} · v${ev.version}` : 'end of the push part',
       state: ev.push ? 'done' : ev.enrol ? 'wait' : 'later',
     })
   }
@@ -555,7 +555,7 @@ export function trackStations(s: RunAnswers, ev: Evidence, copiedAt: string): Tr
     stations.push({
       id: 'backup',
       lab: 'backup',
-      st: ev.backup ? `${hms(ev.backup)} · 03:00` : 'after the push',
+      st: ev.backup ? `${formatTime(ev.backup)} · 03:00` : 'after the push',
       state: ev.backup ? 'done' : ev.push || (s.push === false && !!ev.enrol) ? 'wait' : 'later',
     })
   }
@@ -571,7 +571,7 @@ export function trackStations(s: RunAnswers, ev: Evidence, copiedAt: string): Tr
       stations.push(
         ev.tagged
           ? { id: 'rules', lab: `${s.chosenCount} rules`, st: `lit since ${s.tunedAt}`, state: 'done' }
-          : { id: 'rules', lab: `${ev.taggedRules} rules`, st: `pushed ${hms(ev.taggedAt)}`, state: 'done' },
+          : { id: 'rules', lab: `${ev.taggedRules} rules`, st: `pushed ${formatTime(ev.taggedAt)}`, state: 'done' },
       )
     } else if (s.tuneSkipped) {
       stations.push({ id: 'rules', lab: 'rules', st: 'left dark', state: 'skip' })
@@ -617,6 +617,9 @@ export interface LedgerRow {
   // offer marks the tail's row while it is still offered: neither a
   // proof nor set aside, with Set it up where the others have Undo.
   offer?: boolean
+  // tag marks the rules row left dark (#1608): set aside, and still with
+  // Tag them where the others have Undo, which opens step 4.
+  tag?: boolean
 }
 
 // taggedStands: the rules row stands on either witness -- this run saw its
@@ -628,11 +631,11 @@ export function taggedStands(ev: Evidence): boolean {
 
 export function ledgerRows(s: RunAnswers, ev: Evidence): LedgerRow[] {
   const rows: LedgerRow[] = [
-    { done: true, t: 'Certificate trusted', r: `fetched by ${ev.from} · ${hms(ev.cert)}`, ink: 'cert', u: 'cert' },
+    { done: true, t: 'Certificate trusted', r: `${ev.certFrom ? `fetched by ${ev.certFrom}` : 'fetched'} · ${formatTime(ev.cert)}`, ink: 'logs', u: 'cert' },
     {
       done: true,
       t: 'Logs flowing',
-      r: `enrolled at ${ev.from} · ${hms(ev.enrol)} · ${ev.lines.toLocaleString()} lines`,
+      r: `enrolled at ${ev.from} · ${formatTime(ev.enrol)} · ${ev.lines.toLocaleString()} lines`,
       ink: 'logs',
       u: 'logs',
     },
@@ -641,15 +644,15 @@ export function ledgerRows(s: RunAnswers, ev: Evidence): LedgerRow[] {
     rows.push({
       done: true,
       t: 'Router state pushed',
-      r: `every 20 minutes · first ${hms(ev.push)} · RouterOS ${ev.version}`,
-      ink: 'push',
+      r: `every 20 minutes · first ${formatTime(ev.push)} · RouterOS ${ev.version}`,
+      ink: 'logs',
       u: 'push',
     })
   } else {
     rows.push({ done: false, t: 'Router state', r: 'not now · the fall stays address-only', ink: '', u: '' })
   }
   if (s.backup && !s.backupLeftOut) {
-    rows.push({ done: true, t: 'Nightly backup', r: `03:00 · scheduled ${hms(ev.backup)}`, ink: 'backup', u: 'backup' })
+    rows.push({ done: true, t: 'Nightly backup', r: `03:00 · scheduled ${formatTime(ev.backup)}`, ink: 'logs', u: 'backup' })
   } else if (s.backupLeftOut) {
     rows.push({
       done: false,
@@ -666,13 +669,13 @@ export function ledgerRows(s: RunAnswers, ev: Evidence): LedgerRow[] {
       rows.push({
         done: true,
         t: 'Rules tagged',
-        r: ev.tagged ? `${s.chosenCount} rules log · since ${s.tunedAt}` : `${ev.taggedRules} rules log · pushed ${hms(ev.taggedAt)}`,
-        ink: 'rules',
+        r: ev.tagged ? `${s.chosenCount} rules log · since ${s.tunedAt}` : `${ev.taggedRules} rules log · pushed ${formatTime(ev.taggedAt)}`,
+        ink: 'logs',
         u: 'tune',
       })
     } else {
       const dark = ev.boundaries.filter((b) => b.dark).length
-      rows.push({ done: false, t: 'Rules', r: `left dark · ${dark} boundaries log nothing`, ink: '', u: '' })
+      rows.push({ done: false, t: 'Rules', r: `left dark · ${dark} boundaries log nothing`, ink: '', u: '', tag: true })
     }
   }
   // The first-run tail's row (round 2, tail.html): offered, set aside,
@@ -717,7 +720,7 @@ export function latestArrivalHeadline(stations: TrackStation[], ev: Evidence, na
   if (!last || last.id === 'copy') return null
   const text =
     last.id === 'cert'
-      ? `Certificate fetched by ${ev.from}`
+      ? `Certificate fetched${ev.certFrom ? ` by ${ev.certFrom}` : ''}`
       : last.id === 'enrol'
         ? `Enrol line from ${ev.from}`
         : last.id === 'push'
@@ -729,8 +732,11 @@ export function latestArrivalHeadline(stations: TrackStation[], ev: Evidence, na
 // refusedFixBlock is the refused-sender warning box's copyable fix
 // (DESIGN.md, "Refused sender"): the syslog step's own guarded action
 // line -- which sets src-address back to 0.0.0.0, "let the router
-// pick" (internal/routeros/commands.go's SyslogCommands, #1370) -- and
-// the enrol line last, skipping the topics guard in between since that
+// pick" (internal/routeros/commands.go's SyslogCommands, #1370) -- the
+// guarded enrol-line rule (topics=script, regex= on the marker) that
+// carries the enrol line off the router
+// (#1593; a router set up before it never sends the line without it),
+// and the enrol line last, skipping the firewall rule's guard since that
 // line never needed re-pasting. Built from the server's own rendered
 // syslog block rather than a hand-written RouterOS line (docs/decisions/observe-never-probe.md);
 // falls back to the whole block if it is not the shape this expects
@@ -740,6 +746,9 @@ export function refusedFixBlock(syslogCommands: string): string {
   if (lines.length === 0) return ''
   const first = lines[0]
   const last = lines[lines.length - 1]
-  if (lines.length > 1 && last.startsWith('/log info "mikroview-enrol')) return `${first}\n${last}`
+  if (lines.length > 1 && last.startsWith('/log info "mikroview-enrol')) {
+    const enrolRule = lines.slice(1, -1).filter((l) => /\/system logging add topics=script /.test(l))
+    return [first, ...enrolRule, last].join('\n')
+  }
   return first
 }

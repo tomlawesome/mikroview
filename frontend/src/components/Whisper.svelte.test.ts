@@ -39,6 +39,7 @@ import { whisperState } from '../lib/whisper.svelte'
 import { groupModeState } from '../lib/groupMode.svelte'
 import { COLUMNS, PINNED_COLUMNS, columnState } from '../lib/columns.svelte'
 import { emptyFilters, type ClientEvent, type Stats, type TimeBucket } from '../lib/types'
+import { clientEvent } from '../lib/testing/fixtures'
 
 // #1197: opens the columns ▸ picker the same way an operator would, by
 // clicking the toggle -- moved here from FilterBar.svelte.test.ts's own
@@ -188,7 +189,7 @@ describe('keyboard', () => {
 // line ("held at…", "wiped…"), which are unrecoverable from the buffer.
 describe("the stream's hand (rounds 36-38)", () => {
   function event(overrides: Partial<ClientEvent> = {}): ClientEvent {
-    return {
+    return clientEvent({
       id: Math.random(),
       time: new Date(bucketMs(4)).toISOString(),
       deviceId: 'router1',
@@ -199,7 +200,7 @@ describe("the stream's hand (rounds 36-38)", () => {
       raw: 'test',
       receivedAt: bucketMs(4),
       ...overrides,
-    }
+    })
   }
 
   // The pills are updated in place rather than recreated, so holding a

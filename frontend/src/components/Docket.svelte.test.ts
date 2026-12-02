@@ -47,6 +47,7 @@ import { auditState } from '../lib/audit.svelte'
 import { appState } from '../lib/state.svelte'
 import { formatHM } from '../lib/format'
 import type { Flag, Stats } from '../lib/types'
+import { flag } from '../lib/testing/fixtures'
 
 // jsdom has no window.matchMedia -- the default pane is always Flags
 // (see the vi.mock comment above), which pulls in lib/viewport.svelte.ts
@@ -70,7 +71,7 @@ if (!window.matchMedia) {
 const { default: Docket } = await import('./Docket.svelte')
 
 function testFlag(overrides: Partial<Flag> = {}): Flag {
-  return {
+  return flag({
     id: 'f1',
     type: 'port_scan',
     target: '203.0.113.9',
@@ -80,7 +81,7 @@ function testFlag(overrides: Partial<Flag> = {}): Flag {
     lastSeen: '2026-01-01T00:00:00Z',
     cleared: false,
     ...overrides,
-  }
+  })
 }
 
 // #653's three tiers, as they land on the docket's own tab row: the

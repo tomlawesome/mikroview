@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, fireEvent, waitFor, getDefaultNormalizer } from '@testing-library/svelte'
+import { tick } from 'svelte'
+
+// jsdom has no matchMedia, which lib/viewport.svelte.ts reads at module
+// load somewhere down the import chain.
+vi.hoisted(() => {
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia
+})
+
+// Only the network boundary is faked: the ledger's own Undo lines come
+// from POST /api/setup/commands (wizardState.commands, set directly
+// below rather than through a fetch this step re-triggers), the tagged
+// rule's Undo from the same pushed rule table StepTune reads
+// (fetchRouterRules), and the forget act from DELETE /api/devices/{id}.
+vi.mock('../../lib/api', async (orig) => ({
+  ...(await orig<typeof import('../../lib/api')>()),
+  fetchSetupStatus: vi.fn(),
+  fetchDevices: vi.fn(),
+  fetchRefusedSenders: vi.fn(),
+  fetchRouterBackups: vi.fn(),
+  fetchSetupCommands: vi.fn(),
+  fetchRouterRules: vi.fn(),
+  deleteDevice: vi.fn(),
+}))
+
+import { deleteDevice, fetchDevices, fetchRefusedSenders, fetchRouterBackups, fetchRouterRules, fetchSetupStatus, type RouterFilterRule, type RouterTable } from '../../lib/api'
+import { wizardState } from '../../lib/wizard.svelte'
+import { wizardRun } from '../../lib/wizardRun.svelte'
+import type { Device, SetupCommandsResponse, SetupStatus } from '../../lib/types'
+import StepStand from './StepStand.svelte'
+import { rowState } from '../../lib/wizardRun'
+
+function status(): SetupStatus {
+  return {
+    instance: {
+      tlsEnabled: true,
+      hosts: [],
+      syslogPort: '6514',
+      syslogEnabled: true,
+      address: '192.0.2.15:8080',
+      addressCandidates: [],
+      backupTransport: 'sftp',
+    },
+    sources: [{ source: '192.0.2.1', caFetchedAt: '2026-09-27T14:02:58Z', syslogFirstSeenAt: '2026-09-27T14:03:04Z' }],
+    devices: [
+      {
+        device: 'rb5009',
+        configured: true,
+        sourceIp: '192.0.2.1',
+        events: 1204,
+        decodedActions: 5,
+        pushedKinds: { 'filter-rule': '2026-09-27T14:03:31Z' },
+      },
+    ],
+    pushKinds: ['filter-rule'],
+    marks: [],
+    witnesses: [],
+  }
+}
+
+function device(over: Partial<Device> = {}): Device {
+  return {
+    id: 'rb5009',
+    name: 'rb5009',
+    sourceIp: '192.0.2.1',
+    configured: true,
+    firstSeen: '2026-09-27T14:03:04Z',
+    lastSeen: '2026-09-27T14:05:00Z',
+    eventCount: 1204,
+    status: 'live',
+    acceptedIp: '192.0.2.1',
+    enrolledAt: '2026-09-27T14:03:04Z',
+    routerosVersion: '7.24.4',
+    ...over,
+  }
+}
+
+const keepLines = getDefaultNormalizer({ collapseWhitespace: false })
+
+const UNDO = {
+  caTrust: '/certificate remove [find where name~"^mikroview-ca.crt"]\n/file remove [find name=mikroview-ca.crt]',
+  syslog: '/system logging remove [find action=mikroview]\n/system logging action remove [find name=mikroview]',
+  schedule: '/system scheduler remove [find name=mv-push]\n/system script remove [find name=mv-push]',
+  backup: '/system scheduler remove [find name=mv-backup]\n/system script remove [find name=mv-backup]',
+}
+
+function commands(): SetupCommandsResponse {
+  return {
+    routeros: { minimum: '7.18', newest: '7.24.1', rows: [], upgrades: [] },
+    picked: null,
+    routers: [],
+    steps: {
+      caTrust: { commands: '/tool fetch ...', note: '', blocked: [] },
+      syslog: { commands: ':if ...', note: '', blocked: [] },
+      ruleTagging: { commands: '', note: '', blocked: [] },
+      push: { commands: '', note: '', blocked: [] },
+      schedule: { commands: '/system script add name=mv-push ...', note: '', blocked: [] },
+      backup: { commands: '/system script add name=mv-backup ...', note: '', blocked: [] },
+      backupSchedule: { commands: '/system scheduler add name=mv-backup ...', note: '', blocked: [] },
+      undo: UNDO,
+    },
+  }
+}
+
+function rule(over: Partial<RouterFilterRule> & { ordinal: number }): RouterFilterRule {
+  return { comment: '', chain: 'forward', action: 'drop', srcAddressList: '', logPrefix: '', log: false, ...over }
+}
+
+const TABLE: RouterTable<RouterFilterRule> = {
+  available: true,
+  rules: [
+    rule({ ordinal: 0, chain: 'input', action: 'accept', comment: 'ssh from mgmt', log: true, logPrefix: 'A|in-ssh|' }),
+    rule({ ordinal: 4, chain: 'input', action: 'drop', comment: 'drop from WAN', inInterface: 'ether1' }),
+  ],
+}
+
+// The run as it stands once every green row has arrived and Finish is
+// offered (StepStand's own guard, arrivedAll -- Wizard.svelte only ever
+// mounts this body at that point).
+function landOnStand(over: { push?: boolean; backup?: boolean; tagged?: boolean } = {}) {
+  wizardState.ledgerDevice = 'rb5009'
+  wizardState.devices = [device()]
+  wizardState.status = status()
+  wizardRun.name = 'rb5009'
+  wizardRun.addr = '192.0.2.1'
+  wizardRun.push = over.push ?? true
+  wizardRun.backup = over.backup ?? true
+  wizardRun.stage = 'done'
+  if (over.tagged) {
+    wizardRun.tuneCopied = true
+    wizardRun.chosenCount = 1
+    wizardRun.tunedAt = '14:06:00'
+    wizardRun.tuneChosen = [
+      { ordinal: 4, chain: 'input', action: 'drop', comment: 'drop from WAN', why: 'a boundary nobody watches', prefix: 'D|drop-from-wan|', boundaryKey: 'wan-in' },
+    ]
+  }
+}
+
+describe('every finished wizard step is the one green (#1597)', () => {
+  beforeEach(() => {
+    vi.mocked(fetchRouterRules).mockResolvedValue(TABLE)
+    vi.mocked(deleteDevice).mockResolvedValue(null)
+    // forget() re-reads the ledger after a successful delete (so the
+    // reopened walk does not read the just-forgotten router's own stale
+    // evidence) -- an empty fleet is what a real server reports once
+    // Delete has actually removed the only router this suite ever names.
+    vi.mocked(fetchSetupStatus).mockResolvedValue({
+      instance: {
+        tlsEnabled: true,
+        hosts: [],
+        syslogPort: '6514',
+        syslogEnabled: true,
+        address: '192.0.2.15:8080',
+        addressCandidates: [],
+        backupTransport: 'sftp',
+      },
+      sources: [],
+      devices: [],
+      pushKinds: ['filter-rule'],
+      marks: [],
+      witnesses: [],
+    })
+    vi.mocked(fetchDevices).mockResolvedValue([])
+    vi.mocked(fetchRefusedSenders).mockResolvedValue([])
+    vi.mocked(fetchRouterBackups).mockResolvedValue({
+      enabled: true,
+      keyUnreadable: false,
+      routers: [],
+      totalGenerations: 0,
+      totalRouters: 0,
+      totalBytes: 0,
+      lock: 'open',
+    } as never)
+    wizardState.reset()
+    wizardRun.reset()
+    wizardState.commands = commands()
+    wizardState.open = true
+  })
+
+  afterEach(() => {
+    wizardState.reset()
+    wizardRun.reset()
+    vi.clearAllMocks()
+  })
+
+  // The one green is the token the track already wears (--accept), reached
+  // as var(--ink-logs) today; either spelling of that same token is fine.
+  const GREEN = /^var\(--(ink-logs|accept)\)$/
+
+  it('the ledger draws every finished row, the tagged-rules row included, in the one green', async () => {
+    landOnStand({ tagged: true })
+    const { container } = render(StepStand)
+    await tick()
+    const rows = Array.from(container.querySelectorAll('.ledger .row')).filter((r) => !r.classList.contains('skip')) as HTMLElement[]
+    const rules = rows.find((r) => r.textContent?.includes('Rules tagged'))
+    expect(rules).toBeTruthy()
+    expect(rows.length).toBeGreaterThanOrEqual(5)
+    for (const r of rows) expect(r.style.getPropertyValue('--ink'), r.textContent ?? '').toMatch(GREEN)
+  })
+
+  it('the rail draws a finished rules step in the one green, not the lane colour', async () => {
+    landOnStand({ tagged: true })
+    await tick()
+    const st = rowState(wizardRun.answers, wizardRun.evidence, 'tune')
+    expect(st.cls).toBe('done')
+    // Wizard.svelte writes the rail's --ink as var(--ink-<ink>)
+    expect(`var(--ink-${st.ink})`).toMatch(GREEN)
+  })
+})

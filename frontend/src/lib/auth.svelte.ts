@@ -29,6 +29,7 @@ import { configEditorState } from "./configEditor.svelte";
 import { serverModeState } from "./serverMode.svelte";
 import { preferencesState } from "./preferences.svelte";
 import { tourState } from "./tour.svelte";
+import { playSignOut } from "./signOutFx";
 import type { AuthSession } from "./types";
 
 // 2a of the v0.6.0 audit's #1083 follow-up: after a sign-out or a 401
@@ -277,6 +278,14 @@ class AuthState {
   // forced session expiry, not the door's way-out beat).
   justSignedOut = $state(false);
 
+  // #1610: true from the moment the sign-out request has succeeded, i.e.
+  // the server session is gone, until the reload. The polling effects
+  // read it and tear down through their ordinary cleanup, so nothing
+  // asks the server a question it can only answer with a 401 while the
+  // exit animation plays. `state` stays 'authenticated' meanwhile (see
+  // logout()), which is why this is a separate flag.
+  sessionEnded = $state(false);
+
   // Reads and strips a ?ssoError=<code> query param left by a failed
   // OIDC callback redirect -- called once on App.svelte's mount. Uses
   // history.replaceState (not pushState) so a page refresh afterward
@@ -513,22 +522,45 @@ class AuthState {
     return null;
   }
 
-  // The local session is cleared either way, deliberately: a user who
-  // pressed Sign out must not be left looking signed in because the
-  // request failed. The error is returned so the caller can say the
+  // #1573: Sign out plays the way out (lib/signOutFx.ts) from the click,
+  // with the preference flush and the sign-out request alongside it, and
+  // reloads once, when the request has succeeded and the exit is done.
+  //
+  // While the exit plays, the app under its tiles must look undisturbed:
+  // nothing here sets state to 'unauthenticated' or clears the session
+  // stores until it has finished, or the sign-in screen would mount under
+  // the canvas and the app would empty out through the gaps between
+  // tiles. For the same reason handleUnauthorized() does nothing while
+  // `signingOut` is set: once the request has ended the server session,
+  // the polls still running answer 401, and the sign-out owns the one
+  // reload.
+  //
+  // A second call while one runs starts nothing new: it gets the first
+  // one's result.
+  //
+  // On a failed request the exit is cancelled first (the app shows again)
+  // and the local session is then cleared all the same, deliberately: a
+  // user who pressed Sign out must not be left looking signed in because
+  // the request failed. The error is returned so the caller can say the
   // server-side session may still be live, which is the part that
   // actually matters to them -- and that is also why the reload only
   // happens on success: with the cookie still valid, a reload would
   // check() straight back into the account the user just tried to
   // leave.
-  async logout(): Promise<string | null> {
-    // #1283: send any preference change still sitting inside its 500ms
-    // debounce window before the server call below ends the session --
-    // clearSessionState() further down drops the in-memory record
-    // (preferencesState.reset()) but does not itself flush, since by
-    // then the session may already be gone.
-    await preferencesState.flush();
-    const err = await logout();
+  private signingOut: Promise<string | null> | null = null;
+
+  logout(): Promise<string | null> {
+    if (this.signingOut) return this.signingOut;
+    const run = this.runLogout().finally(() => {
+      this.signingOut = null;
+    });
+    this.signingOut = run;
+    return run;
+  }
+
+  // The local half of signing out, shared by runLogout and
+  // signOutAfterFactorRemoved: forget who was signed in and everything owed.
+  private dropLocalSession(): void {
     this.state = "unauthenticated";
     this.username = "";
     this.role = "";
@@ -539,6 +571,24 @@ class AuthState {
     this.pendingPasskeyOrigin = undefined;
     this.justSignedOut = true;
     clearSessionState();
+  }
+
+  private async runLogout(): Promise<string | null> {
+    const exit = playSignOut();
+    // #1283: send any preference change still sitting inside its 500ms
+    // debounce window before the server call below ends the session --
+    // clearSessionState() further down drops the in-memory record
+    // (preferencesState.reset()) but does not itself flush, since by
+    // then the session may already be gone.
+    await preferencesState.flush();
+    this.sessionEnded = false;
+    const err = await logout();
+    if (err) exit.cancel();
+    else {
+      this.sessionEnded = true;
+      await exit.done;
+    }
+    this.dropLocalSession();
     if (err) return err;
     sessionStorage.setItem(JUST_SIGNED_OUT_KEY, "1");
     pageReload.now();
@@ -554,16 +604,7 @@ class AuthState {
   // removal itself is the action being confirmed here, not a second one.
   async signOutAfterFactorRemoved(): Promise<void> {
     await preferencesState.flush();
-    this.state = "unauthenticated";
-    this.username = "";
-    this.role = "";
-    this.mustChangePassword = false;
-    this.mustEnrolSecondFactor = false;
-    this.mustEnrolPasskey = false;
-    this.pendingSecondFactor = [];
-    this.pendingPasskeyOrigin = undefined;
-    this.justSignedOut = true;
-    clearSessionState();
+    this.dropLocalSession();
     sessionStorage.setItem(JUST_SIGNED_OUT_KEY, "1");
     pageReload.now();
   }
@@ -591,6 +632,8 @@ class AuthState {
   // burst of 401s from several in-flight polls reloading more than
   // once.
   handleUnauthorized() {
+    // #1573: a sign-out in progress owns the one reload (see logout()).
+    if (this.signingOut) return;
     if (!this.inSession()) return;
     if (!unauthorizedClaim) {
       this.bounceUnauthorized();
@@ -616,6 +659,9 @@ class AuthState {
   }
 
   private bounceUnauthorized() {
+    // #1573: a claim that started before the sign-out may answer during
+    // it; the sign-out still owns the one reload (see logout()).
+    if (this.signingOut) return;
     if (this.inSession()) {
       this.state = "unauthenticated";
       this.username = "";

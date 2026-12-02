@@ -542,7 +542,7 @@ See [docs/security-by-design.md](docs/security-by-design.md).
   later point at different content and still verify).
 
   **A release carries two independent signatures, and one of them is
-  checked for you before the image reaches GHCR.**
+  checked for you before GitHub attests the image.**
   One is made automatically by the GitLab publishing pipeline with a key held on
   its own runner; the other is made keyless on GitHub, by hand, only after
   the first has been checked. Two signatures from the same place would be

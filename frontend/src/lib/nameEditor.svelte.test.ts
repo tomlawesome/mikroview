@@ -18,11 +18,12 @@ import { nameEditorState } from './nameEditor.svelte'
 import { appState } from './state.svelte'
 import { toastState } from './toast.svelte'
 import type { ClientEvent, NameProvenance } from './types'
+import { clientEvent } from './testing/fixtures'
 
 // A buffered event, as appState holds one -- `receivedAt` is the client
 // stamp appendLive adds, so a bare FirewallEvent is not one.
 function buffered(overrides: Partial<ClientEvent> = {}): ClientEvent {
-  return {
+  return clientEvent({
     id: 1,
     time: '2026-01-01T00:00:00Z',
     receivedAt: 0,
@@ -33,7 +34,7 @@ function buffered(overrides: Partial<ClientEvent> = {}): ClientEvent {
     chain: 'forward',
     raw: '',
     ...overrides,
-  }
+  })
 }
 
 const RECT = { left: 10, bottom: 20 } as DOMRect

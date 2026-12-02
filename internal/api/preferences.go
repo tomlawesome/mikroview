@@ -94,7 +94,7 @@ func (s *Server) handlePreferencesPatch(w http.ResponseWriter, r *http.Request) 
 
 	var req preferencesDocument
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	if req.Version != preferencesSchemaVersion {

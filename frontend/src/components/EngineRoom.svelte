@@ -75,7 +75,13 @@
   import ResetCodeOverlay from './ResetCodeOverlay.svelte'
   import { tokensState } from '../lib/tokens.svelte'
   import { wizardState } from '../lib/wizard.svelte'
-  import { formatEps, formatRelative, parseGoDurationSeconds, formatDaysSince } from '../lib/format'
+  import {
+    formatEps,
+    formatRelative,
+    parseGoDurationSeconds,
+    formatDaysSince,
+    wholeDaysSince,
+  } from '../lib/format'
   import { listenPort } from '../lib/format'
   import { toIngestLossInputs } from '../lib/ingestLossBanners'
   import type {
@@ -129,8 +135,10 @@
     // (not an admin) leaves the group absent -- the drawing is an admin
     // surface; any other failure draws round 43's unanswered state
     // rather than a switch nothing stands behind (see refreshHistory).
+    // A tick that lands during the sign-out exit animation (#1610) would
+    // hit an ended session and log a 401, so the timers skip it.
     refreshHistory()
-    const historyTimer = setInterval(refreshHistory, 60_000)
+    const historyTimer = setInterval(() => { if (!authState.sessionEnded) refreshHistory() }, 60_000)
     // The router-backups group (#394, round 44) is admin-only end to
     // end -- GET /api/router-backups 403s anyone else (see
     // handleRouterBackupsList) -- so, like keys/people above, it is
@@ -139,7 +147,7 @@
     let routerBackupsTimer: ReturnType<typeof setInterval> | undefined
     if (isAdmin) {
       refreshRouterBackups()
-      routerBackupsTimer = setInterval(refreshRouterBackups, 60_000)
+      routerBackupsTimer = setInterval(() => { if (!authState.sessionEnded) refreshRouterBackups() }, 60_000)
     }
     // The drop list group (#1225, #461) is admin-only end to end, same
     // reason as router backups just above -- GET /api/droplist 403s
@@ -147,7 +155,7 @@
     let droplistTimer: ReturnType<typeof setInterval> | undefined
     if (isAdmin) {
       refreshDroplist()
-      droplistTimer = setInterval(refreshDroplist, 60_000)
+      droplistTimer = setInterval(() => { if (!authState.sessionEnded) refreshDroplist() }, 60_000)
     }
     // The country and network owner group (#1352) is admin-only end to
     // end too -- GET /api/settings/geo 403s anyone else. Polled so a
@@ -156,7 +164,7 @@
     let geoTimer: ReturnType<typeof setInterval> | undefined
     if (isAdmin) {
       refreshGeo()
-      geoTimer = setInterval(refreshGeo, 60_000)
+      geoTimer = setInterval(() => { if (!authState.sessionEnded) refreshGeo() }, 60_000)
     }
     fetchDevices()
       .then((all) => {
@@ -541,6 +549,10 @@
   let psEditing = $state(false)
   let psThreshold = $state(1)
   let psWindowSeconds = $state(1)
+  // The stored wire value and the seconds first shown, so a window the
+  // operator did not change goes back exactly as stored (#1517).
+  let psWindowWire = ''
+  let psWindowShown = 1
   let psSaving = $state(false)
   let psError = $state<string | null>(null)
 
@@ -548,7 +560,9 @@
     const p = portScan?.params
     if (!p || typeof p.threshold !== 'number' || typeof p.window !== 'string') return
     psThreshold = p.threshold
-    psWindowSeconds = Math.round(parseGoDurationSeconds(p.window))
+    psWindowWire = p.window
+    psWindowShown = parseGoDurationSeconds(p.window)
+    psWindowSeconds = psWindowShown
     psError = null
     psEditing = true
   }
@@ -557,7 +571,7 @@
     psSaving = true
     const err = await detectorSettingsState.updateParams('port_scan', {
       threshold: psThreshold,
-      window: `${psWindowSeconds}s`,
+      window: psWindowSeconds === psWindowShown ? psWindowWire : `${Number(psWindowSeconds)}s`,
     })
     psSaving = false
     psError = err ? couldNot('save', 'the port-scan window', err) : null
@@ -690,7 +704,7 @@
     'https://github.com/tomlawesome/mikroview/blob/main/docs/routeros-setup.md'
 
   function quietFor(lastSeen: string): string | null {
-    const days = Math.floor((Date.now() - new Date(lastSeen).getTime()) / 86400000)
+    const days = wholeDaysSince(lastSeen, Date.now())
     return days >= 1 ? `quiet ${days} d — quiet is a fact, not a fault` : null
   }
 
@@ -1496,7 +1510,7 @@
                     <input
                       type="number"
                       min="1"
-                      step="1"
+                      step="any"
                       class="psn"
                       aria-label="window in seconds"
                       disabled={psSaving}

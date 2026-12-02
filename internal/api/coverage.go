@@ -51,7 +51,7 @@ func (s *Server) handleCoveragePut(w http.ResponseWriter, r *http.Request) {
 
 	var req coverageDeclarationRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 

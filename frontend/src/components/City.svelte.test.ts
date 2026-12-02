@@ -30,6 +30,7 @@ import { mapTraceState } from '../lib/mapTrace.svelte'
 import type { TraceResponse } from '../lib/api'
 import { CARD_GRACE_MS } from '../lib/cardAnchor'
 import City from './City.svelte'
+import { clientEvent, firewallEvent } from '../lib/testing/fixtures'
 
 // #915: twelve of these tests timed out on the GitLab runner against
 // vitest's 5000ms default while GitHub CI stayed green. Measured here
@@ -723,7 +724,7 @@ describe('standing on a building (#868)', () => {
 
   let nextId = 1
   function event(over: Partial<ClientEvent> = {}): ClientEvent {
-    return {
+    return clientEvent({
       id: nextId++,
       time: '2026-09-03T12:00:00Z',
       receivedAt: Date.now(),
@@ -734,7 +735,7 @@ describe('standing on a building (#868)', () => {
       chain: 'forward',
       raw: '',
       ...over,
-    }
+    })
   }
 
   /** An off-baseline document naming one line, so the road that carries
@@ -1264,7 +1265,7 @@ describe('the host card writes once however often it is pressed (#1521)', () => 
 describe('the reach’s line card (round 49, #1016)', () => {
   const LAN1 = 'bridge-lan/10.10.0.10'
   let nextId = 1
-  const event = (over: Partial<ClientEvent> = {}): ClientEvent => ({
+  const event = (over: Partial<ClientEvent> = {}): ClientEvent => (clientEvent({
     id: nextId++,
     time: '2026-09-03T12:00:00Z',
     receivedAt: Date.now(),
@@ -1275,7 +1276,7 @@ describe('the reach’s line card (round 49, #1016)', () => {
     chain: 'forward',
     raw: '',
     ...over,
-  })
+  }))
 
   beforeEach(() => {
     matchMedia(true)
@@ -1497,7 +1498,7 @@ describe('the reach’s line card (round 49, #1016)', () => {
 describe('the reach follows the brightness rule (round 49, #1016)', () => {
   const LAN1 = 'bridge-lan/10.10.0.10'
   let nextId = 1
-  const event = (over: Partial<ClientEvent> = {}): ClientEvent => ({
+  const event = (over: Partial<ClientEvent> = {}): ClientEvent => (clientEvent({
     id: nextId++,
     time: '2026-09-03T12:00:00Z',
     receivedAt: Date.now(),
@@ -1508,7 +1509,7 @@ describe('the reach follows the brightness rule (round 49, #1016)', () => {
     chain: 'forward',
     raw: '',
     ...over,
-  })
+  }))
 
   beforeEach(() => {
     matchMedia(true)
@@ -1646,7 +1647,7 @@ describe('clicking anything opens its reach (round 49, #1016)', () => {
 
   /** in:bridge-lan out:vlan-srv, one host each side. */
   function crossing(over: Partial<ClientEvent> = {}): ClientEvent {
-    return {
+    return clientEvent({
       id: 1,
       time: '2026-09-03T12:00:00Z',
       receivedAt: Date.now(),
@@ -1663,7 +1664,7 @@ describe('clicking anything opens its reach (round 49, #1016)', () => {
       protocol: 'tcp',
       dstPort: 445,
       ...over,
-    }
+    })
   }
 
   it("a district's crumb states its own three counts (#1016)", () => {
@@ -1776,7 +1777,7 @@ describe('a released drag stays put (#975)', () => {
   }
   let nextId = 1
   function event(over: Partial<ClientEvent> = {}): ClientEvent {
-    return {
+    return clientEvent({
       id: nextId++,
       time: '2026-09-03T12:00:00Z',
       receivedAt: Date.now(),
@@ -1787,7 +1788,7 @@ describe('a released drag stays put (#975)', () => {
       chain: 'forward',
       raw: '',
       ...over,
-    }
+    })
   }
 
   beforeEach(() => {
@@ -2644,7 +2645,7 @@ describe('the event trace on the city (#1050, rounds 54 & 56)', () => {
    * refused at the LAN wall with an out-interface named -- round 56's
    * C1 gate case. Overridable for the other two shapes. */
   function traceEvent(overrides: Partial<FirewallEvent> = {}): FirewallEvent {
-    return {
+    return firewallEvent({
       id: 1,
       time: '2026-09-09T22:04:31Z',
       deviceId: 'rb5009',
@@ -2663,7 +2664,7 @@ describe('the event trace on the city (#1050, rounds 54 & 56)', () => {
       dstHostName: 'lan-1',
       raw: '',
       ...overrides,
-    }
+    })
   }
 
   /** The plate's own footprint, the same bounding-box technique the

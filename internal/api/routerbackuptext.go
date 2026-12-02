@@ -74,8 +74,7 @@ func (s *Server) handleRouterBackupDiff(w http.ResponseWriter, r *http.Request) 
 	// may not be here is told so, rather than being told their query
 	// string was wrong -- which would answer a question they were never
 	// entitled to ask.
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	device := r.PathValue("device")
@@ -115,8 +114,7 @@ func (s *Server) handleRouterBackupDiff(w http.ResponseWriter, r *http.Request) 
 // passphrase, then the read itself. It writes the refusal and reports
 // false, so a caller's only job is to stop.
 func (s *Server) readBackupText(w http.ResponseWriter, r *http.Request, device, generation string) (string, bool) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return "", false
 	}
 	// Same gate handleRouterBackupDownload goes through (#1262:

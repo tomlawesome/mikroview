@@ -1185,16 +1185,26 @@ export async function session({
   // four named filters below are the only exceptions, and each is a
   // specific, understood message from the browser engine itself, not
   // from the app.
-  const record = (text) => {
+  // A failed resource load logs "Failed to load resource: ... 401" with no
+  // URL in its text; remember each 4xx/5xx response's method and URL so the
+  // recorded error can name it. Adds the URL only, never hides an error.
+  const failedUrls = new Map()
+  page.on('response', (r) => {
+    if (r.status() >= 400) failedUrls.set(r.url(), `${r.request().method()} ${r.status()} ${r.url()}`)
+  })
+  const record = (text, url) => {
     if (isUntrustedCertServiceWorkerError(text)) return
     if (isNavigationCancelledFetch(text)) return
     if (isScreenshotStyleRefusal(text)) return
     if (isResizeObserverLoopNotice(text)) return
-    consoleErrors.push(text)
+    consoleErrors.push(url ? `${text} [${failedUrls.get(url) ?? url}]` : text)
   }
   page.on('pageerror', (e) => record(String(e)))
   page.on('console', (m) => {
-    if (m.type() === 'error') record(m.text())
+    if (m.type() !== 'error') return
+    // location().url is set for a failed resource load, empty otherwise.
+    const url = /Failed to load resource/.test(m.text()) ? m.location().url : ''
+    record(m.text(), url)
   })
 
   for (const [pattern, handler] of routes) await page.route(pattern, handler)

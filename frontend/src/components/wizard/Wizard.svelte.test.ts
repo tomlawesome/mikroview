@@ -310,8 +310,29 @@ describe('Wizard: the full-screen shell', () => {
     wizardState.devices = [device({ acceptedIp: '192.0.2.1', enrolledAt: '2026-09-27T14:03:04Z' })]
     wizardState.status = status({
       sources: [{ source: '192.0.2.1', caFetchedAt: '2026-09-27T14:02:58Z', syslogFirstSeenAt: '2026-09-27T14:03:04Z' }],
-      devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 69, decodedActions: 12 }],
+      devices: [
+        {
+          device: 'rb5009',
+          configured: true,
+          sourceIp: '192.0.2.1',
+          events: 69,
+          decodedActions: 12,
+          pushedKinds: { 'filter-rule': '2026-09-27T14:03:31Z' },
+        },
+      ],
     })
+    // A push and a backup have both arrived: every choice stands on
+    // evidence, so Re-enrol… goes to Mint (#1592 sends it to step 1
+    // otherwise).
+    wizardState.backups = {
+      enabled: true,
+      keyUnreadable: false,
+      transport: 'sftp',
+      routers: [{ device: 'rb5009', lastArrival: '2026-09-27T14:03:32Z', generations: [] }],
+      totalGenerations: 0,
+      totalRouters: 1,
+      totalBytes: 0,
+    } as unknown as NonNullable<typeof wizardState.backups>
     wizardState.openReEnrol('rb5009')
     render(Wizard)
     await tick()
@@ -586,5 +607,89 @@ describe('Wizard: the first-run tail', () => {
       expect(screen.queryByRole('button', { name: 'Set it up' })).toBeNull()
       unmount()
     }
+  })
+})
+
+// #1592: the wizard's backups read is only started once it is open, so on
+// the first open in a session wizardState.backups is still null when
+// begin() places a Re-enrol… run. A backup that lands afterwards counts
+// as evidence for a choice nobody has answered yet; an answer already
+// given is never overwritten.
+describe('Wizard: Re-enrol… and backups that land after it opens (#1592)', () => {
+  const landed = {
+    enabled: true,
+    keyUnreadable: false,
+    transport: 'sftp',
+    routers: [{ device: 'rb5009', lastArrival: '2026-09-27T14:03:32Z', generations: [] }],
+    totalGenerations: 0,
+    totalRouters: 1,
+    totalBytes: 0,
+    port: ':2222',
+  } as never
+
+  let land: (r: never) => void = () => {}
+
+  beforeEach(() => {
+    vi.mocked(fetchDevices).mockResolvedValue([])
+    vi.mocked(fetchRefusedSenders).mockResolvedValue([])
+    vi.mocked(fetchRouterRules).mockResolvedValue({ available: false, rules: [] })
+    vi.mocked(fetchRouterBackups).mockReturnValue(new Promise((r) => (land = r as typeof land)))
+    wizardState.reset()
+    wizardRun.reset()
+    // A push has arrived from rb5009; no backups read has landed yet.
+    wizardState.devices = [device({ acceptedIp: '192.0.2.1', enrolledAt: '2026-09-27T14:03:04Z' })]
+    wizardState.status = status({
+      sources: [{ source: '192.0.2.1', syslogFirstSeenAt: '2026-09-27T14:03:04Z' }],
+      devices: [
+        {
+          device: 'rb5009',
+          configured: true,
+          sourceIp: '192.0.2.1',
+          events: 69,
+          decodedActions: 0,
+          pushedKinds: { 'filter-rule': '2026-09-27T14:03:31Z' },
+        },
+      ],
+    })
+    vi.mocked(fetchSetupStatus).mockResolvedValue(wizardState.status)
+    wizardState.backups = null
+    wizardState.openReEnrol('rb5009')
+  })
+
+  afterEach(() => {
+    wizardState.reset()
+    wizardRun.reset()
+    vi.clearAllMocks()
+  })
+
+  function backupChecked(): string[] {
+    return [...document.querySelectorAll('[aria-labelledby="l-backup"] [role="radio"]')]
+      .filter((r) => r.getAttribute('aria-checked') === 'true')
+      .map((r) => r.textContent ?? '')
+  }
+
+  it('turns an unanswered backup choice into Yes with its receipt, and drops the note', async () => {
+    render(Wizard)
+    await tick()
+    expect(wizardRun.backup).toBeNull()
+    expect(document.body.textContent).toMatch(/No backup has arrived from rb5009/)
+    land(landed)
+    await waitFor(() => expect(wizardState.backups?.routers).toHaveLength(1))
+    await waitFor(() => expect(backupChecked()).toEqual(['Yes']))
+    expect(wizardRun.backup).toBe(true)
+    expect(document.body.textContent).not.toMatch(/No backup has arrived from rb5009/)
+  })
+
+  it('leaves a backup choice the operator already answered as it was (may pass now)', async () => {
+    render(Wizard)
+    await tick()
+    await fireEvent.click(screen.getAllByRole('radio', { name: 'No' })[1])
+    await tick()
+    expect(wizardRun.backup).toBe(false)
+    land(landed)
+    await waitFor(() => expect(wizardState.backups?.routers).toHaveLength(1))
+    await tick()
+    expect(wizardRun.backup).toBe(false)
+    expect(backupChecked()).toEqual(['No'])
   })
 })

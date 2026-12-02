@@ -32,8 +32,7 @@ type configUpgradeResponse struct {
 // the same infrastructure-map disclosure GET /api/config/problems is
 // admin-gated for).
 func (s *Server) handleConfigUpgrade(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.configUpgradeResponse())

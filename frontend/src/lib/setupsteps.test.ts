@@ -877,10 +877,10 @@ describe('the enrolment step', () => {
   const enrolled = (over: Partial<Device> = {}) =>
     device({ id: 'edge-1', name: 'edge-1', configured: true, ...over })
 
-  it('waits for the enrol line at the end of the block', () => {
+  it('waits for the enrol line at the end of the logs part', () => {
     const s = syslogStep(status(), [enrolled()], 'edge-1')
     expect(s.state).toBe('waiting')
-    expect(s.detail).toContain('enrol line')
+    expect(s.detail).toBe('Waiting for the enrol line at the end of the logs part.')
   })
 
   it('arrives when the line has been accepted, saying where from and when', () => {

@@ -19,6 +19,11 @@ const { getCapturedForcedAuthGateHandler, setCapturedForcedAuthGateHandler } = v
 // auth.svelte.ts talks to the backend exclusively through these
 // lib/api.ts functions -- mock the whole module so tests exercise only
 // AuthState's own state-transition logic, never a real fetch().
+// #1573: logout() now plays the sign-out exit and waits for it before
+// it reloads. The exit itself is tested in lib/signOutFx.test.ts; here it
+// is finished at once, so logout() runs straight through as before.
+vi.mock('./signOutFx', () => ({ playSignOut: () => ({ done: Promise.resolve(), cancel: () => {} }), EXIT_MS: 4000 }))
+
 vi.mock('./api', () => ({
   fetchAuthSession: vi.fn(),
   login: vi.fn(),
@@ -85,6 +90,7 @@ import { configProblemsState } from './configProblems.svelte'
 import { configUpgradeState } from './configUpgrade.svelte'
 import { preferencesState } from './preferences.svelte'
 import { emptyFilters, type ApiToken, type AuditEntry, type Device, type Flag, type RouterBackupsResponse, type Stats, type UserSummary, type WatchlistEntry } from './types'
+import { flag } from './testing/fixtures'
 
 // #1362: App.svelte is what calls this in real use -- called once here,
 // directly, so the tests further down can drive the handler it
@@ -566,6 +572,27 @@ describe('AuthState.logout', () => {
     expect(authState.justSignedOut).toBe(true)
   })
 
+  // #1610: the polls stop once the request has succeeded, not before and
+  // never on a failed sign-out.
+  it('marks the session ended only once the sign-out request has succeeded', async () => {
+    authState.state = 'authenticated'
+    let seenDuring = true
+    vi.mocked(logout).mockImplementation(async () => {
+      seenDuring = authState.sessionEnded
+      return null
+    })
+    await authState.logout()
+    expect(seenDuring).toBe(false)
+    expect(authState.sessionEnded).toBe(true)
+  })
+
+  it('leaves the session live (polling running) when the sign-out request fails', async () => {
+    authState.state = 'authenticated'
+    vi.mocked(logout).mockResolvedValue('network down')
+    await authState.logout()
+    expect(authState.sessionEnded).toBe(false)
+  })
+
   // #1283: a debounced write still sitting inside its 500ms window must
   // reach the server before the session it depends on is gone --
   // flush() has to run, and it has to run before the server logout
@@ -779,7 +806,7 @@ function fixtureStats(): Stats {
 }
 
 function fixtureFlag(): Flag {
-  return {
+  return flag({
     id: 'f1',
     type: 'port_scan',
     target: '10.0.0.5',
@@ -788,7 +815,7 @@ function fixtureFlag(): Flag {
     firstSeen: '2026-01-01T00:00:00Z',
     lastSeen: '2026-01-01T00:00:00Z',
     cleared: false,
-  }
+  })
 }
 
 function fixtureWatchlistEntry(): WatchlistEntry {

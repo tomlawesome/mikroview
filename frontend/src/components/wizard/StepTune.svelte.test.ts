@@ -100,6 +100,19 @@ const TABLE: RouterFilterRule[] = [
   rule({ ordinal: 7, chain: 'input', action: 'drop', comment: 'wg0 to input', inInterface: 'wg0' }),
 ]
 
+// What the rules endpoint hands back beside the push above (#1529): the
+// prefix the server gives each rule, by ordinal, and no class prefixes.
+const PREFIXES: Record<string, string> = {
+  0: 'A|in-ssh|',
+  1: 'A|est-rel|',
+  2: 'A|icmp|',
+  3: 'D|drop-everyth|',
+  4: 'D|drop-from-wa|',
+  5: 'A|port-forward|',
+  6: 'D|guest-to-lan|',
+  7: 'D|wg0-to-input|',
+}
+
 function rows(): HTMLLabelElement[] {
   return Array.from(document.querySelectorAll<HTMLLabelElement>('.rules label:not(.h)'))
 }
@@ -147,7 +160,7 @@ describe('StepTune: the rule list proposed from the push', () => {
       totalBytes: 0,
       lock: 'open',
     } as never)
-    vi.mocked(fetchRouterRules).mockResolvedValue({ available: true, updatedAt: '2026-09-27T14:03:31Z', rules: TABLE })
+    vi.mocked(fetchRouterRules).mockResolvedValue({ available: true, updatedAt: '2026-09-27T14:03:31Z', rules: TABLE, prefixes: PREFIXES, renames: [] })
     wizardState.reset()
     wizardRun.reset()
     landOnTune()
@@ -222,8 +235,8 @@ describe('StepTune: the rule list proposed from the push', () => {
     expect(written[0].split('\n')).toHaveLength(4)
     expect(written[0]).not.toContain('port-forward')
     expect(copyButton().textContent?.trim()).toBe('Copied')
-    expect(copyButton().disabled).toBe(true)
-    expect(boxes().every((b) => b.disabled)).toBe(true)
+    expect(copyButton().disabled).toBe(false)
+    expect(boxes().every((b) => !b.disabled)).toBe(true)
     expect(wizardRun.tuneCopied).toBe(true)
     expect(wizardRun.chosenCount).toBe(4)
     expect(wizardRun.tuneChosen.map((r) => r.ordinal)).toEqual([3, 4, 6, 7])
@@ -276,7 +289,7 @@ describe('StepTune in the shell: Skip and the receipt', () => {
       totalBytes: 0,
       lock: 'open',
     } as never)
-    vi.mocked(fetchRouterRules).mockResolvedValue({ available: true, rules: TABLE })
+    vi.mocked(fetchRouterRules).mockResolvedValue({ available: true, rules: TABLE, prefixes: PREFIXES, renames: [] })
     wizardState.reset()
     wizardRun.reset()
     wizardState.open = true
@@ -325,7 +338,7 @@ describe('StepTune in the shell: Skip and the receipt', () => {
     await tick()
     expect(tuneRow().classList.contains('done')).toBe(true)
     expect(tuneRow().querySelector('.step-receipt')?.textContent).toMatch(/^5 rules tagged · \d\d:\d\d:\d\d$/)
-    expect(tuneRow().style.getPropertyValue('--ink')).toBe('var(--ink-rules)')
+    expect(tuneRow().style.getPropertyValue('--ink')).toBe('var(--ink-logs)')
     expect(document.querySelector('.bar .chips .att.rules')?.textContent).toBe('5 rules')
     expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(false)
   })
@@ -336,7 +349,7 @@ describe('StepTune copy failure flash (#1542 C12)', () => {
     vi.mocked(fetchSetupStatus).mockResolvedValue(status(12))
     vi.mocked(fetchDevices).mockResolvedValue([device()])
     vi.mocked(fetchRefusedSenders).mockResolvedValue([])
-    vi.mocked(fetchRouterRules).mockResolvedValue({ available: true, updatedAt: '2026-09-27T14:03:31Z', rules: TABLE })
+    vi.mocked(fetchRouterRules).mockResolvedValue({ available: true, updatedAt: '2026-09-27T14:03:31Z', rules: TABLE, prefixes: PREFIXES, renames: [] })
     wizardState.reset()
     wizardRun.reset()
     landOnTune()
@@ -354,7 +367,7 @@ describe('StepTune copy failure flash (#1542 C12)', () => {
     wizardRun.reset()
   })
 
-  it('flips to "copy failed", still marks the step copied, and returns to "Copied"', async () => {
+  it('flips to "copy failed", still marks the step copied, and returns to "Copy — N rules"', async () => {
     render(StepTune)
     await waitFor(() => expect(rows()).toHaveLength(5))
     const btn = copyButton()
@@ -365,7 +378,7 @@ describe('StepTune copy failure flash (#1542 C12)', () => {
     expect(wizardRun.tuneCopied).toBe(true)
     expect(wizardRun.tuneChosen).toHaveLength(5)
     await vi.advanceTimersByTimeAsync(1600)
-    expect(btn.textContent?.trim()).toBe('Copied')
+    expect(btn.textContent?.trim()).toBe('Copy — 5 rules')
   })
 
   it('a second click while the write is pending does not copy twice', async () => {
@@ -396,5 +409,95 @@ describe('StepTune copy failure flash (#1542 C12)', () => {
     await waitFor(() => expect(wizardRun.tuneCopied).toBe(true))
     expect(wizardRun.tuneChosen).toHaveLength(5)
     expect(wizardRun.tuneCopied).toBe(true)
+  })
+})
+
+describe('StepTune: Copy and the ticks stay usable after a copy (#1596)', () => {
+  let written: string[]
+
+  beforeEach(() => {
+    written = []
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: (t: string) => (written.push(t), Promise.resolve()) },
+    })
+    vi.mocked(fetchSetupStatus).mockResolvedValue(status(12))
+    vi.mocked(fetchDevices).mockResolvedValue([device()])
+    vi.mocked(fetchRefusedSenders).mockResolvedValue([])
+    vi.mocked(fetchRouterRules).mockResolvedValue({ available: true, updatedAt: '2026-09-27T14:03:31Z', rules: TABLE, prefixes: PREFIXES, renames: [] })
+    wizardState.reset()
+    wizardRun.reset()
+    landOnTune()
+    wizardState.open = true
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    wizardState.reset()
+    wizardRun.reset()
+    vi.clearAllMocks()
+  })
+
+  it('Copy is still enabled after a copy, returns to "Copy — N rules", and copies again on the next click', async () => {
+    render(StepTune)
+    await waitFor(() => expect(rows()).toHaveLength(5))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await fireEvent.click(copyButton())
+    await vi.advanceTimersByTimeAsync(10)
+    expect(written).toHaveLength(1)
+    expect(copyButton().textContent?.trim()).toBe('Copied')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(copyButton().textContent?.trim()).toBe('Copy — 5 rules')
+    expect(copyButton().disabled).toBe(false)
+    await fireEvent.click(copyButton())
+    await vi.advanceTimersByTimeAsync(10)
+    expect(written).toHaveLength(2)
+    expect(written[1]).toBe(written[0])
+  })
+
+  it('the tick boxes stay enabled after a copy', async () => {
+    render(StepTune)
+    await waitFor(() => expect(rows()).toHaveLength(5))
+    await fireEvent.click(copyButton())
+    await waitFor(() => expect(wizardRun.tuneCopied).toBe(true))
+    expect(boxes().some((b) => b.disabled)).toBe(false)
+  })
+
+  it('changing the ticks after a copy changes the block, and the next Copy carries the new block', async () => {
+    render(StepTune)
+    await waitFor(() => expect(rows()).toHaveLength(5))
+    await fireEvent.click(copyButton())
+    await waitFor(() => expect(wizardRun.tuneCopied).toBe(true))
+    const first = written[0]
+    await fireEvent.click(boxes()[2])
+    await tick()
+    const block = screen.getByLabelText('Tagging block').textContent ?? ''
+    expect(block).not.toContain('port-forward')
+    expect(block.split('\n')).toHaveLength(4)
+    expect(copyButton().textContent?.trim()).toMatch(/^Copy — 4 rules$|^Copied$/)
+    await waitFor(() => expect(copyButton().textContent?.trim()).toBe('Copy — 4 rules'), { timeout: 4000 })
+    expect(copyButton().disabled).toBe(false)
+    await fireEvent.click(copyButton())
+    await waitFor(() => expect(written).toHaveLength(2))
+    expect(written[1]).toBe(block)
+    expect(written[1]).not.toBe(first)
+  })
+
+  it('after a copy the step waits for the first new prefix, counted for the rules ticked at the latest copy', async () => {
+    render(StepTune)
+    await waitFor(() => expect(rows()).toHaveLength(5))
+    await fireEvent.click(copyButton())
+    await waitFor(() => expect(wizardRun.tuneCopied).toBe(true))
+    await tick()
+    expect(document.querySelector('.obs.waiting')?.textContent).toBe('Waiting for the first line carrying a new prefix.')
+    await fireEvent.click(boxes()[0])
+    await tick()
+    await waitFor(() => expect(copyButton().textContent?.trim()).toBe('Copy — 4 rules'), { timeout: 4000 })
+    await fireEvent.click(copyButton())
+    await waitFor(() => expect(written).toHaveLength(2))
+    await tick()
+    expect(wizardRun.chosenCount).toBe(4)
+    expect(wizardRun.tuneChosen.map((r) => r.ordinal)).toEqual([4, 5, 6, 7])
+    expect(document.querySelector('.obs.waiting')?.textContent).toBe('Waiting for the first line carrying a new prefix.')
   })
 })

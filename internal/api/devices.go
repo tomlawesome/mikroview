@@ -27,13 +27,12 @@ type deviceCreateRequest struct {
 // POST /api/devices/{id}/enrolment. Admin-only, like every other
 // device-identity write in this file.
 func (s *Server) handleDeviceCreate(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req deviceCreateRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	name := strings.TrimSpace(req.Name)
@@ -101,8 +100,7 @@ func deviceErrorText(err error) string {
 // delete, and the one audit line below names whichever of the three
 // this call actually forgot.
 func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	if s.Devices == nil {
@@ -183,8 +181,7 @@ type deviceEnrolmentRequest struct {
 // to a device, the same tier every other token-issuing endpoint in this
 // API holds to (gauntlet's POST /api/tokens).
 func (s *Server) handleDeviceEnrolmentCreate(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	if s.Devices == nil {
@@ -209,7 +206,7 @@ func (s *Server) handleDeviceEnrolmentCreate(w http.ResponseWriter, r *http.Requ
 	}
 	var req deviceEnrolmentRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	// An SSO-only admin has no local password to re-prove with, and
@@ -275,8 +272,7 @@ type deviceEnrolmentRebindRequest struct {
 // that already reached the listener on its own and nowhere else -- no
 // reach a caller did not already have.
 func (s *Server) handleDeviceEnrolmentRebind(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	if s.Devices == nil {
@@ -285,7 +281,7 @@ func (s *Server) handleDeviceEnrolmentRebind(w http.ResponseWriter, r *http.Requ
 	}
 	var req deviceEnrolmentRebindRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	id := r.PathValue("id")
@@ -317,8 +313,7 @@ func (s *Server) handleDeviceEnrolmentRebind(w http.ResponseWriter, r *http.Requ
 // if it has one -- withdrawing an in-flight enrolment before it is
 // redeemed. Admin-only, same tier as minting one.
 func (s *Server) handleDeviceEnrolmentDelete(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	if s.Devices == nil {
@@ -360,8 +355,7 @@ type refusedView struct {
 }
 
 func (s *Server) handleDevicesRefused(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var refused []device.Refused

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RouterFilterRule } from './api'
 import { logPrefixSlug } from './fall.svelte'
-import { matcherFor, prefixFor, proposeRules, quoteScript, slugFor, tagBlock, taggedInPush, undoBlock } from './wizardTune'
+import { matcherFor, proposeRules, quoteScript, tagBlock, taggedInPush, undoBlock } from './wizardTune'
 
 // The proposal and the block, as the ratified record has them (#1384):
 // rules that log nothing on a boundary nobody watches, each named by
@@ -37,21 +37,34 @@ const TABLE: RouterFilterRule[] = [
   rule({ ordinal: 7, chain: 'input', action: 'drop', comment: 'wg0 → input', inInterface: 'wg0' }),
 ]
 
+// What the server's rules endpoint hands back for the push above: the
+// prefix each rule would be given, by ordinal. Chosen to differ from
+// anything the browser would have slugged itself, so a proposal that
+// carries them verbatim is told from one that makes its own.
+const PREFIXES: Record<string, string> = {
+  3: 'D|dflt-deny|',
+  4: 'D|wan-input|',
+  5: 'A|fwd-443|',
+  6: 'D|guest-lan|',
+  7: 'D|wg0-input|',
+}
+
 describe('the proposal', () => {
   it('lists the rules that log nothing on a dark boundary, with the boundary as why', () => {
-    const p = proposeRules(TABLE)
+    // The server assigns the prefixes (#1529); the browser only carries them.
+    const p = proposeRules(TABLE, PREFIXES)
     expect(p.total).toBe(8)
     expect(p.alreadyLog).toBe(3)
     expect(p.rules.map((r) => r.ordinal)).toEqual([3, 4, 5, 6, 7])
     expect(p.rules.map((r) => r.why)).toEqual(['bridge → ether1', 'ether1 · input', 'ether1 → bridge', 'bridge-guest → bridge', 'wg0 · input'])
-    expect(p.rules.map((r) => r.prefix)).toEqual(['D|drop-everyth|', 'D|drop-from-wa|', 'A|port-forward|', 'D|guest-lan|', 'D|wg0-input|'])
+    expect(p.rules.map((r) => r.prefix)).toEqual(['D|dflt-deny|', 'D|wan-input|', 'A|fwd-443|', 'D|guest-lan|', 'D|wg0-input|'])
     for (const r of p.rules) expect(r.prefix.length).toBeLessThanOrEqual(15)
   })
 
   it('leaves a rule on a watched boundary alone -- an accept as much as a drop', () => {
     // An input rule on the bridge already logs (in-ssh), so the second
     // bridge input rule sits on a watched boundary and is not proposed.
-    const p = proposeRules([...TABLE, rule({ ordinal: 8, chain: 'input', action: 'drop', comment: 'bridge drop', inInterface: 'bridge' })])
+    const p = proposeRules([...TABLE, rule({ ordinal: 8, chain: 'input', action: 'drop', comment: 'bridge drop', inInterface: 'bridge' })], { ...PREFIXES, 8: 'D|bridge-drop|' }, [])
     expect(p.rules.map((r) => r.ordinal)).toEqual([3, 4, 5, 6, 7])
   })
 
@@ -60,13 +73,13 @@ describe('the proposal', () => {
       rule({ ordinal: 0, comment: 'off', disabled: true, inInterface: 'ether1' }),
       rule({ ordinal: 1, action: 'accept', comment: 'fast', connectionState: ['established'], inInterface: 'ether2' }),
       rule({ ordinal: 2, comment: 'dark', inInterface: 'ether3' }),
-    ])
+    ], { 0: 'D|off|', 1: 'A|fast|', 2: 'D|dark|' }, [])
     expect(p.rules.map((r) => r.ordinal)).toEqual([2])
     expect(p.total).toBe(3)
   })
 
   it('is empty when nothing was pushed', () => {
-    expect(proposeRules([])).toEqual({ total: 0, alreadyLog: 0, rules: [] })
+    expect(proposeRules([], {}, [])).toEqual({ total: 0, alreadyLog: 0, rules: [] })
   })
 })
 
@@ -79,7 +92,7 @@ describe('the proposal: only prefixes MikroView reads back', () => {
       rule({ ordinal: 3, chain: 'forward', action: 'tarpit', comment: 'tarpit', inInterface: 'ether3', outInterface: 'bridge' }),
       rule({ ordinal: 4, chain: 'forward', action: 'drop', comment: 'guest', inInterface: 'bridge-guest', outInterface: 'bridge' }),
     ]
-    const p = proposeRules(table)
+    const p = proposeRules(table, { 0: 'L|to-wan-in|', 1: 'L|back|', 2: 'L|scanners|', 4: 'D|guest|' }, [])
     expect(p.total).toBe(5)
     expect(p.rules.map((r) => r.ordinal)).toEqual([0, 1, 2, 4])
     expect(p.rules.map((r) => r.prefix)).toEqual(['L|to-wan-in|', 'L|back|', 'L|scanners|', 'D|guest|'])
@@ -105,42 +118,45 @@ describe('taggedInPush (A2-F7)', () => {
 })
 
 describe('the prefix', () => {
-  it('is the action initial, the slug, and both bars', () => {
-    expect(prefixFor('drop', 'wan-in')).toBe('D|wan-in|')
-    expect(prefixFor('accept', 'nat')).toBe('A|nat|')
-    expect(prefixFor('reject', 'x')).toBe('R|x|')
-    expect(prefixFor('log', 'x')).toBe('L|x|')
+  it('does not propose a rule the server gave no prefix, or an empty one', () => {
+    const table = [
+      rule({ ordinal: 0, comment: 'a', inInterface: 'ether1' }),
+      rule({ ordinal: 1, comment: 'b', inInterface: 'ether2' }),
+      rule({ ordinal: 2, comment: 'c', inInterface: 'ether3' }),
+    ]
+    const p = proposeRules(table, { 0: 'D|a|', 1: '' })
+    expect(p.rules.map((r) => r.ordinal)).toEqual([0])
+    expect(p.rules.map((r) => r.prefix)).toEqual(['D|a|'])
   })
 
-  it('gives a rule that hands the packet on the L code, never a verdict it did not reach', () => {
-    for (const action of ['return', 'add-src-to-address-list', 'add-dst-to-address-list', 'jump', 'passthrough', 'fasttrack-connection']) {
-      expect(prefixFor(action, 'x'), action).toBe('L|x|')
-    }
+  it('writes the given prefix into the block verbatim', () => {
+    const table = [rule({ ordinal: 0, comment: 'wan in', inInterface: 'ether1' })]
+    const p = proposeRules(table, { 0: 'D|from-server|' })
+    expect(tagBlock(table, p.rules)).toBe('/ip firewall filter set [find comment="wan in"] log=yes log-prefix="D|from-server|"')
   })
 
-  it('slugs the comment, falls back to the interfaces then the chain, and stays unique', () => {
-    const taken = new Set<string>()
-    expect(slugFor({ comment: 'Guest → LAN', chain: 'forward' }, taken)).toBe('guest-lan')
-    expect(slugFor({ comment: '', chain: 'forward', inInterface: 'ether1', outInterface: 'bridge' }, taken)).toBe('ether1-bridg')
-    expect(slugFor({ comment: '', chain: 'input' }, taken)).toBe('input')
-    expect(slugFor({ comment: '!!!', chain: '' }, taken)).toBe('rule')
-    taken.add('guest-lan')
-    expect(slugFor({ comment: 'guest → lan', chain: 'forward' }, taken)).toBe('guest-lan-2')
-    taken.add('guest-lan-2')
-    expect(slugFor({ comment: 'guest → lan', chain: 'forward' }, taken)).toBe('guest-lan-3')
-    // A long comment is cut so the suffix still fits within the slug.
-    taken.add('drop-everyth')
-    const long = slugFor({ comment: 'drop everything else', chain: 'forward' }, taken)
-    expect(long).toBe('drop-every-2')
-    expect(long.length).toBeLessThanOrEqual(12)
+  it('also proposes a rule the server says to rename, which already wears the class prefix', () => {
+    const table = [
+      rule({ ordinal: 0, comment: 'wan in', inInterface: 'ether1', log: true, logPrefix: 'D|drop|' }),
+      rule({ ordinal: 1, comment: 'ssh', action: 'accept', inInterface: 'ether2', log: true, logPrefix: 'A|accept|' }),
+      rule({ ordinal: 2, comment: 'mine', inInterface: 'ether3', log: true, logPrefix: 'D|mine|' }),
+    ]
+    const prefixes = { 0: 'D|wan-in|', 1: 'A|ssh|', 2: 'D|mine|' }
+    const p = proposeRules(table, prefixes, [0, 1])
+    expect(p.rules.map((r) => r.ordinal)).toEqual([0, 1])
+    expect(p.rules.map((r) => r.prefix)).toEqual(['D|wan-in|', 'A|ssh|'])
+    expect(p.rules[0].why).toBe('shares its name with every drop rule')
+    expect(p.rules[1].why).toBe('shares its name with every accept rule')
+    expect(p.rules[0].action).toBe('drop')
   })
 
-  it('never reuses a slug a logging rule already wears', () => {
-    const p = proposeRules([
-      rule({ ordinal: 0, comment: 'wan in', inInterface: 'ether2', log: true, logPrefix: 'D|wan-in|' }),
-      rule({ ordinal: 1, comment: 'wan in', inInterface: 'ether1' }),
-    ])
-    expect(p.rules.map((r) => r.prefix)).toEqual(['D|wan-in-2|'])
+  it('does not propose a rule with a prefix of its own that is not in renames', () => {
+    const table = [
+      rule({ ordinal: 0, comment: 'wan in', inInterface: 'ether1', log: true, logPrefix: 'D|drop|' }),
+      rule({ ordinal: 1, comment: 'mine', inInterface: 'ether3', log: true, logPrefix: 'D|mine|' }),
+    ]
+    const p = proposeRules(table, { 0: 'D|wan-in|', 1: 'D|mine|' }, [0])
+    expect(p.rules.map((r) => r.ordinal)).toEqual([0])
   })
 })
 
@@ -159,7 +175,7 @@ describe('the block', () => {
   })
 
   it('sets, never adds, one line per ticked rule in table order', () => {
-    const p = proposeRules(TABLE)
+    const p = proposeRules(TABLE, { 3: 'D|drop-everyth|', 4: 'D|drop-from-wa|', 5: 'A|port-forward|', 6: 'D|guest-lan|', 7: 'D|wg0-input|' }, [])
     const chosen = [p.rules[3], p.rules[0]]
     expect(tagBlock(TABLE, chosen)).toBe(
       [
@@ -171,25 +187,23 @@ describe('the block', () => {
   })
 
   it('undoes the same rules by switching logging back off', () => {
-    const p = proposeRules(TABLE)
+    const p = proposeRules(TABLE, { 3: 'D|drop-everyth|', 4: 'D|drop-from-wa|', 5: 'A|port-forward|', 6: 'D|guest-lan|', 7: 'D|wg0-input|' }, [])
     expect(undoBlock(TABLE, [p.rules[1]])).toBe('/ip firewall filter set [find comment="drop from WAN"] log=no log-prefix=""')
   })
 })
 
-// #1426 (A2-F12) break attempt: the action arrives from the router's own
-// text, so it can be anything. Every action must either get a code that
-// logPrefixSlug reads back to the slug, or be left out -- never a prefix
-// built from an object property name ('constructor', 'toString',
-// '__proto__' all resolve on a plain object lookup), an upper-case
-// spelling, or a stray action nobody mapped; and a rule that already logs
-// under its own prefix is never re-tagged.
-describe('the proposal never writes a prefix it cannot read back (#1426 A2-F12)', () => {
-  it('reads every proposed prefix back, whatever spelling the action has', () => {
-    const odd = [
-      'constructor', 'toString', 'hasOwnProperty', '__proto__', 'valueOf',
-      'DROP', 'Accept', 'RETURN', 'fasttrack', 'tarpit', 'unknown-action', '', ' drop',
-      'drop ', 'accept\n',
-    ]
+// #1426 (A2-F12) break attempt, reshaped by #1529: the action arrives from
+// the router's own text, so it can be anything, but the browser no longer
+// decides anything about it. The server's `prefixes` map is the only source
+// of a prefix: a rule it names is carried byte for byte, a rule it does not
+// is skipped, and a rule that already logs is never re-tagged.
+describe("the proposal carries the server's prefix and never builds one (#1426 A2-F12, #1529)", () => {
+  const odd = [
+    'constructor', 'toString', 'hasOwnProperty', '__proto__', 'valueOf',
+    'DROP', 'Accept', 'RETURN', 'fasttrack', 'tarpit', 'unknown-action', '', ' drop',
+    'drop ', 'accept\n',
+  ]
+  function oddTable(): RouterFilterRule[] {
     const table = odd.map((action, i) =>
       rule({ ordinal: i, chain: 'forward', action, comment: `r${i}`, inInterface: `if${i}`, outInterface: 'bridge' }),
     )
@@ -197,16 +211,77 @@ describe('the proposal never writes a prefix it cannot read back (#1426 A2-F12)'
     // boundary of its own, and one logging under a foreign prefix
     table.push(rule({ ordinal: odd.length, chain: 'input', action: 'return', comment: 'mine', inInterface: 'ether9', log: true, logPrefix: 'D|mine|' }))
     table.push(rule({ ordinal: odd.length + 1, chain: 'input', action: 'passthrough', comment: 'theirs', inInterface: 'ether8', log: true, logPrefix: 'vendor-x' }))
-    const p = proposeRules(table)
-    for (const r of p.rules) {
-      expect(r.prefix, `action ${JSON.stringify(r.action)}`).toMatch(/^[ADRL]\|[a-z0-9-]+\|$/)
-      expect(logPrefixSlug(r.prefix), `action ${JSON.stringify(r.action)}`).toBe(r.prefix.slice(2, -1))
-      expect(r.prefix.length).toBeLessThanOrEqual(15)
-    }
-    // none of the logging rules is proposed again, and no odd action
-    // other than the three verdicts is proposed at all
-    expect(p.rules.map((r) => r.ordinal).filter((o) => o >= odd.length)).toEqual([])
-    for (const r of p.rules) expect(['accept', 'drop', 'reject']).toContain(r.action)
-    expect(tagBlock(table, p.rules)).not.toMatch(/function|native code|Object/)
+    return table
+  }
+  const logging = { [odd.length]: 'D|mine|', [odd.length + 1]: 'vendor-x' }
+
+  it('proposes nothing for a rule the server gave no prefix, whatever the action says', () => {
+    const p = proposeRules(oddTable(), logging, [])
+    expect(p.rules).toEqual([])
+  })
+
+  it('proposes nothing when the server gives every odd rule an empty prefix', () => {
+    const prefixes: Record<string, string> = { ...logging }
+    odd.forEach((_, i) => (prefixes[i] = ''))
+    expect(proposeRules(oddTable(), prefixes, []).rules).toEqual([])
+  })
+
+  it('carries the server\'s prefix byte for byte, and builds none of its own', () => {
+    const table = oddTable()
+    const prefixes: Record<string, string> = { ...logging }
+    odd.forEach((_, i) => (prefixes[i] = `L|r${i}|`))
+    const p = proposeRules(table, prefixes, [])
+    expect(p.rules.map((r) => r.ordinal)).toEqual(odd.map((_, i) => i))
+    for (const r of p.rules) expect(r.prefix).toBe(prefixes[r.ordinal])
+    expect(tagBlock(table, p.rules)).toContain('log-prefix="L|r0|"')
+  })
+})
+
+// #1577: with fasttrack on, RouterOS keeps a dynamic "special dummy rule to
+// show fasttrack counters" first in the filter table. The push carries it
+// (dynamic: true, read off a real 7.23.3 router), and `numbers=N` counts
+// it: N is the print index, so the first real rule is numbers=1.
+describe('a dynamic rule in the pushed table (#1577)', () => {
+  const dummy = rule({
+    ordinal: 0,
+    chain: 'forward',
+    action: 'passthrough',
+    comment: 'special dummy rule to show fasttrack counters',
+    dynamic: true,
+  })
+  const fasttrack = rule({ ordinal: 1, chain: 'forward', action: 'fasttrack-connection', comment: 'ft', connectionState: ['established', 'related'] })
+  const accept = rule({ ordinal: 2, chain: 'forward', action: 'accept', comment: 'after-ft', connectionState: ['established', 'related'] })
+  const drop = rule({ ordinal: 3, chain: 'input', action: 'drop', comment: 'last', inInterface: 'ether1' })
+  const TABLE_DYN: RouterFilterRule[] = [dummy, fasttrack, accept, drop]
+  // The same table with no comments, so every matcher falls back to numbers=.
+  const bare = TABLE_DYN.map((r) => ({ ...r, comment: '' }))
+
+  it('never proposes the dynamic rule, even when the server hands it a prefix and a rename', () => {
+    const p = proposeRules(TABLE_DYN, { 0: 'A|special-dumm|', 3: 'D|last|' }, [0])
+    expect(p.rules.map((r) => r.ordinal)).not.toContain(0)
+    expect(p.rules.map((r) => r.ordinal)).toEqual([3])
+  })
+
+  it('still proposes the real rules after it, by their print index', () => {
+    const p = proposeRules(TABLE_DYN, { 3: 'D|last|' }, [])
+    expect(p.rules.map((r) => r.ordinal)).toEqual([3])
+    expect(tagBlock(bare, p.rules)).toBe('/ip firewall filter set [find numbers=3] log=yes log-prefix="D|last|"')
+  })
+
+  it('counts the dynamic row in numbers=: the first real rule is numbers=1', () => {
+    expect(matcherFor(bare, bare[1])).toBe('[find numbers=1]')
+    expect(matcherFor(bare, bare[2])).toBe('[find numbers=2]')
+    expect(matcherFor(bare, bare[3])).toBe('[find numbers=3]')
+  })
+
+  it('addresses a comment-carrying real rule by its comment, and never by the dummy\'s position', () => {
+    expect(matcherFor(TABLE_DYN, accept)).toBe('[find comment="after-ft"]')
+  })
+
+  it('does not let the dummy\'s comment make a real rule\'s comment look unique', () => {
+    // A real rule sharing the dummy's comment is not addressable by it:
+    // `find comment=` would also hit the builtin row.
+    const twin = rule({ ordinal: 4, chain: 'input', action: 'drop', comment: 'special dummy rule to show fasttrack counters' })
+    expect(matcherFor([...TABLE_DYN, twin], twin)).toBe('[find numbers=4]')
   })
 })

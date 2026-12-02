@@ -46,7 +46,7 @@ func (s *Server) handleEntitiesUpsert(w http.ResponseWriter, r *http.Request) {
 
 	var req entityRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 
@@ -94,7 +94,7 @@ func (s *Server) handleEntitiesDelete(w http.ResponseWriter, r *http.Request) {
 
 	var req entityRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 

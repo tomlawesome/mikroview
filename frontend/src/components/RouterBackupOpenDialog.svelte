@@ -185,19 +185,35 @@
     opacity: 0.6;
   }
 
-  /* The wizard's grammar (wizard.css): the caveat as muted running text
-     -- the caution bar is already on the step's own "drop box is
-     closed" box above it, and two bars stacked read as clutter -- the
-     boxed input the form's other fields wear (wizard.css styles the
-     input and the buttons themselves, by tag), the acts left-aligned
-     under it as the footer's own buttons are. */
+  /* The wizard's grammar (wizard.css): the dialog sits in the step's own
+     "The drop box" row (#1584), so the caveat is muted running text with
+     no bar of its own, the boxed input the form's other fields wear
+     (wizard.css styles the input and the buttons themselves, by tag) and
+     the acts beside it. */
   .wizard {
     align-self: stretch;
-    max-width: 480px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px 8px;
+  }
+
+  /* The caveat and a refusal take a line each; the field and its two acts
+     share the one beneath, as the design's row has them (#1584). */
+  .wizard .caveat,
+  .wizard .err {
+    flex: 0 0 100%;
+  }
+
+  .wizard .err {
+    order: 3;
+  }
+
+  .wizard .acts {
+    order: 2;
   }
 
   .wizard .caveat {
-    padding: 0 12px;
     color: var(--fg-muted);
     font-size: 12.5px;
     line-height: 1.55;

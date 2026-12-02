@@ -283,26 +283,14 @@ func (d *lowSlowScanDefinition) Learning(now time.Time) (LearningState, bool) {
 // three-hour window honestly is exactly what the Decline below exists to
 // report the absence of.
 func (d *lowSlowScanDefinition) Replay(corpus Corpus, candidate Params) (Result, error) {
-	portThreshold, hostThreshold := d.portThreshold, d.hostThreshold
-	dropRatio, multiplier := d.dropRatio, d.multiplier
-	if len(candidate) > 0 {
-		validated, err := ValidateParams(lowSlowScanReplaySchema, candidate)
-		if err != nil {
-			return Result{}, fmt.Errorf("engine: definition %q: replay candidate params: %w", d.def.ID, err)
-		}
-		if raw, ok := validated["portThreshold"]; ok {
-			portThreshold = raw.(int)
-		}
-		if raw, ok := validated["hostThreshold"]; ok {
-			hostThreshold = raw.(int)
-		}
-		if raw, ok := validated["dropRatio"]; ok {
-			dropRatio = toFloat(raw)
-		}
-		if raw, ok := validated["baselineMultiplier"]; ok {
-			multiplier = toFloat(raw)
-		}
+	overrides, err := applyReplayParams(d.def.ID, lowSlowScanReplaySchema, candidate)
+	if err != nil {
+		return Result{}, err
 	}
+	portThreshold := overrides.Int("portThreshold", d.portThreshold)
+	hostThreshold := overrides.Int("hostThreshold", d.hostThreshold)
+	dropRatio := overrides.Float("dropRatio", d.dropRatio)
+	multiplier := overrides.Float("baselineMultiplier", d.multiplier)
 
 	tracks := map[string]*lowSlowTrack{}
 	baselines := map[string]*Baseline{}

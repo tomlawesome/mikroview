@@ -63,7 +63,7 @@ const HistoryHeldWhileOffCode = "history-held-while-off"
 // front of it is exactly who needs to know their store path isn't
 // writable.
 func (s *Server) handleConfigProblems(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
+	if !requireAdmin(w, r) {
 		// 403, not 200-with-an-empty-list. The empty-list form was tried
 		// first on the reasoning that "problems exist" is itself
 		// information -- but it makes the route-authorization matrix
@@ -71,7 +71,6 @@ func (s *Server) handleConfigProblems(w http.ResponseWriter, r *http.Request) {
 		// started leaking, since both look like "allowed through". An
 		// unambiguous refusal keeps that guard meaningful, and leaks
 		// nothing a non-admin doesn't already know about their own role.
-		http.Error(w, "admin role required", http.StatusForbidden)
 		return
 	}
 	problems := append([]ConfigProblem{}, s.ConfigProblems...)

@@ -7,8 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
-	"strconv"
-	"time"
 
 	"github.com/tomlawesome/mikroview/internal/matchlog"
 )
@@ -75,31 +73,17 @@ func (s *Server) handleMatchesQuery(w http.ResponseWriter, r *http.Request) {
 	}
 
 	qs := r.URL.Query()
-	var since, until time.Time
-	if v := qs.Get("since"); v != "" {
-		t, err := time.Parse(time.RFC3339, v)
-		if err != nil {
-			http.Error(w, "since must be RFC 3339", http.StatusBadRequest)
-			return
-		}
-		since = t
+	since, ok := queryTime(w, qs, "since")
+	if !ok {
+		return
 	}
-	if v := qs.Get("until"); v != "" {
-		t, err := time.Parse(time.RFC3339, v)
-		if err != nil {
-			http.Error(w, "until must be RFC 3339", http.StatusBadRequest)
-			return
-		}
-		until = t
+	until, ok := queryTime(w, qs, "until")
+	if !ok {
+		return
 	}
-	var limit int
-	if v := qs.Get("limit"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil {
-			http.Error(w, "limit must be an integer", http.StatusBadRequest)
-			return
-		}
-		limit = n
+	limit, ok := queryInt(w, qs, "limit")
+	if !ok {
+		return
 	}
 
 	mac, ip := qs.Get("mac"), qs.Get("ip")

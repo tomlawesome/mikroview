@@ -151,8 +151,7 @@ func droplistAddressOr(supplied, fallback string) string {
 // router's drift against the list, whether the router's own ranges are
 // known at all, and the setup commands to paste onto a router.
 func (s *Server) handleDroplistList(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	entries := s.Droplist.List()
@@ -217,13 +216,12 @@ type droplistCreateResponse struct {
 // enforcement list, and #461 settled that a droplist entry is always
 // operator-authored, never automatic.
 func (s *Server) handleDroplistCreate(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req droplistCreateRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	if req.FlagID != "" {
@@ -281,8 +279,7 @@ func (s *Server) handleDroplistCreate(w http.ResponseWriter, r *http.Request) {
 // and one adding a body for it. The bodied route reached no caller and
 // is gone. Do not re-add it without a caller that needs it.
 func (s *Server) handleDroplistDelete(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	if err := s.Droplist.Remove(auditActor(r), r.PathValue("cidr")); err != nil {
@@ -327,8 +324,7 @@ type droplistKeyCreateResponse struct {
 // again revokes whatever was there first in the same call. Admin-only,
 // like every other token-issuing endpoint (gauntlet's POST /api/tokens).
 func (s *Server) handleDroplistKeyCreate(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	// Holding an admin session is not enough to mint this key (issue
@@ -348,7 +344,7 @@ func (s *Server) handleDroplistKeyCreate(w http.ResponseWriter, r *http.Request)
 	}
 	var req droplistKeyCreateRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	// An SSO-only admin has no local password to re-prove with, and
@@ -427,8 +423,7 @@ func (s *Server) handleDroplistKeyCreate(w http.ResponseWriter, r *http.Request)
 // keeps serving whatever it imported last (see docs/configuration.md's
 // "How the router fetches it").
 func (s *Server) handleDroplistKeyDelete(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	toks := s.Tokens.ByKind(TokenKindDroplistPull)
