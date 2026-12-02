@@ -423,6 +423,9 @@
 
   $effect(() => {
     if (authState.state !== 'authenticated') return
+    // Logout ends the server session before the local one is dropped
+    // (the exit animation sits between); a refetch in that window 401s (#1610).
+    if (authState.sessionEnded) return
     if (!serverModeState.loaded || serverModeState.setupOnly) return
 
     // Reading every field off appState.filters here is what makes this
@@ -443,6 +446,7 @@
       return
     }
     const timer = setTimeout(() => {
+      if (authState.sessionEnded) return
       appState.refetchWithFilters().catch(handleApiError)
     }, FILTER_DEBOUNCE_MS)
     return () => clearTimeout(timer)
