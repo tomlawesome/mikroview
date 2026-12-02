@@ -111,7 +111,9 @@ func TestRestHelpers1513(t *testing.T) {
 				var p payload
 				return boolStr(decodeJSONBodyMax(w, r, &p, 16))
 			},
-			prep: anon, body: `{"a":1,"pad":"` + strings.Repeat("x", 100) + `"}`,
+			// Valid for payload once read whole, so only the 16-byte cap
+			// can refuse it: leading whitespace pads it past the limit.
+			prep: anon, body: strings.Repeat(" ", 100) + `{"a":1}`,
 			wantStatus: 400, wantBody: "invalid request body", wantResult: "false",
 		},
 		{

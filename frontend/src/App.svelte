@@ -282,6 +282,9 @@
     // 401 bouncing back to the login view) -- same fine-grained
     // reactivity the filter-sync effect below relies on.
     if (authState.state !== 'authenticated') return
+    // #1610: the sign-out request has ended the session; the exit still
+    // plays, but nothing more is polled (cleanup below stops it all).
+    if (authState.sessionEnded) return
     // #1347: in setup-only mode every one of these routes answers 503
     // until the config is fixed and MikroView restarted, so none of them
     // start -- no polls, no socket, no stale-numbers banner. Reading
@@ -420,6 +423,9 @@
 
   $effect(() => {
     if (authState.state !== 'authenticated') return
+    // Logout ends the server session before the local one is dropped
+    // (the exit animation sits between); a refetch in that window 401s (#1610).
+    if (authState.sessionEnded) return
     if (!serverModeState.loaded || serverModeState.setupOnly) return
 
     // Reading every field off appState.filters here is what makes this
@@ -440,6 +446,7 @@
       return
     }
     const timer = setTimeout(() => {
+      if (authState.sessionEnded) return
       appState.refetchWithFilters().catch(handleApiError)
     }, FILTER_DEBOUNCE_MS)
     return () => clearTimeout(timer)

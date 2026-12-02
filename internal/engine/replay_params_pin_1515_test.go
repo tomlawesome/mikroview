@@ -128,9 +128,11 @@ func TestReplayPins1515ActivitySpike(t *testing.T) {
 		{"window longer than the corpus", Params{"window": "5m"}, pinDeclined},
 		{"threshold", Params{"threshold": 50}, 1951},
 		{"threshold out of reach", Params{"threshold": 100000}, 0},
-		{"baselineMultiplier", Params{"baselineMultiplier": 1.05}, 1801},
-		{"baselineMultiplier as int", Params{"baselineMultiplier": 50}, 1801},
-		{"all three", Params{"window": "20s", "threshold": 50, "baselineMultiplier": 1.05}, 1951},
+		// #1602: each override value below moves the count from the
+		// no-candidate pin, so a refactor that stops applying one fails here.
+		{"baselineMultiplier", Params{"baselineMultiplier": 500.0}, 1402},
+		{"baselineMultiplier as int", Params{"baselineMultiplier": 1000}, 164},
+		{"all three", Params{"window": "20s", "threshold": 50, "baselineMultiplier": 200.0}, 1761},
 	})
 
 	id := "activity_spike"
@@ -183,10 +185,12 @@ func TestReplayPins1515GlobalSpike(t *testing.T) {
 	runPinCases(t, d, events, []pinCase{
 		{"no candidate", nil, 5},
 		{"empty candidate", Params{}, 5},
-		{"multiplier", Params{"multiplier": 0.001}, 5},
-		{"multiplier as int", Params{"multiplier": 2}, 5},
+		// #1602: each single-param value moves the count from 5, so a
+		// refactor that stops applying one override fails here.
+		{"multiplier", Params{"multiplier": 8.0}, 2},
+		{"multiplier as int", Params{"multiplier": 10}, 1},
 		{"minEPS", Params{"minEPS": 1000.0}, 0},
-		{"minEPS as int", Params{"minEPS": 0}, 5},
+		{"minEPS as int", Params{"minEPS": 11}, 0},
 		{"both", Params{"multiplier": 0.001, "minEPS": 0.0}, 34},
 	})
 
@@ -242,11 +246,24 @@ func TestReplayPins1515LowSlowScan(t *testing.T) {
 		{"empty candidate", Params{}, 34},
 		{"portThreshold", Params{"portThreshold": 30}, 11},
 		{"hostThreshold", Params{"hostThreshold": 30}, 11},
-		{"dropRatio", Params{"dropRatio": 0.0}, 34},
-		{"dropRatio as int", Params{"dropRatio": 1}, 34},
 		{"baselineMultiplier", Params{"baselineMultiplier": 50.0}, 0},
-		{"baselineMultiplier as int", Params{"baselineMultiplier": 2}, 34},
+		{"baselineMultiplier as int", Params{"baselineMultiplier": 4}, 22},
 		{"all four", Params{"portThreshold": 30, "hostThreshold": 30, "dropRatio": 0.9, "baselineMultiplier": 2.0}, 11},
+	})
+
+	// #1602: every event above is a drop, so no dropRatio can move that
+	// count. Here only one event in three is a drop: the configured 0.5
+	// never fires, and only an applied lower dropRatio lets it.
+	mixed := lowSlowRampEvents("203.0.113.21", 70, 5*time.Second, pinBase)
+	for i := range mixed {
+		if i%3 != 0 {
+			mixed[i].Action = store.ActionAccept
+		}
+	}
+	runPinCases(t, d, mixed, []pinCase{
+		{"mixed: no candidate", nil, 0},
+		{"mixed: dropRatio", Params{"dropRatio": 0.3}, 34},
+		{"mixed: dropRatio as int", Params{"dropRatio": 0}, 34},
 	})
 
 	id := "low_slow_scan"

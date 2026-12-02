@@ -142,7 +142,13 @@ describe('AuthEnrolFactor arms the way in on every exit into the app (#1573, 14a
 
   it('"I have saved these" after a held factor: confirmRecoveryCodes lands first, then the same arming', async () => {
     checkLands()
-    vi.mocked(confirmRecoveryCodes).mockResolvedValue(null as never)
+    // Recorded when it resolves, so the order below shows it landed
+    // before the way in was armed, not merely that it was called.
+    vi.mocked(confirmRecoveryCodes).mockImplementation(async () => {
+      await Promise.resolve()
+      calls.push('confirmRecoveryCodes')
+      return null as never
+    })
     vi.mocked(enrolTOTP).mockResolvedValue({
       uri: 'otpauth://totp/MikroView:meredith?secret=GQ4TMNZVG5UWK2LNMFRGYZLBOR2WCZ3F&issuer=MikroView',
     })
@@ -157,8 +163,7 @@ describe('AuthEnrolFactor arms the way in on every exit into the app (#1573, 14a
     await screen.findByTestId('recovery-codes')
     await fireEvent.click(screen.getByRole('button', { name: /i have saved these/i }))
     await vi.waitFor(() => expect(calls).toContain('signInSettled'))
-    expect(confirmRecoveryCodes).toHaveBeenCalled()
-    expect(calls).toEqual(['signingIn', 'check', 'signedIn', 'signInSettled'])
+    expect(calls).toEqual(['confirmRecoveryCodes', 'signingIn', 'check', 'signedIn', 'signInSettled'])
   })
 
   it('"Enter" after codes already issued (confirm with nothing to show) arms the same way', async () => {

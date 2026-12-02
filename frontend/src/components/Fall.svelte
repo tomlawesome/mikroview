@@ -22,6 +22,7 @@
   // for, and that gap is deliberate and disclosed rather than invented
   // silently -- see lib/fall.svelte.ts's header comment and PR #620.
   import FailureLine from './FailureLine.svelte'
+  import { authState } from '../lib/auth.svelte'
   import { appState } from '../lib/state.svelte'
   import AccountMenu from './AccountMenu.svelte'
   import {
@@ -247,6 +248,7 @@
   $effect(() => {
     // Polled, not fetched once: which boundaries exist can change while
     // the fall is open (a router pushes a fresh rule table).
+    if (authState.sessionEnded) return // #1610
     fallState.refresh()
     const id = setInterval(() => fallState.refresh(), POLL_MS)
     return () => clearInterval(id)
@@ -257,6 +259,7 @@
     // POLL_MS besides -- a poll-and-rebucket over a bounded server
     // query, never one computation per arriving event.
     void span
+    if (authState.sessionEnded) return // #1610
     windowLoading = true
     windowPollStopped = false
     loadWindow()

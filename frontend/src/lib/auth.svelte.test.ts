@@ -572,6 +572,27 @@ describe('AuthState.logout', () => {
     expect(authState.justSignedOut).toBe(true)
   })
 
+  // #1610: the polls stop once the request has succeeded, not before and
+  // never on a failed sign-out.
+  it('marks the session ended only once the sign-out request has succeeded', async () => {
+    authState.state = 'authenticated'
+    let seenDuring = true
+    vi.mocked(logout).mockImplementation(async () => {
+      seenDuring = authState.sessionEnded
+      return null
+    })
+    await authState.logout()
+    expect(seenDuring).toBe(false)
+    expect(authState.sessionEnded).toBe(true)
+  })
+
+  it('leaves the session live (polling running) when the sign-out request fails', async () => {
+    authState.state = 'authenticated'
+    vi.mocked(logout).mockResolvedValue('network down')
+    await authState.logout()
+    expect(authState.sessionEnded).toBe(false)
+  })
+
   // #1283: a debounced write still sitting inside its 500ms window must
   // reach the server before the session it depends on is gone --
   // flush() has to run, and it has to run before the server logout

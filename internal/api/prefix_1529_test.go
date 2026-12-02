@@ -33,13 +33,13 @@ add action=accept chain=forward comment=vpn in-interface=bridge1 out-interface=e
 `
 
 const perRulePush1529 = `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
-	`{"ordinal":0,"chain":"forward","action":"accept","comment":"allow lan","inInterface":"bridge1","outInterface":"ether1","logPrefix":"","log":false},` +
-	`{"ordinal":1,"chain":"forward","action":"drop","comment":"wan in","inInterface":"ether1","outInterface":"bridge1","logPrefix":"D|drop|","log":true},` +
-	`{"ordinal":2,"chain":"input","action":"drop","comment":"shared","logPrefix":"","log":false},` +
-	`{"ordinal":3,"chain":"input","action":"accept","comment":"shared","logPrefix":"","log":false},` +
-	`{"ordinal":4,"chain":"input","action":"accept","comment":"","logPrefix":"","log":false},` +
-	`{"ordinal":5,"chain":"input","action":"tarpit","comment":"hold","logPrefix":"","log":false},` +
-	`{"ordinal":6,"chain":"forward","action":"accept","comment":"vpn","inInterface":"bridge1","outInterface":"ether1","logPrefix":"A|my-name|","log":true}` +
+	`{"ordinal":0,"chain":"forward","action":"accept","comment":"allow lan","inInterface":"bridge1","outInterface":"ether1","logPrefix":"","log":false,"dynamic":false},` +
+	`{"ordinal":1,"chain":"forward","action":"drop","comment":"wan in","inInterface":"ether1","outInterface":"bridge1","logPrefix":"D|drop|","log":true,"dynamic":false},` +
+	`{"ordinal":2,"chain":"input","action":"drop","comment":"shared","logPrefix":"","log":false,"dynamic":false},` +
+	`{"ordinal":3,"chain":"input","action":"accept","comment":"shared","logPrefix":"","log":false,"dynamic":false},` +
+	`{"ordinal":4,"chain":"input","action":"accept","comment":"","logPrefix":"","log":false,"dynamic":false},` +
+	`{"ordinal":5,"chain":"input","action":"tarpit","comment":"hold","logPrefix":"","log":false,"dynamic":false},` +
+	`{"ordinal":6,"chain":"forward","action":"accept","comment":"vpn","inInterface":"bridge1","outInterface":"ether1","logPrefix":"A|my-name|","log":true,"dynamic":false}` +
 	`]}`
 
 // The one answer all three readings must give.
