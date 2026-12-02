@@ -41,6 +41,13 @@ GitHub's `docker` workflow publishes from it
 trigger"). `policy:promotion-hop` fails a merge request into `preview`
 unless it comes from `dev`, and into `main` unless it comes from `preview`.
 
+The mirror job installs nothing at run time (#1613): it runs on
+`buildpack-deps:trixie-scm`, pinned by digest, which already holds git, ssh
+and curl. It has no jq, so the GitHub host keys are read from
+`api.github.com/meta` with grep. The signing and GHCR jobs use their own
+tools image, see [release-signing](release-signing.md), "The signing tools
+image".
+
 ## Credentials (names only; values are never written down)
 
 - The agent's `glab` config lives in `~/.config/glab-claude/`

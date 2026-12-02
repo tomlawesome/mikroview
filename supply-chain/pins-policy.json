@@ -335,6 +335,30 @@
       "reviewBy": "2027-01-15"
     },
     {
+      "name": "Docker CLI (base of the ci-tools-signing image, #1613)",
+      "reference": "docker:29.9.2-cli@sha256:5e6baf67325a79f64ed3bed6863954d5e05d0f3d4e57cbdb14809346814bbfdb",
+      "shipped": false,
+      "license": "Apache-2.0",
+      "source": "https://github.com/docker/cli",
+      "locations": [
+        "ci-tools-signing.Dockerfile"
+      ],
+      "reviewedOn": "2026-12-02",
+      "reviewBy": "2027-02-02"
+    },
+    {
+      "name": "buildpack-deps scm (sync:mirror-to-github job image, #1613)",
+      "reference": "buildpack-deps:trixie-scm@sha256:23479f0336f9f8dca3bc45bb0d5ad61c47993892cc31248455e08f43117fb682",
+      "shipped": false,
+      "license": "MIT",
+      "source": "https://github.com/docker-library/buildpack-deps",
+      "locations": [
+        ".gitlab-ci.yml"
+      ],
+      "reviewedOn": "2026-12-02",
+      "reviewBy": "2027-02-02"
+    },
+    {
       "name": "Semgrep static analysis scanner",
       "reference": "semgrep/semgrep:1.184.0",
       "shipped": false,

@@ -161,6 +161,36 @@ So **no Docker socket is mounted into the signing job, and none should be.**
 The signing runner is the better-protected half of the pair; handing it
 daemon access to earn a digest lookup would be a poor trade.
 
+## The signing tools image (#1613)
+
+`sign:release-digest` and `publish:ghcr` hold the cosign key and the GHCR
+token, so they install nothing while they run. Their tools (bash,
+coreutils, curl, git, python3) are baked into
+`ci-tools-signing.Dockerfile`, built from the same digest-pinned docker
+CLI base the jobs used before, by `build:ci-tools-signing` into
+`registry.tomlawson.io/ai/mikroview/ci-tools-signing`. The image is this
+project's own and is not shared. The jobs name it by a digest committed in
+`.gitlab-ci.yml`, never by a tag or by the pipeline that built it.
+
+`build:ci-tools-signing` runs on `dev` when the Dockerfile changes, or by
+hand (play button on a `dev` pipeline). It pushes `df-<sha of the
+Dockerfile>` and prints the digest in its last lines.
+
+To adopt a build (the first time, and after any Dockerfile or base bump):
+
+1. Run the build job and copy the printed `sha256:` digest.
+2. In `.gitlab-ci.yml`, set `image:` of both `sign:release-digest` and
+   `publish:ghcr` to `registry.tomlawson.io/ai/mikroview/ci-tools-signing@sha256:<digest>`.
+3. Delete the `apk add` line in each job. Both jobs read the image from
+   this project's registry, so the signing runner must be able to pull it
+   (the job token reads it; the owner confirms on the first run).
+
+Until step 2, the two jobs still run `apk add` on the docker CLI image.
+Renovate moves the `FROM` digest in the Dockerfile (its `dockerfile`
+manager matches `*.Dockerfile`) but cannot move the digest in the two
+`image:` lines, since it has no credentials for this registry: a base bump
+means repeating the steps above.
+
 ## Owner-only setup on the runner host
 
 Assistants cannot do any of this: it needs `sudo` on `gitlab-runners`.

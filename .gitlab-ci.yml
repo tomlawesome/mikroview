@@ -2695,10 +2695,15 @@ sync:mirror-to-github:
   stage: sync
   # Light lane (#949): a git push, no build.
   tags: [light]
-  # Plain alpine plus git, like policy:promotion-hop. alpine/git's entrypoint
-  # is git itself, so the runner's shell arrives as `git sh` and the job dies
-  # before its script (dev pipeline 193).
-  image: alpine:3.24
+  # #1613: this job holds the GitHub deploy key, so it installs nothing at
+  # run time and its image is pinned by digest. buildpack-deps:trixie-scm
+  # (Docker Official Image, Debian 13) already holds git, ssh and curl; it
+  # has no jq, so the host-key step below reads api.github.com/meta with
+  # grep instead. (alpine/git was rejected earlier: its entrypoint is git
+  # itself, so the runner's shell arrives as `git sh` -- dev pipeline 193 --
+  # and it has no curl either.) Digest is the multi-arch index, from
+  # `docker buildx imagetools inspect`, 2026-12-02; Renovate moves it.
+  image: buildpack-deps:trixie-scm@sha256:23479f0336f9f8dca3bc45bb0d5ad61c47993892cc31248455e08f43117fb682
   # `needs: []`: the mirror reflects the branch, not the pipeline. The merge
   # request already ran lint, test and security before it merged; a flaky
   # test on the post-merge run must not leave GitHub behind, silently.
@@ -2727,7 +2732,6 @@ sync:mirror-to-github:
   variables:
     GIT_DEPTH: 0
   script:
-    - apk add --no-cache git openssh-client curl jq >/dev/null
     - test -n "$GITHUB_MIRROR_SSH_KEY" || { echo "GITHUB_MIRROR_SSH_KEY is not set -- is ${CI_COMMIT_TAG:-$CI_COMMIT_BRANCH} protected?"; exit 1; }
     - mkdir -p ~/.ssh && chmod 700 ~/.ssh
     # GitLab's variable editor trims the key's final newline, and OpenSSH
@@ -2738,8 +2742,11 @@ sync:mirror-to-github:
     - '[ -n "$(tail -c1 ~/.ssh/mirror_key)" ] && echo >> ~/.ssh/mirror_key || true'
     - 'head -1 ~/.ssh/mirror_key | grep -q "PRIVATE KEY" || { echo "GITHUB_MIRROR_SSH_KEY does not begin with a PRIVATE KEY header -- was the public half pasted?"; exit 1; }'
     - 'ssh-keygen -y -f ~/.ssh/mirror_key > /dev/null || { echo "GITHUB_MIRROR_SSH_KEY is not a readable private key ($(wc -l < ~/.ssh/mirror_key) lines) -- re-paste the whole file"; exit 1; }'
-    - curl -fsS https://api.github.com/meta | jq -r '.ssh_keys[] | "github.com \(.)"' > ~/.ssh/known_hosts
+    # The ssh_keys entries are the only strings in the response that begin
+    # `ssh-` or `ecdsa-`, so grep picks them out of the (minified) JSON.
+    - curl -fsS https://api.github.com/meta | grep -oE '"(ssh|ecdsa)-[^"]+"' | tr -d '"' | sed 's/^/github.com /' > ~/.ssh/known_hosts
     - test -s ~/.ssh/known_hosts
+    - grep -q '^github.com ssh-ed25519 ' ~/.ssh/known_hosts
     - export GIT_SSH_COMMAND="ssh -i ~/.ssh/mirror_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
     - git remote add github git@github.com:tomlawesome/mikroview.git 2>/dev/null || git remote set-url github git@github.com:tomlawesome/mikroview.git
     # Never --force: if this is refused non-fast-forward, something wrote to
@@ -2747,6 +2754,54 @@ sync:mirror-to-github:
     # A tag refused as already existing means GitHub has a different
     # commit under that name -- a release that was never made here.
     - git push github "HEAD:$MIRROR_REF"
+
+# ---------------------------------------------------------------------------
+# SIGNING TOOLS IMAGE (#1613). sign:release-digest and publish:ghcr hold the
+# cosign key and the GHCR token, so neither may install packages while it
+# runs. Their tools (bash, coreutils, curl, git, python3) are baked into
+# ci-tools-signing.Dockerfile, built here into this project's own registry
+# (never shared with another project) and consumed by those two jobs by a
+# digest written in this file, never by a tag or by the pipeline that built
+# it.
+#
+# Runs on dev when the Dockerfile changes, or by hand (the play button on any
+# dev pipeline). It pushes the content-addressed tag df-<sha of the
+# Dockerfile> and prints the digest. To adopt a new build, copy that digest
+# into the two `image:` lines (docs/release-signing.md, "The signing tools
+# image"). Until the two jobs name that digest they run as before.
+# ---------------------------------------------------------------------------
+build:ci-tools-signing:
+  extends: .dind
+  stage: sync
+  needs: []
+  # Pushes to the registry -- never cut mid-write (#952).
+  interruptible: false
+  timeout: 15m
+  variables:
+    IMAGE: $CI_REGISTRY_IMAGE/ci-tools-signing
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "dev"'
+      changes:
+        - ci-tools-signing.Dockerfile
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      when: manual
+      allow_failure: true
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - |
+      set -eu
+      TAG="df-$(sha256sum ci-tools-signing.Dockerfile | cut -c1-12)"
+      if docker manifest inspect "$IMAGE:$TAG" >/dev/null 2>&1; then
+        echo "already built for this Dockerfile: $IMAGE:$TAG"
+      else
+        # A plain single manifest, no attestation index (see gate:image).
+        docker build --provenance=false --sbom=false --tag "$IMAGE:$TAG" -f ci-tools-signing.Dockerfile .
+        docker push "$IMAGE:$TAG"
+      fi
+      digest="$(docker buildx imagetools inspect "$IMAGE:$TAG" --format '{{.Manifest.Digest}}')"
+      case "$digest" in sha256:????????????????????????????????????????????????????????????????) ;; *) echo "no digest for $IMAGE:$TAG: $digest" >&2; exit 1 ;; esac
+      echo "Pin the two signing jobs to:"
+      echo "  image: $IMAGE@$digest"
 
 # ---------------------------------------------------------------------------
 # PUBLISH (#1472) -- GitLab builds, signs and publishes the product image,
