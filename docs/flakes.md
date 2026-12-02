@@ -226,6 +226,7 @@ own rather than swelling that entry's count.
 
 ## live-sw-navigation: Firefox reports the service worker failed on favicon.svg (#1424)
 
+- 2026-12-02 · 242865d2 (batch-b, !1346) · pipeline 6215, `gate:scenarios:quarantined` · the same `FAIL no console errors` on `favicon.svg`; quarantined, so it did not block the gate. Sixth sighting.
 - 2026-12-01 · 3494d4ab (batch-b, !1346) · pipeline 6180, `gate:scenarios:quarantined` · the same `FAIL no console errors` on `favicon.svg`; the scenario is quarantined, so it did not block the gate's other shards. Fifth sighting.
 - 2026-10-03 · b6427ac1 (dev) · local `scripts/gate-local.sh --browser firefox --shard 4/4`, rerun of the sighting below · the same `FAIL no console errors`, this time on `favicon.svg`. The first rerun that failed too. Diagnosed on #1424: the scenario navigates away while Firefox is still fetching the page's icons, so the cancelled fetch is reported as a worker error (3 of 15 runs alone; 0 of 8 with a wait for loading to finish). Test-side, so moved to v0.8.0. Fourth sighting.
 - 2026-10-03 · b6427ac1 (dev) · local `scripts/gate-local.sh --browser firefox --shards 4`, shard 4/4 · the same `FAIL no console errors`, on `apple-touch-icon.png`. Third sighting; filed as #1424.
