@@ -110,7 +110,7 @@ workflow:
     - !reference [.catchup-check, job_rule]
     - if: $CI_PIPELINE_SOURCE == "schedule"
       when: never
-    - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && ($CHR_EXERCISE == "true" || $CHR_WATCH == "true" || $RENOVATE == "true" || $SIGN_TAG != "")
+    - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && ($CHR_EXERCISE == "true" || $CHR_WATCH == "true" || $RENOVATE == "true")
       when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == "dev"
@@ -277,7 +277,7 @@ workflow:
     - !reference [.catchup-check, job_rule]
     - if: $CI_PIPELINE_SOURCE == "schedule"
       when: never
-    - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && ($CHR_EXERCISE == "true" || $CHR_WATCH == "true" || $RENOVATE == "true" || $SIGN_TAG != "")
+    - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && ($CHR_EXERCISE == "true" || $CHR_WATCH == "true" || $RENOVATE == "true")
       when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       changes: *code_paths
@@ -302,7 +302,7 @@ workflow:
     - !reference [.catchup-check, job_rule]
     - if: $CI_PIPELINE_SOURCE == "schedule"
       when: never
-    - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && ($CHR_EXERCISE == "true" || $CHR_WATCH == "true" || $RENOVATE == "true" || $SIGN_TAG != "")
+    - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && ($CHR_EXERCISE == "true" || $CHR_WATCH == "true" || $RENOVATE == "true")
       when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       exists: ["frontend/package.json"]
@@ -1104,7 +1104,7 @@ test:build-checks:
       when: never
     # Same on-demand skip as .dev_or_mr (#951); repeated because `exists:`
     # keeps these rules inline rather than merged from the anchor.
-    - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && ($CHR_EXERCISE == "true" || $CHR_WATCH == "true" || $RENOVATE == "true" || $SIGN_TAG != "")
+    - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && ($CHR_EXERCISE == "true" || $CHR_WATCH == "true" || $RENOVATE == "true")
       when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       exists: ["frontend/package.json"]
@@ -2522,7 +2522,7 @@ security:gitleaks:
     - !reference [.catchup-check, job_rule]
     - if: $CI_PIPELINE_SOURCE == "schedule"
       when: never
-    - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && ($CHR_EXERCISE == "true" || $CHR_WATCH == "true" || $RENOVATE == "true" || $SIGN_TAG != "")
+    - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && ($CHR_EXERCISE == "true" || $CHR_WATCH == "true" || $RENOVATE == "true")
       when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == "dev"
@@ -3204,8 +3204,9 @@ sign:release-digest:
   # two days old); the multi-arch index digest, as Docker Hub lists it.
   # Change with supply-chain/pins-policy.json.
   image: docker:29.9.2-cli@sha256:5e6baf67325a79f64ed3bed6863954d5e05d0f3d4e57cbdb14809346814bbfdb
-  # Optional only for the SIGN_TAG exercise pipeline below, which has
-  # neither job; in a publishing pipeline both are present and must pass.
+  # Kept optional so a missing job is the script's refusal ("publish:image
+  # must run and pass first") rather than a pipeline-creation error; in a
+  # publishing pipeline both are present and must pass.
   needs:
     - job: publish:image
       artifacts: true
@@ -3227,28 +3228,18 @@ sign:release-digest:
     # A publishing pipeline: preview or a v* tag. The script signs the
     # digest in publish:image's evidence.
     - !reference [.publish_ref, rules]
-    # The exercise path (#1309). A v* tag on this project *is* a release,
-    # so there is no throwaway tag that exercises signing without also
-    # cutting a release. Instead the job is started by hand against an
-    # already-published tag in this project's registry, and SIGN_TAG is on
-    # the `never` lists above so triggering it does not re-run all of dev
-    # (#951).
-    #
-    # SIGN_TAG is the only variable: naming a tag by hand is already
-    # unambiguous intent, so a second SIGN_EXERCISE switch was one more name
-    # to spell correctly and nothing else. It was misspelled on the first
-    # attempt (pipeline 1483, 2026-09-22), which silently ran all of dev and
-    # signed nothing.
-    - if: '$SIGN_TAG != "" && ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api")'
+    # No by-hand start (#1615). The SIGN_TAG exercise path (#1309) let
+    # whoever started a web or API pipeline run this job, which holds the
+    # signing key, with variables of their choosing; since #1472 it signed
+    # nothing a publishing pipeline would not, so it is gone. To re-sign an
+    # image, run a fresh publishing pipeline.
   script:
     # bash because the script is `#!/usr/bin/env bash` and Alpine ships
     # ash; curl for ensure-cosign.sh's pinned download; coreutils for the
     # checksum verification inside it; python3 to read the evidence.
     - apk add --no-cache bash coreutils curl python3 >/dev/null
-    # No argument in a publishing pipeline: the script signs the recorded
-    # digest. SIGN_TAG only when exercising by hand: the script resolves
-    # that tag in $CI_REGISTRY_IMAGE instead.
-    - bash scripts/sign-release-digest.sh ${SIGN_TAG:+"$SIGN_TAG"}
+    # No argument: the script signs the digest publish:image recorded.
+    - bash scripts/sign-release-digest.sh
 
 # record:upgrade-fixture above is allow_failure (a registry pull failure
 # must not redden a tag already cut -- see its own header), so it
