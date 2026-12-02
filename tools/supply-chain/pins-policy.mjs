@@ -15,10 +15,10 @@
 // Deliberately conservative about "what counts as a pin": a GitHub Action
 // only counts if pinned to a full 40-character commit SHA (the form
 // testing-and-ci's pinning rule requires); a container image counts
-// whatever tag the Dockerfile or .gitlab-ci.yml actually names, since
-// mikroview does not pin those to digests today and this script checks
-// the review record against reality, not a stricter policy this repo
-// does not implement.
+// whatever reference the Dockerfile or .gitlab-ci.yml actually names (the
+// Dockerfile FROM lines stay on tags, docs/decisions/base-images-on-tags.md;
+// .gitlab-ci.yml images carry an @sha256 digest since #1615), since this
+// script checks the review record against reality, not a stricter policy.
 //
 // #1312: the Go toolchain is also pinned several separate times -- go.mod's
 // `go` directive, Dockerfile's `FROM golang:X-alpine`, live-check.Dockerfile's

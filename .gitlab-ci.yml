@@ -516,7 +516,7 @@ workflow:
 release_readiness:
   stage: readiness
   tags: [light]
-  image: alpine:3.24
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs: []
   interruptible: false
   timeout: 10m
@@ -542,7 +542,7 @@ release_readiness:
 release_readiness:main:
   stage: sync
   tags: [light]
-  image: alpine:3.24
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs: []
   interruptible: false
   timeout: 10m
@@ -575,7 +575,7 @@ policy:promotion-hop:
   stage: lint
   # Light lane (#949): a shell script, no build.
   tags: [light]
-  image: alpine:3.24
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:
     - {job: release_readiness, optional: true}
   # #952: a gate for the dev -> preview -> main hop; a cancelled-mid-run
@@ -614,7 +614,7 @@ policy:promotion-hop:
 policy:release-surfaces:
   stage: lint
   tags: [light]
-  image: alpine:3.24
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:
     - {job: release_readiness, optional: true}
   interruptible: false
@@ -656,7 +656,7 @@ policy:release-surfaces:
 lint:changed-paths-guard:
   stage: lint
   tags: [light]
-  image: alpine:3.24
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:
     - {job: release_readiness, optional: true}
   <<: *dev_or_mr
@@ -679,7 +679,7 @@ lint:changed-paths-guard:
 lint:flake-check:
   stage: lint
   tags: [light]
-  image: alpine:3.24
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:
     - {job: release_readiness, optional: true}
   <<: *dev_or_mr
@@ -737,7 +737,7 @@ private-details:
 lint:script-tests:
   stage: lint
   tags: [light]
-  image: alpine:3.24
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:
     - {job: release_readiness, optional: true}
   <<: *dev_or_mr_code
@@ -770,7 +770,7 @@ lint:go:
   needs:
     - {job: release_readiness, optional: true}
   tags: [light]
-  image: golang:1.27.4
+  image: golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5
   <<: [*dev_or_mr_code, *git_safe]
   script:
     - go build ./...
@@ -805,7 +805,7 @@ lint:frontend:
     - {job: release_readiness, optional: true}
   # Light lane (#949): svelte-check and a few node:test files fit in 2 GB.
   tags: [light]
-  image: node:26-alpine
+  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
   <<: [*dev_or_mr_code_frontend, *npm_cache]
   script:
     # The CHR watch suites (scripts/chr-watch) and #1066's reuse gate have
@@ -899,7 +899,7 @@ lint:ruff:
 lint:knip:
   stage: lint
   tags: [light]
-  image: node:26-alpine
+  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
   needs:
     - {job: release_readiness, optional: true}
   <<: [*dev_or_mr_code_frontend, *npm_cache]
@@ -928,7 +928,7 @@ lint:knip:
 lint:jscpd:
   stage: lint
   tags: [light]
-  image: node:26-alpine
+  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
   needs:
     - {job: release_readiness, optional: true}
   <<: [*dev_or_mr_code_frontend, *npm_cache]
@@ -953,7 +953,7 @@ lint:supply-chain-pins:
     - {job: release_readiness, optional: true}
   # Light lane (#949): reads files and a policy; installs only bash and git.
   tags: [light]
-  image: node:26-alpine
+  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
   <<: *dev_or_mr_code
   script:
     # #711: every action SHA and image tag CI uses must be in
@@ -972,7 +972,7 @@ lint:supply-chain-pins:
 test:go:
   stage: test
   # Stays on big: peaks at ~7.2 GB, over the light lane's 6 GB cap.
-  image: golang:1.27.4
+  image: golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5
   # Not gated by #1038, and must not be: five tests read
   # docs/configuration.md and assert on its contents (ca_docs_test.go,
   # migrate_cli_test.go, internal/api/route_docs_test.go,
@@ -1043,7 +1043,7 @@ test:go:
 test:frontend:
   stage: test
   tags: [light]
-  image: node:26-alpine
+  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
   <<: [*dev_or_mr_code_frontend_heavy, *npm_cache]
   # The other half of #684. lint:frontend above proves the frontend compiles;
   # nothing here proved it behaves, so this lane had the same hole GitHub did
@@ -1092,7 +1092,7 @@ test:build-checks:
   needs:
     - {job: release_readiness, optional: true}
   tags: [light]
-  image: node:26-bookworm
+  image: node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d
   # Not gated by #1038: the last line below is tools/docs/check-anchors.mjs,
   # the markdown link and anchor check, and generate-notices --check reads
   # THIRD-PARTY-NOTICES.md. This job's whole reason to exist includes prose,
@@ -1142,14 +1142,14 @@ test:build-checks:
 test:postgres:
   stage: test
   tags: [light]
-  image: golang:1.27.4
+  image: golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5
   <<: *dev_or_mr_code_heavy
   # #1304 item E8: shared with test:go above -- see
   # upgrade_fixtures_cache_entry and the comment on test:go's cache.
   cache:
     - *upgrade_fixtures_cache_entry
   services:
-    - name: postgres:18-alpine
+    - name: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
       alias: postgres
       entrypoint: ["sh", "-c"]
       command:
@@ -2162,7 +2162,7 @@ security:semgrep:
   needs:
     - {job: release_readiness, optional: true}
   tags: [light]
-  image: semgrep/semgrep:1.184.0
+  image: semgrep/semgrep:1.184.0@sha256:cc1b68266f267878b39739373ea9985b9a78e5d64497dd875c8de100b22695ed
   <<: *dev_or_mr_code
   variables:
     # The whole history, as gitleaks below. On a merge request the scan
@@ -2249,7 +2249,7 @@ security:gosec:
   # rather than as a script to run. That is the failure this job would
   # have hit next, once the pull succeeded.
   image:
-    name: ghcr.io/securego/gosec:2.30.0
+    name: ghcr.io/securego/gosec:2.30.0@sha256:7bcf1edbab3e80d8006a28d53e7031a9c9775be8eec30679e4adc1f51d272121
     entrypoint: [""]
   <<: *dev_or_mr_code
   # The image ships its own Go (1.27.0 in 2.29.0) with GOTOOLCHAIN=local,
@@ -2305,7 +2305,7 @@ security:govulncheck:
   needs:
     - {job: release_readiness, optional: true}
   tags: [light]
-  image: golang:1.27.4
+  image: golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5
   <<: [*dev_or_mr_code, *git_safe]
   script:
     - go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
@@ -2342,7 +2342,7 @@ security:govulncheck:
 security:fuzz:
   stage: security
   tags: [light]
-  image: golang:1.27.4
+  image: golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5
   <<: [*dev_or_mr_code_heavy, *git_safe]
   timeout: 15m
   script:
@@ -2363,7 +2363,7 @@ security:fuzz:
 security:zizmor:
   stage: security
   tags: [light]
-  image: node:26-bookworm
+  image: node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d
   needs:
     - {job: release_readiness, optional: true}
   <<: *dev_or_mr
@@ -2392,7 +2392,7 @@ security:npm-audit:
   needs:
     - {job: release_readiness, optional: true}
   tags: [light]
-  image: node:26-alpine
+  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
   <<: [*dev_or_mr_code_frontend, *npm_cache]
   script:
     - cd frontend
@@ -2467,7 +2467,7 @@ security:licence-policy:
   needs:
     - {job: release_readiness, optional: true}
   tags: [light]
-  image: node:26-bookworm
+  image: node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d
   <<: [*dev_or_mr_code, *git_safe]
   # #1304 item E6: same reasoning as test:build-checks above -- a job
   # cannot merge two `cache:`-defining anchors, so both entries are
@@ -2500,7 +2500,7 @@ security:gitleaks:
     - {job: release_readiness, optional: true}
   tags: [light]
   image:
-    name: ghcr.io/gitleaks/gitleaks:v8.30.1
+    name: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
     entrypoint: [""]
   # Not gated by #1038. A secret pastes into a paragraph as easily as into
   # code -- a token in a README example, a key in a migration guide -- and
@@ -3248,7 +3248,7 @@ sign:release-digest:
 check:upgrade-fixture-recorded:
   stage: sync
   tags: [light]
-  image: alpine:3.24
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:
     - {job: release_readiness, optional: true}
   # A fast history check (ai/agent-infra#113): runs on the push to dev with
@@ -3295,7 +3295,7 @@ check:upgrade-fixture-recorded:
 
 chr-exercise:run:
   stage: chr-exercise
-  image: golang:1.27.4
+  image: golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5
   # #952: this job pushes chr/last-run.json to the chr-reports branch on
   # every run (scripts/chr-report.sh) and, on a fully clean exercise, also
   # pushes a branch and opens a merge request
@@ -3326,6 +3326,13 @@ chr-exercise:run:
     # Repeated rather than merged from .git_safe: a job-level before_script
     # replaces an inherited one outright, so this job cannot have both.
     - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    # Not version-pinned (#1615): the base image above is pinned by digest,
+    # and apt checks Debian's signed index, but `=version` pins would break
+    # the job the first time Debian replaces a package (superseded versions
+    # leave the mirror), and the real fix, a dated snapshot.debian.org
+    # source, needs `Check-Valid-Until=false` and a refresh with every image
+    # bump. The CHR image itself is checked against a committed sha256 and
+    # ignores MVCHR_BASE_URL here (scripts/lib/chr-image.sh).
     - apt-get update -qq && apt-get install -y -qq qemu-system-x86 qemu-utils python3 unzip curl >/dev/null
     # Quoted whole: a bare "key: value" inside the message makes YAML read
     # this line as a mapping and GitLab reject the file (pipeline 145).
@@ -3407,7 +3414,7 @@ chr-watch:run:
   stage: chr-exercise
   # Light lane (#949): reads one report and calls the API.
   tags: [light]
-  image: node:26-alpine
+  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
   # #952: opens, comments on or closes a tracking issue via the GitLab API
   # -- never cut mid-write.
   interruptible: false
