@@ -16,3 +16,12 @@ misconfigurations:
       - scripts/live-routeros-sftp.dockerfile
     expired_at: 2027-05-15
     statement: "Workstation-only fixtures that must start as root (sshd binds port 22; qemu follows the caller's uid for /dev/kvm); never shipped."
+  # DS-0002 for the signing jobs' tools image (#1613): a CI job image, never
+  # shipped. The jobs run under the signing runner's rootless Docker, where
+  # the container's root is the host's gitlab-signer (uid 1002), the owner of
+  # the mounted key files (mode 0600). Any other uid inside cannot read them.
+  - id: DS-0002
+    paths:
+      - ci-tools-signing.Dockerfile
+    expired_at: 2027-06-02
+    statement: "CI-only tools image for the signing runner: in-container root maps to the host's unprivileged gitlab-signer, which alone can read the 0600 key files; never shipped."
