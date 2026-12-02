@@ -5,12 +5,11 @@
 // version expects. Run with
 // `node --test tools/supply-chain/playwright-version.test.mjs`.
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { root } from "./test-support.mjs";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const DOCKERFILE = "live-check.Dockerfile";
 const LOCKFILE = "frontend/package-lock.json";
 

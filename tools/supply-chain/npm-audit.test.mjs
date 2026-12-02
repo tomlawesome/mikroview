@@ -2,26 +2,18 @@
 // tools/supply-chain/npm-audit.test.mjs`. The script is run as a child process
 // on fixture files; "today" is set through NPM_AUDIT_TODAY.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { after, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { scratchDir as makeScratchDir } from "./test-support.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const script = join(here, "npm-audit.mjs");
 const realExemptions = resolve(here, "..", "..", "supply-chain", "npm-audit-exemptions.json");
 
-const scratchDirs = [];
-function scratchDir() {
-  const dir = mkdtempSync(join(tmpdir(), "mikroview-npm-audit-"));
-  scratchDirs.push(dir);
-  return dir;
-}
-after(() => {
-  for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
-});
+const scratchDir = () => makeScratchDir("mikroview-npm-audit-");
 
 const GHSA_A = "GHSA-aaaa-aaaa-aaaa";
 const GHSA_B = "GHSA-bbbb-bbbb-bbbb";
