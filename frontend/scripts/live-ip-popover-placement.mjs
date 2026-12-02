@@ -122,7 +122,9 @@ const flush = () => page.evaluate(() => new Promise((r) => requestAnimationFrame
 const startAt = await attached()
 check(startAt.ok, `at open the box touches its (i) -- ${JSON.stringify(startAt)}`)
 
-for (const delta of [-40, 25]) {
+// The live feed holds this list at scrollTop 0 while Autoscroll is on, so a
+// first step upwards is a no-op (#1611): go down first, then back up.
+for (const delta of [40, -25]) {
   const before = await triggerRect()
   await page.$eval(scrollerSel, (el, d) => { el.scrollTop = Math.max(0, el.scrollTop + d) }, delta)
   await flush()
@@ -140,13 +142,15 @@ for (const delta of [-40, 25]) {
 // --- 3. Its (i) scrolled out of view: the box is gone ------------------
 await page.$eval(scrollerSel, (el) => { el.scrollTop = el.scrollHeight })
 await flush()
-await page.waitForTimeout(300)
+// Read right away: once the box closes its stream hold is released and new
+// rows snap the list back to the top, putting the (i) back in view (#1611).
 const outOfView = await trigger.evaluate((el) => {
   if (!el.isConnected) return true
   const r = el.getBoundingClientRect()
   return r.bottom < 0 || r.top > window.innerHeight
 }).catch(() => true)
 check(outOfView, 'the (i) has been scrolled out of view')
+await page.locator(BOX).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
 check((await page.locator(BOX).count()) === 0, 'scrolling the (i) out of view closes the box')
 
 // --- 4. Escape still closes it ----------------------------------------
