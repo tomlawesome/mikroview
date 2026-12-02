@@ -12,8 +12,38 @@
 
 CHR_VERSION="${CHR_VERSION:-7.23.3}"
 CHR_DIR="${CHR_DIR:-/tmp/mikroview-chr}"
-# Overridable so the download-failure path can actually be exercised.
-BASE_URL="${MVCHR_BASE_URL:-https://download.mikrotik.com/routeros}"
+# Overridable so the download-failure path can actually be exercised, but
+# only outside CI (#1615): a web or API pipeline lets whoever starts it set
+# variables, and this image is booted in a job that holds an api token.
+# $CI is set by GitLab in every job, so there the overrides are ignored.
+_CHR_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -n "${CI:-}" ]; then
+  if [ -n "${MVCHR_BASE_URL:-}${CHR_SHA256:-}" ]; then
+    printf '%s\n' "ignoring MVCHR_BASE_URL and CHR_SHA256: not honoured in CI" >&2
+  fi
+  BASE_URL="https://download.mikrotik.com/routeros"
+  CHR_SHA256=""
+else
+  BASE_URL="${MVCHR_BASE_URL:-https://download.mikrotik.com/routeros}"
+fi
+
+# chr_expected_sha prints the committed sha256 of the pinned image's zip
+# (#1615): lib/chr-<version>.sha256, or, outside CI only, $CHR_SHA256 for a
+# version with no committed file (trying a newer RouterOS locally). Fails
+# when there is none: an unpinned image is not fetched.
+chr_expected_sha() {
+  local f="$_CHR_LIB_DIR/chr-$CHR_VERSION.sha256" sha=""
+  if [ -n "${CHR_SHA256:-}" ]; then
+    sha="$CHR_SHA256"
+  elif [ -f "$f" ]; then
+    sha="$(grep -v '^#' "$f" | head -n 1 | tr -d '[:space:]')"
+  fi
+  if ! [[ "$sha" =~ ^[0-9a-f]{64}$ ]]; then
+    log "no committed sha256 for CHR $CHR_VERSION ($f) -- refusing to fetch an unchecked image"
+    return 1
+  fi
+  printf '%s\n' "$sha"
+}
 
 if ! declare -F log >/dev/null; then
   log() { printf '%s\n' "$*" >&2; }
@@ -31,6 +61,14 @@ chr_image() {
   mkdir -p "$CHR_DIR"
   local zip="$CHR_DIR/chr-$CHR_VERSION.img.zip"
   local img="$CHR_DIR/chr-$CHR_VERSION.img"
+  local want
+  want="$(chr_expected_sha)" || return 1
+  # An unpacked image counts only if it came from a zip that passed the
+  # check (the marker records which); anything else is fetched afresh.
+  if [ -f "$img" ] && [ "$(cat "$img.sha256" 2>/dev/null)" != "$want" ]; then
+    log "cached CHR $CHR_VERSION image has no matching checksum record -- discarding it"
+    rm -f "$img" "$img.sha256" "$zip"
+  fi
   if [ ! -f "$img" ]; then
     log "downloading CHR $CHR_VERSION"
     # -C - and --retry-all-errors, not just --retry: download.mikrotik.com
@@ -62,6 +100,15 @@ chr_image() {
       log "downloading CHR $CHR_VERSION from $BASE_URL failed after 3 attempts -- this fixture needs to reach download.mikrotik.com"
       return 1
     fi
+    # Fail closed (#1615): checked before the archive is opened, let alone
+    # booted. A mismatch deletes the file so it is never resumed or reused.
+    local got
+    got="$(sha256sum "$zip" | cut -d' ' -f1)"
+    if [ "$got" != "$want" ]; then
+      rm -f "$zip"
+      log "CHR $CHR_VERSION archive sha256 $got does not match the committed $want -- removed, not unpacked"
+      return 1
+    fi
     if ! unzip -oq "$zip" -d "$CHR_DIR"; then
       rm -f "$zip"
       log "the downloaded CHR archive is not a readable zip -- removed, so the next run fetches it again"
@@ -71,6 +118,7 @@ chr_image() {
       log "the CHR archive unpacked without producing $img"
       return 1
     fi
+    printf '%s\n' "$want" >"$img.sha256"
   fi
   printf '%s\n' "$img"
 }

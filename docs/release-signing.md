@@ -268,53 +268,14 @@ Until the key material is in place, `sign:release-digest` fails at its
 preflight naming the path it could not find, before it touches the registry.
 `publish:channel` then never runs, so no image is published unsigned.
 
-## Exercising the signing job without cutting a release
+## Running the signing job again
 
-A `v*` tag on this project **is** a release: the tag pipeline publishes it, and
-the mirror job pushes it to GitHub. So there is no throwaway tag that
-exercises signing without also cutting a release.
-
-Instead `sign:release-digest` can be started by hand against an
-already-published tag in this project's registry
-(`registry.tomlawson.io/ai/mikroview:<tag>`, since #1472), and attests no SBOM.
-
-**Since #1472 it signs only the digest this pipeline's own `publish:image`
-tested and recorded.** A tag is never signed on its own say-so, because any job
-token can move a tag in that registry. It refuses without that evidence
-("publish:image must run and pass first") and refuses a tag that resolves to
-any other digest ("not the recorded …"). A hand-started `SIGN_TAG` pipeline
-runs no `publish:image`, so in practice the exercise now always refuses, and
-no longer proves anything beyond the key mount and the refusal itself. To
-re-sign an image, run a fresh publishing pipeline. `SIGN_TAG` is on the same `never` lists as
-`CHR_EXERCISE` and `CHR_WATCH`, so triggering it does not re-run all of dev
-(#951).
-
-**`SIGN_TAG` is the only variable.** Naming a tag by hand is already
-unambiguous intent, so an extra on/off switch beside it was one more name to
-spell correctly and nothing else -- and it was misspelled on the first attempt
-(pipeline 1483, 2026-09-22), which quietly ran the whole of dev and signed
-nothing. If the job does not appear in a manual run, the variable name is the
-first thing to check.
-
-Owner decision, 2026-09-22: exercise it by **signing v0.6.0's digest for
-real**, rather than dry-running, so the GHCR write and the signature push are
-proved as well as the key mount and the digest lookup. Signing an
-already-published release adds a valid second signature to it and changes
-nothing about what that release contains.
-
-Run it from the GitLab web UI, on a **protected** branch -- the signing runner
-refuses unprotected refs, so `dev` works and a feature branch does not -- with:
-
-| Variable | Value |
-| --- | --- |
-| `SIGN_TAG` | the published tag to sign, e.g. `v0.6.0` |
-
-Only `sign:release-digest` should run. If other jobs appear, `SIGN_TAG` did not
-reach the pipeline.
-
-On a publishing pipeline there is no `SIGN_TAG` and the job signs the digest
-`publish:image` recorded; without that evidence the script refuses rather than
-sign something it guessed.
+There is no by-hand start. The `SIGN_TAG` exercise pipeline (#1309) is gone
+(#1615): it let whoever started a web or API pipeline run the job that holds
+the signing key, and since #1472 it signed nothing a publishing pipeline would
+not. `sign:release-digest` runs only in a publishing pipeline, and the script
+reads its `MV_*` test overrides only outside CI. To re-sign an image, run a
+fresh publishing pipeline.
 
 A retry is a no-op, not a second signature: before signing, the script asks
 `cosign verify --key cosign.pub` about the digest and skips with `already

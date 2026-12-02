@@ -50,6 +50,9 @@
 #                        The password is piped to `docker login` on stdin --
 #                        never a command-line argument, so it never appears
 #                        in a process listing.
+#   MV_*                 The MV_ variables below are read only outside CI:
+#                        they are unset when $CI is set or $CI_PIPELINE_SOURCE
+#                        is web or api (#1615).
 #   MV_IMAGE             The repository to sign in. Default:
 #                        $CI_REGISTRY_IMAGE (registry.tomlawson.io/ai/mikroview).
 #   MV_EVIDENCE          Optional; default
@@ -70,6 +73,15 @@ repo_root="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd "$repo_root"
 
 fail() { printf 'sign-release-digest: %s\n' "$1" >&2; exit 1; }
+
+# The MV_* variables below exist for this script's own tests, which run
+# outside CI. Under CI, or in a pipeline started from the web or the API
+# (where whoever starts it can set variables), they are dropped, so the job
+# that holds the signing key cannot be pointed at another docker, cosign,
+# image, evidence file or key directory (#1615).
+if [[ -n "${CI:-}" || "${CI_PIPELINE_SOURCE:-}" == web || "${CI_PIPELINE_SOURCE:-}" == api ]]; then
+  unset MV_DOCKER MV_COSIGN MV_IMAGE MV_EVIDENCE MV_SBOM MV_SIGNING_DIR
+fi
 
 tag="${1:-}"
 

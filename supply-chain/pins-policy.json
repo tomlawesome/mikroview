@@ -13,9 +13,10 @@
     "Two kinds of pin live here, because that is what mikroview actually has:",
     "ciActions (GitHub Actions `uses:` lines, pinned to a 40-character commit",
     "SHA) and containerImages (the `FROM`/`image:` lines in the Dockerfile and",
-    ".gitlab-ci.yml, pinned only to a tag -- mikroview does not pin these to a",
-    "digest today, and adding that is out of scope here; this file records what",
-    "is actually pinned, not what a stricter policy would prefer).",
+    ".gitlab-ci.yml, pinned to a tag plus an @sha256 digest since #1615; the",
+    "Dockerfile and live-check.Dockerfile FROM lines stay on tags, per",
+    "docs/decisions/base-images-on-tags.md, and the project's own live-check",
+    "image has no fixed digest. This file records what is actually pinned).",
     "",
     "'shipped: true' marks an image that ends up in the artefact mikroview",
     "distributes (the Dockerfile's runtime stage). Every other entry is",
@@ -249,28 +250,28 @@
   ],
   "containerImages": [
     {
-      "name": "Alpine (light-lane shell/tooling image)",
-      "reference": "alpine:3.24",
+      "name": "Alpine (light-lane shell/tooling image, pinned by digest #1615)",
+      "reference": "alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf",
       "shipped": false,
       "license": "MIT",
       "source": "https://github.com/alpinelinux/docker-alpine",
       "locations": [
         ".gitlab-ci.yml"
       ],
-      "reviewedOn": "2026-09-10",
-      "reviewBy": "2026-11-10"
+      "reviewedOn": "2026-12-02",
+      "reviewBy": "2027-02-02"
     },
     {
-      "name": "Go toolchain (CI build/test image)",
-      "reference": "golang:1.27.4",
+      "name": "Go toolchain (CI build/test image, pinned by digest #1615)",
+      "reference": "golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5",
       "shipped": false,
       "license": "BSD-3-Clause",
       "source": "https://github.com/docker-library/golang",
       "locations": [
         ".gitlab-ci.yml"
       ],
-      "reviewedOn": "2026-09-20",
-      "reviewBy": "2026-11-20"
+      "reviewedOn": "2026-12-02",
+      "reviewBy": "2027-02-02"
     },
     {
       "name": "Go toolchain (Dockerfile build stage)",
@@ -291,11 +292,22 @@
       "license": "MIT",
       "source": "https://github.com/nodejs/docker-node",
       "locations": [
-        "Dockerfile",
-        ".gitlab-ci.yml"
+        "Dockerfile"
       ],
       "reviewedOn": "2026-09-10",
       "reviewBy": "2026-11-10"
+    },
+    {
+      "name": "Node.js (frontend build stage and the Alpine CI jobs, #1106, pinned by digest #1615)",
+      "reference": "node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f",
+      "shipped": false,
+      "license": "MIT",
+      "source": "https://github.com/nodejs/docker-node",
+      "locations": [
+        ".gitlab-ci.yml"
+      ],
+      "reviewedOn": "2026-12-02",
+      "reviewBy": "2027-02-02"
     },
     {
       "name": "Node.js (live-check base image and the Debian CI jobs, #1078, #1106)",
@@ -304,11 +316,22 @@
       "license": "MIT",
       "source": "https://github.com/nodejs/docker-node",
       "locations": [
-        "live-check.Dockerfile",
-        ".gitlab-ci.yml"
+        "live-check.Dockerfile"
       ],
       "reviewedOn": "2026-09-10",
       "reviewBy": "2026-11-10"
+    },
+    {
+      "name": "Node.js (live-check base image and the Debian CI jobs, #1078, #1106, pinned by digest #1615)",
+      "reference": "node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d",
+      "shipped": false,
+      "license": "MIT",
+      "source": "https://github.com/nodejs/docker-node",
+      "locations": [
+        ".gitlab-ci.yml"
+      ],
+      "reviewedOn": "2026-12-02",
+      "reviewBy": "2027-02-02"
     },
     {
       "name": "live-check gate image (this repository's own live-check.Dockerfile, built by gate:image into the project registry, #1004)",
@@ -359,40 +382,40 @@
       "reviewBy": "2027-02-02"
     },
     {
-      "name": "Semgrep static analysis scanner",
-      "reference": "semgrep/semgrep:1.184.0",
+      "name": "Semgrep static analysis scanner, pinned by digest #1615",
+      "reference": "semgrep/semgrep:1.184.0@sha256:cc1b68266f267878b39739373ea9985b9a78e5d64497dd875c8de100b22695ed",
       "shipped": false,
       "license": "LGPL-2.1-only",
       "source": "https://github.com/semgrep/semgrep",
       "locations": [
         ".gitlab-ci.yml"
       ],
-      "reviewedOn": "2026-09-16",
-      "reviewBy": "2026-11-16"
+      "reviewedOn": "2026-12-02",
+      "reviewBy": "2027-02-02"
     },
     {
-      "name": "gosec static analysis scanner",
-      "reference": "ghcr.io/securego/gosec:2.30.0",
+      "name": "gosec static analysis scanner, pinned by digest #1615",
+      "reference": "ghcr.io/securego/gosec:2.30.0@sha256:7bcf1edbab3e80d8006a28d53e7031a9c9775be8eec30679e4adc1f51d272121",
       "shipped": false,
       "license": "Apache-2.0",
       "source": "https://github.com/securego/gosec",
       "locations": [
         ".gitlab-ci.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-02",
+      "reviewBy": "2027-02-02"
     },
     {
-      "name": "Gitleaks secret scanner",
-      "reference": "ghcr.io/gitleaks/gitleaks:v8.30.1",
+      "name": "Gitleaks secret scanner, pinned by digest #1615",
+      "reference": "ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f",
       "shipped": false,
       "license": "MIT",
       "source": "https://github.com/gitleaks/gitleaks",
       "locations": [
         ".gitlab-ci.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-02",
+      "reviewBy": "2027-02-02"
     },
     {
       "name": "Trivy vulnerability, image and misconfiguration scanner",
@@ -407,16 +430,16 @@
       "reviewBy": "2027-01-15"
     },
     {
-      "name": "PostgreSQL (integration test service)",
-      "reference": "postgres:18-alpine",
+      "name": "PostgreSQL (integration test service, pinned by digest #1615)",
+      "reference": "postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71",
       "shipped": false,
       "license": "MIT",
       "source": "https://github.com/docker-library/postgres",
       "locations": [
         ".gitlab-ci.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-02",
+      "reviewBy": "2027-02-02"
     },
     {
       "name": "Renovate dependency-update bot",

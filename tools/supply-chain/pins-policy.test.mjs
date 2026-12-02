@@ -19,6 +19,7 @@ import assert from "node:assert/strict";
 
 import {
   collectRepositoryPins,
+  diffGoToolchainChecksum,
   diffGoVersionPins,
   diffPolicy,
   extractActionPins,
@@ -315,6 +316,78 @@ describe("collectRepositoryPins", () => {
 
     const { goVersionPins } = collectRepositoryPins(dir);
     assert.deepEqual(diffGoVersionPins(goVersionPins), []);
+  });
+});
+
+// #1526, #1615: the Go tarball is installed by scripts/ci/install-go.sh from
+// go.mod's version and one committed checksum. A version edit without the
+// checksum must fail.
+describe("Go tarball checksum (#1526, #1615)", () => {
+  const SHA = "a".repeat(64);
+  const OTHER = "b".repeat(64);
+  const SCRIPT =
+    '#!/usr/bin/env bash\n# Installs Go 1.1.1 -- comments may name one.\nv=$(sed go.mod)\nawk go-sha256.txt\nsha256sum -c\n';
+  const good = () => ({
+    goMod: { file: "go.mod", text: "module x\n\ngo 1.27.4\n" },
+    sums: { file: "scripts/ci/go-sha256.txt", text: `${SHA}  go1.27.4.linux-amd64.tar.gz\n` },
+    liveCheckDockerfile: { file: "live-check.Dockerfile", text: `ARG GO_VERSION=1.27.4\nARG GO_SHA256=${SHA}\n` },
+    installScript: { file: "scripts/ci/install-go.sh", text: SCRIPT },
+    gitlabCi: { file: ".gitlab-ci.yml", text: "job:\n  script:\n    - bash scripts/ci/install-go.sh /usr/local .go-toolchain-cache\n" },
+  });
+
+  it("passes when go.mod, the checksum file and live-check.Dockerfile agree", () => {
+    assert.deepEqual(diffGoToolchainChecksum(good()), []);
+  });
+
+  it("fails a go.mod version edit that has no checksum line", () => {
+    const inputs = good();
+    inputs.goMod.text = "module x\n\ngo 1.27.5\n";
+    const problems = diffGoToolchainChecksum(inputs);
+    assert.ok(problems.some((p) => /no sha256 line for go1\.27\.5\.linux-amd64\.tar\.gz/.test(p)), problems.join("\n"));
+  });
+
+  it("uses go.mod's toolchain line over its go line", () => {
+    const inputs = good();
+    inputs.goMod.text = "module x\n\ngo 1.27.4\ntoolchain go1.27.9\n";
+    const problems = diffGoToolchainChecksum(inputs);
+    assert.ok(problems.some((p) => p.includes("go1.27.9.linux-amd64.tar.gz")), problems.join("\n"));
+  });
+
+  it("fails when live-check.Dockerfile's GO_SHA256 differs from the checksum file", () => {
+    const inputs = good();
+    inputs.liveCheckDockerfile.text = `ARG GO_VERSION=1.27.4\nARG GO_SHA256=${OTHER}\n`;
+    const problems = diffGoToolchainChecksum(inputs);
+    assert.ok(problems.some((p) => p.includes("GO_SHA256") && p.includes(OTHER)), problems.join("\n"));
+  });
+
+  it("fails when the checksum file is missing", () => {
+    const inputs = good();
+    inputs.sums = undefined;
+    assert.ok(diffGoToolchainChecksum(inputs).some((p) => /is missing/.test(p)));
+  });
+
+  it("fails when install-go.sh names a Go version itself", () => {
+    const inputs = good();
+    inputs.installScript.text = `${SCRIPT}curl https://go.dev/dl/go1.27.4.linux-amd64.tar.gz\n`;
+    assert.ok(diffGoToolchainChecksum(inputs).some((p) => /names a Go version itself/.test(p)));
+  });
+
+  it("fails when install-go.sh does not read go.mod, the checksum file or check the hash", () => {
+    const inputs = good();
+    inputs.installScript.text = "#!/usr/bin/env bash\ntar -xzf x\n";
+    const problems = diffGoToolchainChecksum(inputs);
+    assert.ok(problems.some((p) => /must read the version from go\.mod/.test(p)));
+    assert.ok(problems.some((p) => /does not check the tarball with sha256sum/.test(p)));
+  });
+
+  it("fails when .gitlab-ci.yml downloads a Go tarball inline again", () => {
+    const inputs = good();
+    inputs.gitlabCi.text += "    - curl -fsSL https://go.dev/dl/go1.27.4.linux-amd64.tar.gz -o go.tgz\n";
+    assert.ok(diffGoToolchainChecksum(inputs).some((p) => /downloads a Go tarball inline/.test(p)));
+  });
+
+  it("passes on this repository's real files", () => {
+    assert.deepEqual(diffGoToolchainChecksum(collectRepositoryPins().goChecksumInputs), []);
   });
 });
 
