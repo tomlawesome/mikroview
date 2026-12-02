@@ -209,13 +209,48 @@ type FilterRule struct {
 	// sits first in the table. /export never lists it, but `numbers=N`
 	// counts it, so the row is kept and skipped wherever a rule is
 	// labelled or proposed. A push from an older script omits the key,
-	// which decodes as false.
+	// which decodes as false; DynamicKnown tells that case apart.
 	Dynamic bool `json:"dynamic"`
+
+	// dynamicKeyAbsent is decode-time bookkeeping for DynamicKnown, set
+	// by UnmarshalJSON only when the pushed JSON carried no "dynamic"
+	// key. A struct literal leaves it false and so reads as known, the
+	// same default IPServiceEntry's dynamicKeyAbsent gives.
+	dynamicKeyAbsent bool
+}
+
+// UnmarshalJSON decodes one /ip/firewall/filter record and records
+// whether it carried a "dynamic" key at all (#1602 A3-F1). Like
+// IPServiceEntry.UnmarshalJSON it delegates to an alias type and keeps
+// its own strict decoder (DisallowUnknownFields), since encoding/json no
+// longer enforces decodeRecords' option once a type has its own
+// UnmarshalJSON.
+func (r *FilterRule) UnmarshalJSON(data []byte) error {
+	type filterRuleAlias FilterRule
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode((*filterRuleAlias)(r)); err != nil {
+		return err
+	}
+	var probe map[string]json.RawMessage
+	if err := json.Unmarshal(data, &probe); err != nil {
+		return err
+	}
+	if _, ok := probe["dynamic"]; !ok {
+		r.dynamicKeyAbsent = true
+	}
+	return nil
 }
 
 // IsDynamic reports a row RouterOS made, not the operator (#1577, #1590):
 // readers that count or group the operator's rules skip it.
 func (r FilterRule) IsDynamic() bool { return r.Dynamic }
+
+// DynamicKnown reports whether r's Dynamic is the router's own answer:
+// false for a record pushed by a setup script older than the "dynamic"
+// field (#1577), whose fasttrack dummy row then reads as an operator
+// rule and puts every later rule one place off (#1602 A3-F1).
+func (r FilterRule) DynamicKnown() bool { return !r.dynamicKeyAbsent }
 
 // NATRule mirrors one /ip/firewall/nat rule.
 //

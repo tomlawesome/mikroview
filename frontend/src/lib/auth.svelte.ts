@@ -282,6 +282,14 @@ class AuthState {
   // forced session expiry, not the door's way-out beat).
   justSignedOut = $state(false);
 
+  // #1610: true from the moment the sign-out request has succeeded, i.e.
+  // the server session is gone, until the reload. The polling effects
+  // read it and tear down through their ordinary cleanup, so nothing
+  // asks the server a question it can only answer with a 401 while the
+  // exit animation plays. `state` stays 'authenticated' meanwhile (see
+  // logout()), which is why this is a separate flag.
+  sessionEnded = $state(false);
+
   // Reads and strips a ?ssoError=<code> query param left by a failed
   // OIDC callback redirect -- called once on App.svelte's mount. Uses
   // history.replaceState (not pushState) so a page refresh afterward
@@ -580,9 +588,13 @@ class AuthState {
     // (preferencesState.reset()) but does not itself flush, since by
     // then the session may already be gone.
     await preferencesState.flush();
+    this.sessionEnded = false;
     const err = await logout();
     if (err) exit.cancel();
-    else await exit.done;
+    else {
+      this.sessionEnded = true;
+      await exit.done;
+    }
     this.dropLocalSession();
     if (err) return err;
     sessionStorage.setItem(JUST_SIGNED_OUT_KEY, "1");

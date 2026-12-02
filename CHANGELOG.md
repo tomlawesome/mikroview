@@ -64,26 +64,37 @@ rewritten.
   block and Copy stay until the router answers, so a lost clipboard is one
   press away. A bar shows the wait for the router's first message, which
   can take up to 3 minutes.
+- **Log every rule no longer hands you a command for the wrong rule**
+  (#1602). On a router whose setup block predates v0.8.0, with fasttrack
+  on, the `[find numbers=N]` commands it gave pointed one rule too early,
+  so pasting them switched logging on for the rule before the one you
+  ticked. It now refuses instead, and says why: paste the setup block
+  again on that router and wait for its next push. It also refuses before
+  a router's first push after a MikroView restart, rather than guess the
+  position. Rules with a comment no other rule has still render as
+  before, and hit counts are no longer shown for such a router.
 - **The (i) info box stays on screen and follows its row** (#1600). Near
   the bottom of the screen it now opens above the (i) instead of running
   off the edge, and if it fits neither way it scrolls inside itself. It
   moves with the list when you scroll, and closes when its (i) scrolls out
   of view.
-- **The setup wizard's one paste works on a real router** (#1589, #1591,
-  #1593). Pasted whole, the block lost the start of every line that arrived
-  while a `/tool fetch` was printing its progress, so the push and backup
-  scripts were never saved. The block is now wrapped in `{` … `}`, so the
-  router reads all of it before running any of it. Its parts run
-  certificate, logs, push, backup: the enrol line now comes before anything
-  that posts to MikroView, and a new logging rule sends it, because the
-  firewall rule never forwarded a line logged from the terminal, so the
-  router never enrolled. That rule matches the enrol line alone, so none of
-  the router's other script lines are sent. The first push and backup start in the background
-  and retry for about three minutes until MikroView accepts them, instead of
-  running at once and being refused. A certificate fetch that fails stops
-  the paste with one sentence saying so. Pasting the new block once also
+- **Paste the new setup block again on each router** (#1589). Pasted
+  whole, the old block lost the start of every line that arrived while a
+  `/tool fetch` was printing its progress, so the push and backup scripts
+  were never saved. The block is now wrapped in `{` … `}`, so the router
+  reads all of it before running any of it. Pasting the new block once also
   enrols a router set up with v0.7.1 or earlier that never enrolled; every
   router is asked to paste again in this release anyway, for #1577 below.
+- **The setup block's parts run in a safer order** (#1591). They run
+  certificate, logs, push, backup: the enrol line now comes before anything
+  that posts to MikroView. The first push and backup start in the
+  background and retry for about three minutes until MikroView accepts
+  them, instead of running at once and being refused. A certificate fetch
+  that fails stops the paste with one sentence saying so.
+- **A new logging rule sends the enrol line** (#1593). The firewall rule
+  never forwarded a line logged from the terminal, so the router never
+  enrolled. The new rule matches the enrol line alone, so none of the
+  router's other script lines are sent.
 - **The setup wizard has a way out again** (#1586). A **Close ✕** button
   sits last in the top bar, and Esc does the same from anywhere in the
   wizard; with the drop box's password open, the first Esc folds it and the
@@ -156,6 +167,15 @@ rewritten.
   `a|b`, while the server reads `a`; they now follow the server's rule,
   so a rule is matched to the events it fired. One browser helper now
   quotes text for a pasted RouterOS command, in place of two copies.
+
+### Security
+
+- **A huge rule export no longer ties up a CPU** (#1602). Working out
+  each rule's log-prefix, and which rules a render can pick out by
+  comment, took time that grew with the square of the rule count, so one
+  2 MiB export to Tune logging, sent by any signed-in account, kept a core
+  busy for minutes. Both now grow in step with the rule count; every
+  label handed out is the same as before.
 
 ## [0.7.1] - 2026-11-26
 

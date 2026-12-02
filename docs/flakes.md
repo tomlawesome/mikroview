@@ -6,6 +6,22 @@ symptom`. The third sighting under a heading gets an issue, linked from
 the heading; fixing the cause deletes the heading. Rule and format:
 testing-and-ci skill (owner, 2026-09-08).
 
+## TestBroadcastNeverBlocksOnFullSlowClient: Broadcast reported blocked after 2 s (internal/hub)
+
+- 2026-12-02 · bd89258d (batch-b into dev MR !1346) · pipeline 6225, `test:go` (job 75249) · `hub_test.go:67: Broadcast blocked on a full, undrained client queue` after 2.18 s under `-race`. It passed in pipeline 6231 (job 75312) on the same commit.
+
+## TestWriteDeadline_ListedPathGetsFullReply: the login factor POST gets EOF (mikroview)
+
+- 2026-12-02 · bd89258d (batch-b into dev MR !1346) · pipeline 6231, `test:go` (job 75312) · `write_deadline_test.go:48: POST /api/auth/login/factor: want a reply, got ... EOF` after 3.00 s. It passed in pipeline 6225 (job 75249) on the same commit.
+
+## TestWriteBehindBackoffCostsOneAttemptPerWindow: 2 attempts in one back-off window, want at most 1 (internal/persist)
+
+- 2026-12-02 · bd89258d (batch-b into dev MR !1346) · pipeline 6231, `test:go` (job 75312) · `writebehind_test.go:275: 500 events inside one back-off window produced 2 attempts, want at most 1` after 2.45 s. It passed in pipeline 6225 (job 75249) on the same commit.
+
+## Wizard.svelte.test.ts: "on the way out, the bar gives up its wordmark" waits past waitFor's 1 s for the live page
+
+- 2026-12-02 · 2261e793 (batch-b into dev MR !1346) · pipeline 6238, `test:frontend` (job 75408) · the first `waitFor` for `.page.wiz.live` timed out (`expected null not to be null`, test took 1.87 s). The retry (job 75453) passed on the same commit.
+
 ## TestTCPOversizedMessageFragmentedAcrossManyReadsStaysBounded: times out with no messages received (internal/syslog)
 
 - 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70421) · `tcp_listener_test.go:648: timed out; received 0 messages with lengths []` after 5.10 s. The retry passed on the same commit. The same job also failed `TestDispatcherBatchesWithinWindow` (below), so the runner was likely loaded.
@@ -226,6 +242,8 @@ own rather than swelling that entry's count.
 
 ## live-sw-navigation: Firefox reports the service worker failed on favicon.svg (#1424)
 
+- 2026-12-02 · 242865d2 (batch-b, !1346) · pipeline 6215, `gate:scenarios:quarantined` · the same `FAIL no console errors` on `favicon.svg`; quarantined, so it did not block the gate. Sixth sighting.
+- 2026-12-01 · 3494d4ab (batch-b, !1346) · pipeline 6180, `gate:scenarios:quarantined` · the same `FAIL no console errors` on `favicon.svg`; the scenario is quarantined, so it did not block the gate's other shards. Fifth sighting.
 - 2026-10-03 · b6427ac1 (dev) · local `scripts/gate-local.sh --browser firefox --shard 4/4`, rerun of the sighting below · the same `FAIL no console errors`, this time on `favicon.svg`. The first rerun that failed too. Diagnosed on #1424: the scenario navigates away while Firefox is still fetching the page's icons, so the cancelled fetch is reported as a worker error (3 of 15 runs alone; 0 of 8 with a wait for loading to finish). Test-side, so moved to v0.8.0. Fourth sighting.
 - 2026-10-03 · b6427ac1 (dev) · local `scripts/gate-local.sh --browser firefox --shards 4`, shard 4/4 · the same `FAIL no console errors`, on `apple-touch-icon.png`. Third sighting; filed as #1424.
 - 2026-10-02 · 8759b3ac (dev, v0.7.0 audit head) · local `scripts/gate-local.sh --browser firefox --shards 4`, shard 4/4 · the same `FAIL no console errors` (`Failed to load 'http://127.0.0.1:PORT/favicon.svg'. A ServiceWorker intercepted the request and encountered an unexpected error.`, from `workbox-2fbc6a65.js`). A rerun of shard 4/4 under Firefox on the same commit passed 27/27. Second sighting.
@@ -308,3 +326,11 @@ own rather than swelling that entry's count.
 ## LiveTable.svelte.test.ts #728: row-render cost ratio over its bound under load
 
 - 2026-11-27 · 24c271d31 (fix/1517-time-format, #1517) · local vitest on a loaded host (load average about 38) · the #728 row-render cost check measured an 8x ratio of 29.3 against a bound of 24. It passed when run alone on the same tree, and the change touches no table code.
+
+## live-sign-in-motion.mjs: the 300 ms sign-out canvas check
+
+- 2026-12-01 · de6c3ea1d (fix/1602-audit-tests, #1602 test fixes) · local live run · the 300 ms canvas check after sign-out failed on the first run and passed on the rerun of the same tree, before the script was changed.
+
+## Live wordmark-box check
+
+- 2026-12-01 · fix/1602-audit-tests (#1602 test fixes) · local live run during a mutation run of an unrelated check · the wordmark-box check failed once and passed on the rerun with no code change.

@@ -42,7 +42,7 @@
   // (i) if it fits, else above if there is more room there, else the larger
   // side with the height capped and the content scrolling -- re-computed
   // from the live button on every scroll (capture, so the list's own scroll
-  // counts) and resize.
+  // counts), resize and per-frame movement of the (i) (layout shifts).
   const GAP = 6
   const MARGIN = 8
   const FALLBACK_HEIGHT = 300 // before the box has been measured
@@ -103,7 +103,27 @@
     replace()
     window.addEventListener('scroll', replace, true)
     window.addEventListener('resize', replace)
+    // #1611: a layout shift moves the (i) with no scroll or resize event
+    // (the filter strip collapsing as the click lands). Same as floating-ui's
+    // autoUpdate({ animationFrame: true }): while open, check the trigger's
+    // rect once per frame and re-place only when it has moved.
+    let frame = 0
+    let last = ''
+    const watch = () => {
+      const btn = ipLookupState.trigger
+      if (btn) {
+        const r = btn.getBoundingClientRect()
+        const key = `${r.left}|${r.top}|${r.bottom}`
+        if (key !== last) {
+          last = key
+          replace()
+        }
+      }
+      frame = requestAnimationFrame(watch)
+    }
+    frame = requestAnimationFrame(watch)
     return () => {
+      cancelAnimationFrame(frame)
       window.removeEventListener('scroll', replace, true)
       window.removeEventListener('resize', replace)
     }

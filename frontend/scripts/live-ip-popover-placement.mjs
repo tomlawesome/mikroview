@@ -10,8 +10,8 @@
 //   1. opened on a row near the bottom, the box lies wholly inside the
 //      viewport, and its last row is visible or reachable by scrolling
 //      inside the box;
-//   2. scrolling the list moves the box with its (i): top within 2px of
-//      the (i)'s bottom, or bottom within 2px of the (i)'s top if flipped;
+//   2. scrolling the list moves the box with its (i): top 6px (+-2) below
+//      the (i)'s bottom, or bottom 6px (+-2) above the (i)'s top if flipped;
 //   3. scrolling the (i) out of view closes the box;
 //   4. Escape still closes it.
 
@@ -21,6 +21,9 @@ const VIEWPORT = { width: 1366, height: 600 }
 const BOX = '[role="dialog"][aria-label^="IP investigation"]'
 const TRIGGER = '.grid .row button[aria-label^="Investigate "]'
 const TOL = 2
+// The box sits GAP px off its (i) (IpLookupPopover.svelte's GAP); "attached"
+// means that gap holds, within TOL, wherever the (i) moves (#1611).
+const GAP = 6
 
 const { page } = await session({ viewport: VIEWPORT })
 feedSyslog(120, 'live-ip-popover-placement')
@@ -110,8 +113,8 @@ await page.$eval(BOX, (el) => { el.scrollTop = 0 })
 async function attached() {
   const b = await boxRect()
   const t = await triggerRect()
-  const below = Math.abs(b.top - t.bottom)
-  const above = Math.abs(b.bottom - t.top)
+  const below = Math.abs(b.top - t.bottom - GAP)
+  const above = Math.abs(t.top - b.bottom - GAP)
   return { b, t, ok: below <= TOL || above <= TOL }
 }
 const flush = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
@@ -119,7 +122,9 @@ const flush = () => page.evaluate(() => new Promise((r) => requestAnimationFrame
 const startAt = await attached()
 check(startAt.ok, `at open the box touches its (i) -- ${JSON.stringify(startAt)}`)
 
-for (const delta of [-40, 25]) {
+// The live feed holds this list at scrollTop 0 while Autoscroll is on, so a
+// first step upwards is a no-op (#1611): go down first, then back up.
+for (const delta of [40, -25]) {
   const before = await triggerRect()
   await page.$eval(scrollerSel, (el, d) => { el.scrollTop = Math.max(0, el.scrollTop + d) }, delta)
   await flush()
@@ -135,15 +140,20 @@ for (const delta of [-40, 25]) {
 }
 
 // --- 3. Its (i) scrolled out of view: the box is gone ------------------
-await page.$eval(scrollerSel, (el) => { el.scrollTop = el.scrollHeight })
-await flush()
-await page.waitForTimeout(300)
+// Scroll and read in one synchronous step: the box closes on the scroll
+// event, which releases its stream hold, and new rows then snap the list
+// back to the top and put the (i) back in view (#1611). A later read, even
+// one flush later, can see that.
 const outOfView = await trigger.evaluate((el) => {
+  const body = el.closest('.grid-body')
+  body.scrollTop = body.scrollHeight
   if (!el.isConnected) return true
   const r = el.getBoundingClientRect()
   return r.bottom < 0 || r.top > window.innerHeight
 }).catch(() => true)
+await flush()
 check(outOfView, 'the (i) has been scrolled out of view')
+await page.locator(BOX).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
 check((await page.locator(BOX).count()) === 0, 'scrolling the (i) out of view closes the box')
 
 // --- 4. Escape still closes it ----------------------------------------

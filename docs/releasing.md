@@ -101,7 +101,9 @@ merge request gets no pipeline, so the `main` leg runs as
 `release_readiness:main` in `preview`'s push pipeline; a red job there blocks
 that merge. When you open the `preview` -> `main` merge request, run
 `--target main` by hand too (below) and post the output on it as a comment:
-that catches drift since the push. It runs every check, does not stop at the first failure, and ends with
+that catches drift since the push.
+
+The job runs every check, does not stop at the first failure, and ends with
 the list of every failure and what to do about it. A green job never
 replaces the owner's approval.
 

@@ -462,7 +462,7 @@ describe('✓ · Where setup stands: the ledger (#1385)', () => {
       answered({ push: true }),
       ev({ boundaries: [{ lane: '', watched: false, dark: true }, { lane: '', watched: false, dark: true }, { lane: 'x', watched: true, dark: false }] }),
     )
-    expect(rows.find((r) => r.t === 'Rules')).toMatchObject({ done: false, r: 'left dark · 2 boundaries log nothing', u: '' })
+    expect(rows.find((r) => r.t === 'Rules')).toMatchObject({ done: false, r: 'left dark · 2 boundaries log nothing', u: '', tag: true })
   })
 
   it('orders undo-everything as cert, logs, then whichever of push/backup/tune stand', () => {

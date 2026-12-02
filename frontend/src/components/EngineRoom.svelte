@@ -135,8 +135,10 @@
     // (not an admin) leaves the group absent -- the drawing is an admin
     // surface; any other failure draws round 43's unanswered state
     // rather than a switch nothing stands behind (see refreshHistory).
+    // A tick that lands during the sign-out exit animation (#1610) would
+    // hit an ended session and log a 401, so the timers skip it.
     refreshHistory()
-    const historyTimer = setInterval(refreshHistory, 60_000)
+    const historyTimer = setInterval(() => { if (!authState.sessionEnded) refreshHistory() }, 60_000)
     // The router-backups group (#394, round 44) is admin-only end to
     // end -- GET /api/router-backups 403s anyone else (see
     // handleRouterBackupsList) -- so, like keys/people above, it is
@@ -145,7 +147,7 @@
     let routerBackupsTimer: ReturnType<typeof setInterval> | undefined
     if (isAdmin) {
       refreshRouterBackups()
-      routerBackupsTimer = setInterval(refreshRouterBackups, 60_000)
+      routerBackupsTimer = setInterval(() => { if (!authState.sessionEnded) refreshRouterBackups() }, 60_000)
     }
     // The drop list group (#1225, #461) is admin-only end to end, same
     // reason as router backups just above -- GET /api/droplist 403s
@@ -153,7 +155,7 @@
     let droplistTimer: ReturnType<typeof setInterval> | undefined
     if (isAdmin) {
       refreshDroplist()
-      droplistTimer = setInterval(refreshDroplist, 60_000)
+      droplistTimer = setInterval(() => { if (!authState.sessionEnded) refreshDroplist() }, 60_000)
     }
     // The country and network owner group (#1352) is admin-only end to
     // end too -- GET /api/settings/geo 403s anyone else. Polled so a
@@ -162,7 +164,7 @@
     let geoTimer: ReturnType<typeof setInterval> | undefined
     if (isAdmin) {
       refreshGeo()
-      geoTimer = setInterval(refreshGeo, 60_000)
+      geoTimer = setInterval(() => { if (!authState.sessionEnded) refreshGeo() }, 60_000)
     }
     fetchDevices()
       .then((all) => {
