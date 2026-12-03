@@ -79,4 +79,20 @@ set -e
 check "$rc" "0" "unreachable base passes"
 grep -q 'not in this clone' "$TMP/out" && echo "ok - unreachable prints its note" || { echo "FAIL - unreachable note"; fail=1; }
 
+# The glob matcher agrees with the table scripts/ci-reuse-inputs.test.js reads.
+python3 - "$HERE" <<'PY' >"$TMP/glob.out" 2>&1 && rc=0 || rc=$?
+import importlib.util, json, os, sys
+here = sys.argv[1]
+spec = importlib.util.spec_from_file_location("guard", os.path.join(here, "ci-changed-paths-guard.py"))
+guard = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(guard)
+rows = json.load(open(os.path.join(here, "glob-cases.json")))["cases"]
+bad = [r for r in rows if bool(guard.glob_re(r["glob"]).match(r["path"])) != r["match"]]
+for r in bad:
+    print("glob_re disagrees: %r vs %r expected %s" % (r["glob"], r["path"], r["match"]))
+sys.exit(1 if bad or not rows else 0)
+PY
+check "$rc" "0" "glob_re agrees with scripts/glob-cases.json"
+[ "$rc" = 0 ] || cat "$TMP/glob.out"
+
 exit "$fail"

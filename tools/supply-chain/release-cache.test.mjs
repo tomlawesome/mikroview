@@ -5,12 +5,11 @@
 // (no YAML library, no git); the line parser is itself tested on fixtures
 // that must be flagged, one per spelling.
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { root } from "./test-support.mjs";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const wfDir = join(root, ".github/workflows");
 
 const clean = (text) =>

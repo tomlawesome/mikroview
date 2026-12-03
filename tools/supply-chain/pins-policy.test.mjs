@@ -10,11 +10,10 @@
 // which is how #711's policy file was built and checked in the first
 // place.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { after, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import {
@@ -27,16 +26,10 @@ import {
   extractImagePins,
   loadPolicy,
 } from "./pins-policy.mjs";
+import { scratchDir as makeScratchDir } from "./test-support.mjs";
 
-const scratchDirs = [];
-function scratchDir() {
-  const dir = mkdtempSync(join(tmpdir(), "mikroview-pins-policy-"));
-  scratchDirs.push(dir);
-  return dir;
-}
-after(() => {
-  for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
-});
+const scratchDir = () => makeScratchDir("mikroview-pins-policy-");
+
 
 describe("extractActionPins", () => {
   it("reads a uses: pin's name, commit and version comment", () => {
