@@ -19,11 +19,13 @@ rewritten.
 ### Added
 
 - **An OpenAPI 3.1 description of the API** (#1501). `docs/api/openapi.yaml`
-  lists every route the server registers. The routes outside callers use
+  lists every route in the server's route table. The routes outside callers use
   (read-only API token reads, the ingest pushes and the drop-list routes) carry
   full request and response shapes; the other session routes carry a summary
   and are filled in over time. A test checks the file against the route table,
-  so it cannot fall behind.
+  so it cannot fall behind. Sign-in (`/api/auth/*`), token management
+  (`/api/tokens`) and `/ca.crt` are served by gauntlet, outside that table, and
+  are not described there yet.
 
 ### Changed
 

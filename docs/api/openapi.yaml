@@ -1,9 +1,11 @@
 # MikroView HTTP API, OpenAPI 3.1 (#1501).
 #
 # The route-table test keeps this document complete: internal/api/openapi_test.go
-# fails when a route the server registers is missing here, or when this file
-# names a route the server does not register. Add or remove the operation here
-# in the same change as the route.
+# fails when a route in the server's route table is missing here, or when this
+# file names a route the server does not register. Add or remove the operation
+# here in the same change as the route. Sign-in (/api/auth/*), token management
+# (/api/tokens) and /ca.crt are served by gauntlet, outside that table, and are
+# not described here yet.
 #
 # Detail varies by audience. The routes outside callers use (read-only API
 # token reads, ingest pushes and the drop-list routes) carry full request and
@@ -22,8 +24,10 @@ info:
     CHANGELOG.md.
 
     This description is kept complete by a route-table test
-    (internal/api/openapi_test.go): every route the server registers appears
-    here, and nothing else does.
+    (internal/api/openapi_test.go): every route in the server's route table
+    appears here, and nothing else does. Sign-in (`/api/auth/*`), token
+    management (`/api/tokens`) and `/ca.crt` are served by gauntlet, outside
+    that table, and are not described here yet.
 
     **Authentication.** Most routes need a session cookie. Every
     `POST`/`PUT`/`PATCH`/`DELETE` request made with a session also needs the
@@ -2691,7 +2695,7 @@ components:
       in: cookie
       name: mikroview_session
       description: >-
-        The session cookie set by `POST /api/auth/login`. It is named
+        The session cookie set at sign-in (`/api/auth/*`, not described in this document). It is named
         `__Host-mikroview_session` while `auth.secureCookie` is on. HttpOnly.
     csrfHeader:
       type: apiKey
@@ -2706,14 +2710,14 @@ components:
       scheme: bearer
       description: >-
         A read-only API token (starts `gnt_`), created by an admin through
-        `POST /api/tokens`. Reaches only `GET /api/events`, `/api/flags`,
+        `/api/tokens` (not described in this document). Reaches only `GET /api/events`, `/api/flags`,
         `/api/stats`, `/api/devices` and `/api/matches`.
     ingestToken:
       type: http
       scheme: bearer
       description: >-
         An ingest token, bound to one device, created by an admin through
-        `POST /api/tokens` or by device enrolment. Reaches only the two
+        `/api/tokens` (not described in this document) or by device enrolment. Reaches only the two
         `/api/ingest/` routes.
     droplistPullKey:
       type: http
@@ -2724,13 +2728,19 @@ components:
   responses:
     Unauthorized:
       description: >-
-        No credentials, or an invalid, expired or revoked one. Problem Details
-        from the authentication layer, with `WWW-Authenticate: Bearer realm="gate"`.
+        No credentials, or an invalid, expired or revoked one. From the
+        authentication layer, which runs before any handler, it is Problem
+        Details with `WWW-Authenticate: Bearer realm="gate"`. A handler that
+        refuses a credential itself (for example a bearer route that finds no
+        token, or a password re-check that fails) answers `text/plain` with
+        `WWW-Authenticate: Bearer realm="mikroview"`.
       headers:
         WWW-Authenticate: {schema: {type: string}}
       content:
         application/problem+json:
           schema: {$ref: '#/components/schemas/ProblemDetails'}
+        text/plain:
+          schema: {type: string}
     Forbidden:
       description: >-
         Refused. From the authentication layer this is Problem Details (a
@@ -2907,6 +2917,7 @@ components:
         cleared: {type: boolean}
         clearedAt: {type: string, format: date-time}
         confidence: {type: number, minimum: 0, maximum: 100, description: 'Present only for statistical detectors.'}
+        reputationFloor: {type: integer, description: 'The last reputation-informed minimum confidence applied to this flag; absent when none has been.'}
         reputation:
           type: object
           description: A reputation snapshot captured when the flag was raised.
@@ -2952,7 +2963,7 @@ components:
             server cannot say.
     Device:
       type: object
-      required: [id, name, sourceIp, configured, firstSeen, lastSeen, eventCount, status, nameSource, enrolment]
+      required: [id, name, sourceIp, configured, firstSeen, lastSeen, eventCount, acceptedIp, status, nameSource, enrolment]
       properties:
         id: {type: string}
         name: {type: string}
@@ -3038,16 +3049,27 @@ components:
       enum: [address-list, filter-rule, nat-rule, dns-static, dhcp-lease, arp, wireguard-interface, wireguard-peer, ip-address, ppp-active, logging, ip-service, raw-rule, address-list-count]
     RouterOSInt:
       type: [integer, number]
+      minimum: -2147483648
+      maximum: 2147483647
       description: >-
-        A whole number. RouterOS's JSON serialiser may emit it as a float such
-        as 443.000000; that is accepted if it is a whole number in range.
+        A whole number in the int32 range. RouterOS's JSON serialiser may emit
+        it as a float such as 443.000000; that is accepted if it is whole.
+    RouterOSInt64:
+      type: [integer, number]
+      minimum: -9007199254740992
+      maximum: 9007199254740992
+      description: >-
+        RouterOSInt for fields that outgrow int32 (packet and byte counters):
+        a whole number up to 2^53 in magnitude, accepted as an integer or a
+        float such as 1234.000000.
     RouterOSPortSpec:
       type: [string, number]
       description: A port, a list or a range as a string ("22,23", "1000-2000"), or a single port as a number.
     RouterOSList:
       type: [array, string]
-      items: {type: string}
-      description: An array of strings, or one comma-joined string.
+      items: {type: string, maxLength: 256}
+      maxItems: 64
+      description: An array of at most 64 strings, or one comma-joined string.
     RouterOSFlag:
       type: [string, boolean]
       description: '"yes"/"no" or a boolean; read as yes/no either way.'
@@ -3077,8 +3099,8 @@ components:
         inInterfaceList: {type: string}
         outInterface: {type: string}
         disabled: {type: boolean}
-        packets: {$ref: '#/components/schemas/RouterOSInt'}
-        bytes: {$ref: '#/components/schemas/RouterOSInt'}
+        packets: {$ref: '#/components/schemas/RouterOSInt64'}
+        bytes: {$ref: '#/components/schemas/RouterOSInt64'}
         dynamic: {type: boolean}
     NATRule:
       type: object
@@ -3131,8 +3153,8 @@ components:
         comment: {type: string}
         lastHandshake: {type: string}
         currentEndpointAddress: {type: string}
-        rx: {$ref: '#/components/schemas/RouterOSInt'}
-        tx: {$ref: '#/components/schemas/RouterOSInt'}
+        rx: {$ref: '#/components/schemas/RouterOSInt64'}
+        tx: {$ref: '#/components/schemas/RouterOSInt64'}
         disabled: {type: boolean}
         interface: {type: string}
     IPAddressEntry:
@@ -3172,23 +3194,29 @@ components:
         disabled: {type: boolean}
         port: {$ref: '#/components/schemas/RouterOSInt'}
         address: {$ref: '#/components/schemas/RouterOSList'}
+        availableFrom:
+          $ref: '#/components/schemas/RouterOSList'
+          description: "RouterOS 7.24's name for address; used when address is empty. A router sends one or the other."
         certificate: {type: string}
         dynamic: {type: boolean}
     RawRule:
       type: object
+      description: >-
+        A real router sends an unset property as null rather than leaving it
+        out; null reads as the zero value.
       properties:
         ordinal: {$ref: '#/components/schemas/RouterOSInt'}
         family: {type: string}
-        comment: {type: string}
-        chain: {type: string}
-        action: {type: string}
-        srcAddressList: {type: string}
-        dstAddressList: {type: string}
-        logPrefix: {type: string}
-        log: {type: boolean}
-        disabled: {type: boolean}
-        packets: {$ref: '#/components/schemas/RouterOSInt'}
-        bytes: {$ref: '#/components/schemas/RouterOSInt'}
+        comment: {type: [string, 'null']}
+        chain: {type: [string, 'null']}
+        action: {type: [string, 'null']}
+        srcAddressList: {type: [string, 'null']}
+        dstAddressList: {type: [string, 'null']}
+        logPrefix: {type: [string, 'null']}
+        log: {type: [boolean, 'null']}
+        disabled: {type: [boolean, 'null']}
+        packets: {$ref: '#/components/schemas/RouterOSInt64'}
+        bytes: {$ref: '#/components/schemas/RouterOSInt64'}
     AddressListCount:
       type: object
       properties:
@@ -3201,13 +3229,14 @@ components:
       description: >-
         The fields every ingest page carries. The body is capped at 64 KiB and
         a field the schema does not know is refused with a 400, in the
-        envelope and in each record.
+        envelope and in each record. Every string field is capped at 256
+        characters and every list field at 64 items.
       required: [page, pages]
       properties:
         page: {type: integer, minimum: 1, description: '1-based, at most pages.'}
         pages: {type: integer, minimum: 1, maximum: 1000}
         routerosVersion: {type: string, description: 'What the router runs; optional.'}
-        wizardVersion: {type: integer, minimum: 0, description: 'The wizard script version that wrote the push script; optional, 0 means never said.'}
+        wizardVersion: {type: integer, minimum: 0, maximum: 10000, description: 'The wizard script version that wrote the push script; optional, 0 means never said.'}
     IngestPayload:
       description: >-
         One page of one kind of router table, up to 1000 records. `kind` picks
