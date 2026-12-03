@@ -5637,6 +5637,8 @@ starting the server. `mikroview -h` lists them too. See
 
 ## API reference
 
+The routes are also described as OpenAPI 3.1 in [api/openapi.yaml](api/openapi.yaml), which a test keeps in step with the route table (#1501).
+
 **Versioning.** The web interface and the server ship in one binary, so they always match and the API carries no version number. A change to the API (a route added, removed or reshaped) is recorded in the release notes of [CHANGELOG.md](../CHANGELOG.md), under that release; read it before upgrading a script that calls the API.
 
 A JSON request body may carry only the fields its route reads. A field the
@@ -5810,21 +5812,25 @@ Every mutating (`POST`/`PUT`/`DELETE`) request also requires an
 `X-Requested-With: mikroview` header once an account exists (a CSRF
 mitigation, see SECURITY.md); without it the answer is a 403.
 
-**Errors from `/api/auth/*` and `/api/tokens` are Problem Details**
-(RFC 9457, v0.7.0). The body is JSON with `Content-Type:
-application/problem+json` and the fields `type`, `title`, `status` and
-`detail`; `type` is a link ending in a fixed name such as
-`#invalid-credentials`, `#rate-limited` or `#sign-in-required`, and a
-script should branch on that rather than on `detail`, which is wording
-that may change. These routes refuse a request body with a field they do
-not know. A 401 carries `WWW-Authenticate: Bearer realm="gate"`. **Any
+**Refusals by the authentication layer are Problem Details** (RFC 9457,
+v0.7.0). On every route, before any handler runs, a 401 (no or invalid
+credentials) or a 403 (a missing CSRF header, or a sign-in step still owed) is
+JSON with `Content-Type: application/problem+json` and the fields `type`,
+`title`, `status` and `detail`; `type` is a link ending in a fixed name such as
+`#invalid-credentials`, `#rate-limited`, `#csrf-required` or
+`#sign-in-required`, and a script should branch on that rather than on
+`detail`, which is wording that may change. So are all the errors from
+`/api/auth/*` and `/api/tokens`, which refuse a request body with a field they
+do not know. That 401 carries `WWW-Authenticate: Bearer realm="gate"`. **Any
 request, to any route, with an `Authorization` header that is not
 `Bearer` is refused** -- a reverse proxy that adds basic auth in front of
 MikroView will break sign-in unless it keeps that header to itself. The header that tells
 the browser a sign-in step is owed is `X-Auth-Gate` (it was
 `X-Mikroview-Auth-Gate`), with the values `must-change-password`,
-`must-enrol-factor` and `must-enrol-passkey`. MikroView's own routes keep
-their plain-text errors.
+`must-enrol-factor` and `must-enrol-passkey`. **Errors from MikroView's own
+handlers** (a role too low, a bad parameter, a refused body) are plain text, as
+is a 401 a handler itself answers, which carries `WWW-Authenticate: Bearer
+realm="mikroview"`.
 
 `/api/events` query parameters: `device`, `action` (`accept`/`drop`/
 `reject`/`log`/`marked`/`natted`/`unknown` -- see
