@@ -5637,6 +5637,8 @@ starting the server. `mikroview -h` lists them too. See
 
 ## API reference
 
+The routes are also described as OpenAPI 3.1 in [api/openapi.yaml](api/openapi.yaml), which a test keeps in step with the route table (#1501).
+
 **Versioning.** The web interface and the server ship in one binary, so they always match and the API carries no version number. A change to the API (a route added, removed or reshaped) is recorded in the release notes of [CHANGELOG.md](../CHANGELOG.md), under that release; read it before upgrading a script that calls the API.
 
 A JSON request body may carry only the fields its route reads. A field the

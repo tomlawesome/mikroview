@@ -16,6 +16,15 @@ rewritten.
 
 ## [Unreleased]
 
+### Added
+
+- **An OpenAPI 3.1 description of the API** (#1501). `docs/api/openapi.yaml`
+  lists every route the server registers. The routes outside callers use
+  (read-only API token reads, the ingest pushes and the drop-list routes) carry
+  full request and response shapes; the other session routes carry a summary
+  and are filled in over time. A test checks the file against the route table,
+  so it cannot fall behind.
+
 ### Changed
 
 - **First-time second-step setup skips the password just after sign-in**
