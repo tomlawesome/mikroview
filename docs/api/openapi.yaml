@@ -319,8 +319,8 @@ paths:
       description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
-        '200':
-          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
+        '201':
+          description: Created. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
             application/json: {}
         '401':
@@ -483,10 +483,8 @@ paths:
       description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
-        '200':
-          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
-          content:
-            application/json: {}
+        '204':
+          description: Done. The answer has no body.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -501,8 +499,8 @@ paths:
       description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
-        '200':
-          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
+        '201':
+          description: Created. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
             application/json: {}
         '401':
@@ -594,8 +592,8 @@ paths:
       description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
-        '200':
-          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
+        '201':
+          description: Created. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
             application/json: {}
         '401':
@@ -688,8 +686,8 @@ paths:
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
-        '200':
-          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
+        '201':
+          description: Created. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
             application/json: {}
         '401':
@@ -917,10 +915,8 @@ paths:
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
-        '200':
-          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
-          content:
-            application/json: {}
+        '204':
+          description: Done. The answer has no body.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1154,8 +1150,12 @@ paths:
       description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
+        '201':
+          description: Created. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
+          content:
+            application/json: {}
         '200':
-          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
+          description: Updated, the entity already existed. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
             application/json: {}
         '401':
@@ -2476,8 +2476,8 @@ paths:
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
-        '200':
-          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
+        '201':
+          description: Created. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
             application/json: {}
         '401':
