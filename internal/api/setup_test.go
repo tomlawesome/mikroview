@@ -226,9 +226,9 @@ func TestSetupMarkRangeMessageMatchesMaxStep(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reading response body: %v", err)
 	}
-	want := fmt.Sprintf("step must be 1-%d and outcome one of skipped, forced\n", setup.MaxStep)
-	if got := string(body); got != want {
-		t.Errorf("body = %q, want %q", got, want)
+	want := fmt.Sprintf("step must be 1-%d and outcome one of skipped, forced", setup.MaxStep)
+	if got := problemDetail(t, resp.Header.Get("Content-Type"), body); got != want {
+		t.Errorf("detail = %q, want %q", got, want)
 	}
 }
 

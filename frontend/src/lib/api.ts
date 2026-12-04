@@ -184,13 +184,14 @@ async function fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Resp
   return res
 }
 
-// #1202: gauntlet answers errors as RFC 9457 Problem Details
-// (application/problem+json: type, title, status, detail), while
-// mikroview's own routes answer one plain line.
+// #1202, #1502: every API error is an RFC 9457 Problem Details body
+// (application/problem+json: type, title, status, detail) -- gauntlet's
+// with a type link, mikroview's own routes with type about:blank. A
+// proxy in front may still answer plain text, so that is read too.
 // readError reads either: `detail` is what to show, and `kind` is the
 // anchor of the problem `type` ("invalid-credentials", "step-expired")
 // -- gauntlet's errors.md says to branch on that, never on the words.
-// `kind` is empty for a plain-text body (mikroview's own routes).
+// `kind` is empty for about:blank and for a plain-text body.
 interface ReadError {
   detail: string
   kind: string
@@ -218,7 +219,7 @@ async function readError(res: Response): Promise<ReadError> {
 }
 
 // What the operator reads for a failed response: a problem's detail, or
-// the plain text body as it always was.
+// a plain text body (from a proxy in front) as it is.
 async function errorText(res: Response): Promise<string> {
   return (await readError(res)).detail
 }

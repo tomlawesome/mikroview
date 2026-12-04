@@ -68,7 +68,7 @@ func newDefinitionEntryID() string {
 // bound), limit (optional, matchlog clamps it).
 func (s *Server) handleMatchesQuery(w http.ResponseWriter, r *http.Request) {
 	if s.MatchLog == nil {
-		http.Error(w, "the match log is not available", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "the match log is not available")
 		return
 	}
 
@@ -102,23 +102,23 @@ func (s *Server) handleMatchesQuery(w http.ResponseWriter, r *http.Request) {
 		}, yield)
 	case "all":
 		if mac != "" || ip != "" {
-			http.Error(w, "entries=all queries every entry, so mac and ip must not be set -- drop entries=all to query one device", http.StatusBadRequest)
+			writeProblem(w, http.StatusBadRequest, "entries=all queries every entry, so mac and ip must not be set -- drop entries=all to query one device")
 			return
 		}
 		err = s.MatchLog.Recent(r.Context(), matchlog.RecentQuery{
 			Since: since, Until: until, Limit: limit,
 		}, yield)
 	default:
-		http.Error(w, `entries must be "all", or absent to query one device by mac/ip`, http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, `entries must be "all", or absent to query one device by mac/ip`)
 		return
 	}
 	if err != nil {
 		if errors.Is(err, matchlog.ErrEmptyIdentity) {
-			http.Error(w, "mac or ip query parameter is required (or entries=all for every entry)", http.StatusBadRequest)
+			writeProblem(w, http.StatusBadRequest, "mac or ip query parameter is required (or entries=all for every entry)")
 			return
 		}
 		apiLog.Warn("match query failed: " + err.Error())
-		http.Error(w, "query failed", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "query failed")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"matches": results})

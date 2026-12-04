@@ -303,11 +303,11 @@ type createDecommissionRequest struct {
 // what the instance watches.
 func (s *Server) handleDecommissionCreate(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	if s.Decommissions == nil {
-		http.Error(w, "decommission watches are not available on this deployment", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "decommission watches are not available on this deployment")
 		return
 	}
 	var req createDecommissionRequest
@@ -323,7 +323,7 @@ func (s *Server) handleDecommissionCreate(w http.ResponseWriter, r *http.Request
 	// last-known names to enrich with, and no honest zone to sit in.
 	departure, ok := s.findDeparture(req.Device, req.CIDR)
 	if !ok {
-		http.Error(w, "no segment departure is pending for that range", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "no segment departure is pending for that range")
 		return
 	}
 
@@ -331,7 +331,7 @@ func (s *Server) handleDecommissionCreate(w http.ResponseWriter, r *http.Request
 	if strings.TrimSpace(req.CleanWindow) != "" {
 		parsed, err := time.ParseDuration(req.CleanWindow)
 		if err != nil {
-			http.Error(w, "cleanWindow is not a duration", http.StatusBadRequest)
+			writeProblem(w, http.StatusBadRequest, "cleanWindow is not a duration")
 			return
 		}
 		window = parsed
@@ -387,11 +387,11 @@ type dismissDecommissionRequest struct {
 // which is a real second decommission with its own clock.
 func (s *Server) handleDecommissionDismiss(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	if s.RouterState == nil {
-		http.Error(w, "no router state is available", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "no router state is available")
 		return
 	}
 	var req dismissDecommissionRequest
@@ -401,11 +401,11 @@ func (s *Server) handleDecommissionDismiss(w http.ResponseWriter, r *http.Reques
 	}
 	cidr, err := decommission.NormaliseCIDR(req.CIDR)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if !s.RouterState.AckDeparture(req.Device, cidr) {
-		http.Error(w, "no segment departure is pending for that range", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "no segment departure is pending for that range")
 		return
 	}
 	s.Audit.Record(auditActor(r), "decommission.dismiss", req.Device, cidr)
@@ -432,11 +432,11 @@ type forceDecommissionRequest struct {
 // and the reason this is not simply a delete.
 func (s *Server) handleDecommissionForce(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	if s.Decommissions == nil {
-		http.Error(w, "decommission watches are not available on this deployment", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "decommission watches are not available on this deployment")
 		return
 	}
 	var req forceDecommissionRequest
@@ -445,7 +445,7 @@ func (s *Server) handleDecommissionForce(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if strings.TrimSpace(req.Reason) == "" {
-		http.Error(w, "a reason is required: forcing a segment off the map while its traffic persists is a recorded override, and an override with no reason records only that someone clicked through", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "a reason is required: forcing a segment off the map while its traffic persists is a recorded override, and an override with no reason records only that someone clicked through")
 		return
 	}
 	actor := auditActor(r)
@@ -479,11 +479,11 @@ func (s *Server) handleDecommissionForce(w http.ResponseWriter, r *http.Request)
 // the watch's own state is what refused it.
 func (s *Server) handleDecommissionUndo(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	if s.Decommissions == nil {
-		http.Error(w, "decommission watches are not available on this deployment", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "decommission watches are not available on this deployment")
 		return
 	}
 	stored, err := s.Decommissions.Restore(r.PathValue("id"), time.Now())
@@ -513,11 +513,11 @@ type deleteDecommissionRequest struct {
 // the map.
 func (s *Server) handleDecommissionDelete(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	if s.Decommissions == nil {
-		http.Error(w, "decommission watches are not available on this deployment", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "decommission watches are not available on this deployment")
 		return
 	}
 	var req deleteDecommissionRequest
@@ -623,12 +623,12 @@ func (s *Server) refreshDecommissionCoverage() {
 func writeDecommissionError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, decommission.ErrNoSuchWatch):
-		http.Error(w, err.Error(), http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, decommission.ErrAlreadyEnded),
 		errors.Is(err, decommission.ErrNotRetired),
 		errors.Is(err, decommission.ErrUndoExpired):
-		http.Error(w, err.Error(), http.StatusConflict)
+		writeProblem(w, http.StatusConflict, err.Error())
 	default:
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 	}
 }

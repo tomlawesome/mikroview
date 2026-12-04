@@ -163,7 +163,7 @@ func (s *Server) editorUnlocked(r *http.Request, now time.Time) bool {
 
 // reauthHeader names the response header that tells the frontend an
 // unlock has lapsed, the way gauntlet's door uses X-Auth-Gate. The body
-// stays plain text like every other route.
+// is a problem document like every other error (#1502).
 const reauthHeader = "X-Config-Reauth"
 
 // writeReauth is the refusal every unlock-gated route gives once the
@@ -171,11 +171,11 @@ const reauthHeader = "X-Config-Reauth"
 // cue to ask for the password again rather than to sign the admin out.
 func writeReauth(w http.ResponseWriter) {
 	w.Header().Set(reauthHeader, "required")
-	http.Error(w, "the config editor's unlock has lapsed -- enter your password again", http.StatusUnauthorized)
+	writeProblem(w, http.StatusUnauthorized, "the config editor's unlock has lapsed -- enter your password again")
 }
 
 func writeEditorError(w http.ResponseWriter, status int, msg string) {
-	http.Error(w, msg, status)
+	writeProblem(w, status, msg)
 }
 
 // editorGate is the check every editor route starts with: an admin

@@ -22,7 +22,7 @@ import (
 // 400 -- filtering to nothing is a valid, unremarkable answer.
 func (s *Server) handleSuggestionsList(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 
@@ -73,18 +73,18 @@ func suggestErrorStatus(err error) int {
 // it's deferred until that data exists, not built half-right.
 func (s *Server) handleSuggestionsAccept(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 
 	id := r.PathValue("id")
 	candidate, ok := s.Suggest.Get(id)
 	if !ok {
-		http.Error(w, "not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "not found")
 		return
 	}
 	if candidate.Status != suggest.StatusOff {
-		http.Error(w, suggest.ErrNotOff.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, suggest.ErrNotOff.Error())
 		return
 	}
 
@@ -109,12 +109,12 @@ func (s *Server) handleSuggestionsAccept(w http.ResponseWriter, r *http.Request)
 		// the moment it exists.
 		e.Ports = s.DefaultWatchPorts
 		if len(e.Ports) == 0 {
-			http.Error(w, "no default ports are configured to watch, so this suggestion cannot be turned into an entry -- "+
-				"set flags.criticalPorts, or create the entry by hand with the ports you want", http.StatusBadRequest)
+			writeProblem(w, http.StatusBadRequest, "no default ports are configured to watch, so this suggestion cannot be turned into an entry -- "+
+				"set flags.criticalPorts, or create the entry by hand with the ports you want")
 			return
 		}
 	default:
-		http.Error(w, "this suggestion cannot be accepted yet", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "this suggestion cannot be accepted yet")
 		return
 	}
 
@@ -130,7 +130,7 @@ func (s *Server) handleSuggestionsAccept(w http.ResponseWriter, r *http.Request)
 		if delErr := s.Definitions.DeleteExpectation(e.ID); delErr != nil {
 			apiLog.Warn("rolling back an accepted suggestion's expectation failed: " + delErr.Error())
 		}
-		http.Error(w, err.Error(), suggestErrorStatus(err))
+		writeProblem(w, suggestErrorStatus(err), err.Error())
 		return
 	}
 
@@ -145,13 +145,13 @@ func (s *Server) handleSuggestionsAccept(w http.ResponseWriter, r *http.Request)
 // is the same tier of decision as accepting one -- user, per #653.
 func (s *Server) handleSuggestionsHide(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 
 	id := r.PathValue("id")
 	if err := s.Suggest.Hide(id); err != nil {
-		http.Error(w, err.Error(), suggestErrorStatus(err))
+		writeProblem(w, suggestErrorStatus(err), err.Error())
 		return
 	}
 	c, _ := s.Suggest.Get(id)
@@ -165,13 +165,13 @@ func (s *Server) handleSuggestionsHide(w http.ResponseWriter, r *http.Request) {
 // User-tier (#653), same as hide/accept.
 func (s *Server) handleSuggestionsUnhide(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 
 	id := r.PathValue("id")
 	if err := s.Suggest.Unhide(id); err != nil {
-		http.Error(w, err.Error(), suggestErrorStatus(err))
+		writeProblem(w, suggestErrorStatus(err), err.Error())
 		return
 	}
 	c, _ := s.Suggest.Get(id)
@@ -207,7 +207,7 @@ type suggestResetRequest struct {
 // safeguard a user and an admin are equally bound by.
 func (s *Server) handleSuggestionsReset(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 
@@ -217,7 +217,7 @@ func (s *Server) handleSuggestionsReset(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if !req.Confirm {
-		http.Error(w, `this permanently deletes every watchlist entry -- resend with {"confirm": true} to proceed`, http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, `this permanently deletes every watchlist entry -- resend with {"confirm": true} to proceed`)
 		return
 	}
 
@@ -230,7 +230,7 @@ func (s *Server) handleSuggestionsReset(w http.ResponseWriter, r *http.Request) 
 		// two exactly the way this handler's own doc comment warns
 		// against.
 		apiLog.Error("resetting the watchlist failed: " + err.Error())
-		http.Error(w, "resetting the watchlist failed, so nothing was changed", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "resetting the watchlist failed, so nothing was changed")
 		return
 	}
 	if err := s.Suggest.Reset(); err != nil {

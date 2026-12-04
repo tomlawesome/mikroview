@@ -257,7 +257,7 @@ func (s *Server) withdrawPermittedFor(w http.ResponseWriter, id, actor string) b
 	}
 	if err := s.unpermitFlagEvidence(rec, actor); err != nil {
 		s.Flags.RecordPermitted(id, rec)
-		http.Error(w, "taking the permitted destinations back off the watchlist failed, so the verdict was left as it was: "+err.Error(), http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "taking the permitted destinations back off the watchlist failed, so the verdict was left as it was: "+err.Error())
 		return false
 	}
 	return true

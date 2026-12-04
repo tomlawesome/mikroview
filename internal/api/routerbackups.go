@@ -190,7 +190,7 @@ func (s *Server) handleRouterBackupDownload(w http.ResponseWriter, r *http.Reque
 	generation := r.PathValue("generation")
 	kind := r.PathValue("kind")
 	if kind != backupvault.KindBackup && kind != backupvault.KindRsc {
-		http.Error(w, "kind must be \"backup\" or \"rsc\"", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "kind must be \"backup\" or \"rsc\"")
 		return
 	}
 
@@ -206,7 +206,7 @@ func (s *Server) handleRouterBackupDownload(w http.ResponseWriter, r *http.Reque
 
 	data, err := s.Vault.Open(device, generation, kind)
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "not found")
 		return
 	}
 
@@ -310,7 +310,7 @@ func (s *Server) keepRequest(w http.ResponseWriter, r *http.Request) (device, ge
 	device = r.PathValue("device")
 	generation = r.PathValue("generation")
 	if device == "" || generation == "" {
-		http.Error(w, "invalid request path", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "invalid request path")
 		return "", "", false
 	}
 	return device, generation, true
@@ -321,14 +321,14 @@ func (s *Server) keepRequest(w http.ResponseWriter, r *http.Request) (device, ge
 func writeRouterBackupKeepError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, backupvault.ErrBadComment):
-		http.Error(w, fmt.Sprintf("say why you are keeping it -- 1 to %d characters, on one line", backupvault.MaxCommentRunes), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, fmt.Sprintf("say why you are keeping it -- 1 to %d characters, on one line", backupvault.MaxCommentRunes))
 	case errors.Is(err, backupvault.ErrNotFound):
-		http.Error(w, "not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "not found")
 	case errors.Is(err, backupvault.ErrAlreadyProtected):
-		http.Error(w, "that backup is already kept", http.StatusConflict)
+		writeProblem(w, http.StatusConflict, "that backup is already kept")
 	case errors.Is(err, backupvault.ErrDisabled):
-		http.Error(w, "the router-backup vault is not enabled", http.StatusConflict)
+		writeProblem(w, http.StatusConflict, "the router-backup vault is not enabled")
 	default:
-		http.Error(w, "the vault refused that", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "the vault refused that")
 	}
 }

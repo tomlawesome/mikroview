@@ -177,7 +177,7 @@ func (s *Server) handleSetupCommands(w http.ResponseWriter, r *http.Request) {
 		req.Address = s.Setup.Address()
 	}
 	if err := validateSetupCommandsRequest(req); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
