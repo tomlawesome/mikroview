@@ -3,8 +3,10 @@
 package api
 
 import (
+	"io"
 	"net/http"
 	"net/netip"
+	"strings"
 	"time"
 )
 
@@ -134,8 +136,20 @@ func (s *Server) RestrictToAllowList(next http.Handler) http.Handler {
 			s.Audit.Record(auditActorServer, "ui.address_refused", ip,
 				"ui.allow does not list this address")
 		}
-		// A bare 403, and nothing about what is behind the wall.
-		writeProblem(w, http.StatusForbidden, "access not allowed")
+		// A bare 403, and nothing about what is behind the wall. Under
+		// /api/ it is a problem document like every other API error
+		// (#1502); a page load gets the plain line a browser shows as
+		// words, not a JSON object a person would have to read.
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			writeProblem(w, http.StatusForbidden, "access not allowed")
+			return
+		}
+		h := w.Header()
+		h.Set("Content-Type", "text/plain; charset=utf-8")
+		h.Set("Cache-Control", "no-store")
+		h.Set("X-Content-Type-Options", "nosniff")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, "access not allowed\n")
 	})
 }
 
