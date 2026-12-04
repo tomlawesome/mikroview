@@ -318,15 +318,22 @@ export function collectRepositoryPins(root = repositoryRoot) {
     gitlabCi: gitlabCiText === undefined ? undefined : { file: ".gitlab-ci.yml", text: gitlabCiText },
   });
 
-  // live-check.Dockerfile is a second Dockerfile at the repo root (the gate
-  // image, #1004) with its own FROM line -- extractImagePins only takes one
-  // `dockerfile` argument, so it is scanned as a second pass and merged in,
-  // rather than reshaping that function's signature for one extra file (#1078).
-  if (liveCheckDockerfileText !== undefined) {
-    const liveCheckPins = extractImagePins({
-      dockerfile: { file: "live-check.Dockerfile", text: liveCheckDockerfileText },
-    });
-    for (const [reference, locations] of liveCheckPins) {
+  // Every other *.Dockerfile at the repo root -- live-check.Dockerfile (the
+  // gate image, #1004) and ci-tools-signing.Dockerfile (the signing jobs'
+  // tools image, #1613) -- has its own FROM line. extractImagePins only
+  // takes one `dockerfile` argument, so each is scanned as a further pass
+  // and merged in, rather than reshaping that function's signature (#1078).
+  let rootEntries;
+  try {
+    rootEntries = readdirSync(root);
+  } catch {
+    rootEntries = [];
+  }
+  for (const entry of rootEntries.filter((e) => e.endsWith(".Dockerfile")).sort()) {
+    const text = readIfExists(join(root, entry));
+    if (text === undefined) continue;
+    const extraPins = extractImagePins({ dockerfile: { file: entry, text } });
+    for (const [reference, locations] of extraPins) {
       if (!imagePins.has(reference)) imagePins.set(reference, new Set());
       for (const location of locations) imagePins.get(reference).add(location);
     }

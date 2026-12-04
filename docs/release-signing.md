@@ -164,8 +164,7 @@ daemon access to earn a digest lookup would be a poor trade.
 ## The signing tools image (#1613)
 
 `sign:release-digest` and `publish:ghcr` hold the cosign key and the GHCR
-token, so they are meant to install nothing while they run. Until the
-image is adopted (see below) they still run `apk add`. Their tools (bash,
+token, so they install nothing while they run. Their tools (bash,
 coreutils, curl, git, python3) are baked into
 `ci-tools-signing.Dockerfile`, built from the same digest-pinned docker
 CLI base the jobs used before, by `build:ci-tools-signing` into
@@ -186,8 +185,7 @@ To adopt a build (the first time, and after any Dockerfile or base bump):
    this project's registry, so the signing runner must be able to pull it
    (the job token reads it; the owner confirms on the first run).
 
-Until step 2, the two jobs still run `apk add` on the docker CLI image.
-Renovate moves the `FROM` digest in the Dockerfile (its `dockerfile`
+The first build was adopted on 2026-12-04 (#1613). Renovate moves the `FROM` digest in the Dockerfile (its `dockerfile`
 manager matches `*.Dockerfile`) but cannot move the digest in the two
 `image:` lines, since it has no credentials for this registry: a base bump
 means repeating the steps above.

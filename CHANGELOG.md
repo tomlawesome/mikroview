@@ -186,6 +186,11 @@ rewritten.
   2 MiB export to Tune logging, sent by any signed-in account, kept a core
   busy for minutes. Both now grow in step with the rule count; every
   label handed out is the same as before.
+- **The release jobs that hold keys install nothing while they run**
+  (#1613). Signing, publishing to GHCR and mirroring to GitHub used to
+  fetch packages next to the signing key, the GHCR token or the deploy
+  key. They now run on images pinned by digest with their tools already
+  inside, so a changed upstream package cannot run beside a key.
 
 ## [0.7.1] - 2026-11-26
 
