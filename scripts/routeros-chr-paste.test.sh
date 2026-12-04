@@ -89,10 +89,11 @@ run_case() {
 }
 
 # leaks TEXT TOKEN: true if any 8-character run of TOKEN is in TEXT once
-# escape sequences and line breaks are removed.
+# escape sequences, line breaks and the "> " continuation markers a wrapped
+# line gains are removed (so 6-character pieces split by markers rejoin).
 leaks() {
   local flat tok="$2" i
-  flat="$(printf '%s' "$1" | sed -E $'s/\x1b\\[[0-9;?]*[A-Za-z]//g' | tr -d '\r\n')"
+  flat="$(printf '%s' "$1" | sed -E $'s/\x1b\\[[0-9;?]*[A-Za-z]//g' | tr -d '\r\n' | sed 's/> //g')"
   for ((i = 0; i + 8 <= ${#tok}; i++)); do
     case "$flat" in *"${tok:i:8}"*) echo true; return ;; esac
   done
