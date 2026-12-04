@@ -185,7 +185,9 @@ To adopt a build (the first time, and after any Dockerfile or base bump):
    this project's registry, so the signing runner must be able to pull it
    (the job token reads it; the owner confirms on the first run).
 
-The first build was adopted on 2026-12-04 (#1613). Renovate moves the `FROM` digest in the Dockerfile (its `dockerfile`
+The first build was adopted on 2026-12-04 (#1613).
+
+Renovate moves the `FROM` digest in the Dockerfile (its `dockerfile`
 manager matches `*.Dockerfile`) but cannot move the digest in the two
 `image:` lines, since it has no credentials for this registry: a base bump
 means repeating the steps above.
