@@ -107,8 +107,11 @@ func TestUIAllowRefusesAnAddressOutsideTheList(t *testing.T) {
 	if strings.Contains(strings.ToLower(body), "<html") || strings.Contains(body, "<!DOCTYPE") {
 		t.Errorf("the refusal served HTML, not a plain 403 -- an address that may not see the app must not be offered its login screen: %q", body)
 	}
-	if d := problemDetail(t, w.Header().Get("Content-Type"), w.Body.Bytes()); d != "access not allowed" {
-		t.Errorf("detail = %q, want %q", d, "access not allowed")
+	if ct := w.Header().Get("Content-Type"); ct != "text/plain; charset=utf-8" {
+		t.Errorf("Content-Type = %q, want %q (only /api/ errors are problem details)", ct, "text/plain; charset=utf-8")
+	}
+	if got := strings.TrimSpace(body); got != "access not allowed" {
+		t.Errorf("body = %q, want %q", got, "access not allowed")
 	}
 
 	entries := auditEntries(t, s)
@@ -120,6 +123,26 @@ func TestUIAllowRefusesAnAddressOutsideTheList(t *testing.T) {
 	}
 	if entries[0].Target != "203.0.113.9" {
 		t.Errorf("audit target = %q, want the refused address %q", entries[0].Target, "203.0.113.9")
+	}
+}
+
+// TestUIAllowRefusalUnderAPIIsAProblem: a refusal under /api/ is an API
+// error, so it is RFC 9457 problem details (issue 1502).
+func TestUIAllowRefusalUnderAPIIsAProblem(t *testing.T) {
+	s := uiAllowServer(t, []string{"192.168.1.0/24"})
+	h, reached := uiAllowReached(s)
+
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, uiAllowRequest("/api/events", "203.0.113.9:4001", ""))
+
+	if *reached {
+		t.Error("a request from outside ui.allow reached the handler behind the gate")
+	}
+	if w.Code != http.StatusForbidden {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusForbidden)
+	}
+	if d := problemDetail(t, w.Header().Get("Content-Type"), w.Body.Bytes()); d != "access not allowed" {
+		t.Errorf("detail = %q, want %q", d, "access not allowed")
 	}
 }
 
