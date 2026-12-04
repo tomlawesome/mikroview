@@ -1563,7 +1563,9 @@ describe("EngineRoom's three newest settings groups (#1218 finding 15)", () => {
     await settle()
 
     const group = document.getElementById('engineroom-new-settings') as HTMLElement
-    expect(within(group).getByText(/dbPath: \/etc\/mikroview\/GeoLite2-Country\.mmdb/)).toBeTruthy()
+    // #1587: the server's settings are a list to tick; the YAML block
+    // appears only once something is ticked.
+    expect(within(group).getByLabelText('include geoip')).toBeTruthy()
   })
 
   it('a viewer sees no "new settings" group at all', async () => {

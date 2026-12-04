@@ -14,12 +14,11 @@
 // and plain scalars, | and > block scalars) by indentation, in the style of
 // gitlab-image.test.mjs's block(): `on` stays the plain key "on".
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { root } from "./test-support.mjs";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const WF = ".github/workflows";
 
 function scalar(v) {

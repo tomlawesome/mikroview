@@ -25,6 +25,21 @@ type MissingSetting struct {
 	// would drift from docs/configuration.md's real explanation the
 	// moment either one changed and nothing would notice.
 	Block string
+	// Name is every top-level key Block introduces, joined by " · " --
+	// "ruleNames · hostNames" for the one section that sets two. Equal
+	// to Key everywhere else.
+	Name string
+	// Description, Default, Group and Reference are the setting's brief
+	// for Settings ▸ Upgrade's list (#1587), from upgradeNotes -- the one
+	// source docs/configuration.md's "New settings at a glance" table is
+	// generated from. Description is one plain line; Default is what
+	// MikroView does while the setting is left out; Group is one of the
+	// Group* constants; Reference is the heading anchor of the setting's
+	// own entry in docs/configuration.md, "" when it has none.
+	Description string
+	Default     string
+	Group       string
+	Reference   string
 }
 
 // MissingSettings reports every MissingSetting for runningYAML -- the
@@ -70,7 +85,12 @@ func MissingSettings(exampleYAML, runningYAML []byte) ([]MissingSetting, error) 
 		if !sec.commented || present[sec.key] {
 			continue
 		}
-		out = append(out, MissingSetting{Key: sec.key, Block: sec.block})
+		m := MissingSetting{Key: sec.key, Block: sec.block, Name: strings.Join(sec.keys, " · ")}
+		if n, ok := upgradeNoteFor(sec.key); ok {
+			m.Description, m.Default, m.Group = n.Description, n.Default, n.Group
+			m.Reference = headingAnchor(n.Section)
+		}
+		out = append(out, m)
 	}
 	return out, nil
 }
@@ -128,6 +148,7 @@ func presentTopLevelKeys(raw []byte) (map[string]bool, error) {
 // documents.
 type exampleSection struct {
 	key       string
+	keys      []string // every valid key introduced at zero indentation, key first
 	commented bool
 	block     string
 }
@@ -177,9 +198,9 @@ func parseExampleSections(text string, valid map[string]bool) []exampleSection {
 		if len(current) == 0 {
 			return
 		}
-		if key, commented, ok := sectionKey(current, valid); ok {
+		if keys, commented, ok := sectionKeys(current, valid); ok {
 			block := strings.TrimRight(strings.Join(current, "\n"), "\n")
-			sections = append(sections, exampleSection{key: key, commented: commented, block: block})
+			sections = append(sections, exampleSection{key: keys[0], keys: keys, commented: commented, block: block})
 		}
 		current = nil
 	}
@@ -206,10 +227,10 @@ func parseExampleSections(text string, valid map[string]bool) []exampleSection {
 	return sections
 }
 
-// sectionKey finds the line in lines that introduces one of valid's
-// keys at zero indentation, and reports whether that line was itself
-// commented out.
-func sectionKey(lines []string, valid map[string]bool) (key string, commented bool, ok bool) {
+// sectionKeys finds every line in lines that introduces one of valid's
+// keys at zero indentation, and reports whether the first such line was
+// itself commented out. The first key names the section.
+func sectionKeys(lines []string, valid map[string]bool) (keys []string, commented bool, ok bool) {
 	for _, line := range lines {
 		dekeyed := stripCommentMarker(line)
 		if strings.HasPrefix(dekeyed, " ") {
@@ -219,7 +240,10 @@ func sectionKey(lines []string, valid map[string]bool) (key string, commented bo
 		if m == nil || !valid[m[1]] {
 			continue
 		}
-		return m[1], strings.HasPrefix(line, "#"), true
+		if len(keys) == 0 {
+			commented = strings.HasPrefix(line, "#")
+		}
+		keys = append(keys, m[1])
 	}
-	return "", false, false
+	return keys, commented, len(keys) > 0
 }

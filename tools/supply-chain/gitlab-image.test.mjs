@@ -4,34 +4,16 @@
 // the real .gitlab-ci.yml (and the two scripts it calls) as text, in the same
 // node:test style as trivy-scans.test.mjs.
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { ciBlocks, read, scratchDir } from "./test-support.mjs";
 
-const tmpdirSync = () => mkdtempSync(join(tmpdir(), "gate-"));
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const read = (p) => readFileSync(join(root, p), "utf8");
+const tmpdirSync = () => scratchDir("gate-");
 const ci = read(".gitlab-ci.yml");
+const { block, job } = ciBlocks(ci);
 
-// Non-comment text of a top-level key: from `name:` to the next top-level key.
-function block(name) {
-  const lines = ci.split("\n");
-  const start = lines.findIndex((l) => l.startsWith(`${name}:`));
-  if (start < 0) return null;
-  let end = lines.length;
-  for (let i = start + 1; i < lines.length; i++) {
-    if (/^[^\s#-][^\n]*:/.test(lines[i])) { end = i; break; }
-  }
-  return lines.slice(start, end).filter((l) => !/^\s*#/.test(l)).join("\n");
-}
-function job(name) {
-  const b = block(name);
-  assert.ok(b, `no job ${name} in .gitlab-ci.yml`);
-  return b;
-}
 
 // Run the leading part of a job's script (everything before its first
 // `docker version` / `docker load`) under bash, with node, apk and docker

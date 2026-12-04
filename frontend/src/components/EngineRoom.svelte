@@ -1312,7 +1312,7 @@
            itself is always here and Settings' order never depends on
            what the config happens to be missing. -->
       {#if isAdmin}
-        <div class="stsection wide" id="engineroom-new-settings">
+        <div class="stsection" id="engineroom-new-settings">
           <h3>new settings</h3>
           <ConfigUpgrade />
         </div>

@@ -266,3 +266,43 @@
   .wiz .track .seg, .wiz .track .now { transition: none; }
   .wiz .att i, .wiz .obs::before, .wiz .track .stn .dot { animation: none !important; }
 }
+
+/* Paste once, round 17 AV (#1585, #1594): the instruction and the block
+   below the track, folded to one line when the certificate lights, and the
+   enrol timer as a bar -- the whole blue-amber-orange journey painted on
+   the rail, the fill uncovering it, the time riding on its head. */
+.wiz .pastebox { align-self: stretch; max-width: 720px; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+.wiz .pastebox .instr { margin: 0; font-size: 13px; line-height: 1.55; color: var(--fg-muted); }
+.wiz .pastebox .copyrow .token-life { margin-left: auto; }
+.wiz .copied-at { font-size: 12.5px; color: var(--fg-muted); }
+.wiz .fold { align-self: stretch; max-width: 720px; border: 1px solid var(--border); border-radius: 6px; display: flex; flex-direction: column; }
+.wiz .fold-h { display: flex; align-items: center; gap: 12px; padding: 9px 12px; font-size: 13px; color: var(--fg-muted); }
+.wiz .fold-h b { color: var(--fg); font-weight: 600; }
+.wiz .fold-h .linkish { margin-left: auto; }
+.wiz .fold.shown { padding-bottom: 12px; }
+.wiz .fold.shown .fold-h { border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+.wiz .fold.shown > pre.script, .wiz .fold.shown > .copyrow { margin: 0 12px; align-self: stretch; }
+.wiz .fold.shown > pre.script { max-height: calc(9 * 1.6em + 24px); }
+.wiz .fold.shown > .copyrow { margin-top: 10px; }
+.wiz .fold .copyrow .instr { font-size: 12.5px; color: var(--fg-muted); }
+.wiz .cautionbox.longwait p { margin: 0 0 6px; }
+.wiz .cautionbox.longwait ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+
+.wiz .tm { align-self: stretch; max-width: 720px; box-sizing: border-box; border: 1px solid color-mix(in oklab, var(--ink) 45%, transparent); border-radius: 8px; background: color-mix(in oklab, var(--ink) 6%, transparent); transition: border-color 600ms, background-color 600ms; flex-shrink: 0; }
+.wiz .tm-say { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.wiz .tm-say b { font-size: 14px; font-weight: 600; color: var(--fg); }
+.wiz .tm-say span { font-size: 12.5px; line-height: 1.5; color: var(--fg-muted); }
+.wiz .tm [data-tm] { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink); }
+.wiz .tm.long { display: flex; flex-direction: column; gap: 30px; padding: 14px 18px 30px; }
+.wiz .tm-rail { position: relative; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--hair-2) 50%, transparent); }
+.wiz .tm-fill { position: absolute; inset: 0; border-radius: 4px; background: linear-gradient(90deg, var(--log), var(--now) 50%, var(--warn)); clip-path: inset(0 calc((1 - var(--f)) * 100%) 0 0 round 4px); box-shadow: 0 0 10px color-mix(in oklab, var(--ink) 50%, transparent); }
+.wiz .tm.long.landed .tm-fill { background: var(--accept); }
+.wiz .tm-head { position: absolute; left: calc(var(--f) * 100%); top: -5px; width: 2px; height: 18px; background: var(--ink); border-radius: 1px; }
+.wiz .tm-head b { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.wiz .tm-head.end b { left: auto; right: 0; transform: none; }
+.wiz .tm-head.start b { left: 0; transform: none; }
+.wiz .tm-rail i { position: absolute; top: 12px; width: 1px; height: 5px; background: var(--fg-dim); }
+.wiz .tm-rail i em { position: absolute; top: 7px; left: 50%; transform: translateX(-50%); font: normal 11px var(--font-mono); color: var(--fg-dim); }
+.wiz .tm-rail i:first-of-type em { transform: none; left: 0; }
+.wiz .tm-rail i:last-of-type em { transform: none; left: auto; right: 0; }
+@media (prefers-reduced-motion: reduce) { .wiz .tm { transition: none; } }

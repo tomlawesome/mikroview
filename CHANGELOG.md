@@ -16,8 +16,40 @@ rewritten.
 
 ## [Unreleased]
 
+### Added
+
+- **An OpenAPI 3.1 description of the API** (#1501). `docs/api/openapi.yaml`
+  lists every route in the server's route table. The routes outside callers use
+  (read-only API token reads, the ingest pushes and the drop-list routes) carry
+  full request and response shapes; the other session routes carry a summary
+  and are filled in over time. A test checks the file against the route table,
+  so it cannot fall behind. Sign-in (`/api/auth/*`), token management
+  (`/api/tokens`) and `/ca.crt` are served by gauntlet, outside that table, and
+  are not described there yet.
+
 ### Changed
 
+- **First-time second-step setup skips the password just after sign-in**
+  (#1582). Setting up the first authenticator app or passkey no longer asks
+  for the password again within 5 minutes of typing it at sign-in; after
+  that, and when adding a factor from Settings, it still asks.
+- **Sign-in library moves to gauntlet v0.4.8, and the accounts cannot be
+  rolled back** (#1565, #1582). The first time this version saves the
+  accounts -- a sign-in or any account change can -- it writes them in a
+  newer format (gauntlet's accounts document version 11), and an older
+  MikroView refuses to read it. Once this
+  version has run, going back to an earlier one means restoring the
+  accounts from a backup taken before the upgrade, losing any account
+  changes made since. Take that backup before upgrading.
+- **New settings are a list you tick** (#1587). Settings ▸ Upgrade lists
+  each setting this version understands that your config.yaml does not
+  set, with one line on what it does and what MikroView does without it.
+  Tick the ones you want and copy one block built from them, ready to
+  paste into config.yaml.
+- **RouterOS below 7.23 is no longer supported** (#1601). The setup block
+  the wizard pastes fails on 7.18, 7.18.2 and every release up to 7.22.2,
+  so the minimum is now 7.23. Upgrade RouterOS first, then paste the
+  block.
 - **The fasttrack dummy rule no longer counts as a rule** (#1590). The
   Fall's bands, the Topography, Entities and router-lookup rule counts and
   a watchlist entry's coverage skip the dynamic row RouterOS adds when
@@ -27,6 +59,9 @@ rewritten.
   "drop box is closed" caution is no longer a separate box under Back up
   nightly: it is a labelled fifth row, with the password field, Open and
   Cancel in that row at the form's own width.
+- **The learning notice leads on a fresh setup** (#1598). While baselines
+  are still warming, one notice at the top of the Flags panel says so and
+  links to the provisional flags below, instead of explaining it on the shelf.
 - **API refusals use one wording each** (#1513). A bad request body
   answers `invalid request body`, a missing admin role `admin role
   required`, and too many attempts `too many attempts, try again later`.
@@ -36,6 +71,10 @@ rewritten.
 
 ### Fixed
 
+- **The paste instructions stay on screen after Copy** (#1585, #1594). The
+  block and Copy stay until the router answers, so a lost clipboard is one
+  press away. A bar shows the wait for the router's first message, which
+  can take up to 3 minutes.
 - **Log every rule no longer hands you a command for the wrong rule**
   (#1602). On a router whose setup block predates v0.8.0, with fasttrack
   on, the `[find numbers=N]` commands it gave pointed one rule too early,

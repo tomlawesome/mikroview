@@ -1,0 +1,3492 @@
+# MikroView HTTP API, OpenAPI 3.1 (#1501).
+#
+# The route-table test keeps this document complete: internal/api/openapi_test.go
+# fails when a route in the server's route table is missing here, or when this
+# file names a route the server does not register. Add or remove the operation
+# here in the same change as the route. Sign-in (/api/auth/*), token management
+# (/api/tokens) and /ca.crt are served by gauntlet, outside that table, and are
+# not described here yet.
+#
+# Detail varies by audience. The routes outside callers use (read-only API
+# token reads, ingest pushes and the drop-list routes) carry full request and
+# response schemas. The remaining session routes carry a summary, a tag, path
+# parameters and a generic response; their shapes are in docs/configuration.md
+# (API reference) and frontend/src/lib/types.ts until they are filled in here.
+openapi: 3.1.0
+info:
+  title: MikroView API
+  version: 0.8.0-dev
+  summary: HTTP API of the MikroView firewall-log interrogation helper.
+  description: |-
+    The web interface and the server ship in one binary, so the API carries no
+    version number of its own; `info.version` tracks the release this
+    description was written against. A change to the API is recorded in
+    CHANGELOG.md.
+
+    This description is kept complete by a route-table test
+    (internal/api/openapi_test.go): every route in the server's route table
+    appears here, and nothing else does. Sign-in (`/api/auth/*`), token
+    management (`/api/tokens`) and `/ca.crt` are served by gauntlet, outside
+    that table, and are not described here yet.
+
+    **Authentication.** Most routes need a session cookie. Every
+    `POST`/`PUT`/`PATCH`/`DELETE` request made with a session also needs the
+    `X-Requested-With: mikroview` header (a CSRF mitigation). Five read routes
+    also accept a read-only API token as `Authorization: Bearer <token>`. The
+    two ingest routes take only an ingest token and the drop-list feed only
+    the drop-list pull key. Any request with an `Authorization` header that is
+    not `Bearer` is refused.
+
+    **Errors.** Two shapes, depending on which layer refuses. Refusals by the
+    authentication layer (no or invalid credentials, a missing CSRF header, a
+    sign-in step still owed, and everything under `/api/auth/` and
+    `/api/tokens`) are RFC 9457 Problem Details with
+    `Content-Type: application/problem+json`. MikroView's own handlers answer
+    errors as `text/plain` with a short message and the usual status. Branch
+    on the status code and, for problem+json, on the `type` link, not on the
+    wording.
+  license:
+    name: AGPL-3.0-only
+    identifier: AGPL-3.0-only
+servers:
+  - url: /
+    description: The instance that serves this document.
+tags:
+  - {name: 'Events', description: 'Firewall log events'}
+  - {name: 'Flags', description: 'Behavioural flags and verdicts'}
+  - {name: 'Stats', description: 'Counters and series'}
+  - {name: 'Devices', description: 'Routers and syslog sources'}
+  - {name: 'Matches', description: 'Watchlist match log'}
+  - {name: 'Ingest', description: 'Pushes from a router, with an ingest token'}
+  - {name: 'Drop list', description: 'Operator-authored ranges to block, and the router-facing feed'}
+  - {name: 'Routers', description: 'State pushed by routers, and the rules and networks read from it'}
+  - {name: 'Topology', description: 'Port, trace and door views'}
+  - {name: 'Definitions', description: 'Detection and expectation definitions'}
+  - {name: 'Entities', description: 'Labels, tags and names'}
+  - {name: 'Coverage', description: 'Coverage-gap declarations'}
+  - {name: 'Hosts', description: 'Host presence and baselines'}
+  - {name: 'Decommission', description: 'Segment retirement'}
+  - {name: 'Suggestions', description: 'Suggested watchlist entries'}
+  - {name: 'Lookup', description: 'Reputation, geography and seen values'}
+  - {name: 'Settings', description: 'Instance settings'}
+  - {name: 'Setup', description: 'Setup wizard and logging tuning'}
+  - {name: 'Config', description: 'Config editor'}
+  - {name: 'Router backups', description: 'Router backup vault'}
+  - {name: 'Account', description: 'The signed-in user''s own settings'}
+  - {name: 'System', description: 'Health, upgrade and audit'}
+security:
+  - sessionCookie: []
+paths:
+  /api/audit:
+    get:
+      tags: [System]
+      operationId: getApiAudit
+      summary: 'Windowed slice of the admin audit log'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/baseline/off:
+    get:
+      tags: [Hosts]
+      operationId: getApiBaselineOff
+      summary: 'Baseline line register'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/baseline/{key}/expected:
+    put:
+      tags: [Hosts]
+      operationId: putApiBaselineKeyExpected
+      summary: 'Say a baseline line is meant to be there'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: key, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+    delete:
+      tags: [Hosts]
+      operationId: deleteApiBaselineKeyExpected
+      summary: 'Take the expected mark off a baseline line'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: key, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Done. Some routes answer 204 with no body.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/blocklist/builder:
+    get:
+      tags: [Drop list]
+      operationId: getApiBlocklistBuilder
+      summary: 'Blocklist builder: known-bad lists and what a router holds'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/blocklist/builder/commands:
+    post:
+      tags: [Drop list]
+      operationId: postApiBlocklistBuilderCommands
+      summary: 'Render the RouterOS block for the lists switched on'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/config/carry-forward:
+    post:
+      tags: [Config]
+      operationId: postApiConfigCarryForward
+      summary: 'Rewrite config text for this release'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/config/download:
+    post:
+      tags: [Config]
+      operationId: postApiConfigDownload
+      summary: 'Download the config file with secrets put back'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: The file or text.
+          content:
+            text/plain: {schema: {type: string}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/config/editor/open:
+    post:
+      tags: [Config]
+      operationId: postApiConfigEditorOpen
+      summary: 'Unlock the config editor (re-checks the admin password)'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/config/editor/reveal:
+    get:
+      tags: [Config]
+      operationId: getApiConfigEditorReveal
+      summary: 'Reveal the config editor''s secrets (within the unlock)'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/config/editor/summary:
+    get:
+      tags: [Config]
+      operationId: getApiConfigEditorSummary
+      summary: 'Config editor summary'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/config/problems:
+    get:
+      tags: [Config]
+      operationId: getApiConfigProblems
+      summary: 'Configuration warnings'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/config/snapshots:
+    get:
+      tags: [Config]
+      operationId: getApiConfigSnapshots
+      summary: 'List kept config snapshots'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+    post:
+      tags: [Config]
+      operationId: postApiConfigSnapshots
+      summary: 'Keep a config snapshot'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/config/snapshots/{id}:
+    get:
+      tags: [Config]
+      operationId: getApiConfigSnapshotsId
+      summary: 'One config snapshot with its text'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+    delete:
+      tags: [Config]
+      operationId: deleteApiConfigSnapshotsId
+      summary: 'Delete a config snapshot'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Done. Some routes answer 204 with no body.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/config/upgrade:
+    get:
+      tags: [Config]
+      operationId: getApiConfigUpgrade
+      summary: 'New settings available since the config was written'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/config/validate:
+    post:
+      tags: [Config]
+      operationId: postApiConfigValidate
+      summary: 'Validate config text'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/coverage/declarations:
+    get:
+      tags: [Coverage]
+      operationId: getApiCoverageDeclarations
+      summary: 'List coverage-gap declarations'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/coverage/declarations/{key}:
+    put:
+      tags: [Coverage]
+      operationId: putApiCoverageDeclarationsKey
+      summary: 'Create or replace a coverage-gap declaration'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: key, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+    delete:
+      tags: [Coverage]
+      operationId: deleteApiCoverageDeclarationsKey
+      summary: 'Remove a coverage-gap declaration'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: key, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Done. Some routes answer 204 with no body.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/decommission:
+    get:
+      tags: [Decommission]
+      operationId: getApiDecommission
+      summary: 'Pending retirement offers and live watches'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/decommission/dismiss:
+    post:
+      tags: [Decommission]
+      operationId: postApiDecommissionDismiss
+      summary: 'Decline a retirement offer'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/decommission/watches:
+    post:
+      tags: [Decommission]
+      operationId: postApiDecommissionWatches
+      summary: 'Accept a retirement offer, creating a watch'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/decommission/watches/{id}:
+    delete:
+      tags: [Decommission]
+      operationId: deleteApiDecommissionWatchesId
+      summary: 'Abandon a watch'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Done. Some routes answer 204 with no body.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/decommission/watches/{id}/force:
+    post:
+      tags: [Decommission]
+      operationId: postApiDecommissionWatchesIdForce
+      summary: 'Force-remove an active watch from the map'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/decommission/watches/{id}/undo:
+    post:
+      tags: [Decommission]
+      operationId: postApiDecommissionWatchesIdUndo
+      summary: 'Take a retirement back'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/definitions:
+    get:
+      tags: [Definitions]
+      operationId: getApiDefinitions
+      summary: 'List detection and expectation definitions'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+    post:
+      tags: [Definitions]
+      operationId: postApiDefinitions
+      summary: 'Create a custom definition'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/definitions/schema:
+    get:
+      tags: [Definitions]
+      operationId: getApiDefinitionsSchema
+      summary: 'Param schema of every definition'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/definitions/{id}:
+    get:
+      tags: [Definitions]
+      operationId: getApiDefinitionsId
+      summary: 'One definition'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+    put:
+      tags: [Definitions]
+      operationId: putApiDefinitionsId
+      summary: 'Change a definition'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+    delete:
+      tags: [Definitions]
+      operationId: deleteApiDefinitionsId
+      summary: 'Remove a custom definition'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Done. Some routes answer 204 with no body.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/definitions/{id}/clone:
+    post:
+      tags: [Definitions]
+      operationId: postApiDefinitionsIdClone
+      summary: 'Copy a definition'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/definitions/{id}/observing:
+    post:
+      tags: [Definitions]
+      operationId: postApiDefinitionsIdObserving
+      summary: 'Turn an inverted expectation''s observe mode on or off'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/definitions/{id}/promote:
+    post:
+      tags: [Definitions]
+      operationId: postApiDefinitionsIdPromote
+      summary: 'Promote observed destinations into an inverted expectation'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/definitions/{id}/replay:
+    post:
+      tags: [Definitions]
+      operationId: postApiDefinitionsIdReplay
+      summary: 'Re-run a definition over the stored corpus'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/definitions/{id}/reset:
+    post:
+      tags: [Definitions]
+      operationId: postApiDefinitionsIdReset
+      summary: 'Discard a shipped definition''s param overrides'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/devices:
+    get:
+      tags: [Devices]
+      operationId: getDevices
+      summary: Known devices and unattributed syslog sources
+      description: >-
+        Configured and auto-discovered devices, each with a read-time status.
+        Reachable with a session or a read-only API token.
+      security: [{sessionCookie: []}, {bearerToken: []}]
+      responses:
+        '200':
+          description: The devices, and the source addresses no router has claimed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DevicesResponse'}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+    post:
+      tags: [Devices]
+      operationId: postApiDevices
+      summary: 'Declare a syslog-only router by name'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/devices/macs:
+    get:
+      tags: [Devices]
+      operationId: getApiDevicesMacs
+      summary: 'Persisted MAC-registry history'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/devices/refused:
+    get:
+      tags: [Devices]
+      operationId: getApiDevicesRefused
+      summary: 'Syslog source addresses the listener has refused'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/devices/{id}:
+    delete:
+      tags: [Devices]
+      operationId: deleteApiDevicesId
+      summary: 'Remove a declared device'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Done. Some routes answer 204 with no body.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/devices/{id}/enrolment:
+    post:
+      tags: [Devices]
+      operationId: postApiDevicesIdEnrolment
+      summary: 'Mint or reroll a device enrolment token (re-checks the admin password)'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+    delete:
+      tags: [Devices]
+      operationId: deleteApiDevicesIdEnrolment
+      summary: 'Revoke a pending enrolment token'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Done. Some routes answer 204 with no body.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/devices/{id}/enrolment/address:
+    post:
+      tags: [Devices]
+      operationId: postApiDevicesIdEnrolmentAddress
+      summary: 'Point a pending enrolment token at a different address'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/doors/internet:
+    get:
+      tags: [Topology]
+      operationId: getApiDoorsInternet
+      summary: 'What the pushed rules let the internet reach'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/droplist:
+    get:
+      tags: [Drop list]
+      operationId: getDroplist
+      summary: Drop-list entries, the pull key's status and setup commands
+      description: >-
+        Admin only. The setup commands are rendered for the address query
+        parameter, falling back to the request's own Host.
+      security: [{sessionCookie: []}]
+      parameters:
+        - {name: address, in: query, schema: {type: string}, description: 'Hostname or address the router reaches this instance on. Anything outside letters, digits and the characters . - : [ ] falls back to Host.'}
+      responses:
+        '200':
+          description: The list.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DroplistResponse'}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+    post:
+      tags: [Drop list]
+      operationId: postDroplist
+      summary: Add a drop-list entry
+      description: Admin only.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DroplistCreateRequest'}
+      responses:
+        '201':
+          description: >-
+            The stored entry, with a warning when no router has reported its
+            own addresses yet, so the range could not be checked against them.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DroplistCreateResponse'}
+        '400':
+          description: >-
+            The body is invalid, flagID names no flag, or the range is refused
+            (not IPv4, too broad, not public, or one of the router's own).
+            Plain text naming the rule.
+          content:
+            text/plain: {schema: {type: string}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: The range is already listed. Plain text.
+          content:
+            text/plain: {schema: {type: string}}
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/droplist.rsc:
+    get:
+      tags: [Drop list]
+      operationId: getDroplistRsc
+      summary: The RouterOS-importable drop-list script
+      description: >-
+        What a router's scheduled /tool fetch pulls: a staging-list build
+        followed by a live-list swap, so a failed fetch or import never leaves
+        the live list empty. Authenticated by the drop-list pull key only; not
+        reachable with a session or any other token kind. Responses carry
+        Cache-Control no-store. A pull is never audited; the key's lastUsedAt
+        is the record.
+      security: [{droplistPullKey: []}]
+      responses:
+        '200':
+          description: The RouterOS script.
+          headers:
+            Cache-Control: {schema: {type: string, const: no-store}}
+          content:
+            text/plain:
+              schema: {type: string}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          description: The per-token rate limit is spent. Plain text.
+          content:
+            text/plain: {schema: {type: string}}
+        '503':
+          description: The drop list has no persisted entries to serve. Plain text.
+          content:
+            text/plain: {schema: {type: string}}
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/droplist/key:
+    post:
+      tags: [Drop list]
+      operationId: postDroplistKey
+      summary: Mint the drop-list pull key
+      description: >-
+        Admin only, and re-checks the caller's own password, from the same
+        per-account budget as device enrolment. Minting again replaces any
+        existing key. The key and the filled-in scheduler command are shown
+        exactly once.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DroplistKeyCreateRequest'}
+      responses:
+        '201':
+          description: The new key.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DroplistKeyCreateResponse'}
+        '400':
+          $ref: '#/components/responses/BadRequestText'
+        '401':
+          description: >-
+            No sign-in, or the password is missing or wrong (an existing key
+            keeps working).
+          content:
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
+            text/plain: {schema: {type: string}}
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: >-
+            The account signs in only through an identity provider and has no
+            password to re-check. Plain text.
+          content:
+            text/plain: {schema: {type: string}}
+        '429':
+          description: The password re-check budget is spent. Plain text.
+          content:
+            text/plain: {schema: {type: string}}
+        '503':
+          description: The key could not be stored. Plain text.
+          content:
+            text/plain: {schema: {type: string}}
+        default:
+          $ref: '#/components/responses/ErrorText'
+    delete:
+      tags: [Drop list]
+      operationId: deleteDroplistKey
+      summary: Revoke the drop-list pull key
+      description: Admin only.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '204':
+          description: Revoked.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: No pull key exists. Plain text.
+          content:
+            text/plain: {schema: {type: string}}
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/droplist/{cidr}:
+    delete:
+      tags: [Drop list]
+      operationId: deleteDroplistCidr
+      summary: Remove the entry for a range
+      description: >-
+        Admin only. The range is the rest of the path and contains a slash, for
+        example DELETE /api/droplist/203.0.113.0/24.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: cidr, in: path, required: true, schema: {type: string, examples: [203.0.113.0/24]}, description: 'The range, with its slash left as is.'}
+      responses:
+        '204':
+          description: Removed.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: No entry for that range. Plain text.
+          content:
+            text/plain: {schema: {type: string}}
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/entities:
+    get:
+      tags: [Entities]
+      operationId: getApiEntities
+      summary: 'List entities (labels and tags)'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+    post:
+      tags: [Entities]
+      operationId: postApiEntities
+      summary: 'Create or replace an entity'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+    delete:
+      tags: [Entities]
+      operationId: deleteApiEntities
+      summary: 'Remove an entity'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Done. Some routes answer 204 with no body.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/events:
+    get:
+      tags: [Events]
+      operationId: getEvents
+      summary: Filtered, windowed query of the retained events
+      description: >-
+        Filtered server-side against the whole retained buffer. Reachable with
+        a session or a read-only API token. The response's windowStart is the
+        lower bound actually applied, so a caller can tell whether retention
+        truncated its request.
+      security: [{sessionCookie: []}, {bearerToken: []}]
+      parameters:
+        - {name: device, in: query, schema: {type: string}, description: 'Device id.'}
+        - {name: action, in: query, schema: {$ref: '#/components/schemas/Action'}}
+        - {name: protocol, in: query, schema: {type: string}}
+        - {name: chain, in: query, schema: {type: string}}
+        - {name: interface, in: query, schema: {type: string}}
+        - {name: ip, in: query, schema: {type: string}, description: 'Exact address or CIDR; matches source or destination.'}
+        - {name: port, in: query, schema: {type: integer}, description: 'Matches source or destination port.'}
+        - {name: srcScope, in: query, schema: {type: string, enum: [internal, external]}, description: 'Any other value is ignored.'}
+        - {name: dstScope, in: query, schema: {type: string, enum: [internal, external]}, description: 'Any other value is ignored.'}
+        - {name: rule, in: query, schema: {type: string}, description: 'Substring match on the rule label.'}
+        - {name: ruleRegex, in: query, schema: {type: boolean}, description: 'Only the exact value "true" turns it on.'}
+        - {name: since, in: query, schema: {type: string, format: date-time}}
+        - {name: until, in: query, schema: {type: string, format: date-time}, description: 'Optional upper bound.'}
+        - {name: around, in: query, schema: {type: string, format: date-time}, description: 'With window, replaces since and until.'}
+        - {name: window, in: query, schema: {type: string, examples: [5m]}, description: 'A Go duration; default 5m. Used with around.'}
+        - {name: sinceId, in: query, schema: {type: integer, minimum: 0}, description: 'Cursor.'}
+        - {name: limit, in: query, schema: {type: integer}, description: 'Default 500, maximum 5000.'}
+      responses:
+        '200':
+          description: The matching events, oldest first.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EventsResult'}
+        '400':
+          $ref: '#/components/responses/BadRequestText'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/flags:
+    get:
+      tags: [Flags]
+      operationId: getFlags
+      summary: Active and cleared behavioural flags
+      description: >-
+        Reachable with a session or a read-only API token. The flags come with
+        the last hour of newly raised episodes by type at one-minute
+        resolution.
+      security: [{sessionCookie: []}, {bearerToken: []}]
+      responses:
+        '200':
+          description: The flags and their time series.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FlagsResponse'}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/flags/clear-all:
+    post:
+      tags: [Flags]
+      operationId: postApiFlagsClearAll
+      summary: 'Clear every active flag'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/flags/expectations:
+    get:
+      tags: [Flags]
+      operationId: getApiFlagsExpectations
+      summary: 'Every recorded expectation'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/flags/expectations/{id}:
+    delete:
+      tags: [Flags]
+      operationId: deleteApiFlagsExpectationsId
+      summary: 'Forget one expectation'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Done. Some routes answer 204 with no body.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/flags/verdict/{id}:
+    delete:
+      tags: [Flags]
+      operationId: deleteApiFlagsVerdictId
+      summary: 'Undo a flag verdict'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Done. Some routes answer 204 with no body.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/flags/{id}/note:
+    put:
+      tags: [Flags]
+      operationId: putApiFlagsIdNote
+      summary: 'Replace the note on a judged flag'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/flags/{id}/verdict:
+    post:
+      tags: [Flags]
+      operationId: postApiFlagsIdVerdict
+      summary: 'Judge one flag: expected, checked, investigate or resolved'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/geo/lookup:
+    get:
+      tags: [Lookup]
+      operationId: getApiGeoLookup
+      summary: 'Country and network owner for one public address'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/healthz:
+    get:
+      tags: [System]
+      operationId: getApiHealthz
+      summary: 'Liveness, uptime and version'
+      description: 'No sign-in needed. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: []
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/hosts:
+    get:
+      tags: [Hosts]
+      operationId: getApiHosts
+      summary: 'Host presence register'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/hosts/{ip}/dossier:
+    get:
+      tags: [Hosts]
+      operationId: getApiHostsIpDossier
+      summary: 'Everything known about one host'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      parameters:
+        - {name: ip, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/hosts/{key}/mark:
+    put:
+      tags: [Hosts]
+      operationId: putApiHostsKeyMark
+      summary: 'Mark what a quiet host is'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: key, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+    delete:
+      tags: [Hosts]
+      operationId: deleteApiHostsKeyMark
+      summary: 'Remove a host mark'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: key, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Done. Some routes answer 204 with no body.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/ingest/router-backup:
+    post:
+      tags: [Ingest]
+      operationId: postIngestRouterBackup
+      summary: Sliced HTTPS upload of a router backup
+      description: >-
+        The HTTPS alternative to the SFTP drop box. A transfer is one
+        {"op":"begin"} request that declares kind, size, slice count and
+        SHA-256, then {"op":"slice"} requests in index order, each up to
+        32 KiB of data, up to the vault's 16 MiB per-file cap. One transfer per
+        device at a time. One ingest-limiter reservation is spent per whole
+        transfer, at begin. Authenticated by an ingest token only.
+      security: [{ingestToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/BackupSliceRequest'}
+      responses:
+        '200':
+          description: >-
+            The begin or slice was accepted. begin returns the transferId; the
+            final slice returns done true.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BackupSliceResponse'}
+        '400':
+          description: >-
+            A malformed or out-of-spec request, or an op that is neither
+            begin nor slice. Plain text.
+          content:
+            text/plain: {schema: {type: string}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: An unrecognised transfer id, or another device's. Plain text.
+          content:
+            text/plain: {schema: {type: string}}
+        '429':
+          description: >-
+            Too many devices already in flight, or this device's ingest
+            allowance for the window is spent. Plain text.
+          content:
+            text/plain: {schema: {type: string}}
+        '503':
+          description: >-
+            The router-backup vault is not enabled, or MikroView could not
+            store the finished file. Plain text.
+          content:
+            text/plain: {schema: {type: string}}
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/ingest/routeros:
+    post:
+      tags: [Ingest]
+      operationId: postIngestRouteros
+      summary: A router's scheduled push of its own state
+      description: >-
+        One kind of table per request, possibly split over pages. Authenticated
+        by an ingest token only, accepted only from the address that device
+        enrolled from, and rate-limited per token. The body is capped at
+        64 KiB and unknown fields are refused. No other token kind reaches
+        this route and a session does not.
+      security: [{ingestToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IngestPayload'}
+      responses:
+        '200':
+          description: The page was accepted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IngestAck'}
+        '400':
+          description: >-
+            The payload did not decode or validate (plain text naming the
+            reason).
+          content:
+            text/plain: {schema: {type: string}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: >-
+            The request came from an address that is not the device's enrolled
+            address, so the push is refused. Plain text.
+          content:
+            text/plain: {schema: {type: string}}
+        '429':
+          description: This token's rate limit is spent. Plain text.
+          content:
+            text/plain: {schema: {type: string}}
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/lookup/ip/{ip}:
+    get:
+      tags: [Lookup]
+      operationId: getApiLookupIpIp
+      summary: 'Reputation lookup for one public address'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      parameters:
+        - {name: ip, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/matches:
+    get:
+      tags: [Matches]
+      operationId: getMatches
+      summary: Windowed query of the persisted watchlist match log
+      description: >-
+        Two modes. By device: give mac, ip or both. Across every watchlist
+        entry: give entries=all and neither mac nor ip. Reachable with a
+        session or a read-only API token.
+      security: [{sessionCookie: []}, {bearerToken: []}]
+      parameters:
+        - {name: mac, in: query, schema: {type: string}}
+        - {name: ip, in: query, schema: {type: string}}
+        - {name: entries, in: query, schema: {type: string, enum: [all]}, description: 'Any other non-empty value is a 400.'}
+        - {name: since, in: query, schema: {type: string, format: date-time}}
+        - {name: until, in: query, schema: {type: string, format: date-time}}
+        - {name: limit, in: query, schema: {type: integer}, description: 'Default 100, capped at 5000.'}
+      responses:
+        '200':
+          description: Matches, most recent first.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MatchesResponse'}
+        '400':
+          $ref: '#/components/responses/BadRequestText'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ErrorText'
+        '503':
+          description: The match log is not available. Plain text.
+          content:
+            text/plain: {schema: {type: string}}
+  /api/me/preferences:
+    get:
+      tags: [Account]
+      operationId: getApiMePreferences
+      summary: 'The caller''s preferences record'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+    patch:
+      tags: [Account]
+      operationId: patchApiMePreferences
+      summary: 'Merge into the caller''s preferences record'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/naming/provenance:
+    get:
+      tags: [Entities]
+      operationId: getApiNamingProvenance
+      summary: 'Where a displayed name comes from'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/networks:
+    get:
+      tags: [Routers]
+      operationId: getApiNetworks
+      summary: 'The configured home networks'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/persistence:
+    get:
+      tags: [System]
+      operationId: getApiPersistence
+      summary: 'Which storage backend is in use'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/ports:
+    get:
+      tags: [Topology]
+      operationId: getApiPorts
+      summary: 'Where a port is used: seen traffic and pushed rules naming it'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/ports/serving:
+    get:
+      tags: [Topology]
+      operationId: getApiPortsServing
+      summary: 'Hosts the window saw answering, and on what'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/router-backups:
+    get:
+      tags: [Router backups]
+      operationId: getApiRouterBackups
+      summary: 'Held router backup generations'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/router-backups/lock:
+    post:
+      tags: [Router backups]
+      operationId: postApiRouterBackupsLock
+      summary: 'Lock the vault'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/router-backups/passphrase:
+    put:
+      tags: [Router backups]
+      operationId: putApiRouterBackupsPassphrase
+      summary: 'Change the vault passphrase'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+    post:
+      tags: [Router backups]
+      operationId: postApiRouterBackupsPassphrase
+      summary: 'Turn the vault passphrase lock on'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+    delete:
+      tags: [Router backups]
+      operationId: deleteApiRouterBackupsPassphrase
+      summary: 'Turn the vault passphrase lock off'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Done. Some routes answer 204 with no body.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/router-backups/unlock:
+    post:
+      tags: [Router backups]
+      operationId: postApiRouterBackupsUnlock
+      summary: 'Unlock the vault for this session'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/router-backups/{device}/diff:
+    get:
+      tags: [Router backups]
+      operationId: getApiRouterBackupsDeviceDiff
+      summary: 'Compare two stored exports (?from=&to=)'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      parameters:
+        - {name: device, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/router-backups/{device}/{generation}/protect:
+    post:
+      tags: [Router backups]
+      operationId: postApiRouterBackupsDeviceGenerationProtect
+      summary: 'Mark a generation kept'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: device, in: path, required: true, schema: {type: string}}
+        - {name: generation, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+    delete:
+      tags: [Router backups]
+      operationId: deleteApiRouterBackupsDeviceGenerationProtect
+      summary: 'Release a kept generation'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: device, in: path, required: true, schema: {type: string}}
+        - {name: generation, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Done. Some routes answer 204 with no body.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+    patch:
+      tags: [Router backups]
+      operationId: patchApiRouterBackupsDeviceGenerationProtect
+      summary: 'Rewrite a kept generation''s comment'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: device, in: path, required: true, schema: {type: string}}
+        - {name: generation, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/router-backups/{device}/{generation}/text:
+    get:
+      tags: [Router backups]
+      operationId: getApiRouterBackupsDeviceGenerationText
+      summary: 'Read one generation''s redacted text export'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      parameters:
+        - {name: device, in: path, required: true, schema: {type: string}}
+        - {name: generation, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: The file or text.
+          content:
+            text/plain: {schema: {type: string}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/router-backups/{device}/{generation}/{kind}:
+    get:
+      tags: [Router backups]
+      operationId: getApiRouterBackupsDeviceGenerationKind
+      summary: 'Stream one stored backup file, decrypted'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      parameters:
+        - {name: device, in: path, required: true, schema: {type: string}}
+        - {name: generation, in: path, required: true, schema: {type: string}}
+        - {name: kind, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: The file or text.
+          content:
+            text/plain: {schema: {type: string}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/routeros/{device}/addresses:
+    get:
+      tags: [Routers]
+      operationId: getApiRouterosDeviceAddresses
+      summary: 'Pushed /ip/address table for one router'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      parameters:
+        - {name: device, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/routeros/{device}/nat:
+    get:
+      tags: [Routers]
+      operationId: getApiRouterosDeviceNat
+      summary: 'Pushed NAT table for one router'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      parameters:
+        - {name: device, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/routeros/{device}/ppp-active:
+    get:
+      tags: [Routers]
+      operationId: getApiRouterosDevicePppActive
+      summary: 'Pushed /ppp/active table for one router'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      parameters:
+        - {name: device, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/routeros/{device}/rules:
+    get:
+      tags: [Routers]
+      operationId: getApiRouterosDeviceRules
+      summary: 'Pushed firewall filter table for one router'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      parameters:
+        - {name: device, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/routeros/{device}/services:
+    get:
+      tags: [Routers]
+      operationId: getApiRouterosDeviceServices
+      summary: 'Pushed /ip/service table for one router'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      parameters:
+        - {name: device, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/routeros/{device}/wireguard:
+    get:
+      tags: [Routers]
+      operationId: getApiRouterosDeviceWireguard
+      summary: 'Pushed WireGuard interfaces and peers for one router'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      parameters:
+        - {name: device, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/rules:
+    get:
+      tags: [Routers]
+      operationId: getApiRules
+      summary: 'Every rule label seen firing, with first/last seen and count'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/seen-values:
+    get:
+      tags: [Lookup]
+      operationId: getApiSeenValues
+      summary: 'Values seen in the window, for filter menus'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/settings/geo:
+    get:
+      tags: [Settings]
+      operationId: getApiSettingsGeo
+      summary: 'Country and network-owner source state'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/settings/geo/ipinfo:
+    put:
+      tags: [Settings]
+      operationId: putApiSettingsGeoIpinfo
+      summary: 'Store an IPinfo key'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+    delete:
+      tags: [Settings]
+      operationId: deleteApiSettingsGeoIpinfo
+      summary: 'Remove the stored IPinfo key'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Done. Some routes answer 204 with no body.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/settings/geo/maxmind:
+    put:
+      tags: [Settings]
+      operationId: putApiSettingsGeoMaxmind
+      summary: 'Store MaxMind credentials'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+    delete:
+      tags: [Settings]
+      operationId: deleteApiSettingsGeoMaxmind
+      summary: 'Remove the stored MaxMind credentials'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Done. Some routes answer 204 with no body.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/settings/history:
+    get:
+      tags: [Settings]
+      operationId: getApiSettingsHistory
+      summary: 'On-disk history switch, caps and what is held'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+    put:
+      tags: [Settings]
+      operationId: putApiSettingsHistory
+      summary: 'Change the on-disk history switch and caps'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/settings/history/files:
+    delete:
+      tags: [Settings]
+      operationId: deleteApiSettingsHistoryFiles
+      summary: 'Delete retained history files (re-checks the admin password)'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Done. Some routes answer 204 with no body.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/settings/router-backups:
+    put:
+      tags: [Settings]
+      operationId: putApiSettingsRouterBackups
+      summary: 'Open or close the router-backup SFTP drop box'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/settings/store:
+    put:
+      tags: [Settings]
+      operationId: putApiSettingsStore
+      summary: 'Set the event buffer memory budget'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/setup/address:
+    post:
+      tags: [Setup]
+      operationId: postApiSetupAddress
+      summary: 'Set the address routers reach this instance on'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/setup/backup-transport:
+    put:
+      tags: [Setup]
+      operationId: putApiSetupBackupTransport
+      summary: 'Choose how the wizard delivers router backups'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/setup/commands:
+    post:
+      tags: [Setup]
+      operationId: postApiSetupCommands
+      summary: 'Render the RouterOS setup commands'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/setup/mark:
+    post:
+      tags: [Setup]
+      operationId: postApiSetupMark
+      summary: 'Record a skipped or forced setup step'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/setup/status:
+    get:
+      tags: [Setup]
+      operationId: getApiSetupStatus
+      summary: 'Setup wizard status'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/stats:
+    get:
+      tags: [Stats]
+      operationId: getStats
+      summary: Totals, per-action counts, rolling rate and buffer state
+      description: Reachable with a session or a read-only API token.
+      security: [{sessionCookie: []}, {bearerToken: []}]
+      responses:
+        '200':
+          description: The statistics snapshot.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Stats'}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/stats/tops:
+    get:
+      tags: [Stats]
+      operationId: getApiStatsTops
+      summary: 'Per-minute top port and top talker of the last hour'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/suggestions:
+    get:
+      tags: [Suggestions]
+      operationId: getApiSuggestions
+      summary: 'Suggested watchlist entries'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/suggestions/reset:
+    post:
+      tags: [Suggestions]
+      operationId: postApiSuggestionsReset
+      summary: 'Wipe the watchlist and regenerate suggestions'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/suggestions/{id}/accept:
+    post:
+      tags: [Suggestions]
+      operationId: postApiSuggestionsIdAccept
+      summary: 'Accept a suggestion'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/suggestions/{id}/hide:
+    post:
+      tags: [Suggestions]
+      operationId: postApiSuggestionsIdHide
+      summary: 'Hide a suggestion'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/suggestions/{id}/unhide:
+    post:
+      tags: [Suggestions]
+      operationId: postApiSuggestionsIdUnhide
+      summary: 'Return a hidden suggestion to undecided'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/syslog/loss/clear:
+    post:
+      tags: [Stats]
+      operationId: postApiSyslogLossClear
+      summary: 'Zero the syslog ingest-loss counters'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/third-party-notices:
+    get:
+      tags: [System]
+      operationId: getApiThirdPartyNotices
+      summary: 'Third-party licence texts (text/plain)'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: The file or text.
+          content:
+            text/plain: {schema: {type: string}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/trace:
+    get:
+      tags: [Topology]
+      operationId: getApiTrace
+      summary: 'The one hop one logged line took through the router'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/tune-logging/analyse:
+    post:
+      tags: [Setup]
+      operationId: postApiTuneLoggingAnalyse
+      summary: 'Analyse an uploaded RouterOS export for logging'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/tune-logging/render:
+    post:
+      tags: [Setup]
+      operationId: postApiTuneLoggingRender
+      summary: 'Render logging commands from an uploaded export'
+      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/upgrade:
+    get:
+      tags: [System]
+      operationId: getApiUpgrade
+      summary: 'Upgrade notice state'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/upgrade/acknowledge:
+    post:
+      tags: [System]
+      operationId: postApiUpgradeAcknowledge
+      summary: 'Acknowledge the upgrade notice'
+      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '200':
+          description: Success. The JSON body is described in docs/configuration.md.
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+  /api/ws:
+    get:
+      tags: [Events]
+      operationId: getApiWs
+      summary: 'Live-tail WebSocket feed of new events'
+      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      security: [{sessionCookie: []}]
+      responses:
+        '101':
+          description: Switching protocols; frames of new events follow, batched about every 50 ms.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/ErrorText'
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: mikroview_session
+      description: >-
+        The session cookie set at sign-in (`/api/auth/*`, not described in this document). It is named
+        `__Host-mikroview_session` while `auth.secureCookie` is on. HttpOnly.
+    csrfHeader:
+      type: apiKey
+      in: header
+      name: X-Requested-With
+      description: >-
+        Must be the literal value `mikroview` on every request that changes
+        data with a session, once an account exists. Without it the answer is
+        a 403.
+    bearerToken:
+      type: http
+      scheme: bearer
+      description: >-
+        A read-only API token (starts `gnt_`), created by an admin through
+        `/api/tokens` (not described in this document). Reaches only `GET /api/events`, `/api/flags`,
+        `/api/stats`, `/api/devices` and `/api/matches`.
+    ingestToken:
+      type: http
+      scheme: bearer
+      description: >-
+        An ingest token, bound to one device, created by an admin through
+        `/api/tokens` (not described in this document) or by device enrolment. Reaches only the two
+        `/api/ingest/` routes.
+    droplistPullKey:
+      type: http
+      scheme: bearer
+      description: >-
+        The drop-list pull key from `POST /api/droplist/key`. Reaches only
+        `GET /api/droplist.rsc`.
+  responses:
+    Unauthorized:
+      description: >-
+        No credentials, or an invalid, expired or revoked one. From the
+        authentication layer, which runs before any handler, it is Problem
+        Details with `WWW-Authenticate: Bearer realm="gate"`. A handler that
+        refuses a credential itself (for example a bearer route that finds no
+        token, or a password re-check that fails) answers `text/plain` with
+        `WWW-Authenticate: Bearer realm="mikroview"`.
+      headers:
+        WWW-Authenticate: {schema: {type: string}}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/ProblemDetails'}
+        text/plain:
+          schema: {type: string}
+    Forbidden:
+      description: >-
+        Refused. From the authentication layer this is Problem Details (a
+        missing `X-Requested-With: mikroview` header, or a sign-in step still
+        owed, announced in the `X-Auth-Gate` header). From a handler, a role
+        too low for the route, it is plain text.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/ProblemDetails'}
+        text/plain:
+          schema: {type: string}
+    BadRequestText:
+      description: A malformed query parameter or request body. Plain text naming the problem.
+      content:
+        text/plain:
+          schema: {type: string}
+    ErrorText:
+      description: Any other error. Plain text with a short message.
+      content:
+        text/plain:
+          schema: {type: string}
+  schemas:
+    ProblemDetails:
+      type: object
+      description: RFC 9457 Problem Details, as the authentication layer writes them.
+      required: [type, title, status, detail]
+      properties:
+        type: {type: string, description: 'A link ending in a fixed name such as `#sign-in-required` or `#csrf-required`.'}
+        title: {type: string}
+        status: {type: integer}
+        detail: {type: string, description: 'Wording that may change; do not branch on it.'}
+    Action:
+      type: string
+      enum: [accept, drop, reject, log, marked, natted, unknown]
+      description: >-
+        accept, drop and reject are filter-table verdicts; log is a rule that
+        logs without deciding; marked is a mangle mark rule; natted is address
+        translation; unknown means the parser could not tell.
+    FirewallEvent:
+      type: object
+      required: [id, time, deviceId, sourceIp, action, ruleLabel, chain, raw]
+      properties:
+        id: {type: integer, minimum: 0}
+        time: {type: string, format: date-time, description: 'The router''s own self-reported time.'}
+        deviceId: {type: string}
+        sourceIp: {type: string, description: 'The address the syslog line came from.'}
+        action: {$ref: '#/components/schemas/Action'}
+        ruleLabel: {type: string, description: 'The raw label RouterOS reported.'}
+        ruleName: {type: string, description: 'Friendly name for ruleLabel, when one is configured.'}
+        chain: {type: string}
+        inInterface: {type: string}
+        outInterface: {type: string}
+        connState: {type: string}
+        protocol: {type: string}
+        srcMac: {type: string}
+        srcIp: {type: string}
+        srcPort: {type: integer}
+        dstIp: {type: string}
+        dstPort: {type: integer}
+        srcHostName: {type: string}
+        dstHostName: {type: string}
+        srcPortName: {type: string}
+        dstPortName: {type: string}
+        srcCountry: {type: string, description: 'ISO 3166-1 alpha-2; absent when no country source is live.'}
+        dstCountry: {type: string}
+        natIp: {type: string}
+        natPort: {type: integer}
+        natRaw: {type: string}
+        length: {type: integer}
+        flags: {type: string, description: 'TCP flags such as SYN, or ICMP "type X, code Y".'}
+        raw: {type: string, description: 'The log line as received.'}
+        rawTruncated: {type: boolean, description: 'True when raw was cut to the server''s cap.'}
+    EventsResult:
+      type: object
+      required: [events, hasMore, cursorEvicted, windowStart]
+      properties:
+        events:
+          type: array
+          items: {$ref: '#/components/schemas/FirewallEvent'}
+        hasMore: {type: boolean}
+        cursorEvicted:
+          type: boolean
+          description: >-
+            True when a paging cursor named an event the buffer had already
+            evicted, so the walk may be short rather than complete.
+        windowStart:
+          type: string
+          format: date-time
+          description: The lower bound actually applied, which retention may have raised.
+    RuleCount:
+      type: object
+      required: [rule, count]
+      properties:
+        rule: {type: string}
+        count: {type: integer, minimum: 0}
+    TimeBucket:
+      type: object
+      required: [time, byAction]
+      properties:
+        time: {type: string, format: date-time}
+        byAction:
+          type: object
+          additionalProperties: {type: integer, minimum: 0}
+          propertyNames: {$ref: '#/components/schemas/Action'}
+    StoreMemory:
+      type: object
+      description: The event buffer's budget and what the process costs. Every figure is in bytes.
+      properties:
+        maxMemory: {type: integer, description: 'The budget in effect now.'}
+        min: {type: integer}
+        max: {type: integer}
+        hostTotal: {type: integer, description: 'Zero when the server could read neither a cgroup limit nor the machine''s RAM.'}
+        bytesPerEvent: {type: integer}
+        resident: {type: integer}
+        stored: {type: boolean, description: 'True when the figure came from the settings store rather than config.yaml.'}
+      additionalProperties: true
+    Stats:
+      type: object
+      required: [total, byAction, topRules, timeSeries, eventsPerSecond, capacity, count, windowSeconds, oldestHeld, liveSince, connectedClients]
+      properties:
+        total: {type: integer, minimum: 0}
+        byAction:
+          type: object
+          additionalProperties: {type: integer, minimum: 0}
+          propertyNames: {$ref: '#/components/schemas/Action'}
+        topRules:
+          type: array
+          items: {$ref: '#/components/schemas/RuleCount'}
+        timeSeries:
+          type: array
+          items: {$ref: '#/components/schemas/TimeBucket'}
+        eventsPerSecond: {type: number}
+        capacity: {type: integer}
+        count: {type: integer}
+        windowSeconds: {type: integer}
+        oldestHeld:
+          type: [string, 'null']
+          format: date-time
+          description: How far back the buffer actually reaches; null when it holds nothing.
+        liveSince: {type: string, format: date-time, description: 'When this process started observing.'}
+        restoredTo: {type: string, format: date-time, description: 'Present only after a warm restart.'}
+        connectedClients: {type: integer}
+        memory: {$ref: '#/components/schemas/StoreMemory'}
+        syslog:
+          type: object
+          description: Syslog listener saturation and loss counters (inUse, capacity, rejected, dropped and others).
+          additionalProperties: true
+        engine:
+          type: object
+          description: How detection is keeping up. Omitted by a server built without an engine.
+          properties:
+            behind: {type: integer}
+            behindSeconds: {type: number}
+            outrun: {type: integer}
+    Verdict:
+      type: string
+      enum: [expected, checked, investigate, resolved]
+    Flag:
+      type: object
+      required: [id, type, target, detail, count, firstSeen, lastSeen, cleared]
+      properties:
+        id: {type: string}
+        type:
+          type: string
+          description: >-
+            The detector, for example port_scan, activity_spike, critical_port,
+            repeated_drops or device_silence. The full set is the FlagType union
+            in frontend/src/lib/types.ts.
+        target: {type: string}
+        detail: {type: string}
+        count: {type: integer}
+        firstSeen: {type: string, format: date-time}
+        lastSeen: {type: string, format: date-time}
+        cleared: {type: boolean}
+        clearedAt: {type: string, format: date-time}
+        confidence: {type: number, minimum: 0, maximum: 100, description: 'Present only for statistical detectors.'}
+        reputationFloor: {type: integer, description: 'The last reputation-informed minimum confidence applied to this flag; absent when none has been.'}
+        reputation:
+          type: object
+          description: A reputation snapshot captured when the flag was raised.
+          additionalProperties: true
+        country: {type: string}
+        evidence:
+          type: object
+          description: Structured supporting evidence (ports, hosts, nat, pairs and others).
+          additionalProperties: true
+        provisional: {type: boolean, description: 'Raised while its baseline had not cleared its history floor.'}
+        verdict: {$ref: '#/components/schemas/Verdict'}
+        verdictBy: {type: string}
+        verdictAt: {type: string, format: date-time}
+        priorVerdict: {$ref: '#/components/schemas/Verdict'}
+        priorVerdictAt: {type: string, format: date-time}
+        note: {type: string}
+        priorNote: {type: string}
+        size: {type: integer}
+        expectedSize: {type: integer}
+    FlagTimeBucket:
+      type: object
+      required: [time, byType]
+      properties:
+        time: {type: string, format: date-time}
+        byType:
+          type: object
+          description: Newly raised episodes by flag type; types with a zero count are omitted.
+          additionalProperties: {type: integer}
+    FlagsResponse:
+      type: object
+      required: [flags, timeSeries]
+      properties:
+        flags:
+          type: array
+          items: {$ref: '#/components/schemas/Flag'}
+        timeSeries:
+          type: array
+          items: {$ref: '#/components/schemas/FlagTimeBucket'}
+        baselinesWarming:
+          type: boolean
+          description: >-
+            Whether any enabled detector is still warming up. Omitted when the
+            server cannot say.
+    Device:
+      type: object
+      required: [id, name, sourceIp, configured, firstSeen, lastSeen, eventCount, acceptedIp, status, nameSource, enrolment]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        sourceIp: {type: string}
+        configured: {type: boolean, description: 'Declared in config.yaml.'}
+        firstSeen: {type: string, format: date-time}
+        lastSeen: {type: string, format: date-time}
+        eventCount: {type: integer, minimum: 0}
+        acceptedIp: {type: string, description: 'The one address this router''s logs are accepted from; empty until it enrols.'}
+        enrolledAt: {type: string, format: date-time}
+        registeredAt: {type: string, format: date-time}
+        status: {type: string, enum: [live, stale, never_seen]}
+        routerosVersion: {type: string}
+        routerosStanding: {type: string, enum: [below-minimum, reviewed, ahead-of-review]}
+        multihomedCandidates:
+          type: array
+          items: {type: string}
+        nameSource: {type: string, description: 'Where name came from: config-device, entity or none.'}
+        setup:
+          type: object
+          description: Whether the router's logging setup is current, behind, or never reported.
+          additionalProperties: true
+        loggingLeftovers:
+          type: array
+          items: {type: object, additionalProperties: true}
+        enrolment:
+          type: object
+          required: [pending]
+          properties:
+            pending: {type: boolean}
+            expiresAt: {type: string, format: date-time}
+    UnattributedSource:
+      type: object
+      required: [address, lines, firstSeen, lastSeen]
+      properties:
+        address: {type: string}
+        lines: {type: integer, minimum: 0}
+        firstSeen: {type: string, format: date-time}
+        lastSeen: {type: string, format: date-time}
+        explanation: {type: string}
+    DevicesResponse:
+      type: object
+      required: [devices, unattributed]
+      properties:
+        devices:
+          type: array
+          items: {$ref: '#/components/schemas/Device'}
+        unattributed:
+          type: array
+          items: {$ref: '#/components/schemas/UnattributedSource'}
+    MatchIdentity:
+      type: object
+      properties:
+        mac: {type: string}
+        ip: {type: string}
+    MatchRecord:
+      type: object
+      required: [id, entryId, tuple, event, firstSeen, lastSeen, count]
+      properties:
+        id: {type: string}
+        entryId: {type: string, description: 'The watchlist entry that matched.'}
+        tuple:
+          type: object
+          required: [source, destIp, port]
+          properties:
+            source: {$ref: '#/components/schemas/MatchIdentity'}
+            destIp: {type: string}
+            port: {type: integer}
+        event: {$ref: '#/components/schemas/FirewallEvent'}
+        firstSeen: {type: string, format: date-time}
+        lastSeen: {type: string, format: date-time}
+        count: {type: integer, minimum: 0, description: 'How many repeats were collapsed into this record.'}
+        provisional: {type: boolean}
+    MatchesResponse:
+      type: object
+      required: [matches]
+      properties:
+        matches:
+          type: array
+          items: {$ref: '#/components/schemas/MatchRecord'}
+    IngestKind:
+      type: string
+      enum: [address-list, filter-rule, nat-rule, dns-static, dhcp-lease, arp, wireguard-interface, wireguard-peer, ip-address, ppp-active, logging, ip-service, raw-rule, address-list-count]
+    RouterOSInt:
+      type: [integer, number]
+      minimum: -2147483648
+      maximum: 2147483647
+      description: >-
+        A whole number in the int32 range. RouterOS's JSON serialiser may emit
+        it as a float such as 443.000000; that is accepted if it is whole.
+    RouterOSInt64:
+      type: [integer, number]
+      minimum: -9007199254740992
+      maximum: 9007199254740992
+      description: >-
+        RouterOSInt for fields that outgrow int32 (packet and byte counters):
+        a whole number up to 2^53 in magnitude, accepted as an integer or a
+        float such as 1234.000000.
+    RouterOSPortSpec:
+      type: [string, number]
+      description: A port, a list or a range as a string ("22,23", "1000-2000"), or a single port as a number.
+    RouterOSList:
+      type: [array, string]
+      items: {type: string, maxLength: 256}
+      maxItems: 64
+      description: An array of at most 64 strings, or one comma-joined string.
+    RouterOSFlag:
+      type: [string, boolean]
+      description: '"yes"/"no" or a boolean; read as yes/no either way.'
+    AddressListEntry:
+      type: object
+      properties:
+        list: {type: string}
+        address: {type: string}
+        comment: {type: string}
+        dynamic: {type: boolean}
+    FilterRule:
+      type: object
+      properties:
+        ordinal: {$ref: '#/components/schemas/RouterOSInt'}
+        comment: {type: string}
+        chain: {type: string}
+        action: {type: string}
+        srcAddressList: {type: string}
+        logPrefix: {type: string}
+        dstPort: {$ref: '#/components/schemas/RouterOSPortSpec'}
+        protocol: {type: string}
+        log: {type: boolean}
+        dstAddress: {type: string}
+        srcAddress: {type: string}
+        connectionState: {$ref: '#/components/schemas/RouterOSList'}
+        inInterface: {type: string}
+        inInterfaceList: {type: string}
+        outInterface: {type: string}
+        disabled: {type: boolean}
+        packets: {$ref: '#/components/schemas/RouterOSInt64'}
+        bytes: {$ref: '#/components/schemas/RouterOSInt64'}
+        dynamic: {type: boolean}
+    NATRule:
+      type: object
+      properties:
+        ordinal: {$ref: '#/components/schemas/RouterOSInt'}
+        comment: {type: string}
+        chain: {type: string}
+        action: {type: string}
+        logPrefix: {type: string}
+        toAddresses: {type: string}
+        toPorts: {$ref: '#/components/schemas/RouterOSPortSpec'}
+        dstPort: {$ref: '#/components/schemas/RouterOSPortSpec'}
+        protocol: {type: string}
+        inInterface: {type: string}
+        inInterfaceList: {type: string}
+        outInterface: {type: string}
+        srcAddress: {type: string}
+        dstAddress: {type: string}
+        disabled: {type: boolean}
+        dynamic: {type: boolean}
+    DNSStaticEntry:
+      type: object
+      properties:
+        name: {type: string}
+        address: {type: string}
+    DHCPLease:
+      type: object
+      properties:
+        hostname: {type: string}
+        mac: {type: string}
+        address: {type: string}
+    ARPEntry:
+      type: object
+      properties:
+        address: {type: string}
+        mac: {type: string}
+    WireguardInterface:
+      type: object
+      properties:
+        name: {type: string}
+        comment: {type: string}
+        publicKey: {type: string}
+        listenPort: {$ref: '#/components/schemas/RouterOSInt'}
+    WireguardPeer:
+      type: object
+      properties:
+        publicKey: {type: string}
+        allowedAddress: {$ref: '#/components/schemas/RouterOSList'}
+        endpointAddress: {type: string}
+        comment: {type: string}
+        lastHandshake: {type: string}
+        currentEndpointAddress: {type: string}
+        rx: {$ref: '#/components/schemas/RouterOSInt64'}
+        tx: {$ref: '#/components/schemas/RouterOSInt64'}
+        disabled: {type: boolean}
+        interface: {type: string}
+    IPAddressEntry:
+      type: object
+      properties:
+        address: {type: string}
+        network: {type: string}
+        interface: {type: string}
+        comment: {type: string}
+    PPPActiveSession:
+      type: object
+      properties:
+        name: {type: string}
+        service: {type: string}
+        address: {type: string}
+        callerId: {type: string}
+        uptime: {type: string}
+    LoggingEntry:
+      type: object
+      properties:
+        type: {type: string}
+        name: {type: string}
+        target: {type: string}
+        remote: {type: string}
+        remotePort: {$ref: '#/components/schemas/RouterOSPortSpec'}
+        remoteProtocol: {type: string}
+        remoteLogFormat: {type: string}
+        checkCertificate: {$ref: '#/components/schemas/RouterOSFlag'}
+        topics: {$ref: '#/components/schemas/RouterOSList'}
+        action: {type: string}
+        disabled: {$ref: '#/components/schemas/RouterOSFlag'}
+        srcAddress: {type: string}
+    IPServiceEntry:
+      type: object
+      properties:
+        name: {type: string}
+        disabled: {type: boolean}
+        port: {$ref: '#/components/schemas/RouterOSInt'}
+        address: {$ref: '#/components/schemas/RouterOSList'}
+        availableFrom:
+          $ref: '#/components/schemas/RouterOSList'
+          description: "RouterOS 7.24's name for address; used when address is empty. A router sends one or the other."
+        certificate: {type: string}
+        dynamic: {type: boolean}
+    RawRule:
+      type: object
+      description: >-
+        A real router sends an unset property as null rather than leaving it
+        out; null reads as the zero value.
+      properties:
+        ordinal: {$ref: '#/components/schemas/RouterOSInt'}
+        family: {type: string}
+        comment: {type: [string, 'null']}
+        chain: {type: [string, 'null']}
+        action: {type: [string, 'null']}
+        srcAddressList: {type: [string, 'null']}
+        dstAddressList: {type: [string, 'null']}
+        logPrefix: {type: [string, 'null']}
+        log: {type: [boolean, 'null']}
+        disabled: {type: [boolean, 'null']}
+        packets: {$ref: '#/components/schemas/RouterOSInt64'}
+        bytes: {$ref: '#/components/schemas/RouterOSInt64'}
+    AddressListCount:
+      type: object
+      properties:
+        list: {type: string}
+        family: {type: string}
+        count: {$ref: '#/components/schemas/RouterOSInt'}
+        loadedAt: {type: string}
+    IngestEnvelope:
+      type: object
+      description: >-
+        The fields every ingest page carries. The body is capped at 64 KiB and
+        a field the schema does not know is refused with a 400, in the
+        envelope and in each record. Every string field is capped at 256
+        characters and every list field at 64 items.
+      required: [page, pages]
+      properties:
+        page: {type: integer, minimum: 1, description: '1-based, at most pages.'}
+        pages: {type: integer, minimum: 1, maximum: 1000}
+        routerosVersion: {type: string, description: 'What the router runs; optional.'}
+        wizardVersion: {type: integer, minimum: 0, maximum: 10000, description: 'The wizard script version that wrote the push script; optional, 0 means never said.'}
+    IngestPayload:
+      description: >-
+        One page of one kind of router table, up to 1000 records. `kind` picks
+        the record type in `records`.
+      oneOf:
+        - allOf:
+            - $ref: '#/components/schemas/IngestEnvelope'
+            - type: object
+              required: [kind, records]
+              properties:
+                kind: {const: address-list}
+                records:
+                  type: array
+                  maxItems: 1000
+                  items: {$ref: '#/components/schemas/AddressListEntry'}
+        - allOf:
+            - $ref: '#/components/schemas/IngestEnvelope'
+            - type: object
+              required: [kind, records]
+              properties:
+                kind: {const: filter-rule}
+                records:
+                  type: array
+                  maxItems: 1000
+                  items: {$ref: '#/components/schemas/FilterRule'}
+        - allOf:
+            - $ref: '#/components/schemas/IngestEnvelope'
+            - type: object
+              required: [kind, records]
+              properties:
+                kind: {const: nat-rule}
+                records:
+                  type: array
+                  maxItems: 1000
+                  items: {$ref: '#/components/schemas/NATRule'}
+        - allOf:
+            - $ref: '#/components/schemas/IngestEnvelope'
+            - type: object
+              required: [kind, records]
+              properties:
+                kind: {const: dns-static}
+                records:
+                  type: array
+                  maxItems: 1000
+                  items: {$ref: '#/components/schemas/DNSStaticEntry'}
+        - allOf:
+            - $ref: '#/components/schemas/IngestEnvelope'
+            - type: object
+              required: [kind, records]
+              properties:
+                kind: {const: dhcp-lease}
+                records:
+                  type: array
+                  maxItems: 1000
+                  items: {$ref: '#/components/schemas/DHCPLease'}
+        - allOf:
+            - $ref: '#/components/schemas/IngestEnvelope'
+            - type: object
+              required: [kind, records]
+              properties:
+                kind: {const: arp}
+                records:
+                  type: array
+                  maxItems: 1000
+                  items: {$ref: '#/components/schemas/ARPEntry'}
+        - allOf:
+            - $ref: '#/components/schemas/IngestEnvelope'
+            - type: object
+              required: [kind, records]
+              properties:
+                kind: {const: wireguard-interface}
+                records:
+                  type: array
+                  maxItems: 1000
+                  items: {$ref: '#/components/schemas/WireguardInterface'}
+        - allOf:
+            - $ref: '#/components/schemas/IngestEnvelope'
+            - type: object
+              required: [kind, records]
+              properties:
+                kind: {const: wireguard-peer}
+                records:
+                  type: array
+                  maxItems: 1000
+                  items: {$ref: '#/components/schemas/WireguardPeer'}
+        - allOf:
+            - $ref: '#/components/schemas/IngestEnvelope'
+            - type: object
+              required: [kind, records]
+              properties:
+                kind: {const: ip-address}
+                records:
+                  type: array
+                  maxItems: 1000
+                  items: {$ref: '#/components/schemas/IPAddressEntry'}
+        - allOf:
+            - $ref: '#/components/schemas/IngestEnvelope'
+            - type: object
+              required: [kind, records]
+              properties:
+                kind: {const: ppp-active}
+                records:
+                  type: array
+                  maxItems: 1000
+                  items: {$ref: '#/components/schemas/PPPActiveSession'}
+        - allOf:
+            - $ref: '#/components/schemas/IngestEnvelope'
+            - type: object
+              required: [kind, records]
+              properties:
+                kind: {const: logging}
+                records:
+                  type: array
+                  maxItems: 1000
+                  items: {$ref: '#/components/schemas/LoggingEntry'}
+        - allOf:
+            - $ref: '#/components/schemas/IngestEnvelope'
+            - type: object
+              required: [kind, records]
+              properties:
+                kind: {const: ip-service}
+                records:
+                  type: array
+                  maxItems: 1000
+                  items: {$ref: '#/components/schemas/IPServiceEntry'}
+        - allOf:
+            - $ref: '#/components/schemas/IngestEnvelope'
+            - type: object
+              required: [kind, records]
+              properties:
+                kind: {const: raw-rule}
+                records:
+                  type: array
+                  maxItems: 1000
+                  items: {$ref: '#/components/schemas/RawRule'}
+        - allOf:
+            - $ref: '#/components/schemas/IngestEnvelope'
+            - type: object
+              required: [kind, records]
+              properties:
+                kind: {const: address-list-count}
+                records:
+                  type: array
+                  maxItems: 1000
+                  items: {$ref: '#/components/schemas/AddressListCount'}
+    IngestAck:
+      type: object
+      required: [kind, page, pages, records]
+      properties:
+        kind: {$ref: '#/components/schemas/IngestKind'}
+        page: {type: integer}
+        pages: {type: integer}
+        records: {type: integer, description: 'How many records the page held.'}
+    BackupSliceRequest:
+      type: object
+      description: >-
+        `op` picks the shape: `begin` uses kind, totalBytes, totalSlices and
+        sha256; `slice` uses transferId, index and data. Unknown fields are
+        refused.
+      required: [op]
+      properties:
+        op: {type: string, enum: [begin, slice]}
+        kind: {type: string, enum: [backup, rsc], description: 'begin: the file kind, a binary backup or an .rsc export.'}
+        totalBytes: {type: integer, minimum: 1, maximum: 16777216}
+        totalSlices: {type: integer, minimum: 1, description: 'begin: must equal ceil(totalBytes / 32768).'}
+        sha256: {type: string, description: 'begin: lowercase hex SHA-256 of the whole file; optional.'}
+        transferId: {type: string, description: 'slice: the id begin returned.'}
+        index: {type: integer, minimum: 0, description: 'slice: zero-based, and must be the next one expected.'}
+        data: {type: string, contentEncoding: base64, description: 'slice: up to 32 KiB of file bytes.'}
+    BackupSliceResponse:
+      type: object
+      required: [accepted, done]
+      properties:
+        transferId: {type: string, description: 'Returned by begin only.'}
+        accepted: {type: boolean}
+        done: {type: boolean, description: 'True on the slice that completes the transfer.'}
+    DroplistEntry:
+      type: object
+      required: [cidr, addedBy, addedAt, reason]
+      properties:
+        cidr: {type: string, examples: [203.0.113.0/24]}
+        addedBy: {type: string}
+        addedAt: {type: string, format: date-time}
+        reason: {type: string}
+        flagID: {type: string, description: 'Set when the entry came from a flag''s block action.'}
+    DroplistKeyStatus:
+      type: object
+      required: [present]
+      properties:
+        present: {type: boolean}
+        createdAt: {type: string, format: date-time}
+        createdBy: {type: string}
+        lastUsedAt: {type: string, format: date-time}
+    DroplistRouterHold:
+      type: object
+      required: [device, held, total, confirmedAt]
+      properties:
+        device: {type: string}
+        held: {type: integer, description: 'How many of the list''s entries the router''s last snapshot holds.'}
+        total: {type: integer}
+        confirmedAt: {type: string, format: date-time}
+    DroplistSetup:
+      type: object
+      description: >-
+        The four RouterOS blocks, only ever copied and pasted by hand. The
+        scheduler carries the placeholder `<DROP-LIST-KEY>`.
+      required: [scheduler, rule, disableRule, emptyList]
+      properties:
+        scheduler: {type: string}
+        rule: {type: string}
+        disableRule: {type: string}
+        emptyList: {type: string}
+    DroplistResponse:
+      type: object
+      required: [listName, entries, key, ownRangesKnown, setup]
+      properties:
+        listName: {type: string}
+        entries:
+          type: array
+          items: {$ref: '#/components/schemas/DroplistEntry'}
+        key: {$ref: '#/components/schemas/DroplistKeyStatus'}
+        routers:
+          type: array
+          description: One per device that has ever pushed an address-list snapshot; omitted when none has.
+          items: {$ref: '#/components/schemas/DroplistRouterHold'}
+        ownRangesKnown: {type: boolean, description: 'False until some router has reported its own address ranges.'}
+        setup: {$ref: '#/components/schemas/DroplistSetup'}
+    DroplistCreateRequest:
+      type: object
+      required: [cidr]
+      properties:
+        cidr: {type: string}
+        reason: {type: string}
+        flagID: {type: string, description: 'Optional; must name an existing flag.'}
+    DroplistCreateResponse:
+      allOf:
+        - $ref: '#/components/schemas/DroplistEntry'
+        - type: object
+          properties:
+            warning: {type: string, description: 'Present when the range could not be checked against the router''s own ranges.'}
+    DroplistKeyCreateRequest:
+      type: object
+      required: [password]
+      properties:
+        password: {type: string, format: password, description: 'The calling admin''s own password.'}
+        address: {type: string, description: 'Optional; what the returned scheduler fetches from. Falls back to Host.'}
+    DroplistKeyCreateResponse:
+      type: object
+      required: [key, createdAt, scheduler]
+      properties:
+        key: {type: string, description: 'The raw key; shown exactly once.'}
+        createdAt: {type: string, format: date-time}
+        scheduler: {type: string, description: 'The scheduler command with the key filled in; shown exactly once.'}
