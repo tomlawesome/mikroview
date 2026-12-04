@@ -164,7 +164,8 @@ daemon access to earn a digest lookup would be a poor trade.
 ## The signing tools image (#1613)
 
 `sign:release-digest` and `publish:ghcr` hold the cosign key and the GHCR
-token, so they install nothing while they run. Their tools (bash,
+token, so they are meant to install nothing while they run. Until the
+image is adopted (see below) they still run `apk add`. Their tools (bash,
 coreutils, curl, git, python3) are baked into
 `ci-tools-signing.Dockerfile`, built from the same digest-pinned docker
 CLI base the jobs used before, by `build:ci-tools-signing` into

@@ -24,8 +24,8 @@ rewritten.
   full request and response shapes; the other session routes carry a summary
   and are filled in over time. A test checks the file against the route table,
   so it cannot fall behind. Sign-in (`/api/auth/*`), token management
-  (`/api/tokens`) and `/ca.crt` are served by gauntlet, outside that table, and
-  are not described there yet.
+  (`/api/tokens`) and `/ca.crt` are served by the sign-in layer, outside that table,
+  and are not described there yet.
 
 ### Changed
 
@@ -36,9 +36,8 @@ rewritten.
 - **Sign-in library moves to gauntlet v0.4.8, and the accounts cannot be
   rolled back** (#1565, #1582). The first time this version saves the
   accounts -- a sign-in or any account change can -- it writes them in a
-  newer format (gauntlet's accounts document version 11), and an older
-  MikroView refuses to read it. Once this
-  version has run, going back to an earlier one means restoring the
+  newer accounts file format that earlier MikroView releases cannot read.
+  Once this version has run, going back to an earlier one means restoring the
   accounts from a backup taken before the upgrade, losing any account
   changes made since. Take that backup before upgrading.
 - **New settings are a list you tick** (#1587). Settings ▸ Upgrade lists

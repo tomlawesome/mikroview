@@ -4,8 +4,8 @@
 # fails when a route in the server's route table is missing here, or when this
 # file names a route the server does not register. Add or remove the operation
 # here in the same change as the route. Sign-in (/api/auth/*), token management
-# (/api/tokens) and /ca.crt are served by gauntlet, outside that table, and are
-# not described here yet.
+# (/api/tokens) and /ca.crt are served by the sign-in layer, outside that table,
+# and are not described here yet.
 #
 # Detail varies by audience. The routes outside callers use (read-only API
 # token reads, ingest pushes and the drop-list routes) carry full request and
@@ -26,8 +26,8 @@ info:
     This description is kept complete by a route-table test
     (internal/api/openapi_test.go): every route in the server's route table
     appears here, and nothing else does. Sign-in (`/api/auth/*`), token
-    management (`/api/tokens`) and `/ca.crt` are served by gauntlet, outside
-    that table, and are not described here yet.
+    management (`/api/tokens`) and `/ca.crt` are served by the sign-in layer,
+    outside that table, and are not described here yet.
 
     **Authentication.** Most routes need a session cookie. Every
     `POST`/`PUT`/`PATCH`/`DELETE` request made with a session also needs the
@@ -82,13 +82,13 @@ paths:
       tags: [System]
       operationId: getApiAudit
       summary: 'Windowed slice of the admin audit log'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -100,13 +100,13 @@ paths:
       tags: [Hosts]
       operationId: getApiBaselineOff
       summary: 'Baseline line register'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -118,15 +118,15 @@ paths:
       tags: [Hosts]
       operationId: putApiBaselineKeyExpected
       summary: 'Say a baseline line is meant to be there'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: key, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -137,15 +137,13 @@ paths:
       tags: [Hosts]
       operationId: deleteApiBaselineKeyExpected
       summary: 'Take the expected mark off a baseline line'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: key, in: path, required: true, schema: {type: string}}
       responses:
-        '200':
-          description: Done. Some routes answer 204 with no body.
-          content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+        '204':
+          description: Done. The answer has no body.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -157,13 +155,13 @@ paths:
       tags: [Drop list]
       operationId: getApiBlocklistBuilder
       summary: 'Blocklist builder: known-bad lists and what a router holds'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -175,13 +173,13 @@ paths:
       tags: [Drop list]
       operationId: postApiBlocklistBuilderCommands
       summary: 'Render the RouterOS block for the lists switched on'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -193,13 +191,13 @@ paths:
       tags: [Config]
       operationId: postApiConfigCarryForward
       summary: 'Rewrite config text for this release'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -211,7 +209,7 @@ paths:
       tags: [Config]
       operationId: postApiConfigDownload
       summary: 'Download the config file with secrets put back'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
@@ -229,13 +227,13 @@ paths:
       tags: [Config]
       operationId: postApiConfigEditorOpen
       summary: 'Unlock the config editor (re-checks the admin password)'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -247,13 +245,13 @@ paths:
       tags: [Config]
       operationId: getApiConfigEditorReveal
       summary: 'Reveal the config editor''s secrets (within the unlock)'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -265,13 +263,13 @@ paths:
       tags: [Config]
       operationId: getApiConfigEditorSummary
       summary: 'Config editor summary'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -283,13 +281,13 @@ paths:
       tags: [Config]
       operationId: getApiConfigProblems
       summary: 'Configuration warnings'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -301,13 +299,13 @@ paths:
       tags: [Config]
       operationId: getApiConfigSnapshots
       summary: 'List kept config snapshots'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -318,13 +316,13 @@ paths:
       tags: [Config]
       operationId: postApiConfigSnapshots
       summary: 'Keep a config snapshot'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -336,15 +334,15 @@ paths:
       tags: [Config]
       operationId: getApiConfigSnapshotsId
       summary: 'One config snapshot with its text'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -355,15 +353,13 @@ paths:
       tags: [Config]
       operationId: deleteApiConfigSnapshotsId
       summary: 'Delete a config snapshot'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
-        '200':
-          description: Done. Some routes answer 204 with no body.
-          content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+        '204':
+          description: Done. The answer has no body.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -375,13 +371,13 @@ paths:
       tags: [Config]
       operationId: getApiConfigUpgrade
       summary: 'New settings available since the config was written'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -393,13 +389,13 @@ paths:
       tags: [Config]
       operationId: postApiConfigValidate
       summary: 'Validate config text'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -411,13 +407,13 @@ paths:
       tags: [Coverage]
       operationId: getApiCoverageDeclarations
       summary: 'List coverage-gap declarations'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -429,15 +425,15 @@ paths:
       tags: [Coverage]
       operationId: putApiCoverageDeclarationsKey
       summary: 'Create or replace a coverage-gap declaration'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: key, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -448,15 +444,13 @@ paths:
       tags: [Coverage]
       operationId: deleteApiCoverageDeclarationsKey
       summary: 'Remove a coverage-gap declaration'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: key, in: path, required: true, schema: {type: string}}
       responses:
-        '200':
-          description: Done. Some routes answer 204 with no body.
-          content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+        '204':
+          description: Done. The answer has no body.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -468,13 +462,13 @@ paths:
       tags: [Decommission]
       operationId: getApiDecommission
       summary: 'Pending retirement offers and live watches'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -486,13 +480,13 @@ paths:
       tags: [Decommission]
       operationId: postApiDecommissionDismiss
       summary: 'Decline a retirement offer'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -504,13 +498,13 @@ paths:
       tags: [Decommission]
       operationId: postApiDecommissionWatches
       summary: 'Accept a retirement offer, creating a watch'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -522,15 +516,13 @@ paths:
       tags: [Decommission]
       operationId: deleteApiDecommissionWatchesId
       summary: 'Abandon a watch'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
-        '200':
-          description: Done. Some routes answer 204 with no body.
-          content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+        '204':
+          description: Done. The answer has no body.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -542,15 +534,15 @@ paths:
       tags: [Decommission]
       operationId: postApiDecommissionWatchesIdForce
       summary: 'Force-remove an active watch from the map'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -562,15 +554,15 @@ paths:
       tags: [Decommission]
       operationId: postApiDecommissionWatchesIdUndo
       summary: 'Take a retirement back'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -582,13 +574,13 @@ paths:
       tags: [Definitions]
       operationId: getApiDefinitions
       summary: 'List detection and expectation definitions'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -599,13 +591,13 @@ paths:
       tags: [Definitions]
       operationId: postApiDefinitions
       summary: 'Create a custom definition'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -617,13 +609,13 @@ paths:
       tags: [Definitions]
       operationId: getApiDefinitionsSchema
       summary: 'Param schema of every definition'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -635,15 +627,15 @@ paths:
       tags: [Definitions]
       operationId: getApiDefinitionsId
       summary: 'One definition'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -654,15 +646,15 @@ paths:
       tags: [Definitions]
       operationId: putApiDefinitionsId
       summary: 'Change a definition'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -673,15 +665,13 @@ paths:
       tags: [Definitions]
       operationId: deleteApiDefinitionsId
       summary: 'Remove a custom definition'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
-        '200':
-          description: Done. Some routes answer 204 with no body.
-          content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+        '204':
+          description: Done. The answer has no body.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -693,15 +683,15 @@ paths:
       tags: [Definitions]
       operationId: postApiDefinitionsIdClone
       summary: 'Copy a definition'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -713,15 +703,15 @@ paths:
       tags: [Definitions]
       operationId: postApiDefinitionsIdObserving
       summary: 'Turn an inverted expectation''s observe mode on or off'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -733,15 +723,15 @@ paths:
       tags: [Definitions]
       operationId: postApiDefinitionsIdPromote
       summary: 'Promote observed destinations into an inverted expectation'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -753,15 +743,15 @@ paths:
       tags: [Definitions]
       operationId: postApiDefinitionsIdReplay
       summary: 'Re-run a definition over the stored corpus'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -773,15 +763,15 @@ paths:
       tags: [Definitions]
       operationId: postApiDefinitionsIdReset
       summary: 'Discard a shipped definition''s param overrides'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -813,13 +803,13 @@ paths:
       tags: [Devices]
       operationId: postApiDevices
       summary: 'Declare a syslog-only router by name'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
-        '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+        '201':
+          description: Created. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -831,13 +821,13 @@ paths:
       tags: [Devices]
       operationId: getApiDevicesMacs
       summary: 'Persisted MAC-registry history'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -849,13 +839,13 @@ paths:
       tags: [Devices]
       operationId: getApiDevicesRefused
       summary: 'Syslog source addresses the listener has refused'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -867,15 +857,13 @@ paths:
       tags: [Devices]
       operationId: deleteApiDevicesId
       summary: 'Remove a declared device'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
-        '200':
-          description: Done. Some routes answer 204 with no body.
-          content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+        '204':
+          description: Done. The answer has no body.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -887,15 +875,15 @@ paths:
       tags: [Devices]
       operationId: postApiDevicesIdEnrolment
       summary: 'Mint or reroll a device enrolment token (re-checks the admin password)'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
-        '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+        '201':
+          description: Created. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -906,15 +894,13 @@ paths:
       tags: [Devices]
       operationId: deleteApiDevicesIdEnrolment
       summary: 'Revoke a pending enrolment token'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
-        '200':
-          description: Done. Some routes answer 204 with no body.
-          content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+        '204':
+          description: Done. The answer has no body.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -926,15 +912,15 @@ paths:
       tags: [Devices]
       operationId: postApiDevicesIdEnrolmentAddress
       summary: 'Point a pending enrolment token at a different address'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -946,13 +932,13 @@ paths:
       tags: [Topology]
       operationId: getApiDoorsInternet
       summary: 'What the pushed rules let the internet reach'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1148,13 +1134,13 @@ paths:
       tags: [Entities]
       operationId: getApiEntities
       summary: 'List entities (labels and tags)'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1165,13 +1151,13 @@ paths:
       tags: [Entities]
       operationId: postApiEntities
       summary: 'Create or replace an entity'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1182,13 +1168,11 @@ paths:
       tags: [Entities]
       operationId: deleteApiEntities
       summary: 'Remove an entity'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
-        '200':
-          description: Done. Some routes answer 204 with no body.
-          content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+        '204':
+          description: Done. The answer has no body.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1265,13 +1249,13 @@ paths:
       tags: [Flags]
       operationId: postApiFlagsClearAll
       summary: 'Clear every active flag'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1283,13 +1267,13 @@ paths:
       tags: [Flags]
       operationId: getApiFlagsExpectations
       summary: 'Every recorded expectation'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1301,15 +1285,13 @@ paths:
       tags: [Flags]
       operationId: deleteApiFlagsExpectationsId
       summary: 'Forget one expectation'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
-        '200':
-          description: Done. Some routes answer 204 with no body.
-          content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+        '204':
+          description: Done. The answer has no body.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1321,15 +1303,15 @@ paths:
       tags: [Flags]
       operationId: deleteApiFlagsVerdictId
       summary: 'Undo a flag verdict'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Done. Some routes answer 204 with no body.
+          description: Done. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1341,15 +1323,15 @@ paths:
       tags: [Flags]
       operationId: putApiFlagsIdNote
       summary: 'Replace the note on a judged flag'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1361,15 +1343,15 @@ paths:
       tags: [Flags]
       operationId: postApiFlagsIdVerdict
       summary: 'Judge one flag: expected, checked, investigate or resolved'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1381,13 +1363,13 @@ paths:
       tags: [Lookup]
       operationId: getApiGeoLookup
       summary: 'Country and network owner for one public address'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1399,13 +1381,13 @@ paths:
       tags: [System]
       operationId: getApiHealthz
       summary: 'Liveness, uptime and version'
-      description: 'No sign-in needed. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'No sign-in needed. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: []
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         default:
           $ref: '#/components/responses/ErrorText'
   /api/hosts:
@@ -1413,13 +1395,13 @@ paths:
       tags: [Hosts]
       operationId: getApiHosts
       summary: 'Host presence register'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1431,15 +1413,15 @@ paths:
       tags: [Hosts]
       operationId: getApiHostsIpDossier
       summary: 'Everything known about one host'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       parameters:
         - {name: ip, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1451,15 +1433,15 @@ paths:
       tags: [Hosts]
       operationId: putApiHostsKeyMark
       summary: 'Mark what a quiet host is'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: key, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1470,15 +1452,13 @@ paths:
       tags: [Hosts]
       operationId: deleteApiHostsKeyMark
       summary: 'Remove a host mark'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: key, in: path, required: true, schema: {type: string}}
       responses:
-        '200':
-          description: Done. Some routes answer 204 with no body.
-          content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+        '204':
+          description: Done. The answer has no body.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1585,15 +1565,15 @@ paths:
       tags: [Lookup]
       operationId: getApiLookupIpIp
       summary: 'Reputation lookup for one public address'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       parameters:
         - {name: ip, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1640,13 +1620,13 @@ paths:
       tags: [Account]
       operationId: getApiMePreferences
       summary: 'The caller''s preferences record'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1657,13 +1637,13 @@ paths:
       tags: [Account]
       operationId: patchApiMePreferences
       summary: 'Merge into the caller''s preferences record'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1675,13 +1655,13 @@ paths:
       tags: [Entities]
       operationId: getApiNamingProvenance
       summary: 'Where a displayed name comes from'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1693,13 +1673,13 @@ paths:
       tags: [Routers]
       operationId: getApiNetworks
       summary: 'The configured home networks'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1711,13 +1691,13 @@ paths:
       tags: [System]
       operationId: getApiPersistence
       summary: 'Which storage backend is in use'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1729,13 +1709,13 @@ paths:
       tags: [Topology]
       operationId: getApiPorts
       summary: 'Where a port is used: seen traffic and pushed rules naming it'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1747,13 +1727,13 @@ paths:
       tags: [Topology]
       operationId: getApiPortsServing
       summary: 'Hosts the window saw answering, and on what'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1765,13 +1745,13 @@ paths:
       tags: [Router backups]
       operationId: getApiRouterBackups
       summary: 'Held router backup generations'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1783,13 +1763,13 @@ paths:
       tags: [Router backups]
       operationId: postApiRouterBackupsLock
       summary: 'Lock the vault'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1801,13 +1781,13 @@ paths:
       tags: [Router backups]
       operationId: putApiRouterBackupsPassphrase
       summary: 'Change the vault passphrase'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1818,13 +1798,13 @@ paths:
       tags: [Router backups]
       operationId: postApiRouterBackupsPassphrase
       summary: 'Turn the vault passphrase lock on'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1835,13 +1815,13 @@ paths:
       tags: [Router backups]
       operationId: deleteApiRouterBackupsPassphrase
       summary: 'Turn the vault passphrase lock off'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Done. Some routes answer 204 with no body.
+          description: Done. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1853,13 +1833,13 @@ paths:
       tags: [Router backups]
       operationId: postApiRouterBackupsUnlock
       summary: 'Unlock the vault for this session'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1871,15 +1851,15 @@ paths:
       tags: [Router backups]
       operationId: getApiRouterBackupsDeviceDiff
       summary: 'Compare two stored exports (?from=&to=)'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       parameters:
         - {name: device, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1891,16 +1871,16 @@ paths:
       tags: [Router backups]
       operationId: postApiRouterBackupsDeviceGenerationProtect
       summary: 'Mark a generation kept'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: device, in: path, required: true, schema: {type: string}}
         - {name: generation, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1911,16 +1891,16 @@ paths:
       tags: [Router backups]
       operationId: deleteApiRouterBackupsDeviceGenerationProtect
       summary: 'Release a kept generation'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: device, in: path, required: true, schema: {type: string}}
         - {name: generation, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Done. Some routes answer 204 with no body.
+          description: Done. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1931,16 +1911,16 @@ paths:
       tags: [Router backups]
       operationId: patchApiRouterBackupsDeviceGenerationProtect
       summary: 'Rewrite a kept generation''s comment'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: device, in: path, required: true, schema: {type: string}}
         - {name: generation, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1952,7 +1932,7 @@ paths:
       tags: [Router backups]
       operationId: getApiRouterBackupsDeviceGenerationText
       summary: 'Read one generation''s redacted text export'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       parameters:
         - {name: device, in: path, required: true, schema: {type: string}}
@@ -1973,7 +1953,7 @@ paths:
       tags: [Router backups]
       operationId: getApiRouterBackupsDeviceGenerationKind
       summary: 'Stream one stored backup file, decrypted'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       parameters:
         - {name: device, in: path, required: true, schema: {type: string}}
@@ -1995,15 +1975,15 @@ paths:
       tags: [Routers]
       operationId: getApiRouterosDeviceAddresses
       summary: 'Pushed /ip/address table for one router'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       parameters:
         - {name: device, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2015,15 +1995,15 @@ paths:
       tags: [Routers]
       operationId: getApiRouterosDeviceNat
       summary: 'Pushed NAT table for one router'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       parameters:
         - {name: device, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2035,15 +2015,15 @@ paths:
       tags: [Routers]
       operationId: getApiRouterosDevicePppActive
       summary: 'Pushed /ppp/active table for one router'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       parameters:
         - {name: device, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2055,15 +2035,15 @@ paths:
       tags: [Routers]
       operationId: getApiRouterosDeviceRules
       summary: 'Pushed firewall filter table for one router'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       parameters:
         - {name: device, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2075,15 +2055,15 @@ paths:
       tags: [Routers]
       operationId: getApiRouterosDeviceServices
       summary: 'Pushed /ip/service table for one router'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       parameters:
         - {name: device, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2095,15 +2075,15 @@ paths:
       tags: [Routers]
       operationId: getApiRouterosDeviceWireguard
       summary: 'Pushed WireGuard interfaces and peers for one router'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       parameters:
         - {name: device, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2115,13 +2095,13 @@ paths:
       tags: [Routers]
       operationId: getApiRules
       summary: 'Every rule label seen firing, with first/last seen and count'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2133,13 +2113,13 @@ paths:
       tags: [Lookup]
       operationId: getApiSeenValues
       summary: 'Values seen in the window, for filter menus'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2151,13 +2131,13 @@ paths:
       tags: [Settings]
       operationId: getApiSettingsGeo
       summary: 'Country and network-owner source state'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2169,13 +2149,13 @@ paths:
       tags: [Settings]
       operationId: putApiSettingsGeoIpinfo
       summary: 'Store an IPinfo key'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2186,13 +2166,13 @@ paths:
       tags: [Settings]
       operationId: deleteApiSettingsGeoIpinfo
       summary: 'Remove the stored IPinfo key'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Done. Some routes answer 204 with no body.
+          description: Done. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2204,13 +2184,13 @@ paths:
       tags: [Settings]
       operationId: putApiSettingsGeoMaxmind
       summary: 'Store MaxMind credentials'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2221,13 +2201,13 @@ paths:
       tags: [Settings]
       operationId: deleteApiSettingsGeoMaxmind
       summary: 'Remove the stored MaxMind credentials'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Done. Some routes answer 204 with no body.
+          description: Done. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2239,13 +2219,13 @@ paths:
       tags: [Settings]
       operationId: getApiSettingsHistory
       summary: 'On-disk history switch, caps and what is held'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2256,13 +2236,13 @@ paths:
       tags: [Settings]
       operationId: putApiSettingsHistory
       summary: 'Change the on-disk history switch and caps'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2274,13 +2254,13 @@ paths:
       tags: [Settings]
       operationId: deleteApiSettingsHistoryFiles
       summary: 'Delete retained history files (re-checks the admin password)'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Done. Some routes answer 204 with no body.
+          description: Done. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2292,13 +2272,13 @@ paths:
       tags: [Settings]
       operationId: putApiSettingsRouterBackups
       summary: 'Open or close the router-backup SFTP drop box'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2310,13 +2290,13 @@ paths:
       tags: [Settings]
       operationId: putApiSettingsStore
       summary: 'Set the event buffer memory budget'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2328,13 +2308,13 @@ paths:
       tags: [Setup]
       operationId: postApiSetupAddress
       summary: 'Set the address routers reach this instance on'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2346,13 +2326,13 @@ paths:
       tags: [Setup]
       operationId: putApiSetupBackupTransport
       summary: 'Choose how the wizard delivers router backups'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2364,13 +2344,13 @@ paths:
       tags: [Setup]
       operationId: postApiSetupCommands
       summary: 'Render the RouterOS setup commands'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2382,13 +2362,13 @@ paths:
       tags: [Setup]
       operationId: postApiSetupMark
       summary: 'Record a skipped or forced setup step'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2400,13 +2380,13 @@ paths:
       tags: [Setup]
       operationId: getApiSetupStatus
       summary: 'Setup wizard status'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2437,13 +2417,13 @@ paths:
       tags: [Stats]
       operationId: getApiStatsTops
       summary: 'Per-minute top port and top talker of the last hour'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2455,13 +2435,13 @@ paths:
       tags: [Suggestions]
       operationId: getApiSuggestions
       summary: 'Suggested watchlist entries'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2473,13 +2453,13 @@ paths:
       tags: [Suggestions]
       operationId: postApiSuggestionsReset
       summary: 'Wipe the watchlist and regenerate suggestions'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2491,15 +2471,15 @@ paths:
       tags: [Suggestions]
       operationId: postApiSuggestionsIdAccept
       summary: 'Accept a suggestion'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2511,15 +2491,15 @@ paths:
       tags: [Suggestions]
       operationId: postApiSuggestionsIdHide
       summary: 'Hide a suggestion'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2531,15 +2511,15 @@ paths:
       tags: [Suggestions]
       operationId: postApiSuggestionsIdUnhide
       summary: 'Return a hidden suggestion to undecided'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2551,13 +2531,13 @@ paths:
       tags: [Stats]
       operationId: postApiSyslogLossClear
       summary: 'Zero the syslog ingest-loss counters'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2569,7 +2549,7 @@ paths:
       tags: [System]
       operationId: getApiThirdPartyNotices
       summary: 'Third-party licence texts (text/plain)'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
@@ -2587,13 +2567,13 @@ paths:
       tags: [Topology]
       operationId: getApiTrace
       summary: 'The one hop one logged line took through the router'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2605,13 +2585,13 @@ paths:
       tags: [Setup]
       operationId: postApiTuneLoggingAnalyse
       summary: 'Analyse an uploaded RouterOS export for logging'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2623,13 +2603,13 @@ paths:
       tags: [Setup]
       operationId: postApiTuneLoggingRender
       summary: 'Render logging commands from an uploaded export'
-      description: 'Needs the user role or above (not viewer). Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Needs the user role or above (not viewer). Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2641,13 +2621,13 @@ paths:
       tags: [System]
       operationId: getApiUpgrade
       summary: 'Upgrade notice state'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2659,13 +2639,13 @@ paths:
       tags: [System]
       operationId: postApiUpgradeAcknowledge
       summary: 'Acknowledge the upgrade notice'
-      description: 'Admin only. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Admin only. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: Success. The JSON body is described in docs/configuration.md.
+          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
           content:
-            application/json: {schema: {type: object, additionalProperties: true}}
+            application/json: {}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2677,7 +2657,7 @@ paths:
       tags: [Events]
       operationId: getApiWs
       summary: 'Live-tail WebSocket feed of new events'
-      description: 'Open to any signed-in user. Detail beyond this summary is in docs/configuration.md, API reference.'
+      description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: []}]
       responses:
         '101':
