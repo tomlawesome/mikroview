@@ -363,17 +363,21 @@ describe('review 3: past 3:00 names only what the router started', () => {
   it('push off, backup on: no push mentioned', async () => {
     const t = await overText(false, true)
     expect(t).toContain('3 minutes have passed, and no enrol line.')
+    expect(t).toMatch(/backup/i)
     expect(t).not.toMatch(/push/i)
   })
 
   it('push on, backup off: no backup mentioned', async () => {
     const t = await overText(true, false)
+    expect(t).toContain('3 minutes have passed, and no enrol line.')
+    expect(t).toMatch(/push/i)
     expect(t).not.toMatch(/backup/i)
   })
 
   it('both off: neither named', async () => {
     const t = await overText(false, false)
     expect(t).toContain('3 minutes have passed, and no enrol line.')
+    expect(t.length).toBeGreaterThan(0)
     expect(t).not.toMatch(/push|backup/i)
   })
 })

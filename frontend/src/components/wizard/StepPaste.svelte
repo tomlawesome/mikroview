@@ -329,9 +329,7 @@
         <span class="wiz-sr-only" role="status">{flash.key === 'paste' ? flash.label('paste', '') : ''}</span>
         {#if live && wizardRun.copiedAt}<span class="copied-at">Copied {formatTime(wizardRun.copiedAt)}</span>{/if}
         <span class="token-life">
-          Token good until {ev.tokenUntil} (15 minutes){#if !live}
-            ·
-            <button type="button" class="linkish" onclick={toggleReroll}>Reroll</button>{/if}
+          Token good until {ev.tokenUntil} (15 minutes){#if !live}{' · '}<button type="button" class="linkish" onclick={toggleReroll}>Reroll</button>{/if}
         </span>
       </div>
     </div>

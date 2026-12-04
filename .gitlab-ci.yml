@@ -3171,9 +3171,11 @@ check:upgrade-fixture-recorder:
 # GitHub's OIDC issuer alone is not enough to forge both signatures over
 # the same digest.
 # Same runner-is-the-key-fence reasoning as orbit's `sign_evidence`
-# (orbit/docs/releasing.md): this GitLab is CE, which has no protected
-# environments or environment-scoped variables, so a CI/CD variable would
-# be readable by every job in a protected-branch pipeline.
+# (orbit/docs/releasing.md): this GitLab has environment-scoped variables
+# (github-mirror, renovate-bot), but they fence a secret to one job's
+# environment, not to a trusted host. A key here would still be readable
+# by any protected-branch job that names that environment; the runner
+# fence cannot be forged from a pipeline file.
 #
 # Since #1472 it signs the digest publish:image pushed to this project's
 # registry and recorded in its evidence, rather than waiting for GHCR,
