@@ -263,6 +263,20 @@ describe("collectRepositoryPins", () => {
     assert.deepEqual(imagePins.get("node:26-bookworm"), new Set(["live-check.Dockerfile"]));
   });
 
+  it("reads the FROM line of every root *.Dockerfile (#1613)", () => {
+    const dir = scratchDir();
+    const a = "a".repeat(64);
+    const b = "b".repeat(64);
+    const c = "c".repeat(64);
+    writeFileSync(join(dir, "Dockerfile"), `FROM golang:1.27.0-alpine@sha256:${a} AS build\n`, "utf8");
+    writeFileSync(join(dir, "live-check.Dockerfile"), `FROM node:26-bookworm@sha256:${b}\n`, "utf8");
+    writeFileSync(join(dir, "extra-tools.Dockerfile"), `FROM docker:29-cli@sha256:${c}\n`, "utf8");
+    const { imagePins } = collectRepositoryPins(dir);
+    assert.deepEqual(imagePins.get(`golang:1.27.0-alpine@sha256:${a}`), new Set(["Dockerfile"]));
+    assert.deepEqual(imagePins.get(`node:26-bookworm@sha256:${b}`), new Set(["live-check.Dockerfile"]));
+    assert.deepEqual(imagePins.get(`docker:29-cli@sha256:${c}`), new Set(["extra-tools.Dockerfile"]));
+  });
+
   it("fails a deliberately mismatched copy of the four Go pins (#1312)", () => {
     const dir = scratchDir();
     writeFileSync(join(dir, "go.mod"), "module example\n\ngo 1.27.1\n", "utf8");
