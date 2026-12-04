@@ -41,6 +41,13 @@ GitHub's `docker` workflow publishes from it
 trigger"). `policy:promotion-hop` fails a merge request into `preview`
 unless it comes from `dev`, and into `main` unless it comes from `preview`.
 
+The mirror job installs nothing at run time (#1613): it runs on
+`buildpack-deps:trixie-scm`, pinned by digest, which already holds git, ssh
+and curl. It has no jq, so the GitHub host keys are read from
+`api.github.com/meta` with grep. The signing and GHCR jobs use their own
+tools image, see [release-signing](release-signing.md), "The signing tools
+image".
+
 ## Credentials (names only; values are never written down)
 
 - The agent's `glab` config lives in `~/.config/glab-claude/`
@@ -48,7 +55,9 @@ unless it comes from `dev`, and into `main` unless it comes from `preview`.
   through `GIT_ASKPASS`.
 - `scripts/gate-local.sh` uses a read-only deploy token in
   `~/.config/mikroview/gitlab-credentials`.
-- GitLab CI/CD variables: `GITHUB_MIRROR_SSH_KEY` (file, protected),
+- GitLab CI/CD variables: `GITHUB_MIRROR_SSH_KEY` (file, protected, Environment scope
+  `github-mirror` -- set by the owner; only `sync:mirror-to-github` declares
+  that environment, #1614),
   `MIRROR_TO_GITHUB` (protected) and `GITLAB_MR_TOKEN`.
 
 ## Issues and merge requests
@@ -100,6 +109,38 @@ experimental flag, under which it silently type-checks 46 files instead of
 249 (#286 has the measurement and the trigger). The upgrade was rejected
 because taking it would have made a *check* quieter while still reporting
 success.
+
+### Renovate's token and the `renovate-bot` environment (#1408)
+
+`THIRD-PARTY-NOTICES.md` comes from a vite build, which runs code from the
+dependency versions an update brings in. That build must not share a job with
+`RENOVATE_TOKEN`, so the work is three jobs in the `renovate` stage:
+`renovate:run` (token; edits files, and its one post-upgrade task is a
+lockfile-only, scripts-off `npm install`), `renovate:notices` (not given the bot token, no
+environment, no cache; builds each open `renovate/` npm branch and keeps the
+notices file as an artifact) and `renovate:notices-commit` (token; git and
+shell only, in the digest-pinned image `sync:mirror-to-github` uses; commits
+that one file to the branch as the bot). Pins-policy stays hand-edited, for
+the reason in `renovate.json`.
+
+Owner step, once: set `RENOVATE_TOKEN`'s **Environment scope** to
+`renovate-bot` (Settings, CI/CD, Variables). Only `renovate:run` and
+`renovate:notices-commit` declare that environment (`action: access`, so no
+deployment is recorded), the same pattern as `github-mirror` for the GitHub
+key (#1614). Until the scope is set the token is still visible to every job on
+a protected ref, `renovate:notices` included. `RENOVATE_TOKEN` must be
+protected, masked and scoped to `renovate-bot`. `GITHUB_COM_TOKEN`, if it is
+set, should get the same scope: nothing in this repository reads it except
+Renovate itself, so `renovate:run` is its only user. What the scope cannot
+take from `renovate:notices` is every other variable a protected pipeline
+carries, `GITLAB_MR_TOKEN`, `MIRROR_TO_GITHUB` and `CI_REGISTRY_PASSWORD`
+among them. The defence there is provenance: `renovate/*` branches are not
+protected, so `renovate:notices` builds a branch only when its diff against
+the merge base touches nothing but `frontend/package.json`,
+`frontend/package-lock.json` and (Renovate's own earlier commit, as a regular
+file) `THIRD-PARTY-NOTICES.md`
+(`scripts/ci/renovate-branch-guard.sh`). The only branch-controlled code that
+then runs is the dependencies themselves, which is the accepted risk.
 
 Base images are pinned by tag, not digest:
 [base-images-on-tags](decisions/base-images-on-tags.md).

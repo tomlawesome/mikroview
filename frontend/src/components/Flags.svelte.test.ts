@@ -915,18 +915,18 @@ describe('the learning shelf (#642)', () => {
     expect(screen.getByText(/2 provisional/)).toBeTruthy()
   })
 
-  it('a warming baseline with no provisional flags states the case in words', async () => {
+  it('a warming baseline with no provisional flags states the case in the learning notice (#1598), not on a shelf', async () => {
     flagsState.baselinesWarming = true
     flagsState.list = [testFlag({ id: 's1' })]
     render(Flags)
     flushSync()
 
-    expect(await screen.findByText(/still warming/)).toBeTruthy()
-    // Worded, not a table of nothing.
-    expect(document.querySelector('section[aria-label^="Learning shelf"] table')).toBeNull()
+    expect(await screen.findByText(/still learning what is normal/)).toBeTruthy()
+    // The notice carries the words; with nothing provisional there is no shelf (#1598).
+    expect(document.querySelector('section[aria-label^="Learning shelf"]')).toBeNull()
   })
 
-  it('a viewer gets the warming line too -- #768 made the signal viewer-readable', async () => {
+  it('a viewer gets the learning notice too -- #768 made the signal viewer-readable', async () => {
     authState.role = 'viewer'
     flagsState.baselinesWarming = true
     // A well-stocked ledger (#640), so the shelf's other reason to
@@ -941,7 +941,7 @@ describe('the learning shelf (#642)', () => {
     await Promise.resolve()
     flushSync()
 
-    expect(await screen.findByText(/still warming/)).toBeTruthy()
+    expect(await screen.findByText(/still learning what is normal/)).toBeTruthy()
     // The shelf no longer reaches for the definitions catalogue at all:
     // one surface, one request (#768).
     expect(fetchDefinitions).not.toHaveBeenCalled()

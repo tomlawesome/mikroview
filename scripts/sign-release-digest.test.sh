@@ -354,6 +354,30 @@ check "$rc" "1" "no repository (CI_REGISTRY_IMAGE unset) refuses"
 grep -q "CI_REGISTRY_IMAGE (or MV_IMAGE) is not set" <<< "$o" && echo "ok - the refusal names CI_REGISTRY_IMAGE" || { echo "FAIL - the refusal names CI_REGISTRY_IMAGE: $o"; fail=1; }
 check "$([ -e "$cc" ] && echo called || echo not-called)" "not-called" "nothing is signed with no repository"
 
+# 15b. #1615: the MV_* overrides are for these tests, which run outside CI.
+# Under a web or API pipeline, or with CI set, they are ignored, so the
+# script falls back to the real key directory and stubs are never reached.
+# (Needs /etc/mikroview-signing absent on the machine running this test.)
+if [ ! -e /etc/mikroview-signing ]; then
+  for env_set in CI_PIPELINE_SOURCE=web CI_PIPELINE_SOURCE=api CI=true; do
+    cc="$TMP/cosign-call-15b-$env_set"
+    o="$(run -- MV_SIGNING_DIR="$KEYDIR" "$env_set" \
+      STUB_INSPECT_OUTPUT="$(single_platform_output)" STUB_COSIGN_CALL="$cc" 2>&1)"
+    rc=$?
+    check "$rc" "1" "$env_set: MV_SIGNING_DIR is ignored, so the key is not found"
+    grep -q "no private key at /etc/mikroview-signing/cosign.key" <<< "$o" &&
+      echo "ok - $env_set: the refusal names the real key directory" ||
+      { echo "FAIL - $env_set: the refusal names the real key directory: $o"; fail=1; }
+    check "$([ -e "$cc" ] && echo called || echo not-called)" "not-called" "$env_set: the cosign stub is never reached"
+  done
+  # A source other than web or api (a push, say) still reads them.
+  o="$(run -- MV_SIGNING_DIR="$KEYDIR" CI_PIPELINE_SOURCE=push \
+    STUB_INSPECT_OUTPUT="$(single_platform_output)" STUB_COSIGN_CALL="$TMP/cosign-call-15b-push" 2>&1)"
+  check "$?" "0" "CI_PIPELINE_SOURCE=push, outside CI: the overrides are honoured"
+else
+  echo "skip - /etc/mikroview-signing exists here; the override-ignored cases need it absent"
+fi
+
 # ---------------------------------------------------------------------------
 # #1472 step 3, ruling v2: a retried job is a no-op, not a second signature.
 # Before `cosign sign`, a `cosign verify --key` that already verifies the

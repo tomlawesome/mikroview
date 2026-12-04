@@ -77,7 +77,7 @@ function describeCeremonyError(err: unknown): string {
 // by beginPasskeyRegistration before anything else happens -- a wrong one
 // (or a spent re-check budget, or an SSO-only account's 409) comes back
 // here unchanged, before the browser is ever asked for anything.
-export async function registerPasskey(name: string, password: string): Promise<PasskeyRegistrationFinish | string> {
+export async function registerPasskey(name: string, password?: string): Promise<PasskeyRegistrationFinish | string> {
   if (!passkeysSupported()) {
     return "This browser can't create a passkey — try updating it, or use your authenticator app instead."
   }

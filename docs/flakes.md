@@ -18,6 +18,10 @@ testing-and-ci skill (owner, 2026-09-08).
 
 - 2026-12-02 · bd89258d (batch-b into dev MR !1346) · pipeline 6231, `test:go` (job 75312) · `writebehind_test.go:275: 500 events inside one back-off window produced 2 attempts, want at most 1` after 2.45 s. It passed in pipeline 6225 (job 75249) on the same commit.
 
+## Wizard.svelte.test.ts: "on the way out, the bar gives up its wordmark" waits past waitFor's 1 s for the live page
+
+- 2026-12-02 · 2261e793 (batch-b into dev MR !1346) · pipeline 6238, `test:frontend` (job 75408) · the first `waitFor` for `.page.wiz.live` timed out (`expected null not to be null`, test took 1.87 s). The retry (job 75453) passed on the same commit.
+
 ## TestTCPOversizedMessageFragmentedAcrossManyReadsStaysBounded: times out with no messages received (internal/syslog)
 
 - 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70421) · `tcp_listener_test.go:648: timed out; received 0 messages with lengths []` after 5.10 s. The retry passed on the same commit. The same job also failed `TestDispatcherBatchesWithinWindow` (below), so the runner was likely loaded.
@@ -62,6 +66,7 @@ testing-and-ci skill (owner, 2026-09-08).
 ## live-preferences-roam: a 401 reaches the console under WebKit
 
 - 2026-10-02 · 8759b3ac (dev, v0.7.0 audit head) · local `scripts/gate-local.sh --browser webkit --shards 4`, first full run, shard 3/4 · `FAIL no console errors -- got ["Failed to load resource: the server responded with a status of 401 (Unauthorized)"]`; the rest of the scenario passed. The second WebKit run of the same commit passed it.
+- 2026-12-04 · ea2a6ed5 (batch-a into dev MR !1363) · pipeline 6419, `gate:scenarios 3/4` (job 77384), **chromium** · `FAIL no console errors -- got ["…401 (Unauthorized) [GET …/api/events?rule=mv1283-scan&limit=500]"]`. The retry on the same commit (job 77484) passed it. Second sighting; not WebKit-only.
 
 ## live-decommission: WebKit reports an internal error on page.reload
 
@@ -286,6 +291,7 @@ own rather than swelling that entry's count.
 ## live-door-engines: the rain is frozen under WebKit ("0 strokes moved")
 
 - 2026-11-21 · 30cf435d (!1259) · CI pipeline 5064, `gate:scenarios 1/4` (job 60679) · `FAIL [webkit] the rain is falling, not frozen -- 0 strokes moved over 700ms`; every other check passed. The retry on the same commit (job 60743) passed. First sighting.
+- 2026-12-04 · ea2a6ed5 (batch-a into dev MR !1363) · pipeline 6419, `gate:scenarios 1/4` (job 77382) · the same `0 strokes moved over 700ms` under WebKit. The retry on the same commit (job 77483) passed. Second sighting.
 
 ## WriteDeadline: a listed slow-auth path gets EOF instead of a reply (write_deadline_test.go)
 
@@ -330,3 +336,11 @@ own rather than swelling that entry's count.
 ## Live wordmark-box check
 
 - 2026-12-01 · fix/1602-audit-tests (#1602 test fixes) · local live run during a mutation run of an unrelated check · the wordmark-box check failed once and passed on the rerun with no code change.
+
+## live_stop_matching slow-exit: returns at the limit, not when the processes are gone (scripts, lint:script-tests)
+
+- 2026-12-04 · ea2a6ed5 (batch-a into dev MR !1363) · pipeline 6419, `lint:script-tests` (job 77354) · `FAIL live_stop_matching slow-exit: returns once the processes are gone, not at the limit (5127 ms)`; every other check passed. The retry on the same commit (job 77423) passed. First sighting.
+
+## live-journey: the wizard page never leaves after Finish (`.page.wiz` not detached in 30 s)
+
+- 2026-12-04 · ea2a6ed5 (batch-a into dev MR !1363) · pipeline 6419, `gate:scenarios 3/4` retry (job 77484), chromium · `live-journey.mjs:99 locator.waitFor: Timeout 30000ms exceeded … waiting for locator('.page.wiz') to be detached`; the page stayed as `.page.wiz.live`. The first run on the same commit (job 77384) passed it. First sighting.

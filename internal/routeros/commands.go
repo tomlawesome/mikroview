@@ -295,7 +295,7 @@ const (
 // keeps the router's other script-topic lines off mikroview: topics=
 // script alone forwarded every one of them, and none is a firewall line.
 // regex= on /system logging, matched against the message text, was tried
-// on CHR 7.18 (MinimumVersion), 7.18.2, 7.23.3 and 7.25.1: only lines
+// on CHR 7.18 (the floor then), 7.18.2, 7.23.3 and 7.25.1: only lines
 // starting "mikroview-enrol " left the router (7.18 and 7.18.2 checked
 // with the rule alone, 7.23.3 and 7.25.1 by the whole pasted block
 // enrolling, scripts/routeros-chr-paste.sh).

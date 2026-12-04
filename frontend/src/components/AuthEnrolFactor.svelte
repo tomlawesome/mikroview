@@ -27,7 +27,7 @@
   import { tick } from 'svelte'
   import { authState } from '../lib/auth.svelte'
   import { wizardJourney } from '../lib/wizardJourney.svelte'
-  import { ApiError, STEP_EXPIRED, enrolTOTP, confirmTOTP, confirmRecoveryCodes } from '../lib/api'
+  import { ApiError, PASSWORD_REQUIRED, STEP_EXPIRED, enrolTOTP, confirmTOTP, confirmRecoveryCodes } from '../lib/api'
   import { leaveGuard } from '../lib/leaveGuard.svelte'
   import { passkeysSupported, registerPasskey } from '../lib/passkeys.svelte'
   import { copyToClipboard } from '../lib/clipboard'
@@ -56,6 +56,12 @@
   let code = $state('')
   let name = $state('')
   let password = $state('')
+  // #1582: inside the 5-minute window after sign-in the first factor needs
+  // no password. If the server says the window ran out between choosing and
+  // asking (#password-required), windowGone sends the screen to the
+  // password stage -- not a wrong password, so no error line.
+  let windowGone = $state(false)
+  const askPassword = $derived(!authState.passwordFresh || windowGone)
   let recoveryCodes = $state<string[]>([])
   const flash = new CopyFlash()
   let error = $state<string | null>(null)
@@ -178,6 +184,11 @@
     error = null
     codesLost = false
     password = ''
+    if (!askPassword) {
+      // #1582: fresh sign-in, so go straight to the QR code.
+      void startTotpEnrol()
+      return
+    }
     stage = 'totp-password'
   }
 
@@ -196,7 +207,13 @@
     // back as text instead, the one exception to that -- shown here and
     // the caller stays on this password stage to retry.
     try {
-      const result = await enrolTOTP(password)
+      const result = await enrolTOTP(askPassword ? password : undefined)
+      if (result === PASSWORD_REQUIRED) {
+        windowGone = true
+        password = ''
+        stage = 'totp-password'
+        return
+      }
       if (typeof result === 'string') {
         error = result
         return
@@ -311,7 +328,13 @@
     // has happened yet, so it just confirms mustEnrolSecondFactor is
     // still true) and the caller stays on this same stage to retry.
     try {
-      const result = await registerPasskey(name.trim(), password)
+      const result = await registerPasskey(name.trim(), askPassword ? password : undefined)
+      if (result === PASSWORD_REQUIRED) {
+        // #1582: the window ran out; ask for the password, name kept.
+        windowGone = true
+        password = ''
+        return
+      }
       if (result === STEP_EXPIRED) {
         // #1202: the ceremony ran out -- not a dead session.
         startAgain(result)
@@ -615,13 +638,15 @@
             <!-- #1418: checked server-side by beginPasskeyRegistration
                  before the browser is ever asked for anything -- same
                  fold as PasskeysOverlay's own 'adding' step. -->
-            <label class="seclabel" for="enrol-passkey-password">Password</label>
-            <input
-              id="enrol-passkey-password"
-              type="password"
-              autocomplete="current-password"
-              bind:value={password}
-            />
+            {#if askPassword}
+              <label class="seclabel" for="enrol-passkey-password">Password</label>
+              <input
+                id="enrol-passkey-password"
+                type="password"
+                autocomplete="current-password"
+                bind:value={password}
+              />
+            {/if}
             <p class="aside">When the setup is finished, this account is signed out
               everywhere else. You&rsquo;ll stay signed in here.</p>
             {#if codesLost}
@@ -637,7 +662,7 @@
             {:else}
               {#if error}<p class="error">{error}</p>{/if}
               <div class="center">
-                <button class="enter" type="submit" disabled={busy || !password}>
+                <button class="enter" type="submit" disabled={busy || (askPassword && !password)}>
                   {busy ? 'Waiting…' : 'Add passkey'}
                 </button>
               </div>

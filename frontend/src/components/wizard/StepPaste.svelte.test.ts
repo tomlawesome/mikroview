@@ -176,8 +176,8 @@ describe('StepPaste: the block and Copy', () => {
   it('numbers and titles every section, in order, with the enrol line ending the logs part -- and never calls it a script', async () => {
     render(StepPaste)
     await tick()
-    expect(norm(screen.getByText(/^4 parts, in order/).textContent)).toBe(
-      '4 parts, in order — trust the certificate, send logs, push router state, back up the router — with the enrol line at the end of the logs part. Into the router’s terminal (WinBox ▸ New Terminal, or ssh), not a script.',
+    expect(norm(screen.getByText(/^4 parts — /).textContent)).toBe(
+      '4 parts — trust the certificate, send logs, push router state, back up the router. MikroView takes nothing from a router until its enrol line has arrived, so the router starts its first push and backup in the background and keeps trying them by itself.',
     )
     const text = block()
     const lines = text.split('\n')
@@ -205,8 +205,8 @@ describe('StepPaste: the block and Copy', () => {
     landOnPaste({ push: false, backup: false })
     render(StepPaste)
     await tick()
-    expect(norm(screen.getByText(/^2 parts, in order/).textContent)).toMatch(
-      /^2 parts, in order — trust the certificate, send logs — with the enrol line at the end of the logs part\./,
+    expect(norm(screen.getByText(/^2 parts — /).textContent)).toMatch(
+      /^2 parts — trust the certificate, send logs\. MikroView takes nothing from a router until its enrol line has arrived\.$/,
     )
     expect(block()).not.toContain('Push router state')
     expect(block()).not.toContain('Back up the router')
@@ -242,8 +242,8 @@ describe('StepPaste: the block and Copy', () => {
     landOnPaste()
     render(StepPaste)
     await tick()
-    expect(norm(screen.getByText(/^3 parts, in order/).textContent)).toMatch(
-      /^3 parts, in order — trust the certificate, send logs, push router state — with the enrol line at the end of the logs part\./,
+    expect(norm(screen.getByText(/^3 parts — /).textContent)).toMatch(
+      /^3 parts — trust the certificate, send logs, push router state\. MikroView takes nothing from a router until its enrol line has arrived, so the router starts its first push in the background and keeps trying it by itself\.$/,
     )
     expect(block()).not.toContain('Back up the router')
     expect(norm(document.querySelector('.cautionbox')?.textContent)).toBe(

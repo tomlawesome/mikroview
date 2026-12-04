@@ -447,7 +447,9 @@
   const THIN_LEDGER = 5
   const ledgerThin = $derived(expectations !== null && expectations.length < THIN_LEDGER)
 
-  const showShelf = $derived(provisionalActive.length > 0 || warming || ledgerThin)
+  // While the learning notice leads (#1598) the shelf is only its
+  // provisional rows: no rows, no shelf, and no paragraphs of its own.
+  const showShelf = $derived(warming ? provisionalActive.length > 0 : provisionalActive.length > 0 || ledgerThin)
 
   // The verdicts (#640, in #780's row column): offered on every open
   // row, settled or shelf -- the backend takes a verdict on any flag, so
@@ -1007,6 +1009,26 @@
          panel as a bare table under the bar, and the count already
          lives in the bar's own ⚑ mark. The name survives for screen
          readers, where it is not competing for space. -->
+    <!-- The learning notice (#1598, owner verdict 2b): while the server
+         says baselines are warming, one notice leads the panel, ahead
+         of the by-type strip, the table and "Nothing open". Not a flag,
+         so neither alarm nor advisory ink: the shelf's hatch and the
+         neutral rule. No dismiss -- it ends when the server says so. -->
+    {#if warming}
+      <div class="lnote" role="status">
+        <div class="lmain">
+          <b>MikroView is still learning what is normal here.</b>
+          <span>Flags will be noisy until it has. Judge each flag and the inbox settles.</span>
+        </div>
+        {#if provisionalActive.length > 0}
+          <a class="ljump" href="#learning-shelf"
+            ><b>{provisionalActive.length} provisional</b> {provisionalActive.length === 1 ? 'flag' : 'flags'} on the learning shelf
+            <i aria-hidden="true">↓</i></a
+          >
+        {/if}
+      </div>
+    {/if}
+
     <section aria-label="Active flags ({active.length})">
       {#if active.length === 0}
         <!-- The honest cleared state (round 26, drawn as `.caempty` in
@@ -1144,7 +1166,7 @@
          viewer too); absent otherwise, as everywhere else in the app
          (#653). -->
     {#if showShelf}
-      <section class="shelf" aria-label="Learning shelf ({provisionalActive.length} provisional)">
+      <section class="shelf" id="learning-shelf" aria-label="Learning shelf ({provisionalActive.length} provisional)">
         <h2 class="shelf-head">
           learning
           {#if provisionalActive.length > 0}
@@ -1155,7 +1177,7 @@
              the inbox says so, rather than leaving a noisy start
              unexplained until the operator has taught it enough to
              quiet down. -->
-        {#if ledgerThin && expectations}
+        {#if !warming && ledgerThin && expectations}
           <p class="shelf-honest">
             Flags will be noisy until MikroView has learned what is normal here — {expectations.length}
             {expectations.length === 1 ? 'expectation' : 'expectations'} recorded so far. Judge each flag and the inbox
@@ -1183,14 +1205,6 @@
               {/each}
             </tbody>
           </table>
-        {:else if warming}
-          <!-- The warming case with nothing on the shelf yet: the
-               answer to "why is it silent", in words -- the point of
-               the issue, not decoration. -->
-          <p class="shelf-warm">
-            Baselines are still warming. A spike seen now is not thrown away — it appears here as a provisional flag,
-            marked as one MikroView does not yet trust. Nothing has fired during warm-up yet.
-          </p>
         {/if}
       </section>
     {/if}
@@ -2867,13 +2881,64 @@
     white-space: nowrap;
   }
 
-  .shelf-warm {
-    margin: 8px 0 0;
-    max-width: 62ch;
+  /* The learning notice (#1598): a two-line block on the shelf's
+     hatch, a neutral rule round it, the first line in full ink; the
+     jump is a pill at its right. Not a flag, so no flag ink. */
+  .lnote {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 24px;
+    margin: 0 0 20px;
+    padding: 13px 18px 14px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background-image: var(--shelf-hatch);
+  }
+  .lnote .lmain {
+    flex: 1 1 320px;
+    min-width: 0;
+  }
+  .lnote .lmain b {
+    display: block;
+    font-family: var(--font-sans);
+    font-size: 14.5px;
+    font-weight: 650;
+    line-height: 1.4;
+    color: var(--fg);
+  }
+  .lnote .lmain span {
+    display: block;
+    margin-top: 2px;
     font-family: var(--font-sans);
     font-size: 12.5px;
     line-height: 1.55;
     color: var(--fg-muted);
+  }
+  .lnote .ljump {
+    padding: 4px 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--bg);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--fg-muted);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .lnote .ljump b {
+    color: var(--fg);
+    font-weight: 600;
+  }
+  .lnote .ljump i {
+    margin-left: 3px;
+    font-style: normal;
+  }
+  .lnote .ljump:hover {
+    color: var(--fg);
   }
 
   /* The early-noise honesty line (#640): same shape as .shelf-warm --

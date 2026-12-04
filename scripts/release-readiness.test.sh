@@ -681,7 +681,7 @@ else:
     others = [n for n, j in doc.items() if isinstance(j, dict) and j.get("stage") == "readiness" and n != "release_readiness"]
     if others: errs.append("stage readiness holds other jobs: %s" % others)
     if job.get("tags") != ["light"]: errs.append("release_readiness tags are not [light]")
-    if job.get("image") != "alpine:3.24": errs.append("release_readiness image is not alpine:3.24")
+    if str(job.get("image")).split("@")[0] != "alpine:3.24": errs.append("release_readiness image is not alpine:3.24")
     if job.get("needs") != []: errs.append("release_readiness needs is not []")
     if job.get("interruptible") is not False: errs.append("release_readiness is interruptible")
     if str(job.get("timeout")) != "10m": errs.append("release_readiness timeout is not 10m")

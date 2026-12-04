@@ -4,12 +4,11 @@
 // .gitlab-ci.yml as text, same node:test style as pins-policy.test.mjs.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { root } from "./test-support.mjs";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ci = readFileSync(join(root, ".gitlab-ci.yml"), "utf8");
 const lines = ci.split("\n");
 
