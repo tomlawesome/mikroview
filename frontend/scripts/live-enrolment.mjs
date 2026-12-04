@@ -218,10 +218,21 @@ check(
   enrolAt > blockLines.findIndex((l) => l.startsWith('# 2 ')) && enrolAt < blockLines.length - 1,
   'and the enrol line, with the minted token, is in the logs part, inside the braces',
 )
+// The Paste-stage hint (#1585) names both parts, in order, and no longer
+// calls the block a script; the "not a script" line sits beside the block.
+const pasteHint = await waitForCondition(async () => {
+  const t = await text(body.locator('.hint'))
+  return t.includes('2 parts') ? t : null
+}, 5000)
+check(!!pasteHint, 'the Paste-stage hint counts 2 parts when push and backup are both No')
 check(
-  (await text(body.locator('.hint'))) ===
-    '2 parts, in order — trust the certificate, send logs — with the enrol line at the end of the logs part. Into the router’s terminal (WinBox ▸ New Terminal, or ssh), not a script.',
-  'push and backup both No leaves a 2-part block, and it is never called a script',
+  !!pasteHint && pasteHint.indexOf('trust the certificate') >= 0 && pasteHint.indexOf('trust the certificate') < pasteHint.indexOf('send logs'),
+  `the hint names the parts in order: trust the certificate, then send logs (got "${pasteHint}")`,
+)
+check(!!pasteHint && !/script/i.test(pasteHint), 'and the hint never calls the block a script')
+check(
+  /not a script/i.test(await text(body.locator('.instr').first())),
+  'the "not a script" line is beside the block (.instr)',
 )
 
 const tokenLife = wiz.locator('.token-life')
@@ -254,8 +265,8 @@ await body.locator('button.primary:text-is("Copy")').click()
 // waitForCondition returns null on timeout rather than throwing, so the
 // result must be checked -- an unconditional pass here would say nothing
 // about whatever heading was actually showing.
-const copyStarted = await waitForCondition(async () => ((await text(body.locator('h3'))) === 'The router’s turn.' ? true : null), 5000)
-check(!!copyStarted, 'Copy starts the router’s turn')
+const copyStarted = await waitForCondition(async () => ((await text(body.locator('h3'))) === 'Now paste it.' ? true : null), 5000)
+check(!!copyStarted, 'Copy changes the heading to "Now paste it."')
 
 // Standing in for the router's own `/tool fetch` of the first section of
 // the block: this harness drives a real browser and a real listener but
