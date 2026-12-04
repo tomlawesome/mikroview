@@ -1640,10 +1640,8 @@ paths:
       description: 'Open to any signed-in user. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.'
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
-        '200':
-          description: Success. Body shape not yet described here; see docs/configuration.md and frontend/src/lib/types.ts.
-          content:
-            application/json: {}
+        '204':
+          description: Done. The answer has no body.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
