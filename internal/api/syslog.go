@@ -24,7 +24,7 @@ import (
 // flag.clear_all's "cleared N flags" detail does.
 func (s *Server) handleSyslogLossClear(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	cleared := syslog.ClearLoss()

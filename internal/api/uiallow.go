@@ -134,8 +134,8 @@ func (s *Server) RestrictToAllowList(next http.Handler) http.Handler {
 			s.Audit.Record(auditActorServer, "ui.address_refused", ip,
 				"ui.allow does not list this address")
 		}
-		// Plain text, and nothing about what is behind the wall.
-		http.Error(w, "access not allowed", http.StatusForbidden)
+		// A bare 403, and nothing about what is behind the wall.
+		writeProblem(w, http.StatusForbidden, "access not allowed")
 	})
 }
 

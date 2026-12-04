@@ -5812,11 +5812,13 @@ Every mutating (`POST`/`PUT`/`DELETE`) request also requires an
 `X-Requested-With: mikroview` header once an account exists (a CSRF
 mitigation, see SECURITY.md); without it the answer is a 403.
 
-**Refusals by the authentication layer are Problem Details** (RFC 9457,
-v0.7.0). On every route, before any handler runs, a 401 (no or invalid
-credentials) or a 403 (a missing CSRF header, or a sign-in step still owed) is
-JSON with `Content-Type: application/problem+json` and the fields `type`,
-`title`, `status` and `detail`; `type` is a link ending in a fixed name such as
+**Every API error is Problem Details** (RFC 9457): JSON with
+`Content-Type: application/problem+json` and the fields `type`, `title`,
+`status` and `detail`. Refusals by the authentication layer have been this
+shape since v0.7.0; MikroView's own handlers answer it too since #1502. On
+every route, before any handler runs, a 401 (no or invalid credentials) or a
+403 (a missing CSRF header, or a sign-in step still owed) comes from the
+authentication layer, and its `type` is a link ending in a fixed name such as
 `#invalid-credentials`, `#rate-limited`, `#csrf-required` or
 `#sign-in-required`, and a script should branch on that rather than on
 `detail`, which is wording that may change. So are all the errors from
@@ -5828,9 +5830,12 @@ MikroView will break sign-in unless it keeps that header to itself. The header t
 the browser a sign-in step is owed is `X-Auth-Gate` (it was
 `X-Mikroview-Auth-Gate`), with the values `must-change-password`,
 `must-enrol-factor` and `must-enrol-passkey`. **Errors from MikroView's own
-handlers** (a role too low, a bad parameter, a refused body) are plain text, as
-is a 401 a handler itself answers, which carries `WWW-Authenticate: Bearer
-realm="mikroview"`.
+handlers** (a role too low, a bad parameter, a refused body) have `type`
+`about:blank`, the status phrase as `title` (such as `Bad Request`), and the
+message as `detail`, the same words they used to send as plain text. A 401 a
+handler itself answers also carries `WWW-Authenticate: Bearer
+realm="mikroview"`. Branch on the status code, and on `type` where it is a
+link, not on `detail`.
 
 `/api/events` query parameters: `device`, `action` (`accept`/`drop`/
 `reject`/`log`/`marked`/`natted`/`unknown` -- see

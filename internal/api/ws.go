@@ -166,7 +166,7 @@ func closeRevoked(conn *websocket.Conn) {
 // see #375 for the fuller reasoning.
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	if !s.checkOrigin(r) {
-		http.Error(w, "cross-origin WebSocket connections are not allowed", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "cross-origin WebSocket connections are not allowed")
 		return
 	}
 	// Registered before the upgrade, so a refusal is a plain HTTP 503
@@ -176,7 +176,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	// limit rather than a formality.
 	sub, err := s.Hub.Register()
 	if err != nil {
-		http.Error(w, "too many live connections are already open; close another tab and retry", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "too many live connections are already open; close another tab and retry")
 		return
 	}
 	defer sub.Unregister()

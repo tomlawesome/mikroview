@@ -37,14 +37,14 @@ info:
     the drop-list pull key. Any request with an `Authorization` header that is
     not `Bearer` is refused.
 
-    **Errors.** Two shapes, depending on which layer refuses. Refusals by the
-    authentication layer (no or invalid credentials, a missing CSRF header, a
-    sign-in step still owed, and everything under `/api/auth/` and
-    `/api/tokens`) are RFC 9457 Problem Details with
-    `Content-Type: application/problem+json`. MikroView's own handlers answer
-    errors as `text/plain` with a short message and the usual status. Branch
-    on the status code and, for problem+json, on the `type` link, not on the
-    wording.
+    **Errors.** One shape for every error: RFC 9457 Problem Details with
+    `Content-Type: application/problem+json`. Refusals by the authentication
+    layer (no or invalid credentials, a missing CSRF header, a sign-in step
+    still owed, and everything under `/api/auth/` and `/api/tokens`) carry a
+    `type` link ending in a fixed name. MikroView's own handlers use
+    `type: about:blank`, the status phrase as `title`, and a short message as
+    `detail`. Branch on the status code and, where there is one, on the
+    `type` link, not on the wording.
   license:
     name: AGPL-3.0-only
     identifier: AGPL-3.0-only
@@ -2758,17 +2758,17 @@ components:
         text/plain:
           schema: {type: string}
     ErrorText:
-      description: Any other error. Plain text with a short message.
+      description: Any other error. A problem document with a short message as `detail`.
       content:
-        text/plain:
-          schema: {type: string}
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/ProblemDetails'}
   schemas:
     ProblemDetails:
       type: object
-      description: RFC 9457 Problem Details, as the authentication layer writes them.
-      required: [type, title, status, detail]
+      description: RFC 9457 Problem Details, the shape of every error.
+      required: [type, title, status]
       properties:
-        type: {type: string, description: 'A link ending in a fixed name such as `#sign-in-required` or `#csrf-required`.'}
+        type: {type: string, description: '`about:blank` for MikroView''s own errors. From the authentication layer, a link ending in a fixed name such as `#sign-in-required` or `#csrf-required`.'}
         title: {type: string}
         status: {type: integer}
         detail: {type: string, description: 'Wording that may change; do not branch on it.'}

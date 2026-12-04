@@ -516,12 +516,12 @@ func (s *Server) handleDefinitionsList(w http.ResponseWriter, r *http.Request) {
 // doc comment.
 func (s *Server) handleDefinitionsGet(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	sd, ok := s.Definitions.Get(r.PathValue("id"))
 	if !ok {
-		http.Error(w, "no such definition", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "no such definition")
 		return
 	}
 	rulesByDevice, evidence := s.definitionsCoverage()
@@ -545,7 +545,7 @@ func (s *Server) handleDefinitionsGet(w http.ResponseWriter, r *http.Request) {
 // handleDefinitionsList's doc comment.
 func (s *Server) handleDefinitionsSchema(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	schemas := make(map[string][]engine.ParamSchema)
@@ -698,7 +698,7 @@ const alwaysConsultedReason = "This detector's conditions give the engine nothin
 // before the operator has seen any evidence.
 func (s *Server) handleDefinitionsCreate(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	var req createDefinitionRequest
@@ -707,7 +707,7 @@ func (s *Server) handleDefinitionsCreate(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if req.Kind == engine.KindProgrammatic {
-		http.Error(w, errProgrammaticIsShippedOnly, http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, errProgrammaticIsShippedOnly)
 		return
 	}
 	if req.Intent == engine.IntentDetection {
@@ -715,7 +715,7 @@ func (s *Server) handleDefinitionsCreate(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if req.Expectation == nil {
-		http.Error(w, "an expectation block is required", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "an expectation block is required")
 		return
 	}
 
@@ -746,11 +746,11 @@ func (s *Server) handleDefinitionsCreate(w http.ResponseWriter, r *http.Request)
 // request's -- the same rule the expectation path above follows.
 func (s *Server) createCustomDetection(w http.ResponseWriter, r *http.Request, req createDefinitionRequest) {
 	if req.Detection == nil {
-		http.Error(w, "a detection block is required: a custom detection is its conditions and the aggregation around them, and there is nothing to create without them", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "a detection block is required: a custom detection is its conditions and the aggregation around them, and there is nothing to create without them")
 		return
 	}
 	if strings.TrimSpace(req.Name) == "" {
-		http.Error(w, "a name is required", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "a name is required")
 		return
 	}
 
@@ -861,13 +861,13 @@ func (req detectionStructureRequest) spec() engine.DetectionSpec {
 // handleDefinitionsList's doc comment.
 func (s *Server) handleDefinitionsUpdate(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	id := r.PathValue("id")
 	sd, ok := s.Definitions.Get(id)
 	if !ok {
-		http.Error(w, "no such definition", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "no such definition")
 		return
 	}
 
@@ -879,11 +879,11 @@ func (s *Server) handleDefinitionsUpdate(w http.ResponseWriter, r *http.Request)
 
 	isExpectation := sd.Available && sd.Definition.Intent == engine.IntentExpectation
 	if req.Params != nil && isExpectation {
-		http.Error(w, "an expectation's matching data is edited through the expectation block, not through raw params", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "an expectation's matching data is edited through the expectation block, not through raw params")
 		return
 	}
 	if req.Expectation != nil && !isExpectation {
-		http.Error(w, "only an expectation definition takes an expectation block", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "only an expectation definition takes an expectation block")
 		return
 	}
 	// A shipped definition's name belongs to the binary that ships the
@@ -892,7 +892,7 @@ func (s *Server) handleDefinitionsUpdate(w http.ResponseWriter, r *http.Request)
 	// was not an expectation only because, until #502, nothing could be
 	// both custom and not an expectation.
 	if req.Name != nil && !isExpectation && (!sd.Available || sd.Definition.Provenance.Origin != engine.ProvenanceCustom) {
-		http.Error(w, "a shipped definition's name is a property of this binary, not of the deployment, and cannot be renamed", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "a shipped definition's name is a property of this binary, not of the deployment, and cannot be renamed")
 		return
 	}
 
@@ -914,7 +914,7 @@ func (s *Server) handleDefinitionsUpdate(w http.ResponseWriter, r *http.Request)
 		fresh, ok := s.Definitions.Get(id)
 		if !ok {
 			s.definitionsEnabledScopeMu.Unlock()
-			http.Error(w, "no such definition", http.StatusNotFound)
+			writeProblem(w, http.StatusNotFound, "no such definition")
 			return
 		}
 		enabled := fresh.Definition.Enabled
@@ -927,7 +927,7 @@ func (s *Server) handleDefinitionsUpdate(w http.ResponseWriter, r *http.Request)
 		}
 		if err := engine.ValidateScope(scope); err != nil {
 			s.definitionsEnabledScopeMu.Unlock()
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			writeProblem(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		err := s.Definitions.SetEnabledAndScope(id, enabled, scope)
@@ -1052,13 +1052,13 @@ func joinComma(parts []string) string {
 // handleDefinitionsList's doc comment.
 func (s *Server) handleDefinitionsDelete(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	id := r.PathValue("id")
 	sd, ok := s.Definitions.Get(id)
 	if !ok {
-		http.Error(w, "no such definition", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "no such definition")
 		return
 	}
 
@@ -1111,7 +1111,7 @@ type cloneRequest struct {
 // handleDefinitionsList's doc comment.
 func (s *Server) handleDefinitionsClone(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	id := r.PathValue("id")
@@ -1133,7 +1133,7 @@ func (s *Server) handleDefinitionsClone(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		sd, exists := s.Definitions.Get(id)
 		if !exists {
-			http.Error(w, "no such definition", http.StatusNotFound)
+			writeProblem(w, http.StatusNotFound, "no such definition")
 			return
 		}
 		if sd.Definition.Detection != nil {
@@ -1249,12 +1249,12 @@ const errShippedCodeDetectorHasNoConditions = "this detector's conditions are bu
 //     editor.
 func (s *Server) cloneShippedDetector(w http.ResponseWriter, r *http.Request, src engine.Definition, name string) {
 	if src.Intent != engine.IntentDetection {
-		http.Error(w, "only a detection definition can be started from: an expectation is copied through its own clone path.", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "only a detection definition can be started from: an expectation is copied through its own clone path.")
 		return
 	}
 	built, err := engine.BuildShippedDeclarativeDefinition(src)
 	if err != nil {
-		http.Error(w, errShippedCodeDetectorHasNoConditions, http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, errShippedCodeDetectorHasNoConditions)
 		return
 	}
 	spec := built.Structure()
@@ -1262,7 +1262,7 @@ func (s *Server) cloneShippedDetector(w http.ResponseWriter, r *http.Request, sr
 		spec.DetailTemplate = defaultDetailTemplate(spec.Key)
 	}
 	if err := spec.Validate(); err != nil {
-		http.Error(w, "this detector's structure cannot be expressed as an operator-authored one: "+err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "this detector's structure cannot be expressed as an operator-authored one: "+err.Error())
 		return
 	}
 
@@ -1341,7 +1341,7 @@ func defaultDetailTemplate(key engine.KeyMode) string {
 // handleDefinitionsList's doc comment.
 func (s *Server) handleDefinitionsReset(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	id := r.PathValue("id")
@@ -1446,20 +1446,20 @@ type declineView struct {
 // handleDefinitionsList's doc comment.
 func (s *Server) handleDefinitionsReplay(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	sd, ok := s.Definitions.Get(r.PathValue("id"))
 	if !ok {
-		http.Error(w, "no such definition", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "no such definition")
 		return
 	}
 	if !sd.Available {
-		http.Error(w, "this binary cannot identify that definition, so it cannot replay it", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "this binary cannot identify that definition, so it cannot replay it")
 		return
 	}
 	if s.Store == nil {
-		http.Error(w, "no event corpus is available to replay against", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "no event corpus is available to replay against")
 		return
 	}
 
@@ -1478,7 +1478,7 @@ func (s *Server) handleDefinitionsReplay(w http.ResponseWriter, r *http.Request)
 	corpus := s.replayCorpus()
 	result, err := engine.ReplayDefinition(sd.Definition, corpus, req.Params)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	view := replayViewFor(result)
@@ -1553,7 +1553,7 @@ type promoteRequest struct {
 // surface -- see handleDefinitionsList's doc comment.
 func (s *Server) handleDefinitionsPromote(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	id := r.PathValue("id")
@@ -1592,7 +1592,7 @@ type setObservingRequest struct {
 // handleDefinitionsList's doc comment.
 func (s *Server) handleDefinitionsSetObserving(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	id := r.PathValue("id")
@@ -1628,7 +1628,7 @@ func (s *Server) handleDefinitionsSetObserving(w http.ResponseWriter, r *http.Re
 func (s *Server) writeDefinition(w http.ResponseWriter, status int, id string) {
 	sd, ok := s.Definitions.Get(id)
 	if !ok {
-		http.Error(w, "no such definition", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "no such definition")
 		return
 	}
 	rulesByDevice, evidence := s.definitionsCoverage()
@@ -1651,9 +1651,9 @@ func (s *Server) writeDefinition(w http.ResponseWriter, status int, id string) {
 func writeDefinitionError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, engine.ErrNoSuchDefinition), errors.Is(err, watchlist.ErrEntryNotFound):
-		http.Error(w, err.Error(), http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, engine.ErrDefinitionImmutable):
-		http.Error(w, err.Error(), http.StatusConflict)
+		writeProblem(w, http.StatusConflict, err.Error())
 	case errors.Is(err, engine.ErrPersistFailed):
 		// A failed write (any tryPersistLocked branch in
 		// engine.DefinitionsStore), whose text can carry the backend's
@@ -1661,8 +1661,8 @@ func writeDefinitionError(w http.ResponseWriter, err error) {
 		// see ErrPersistFailed's own doc comment (v0.6.0 audit finding
 		// R6).
 		apiLog.Error("saving a definition change failed: " + err.Error())
-		http.Error(w, "the change could not be saved, so nothing was changed", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "the change could not be saved, so nothing was changed")
 	default:
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 	}
 }

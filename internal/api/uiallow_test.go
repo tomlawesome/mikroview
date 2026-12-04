@@ -107,8 +107,8 @@ func TestUIAllowRefusesAnAddressOutsideTheList(t *testing.T) {
 	if strings.Contains(strings.ToLower(body), "<html") || strings.Contains(body, "<!DOCTYPE") {
 		t.Errorf("the refusal served HTML, not a plain 403 -- an address that may not see the app must not be offered its login screen: %q", body)
 	}
-	if ct := w.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
-		t.Errorf("Content-Type = %q, want text/plain", ct)
+	if d := problemDetail(t, w.Header().Get("Content-Type"), w.Body.Bytes()); d != "access not allowed" {
+		t.Errorf("detail = %q, want %q", d, "access not allowed")
 	}
 
 	entries := auditEntries(t, s)
