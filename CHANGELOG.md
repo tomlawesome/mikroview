@@ -78,6 +78,11 @@ rewritten.
 
 ### Fixed
 
+- **The API description now covers sign-in, tokens and the CA download**
+  (#1616). `docs/api/openapi.yaml` lists every `/api/auth/*` route,
+  `GET`, `POST` and `DELETE` on `/api/tokens`, and `GET /ca.crt`, each with
+  its method, a summary and its error responses; a test keeps them in step
+  with the sign-in library's route table.
 - **The paste instructions stay on screen after Copy** (#1585, #1594). The
   block and Copy stay until the router answers, so a lost clipboard is one
   press away. A bar shows the wait for the router's first message, which
