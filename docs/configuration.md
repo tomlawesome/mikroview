@@ -5808,7 +5808,7 @@ Every route above `/api/auth/session`/`/register`/`/login`/`/logout` and
 `/devices`, and `/matches` additionally accept a valid `Authorization:
 Bearer <token>` header instead of a session (see [API tokens](#api-tokens-read-only));
 no other route accepts one.
-Every mutating (`POST`/`PUT`/`DELETE`) request also requires an
+Every mutating (`POST`/`PUT`/`PATCH`/`DELETE`) request also requires an
 `X-Requested-With: mikroview` header once an account exists (a CSRF
 mitigation, see SECURITY.md); without it the answer is a 403.
 

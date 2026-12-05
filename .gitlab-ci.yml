@@ -761,6 +761,7 @@ lint:script-tests:
     - bash scripts/live-stop.test.sh
     - bash scripts/live-feed.test.sh
     - bash scripts/routeros-chr-paste.test.sh
+    - bash scripts/ci-key-jobs-install-nothing.test.sh
     # #1550: the allow file in the shape the private-details hook accepts,
     # checked by the hook's own allow-shape.awk (fetched from ai/agent-config
     # at a pinned commit) against the mounted rules' ids.
@@ -2979,9 +2980,9 @@ publish:channel:
 publish:ghcr:
   stage: sync
   tags: [mikroview-signing]
-  # Same pinned CLI image as sign:release-digest: registry operations
-  # only, no daemon (that job's comment says why none is mounted).
-  image: docker:29.9.2-cli@sha256:5e6baf67325a79f64ed3bed6863954d5e05d0f3d4e57cbdb14809346814bbfdb
+  # Same image as sign:release-digest: registry operations only, no
+  # daemon (that job's comment says why none is mounted).
+  image: registry.tomlawson.io/ai/mikroview/ci-tools-signing@sha256:c2bab9cb85d68ab30c2c1fbe51d176a26c340248e86f48d14504e0630ecadf5e
   # Writes GHCR tags and signatures -- never cut mid-write (#952).
   interruptible: false
   resource_group: publish-ghcr
@@ -2995,9 +2996,8 @@ publish:ghcr:
       artifacts: true
     - job: publish:channel
   script:
-    # bash for the script; curl and coreutils for ensure-cosign.sh (and
-    # coreutils for sort -V); git for ls-remote; python3 for the evidence.
-    - apk add --no-cache bash coreutils curl git python3 >/dev/null
+    # Installs nothing (#1613): bash, coreutils, curl, git and python3
+    # are baked into the ci-tools-signing image above.
     - printf '%s' "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - |
       set -eu
@@ -3171,9 +3171,11 @@ check:upgrade-fixture-recorder:
 # GitHub's OIDC issuer alone is not enough to forge both signatures over
 # the same digest.
 # Same runner-is-the-key-fence reasoning as orbit's `sign_evidence`
-# (orbit/docs/releasing.md): this GitLab is CE, which has no protected
-# environments or environment-scoped variables, so a CI/CD variable would
-# be readable by every job in a protected-branch pipeline.
+# (orbit/docs/releasing.md): this GitLab has environment-scoped variables
+# (github-mirror, renovate-bot), but they fence a secret to one job's
+# environment, not to a trusted host. A key here would still be readable
+# by any protected-branch job that names that environment; the runner
+# fence cannot be forged from a pipeline file.
 #
 # Since #1472 it signs the digest publish:image pushed to this project's
 # registry and recorded in its evidence, rather than waiting for GHCR,
@@ -3195,12 +3197,12 @@ sign:release-digest:
   # signing runner is the better-protected half of the pair, and handing
   # it daemon access to earn a digest lookup would be a poor trade.
   #
-  # Pinned by digest (#1472): this job holds the signing key. Plain Docker
-  # Hub, not the image cache the dind jobs use, as before. 29.9.2 is the
-  # newest 29.x CLI at least 3 days old on 2026-11-15 (29.9.3's digest was
-  # two days old); the multi-arch index digest, as Docker Hub lists it.
-  # Change with supply-chain/pins-policy.json.
-  image: docker:29.9.2-cli@sha256:5e6baf67325a79f64ed3bed6863954d5e05d0f3d4e57cbdb14809346814bbfdb
+  # Pinned by digest (#1472): this job holds the signing key. Since #1613
+  # it is this project's own ci-tools-signing image (the docker CLI with
+  # the job's tools baked in, ci-tools-signing.Dockerfile), so the job
+  # installs nothing. To move it, follow docs/release-signing.md, "The
+  # signing tools image", and change supply-chain/pins-policy.json with it.
+  image: registry.tomlawson.io/ai/mikroview/ci-tools-signing@sha256:c2bab9cb85d68ab30c2c1fbe51d176a26c340248e86f48d14504e0630ecadf5e
   # Kept optional so a missing job is the script's refusal ("publish:image
   # must run and pass first") rather than a pipeline-creation error; in a
   # publishing pipeline both are present and must pass.
@@ -3231,10 +3233,8 @@ sign:release-digest:
     # nothing a publishing pipeline would not, so it is gone. To re-sign an
     # image, run a fresh publishing pipeline.
   script:
-    # bash because the script is `#!/usr/bin/env bash` and Alpine ships
-    # ash; curl for ensure-cosign.sh's pinned download; coreutils for the
-    # checksum verification inside it; python3 to read the evidence.
-    - apk add --no-cache bash coreutils curl python3 >/dev/null
+    # Installs nothing (#1613): bash, coreutils, curl and python3 are
+    # baked into the ci-tools-signing image above.
     # No argument: the script signs the digest publish:image recorded.
     - bash scripts/sign-release-digest.sh
 

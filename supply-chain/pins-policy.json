@@ -346,16 +346,16 @@
       "reviewBy": "2026-11-06"
     },
     {
-      "name": "Docker CLI (sign:release-digest job image on the signing runner, #1472)",
-      "reference": "docker:29.9.2-cli@sha256:5e6baf67325a79f64ed3bed6863954d5e05d0f3d4e57cbdb14809346814bbfdb",
+      "name": "ci-tools-signing (sign:release-digest and publish:ghcr job image on the signing runner, #1613)",
+      "reference": "registry.tomlawson.io/ai/mikroview/ci-tools-signing@sha256:c2bab9cb85d68ab30c2c1fbe51d176a26c340248e86f48d14504e0630ecadf5e",
       "shipped": false,
-      "license": "Apache-2.0",
-      "source": "https://github.com/docker/cli",
+      "license": "AGPL-3.0-only",
+      "source": "https://gitlab.tomlawson.io/ai/mikroview/-/blob/dev/ci-tools-signing.Dockerfile",
       "locations": [
         ".gitlab-ci.yml"
       ],
-      "reviewedOn": "2026-11-15",
-      "reviewBy": "2027-01-15"
+      "reviewedOn": "2026-12-04",
+      "reviewBy": "2027-02-04"
     },
     {
       "name": "Docker CLI (base of the ci-tools-signing image, #1613)",
