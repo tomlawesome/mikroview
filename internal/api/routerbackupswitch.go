@@ -80,7 +80,7 @@ func (s *Server) handleRouterBackupSwitchUpdate(w http.ResponseWriter, r *http.R
 		return
 	}
 	if s.RouterBackupSwitch == nil || s.Settings == nil {
-		http.Error(w, "the router-backup drop box is not adjustable on this instance", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "the router-backup drop box is not adjustable on this instance")
 		return
 	}
 
@@ -104,7 +104,7 @@ func (s *Server) handleRouterBackupSwitchUpdate(w http.ResponseWriter, r *http.R
 		}
 
 		if err := s.RouterBackupSwitch.Start(); err != nil {
-			http.Error(w, fmt.Sprintf("the drop box could not be opened: %v", err), http.StatusConflict)
+			writeProblem(w, http.StatusConflict, fmt.Sprintf("the drop box could not be opened: %v", err))
 			return
 		}
 	} else {

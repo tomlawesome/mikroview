@@ -467,7 +467,7 @@ func (s *Server) handleTrace(w http.ResponseWriter, r *http.Request) {
 		q.Since = t
 	}
 	if q.ID == 0 && q.In == "" && q.Out == "" && q.Port == 0 && q.SrcIP == "" && q.DstIP == "" && !q.NoOut {
-		http.Error(w, "trace needs an event id, or a pair to look one up by", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "trace needs an event id, or a pair to look one up by")
 		return
 	}
 

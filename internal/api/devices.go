@@ -43,11 +43,11 @@ func (s *Server) handleDeviceCreate(w http.ResponseWriter, r *http.Request) {
 	// field's values do, so it gets the same charset gate rather than a
 	// second one that could drift from it.
 	if name == "" || !validSetupDevice(name) {
-		http.Error(w, "name must be 1 to 64 characters from letters, digits, '.', '_' and '-'", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "name must be 1 to 64 characters from letters, digits, '.', '_' and '-'")
 		return
 	}
 	if s.Devices == nil {
-		http.Error(w, "the device registry is not available", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "the device registry is not available")
 		return
 	}
 	info, err := s.Devices.Create(name, name, time.Now())
@@ -56,7 +56,7 @@ func (s *Server) handleDeviceCreate(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, device.ErrDeviceExists) {
 			status = http.StatusConflict
 		}
-		http.Error(w, deviceErrorText(err), status)
+		writeProblem(w, status, deviceErrorText(err))
 		return
 	}
 	s.Audit.Record(auditActor(r), "device.created", info.ID, "")
@@ -104,7 +104,7 @@ func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.Devices == nil {
-		http.Error(w, "the device registry is not available", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "the device registry is not available")
 		return
 	}
 	id := r.PathValue("id")
@@ -119,7 +119,7 @@ func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) {
 		// err.Error() is safe to echo in both cases above: it names only
 		// a rule about the requested id (not found, declared in
 		// config.yaml), never anything about other devices.
-		http.Error(w, deviceErrorText(err), status)
+		writeProblem(w, status, deviceErrorText(err))
 		return
 	}
 	// Revoked after the delete, not before: a refused delete (a
@@ -142,7 +142,7 @@ func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	if failedTokens > 0 {
 		s.Audit.Record(auditActor(r), "device.removed", id, "its enrolment and its record; its token was not revoked")
-		http.Error(w, "The router is forgotten, but its token could not be revoked and still works. Revoke it under Tokens.", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "The router is forgotten, but its token could not be revoked and still works. Revoke it under Tokens.")
 		return
 	}
 	detail := "its enrolment and its record"
@@ -185,7 +185,7 @@ func (s *Server) handleDeviceEnrolmentCreate(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if s.Devices == nil {
-		http.Error(w, "the device registry is not available", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "the device registry is not available")
 		return
 	}
 	now := time.Now()
@@ -216,7 +216,7 @@ func (s *Server) handleDeviceEnrolmentCreate(w http.ResponseWriter, r *http.Requ
 	// plainly rather than quietly let through, with the 409 gauntlet's
 	// own password change gives the same situation.
 	if !user.LocalPassword() {
-		http.Error(w, "this account signs in through your identity provider, and minting an ingest token needs a password re-check that does not exist for it yet; declare this router in config.yaml instead", http.StatusConflict)
+		writeProblem(w, http.StatusConflict, "this account signs in through your identity provider, and minting an ingest token needs a password re-check that does not exist for it yet; declare this router in config.yaml instead")
 		return
 	}
 	// Counted in gauntlet's per-account password re-check budget (see
@@ -241,7 +241,7 @@ func (s *Server) handleDeviceEnrolmentCreate(w http.ResponseWriter, r *http.Requ
 		}
 		// Safe to echo: each names only a rule about what the caller
 		// just sent, never anything about another device.
-		http.Error(w, err.Error(), status)
+		writeProblem(w, status, err.Error())
 		return
 	}
 	s.Audit.Record(auditActor(r), "device.enrolment_minted", id, "")
@@ -276,7 +276,7 @@ func (s *Server) handleDeviceEnrolmentRebind(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if s.Devices == nil {
-		http.Error(w, "the device registry is not available", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "the device registry is not available")
 		return
 	}
 	var req deviceEnrolmentRebindRequest
@@ -302,7 +302,7 @@ func (s *Server) handleDeviceEnrolmentRebind(w http.ResponseWriter, r *http.Requ
 		}
 		// Safe to echo: each names only a rule about what the caller
 		// asked for, never anything about another device.
-		http.Error(w, err.Error(), status)
+		writeProblem(w, status, err.Error())
 		return
 	}
 	s.Audit.Record(auditActor(r), "device.enrolment_rebound", id, "address="+strings.TrimSpace(req.Address))
@@ -317,7 +317,7 @@ func (s *Server) handleDeviceEnrolmentDelete(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if s.Devices == nil {
-		http.Error(w, "the device registry is not available", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "the device registry is not available")
 		return
 	}
 	id := r.PathValue("id")
@@ -327,7 +327,7 @@ func (s *Server) handleDeviceEnrolmentDelete(w http.ResponseWriter, r *http.Requ
 		case errors.Is(err, device.ErrDeviceNotFound), errors.Is(err, device.ErrNoPendingEnrolment):
 			status = http.StatusNotFound
 		}
-		http.Error(w, err.Error(), status)
+		writeProblem(w, status, err.Error())
 		return
 	}
 	s.Audit.Record(auditActor(r), "device.enrolment_revoked", id, "")

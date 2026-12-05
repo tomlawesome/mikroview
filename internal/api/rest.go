@@ -518,7 +518,7 @@ func (s *Server) handleStatsTops(w http.ResponseWriter, r *http.Request) {
 // is an enum where unset genuinely means ScopeAny, so there is no
 // "unparseable" state to report.
 func badQueryParam(w http.ResponseWriter, name, want string) {
-	http.Error(w, name+" must be "+want, http.StatusBadRequest)
+	writeProblem(w, http.StatusBadRequest, name+" must be "+want)
 }
 
 // parseQuery returns ok=false once it has written the error response.
@@ -606,7 +606,7 @@ func parseScope(v string) store.Scope {
 // session-gated routes.
 func writeUnauthorized(w http.ResponseWriter, msg string) {
 	w.Header().Set("WWW-Authenticate", `Bearer realm="mikroview"`)
-	http.Error(w, msg, http.StatusUnauthorized)
+	writeProblem(w, http.StatusUnauthorized, msg)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -684,12 +684,12 @@ func decodeJSONBodyMax(w http.ResponseWriter, r *http.Request, v any, limit int6
 // badBody answers 400 for a request body that does not decode or does
 // not validate as the route's shape.
 func badBody(w http.ResponseWriter) {
-	http.Error(w, "invalid request body", http.StatusBadRequest)
+	writeProblem(w, http.StatusBadRequest, "invalid request body")
 }
 
 // tooManyAttempts answers 429 for a caller a limiter has refused.
 func tooManyAttempts(w http.ResponseWriter) {
-	http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)
+	writeProblem(w, http.StatusTooManyRequests, "too many attempts, try again later")
 }
 
 // requireAdmin is the admin gate: callerIsAdmin, answering 403 when it
@@ -700,7 +700,7 @@ func requireAdmin(w http.ResponseWriter, r *http.Request) bool {
 	if callerIsAdmin(r) {
 		return true
 	}
-	http.Error(w, "admin role required", http.StatusForbidden)
+	writeProblem(w, http.StatusForbidden, "admin role required")
 	return false
 }
 
@@ -759,7 +759,7 @@ func (s *Server) handleThirdPartyNotices(w http.ResponseWriter, r *http.Request)
 		// Only reachable in a test fixture or a hand-built binary; a
 		// real build always embeds it (notices.go), and CI fails if the
 		// file is stale.
-		http.Error(w, "third-party notices were not embedded in this build", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "third-party notices were not embedded in this build")
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")

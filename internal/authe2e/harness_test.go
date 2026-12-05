@@ -688,6 +688,18 @@ func (r resp) problemClass() string {
 	return p.Type
 }
 
+// problemDetail is a Problem Details body's detail, or "" when the body
+// is not one.
+func (r resp) problemDetail() string {
+	var p struct {
+		Detail string `json:"detail"`
+	}
+	if json.Unmarshal(r.Body, &p) != nil {
+		return ""
+	}
+	return p.Detail
+}
+
 // wantProblem asserts the status and the problem class's type anchor.
 func wantProblem(t *testing.T, what string, r resp, status int, class string) {
 	t.Helper()

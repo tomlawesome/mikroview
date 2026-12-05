@@ -340,8 +340,15 @@ the same branch:
    (TOTP enrol, passkey begin, and the other password re-checks) and
    `#step-expired` replaces `sign in again` (login/factor). Gauntlet's
    `docs/api/errors.md` says to key on `type`, never on `detail`.
-   Mikroview's own routes keep their plain-text errors; setup-only
+   **[Superseded 2026-12-04 by #1502, owner answer 4a.]**
+   ~~Mikroview's own routes keep their plain-text errors~~; setup-only
    mode's `{"error": ...}` is untouched.
+   **Amended 2026-12-04 (#1502, owner answer 4a):** mikroview's own
+   routes answer Problem Details too, so every API error has one shape.
+   Their `type` is `about:blank` and their `title` is the status phrase
+   (RFC 9457 section 4.2.1). `detail` is the message the route used to
+   send as plain text, word for word. Setup-only mode's `{"error": ...}`
+   body and the "no frontend was built" page stay as they are.
 2. **The door header** is `X-Auth-Gate` (was `X-Mikroview-Auth-Gate`),
    with a third value `must-enrol-passkey` beside `must-change-password`
    and `must-enrol-factor`. `GET /api/auth/session` gains

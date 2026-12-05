@@ -313,8 +313,8 @@ func TestAVaultFailureIsAServerFaultNotTheDevicesFault(t *testing.T) {
 	if resp.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("a vault failure = %d, want 503", resp.StatusCode)
 	}
-	if strings.TrimSpace(string(body)) != backupSinkFailedMessage {
-		t.Fatalf("the reply reads %q, want the fixed %q", strings.TrimSpace(string(body)), backupSinkFailedMessage)
+	if got := problemDetail(t, resp.Header.Get("Content-Type"), body); got != backupSinkFailedMessage {
+		t.Fatalf("the reply reads %q, want the fixed %q", got, backupSinkFailedMessage)
 	}
 	if strings.Contains(string(body), "/var/lib") || strings.Contains(string(body), "no space") {
 		t.Fatalf("the reply echoed the vault's own error to the router: %q", body)
@@ -427,8 +427,8 @@ func TestASpentIngestAllowanceRefusesTheTransferNotTheSlice(t *testing.T) {
 	if resp.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("the begin past the allowance = %d, want 429", resp.StatusCode)
 	}
-	if strings.TrimSpace(string(got)) != backupBusyMessage {
-		t.Fatalf("the reply reads %q, want the fixed %q", strings.TrimSpace(string(got)), backupBusyMessage)
+	if detail := problemDetail(t, resp.Header.Get("Content-Type"), got); detail != backupBusyMessage {
+		t.Fatalf("the reply reads %q, want the fixed %q", detail, backupBusyMessage)
 	}
 }
 
@@ -533,7 +533,7 @@ func TestASliceForATransferThatIsNotInFlightCostsARequest(t *testing.T) {
 	if resp.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("the stray slice past the allowance = %d, want 429", resp.StatusCode)
 	}
-	if strings.TrimSpace(string(got)) != backupBusyMessage {
-		t.Fatalf("the reply reads %q, want the fixed %q", strings.TrimSpace(string(got)), backupBusyMessage)
+	if detail := problemDetail(t, resp.Header.Get("Content-Type"), got); detail != backupBusyMessage {
+		t.Fatalf("the reply reads %q, want the fixed %q", detail, backupBusyMessage)
 	}
 }

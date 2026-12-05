@@ -136,7 +136,7 @@ type noteRequest struct {
 // other handler in this package uses).
 func (s *Server) handleFlagsVerdict(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	// Through decodeJSONBody rather than json.NewDecoder(r.Body)
@@ -149,7 +149,7 @@ func (s *Server) handleFlagsVerdict(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !req.Verdict.Valid() {
-		http.Error(w, fmt.Sprintf("unrecognised verdict %q", req.Verdict), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, fmt.Sprintf("unrecognised verdict %q", req.Verdict))
 		return
 	}
 
@@ -169,7 +169,7 @@ func (s *Server) handleFlagsVerdict(w http.ResponseWriter, r *http.Request) {
 
 	prior, known := s.Flags.Get(id)
 	if !known {
-		http.Error(w, "flag not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "flag not found")
 		return
 	}
 	// Changing one's mind away from expected takes back the destinations
@@ -186,7 +186,7 @@ func (s *Server) handleFlagsVerdict(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	f, ok := s.Flags.SetVerdict(id, req.Verdict, actor, req.Note, now)
 	if !ok {
-		http.Error(w, "flag not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "flag not found")
 		return
 	}
 	if req.Verdict == flags.VerdictExpected {
@@ -199,7 +199,7 @@ func (s *Server) handleFlagsVerdict(w http.ResponseWriter, r *http.Request) {
 			// judgement half-recorded, with nothing on screen saying
 			// which half.
 			s.Flags.UndoVerdict(id)
-			http.Error(w, "recording this flag's destinations on the watchlist failed, so the verdict was not kept: "+err.Error(), http.StatusInternalServerError)
+			writeProblem(w, http.StatusInternalServerError, "recording this flag's destinations on the watchlist failed, so the verdict was not kept: "+err.Error())
 			return
 		}
 		if wrote {
@@ -236,7 +236,7 @@ func (s *Server) handleFlagsVerdict(w http.ResponseWriter, r *http.Request) {
 // how the operator takes back what they wrote.
 func (s *Server) handleFlagNote(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	var req noteRequest
@@ -248,11 +248,11 @@ func (s *Server) handleFlagNote(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	f, known, judged := s.Flags.SetNote(id, req.Note)
 	if !known {
-		http.Error(w, "flag not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "flag not found")
 		return
 	}
 	if !judged {
-		http.Error(w, "this flag has no verdict for a note to belong to", http.StatusConflict)
+		writeProblem(w, http.StatusConflict, "this flag has no verdict for a note to belong to")
 		return
 	}
 	s.Audit.Record(auditActor(r), "flag.note_edit", id, "")
@@ -286,7 +286,7 @@ func (s *Server) handleFlagNote(w http.ResponseWriter, r *http.Request) {
 // before it was judged.
 func (s *Server) handleFlagsVerdictUndo(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	id := r.PathValue("id")
@@ -298,7 +298,7 @@ func (s *Server) handleFlagsVerdictUndo(w http.ResponseWriter, r *http.Request) 
 
 	prior, known := s.Flags.Get(id)
 	if !known {
-		http.Error(w, "flag not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "flag not found")
 		return
 	}
 	// Undoing an expected verdict takes back the destinations it
@@ -314,7 +314,7 @@ func (s *Server) handleFlagsVerdictUndo(w http.ResponseWriter, r *http.Request) 
 
 	f, ok := s.Flags.UndoVerdict(id)
 	if !ok {
-		http.Error(w, "flag not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "flag not found")
 		return
 	}
 	s.Audit.Record(actor, "flag.verdict_undo", id, "")
@@ -337,7 +337,7 @@ func (s *Server) handleFlagsVerdictUndo(w http.ResponseWriter, r *http.Request) 
 // is not planned.
 func (s *Server) handleFlagsClearAll(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	n := s.Flags.ClearAll(time.Now())
@@ -390,12 +390,12 @@ func (s *Server) handleExpectationsList(w http.ResponseWriter, r *http.Request) 
 // nothing was.
 func (s *Server) handleExpectationForget(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	id := r.PathValue("id")
 	if !s.Flags.RemoveExclusionByID(id) {
-		http.Error(w, "expectation not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "expectation not found")
 		return
 	}
 	s.Audit.Record(auditActor(r), "flag.expectation_forget", id, "")

@@ -29,6 +29,14 @@ rewritten.
 
 ### Changed
 
+- **API errors are now JSON problem details** (#1502). Every error from
+  `/api/` now has one shape: RFC 9457 problem details, with
+  `Content-Type: application/problem+json`. MikroView's own routes used to
+  answer one line of plain text. Their status codes do not change, and the
+  old message is now the `detail` field, word for word. `type` is
+  `about:blank` and `title` is the status phrase. If a script reads the
+  error body as text, read `detail` from the JSON instead. The web UI
+  shows the same words as before.
 - **First-time second-step setup skips the password just after sign-in**
   (#1582). Setting up the first authenticator app or passkey no longer asks
   for the password again within 5 minutes of typing it at sign-in; after

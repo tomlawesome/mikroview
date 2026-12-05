@@ -183,6 +183,11 @@ func TestRestHelpers1513(t *testing.T) {
 				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
 			}
 			body := strings.TrimSpace(rec.Body.String())
+			if rec.Code >= 400 {
+				// An error answer is a problem document (#1502); the
+				// old plain-text message is its detail.
+				body = problemDetail(t, rec.Header().Get("Content-Type"), rec.Body.Bytes())
+			}
 			if tt.wantPrefix != "" {
 				if !strings.HasPrefix(body, tt.wantPrefix) {
 					t.Errorf("body = %q, want prefix %q", body, tt.wantPrefix)
