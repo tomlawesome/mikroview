@@ -115,9 +115,8 @@ the GHCR digest, adds the keyless signature there and verifies it.
 `preview` and `latest` never name a digest that is not signed and attested on
 GHCR: a copy, signature or attestation that fails stops `publish:ghcr` before
 step 4, so they keep their previous digest. Re-run the job, then the GitHub
-workflow. `docker.yml` is `workflow_dispatch` only and
-is deleted once two preview publishes and one release have gone through this
-path.
+workflow. The old `docker.yml` was deleted (#1482) after two preview
+publishes and one release went through this path.
 
 Owner steps, none of which an assistant can do:
 

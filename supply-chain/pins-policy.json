@@ -50,8 +50,7 @@
       "license": "MIT",
       "source": "https://github.com/actions/attest-build-provenance",
       "locations": [
-        ".github/workflows/live-check-image.yml",
-        ".github/workflows/docker.yml"
+        ".github/workflows/live-check-image.yml"
       ],
       "reviewedOn": "2026-09-05",
       "reviewBy": "2026-11-05"
@@ -67,7 +66,6 @@
         ".github/workflows/live-check-image.yml",
         ".github/workflows/routeros-freshness.yml",
         ".github/workflows/pages.yml",
-        ".github/workflows/docker.yml",
         ".github/workflows/secret-scan.yml",
         ".github/workflows/publish-from-gitlab.yml",
         ".github/workflows/release-on-tag.yml"
@@ -94,20 +92,7 @@
       "license": "MIT",
       "source": "https://github.com/actions/setup-go",
       "locations": [
-        ".github/workflows/docker.yml",
         ".github/workflows/routeros-freshness.yml"
-      ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
-    },
-    {
-      "name": "actions/setup-node",
-      "commit": "949feb2413d6458794dcd2491c4babbbce0c15c1",
-      "version": "v7.1.0",
-      "license": "MIT",
-      "source": "https://github.com/actions/setup-node",
-      "locations": [
-        ".github/workflows/docker.yml"
       ],
       "reviewedOn": "2026-09-05",
       "reviewBy": "2026-11-05"
@@ -157,7 +142,6 @@
       "license": "Apache-2.0",
       "source": "https://github.com/docker/build-push-action",
       "locations": [
-        ".github/workflows/docker.yml",
         ".github/workflows/live-check-image.yml"
       ],
       "reviewedOn": "2026-09-05",
@@ -171,7 +155,6 @@
       "source": "https://github.com/docker/login-action",
       "locations": [
         ".github/workflows/live-check-image.yml",
-        ".github/workflows/docker.yml",
         ".github/workflows/publish-from-gitlab.yml",
         ".github/workflows/release-on-tag.yml",
         ".github/workflows/countersign.yml"
@@ -186,7 +169,6 @@
       "license": "Apache-2.0",
       "source": "https://github.com/docker/metadata-action",
       "locations": [
-        ".github/workflows/docker.yml",
         ".github/workflows/live-check-image.yml"
       ],
       "reviewedOn": "2026-09-05",
@@ -199,7 +181,6 @@
       "license": "Apache-2.0",
       "source": "https://github.com/docker/setup-buildx-action",
       "locations": [
-        ".github/workflows/docker.yml",
         ".github/workflows/live-check-image.yml",
         ".github/workflows/publish-from-gitlab.yml",
         ".github/workflows/release-on-tag.yml"
@@ -238,7 +219,6 @@
       "license": "Apache-2.0",
       "source": "https://github.com/sigstore/cosign-installer",
       "locations": [
-        ".github/workflows/docker.yml",
         ".github/workflows/live-check-image.yml",
         ".github/workflows/publish-from-gitlab.yml",
         ".github/workflows/release-on-tag.yml",

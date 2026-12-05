@@ -288,11 +288,6 @@ own rather than swelling that entry's count.
 
 - 2026-11-18 · 9545c47a (batch-a, v0.7.0 audit head) · local `scripts/gate-local.sh --browser webkit --shards 4`, from a scratch clone with temporary logging in the Topography tunnel code (#1536 diagnosis, nothing here touched) · `unfoldStreamFilter` timed out waiting for `.filterline .fbox` (`live-browser.mjs:565`). The earlier full WebKit runs at 9545c47a passed it. First sighting.
 
-## live-door-engines: the rain is frozen under WebKit ("0 strokes moved")
-
-- 2026-11-21 · 30cf435d (!1259) · CI pipeline 5064, `gate:scenarios 1/4` (job 60679) · `FAIL [webkit] the rain is falling, not frozen -- 0 strokes moved over 700ms`; every other check passed. The retry on the same commit (job 60743) passed. First sighting.
-- 2026-12-04 · ea2a6ed5 (batch-a into dev MR !1363) · pipeline 6419, `gate:scenarios 1/4` (job 77382) · the same `0 strokes moved over 700ms` under WebKit. The retry on the same commit (job 77483) passed. Second sighting.
-
 ## WriteDeadline: a listed slow-auth path gets EOF instead of a reply (write_deadline_test.go)
 
 - 2026-11-26 · 7d3ffde1 (!1282, batch-a into dev) · CI pipeline 5552, `test:go` (job 67009) · `write_deadline_test.go:48: POST /api/auth/totp/confirm: want a reply, got ... EOF`; the retry (job 67061) passed.

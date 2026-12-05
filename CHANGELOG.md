@@ -29,6 +29,10 @@ rewritten.
 
 ### Changed
 
+- **The retired GitHub `docker.yml` workflow is removed** (#1482). Publishing
+  has run through GitLab, with the two GitHub attest workflows
+  (`publish-from-gitlab.yml` and `release-on-tag.yml`), since v0.7.1.
+
 - **API errors are now JSON problem details** (#1502). Every error from
   `/api/` now has one shape: RFC 9457 problem details, with
   `Content-Type: application/problem+json`. MikroView's own routes used to
