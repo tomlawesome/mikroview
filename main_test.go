@@ -625,7 +625,7 @@ func TestVersionStringShape(t *testing.T) {
 }
 
 // The VERSION file is what the release lane stamps into the binary (see
-// docs/decisions/release-versioning.md and .github/workflows/docker.yml).
+// docs/decisions/release-versioning.md and .github/workflows/release-on-tag.yml).
 // A malformed one produces an image tag and a binary version that don't
 // match anything, discovered at release time.
 func TestVersionFileIsReleasable(t *testing.T) {

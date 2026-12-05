@@ -138,14 +138,14 @@ describe("extractGoVersionPins", () => {
   it("reads actions/setup-go's go-version from a GitHub workflow (#1356)", () => {
     const pins = extractGoVersionPins({
       workflows: {
-        ".github/workflows/docker.yml": [
+        ".github/workflows/release-on-tag.yml": [
           "      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0",
           "        with:",
           "          go-version: '1.27.1'",
         ].join("\n"),
       },
     });
-    assert.equal(pins.get(".github/workflows/docker.yml:3"), "1.27.1");
+    assert.equal(pins.get(".github/workflows/release-on-tag.yml:3"), "1.27.1");
   });
 });
 
@@ -298,7 +298,7 @@ describe("collectRepositoryPins", () => {
     mkdirSync(workflowsDir, { recursive: true });
     // Deliberately one patch behind go.mod, the #1356 shape.
     writeFileSync(
-      join(workflowsDir, "docker.yml"),
+      join(workflowsDir, "release-on-tag.yml"),
       [
         "      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0",
         "        with:",
@@ -311,7 +311,7 @@ describe("collectRepositoryPins", () => {
     const problems = diffGoVersionPins(goVersionPins);
     assert.equal(problems.length, 1);
     assert.match(problems[0], /disagree/);
-    assert.match(problems[0], /docker\.yml:3=1\.27\.0/);
+    assert.match(problems[0], /release-on-tag\.yml:3=1\.27\.0/);
   });
 
   it("passes when a copy of the four Go pins agrees", () => {

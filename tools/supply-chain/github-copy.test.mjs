@@ -330,29 +330,13 @@ describe("#1563 release-on-tag.yml: triggers", () => {
   });
 });
 
-describe("#1472 docker.yml: dispatch only", () => {
-  it("has no push, tag or branch triggers", () => {
-    assert.deepEqual(Object.keys(onOf(load("docker.yml").doc)), ["workflow_dispatch"]);
+describe("#1482 docker.yml is gone", () => {
+  it("no docker.yml in the workflow set", () => {
+    assert.ok(!existsSync(join(root, WF, "docker.yml")), "docker.yml was deleted in #1482 and must not return");
   });
-  it("every job carries a hard if: false", () => {
-    const jobs = Object.entries(load("docker.yml").doc.jobs ?? {});
-    assert.ok(jobs.length > 0);
-    for (const [n, j] of jobs) {
-      assert.ok([false, "false", "${{ false }}"].includes(j.if), `docker.yml job ${n} can run (if: ${JSON.stringify(j.if)})`);
-    }
-  });
-  it("header maps the old jobs to the GitLab jobs and release-on-tag", () => {
-    const { header } = load("docker.yml");
-    for (const w of ["publish-preview", "release", "promote-to-main", "build:image", "test:container", "publish:image", "release:check-version", "release-on-tag", "latest"]) {
-      assert.ok(header.includes(w), `header does not mention ${w}`);
-    }
-    assert.match(header, /security:/);
-    assert.match(header, /#1464/);
-  });
-  it("is not what publishes: only the two GHCR readers trigger on preview or tags", () => {
+  it("only the two GHCR readers trigger on preview or tags", () => {
     assert.deepEqual(onOf(load("publish-from-gitlab.yml").doc).push.branches, ["preview"]);
     assert.deepEqual(onOf(load("release-on-tag.yml").doc).push.tags, ["v*"]);
-    assert.ok(!onOf(load("docker.yml").doc).push, "docker.yml still triggers on push");
   });
 });
 
