@@ -87,6 +87,12 @@ rewritten.
   `GET`, `POST` and `DELETE` on `/api/tokens`, and `GET /ca.crt`, each with
   its method, a summary and its error responses; a test keeps them in step
   with the sign-in library's route table.
+- **The deck's name rail tightens, then rolls, in a short window** (#1425).
+  The rail no longer runs past the deck: its gaps ease from 18 px to 10 px and
+  its letter spacing from 0.18em to 0.12em as the deck gets shorter, so every
+  name fits at 1280×720 with the connection banner up. Below that the rail
+  scrolls itself to keep the current or focused name in view, with a fade at
+  a cut end.
 - **The paste instructions stay on screen after Copy** (#1585, #1594). The
   block and Copy stay until the router answers, so a lost clipboard is one
   press away. A bar shows the wait for the router's first message, which
