@@ -65,4 +65,5 @@ Screenshots in `shots/`, regenerated with
 
 ## Owner verdicts
 
-_Pending._
+2026-12-05, question 7: "7a" — AI, "Tighten, then roll", is ratified.
+Build it from the notes above.
