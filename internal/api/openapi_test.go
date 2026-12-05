@@ -120,6 +120,11 @@ func TestOpenAPIDescriptionMatchesTheRouteTable(t *testing.T) {
 		}
 	}
 	for key := range documented {
+		// The sign-in, token and CA routes are checked against gauntlet's
+		// registrations in openapi_auth_test.go (#1616).
+		if _, path, _ := strings.Cut(key, " "); gauntletOwned(path) {
+			continue
+		}
 		if _, ok := registered[key]; !ok {
 			stale = append(stale, key)
 		}
