@@ -1325,11 +1325,9 @@ test:postgres:
 #
 # VERSION is stamped into the binary and the frontend bundle (#1363), so a
 # release tag builds with the tag itself and every other pipeline with
-# preview:<short sha>, the same values .github/workflows/docker.yml passes
-# (owner decision #572: a release is built from its own tag, never by
-# retagging preview's bytes). image.source is the public GitHub repository,
-# as docker.yml's metadata-action sets it today, so the GHCR copy keeps
-# the label GHCR links the package by.
+# preview:<short sha> (owner decision #572: a release is built from its own
+# tag, never by retagging preview's bytes). image.source is the public GitHub
+# repository, so the GHCR copy keeps the label GHCR links the package by.
 #
 # No registry layer cache: a cache any developer pipeline could write
 # would feed the release build. One more build of an unchanged tree is the
@@ -1371,8 +1369,8 @@ build:image:
       - image.tar
     expire_in: 1 day
 
-# #1472 job 3: a release tag's own checks, the two .github/workflows/
-# docker.yml makes today before it publishes -- the tag must equal
+# #1472 job 3: a release tag's own checks, the two the retired GitHub
+# docker.yml made before it published -- the tag must equal
 # v<VERSION> at the tagged commit (docs/decisions/release-versioning.md),
 # and the binary build:image stamped must report that same tag. Either
 # one failing means the tag names the wrong commit, or VERSION was not
@@ -2805,7 +2803,7 @@ build:ci-tools-signing:
 # PUBLISH (#1472) -- GitLab builds, signs and publishes the product image,
 # and since #1563 pushes it, signed, to GHCR too (publish:ghcr); GitHub only
 # verifies and attests it there (.github/workflows/publish-from-gitlab.yml
-# on preview, release-on-tag.yml on a v* tag; docker.yml no longer builds).
+# on preview, release-on-tag.yml on a v* tag).
 #
 # Build once, test the built bytes, promote by digest -- orbit's shape
 # (build_image -> record_image -> sign_evidence -> publish_channel):
