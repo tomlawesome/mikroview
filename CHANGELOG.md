@@ -82,6 +82,9 @@ rewritten.
 
 ### Fixed
 
+- **Clicking a rail name right after load could leave the deck on the first
+  card in Firefox** (#1427). The deck now rolls again when Firefox cancels the
+  roll.
 - **The API description now covers sign-in, tokens and the CA download**
   (#1616). `docs/api/openapi.yaml` lists every `/api/auth/*` route,
   `GET`, `POST` and `DELETE` on `/api/tokens`, and `GET /ca.crt`, each with
