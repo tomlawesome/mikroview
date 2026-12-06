@@ -27,12 +27,12 @@ be clicked. The line under each column is measured by the page.
 | Letter | Name | What changes | 720 tall | 600 tall |
 | --- | --- | --- | --- | --- |
 | – | Today | nothing | 2 names cut | 3 names cut |
-| AF | Tighter rail | gaps flex from 18 px down to 10 px; letter spacing eases from 0.18em to 0.12em | fits, all names in view | 1 name cut |
-| AG | Rolling rail | spacing stays; the rail is capped to the deck and rolls to keep the current name in view; a cut end fades out | fits, 1 name out of view | fits, 2 out of view |
-| AH | Short names | "Fall", "Docket", "Log rules" on the rail only | fits, all names in view | 2 names cut |
-| AI | Tighten, then roll | AF first; AG only when AF is not enough | fits, all names in view | fits, 2 out of view |
+| AW | Tighter rail | gaps flex from 18 px down to 10 px; letter spacing eases from 0.18em to 0.12em | fits, all names in view | 1 name cut |
+| AX | Rolling rail | spacing stays; the rail is capped to the deck and rolls to keep the current name in view; a cut end fades out | fits, 1 name out of view | fits, 2 out of view |
+| AY | Short names | "Fall", "Docket", "Log rules" on the rail only | fits, all names in view | 2 names cut |
+| AZ | Tighten, then roll | AW first; AX only when AW is not enough | fits, all names in view | fits, 2 out of view |
 
-## Recommendation: AI, "Tighten, then roll"
+## Recommendation: AZ, "Tighten, then roll"
 
 - The names are the desktop navigation, so the first aim is to keep every
   name in view. Tightening does that at 1280×720 with the banner up.
@@ -65,5 +65,5 @@ Screenshots in `shots/`, regenerated with
 
 ## Owner verdicts
 
-2026-12-05, question 7: "7a" — AI, "Tighten, then roll", is ratified.
+2026-12-05, question 7: "7a" — AZ, "Tighten, then roll", is ratified.
 Build it from the notes above.
