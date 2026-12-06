@@ -230,7 +230,8 @@ own rather than swelling that entry's count.
 
 ## security:trivy-fs: the vulnerability database will not download
 
-- 2026-09-20 · f57448b7 (fix/v060-audit) · pipeline 1298, `security:trivy-fs` (job 17011) · `FATAL run error: init error: DB error: failed to download vulnerability DB ... Get "https://mirror.gcr.io/v2/": dial tcp: lookup mirror.gcr.io on 192.168.254.1:53: server misbehaving`. DNS on the runner failed to resolve the mirror; the scan never started. Retried as job 17017 on the same commit and it passed in 41s, so nothing in the tree changed the outcome. Worth knowing if it recurs: the job depends on an external registry being reachable at run time, so a third sighting should probably be an issue about caching the database rather than about the scanner.
+- 2026-09-20 · f57448b7 (fix/v060-audit) · pipeline 1298, `security:trivy-fs` (job 17011) · `FATAL run error: init error: DB error: failed to download vulnerability DB ... Get "https://mirror.gcr.io/v2/": dial tcp: lookup mirror.gcr.io on 192.0.2.53:53: server misbehaving`. DNS on the runner failed to resolve the mirror; the scan never started. Retried as job 17017 on the same commit and it passed in 41s, so nothing in the tree changed the outcome. Worth knowing if it recurs: the job depends on an external registry being reachable at run time, so a third sighting should probably be an issue about caching the database rather than about the scanner.
+- 2026-12-06 · 4a19c4795 (test/1424-sw-icon-wait, !1368) · `security:trivy-fs` (job 79240) · `FATAL ... failed to download vulnerability DB: failed to download artifact from mirror.gcr.io/aquasec/trivy-db:2: ... context deadline exceeded`. The download ran at about 125 KiB/s and hit the timeout at 43%. Retried as job 79336.
 
 ## live-topography-port-trace: the picker offers no port chips on first read
 
