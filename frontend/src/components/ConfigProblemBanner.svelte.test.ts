@@ -23,10 +23,9 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
   configProblemsState.problems = []
   configProblemsState.dismissed = false
-  // ensureLoaded() only ever fetches once per process, so its private
-  // latch is reset between tests the same way the state modules with a
-  // documented one-shot load are elsewhere.
-  ;(configProblemsState as unknown as { loaded: boolean }).loaded = false
+  // ensureLoaded() only ever fetches once per process, so it is reset
+  // between tests (#1520: the store's own reset(), not its private latch).
+  configProblemsState.reset()
 })
 
 describe('who asks for the config problems', () => {

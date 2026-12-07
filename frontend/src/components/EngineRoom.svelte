@@ -38,6 +38,7 @@
   // past.
   import FailureLine from './FailureLine.svelte'
   import { couldNot } from '../lib/plainWords'
+  import { copyToClipboard } from '../lib/clipboard'
   import { onMount, tick } from 'svelte'
   import { appState } from '../lib/state.svelte'
   import { authState } from '../lib/auth.svelte'
@@ -775,12 +776,8 @@
   }
 
   async function copyKeyValue(value: string) {
-    try {
-      await navigator.clipboard.writeText(value)
-      keyCopied = true
-    } catch {
-      // The value stays selectable in the reveal regardless.
-    }
+    // The value stays selectable in the reveal regardless.
+    if (await copyToClipboard(value)) keyCopied = true
   }
 
   // copyRouterLines hands back the same push script the setup wizard
@@ -807,12 +804,8 @@
       keyError = couldNot('copy', 'the router commands', result)
       return
     }
-    try {
-      await navigator.clipboard.writeText(result.steps.push.commands)
-      routerCopied = true
-    } catch {
-      // Nothing else to fall back to -- the value itself stays copyable.
-    }
+    // Nothing else to fall back to -- the value itself stays copyable.
+    if (await copyToClipboard(result.steps.push.commands)) routerCopied = true
   }
 
   function onRevokeClick(e: MouseEvent, id: string) {

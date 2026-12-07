@@ -26,6 +26,7 @@ vi.mock('./signOutFx', () => ({ playSignOut: () => ({ done: Promise.resolve(), c
 
 vi.mock('./api', () => ({
   fetchAuthSession: vi.fn(),
+  fetchConfigProblems: vi.fn(),
   login: vi.fn(),
   logout: vi.fn(),
   // #1362: auth.svelte.ts registers its forced-auth-gate handler at
@@ -64,6 +65,7 @@ vi.mock('./passkeys.svelte', () => ({
 
 import {
   fetchAuthSession,
+  fetchConfigProblems,
   login,
   logout,
   register,
@@ -1076,11 +1078,8 @@ describe('AuthState.logout clears the previous session state (#1083)', () => {
   // through the raw fetch() this store calls directly rather than
   // through lib/api.ts.
   it('resets configProblemsState and re-fetches on the next ensureLoaded()', async () => {
-    const fetchMock = vi.fn(async () => ({
-      ok: true,
-      json: async () => ({ problems: [{ code: 'clamped', key: 'x', message: 'y' }] }),
-    }))
-    vi.stubGlobal('fetch', fetchMock)
+    const fetchMock = vi.mocked(fetchConfigProblems)
+    fetchMock.mockResolvedValue({ problems: [{ code: 'clamped', key: 'x', message: 'y' }] })
     await configProblemsState.ensureLoaded()
     configProblemsState.dismissed = true
     expect(configProblemsState.problems).toHaveLength(1)
@@ -1094,7 +1093,6 @@ describe('AuthState.logout clears the previous session state (#1083)', () => {
     await configProblemsState.ensureLoaded()
     expect(fetchMock).toHaveBeenCalledTimes(2)
 
-    vi.unstubAllGlobals()
   })
 
   // Quality stage of the same audit, a round later: configUpgradeState

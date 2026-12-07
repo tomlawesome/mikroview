@@ -3,6 +3,7 @@
 import { fetchNameProvenance, upsertEntity, deleteEntity } from './api'
 import { authState } from './auth.svelte'
 import { lookupPort } from './commonPorts'
+import { AnchoredPopover } from './anchoredPopover.svelte'
 import { appState } from './state.svelte'
 import { toastState } from './toast.svelte'
 import type { NameProvenance } from './types'
@@ -60,8 +61,7 @@ const COPY: Record<EditableTokenType, { title: string; scope: (key: string) => s
 // answer was yes. Prefilling and enabling an input first, then
 // disabling it when the response lands, would present a writable field
 // for the exact moment somebody is most likely to start typing into it.
-class NameEditorState {
-  anchor = $state<Anchor | null>(null)
+class NameEditorState extends AnchoredPopover<Anchor> {
   type = $state<EditableTokenType>('host')
   // key is the RAW value -- the IP, the port as a decimal string, the
   // raw log prefix. Identity, never display: it is what the entity is
@@ -190,13 +190,7 @@ class NameEditorState {
     this.error = null
     this.draft = ''
     this.loading = true
-    // Hold the stream for as long as this is open -- an editor anchored
-    // to a row that new arrivals keep pushing down is unusable. Guarded
-    // on anchor so re-opening for another token does not take a second
-    // hold that nothing will release; paired with close(), which every
-    // exit path goes through.
-    if (this.anchor === null) appState.holdStream()
-    this.anchor = { x: rect.left, y: rect.bottom }
+    this.setAnchor({ x: rect.left, y: rect.bottom })
 
     const id = ++this.requestId
     fetchNameProvenance(type, key, device).then(
@@ -249,8 +243,7 @@ class NameEditorState {
   }
 
   close() {
-    if (this.anchor === null) return
-    this.anchor = null
+    if (!this.releaseAnchor()) return
     this.provenance = null
     this.error = null
     // Invalidates any in-flight provenance request, so a slow response
@@ -258,7 +251,6 @@ class NameEditorState {
     // different token.
     this.requestId++
     this.loading = false
-    appState.releaseStream()
   }
 }
 
