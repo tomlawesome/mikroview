@@ -26,7 +26,8 @@ export function loadOnce(load: () => Promise<void>, opts: LoadOnceOptions = {}):
   let inflight: Promise<void> | null = null
   let done = false
   // Bumped by reset() so a load that was in flight when it ran cannot
-  // mark the fresh state as loaded.
+  // mark the fresh state as loaded. What that load writes into its store
+  // still lands, as it did before loadOnce existed.
   let generation = 0
 
   return {

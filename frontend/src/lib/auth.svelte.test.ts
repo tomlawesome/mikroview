@@ -1074,9 +1074,8 @@ describe('AuthState.logout clears the previous session state (#1083)', () => {
   // configProblemsState.loaded is private and never reset on its own,
   // so ConfigProblemBanner -- which has no role check of its own --
   // kept showing the previous admin's config diagnostics. Same
-  // "prove the guard cleared" shape as persistenceState above, but
-  // through the raw fetch() this store calls directly rather than
-  // through lib/api.ts.
+  // "prove the guard cleared" shape as persistenceState above, with
+  // lib/api.ts's fetchConfigProblems mocked.
   it('resets configProblemsState and re-fetches on the next ensureLoaded()', async () => {
     const fetchMock = vi.mocked(fetchConfigProblems)
     fetchMock.mockResolvedValue({ problems: [{ code: 'clamped', key: 'x', message: 'y' }] })
