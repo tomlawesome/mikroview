@@ -576,13 +576,15 @@ the array RouterOS sends or as a comma-joined string, so
 `inInterfaceList` was added for the Doors from the internet panel.
 A rule written `in-interface-list=LAN` with no `in-interface` used to
 look like a door open to the internet, because the push carried only
-`in-interface`. The panel now shows any rule that names an
-interface list under "not judged" with its list name, counted apart on
-the map and never claimed as a door: MikroView is never sent the list's
-members, so it cannot tell `LAN` from `WAN`, and it would rather say it
-could not judge than invent a door. A router still running the older script sends nothing
-for this field, and its list-scoped rules stay listed until the
-script is re-pasted.
+`in-interface`. The push now also sends `interface-list-member`
+(`/interface/list/member`, #1548), so MikroView knows which interfaces each
+list holds: a rule scoped to a list that holds the WAN interface shows as a
+door, and one scoped to a list that does not shows as nothing (a list never
+seen in the pushed members counts as empty). A rule that also names a source
+address or address list, or any list rule on a router whose script has never
+pushed `interface-list-member`, still shows under "not judged" with its
+condition, counted apart on the map and never claimed as a door. Re-paste
+the script to start pushing the members.
 
 `packets` and `bytes` were added for issue #435: RouterOS keeps a
 per-rule hit counter whether or not the rule logs, so the "Log every
@@ -717,6 +719,7 @@ to cover more than filter rules and DHCP/ARP:
 | `dhcp-lease` | `/ip/dhcp-server/lease print as-value` | `hostname` ← `host-name`, `mac` ← `mac-address`, `address` |
 | `arp` | `/ip/arp print as-value` | `address`, `mac` ← `mac-address` |
 | `ip-address` | `/ip/address print as-value` | `address`, `network`, `interface`, `comment` |
+| `interface-list-member` | `/interface/list/member print as-value` | `list`, `interface` -- which interfaces each interface list holds, so a rule scoped by `in-interface-list` can be judged against the WAN interface (#1548) |
 | `ip-service` | `/ip/service print as-value` | `name`, `disabled` (read with `get`: 7.18.2's `print as-value` leaves it out), `port`, `address` (the address restriction — send as-is; empty means no restriction, reachable from anywhere), `availableFrom` ← `available-from` (the same restriction under its 7.24 name: send both, a router fills only one), `certificate` (the certificate *name* only, for `www-ssl`/`api-ssl`; `none` when unset, which MikroView reads as no certificate), `dynamic` |
 | `wireguard-interface` | `/interface/wireguard print as-value` | `name`, `comment`, `publicKey` ← `public-key`, `listenPort` ← `listen-port` |
 | `wireguard-peer` | `/interface/wireguard/peers print as-value` | `publicKey` ← `public-key`, `allowedAddress` ← `allowed-address` (**send the array as-is**), `endpointAddress` ← `endpoint-address`, `comment`, `lastHandshake` ← `last-handshake` (absent if never handshaken), `currentEndpointAddress` ← `current-endpoint-address`, `rx`, `tx`, `disabled`, `interface` ← `interface` (which WireGuard interface this peer belongs to) |

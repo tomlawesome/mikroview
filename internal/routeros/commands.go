@@ -612,6 +612,14 @@ var blockSpecs = map[string]blockSpec{
 	// error that stops the script on 7.18.2 through 7.23.3, and print
 	// as-value carries whichever name the release uses on every version
 	// checked (docs/routeros-verification-logs/<version>-push-ip-service-address.log).
+	// interface-list-member is #1548's: which interfaces each interface
+	// list holds, so an in-interface-list rule can be judged against the
+	// WAN interface.
+	"interface-list-member": {
+		varName: "ilm",
+		source:  "/interface/list/member",
+		record:  `{"list"=($v->"list"); "interface"=($v->"interface")}`,
+	},
 	"ip-service": {
 		varName: "svc",
 		source:  "/ip/service",

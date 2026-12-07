@@ -613,4 +613,5 @@ var ingestKindNames = []string{
 	string(ingest.KindARP),
 	string(ingest.KindIPAddress),
 	string(ingest.KindIPService),
+	string(ingest.KindInterfaceListMember),
 }

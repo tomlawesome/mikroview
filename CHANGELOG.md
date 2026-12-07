@@ -18,6 +18,11 @@ rewritten.
 
 ### Added
 
+- **Firewall and port-forward rules scoped by `in-interface-list` are now judged
+  by the doors panel** (#1548). The push carries `/interface/list/member`
+  (re-paste the script to send it); a rule whose list holds the WAN interface
+  shows as a door, one whose list does not shows as nothing, and a router that
+  has never pushed the members keeps listing such rules as not judged.
 - **An OpenAPI 3.1 description of the API** (#1501). `docs/api/openapi.yaml`
   lists every route in the server's route table. The routes outside callers use
   (read-only API token reads, the ingest pushes and the drop-list routes) carry

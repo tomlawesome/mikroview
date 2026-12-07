@@ -153,6 +153,29 @@ func (s *Server) wanDoorsForDevice(device, wan string) wanDeviceDoors {
 		return out
 	}
 
+	// #1548: with /interface/list/member pushed, an in-interface-list rule
+	// is judged from the membership. listScope returns the in-interface-list
+	// value still to report as unjudged ("" once judged) and whether the
+	// rule is certainly not a door (its list does not hold the WAN).
+	// Source-restricted rules are never claimed either way, so they fall
+	// through to wanUnjudgedScope with the list cleared.
+	var wanLists map[string]bool
+	members, _, membersPushed := s.RouterState.InterfaceListMembers(device)
+	if membersPushed {
+		wanLists = map[string]bool{}
+		for _, m := range members {
+			if m.Interface == wan {
+				wanLists[m.List] = true
+			}
+		}
+	}
+	listScope := func(inList, srcList, src string) (stillUnjudged string, notADoor bool) {
+		if inList == "" || !membersPushed {
+			return inList, false
+		}
+		return "", !wanLists[inList] && srcList == "" && src == ""
+	}
+
 	// Group 1a: input-chain accepts on the WAN interface. An unset
 	// in-interface reads as "any" -- the same convention doorWho and
 	// the forward-chain policy edges already give an unset interface
@@ -168,12 +191,13 @@ func (s *Server) wanDoorsForDevice(device, wan string) wanDeviceDoors {
 	//     may use it, and this endpoint has no way to tell whether that
 	//     restriction names the internet or the operator's own LAN
 	//     (`src-address-list=LAN` is the worked example).
-	//   - a non-empty InInterfaceList: the rule is scoped to an interface
-	//     list, and the push carries the list's name but never its members,
-	//     so this endpoint cannot tell `in-interface-list=LAN` from
-	//     `in-interface-list=WAN`. A push
-	//     from a script that predates the field leaves it "", and the rule
-	//     is listed as before until the script is re-pasted.
+	//   - a non-empty InInterfaceList on a router whose
+	//     /interface/list/member was never pushed: the list's name arrives
+	//     but not its members, so this endpoint cannot tell
+	//     `in-interface-list=LAN` from `in-interface-list=WAN`. Once
+	//     membership is pushed (#1548) the rule is a door when the list
+	//     holds the WAN and nothing when it does not (a list absent from
+	//     the pushed members is empty).
 	//
 	// The last two are not silently dropped: a rule that passes every
 	// known-not-a-door test but is skipped on a ground this endpoint
@@ -196,7 +220,11 @@ func (s *Server) wanDoorsForDevice(device, wan string) wanDeviceDoors {
 			if rule.InInterface != "" && rule.InInterface != wan {
 				continue
 			}
-			if scope := wanUnjudgedScope(rule.InInterfaceList, rule.SrcAddressList, rule.SrcAddress); scope != "" {
+			inList, notADoor := listScope(rule.InInterfaceList, rule.SrcAddressList, rule.SrcAddress)
+			if notADoor {
+				continue
+			}
+			if scope := wanUnjudgedScope(inList, rule.SrcAddressList, rule.SrcAddress); scope != "" {
 				out.Unjudged = append(out.Unjudged, wanUnjudged{
 					Label:   "#" + strconv.Itoa(int(rule.Ordinal)),
 					Ordinal: int(rule.Ordinal),
@@ -233,7 +261,11 @@ func (s *Server) wanDoorsForDevice(device, wan string) wanDeviceDoors {
 			if rule.InInterface != "" && rule.InInterface != wan {
 				continue
 			}
-			if scope := wanUnjudgedScope(rule.InInterfaceList, "", rule.SrcAddress); scope != "" {
+			inList, notADoor := listScope(rule.InInterfaceList, "", rule.SrcAddress)
+			if notADoor {
+				continue
+			}
+			if scope := wanUnjudgedScope(inList, "", rule.SrcAddress); scope != "" {
 				out.Unjudged = append(out.Unjudged, wanUnjudged{
 					Label:   "#" + strconv.Itoa(int(rule.Ordinal)),
 					Ordinal: int(rule.Ordinal),
