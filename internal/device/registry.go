@@ -145,7 +145,8 @@ type Registry struct {
 	// refused a line from -- issue #1281's GET /api/devices/refused.
 	// Bounded and evicted the same oldest-last-seen-first way as
 	// sources, plus the two extra preferences issue #1289 added; see
-	// pruneRefusedLocked.
+	// pruneRefusedLocked. The per-prefix cap sheds one-shot entries first
+	// too (issue #1393); see prunePrefixLocked.
 	refused map[string]*Refused
 	// refusedByPrefix indexes refused's keys by the IPv4 /24 or IPv6 /64
 	// each falls in, kept in step with refused on every add and remove
@@ -627,13 +628,18 @@ func (r *Registry) pruneRefusedLocked() {
 	r.evictBandLocked(rest, target)
 }
 
-// prunePrefixLocked enforces maxRefusedPerPrefix for key's own prefix,
-// evicting that prefix's oldest-last-seen entries first when it runs
-// over its share -- issue #1289. Cheap in the common case: it does
-// nothing beyond the one refusedByPrefix lookup unless key's prefix is
-// actually over its share, which only a range of addresses genuinely
-// cycling through this instance can cause. Called right after key is
-// newly added to r.refused; must be called with r.mu held.
+// prunePrefixLocked enforces maxRefusedPerPrefix for key's own prefix
+// when it runs over its share -- issues #1289 and #1393. It sheds down
+// to evict.Target(maxRefusedPerPrefix) in the same order as the global
+// cap: other one-shot entries (Lines == 1) first, then repeat senders
+// only if that is not enough, oldest last-seen first within each. key,
+// the address whose arrival triggered this, is never shed, so a prefix
+// full of repeat senders cannot refuse every newcomer for ever. Cheap
+// in the common case: it does nothing beyond the one refusedByPrefix
+// lookup unless key's prefix is actually over its share, which only a
+// range of addresses genuinely cycling through this instance can cause.
+// Called right after key is newly added to r.refused; must be called
+// with r.mu held.
 func (r *Registry) prunePrefixLocked(key string) {
 	p, ok := refusedPrefix(key)
 	if !ok {
@@ -643,11 +649,24 @@ func (r *Registry) prunePrefixLocked(key string) {
 	if len(members) <= maxRefusedPerPrefix {
 		return
 	}
-	band := make(map[string]*Refused, len(members))
+	target := evict.Target(maxRefusedPerPrefix)
+	need := len(members) - target
+
+	oneShot := make(map[string]*Refused, len(members))
+	rest := make(map[string]*Refused, len(members))
 	for addr := range members {
-		band[addr] = r.refused[addr]
+		switch {
+		case addr == key:
+		case r.refused[addr].Lines == 1:
+			oneShot[addr] = r.refused[addr]
+		default:
+			rest[addr] = r.refused[addr]
+		}
 	}
-	r.evictBandLocked(band, evict.Target(maxRefusedPerPrefix))
+	r.evictBandLocked(oneShot, max(len(oneShot)-need, 0))
+	if left := len(r.refusedByPrefix[p]) - target; left > 0 {
+		r.evictBandLocked(rest, len(rest)-left)
+	}
 }
 
 // evictBandLocked shrinks band to at most target entries, removing

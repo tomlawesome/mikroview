@@ -367,6 +367,7 @@ func (s *Server) handleDecommissionCreate(w http.ResponseWriter, r *http.Request
 		return
 	}
 	s.RouterState.AckDeparture(departure.Device, departure.CIDR)
+	flushAdminWrite(r, "decommission.watch", s.Decommissions.Flush)
 	s.Audit.Record(auditActor(r), "decommission.watch", stored.ID, stored.CIDR)
 	writeJSON(w, http.StatusCreated, s.watchViewFor(stored, rulesByDevice, time.Now()))
 }
@@ -454,6 +455,7 @@ func (s *Server) handleDecommissionForce(w http.ResponseWriter, r *http.Request)
 		writeDecommissionError(w, err)
 		return
 	}
+	flushAdminWrite(r, "decommission.force", s.Decommissions.Flush)
 	s.Audit.Record(actor, "decommission.force", stored.ID, stored.CIDR+": "+stored.ForcedReason)
 	rulesByDevice, _ := s.definitionsCoverage()
 	writeJSON(w, http.StatusOK, s.watchViewFor(stored, rulesByDevice, time.Now()))
@@ -491,6 +493,7 @@ func (s *Server) handleDecommissionUndo(w http.ResponseWriter, r *http.Request) 
 		writeDecommissionError(w, err)
 		return
 	}
+	flushAdminWrite(r, "decommission.undo", s.Decommissions.Flush)
 	s.Audit.Record(auditActor(r), "decommission.undo", stored.ID, stored.CIDR)
 	rulesByDevice, _ := s.definitionsCoverage()
 	writeJSON(w, http.StatusOK, s.watchViewFor(stored, rulesByDevice, time.Now()))
@@ -532,6 +535,7 @@ func (s *Server) handleDecommissionDelete(w http.ResponseWriter, r *http.Request
 		writeDecommissionError(w, err)
 		return
 	}
+	flushAdminWrite(r, "decommission.delete", s.Decommissions.Flush)
 	s.Audit.Record(auditActor(r), "decommission.delete", id, strings.TrimSpace(req.Reason))
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -17,6 +17,7 @@ import (
 
 	"github.com/tomlawesome/mikroview/internal/device"
 	"github.com/tomlawesome/mikroview/internal/logging"
+	"github.com/tomlawesome/mikroview/internal/persist"
 	"github.com/tomlawesome/mikroview/internal/routeros"
 	"github.com/tomlawesome/mikroview/internal/setup"
 	"github.com/tomlawesome/mikroview/internal/store"
@@ -765,4 +766,20 @@ func (s *Server) handleThirdPartyNotices(w http.ResponseWriter, r *http.Request)
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	_, _ = io.WriteString(w, s.ThirdPartyNotices)
+}
+
+// flushAdminWrite makes an operator's change to a write-behind store
+// durable before the handler answers (#1393): a synchronous commit at the
+// acknowledgement boundary, so a 200 means saved. Called once per request,
+// after the last store mutation, never inside a store method or under a
+// store lock. If the save fails or times out the change is still live in
+// memory and audited and the writer keeps retrying, so the handler answers
+// as normal after one warning naming the action.
+func flushAdminWrite(r *http.Request, action string, flush func(context.Context) error) {
+	ctx, cancel := context.WithTimeout(r.Context(), persist.SaveTimeout)
+	defer cancel()
+	if err := flush(ctx); err != nil {
+		apiLog.Warn("operator change is live but not yet saved to disk; the writer will keep retrying",
+			"action", action, "err", err)
+	}
 }

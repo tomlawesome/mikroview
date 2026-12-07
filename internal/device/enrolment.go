@@ -73,7 +73,8 @@ const maxRefusedAddresses = 256
 // rather than the one address their own router is mistakenly sending
 // from. 16 is generous enough for a legitimately noisy network's own
 // share while keeping any one range from ever approaching the whole
-// list.
+// list. Within a prefix, one-shot entries go before repeat senders and the
+// newcomer is always kept (issue #1393).
 const maxRefusedPerPrefix = 16
 
 // enrolLineRE matches issue #1281's enrolment marker anywhere in a raw

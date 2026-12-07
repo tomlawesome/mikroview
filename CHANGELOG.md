@@ -82,6 +82,10 @@ rewritten.
 
 ### Fixed
 
+- **An admin action now survives a power cut right after the click** (#1393).
+  Forcing a segment off the map, judging a flag and the other decommission and
+  flag actions are saved before the page is told they worked. A busy range of
+  unknown senders also no longer pushes out a router that keeps retrying.
 - **Clicking a rail name right after load could leave the deck on the first
   card in Firefox** (#1427). The deck now rolls again when Firefox cancels the
   roll.

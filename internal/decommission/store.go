@@ -24,7 +24,8 @@ var storeLog = slog.Default().With("subsystem", "decommission")
 // that matters here -- a subnet still full of chatty devices would
 // otherwise write the document per event -- so the interval is the same
 // order as the definitions store's, coarse against traffic and invisible
-// against an operator action.
+// against an operator action, which the API layer flushes before
+// answering (issue #1393) rather than waiting out this interval.
 const persistMinInterval = 2 * time.Second
 
 // maxWatches bounds how many decommission watches one deployment holds,
@@ -116,7 +117,9 @@ func (s *Store) SetOnChange(fn func()) {
 	s.mu.Unlock()
 }
 
-// Flush forces a pending write now. Close stops the writer.
+// Flush forces a pending write now. The API layer calls it once per
+// operator action, before answering (issue #1393); ingest-driven changes
+// stay on write-behind. Close stops the writer.
 func (s *Store) Flush(ctx context.Context) error { return s.wb.Flush(ctx) }
 func (s *Store) Close(ctx context.Context) error { return s.wb.Close(ctx) }
 
