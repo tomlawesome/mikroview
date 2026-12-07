@@ -82,6 +82,11 @@ rewritten.
 
 ### Fixed
 
+- **The browser reads IPv6 addresses as the server does** (#1486). A public
+  IPv6 address now gets the investigate button and counts as outside, a
+  private or link-local one counts as inside, and `networks.home` IPv6 prefixes
+  apply. The host register follows: a public IPv6 source is no longer
+  registered as a host, a private one still is.
 - **Clicking a rail name right after load could leave the deck on the first
   card in Firefox** (#1427). The deck now rolls again when Firefox cancels the
   roll.
