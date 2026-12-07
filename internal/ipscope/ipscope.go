@@ -50,11 +50,10 @@
 //	                                                          public. ClassOf gives no class to a zoned
 //	                                                          or unparsable address.
 //
-//	host register, mirroring  hosts.isPublicIP                dotted-quad IPv4 text only, octets not
-//	the browser's isPublicIp                                  range-checked; anything else (IPv6, empty)
-//	                                                          is not public. Not public if RFC 1918,
-//	                                                          loopback, link-local or this-network by
-//	                                                          its leading octets, or in networks.home.
+//	host register, shares      hosts.isPublicIP                (*Scope).IsPublic, except that a zoned
+//	the browser's isPublicIp                                  address or text that is not an address is
+//	                                                          not public (the browser's grammar refuses
+//	                                                          both).
 //
 //	dossier peer display      dossier.scopeOf                 "local" if private, loopback, link-local
 //	scope                                                     unicast, any multicast, unspecified or in
@@ -169,8 +168,8 @@ func (s *Scope) IsPublic(addr netip.Addr) bool {
 }
 
 // InHome reports whether addr is in a configured home prefix, for the
-// callers that keep their own base rule (hosts mirrors the browser's,
-// the dossier counts multicast as local) and add only the home set.
+// callers that keep their own base rule (the dossier counts multicast as
+// local) and add only the home set.
 func (s *Scope) InHome(addr netip.Addr) bool {
 	if s == nil {
 		return false

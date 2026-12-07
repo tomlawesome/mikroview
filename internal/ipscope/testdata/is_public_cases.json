@@ -1,0 +1,174 @@
+{
+ "_comment": "Shared by internal/ipscope (Go) and frontend isPublicIp (#1486). Expected values are (*Scope).IsPublic in ipscope.go. home is networks.home for that row. Private IPv4 ranges are covered in format.test.ts, which the private-details check allows.",
+ "cases": [
+  {
+   "addr": "203.0.113.9",
+   "public": true,
+   "why": "documentation range counts as public"
+  },
+  {
+   "addr": "127.0.0.1",
+   "public": false,
+   "why": "loopback"
+  },
+  {
+   "addr": "0.0.0.0",
+   "public": false,
+   "why": "unspecified"
+  },
+  {
+   "addr": "2001:db8::1",
+   "public": true,
+   "why": "documentation range counts as public"
+  },
+  {
+   "addr": "::1",
+   "public": false,
+   "why": "loopback"
+  },
+  {
+   "addr": "::",
+   "public": false,
+   "why": "unspecified"
+  },
+  {
+   "addr": "febf::1",
+   "public": false,
+   "why": "top of fe80::/10"
+  },
+  {
+   "addr": "fec0::1",
+   "public": true,
+   "why": "site-local is outside fe80::/10, so public"
+  },
+  {
+   "addr": "fb00::1",
+   "public": true,
+   "why": "just below fc00::/7"
+  },
+  {
+   "addr": "ff02::1",
+   "public": false,
+   "why": "link-local multicast ff02::/16"
+  },
+  {
+   "addr": "ff12::1",
+   "public": false,
+   "why": "link-local multicast, transient flag"
+  },
+  {
+   "addr": "ff01::1",
+   "public": true,
+   "why": "interface-local multicast counts as public"
+  },
+  {
+   "addr": "ff05::1",
+   "public": true,
+   "why": "site-local multicast counts as public"
+  },
+  {
+   "addr": "ff0e::1",
+   "public": true,
+   "why": "global multicast counts as public"
+  },
+  {
+   "addr": "::ffff:203.0.113.9",
+   "public": true,
+   "why": "mapped IPv4 follows the IPv4 rule: public"
+  },
+  {
+   "addr": "::ffff:127.0.0.1",
+   "public": false,
+   "why": "mapped loopback"
+  },
+  {
+   "addr": "::ffff:0.0.0.0",
+   "public": false,
+   "why": "mapped unspecified"
+  },
+  {
+   "addr": "64:ff9b::1",
+   "public": true,
+   "why": "NAT64 prefix has no special handling in Go"
+  },
+  {
+   "addr": "64:ff9b::a00:1",
+   "public": true,
+   "why": "NAT64 embedding a private IPv4 is not unwrapped"
+  },
+  {
+   "addr": "198.51.100.66",
+   "public": false,
+   "why": "inside a v4 home prefix",
+   "home": [
+    "198.51.100.0/24"
+   ]
+  },
+  {
+   "addr": "::ffff:198.51.100.66",
+   "public": false,
+   "why": "mapped address is unmapped before the home check",
+   "home": [
+    "198.51.100.0/24"
+   ]
+  },
+  {
+   "addr": "203.0.113.44",
+   "public": true,
+   "why": "outside the v4 home prefix",
+   "home": [
+    "198.51.100.0/24"
+   ]
+  },
+  {
+   "addr": "2001:db8:1::5",
+   "public": false,
+   "why": "inside a v6 home prefix",
+   "home": [
+    "2001:db8:1::/48",
+    "2001:db8:3::1/128"
+   ]
+  },
+  {
+   "addr": "2001:db8:2::5",
+   "public": true,
+   "why": "beside the v6 home prefix",
+   "home": [
+    "2001:db8:1::/48",
+    "2001:db8:3::1/128"
+   ]
+  },
+  {
+   "addr": "2001:db8:3::1",
+   "public": false,
+   "why": "v6 /128 home entry",
+   "home": [
+    "2001:db8:1::/48",
+    "2001:db8:3::1/128"
+   ]
+  },
+  {
+   "addr": "2001:db8:3::2",
+   "public": true,
+   "why": "neighbour of the /128",
+   "home": [
+    "2001:db8:1::/48",
+    "2001:db8:3::1/128"
+   ]
+  },
+  {
+   "addr": "203.0.113.9",
+   "public": true,
+   "why": "a v6 home set does not touch IPv4",
+   "home": [
+    "2001:db8:1::/48",
+    "2001:db8:3::1/128"
+   ]
+  },
+  {
+   "addr": "2001:db8:1::5",
+   "public": true,
+   "why": "the same address with no home set"
+  }
+ ]
+}

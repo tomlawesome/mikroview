@@ -56,9 +56,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
-	"regexp"
 	"sort"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -160,58 +158,35 @@ func ValidateKey(key string) error { return validateText(key, maxKeyLength) }
 // use, so the two read alike in a URL and in an audit line.
 func KeyFor(iface, ip string) string { return iface + "|" + ip }
 
-// ipv4Dotted is the browser rule's own shape test, character for
-// character: four dot-separated runs of one to three digits, with no
-// range check on the octets. Ported rather than replaced by
-// net.ParseIP so the register and the map cannot disagree about what a
-// host is -- see Registers.
-var ipv4Dotted = regexp.MustCompile(`^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$`)
-
-// isPublicIP is a faithful port of isPublicIp in
-// frontend/src/lib/format.ts, including its two consequences worth
-// naming out loud:
+// isPublicIP is the register's side of the inside/outside line. The
+// browser's isPublicIp (frontend/src/lib/format.ts) now gives the same
+// answers as ipscope's (*Scope).IsPublic on every address -- a shared
+// fixture holds both to it (#1486) -- so this asks that rule through
+// homeScope, and the register and the map agree on what a host is.
 //
-//   - anything that is not a dotted-quad IPv4 literal -- an IPv6
-//     address, an empty string, a malformed field -- is reported *not*
-//     public, and so counts as a host. That is what the map does today,
-//     and this package's job is to record the same hosts the map draws,
-//     not a better-judged set. MaxHosts is what bounds the cost of that
-//     choice.
-//   - the octets are not range-checked, so "999.1.2.3" reads as public
-//     and is skipped.
+// Three edges are worth naming out loud:
 //
-// The base rule stays a port of the browser's rather than the shared
-// ipscope one, because the two differ at the edges (above); what both
-// share is networks.home (#1481), applied through homeScope so the
-// register and the map agree on any install that sets it.
+//   - text that is not an address (an empty string, a malformed field,
+//     999.1.2.3) is reported *not* public, and so counts as a host, as
+//     in the browser. MaxHosts bounds the cost of that choice.
+//   - all of 0/8 is not public here and in the browser; ipscope refuses
+//     only 0.0.0.0 (a difference outside the shared fixture).
+//   - a zoned address (link-local with a zone) is also reported not public: the
+//     browser's grammar refuses a zone, as ipscope.ClassOf does.
+//
+// A public IPv6 address is therefore not a host, and a private one
+// (unique local) still is.
 func isPublicIP(ip string) bool {
-	m := ipv4Dotted.FindStringSubmatch(ip)
-	if m == nil {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil || addr.Zone() != "" {
 		return false
 	}
-	a, _ := strconv.Atoi(m[1])
-	b, _ := strconv.Atoi(m[2])
-	switch {
-	case a == 10:
-		return false
-	case a == 172 && b >= 16 && b <= 31:
-		return false
-	case a == 192 && b == 168:
-		return false
-	case a == 127:
-		return false
-	case a == 169 && b == 254:
-		return false
-	case a == 0:
+	// The browser also refuses all of 0/8 (this-network), where ipscope
+	// refuses only 0.0.0.0; kept so the register still matches the map.
+	if a := addr.Unmap(); a.Is4() && a.As4()[0] == 0 {
 		return false
 	}
-	// The browser applies the home set to IPv4 only, as here. An address
-	// the dotted pattern admits but netip refuses (999.1.2.3) stays
-	// public, as it does there.
-	if addr, err := netip.ParseAddr(ip); err == nil && homeScope.Load().InHome(addr) {
-		return false
-	}
-	return true
+	return homeScope.Load().IsPublic(addr)
 }
 
 // homeScope is networks.home (#1481), set once at start-up by
