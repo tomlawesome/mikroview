@@ -145,10 +145,25 @@
   // when the deck has actually arrived; the wheel, a finger and the
   // backstop still end it unconditionally.
   let rollTarget = 0
+  // Firefox cancels a roll started while the cards are still mounting: a
+  // scrollend arrives ~40ms later with the deck still at the top, and
+  // nothing started the roll again, so the rail named a card the deck
+  // never reached (#1427). Such a scrollend re-issues the roll toward the
+  // same target, at most this many times per roll.
+  const ROLL_RETRIES = 5
+  let rollRetries = 0
+  let rollBehavior: ScrollBehavior = 'smooth'
 
   function endRoll(ev?: Event) {
     if (!rolling) return
-    if (ev?.type === 'scrollend' && deckEl && Math.abs(deckEl.scrollTop - rollTarget) >= 2) return
+    if (ev?.type === 'scrollend' && deckEl && Math.abs(deckEl.scrollTop - rollTarget) >= 2) {
+      // Still ignored as the roll's end (#1248); only re-issued (#1427).
+      if (rollRetries < ROLL_RETRIES) {
+        rollRetries++
+        deckEl.scrollTo({ top: rollTarget, behavior: rollBehavior })
+      }
+      return
+    }
     clearTimeout(rollTimer)
     rolling = false
     rollEndedAt = performance.now()
@@ -188,9 +203,11 @@
     if (Math.abs(top - deckEl.scrollTop) < 2) return
     rolling = true
     rollTarget = top
+    rollRetries = 0
     clearTimeout(rollTimer)
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-    deckEl.scrollTo({ top, behavior: reduced ? 'auto' : 'smooth' })
+    rollBehavior = reduced ? 'auto' : 'smooth'
+    deckEl.scrollTo({ top, behavior: rollBehavior })
     rollTimer = setTimeout(() => endRoll(), ROLL_BACKSTOP_MS)
   })
 
