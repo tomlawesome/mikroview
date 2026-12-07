@@ -789,7 +789,7 @@ appear in a `read`-policy script's view at all, only public ones.
 
 MikroView's blocklist page writes address lists named `mv-bl-<list>`
 (`mv-bl-spamhaus6` for IPv6) and drop rules in raw prerouting. The push
-script the wizard renders today (version 7) does three things for them,
+script the wizard renders today (version 8) does three things for them,
 verified against real RouterOS 7.18.2 and 7.24.4 routers
 (`docs/routeros-verification-logs/<version>-push-blocklist.log`):
 
