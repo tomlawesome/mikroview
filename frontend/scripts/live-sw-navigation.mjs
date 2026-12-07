@@ -32,6 +32,11 @@ const activated = await page.evaluate(async () => {
 check(activated === 'active', `service worker activated (${activated})`)
 
 await page.reload({ waitUntil: 'load' })
+// Firefox fetches the <link rel="icon"> and apple-touch-icon files only
+// after `load`. Navigating away while the worker is still answering them
+// cancels the fetch, and Firefox logs that as a console error (#1424). Let
+// those fetches finish first; bounded, so a busy page cannot stall the check.
+await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
 const controlled = await page.evaluate(() => navigator.serviceWorker.controller !== null)
 check(controlled, 'the worker controls the page after reload')
 
