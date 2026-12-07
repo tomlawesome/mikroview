@@ -762,6 +762,7 @@ lint:script-tests:
     - bash scripts/live-feed.test.sh
     - bash scripts/routeros-chr-paste.test.sh
     - bash scripts/ci-key-jobs-install-nothing.test.sh
+    - bash scripts/ci-trivy-db-download.test.sh
     # #1550: the allow file in the shape the private-details hook accepts,
     # checked by the hook's own allow-shape.awk (fetched from ai/agent-config
     # at a pinned commit) against the mounted rules' ids.
@@ -2570,6 +2571,11 @@ security:gitleaks:
     entrypoint: [""]
   variables:
     TRIVY_CACHE_DIR: "$CI_PROJECT_DIR/.trivy-cache"
+    # #1621: the database is about 144 MiB, and on a slow link the download
+    # alone outran trivy's 5-minute default. If mirror.gcr.io cannot be
+    # reached, trivy tries the next source in this list.
+    TRIVY_TIMEOUT: "15m"
+    TRIVY_DB_REPOSITORY: "mirror.gcr.io/aquasec/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2"
   cache:
     key: trivy-db
     paths:

@@ -48,12 +48,12 @@ p{margin:0 0 8px;color:var(--fg-muted);max-width:76ch}
 .rail button.on{color:var(--fg);font-size:12.5px}
 .rail button:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:3px}
 
-/* AF: gaps flex between 10 px and today's 18 px, and the letter spacing eases from 0.18em to 0.12em. */
+/* AW: gaps flex between 10 px and today's 18 px, and the letter spacing eases from 0.18em to 0.12em. */
 .d-af .rail{height:100%;max-height:744px;justify-content:space-between;gap:10px}
-/* AG: spacing stays; the rail is capped to the window and rolls. */
+/* AX: spacing stays; the rail is capped to the window and rolls. */
 .d-ag .rail{max-height:100%;overflow-y:auto;scrollbar-width:none}
-/* AH: shorter names, nothing else changes (names are swapped in the script). */
-/* AI: AF first, then AG. */
+/* AY: shorter names, nothing else changes (names are swapped in the script). */
+/* AZ: AW first, then AX. */
 .d-ai .rail{height:100%;max-height:744px;justify-content:space-between;gap:10px;overflow-y:auto;scrollbar-width:none}
 .d-af .shell,.d-ai .shell{container:deck / size}
 .d-af .rail button,.d-ai .rail button{letter-spacing:clamp(.12em,calc(.12em + (100cqh - 663px) * .0078),.18em)}
@@ -86,11 +86,11 @@ const SHORT = ['Fall','Topography','Metrics','Stream','Docket','Entities','Setti
 const PEEK = 44; // how much of the next name stays in view when the rail rolls
 const COLS = [
   {d:'today', name:'Today', tag:'as built', why:'Names keep their spacing. The rail is taller than the window.', active:7},
-  {d:'af', name:'Tighter rail', tag:'AF', why:'The gaps between names close up, and the letters sit a little closer, as the window gets shorter.', active:7},
-  {d:'ag', name:'Rolling rail', tag:'AG · first card', why:'Spacing stays. The rail rolls to keep the current name in view, and a cut end fades out.', active:0},
-  {d:'ag', name:'Rolling rail', tag:'AG · last card', why:'The same rail with the last card current.', active:7},
-  {d:'ah', name:'Short names', tag:'AH', why:'“Fall”, “Docket” and “Log rules” on the rail only. The cards keep their full names.', active:7},
-  {d:'ai', name:'Tighten, then roll', tag:'AI · recommended', why:'Tightens first. The rail rolls only when that is not enough.', active:7, rec:true},
+  {d:'af', name:'Tighter rail', tag:'AW', why:'The gaps between names close up, and the letters sit a little closer, as the window gets shorter.', active:7},
+  {d:'ag', name:'Rolling rail', tag:'AX · first card', why:'Spacing stays. The rail rolls to keep the current name in view, and a cut end fades out.', active:0},
+  {d:'ag', name:'Rolling rail', tag:'AX · last card', why:'The same rail with the last card current.', active:7},
+  {d:'ah', name:'Short names', tag:'AY', why:'“Fall”, “Docket” and “Log rules” on the rail only. The cards keep their full names.', active:7},
+  {d:'ai', name:'Tighten, then roll', tag:'AZ · recommended', why:'Tightens first. The rail rolls only when that is not enough.', active:7, rec:true},
 ];
 for (const row of document.querySelectorAll('.row')) {
   row.innerHTML = COLS.map(c => `<div class="col${c.rec ? ' rec' : ''}"><div class="cap"><b>${c.name}</b><small>${c.tag}</small><span class="why">${c.why}</span></div><div class="win d-${c.d}" data-d="${c.d}" data-active="${c.active}" style="--h:${row.dataset.h}px"></div><div class="chip"></div></div>`).join('');
