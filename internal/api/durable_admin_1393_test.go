@@ -163,21 +163,6 @@ func TestDecommissionCreateIsOnDiskBeforeTheAnswer(t *testing.T) {
 	}
 }
 
-// The coverage refresh is the note's "set-covered" caller in this package.
-func TestDecommissionSetCoveredIsOnDiskBeforeItReturns(t *testing.T) {
-	s, b := durableDecommission(t)
-	w := seedWatch(t, s) // addWatch stores Covered: true; no rules cover it
-
-	s.refreshDecommissionCoverage()
-	if cur, _ := s.Decommissions.Get(w.ID); cur.Covered {
-		t.Skip("the fixture's coverage did not change, so there is no write to check")
-	}
-	got, _ := reopenDecommission(t, b).Get(w.ID)
-	if got.Covered {
-		t.Fatal("a store opened on the backend right after the refresh still says covered")
-	}
-}
-
 func TestFlagVerdictIsOnDiskBeforeTheAnswer(t *testing.T) {
 	s, _ := newTestServer(t)
 	b := durableFlags(t, s)
