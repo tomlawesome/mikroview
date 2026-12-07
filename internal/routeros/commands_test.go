@@ -1871,3 +1871,29 @@ func TestEveryBlockHasBalancedBraces(t *testing.T) {
 		}
 	}
 }
+
+// #1548: the pushed /interface/list/member table, so the server can tell
+// which interfaces an in-interface-list rule covers.
+func TestPushBlockRenamesInterfaceListMemberFields(t *testing.T) {
+	block := PushBlock("h", "t", "interface-list-member", "a")
+	for _, want := range []string{
+		"/interface/list/member print as-value",
+		`"list"=($v->"list")`,
+		`"interface"=($v->"interface")`,
+		`{$rec}`,
+	} {
+		if !strings.Contains(block, want) {
+			t.Errorf("pushBlock(interface-list-member) missing %q:\n%s", want, block)
+		}
+	}
+}
+
+// #1548: a push script built for the interface-list-member kind carries its block.
+func TestPushScriptPushesInterfaceListMembers(t *testing.T) {
+	script := PushScript("192.0.2.10:8080", "tok-123", []string{"interface-list-member"}, "a")
+	for _, want := range []string{"/interface/list/member print as-value", `"kind\":\"interface-list-member`} {
+		if !strings.Contains(script, want) {
+			t.Errorf("PushScript(interface-list-member) missing %q:\n%s", want, script)
+		}
+	}
+}
