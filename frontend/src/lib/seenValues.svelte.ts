@@ -23,6 +23,7 @@
 // session behind is a missing suggestion, never a wrong filter.
 
 import { fetchSeenValues } from './api'
+import { loadOnce } from './loadOnce.svelte'
 
 class SeenValuesState {
   // Plain value strings in the order the server served them, which is
@@ -34,20 +35,23 @@ class SeenValuesState {
   proto = $state<string[]>([])
   interfaces = $state<string[]>([])
   loaded = $state(false)
-  private started = false
 
   // Best-effort on purpose, the same reasoning scopeSuggestionsState
   // documents: a failed fetch means the two boxes suggest nothing and
   // still accept anything typed into them, which is exactly what they
   // did before this existed. An operator setting a filter should not be
   // shown an error about a menu.
+  // A failure is not cached (the default): the next call asks again,
+  // as preferences does (#1520).
+  private once = loadOnce(async () => {
+    const values = await fetchSeenValues()
+    this.proto = values.proto.map((v) => v.value)
+    this.interfaces = values.interface.map((v) => v.value)
+  })
+
   async ensureLoaded(): Promise<void> {
-    if (this.started) return
-    this.started = true
     try {
-      const values = await fetchSeenValues()
-      this.proto = values.proto.map((v) => v.value)
-      this.interfaces = values.interface.map((v) => v.value)
+      await this.once.ensureLoaded()
     } catch {
       // Deliberately leaves the lists as they were rather than blanking
       // them: on a first load they are already empty, and blanking a
@@ -62,7 +66,7 @@ class SeenValuesState {
   // tests, and for a sign-out that should not leave one account's
   // interface names suggested to the next.
   reset(): void {
-    this.started = false
+    this.once.reset()
     this.loaded = false
     this.proto = []
     this.interfaces = []

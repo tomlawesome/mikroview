@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { fetchPersistence } from './api'
+import { loadOnce } from './loadOnce.svelte'
 import type { PersistenceInfo } from './types'
 
 // Which backend mikroview's persisted stores (flags, definitions,
@@ -16,12 +17,12 @@ import type { PersistenceInfo } from './types'
 // only the role-independent half of its sentence for that caller.
 class PersistenceState {
   info = $state<PersistenceInfo | null>(null)
-  private loaded = false
-
-  async ensureLoaded() {
-    if (this.loaded) return
-    this.loaded = true
+  private once = loadOnce(async () => {
     this.info = await fetchPersistence()
+  })
+
+  ensureLoaded() {
+    return this.once.ensureLoaded()
   }
 
   // #1083, v0.6.0 pre-release audit Security stage: persistenceState was
@@ -31,7 +32,7 @@ class PersistenceState {
   // tab kept seeing this admin-only info for the rest of the tab's life.
   reset() {
     this.info = null
-    this.loaded = false
+    this.once.reset()
   }
 }
 
