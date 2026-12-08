@@ -9,9 +9,11 @@
 // (measured, #394 note 10510). A login can write only inside its own
 // device's area, and can do nothing else: no listing, reading, deleting,
 // renaming or overwriting anything, and no shell, exec or port
-// forwarding. A file is only ever committed to the vault when its SFTP
-// Close arrives (see pendingWrite); an interrupted transfer commits
-// nothing.
+// forwarding. The token is checked again when a file is opened and before
+// it is stored, so one revoked or expired since login stops working on a
+// connection already open (see loginValid). A file is only ever committed
+// to the vault when its SFTP Close arrives (see pendingWrite); an
+// interrupted transfer commits nothing.
 package backupsftp
 
 import (
@@ -183,7 +185,35 @@ func (s *Server) authenticate(conn ssh.ConnMetadata, password []byte) (*ssh.Perm
 		s.log.Warn(fmt.Sprintf("refused an SFTP login for %q from %s: not a valid ingest token for that device", device, conn.RemoteAddr()))
 		return nil, fmt.Errorf("authentication failed")
 	}
-	return &ssh.Permissions{Extensions: map[string]string{"device": device}}, nil
+	// A closure rather than the token itself, so the raw value is in no
+	// struct that could be printed. It goes when the connection does.
+	raw := string(password)
+	return &ssh.Permissions{
+		Extensions: map[string]string{"device": device},
+		ExtraData:  map[any]any{loginValidKey{}: func() bool { return s.loginValid(raw, device) }},
+	}, nil
+}
+
+// loginValidKey is where authenticate leaves the connection's loginValid
+// check in ssh.Permissions.ExtraData.
+type loginValidKey struct{}
+
+// loginValid reports whether what authenticate accepted would still be
+// accepted now: the vault is enabled and raw is a live ingest token for
+// device. Peek applies the same rules as Authenticate -- revoked, expired,
+// revoked from the CLI -- without recording a use.
+//
+// Asked again at each file rather than kept as a list of connections to
+// cut, the choice internal/api's handleWS made too. Two limits follow. An
+// upload whose last check passed just before the revoke may still be
+// stored. And a revoked connection that uploads nothing stays open until
+// idleTimeout closes it, though it can store nothing meanwhile.
+func (s *Server) loginValid(raw, device string) bool {
+	if !s.Vault.Enabled() {
+		return false
+	}
+	tok, ok := s.Tokens.Peek(raw, gauntlet.TokenKindIngest, time.Now())
+	return ok && tok.Device == device
 }
 
 // ListenAndServe binds addr and serves it; see Serve for the shutdown
@@ -329,6 +359,18 @@ func (s *Server) handleConn(ctx context.Context, nc net.Conn, cfg *ssh.ServerCon
 	}
 	defer func() { _ = sconn.Close() }()
 	device := sconn.Permissions.Extensions["device"]
+	loginValid := sconn.Permissions.ExtraData[loginValidKey{}].(func() bool)
+	// recheck refuses an upload whose login is no longer valid, and closes
+	// the whole SSH connection, not only the SFTP channel: the client could
+	// open another channel, and nothing sent on it could be accepted.
+	recheck := func() error {
+		if loginValid() {
+			return nil
+		}
+		s.log.Warn(fmt.Sprintf("refused an upload from %s: the ingest token it logged in with is no longer valid -- nothing kept, closing the connection", device))
+		_ = sconn.Close()
+		return sftp.ErrSSHFxPermissionDenied
+	}
 
 	// Global requests (e.g. keepalives) get a blanket "no" -- there is
 	// nothing this server does at the connection level.
@@ -353,7 +395,7 @@ func (s *Server) handleConn(ctx context.Context, nc net.Conn, cfg *ssh.ServerCon
 		go func() {
 			defer wg.Done()
 			defer logging.Recover(s.log)
-			s.handleSession(ch, chReqs, device)
+			s.handleSession(ch, chReqs, device, recheck)
 		}()
 	}
 	wg.Wait()
@@ -363,7 +405,7 @@ func (s *Server) handleConn(ctx context.Context, nc net.Conn, cfg *ssh.ServerCon
 // sftp". Everything else -- "shell", "exec", "pty-req", and anything
 // else a client might ask a session channel to do -- is refused, which
 // is what makes "no shell or exec" true rather than merely unused.
-func (s *Server) handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, device string) {
+func (s *Server) handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, device string, recheck func() error) {
 	defer func() { _ = ch.Close() }()
 	for req := range reqs {
 		ok := isSFTPSubsystemRequest(req)
@@ -377,7 +419,7 @@ func (s *Server) handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, device 
 			FileGet:  refusingReader{},
 			FileCmd:  refusingCmder{},
 			FileList: refusingLister{},
-			FilePut:  &deviceWriter{vault: s.Vault, device: device, log: s.log, closeConn: ch.Close},
+			FilePut:  &deviceWriter{vault: s.Vault, device: device, log: s.log, recheck: recheck, closeConn: ch.Close},
 		}
 		server := sftp.NewRequestServer(ch, handlers)
 		_ = server.Serve()
@@ -432,6 +474,9 @@ type deviceWriter struct {
 	vault  *backupvault.Vault
 	device string
 	log    *slog.Logger
+	// recheck is handleConn's check that the token this connection logged
+	// in with is still valid.
+	recheck func() error
 	// closeConn ends this connection's SFTP channel. It is called only
 	// from the panic-recovery wrapping below -- see pendingWrite's
 	// closeConn field doc for why closing the connection, rather than
@@ -469,6 +514,9 @@ func (w *deviceWriter) Filewrite(req *sftp.Request) (wa io.WriterAt, err error) 
 	// below for why that means this recover has to sit here rather than
 	// on handleConn/handleSession.
 	defer recoverAndClose(w.log, w.device, "Filewrite", w.closeConn, &err)
+	if err := w.recheck(); err != nil {
+		return nil, err
+	}
 	name := strings.TrimPrefix(req.Filepath, "/")
 	if name == "" || strings.Contains(name, "/") {
 		w.log.Warn(fmt.Sprintf("%s tried to open %q -- refused: not a plain file name", w.device, req.Filepath))
@@ -479,7 +527,7 @@ func (w *deviceWriter) Filewrite(req *sftp.Request) (wa io.WriterAt, err error) 
 		w.log.Warn(fmt.Sprintf("%s tried to upload %q -- refused: destination must end .backup or .rsc", w.device, name))
 		return nil, sftp.ErrSSHFxPermissionDenied
 	}
-	return &pendingWrite{vault: w.vault, device: w.device, kind: kind, log: w.log, closeConn: w.closeConn}, nil
+	return &pendingWrite{vault: w.vault, device: w.device, kind: kind, log: w.log, recheck: w.recheck, closeConn: w.closeConn}, nil
 }
 
 // pendingWrite buffers one upload in memory until its SFTP Close
@@ -507,6 +555,8 @@ type pendingWrite struct {
 	device string
 	kind   string
 	log    *slog.Logger
+	// recheck: see deviceWriter.
+	recheck func() error
 	// closeConn ends this connection's SFTP channel; see
 	// recoverAndClose's doc comment for why a recovered panic closes
 	// the connection instead of inventing a return value.
@@ -615,6 +665,11 @@ func (w *pendingWrite) Close() (err error) {
 		w.log.Warn(fmt.Sprintf("refused a push from %s: %s exceeded the %d-byte cap -- nothing kept",
 			w.device, w.kind, backupvault.MaxFileBytes))
 		return fmt.Errorf("backupsftp: file exceeds the %d-byte cap", backupvault.MaxFileBytes)
+	}
+	// Last thing before storing: the token may have been revoked since the
+	// file was opened.
+	if err := w.recheck(); err != nil {
+		return err
 	}
 	if err := w.vault.Store(w.device, w.kind, w.buf, time.Now()); err != nil {
 		return err

@@ -518,7 +518,9 @@ folder, and cannot list, read, delete, rename or overwrite anything —
 the vault (`internal/backupvault`) commits a generation only when the
 SFTP client's own transfer finishes; an interrupted push commits
 nothing and the router's script sees a failure, exactly as with any
-other push.
+other push. A token that is revoked or expires is refused at the next
+file, and again before a file is stored, even on a connection already
+open.
 
 **What arrives is checked, not merely stored.** The first bytes of a
 `.backup` upload are checked against RouterOS's own header: `88 ac a1
