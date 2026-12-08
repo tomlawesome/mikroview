@@ -58,6 +58,16 @@ export interface TuneProposal {
 // imports keep working.
 export { quoteScript } from './routerosQuote'
 
+// quoteValue is quoteScript with every byte outside printable ASCII
+// written as RouterOS's `\` and two hex digits, as the server's
+// export.Quote does (#1628): a pasted terminal line may not carry a raw
+// accented letter or line break to the router as the bytes it holds.
+function quoteValue(s: string): string {
+  return quoteScript(s).replace(/[^\x20-\x7E]+/g, (run) =>
+    Array.from(new TextEncoder().encode(run), (b) => '\\' + b.toString(16).toUpperCase().padStart(2, '0')).join(''),
+  )
+}
+
 // matcherFor addresses a rule the way the server's own render does:
 // `[find comment="…"]` when the comment is set and unique in the table,
 // `[find numbers=N]` for every rule without one or sharing one. The
@@ -65,7 +75,7 @@ export { quoteScript } from './routerosQuote'
 // rule also carries is not unique, and N counts them as RouterOS does.
 export function matcherFor(rules: readonly Pick<RouterFilterRule, 'ordinal' | 'comment'>[], rule: Pick<RouterFilterRule, 'ordinal' | 'comment'>): string {
   if (rule.comment && rules.filter((r) => r.comment === rule.comment).length === 1) {
-    return `[find comment=${quoteScript(rule.comment)}]`
+    return `[find comment=${quoteValue(rule.comment)}]`
   }
   return `[find numbers=${rule.ordinal}]`
 }
@@ -130,7 +140,7 @@ export function proposeRules(
 export function tagBlock(table: readonly Pick<RouterFilterRule, 'ordinal' | 'comment'>[], chosen: readonly TuneRule[]): string {
   return [...chosen]
     .sort((a, b) => a.ordinal - b.ordinal)
-    .map((r) => `/ip firewall filter set ${matcherFor(table, r)} log=yes log-prefix=${quoteScript(r.prefix)}`)
+    .map((r) => `/ip firewall filter set ${matcherFor(table, r)} log=yes log-prefix=${quoteValue(r.prefix)}`)
     .join('\n')
 }
 
@@ -144,7 +154,7 @@ export function tagBlock(table: readonly Pick<RouterFilterRule, 'ordinal' | 'com
 export function undoBlock(prefixes: readonly string[]): string {
   return [...new Set(prefixes)]
     .filter((p) => p !== '')
-    .map((p) => `/ip firewall filter set [find where !dynamic log-prefix=${quoteScript(p)}] log=no log-prefix=""`)
+    .map((p) => `/ip firewall filter set [find where !dynamic log-prefix=${quoteValue(p)}] log=no log-prefix=""`)
     .join('\n')
 }
 
