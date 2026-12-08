@@ -490,3 +490,100 @@ func TestRouterBackupSwitchOpenAndCloseAtOnceLeaveLiveAndStoredInAgreement(t *te
 		}
 	}
 }
+
+// gatedSwitch opens, then holds Start there until a Stop has been and gone,
+// or gives up waiting for one after a second.
+type gatedSwitch struct {
+	*fakeRouterBackupSwitch
+	opened  chan struct{}
+	stopped chan struct{}
+}
+
+func (s *gatedSwitch) Start() error {
+	err := s.fakeRouterBackupSwitch.Start()
+	close(s.opened)
+	select {
+	case <-s.stopped:
+	case <-time.After(time.Second):
+	}
+	return err
+}
+
+func (s *gatedSwitch) Stop() {
+	s.fakeRouterBackupSwitch.Stop()
+	close(s.stopped)
+}
+
+// The same, with the one order that goes wrong arranged rather than waited
+// for: a close sent while an open has the box listening but has not stored
+// the position yet. If the close could run there, the open would then store
+// "open" over a box that is closed.
+func TestRouterBackupSwitchCloseDuringAnOpenWaitsForIt(t *testing.T) {
+	sw := &gatedSwitch{
+		fakeRouterBackupSwitch: &fakeRouterBackupSwitch{port: "47022"},
+		opened:                 make(chan struct{}),
+		stopped:                make(chan struct{}),
+	}
+	s, _, ts, admin, _ := failableSwitchServer(t, sw)
+	seedPosition(t, s, false)
+
+	inParallel(
+		func() { putRouterBackupSwitch(t, admin, ts, true, fixtureAdminPassword) },
+		func() {
+			select {
+			case <-sw.opened:
+				putRouterBackupSwitch(t, admin, ts, false, "")
+			case <-time.After(30 * time.Second):
+				t.Error("the open never reached the switch")
+			}
+		},
+	)
+
+	live, _ := sw.State()
+	if stored, ok := s.Settings.Backup(); !ok || live != stored.Enabled {
+		t.Errorf("the box is listening=%v but the stored position is (%+v, %v)", live, stored, ok)
+	}
+	if live {
+		t.Error("the box is open although the close was sent after the open")
+	}
+}
+
+// slowNotifier holds each email until released.
+type slowNotifier struct {
+	sending chan struct{}
+	release chan struct{}
+}
+
+func (n *slowNotifier) SendNotice(string, string) error {
+	n.sending <- struct{}{}
+	<-n.release
+	return nil
+}
+
+// A mail server that does not answer must not stop another admin moving the
+// switch.
+func TestRouterBackupSwitchIsNotHeldWhileAnEmailIsSent(t *testing.T) {
+	sw := &fakeRouterBackupSwitch{port: "47022"}
+	s, _, ts, admin, _ := failableSwitchServer(t, sw)
+	seedPosition(t, s, false)
+	n := &slowNotifier{sending: make(chan struct{}, 2), release: make(chan struct{})}
+	s.RouterBackupNotifier = n
+
+	var wg sync.WaitGroup
+	send := func(open bool) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			putRouterBackupSwitch(t, admin, ts, open, fixtureAdminPassword)
+		}()
+		select {
+		case <-n.sending:
+		case <-time.After(10 * time.Second):
+			t.Errorf("a change to open=%v did not get as far as its email", open)
+		}
+	}
+	send(true)
+	send(false) // while the first email is still being sent
+	close(n.release)
+	wg.Wait()
+}
