@@ -31,6 +31,7 @@ import {
   feedSyslog,
   responsive,
   waitForStreamRows,
+  REQUESTED_WITH,
 } from './live-browser.mjs'
 
 const DISKG = '#diskg'
@@ -95,7 +96,7 @@ const plural = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`
 async function deleteRoute(p, password) {
   return p.request.fetch(new URL('/api/settings/history/files', p.url()).toString(), {
     method: 'DELETE',
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+    headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
     data: JSON.stringify({ password }),
   })
 }

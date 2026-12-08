@@ -23,7 +23,8 @@ import path from 'path'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
-const URL_BASE = process.env.MV_URL
+// Exported so a scenario reads the instance address from one place.
+export const URL_BASE = process.env.MV_URL
 const USER = process.env.MV_USER
 const PASS = process.env.MV_PASS
 
@@ -1436,6 +1437,163 @@ export function pushFrom(base, localAddress, token, payload) {
     req.on('error', reject)
     req.end(body)
   })
+}
+
+/**
+ * The header the server's CSRF guard looks for on a state-changing
+ * request. Spread it into a headers object: `{ ...REQUESTED_WITH }`.
+ * A scenario that must prove a request is refused without it builds its
+ * headers without this, on purpose.
+ */
+export const REQUESTED_WITH = { 'X-Requested-With': 'mikroview' }
+
+/**
+ * api calls the instance's JSON API through a Playwright
+ * APIRequestContext (`page.request`) or anything with the same
+ * fetch(url, {method, headers, data}) shape, as the signed-in user.
+ *
+ * Guarded: an empty body (a 204) or one that is not JSON gives
+ * `body: null` and never throws. `text` is the raw body, for a message
+ * on a failed check. The body is parsed for every status, so an error
+ * response's JSON is readable too. A scenario that needs the call to
+ * have succeeded asserts `status` itself.
+ */
+export async function api(client, method, path, body) {
+  const res = await client.fetch(`${URL_BASE}${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
+    data: body,
+  })
+  const text = await res.text()
+  let parsed = null
+  try {
+    parsed = text ? JSON.parse(text) : null
+  } catch {
+    parsed = null
+  }
+  return { status: res.status(), body: parsed, text }
+}
+
+/**
+ * push sends an ingest push as the router whose token this is, from
+ * whatever address the kernel picks (the harness's own `live-router` is
+ * declared at 127.0.0.1). Use pushFrom to bind a particular address.
+ *
+ * Resolves to the status code.
+ */
+export async function push(token, payload) {
+  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  return res.status
+}
+
+/** apiUrl resolves `path` against the page's own origin. */
+export function apiUrl(page, path) {
+  return new URL(path, page.url()).toString()
+}
+
+/** openFlags goes to the Flags page and waits for its table. */
+export async function openFlags(page, timeoutMs = 10000) {
+  await goTo(page, 'Flags')
+  await page.waitForSelector('table.ftable', { timeout: timeoutMs })
+}
+
+/**
+ * flagByTarget reads /api/flags and returns the flag raised on `target`,
+ * or undefined. It throws if the response is not JSON, so a broken
+ * endpoint fails the scenario instead of reading as "no such flag".
+ */
+export async function flagByTarget(client, target) {
+  const res = await api(client, 'GET', '/api/flags')
+  if (res.body === null) throw new Error(`GET /api/flags answered ${res.status} with no JSON body`)
+  return (res.body.flags ?? []).find((f) => f.target === target)
+}
+
+/**
+ * waitForSettle polls the element's computed transform and opacity until
+ * two reads 50ms apart agree (a transition has finished), or `timeoutMs`
+ * runs out. Resolves to the last reading, null if the element is absent.
+ */
+export async function waitForSettle(page, selector, timeoutMs = 2000) {
+  const read = () =>
+    page.evaluate((sel) => {
+      const el = document.querySelector(sel)
+      if (!el) return null
+      const cs = getComputedStyle(el)
+      return cs.transform + '|' + cs.opacity
+    }, selector)
+  let last = await read()
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    await page.waitForTimeout(50)
+    const cur = await read()
+    if (cur === last && cur !== null) return cur
+    last = cur
+  }
+  return last
+}
+
+/**
+ * waitForArrival feeds `line` until an event for `rule` shows in
+ * /api/events, re-feeding every two seconds, for up to `timeoutMs`.
+ */
+export async function waitForArrival(client, rule, line, timeoutMs = 25000) {
+  feedRaw(line)
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const { body } = await api(client, 'GET', `/api/events?rule=${rule}&limit=5`)
+    if ((body?.events?.length ?? 0) > 0) return true
+    await new Promise((r) => setTimeout(r, 2000))
+    feedRaw(line)
+  }
+  return false
+}
+
+/**
+ * waitUntil polls `fn` every `intervalMs` until it returns something
+ * truthy, for up to `timeoutMs`. A throw counts as not yet. Resolves to
+ * the last value.
+ */
+export async function waitUntil(fn, timeoutMs = 8000, intervalMs = 250) {
+  const deadline = Date.now() + timeoutMs
+  let last
+  while (Date.now() < deadline) {
+    last = await fn().catch(() => undefined)
+    if (last) return last
+    await new Promise((r) => setTimeout(r, intervalMs))
+  }
+  return last
+}
+
+/**
+ * hoverShape moves the mouse to a point inside `locator`'s element that
+ * is really the element's own (not covered by something else), because
+ * hovering the bounding-box centre misses a thin SVG shape. Resolves to
+ * the point, or null if the element is absent or fully covered.
+ */
+export async function hoverShape(page, locator) {
+  const handle = await locator.elementHandle()
+  if (!handle) return null
+  const point = await page.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    if (!(r.width > 0) || !(r.height > 0)) return null
+    for (let i = 1; i <= 15; i++) {
+      for (let j = 1; j <= 15; j++) {
+        const x = r.left + (r.width * i) / 16
+        const y = r.top + (r.height * j) / 16
+        const top = document.elementFromPoint(x, y)
+        if (top !== null && (top === el || el.contains(top))) return { x, y }
+      }
+    }
+    return null
+  }, handle)
+  await handle.dispose()
+  if (!point) return null
+  await page.mouse.move(point.x, point.y)
+  return point
 }
 
 /**

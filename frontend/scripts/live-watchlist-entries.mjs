@@ -21,24 +21,12 @@
 // gone outright (404, no alias), so the unauthenticated-401 probes
 // below point at the new surfaces too.
 
-import { session, feedRaw, check, done } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, feedRaw, check, done, api, URL_BASE } from './live-browser.mjs'
 
 const { page } = await session()
 
-async function api(method, path, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  // A 204 (every DELETE since #1538) carries no body to parse.
-  return { status: res.status(), body: res.status() < 400 && res.status() !== 204 ? await res.json() : null }
-}
-
 // Create -- non-inverted, generalising today's Control Ports shape.
-const created = await api('POST', '/api/definitions', {
+const created = await api(page.request, 'POST', '/api/definitions', {
   name: 'live SSH watch',
   intent: 'expectation',
   kind: 'declarative',
@@ -55,7 +43,7 @@ const id = created.body?.id
 // this filters to intent === 'expectation' the way the frontend does
 // (see api.ts's fetchWatchlistEntries) rather than assuming the whole
 // list is watchlist entries.
-const listed = await api('GET', '/api/definitions')
+const listed = await api(page.request, 'GET', '/api/definitions')
 check(listed.status === 200, `entries list (${listed.status})`)
 check(
   (listed.body?.definitions ?? []).some((d) => d.intent === 'expectation' && d.id === id),
@@ -67,7 +55,7 @@ check(
 // side: expectationRequest.applyTo overwrites source/destIp/ports/
 // invert/includeStructuralNoise together), not a per-field patch, so
 // this only omits fields the entry never had set in the first place.
-const updated = await api('PUT', `/api/definitions/${id}`, {
+const updated = await api(page.request, 'PUT', `/api/definitions/${id}`, {
   name: 'live SSH watch (renamed)',
   expectation: { ports: [22, 2222] },
 })
@@ -77,7 +65,7 @@ check((updated.body?.expectation?.ports ?? []).length === 2, 'the widened port s
 
 // Reject -- no ports on a non-inverted entry is a real validation error,
 // not silently accepted.
-const invalid = await api('POST', '/api/definitions', {
+const invalid = await api(page.request, 'POST', '/api/definitions', {
   name: 'broken',
   intent: 'expectation',
   kind: 'declarative',
@@ -86,7 +74,7 @@ const invalid = await api('POST', '/api/definitions', {
 check(invalid.status === 400, `an entry with no ports is refused (${invalid.status})`)
 
 // Invert -- a new inverted entry starts Observing automatically.
-const inverted = await api('POST', '/api/definitions', {
+const inverted = await api(page.request, 'POST', '/api/definitions', {
   name: 'live camera',
   intent: 'expectation',
   kind: 'declarative',
@@ -106,7 +94,7 @@ feedRaw(line)
 let observed
 for (let i = 0; i < 40 && !observed; i++) {
   await new Promise((r) => setTimeout(r, 250))
-  const got = await api('GET', '/api/definitions')
+  const got = await api(page.request, 'GET', '/api/definitions')
   const d = (got.body?.definitions ?? []).find((d) => d.id === inverted.body?.id)
   if (d?.expectation?.observed?.length) observed = d.expectation.observed[0]
 }
@@ -115,7 +103,7 @@ check(observed?.destIp === '203.0.113.9' && observed?.port === 443, `the observe
 
 // Promoting it must move it into Permitted -- and the SAME traffic must
 // then produce nothing further (no violation, since it is now expected).
-const promoted = await api('POST', `/api/definitions/${inverted.body?.id}/promote`, {
+const promoted = await api(page.request, 'POST', `/api/definitions/${inverted.body?.id}/promote`, {
   destinations: [{ destIp: observed?.destIp, port: observed?.port }],
 })
 check(promoted.status === 200, `promote (${promoted.status})`)
@@ -124,7 +112,7 @@ check((promoted.body?.expectation?.observed ?? []).length === 0, 'the destinatio
 
 // Leave observe mode -- from here, anything NOT permitted should fire as
 // a real matchlog record.
-const stoppedObserving = await api('POST', `/api/definitions/${inverted.body?.id}/observing`, { observing: false })
+const stoppedObserving = await api(page.request, 'POST', `/api/definitions/${inverted.body?.id}/observing`, { observing: false })
 // Entry.Observing has `omitempty` -- when false the key is absent from
 // the JSON entirely, not present-and-false, so this checks falsy rather
 // than strict equality (the violation check below is the real proof
@@ -140,7 +128,7 @@ feedRaw(violatingLine)
 let matches
 for (let i = 0; i < 40 && !matches?.length; i++) {
   await new Promise((r) => setTimeout(r, 250))
-  const got = await api('GET', '/api/matches?mac=aa:bb:cc:dd:ee:ff')
+  const got = await api(page.request, 'GET', '/api/matches?mac=aa:bb:cc:dd:ee:ff')
   if (got.status === 200) matches = got.body?.matches
 }
 check(!!matches?.length, 'a violation (not observing, not permitted) is recorded to the match log')
@@ -150,9 +138,10 @@ check(
 )
 
 // Delete -- both entries, confirmed gone from a fresh list.
-await api('DELETE', `/api/definitions/${id}`)
-await api('DELETE', `/api/definitions/${inverted.body?.id}`)
-const afterDelete = await api('GET', '/api/definitions')
+await api(page.request, 'DELETE', `/api/definitions/${id}`)
+await api(page.request, 'DELETE', `/api/definitions/${inverted.body?.id}`)
+const afterDelete = await api(page.request, 'GET', '/api/definitions')
+check(afterDelete.status === 200, `the definitions list is readable after the deletes (${afterDelete.status})`)
 check(
   !(afterDelete.body?.definitions ?? []).some((d) => d.id === id || d.id === inverted.body?.id),
   'both deleted entries are gone from the list',

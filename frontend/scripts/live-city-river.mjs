@@ -7,10 +7,9 @@
 // pushed here -- so the honest "state not pushed" path is what a real
 // browser renders when nothing named the tunnel's state, and the river
 // itself carries no dash of any kind.
-import { session, check, done, feedAndSettle, tokenMint } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 import { mkdirSync } from 'node:fs'
 
-const URL_BASE = process.env.MV_URL
 const OUT = process.env.CITY_SHOTS || '/tmp/city866'
 mkdirSync(OUT, { recursive: true })
 
@@ -25,22 +24,13 @@ for (let i = 0; i < 40 && !DEVICE; i++) {
 check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`)
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-city-river', kind: 'ingest', device: DEVICE }),
 })
 const token = (await tokenRes.json()).value
 
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
-
 check(
-  (await push({
+  (await push(token, {
     kind: 'ip-address',
     page: 1,
     pages: 1,

@@ -18,35 +18,9 @@
 // Everything is pushed through the real ingest endpoint, so the state on
 // each card is a router's answer rather than a fixture's.
 
-import { session, check, done, feedSyslog as syslog, tokenMint } from './live-browser.mjs'
+import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 const { page, consoleErrors } = await session()
-
-/**
- * Poll a selector's own transform+opacity signature until it stops
- * changing -- the real end of Topography.svelte's camera transitions
- * (`.camera { transition: transform 0.35s ease }`, and 0.55s opacity
- * fades on its child layers), not a guessed margin over them.
- */
-async function waitForSettle(selector, timeoutMs = 2000) {
-  const read = () =>
-    page.evaluate((sel) => {
-      const el = document.querySelector(sel)
-      if (!el) return null
-      const cs = getComputedStyle(el)
-      return cs.transform + '|' + cs.opacity
-    }, selector)
-  let last = await read()
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    await page.waitForTimeout(50)
-    const cur = await read()
-    if (cur === last && cur !== null) return cur
-    last = cur
-  }
-  return last
-}
 
 syslog(2, 'topo-tunnels-probe')
 let DEVICE
@@ -63,20 +37,11 @@ check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`
 syslog(30, 'topo-tunnels-traffic')
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-topo-tunnels', kind: 'ingest', device: DEVICE }),
 })
 check(tokenRes.status() === 201, `an ingest token is issued (${tokenRes.status()})`)
 const token = (await tokenRes.json()).value
-
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
 
 const TUNNELS = [
   { name: 'wg0', net: '10.99.0.0', comment: 'Road warriors' },
@@ -94,7 +59,7 @@ async function pushTunnels(n) {
   const list = TUNNELS.slice(0, n)
   const ok = []
   ok.push(
-    await push({
+    await push(token, {
       kind: 'ip-address',
       page: 1,
       pages: 1,
@@ -106,7 +71,7 @@ async function pushTunnels(n) {
     }),
   )
   ok.push(
-    await push({
+    await push(token, {
       kind: 'wireguard-interface',
       page: 1,
       pages: 1,
@@ -120,7 +85,7 @@ async function pushTunnels(n) {
     }),
   )
   ok.push(
-    await push({
+    await push(token, {
       kind: 'wireguard-peer',
       page: 1,
       pages: 1,
@@ -153,7 +118,7 @@ async function openTheMap() {
   await page.waitForSelector('[data-card="topography"] [aria-label="Map overlays"]', { timeout: 10000 })
   await page.waitForSelector('[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
   await page.locator('[data-card="topography"] .altitude input[type="range"]').fill('1')
-  await waitForSettle('[data-card="topography"] .camera')
+  await waitForSettle(page, '[data-card="topography"] .camera')
 }
 
 /** Everything this scenario judges, read off the rendered map. */
@@ -332,7 +297,7 @@ check(consoleErrors.length === 0, `no console errors (${consoleErrors.join(' | '
 // alone, with the days-old handshake that makes it read down.
 const restored = []
 restored.push(
-  await push({
+  await push(token, {
     kind: 'ip-address',
     page: 1,
     pages: 1,
@@ -344,7 +309,7 @@ restored.push(
   }),
 )
 restored.push(
-  await push({
+  await push(token, {
     kind: 'wireguard-interface',
     page: 1,
     pages: 1,
@@ -353,7 +318,7 @@ restored.push(
   }),
 )
 restored.push(
-  await push({
+  await push(token, {
     kind: 'wireguard-peer',
     page: 1,
     pages: 1,

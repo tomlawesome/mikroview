@@ -23,9 +23,8 @@
 // pair the city-wide wall escalates, the same wording and the same code
 // path either way.
 
-import { session, check, done, feedAndSettle, tokenMint } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 // The one host that sends the unplanned, no-rule-label traffic below --
 // its own IP, not shared with any of the accepted-traffic hosts, so
 // standing on it reads a clean single strand.
@@ -106,22 +105,13 @@ if (!prePushed) {
 // --- Push lanes, a rule table with two gates and one drop, and traffic ----
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-city-walls', kind: 'ingest', device: DEVICE }),
 })
 const token = (await tokenRes.json()).value
 
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
-
 check(
-  (await push({
+  (await push(token, {
     kind: 'ip-address',
     page: 1,
     pages: 1,
@@ -137,7 +127,7 @@ check(
 )
 
 check(
-  (await push({
+  (await push(token, {
     kind: 'filter-rule',
     page: 1,
     pages: 1,

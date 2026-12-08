@@ -16,9 +16,7 @@
 // "router" names that address in the event rows, since RouterOS-pushed
 // names win at ingest time.
 
-import { session, check, done, feedSyslog as syslog, tokenMint } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
 const { page } = await session()
 
@@ -43,20 +41,11 @@ for (let i = 0; i < 40 && !DEVICE; i++) {
 check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`)
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-router-lookup', kind: 'ingest', device: DEVICE }),
 })
 check(tokenRes.status() === 201, `an ingest token is issued (${tokenRes.status()})`)
 const token = (await tokenRes.json()).value
-
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
 
 // --- State 1: events exist, nothing pushed yet ---------------------------
 
@@ -77,7 +66,7 @@ check(!(await page.isVisible('.popover')), 'Escape closes the popover')
 // --- Push the tables and a DNS name through the real endpoint ------------
 
 check(
-  (await push({
+  (await push(token, {
     kind: 'filter-rule',
     page: 1,
     pages: 1,
@@ -99,7 +88,7 @@ check(
 // whose allowed-address is the array RouterOS sends -- the exact shape a
 // live deployment's push was refused for (#443).
 check(
-  (await push({
+  (await push(token, {
     kind: 'nat-rule',
     page: 1,
     pages: 1,
@@ -127,7 +116,7 @@ check(
   'a NAT table with the full rule anatomy is accepted',
 )
 check(
-  (await push({
+  (await push(token, {
     kind: 'wireguard-peer',
     page: 1,
     pages: 1,
@@ -152,7 +141,7 @@ check(
   )
 }
 check(
-  (await push({
+  (await push(token, {
     kind: 'dns-static',
     page: 1,
     pages: 1,

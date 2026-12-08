@@ -26,9 +26,7 @@
 // order, and a lane an earlier scenario also pushed rules for would
 // make this scenario's reading depend on run order.
 
-import { session, check, done, feedAndSettle, tokenMint } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
 // The lane declared quiet, and a control lane that logs -- so a district
 // that never says "nothing logs here" proves the surface is actually
@@ -48,22 +46,13 @@ for (let i = 0; i < 40 && !DEVICE; i++) {
 check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`)
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-city-declared', kind: 'ingest', device: DEVICE }),
 })
 const token = (await tokenRes.json()).value
 
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
-
 check(
-  (await push({
+  (await push(token, {
     kind: 'ip-address',
     page: 1,
     pages: 1,
@@ -81,7 +70,7 @@ check(
 // The quiet lane answers both ways and logs neither way: dark until
 // somebody says why. The lit lane logs outbound, so it never is.
 check(
-  (await push({
+  (await push(token, {
     kind: 'filter-rule',
     page: 1,
     pages: 1,
@@ -174,7 +163,7 @@ check(
 
 for (const key of [`${QUIET.iface}|${WAN}`, `${WAN}|${QUIET.iface}`]) {
   const res = await page.request.put(`${URL_BASE}/api/coverage/declarations/${encodeURIComponent(key)}`, {
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+    headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
     data: { reason: 'this lane is deliberately unlogged -- #1014 live check' },
   })
   check(res.ok(), `the declaration for ${key} is accepted (${res.status()})`)

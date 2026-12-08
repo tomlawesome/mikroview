@@ -25,28 +25,11 @@
 // server, since "a trial writes nothing" is the property most worth
 // pinning here.
 
-import { session, check, done, goTo, feedSyslog, feedPortScan, waitForFlag } from './live-browser.mjs'
+import { session, check, done, goTo, feedSyslog, feedPortScan, waitForFlag, api } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 const SCAN_SOURCE = '198.51.100.86'
 
 const { page, consoleErrors } = await session()
-
-async function api(method, path_, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path_}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  const text = await res.text()
-  let parsed = null
-  try {
-    parsed = text ? JSON.parse(text) : null
-  } catch {
-    parsed = null
-  }
-  return { status: res.status(), body: parsed, text }
-}
 
 const tidy = (s) => (s ?? '').replace(/\s+/g, ' ').trim()
 
@@ -75,7 +58,7 @@ check(scanArrived.ok, scanArrived.message)
 // an hour old by the time this scenario runs, so a hardcoded "an hour
 // must be longer than the corpus" would rot into a flake.
 
-const probe = await api('POST', '/api/definitions/port_scan/replay', {
+const probe = await api(page.request, 'POST', '/api/definitions/port_scan/replay', {
   params: { window: '1s', threshold: 2 },
 })
 check(probe.status === 200, `a replay over the retained corpus answers 200 (${probe.status})`)
@@ -99,7 +82,7 @@ const row = page.locator('.bench li.row:has(.id:text-is("port_scan"))')
 await row.locator('.row-knob').click()
 await row.locator('.panel').waitFor({ state: 'visible' })
 
-const before = await api('GET', '/api/definitions/port_scan')
+const before = await api(page.request, 'GET', '/api/definitions/port_scan')
 check(before.status === 200, `port_scan reads back before anything is tried (${before.status})`)
 
 const thresholdField = row.locator('.panel input[type="number"]').first()
@@ -170,7 +153,7 @@ check(
 
 // --- a trial is not an edit ---------------------------------------------
 
-const afterTry = await api('GET', '/api/definitions/port_scan')
+const afterTry = await api(page.request, 'GET', '/api/definitions/port_scan')
 check(
   JSON.stringify(afterTry.body?.params) === JSON.stringify(before.body?.params),
   `Try wrote nothing: the definition the engine evaluates still has ${JSON.stringify(afterTry.body?.params)}`,
@@ -219,7 +202,7 @@ check(
 await row.locator('.panel .cancel').click()
 await row.locator('.panel').waitFor({ state: 'detached' })
 
-const final = await api('GET', '/api/definitions/port_scan')
+const final = await api(page.request, 'GET', '/api/definitions/port_scan')
 check(
   JSON.stringify(final.body?.params) === JSON.stringify(before.body?.params),
   `this scenario left port_scan as it found it (${JSON.stringify(final.body?.params)})`,

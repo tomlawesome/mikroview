@@ -20,9 +20,8 @@
 // wizard is not due. Everything here signs in and out of the same
 // admin account; nothing is left behind.
 
-import { session, check, done, completeSecondFactor, openAccountMenu } from './live-browser.mjs'
+import { session, check, done, completeSecondFactor, openAccountMenu, URL_BASE } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 const USER = process.env.MV_USER
 const PASS = process.env.MV_PASS
 

@@ -23,9 +23,7 @@
 // test faster, which is out of scope for this fix. The wait here is the
 // same bound an operator actually gets.
 
-import { session, feedSyslog, check, done, openAccountMenu } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, feedSyslog, check, done, openAccountMenu, URL_BASE } from './live-browser.mjs'
 
 // No waitForEvents here -- this scenario cares about events delivered to
 // the raw socket *after* it connects, not about a pre-existing snapshot.
