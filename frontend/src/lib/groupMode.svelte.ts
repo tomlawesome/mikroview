@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { preferencesState } from './preferences.svelte'
+import { SwitchPreference } from './switchPreference.svelte'
 
 // Whether the live view groups repeats of the same connection into one
 // row (#341). Its own small module, matching how retention/presets and
@@ -21,25 +21,4 @@ import { preferencesState } from './preferences.svelte'
 // option on top of it, not a new mode it starts in.
 
 // #1283: was its own localStorage key ('mikroview:group', '1'/'0').
-const PREFS_KEY = 'groupMode'
-
-class GroupModeState {
-  enabled = $state(false)
-
-  constructor() {
-    preferencesState.register(PREFS_KEY, (value) => {
-      this.enabled = value === true
-    })
-  }
-
-  toggle() {
-    this.set(!this.enabled)
-  }
-
-  set(value: boolean) {
-    this.enabled = value
-    preferencesState.set(PREFS_KEY, value)
-  }
-}
-
-export const groupModeState = new GroupModeState()
+export const groupModeState = new SwitchPreference('groupMode')
