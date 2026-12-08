@@ -50,16 +50,18 @@ function networks(...home: string[]): Reply {
   return { body: { home } }
 }
 
-function addresses(...rows: [network: string, iface: string][]): Reply {
+// As RouterOS sends a row: the prefix length is on address
+// ("198.51.100.1/27"); network is bare ("198.51.100.0").
+function addresses(...rows: [cidr: string, iface: string][]): Reply {
   const table: RouterTable<RouterIPAddress> = {
     available: true,
     updatedAt: '2026-12-08T10:00:00Z',
-    rules: rows.map(([network, iface]) => ({
-      address: network.replace(/\.0\//, '.1/'),
-      network,
-      interface: iface,
-      comment: '',
-    })),
+    rules: rows.map(([cidr, iface]) => {
+      const [network, bits] = cidr.split('/')
+      const octets = network.split('.')
+      const host = [...octets.slice(0, 3), String(Number(octets[3]) + 1)].join('.')
+      return { address: `${host}/${bits}`, network, interface: iface, comment: '' }
+    }),
   }
   return { body: table }
 }
