@@ -39,13 +39,6 @@ testing-and-ci skill (owner, 2026-09-08).
 
 - 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70501) · `FAIL github.com/tomlawesome/mikroview/internal/api 1202.994s`, a test timeout dump of goroutines (httptest server in `Accept`), with `internal/authe2e` also taking 1171 s in the same run. The retry (job 70547) passed every test on the same commit; it failed only on the coverage ratchet, a real failure fixed in !1314.
 
-## live-enrolment: the wizard page does not close, or the refused card is missing, on a loaded runner
-
-- 2026-11-27 · 467c8fd8 (dev, v0.7.1 preview MR !1292) · pipeline 5629, `gate:scenarios 2/4` (job 68245) · `locator('.page.wiz').waitFor` (hidden) timed out at 10 s, and the scenario exited without a result. The rerun (job 68475) passed on the same commit. The runner was carrying all four WebKit and Firefox shards at once.
-- 2026-11-27 · 467c8fd8 (dev, v0.7.1 preview MR !1292) · pipeline 5629, `gate:scenarios:firefox 2/4` (job 68249) · a different symptom: `FAIL Entities draws a refused card for 127.0.0.21 -- got "null"`, then `FAIL the card says what it is rather than diagnosing whose it is`. The rerun (job 68473) passed. Second sighting.
-- 2026-12-08 · 9024f82e (fix/1547-wizard-dropbox, MR !1376) · local `scripts/gate-local.sh --shards 4`, shard 2/4, Chromium · the missing refused card: the API listed both addresses, Entities drew neither in 20 s. Not a flake: #1630, fixed in the same MR.
-- 2026-12-08 · 9024f82e, same MR · local rerun of shard 2/4 · the wizard still open 10 s after Finish. Not a flake: #1631, fixed in the same MR. A sighting of either symptom after that fix is a new fault.
-
 ## live-connection-states: goTo("Metrics") times out (10 s) under Firefox
 
 - 2026-11-27 · 467c8fd8 (dev, v0.7.1 preview MR !1292) · pipeline 5629, `gate:scenarios:firefox 1/4` (job 68248) · `goTo("Metrics") timed out waiting for card "metrics"`, with the card present but `offsetFromDeckTop: -686` (scrolled past). The rerun (job 68474) passed on the same commit.
