@@ -172,7 +172,7 @@ func TestSweepOrphanedPreferencesRemovesOrphansAndKeepsEveryKindOfAccount(t *tes
 		t.Error("an orphan came back after a reopen")
 	}
 	out := logs.String()
-	if !strings.Contains(out, "level=INFO") || !strings.Contains(out, "2") {
+	if !strings.Contains(out, "level=INFO") || !strings.Contains(out, "removed 2 ") {
 		t.Errorf("no Info line with the number removed (2): %q", out)
 	}
 	if strings.Contains(out, secretPrefValue) {
@@ -390,8 +390,8 @@ func TestSweepOrphanedPreferencesClearsWhatADeleteRequestLeftBehind(t *testing.T
 	if resp.StatusCode != http.StatusOK {
 		t.Errorf("deletion = %d, want 200 as before", resp.StatusCode)
 	}
-	if !strings.Contains(logs.String(), "level=ERROR") {
-		t.Errorf("the failed preferences delete was not logged: %q", logs.String())
+	if out := logs.String(); !strings.Contains(out, "level=ERROR") || !strings.Contains(out, "next start") {
+		t.Errorf("the failed preferences delete was not logged as left for the next start: %q", out)
 	}
 	if _, ok := s.Auth.Get(other.ID); ok {
 		t.Fatal("test premise: the account should be gone")

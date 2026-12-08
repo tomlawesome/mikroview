@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -58,7 +59,9 @@ func droplistWindowServer(t *testing.T) (*Server, *httptest.Server, *http.Client
 	t.Helper()
 	s := newAuthTestServer(t)
 	s.Devices = device.NewRegistry(nil)
-	ds, err := droplist.Open("")
+	// On disk, so a pull exercises the key and not the refusal to serve an
+	// empty list that was never persisted.
+	ds, err := droplist.Open(filepath.Join(t.TempDir(), "droplist.json"))
 	if err != nil {
 		t.Fatalf("droplist.Open: %v", err)
 	}
@@ -75,8 +78,6 @@ func droplistWindowServer(t *testing.T) (*Server, *httptest.Server, *http.Client
 	ts := httptest.NewServer(s.Routes())
 	t.Cleanup(ts.Close)
 	admin := setUpAdmin(t, s, ts)
-	// An entry, so a pull exercises the key and not the empty-feed refusal.
-	postJSON(t, admin, ts.URL+"/api/droplist", droplistCreateRequest{CIDR: "203.0.113.0/24", Reason: "scanning"}).Body.Close()
 	return s, ts, admin, b
 }
 
