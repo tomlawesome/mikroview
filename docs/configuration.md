@@ -4084,7 +4084,9 @@ and wrong second-factor codes alike.
   someone who got that far knew the password.
 - **50 failed attempts in a row, with no successful sign-in between,
   disable the account's sign-in for 24 hours.** It lifts itself after
-  that, or another admin can lift it sooner. Choosing a new password does
+  that, or another admin can lift it sooner: in Settings, under people,
+  press **unlock** on that person's row and enter your own password. The
+  same button ends a lockout early. Choosing a new password does
   not lift it; an admin resetting the password does, and so does
   `mikroview -recover-admin-account` for the admin.
 - **100 failed attempts from one address within 24 hours ban that
@@ -4123,6 +4125,80 @@ curl -X POST https://mikroview.example.com/api/auth/unlock \
 - **Wrong guesses count** against the sign-in limit for the address they
   come from, as for the setup code. Every refusal looks the same.
 - Like the setup code, it needs `log.level` at `warn` or below.
+
+### Sign-ins from a new browser or country
+
+When someone signs in from a browser or a country their account has not
+used before, MikroView **holds** the sign-in, even if the password and the
+code were right. A stolen password is then not enough on its own. There is
+no setting to turn this off.
+
+MikroView remembers the last three browsers each account signed in from,
+each for 45 days after its last sign-in, and the last three countries, each
+for 90 days. A browser is recognised by a cookie, so these count as new:
+
+- a private window, or a browser whose cookies were cleared;
+- the same browser on a different address for MikroView, such as its IP
+  address instead of its name;
+- a browser not used to sign in for 45 days, or pushed out by three newer
+  ones.
+
+The country comes from [MikroView's country data](#geoip-country-flags-optional).
+Addresses on your own network have none, so there only the browser counts.
+
+**An account with nothing remembered is not held.** That is a new account,
+or one whose password an admin has just reset, or one that has just signed
+out everywhere.
+
+#### Getting past it
+
+- **A passkey.** Signing in with a passkey as the second step is never held.
+  If you used an authenticator code and also have a passkey, MikroView asks
+  for the passkey and then lets you in.
+- **An admin.** In Settings, under people, the person's row says **sign-in
+  held**, with the time, the browser and the country if it is known. Check
+  with the person that it was them. Then press **allow next sign-in** and
+  enter your own password. The person signs in again within ten minutes,
+  from any browser or place. It works once.
+- **A browser you have used before.** Sign in from there as usual.
+- **An escape code, if you are the only admin who could act.** MikroView
+  writes a one-time code to its log when it holds you, as a warning line
+  from the `gate` component:
+
+  ```
+  18:51:20 WARN  gate        │ sign-in for the admin account "alice" from 192.0.2.10 was stopped by the unusual-sign-in policy (refused, or held for a code or passkey), and no other admin can act -- let that attempt through with escape code ABCD-EFGH-JKLM-NPQR (valid 15 minutes, in the browser that was refused; it then signs in with the password and second factor it already proved)
+  ```
+
+  Find it with `grep 'escape code'`, then choose **Have an escape code from
+  MikroView's log?** on the sign-in screen you were held at. The code works
+  once, for 15 minutes, and only in that browser. Restarting MikroView ends
+  it. Wrong codes count as failed second steps. Like the setup code, it
+  needs `log.level` at `warn` or below.
+
+#### With single sign-on
+
+Sign-ins through your identity provider are held in the same way, and a
+passkey or an admin lets them through. MikroView never writes an escape code
+for one: an admin who also has a MikroView password should sign in with that
+instead, and gets a code if that is held too.
+
+#### The first sign-in after updating
+
+Updating restarts MikroView, so everyone signs in again. Use a browser you
+already use for MikroView and nothing changes: versions from v0.7.0 on have
+been remembering them. Coming straight from v0.6 or older, nothing is
+remembered yet, so the first sign-in is not held.
+
+#### If no one can let you in
+
+Two commands make MikroView forget the browsers and countries it remembers
+for an account, so its next sign-in is not held. Both need access to the
+machine MikroView runs on and a [recovery key](#recovery-keys):
+
+- `mikroview -recover-admin-account`, which also sets a new admin password;
+- `mikroview -clear-second-factor <username>`, which also removes the
+  account's second step. Use this one for an admin who signs in through SSO
+  only.
 
 ### Choosing a password: what is refused, and the password-list fetch
 
@@ -4408,6 +4484,21 @@ Clearing one kind leaves the other standing. See
 every way to recover from a lost phone, including the console command
 for an admin locked out of their own.
 
+When someone cannot sign in, their row says why and has the button that
+lets them back in. Each button asks for your own password:
+
+| Tag | What happened | Button |
+|---|---|---|
+| **locked** | too many failed sign-ins; lifts itself at the time shown | **unlock** |
+| **sign-in disabled** | 50 failed sign-ins in a row; lifts itself after 24 hours | **unlock** |
+| **sign-in held** | everything entered was right, but the browser or country is new | **allow next sign-in** |
+| **allowed until** 14:47 | you allowed their next sign-in, and they have not used it yet | none needed |
+
+Unlocking does not allow a held sign-in, and allowing one does not unlock.
+Your own row shows its tags but has neither button. See
+[Too many wrong guesses](#too-many-wrong-guesses-lockout-address-bans-and-the-unlock-code)
+and [Sign-ins from a new browser or country](#sign-ins-from-a-new-browser-or-country).
+
 ### Connecting your account to SSO
 
 If your deployment has SSO set up, you can switch your own account over
@@ -4606,6 +4697,10 @@ Changing the password signs out that account everywhere immediately,
 including on an already-running server. You don't need to restart
 MikroView.
 
+The command also forgets the browsers and countries MikroView remembers
+for the admin, so the sign-in that follows is not
+[held as a new browser](#sign-ins-from-a-new-browser-or-country).
+
 Two things this command deliberately won't do:
 
 - **It only recovers the admin account.** Other people's accounts are
@@ -4613,7 +4708,9 @@ Two things this command deliberately won't do:
 - **It can't help if the admin signs in through SSO only.** There's no
   password for MikroView to reset -- reset it at your identity
   provider, or use `-transfer-admin` to move the admin role to an
-  account that does have a MikroView password.
+  account that does have a MikroView password. If it is MikroView that
+  holds their sign-in, `mikroview -clear-second-factor <username>` forgets
+  the remembered browsers.
 
 If you have no recovery keys yet (your deployment predates them), run
 `mikroview -generate-recovery-keys` once, on a terminal, and store what

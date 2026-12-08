@@ -306,6 +306,7 @@ own rather than swelling that entry's count.
 ## TestPlaintextFileAtSchema3RefusesStartUpAndIsLeftAlone: "binary started, but was expected to refuse" (internal/authe2e)
 
 - 2026-11-27 · 5149fcdc (fix/v080-grammars, #1509, #1518, #1519 combined) · local `go test -count=1 ./internal/authe2e/` on a loaded host (load average about 80) · `review1202_test.go:161: binary started, but was expected to refuse`, while the test's own log showed the refusal error. It passed when run alone on the same tree.
+- 2026-12-08 · c14c36453 (feat/1445-account-holds, #1445, #1446) · local `go test -race ./internal/authe2e` on a loaded host · the same failure. It passed alone with `-race` on the same tree. Second sighting.
 
 ## LiveTable.svelte.test.ts #728: row-render cost ratio over its bound under load
 
