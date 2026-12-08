@@ -38,9 +38,7 @@
 // the five-row ordering in isolation, and the screenshots attached to
 // #1015 show it rendered.
 
-import { session, feedRaw, check, done, goTo, launchBrowser, enrolFactorAndSignIn, removePerson } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, feedRaw, check, done, goTo, launchBrowser, enrolFactorAndSignIn, removePerson, URL_BASE } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 

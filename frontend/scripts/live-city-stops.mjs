@@ -10,10 +10,9 @@
 // being built in parallel and was not available to import. Once it
 // lands this scenario should lean on it instead of carrying its own.
 
-import { session, check, done, feedAndSettle, tokenMint } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 import { mkdirSync } from 'node:fs'
 
-const URL_BASE = process.env.MV_URL
 const OUT = process.env.CITY_SHOTS || '/tmp/city863'
 mkdirSync(OUT, { recursive: true })
 
@@ -28,19 +27,10 @@ for (let i = 0; i < 40 && !DEVICE; i++) {
 check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`)
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-city-stops', kind: 'ingest', device: DEVICE }),
 })
 const token = (await tokenRes.json()).value
-
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
 
 const LANES = [
   { iface: 'bridge-lan', cidr: '10.0.10.1/24', comment: 'LAN' },
@@ -50,7 +40,7 @@ const LANES = [
 ]
 
 check(
-  (await push({
+  (await push(token, {
     kind: 'ip-address',
     page: 1,
     pages: 1,
@@ -77,12 +67,12 @@ LANES.forEach((l, li) => {
     leases.push({ address: l.cidr.replace(/\.1\/24$/, `.${20 + hi}`), mac: `aa:bb:cc:0${li}:0${hi}:01`, hostname: name })
   })
 })
-check((await push({ kind: 'dhcp-lease', page: 1, pages: 1, records: leases })) === 200, 'the lease table names the hosts')
+check((await push(token, { kind: 'dhcp-lease', page: 1, pages: 1, records: leases })) === 200, 'the lease table names the hosts')
 
 // Guest has no logged rule, so it is the one dark district once the
 // table is in.
 check(
-  (await push({
+  (await push(token, {
     kind: 'filter-rule',
     page: 1,
     pages: 1,

@@ -31,11 +31,12 @@ if ((process.env.MV_BROWSER || 'chromium') !== 'chromium') {
 // which is publicUrl's exact origin -- here, MV_PUBLIC_URL
 // (http://localhost:19846), not MV_URL (http://127.0.0.1:19846) the
 // rest of the harness talks to the same instance over.
-// live-browser.mjs reads MV_URL into a module-level const at import
-// time, so the reassignment has to land before that import happens --
-// hence the dynamic import below rather than a static one.
+// live-browser.mjs reads MV_URL into its exported URL_BASE at import
+// time (api() builds its URLs from it), so the reassignment has to land
+// before that import happens -- hence the dynamic import below rather
+// than a static one.
 process.env.MV_URL = process.env.MV_PUBLIC_URL
-const { session, check, done, openAccountMenu } = await import('./live-browser.mjs')
+const { session, check, done, openAccountMenu, api } = await import('./live-browser.mjs')
 
 const USER = process.env.MV_USER
 const PASS = process.env.MV_PASS
@@ -58,15 +59,6 @@ async function visible(selector, timeoutMs = 10000) {
   }
 }
 
-async function api(method, path, body) {
-  const res = await page.request.fetch(`${process.env.MV_URL}${path}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  return { status: res.status(), body: res.status() < 400 ? await res.json().catch(() => null) : null }
-}
-
 // Housekeeping, not the thing under test. live-browser.mjs's own
 // resetInstance() deliberately leaves accounts (and everything on them)
 // alone, so a crash midway through an earlier run of this very scenario
@@ -80,9 +72,9 @@ async function api(method, path, body) {
 // here. This is setup, not verification -- the registration and login
 // themselves are driven through the UI below.
 {
-  const existing = await api('GET', '/api/auth/passkeys')
+  const existing = await api(page.request, 'GET', '/api/auth/passkeys')
   for (const pk of existing.body ?? []) {
-    await api('DELETE', `/api/auth/passkeys/${encodeURIComponent(pk.id)}`, { password: PASS })
+    await api(page.request, 'DELETE', `/api/auth/passkeys/${encodeURIComponent(pk.id)}`, { password: PASS })
   }
 }
 

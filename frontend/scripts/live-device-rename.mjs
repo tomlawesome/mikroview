@@ -63,9 +63,10 @@ import {
   unfoldStreamFilter,
   enrolDevice,
   completeSecondFactor,
+  api,
+  URL_BASE,
 } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 const USER = process.env.MV_USER
 const PASS = process.env.MV_PASS
 
@@ -87,15 +88,6 @@ const RULE_DECLARED = 'live-device-rename-declared'
 const NEW_NAME = 'lab-crs-renamed'
 
 const { page, consoleErrors } = await session()
-
-async function api(client, method, path, body) {
-  const res = await client.fetch(`${URL_BASE}${path}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  return { status: res.status(), body: res.status() < 400 ? await res.json().catch(() => null) : null }
-}
 
 const line = (rule, dst) =>
   `firewall,info D|${rule}| forward: in:ether1 out:bridge1, connection-state:new, ` +

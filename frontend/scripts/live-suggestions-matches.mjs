@@ -63,20 +63,11 @@ import {
   enrolFactorAndSignIn,
   tokenMint,
   adminPassword,
+  api,
+  URL_BASE,
 } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
-
 const { page } = await session()
-
-async function api(method, path, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  return { status: res.status(), body: res.status() < 400 ? await res.json().catch(() => null) : null }
-}
 
 // Since #1281 a push is refused unless it arrives from the pushing
 // device's own enrolled address, so live-r33-router is enrolled at
@@ -84,7 +75,7 @@ async function api(method, path, body) {
 const ROUTER_ID = 'live-r33-router'
 const ROUTER_ADDR = '127.0.0.44'
 
-function push(token, payload) {
+function pushBound(token, payload) {
   return pushFrom(URL_BASE, ROUTER_ADDR, token, payload)
 }
 
@@ -145,14 +136,14 @@ check((await page.$$('#panel-suggestions')).length === 0, 'no separate Suggestio
 // PART 2 -- MATCHES IN THE WATCH'S OWN DRAWER
 // ==========================================================================
 
-const before = await api('GET', '/api/matches?entries=all')
+const before = await api(page.request, 'GET', '/api/matches?entries=all')
 check(before.status === 200, `the merged query answers (${before.status})`)
 
 // One entry with no source at all ("any source"), and one inverted --
 // the two modes a row has to tell apart, and the pair the retired
 // Matches tab existed to make reachable.
 
-const portEntry = await api('POST', '/api/definitions', {
+const portEntry = await api(page.request, 'POST', '/api/definitions', {
   name: PORT_ENTRY,
   intent: 'expectation',
   kind: 'declarative',
@@ -169,7 +160,7 @@ check(
   `that entry really is unscoped -- no match of it is reachable by mac or ip (scope ${JSON.stringify(portScope)})`,
 )
 
-const cameraEntry = await api('POST', '/api/definitions', {
+const cameraEntry = await api(page.request, 'POST', '/api/definitions', {
   name: CAMERA_ENTRY,
   intent: 'expectation',
   kind: 'declarative',
@@ -177,7 +168,7 @@ const cameraEntry = await api('POST', '/api/definitions', {
 })
 check(cameraEntry.status === 201, `an inverted (egress policy) entry is created (${cameraEntry.status})`)
 
-const enforcing = await api('POST', `/api/definitions/${cameraEntry.body?.id}/observing`, { observing: false })
+const enforcing = await api(page.request, 'POST', `/api/definitions/${cameraEntry.body?.id}/observing`, { observing: false })
 check(
   enforcing.status === 200 && !enforcing.body?.expectation?.observing,
   `the inverted entry leaves observe mode (${enforcing.status})`,
@@ -203,7 +194,7 @@ feedRaw(egressLine)
 
 let merged = []
 for (let i = 0; i < 60; i++) {
-  const got = await api('GET', '/api/matches?entries=all')
+  const got = await api(page.request, 'GET', '/api/matches?entries=all')
   merged = got.body?.matches ?? []
   const pm = merged.find((m) => m.entryId === portEntry.body?.id)
   if (pm?.count >= 3 && merged.some((m) => m.entryId === cameraEntry.body?.id)) break
@@ -222,9 +213,9 @@ check(!!cameraMatch, 'the inverted entry records a violation of its own')
 
 // The query still refuses what it always refused. Both of these are
 // about the route, not the page, so they survive the page changing.
-const byNothing = await api('GET', '/api/matches')
+const byNothing = await api(page.request, 'GET', '/api/matches')
 check(byNothing.status === 400, `a query with no identity and no entries=all is still refused (${byNothing.status})`)
-const bothWays = await api('GET', `/api/matches?entries=all&mac=${VISITOR_MAC}`)
+const bothWays = await api(page.request, 'GET', `/api/matches?entries=all&mac=${VISITOR_MAC}`)
 check(bothWays.status === 400, `entries=all combined with a mac is refused rather than resolved (${bothWays.status})`)
 
 // --- The drawer itself ----------------------------------------------------
@@ -322,7 +313,7 @@ if ((await older.count()) > 0) {
 // test-only knob added just for this.
 
 await enrolDevice(page.request, URL_BASE, ROUTER_ID, ROUTER_ADDR)
-const ingest = await api('POST', '/api/tokens', tokenMint({
+const ingest = await api(page.request, 'POST', '/api/tokens', tokenMint({
   name: 'live-r33',
   kind: 'ingest',
   device: ROUTER_ID,
@@ -330,7 +321,7 @@ const ingest = await api('POST', '/api/tokens', tokenMint({
 check(ingest.status === 201, `an ingest token is issued (${ingest.status})`)
 
 check(
-  (await push(ingest.body.value, {
+  (await pushBound(ingest.body.value, {
     kind: 'dhcp-lease',
     page: 1,
     pages: 1,
@@ -340,7 +331,7 @@ check(
 )
 
 check(
-  (await push(ingest.body.value, {
+  (await pushBound(ingest.body.value, {
     kind: 'filter-rule',
     page: 1,
     pages: 1,
@@ -358,7 +349,7 @@ check(
   'a drop rule with a dst-port is pushed',
 )
 
-const reset0 = await api('POST', '/api/suggestions/reset', { confirm: true })
+const reset0 = await api(page.request, 'POST', '/api/suggestions/reset', { confirm: true })
 check(reset0.status === 200, `the initial reset regenerates candidates (${reset0.status})`)
 
 // suggestState only refreshes itself after a mutation made through its
@@ -461,7 +452,7 @@ await acceptDrawer.locator('.dwr-acts button', { hasText: 'watch it' }).click()
 let created = { body: null }
 let madeEntry
 for (let i = 0; i < 40; i++) {
-  created = await api('GET', '/api/definitions')
+  created = await api(page.request, 'GET', '/api/definitions')
   madeEntry = (created.body?.definitions ?? created.body ?? []).find?.((e) => (e.name ?? '').includes(SUGGEST_HOST))
   if (madeEntry) break
   await page.waitForTimeout(250)
@@ -544,7 +535,7 @@ check(
 // detectors too, which no reset deletes, so counting everything reads a
 // complete wipe as 18 -> 17 and fails (first dev gate after #819).
 const watchCount = async () => {
-  const listed = await api('GET', '/api/definitions')
+  const listed = await api(page.request, 'GET', '/api/definitions')
   return (listed.body?.definitions ?? listed.body ?? []).filter((d) => d.intent === 'expectation').length
 }
 const countBefore = await watchCount()
@@ -597,7 +588,7 @@ check(anonMerged.status === 401, `an unauthenticated merged query is refused (${
 const VIEWER_USER = 'live-viewer-771'
 const VIEWER_PASS = 'live-viewer-771-password'
 
-const createRes = await api('POST', '/api/auth/users', {
+const createRes = await api(page.request, 'POST', '/api/auth/users', {
   username: VIEWER_USER,
   password: VIEWER_PASS,
   role: 'viewer',
@@ -631,17 +622,17 @@ await browser.close()
 // match outliving its watch means), so only the entries and the account
 // go.
 
-const leftovers = await api('GET', '/api/definitions')
+const leftovers = await api(page.request, 'GET', '/api/definitions')
 for (const e of leftovers.body?.definitions ?? leftovers.body ?? []) {
   if ((e.name ?? '').startsWith('live r33') || (e.name ?? '').includes(SUGGEST_HOST)) {
-    await api('DELETE', `/api/definitions/${e.id}`)
+    await api(page.request, 'DELETE', `/api/definitions/${e.id}`)
   }
 }
 
-const users = await api('GET', '/api/auth/users')
+const users = await api(page.request, 'GET', '/api/auth/users')
 const viewerAccount = (Array.isArray(users.body) ? users.body : []).find((u) => u.username === VIEWER_USER)
 if (viewerAccount) {
-  const del = await api('DELETE', `/api/auth/users/${encodeURIComponent(viewerAccount.id)}`, { password: adminPassword })
+  const del = await api(page.request, 'DELETE', `/api/auth/users/${encodeURIComponent(viewerAccount.id)}`, { password: adminPassword })
   check(del.status < 300, `the viewer account "${VIEWER_USER}" is removed again (${del.status})`)
 } else {
   check(false, `could not find the viewer account "${VIEWER_USER}" to clean it up`)
@@ -651,7 +642,7 @@ if (viewerAccount) {
 // ahead of the harness's own in GET /api/devices, so the next scenario
 // that takes devices[0] mints a token for it and its pushes are refused
 // (#1281's push gate). live-token-ui failed on exactly that.
-const cleaned = await api('DELETE', `/api/devices/${encodeURIComponent(ROUTER_ID)}`)
+const cleaned = await api(page.request, 'DELETE', `/api/devices/${encodeURIComponent(ROUTER_ID)}`)
 check(cleaned.status === 204, `${ROUTER_ID} is deleted so later scenarios see the fleet as it was (${cleaned.status})`)
 
 done()

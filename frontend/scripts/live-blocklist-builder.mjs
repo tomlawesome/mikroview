@@ -13,9 +13,8 @@
 // TestDecodeRealRawRulePush and TestDecodeRealAddressListCountPush). The
 // block itself is proven on real CHRs by scripts/live-blocklist-chr.sh.
 
-import { check, done, enrolDevice, goTo, grantClipboard, mintBlocklistKey, pushFrom, session, tokenMint } from './live-browser.mjs'
+import { check, done, enrolDevice, goTo, grantClipboard, mintBlocklistKey, pushFrom, session, tokenMint, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 const DEVICE = 'bl-rb5009'
 const ADDR = '127.0.0.61'
 
@@ -28,7 +27,7 @@ if (!(Array.isArray(known) ? known : known.devices ?? []).some((d) => d.id === D
   await enrolDevice(page.request, URL_BASE, DEVICE, ADDR)
 }
 const tokRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-blocklist', kind: 'ingest', device: DEVICE }),
 })
 check(tokRes.status() === 201, `an ingest token is minted for ${DEVICE} (${tokRes.status()})`)

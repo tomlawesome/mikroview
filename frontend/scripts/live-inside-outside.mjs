@@ -13,9 +13,8 @@
 // viewer is that the page is still not offered and that the list the group
 // reads answers at that tier.
 
-import { session, check, done, goTo, launchBrowser, enrolFactorAndSignIn, removePerson } from './live-browser.mjs'
+import { session, check, done, goTo, launchBrowser, enrolFactorAndSignIn, removePerson, URL_BASE } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 const GROUP = '#engineroom-networks'
 const PEOPLE = '#people'
 

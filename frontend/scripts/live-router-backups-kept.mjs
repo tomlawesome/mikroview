@@ -21,39 +21,18 @@
 // without asking for anything extra -- confirmed by GET /api/router-backups
 // below, whose own `enabled` field is the honest answer either way.
 
-import { session, check, done, goTo, tokenMint } from './live-browser.mjs'
+import { session, check, done, goTo, tokenMint, api, URL_BASE, waitUntil } from './live-browser.mjs'
 import crypto from 'node:crypto'
 
-const URL_BASE = process.env.MV_URL
 const DEVICE = 'mv1126-backups'
 const COMMENT = 'before the 7.16 upgrade'
 const EDITED_COMMENT = 'before the 7.16 upgrade (confirmed clean)'
 
 const { page, consoleErrors } = await session()
 
-async function api(method, path_, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path_}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  return { status: res.status(), body: res.status() < 400 ? await res.json() : await res.text() }
-}
-
-async function waitUntil(fn, timeoutMs = 15000, intervalMs = 500) {
-  const deadline = Date.now() + timeoutMs
-  let last
-  while (Date.now() < deadline) {
-    last = await fn().catch(() => undefined)
-    if (last) return last
-    await new Promise((r) => setTimeout(r, intervalMs))
-  }
-  return last
-}
-
 // --- confirm the vault is actually enabled here before relying on it ----
 
-const preflight = await api('GET', '/api/router-backups')
+const preflight = await api(page.request, 'GET', '/api/router-backups')
 check(preflight.status === 200, `GET /api/router-backups answers 200 (${preflight.status})`)
 if (!preflight.body?.enabled) {
   check(
@@ -66,7 +45,7 @@ if (!preflight.body?.enabled) {
 // --- issue an ingest token and deliver one backup pair, the way a -------
 // --- router's own push script does (internal/api/ingestbackup.go) -------
 
-const tokenRes = await api('POST', '/api/tokens', tokenMint({ name: 'mv1126-kept-backups', kind: 'ingest', device: DEVICE }))
+const tokenRes = await api(page.request, 'POST', '/api/tokens', tokenMint({ name: 'mv1126-kept-backups', kind: 'ingest', device: DEVICE }))
 check(tokenRes.status === 201, `an ingest token is issued for ${DEVICE} (${tokenRes.status})`)
 const token = tokenRes.body?.value
 
@@ -109,7 +88,7 @@ if (token) {
 // --- the pair lands as one generation, in the cycling set ---------------
 
 async function routerRow() {
-  const { body } = await api('GET', '/api/router-backups')
+  const { body } = await api(page.request, 'GET', '/api/router-backups')
   return body?.routers?.find((r) => r.device === DEVICE)
 }
 
@@ -125,7 +104,7 @@ const genId = seeded?.generations?.[0]?.id
 
 if (genId) {
   // --- protect it, as an admin, over the same route routerbackupskeep_test.go pins -
-  const protectRes = await api('POST', `/api/router-backups/${DEVICE}/${genId}/protect`, { comment: COMMENT })
+  const protectRes = await api(page.request, 'POST', `/api/router-backups/${DEVICE}/${genId}/protect`, { comment: COMMENT })
   check(protectRes.status === 200, `POST .../protect is accepted (${protectRes.status})`)
   check(
     (protectRes.body?.generations ?? []).length === 0,
@@ -170,7 +149,7 @@ if (genId) {
   }
 
   // --- edit the comment (PATCH), the same route, and see it change --------
-  const patchRes = await api('PATCH', `/api/router-backups/${DEVICE}/${genId}/protect`, { comment: EDITED_COMMENT })
+  const patchRes = await api(page.request, 'PATCH', `/api/router-backups/${DEVICE}/${genId}/protect`, { comment: EDITED_COMMENT })
   check(patchRes.status === 200, `PATCH .../protect (editing the comment) is accepted (${patchRes.status})`)
   check(
     patchRes.body?.protected?.[0]?.comment === EDITED_COMMENT,
@@ -178,7 +157,7 @@ if (genId) {
   )
 
   // --- release it (DELETE), back into the cycling set ----------------------
-  const releaseRes = await api('DELETE', `/api/router-backups/${DEVICE}/${genId}/protect`)
+  const releaseRes = await api(page.request, 'DELETE', `/api/router-backups/${DEVICE}/${genId}/protect`)
   check(releaseRes.status === 200, `DELETE .../protect (releasing) is accepted (${releaseRes.status})`)
   check(
     (releaseRes.body?.protected ?? []).length === 0,

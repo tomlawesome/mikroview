@@ -14,9 +14,7 @@
 // own rows cannot be confused with what a sibling scenario pushed through
 // the same shared instance.
 
-import { session, feedRaw, check, done, waitForStreamRows, goTo } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, feedRaw, check, done, waitForStreamRows, goTo, waitForArrival, waitUntil, REQUESTED_WITH } from './live-browser.mjs'
 
 const RULE = 'mv1246-tokenbar'
 const CHAIN = 'mv1246chain'
@@ -35,39 +33,10 @@ const TERM = `${BOX} input.fbtype`
 // (#667), which would have opened it before the scenario started.
 const { page, consoleErrors } = await session({ unfoldFilter: false })
 
-async function api(path) {
-  const res = await page.request.fetch(`${URL_BASE}${path}`)
-  return { status: res.status(), body: res.status() < 400 ? await res.json() : null }
-}
-
 // Same wait-and-refeed pattern live-filter-parity.mjs uses: under the
 // full suite's load a single fed line can be dropped by a saturated
 // ingest queue, and a bare page.waitForSelector would turn that into an
 // uncaught timeout with no RESULT line.
-async function waitForArrival(rule, line, timeoutMs = 25000) {
-  feedRaw(line)
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    const { body } = await api(`/api/events?rule=${rule}&limit=5`)
-    if ((body?.events?.length ?? 0) > 0) return true
-    await new Promise((r) => setTimeout(r, 2000))
-    feedRaw(line)
-  }
-  return false
-}
-
-/** waitUntil polls fn (never throws) until it returns truthy or times out. */
-async function waitUntil(fn, timeoutMs = 8000, intervalMs = 250) {
-  const deadline = Date.now() + timeoutMs
-  let last
-  while (Date.now() < deadline) {
-    last = await fn().catch(() => undefined)
-    if (last) return last
-    await page.waitForTimeout(intervalMs)
-  }
-  return last
-}
-
 // A custom chain nothing else in the suite uses, so the chain token below
 // narrows the table to exactly this scenario's own rows.
 const line =
@@ -77,7 +46,7 @@ const otherLine =
   `firewall,info D|${OTHER_RULE}| forward: in:ether1246 out:bridge1246, connection-state:new, ` +
   `proto TCP (SYN), 203.0.113.248:41248->203.0.113.249:445, len 60`
 
-const arrived = (await waitForArrival(RULE, line)) && (await waitForArrival(OTHER_RULE, otherLine))
+const arrived = (await waitForArrival(page.request, RULE, line)) && (await waitForArrival(page.request, OTHER_RULE, otherLine))
 check(arrived, `the ${RULE} and ${OTHER_RULE} test events reached the server`)
 if (!arrived) {
   // safe: skip-marker -- the failure was already recorded above
@@ -181,14 +150,14 @@ check(
 // it when the last saved filter is removed: an empty array (see
 // presets.svelte.ts's remove()).
 const putPresets = (page, presets) =>
-  page.evaluate(async (presets) => {
+  page.evaluate(async ({ presets, requestedWith }) => {
     const put = await fetch('/api/me/preferences', {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+      headers: { 'Content-Type': 'application/json', ...requestedWith },
       body: JSON.stringify({ version: 1, prefs: { presets: presets === null ? [] : presets } }),
     })
     return put.status
-  }, presets)
+  }, { presets, requestedWith: REQUESTED_WITH })
 check(
   (await putPresets(page, [
     {

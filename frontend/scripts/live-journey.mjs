@@ -40,9 +40,8 @@
 //
 // MV_SHOT=<path> saves a screenshot of the offer over the fall, for
 // looking at it against the fall's design.
-import { session, check, done, goTo, feedSyslog, openAccountMenu } from './live-browser.mjs'
+import { session, check, done, goTo, feedSyslog, openAccountMenu, URL_BASE } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 const { page, consoleErrors } = await session({ dismissSetup: false, landing: 'fall' })
 
 // --- No tour chrome on an ordinary, already-provisioned session --------

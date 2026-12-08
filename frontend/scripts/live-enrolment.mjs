@@ -79,9 +79,7 @@
 // freshly booted instance with no prior traffic, and passes the same
 // way after run-scenarios.sh's 300-line baseline feed.
 
-import { session, feedRawFrom, check, done, goTo, waitForEventsTotal, adminPassword } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, feedRawFrom, check, done, goTo, waitForEventsTotal, adminPassword, api, URL_BASE } from './live-browser.mjs'
 
 const ROUTER_NAME = 'live-enrolment-router'
 // The address the operator types into The router step -- mistyped, in
@@ -103,21 +101,12 @@ const REENROL_IP = '127.0.0.25'
 
 const { page, consoleErrors } = await session()
 
-async function api(method, path, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  return { status: res.status(), body: res.status() < 400 ? await res.json().catch(() => null) : null }
-}
-
 async function devicesList() {
-  return (await api('GET', '/api/devices')).body?.devices ?? []
+  return (await api(page.request, 'GET', '/api/devices')).body?.devices ?? []
 }
 
 async function refusedList() {
-  return (await api('GET', '/api/devices/refused')).body ?? []
+  return (await api(page.request, 'GET', '/api/devices/refused')).body ?? []
 }
 
 const plainLine = (rule, dst = '192.168.1.10') =>
@@ -340,7 +329,7 @@ check((await warnbox.count()) === 0, 'the refused-sender box clears once the wal
 
 // --- i. Lines from the new address arrive for real -----------------------
 
-const before = await (async () => (await api('GET', '/api/stats')).body?.total ?? 0)()
+const before = await (async () => (await api(page.request, 'GET', '/api/stats')).body?.total ?? 0)()
 try {
   feedRawFrom(WRONG_IP, enrolLine(token))
 } catch (e) {
@@ -499,7 +488,7 @@ check(movedFromRefused, `${WRONG_IP}'s lines are refused now that the router has
 
 // --- n. Clean up: leave the fleet the way every other scenario finds it -
 
-const del = await api('DELETE', `/api/devices/${encodeURIComponent(deviceId)}`)
+const del = await api(page.request, 'DELETE', `/api/devices/${encodeURIComponent(deviceId)}`)
 check(del.status === 204, `the scenario's device is deleted (${del.status})`)
 const remaining = await devicesList()
 check(!remaining.some((d) => d.id === deviceId), 'no trace of it remains for later scenarios')

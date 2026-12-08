@@ -27,41 +27,15 @@
 // every pair already on record other than the one this scenario means
 // to escalate gets an explicit forward accept of its own, named rather
 // than left to fall to 'unplanned' by default.
-import { session, check, done, feedRaw, eventsTotal, waitForEventsTotal, clickSvgText, tokenMint } from './live-browser.mjs'
+import { session, check, done, feedRaw, eventsTotal, waitForEventsTotal, clickSvgText, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH } from './live-browser.mjs'
 import { mkdirSync } from 'node:fs'
 
-const URL_BASE = process.env.MV_URL
 const OUT = process.env.TRACE_LIST_SHOTS || '/tmp/1050-shots'
 mkdirSync(OUT, { recursive: true })
 
 const CARD = '[data-card="topography"]'
 
 const { page, consoleErrors } = await session()
-
-/**
- * Poll a selector's own transform+opacity signature until it stops
- * changing -- the real end of Topography.svelte's camera transitions
- * (`.camera { transition: transform 0.35s ease }`, and 0.55s opacity
- * fades on its child layers), not a guessed margin over them.
- */
-async function waitForSettle(selector, timeoutMs = 2000) {
-  const read = () =>
-    page.evaluate((sel) => {
-      const el = document.querySelector(sel)
-      if (!el) return null
-      const cs = getComputedStyle(el)
-      return cs.transform + '|' + cs.opacity
-    }, selector)
-  let last = await read()
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    await page.waitForTimeout(50)
-    const cur = await read()
-    if (cur === last && cur !== null) return cur
-    last = cur
-  }
-  return last
-}
 
 /** Two real paints -- Svelte 5 applies state to the DOM in a microtask,
  * so a value read in the same tick as the click that changed it is the
@@ -80,23 +54,14 @@ for (let i = 0; i < 40 && !DEVICE; i++) {
 check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`)
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-trace-list', kind: 'ingest', device: DEVICE }),
 })
 check(tokenRes.status() === 201, `an ingest token is issued (${tokenRes.status()})`)
 const token = (await tokenRes.json()).value
 
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
-
 check(
-  (await push({
+  (await push(token, {
     kind: 'ip-address',
     page: 1,
     pages: 1,
@@ -148,7 +113,7 @@ const neutralizers = [...leftoverPairs].map((pair, i) => {
 // refused, with nothing but drops on it, reads as policy doing its job,
 // not as the alarm this scenario needs the callout to raise).
 check(
-  (await push({
+  (await push(token, {
     kind: 'filter-rule',
     page: 1,
     pages: 1,
@@ -228,7 +193,7 @@ await page.click('.rail-name >> text=Topography')
 await page.waitForSelector(`${CARD} .altitude input[type="range"]`, { timeout: 15000 })
 await page.locator(`${CARD} .altitude input[type="range"]`).fill('1') // the zone stop, the flat map's own
 await page.waitForSelector(`${CARD} .zone`, { state: 'attached', timeout: 15000 })
-await waitForSettle(`${CARD} .camera`)
+await waitForSettle(page, `${CARD} .camera`)
 
 // --- opening the trace from the unplanned callout's own `trace ▸` -------
 

@@ -24,9 +24,7 @@
 // what this leaves behind is what the next scenario would have set up
 // anyway.
 
-import { session, check, done, feedRaw, clickSvgText, tokenMint } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, check, done, feedRaw, clickSvgText, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -47,20 +45,11 @@ for (let i = 0; i < 40 && !DEVICE; i++) {
 check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`)
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-topo-address-slots', kind: 'ingest', device: DEVICE }),
 })
 check(tokenRes.status() === 201, `an ingest token is issued (${tokenRes.status()})`)
 const token = (await tokenRes.json()).value
-
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
 
 // The address table really is absent, rather than merely not drawn --
 // the same endpoint the map itself reads (api.ts's fetchRouterAddresses).
@@ -150,7 +139,7 @@ check(true, 'the statement\'s "Run setup… ▸" opens the wizard')
 // --- with a table pushed, the card returns to its normal state --------------
 
 check(
-  (await push({
+  (await push(token, {
     kind: 'ip-address',
     page: 1,
     pages: 1,

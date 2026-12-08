@@ -23,9 +23,7 @@
 // it is asserted as the browser draws it: points sampled along the
 // highlighted path, none of which may fall inside the card.
 
-import { session, check, done, feedSyslog as syslog, tokenMint } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, hoverShape, REQUESTED_WITH } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -41,24 +39,15 @@ for (let i = 0; i < 40 && !DEVICE; i++) {
 check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`)
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-topo-card-placement', kind: 'ingest', device: DEVICE }),
 })
 const token = (await tokenRes.json()).value
 
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
-
 // Whole tables, pushed unconditionally: a push replaces its kind's table,
 // so this is the same estate standalone and mid-suite.
 check(
-  (await push({
+  (await push(token, {
     kind: 'ip-address',
     page: 1,
     pages: 1,
@@ -79,7 +68,7 @@ check(
 // was photographed in, and the estate is what decides where the ground
 // plan puts each plate and therefore where the card collides.
 check(
-  (await push({
+  (await push(token, {
     kind: 'filter-rule',
     page: 1,
     pages: 1,
@@ -222,39 +211,6 @@ const READ_SURFACE = ({ cardSel, titleSel, surface }) => {
     line,
     searched: JSON.stringify(searched),
   }
-}
-
-/**
- * Move the real pointer onto a shape, at a point that really hits it.
- *
- * Playwright aims at an element's bounding-box centre, and for an SVG
- * shape -- a boundary's rib, a city wall -- the centre of the box is
- * usually not on the shape at all, so the stage swallows the event and
- * the hover never arrives. Sampling the box and asking the browser's own
- * `elementFromPoint` which node is on top finds a point that does, and
- * the pointer is then moved there for real rather than the event being
- * synthesised onto the element.
- */
-async function hoverShape(page, locator) {
-  const handle = await locator.elementHandle()
-  if (!handle) return null
-  const point = await page.evaluate((el) => {
-    const r = el.getBoundingClientRect()
-    if (!(r.width > 0) || !(r.height > 0)) return null
-    for (let i = 1; i <= 15; i++) {
-      for (let j = 1; j <= 15; j++) {
-        const x = r.left + (r.width * i) / 16
-        const y = r.top + (r.height * j) / 16
-        const top = document.elementFromPoint(x, y)
-        if (top !== null && (top === el || el.contains(top))) return { x, y }
-      }
-    }
-    return null
-  }, handle)
-  await handle.dispose()
-  if (!point) return null
-  await page.mouse.move(point.x, point.y)
-  return point
 }
 
 const overlap = (a, b) => {

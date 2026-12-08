@@ -23,9 +23,7 @@
 // opens one overlay, feeds nothing, and deletes the viewer account it
 // creates, so nothing downstream inherits anything from it.
 
-import { session, check, responsive, openAccountMenu, done, launchBrowser, enrolFactorAndSignIn, adminPassword } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, check, responsive, openAccountMenu, done, launchBrowser, enrolFactorAndSignIn, adminPassword, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -139,7 +137,7 @@ check(true, 'Escape closes the overlay again')
 const VIEWER_USER = 'live-viewer-menu'
 const VIEWER_PASS = 'live-viewer-menu-password'
 const createRes = await page.request.post(`${URL_BASE}/api/auth/users`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: { username: VIEWER_USER, password: VIEWER_PASS, role: 'viewer' },
 })
 check(createRes.status() === 201, `a viewer account is created (${createRes.status()})`)
@@ -189,7 +187,7 @@ const users = usersRes.status() < 400 ? await usersRes.json() : []
 const viewerAccount = (Array.isArray(users) ? users : []).find((u) => u.username === VIEWER_USER)
 if (viewerAccount) {
   const del = await page.request.delete(`${URL_BASE}/api/auth/users/${encodeURIComponent(viewerAccount.id)}`, {
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+    headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
     // Deleting an account re-checks the calling admin's password (#1202).
     data: { password: adminPassword },
   })

@@ -23,9 +23,7 @@
 //     list. GET /api/auth/users is admin-only (#657), so a viewer
 //     issuing it would be a page that loads and immediately 403s.
 
-import { session, feedSyslog, check, done, goTo, eventsTotal, waitForEventsTotal, waitForStreamRows, removePerson } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, feedSyslog, check, done, goTo, eventsTotal, waitForEventsTotal, waitForStreamRows, removePerson, URL_BASE } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
