@@ -2161,8 +2161,14 @@ are not). The list only ever adds inside networks: it cannot make a
 private address outside, and it never widens which addresses MikroView
 itself connects to. Each entry must be a CIDR prefix; a `/0` is refused
 ([CFG-0105](#cfg-0105)). Empty, the default, changes nothing. Read at
-start-up; restart after changing it. Not yet editable in Settings, and
-the browser applies IPv4 entries only for now.
+start-up; restart after changing it. The browser applies the same list,
+IPv4 and IPv6 entries alike.
+
+Settings ▸ inside and outside shows the list, each network beside the
+router interfaces that carry it, as far as the routers have pushed their
+addresses. Routers push IPv4 addresses only, so an IPv6 entry always
+reads "no router reports it"; it still counts as inside. The list is not
+editable there: change it in `config.yaml`.
 
 ## MAC vendor lookups (optional, on by default)
 

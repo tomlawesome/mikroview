@@ -16,6 +16,8 @@ import { render, screen } from '@testing-library/svelte'
 import { flushSync } from 'svelte'
 
 vi.mock('../lib/api', () => ({
+  fetchNetworks: vi.fn(async () => []),
+  fetchRouterAddresses: vi.fn(async () => ({ available: false, rules: [] })),
   fetchSetupStatus: vi.fn(async () => ({
     instance: { tlsEnabled: true, hosts: [], syslogPort: ':6514', syslogEnabled: true },
     sources: [],

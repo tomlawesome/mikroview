@@ -23,6 +23,10 @@ rewritten.
   (re-paste the script to send it); a rule whose list holds the WAN interface
   shows as a door, one whose list does not shows as nothing, and a router that
   has never pushed the members keeps listing such rules as not judged.
+- **Settings shows which networks count as inside** (#1486). A new group,
+  "inside and outside", says what `networks.home` is for and whether you need
+  it, and lists each network in it beside the router interfaces that carry it.
+  It only shows the list; change it in `config.yaml` as before.
 - **An OpenAPI 3.1 description of the API** (#1501). `docs/api/openapi.yaml`
   lists every route in the server's route table. The routes outside callers use
   (read-only API token reads, the ingest pushes and the drop-list routes) carry
