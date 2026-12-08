@@ -49,7 +49,8 @@ await goTo(page, 'Settings')
 
 // #394 (round 44) added the router-backups group after disk, #1225 the
 // drop list straight after that, #1352 the country group beside disk, and
-// #1347 the config group straight after "new settings" -- memory, disk,
+// #1347 the config group straight after "new settings", #1486 inside and
+// outside straight after config -- memory, disk,
 // country and network owner, router backups, drop list is the order
 // EngineRoom.svelte's own comments state, and this list is a copy of the
 // DOM order, not an independent decision, so it has to keep up with what
@@ -58,6 +59,7 @@ const GROUP_ORDER = [
   'ingest',
   'new settings',
   'config',
+  'inside and outside',
   'keys',
   'detection',
   'memory',
