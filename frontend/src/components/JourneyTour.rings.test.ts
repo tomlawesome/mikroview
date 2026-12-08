@@ -47,6 +47,7 @@ import type { Device, Entity, RuleUsage } from '../lib/types'
 // components' own test files).
 vi.mock('../lib/api', () => ({
   fetchDevices: vi.fn(async () => []),
+  fetchNetworks: vi.fn(async () => []),
   fetchRouterRules: vi.fn(async () => ({ available: false, rules: [] })),
   fetchEventsWindow: vi.fn(async () => ({
     events: [],

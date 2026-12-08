@@ -30,6 +30,8 @@ import { render, screen, fireEvent } from '@testing-library/svelte'
 import { flushSync } from 'svelte'
 
 vi.mock('../lib/api', () => ({
+  fetchNetworks: vi.fn(async () => []),
+  fetchRouterAddresses: vi.fn(async () => ({ available: false, rules: [] })),
   INCORRECT_PASSWORD: 'incorrect password',
   USER_DELETED_TOKENS_REMAIN: "kai was deleted, but their tokens were not revoked. Revoke that account's tokens by hand.",
   fetchSetupStatus: vi.fn(async () => ({

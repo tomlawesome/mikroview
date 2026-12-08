@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+// The pushed-table shapes are declared beside their readers in api.ts.
+export type { RouterIPAddress, RouterTable } from './api'
+
 // Mirrors internal/store/event.go's JSON tags.
 //
 // accept/drop/reject are filter-table verdicts; log is a rule that logs

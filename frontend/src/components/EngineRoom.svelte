@@ -65,6 +65,7 @@
   import { duplicateDrift, duplicateDriftMessage, duplicateCleanupCommand } from '../lib/ingestDuplicates'
   import ConfigUpgrade from './ConfigUpgrade.svelte'
   import ConfigCard from './ConfigCard.svelte'
+  import HomeNetworks from './HomeNetworks.svelte'
   import { TRACK_X0, TRACK_X1, bufferRow, clockTime, formatSize, type Proposal } from '../lib/memory'
   import { restartRow, stateRow, type DiskPhase } from '../lib/history'
   import MemoryControl from './MemoryControl.svelte'
@@ -1320,6 +1321,14 @@
           <ConfigCard />
         </div>
       {/if}
+
+      <!-- #1486, settings round 11 (BD): which networks count as inside.
+           Not admin-gated: every read behind it is viewer-level. Only its
+           line about editing the file follows isAdmin. -->
+      <div class="stsection wide" id="engineroom-networks">
+        <h3>inside and outside</h3>
+        <HomeNetworks {isAdmin} />
+      </div>
 
       {#if isAdmin}
         <div class="stsection" id="keys">
