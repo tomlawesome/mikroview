@@ -242,8 +242,11 @@ func TestFailedAcceptsDoNotAffectConnectionsAlreadyOpen(t *testing.T) {
 func TestServeReturnsNilPromptlyWhenCancelledWhileWaitingToRetry(t *testing.T) {
 	s := serveScripted(t, 0, true) // every accept fails
 
-	deadline := time.Now().Add(3 * time.Second)
-	for s.ln.failed.Load() < 3 {
+	// The ninth failure is the first followed by the full one-second wait
+	// (5 ms doubling), so the cancellation below lands inside a wait longer
+	// than the time allowed for Serve to return.
+	deadline := time.Now().Add(15 * time.Second)
+	for s.ln.failed.Load() < 9 {
 		select {
 		case err := <-s.done:
 			t.Fatalf("Serve returned (%v) on an accept error instead of retrying", err)
