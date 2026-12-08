@@ -69,6 +69,7 @@
   import { TRACK_X0, TRACK_X1, bufferRow, clockTime, formatSize, type Proposal } from '../lib/memory'
   import { restartRow, stateRow, type DiskPhase } from '../lib/history'
   import MemoryControl from './MemoryControl.svelte'
+  import { cityViewState } from '../lib/cityView.svelte'
   import DiskControl from './DiskControl.svelte'
   import RouterBackups from './RouterBackups.svelte'
   import Droplist from './Droplist.svelte'
@@ -1845,6 +1846,23 @@
           <p class="oghint">done — every other session has been ended</p>
         {/if}
         <div class="orow">
+          <span>city view <b class="alpha">alpha</b></span>
+          <span class="ov">
+            {cityViewState.enabled ? 'on' : 'off'} ·
+            <button
+              class="olink"
+              aria-label={cityViewState.enabled ? 'turn off the city view (alpha)' : 'turn on the city view (alpha)'}
+              onclick={() => cityViewState.toggle()}
+            >
+              {cityViewState.enabled ? 'turn off' : 'turn on'}
+            </button>
+          </span>
+        </div>
+        <p class="oghint">
+          a 3D city of your network in Topography — unfinished, so parts are rough or missing. on adds four stops to its
+          slider: city, borough, district, street
+        </p>
+        <div class="orow">
           <span>version</span>
           <span class="ov dim">{versionState.version || '—'} · AGPL-3.0</span>
         </div>
@@ -2259,6 +2277,17 @@
   .orow .ov {
     color: var(--fg-muted);
     text-align: right;
+  }
+
+  /* An unfinished feature's mark (#1623): .stcard .lands' type, not its
+     accent, which is for things you can press. */
+  .orow .alpha {
+    margin-left: 6px;
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
   }
 
   .orow .ov.dim {

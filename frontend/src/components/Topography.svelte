@@ -125,6 +125,7 @@
   import { ALTITUDE_LABELS, CENTRE_ALTITUDE, isCityAltitude, type Altitude } from '../lib/altitude'
   import { cardSize, drawnPathRects, drawnRect, drawnRects, grace, mapRect, placeCard, stageRect, unitMapper, watchCardSize, type Placement, type Rect } from '../lib/cardAnchor'
   import { altitudeStopState } from '../lib/altitudeStop.svelte'
+  import { cityViewState } from '../lib/cityView.svelte'
   // Living hosts (#1016). The register is the source of presence, not
   // the event buffer: zonesState derives its host list from the lines
   // still in the buffer, so a machine that stops talking scrolls out and
@@ -2986,7 +2987,17 @@
   //
   // The last stop visited persists per user via altitudeStopState,
   // using the small-module pattern shared with retention and the rest.
-  let altitude = $state<Altitude>(ALTITUDE_LABELS.indexOf(altitudeStopState.stop) as Altitude)
+  //
+  // The city side is an alpha each person turns on in Settings (#1623).
+  // Off, the axis is the three 2D stops and ends at zones; the saved
+  // stop is left alone, so turning the city on finds it again.
+  const stops = $derived(cityViewState.enabled ? ALTITUDE_LABELS : ALTITUDE_LABELS.slice(0, CENTRE_ALTITUDE))
+  const ZONES = (CENTRE_ALTITUDE - 1) as Altitude
+  const allowed = (a: Altitude): Altitude => (cityViewState.enabled || !isCityAltitude(a) ? a : ZONES)
+  let altitude = $state<Altitude>(allowed(ALTITUDE_LABELS.indexOf(altitudeStopState.stop) as Altitude))
+  $effect(() => {
+    altitude = allowed(altitude)
+  })
   const cityStop = $derived(isCityAltitude(altitude) ? STOPS[altitude - CENTRE_ALTITUDE] : null)
 
   // The one ground plan (#852, #869): the same estate the city already
@@ -3233,7 +3244,7 @@
   }
 
   function jumpAltitude(i: number) {
-    const next = Math.max(0, Math.min(ALTITUDE_LABELS.length - 1, Math.round(i))) as Altitude
+    const next = Math.max(0, Math.min(stops.length - 1, Math.round(i))) as Altitude
     if (next === altitude) return
     const wasCity = isCityAltitude(altitude)
     const willBeCity = isCityAltitude(next)
@@ -7486,10 +7497,10 @@
        extremes named ("clients" ... "street", the city's own far
        stop), a tiny symbol per stop between them -- the city, centred
        and the default, wears the diamond -- click anywhere on the line
-       to jump. -->
+       to jump. With the city off (#1623) it ends at "zones". -->
   <div class="altitude">
     <span class="alt-end">clients</span>
-    <span class="alt-track">
+    <span class="alt-track" class:short={!cityViewState.enabled}>
       <!-- A real range input: native click-anywhere-to-jump and arrow-key
            stepping for free, an implicit slider role, no hand-rolled a11y
            to get wrong. The stops are a purely decorative overlay -- the
@@ -7498,20 +7509,20 @@
         class="alt-range"
         type="range"
         min="0"
-        max={ALTITUDE_LABELS.length - 1}
+        max={stops.length - 1}
         step="1"
         value={altitude}
         oninput={onAltitudeInput}
-        aria-label="Altitude: {ALTITUDE_LABELS.join(', ')}"
+        aria-label="Altitude: {stops.join(', ')}"
         aria-valuetext={ALTITUDE_LABELS[altitude]}
       />
       <div class="alt-ticks" aria-hidden="true">
-        {#each ALTITUDE_LABELS as label (label)}
+        {#each stops as label (label)}
           <i class="tick" class:on={ALTITUDE_LABELS[altitude] === label} class:diamond={label === 'city'}></i>
         {/each}
       </div>
     </span>
-    <span class="alt-end">street</span>
+    <span class="alt-end">{stops[stops.length - 1]}</span>
   </div>
 
   {#if nodeCard}
@@ -9501,6 +9512,11 @@
     display: inline-flex;
     align-items: center;
     width: 170px;
+  }
+
+  /* Three stops at the same spacing as the seven (#1623). */
+  .alt-track.short {
+    width: 60px;
   }
 
   /* A custom track and diamond thumb (#682): the native range input

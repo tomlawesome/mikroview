@@ -38,6 +38,11 @@ rewritten.
 
 ### Changed
 
+- **The city view is now in alpha and off by default** (#1623). It is not
+  finished, so Topography shows only the 2D map, with three stops on its
+  slider, until you turn the city on in Settings → account. Each person
+  chooses for themselves, and anyone who used the city before has to turn it
+  on once. Viewers cannot open Settings, so they see the 2D map.
 - **The app starts with less to download** (#1414). Settings now loads the
   first time it is opened, as the map does, which takes the JavaScript
   fetched at start-up from about 287KB to about 239KB compressed.

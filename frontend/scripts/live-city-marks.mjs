@@ -42,7 +42,7 @@ const LANE = 'vlan-iot'
 const MARKED_IP = '10.0.20.44'
 const PORTS = 25
 
-const { page, consoleErrors } = await session()
+const { page, consoleErrors } = await session({ cityView: true })
 
 let DEVICE
 for (let i = 0; i < 40 && !DEVICE; i++) {

@@ -51,7 +51,7 @@ mkdirSync(OUT, { recursive: true })
 
 const CARD = '[data-card="topography"]'
 
-const { page, consoleErrors } = await session()
+const { page, consoleErrors } = await session({ cityView: true })
 
 let DEVICE
 for (let i = 0; i < 40 && !DEVICE; i++) {
