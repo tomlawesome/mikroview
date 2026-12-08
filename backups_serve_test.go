@@ -187,6 +187,25 @@ func TestBackupRuntimeLateExitOfAnOldListenerLeavesTheNewOneOpen(t *testing.T) {
 	requireBanner(t, addr)
 }
 
+// The same, at the one moment that matters: the old listener's death is
+// handled only once the newer one is up. The test above cannot arrange
+// that, because a listener Stop closed ends without an error.
+func TestBackupRuntimeDeathOfAnOldListenerHandledLateLeavesTheNewOneOpen(t *testing.T) {
+	r := newOpenBackupRuntime(t, quietLog(), unpersistedSettings(t))
+	old := r.ln
+	r.Stop()
+	if err := r.Start(); err != nil {
+		t.Fatalf("second Start: %v", err)
+	}
+
+	r.listenerDied(old, net.ErrClosed)
+
+	if open, _ := r.State(); !open {
+		t.Fatal("State() reads closed after an old listener's death was handled late")
+	}
+	requireBanner(t, r.ln.Addr().String())
+}
+
 func freeLoopbackAddr(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

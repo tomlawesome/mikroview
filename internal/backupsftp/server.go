@@ -17,6 +17,7 @@ package backupsftp
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -199,8 +200,11 @@ func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
 // Serve accepts connections on an already-bound listener until ctx is
 // done or the listener closes, whichever comes first -- the same
 // shutdown contract as main.go's other listeners (see syslog.ListenTLS):
-// it returns nil on a clean context cancellation and a real error
-// otherwise.
+// it returns nil on a clean context cancellation. Any other accept error
+// is retried, with a delay doubling from 5 ms to 1 s, rather than ending
+// the drop box: running out of file descriptors or buffers passes. The
+// one exception is a listener closed while ctx is live, which can never
+// accept again and is returned as an error.
 //
 // Factored out of ListenAndServe (#1361) so main's backupRuntime can call
 // net.Listen itself, synchronously, before this ever starts: a caller
@@ -223,14 +227,28 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	slots := make(chan struct{}, maxConns())
 	var perSourceMu sync.Mutex
 	perSource := make(map[string]int)
+	var retryDelay time.Duration
 	for {
 		nc, err := ln.Accept()
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
 			}
-			return fmt.Errorf("backupsftp: accept: %w", err)
+			if errors.Is(err, net.ErrClosed) {
+				return fmt.Errorf("backupsftp: accept: %w", err)
+			}
+			// Every other error, not only Temporary() ones: ENOBUFS and
+			// ENOMEM are not "temporary" in Go. Same as syslog.ServeTCP.
+			retryDelay = min(max(2*retryDelay, 5*time.Millisecond), time.Second)
+			s.log.Warn(fmt.Sprintf("accept error: %v; retrying in %v", err, retryDelay))
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(retryDelay):
+			}
+			continue
 		}
+		retryDelay = 0
 
 		host := remoteHost(nc)
 		perSourceMu.Lock()
