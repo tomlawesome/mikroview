@@ -22,7 +22,10 @@ var errPurgeFailed = errors.New("remove failed")
 // fails: a delete that went part way.
 func (r *offOnRig) purgeRemovingOnly(t *testing.T, gone time.Time) func(string) error {
 	t.Helper()
-	return func(string) error {
+	return func(dir string) error {
+		if want := historyDirectory(r.cfg); dir != want {
+			t.Errorf("the delete was pointed at %s, want the history directory %s", dir, want)
+		}
 		if err := os.Remove(r.dayFile(gone)); err != nil {
 			t.Errorf("removing %s: %v", r.dayFile(gone), err)
 		}
