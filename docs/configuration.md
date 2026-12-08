@@ -700,8 +700,9 @@ same way a corrupt document is — not silently treated as a fresh install.
 
 **`-backup`/`-restore` still work.** Both run with the key available, so
 the backup file itself carries plain, readable JSON either way; `-restore`
-writes each store back encrypted when the deployment it restores into has
-a key configured. Neither the key nor the retained event history travels
+writes each store back encrypted under the key of the deployment it
+restores into, and refuses, changing nothing, when that has no key.
+Neither the key nor the retained event history travels
 inside a backup — see the note under `history.keyFile` above.
 
 **Postgres keeps the rest in the clear, and seals the four auth stores.**
@@ -4207,6 +4208,12 @@ Three things are deliberately left out:
   directory of generated key material, not a single document like every
   store above, and restoring it onto a different host is more likely to
   be wrong than right (different hostname/IP SANs, a CA nothing there
+`-restore` needs the key for every other store too: they are only ever
+written sealed. Without `history.keyFile` it stops with nothing changed,
+`-force` or not; mount the key and run the same command again. Only a
+backup holding nothing but the router-backup vault (already encrypted) or
+the schema number restores without one.
+
   has trusted yet). It regenerates on its own the next time MikroView
   starts without it.
 - **The recovery pepper** (`auth.recoveryPepperPath`) — the secret mixed
