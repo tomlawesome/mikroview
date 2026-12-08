@@ -210,6 +210,7 @@ func (s *Server) handleFlagsVerdict(w http.ResponseWriter, r *http.Request) {
 	if req.Note != "" {
 		detail += ", with note"
 	}
+	flushAdminWrite(r, "flag.verdict", s.Flags.Flush)
 	s.Audit.Record(actor, "flag.verdict", id, detail)
 	writeJSON(w, http.StatusOK, f)
 }
@@ -255,6 +256,7 @@ func (s *Server) handleFlagNote(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusConflict, "this flag has no verdict for a note to belong to")
 		return
 	}
+	flushAdminWrite(r, "flag.note_edit", s.Flags.Flush)
 	s.Audit.Record(auditActor(r), "flag.note_edit", id, "")
 	writeJSON(w, http.StatusOK, f)
 }
@@ -317,6 +319,7 @@ func (s *Server) handleFlagsVerdictUndo(w http.ResponseWriter, r *http.Request) 
 		writeProblem(w, http.StatusNotFound, "flag not found")
 		return
 	}
+	flushAdminWrite(r, "flag.verdict_undo", s.Flags.Flush)
 	s.Audit.Record(actor, "flag.verdict_undo", id, "")
 	writeJSON(w, http.StatusOK, f)
 }
@@ -341,6 +344,7 @@ func (s *Server) handleFlagsClearAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n := s.Flags.ClearAll(time.Now())
+	flushAdminWrite(r, "flag.clear_all", s.Flags.Flush)
 	if n > 0 {
 		s.Audit.Record(auditActor(r), "flag.clear_all", "", fmt.Sprintf("cleared %d flags", n))
 	}
@@ -398,6 +402,7 @@ func (s *Server) handleExpectationForget(w http.ResponseWriter, r *http.Request)
 		writeProblem(w, http.StatusNotFound, "expectation not found")
 		return
 	}
+	flushAdminWrite(r, "flag.expectation_forget", s.Flags.Flush)
 	s.Audit.Record(auditActor(r), "flag.expectation_forget", id, "")
 	w.WriteHeader(http.StatusNoContent)
 }
