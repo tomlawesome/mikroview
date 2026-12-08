@@ -664,6 +664,10 @@ export async function goTo(page, label, { unfold = true } = {}) {
       // them before its own first assertion (#692, #667).
       await page.click(`.card[data-card="${scene.card}"] [role="tab"]:text-is("${scene.tab}")`)
     }
+    // Settings loads the first time it is opened (#1414), so the card can
+    // be centred with only its placeholder in it. The ingest section is
+    // drawn as soon as the page itself is.
+    if (scene.card === 'engineroom') await page.waitForSelector('#engineroom-ingest', { state: 'attached' })
     // Every arrival at the stream, not just the first. FilterBar's
     // `expanded` is component-local $state(false), so the card comes back
     // folded each time the deck rolls away and back -- it does not

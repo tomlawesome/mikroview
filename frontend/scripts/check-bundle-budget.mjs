@@ -15,8 +15,8 @@
 // still caught, just via the gzip figure rather than a second budget).
 //
 // BUDGET_BYTES is the gzip-compressed size, in bytes, of the JavaScript
-// the built index.html loads at start-up: the entry plus every
-// modulepreload file, each gzipped at level 9. Until #1414 it was
+// the built index.html loads at start-up: the entry, any other script
+// tag and every modulepreload file, each gzipped at level 9. Until #1414 it was
 // dist/assets/index-*.js alone, which held everything; once Settings
 // loaded on demand, Rollup moved shared code into a second start-up
 // file that the old measure would have missed. History: set to 92,000 on #462 (2026-08-21),
@@ -69,6 +69,7 @@ const html = readFileSync(path.join(distDir, 'index.html'), 'utf8')
 const tags = html.match(/<(?:script|link)\b[^>]*>/g) ?? []
 const attr = (tag, name) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1]
 const entries = tags.filter((t) => attr(t, 'type') === 'module').map((t) => attr(t, 'src'))
+const classic = tags.filter((t) => attr(t, 'src') && attr(t, 'type') !== 'module').map((t) => attr(t, 'src'))
 const preloads = tags.filter((t) => attr(t, 'rel') === 'modulepreload').map((t) => attr(t, 'href'))
 if (entries.length !== 1 || !/^\/assets\/index-.*\.js$/.test(entries[0] ?? '')) {
   console.error(
@@ -81,7 +82,7 @@ if (entries.length !== 1 || !/^\/assets\/index-.*\.js$/.test(entries[0] ?? '')) 
 
 let rawBytes = 0
 let gzipBytes = 0
-for (const url of [...entries, ...preloads]) {
+for (const url of [...entries, ...classic, ...preloads]) {
   const raw = readFileSync(path.join(distDir, url))
   const gzipped = gzipSync(raw, { level: zlibConstants.Z_BEST_COMPRESSION }).length
   console.log(`${url}: ${raw.length} bytes raw, ${gzipped} bytes gzipped`)
