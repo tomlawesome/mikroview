@@ -514,6 +514,13 @@ type Server struct {
 	// revocable token, never zero. Zero value is ready to use, same as
 	// the mutexes above.
 	droplistKeyMintMu sync.Mutex
+
+	// routerBackupSwitchMu serializes moveRouterBackupSwitch: the stored
+	// position and the listener are two separate steps, so an open and a
+	// close at once could otherwise leave them disagreeing, and the same
+	// change sent twice could be recorded twice. Held from reading the
+	// state to the audit entry, never while the email is sent (#1547).
+	routerBackupSwitchMu sync.Mutex
 }
 
 // route is one registered endpoint. Routes are declared as data rather

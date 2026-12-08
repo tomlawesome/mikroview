@@ -67,12 +67,9 @@ type routerBackupSwitchResponse struct {
 // handleRouterBackupSwitchUpdate opens or closes the router-backup SFTP
 // drop box (#1361).
 //
-// Order on open is bind-then-store: RouterBackupSwitch.Start's net.Listen
-// runs first, so a port already taken by something else comes back as
-// this request's own 409 with nothing written anywhere -- no stored
-// position, no audit line, no email -- rather than a change that claims
-// to have happened while the listener never came up. Stop cannot fail,
-// so there is no equivalent ordering question on close.
+// The password comes first, then the move itself under its lock
+// (moveRouterBackupSwitch), then the email with no lock held: a slow mail
+// server must not hold up another admin closing the box.
 //
 // Admin-only, like every other control in this settings group.
 func (s *Server) handleRouterBackupSwitchUpdate(w http.ResponseWriter, r *http.Request) {
@@ -90,7 +87,6 @@ func (s *Server) handleRouterBackupSwitchUpdate(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	now := time.Now()
 	actor := auditActor(r)
 
 	if req.Open {
@@ -102,39 +98,91 @@ func (s *Server) handleRouterBackupSwitchUpdate(w http.ResponseWriter, r *http.R
 		if !s.recheckPassword(w, r, user, req.Password, "incorrect password") {
 			return
 		}
-
-		if err := s.RouterBackupSwitch.Start(); err != nil {
-			writeProblem(w, http.StatusConflict, fmt.Sprintf("the drop box could not be opened: %v", err))
-			return
-		}
-	} else {
-		s.RouterBackupSwitch.Stop()
 	}
 
-	open, port := s.RouterBackupSwitch.State()
-	if err := s.Settings.SetBackup(settings.Backup{Enabled: open, ChangedAt: now, ChangedBy: actor}); err != nil {
-		settingsLog.Error(fmt.Sprintf("storing the router-backup switch position failed: %v -- it will read as unset again at the next restart", err))
+	state, moved, refused := s.moveRouterBackupSwitch(req.Open, actor)
+	if refused != nil {
+		writeProblem(w, refused.status, refused.detail)
+		return
 	}
 
-	action, word, detail := "router_backup.closed", "closed", ""
-	if open {
-		action, word, detail = "router_backup.opened", "opened", fmt.Sprintf("port=%s", port)
-	}
-	s.Audit.Record(actor, action, "switch", detail)
-	settingsLog.Info(fmt.Sprintf("router backups: %s by %s", word, actor))
-
-	if s.RouterBackupNotifier != nil {
+	if moved && s.RouterBackupNotifier != nil {
+		word := routerBackupSwitchWord(req.Open)
 		subject := fmt.Sprintf("MikroView: router-backup drop box %s", word)
 		body := fmt.Sprintf("The router-backup drop box was %s by %s.", word, actor)
-		if open {
-			body += fmt.Sprintf(" It is listening on port %s.", port)
+		if req.Open {
+			body += fmt.Sprintf(" It is listening on port %s.", state.Port)
 		}
 		if err := s.RouterBackupNotifier.SendNotice(subject, body); err != nil {
 			settingsLog.Warn(fmt.Sprintf("router backups: could not email the switch change: %v", err))
 		}
 	}
 
-	writeJSON(w, http.StatusOK, routerBackupSwitchResponse{Open: open, Port: port})
+	writeJSON(w, http.StatusOK, state)
+}
+
+// routerBackupSwitchRefusal is why moveRouterBackupSwitch changed nothing,
+// as the response puts it.
+type routerBackupSwitchRefusal struct {
+	status int
+	detail string
+}
+
+// moveRouterBackupSwitch stores the position, makes it true of the
+// listener and records it, as one step that either all happens or leaves
+// nothing changed. moved is false for a request for the position that is
+// already both live and stored, which does nothing at all.
+//
+// The position is stored before the box is closed, so a close that cannot
+// be saved is refused with the box still open, rather than reported as
+// done and undone by the next restart. Opening has to act first:
+// RouterBackupSwitch.Start's net.Listen is what finds a port already taken
+// by something else, and that comes back as this request's own 409 with
+// nothing written anywhere. If the save then fails the box is closed
+// again, but only if this request opened it.
+func (s *Server) moveRouterBackupSwitch(open bool, actor string) (state routerBackupSwitchResponse, moved bool, refused *routerBackupSwitchRefusal) {
+	s.routerBackupSwitchMu.Lock()
+	defer s.routerBackupSwitchMu.Unlock()
+
+	live, port := s.RouterBackupSwitch.State()
+	stored, ok := s.Settings.Backup()
+	if ok && stored.Enabled == open && live == open {
+		return routerBackupSwitchResponse{Open: live, Port: port}, false, nil
+	}
+
+	if open {
+		if err := s.RouterBackupSwitch.Start(); err != nil {
+			return state, false, &routerBackupSwitchRefusal{http.StatusConflict, fmt.Sprintf("the drop box could not be opened: %v", err)}
+		}
+	}
+	if err := s.Settings.SetBackup(settings.Backup{Enabled: open, ChangedAt: time.Now(), ChangedBy: actor}); err != nil {
+		if open && !live {
+			s.RouterBackupSwitch.Stop()
+		}
+		settingsLog.Error(fmt.Sprintf("storing the router-backup switch position failed: %v -- nothing was changed", err))
+		return state, false, &routerBackupSwitchRefusal{http.StatusInternalServerError, "the router-backup switch could not be saved, so nothing was changed"}
+	}
+	if !open {
+		s.RouterBackupSwitch.Stop()
+	}
+
+	state.Open, state.Port = s.RouterBackupSwitch.State()
+	action, detail := "router_backup.closed", ""
+	if open {
+		action, detail = "router_backup.opened", fmt.Sprintf("port=%s", state.Port)
+	}
+	s.Audit.Record(actor, action, "switch", detail)
+	settingsLog.Info(fmt.Sprintf("router backups: %s by %s", routerBackupSwitchWord(open), actor))
+	return state, true, nil
+}
+
+// routerBackupSwitchWord is a change to a position as the log, the email
+// and the banner name it.
+func routerBackupSwitchWord(open bool) string {
+	if open {
+		return "opened"
+	}
+	return "closed"
 }
 
 // routerBackupSwitchChanged is the live admin banner (#1361, read by
@@ -151,10 +199,6 @@ func (s *Server) routerBackupSwitchChanged() (ConfigProblem, bool) {
 	if !ok || pos.ChangedAt.IsZero() || time.Since(pos.ChangedAt) >= routerBackupSwitchBannerWindow {
 		return ConfigProblem{}, false
 	}
-	word := "closed"
-	if pos.Enabled {
-		word = "opened"
-	}
 	by := "an admin"
 	if pos.ChangedBy != "" {
 		by = pos.ChangedBy
@@ -164,6 +208,6 @@ func (s *Server) routerBackupSwitchChanged() (ConfigProblem, bool) {
 		Key:      "router-backups",
 		Severity: "warn",
 		Message: fmt.Sprintf("The router-backup drop box was %s by %s on %s.",
-			word, by, pos.ChangedAt.Format("2 January 2006")),
+			routerBackupSwitchWord(pos.Enabled), by, pos.ChangedAt.Format("2 January 2006")),
 	}, true
 }
