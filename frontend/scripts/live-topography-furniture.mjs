@@ -41,7 +41,7 @@ async function toZonesStop(page) {
 }
 
 
-const { page, consoleErrors } = await session()
+const { page, consoleErrors } = await session({ cityView: true })
 
 let DEVICE
 for (let i = 0; i < 40 && !DEVICE; i++) {

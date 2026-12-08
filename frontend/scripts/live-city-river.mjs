@@ -13,7 +13,7 @@ import { mkdirSync } from 'node:fs'
 const OUT = process.env.CITY_SHOTS || '/tmp/city866'
 mkdirSync(OUT, { recursive: true })
 
-const { page, consoleErrors } = await session()
+const { page, consoleErrors } = await session({ cityView: true })
 
 let DEVICE
 for (let i = 0; i < 40 && !DEVICE; i++) {

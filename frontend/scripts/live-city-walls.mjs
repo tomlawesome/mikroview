@@ -30,7 +30,7 @@ import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUEST
 // standing on it reads a clean single strand.
 const IOT_UNPLANNED_SRC = '10.0.10.39'
 
-const { page, consoleErrors } = await session()
+const { page, consoleErrors } = await session({ cityView: true })
 
 let DEVICE
 for (let i = 0; i < 40 && !DEVICE; i++) {

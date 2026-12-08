@@ -25,7 +25,7 @@
 
 import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, hoverShape, REQUESTED_WITH } from './live-browser.mjs'
 
-const { page, consoleErrors } = await session()
+const { page, consoleErrors } = await session({ cityView: true })
 
 /* ---------------- an estate with a dark lane-to-lane boundary ------- */
 

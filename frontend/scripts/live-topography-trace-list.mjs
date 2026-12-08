@@ -35,7 +35,7 @@ mkdirSync(OUT, { recursive: true })
 
 const CARD = '[data-card="topography"]'
 
-const { page, consoleErrors } = await session()
+const { page, consoleErrors } = await session({ cityView: true })
 
 /** Two real paints -- Svelte 5 applies state to the DOM in a microtask,
  * so a value read in the same tick as the click that changed it is the

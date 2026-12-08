@@ -111,6 +111,16 @@ Only an admin sees the line about changing the file. Visual reference:
 README. Suggesting networks from a router is closed until routers push
 IPv6 addresses (round 10's verdict).
 
+## City view (alpha) (#1623, 2026-12-08)
+
+A row in the account group, after sessions and before version, for
+everyone who can open Settings. Each person chooses for themselves and it
+starts off. It has the shape of the sessions row: the label "city view"
+with a small "alpha" mark, then `off · turn on` or `on · turn off`, and a
+hint saying the city is unfinished and what turning it on adds to the
+slider. The choice applies at once and saves in the background, like the
+other personal preferences. The map itself carries no alpha mark.
+
 ## Superseded (considered and closed)
 
 - **Round 1, Z — the reading room** (killed: "fine but boring"):

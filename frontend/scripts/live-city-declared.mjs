@@ -35,7 +35,7 @@ const QUIET = { iface: 'vlan-quiet', cidr: '10.0.70.1/24', comment: 'QuietLane' 
 const LIT = { iface: 'vlan-lit', cidr: '10.0.71.1/24', comment: 'LitLane' }
 const WAN = 'ether1'
 
-const { page, consoleErrors } = await session()
+const { page, consoleErrors } = await session({ cityView: true })
 
 let DEVICE
 for (let i = 0; i < 40 && !DEVICE; i++) {

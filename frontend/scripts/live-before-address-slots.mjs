@@ -61,11 +61,12 @@ check(
 )
 
 await page.click('.rail-name >> text=Topography')
-// #869 made the city the axis's centre and its default stop, and the 2D
-// stage is put away there. Everything below reads the 2D map's zone
-// cards, so say which side of the axis is meant rather than relying on
-// whichever one opens.
+// Everything below reads the 2D map's zone cards, so choose that stop
+// rather than rely on whichever one opens. With the city off the map
+// already opens on zones (#1623), and choosing the stop it is on saves
+// nothing, so step off it and back: the reload below checks it was saved.
 await page.waitForSelector('[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
+await page.locator('[data-card="topography"] .altitude input[type="range"]').fill('1')
 await page.locator('[data-card="topography"] .altitude input[type="range"]').fill('2')
 await page.waitForSelector('[data-card="topography"] .zone', { timeout: 10000 })
 
@@ -156,8 +157,7 @@ check(
 // keyed on the device list rather than this push (Topography.svelte) --
 // load-only, so the freshly pushed table needs a reload to reach the map.
 //
-// The reload has to come back at the same stop, or the zone cards below
-// stay put away behind the city. Since #1283 the slider's choice lives
+// The reload has to come back at the same stop. Since #1283 the slider's choice lives
 // on the server (GET /api/me/preferences, key `altitudeStop`) behind a
 // 500ms debounce, so wait for the record to hold it rather than race
 // the write with the reload.

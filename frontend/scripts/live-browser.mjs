@@ -1124,6 +1124,15 @@ export async function enrolFactorAndSignIn(page, password, urlBase = URL_BASE) {
 }
 
 /**
+ * turnOnCityView saves the signed-in account's choice to see the city
+ * (#1623). The app reads preferences at start-up, so reload afterwards.
+ */
+export async function turnOnCityView(page) {
+  const res = await api(page.request, 'PATCH', '/api/me/preferences', { version: 1, prefs: { cityView: true } })
+  if (res.status !== 204) throw new Error(`turning the city view on answered ${res.status}: ${res.text}`)
+}
+
+/**
  * session launches a browser and signs in, returning a live page.
  *
  * Its own landing default is 'stream' (#616 retired #544's interim --
@@ -1139,6 +1148,10 @@ export async function enrolFactorAndSignIn(page, password, urlBase = URL_BASE) {
  * what it got (wizardState.refresh() for /api/setup/status is the worked
  * example), so a mock registered after session() returns is too late for
  * that read. Pair it with `mocksApi` so the service worker stays out.
+ *
+ * `cityView: true` turns the city view on for the account first. It is an
+ * opt-in, off for a new account (#1623), and the reset below clears it, so
+ * a scenario that drives a city stop has to ask for it.
  */
 export async function session({
   dismissSetup = true,
@@ -1148,6 +1161,7 @@ export async function session({
   viewport = undefined,
   mocksApi = false,
   routes = [],
+  cityView = false,
 } = {}) {
   browser = await launchBrowser()
   // ignoreHTTPSErrors, because the certificate under test is one
@@ -1232,7 +1246,9 @@ export async function session({
   //
   // The shell has already fetched the stream by now, so the page is
   // reloaded after a reset or it goes on showing what was cleared.
-  if (!keep && !sessionOpened && (await resetInstance(page))) {
+  const wasReset = !keep && !sessionOpened && (await resetInstance(page))
+  if (cityView) await turnOnCityView(page)
+  if (wasReset || cityView) {
     await page.reload({ waitUntil: 'networkidle' })
     await page.waitForSelector('#main-content', { timeout: 15000 })
   }
