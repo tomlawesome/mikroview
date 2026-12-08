@@ -275,7 +275,7 @@ func TestServeReturnsAnErrorWhenTheListenerIsClosedUnderIt(t *testing.T) {
 
 	// Closing the real listener makes Accept answer net.ErrClosed with the
 	// context still live.
-	s.ln.Listener.Close()
+	s.ln.Close()
 	err, ok := s.waitReturn(t, 2*time.Second)
 	if !ok {
 		t.Fatal("Serve kept looping on a closed listener")
