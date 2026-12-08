@@ -102,8 +102,8 @@ re-implement.
 
 ## Inside and outside (#1486, ratified 2026-12-08)
 
-A group of its own after config and before keys, for every signed-in
-person. It says why `networks.home` exists, then shows each listed network
+A group of its own after config and before keys, for everyone who can open
+Settings: an admin and a user (#657 keeps Settings from a viewer). It says why `networks.home` exists, then shows each listed network
 beside the router interface it is seen on, or "Nothing listed" and when
 that is right. It shows the list and never edits it: the file decides.
 Only an admin sees the line about changing the file. Visual reference:

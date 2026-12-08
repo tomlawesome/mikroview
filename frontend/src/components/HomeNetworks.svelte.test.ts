@@ -348,4 +348,52 @@ describe('HomeNetworks (#1486)', () => {
     expect(seen.calls.map((c) => c.url)).toContain('/api/networks')
     for (const c of seen.calls) expect(c.method).toBe('GET')
   })
+
+  it('follows a router that arrives after the page has opened', async () => {
+    devices(['rb5009', 'Edge'])
+    stubFetch({
+      '/api/networks': networks('198.51.100.0/24'),
+      '/api/routeros/rb5009/addresses': addresses(),
+      '/api/routeros/hap-ax3/addresses': addresses(['198.51.100.32/27', 'vlan20']),
+    })
+    await mount()
+    expect(rowOf('198.51.100.0/24')).toContain(NO_ROUTER)
+
+    devices(['rb5009', 'Edge'], ['hap-ax3', 'Hallway'])
+    await settle()
+    const row = rowOf('198.51.100.0/24')
+    expect(row).toContain('Hallway')
+    expect(row).toContain('vlan20')
+    expect(row).not.toContain(NO_ROUTER)
+  })
+
+  it('drops an answer that arrives after a newer one', async () => {
+    const waiting: ((r: Response) => void)[] = []
+    const answer = (iface: string) =>
+      new Response(JSON.stringify((addresses(['198.51.100.0/27', iface]) as { body: unknown }).body), { status: 200 })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: unknown) => {
+        const url = String(input)
+        if (url === '/api/networks')
+          return Promise.resolve(new Response(JSON.stringify({ home: ['198.51.100.0/24'] }), { status: 200 }))
+        if (url === '/api/routeros/rb5009/addresses') return new Promise<Response>((r) => waiting.push(r))
+        return Promise.resolve(new Response(JSON.stringify({ available: false, rules: [] }), { status: 200 }))
+      }),
+    )
+    devices(['rb5009', 'Edge'])
+    await mount()
+    // a second router arrives, so the first is read again
+    devices(['rb5009', 'Edge'], ['hap-ax3', 'Hallway'])
+    await settle()
+    expect(waiting.length).toBe(2)
+
+    waiting[1](answer('newer'))
+    await settle()
+    waiting[0](answer('older'))
+    await settle()
+    const row = rowOf('198.51.100.0/24')
+    expect(row).toContain('newer')
+    expect(row).not.toContain('older')
+  })
 })

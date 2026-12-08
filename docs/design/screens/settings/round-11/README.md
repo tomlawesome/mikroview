@@ -169,3 +169,6 @@ directory it is run in. Nothing was installed.
   the owner" stand as recommended: the line under the list is kept, and
   there is one wording for a network no router reports.
   The build ports from `bd-inside-and-outside.html`.
+- Correction, 2026-12-08, found in the build: a viewer is not offered
+  Settings at all (the owner's ruling on #657), so "every signed-in
+  person" above means an admin and a user. Scene s3 is what a user sees.

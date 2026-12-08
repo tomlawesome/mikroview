@@ -6,6 +6,10 @@ symptom`. The third sighting under a heading gets an issue, linked from
 the heading; fixing the cause deletes the heading. Rule and format:
 testing-and-ci skill (owner, 2026-09-08).
 
+## EngineRoom.adminPassword.svelte.test.ts: a test passes vitest's 5 s limit on a loaded host
+
+- 2026-12-08 · c76af36ed (design/1486-home-networks) · local `npx vitest run` on the workstation, load 33 to 42 · one test timed out at 5 s. It passed alone and in the next full run on the same code.
+
 ## TestBroadcastNeverBlocksOnFullSlowClient: Broadcast reported blocked after 2 s (internal/hub)
 
 - 2026-12-02 · bd89258d (batch-b into dev MR !1346) · pipeline 6225, `test:go` (job 75249) · `hub_test.go:67: Broadcast blocked on a full, undrained client queue` after 2.18 s under `-race`. It passed in pipeline 6231 (job 75312) on the same commit.
@@ -25,6 +29,7 @@ testing-and-ci skill (owner, 2026-09-08).
 ## TestTCPOversizedMessageFragmentedAcrossManyReadsStaysBounded: times out with no messages received (internal/syslog)
 
 - 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70421) · `tcp_listener_test.go:648: timed out; received 0 messages with lengths []` after 5.10 s. The retry passed on the same commit. The same job also failed `TestDispatcherBatchesWithinWindow` (below), so the runner was likely loaded.
+- 2026-12-08 · c76af36ed (design/1486-home-networks) · local `go test ./...` on the workstation, load 33 to 42 · a different symptom: a third event arrived, the first message 32769 bytes long. The rerun passed on the same code. Second sighting.
 
 ## TestDispatcherBatchesWithinWindow: times out waiting for its batch (internal/notify)
 
