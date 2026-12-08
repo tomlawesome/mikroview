@@ -1523,7 +1523,8 @@ def cmd_push(args):
                                              "device": router, "expiresAt": "never",
                                              "password": args.password}).json()["value"]
         src = ROUTERS[router]["src"]
-        filt = [{"dynamic": False, **{k: v for k, v in r.items() if k != "fires"}} for r in FILTER_RULES[router]]
+        filt = [{"id": f"*{i:X}", "dynamic": False, **{k: v for k, v in r.items() if k != "fires"}}
+                for i, r in enumerate(FILTER_RULES[router], start=1)]
         ack = ingest_push(args.url, tok, "filter-rule", filt, src_ip=src)
         print(f"{router}: pushed {ack['records']} filter rules")
         ack = ingest_push(args.url, tok, "nat-rule", NAT_RULES[router], src_ip=src)

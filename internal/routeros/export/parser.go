@@ -241,6 +241,16 @@ func parseRule(toks []string) Rule {
 			r.OutInterfaceList = val
 		case "connection-state":
 			r.ConnectionState = val
+		case "src-address":
+			r.SrcAddress = val
+		case "src-address-list":
+			r.SrcAddressList = val
+		case "dst-address":
+			r.DstAddress = val
+		case "protocol":
+			r.Protocol = val
+		case "dst-port":
+			r.DstPort = val
 		case "log":
 			r.Log = val == "yes" || val == "true"
 		case "log-prefix":

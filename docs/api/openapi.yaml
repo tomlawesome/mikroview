@@ -4854,6 +4854,10 @@ components:
       type: object
       properties:
         ordinal: {$ref: '#/components/schemas/RouterOSInt'}
+        id:
+          type: string
+          pattern: '^(\*[0-9A-Fa-f]{1,16})?$'
+          description: RouterOS's own `.id` for the rule, as pushed; empty or absent from an older setup block.
         comment: {type: string}
         chain: {type: string}
         action: {type: string}

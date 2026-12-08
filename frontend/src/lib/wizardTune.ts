@@ -16,7 +16,8 @@
 // The tagging commands mirror the server's own per-rule tagging render
 // (internal/api/tunelogging.go's matcherFor and buildTuneLoggingCommands):
 // a rule is addressed by its comment when that comment is unique in the
-// table, by its position otherwise. Undo finds it by its tag instead
+// table, by RouterOS's own id otherwise, and not at all when the push
+// carries neither (#1627). Undo finds it by its tag instead
 // (undoBlock). The prefix is the server's (#1529):
 // the rules endpoint hands back the per-rule log-prefix Go assigns each
 // rule (internal/routeros/prefixrule.go), the same one Log every rule
@@ -28,9 +29,11 @@ import { isDynamicRule } from './dynamicRule'
 import { quoteScript } from './routerosQuote'
 
 export interface TuneRule {
-  // The push's own 0-based position, which is also what RouterOS means
-  // by `numbers=N`: both count dynamic rows (#1577).
+  // The push's own 0-based position, dynamic rows counted (#1577): a key
+  // for this list, never an address on the router.
   ordinal: number
+  // RouterOS's id for the rule, as pushed; unset from an older setup block.
+  id?: string
   chain: string
   action: string
   // The rule's own comment; '' when it has none.
@@ -69,15 +72,22 @@ function quoteValue(s: string): string {
 }
 
 // matcherFor addresses a rule the way the server's own render does:
-// `[find comment="…"]` when the comment is set and unique in the table,
-// `[find numbers=N]` for every rule without one or sharing one. The
-// table includes dynamic rows (#1577), so a comment fasttrack's dummy
-// rule also carries is not unique, and N counts them as RouterOS does.
-export function matcherFor(rules: readonly Pick<RouterFilterRule, 'ordinal' | 'comment'>[], rule: Pick<RouterFilterRule, 'ordinal' | 'comment'>): string {
-  if (rule.comment && rules.filter((r) => r.comment === rule.comment).length === 1) {
+// `[find comment="…"]` when the comment is set and unique in the table
+// (dynamic rows included, #1577), otherwise by RouterOS's id, narrowed by
+// the pushed chain and action because an id can be reused after a reboot
+// (#1627). An empty chain or action is left out, never filled in. '' when
+// the rule has neither a comment of its own nor an id.
+export function matcherFor(
+  rules: readonly Pick<RouterFilterRule, 'comment'>[],
+  rule: Pick<RouterFilterRule, 'comment' | 'chain' | 'action' | 'id'>,
+): string {
+  if (rule.comment && rules.filter((r) => r.comment === rule.comment).length <= 1) {
     return `[find comment=${quoteValue(rule.comment)}]`
   }
-  return `[find numbers=${rule.ordinal}]`
+  if (!rule.id) return ''
+  const chain = rule.chain ? ` chain=${quoteValue(rule.chain)}` : ''
+  const action = rule.action ? ` action=${quoteValue(rule.action)}` : ''
+  return `[find where .id=${rule.id}${chain}${action}]`
 }
 
 // everyPacket: a rule whose connection-state names established or
@@ -122,6 +132,7 @@ export function proposeRules(
     } else continue
     out.push({
       ordinal: r.ordinal,
+      id: r.id,
       chain: r.chain,
       action: r.action,
       comment: r.comment,
@@ -136,11 +147,14 @@ export function proposeRules(
 
 // tagBlock is the second paste: one `set` line per ticked rule, in
 // table order. `set` rather than `add`, so pasting it again sets the
-// same thing again -- "Safe to paste again; it sets, never adds."
-export function tagBlock(table: readonly Pick<RouterFilterRule, 'ordinal' | 'comment'>[], chosen: readonly TuneRule[]): string {
+// same thing again -- "Safe to paste again; it sets, never adds." A rule
+// that cannot be addressed (matcherFor) gets no line.
+export function tagBlock(table: readonly Pick<RouterFilterRule, 'comment'>[], chosen: readonly TuneRule[]): string {
   return [...chosen]
     .sort((a, b) => a.ordinal - b.ordinal)
-    .map((r) => `/ip firewall filter set ${matcherFor(table, r)} log=yes log-prefix=${quoteValue(r.prefix)}`)
+    .map((r) => ({ matcher: matcherFor(table, r), prefix: r.prefix }))
+    .filter((r) => r.matcher !== '')
+    .map((r) => `/ip firewall filter set ${r.matcher} log=yes log-prefix=${quoteValue(r.prefix)}`)
     .join('\n')
 }
 

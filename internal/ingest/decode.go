@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 
 	"github.com/tomlawesome/mikroview/internal/textcheck"
 )
@@ -353,7 +354,13 @@ func (e AddressListEntry) validate() error {
 	return validateFieldText("comment", e.Comment)
 }
 
+// ruleIDPattern is RouterOS's .id for a rule. The bound is 64 bits of hex.
+var ruleIDPattern = regexp.MustCompile(`^\*[0-9A-Fa-f]{1,16}$`)
+
 func (r FilterRule) validate() error {
+	if r.ID != "" && !ruleIDPattern.MatchString(r.ID) {
+		return errors.New("ingest: id is not a RouterOS rule id")
+	}
 	if err := validateFieldText("comment", r.Comment); err != nil {
 		return err
 	}
