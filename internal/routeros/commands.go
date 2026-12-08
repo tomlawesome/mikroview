@@ -5,6 +5,7 @@ package routeros
 import (
 	"fmt"
 	"net"
+	"regexp"
 	"strings"
 
 	"github.com/tomlawesome/mikroview/internal/blcatalogue"
@@ -879,6 +880,9 @@ func ResetBuiltinLoggingAction(name string) string {
 	return fmt.Sprintf(`/system logging action set [find name=%s] target=%s`, name, name)
 }
 
+// plainActionName is a logging action name that needs no quoting.
+var plainActionName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
+
 // RemoveLoggingActionCommands is the fix for a non-built-in action still
 // sending logs to this instance (#1373): remove the rules that feed it
 // before removing the action itself, since RouterOS refuses to remove
@@ -886,7 +890,16 @@ func ResetBuiltinLoggingAction(name string) string {
 // name=name]` match the router's own copy however many rules or none
 // point at it, the same guarded-lookup shape every other command in
 // this package uses rather than assuming a fixed id.
+//
+// The name is the router's own report, so it is encoded here, where the
+// command is built: a plain name stays bare, anything else goes in as one
+// quoted string (#1547). Both quoted lookups match on a router
+// (docs/routeros-verification-logs/7.23.3-find.log, which also shows
+// RouterOS itself allowing only letters and digits in an action's name).
 func RemoveLoggingActionCommands(name string) []string {
+	if !plainActionName.MatchString(name) {
+		name = `"` + QuoteScriptString(name) + `"`
+	}
 	return []string{
 		fmt.Sprintf(`/system logging remove [find action=%s]`, name),
 		fmt.Sprintf(`/system logging action remove [find name=%s]`, name),

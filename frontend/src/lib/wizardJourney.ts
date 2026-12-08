@@ -451,7 +451,8 @@ export function journey(o: JourneyOptions): boolean {
             plain(L)
           }
         })
-      if (!swapped && k >= 0.85 && t > SLIDE_END - T(400)) {
+      /* under the cover, or on the first frame after it if a stalled or hidden tab drew none then (#1631) */
+      if (!swapped && t > SLIDE_END - T(400) && (k >= 0.85 || t >= SLIDE_END)) {
         swapped = true
         o.swap()
       }

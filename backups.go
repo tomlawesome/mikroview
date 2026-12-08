@@ -215,10 +215,30 @@ func (r *backupRuntime) Start() error {
 	r.cancel = cancel
 	go func() {
 		if err := srv.Serve(ctx, ln); err != nil && ctx.Err() == nil {
-			r.log.Error(err.Error())
+			r.listenerDied(ln, err)
 		}
 	}()
 	return nil
+}
+
+// listenerDied records that ln stopped serving although nobody closed the
+// drop box, so State stops claiming a port nothing answers on and Start
+// can bind again. The stored switch position is left alone: no admin moved
+// the switch.
+//
+// Only if ln is still the current listener: this runs on ln's own
+// goroutine, and by the time it gets here an admin may have closed the box
+// and opened it again.
+func (r *backupRuntime) listenerDied(ln net.Listener, err error) {
+	r.log.Error(fmt.Sprintf("router backups: the drop box stopped listening: %v", err))
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.ln != ln {
+		return
+	}
+	r.cancel()
+	r.ln = nil
+	r.cancel = nil
 }
 
 // Stop closes the drop box: the listener stops accepting, and every

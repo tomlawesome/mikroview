@@ -216,6 +216,62 @@ describe('WanDoors', () => {
     expect(screen.getByText('nmap -Pn -p 22 your-public-address')).toBeTruthy()
   })
 
+  it('prints a pushed IPv6 address in the check as it is', async () => {
+    withDeviceWans([{ id: 'core', iface: 'ether1' }])
+    vi.mocked(fetchWanDoors).mockImplementation(async (device, wan) => ({
+      devices: [
+        {
+          id: device,
+          name: 'rb5009',
+          wan,
+          publicAddress: '2001:db8::9',
+          doors: [{ label: '#5', ordinal: 5, dstPort: '22', proto: 'tcp' }],
+          services: null,
+        },
+      ],
+    }))
+    await open()
+
+    expect(screen.getByTestId('wd-probe-core').textContent).toMatch(/^nmap -Pn -p 22 2001:db8::9(\s*\S)?$/)
+  })
+
+  it.each([
+    '203.0.113.9;id',
+    '$(id)',
+    '203.0.113.9 -oN x',
+    '-iL',
+    '2001:db8::1%;id',
+    'router.example.net',
+  ])('shows the placeholder, not the text, when the pushed address is %s', async (bad) => {
+    withDeviceWans([{ id: 'core', iface: 'ether1' }])
+    vi.mocked(fetchWanDoors).mockImplementation(async (device, wan) => ({
+      devices: [
+        {
+          id: device,
+          name: 'rb5009',
+          wan,
+          publicAddress: bad,
+          doors: [{ label: '#5', ordinal: 5, dstPort: '22', proto: 'tcp' }],
+          services: null,
+        },
+      ],
+    }))
+    await open()
+
+    expect(screen.getByTestId('wd-probe-core').textContent).toMatch(/^nmap -Pn -p 22 your-public-address(\s*\S)?$/)
+    expect(document.body.textContent).not.toContain(bad)
+  })
+
+  it('prints no check line at all when the device has no ports', async () => {
+    withDeviceWans([{ id: 'core', iface: 'ether1' }])
+    vi.mocked(fetchWanDoors).mockImplementation(async (device, wan) => ({
+      devices: [{ id: device, name: 'rb5009', wan, publicAddress: '203.0.113.9', doors: [], services: [] }],
+    }))
+    await open()
+
+    expect(screen.queryByTestId('wd-probe-core')).toBeNull()
+  })
+
   it('shows the fixed caveat and the empty-device line honestly', async () => {
     withDeviceWans([{ id: 'core', iface: 'ether1' }])
     vi.mocked(fetchWanDoors).mockImplementation(async (device, wan) => ({
