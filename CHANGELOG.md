@@ -87,6 +87,10 @@ rewritten.
 
 ### Fixed
 
+- **An admin action now survives a power cut right after the click** (#1393).
+  Forcing a segment off the map, judging a flag and the other decommission and
+  flag actions are saved before the page is told they worked. A busy range of
+  unknown senders also no longer pushes out a router that keeps retrying.
 - **The browser reads IPv6 addresses as the server does** (#1486). A public
   IPv6 address now gets the investigate button and counts as outside, a
   private or link-local one counts as inside, and `networks.home` IPv6 prefixes
