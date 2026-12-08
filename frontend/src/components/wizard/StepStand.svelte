@@ -14,9 +14,8 @@
   // push/backup's Undo from POST /api/setup/commands' own Undo builders
   // (wizardRun.undoTextFor, backed by internal/routeros/commands.go's
   // Undo* functions), and the tagged-rules Undo from wizardTune.undoBlock
-  // against the same pushed rule table StepTune reads -- for the rules this
-  // run tagged, or, on a reopened ledger, the rules the push shows tagged
-  // (taggedInPush) -- nothing here
+  // -- for the tags this run set, or, on a reopened ledger, the tags the
+  // push shows (taggedInPush) -- nothing here
   // hand-writes a RouterOS line (docs/decisions/observe-never-probe.md).
 
   import { fetchRouterRules, type RouterFilterRule, type RouterTable } from '../../lib/api'
@@ -32,11 +31,11 @@
   // (#1360), so it counts in neither.
   const k = $derived(rows.filter((r) => !r.done && !r.offer).length)
 
-  // The tagged-rules row's own Undo needs the actual pushed rule table
-  // to address each rule the same way the tagging block did (matcherFor,
-  // by comment where it is unique, by position otherwise) -- the same
-  // read StepTune makes, fetched here only once this step is reached and
-  // only when there is a tagged row to undo.
+  // The tagged-rules row's own Undo finds each rule by its tag. The tags
+  // this run set are remembered; a reopened ledger has none, and takes
+  // them from the pushed rule table -- the same read StepTune makes,
+  // fetched here only once this step is reached and only when there is a
+  // tagged row to undo.
   const device = $derived(wizardRun.rulesDevice)
   let table = $state<RouterTable<RouterFilterRule> | null>(null)
   $effect(() => {
@@ -52,7 +51,11 @@
     }
   })
   const tuneUndoText = $derived(
-    table ? undoBlock(table.rules, wizardRun.tuneChosen.length ? wizardRun.tuneChosen : taggedInPush(table.rules)) : '',
+    undoBlock(
+      wizardRun.tuneChosen.length
+        ? wizardRun.tuneChosen.map((r) => r.prefix)
+        : taggedInPush(table?.rules ?? []).map((r) => r.logPrefix),
+    ),
   )
 
   function undoTextFor(id: LedgerRowId): string {
