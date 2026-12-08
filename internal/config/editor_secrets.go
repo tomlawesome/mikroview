@@ -595,9 +595,10 @@ func valueEnd(text string, lines []int, i int, s secretSite) (int, bool) {
 			return 0, false
 		}
 		for j := i + 1; j < len(text); j++ {
-			if text[j] == '\\' {
+			switch text[j] {
+			case '\\':
 				j++
-			} else if text[j] == '"' {
+			case '"':
 				return j + 1, true
 			}
 		}
