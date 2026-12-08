@@ -363,9 +363,10 @@ without one, so the wizard is never reached keyless.
   admin sees a notice in the banner at the top of the app and a
   **Delete history files** action on the disk card in Settings. Click
   it once to arm it, again to confirm, then enter your password. The
-  deletion is recorded in the audit log as `history.delete`. The notice
-  stays until the files are deleted or history is turned back on. No
-  config setting deletes history.
+  deletion is recorded in the audit log as `history.delete`. One that
+  could not remove everything is recorded too, with what is still on
+  disk. The notice stays until the files are deleted or history is turned
+  back on. No config setting deletes history.
 - `history.keyFile` — path to a master key file that you generate.
   **Required from v0.7.0:** without a usable key MikroView does not
   start ([CFG-0083](#cfg-0083)). It seals the event history, the state
@@ -5803,7 +5804,7 @@ route keeps as-is, such as the preferences document, accept any keys.
 | `PUT /api/settings/store` | admin-only: set `store.maxMemory` on the running instance -- stores the figure and resizes the event ring to match, growing keeps everything held, shrinking drops the oldest events first. Body `{"maxMemory": <bytes>}`. Refused with 400 if outside the allowed range, rather than clamped (see [How events are stored](#how-events-are-stored)). Audit-logged as `settings.store_max_memory` |
 | `GET /api/settings/history` | admin-only: the on-disk event history's state -- `keyed` (a usable key file is mounted), `enabled`, the two caps, `held` (the window actually on disk: days, oldest, newest, bytes -- `null` when nothing is), `capped` (the byte cap rather than the day count is what last dropped a day), `bytesPerDay` (the newest complete day's file size, 0 if there isn't one), and the bounds a new figure must sit within: `minDays` (1), `maxDays` (365) and `minBytes` (1 MiB). `days` can be above `maxDays` when a larger figure was already in force; it is kept, never clamped. Admin for the read as well as the write, unlike the memory group: it names how much custody data this deployment keeps and how far back it reaches |
 | `PUT /api/settings/history` | admin-only: turn the on-disk event history on or off and set its two caps. Body `{"enabled": <bool>, "days": <int>, "maxBytes": <bytes>}`, answering with the same shape `GET` returns. Turning it on takes what the event buffer already holds and everything after; turning it off stops writing and keeps every retained file (#1354) -- deleting them is the route below. `days` below 1 or `maxBytes` below 1 MiB is refused with a 400, and so is `days` above 365 unless it is the figure already in force (so an install that kept more can still change the byte cap or the switch); a request to turn it on with no key file mounted is refused with a 409. Audit-logged as `settings.history` |
-| `DELETE /api/settings/history/files` | admin-only: delete every retained history file while history is off (#1354) -- the only way retained history is deleted wholesale. Body `{"password": "<your password>"}`, re-checked like the other password prompts and rate-limited with them: a wrong one is a 401 (`incorrect password`). Refused with a 409 while history is on. Answers with the same shape `GET` returns. Audit-logged as `history.delete`, with the days, bytes and date range deleted |
+| `DELETE /api/settings/history/files` | admin-only: delete every retained history file while history is off (#1354) -- the only way retained history is deleted wholesale. Body `{"password": "<your password>"}`, re-checked like the other password prompts and rate-limited with them: a wrong one is a 401 (`incorrect password`). Refused with a 409 while history is on. Answers with the same shape `GET` returns. Audit-logged as `history.delete`, with the days, bytes and date range deleted. If not everything could be removed the answer is a 500, and the entry also says what is still on disk |
 | `GET /api/settings/geo` | admin-only (#1352): the Engine Room's "Country and network owner" card -- which country source is live, each source's fetch state, and whether an IPinfo or MaxMind key is set and by whom. Never the key itself (see [GeoIP country flags](#geoip-country-flags-optional)) |
 | `PUT /api/settings/geo/ipinfo` | admin-only (#1352): store an IPinfo Lite token, `{"token": "..."}`, sealed under the history key. Needs a mounted `history.keyFile` |
 | `DELETE /api/settings/geo/ipinfo` | admin-only (#1352): remove the stored IPinfo token |

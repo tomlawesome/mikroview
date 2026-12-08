@@ -521,6 +521,11 @@ type Server struct {
 	// change sent twice could be recorded twice. Held from reading the
 	// state to the audit entry, never while the email is sent (#1547).
 	routerBackupSwitchMu sync.Mutex
+
+	// historyFilesMu serializes handleHistoryFilesDelete from reading what
+	// is held to the audit entry, so two deletes at once cannot both
+	// record the same days as deleted (#1547).
+	historyFilesMu sync.Mutex
 }
 
 // route is one registered endpoint. Routes are declared as data rather

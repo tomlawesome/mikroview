@@ -98,6 +98,26 @@ func TestHistoryFilesPartialDeleteWithUnreadableRemainderIsAudited(t *testing.T)
 	}
 }
 
+// What was held could not be read, and then could: whether anything went is
+// unknown, so the entry says so rather than claiming nothing was held.
+func TestHistoryFilesFailedDeleteWithUnreadableStartIsAudited(t *testing.T) {
+	ctl := offWithFilesHistory()
+	ctl.state.Held = nil
+	ctl.deleteErr = errors.New("remove failed")
+	ctl.leftAfterDelete = &HistoryHeld{Days: 12, Oldest: "2026-08-21", Newest: "2026-09-02", Bytes: 400000000}
+	_, ts, admin := historyFilesServer(t, ctl)
+
+	resp, body := deleteHistoryFiles(t, admin, ts, fixtureAdminPassword)
+	if resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("a failed delete returned %d, want 500: %s", resp.StatusCode, body)
+	}
+	entries := auditEntriesFor(t, admin, ts, "history.delete")
+	want := "what was held could not be read; not all deleted, still on disk: 12 days, 400000000 bytes, 2026-08-21–2026-09-02"
+	if len(entries) != 1 || entries[0].Detail != want {
+		t.Errorf("entries = %+v, want one with detail %q", entries, want)
+	}
+}
+
 // An error that removed nothing changed nothing, so there is nothing to
 // record.
 func TestHistoryFilesDeleteThatRemovedNothingIsNotAudited(t *testing.T) {
