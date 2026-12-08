@@ -372,6 +372,38 @@ describe('secrets with references and several-line values', () => {
       ),
     ).toBeTruthy()
   })
+
+  it('still hides the values of a file with CRLF line breaks once something was typed', async () => {
+    await openEditor({ text: REF_TEXT.replaceAll('\n', '\r\n') })
+    vi.mocked(revealConfigSecrets).mockResolvedValue({
+      secrets: { 'oidc.clientSecret@1a2b3c4d': MULTI.replaceAll('\n', '\r\n'), 'oidc.cookieSecret@5e6f7a8b': 'FAKE3' },
+    })
+    await show()
+    // A textarea gives back plain line breaks.
+    await type(textarea().value.replaceAll('\r\n', '\n') + '\n# typed')
+    await hide()
+    expect(configEditorState.text).not.toContain('FAKE')
+    expect(configEditorState.text.replaceAll('\r', '')).toBe(REF_TEXT + '\n# typed')
+  })
+
+  it('after Carry forward on a shown hidden file, the button says whether its secrets still show', async () => {
+    const FILE = 'oidc:\n  clientSecret: FAKE1\nbad: [\n'
+    await openEditor({ text: '<<secret:file@1a2b3c4d>>' })
+    vi.mocked(revealConfigSecrets).mockResolvedValue({ secrets: { 'file@1a2b3c4d': FILE } })
+    await show()
+
+    vi.mocked(carryForwardConfig).mockResolvedValue({ text: FILE, changes: [], problems: [] })
+    await configEditorState.carryForward()
+    flushSync()
+    expect(screen.getByRole('button', { name: 'Hide secrets' })).toBeTruthy()
+
+    const hidden = 'oidc:\n  clientSecret: <<secret:oidc.clientSecret@5e6f7a8b>>\n'
+    vi.mocked(carryForwardConfig).mockResolvedValue({ text: hidden, changes: [], problems: [] })
+    await configEditorState.carryForward()
+    flushSync()
+    expect(textarea().value).toBe(hidden)
+    expect(screen.getByRole('button', { name: 'Show secrets' })).toBeTruthy()
+  })
 })
 
 describe('Download', () => {

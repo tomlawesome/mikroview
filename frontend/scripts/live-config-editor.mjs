@@ -4,7 +4,7 @@
 // Settings' Config card, give the password again, see the editor holding
 // the running config's own text, type a key MikroView does not know and
 // watch a problem appear once typing pauses, press Carry forward, keep a
-// snapshot, and close.
+// snapshot, download it, show the secrets, and close.
 //
 // What a component test over a mocked API cannot prove, and this does:
 //
@@ -14,14 +14,14 @@
 //  - the Problems rail is fed by the real validator, the same one as
 //    -validate-config, and names the line that was typed;
 //  - Carry forward and Snapshot answer, and the server keeps a snapshot
-//    of the old text before Carry forward changes anything.
+//    of the old text before Carry forward changes anything;
+//  - downloading a snapshot gives that snapshot's own password, and the
+//    editor's text still shows its own afterwards (#1547).
 //
-// Nothing here downloads: the gate's browser has nowhere to put a file,
-// and Download is the same POST the unit tests cover. Setup-only mode
-// needs a refused config at start-up, which the shared instance cannot
-// have, so it is not driven here either -- say so in the MR.
+// Setup-only mode needs a refused config at start-up, which the shared
+// instance cannot have, so it is not driven here -- say so in the MR.
 //
-// Leaves up to two snapshots behind (the server keeps five); nothing
+// Leaves up to four snapshots behind (the server keeps five); nothing
 // else in the suite reads them.
 
 import { readFileSync } from 'node:fs'
@@ -83,22 +83,26 @@ if ((await problem.count()) > 0) {
 
 // --- Carry forward ------------------------------------------------------------
 
-await page.click(`${EDITOR} .actions button:text-is("Carry forward")`)
-// A headerless file asks to confirm the guessed schema first.
-const guess = page.locator(`${EDITOR} button`, { hasText: /^Carry forward from schema/ })
-if (await guess.isVisible().catch(() => false)) await guess.click()
-await page
-  .waitForFunction(
-    (sel) => {
-      const btn = Array.from(document.querySelectorAll(`${sel} .actions button`)).find((b) =>
-        (b.textContent ?? '').includes('Carry'),
-      )
-      return btn && btn.textContent.trim() === 'Carry forward'
-    },
-    EDITOR,
-    { timeout: 15000 },
-  )
-  .catch(() => {})
+async function carryForward() {
+  await page.click(`${EDITOR} .actions button:text-is("Carry forward")`)
+  // A headerless file asks to confirm the guessed schema first.
+  const guess = page.locator(`${EDITOR} button`, { hasText: /^Carry forward from schema/ })
+  if (await guess.isVisible().catch(() => false)) await guess.click()
+  await page
+    .waitForFunction(
+      (sel) => {
+        const btn = Array.from(document.querySelectorAll(`${sel} .actions button`)).find((b) =>
+          (b.textContent ?? '').includes('Carry'),
+        )
+        return btn && btn.textContent.trim() === 'Carry forward'
+      },
+      EDITOR,
+      { timeout: 15000 },
+    )
+    .catch(() => {})
+}
+
+await carryForward()
 const carryError = await page.locator(`${EDITOR} .msg.error`).textContent().catch(() => null)
 check(!carryError, `Carry forward answers without an error -- ${carryError ?? 'none'}`)
 check((await page.inputValue(TEXT)).length > 0, 'the editor still holds text after Carry forward')
@@ -129,6 +133,52 @@ check(
   (await page.locator(`${EDITOR} .snap`, { hasText: 'live-config-editor' }).count()) > 0,
   'the new snapshot is listed with its note',
 )
+
+// --- two texts, two passwords ----------------------------------------------------
+
+const PASSWORD = { kept: 'FAKE-kept-in-the-snapshot', editor: 'FAKE-typed-afterwards' }
+const base = (await page.inputValue(TEXT)).replace(/\n*$/, '')
+const withPassword = (pw) => `${base}\nnotify: {smtp: {password: ${pw}}}\n`
+
+await page.fill(TEXT, withPassword(PASSWORD.kept))
+await page.click(`${EDITOR} .actions button:text-is("Snapshot")`)
+await page.fill(`${EDITOR} input[type="text"]`, 'live-kept-password')
+await page.click(`${EDITOR} button:text-is("Keep snapshot")`)
+const kept = page.locator(`${EDITOR} .snap`, { hasText: 'live-kept-password' }).first()
+await kept.waitFor({ timeout: 10000 })
+
+// Carry forward puts what was typed behind a placeholder.
+await page.fill(TEXT, withPassword(PASSWORD.editor))
+await carryForward()
+await page
+  .waitForFunction((sel) => document.querySelector(sel)?.value.includes('<<secret:notify.smtp.password@'), TEXT, { timeout: 15000 })
+  .catch(() => {})
+const hidden = await page.inputValue(TEXT)
+check(
+  hidden.includes('<<secret:notify.smtp.password@') && !hidden.includes(PASSWORD.editor),
+  'Carry forward hides the password that was typed',
+)
+
+const [download] = await Promise.all([
+  page.waitForEvent('download', { timeout: 15000 }),
+  kept.locator('button:text-is("Download")').click(),
+])
+let downloaded = ''
+for await (const chunk of await download.createReadStream()) downloaded += chunk
+check(
+  downloaded.includes(PASSWORD.kept) && !downloaded.includes(PASSWORD.editor),
+  'the downloaded snapshot holds its own password',
+)
+
+await page.click(`${EDITOR} .actions button:text-is("Show secrets")`)
+await page.locator(`${EDITOR} .actions button:text-is("Hide secrets")`).waitFor({ timeout: 15000 }).catch(() => {})
+const revealed = await page.inputValue(TEXT)
+check(
+  revealed.includes(PASSWORD.editor) && !revealed.includes(PASSWORD.kept),
+  "Show secrets gives the editor's own password, not the snapshot's",
+)
+await page.click(`${EDITOR} .actions button:text-is("Hide secrets")`)
+check((await page.inputValue(TEXT)) === hidden, 'Hide secrets puts the placeholder back')
 
 // --- Close --------------------------------------------------------------------
 

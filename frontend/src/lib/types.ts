@@ -2597,7 +2597,8 @@ interface ConfigHeader {
 }
 
 /** POST /api/config/editor/open's answer. `text` is masked: each secret
- *  value is a `<<secret:key>>` placeholder. */
+ *  value is a `<<secret:key@id>>` placeholder, or the whole text is one
+ *  `<<secret:file@id>>` when the secrets could not be told apart. */
 export interface ConfigEditorOpen {
   text: string
   path: string
