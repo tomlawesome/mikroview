@@ -32,7 +32,7 @@ const SECTION_TARGETS = {
 
 export type SectionId = keyof typeof SECTION_TARGETS
 
-// How long to keep looking for the anchor after the view changes. The
+// How long to keep looking for the anchor once Settings has loaded. The
 // ingest section renders unconditionally once EngineRoom mounts, so
 // this only has to absorb mount timing, not wait on data.
 const ANCHOR_DEADLINE_MS = 1000
@@ -45,11 +45,24 @@ const ANCHOR_DEADLINE_MS = 1000
 export async function goToSection(id: SectionId): Promise<boolean> {
   const target = SECTION_TARGETS[id]
   appState.view = target.view
+  // Every target is in Settings, which loads on first use (#1414). This
+  // is the same import the deck makes, so it is fetched once; if it
+  // fails, the deck's card says so.
+  try {
+    await import('../components/EngineRoom.svelte')
+  } catch {
+    return false
+  }
   await tick()
 
   return new Promise((resolve) => {
     const deadline = Date.now() + ANCHOR_DEADLINE_MS
     const look = () => {
+      // The operator has gone elsewhere; do not pull them back.
+      if (appState.view !== target.view) {
+        resolve(false)
+        return
+      }
       const el = document.getElementById(target.anchor)
       if (el) {
         // block: 'center' rather than the default 'start', so a sticky

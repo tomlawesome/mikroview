@@ -71,8 +71,9 @@
   [docs/configuration.md](configuration.md) for the API and the
   server/client filtering split.
 - **UI**: Svelte, no component framework, dark professional theme,
-  ~266KB of JavaScript over the wire (~898KB before compression). CI
-  gates the bundle at 300KB gzipped, a round figure the owner set when
+  ~239KB of JavaScript over the wire at start-up (~788KB before
+  compression); the map, Settings and the blocklist builder load when
+  first opened. CI gates the start-up total at 300KB gzipped, a round figure the owner set when
   the blocklist builder (#1360) outgrew the old 265KB gate (see
   [docs/decisions/ui-framework.md](decisions/ui-framework.md) for the
   gate's own history).
