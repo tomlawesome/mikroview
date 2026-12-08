@@ -261,3 +261,23 @@ func TestSuggestedProbeIsPrintedNeverRun(t *testing.T) {
 		t.Errorf("probe built for a non-address: %+v", p)
 	}
 }
+
+// An address that carries a zone is not a plain address: no probe is
+// suggested for it, the same answer as for any non-address. Without a zone
+// the command is unchanged.
+func TestSuggestedProbeIsLeftOutForAnAddressWithAZone(t *testing.T) {
+	f := fingerprint{signals: map[Signal]string{}, servedPorts: []int{80}, webPorts: []int{80}}
+	if p := suggestProbe("2001:db8::1%eth0", f); p != nil {
+		t.Errorf("probe suggested for an address with a zone: %+v", p)
+	}
+	if p := suggestProbe("2001:db8::1%eth0", fingerprint{}); p != nil {
+		t.Errorf("fallback probe suggested for an address with a zone: %+v", p)
+	}
+	p := suggestProbe("2001:db8::1", f)
+	if p == nil {
+		t.Fatal("no probe for a plain IPv6 address")
+	}
+	if p.Command != "nmap -Pn -sV -p 80 2001:db8::1" {
+		t.Errorf("command = %q, want the plain scan line", p.Command)
+	}
+}

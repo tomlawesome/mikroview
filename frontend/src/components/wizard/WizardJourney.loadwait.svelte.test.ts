@@ -75,6 +75,19 @@ describe('WizardJourney: the first-load wait has a deadline (#1573)', () => {
     expect(decide).toHaveBeenCalledTimes(1)
   })
 
+  it('an admin whose setup status read failed decides at once, not at the deadline', async () => {
+    authState.role = 'admin'
+    appState.initialLoadDone = true
+    wizardState.status = null
+    wizardState.error = 'Could not read the setup status'
+    await mountPending()
+    await vi.advanceTimersByTimeAsync(1000)
+    await tick()
+    expect(decide).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(decide).toHaveBeenCalledTimes(1)
+  })
+
   it('never decides when not authenticated, even past the deadline', async () => {
     authState.state = 'unauthenticated' as never
     await mountPending()

@@ -1897,3 +1897,54 @@ func TestPushScriptPushesInterfaceListMembers(t *testing.T) {
 		}
 	}
 }
+
+// A plain action name stays bare in the two removal commands, rules first.
+func TestRemoveLoggingActionCommandsLeavesAPlainNameBare(t *testing.T) {
+	for _, name := range []string{"old-syslog", "a", "My_action-2"} {
+		want := []string{
+			"/system logging remove [find action=" + name + "]",
+			"/system logging action remove [find name=" + name + "]",
+		}
+		got := RemoveLoggingActionCommands(name)
+		if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+			t.Errorf("RemoveLoggingActionCommands(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// A name with spaces or symbols is quoted as one RouterOS string, and stays
+// inside the quotes as exactly two commands.
+func TestRemoveLoggingActionCommandsQuotesANameWithSpacesOrSymbols(t *testing.T) {
+	for _, tc := range []struct{ name, quoted string }{
+		{"my syslog", `"my syslog"`},
+		{`a"b$c\d`, `"a\"b\$c\\d"`},
+		{"1st-action", `"1st-action"`},
+		{"x]; /user add name=evil group=full; :put [find name=x", ""},
+	} {
+		quoted := tc.quoted
+		if quoted == "" {
+			quoted = QuoteScriptString(tc.name)
+		}
+		want := []string{
+			"/system logging remove [find action=" + quoted + "]",
+			"/system logging action remove [find name=" + quoted + "]",
+		}
+		got := RemoveLoggingActionCommands(tc.name)
+		if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+			t.Errorf("RemoveLoggingActionCommands(%q) =\n%q\nwant\n%q", tc.name, got, want)
+		}
+		for _, c := range got {
+			if strings.Contains(c, "\n") {
+				t.Errorf("a command spans lines for %q: %q", tc.name, c)
+			}
+		}
+	}
+}
+
+// The undo for the mikroview action itself does not change.
+func TestUndoSyslogCommandsIsUnchanged(t *testing.T) {
+	want := "/system logging remove [find action=mikroview]\n/system logging action remove [find name=mikroview]"
+	if got := UndoSyslogCommands("a"); got != want {
+		t.Errorf("UndoSyslogCommands = %q, want %q", got, want)
+	}
+}
