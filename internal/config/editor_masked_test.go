@@ -29,6 +29,7 @@ func TestMaskAndProblemsHoldNoPartOfASecret(t *testing.T) {
 		"explicit key": "notify:\n  smtp:\n    ? password\n    : VALUE\n",
 		"binary key":   "notify:\n  smtp:\n    !!binary cGFzc3dvcmQ=: VALUE\n",
 		"wrong indent": "notify:\n  smtp:\n    password: x\n   bad: VALUE\n",
+		"own alias":    "base: &a\n  x: *a\nnotify: &n\n  notify: *n\n  smtp:\n    password: VALUE\n",
 		"after a BOM":  "\ufeffoidc: {clientSecret: VALUE}\n",
 	}
 	for where, file := range files {
@@ -57,6 +58,22 @@ func TestMaskAndProblemsHoldNoPartOfASecret(t *testing.T) {
 					t.Errorf("%s, %q: round trip\n got %q\nwant %q", where, value, back, text)
 				}
 			}
+		}
+	}
+}
+
+// The place MaskSecrets works out for these values is wrong, or a plain
+// value cannot stand there. Only reading the masked text again shows it,
+// and the file is then hidden as a whole.
+func TestMaskHidesTheFileWhenTheMaskedTextReadsDifferently(t *testing.T) {
+	for name, text := range map[string]string{
+		"a line separator inside a block": "notify:\n  smtp:\n    password: >\n\u2028\n      FAKEPW\n",
+		"a block at its setting's indent": "oidc:\n  clientSecret:\n  >\n\n    FAKEPW\n",
+		"a tab before the closing brace":  "oidc: {clientSecret: &FAKEPW\n\t}\n",
+	} {
+		masked, held := MaskSecrets(text)
+		if file, ok := hiddenFile(masked, held); !ok || file != text {
+			t.Errorf("%s: not hidden as a whole:\n%s", name, masked)
 		}
 	}
 }

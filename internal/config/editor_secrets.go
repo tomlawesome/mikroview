@@ -282,8 +282,9 @@ func secretSites(doc *yaml.Node) (sites []secretSite, ok bool) {
 		}
 	}
 
-	// seen stops an alias that leads back to itself, and one reached many
-	// times over, from being walked again.
+	// seen stops a node reached many times over from being walked again. An
+	// alias that leads back to itself ends because only the paths to a
+	// secret are followed.
 	type visit struct {
 		node   *yaml.Node
 		path   string
@@ -338,7 +339,7 @@ func secretSites(doc *yaml.Node) (sites []secretSite, ok bool) {
 			}
 			if secret, _ := secretAt(child); secret {
 				add(child, k, v, copied || k.Kind == yaml.AliasNode)
-			} else {
+			} else if leadsToSecret(child) {
 				walk(v, child, copied || k.Kind == yaml.AliasNode)
 			}
 		}
@@ -373,6 +374,17 @@ func secretAt(path string) (secret, secretMap bool) {
 		}
 	}
 	return false, false
+}
+
+// leadsToSecret reports whether path is a map of secrets, or has a setting
+// under it that holds one.
+func leadsToSecret(path string) bool {
+	for _, sk := range secretKeys {
+		if !sk.Path && (sk.Key == path || strings.HasPrefix(sk.Key, path+".")) {
+			return true
+		}
+	}
+	return false
 }
 
 // collectAliased adds to out every node an alias under n refers to.
