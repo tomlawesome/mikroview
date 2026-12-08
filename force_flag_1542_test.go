@@ -25,6 +25,15 @@ func force1542Env(t *testing.T) (authPath string) {
 	return authPath
 }
 
+// force1542KeyedEnv is force1542Env with a history key mounted, for the
+// restore half: -backup of a plaintext source is only taken without one.
+func force1542KeyedEnv(t *testing.T) (authPath string) {
+	t.Helper()
+	authPath = force1542Env(t)
+	mountRestoreKey(t)
+	return authPath
+}
+
 func TestBackupAcceptsSingleDashForce1542(t *testing.T) {
 	authPath := force1542Env(t)
 	if err := os.WriteFile(authPath, []byte(`{"users":[]}`), 0o600); err != nil {
@@ -47,7 +56,7 @@ func TestBackupAcceptsSingleDashForce1542(t *testing.T) {
 }
 
 func TestRestoreAcceptsSingleDashForce1542(t *testing.T) {
-	authPath := force1542Env(t)
+	authPath := force1542KeyedEnv(t)
 	backupPath := filepath.Join(t.TempDir(), "mikroview.backup")
 	if err := writeBackup(backupPath, true, map[string][]byte{"auth": []byte(`{"users":[]}`)}); err != nil {
 		t.Fatalf("writeBackup: %v", err)

@@ -51,13 +51,43 @@ stub_bin() {
 exit 0
 EOF
   chmod +x "$dir/sleep"
-  # A no-op chown: the key helper's script chowns to uid 1000, which the
-  # sandbox below (a plain directory, not a volume) cannot do unprivileged.
-  cat >"$dir/chown" <<'EOF'
+  # A chown that changes nothing: the key helper's script chowns to uid 1000,
+  # which the sandbox below (a plain directory, not a volume) cannot do
+  # unprivileged. STUB_CHOWN_RC makes it refuse; STUB_CHOWN_LOG records the
+  # mode of the file it was asked to give away, which must already be 600;
+  # STUB_CHOWN_GO holds it until that file appears (a barrier for the
+  # two-installers case, with the held ones named in STUB_CHOWN_REACHED_DIR).
+  cat >"$dir/probe" <<'EOF'
 #!/bin/sh
+# Appends the mode of every file in keys/ to STUB_PROBE_LOG.
+[ -n "${STUB_PROBE_LOG:-}" ] || exit 0
+for f in "$STUB_ETC"/keys/* "$STUB_ETC"/keys/.[!.]* "$STUB_ETC"/keys/..?*; do
+  [ -f "$f" ] && stat -c '%a %n' "$f" >>"$STUB_PROBE_LOG"
+done
 exit 0
 EOF
+  chmod +x "$dir/probe"
+  cat >"$dir/chown" <<'EOF'
+#!/bin/sh
+"${0%/*}/probe"
+if [ -n "${STUB_CHOWN_GO:-}" ]; then
+  : >"$STUB_CHOWN_REACHED_DIR/$$"
+  i=0
+  while [ ! -e "$STUB_CHOWN_GO" ] && [ "$i" -lt 100 ]; do /bin/sleep 0.1; i=$((i + 1)); done
+fi
+if [ -n "${STUB_CHOWN_LOG:-}" ]; then
+  for last; do :; done
+  [ ! -f "$last" ] || stat -c '%a %n' "$last" >>"$STUB_CHOWN_LOG"
+fi
+exit "${STUB_CHOWN_RC:-0}"
+EOF
   chmod +x "$dir/chown"
+  # ln and chmod run for real, after recording the modes in keys/, unless
+  # STUB_LN_RC / STUB_CHMOD_RC make them fail: how a filesystem without hard
+  # links and a refused chmod are made here.
+  printf '#!/bin/sh\n"${0%%/*}/probe"\n[ -z "${STUB_LN_RC:-}" ] || exit "$STUB_LN_RC"\nexec %s "$@"\n' "$(command -v ln)" >"$dir/ln"
+  printf '#!/bin/sh\n"${0%%/*}/probe"\n[ -z "${STUB_CHMOD_LOG:-}" ] || echo called >>"$STUB_CHMOD_LOG"\n[ -z "${STUB_CHMOD_RC:-}" ] || exit "$STUB_CHMOD_RC"\nexec %s "$@"\n' "$(command -v chmod)" >"$dir/chmod"
+  chmod +x "$dir/ln" "$dir/chmod"
   # A fake curl that answers healthz on the first try unless
   # STUB_CURL_RC says otherwise -- nothing in this suite ever really
   # listens on the ports install.sh prints, so the real curl would sit
@@ -103,7 +133,11 @@ case "$1" in
         esac
         eval "script=\${$#}"
         script="$(printf '%s' "$script" | sed "s#/etc/mikroview#$STUB_ETC#g")"
-        sh -c "$script"
+        # STUB_URANDOM stands in for the random source (a short file, or a
+        # path that does not exist, for a read that fails).
+        [ -z "${STUB_URANDOM:-}" ] || script="$(printf '%s' "$script" | sed "s#/dev/u\{0,1\}random#$STUB_URANDOM#g")"
+        # alpine's default umask, whatever the host's is.
+        ( umask 022; sh -c "$script" )
         exit $?
         ;;
     esac
@@ -356,6 +390,178 @@ for odd in odd-dangling odd-empty odd-locked odd-lockeddir; do
   check "$(case "$out" in *"a key now lives"*) echo false;; *) echo true;; esac)" \
     "$odd: and no fresh-key announcement is printed"
 done
+
+# --- FIX-C1: the key is never readable by group or others -------------------
+# keys_left <label>: what the keys folder holds, one name per line.
+keys_left() { ls -A "$TMP/$1/etc/keys" 2>/dev/null || true; }
+mode_of() { stat -c %a "$1" 2>/dev/null || echo none; }
+# private_log <file>: true when the log has lines and every mode in it is
+# free of group and other bits.
+private_log() {
+  if [ -s "$1" ] && awk '{ if ($1 % 100 != 0) bad = 1 } END { exit bad }' "$1"; then echo true; else echo false; fi
+}
+# never_open <file>: true when no mode in the (possibly absent) log has
+# group or other bits.
+never_open() {
+  if [ ! -e "$1" ] || awk '{ if ($1 % 100 != 0) bad = 1 } END { exit bad }' "$1"; then echo true; else echo false; fi
+}
+announced() { printf '%s\n' "$1" | grep -c 'a key now lives' || true; }
+exit_of_helper() { printf '%s' "$1" | sed -n 's/.*exited \([0-9][0-9]*\).*/\1/p' | head -n1; }
+
+# A fresh install: complete, private, handed to uid 1000 while still private.
+mkdir -p "$TMP/key-private"
+ARGS=(); ENV_VARS=(STUB_CHOWN_LOG="$TMP/key-private/chown.log" STUB_PROBE_LOG="$TMP/key-private/probe.log"); WITH_DOCKER=true
+run key-private
+K="$TMP/key-private/etc/keys/history.key"
+check "$([ -f "$K" ] && [ "$(wc -c <"$K")" -eq 45 ] && [ "$(mode_of "$K")" = "600" ] && echo true || echo false)" \
+  "a fresh install leaves a 45-byte key with mode 600"
+check "$(private_log "$TMP/key-private/chown.log")" \
+  "the key was mode 600 at the moment it was given to uid 1000"
+check "$(never_open "$TMP/key-private/probe.log")" \
+  "no file in keys/ was group- or other-accessible at any step the helper took"
+check "$([ "$(keys_left key-private)" = "history.key" ] && echo true || echo false)" \
+  "nothing but history.key is left in keys/"
+check "$([ "$(announced "$out")" = "1" ] && [ "$rc" -eq 0 ] && echo true || echo false)" \
+  "the key is announced once and the install exits 0 (rc=$rc)"
+check "$([ "$(mode_of "$TMP/key-private/etc/keys")" = "755" ] && echo true || echo false)" \
+  "keys/ itself keeps the mode a fresh install gives it (755 under umask 022), so uid 1000 can reach it"
+
+# chown refused: no key, no temp file, no announcement, on to the run line.
+mkdir -p "$TMP/key-chown-refused"
+ARGS=(); ENV_VARS=(STUB_CHOWN_RC=1 STUB_PROBE_LOG="$TMP/key-chown-refused/probe.log"); WITH_DOCKER=true
+run key-chown-refused
+check "$([ ! -e "$TMP/key-chown-refused/etc/keys/history.key" ] && echo true || echo false)" \
+  "a refused chown leaves no history.key"
+check "$([ -z "$(keys_left key-chown-refused)" ] && echo true || echo false)" \
+  "and no temp file or other key material in keys/"
+check "$(never_open "$TMP/key-chown-refused/probe.log")" \
+  "and nothing in keys/ was group- or other-accessible at any step"
+check "$(case "$out" in *"could not check for or create"*) echo true;; *) echo false;; esac)" \
+  "and the failure message is printed"
+check "$([ "$(announced "$out")" = "0" ] && echo true || echo false)" "and nothing is announced"
+helper_rc="$(exit_of_helper "$out")"
+check "$([ -n "$helper_rc" ] && [ "$helper_rc" != "0" ] && [ "$helper_rc" != "3" ] && echo true || echo false)" \
+  "and the helper's exit code is neither 0 nor 3 (was ${helper_rc:-none})"
+check "$(case "$calls" in *"run -d --name mikroview"*) echo true;; *) echo false;; esac)" \
+  "and the install goes on to the run line"
+check "$([ "$rc" -eq 0 ] && echo true || echo false)" "and exits 0 (rc=$rc)"
+# Run again after chown works: the key is made and announced.
+mkdir -p "$TMP/key-chown-works-again"
+cp -a "$TMP/key-chown-refused/etc" "$TMP/key-chown-works-again/etc"
+ARGS=(); ENV_VARS=(); WITH_DOCKER=true
+run key-chown-works-again
+K="$TMP/key-chown-works-again/etc/keys/history.key"
+check "$([ -f "$K" ] && [ "$(wc -c <"$K")" -eq 45 ] && [ "$(mode_of "$K")" = "600" ] && [ "$(announced "$out")" = "1" ] && echo true || echo false)" \
+  "a later run, with chown working, makes the key and announces it"
+
+# chmod refused: the same -- unless the helper never needed chmod at all
+# (a key created private from the start), in which case the key is made
+# and chmod was never asked.
+mkdir -p "$TMP/key-chmod-refused"
+ARGS=(); ENV_VARS=(STUB_CHMOD_RC=1 STUB_CHMOD_LOG="$TMP/key-chmod-refused/chmod.log"); WITH_DOCKER=true
+run key-chmod-refused
+K="$TMP/key-chmod-refused/etc/keys/history.key"
+if [ -e "$K" ]; then
+  check "$([ ! -s "$TMP/key-chmod-refused/chmod.log" ] && [ "$(wc -c <"$K")" -eq 45 ] && [ "$(mode_of "$K")" = "600" ] && [ "$(announced "$out")" = "1" ] && echo true || echo false)" \
+    "a key made while chmod is refused is only made without asking chmod, and is 45 bytes, mode 600"
+else
+  check "$([ -z "$(keys_left key-chmod-refused)" ] && [ "$(announced "$out")" = "0" ] && [ "$rc" -eq 0 ] && echo true || echo false)" \
+    "a refused chmod leaves no history.key and no temp file, announces nothing, and the install goes on"
+fi
+
+# A short or failed read of random bytes publishes nothing.
+printf 'short' >"$TMP/short-random.bin"
+for rnd in short-random.bin does-not-exist.bin; do
+  lbl="key-random-${rnd%%.*}"
+  mkdir -p "$TMP/$lbl"
+  ARGS=(); ENV_VARS=(STUB_URANDOM="$TMP/$rnd"); WITH_DOCKER=true
+  run "$lbl"
+  check "$([ ! -e "$TMP/$lbl/etc/keys/history.key" ] && [ -z "$(keys_left "$lbl")" ] && echo true || echo false)" \
+    "$rnd: a short or failed random read leaves no history.key and no temp file"
+  check "$(case "$out" in *"could not check for or create"*) echo true;; *) echo false;; esac)" \
+    "$rnd: and the failure message is printed"
+  check "$([ "$(announced "$out")" = "0" ] && [ "$rc" -eq 0 ] && echo true || echo false)" \
+    "$rnd: and nothing is announced (rc=$rc)"
+  # The failure text must stay true: where it says nothing was changed,
+  # keys/ holds nothing.
+  check "$(case "$out" in *"nothing in the volume was changed"*) [ -z "$(keys_left "$lbl")" ] && echo true || echo false;; *) echo true;; esac)" \
+    "$rnd: a failure that claims nothing in the volume was changed leaves keys/ empty"
+done
+
+# Killed before publishing: a stray private temp file does not stop the next run.
+mkdir -p "$TMP/key-stray-temp/etc/keys"
+printf 'partial' >"$TMP/key-stray-temp/etc/keys/.history.key.tmp-stray"; chmod 600 "$TMP/key-stray-temp/etc/keys/.history.key.tmp-stray"
+ARGS=(); ENV_VARS=(); WITH_DOCKER=true
+run key-stray-temp
+K="$TMP/key-stray-temp/etc/keys/history.key"
+check "$([ -f "$K" ] && [ "$(wc -c <"$K")" -eq 45 ] && [ "$(mode_of "$K")" = "600" ] && [ "$(announced "$out")" = "1" ] && echo true || echo false)" \
+  "a stray temp file from a killed run does not stop the next run making a key"
+
+# Killed after publishing: the key is complete and private, and is left alone.
+mkdir -p "$TMP/key-after-publish/etc/keys"
+head -c 32 /dev/zero | base64 >"$TMP/key-after-publish/etc/keys/history.key"; chmod 600 "$TMP/key-after-publish/etc/keys/history.key"
+printf 'partial' >"$TMP/key-after-publish/etc/keys/.history.key.tmp-stray"; chmod 600 "$TMP/key-after-publish/etc/keys/.history.key.tmp-stray"
+before_key="$(cat "$TMP/key-after-publish/etc/keys/history.key")"
+ARGS=(); ENV_VARS=(); WITH_DOCKER=true
+run key-after-publish
+K="$TMP/key-after-publish/etc/keys/history.key"
+check "$([ "$(cat "$K")" = "$before_key" ] && [ "$(mode_of "$K")" = "600" ] && [ "$(announced "$out")" = "0" ] && [ "$rc" -eq 0 ] && echo true || echo false)" \
+  "a published key left by a killed run keeps its bytes and mode, and is not announced again"
+
+# No hard links on the filesystem: a key is still made, private from the start.
+mkdir -p "$TMP/key-no-links"
+ARGS=(); ENV_VARS=(STUB_LN_RC=1 STUB_CHOWN_LOG="$TMP/key-no-links/chown.log" STUB_PROBE_LOG="$TMP/key-no-links/probe.log"); WITH_DOCKER=true
+run key-no-links
+K="$TMP/key-no-links/etc/keys/history.key"
+check "$([ -f "$K" ] && [ "$(wc -c <"$K")" -eq 45 ] && [ "$(mode_of "$K")" = "600" ] && [ "$(announced "$out")" = "1" ] && [ "$rc" -eq 0 ] && echo true || echo false)" \
+  "with hard links refused a 45-byte mode 600 key is still made and announced once"
+check "$([ "$(keys_left key-no-links)" = "history.key" ] && echo true || echo false)" \
+  "and nothing else is left in keys/"
+check "$(private_log "$TMP/key-no-links/chown.log")" \
+  "and the key was mode 600 when it was given to uid 1000"
+check "$(never_open "$TMP/key-no-links/probe.log")" \
+  "and nothing in keys/ was group- or other-accessible at any step"
+
+# An existing key is never tightened, whoever owns it: 0644 stays 0644.
+mkdir -p "$TMP/key-existing-644/etc/keys"
+head -c 32 /dev/zero | base64 >"$TMP/key-existing-644/etc/keys/history.key"; chmod 644 "$TMP/key-existing-644/etc/keys/history.key"
+before_key="$(cat "$TMP/key-existing-644/etc/keys/history.key")"
+ARGS=(); ENV_VARS=(); WITH_DOCKER=true
+run key-existing-644
+K="$TMP/key-existing-644/etc/keys/history.key"
+check "$([ "$(cat "$K")" = "$before_key" ] && [ "$(mode_of "$K")" = "644" ] && [ "$(announced "$out")" = "0" ] && echo true || echo false)" \
+  "an existing 0644 key keeps its bytes and its mode"
+
+# Two installers at once: one key published, the loser changes nothing and
+# announces nothing. Both are held at chown until both have made their
+# temp file (or a short deadline passes), then released together.
+two="$TMP/two-installers"; mkdir -p "$two/reached" "$two/etc"
+for n in a b; do
+  stub_bin "$two/$n" true
+  : >"$two/$n/docker-calls.log"
+  ( env -i PATH="$two/$n" DOCKER_LOG="$two/$n/docker-calls.log" STUB_ETC="$two/etc" \
+      STUB_CHOWN_GO="$two/go" STUB_CHOWN_REACHED_DIR="$two/reached" \
+      "$(command -v sh)" "$INSTALL" >"$two/$n.out" 2>&1; echo $? >"$two/$n.rc" ) &
+done
+for _ in $(seq 1 50); do
+  [ "$(ls "$two/reached" | wc -l)" -ge 2 ] && break
+  sleep 0.1
+done
+: >"$two/go"
+for _ in $(seq 1 300); do
+  [ -e "$two/a.rc" ] && [ -e "$two/b.rc" ] && break
+  sleep 0.1
+done
+wait || true
+K="$two/etc/keys/history.key"
+check "$([ -e "$two/a.rc" ] && [ -e "$two/b.rc" ] && [ "$(cat "$two/a.rc")" = "0" ] && [ "$(cat "$two/b.rc")" = "0" ] && echo true || echo false)" \
+  "both installers finish and exit 0"
+check "$([ -f "$K" ] && [ "$(wc -c <"$K")" -eq 45 ] && [ "$(mode_of "$K")" = "600" ] && echo true || echo false)" \
+  "one complete mode 600 key is published"
+check "$([ "$(ls -A "$two/etc/keys")" = "history.key" ] && echo true || echo false)" \
+  "the loser's temp file is gone: only history.key is in keys/"
+check "$([ "$(cat "$two/a.out" "$two/b.out" | grep -c 'a key now lives')" = "1" ] && echo true || echo false)" \
+  "the key is announced exactly once between the two"
 
 # --- missing docker refuses plainly with a non-zero exit -------------------
 ARGS=(); ENV_VARS=(); WITH_DOCKER=false
