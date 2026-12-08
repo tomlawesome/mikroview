@@ -130,15 +130,23 @@ func layoutPosition(key string) (section, index int) {
 // why: rearranging a file whose structure cannot be read would be
 // guessing.
 func CarryForward(text, writtenBy string) (string, []Change, []TextProblem) {
+	out, changes, own := rewriteForward(text, writtenBy)
+	return out, changes, append(own, ValidateText(out)...)
+}
+
+// rewriteForward is CarryForward without the check of the result: the
+// problems are only the ones the rewrite itself met, on the lines of the
+// text it was given.
+func rewriteForward(text, writtenBy string) (string, []Change, []TextProblem) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
-		return text, nil, ValidateText(text)
+		return text, nil, nil
 	}
 	if root := documentRoot(&doc); root != nil && (root.Kind != yaml.MappingNode || root.Style&yaml.FlowStyle != 0) {
-		return text, nil, append(ValidateText(text), TextProblem{
+		return text, nil, []TextProblem{{
 			Line: root.Line, Severity: SeverityFatal.String(),
 			Message: "Carry forward needs the file's top level to be settings, one per line (key: value) -- nothing was changed",
-		})
+		}}
 	}
 
 	lines := splitLines(text)
@@ -216,8 +224,8 @@ func CarryForward(text, writtenBy string) (string, []Change, []TextProblem) {
 	// Where each top-level section starts, live or commented out.
 	var doc2 yaml.Node
 	if err := yaml.Unmarshal([]byte(joinLines(lines)), &doc2); err != nil {
-		return text, nil, append(ValidateText(text), TextProblem{Severity: SeverityFatal.String(),
-			Message: "Carry forward could not read the file back after removing old keys (" + err.Error() + ") -- nothing was changed"})
+		return text, nil, []TextProblem{{Severity: SeverityFatal.String(),
+			Message: "Carry forward could not read the file back after removing old keys (" + err.Error() + ") -- nothing was changed"}}
 	}
 	topLevel := map[string]bool{}
 	for _, sec := range layoutSections {
@@ -364,7 +372,23 @@ func CarryForward(text, writtenBy string) (string, []Change, []TextProblem) {
 	result := joinLines(collapseBlankRuns(trimBlank(splitLines(strings.Join(out, "\n")))))
 
 	sort.SliceStable(changes, func(a, b int) bool { return changes[a].Line < changes[b].Line })
-	return result, changes, append(stuck, ValidateText(result)...)
+	return result, changes, stuck
+}
+
+// placeByKey moves each problem about a setting to the line that setting
+// is on in text, where the rewrite may have put it somewhere else.
+func placeByKey(problems []TextProblem, text string) []TextProblem {
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
+		return problems
+	}
+	lines := keyLines(&doc)
+	for i, p := range problems {
+		if l, ok := lines[p.Key]; ok {
+			problems[i].Line = l
+		}
+	}
+	return problems
 }
 
 // documentRoot is the top-level node of doc, nil for an empty document.

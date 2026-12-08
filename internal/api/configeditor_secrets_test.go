@@ -912,3 +912,35 @@ func TestEditorCarryForwardNeverPutsAHeldValueIntoTheTextItReturns(t *testing.T)
 		}
 	}
 }
+
+func TestEditorPlaceholderFromAnotherSessionHasNoValue(t *testing.T) {
+	f := newEditorFixture(t)
+	f.writeConfig(t, smtpFile("mail.example.com", "FAKE-A"))
+	first := f.openText(t)
+
+	other := f
+	other.admin = sessionClient(t, f.s, f.ts, fixtureAdminUsername)
+	other.openText(t)
+	status, body := other.download(t, first)
+	if status != http.StatusBadRequest || !strings.Contains(body, "notify.smtp.password") || strings.Contains(body, "FAKE-A") {
+		t.Errorf("another session's download: %d %s, want 400 naming the setting and no value", status, body)
+	}
+	_, ref := placeholderOf(t, first, "notify.smtp.password")
+	if _, ok := other.reveal(t)[ref]; ok {
+		t.Error("another session can reveal this session's placeholder")
+	}
+	f.wantDownload(t, "the first session, afterwards", first, smtpFile("mail.example.com", "FAKE-A"))
+}
+
+func TestEditorProblemNamesTheSettingInPlaceOfItsValue(t *testing.T) {
+	f := newEditorFixture(t)
+	f.writeConfig(t, "notify:\n  smtp:\n    password: !!int FAKEPW\n")
+	problems, body := f.validate(t, f.openText(t))
+	wantNoPartOfASecret(t, "validate response", body)
+	for _, p := range problems {
+		if strings.Contains(p.Message, "<<secret:notify.smtp.password>>") {
+			return
+		}
+	}
+	t.Errorf("no problem names <<secret:notify.smtp.password>>: %+v", problems)
+}
