@@ -100,6 +100,17 @@ re-implement.
   as the receiving pulse; alarm only where it already lives (the
   rail's flag badge). Text wears text tokens; greyscale-safe.
 
+## Inside and outside (#1486, ratified 2026-12-08)
+
+A group of its own after config and before keys, for every signed-in
+person. It says why `networks.home` exists, then shows each listed network
+beside the router interface it is seen on, or "Nothing listed" and when
+that is right. It shows the list and never edits it: the file decides.
+Only an admin sees the line about changing the file. Visual reference:
+`round-11/bd-inside-and-outside.html`; build notes are in that round's
+README. Suggesting networks from a router is closed until routers push
+IPv6 addresses (round 10's verdict).
+
 ## Superseded (considered and closed)
 
 - **Round 1, Z — the reading room** (killed: "fine but boring"):

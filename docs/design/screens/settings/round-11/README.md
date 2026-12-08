@@ -165,4 +165,7 @@ directory it is run in. Nothing was installed.
 
 ## Owner verdicts
 
-None yet.
+- 2026-12-08, 3a: **BD**, build it as drawn. Both points under "Open for
+  the owner" stand as recommended: the line under the list is kept, and
+  there is one wording for a network no router reports.
+  The build ports from `bd-inside-and-outside.html`.
