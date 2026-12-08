@@ -2724,7 +2724,8 @@ paths:
       description: >-
         Admin only, and re-checks the caller's own password, from the same
         per-account budget as device enrolment. Minting again replaces any
-        existing key. The key and the filled-in scheduler command are shown
+        existing key, or fails with no new key issued if the existing one
+        cannot be revoked. The key and the filled-in scheduler command are shown
         exactly once.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody:
@@ -2759,6 +2760,13 @@ paths:
           description: The password re-check budget is spent. Plain text.
           content:
             text/plain: {schema: {type: string}}
+        '500':
+          description: >-
+            The new key could not be stored (an existing key keeps working), or
+            the previous key could not be revoked: it may still work, and no
+            new key was issued. Try again.
+          content:
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '503':
           description: The key could not be stored. Plain text.
           content:
