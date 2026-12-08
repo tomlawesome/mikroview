@@ -375,12 +375,17 @@ without one, so the wizard is never reached keyless.
 
   ```
   mkdir -p mikroview/keys
-  head -c 32 /dev/urandom | base64 > mikroview/keys/history.key
+  (umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key)
   ```
 
-  `install.sh` does exactly this for you on a fresh install, in a
-  throwaway helper container so the key never touches its own command
-  line or output — see [docs/install.md](install.md). Installing with
+  The second line makes the file readable by you alone from the start
+  (`umask 077`) and refuses to replace a key that is already there
+  (`set -C`).
+
+  `install.sh` makes a key for you on a fresh install, in a throwaway
+  helper container so the key never touches its own command line or
+  output, and never replaces one that is already there — see
+  [docs/install.md](install.md). Installing with
   Compose, or with install.md's bare `docker run` line, skips that step;
   run the two lines above yourself into `mikroview/keys/` first, or
   MikroView will refuse to start.
@@ -1440,10 +1445,11 @@ mode, and not `-recover-admin-account`, `-transfer-admin`,
 `-clear-second-factor` or `-generate-recovery-keys`. Nothing is written
 before it stops.
 
-**If the message says the key `is set to … but could not be used`, a key file already exists. Do not run the command below: it writes a new key over the old one, and everything sealed under the old key — accounts, API tokens, recovery keys and retained history — is lost for good.** Make the existing file readable by the account MikroView runs as instead (uid 1000 in the container: `sudo chown 1000:1000 mikroview/keys/history.key && chmod 600 mikroview/keys/history.key` on the host, as in [the install guide](install.md#the-key-make-it-once-before-the-first-start)), or point `history.keyFile` or `MIKROVIEW_HISTORY_KEY_FILE` at the right file. A file holding fewer than 32 bytes never sealed anything and can be replaced. Only when no key exists yet, make one once and keep a copy somewhere safe:
+**If the message says the key `is set to … but could not be used`, a key file already exists. Do not make a new one in its place: everything sealed under the old key — accounts, API tokens, recovery keys and retained history — would be lost for good.** Make the existing file readable by the account MikroView runs as instead (uid 1000 in the container: `sudo chown 1000:1000 mikroview/keys/history.key && chmod 600 mikroview/keys/history.key` on the host, as in [the install guide](install.md#the-key-make-it-once-before-the-first-start)), or point `history.keyFile` or `MIKROVIEW_HISTORY_KEY_FILE` at the right file. A file holding fewer than 32 bytes never sealed anything: delete it, then make a key. Only when no key exists yet, make one once and keep a copy somewhere safe (the command refuses to replace a file that is already there):
 
 ```sh
-head -c 32 /dev/urandom | base64 > mikroview/keys/history.key
+mkdir -p mikroview/keys
+(umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key)
 ```
 
 MikroView finds it there (the app folder's `keys/history.key`, read from
@@ -4202,18 +4208,18 @@ skipped it. Both `-backup` of an
 install with a match log and `-restore` of a backup carrying one need
 `history.keyFile`, and stop with nothing changed without it.
 
-Three things are deliberately left out:
-
-- **The TLS certificate and key material** (`tls.storePath`) — a
-  directory of generated key material, not a single document like every
-  store above, and restoring it onto a different host is more likely to
-  be wrong than right (different hostname/IP SANs, a CA nothing there
 `-restore` needs the key for every other store too: they are only ever
 written sealed. Without `history.keyFile` it stops with nothing changed,
 `-force` or not; mount the key and run the same command again. Only a
 backup holding nothing but the router-backup vault (already encrypted) or
 the schema number restores without one.
 
+Three things are deliberately left out:
+
+- **The TLS certificate and key material** (`tls.storePath`) — a
+  directory of generated key material, not a single document like every
+  store above, and restoring it onto a different host is more likely to
+  be wrong than right (different hostname/IP SANs, a CA nothing there
   has trusted yet). It regenerates on its own the next time MikroView
   starts without it.
 - **The recovery pepper** (`auth.recoveryPepperPath`) — the secret mixed
