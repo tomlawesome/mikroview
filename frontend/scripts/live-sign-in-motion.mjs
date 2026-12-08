@@ -121,6 +121,11 @@ await cold.context().close()
 const wrong = await freshPage()
 await wrong.goto(URL_BASE, { waitUntil: 'networkidle' })
 await wrong.waitForSelector('.wm-box')
+// The screen rises 8px as it arrives: measure once that is over, or a slow
+// machine is measured part way up.
+await wrong.locator('.wm-box').evaluate(async (el) => {
+  for (let e = el; e; e = e.parentElement) await Promise.all(e.getAnimations().map((a) => a.finished))
+})
 const boxBefore = await wrong.locator('.wm-box').boundingBox()
 await enterCredentials(wrong, 'not-the-password-' + Date.now())
 await wrong.click('button[type="submit"]')
