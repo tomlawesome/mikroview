@@ -12,6 +12,7 @@
   import FailureLine from './FailureLine.svelte'
   import type { ClientEvent } from '../lib/types'
   import { restoreFocus } from '../lib/focusTrap'
+  import { copyToClipboard } from '../lib/clipboard'
 
   export function tunnelEventCounts(events: readonly ClientEvent[]): Map<string, number> {
     const counts = new Map<string, number>()
@@ -61,6 +62,7 @@
   // is a deck card (#633, rounds 20-29), and the reach (#626: a mode of
   // this scene, not a place) follows in its own change.
   import { appState } from '../lib/state.svelte'
+  import { useMinuteClock } from '../lib/minuteClock.svelte'
   import { zonesState, type ZoneInfo } from '../lib/zones.svelte'
   import { tunnelsState } from '../lib/tunnels.svelte'
   // The tunnel node's state comes from the city's own derivation rather
@@ -568,11 +570,8 @@
   // Presence is a function of the clock, so it has to be recomputed
   // without the server saying anything. A minute is far finer than the
   // 24-hour window needs and costs nothing.
-  let nowMs = $state(Date.now())
-  $effect(() => {
-    const t = setInterval(() => (nowMs = Date.now()), 60_000)
-    return () => clearInterval(t)
-  })
+  const minuteClock = useMinuteClock()
+  const nowMs = $derived(minuteClock.now)
 
   /** The configured window where there is one, else the 24-hour default. */
   const quietAfterMs = $derived(baselineState.hostQuietAfterMs > 0 ? baselineState.hostQuietAfterMs : HOST_QUIET_AFTER_MS)
@@ -2618,12 +2617,10 @@
 
   async function copyCommand() {
     if (!composedCommand) return
-    try {
-      await navigator.clipboard.writeText(composedCommand)
+    // Clipboard can be refused; the text stays selectable by hand.
+    if (await copyToClipboard(composedCommand)) {
       copied = true
       setTimeout(() => (copied = false), 1600)
-    } catch {
-      // Clipboard can be refused; the text stays selectable by hand.
     }
   }
 

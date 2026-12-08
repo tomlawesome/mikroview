@@ -841,6 +841,30 @@ func (s *Store) AddressListCounts(device string) (counts []ingest.AddressListCou
 	return counts, ks.updatedAt, true
 }
 
+// InterfaceListMembers returns device's pushed /interface/list/member
+// rows (#1548) from every page, sorted by list then interface. ok is false
+// when nothing has been pushed for that device+kind, which is not the same
+// as a pushed table with no rows.
+func (s *Store) InterfaceListMembers(device string) (members []ingest.InterfaceListMember, updatedAt time.Time, ok bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	ks, found := s.kindLocked(device, ingest.KindInterfaceListMember)
+	if !found {
+		return nil, time.Time{}, false
+	}
+	for _, p := range ks.pages {
+		members = append(members, p.InterfaceListMembers...)
+	}
+	sort.SliceStable(members, func(i, j int) bool {
+		if members[i].List != members[j].List {
+			return members[i].List < members[j].List
+		}
+		return members[i].Interface < members[j].Interface
+	})
+	return members, ks.updatedAt, true
+}
+
 // Devices returns every device with at least one pushed page, sorted by
 // name -- the enumeration FilterRules/DHCPLeases/etc need a caller to
 // already have a device name, this is how a caller (e.g. the suggestions

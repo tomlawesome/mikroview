@@ -1465,3 +1465,26 @@ func TestFilterRuleDynamicKnown_A3F1(t *testing.T) {
 		t.Error("unknown field in a filter-rule record was accepted, want refused")
 	}
 }
+
+// #1548: /interface/list/member, one row per (list, interface) pair.
+func TestDecodeInterfaceListMember(t *testing.T) {
+	p := decodeOK(t, `{"kind":"interface-list-member","page":1,"pages":1,"records":[{"list":"WAN","interface":"uplink0"},{"list":"LAN","interface":"bridge-home"}]}`)
+	if p.Kind != KindInterfaceListMember || p.RecordCount() != 2 {
+		t.Fatalf("kind %q with %d records, want interface-list-member with 2", p.Kind, p.RecordCount())
+	}
+	want := []InterfaceListMember{{List: "WAN", Interface: "uplink0"}, {List: "LAN", Interface: "bridge-home"}}
+	for i, w := range want {
+		if got := p.InterfaceListMembers[i]; got != w {
+			t.Errorf("InterfaceListMembers[%d] = %+v, want %+v", i, got, w)
+		}
+	}
+}
+
+func TestDecodeInterfaceListMemberRejectsMalformedRows(t *testing.T) {
+	const pre = `{"kind":"interface-list-member","page":1,"pages":1,"records":[`
+	decodeErr(t, pre+`{"list":"WAN","interface":"uplink0","extra":"x"}]}`)
+	decodeErr(t, pre+`{"list":"WAN","interface":"`+strings.Repeat("a", maxFieldLen+1)+`"}]}`)
+	decodeErr(t, pre+`{"list":"W\u202eAN","interface":"uplink0"}]}`)
+	decodeErr(t, pre+`{"list":"WAN","interface":"up\u0007link0"}]}`)
+	decodeErr(t, pre+`{"list":1,"interface":"uplink0"}]}`)
+}
