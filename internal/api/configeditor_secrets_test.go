@@ -347,7 +347,10 @@ func TestEditorCarryForwardOnASnapshotTextKeepsItsOwnSecret(t *testing.T) {
 	if before.Text != fileB {
 		t.Errorf("before-carry-forward snapshot holds\n%s\nwant the snapshot's file with FAKE-B\n%s", before.Text, fileB)
 	}
-	f.wantDownload(t, "carried-forward text", carried.Text, strings.Replace(fileB, "  syslogUdp: \":1514\"\n", "", 1))
+	// The rewrite moves notify: above listen: (layout 1), so the download is
+	// what Carry forward makes of the snapshot's own file.
+	wantCarried, _, _ := config.CarryForward(fileB, f.s.ConfigEditor.RunningVersion)
+	f.wantDownload(t, "carried-forward text", carried.Text, wantCarried)
 
 	// The placeholder that came in is the one that comes back, and a second
 	// press changes nothing.
@@ -497,13 +500,20 @@ func TestEditorKeepsTheMostRecentlyUsedSixtyFourTexts(t *testing.T) {
 	f := newEditorFixture(t)
 	file := smtpFile("mail.example.com", "FAKE-A")
 	f.writeConfig(t, file)
-	var texts []string
-	for i := 0; i < 64; i++ {
-		texts = append(texts, f.openText(t))
+	// Reading a snapshot back masks a new text each time, as opening does,
+	// without checking the password again.
+	texts := []string{f.openText(t)}
+	id := f.keep(t, file)
+	next := func() {
+		text, _ := f.snapshotText(t, id)
+		texts = append(texts, text)
+	}
+	for len(texts) < 64 {
+		next()
 	}
 	// Using the oldest text makes it the newest.
 	f.wantDownload(t, "the oldest of 64 texts", texts[0], file)
-	texts = append(texts, f.openText(t)) // a 65th text pushes out the least recently used: texts[1]
+	next() // a 65th text pushes out the least recently used: texts[1]
 
 	if status, body := f.download(t, texts[1]); status != http.StatusBadRequest || !strings.Contains(body, "notify.smtp.password") {
 		t.Errorf("the least recently used text still downloads or is refused wrongly: %d %s", status, body)
@@ -763,7 +773,8 @@ func TestEditorHidesAWholeFileItCannotHideByValue(t *testing.T) {
 			}
 
 			// Download and snapshot create work without showing the file.
-			f.wantDownload(t, "hidden file", opened.Text, file)
+			// The file here has a header, which a download brings up to date.
+			f.wantDownload(t, "hidden file", opened.Text, config.StampHeader(file, f.s.ConfigEditor.RunningVersion))
 			meta := f.keep(t, opened.Text)
 			if got, err := f.s.ConfigEditor.Snapshots.Get(meta); err != nil || got.Text != file {
 				t.Errorf("stored snapshot text = %q (%v), want the original file", got.Text, err)
