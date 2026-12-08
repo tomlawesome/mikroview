@@ -2130,7 +2130,7 @@ func main() {
 
 	// The gate (#1202, design record decision 3): gauntlet's HTTP layer
 	// in front of every /api/ route, over the stores opened above.
-	// Unusual sign-ins are flagged, never refused; nobody is mailed;
+	// Unusual sign-ins are held (ruling 22, #1446); nobody is mailed;
 	// passkey-alone sign-in is off (ruling 9). The country comes from
 	// MikroView's own country data (ruling 6), which answers nothing
 	// until a source is loaded.
@@ -3166,6 +3166,13 @@ func runClearSecondFactor(args []string) int {
 		outcome = fmt.Sprintf("%s had no active second factor -- nothing to clear", logging.Printable(user.Username))
 	}
 	fmt.Println(outcome + ".")
+	// Whatever there was to clear: an account that signs in with a
+	// password alone, or through the identity provider alone, is held from
+	// an unknown browser too, and this command is its way back in (#1446).
+	if err := forgetKnownBrowsers(store, user); err != nil {
+		logger.Error(fmt.Sprintf("%s, but %v -- no key was consumed; run this command again", outcome, err))
+		return 1
+	}
 
 	// Past this point the outcome above already stands, cleared or not.
 	// Every remaining failure leaves the previous keys valid and says
@@ -3423,6 +3430,13 @@ func runRecoverAdminAccount(args []string) int {
 			"no key was consumed; the disable lifts itself %s after it began, or run this command again", err, gauntlet.LoginDisableDuration))
 		return 1
 	}
+	// Nor is the recovered admin held for an unknown browser: with no
+	// usable passkey and another admin on the books there would be no
+	// escape code either (#1446).
+	if err := forgetKnownBrowsers(store, admin); err != nil {
+		logger.Error(fmt.Sprintf("the password was changed, but %v -- no key was consumed; run this command again", err))
+		return 1
+	}
 
 	// Past this point the recovery itself has succeeded. Every remaining
 	// failure leaves the previous keys valid and says so -- rotating
@@ -3441,6 +3455,17 @@ func runRecoverAdminAccount(args []string) int {
 	}
 	logger.Info("admin account recovered, recovery keys rotated")
 	return 0
+}
+
+// forgetKnownBrowsers forgets the browsers and countries user signs in
+// from, with any held sign-in and allowance, so that the next sign-in is
+// not held, and says so on stdout. Both recovery commands end with it.
+func forgetKnownBrowsers(store *gauntlet.Store, user *gauntlet.User) error {
+	if err := store.ClearKnownBrowsers(user.ID); err != nil {
+		return fmt.Errorf("forgetting the remembered browsers failed: %w", err)
+	}
+	fmt.Printf("Remembered browsers for %q forgotten: the next sign-in from any browser is not held.\n", user.Username)
+	return nil
 }
 
 // readPasswordTwice prompts for a password without echoing it to the
