@@ -125,7 +125,7 @@
         {:else if unmatched === 'none'}
           <span class="wh none">no router reports it</span>
         {:else if unmatched === 'failed'}
-          <span class="wh">{NO_ANSWER}</span>
+          <span class="wh none">{NO_ANSWER}</span>
         {/if}
       </div>
     {/each}
@@ -218,10 +218,6 @@
     color: var(--fg);
   }
 
-  .wh.none {
-    font-style: italic;
-  }
-
   .nnote {
     margin: 10px 0 0;
     font-size: 11.5px;
@@ -252,16 +248,26 @@
     }
   }
 
-  /* The phone scene's narrower columns, at ConfigUpgrade's phone width. */
+  /* The page leaves the group about 270 px at 390 px, too narrow for two
+     columns: each network takes a line, and "seen on" moves into the row. */
   @media (max-width: 700px) {
     .nrow,
     .ncols {
-      grid-template-columns: minmax(0, 194px) minmax(0, 1fr);
-      column-gap: 10px;
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 2px;
     }
 
-    .lab {
-      white-space: nowrap;
+    .nrow {
+      padding: 7px 0;
+    }
+
+    .ncols .lab + .lab {
+      display: none;
+    }
+
+    .wh:not(.none)::before {
+      content: 'seen on ';
+      color: var(--fg-dim);
     }
   }
 </style>

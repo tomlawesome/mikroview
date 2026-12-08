@@ -172,3 +172,8 @@ directory it is run in. Nothing was installed.
 - Correction, 2026-12-08, found in the build: a viewer is not offered
   Settings at all (the owner's ruling on #657), so "every signed-in
   person" above means an admin and a user. Scene s3 is what a user sees.
+- Ruling, 2026-12-08, on the built page: at 390 px the real page leaves the
+  group about 270 px, narrower than s4's frame, so the two columns do not
+  fit. Each network takes a line of its own with "seen on ..." under it and
+  the "seen on" header goes. This replaces s4's columns. "No router reports
+  it" is upright, not italic: the app's font has no italic face.
