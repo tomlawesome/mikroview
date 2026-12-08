@@ -978,7 +978,9 @@ damage a hostile or misbehaving LAN device can do:
   the SSH handshake -- is closed, so a host that can reach port 47022
   can't hold goroutines and file descriptors open indefinitely. Closing
   the drop box in Settings also closes every connection still open on it
-  (`internal/backupsftp/server.go`'s `Serve`).
+  (`internal/backupsftp/server.go`'s `Serve`). A revoked or expired token
+  is refused at the next file, and again before a file is stored, even on
+  a connection already open.
 - The WebSocket hub never blocks a slow browser tab from receiving
   events — a full per-client queue evicts its oldest event rather than
   applying backpressure to ingestion, and the drop count is surfaced to

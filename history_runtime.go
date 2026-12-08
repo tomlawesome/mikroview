@@ -78,13 +78,22 @@ type historyRuntime struct {
 
 	// written is the newest ring ID handed to an open store, and
 	// keptThrough is what it read when history was last turned off with
-	// the files kept (#1354); zero once they are deleted. Turning back on
-	// skips the ring events at or below it, because they are already on
-	// disk: without that, an off-then-on inside one process would write
-	// every event the ring still holds a second time, and a replay would
-	// count them twice once the ring had rolled past them.
+	// the files kept (#1354); zero once they are all deleted. Turning back
+	// on skips a ring event at or below it whose day's file is still
+	// there, because it is already on disk: without that, an off-then-on
+	// inside one process would write every event the ring still holds a
+	// second time, and a replay would count them twice once the ring had
+	// rolled past them.
+	//
+	// The mark alone is not proof. A delete that failed part way, or a
+	// file removed by hand, leaves it naming events that are gone, so it
+	// is only ever believed together with the directory (#1547).
 	written     atomic.Uint64
 	keptThrough uint64
+
+	// purge deletes every day file in dir: retention.PurgeDir, except in
+	// a test that needs a delete to fail part way.
+	purge func(dir string) error
 }
 
 // errNoHistoryKey is what ApplyHistory returns when nothing can be
@@ -125,6 +134,7 @@ func newHistoryRuntime(log *slog.Logger, cfg config.Config, set *settings.Store,
 		set:      set,
 		days:     effective.History.Days,
 		maxBytes: effective.History.MaxBytes,
+		purge:    retention.PurgeDir,
 	}
 	// The key is loaded here as well as inside openHistory because the
 	// runtime has to be able to reopen the store later, and re-reading
@@ -283,6 +293,10 @@ func (r *historyRuntime) settingsLocked() api.HistorySettings {
 // instance disagreeing with the store in any way an operator would not
 // see: the response reports the state afterwards, read back rather than
 // assumed.
+//
+// Turning on is the exception, because opening can fail: turnOn opens
+// first and stores second, so a history that could not be opened is not
+// left stored as on, to come on by itself at a later restart (#1547).
 func (r *historyRuntime) ApplyHistory(enabled bool, days int, maxBytes int64) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -290,23 +304,35 @@ func (r *historyRuntime) ApplyHistory(enabled bool, days int, maxBytes int64) er
 	if r.key == nil {
 		return errNoHistoryKey
 	}
-	if err := r.set.SetHistory(settings.History{Enabled: enabled, Days: days, MaxBytes: maxBytes}); err != nil {
-		return fmt.Errorf("storing the history settings: %w", err)
-	}
-	r.days, r.maxBytes = days, maxBytes
-
 	st := r.cur.Load()
-	switch {
-	case !enabled:
-		return r.turnOff(st)
-	case st == nil:
+	if enabled && st == nil {
 		return r.turnOn(days, maxBytes)
-	default:
+	}
+	if err := r.storeSettings(enabled, days, maxBytes); err != nil {
+		return err
+	}
+	switch {
+	case enabled:
 		// Already on: apply the caps at once rather than at the next
 		// flush, so a day count taken from 30 to 7 drops the days now,
 		// while the operator is watching. See retention.SetCaps.
 		return st.SetCaps(days, maxBytes)
+	case st != nil:
+		r.turnOff(st)
 	}
+	// Off and staying off: only the figures changed, and nothing about
+	// what is on disk did, so keptThrough is left alone.
+	return nil
+}
+
+// storeSettings writes the three settings and, once they are safely
+// stored, takes the two caps as the ones in effect. Called under mu.
+func (r *historyRuntime) storeSettings(enabled bool, days int, maxBytes int64) error {
+	if err := r.set.SetHistory(settings.History{Enabled: enabled, Days: days, MaxBytes: maxBytes}); err != nil {
+		return fmt.Errorf("storing the history settings: %w", err)
+	}
+	r.days, r.maxBytes = days, maxBytes
+	return nil
 }
 
 // turnOff closes the store and keeps every retained file (#1354).
@@ -316,14 +342,13 @@ func (r *historyRuntime) ApplyHistory(enabled bool, days int, maxBytes int64) er
 // admin turns history back on with the same key or deletes them through
 // DeleteHistoryFiles -- the one deletion path, which always carries a
 // password check.
-func (r *historyRuntime) turnOff(st *retention.Store) error {
+func (r *historyRuntime) turnOff(st *retention.Store) {
 	r.cur.Store(nil)
 	if err := st.Close(); err != nil {
 		r.log.Warn("could not flush the on-disk event history while turning it off", "err", err)
 	}
 	r.keptThrough = r.written.Load()
 	r.log.Info("on-disk event history turned off -- what is retained stays on disk until an admin deletes it", "dir", r.dir)
-	return nil
 }
 
 // DeleteHistoryFiles satisfies api.HistoryControl: deletes every
@@ -338,7 +363,9 @@ func (r *historyRuntime) DeleteHistoryFiles() error {
 	if r.cur.Load() != nil {
 		return api.ErrHistoryOn
 	}
-	if err := retention.PurgeDir(r.dir); err != nil {
+	if err := r.purge(r.dir); err != nil {
+		// keptThrough stays: some days may be gone and others not, and
+		// turnOn tells them apart by looking.
 		return fmt.Errorf("deleting the retained event history: %w", err)
 	}
 	// Nothing this process wrote is on disk any more, so a later turn-on
@@ -368,9 +395,24 @@ func (r *historyRuntime) DeleteHistoryFiles() error {
 // increasing order and the walk runs forward, so "the walk did not
 // reach it" is exactly "its ID is above the highest the walk saw" --
 // one comparison, no bookkeeping per event.
+//
+// Everything that can fail comes before any of that, and the settings
+// are stored last of it: an error from here means history is still off
+// and the stored settings are what they were.
 func (r *historyRuntime) turnOn(days int, maxBytes int64) error {
-	r.holding.Store(true)
-	defer r.release()
+	// Which days are still on disk, read before the store can write one.
+	// A directory that cannot be listed is refused rather than guessed
+	// at: either guess writes events twice or leaves them out.
+	onDisk := map[string]bool{}
+	if r.keptThrough > 0 {
+		files, err := retention.DaysHeld(r.dir)
+		if err != nil {
+			return fmt.Errorf("checking which retained days are still on disk: %w", err)
+		}
+		for _, f := range files {
+			onDisk[f.Day] = true
+		}
+	}
 
 	st, err := retention.Open(retention.Options{
 		Dir:      r.dir,
@@ -381,6 +423,13 @@ func (r *historyRuntime) turnOn(days int, maxBytes int64) error {
 	if err != nil {
 		return fmt.Errorf("opening the retained event history: %w", err)
 	}
+	if err := r.storeSettings(true, days, maxBytes); err != nil {
+		_ = st.Close() // nothing was handed to it, so nothing is lost
+		return err
+	}
+
+	r.holding.Store(true)
+	defer r.release()
 	r.cur.Store(st)
 
 	var high uint64
@@ -390,9 +439,9 @@ func (r *historyRuntime) turnOn(days int, maxBytes int64) error {
 			if e.ID > high {
 				high = e.ID
 			}
-			// Already on disk from before the last turn-off, which kept
-			// the files (#1354): see keptThrough.
-			if e.ID <= r.keptThrough {
+			// Already on disk from before the last turn-off, and its day's
+			// file is still there: see keptThrough.
+			if e.ID <= r.keptThrough && onDisk[retention.DayOf(e.ReceivedAt)] {
 				return
 			}
 			backfilled++
@@ -408,9 +457,9 @@ func (r *historyRuntime) turnOn(days int, maxBytes int64) error {
 }
 
 // release writes the events held during a backfill and puts the ingest
-// path back on its ordinary course. Deferred, so a failed open releases
-// the barrier too -- the alternative is an instance that silently stops
-// retaining because one open failed.
+// path back on its ordinary course. Deferred, so nothing that ends the
+// backfill early can leave the barrier up -- the alternative is an
+// instance that silently stops retaining.
 func (r *historyRuntime) release() {
 	r.heldMu.Lock()
 	held := r.held
