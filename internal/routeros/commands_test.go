@@ -1919,15 +1919,11 @@ func TestRemoveLoggingActionCommandsQuotesANameWithSpacesOrSymbols(t *testing.T)
 		{"my syslog", `"my syslog"`},
 		{`a"b$c\d`, `"a\"b\$c\\d"`},
 		{"1st-action", `"1st-action"`},
-		{"x]; /user add name=evil group=full; :put [find name=x", ""},
+		{"x]; /user add name=evil group=full; :put [find name=x", `"x]; /user add name=evil group=full; :put [find name=x"`},
 	} {
-		quoted := tc.quoted
-		if quoted == "" {
-			quoted = QuoteScriptString(tc.name)
-		}
 		want := []string{
-			"/system logging remove [find action=" + quoted + "]",
-			"/system logging action remove [find name=" + quoted + "]",
+			"/system logging remove [find action=" + tc.quoted + "]",
+			"/system logging action remove [find name=" + tc.quoted + "]",
 		}
 		got := RemoveLoggingActionCommands(tc.name)
 		if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
