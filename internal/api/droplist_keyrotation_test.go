@@ -4,6 +4,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -20,6 +21,7 @@ import (
 	"github.com/tomlawesome/mikroview/internal/audit"
 	"github.com/tomlawesome/mikroview/internal/device"
 	"github.com/tomlawesome/mikroview/internal/droplist"
+	"github.com/tomlawesome/mikroview/internal/persist"
 )
 
 const droplistRevokeFailedDetail = "the previous droplist pull key could not be revoked and may still work; no new key was issued -- try again"
@@ -57,6 +59,14 @@ func captureAuthLog(t *testing.T) *lockedBuffer {
 // on a backend a test can make fail.
 func droplistWindowServer(t *testing.T) (*Server, *httptest.Server, *http.Client, *failWindowBackend) {
 	t.Helper()
+	b := &failWindowBackend{}
+	s, ts, admin := droplistServerOn(t, b)
+	return s, ts, admin, b
+}
+
+// droplistServerOn is droplistTestServer with its tokens kept on b.
+func droplistServerOn(t *testing.T, b persist.Backend) (*Server, *httptest.Server, *http.Client) {
+	t.Helper()
 	s := newAuthTestServer(t)
 	s.Devices = device.NewRegistry(nil)
 	// On disk, so a pull exercises the key and not the refusal to serve an
@@ -68,7 +78,6 @@ func droplistWindowServer(t *testing.T) (*Server, *httptest.Server, *http.Client
 	ds.SetAuditor(s.Audit)
 	ds.SetOwnRanges(s.Devices)
 	s.Droplist = ds
-	b := &failWindowBackend{}
 	tokens, err := gauntlet.OpenTokenStore(b, gauntlet.TokenOptions{Kinds: TokenKinds})
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +87,7 @@ func droplistWindowServer(t *testing.T) (*Server, *httptest.Server, *http.Client
 	ts := httptest.NewServer(s.Routes())
 	t.Cleanup(ts.Close)
 	admin := setUpAdmin(t, s, ts)
-	return s, ts, admin, b
+	return s, ts, admin
 }
 
 func mintDroplistKey(t *testing.T, ts *httptest.Server, admin *http.Client) (int, string, []byte) {
@@ -278,6 +287,81 @@ func TestDroplistKeyLeftoversFromAnInterruptedRotationAreCleared(t *testing.T) {
 	}
 	if got := pullStatus(t, ts, newKey); got != http.StatusUnauthorized {
 		t.Errorf("new key after DELETE = %d, want 401", got)
+	}
+}
+
+// loadHookBackend runs hook before the second load that follows a save:
+// for a rotation, after the older keys are listed and before the first of
+// them is revoked.
+type loadHookBackend struct {
+	failWindowBackend
+	hookMu sync.Mutex
+	hook   func()
+	loads  int
+}
+
+func (b *loadHookBackend) Save(ctx context.Context, payload []byte, expect int64) (int64, error) {
+	b.hookMu.Lock()
+	b.loads = 0
+	b.hookMu.Unlock()
+	return b.failWindowBackend.Save(ctx, payload, expect)
+}
+
+func (b *loadHookBackend) Load(ctx context.Context) (persist.Snapshot, error) {
+	b.hookMu.Lock()
+	b.loads++
+	var hook func()
+	if b.loads == 2 {
+		hook, b.hook = b.hook, nil
+	}
+	b.hookMu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	return b.failWindowBackend.Load(ctx)
+}
+
+// Another process revoking the old key mid-rotation is not a failure: the
+// key is gone, which is what the rotation wanted.
+func TestDroplistKeyRotationWhoseOldKeyIsAlreadyGoneSucceeds(t *testing.T) {
+	b := &loadHookBackend{}
+	s, ts, admin := droplistServerOn(t, b)
+	_, oldKey, _ := mintDroplistKey(t, ts, admin)
+	old := s.Tokens.ByKind(TokenKindDroplistPull)
+	if len(old) != 1 {
+		t.Fatalf("test setup: %d keys, want 1", len(old))
+	}
+	ran := false
+	b.hookMu.Lock()
+	// Past any load the request makes before its create saves.
+	b.loads = 1000
+	b.hook = func() {
+		ran = true
+		other, err := gauntlet.OpenTokenStore(&b.failWindowBackend, gauntlet.TokenOptions{Kinds: TokenKinds})
+		if err == nil {
+			err = other.Revoke(old[0].ID)
+		}
+		if err != nil {
+			t.Errorf("revoking the old key from a second store: %v", err)
+		}
+	}
+	b.hookMu.Unlock()
+
+	status, newKey, body := mintDroplistKey(t, ts, admin)
+	if !ran {
+		t.Fatal("test premise: the old key was not revoked mid-rotation")
+	}
+	if status != http.StatusCreated || newKey == "" {
+		t.Fatalf("status = %d, want 201 with a key, body = %s", status, body)
+	}
+	if got := droplistLiveKeyCount(s); got != 1 {
+		t.Errorf("keys = %d, want 1", got)
+	}
+	if got := pullStatus(t, ts, oldKey); got != http.StatusUnauthorized {
+		t.Errorf("old key = %d, want 401", got)
+	}
+	if got := pullStatus(t, ts, newKey); got != http.StatusOK {
+		t.Errorf("new key = %d, want 200", got)
 	}
 }
 

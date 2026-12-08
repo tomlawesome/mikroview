@@ -79,6 +79,9 @@ if [ -n "${STUB_CHOWN_LOG:-}" ]; then
   for last; do :; done
   [ ! -f "$last" ] || stat -c '%a %n' "$last" >>"$STUB_CHOWN_LOG"
 fi
+# STUB_CHOWN_FINAL_RC refuses only the published name, not a temp file.
+for last; do :; done
+case "$last" in */history.key) [ -z "${STUB_CHOWN_FINAL_RC:-}" ] || exit "$STUB_CHOWN_FINAL_RC" ;; esac
 exit "${STUB_CHOWN_RC:-0}"
 EOF
   chmod +x "$dir/chown"
@@ -521,6 +524,15 @@ check "$(private_log "$TMP/key-no-links/chown.log")" \
   "and the key was mode 600 when it was given to uid 1000"
 check "$(never_open "$TMP/key-no-links/probe.log")" \
   "and nothing in keys/ was group- or other-accessible at any step"
+
+# No hard links, and the last step on the published name is refused: the
+# key this run put there goes again.
+ARGS=(); ENV_VARS=(STUB_LN_RC=1 STUB_CHOWN_FINAL_RC=1); WITH_DOCKER=true
+run key-no-links-chown-refused
+check "$([ -z "$(keys_left key-no-links-chown-refused)" ] && echo true || echo false)" \
+  "with hard links refused, a failed last step leaves no history.key and no temp file"
+check "$(case "$out" in *"could not check for or create"*) [ "$(announced "$out")" = "0" ] && echo true || echo false;; *) echo false;; esac)" \
+  "and the failure message is printed and nothing is announced"
 
 # An existing key is never tightened, whoever owns it: 0644 stays 0644.
 mkdir -p "$TMP/key-existing-644/etc/keys"
