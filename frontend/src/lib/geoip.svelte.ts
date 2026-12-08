@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { fetchHealthz } from './api'
+import { loadOnce } from './loadOnce.svelte'
 import type { GeoSourceName } from './types'
 
 /** The GeoIP setup section, for the "no database" messaging's own link
@@ -28,14 +29,20 @@ export const GEOIP_DOCS_URL =
 class GeoipState {
   enabled = $state<boolean | null>(null)
   source = $state<GeoSourceName | null>(null)
-  private loaded = false
-
-  async ensureLoaded() {
-    if (this.loaded) return
-    this.loaded = true
+  private once = loadOnce(async () => {
     const healthz = await fetchHealthz()
     this.enabled = healthz.geoip
     this.source = healthz.geoSource ?? null
+  })
+
+  ensureLoaded() {
+    return this.once.ensureLoaded()
+  }
+
+  reset() {
+    this.enabled = null
+    this.source = null
+    this.once.reset()
   }
 
   setSource(source: GeoSourceName | null) {

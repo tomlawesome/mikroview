@@ -248,7 +248,12 @@ func UndoCaTrustCommands(dialect string) string {
 // without them, and the pushed scripts themselves are unchanged. A
 // router that never enrolled because of #1593 cannot push, so it never
 // reports a number a bump could flag.
-const WizardVersion = 7
+//
+// Bumped to 8 by issue #1548: PushBlock gains the interface-list-member
+// block, so the doors panel can judge rules scoped by in-interface-list.
+// A router whose script predates it is still handled (those rules stay
+// "not judged"), so like 5 this is a nudge to re-paste, not a fix.
+const WizardVersion = 8
 
 // LoggingSetup is what the current wizard's SyslogCommands leaves on a
 // router, in the router's own vocabulary: the mikroview logging
@@ -612,6 +617,14 @@ var blockSpecs = map[string]blockSpec{
 	// error that stops the script on 7.18.2 through 7.23.3, and print
 	// as-value carries whichever name the release uses on every version
 	// checked (docs/routeros-verification-logs/<version>-push-ip-service-address.log).
+	// interface-list-member is #1548's: which interfaces each interface
+	// list holds, so an in-interface-list rule can be judged against the
+	// WAN interface.
+	"interface-list-member": {
+		varName: "ilm",
+		source:  "/interface/list/member",
+		record:  `{"list"=($v->"list"); "interface"=($v->"interface")}`,
+	},
 	"ip-service": {
 		varName: "svc",
 		source:  "/ip/service",

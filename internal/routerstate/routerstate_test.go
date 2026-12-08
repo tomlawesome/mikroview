@@ -921,3 +921,22 @@ func TestResetDropsRawRuleSamples(t *testing.T) {
 		t.Error("Reset left raw-rule samples behind")
 	}
 }
+
+// #1548: members from every page, in a stable order; no data is distinct
+// from an empty pushed table.
+func TestInterfaceListMembersAcrossPagesAndNoDataIsDistinctFromEmpty(t *testing.T) {
+	s := New()
+	if _, _, ok := s.InterfaceListMembers("router-1"); ok {
+		t.Error("InterfaceListMembers reported ok for a device that never pushed")
+	}
+	apply(t, s, "router-1", `{"kind":"interface-list-member","page":1,"pages":2,"records":[{"list":"WAN","interface":"uplink0"}]}`)
+	apply(t, s, "router-1", `{"kind":"interface-list-member","page":2,"pages":2,"records":[{"list":"LAN","interface":"bridge-home"}]}`)
+	members, updatedAt, ok := s.InterfaceListMembers("router-1")
+	if !ok || updatedAt.IsZero() || len(members) != 2 {
+		t.Fatalf("got %+v, %v, ok=%v; want both pages' rows", members, updatedAt, ok)
+	}
+	apply(t, s, "router-2", `{"kind":"interface-list-member","page":1,"pages":1,"records":[]}`)
+	if members, _, ok := s.InterfaceListMembers("router-2"); !ok || len(members) != 0 {
+		t.Errorf("an empty pushed table is a real answer: got %+v ok=%v", members, ok)
+	}
+}

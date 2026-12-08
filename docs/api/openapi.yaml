@@ -4816,7 +4816,7 @@ components:
           items: {$ref: '#/components/schemas/MatchRecord'}
     IngestKind:
       type: string
-      enum: [address-list, filter-rule, nat-rule, dns-static, dhcp-lease, arp, wireguard-interface, wireguard-peer, ip-address, ppp-active, logging, ip-service, raw-rule, address-list-count]
+      enum: [address-list, filter-rule, nat-rule, dns-static, dhcp-lease, arp, wireguard-interface, wireguard-peer, ip-address, ppp-active, logging, ip-service, raw-rule, address-list-count, interface-list-member]
     RouterOSInt:
       type: [integer, number]
       minimum: -2147483648
@@ -4994,6 +4994,11 @@ components:
         family: {type: string}
         count: {$ref: '#/components/schemas/RouterOSInt'}
         loadedAt: {type: string}
+    InterfaceListMember:
+      type: object
+      properties:
+        list: {type: string}
+        interface: {type: string}
     IngestEnvelope:
       type: object
       description: >-
@@ -5152,6 +5157,16 @@ components:
                   type: array
                   maxItems: 1000
                   items: {$ref: '#/components/schemas/AddressListCount'}
+        - allOf:
+            - $ref: '#/components/schemas/IngestEnvelope'
+            - type: object
+              required: [kind, records]
+              properties:
+                kind: {const: interface-list-member}
+                records:
+                  type: array
+                  maxItems: 1000
+                  items: {$ref: '#/components/schemas/InterfaceListMember'}
     IngestAck:
       type: object
       required: [kind, page, pages, records]

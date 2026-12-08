@@ -143,6 +143,8 @@ type Payload struct {
 	IPServices          []IPServiceEntry
 	RawRules            []RawRule
 	AddressListCounts   []AddressListCount
+
+	InterfaceListMembers []InterfaceListMember
 }
 
 // RecordCount returns how many records are in whichever slice matches
@@ -179,6 +181,8 @@ func (p Payload) RecordCount() int {
 		return len(p.RawRules)
 	case KindAddressListCount:
 		return len(p.AddressListCounts)
+	case KindInterfaceListMember:
+		return len(p.InterfaceListMembers)
 	default:
 		return 0
 	}
@@ -266,6 +270,8 @@ func DecodePayload(r io.Reader) (Payload, error) {
 		out.RawRules, err = decodeRecords[RawRule](wire.Records)
 	case KindAddressListCount:
 		out.AddressListCounts, err = decodeRecords[AddressListCount](wire.Records)
+	case KindInterfaceListMember:
+		out.InterfaceListMembers, err = decodeRecords[InterfaceListMember](wire.Records)
 	default:
 		return Payload{}, ErrUnknownKind
 	}
@@ -601,4 +607,11 @@ func (c AddressListCount) validate() error {
 		return err
 	}
 	return validateFieldText("loadedAt", c.LoadedAt)
+}
+
+func (m InterfaceListMember) validate() error {
+	if err := validateFieldText("list", m.List); err != nil {
+		return err
+	}
+	return validateFieldText("interface", m.Interface)
 }

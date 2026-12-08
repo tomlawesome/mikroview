@@ -18,6 +18,11 @@ rewritten.
 
 ### Added
 
+- **Firewall and port-forward rules scoped by `in-interface-list` are now judged
+  by the doors panel** (#1548). The push carries `/interface/list/member`
+  (re-paste the script to send it); a rule whose list holds the WAN interface
+  shows as a door, one whose list does not shows as nothing, and a router that
+  has never pushed the members keeps listing such rules as not judged.
 - **An OpenAPI 3.1 description of the API** (#1501). `docs/api/openapi.yaml`
   lists every route in the server's route table. The routes outside callers use
   (read-only API token reads, the ingest pushes and the drop-list routes) carry
@@ -86,6 +91,11 @@ rewritten.
   Forcing a segment off the map, judging a flag and the other decommission and
   flag actions are saved before the page is told they worked. A busy range of
   unknown senders also no longer pushes out a router that keeps retrying.
+- **The browser reads IPv6 addresses as the server does** (#1486). A public
+  IPv6 address now gets the investigate button and counts as outside, a
+  private or link-local one counts as inside, and `networks.home` IPv6 prefixes
+  apply. The host register follows: a public IPv6 source is no longer
+  registered as a host, a private one still is.
 - **Clicking a rail name right after load could leave the deck on the first
   card in Firefox** (#1427). The deck now rolls again when Firefox cancels the
   roll.

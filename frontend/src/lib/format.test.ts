@@ -247,6 +247,7 @@ describe('isPublicIp', () => {
     expect(isPublicIp('10.0.0.1')).toBe(false)
     expect(isPublicIp('192.168.1.1')).toBe(false)
     expect(isPublicIp('127.0.0.1')).toBe(false)
+    expect(isPublicIp('224.0.0.1')).toBe(false)
   })
 
   it('refuses an octet over 255, which the backend would reject anyway', () => {
@@ -265,8 +266,8 @@ describe('isPublicIp', () => {
     }
   })
 
-  it('refuses anything that is not a whole IPv4 address', () => {
-    for (const ip of ['', '8.8.8', '8.8.8.8.8', ' 8.8.8.8', '8.8.8.8 ', '8.8.8.8/32', '2001:db8::1', 'dead:beef']) {
+  it('refuses anything that is not a whole IP address', () => {
+    for (const ip of ['', '8.8.8', '8.8.8.8.8', ' 8.8.8.8', '8.8.8.8 ', '8.8.8.8/32', 'dead:beef']) {
       expect(isPublicIp(ip), ip).toBe(false)
     }
   })

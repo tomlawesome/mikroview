@@ -547,3 +547,110 @@ func TestWANDoorsMultiPortDoorCarriesTheNewestArrival(t *testing.T) {
 		t.Fatalf("LastSeen = %v, want the newest arrival %v (older was %v)", doors[0].LastSeen, newer, older)
 	}
 }
+
+// wanMembersServer is wanJSONServer plus a pushed /interface/list/member
+// table (#1548). members == "" means an old push that never carried it.
+func wanMembersServer(t *testing.T, filterRecords, natRecords, members string) *httptest.Server {
+	t.Helper()
+	s, _ := newTestServer(t)
+	apply := func(kind, records string) {
+		if records == "" {
+			return
+		}
+		p, err := ingest.DecodePayload(strings.NewReader(`{"kind":"` + kind + `","page":1,"pages":1,"records":[` + records + `]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.RouterState.Apply("core", p, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	apply("filter-rule", filterRecords)
+	apply("nat-rule", natRecords)
+	apply("interface-list-member", members)
+	ts := httptest.NewServer(s.mux())
+	t.Cleanup(ts.Close)
+	return ts
+}
+
+const wanTestMembers = `{"list":"WAN","interface":"uplink0"},{"list":"LAN","interface":"bridge-home"},{"list":"LAN","interface":"lan-port2"}`
+
+// #1548 done-when 2: in-interface-list=WAN with the WAN interface in WAN is a door.
+func TestWANDoorsInterfaceListHoldingTheWANIsADoor(t *testing.T) {
+	ts := wanMembersServer(t,
+		`{"ordinal":1,"chain":"input","action":"accept","protocol":"tcp","dstPort":8291,"inInterfaceList":"WAN","comment":"winbox"}`,
+		`{"ordinal":4,"chain":"dstnat","action":"dst-nat","protocol":"tcp","dstPort":8080,"inInterfaceList":"WAN","toAddresses":"192.0.2.2"}`,
+		wanTestMembers)
+	dev := getWANDoors(t, ts, "?device=core&wan=uplink0").Devices[0]
+	if len(dev.Unjudged) != 0 {
+		t.Fatalf("with membership pushed nothing is unjudged, got %+v", dev.Unjudged)
+	}
+	if len(dev.Doors) != 2 || dev.Doors[0].Ordinal != 1 || dev.Doors[0].DstPort != "8291" || dev.Doors[0].To != nil ||
+		dev.Doors[1].Ordinal != 4 || dev.Doors[1].To == nil || dev.Doors[1].To.IP != "192.0.2.2" {
+		t.Fatalf("both list=WAN rules (input accept #1, dst-nat #4) are doors, got %+v", dev.Doors)
+	}
+}
+
+// #1548 done-when 3: in-interface-list=LAN, WAN not in it, shows nothing.
+func TestWANDoorsInterfaceListWithoutTheWANShowsNothing(t *testing.T) {
+	ts := wanMembersServer(t,
+		`{"ordinal":1,"chain":"input","action":"accept","protocol":"tcp","dstPort":8291,"inInterfaceList":"LAN"}`,
+		`{"ordinal":4,"chain":"dstnat","action":"dst-nat","protocol":"udp","dstPort":53,"inInterfaceList":"LAN","toAddresses":"192.0.2.2"}`,
+		wanTestMembers)
+	dev := getWANDoors(t, ts, "?device=core&wan=uplink0").Devices[0]
+	if len(dev.Doors) != 0 || len(dev.Unjudged) != 0 {
+		t.Fatalf("a list the WAN is not in is neither a door nor unjudged, got doors %+v unjudged %+v", dev.Doors, dev.Unjudged)
+	}
+}
+
+// A list name that has no members pushed at all (membership pushed, list
+// absent) is a known empty list: the WAN is not in it.
+func TestWANDoorsInterfaceListUnknownToPushedMembershipShowsNothing(t *testing.T) {
+	ts := wanMembersServer(t,
+		`{"ordinal":1,"chain":"input","action":"accept","protocol":"tcp","dstPort":22,"inInterfaceList":"GUEST"}`, "", wanTestMembers)
+	dev := getWANDoors(t, ts, "?device=core&wan=uplink0").Devices[0]
+	if len(dev.Doors) != 0 || len(dev.Unjudged) != 0 {
+		t.Fatalf("got doors %+v unjudged %+v, want neither", dev.Doors, dev.Unjudged)
+	}
+}
+
+// #1548 done-when 4: an old push without membership still reads as not judged.
+func TestWANDoorsInterfaceListWithoutPushedMembershipStaysUnjudged(t *testing.T) {
+	ts := wanMembersServer(t,
+		`{"ordinal":1,"chain":"input","action":"accept","protocol":"tcp","dstPort":8291,"inInterfaceList":"WAN"}`,
+		`{"ordinal":4,"chain":"dstnat","action":"dst-nat","protocol":"tcp","dstPort":8080,"inInterfaceList":"LAN","toAddresses":"192.0.2.2"}`, "")
+	dev := getWANDoors(t, ts, "?device=core&wan=uplink0").Devices[0]
+	if len(dev.Doors) != 0 || len(dev.Unjudged) != 2 ||
+		dev.Unjudged[0].Scope != "in-interface-list=WAN" || dev.Unjudged[1].Scope != "in-interface-list=LAN" {
+		t.Fatalf("no membership pushed: both rules unjudged with verbatim scope, got doors %+v unjudged %+v", dev.Doors, dev.Unjudged)
+	}
+}
+
+// #1548 done-when 5: a source-restricted list rule stays unjudged even with
+// membership, whether or not the WAN is in its list.
+func TestWANDoorsSourceRestrictedInterfaceListRuleStaysUnjudgedWithMembership(t *testing.T) {
+	ts := wanMembersServer(t,
+		`{"ordinal":1,"chain":"input","action":"accept","protocol":"tcp","dstPort":80,"inInterfaceList":"WAN","srcAddress":"203.0.113.0/24"},`+
+			`{"ordinal":2,"chain":"input","action":"accept","protocol":"tcp","dstPort":81,"inInterfaceList":"WAN","srcAddressList":"office"}`,
+		`{"ordinal":4,"chain":"dstnat","action":"dst-nat","protocol":"tcp","dstPort":8080,"inInterfaceList":"WAN","srcAddress":"198.51.100.0/24","toAddresses":"192.0.2.2"}`,
+		wanTestMembers)
+	dev := getWANDoors(t, ts, "?device=core&wan=uplink0").Devices[0]
+	if len(dev.Doors) != 0 || len(dev.Unjudged) != 3 {
+		t.Fatalf("source-restricted rules are never claimed as doors, got doors %+v unjudged %+v", dev.Doors, dev.Unjudged)
+	}
+	if dev.Unjudged[0].Scope != "src-address=203.0.113.0/24" || dev.Unjudged[1].Scope != "src-address-list=office" ||
+		dev.Unjudged[2].Scope != "src-address=198.51.100.0/24" {
+		t.Fatalf("scope names the source restriction now that the list is known, got %+v", dev.Unjudged)
+	}
+}
+
+// A rule failing a known not-a-door test is dropped even with membership.
+func TestWANDoorsInterfaceListRuleOnAnotherInterfaceIsNotADoorWithMembership(t *testing.T) {
+	ts := wanMembersServer(t,
+		`{"ordinal":1,"chain":"input","action":"accept","protocol":"tcp","dstPort":80,"inInterfaceList":"WAN","inInterface":"lan-port2"},`+
+			`{"ordinal":2,"chain":"input","action":"accept","protocol":"tcp","dstPort":81,"inInterfaceList":"WAN","disabled":true}`, "", wanTestMembers)
+	dev := getWANDoors(t, ts, "?device=core&wan=uplink0").Devices[0]
+	if len(dev.Doors) != 0 || len(dev.Unjudged) != 0 {
+		t.Fatalf("got doors %+v unjudged %+v, want neither", dev.Doors, dev.Unjudged)
+	}
+}
