@@ -264,6 +264,24 @@ describe('the minted token reaches the block the operator pastes (#1281)', () =>
   })
 })
 
+// #1547: a device list asked for before a mint knows nothing of the token
+// the mint made, so its answer, landing after it, must not clear it.
+it('a device list asked for before the mint does not clear the new enrolment', async () => {
+  wizardState.reset()
+  vi.mocked(fetchSetupStatus).mockResolvedValue(status())
+  let land: (d: import('./types').Device[]) => void = () => {}
+  vi.mocked(fetchDevices).mockReturnValueOnce(new Promise((resolve) => (land = resolve)))
+  wizardState.ledgerDevice = 'edge-1'
+  const read = wizardState.refresh()
+  wizardState.enrolment = { token: 'examplenotarealtoken', expiresAt: '2026-09-19T12:15:00Z' }
+  land([
+    { id: 'edge-1', name: 'edge-1', sourceIp: '', configured: false, firstSeen: '', lastSeen: '', eventCount: 0, status: 'never_seen' },
+  ])
+  await read
+  expect(wizardState.enrolment?.token).toBe('examplenotarealtoken')
+  wizardState.reset()
+})
+
 // 2026-09-18 audit, stage 4 finding 14: refresh() already polls the
 // device list, which carries whether the server still considers an
 // enrolment pending -- but nothing reconciled the cached token against
@@ -596,6 +614,30 @@ describe('the ingest token follows its router through the doors (A2-R3)', () => 
     wizardState.tokenDevice = device
   }
 
+  it('Add a router, and Re-enrol… for another router, let go of it', () => {
+    wizardState.reset()
+    held('edge-1')
+    wizardState.openAddRouter()
+    expect(wizardState.token).toBe('')
+    held('edge-1')
+    wizardState.openReEnrol('edge-2')
+    expect(wizardState.token).toBe('')
+    expect(wizardState.tokenDevice).toBe('edge-2')
+  })
+
+  it('the drop box switch never sends it for another router', async () => {
+    wizardState.reset()
+    wizardState.status = status()
+    wizardState.commands = { steps: {} } as never
+    wizardState.ledgerDevice = 'edge-2'
+    held('edge-1')
+    vi.mocked(fetchSetupCommands).mockReset()
+    vi.mocked(fetchSetupCommands).mockResolvedValue({ steps: {} } as never)
+    await wizardState.dropBoxSwitched({ open: true, port: '47022' })
+    expect(vi.mocked(fetchSetupCommands).mock.calls.map((c) => [c[0].device, c[0].token])).toEqual([['edge-2', undefined]])
+    wizardState.reset()
+  })
+
   it('Re-enrol… again for the router whose token this session holds keeps it', () => {
     wizardState.reset()
     held('edge-1')
@@ -650,6 +692,30 @@ describe('createRouter takes up an unfinished record (A2-R5)', () => {
     expect(wizardState.ledgerDevice).toBe('edge-9')
     expect(wizardState.tokenDevice).toBe('edge-9')
     expect(wizardState.token).toBe('')
+  })
+
+  it('never labels a token already held as the new router’s, whether made or taken up', async () => {
+    for (const answer of [record(), REFUSAL]) {
+      fresh()
+      vi.mocked(createDevice).mockResolvedValue(answer)
+      wizardState.token = 'held0000held0000held'
+      wizardState.tokenDevice = 'edge-1'
+      expect(await wizardState.createRouter('edge-9')).toBeNull()
+      expect(wizardState.tokenDevice).toBe('edge-9')
+      expect(wizardState.token).toBe('')
+    }
+  })
+
+  it('takes nothing up when another router’s walk was opened during the read', async () => {
+    fresh()
+    let land: (d: import('./types').Device[]) => void = () => {}
+    vi.mocked(fetchDevices).mockReturnValueOnce(new Promise((resolve) => (land = resolve)))
+    const creating = wizardState.createRouter('edge-9')
+    await vi.waitFor(() => expect(fetchDevices).toHaveBeenCalled())
+    wizardState.openReEnrol('edge-2')
+    land([record()])
+    expect(await creating).toBe(REFUSAL)
+    expect(wizardState.ledgerDevice).toBe('edge-2')
   })
 
   it('matches the trimmed name', async () => {

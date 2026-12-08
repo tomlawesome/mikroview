@@ -325,6 +325,68 @@ describe('StepMint: your password, to mint the token', () => {
       expect(lastFor('demo0000demo0000demo')).toMatchObject({ device: 'rb5009', token: 'ingest0000ingest0000' })
     })
 
+    it('asks for the block once, and never without the ingest token', async () => {
+      render(StepMint)
+      await tick()
+      await mint()
+      await waitFor(() => expect(wizardRun.stage).toBe('paste'))
+      expect(requests().map((r) => r.token)).toEqual(['ingest0000ingest0000'])
+    })
+
+    // The drop box switch on step 1 asks for the block again; asked just
+    // before the ingest token exists, its answer has blank parts.
+    it('a block asked for without the ingest token and answered last does not replace the one with the push and backup parts', async () => {
+      let answerLate: () => void = () => {}
+      vi.mocked(fetchSetupCommands).mockImplementation((req) =>
+        req.token ? Promise.resolve(serverAnswer(req)) : new Promise((resolve) => (answerLate = () => resolve(serverAnswer(req)))),
+      )
+      wizardRun.backup = true
+      wizardState.commands = serverAnswer({ address: '192.0.2.1' })
+      let late: Promise<void> = Promise.resolve()
+      vi.mocked(createToken).mockImplementationOnce(async () => {
+        late = wizardState.dropBoxSwitched({ open: true, port: '47022' })
+        return { id: 't1', name: 'setup-rb5009', kind: 'ingest', device: 'rb5009', createdAt: '2026-09-27T14:00:00Z', value: 'ingest0000ingest0000' } as never
+      })
+      render(StepMint)
+      await tick()
+      await mint()
+      await waitFor(() => expect(wizardRun.stage).toBe('paste'))
+      expect(requests().map((r) => r.token)).toEqual([undefined, 'ingest0000ingest0000'])
+      answerLate()
+      await late
+      expect(wizardRun.blockSections.map((s) => s.id)).toEqual(['ca', 'syslog', 'push', 'backup'])
+    })
+
+    it('an ingest token that arrives after another router’s walk was opened is not taken for that router', async () => {
+      let answer: (v: never) => void = () => {}
+      vi.mocked(createToken).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+      render(StepMint)
+      await tick()
+      await mint()
+      await waitFor(() => expect(createToken).toHaveBeenCalledTimes(1))
+      wizardState.openReEnrol('edge-2')
+      wizardRun.begin()
+      answer({ id: 't1', name: 'setup-rb5009', kind: 'ingest', device: 'rb5009', createdAt: '2026-09-27T14:00:00Z', value: 'ingest0000ingest0000' } as never)
+      await new Promise((resolve) => setTimeout(resolve))
+      expect(wizardState.token).toBe('')
+      expect(wizardState.tokenDevice).toBe('edge-2')
+      expect(requests()).toEqual([])
+      expect(wizardRun.stage).toBe('ask')
+    })
+
+    it('a wrong password after going Back stays on Mint, with the earlier enrolment still standing', async () => {
+      render(StepMint)
+      await tick()
+      await mint()
+      await waitFor(() => expect(wizardRun.stage).toBe('paste'))
+      vi.mocked(mintEnrolment).mockResolvedValueOnce('password: not accepted')
+      wizardRun.gotoStep(1)
+      await tick()
+      await mint('wrong')
+      await waitFor(() => expect(screen.getByText('password: not accepted')).toBeTruthy())
+      expect(wizardRun.stage).toBe('ask')
+    })
+
     it('going Back and minting again for the same router makes no second ingest token, and the block request still carries it', async () => {
       render(StepMint)
       await tick()

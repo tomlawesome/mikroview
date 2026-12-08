@@ -759,6 +759,9 @@ describe('StepPaste: a new enrol token keeps the push and backup parts (A2-R3)',
       expect(document.querySelector('.warnbox')).not.toBeNull()
       expect(wizardState.enrolmentMintedAt).toBe('2026-09-27T14:00:00Z')
       expect(wizardRun.stage).toBe('watch')
+      // The block on screen holds a cancelled token: no life is claimed for it.
+      expect(wizardState.enrolment).toBeNull()
+      expect(document.querySelector('.token-life')?.textContent).not.toContain('good until')
     })
   })
 })
