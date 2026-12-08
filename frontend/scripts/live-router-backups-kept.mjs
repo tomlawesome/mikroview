@@ -95,7 +95,7 @@ async function routerRow() {
 const seeded = await waitUntil(async () => {
   const row = await routerRow()
   return row?.generations?.length > 0 ? row : undefined
-})
+}, 15000, 500)
 check(!!seeded, `${DEVICE} shows a generation in GET /api/router-backups`)
 check(seeded?.generations?.length === 1, `the backup+rsc pair landed as one generation (got ${seeded?.generations?.length})`)
 check((seeded?.protected ?? []).length === 0, `nothing is kept yet (got ${JSON.stringify(seeded?.protected)})`)
