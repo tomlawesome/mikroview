@@ -344,11 +344,11 @@ describe("the six beats run on one clock", { timeout: 30000 }, () => {
     expect(when.done).toBeDefined();
   });
 
-  // #1630: a browser may draw no frame for seconds (a busy machine, a
+  // #1631: a browser may draw no frame for seconds (a busy machine, a
   // hidden tab). requestAnimationFrame is driven by hand here, because
   // the fake timers cannot skip a gap: between two frames the callback
   // is simply not called, and then it is called with the later clock.
-  describe("a stalled browser still swaps exactly once, under the cover (#1630)", () => {
+  describe("a stalled browser still swaps exactly once, under the cover (#1631)", () => {
     let queue: FrameRequestCallback[] = [];
     let now = 0;
 

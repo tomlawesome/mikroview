@@ -194,25 +194,30 @@
   // the routers, because this is the screen an admin's deck actually
   // draws for the fleet view (deckCards.ts, #785) and GET
   // /api/devices/refused is admin-only -- the strip Fleet.svelte
-  // originally carried could be reached by nobody. Read on the fleet's
-  // own signature like the unattributed sources above; a failed read
-  // leaves the list empty, since these cards explain a silence rather
-  // than being one.
+  // originally carried could be reached by nobody. Read again on every 5s
+  // poll (#1630), not on deviceSignature: a newly refused address changes
+  // no router. The poll replaces appState.devices each time, which is what
+  // reruns this. A failed read leaves the cards as they are, and an answer
+  // older than the one shown is dropped.
   const isAdmin = $derived(authState.isAdmin)
   let refused = $state<RefusedSender[]>([])
+  let refusedAsked = 0
+  let refusedShown = 0
   $effect(() => {
-    void deviceSignature
+    void appState.devices
+    const ask = ++refusedAsked
     if (!isAdmin) {
+      refusedShown = ask
       refused = []
       return
     }
     fetchRefusedSenders()
       .then((list) => {
+        if (ask < refusedShown) return
+        refusedShown = ask
         refused = list
       })
-      .catch(() => {
-        refused = []
-      })
+      .catch(() => {})
   })
 
   // Re-enrol… opens the router ledger at Send logs for one router with
