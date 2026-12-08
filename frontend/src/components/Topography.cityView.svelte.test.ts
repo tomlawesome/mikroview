@@ -250,3 +250,28 @@ describe('changing the choice while the map is open (#1623)', () => {
     expect(range(container).value).toBe('1')
   })
 })
+
+describe('preferences that arrive after the map has opened (#1623)', () => {
+  it('moves to the saved city stop once the switch is known to be on', () => {
+    const { container } = render(Topography)
+    flushSync()
+    expect(range(container).value).toBe('2')
+
+    savedPrefs({ cityView: true, altitudeStop: 'street' })
+    flushSync()
+
+    expect(range(container).max).toBe('6')
+    expect(range(container).value).toBe('6')
+    expect(container.querySelector('.city')?.getAttribute('data-stop')).toBe('street')
+  })
+
+  it('moves to the saved 2D stop', () => {
+    const { container } = render(Topography)
+    flushSync()
+
+    savedPrefs({ altitudeStop: 'clients' })
+    flushSync()
+
+    expect(range(container).value).toBe('0')
+  })
+})

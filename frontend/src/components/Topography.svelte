@@ -2994,10 +2994,9 @@
   const stops = $derived(cityViewState.enabled ? ALTITUDE_LABELS : ALTITUDE_LABELS.slice(0, CENTRE_ALTITUDE))
   const ZONES = (CENTRE_ALTITUDE - 1) as Altitude
   const allowed = (a: Altitude): Altitude => (cityViewState.enabled || !isCityAltitude(a) ? a : ZONES)
-  let altitude = $state<Altitude>(allowed(ALTITUDE_LABELS.indexOf(altitudeStopState.stop) as Altitude))
-  $effect(() => {
-    altitude = allowed(altitude)
-  })
+  // Derived, not copied at mount: both preferences can arrive after the
+  // map has opened.
+  const altitude = $derived(allowed(ALTITUDE_LABELS.indexOf(altitudeStopState.stop) as Altitude))
   const cityStop = $derived(isCityAltitude(altitude) ? STOPS[altitude - CENTRE_ALTITUDE] : null)
 
   // The one ground plan (#852, #869): the same estate the city already
@@ -3249,7 +3248,6 @@
     const wasCity = isCityAltitude(altitude)
     const willBeCity = isCityAltitude(next)
     if (wasCity !== willBeCity) crossAltitudeCentre(willBeCity)
-    altitude = next
     altitudeStopState.set(ALTITUDE_LABELS[next])
   }
 
