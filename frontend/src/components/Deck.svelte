@@ -34,6 +34,7 @@
   import { deckCards, type DeckCard } from '../lib/deckCards'
   import { deckOrderState } from '../lib/deckOrder.svelte'
   import { deckCardMounted } from '../lib/deckMount'
+  import { LazyPage } from '../lib/lazyPage.svelte'
   import SceneBar from './SceneBar.svelte'
   import Fall from './Fall.svelte'
   import Metrics from './Metrics.svelte'
@@ -43,7 +44,6 @@
   import Docket from './Docket.svelte'
   import GhostRows from './GhostRows.svelte'
   import Entities from './Entities.svelte'
-  import EngineRoom from './EngineRoom.svelte'
   import Fleet from './Fleet.svelte'
   import LogEveryRule from './LogEveryRule.svelte'
 
@@ -82,29 +82,18 @@
   // The fetch is driven by the same mount rule as every other scene
   // above, so the deck's own 25% lookahead margin normally has the chunk
   // in hand before the card reaches the screen.
-  type MapModule = typeof import('./Topography.svelte')
-  let mapModule = $state<MapModule | undefined>(undefined)
-  let mapFailed = $state(false)
-  let mapLoading = false
+  //
+  // #1414: Settings is the next heaviest, and loads the same way.
+  const mapPage = new LazyPage(() => import('./Topography.svelte'))
+  const settingsPage = new LazyPage(() => import('./EngineRoom.svelte'))
 
-  async function loadMap() {
-    if (mapModule || mapLoading) return
-    mapLoading = true
-    mapFailed = false
-    try {
-      mapModule = await import('./Topography.svelte')
-    } catch {
-      // A chunk that never arrives -- offline, or a service worker
-      // holding a precache that no longer matches the deployed build --
-      // must say so and offer another go, not leave the card blank.
-      mapFailed = true
-    } finally {
-      mapLoading = false
-    }
-  }
+  const cardMounted = (key: string) => cards.some((c, i) => c.key === key && mounted(i))
 
   $effect(() => {
-    if (cards.some((c, i) => c.key === 'topography' && mounted(i))) void loadMap()
+    if (cardMounted('topography')) void mapPage.load()
+  })
+  $effect(() => {
+    if (cardMounted('engineroom')) void settingsPage.load()
   })
 
   let deckEl: HTMLElement | undefined
@@ -314,6 +303,20 @@
   })
 </script>
 
+{#snippet lazyCard(page: LazyPage, name: string)}
+  {#if page.component}
+    {@const Page = page.component}
+    <Page />
+  {:else if page.failed}
+    <div class="page-failed">
+      <FailureLine verb="load" thing={name} said="" />
+      <button onclick={page.load}>Try again</button>
+    </div>
+  {:else}
+    <GhostRows label={`Loading ${name}…`} rows={4} />
+  {/if}
+{/snippet}
+
 <!-- The deck and its rail are two columns of one row (#1042): the rail
      used to be `position: fixed`, floating over every scene, which is
      why each surface then had to reserve its own clearance to stay out
@@ -338,17 +341,7 @@
             <SceneBar scene={card.views.includes(appState.view) ? appState.view : card.views[0]} />
             <div class="card-body">
               {#if card.key === 'topography'}
-                {#if mapModule}
-                  {@const Topography = mapModule.default}
-                  <Topography />
-                {:else if mapFailed}
-                  <div class="map-failed">
-                    <FailureLine verb="load" thing="the map" said="" />
-                    <button onclick={loadMap}>Try again</button>
-                  </div>
-                {:else}
-                  <GhostRows label="Loading the map…" rows={4} />
-                {/if}
+                {@render lazyCard(mapPage, 'the map')}
               {:else if card.key === 'metrics'}
                 <Metrics />
               {:else if card.key === 'live'}
@@ -360,7 +353,7 @@
               {:else if card.key === 'entities'}
                 <Entities />
               {:else if card.key === 'engineroom'}
-                <EngineRoom />
+                {@render lazyCard(settingsPage, 'Settings')}
               {:else if card.key === 'fleet'}
                 <Fleet />
               {:else if card.key === 'log-every-rule'}
@@ -450,10 +443,10 @@
     min-height: 0;
   }
 
-  /* #1033: the map chunk failing to arrive is the one state the deck
+  /* #1033: a page's chunk failing to arrive is the one state the deck
      cannot draw its way out of, so it gets a plain centred message and
      a retry rather than an empty card. */
-  .map-failed {
+  .page-failed {
     flex: 1;
     display: flex;
     flex-direction: column;

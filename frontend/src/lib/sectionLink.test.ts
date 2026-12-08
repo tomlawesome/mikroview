@@ -46,7 +46,7 @@ beforeEach(() => {
 afterEach(() => {
   settings.release()
   vi.useRealTimers()
-  document.body.innerHTML = ''
+  document.body.replaceChildren()
 })
 
 describe('goToSection into Settings (#1414)', () => {

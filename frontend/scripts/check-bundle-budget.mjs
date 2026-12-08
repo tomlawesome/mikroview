@@ -14,9 +14,12 @@
 // keep in sync than two (a change that compresses unusually badly is
 // still caught, just via the gzip figure rather than a second budget).
 //
-// BUDGET_BYTES is the gzip-compressed size, in bytes, of the built entry
-// bundle (dist/assets/index-*.js), gzipped at level 9 -- the same method
-// this script uses below. History: set to 92,000 on #462 (2026-08-21),
+// BUDGET_BYTES is the gzip-compressed size, in bytes, of the JavaScript
+// the built index.html loads at start-up: the entry plus every
+// modulepreload file, each gzipped at level 9. Until #1414 it was
+// dist/assets/index-*.js alone, which held everything; once Settings
+// loaded on demand, Rollup moved shared code into a second start-up
+// file that the old measure would have missed. History: set to 92,000 on #462 (2026-08-21),
 // ~15% headroom over the then-current bundle. Reset to 200,000 by the
 // owner's decision on #482 (2026-08-23, docs/decisions/ui-framework.md):
 // the gate is a tripwire against drift, not a design ceiling, and the
@@ -31,8 +34,8 @@
 // to 300,000 by the owner's decision on #1360 (2026-10-02): the
 // blocklist builder took the bundle to 265,556 bytes gzipped (897,943
 // raw), and the owner set a round figure rather than trim first --
-// ~13% headroom, in line with the ~15% used before. #1414 keeps the
-// trim open.
+// ~13% headroom, in line with the ~15% used before. #1414 then
+// trimmed the bundle and left the budget where it was.
 //
 // Raise this only alongside a stated reason in the commit that does so,
 // and update docs/features.md's "UI" bullet (the shipped-bundle figure)
@@ -42,7 +45,7 @@
 // very next legitimate feature PR into a spurious CI failure.
 const BUDGET_BYTES = 300_000
 
-import { readFileSync, existsSync, globSync } from 'node:fs'
+import { readFileSync, existsSync } from 'node:fs'
 import { gzipSync, constants as zlibConstants } from 'node:zlib'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -62,27 +65,35 @@ if (!existsSync(distDir)) {
   process.exit(1)
 }
 
-const candidates = globSync(path.join(distDir, 'assets', 'index-*.js'))
-if (candidates.length !== 1) {
+const html = readFileSync(path.join(distDir, 'index.html'), 'utf8')
+const tags = html.match(/<(?:script|link)\b[^>]*>/g) ?? []
+const attr = (tag, name) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1]
+const entries = tags.filter((t) => attr(t, 'type') === 'module').map((t) => attr(t, 'src'))
+const preloads = tags.filter((t) => attr(t, 'rel') === 'modulepreload').map((t) => attr(t, 'href'))
+if (entries.length !== 1 || !/^\/assets\/index-.*\.js$/.test(entries[0] ?? '')) {
   console.error(
-    `Expected exactly one entry bundle matching dist/assets/index-*.js, found ${candidates.length}` +
-      (candidates.length ? `:\n${candidates.join('\n')}` : '.') +
-      '\nThe build output shape changed -- update this script to find the ' +
-      'right file before trusting its result.',
+    `Expected dist/index.html to load exactly one /assets/index-*.js module, found: ${entries.join(', ') || 'none'}.\n` +
+      'The build output shape changed -- update this script to find the ' +
+      'right files before trusting its result.',
   )
   process.exit(1)
 }
 
-const bundlePath = candidates[0]
-const raw = readFileSync(bundlePath)
-const gzipBytes = gzipSync(raw, { level: zlibConstants.Z_BEST_COMPRESSION }).length
-
-console.log(`${path.relative(process.cwd(), bundlePath)}: ${raw.length} bytes raw, ${gzipBytes} bytes gzipped`)
+let rawBytes = 0
+let gzipBytes = 0
+for (const url of [...entries, ...preloads]) {
+  const raw = readFileSync(path.join(distDir, url))
+  const gzipped = gzipSync(raw, { level: zlibConstants.Z_BEST_COMPRESSION }).length
+  console.log(`${url}: ${raw.length} bytes raw, ${gzipped} bytes gzipped`)
+  rawBytes += raw.length
+  gzipBytes += gzipped
+}
+console.log(`Start-up JavaScript: ${rawBytes} bytes raw, ${gzipBytes} bytes gzipped`)
 
 if (gzipBytes > BUDGET_BYTES) {
   console.error(
     `\nJS bundle budget exceeded: ${gzipBytes} bytes gzipped > ${BUDGET_BYTES} byte budget ` +
-      `(${raw.length} bytes raw).\n\n` +
+      `(${rawBytes} bytes raw).\n\n` +
       'Either bring the bundle back under budget, or -- if the growth is ' +
       'deliberate -- raise BUDGET_BYTES at the top of this file with a ' +
       "stated reason, and update docs/features.md's shipped-bundle figure " +

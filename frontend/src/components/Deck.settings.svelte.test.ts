@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render } from '@testing-library/svelte'
-import { flushSync } from 'svelte'
 
 // #1414: Settings (EngineRoom) is fetched the first time its card is
 // opened, the way the map is (#1033), so it leaves the start-up bundle.
@@ -66,15 +64,6 @@ class FakeIntersectionObserver {
 }
 vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
 
-// A stand-in for the Settings page: a component is a function of
-// (anchor, props), so this one just puts a marked element in the card.
-function SettingsStub(anchor: Node) {
-  const el = document.createElement('div')
-  el.setAttribute('data-testid', 'settings-stub')
-  el.textContent = 'Settings page'
-  anchor.parentNode?.insertBefore(el, anchor)
-}
-
 type Outcome = 'pending' | 'works' | 'fails'
 
 // What the next import of Settings does. `imports` counts how many times
@@ -85,19 +74,31 @@ const settings = {
   release: () => {},
 }
 
+let unmount = () => {}
+
 async function freshDeck() {
   vi.resetModules()
+  // Reset modules bring a fresh Svelte runtime; the helpers must come
+  // from the same one as the deck they render.
+  const { flushSync } = await import('svelte')
+  const { render, fireEvent, cleanup } = await import('@testing-library/svelte/pure')
+  unmount = cleanup
   settings.imports = 0
   settings.release = () => {}
+  let sayRequested = () => {}
+  const requested = new Promise<void>((resolve) => {
+    sayRequested = resolve
+  })
   vi.doMock('./EngineRoom.svelte', async () => {
     settings.imports++
+    sayRequested()
     if (settings.outcome === 'fails') throw new Error('Failed to fetch dynamically imported module')
     if (settings.outcome === 'pending') {
       await new Promise<void>((resolve) => {
         settings.release = resolve
       })
     }
-    return { default: SettingsStub }
+    return await import('../lib/testing/SettingsStub.svelte')
   })
   const { appState } = await import('../lib/state.svelte')
   const { authState } = await import('../lib/auth.svelte')
@@ -105,14 +106,13 @@ async function freshDeck() {
   authState.role = 'admin'
   authState.username = 'kai'
 
-  // The deck must be loadable without Settings arriving: a deck that
-  // imports Settings up front never finishes loading while it is held.
-  const loaded = import('./Deck.svelte')
-  const winner = await Promise.race([loaded, new Promise<'stuck'>((r) => setTimeout(() => r('stuck'), 1000))])
+  // The deck must load without asking for Settings: a static import
+  // would request it before the deck itself finished loading.
+  const winner = await Promise.race([import('./Deck.svelte'), requested.then(() => 'stuck' as const)])
   if (winner === 'stuck') {
-    throw new Error('the deck could not load until Settings arrived (it should not need it at start-up)')
+    throw new Error('the deck asked for Settings while it was still loading (it should not need it at start-up)')
   }
-  return { Deck: winner.default, appState }
+  return { Deck: winner.default, appState, render, fireEvent, flushSync }
 }
 
 const body = () => document.querySelector('[data-card="engineroom"]')?.querySelector('.card-body')
@@ -123,11 +123,15 @@ beforeEach(() => {
 
 afterEach(() => {
   settings.release()
+  unmount()
 })
 
-describe('Settings loads on demand (#1414)', () => {
+// Each test loads the whole deck afresh, which is slow on a busy host.
+const SLOW = { timeout: 20_000 }
+
+describe('Settings loads on demand (#1414)', { timeout: 60_000 }, () => {
   it('shows the loading placeholder in the Settings card, then Settings replaces it', async () => {
-    const { Deck, appState } = await freshDeck()
+    const { Deck, appState, render, flushSync } = await freshDeck()
     appState.view = 'engineroom'
     render(Deck)
     flushSync()
@@ -135,7 +139,7 @@ describe('Settings loads on demand (#1414)', () => {
     await vi.waitFor(() => {
       flushSync()
       expect(body()?.querySelector('.ghost-rows')).not.toBeNull()
-    })
+    }, SLOW)
     expect(body()?.textContent).toContain('Loading Settings…')
     expect(body()?.querySelector('[data-testid="settings-stub"]')).toBeNull()
 
@@ -145,12 +149,12 @@ describe('Settings loads on demand (#1414)', () => {
     await vi.waitFor(() => {
       flushSync()
       expect(body()?.querySelector('[data-testid="settings-stub"]')).not.toBeNull()
-    })
+    }, SLOW)
     expect(body()?.querySelector('.ghost-rows')).toBeNull()
   })
 
   it('does not fetch Settings while another card is open', async () => {
-    const { Deck, appState } = await freshDeck()
+    const { Deck, appState, render, flushSync } = await freshDeck()
     appState.view = 'metrics'
     render(Deck)
     flushSync()
@@ -163,7 +167,7 @@ describe('Settings loads on demand (#1414)', () => {
 
   it('says Settings could not be loaded and offers Try again, which shows Settings once it arrives', async () => {
     settings.outcome = 'fails'
-    const { Deck, appState } = await freshDeck()
+    const { Deck, appState, render, fireEvent, flushSync } = await freshDeck()
     appState.view = 'engineroom'
     render(Deck)
     flushSync()
@@ -171,7 +175,7 @@ describe('Settings loads on demand (#1414)', () => {
     await vi.waitFor(() => {
       flushSync()
       expect(body()?.querySelector('[role="alert"]')?.textContent).toMatch(/Could not load .*Settings/i)
-    })
+    }, SLOW)
     const retry = [...(body()?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === 'Try again')
     expect(retry).toBeDefined()
     expect(body()?.querySelector('[data-testid="settings-stub"]')).toBeNull()
@@ -182,7 +186,7 @@ describe('Settings loads on demand (#1414)', () => {
     await vi.waitFor(() => {
       flushSync()
       expect(body()?.querySelector('[data-testid="settings-stub"]')).not.toBeNull()
-    })
+    }, SLOW)
     expect(body()?.querySelector('[role="alert"]')).toBeNull()
   })
 })

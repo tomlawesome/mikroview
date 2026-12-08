@@ -38,6 +38,10 @@ rewritten.
 
 ### Changed
 
+- **The app starts with less to download** (#1414). Settings now loads the
+  first time it is opened, as the map does, which takes the JavaScript
+  fetched at start-up from about 287KB to about 239KB compressed.
+
 - **The retired GitHub `docker.yml` workflow is removed** (#1482). Publishing
   has run through GitLab, with the two GitHub attest workflows
   (`publish-from-gitlab.yml` and `release-on-tag.yml`), since v0.7.1.
