@@ -8,6 +8,7 @@ package authe2e
 // behaviours.
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"regexp"
@@ -16,6 +17,9 @@ import (
 	"time"
 
 	"github.com/go-webauthn/webauthn/protocol"
+
+	"github.com/tomlawesome/mikroview/internal/persist"
+	"github.com/tomlawesome/mikroview/internal/retention"
 )
 
 // wantHeld asserts r is the refusal of a held sign-in: 403 sign-in-refused,
@@ -271,6 +275,75 @@ func TestNoEscapeCodeForAUserAnSSOHoldOrWithAnotherAdmin(t *testing.T) {
 			t.Errorf("an escape code was written: %q", l)
 		}
 	})
+}
+
+// disableSignIn stops the instance, marks name's sign-in as disabled in the
+// sealed accounts file (as newDisabledInstall does) and starts it again, with
+// the admin signed in from the usual browser.
+func disableSignIn(t *testing.T, w *world, name string) {
+	t.Helper()
+	w.a.stop()
+	key, err := retention.LoadKey(w.a.key)
+	must(t, err)
+	b := persist.NewEncryptedFileBackend(w.a.file("users.json"), storeNameFor("users.json"), key)
+	snap, err := b.Load(context.Background())
+	must(t, err)
+	var doc map[string]any
+	must(t, json.Unmarshal(snap.Payload, &doc))
+	found := false
+	for _, u := range doc["users"].([]any) {
+		if u := u.(map[string]any); u["username"] == name {
+			u["loginDisabledAt"] = time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+			u["loginLockoutCount"] = 10
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no account named %s in the accounts file", name)
+	}
+	body, err := json.Marshal(doc)
+	must(t, err)
+	_, err = b.Save(context.Background(), body, snap.Version)
+	must(t, err)
+	w.rebind(t, w.a.restart(t, nil))
+	if row := userRow(t, w.c, name); row["disabledUntil"] == nil {
+		t.Fatalf("test premise: %s's sign-in is not disabled: %v", name, row)
+	}
+}
+
+// Behaviour 24, the other side: a second admin whose sign-in is disabled
+// cannot act, so the held admin gets a code and it signs them in. Once the
+// second admin is unlocked, the next hold writes none.
+func TestEscapeCodeWhenTheOnlyOtherAdminsSignInIsDisabled(t *testing.T) {
+	t.Parallel()
+	w := bootstrap(t, Opts{})
+	wantStatus(t, "create the second admin", w.c.post("/api/auth/users", map[string]string{
+		"username": "second-admin", "password": "pw-second-9X7q!", "role": "admin",
+		"adminPassword": w.admin.pass, "adminCode": w.admin.code(t, w.a, 0),
+	}), 201)
+	disableSignIn(t, w, "second-admin")
+
+	held, r := w.signInNewBrowser(t, w.admin, w.admin.recovery(t))
+	wantHeld(t, "admin, new browser, the other admin disabled", r)
+	waitLog(t, w.a, "escape code")
+	lines := escapeLines(w.a)
+	if len(lines) != 1 || !strings.Contains(lines[0], w.admin.name) {
+		t.Fatalf("escape-code lines = %q, want one, for %s", lines, w.admin.name)
+	}
+	code := escapeCodeRe.FindStringSubmatch(lines[0])[1]
+	wantStatus(t, "the code in the held browser", held.post("/api/auth/login/escape", map[string]string{"code": code}), 200)
+	if s := held.session(t); !s.Authenticated || s.Username != w.admin.name {
+		t.Errorf("session after the escape = %+v, want the admin signed in", s)
+	}
+
+	wantStatus(t, "unlock the second admin",
+		w.c.post("/api/auth/users/"+userID(t, w, "second-admin")+"/unlock", map[string]string{"password": w.admin.pass}), 200)
+	_, r = w.signInNewBrowser(t, w.admin, w.admin.recovery(t))
+	wantHeld(t, "admin, new browser, the other admin unlocked", r)
+	w.a.stop()
+	if l := escapeLines(w.a); len(l) != 1 {
+		t.Errorf("the log carries %d escape-code lines after the unlock, want still 1: %q", len(l), l)
+	}
 }
 
 // assertion runs a passkey request: begin, then the fake authenticator.

@@ -5,6 +5,7 @@
 // shows the door for it, and the session check that follows leaves it there.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/svelte'
+import { problem, stubAuthServer } from './lib/testing/authServer'
 
 vi.mock('./lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./lib/api')>()
@@ -113,5 +114,60 @@ describe('coming back from SSO', () => {
     await started()
     expect(screen.getByLabelText('password')).toBeTruthy()
     expect(door()).toBe('')
+  })
+})
+
+// 1.4: a reload gives the plain door. A reload is a page with nothing in
+// memory, so every module is loaded afresh; the address bar and the browser's
+// storage stay as the held page left them, and the server says what it says
+// to any browser with no session.
+describe('reloading the held door', () => {
+  // The server's own answer to a browser whose sign-in it has just held.
+  const HELD_SESSION = {
+    setupRequired: false, ssoAvailable: false, authenticated: false, hasLocalPassword: false, ssoConnected: false,
+    mustChangePassword: false, mustEnrolSecondFactor: false, mustEnrolPasskey: false, hasTOTP: false,
+  }
+
+  afterEach(() => {
+    document.body.replaceChildren()
+    vi.unstubAllGlobals()
+  })
+
+  async function loadPage() {
+    vi.resetModules()
+    document.body.replaceChildren()
+    // The renderer too: it must share the fresh App's copy of Svelte.
+    const page = await import('@testing-library/svelte')
+    const api = await import('./lib/api')
+    vi.mocked(api.fetchAuthSession).mockResolvedValue(HELD_SESSION)
+    const { default: FreshApp } = await import('./App.svelte')
+    const { authState: auth } = await import('./lib/auth.svelte')
+    const view = page.render(FreshApp)
+    await vi.waitFor(() => expect(auth.state).toBe('unauthenticated'))
+    await page.screen.findByLabelText('password')
+    return { ...page, auth, view }
+  }
+
+  it.each(['password', 'sso'] as const)('gives the plain door (%s)', async (via) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+    stubAuthServer({ 'POST /api/auth/login': [() => problem(403, 'sign-in-refused', 'sign-in refused')] })
+    if (via === 'sso') history.replaceState(null, '', '/?ssoError=refused')
+    const first = await loadPage()
+    if (via === 'password') {
+      await first.fireEvent.input(first.screen.getByLabelText('account'), { target: { value: 'mia' } })
+      await first.fireEvent.input(first.screen.getByLabelText('password'), { target: { value: 'hunter2' } })
+      await first.fireEvent.click(first.screen.getByRole('button', { name: 'Enter' }))
+    }
+    await vi.waitFor(() => expect(door()).toMatch(/^Your sign-in was held\./))
+    first.view.unmount()
+
+    const second = await loadPage()
+    expect(second.auth).not.toBe(first.auth)
+    expect(door()).toBe('')
+    expect(second.screen.queryByText("Have an escape code from MikroView's log?")).toBeNull()
+    expect(document.querySelector('.door-rest .error')).toBeNull()
+    expect(second.screen.getByRole('button', { name: 'Enter' })).toBeTruthy()
+    expect((second.screen.getByLabelText('account') as HTMLInputElement).value).toBe('')
+    second.view.unmount()
   })
 })
