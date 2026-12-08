@@ -2051,7 +2051,12 @@ account on the server, read on sign-in and written on change. Signing
 out and signing in as someone else on the same browser shows that
 person's own settings, not the last one's, and a user's settings follow
 them to any browser they sign into. The record is cleared when the
-account itself is deleted. See `GET`/`PATCH /api/me/preferences` in the
+account itself is deleted; if that write fails or is cut short, the next
+start clears it. Each start removes every record whose account no longer
+exists, unless there are no accounts at all (a first run, or an accounts
+file that was moved aside). So if you swap the accounts file for a
+different one that does hold accounts, the records of accounts not in it
+are removed, as their API tokens are. See `GET`/`PATCH /api/me/preferences` in the
 [API reference](#api-reference); this package never interprets what is
 inside a record, so the frontend modules that own each key are the
 source of truth for its shape.

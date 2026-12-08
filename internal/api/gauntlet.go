@@ -475,8 +475,9 @@ func (s *Server) gateRoutes(routes http.Handler) http.Handler {
 			if err := s.Prefs.Delete(id); err != nil {
 				// The deletion already committed, so the request still
 				// stands -- but a write that did not land is said out
-				// loud rather than reported as done (R6).
-				authLog.Error("deleting preferences for deleted user " + id + ": " + err.Error())
+				// loud rather than reported as done (R6). The next
+				// start's SweepOrphanedPreferences removes the record.
+				authLog.Error("deleting preferences for deleted user " + id + " failed; the record is removed at the next start: " + err.Error())
 			}
 		}
 	}))
