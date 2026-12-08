@@ -125,7 +125,7 @@ const becameReady = await addButton
 if (!becameReady) {
   const shown = await page.locator('.modal .body').innerText().catch(() => '(could not read the dialog body)')
   check(false, `the dialog never offered "Add passkey" -- publicUrl is presumably not reaching PasskeyStatusReady here: ${JSON.stringify(shown)}`)
-  done()
+  await done()
 }
 await page.click('button:has-text("Add passkey")')
 check(

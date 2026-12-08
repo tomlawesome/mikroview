@@ -105,7 +105,7 @@ ok "a real instance started against the source directory"
 setup_code="$(mv_wait_setup_code 40 cat "$SRC/server.log")" || setup_code=""
 check "$([ -n "$setup_code" ] && echo 0 || echo 1)" "the empty source instance logged a setup code for its first admin"
 create="$(printf '{"username":"migrate-test","password":"correct horse battery staple 42","setupCode":"%s"}' "$setup_code" |
-  curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$PORT/api/auth/register" \
+  curl -s -o /dev/null -w '%{http_code}' -c "$DIR/admin.cookies" -X POST "http://127.0.0.1:$PORT/api/auth/register" \
   -H 'Content-Type: application/json' -H 'X-Requested-With: mikroview' \
   --data-binary @- 2>/dev/null || true)"
 check "$([ "$create" = "200" ] || [ "$create" = "201" ] && echo 0 || echo 1)" \
@@ -163,9 +163,11 @@ else
 fi
 
 # The password goes over stdin, as the register call above sends it, so
-# it never sits in a process listing.
+# it never sits in a process listing. The cookies are the browser the
+# account was created in: the migrated account must still remember it, or
+# the sign-in is held (#1446).
 code="$(printf '%s' '{"username":"migrate-test","password":"correct horse battery staple 42"}' |
-  curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$PORT/api/auth/login" \
+  curl -s -o /dev/null -w '%{http_code}' -b "$DIR/admin.cookies" -X POST "http://127.0.0.1:$PORT/api/auth/login" \
   -H 'Content-Type: application/json' -H 'X-Requested-With: mikroview' \
   --data-binary @- 2>/dev/null || true)"
 check "$([ "$code" = "200" ] && echo 0 || echo 1)" "the account created before the migration can still sign in (got $code)"
