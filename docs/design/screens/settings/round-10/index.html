@@ -13,6 +13,7 @@
   .dir h2 { font-size: 15px; margin: 0 0 6px; }
   .dir h2 span { font-size: 11px; color: #97a4c4; font-weight: 400; }
   .dir p { color: #97a4c4; font-size: 13px; margin: 4px 0; }
+  .dir.dropped { opacity: 0.5; }
   .scenes { color: #97a4c4; font-size: 12.5px; }
 </style>
 </head>
@@ -20,8 +21,8 @@
 <h1>MIKRO<em>VIEW</em> · Settings ▸ inside networks (#1486) · round 10</h1>
 <p class="scenes">MikroView sorts every address into inside or outside. Private addresses are always inside; anything else is inside only if <code>networks.home</code> in config.yaml lists it. Today Settings says nothing about this. Two questions: should Settings show the list, and should it point out a network your routers carry that the list leaves out? Three answers, the same data and the same four scenes. Every scene is live: show, tick and copy work. Nothing here writes config.yaml, and a suggestion never changes how addresses are sorted.</p>
 
-<div class="dir">
-  <h2><a href="ba-one-line-that-opens.html">One line that opens</a> <span>— direction BA · recommended</span></h2>
+<div class="dir dropped">
+  <h2><a href="ba-one-line-that-opens.html">One line that opens</a> <span>— direction BA · dropped</span></h2>
   <p>One line in the config group says what counts as inside. When there is more to say it opens in place: each listed network beside where a router has it, then the ones your routers carry that are not listed, with a tick and a block to copy.</p>
   <p class="scenes">
     <a href="ba-one-line-that-opens.html#s1">only private networks</a> ·
@@ -32,7 +33,7 @@
 </div>
 
 <div class="dir">
-  <h2><a href="bb-the-inside-list.html">The inside list</a> <span>— direction BB</span></h2>
+  <h2><a href="bb-the-inside-list.html">The inside list</a> <span>— direction BB · chosen, redrawn in round 11</span></h2>
   <p>The same list as a group of its own, always open on the page.</p>
   <p class="scenes">
     <a href="bb-the-inside-list.html#s1">only private networks</a> ·
@@ -42,8 +43,8 @@
   </p>
 </div>
 
-<div class="dir">
-  <h2><a href="bc-only-when-a-router-disagrees.html">Only when a router disagrees</a> <span>— direction BC</span></h2>
+<div class="dir dropped">
+  <h2><a href="bc-only-when-a-router-disagrees.html">Only when a router disagrees</a> <span>— direction BC · dropped</span></h2>
   <p>Settings does not show the list at all. A notice appears in the config group only when a router carries a network the list leaves out.</p>
   <p class="scenes">
     <a href="bc-only-when-a-router-disagrees.html#s1">only private networks</a> ·

@@ -157,4 +157,33 @@ there).
 
 ## Owner verdicts
 
-None yet.
+- 2026-12-08, on the three pages: "So far I like the inside/outside list
+  the most, I think. But I don't fully understand the purpose of the
+  list." The round was then reviewed, and the owner chose 2a: redraw
+  **BB**, the inside list, so it explains itself, without suggestions.
+  - **BB** goes forward to round 11. Nothing is built from this round.
+  - **BA** is dropped: its closed line has no room for the reason, and it
+    sits in the config group, which only admins see.
+  - **BC** is dropped: it never shows the list.
+  - **Part 3, suggestions, is closed for now.** Routers push no IPv6
+    addresses, so it would miss the common case, and it could offer a
+    provider's network as the owner's. It can return when routers push
+    `/ipv6/address`. The WAN rule under "Open for the owner" goes with it.
+
+### What round 11 draws
+
+- A group of its own, "Inside and outside", visible to viewers.
+- It opens with: "MikroView treats private addresses (192.168.x, 10.x and
+  the like) as your network and everything else as the internet. If some
+  of your own devices use public addresses, list those networks in
+  config.yaml. Otherwise MikroView shows them as external and looks them
+  up for country and reputation."
+- Under the label "Listed as yours · config.yaml", two columns: the
+  network, and "seen on". No built-in row and no "counts as" column.
+- A listed network no router reports says so without reading as an error.
+- With nothing listed the group still shows: the reason, then "Nothing
+  listed. That is right unless your own devices use public addresses, such
+  as an IPv6 prefix from your provider." No table header.
+- Admins also see: "Set under `networks.home` in config.yaml; restart
+  MikroView after changing it."
+- No ticks, no block to copy, no "left out" note, no WAN sentence.
