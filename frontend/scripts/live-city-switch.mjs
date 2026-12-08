@@ -28,7 +28,8 @@ async function openSettings() {
 }
 
 async function endLabel() {
-  return page.$eval(`${CARD} .altitude`, (el) => (el.innerText ?? el.textContent ?? '').trim())
+  // textContent: the stylesheet draws the label in capitals, which innerText reports.
+  return page.$eval(`${CARD} .altitude`, (el) => (el.textContent ?? '').trim())
 }
 
 async function expectThreeStops(what) {
