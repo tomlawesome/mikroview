@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MikroView settings design — round 11</title>
+<style>
+  body { background: #10162b; color: #e9eefb; font: 14px/1.6 system-ui, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 20px; }
+  h1 { font-size: 18px; letter-spacing: 0.06em; }
+  h1 em { color: #9db8e8; font-style: normal; }
+  a { color: #9db8e8; }
+  .dir { border: 1px solid rgba(160,185,230,0.25); border-radius: 12px; padding: 16px 20px; margin-top: 18px; }
+  .dir h2 { font-size: 15px; margin: 0 0 6px; }
+  .dir h2 span { font-size: 11px; color: #97a4c4; font-weight: 400; }
+  .dir p { color: #97a4c4; font-size: 13px; margin: 4px 0; }
+  .dir.dropped { opacity: 0.5; }
+  .scenes { color: #97a4c4; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<h1>MIKRO<em>VIEW</em> · Settings ▸ inside and outside (#1486) · round 11</h1>
+<p class="scenes">Round 10's inside list, redrawn so it explains itself. MikroView treats private addresses as your network and everything else as the internet; <code>networks.home</code> in config.yaml is where you list any public addresses that are yours too. This group says that in plain words, shows what is listed, and tells a home with nothing listed that nothing is needed. One direction, four scenes. Nothing here writes config.yaml, and nothing is suggested.</p>
+
+<div class="dir">
+  <h2><a href="bd-inside-and-outside.html">Inside and outside</a> <span>— direction BD</span></h2>
+  <p>A group of its own that every signed-in person sees. The reason on the left; on the right either “Nothing listed” with when that is right, or each listed network beside the router interface it is seen on.</p>
+  <p class="scenes">
+    <a href="bd-inside-and-outside.html#s1">nothing listed</a> ·
+    <a href="bd-inside-and-outside.html#s2">four listed</a> ·
+    <a href="bd-inside-and-outside.html#s3">as a viewer sees it</a> ·
+    <a href="bd-inside-and-outside.html#s4">phone</a>
+  </p>
+</div>
+
+<p class="scenes">No light-theme scene: the app has one theme, dark. The reasons and the decisions are in the round's README. Earlier: <a href="../round-10/index.html">round 10</a> · the design record is <a href="../DESIGN.md">DESIGN.md</a>.</p>
+</body>
+</html>
