@@ -47,13 +47,10 @@ func (e *SecretFieldError) Error() string {
 }
 
 // ControlCharError reports that Parse found a control character inside
-// an attribute value -- a rule comment or log-prefix parsed from an
-// uploaded /export lands verbatim in a rendered RouterOS command an
-// admin pastes into a terminal (POST /api/tune-logging/render), and
-// Quote escapes only `"`, `\` and `$`. A raw control byte would reach
-// that pasted text unescaped; a carriage return mid-value in
-// particular can act as Enter the moment it is pasted. Key and Line
-// (the source's 1-based line number) name where.
+// an attribute value. RouterOS writes those escaped (`\n`, `\0A`), which
+// is accepted, so a raw one means the text is not an export as the
+// router wrote it. Key and Line (the source's 1-based line number) name
+// where.
 type ControlCharError struct {
 	Key  string
 	Line int
@@ -144,35 +141,22 @@ func Parse(text string) (*Export, error) {
 	return e, nil
 }
 
-// joinContinuation joins lines[start:] into one logical line, following
-// RouterOS export's own continuation convention: a physical line ending
-// in "\" (after stripping a trailing "\r") continues on the next line,
-// whose leading indentation is stripped before joining. lastLine is the
-// 0-based index of the last physical line consumed.
+// joinContinuation joins lines[start:] into one logical line the way
+// RouterOS wrapped it: a physical line ending in "\" (before any "\r" and
+// trailing blanks) continues on the next, whose indentation is not part
+// of the text. Nothing is added between the two, because RouterOS breaks
+// a line anywhere, inside a value or a key included (#1628); blanks
+// before the "\" are kept. lastLine is the 0-based index of the last
+// physical line consumed.
 func joinContinuation(lines []string, start int) (logical string, lastLine int) {
 	var b strings.Builder
-	i := start
-	for {
-		content := strings.TrimRight(lines[i], "\r")
-		withoutTrailingSpace := strings.TrimRight(content, " \t")
-		continues := strings.HasSuffix(withoutTrailingSpace, `\`)
-
-		piece := withoutTrailingSpace
-		if continues {
-			piece = strings.TrimSuffix(withoutTrailingSpace, `\`)
-		}
-		piece = strings.TrimSpace(piece)
-		if piece != "" {
-			if b.Len() > 0 {
-				b.WriteByte(' ')
-			}
-			b.WriteString(piece)
-		}
-
+	for i := start; ; i++ {
+		piece := strings.TrimLeft(strings.TrimRight(lines[i], " \t\r"), " \t")
+		piece, continues := strings.CutSuffix(piece, `\`)
+		b.WriteString(piece)
 		if !continues || i+1 >= len(lines) {
 			return b.String(), i
 		}
-		i++
 	}
 }
 
@@ -205,9 +189,10 @@ func scanForSecrets(toks []string, line int) error {
 	return nil
 }
 
-// scanForControlChars checks every key=value token's value -- quoted or
-// bare, unquoted the same way parseRule reads it -- for a control
-// character (isControlRune), refusing the whole parse on the first hit.
+// scanForControlChars checks every key=value token's value, as written,
+// for a raw control character (isControlRune), refusing the whole parse
+// on the first hit. An escaped one is data: a script's source="..." is
+// full of \r\n (#1628).
 // This is the one place every attribute value passes through in
 // Parse's main loop, so it covers every section's add lines, not only
 // /ip firewall filter's.
@@ -217,7 +202,7 @@ func scanForControlChars(toks []string, line int) error {
 		if !ok {
 			continue
 		}
-		for _, r := range unquote(raw) {
+		for _, r := range raw {
 			if isControlRune(r) {
 				return &ControlCharError{Key: key, Line: line}
 			}
@@ -226,14 +211,15 @@ func scanForControlChars(toks []string, line int) error {
 	return nil
 }
 
-// parseRule decodes one add line's key=value tokens (with "add" itself
-// already stripped) into a Rule, keeping every token's raw text for
-// Render to reuse verbatim.
+// parseRule decodes one add line's words (with "add" itself already
+// stripped) into a Rule, keeping every word's raw text for Render to
+// reuse verbatim, those that are not key=value included.
 func parseRule(toks []string) Rule {
 	var r Rule
 	for _, t := range toks {
 		key, raw, ok := strings.Cut(t, "=")
 		if !ok {
+			r.tokens = append(r.tokens, ruleToken{raw: t, bare: true})
 			continue
 		}
 		r.tokens = append(r.tokens, ruleToken{key: key, raw: raw})
@@ -266,42 +252,62 @@ func parseRule(toks []string) Rule {
 	return r
 }
 
-// tokenize splits a logical line on whitespace, treating a
-// double-quoted span (RouterOS's own quoting, "\\\"" and "\\\\"
-// escaped) as atomic even when it contains whitespace of its own --
-// e.g. `comment="lan to wan"` is one token, not three.
-func tokenize(s string) []string {
-	var toks []string
-	var cur strings.Builder
+// wordSpan is one word's byte range within its logical line.
+type wordSpan struct{ start, end int }
+
+// wordSpans splits a logical line on whitespace, treating a
+// double-quoted span (its escapes included) as atomic even when it
+// contains whitespace of its own -- e.g. `comment="lan to wan"` is one
+// word, not three. Parse and Redact both split with this, so they cannot
+// disagree about where a value ends.
+func wordSpans(s string) []wordSpan {
+	var out []wordSpan
 	inQuotes := false
+	start := -1
 	for i := 0; i < len(s); i++ {
 		c := s[i]
+		if (c == ' ' || c == '\t') && !inQuotes {
+			if start >= 0 {
+				out = append(out, wordSpan{start, i})
+				start = -1
+			}
+			continue
+		}
+		if start < 0 {
+			start = i
+		}
 		switch {
 		case c == '"':
 			inQuotes = !inQuotes
-			cur.WriteByte(c)
 		case c == '\\' && inQuotes && i+1 < len(s):
-			cur.WriteByte(c)
 			i++
-			cur.WriteByte(s[i])
-		case (c == ' ' || c == '\t') && !inQuotes:
-			if cur.Len() > 0 {
-				toks = append(toks, cur.String())
-				cur.Reset()
-			}
-		default:
-			cur.WriteByte(c)
 		}
 	}
-	if cur.Len() > 0 {
-		toks = append(toks, cur.String())
+	if start >= 0 {
+		out = append(out, wordSpan{start, len(s)})
+	}
+	return out
+}
+
+// tokenize returns a logical line's words as text.
+func tokenize(s string) []string {
+	var toks []string
+	for _, w := range wordSpans(s) {
+		toks = append(toks, s[w.start:w.end])
 	}
 	return toks
 }
 
+// letterEscapes are RouterOS's escapes inside double quotes whose letter
+// stands for another character.
+var letterEscapes = map[byte]byte{
+	'n': '\n', 'r': '\r', 't': '\t', 'a': '\a', 'b': '\b', 'f': '\f', 'v': '\v', '_': ' ',
+}
+
 // unquote strips a raw token value's surrounding quotes (if any) and
-// unescapes \" and \\, RouterOS's own two escapes. A bare (unquoted)
-// value is returned unchanged.
+// decodes RouterOS's escapes: the letters in letterEscapes, "\" and two
+// upper-case hex digits for one byte, and any other character after a
+// "\" for itself. A bare (unquoted) value is returned unchanged.
 func unquote(raw string) string {
 	if len(raw) < 2 || raw[0] != '"' || raw[len(raw)-1] != '"' {
 		return raw
@@ -309,26 +315,57 @@ func unquote(raw string) string {
 	inner := raw[1 : len(raw)-1]
 	var b strings.Builder
 	for i := 0; i < len(inner); i++ {
-		if inner[i] == '\\' && i+1 < len(inner) {
-			i++
+		if inner[i] != '\\' || i+1 >= len(inner) {
 			b.WriteByte(inner[i])
 			continue
 		}
-		b.WriteByte(inner[i])
+		i++
+		c := inner[i]
+		if i+1 < len(inner) {
+			hi, lo := strings.IndexByte(upperHex, c), strings.IndexByte(upperHex, inner[i+1])
+			if hi >= 0 && lo >= 0 {
+				b.WriteByte(byte(hi<<4 | lo))
+				i++
+				continue
+			}
+		}
+		if ctrl, ok := letterEscapes[c]; ok {
+			c = ctrl
+		}
+		b.WriteByte(c)
 	}
 	return b.String()
 }
+
+const upperHex = "0123456789ABCDEF"
 
 // Quote renders s the way RouterOS quotes a value: wrapped in double
 // quotes, escaped by routeros.QuoteScriptString -- '"', '\' and '$',
 // the last because RouterOS expands `$name` and `$[cmd]` inside any
 // double-quoted string, and a rule's comment comes out of an uploaded
 // /export written by whoever can edit rules on the router, then lands
-// in commands an admin pastes (POST /api/tune-logging/render). Exported
-// so that caller quotes a value the same way this package does, rather
-// than a second, possibly diverging implementation.
+// in commands an admin pastes (POST /api/tune-logging/render). Every byte
+// outside printable ASCII is written as "\" and two hex digits, as
+// RouterOS's own export does: a terminal acts on a raw line break, and
+// may not pass on a raw accented letter as the bytes the router holds
+// (#1628). Exported so that caller quotes a value the same way this
+// package does, rather than a second, possibly diverging implementation.
 func Quote(s string) string {
-	return `"` + routeros.QuoteScriptString(s) + `"`
+	escaped := routeros.QuoteScriptString(s)
+	var b strings.Builder
+	b.WriteByte('"')
+	for i := 0; i < len(escaped); i++ {
+		c := escaped[i]
+		if c < 0x20 || c > 0x7E {
+			b.WriteByte('\\')
+			b.WriteByte(upperHex[c>>4])
+			b.WriteByte(upperHex[c&0x0F])
+			continue
+		}
+		b.WriteByte(c)
+	}
+	b.WriteByte('"')
+	return b.String()
 }
 
 func joinLines(lines []string) string {

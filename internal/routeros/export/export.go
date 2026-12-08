@@ -49,18 +49,29 @@ type Rule struct {
 	LogPrefix        string
 	Disabled         bool
 
-	// tokens is every key=value attribute this rule's add line carried,
-	// in file order, with each value exactly as it appeared (quotes and
-	// escaping included). Render reuses these verbatim for every
+	// tokens is every word this rule's add line carried, in file order,
+	// with each value exactly as it appeared (quotes and escaping
+	// included). Render reuses these verbatim for every
 	// attribute except log/log-prefix, which is what keeps a rendered
 	// rule's diff scoped to its logging attributes -- the invariant
 	// #435's issue body states outright.
 	tokens []ruleToken
 }
 
+// ruleToken is one word of an add line: key=raw, or, when bare, a word
+// with no "=" held whole in raw (`!connection-bytes`, which an
+// `/export verbose` writes for an unset matcher).
 type ruleToken struct {
-	key string
-	raw string
+	key  string
+	raw  string
+	bare bool
+}
+
+func (t ruleToken) text() string {
+	if t.bare {
+		return t.raw
+	}
+	return t.key + "=" + t.raw
 }
 
 // LogsEveryPacket reports whether switching logging on for r would
@@ -144,8 +155,8 @@ func (e *Export) Text() string {
 // filter rules' log and log-prefix attributes. This is the mechanical
 // guarantee behind Log every rule (#435): the lines outside the filter
 // rules must be the same lines in the same order, the rule count must
-// match, and each rule's other tokens must match key by key and byte by
-// byte in their original order. A rule's own physical layout is not
+// match, and each rule's other words, those that are not key=value
+// included, must match byte by byte in their original order. A rule's own physical layout is not
 // compared -- Render joins a wrapped rule's continuation lines when it
 // rewrites the rule, which changes nothing RouterOS reads. Fingerprint
 // is deliberately not used here: it names the attributes the coverage

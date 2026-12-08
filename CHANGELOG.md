@@ -127,6 +127,15 @@ rewritten.
   block and Copy stay until the router answers, so a lost clipboard is one
   press away. A bar shows the wait for the router's first message, which
   can take up to 3 minutes.
+- **Log every rule reads long firewall rules whole** (#1628). RouterOS
+  breaks a long line of an export in two, and MikroView misread the break:
+  the annotated file it gave back could have conditions emptied, such as
+  `connection-state` or `dst-address`, so importing it would make a rule
+  match more than it did. **Do not import an annotated file made by an
+  earlier version from a router with long rules.** Export again, render
+  again, and use the new file. Comments with accented letters or line breaks
+  are now found by the commands too. Removing secrets from stored router
+  exports reads long lines the same way.
 - **Log every rule no longer hands you a command for the wrong rule**
   (#1602). On a router whose setup block predates v0.8.0, with fasttrack
   on, the `[find numbers=N]` commands it gave pointed one rule too early,
