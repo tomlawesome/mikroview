@@ -2695,7 +2695,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: The range is already listed. Plain text.
+          description: The range is already listed.
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         default:
@@ -2724,11 +2724,11 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '429':
-          description: The per-token rate limit is spent. Plain text.
+          description: The per-token rate limit is spent.
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '503':
-          description: The drop list has no persisted entries to serve. Plain text.
+          description: The drop list has no persisted entries to serve.
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         default:
@@ -2768,15 +2768,15 @@ paths:
         '409':
           description: >-
             The account signs in only through an identity provider and has no
-            password to re-check. Plain text.
+            password to re-check.
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '429':
-          description: The password re-check budget is spent. Plain text.
+          description: The password re-check budget is spent.
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '503':
-          description: The key could not be stored. Plain text.
+          description: The key could not be stored.
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         default:
@@ -2795,7 +2795,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          description: No pull key exists. Plain text.
+          description: No pull key exists.
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         default:
@@ -2819,7 +2819,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          description: No entry for that range. Plain text.
+          description: No entry for that range.
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         default:
@@ -3193,25 +3193,25 @@ paths:
         '400':
           description: >-
             A malformed or out-of-spec request, or an op that is neither
-            begin nor slice. Plain text.
+            begin nor slice.
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
-          description: An unrecognised transfer id, or another device's. Plain text.
+          description: An unrecognised transfer id, or another device's.
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '429':
           description: >-
             Too many devices already in flight, or this device's ingest
-            allowance for the window is spent. Plain text.
+            allowance for the window is spent.
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '503':
           description: >-
             The router-backup vault is not enabled, or MikroView could not
-            store the finished file. Plain text.
+            store the finished file.
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         default:
@@ -3250,11 +3250,11 @@ paths:
         '403':
           description: >-
             The request came from an address that is not the device's enrolled
-            address, so the push is refused. Plain text.
+            address, so the push is refused.
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '429':
-          description: This token's rate limit is spent. Plain text.
+          description: This token's rate limit is spent.
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         default:
@@ -3311,7 +3311,7 @@ paths:
         '500':
           $ref: '#/components/responses/ErrorText'
         '503':
-          description: The match log is not available. Plain text.
+          description: The match log is not available.
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
   /api/me/preferences:
