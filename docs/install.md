@@ -1,6 +1,35 @@
 # Installing and running MikroView
 
-The README's quickstart is the one-line form of this; this page is the full one.
+The one-line install comes first; the rest of the page is the full form.
+
+## The one-line install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tomlawesome/mikroview/main/install.sh | sh
+```
+
+It pulls the image. It starts one container with two named volumes (your
+data, and the app folder) and three ports (syslog, HTTPS and the
+router-backup drop box). It prints the address to open.
+Running it again is the upgrade line: same volumes, latest image. The
+script is short enough to read before you run it --
+[`install.sh`](https://github.com/tomlawesome/mikroview/blob/main/install.sh)
+on GitHub.
+
+Open `https://<docker-host>` and create the admin account. It asks for
+a one-time setup code that MikroView prints to its log, so only someone
+with access to the host can claim the admin role:
+`docker logs mikroview | grep 'setup code'`
+([more](configuration.md#the-setup-code)). Then the setup
+wizard writes every RouterOS command with your values already filled in
+-- syslog over TLS, RouterOS 7.23+. Paste it into the router once and the
+picture builds itself. The browser warns about the self-signed
+certificate on first visit, as any self-hosted admin interface does;
+[docs/configuration.md](configuration.md#tls) covers bringing your
+own.
+
+`latest` is the most recent release. To pin one instead, pass its tag:
+`sh -s -- v<version>`.
 
 ## Prebuilt image
 
@@ -10,7 +39,7 @@ docker pull ghcr.io/tomlawesome/mikroview:latest
 
 ### The no-script form
 
-The README's quickstart (`curl ... | sh`) is
+The one-line install above (`curl ... | sh`) is
 [`install.sh`](https://github.com/tomlawesome/mikroview/blob/main/install.sh)
 running this same `docker run`. After pulling, it prints the exact image
 digest it just pulled (`ghcr.io/tomlawesome/mikroview@sha256:...`) --
