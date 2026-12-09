@@ -1691,6 +1691,126 @@ describe('Entities refused senders and Re-enrol (#1281, #1284)', () => {
     expect(container.querySelector('.row-action')).toBeNull()
     expect(container.querySelector('.berth-trigger')).toBeNull()
   })
+
+  // #1630 part 2: App.svelte's 5s poll replaces appState.devices with a
+  // new array every tick, equal or not. The refused cards must follow
+  // the server's list across those polls without a remount.
+  describe('across the 5-second poll (#1630)', () => {
+    const device = {
+      id: 'edge-1',
+      name: 'edge-1',
+      configured: true,
+      status: 'live',
+      sourceIp: '10.0.0.1',
+      eventCount: 3,
+    }
+    const poll = () => {
+      // An equal copy: nothing about the fleet changed.
+      appState.devices = [{ ...device }] as unknown as (typeof appState)['devices']
+    }
+    const cards = (c: HTMLElement) =>
+      Array.from(c.querySelectorAll('.fcard.refused .fhead b')).map((b) => b.textContent)
+    const deferred = <T,>() => {
+      let resolve!: (v: T) => void
+      let reject!: (e: unknown) => void
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res
+        reject = rej
+      })
+      return { promise, resolve, reject }
+    }
+
+    beforeEach(() => {
+      appState.devices = [{ ...device }] as unknown as (typeof appState)['devices']
+    })
+
+    it('shows a newly refused address at the next poll, without a remount', async () => {
+      fetchRefusedSenders.mockResolvedValue([])
+      const { container } = render(Entities)
+      await settle()
+      expect(cards(container)).toEqual([])
+
+      fetchRefusedSenders.mockResolvedValue([refused({ ip: '192.0.2.7' })])
+      poll()
+      await settle()
+
+      expect(cards(container)).toEqual(['refused · 192.0.2.7'])
+    })
+
+    it('takes a card away at the next poll once the server stops listing it', async () => {
+      fetchRefusedSenders.mockResolvedValue([refused({ ip: '192.0.2.7' })])
+      const { container } = render(Entities)
+      await settle()
+      expect(cards(container)).toEqual(['refused · 192.0.2.7'])
+
+      fetchRefusedSenders.mockResolvedValue([])
+      poll()
+      await settle()
+
+      expect(cards(container)).toEqual([])
+    })
+
+    it('keeps the newer answer when an older read answers after it', async () => {
+      const older = deferred<RefusedSender[]>()
+      fetchRefusedSenders.mockReturnValueOnce(older.promise)
+      fetchRefusedSenders.mockResolvedValue([refused({ ip: '192.0.2.8' })])
+      const { container } = render(Entities)
+      await settle()
+
+      poll()
+      await settle()
+      expect(cards(container)).toEqual(['refused · 192.0.2.8'])
+
+      older.resolve([refused({ ip: '192.0.2.9' })])
+      await settle()
+
+      expect(cards(container)).toEqual(['refused · 192.0.2.8'])
+    })
+
+    it('keeps the newer answer when an older read fails after it succeeded', async () => {
+      const older = deferred<RefusedSender[]>()
+      fetchRefusedSenders.mockReturnValueOnce(older.promise)
+      fetchRefusedSenders.mockResolvedValue([refused({ ip: '192.0.2.8' })])
+      const { container } = render(Entities)
+      await settle()
+
+      poll()
+      await settle()
+      expect(cards(container)).toEqual(['refused · 192.0.2.8'])
+
+      older.reject(new Error('network down'))
+      await settle()
+
+      expect(cards(container)).toEqual(['refused · 192.0.2.8'])
+    })
+
+    it('leaves the cards in place when a read during a poll fails', async () => {
+      fetchRefusedSenders.mockResolvedValue([refused({ ip: '192.0.2.7' })])
+      const { container } = render(Entities)
+      await settle()
+      expect(cards(container)).toEqual(['refused · 192.0.2.7'])
+
+      fetchRefusedSenders.mockRejectedValue(new Error('network down'))
+      poll()
+      await settle()
+
+      // The poll did ask, and its failure took nothing away.
+      expect(fetchRefusedSenders).toHaveBeenCalledTimes(2)
+      expect(cards(container)).toEqual(['refused · 192.0.2.7'])
+    })
+
+    it('never asks below admin, not even after a poll', async () => {
+      authState.role = 'user'
+      fetchRefusedSenders.mockClear()
+      const { container } = render(Entities)
+      await settle()
+      poll()
+      await settle()
+
+      expect(fetchRefusedSenders).not.toHaveBeenCalled()
+      expect(cards(container)).toEqual([])
+    })
+  })
 })
 
 // #1540 (C4): a refused rename and a refused router removal go through the

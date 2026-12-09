@@ -294,6 +294,10 @@ rewritten.
   used the rule's comment or its place in the table, which could name another
   rule once the table had changed. If several rules carry the same tag, Undo
   clears them all, disabled ones included.
+- **The setup wizard always closes after Finish** (#1631). On a slow machine,
+  or if you switched tabs while it was closing, it could stay on screen.
+- **A newly refused address shows on Entities without a reload** (#1630). Its
+  card now appears within a few seconds while the page is open.
 
 ### Security
 
