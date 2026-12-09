@@ -46,6 +46,10 @@ vi.mock('./api', () => ({
   // call this file already stubs.
   fetchMyPreferences: vi.fn(),
   saveMyPreferences: vi.fn(),
+  // #1446: the held sign-in answers.
+  SIGN_IN_HELD: 'sign-in held',
+  ESCAPE_EXPIRED: 'escape code expired',
+  submitEscapeCode: vi.fn(),
 }))
 
 // #1250: authState.loginWithPasskey() delegates the actual ceremony to

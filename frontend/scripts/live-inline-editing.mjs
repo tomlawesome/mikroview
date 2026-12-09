@@ -98,7 +98,7 @@ check(!!arrived, `the test event reached the server (rule=${RULE})`)
 if (!arrived) {
   // safe: skip-marker -- the failure was already recorded above
   check(true, 'skipped -- the editor cannot be exercised on a row that never arrived')
-  done()
+  await done()
 }
 
 // Diagnostic rather than an assertion: if the lease did not reach the
@@ -125,7 +125,7 @@ check(rowFound, `a row showing "${LEASE_NAME}" rendered`)
 if (!rowFound) {
   // safe: skip-marker -- the failure was already recorded above
   check(true, 'skipped -- the editor cannot be exercised on a row that never rendered')
-  done()
+  await done()
 }
 
 const row = page.locator('.row', { hasText: LEASE_NAME }).first()

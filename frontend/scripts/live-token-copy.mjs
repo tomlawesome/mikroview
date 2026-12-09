@@ -115,7 +115,7 @@ check(!!arrived, `the test event reached the server (rule=${RULE})`)
 if (!arrived) {
   // safe: skip-marker -- the failure was already recorded above
   check(true, 'skipped -- token interactions cannot be exercised on a row that never arrived')
-  done()
+  await done()
 }
 
 // Diagnostic, not an assertion of its own: names which of two worlds a
@@ -147,7 +147,7 @@ check(rowFound, `a row showing "${HOST_LABEL}" rendered (srcHostName was "${arri
 if (!rowFound) {
   // safe: skip-marker -- the failure was already recorded above
   check(true, 'skipped -- token interactions cannot be exercised on a row that never rendered')
-  done()
+  await done()
 }
 const row = page.locator('.row', { hasText: HOST_LABEL }).first()
 

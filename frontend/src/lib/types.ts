@@ -657,6 +657,29 @@ export interface UserSummary {
   // #1202: an admin with no passkey yet, held at the passkey door under
   // the admin passkey rule. Gauntlet omits it when false; absent reads as false.
   heldForPasskey?: boolean
+  // #1445, #1446: each is sent only while it holds. The list is re-read
+  // every minute at most, so the screen compares the three times with its
+  // own clock too (lib/holds.ts).
+  lockedUntil?: string
+  disabledUntil?: string
+  allowedUntil?: string
+  heldSignIn?: HeldSignIn
+}
+
+// A sign-in that was held: every credential was right, but MikroView did
+// not recognise the browser or country (#1446). userAgent is whatever the
+// browser sent and is never shown as it is (lib/holds.ts's browserName).
+interface HeldSignIn {
+  at: string
+  outcome: string
+  userAgent?: string
+  country?: string
+}
+
+// Mirrors gauntlet's answer to POST /api/auth/users/{id}/allow-sign-in (#1446).
+export interface AllowedSignIn {
+  username: string
+  allowedUntil: string
 }
 
 // Mirrors internal/api/auth.go's totp enrol response (#1249): the

@@ -223,7 +223,17 @@ func TestSSOSignInProvisionsAUserReusesItAndHonoursAllowedGroups(t *testing.T) {
 	wantStatus(t, "SSO user on a route", c.get("/api/devices"), 200)
 
 	// The same subject signs in to the same account.
-	wantRedirect(t, "second SSO sign-in", idp.signIn(t, a.client()), "/")
+	wantRedirect(t, "second SSO sign-in, same browser", idp.signIn(t, c), "/")
+	// #1446: from a browser the account has never used it is held.
+	stranger := a.client()
+	r = idp.signIn(t, stranger)
+	wantRedirect(t, "second SSO sign-in, new browser", r, "/?ssoError=refused")
+	if r.cookie("mikroview_session") != nil || stranger.session(t).Authenticated {
+		t.Error("a held SSO sign-in is signed in")
+	}
+	if row := userRow(t, w.c, "person"); row["heldSignIn"] == nil {
+		t.Errorf("the users list does not show the held SSO sign-in: %v", row)
+	}
 	if again := userRow(t, w.c, "person"); again == nil || again["id"] != id {
 		t.Errorf("the same subject did not reuse the account: %v", again)
 	}
@@ -339,7 +349,7 @@ func TestSSOOnlyAdminUnderTheRequiredPasskeyRuleIsHeldAtMustChangePassword(t *te
 	r := w.c.put("/api/auth/users/"+row["id"].(string)+"/role", map[string]string{"role": "admin", "password": w.admin.pass, "code": w.admin.code(t, w.a, 0)})
 	wantStatus(t, "promote the SSO user to admin", r, 200)
 
-	c = w.a.client()
+	// The browser it signed in from before.
 	wantRedirect(t, "SSO sign-in as the new admin", idp.signIn(t, c), "/")
 	s := c.session(t)
 	if !s.Authenticated || s.Role != "admin" || s.HasLocalPassword || !s.MustChangePassword {
