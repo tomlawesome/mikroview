@@ -6,7 +6,7 @@ symptom`. The third sighting under a heading gets an issue, linked from
 the heading; fixing the cause deletes the heading. Rule and format:
 testing-and-ci skill (owner, 2026-09-08).
 
-## live-preferences-roam: a 401 on `/api/events` during sign-out counts as a console error
+## live-preferences-roam: a 401 on `/api/events` during sign-out counts as a console error (#1640)
 
 - 2026-12-09 · 923c0ed68 merged with batch-a (fix/1627-rule-id) · local `scripts/gate-local.sh --shards 4`, shard 3 · the same 401 on `GET /api/events?rule=mv1283-scan&limit=500`. Fourth sighting: #1640 (events request in flight at sign-out).
 - 2026-12-09 · c626c566e (fix/1547-keys-restore-accounts) · local `scripts/gate-local.sh --shards 4`, shard 3 · `FAIL no console errors -- got ["... status of 401 ... GET /api/events?rule=mv1283-scan&limit=500"]`: an events request still on its way when the tab signed out. The shard passed on a re-run on the same code.
