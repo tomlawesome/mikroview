@@ -1639,6 +1639,12 @@ func main() {
 		logging.New("storage").Error(err.Error())
 		os.Exit(1)
 	}
+
+	// Preferences left behind by a deleted account. Only once every store
+	// has opened, so a refused start changes nothing, and before the
+	// listener opens, so no request races it.
+	api.SweepOrphanedPreferences(authStore, prefsStore)
+
 	syslog.SetOnConnection(func(host string) { setupStore.NoteSyslogConnection(host, time.Now()) })
 
 	// #1240: the build this data directory last ran, read out of the

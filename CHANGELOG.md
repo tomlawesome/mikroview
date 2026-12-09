@@ -252,6 +252,11 @@ rewritten.
   `a|b`, while the server reads `a`; they now follow the server's rule,
   so a rule is matched to the events it fired. One browser helper now
   quotes text for a pasted RouterOS command, in place of two copies.
+- **A deleted account's preferences are always cleared** (#1547). If saving
+  that part of the deletion failed or was cut short, the record stayed in the
+  preferences file. Each start now removes the preferences of accounts that no
+  longer exist. It removes nothing when there are no accounts at all, such as
+  when the accounts file has been moved aside.
 - **The router-backup drop box keeps running through a network error**
   (#1547). An error while taking a new connection, such as the host running
   out of file descriptors, used to stop the drop box while Settings still
@@ -312,6 +317,31 @@ rewritten.
   fetch packages next to the signing key, the GHCR token or the deploy
   key. They now run on images pinned by digest with their tools already
   inside, so a changed upstream package cannot run beside a key.
+- **Replacing the drop-list key says so when the old key could not be
+  revoked** (#1547). The request now fails, shows no new key and tells you the
+  old one may still work, so you can try again. Before, it reported success.
+- **`-restore` needs the history key** (#1547). Without one it stops and
+  changes nothing, with or without `-force`; before, it wrote accounts,
+  tokens, settings and saved config files unencrypted. Mount the key and run
+  the same command again. A backup holding only the router-backup vault still
+  restores without it.
+  **If you have already restored without a key**, run
+  `mikroview -restore <backup> -force` again with the key mounted: it replaces
+  the unencrypted files with encrypted ones. The stores go back to what the backup holds, so copy
+  the data directory first if you have used MikroView since. Do this even if MikroView starts,
+  because an unencrypted `config-snapshots.json` does not stop it: it only
+  turns config snapshots off. MikroView never deletes or encrypts that file by
+  itself.
+- **The installer's history key is private from the moment it exists**
+  (#1547). `install.sh` puts the key in place only once it is complete,
+  readable by MikroView's account alone and owned by it. If a step fails, no
+  key is left behind and running the installer again makes one. Where the
+  volume does not let the installer change a file's owner, a fresh install now
+  has no key, and MikroView says so and does not start. A key you already have
+  is never changed. If MikroView warns at start that others can read yours,
+  make sure it belongs to the account MikroView runs as (uid 1000 in the
+  container), then set it to mode 600. The commands in the docs for making a key by hand are
+  private from the start too, and refuse to replace a key.
 - **Commands you copy no longer carry unchecked text from a router** (#1547).
   The commands that remove an old logging action now quote its name. The
   `nmap` line in the doors panel prints only a plain IP address and otherwise

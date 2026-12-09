@@ -14,6 +14,7 @@ import (
 	"github.com/tomlawesome/mikroview/internal/backup"
 	"github.com/tomlawesome/mikroview/internal/engine"
 	"github.com/tomlawesome/mikroview/internal/matchlog"
+	"github.com/tomlawesome/mikroview/internal/persist"
 	"github.com/tomlawesome/mikroview/internal/retention"
 	"github.com/tomlawesome/mikroview/internal/store"
 	"github.com/tomlawesome/mikroview/internal/watchlist"
@@ -122,6 +123,7 @@ func TestRestoredSevenNightHistorySurvivesLiveFill(t *testing.T) {
 	// restore that never touches the auth store itself.
 	t.Setenv("MIKROVIEW_AUTH_STORE_PATH", filepath.Join(dstDir, "users.json"))
 	t.Setenv("MIKROVIEW_ENGINE_DEFINITIONS_STORE_PATH", restoredPath)
+	key := mountRestoreKey(t)
 	if code := runRestore([]string{envelopePath}); code != 0 {
 		t.Fatalf("runRestore = %d, want 0", code)
 	}
@@ -132,7 +134,7 @@ func TestRestoredSevenNightHistorySurvivesLiveFill(t *testing.T) {
 	// restored night's Opened instant, exactly the situation
 	// watchObservationFor's doc comment describes as unable to honestly
 	// claim a window unless it was already recorded.
-	live, err := engine.OpenDefinitionsStore(restoredPath)
+	live, err := engine.OpenDefinitionsStoreWithBackend(persist.NewEncryptedFileBackend(restoredPath, "definitions", key))
 	if err != nil {
 		t.Fatalf("OpenDefinitionsStore after restore: %v", err)
 	}
