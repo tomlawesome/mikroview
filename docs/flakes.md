@@ -6,6 +6,10 @@ symptom`. The third sighting under a heading gets an issue, linked from
 the heading; fixing the cause deletes the heading. Rule and format:
 testing-and-ci skill (owner, 2026-09-08).
 
+## live-freshness-reload: `live-env.sh upgrade` exits 1 inside the full local gate
+
+- 2026-12-09 · ed25f5e75 (feat/1445-account-holds) · local `scripts/gate-local.sh --shards 4` · `upgradeServer` failed with `Command failed: live-env.sh upgrade`, status 1; the script hides the upgrade's own output, so the reason is not known. All four scenario shards passed. The script passed twice alone on the same code.
+
 ## EngineRoom.adminPassword.svelte.test.ts: a test passes vitest's 5 s limit on a loaded host
 
 - 2026-12-08 · c76af36ed (design/1486-home-networks) · local `npx vitest run` on the workstation, load 33 to 42 · one test timed out at 5 s. It passed alone and in the next full run on the same code.
