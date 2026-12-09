@@ -5,6 +5,7 @@ package config
 import (
 	"os"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -197,6 +198,19 @@ history:
   keyFile: /etc/mikroview/keys/history.key
 `
 
+// refFor finds the placeholder MaskSecrets wrote for key in masked, with the
+// test pattern from the format: <<secret:KEY@ID>>, ID being eight lowercase
+// hex digits. It returns the REF ("KEY@ID") that the values map is keyed by.
+func refFor(t *testing.T, masked, key string) string {
+	t.Helper()
+	re := regexp.MustCompile(`<<secret:` + regexp.QuoteMeta(key) + `@([0-9a-f]{8})>>`)
+	m := re.FindStringSubmatch(masked)
+	if m == nil {
+		t.Fatalf("masked text has no placeholder for %s:\n%s", key, masked)
+	}
+	return key + "@" + m[1]
+}
+
 func TestMaskUnmaskRoundTrip(t *testing.T) {
 	masked, values := MaskSecrets(secretsConfig)
 	for _, secret := range []string{"fakefakefake", "quoted pass", "single''quoted", "uKey5678", "Bearer abc.def", "xyz999", "line-one-secret", "line-two-secret"} {
@@ -206,11 +220,9 @@ func TestMaskUnmaskRoundTrip(t *testing.T) {
 	}
 	for _, key := range []string{"reputation.abuseIPDBKey", "notify.smtp.password", "notify.pushover.token", "notify.pushover.user",
 		"notify.webhook.headers.Authorization", "notify.webhook.headers.X-Other", "oidc.clientSecret"} {
-		if !strings.Contains(masked, SecretPlaceholder(key)) {
-			t.Errorf("masked text has no placeholder for %s", key)
-		}
-		if _, ok := values[key]; !ok {
-			t.Errorf("no value recorded for %s", key)
+		ref := refFor(t, masked, key)
+		if _, ok := values[ref]; !ok {
+			t.Errorf("no value recorded for %s", ref)
 		}
 	}
 	// Paths to secrets are not secrets, and stay readable.
@@ -224,8 +236,11 @@ func TestMaskUnmaskRoundTrip(t *testing.T) {
 		t.Error("a comment on a masked line was lost")
 	}
 	// Values are kept as written, quotes and all.
-	if values["notify.smtp.password"] != `"quoted pass # not a comment"` {
-		t.Errorf("smtp password recorded as %q", values["notify.smtp.password"])
+	if got := values[refFor(t, masked, "notify.smtp.password")]; got != `"quoted pass # not a comment"` {
+		t.Errorf("smtp password recorded as %q", got)
+	}
+	if len(values) != 7 {
+		t.Errorf("values has %d entries, want one per masked secret (7): %v", len(values), values)
 	}
 
 	if got := UnmaskSecrets(masked, values); got != secretsConfig {
@@ -240,7 +255,7 @@ func TestMaskUnmaskRoundTrip(t *testing.T) {
 		t.Fatalf("an edited non-secret line did not survive:\n%s", got)
 	}
 	// A secret typed over its placeholder is what comes out.
-	typed := strings.Replace(masked, SecretPlaceholder("notify.pushover.user"), "newUser0000", 1)
+	typed := strings.Replace(masked, SecretPlaceholder(refFor(t, masked, "notify.pushover.user")), "newUser0000", 1)
 	if got := UnmaskSecrets(typed, values); !strings.Contains(got, "user: newUser0000") {
 		t.Errorf("a typed secret was overwritten on unmask:\n%s", got)
 	}
@@ -586,29 +601,30 @@ func TestStampHeaderWritesSchemaEight(t *testing.T) {
 // the admin did not put one.
 func TestUnmaskPutsBackOnlyAtSecretSettings(t *testing.T) {
 	masked, values := MaskSecrets(secretsConfig)
-	smtp := SecretPlaceholder("notify.smtp.password")
+	smtp := SecretPlaceholder(refFor(t, masked, "notify.smtp.password"))
+	clientSecret := SecretPlaceholder(refFor(t, masked, "oidc.clientSecret"))
 
 	withComment := masked + "# was " + smtp + "\n"
 	if got, want := UnmaskSecrets(withComment, values), secretsConfig+"# was "+smtp+"\n"; got != want {
 		t.Errorf("comment placeholder: got\n%s\nwant\n%s", got, want)
 	}
 
-	moved := strings.Replace(masked, "host: mail.example.com", "host: "+SecretPlaceholder("oidc.clientSecret"), 1)
+	moved := strings.Replace(masked, "host: mail.example.com", "host: "+clientSecret, 1)
 	got := UnmaskSecrets(moved, values)
 	if n := strings.Count(got, "line-one-secret"); n != 1 {
 		t.Errorf("a placeholder moved to notify.smtp.host was filled in: line-one-secret appears %d times, want 1:\n%s", n, got)
 	}
-	if !strings.Contains(got, "host: "+SecretPlaceholder("oidc.clientSecret")) {
+	if !strings.Contains(got, "host: "+clientSecret) {
 		t.Errorf("the moved placeholder did not stay literal:\n%s", got)
 	}
 
-	other := strings.Replace(masked, SecretPlaceholder("notify.pushover.user"), SecretPlaceholder("notify.pushover.token"), 1)
+	other := strings.Replace(masked, SecretPlaceholder(refFor(t, masked, "notify.pushover.user")), SecretPlaceholder(refFor(t, masked, "notify.pushover.token")), 1)
 	got = UnmaskSecrets(other, values)
-	if !strings.Contains(got, "user: "+SecretPlaceholder("notify.pushover.token")) || strings.Contains(got, "user: 'single''quoted'") {
+	if !strings.Contains(got, "user: "+SecretPlaceholder(refFor(t, masked, "notify.pushover.token"))) || strings.Contains(got, "user: 'single''quoted'") {
 		t.Errorf("a placeholder naming another secret was filled in:\n%s", got)
 	}
 
-	broken := "listen: [\n" + SecretPlaceholder("reputation.abuseIPDBKey") + "\n"
+	broken := "listen: [\n" + SecretPlaceholder(refFor(t, masked, "reputation.abuseIPDBKey")) + "\n"
 	if got := UnmaskSecrets(broken, values); got != broken {
 		t.Errorf("text that does not parse was changed: %q", got)
 	}

@@ -955,12 +955,24 @@ that file.
   itself -- `reputation.abuseIPDBKey`, `notify.smtp.password`,
   `notify.pushover.token`, `notify.pushover.user`, every
   `notify.webhook.headers` value and `oidc.clientSecret` -- show as
-  `<<secret:oidc.clientSecret>>`. Leave a placeholder as it is and the
-  download carries the real value; type over it and the download carries
-  what you typed. **Show** reveals them, within the unlock. The five that
+  `<<secret:oidc.clientSecret@1a2b3c4d>>`. Leave a placeholder as it is
+  and the download carries the real value; type over it and the download
+  carries what you typed. The part after the `@` is different for every
+  value, so a placeholder always means the value from the file or snapshot
+  it came from, even when you copy it into another text. MikroView keeps
+  the values of the last 64 texts you used while you are signed in; a
+  placeholder older than that is refused at download, by name. **Show
+  secrets** reveals them, within the unlock. The five that
   hold a *path* to a secret file (`postgres.dsnFile`, `tls.keyFile`,
   `history.keyFile`, `auth.recoveryPepperPath`,
   `auth.recoveryKeysPath`) are not masked: a path is not the secret.
+- **Sometimes the whole file is hidden.** When MikroView cannot tell for
+  certain where the secrets are -- the file does not parse, or holds more
+  than one document, for instance -- the editor shows a single
+  `<<secret:file@1a2b3c4d>>` in place of the text, and a warning that says
+  so. Press **Show secrets** to see the file and fix it. Once you have
+  changed it, **Carry forward** hides the secrets one by one again as soon
+  as the file reads cleanly.
 - **Carry forward** rewrites the text for this release: settings a
   release removed are dropped (each with the reason, as the start-up
   refusal gives it), renamed ones get their new name, every section moves
@@ -1000,7 +1012,8 @@ ingested, no syslog or backup listener starts, nothing runs in the
 background, and every other API route answers `503` with
 `MikroView is in setup-only mode: fix the config and restart`. After you
 sign in the UI goes straight to the editor, with a banner saying why.
-Fix the file, put it on the host, and restart.
+A file that does not parse opens hidden as a whole: press **Show secrets**
+to see it. Fix the file, put it on the host, and restart.
 
 - **Signing in**: local accounts always work. Single sign-on stays on
   when the `oidc` block itself is fine, and is off only when the problem
@@ -5869,15 +5882,15 @@ route keeps as-is, such as the preferences document, accept any keys.
 | `GET /api/config/upgrade` | admin-only (#1218): the "N new settings are available" notice and its ready-to-paste YAML (see [Upgrade notice](#upgrade-notice-issue-1218-optional)) |
 | `GET /api/upgrade` | open to any signed-in user (#1240): the version this data directory last ran, the running one, whether an admin has said `done`, and how many declared routers are still on the old setup. Two version strings and a count, so a tier below `GET /api/config/upgrade` |
 | `POST /api/upgrade/acknowledge` | admin-only (#1240): the upgrade notice's `done` -- an instance-wide, persisted statement that the routers have been dealt with. Audit-logged |
-| `POST /api/config/editor/open` | admin-only (#1347): given `{"password": "..."}`, re-checks it and unlocks the config editor for this session for 15 minutes. Returns `{text, path, changedSinceStart, header, schemaGuess, runningVersion, runningSchema}` -- `text` is the running config file as it is on disk now, with secret values masked as `<<secret:<key>>>` (a placeholder is put back only as the whole value of the setting it names; moved anywhere else -- a comment, another setting -- it stays as that literal text); `header` is `{schema, writtenBy, layout}` or `null`. 400 for a missing body, 401 for a wrong password, 429 after repeated wrong ones. Audited as `config.editor.open` |
+| `POST /api/config/editor/open` | admin-only (#1347): given `{"password": "..."}`, re-checks it and unlocks the config editor for this session for 15 minutes. Returns `{text, path, changedSinceStart, header, schemaGuess, runningVersion, runningSchema}` -- `text` is the running config file as it is on disk now, with each secret value masked as `<<secret:<key>@<id>>>`, or the whole text as one `<<secret:file@<id>>>` when the secrets cannot be told apart (`<id>` is eight hex digits, new for every value; a placeholder is put back only as the whole value of the setting it names; moved anywhere else -- a comment, another setting -- it stays as that literal text); `header` is `{schema, writtenBy, layout}` or `null`. 400 for a missing body, 401 for a wrong password, 429 after repeated wrong ones. Audited as `config.editor.open` |
 | `GET /api/config/editor/summary` | admin-only, no password or unlock (nothing secret in it): `{path, header, schemaGuess, runningVersion, runningSchema, snapshotCount, changedSinceStart}` for the Engine Room's Config card -- facts about the running config file, never its text |
-| `GET /api/config/editor/reveal` | admin-only, within the unlock: `{"secrets": {"<key>": "<value>"}}`, each value exactly as written in the file, quotes included, so it can replace its placeholder. 401 with an `X-Config-Reauth` header (plain-text body) once the unlock has lapsed |
+| `GET /api/config/editor/reveal` | admin-only, within the unlock: `{"secrets": {"<key>@<id>": "<value>"}}`, one for every placeholder this session still holds a value for (those of the last 64 texts used), each value exactly as written in the file, quotes included, so it can replace its placeholder. 401 with an `X-Config-Reauth` header (plain-text body) once the unlock has lapsed |
 | `POST /api/config/validate` | admin-only: given `{"text": "..."}`, the same checks start-up runs -- `{"problems": [{line, key, severity, message}]}`, `severity` `fatal` or `warning`, `line` 0 when a problem is not about one line |
 | `POST /api/config/carry-forward` | admin-only: given `{"text": "..."}`, rewrites it for this release -- `{text, changes: [{kind, key, to, line, note}], problems}`. `kind` is `header`, `removed`, `renamed`, `moved` or `snapshot` (the snapshot taken of the text before the rewrite, or why none could be) |
 | `POST /api/config/download` | admin-only, within the unlock: given `{"text": "..."}`, returns the file with secrets put back and the header written, as an attachment named `config.v<release>.yaml`. 400 when a placeholder has no value to put back; 401 with an `X-Config-Reauth` header (plain-text body) once the unlock has lapsed. Audited as `config.download` |
 | `GET /api/config/snapshots` | admin-only: `{available, reason, keep, snapshots: [{id, when, by, schema, version, why, note}]}`, newest first, `why` `manual` or `before-carry-forward`, `note` null when there is none; `available` is false with no retention key, and `reason` (otherwise null) says why |
 | `POST /api/config/snapshots` | admin-only: given `{"text": "...", "note": "..."}`, keeps a snapshot (secrets put back) and returns its metadata (the list's shape), 201. 503 with no retention key. Audited as `config.snapshot` |
-| `GET /api/config/snapshots/{id}` | admin-only, within the unlock: one snapshot in the list's shape plus its `text`, secrets masked (their values become the ones this session's placeholders stand for). 404 for an unknown id; 401 with an `X-Config-Reauth` header (plain-text body) once the unlock has lapsed |
+| `GET /api/config/snapshots/{id}` | admin-only, within the unlock: one snapshot in the list's shape plus its `text`, secrets masked behind placeholders of their own, so texts already in the editor keep the values theirs stand for. 404 for an unknown id; 401 with an `X-Config-Reauth` header (plain-text body) once the unlock has lapsed |
 | `DELETE /api/config/snapshots/{id}` | admin-only: deletes one snapshot, 204. Audited as `config.snapshot.delete` |
 | `GET /api/router-backups` | admin-only: Settings' router-backups group -- every router's held generations (arrival times, sizes, `.backup` header), a `protected` array of the ones kept by hand (id, arrival times, sizes, comment, `protectedAt`, `protectedBy`), the SFTP drop box's own port, a missed-push count derived from the learned interval, `lowSpace` -- true when the disk is nearly full and the vault is replacing the oldest generation with each new arrival rather than adding one, never refusing a backup -- and `lock`, the optional vault passphrase's status (`passphraseSet`, `locked`, `unlockedForYou`, `minPassphraseLength`, `maxCommentLength` (the longest kept-backup comment, in characters), `idleTimeoutSeconds`), always present even when no passphrase is set (see [Router backups over SFTP](#router-backups-over-sftp-issue-394)) |
 | `GET /api/router-backups/{device}/{generation}/{kind}` | admin-only: streams one generation's file back decrypted -- `kind` is `backup` or `rsc`. Audit-logged with who, which router, which generation and which half of the pair, since a router's whole configuration (credentials included) is never an unaccountable download |

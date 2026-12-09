@@ -317,6 +317,16 @@ rewritten.
   `nmap` line in the doors panel prints only a plain IP address and otherwise
   shows `your-public-address`. The suggested check for a host is left out when
   its address carries an IPv6 zone.
+- **The config editor keeps each file's secrets apart, and hides all of
+  them** (#1547). Every hidden value now has a placeholder of its own, such
+  as `<<secret:oidc.clientSecret@1a2b3c4d>>`, so downloading or loading a
+  snapshot no longer changes which password the text in the editor stands
+  for. Secrets are hidden however the file writes them, over several lines
+  included. When MikroView cannot tell where they are, for example because
+  the file does not parse, it hides the whole file until you press Show
+  secrets. Problem messages and Carry forward no longer repeat any part of
+  a hidden value. Placeholders copied out of the editor before this upgrade
+  have no value any more: open the file again.
 
 ## [0.7.1] - 2026-11-26
 
