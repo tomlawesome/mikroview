@@ -1018,7 +1018,7 @@ curl -k https://<mikroview-host:port>/api/devices
 ```
 
 (`-k` skips certificate verification — expected against MikroView's
-self-generated certificate; see the main README's Quickstart.)
+self-generated certificate; see [docs/install.md](install.md#the-one-line-install).)
 
 A router that's sending traffic but isn't yet in `config.yaml` still
 shows up here, labelled by its source IP with `"configured": false` —
