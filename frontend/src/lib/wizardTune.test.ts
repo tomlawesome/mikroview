@@ -464,10 +464,34 @@ describe("the block", () => {
     expect(tagBlock(TABLE, chosen)).toBe(
       [
         '/ip firewall filter set [find comment="drop everything else"] log=yes log-prefix="D|drop-everyth|"',
-        '/ip firewall filter set [find comment="guest → LAN"] log=yes log-prefix="D|guest-lan|"',
+        '/ip firewall filter set [find comment="guest \\E2\\86\\92 LAN"] log=yes log-prefix="D|guest-lan|"',
       ].join("\n"),
     );
     expect(tagBlock(TABLE, [])).toBe("");
+  });
+
+  it("writes quotes, $, a backslash and a non-ASCII letter the way RouterOS does, in the tag and the undo (#1628)", () => {
+    const comment = 'say "hi" $x \\ café';
+    const prefix = "D|café|";
+    const table = [rule({ ordinal: 0, comment })];
+    const chosen = [
+      {
+        ordinal: 0,
+        chain: "forward",
+        action: "drop",
+        comment,
+        why: "w",
+        prefix,
+        boundaryKey: "k",
+        renames: false,
+      },
+    ];
+    expect(tagBlock(table, chosen)).toBe(
+      '/ip firewall filter set [find comment="say \\"hi\\" \\$x \\\\ caf\\C3\\A9"] log=yes log-prefix="D|caf\\C3\\A9|"',
+    );
+    expect(undoBlock([prefix])).toBe(
+      '/ip firewall filter set [find where !dynamic log-prefix="D|caf\\C3\\A9|"] log=no log-prefix=""',
+    );
   });
 
   it("undoes the same rules by switching logging back off", () => {
