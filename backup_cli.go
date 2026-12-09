@@ -27,31 +27,23 @@ import (
 	"github.com/tomlawesome/mikroview/internal/store"
 )
 
-// backupBackendFor is the backend runBackup reads a store through and
-// runRestore writes one back through -- deliberately not
-// storage.backendFor's own policy, which also decides whether the *live
-// server* persists a store at all with no key configured (#853). A
-// backup's job is fidelity with whatever is actually on this disk: with a
-// key, every store round-trips through the same encryption the server
-// would apply to it; with none, every store is read and written as plain
-// JSON, exactly as every mikroview release before #853 did -- including a
-// file that predates the key, or one from a deployment that has since
-// removed it.
+// backupReaderFor is the backend runBackup reads a store through --
+// deliberately not storage.backendFor's own policy, which also decides
+// whether the *live server* persists a store at all with no key
+// configured (#853). A backup's job is fidelity with whatever is actually
+// on this disk: with a key, every store is read through the encryption
+// the server applies to it; with none, every store is read as plain JSON
+// -- a file that predates the key, or one from a deployment that has
+// since removed it. Reading only: runRestore writes a store sealed or not
+// at all.
 //
 // name is the store's name in backedUpStores, which is the name the
 // server opens it under, so a sealed file is opened bound to the same
 // store name the server sealed it with (#1450).
-func backupBackendFor(path, name string, key *retention.Key) persist.Backend {
-	if key == nil {
-		return persist.NewFileBackend(path)
-	}
-	return persist.NewEncryptedFileBackend(path, name, key)
-}
-
-// backupReaderFor is backupBackendFor for runBackup's reads, which never
-// write to the data directory (#1450 S2): a file still sealed under its
-// pre-#1450 path binding is read as it is, not re-sealed -- the server
-// does that at its next start.
+//
+// It never writes to the data directory (#1450 S2): a file still sealed
+// under its pre-#1450 path binding is read as it is, not re-sealed -- the
+// server does that at its next start.
 func backupReaderFor(path, name string, key *retention.Key) persist.Backend {
 	if key == nil {
 		return persist.NewFileBackend(path)
@@ -763,10 +755,11 @@ func runRestore(args []string) int {
 		return 1
 	}
 
-	// #853: the same key runBackup would have decrypted under, so a store
-	// gets written back encrypted exactly when the deployment restoring
-	// it has a key configured -- matching what the running server would
-	// then expect to find there.
+	// #853: the key every store is sealed under as it is written back,
+	// matching what the running server expects to find there. Having none
+	// is settled in the validation pass below, once it is known what the
+	// backup carries: only the router-backup vault (its files are already
+	// sealed) and the schema document are written without one.
 	ctx := context.Background()
 	ourKey, keyErr := retention.LoadKey(cfg.History.KeyFile)
 	if keyErr != nil && keyErr != retention.ErrNoKey {
@@ -903,6 +896,14 @@ func runRestore(args []string) int {
 		}
 		decoded[name] = data
 	}
+	// One check for every store written as a document, -force or not: the
+	// server only ever opens them sealed, so writing them in the clear
+	// would expose them and still not give a working install.
+	if ourKey == nil && len(decoded) > 0 {
+		logger.Error("this backup carries stores that are only ever written sealed, but no history.keyFile is " +
+			"configured on this deployment -- mount the key and run the restore again. Nothing has been changed")
+		return 1
+	}
 
 	vaultDir := backupVaultDirectory(cfg)
 	const forceAdvice = "Re-run with -force once you are sure -- copy the data directory " +
@@ -1022,8 +1023,9 @@ func runRestore(args []string) int {
 	}
 
 	// Write every store through its backend -- persist.Backend.Save
-	// already does the atomic temp-file/fsync/rename dance, encrypting on
-	// the way when the store is one #853 covers. This never goes through
+	// already does the atomic temp-file/fsync/rename dance, sealing on the
+	// way: ourKey is non-nil whenever decoded holds anything, checked in
+	// the validation pass above. This never goes through
 	// OpenWithBackend/persist.Open (issue #378's read-and-decode path):
 	// Save only ever writes the bytes it is given, so a document that
 	// would make a normal boot refuse to start (an unreadable accounts
@@ -1036,29 +1038,18 @@ func runRestore(args []string) int {
 		}
 		if name == jsonLinesStore {
 			// Sealed again under this deployment's key, whatever key
-			// (or, from v0.6, none) the backup was taken under. ourKey
-			// is non-nil here: checked in the validation pass above.
+			// (or, from v0.6, none) the backup was taken under.
 			if err := matchlog.WriteSealed(path, ourKey, data); err != nil {
 				rollback(fmt.Sprintf("writing %s (store %q): %v", path, name, err))
 				return 1
 			}
 			continue
 		}
-		backend := backupBackendFor(path, name, ourKey)
+		backend := persist.NewEncryptedFileBackend(path, name, ourKey)
 		// The version to overwrite with, read without needing the
 		// existing document to actually decrypt -- see
-		// persist.EncryptedFileBackend.Version's doc comment. Backends
-		// that do not implement VersionReader (plain FileBackend) fall
-		// back to Load, which never fails on an undecryptable document
-		// either, since it never attempts to decrypt anything.
-		var expect int64
-		if vr, ok := backend.(persist.VersionReader); ok {
-			expect, _, err = vr.Version(ctx)
-		} else {
-			var snap persist.Snapshot
-			snap, err = backend.Load(ctx)
-			expect = snap.Version
-		}
+		// persist.EncryptedFileBackend.Version's doc comment.
+		expect, _, err := backend.Version(ctx)
 		if err != nil {
 			rollback(fmt.Sprintf("reading the current version of %s (store %q): %v", path, name, err))
 			return 1

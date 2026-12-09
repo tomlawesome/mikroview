@@ -35,9 +35,27 @@ rewritten.
   so it cannot fall behind. Sign-in (`/api/auth/*`), token management
   (`/api/tokens`) and `/ca.crt` are served by the sign-in layer, outside that table,
   and are not described there yet.
+- **Unlock an account from Settings** (#1445). A person who is locked out, or
+  whose sign-in is disabled after too many failures, now says so on their row
+  under people, with an **unlock** button that asks for your own password. They
+  then sign in with the password and second step they already have.
 
 ### Changed
 
+- **A sign-in from a new browser or country is now held** (#1446), where it
+  used to be only noted. The person proves it is them with a passkey, or an
+  admin presses **allow next sign-in** on their row in Settings and they sign in
+  again within ten minutes. After updating, sign in from a browser you already
+  use for MikroView. A lone admin who is held finds a one-time escape code in
+  MikroView's log. See
+  [Sign-ins from a new browser or country](docs/configuration.md#sign-ins-from-a-new-browser-or-country).
+- **Unlocking another account over the API needs your password** (#1445).
+  `POST /api/auth/users/{id}/unlock` now takes the calling admin's own
+  `password` in the body and answers 401 without it. Scripts that call it must
+  send it.
+- **The recovery commands also forget remembered browsers** (#1446).
+  After `-recover-admin-account` or `-clear-second-factor`, that account's next
+  sign-in is not held.
 - **The city view is now in alpha and off by default** (#1623). It is not
   finished, so Topography shows only the 2D map, with three stops on its
   slider, until you turn the city on in Settings → account. Each person
@@ -97,6 +115,10 @@ rewritten.
   The status codes are unchanged; a script that matched the old body text
   (`invalid JSON body`, `bad request`, `forbidden`, or the backup vault's
   `too many attempts -- wait a little and try again`) needs the new text.
+- **Repeating the drop box's current position does nothing** (#1547). Asking
+  to open a router-backup drop box that is already open, or to close one that
+  is already closed, no longer adds a second audit entry or sends a second
+  email. Opening still asks for your password.
 
 ### Fixed
 
@@ -244,6 +266,57 @@ rewritten.
   `a|b`, while the server reads `a`; they now follow the server's rule,
   so a rule is matched to the events it fired. One browser helper now
   quotes text for a pasted RouterOS command, in place of two copies.
+- **A deleted account's preferences are always cleared** (#1547). If saving
+  that part of the deletion failed or was cut short, the record stayed in the
+  preferences file. Each start now removes the preferences of accounts that no
+  longer exist. It removes nothing when there are no accounts at all, such as
+  when the accounts file has been moved aside.
+- **The router-backup drop box keeps running through a network error**
+  (#1547). An error while taking a new connection, such as the host running
+  out of file descriptors, used to stop the drop box while Settings still
+  showed it as open. It now waits a moment and tries again. If its port does
+  stop listening, Settings shows it as closed and you can open it again.
+- **A revoked router token stops working on a connection already open**
+  (#1547). The token is checked again when a file is opened and before it is
+  stored. If it was revoked or expired after the router logged in, the upload
+  fails, nothing is stored and the connection is closed. Closing the drop box
+  also cuts an upload under way, and nothing from it is kept; the 0.7.0 notes
+  said such an upload would finish.
+- **A setting that cannot be saved is not changed** (#1547). If opening or
+  closing the drop box cannot be saved, MikroView now says so and leaves
+  everything as it was. It used to report the change as done, and the next
+  restart undid it. While the settings cannot be saved, for example because
+  the disk is full, the drop box cannot be closed from the browser: free the
+  disk or stop MikroView. A refused change to the event buffer size or the
+  event history is also no longer written to disk by the next setting you
+  save.
+- **Turning event history on writes back the days missing from disk**
+  (#1547). If you turned history off, deleted its files and changed the days
+  or the size limit before turning it on again, the events still in memory
+  were not written. The same happened to days removed by a delete that failed
+  part way. They are now written, each event once. If turning history on
+  fails, the saved setting stays off.
+- **A history delete that only half worked is in the audit log** (#1547). The
+  `history.delete` entry says what was held and what is still on disk. Two
+  deletes sent at once no longer both claim the same days.
+- **The setup block keeps its push and backup parts** (#1547). Reroll, going
+  back and minting again, "enrol at … instead" and adding a second router in
+  the same session could leave those parts out. If the ingest token or the
+  block cannot be made, the wizard now says why under the password field and
+  stays there to try again, instead of waiting for a push the router was never
+  told to send.
+- **A router left half set up can be picked up again** (#1547). Closing the
+  wizard after a wrong password left the router's name taken. Typing the same
+  name now carries on with that router. A name that belongs to a router
+  already in use is still refused.
+- **Undo for tagged firewall rules finds each rule by its tag** (#1547). It
+  used the rule's comment or its place in the table, which could name another
+  rule once the table had changed. If several rules carry the same tag, Undo
+  clears them all, disabled ones included.
+- **The setup wizard always closes after Finish** (#1631). On a slow machine,
+  or if you switched tabs while it was closing, it could stay on screen.
+- **A newly refused address shows on Entities without a reload** (#1630). Its
+  card now appears within a few seconds while the page is open.
 
 ### Security
 
@@ -258,6 +331,46 @@ rewritten.
   fetch packages next to the signing key, the GHCR token or the deploy
   key. They now run on images pinned by digest with their tools already
   inside, so a changed upstream package cannot run beside a key.
+- **Replacing the drop-list key says so when the old key could not be
+  revoked** (#1547). The request now fails, shows no new key and tells you the
+  old one may still work, so you can try again. Before, it reported success.
+- **`-restore` needs the history key** (#1547). Without one it stops and
+  changes nothing, with or without `-force`; before, it wrote accounts,
+  tokens, settings and saved config files unencrypted. Mount the key and run
+  the same command again. A backup holding only the router-backup vault still
+  restores without it.
+  **If you have already restored without a key**, run
+  `mikroview -restore <backup> -force` again with the key mounted: it replaces
+  the unencrypted files with encrypted ones. The stores go back to what the backup holds, so copy
+  the data directory first if you have used MikroView since. Do this even if MikroView starts,
+  because an unencrypted `config-snapshots.json` does not stop it: it only
+  turns config snapshots off. MikroView never deletes or encrypts that file by
+  itself.
+- **The installer's history key is private from the moment it exists**
+  (#1547). `install.sh` puts the key in place only once it is complete,
+  readable by MikroView's account alone and owned by it. If a step fails, no
+  key is left behind and running the installer again makes one. Where the
+  volume does not let the installer change a file's owner, a fresh install now
+  has no key, and MikroView says so and does not start. A key you already have
+  is never changed. If MikroView warns at start that others can read yours,
+  make sure it belongs to the account MikroView runs as (uid 1000 in the
+  container), then set it to mode 600. The commands in the docs for making a key by hand are
+  private from the start too, and refuse to replace a key.
+- **Commands you copy no longer carry unchecked text from a router** (#1547).
+  The commands that remove an old logging action now quote its name. The
+  `nmap` line in the doors panel prints only a plain IP address and otherwise
+  shows `your-public-address`. The suggested check for a host is left out when
+  its address carries an IPv6 zone.
+- **The config editor keeps each file's secrets apart, and hides all of
+  them** (#1547). Every hidden value now has a placeholder of its own, such
+  as `<<secret:oidc.clientSecret@1a2b3c4d>>`, so downloading or loading a
+  snapshot no longer changes which password the text in the editor stands
+  for. Secrets are hidden however the file writes them, over several lines
+  included. When MikroView cannot tell where they are, for example because
+  the file does not parse, it hides the whole file until you press Show
+  secrets. Problem messages and Carry forward no longer repeat any part of
+  a hidden value. Placeholders copied out of the editor before this upgrade
+  have no value any more: open the file again.
 
 ## [0.7.1] - 2026-11-26
 

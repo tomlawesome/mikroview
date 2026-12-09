@@ -20,6 +20,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"time"
@@ -263,10 +264,14 @@ func (s *Server) NewGate(opts GateOptions) (*gate.Gate, error) {
 		Log:          opts.Log,
 		Audit:        audit,
 		Now:          s.now,
-		// UnusualSignIns left zero: a sign-in from a new browser or
-		// country is flagged on the session and in the audit log, never
-		// refused (design record 6b). Notices nil: mikroview sends no
-		// mail. PasskeySignIn off (ruling 9, #1443).
+		// A sign-in from a browser or country the account does not
+		// remember is held until a passkey proves it, and refused where no
+		// passkey can be used (ruling 22, #1446). One action for every
+		// signal: ImpossibleTravel stays unset, as it needs coordinates
+		// MikroView does not have and gate.New refuses it without them.
+		UnusualSignIns: gate.UnusualSignInPolicy{Action: gate.UnusualSignInProve},
+		// Notices nil: mikroview sends no mail. PasskeySignIn off
+		// (ruling 9, #1443).
 	}, gate.Deps{
 		Users:      s.Auth,
 		Sessions:   s.Sessions,
@@ -359,6 +364,12 @@ func (s *Server) sessionUser(r *http.Request, now time.Time) (*gauntlet.User, bo
 // password is audited, and a refusal by the limiter logged, as gate's
 // own re-checks are (#1202 review R10, ASVS 16.3.1).
 func (s *Server) recheckPassword(w http.ResponseWriter, r *http.Request, user *gauntlet.User, password, wrongMsg string) bool {
+	return s.recheckPasswordOr(w, r, user, password, func() { writeUnauthorized(w, wrongMsg) })
+}
+
+// recheckPasswordOr is recheckPassword with the answer to a wrong
+// password left to refuseWrong.
+func (s *Server) recheckPasswordOr(w http.ResponseWriter, r *http.Request, user *gauntlet.User, password string, refuseWrong func()) bool {
 	now := s.now()
 	if !s.LoginLimiter.ReserveRecheck(user.ID, now) {
 		s.recheckRefused(user)
@@ -367,7 +378,7 @@ func (s *Server) recheckPassword(w http.ResponseWriter, r *http.Request, user *g
 	}
 	if !s.Auth.PasswordMatches(user.ID, password) {
 		s.recheckFailed(r, user)
-		writeUnauthorized(w, wrongMsg)
+		refuseWrong()
 		return false
 	}
 	s.LoginLimiter.ReleaseRecheck(user.ID, now)
@@ -438,6 +449,7 @@ func (s *Server) gateRoutes(routes http.Handler) http.Handler {
 	target := func(r *http.Request) { s.lockVaultForUser(r.PathValue("id")) }
 	mux.Handle("POST /api/auth/users/{id}/reset-password", s.afterSuccess(routes, target))
 	mux.Handle("POST /api/auth/users/{id}/logout-all", s.afterSuccess(routes, target))
+	mux.Handle("POST /api/auth/users/{id}/unlock", s.unlockWithPassword(routes))
 	// A role change ends the account's sessions in gauntlet (a
 	// downgrade), and whatever it was, the unlock was made under the
 	// role it no longer has: it goes too (#1202 review R8).
@@ -475,12 +487,56 @@ func (s *Server) gateRoutes(routes http.Handler) http.Handler {
 			if err := s.Prefs.Delete(id); err != nil {
 				// The deletion already committed, so the request still
 				// stands -- but a write that did not land is said out
-				// loud rather than reported as done (R6).
-				authLog.Error("deleting preferences for deleted user " + id + ": " + err.Error())
+				// loud rather than reported as done (R6). The next
+				// start's SweepOrphanedPreferences removes the record.
+				authLog.Error("deleting preferences for deleted user " + id + " failed; the record is removed at the next start: " + err.Error())
 			}
 		}
 	}))
 	return mux
+}
+
+// invalidCredentialsType is the problem type gauntlet answers a wrong
+// password with. The frontend reads a 401 without it as a lost session
+// and signs the caller out.
+const invalidCredentialsType = "https://github.com/tomlawesome/gauntlet/blob/main/docs/api/errors.md#invalid-credentials"
+
+// unlockWithPassword asks an admin for their own password before
+// gauntlet unlocks another account (#1445). Gauntlet's route re-checks
+// only a caller unlocking their own account, so without this a stolen
+// session cookie alone could undo a lockout that a run of guesses
+// brought on. The checks, their order and their answers are those of
+// gauntlet's allow-sign-in route.
+//
+// The caller's own account, and a caller who is not an admin or not
+// signed in, go to gauntlet with the body unread: it has its own answer
+// to each, and no password is checked for someone it will refuse anyway.
+func (s *Server) unlockWithPassword(routes http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		caller := userFromContext(r)
+		if caller == nil || !callerIsAdmin(r) || caller.ID == r.PathValue("id") {
+			routes.ServeHTTP(w, r)
+			return
+		}
+		var req struct {
+			Password string `json:"password"`
+		}
+		// No body at all is a missing password, which is a wrong one.
+		if err := decodeJSONBody(w, r, &req); err != nil && !errors.Is(err, io.EOF) {
+			badBody(w)
+			return
+		}
+		if !caller.LocalPassword() {
+			writeProblem(w, http.StatusConflict, "this account signs in through your identity provider and must set a local password first (POST /api/auth/password) before it can do this")
+			return
+		}
+		if !s.recheckPasswordOr(w, r, caller, req.Password, func() {
+			writeTypedProblem(w, http.StatusUnauthorized, invalidCredentialsType, "incorrect password")
+		}) {
+			return
+		}
+		routes.ServeHTTP(w, r)
+	})
 }
 
 // accountGone reports whether the account id no longer exists.

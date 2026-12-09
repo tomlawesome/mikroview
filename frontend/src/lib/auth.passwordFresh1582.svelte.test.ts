@@ -22,6 +22,10 @@ vi.mock('./api', () => ({
   fetchPersistence: vi.fn(),
   fetchMyPreferences: vi.fn(),
   saveMyPreferences: vi.fn(),
+  // #1446: the held sign-in answers.
+  SIGN_IN_HELD: 'sign-in held',
+  ESCAPE_EXPIRED: 'escape code expired',
+  submitEscapeCode: vi.fn(),
 }))
 
 vi.mock('./passkeys.svelte', () => ({

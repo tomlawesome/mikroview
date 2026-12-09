@@ -44,6 +44,7 @@ import type {
   HourTopBucket,
   MACRegistryEntry,
   PasswordResetCode,
+  AllowedSignIn,
   PersistenceInfo,
   PreferencesRecord,
   ReplayResult,
@@ -997,7 +998,10 @@ export interface LoginPendingFactor {
 
 export async function login(username: string, password: string): Promise<LoginPendingFactor | string | null> {
   const res = await postJSON('/api/auth/login', { username, password })
-  if (!res.ok) return (await errorText(res)) || `login: ${res.status}`
+  if (!res.ok) {
+    const { detail, kind } = await readError(res)
+    return kind === 'sign-in-refused' ? SIGN_IN_HELD : detail || `login: ${res.status}`
+  }
   // Ordinary success carries no body -- res.json() would throw on the
   // empty string, which the catch below reads as "nothing pending",
   // same as an older server that predates this field entirely.
@@ -1019,11 +1023,31 @@ export async function login(username: string, password: string): Promise<LoginPe
 // carried by the pending cookie login() above triggered rather than any
 // session -- there isn't one yet. A recovery code is accepted in the same
 // box; the server tells the two apart, not this call.
-export async function submitLoginFactor(code: string): Promise<string | null> {
-  const res = await postJSON('/api/auth/login/factor', { code })
-  if (res.ok) return null
-  return loginStepRefusal(res, 'submitLoginFactor')
+//
+// #1446: a right code from a browser or country the account does not
+// remember signs nobody in while it holds a usable passkey. That answer is
+// LoginProve, and the passkey finishes it (beginPasskeyProve below).
+export interface LoginProve {
+  prove: 'passkey'
+  passkeyOrigin?: string
 }
+
+export async function submitLoginFactor(code: string): Promise<LoginProve | string | null> {
+  const res = await postJSON('/api/auth/login/factor', { code })
+  if (!res.ok) return loginStepRefusal(res, 'submitLoginFactor')
+  let body: Partial<LoginProve> | null = null
+  try {
+    body = await res.json()
+  } catch {
+    // no body: signed in, as login() above reads it
+  }
+  return body?.prove ? { prove: 'passkey', passkeyOrigin: body.passkeyOrigin } : null
+}
+
+// #1446: what login and the factor step answer when every credential was
+// right but the sign-in was held (gauntlet's 403 #sign-in-refused). A
+// sentinel, never shown: the door has its own words for it.
+export const SIGN_IN_HELD = 'sign-in held'
 
 // The sentinel loginStepRefusal returns once the 5-minute pending-login
 // cookie has already expired or was never sent (gauntlet's #step-expired)
@@ -1047,6 +1071,7 @@ export const PASSKEY_STEP_EXPIRED = 'That passkey prompt ran out of time. Trying
 async function loginStepRefusal(res: Response, name: string): Promise<string> {
   const { detail, kind } = await readError(res)
   if (kind === 'step-expired') return PENDING_LOGIN_EXPIRED
+  if (kind === 'sign-in-refused') return SIGN_IN_HELD
   return detail || `${name}: ${res.status}`
 }
 
@@ -1083,6 +1108,35 @@ export async function submitPasskeyLoginAssertion(assertion: unknown): Promise<s
   if (res.ok) return null
   const refusal = await loginStepRefusal(res, 'submitPasskeyLoginAssertion')
   return refusal === PENDING_LOGIN_EXPIRED ? PASSKEY_STEP_EXPIRED : refusal
+}
+
+// #1446: the passkey that settles a held sign-in, after a code or after
+// SSO. The same two calls as the pair above on their own routes, with the
+// same two meanings of #step-expired. The cookie set at the hold says
+// which sign-in it is, so nothing here names an account.
+export async function beginPasskeyProve(): Promise<PasskeyCeremonyBegin | string> {
+  const res = await postJSON('/api/auth/login/prove/begin')
+  if (res.ok) return res.json()
+  return loginStepRefusal(res, 'beginPasskeyProve')
+}
+
+export async function submitPasskeyProve(assertion: unknown): Promise<string | null> {
+  const res = await postJSON('/api/auth/login/prove', { assertion })
+  if (res.ok) return null
+  const refusal = await loginStepRefusal(res, 'submitPasskeyProve')
+  return refusal === PENDING_LOGIN_EXPIRED ? PASSKEY_STEP_EXPIRED : refusal
+}
+
+// #1446: the one-time code MikroView writes to its log when it holds the
+// only admin who could act. Sent as typed (the server takes it with or
+// without dashes, in either case) and alone: the cookie names the sign-in.
+export const ESCAPE_EXPIRED = 'That code has run out, or none was written for this browser. Sign in again first.'
+
+export async function submitEscapeCode(code: string): Promise<string | null> {
+  const res = await postJSON('/api/auth/login/escape', { code })
+  if (res.ok) return null
+  const refusal = await loginStepRefusal(res, 'submitEscapeCode')
+  return refusal === PENDING_LOGIN_EXPIRED ? ESCAPE_EXPIRED : refusal
 }
 
 // The sentinel enrolTOTP and beginPasskeyRegistration return for a wrong
@@ -1262,8 +1316,9 @@ export async function confirmRecoveryCodes(): Promise<string | null> {
 }
 
 // #1202 U8: gauntlet re-checks the calling admin's own password (a rate
-// limited re-check) on the four admin actions on another account. How
-// their refusals read, shared so the four cannot drift apart:
+// limited re-check) on an admin's actions on another account, and
+// MikroView does before an unlock (#1445). How their refusals read, shared
+// so they cannot drift apart:
 //   INCORRECT_PASSWORD  401 #invalid-credentials, whatever its detail says.
 //   other text          429 too many attempts; 409 own account, last admin
 //                       or an SSO-only caller -- the server's reason.
@@ -1494,6 +1549,22 @@ export async function resetUserPassword(id: string, password: string): Promise<P
   const res = await postJSON(`/api/auth/users/${encodeURIComponent(id)}/reset-password`, { password })
   if (res.ok) return res.json()
   return adminRecheckRefusal(res, 'resetUserPassword')
+}
+
+// unlockUser lifts a lockout or a disabled sign-in (#1445). How the
+// account signs in is untouched, and a held sign-in stays held.
+export async function unlockUser(id: string, password: string): Promise<string | null> {
+  const res = await postJSON(`/api/auth/users/${encodeURIComponent(id)}/unlock`, { password })
+  if (res.ok) return null
+  return adminRecheckRefusal(res, 'unlockUser')
+}
+
+// allowNextSignIn lets the account's next sign-in through from any browser
+// or country, once, until the time it answers with (#1446). Lifts no lockout.
+export async function allowNextSignIn(id: string, password: string): Promise<AllowedSignIn | string> {
+  const res = await postJSON(`/api/auth/users/${encodeURIComponent(id)}/allow-sign-in`, { password })
+  if (res.ok) return res.json()
+  return adminRecheckRefusal(res, 'allowNextSignIn')
 }
 
 // setNewPasswordAfterReset is the far end of that flow, for a session

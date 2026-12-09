@@ -274,3 +274,53 @@ func TestPreferencesPatchReportsAFailedSaveAndChangesNothing(t *testing.T) {
 		t.Errorf("Get() = %s after a failed save, want the original record", got)
 	}
 }
+
+// failWindowBackend holds its document in memory and saves normally,
+// except in a window a test opens with failSaves: after skip more good
+// saves, the next count saves fail (a negative count fails every save
+// until heal). That lets a test let a create through and then make the
+// revoke after it fail. Describe names a path a body must never repeat.
+type failWindowBackend struct {
+	mu      sync.Mutex
+	skip    int
+	count   int
+	payload []byte
+	version int64
+}
+
+func (b *failWindowBackend) Load(context.Context) (persist.Snapshot, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return persist.Snapshot{Payload: b.payload, Version: b.version, Exists: b.version > 0}, nil
+}
+
+func (b *failWindowBackend) Save(_ context.Context, payload []byte, _ int64) (int64, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.skip > 0 {
+		b.skip--
+	} else if b.count != 0 {
+		if b.count > 0 {
+			b.count--
+		}
+		return 0, errors.New("disk full")
+	}
+	b.payload = append([]byte(nil), payload...)
+	b.version++
+	return b.version, nil
+}
+
+func (b *failWindowBackend) Close() error     { return nil }
+func (b *failWindowBackend) Describe() string { return "/var/lib/mikroview/secret-path/tokens.json" }
+
+func (b *failWindowBackend) failSaves(skip, count int) {
+	b.mu.Lock()
+	b.skip, b.count = skip, count
+	b.mu.Unlock()
+}
+
+func (b *failWindowBackend) heal() {
+	b.mu.Lock()
+	b.skip, b.count = 0, 0
+	b.mu.Unlock()
+}

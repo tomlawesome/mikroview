@@ -170,9 +170,13 @@ func TestRecoveryCommandsWorkOverTheSealedStores(t *testing.T) {
 	}
 	old := w.a.client().post("/api/auth/login", map[string]string{"username": w.admin.name, "password": w.admin.pass})
 	wantProblem(t, "the old password after recovery", old, 401, "invalid-credentials")
+	// #1446: the command forgets the remembered browsers, so a browser the
+	// account has never used signs in.
+	wantForgotten(t, out, w.admin.name)
 	w.admin.pass = newPass
-	c, r := w.signIn(t, w.admin, w.admin.recovery(t))
-	wantStatus(t, "sign-in with the recovered password", r, 200)
+	c, r := w.signInNewBrowser(t, w.admin, w.admin.recovery(t))
+	wantStatus(t, "sign-in with the recovered password from a new browser", r, 200)
+	c.isUsualBrowserOf(w.admin)
 	w.c = c
 
 	// -transfer-admin: the admin role moves.
@@ -207,8 +211,9 @@ func TestRecoveryCommandsWorkOverTheSealedStores(t *testing.T) {
 	if setupCodeRe.MatchString(out) {
 		t.Errorf("-clear-second-factor printed a setup code:\n%s", out)
 	}
-	c, r = w.signIn(t, w.admin, "")
-	wantStatus(t, "sign-in after clearing the second factor (password alone)", r, 200)
+	wantForgotten(t, out, w.admin.name)
+	c, r = w.signInNewBrowser(t, w.admin, "")
+	wantStatus(t, "sign-in after clearing the second factor (password alone, new browser)", r, 200)
 	if strings.Contains(string(r.Body), "secondFactor") {
 		t.Errorf("the account still asks for a second factor: %s", r.Body)
 	}

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/tomlawesome/mikroview/internal/backup"
+	"github.com/tomlawesome/mikroview/internal/persist"
 	"github.com/tomlawesome/mikroview/internal/prefs"
 )
 
@@ -72,12 +73,13 @@ func TestBackupRestoreRoundTripCarriesPrefs(t *testing.T) {
 	// restore that never touches the auth store itself.
 	t.Setenv("MIKROVIEW_AUTH_STORE_PATH", filepath.Join(dstDir, "users.json"))
 	t.Setenv("MIKROVIEW_PREFS_STORE_PATH", newPrefsPath)
+	key := mountRestoreKey(t) // after the backup: a keyed backup refuses the plaintext source
 
 	if code := runRestore([]string{backupPath}); code != 0 {
 		t.Fatalf("runRestore = %d, want 0", code)
 	}
 
-	ps2, err := prefs.Open(newPrefsPath)
+	ps2, err := prefs.OpenWithBackend(persist.NewEncryptedFileBackend(newPrefsPath, "prefs", key))
 	if err != nil {
 		t.Fatalf("prefs.Open after restore: %v", err)
 	}

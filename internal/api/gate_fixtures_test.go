@@ -489,12 +489,46 @@ func sessionIDFromJar(t *testing.T, s *Server, client *http.Client, rawURL strin
 	return ""
 }
 
+// knownBrowserFixture is the known-browser cookie each account's last
+// loggedInClient was given, keyed by server and username: what makes the
+// next one the account's usual browser and not a new one (#1446).
+var knownBrowserFixture sync.Map // [2]string{base, username} -> string
+
+// knownBrowserCookieIn is the known-browser cookie client holds for base.
+func knownBrowserCookieIn(t *testing.T, client *http.Client, base string) string {
+	t.Helper()
+	u, err := url.Parse(base + "/api/auth/login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range client.Jar.Cookies(u) {
+		if c.Name == "gate_known_browser" {
+			return c.Value
+		}
+	}
+	return ""
+}
+
 // loggedInClient signs username in through the routes, finishing the
 // second step with the fixture's remembered factor (seedFactor) when the
-// account holds one.
+// account holds one. Each call is a new session in the browser the
+// account's last call used.
 func loggedInClient(t *testing.T, base, username, password string) *http.Client {
 	t.Helper()
 	c := &http.Client{Jar: mustCookieJar(t)}
+	key := [2]string{base, username}
+	if v, ok := knownBrowserFixture.Load(key); ok {
+		u, err := url.Parse(base + "/api/auth/login")
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Jar.SetCookies(u, []*http.Cookie{{Name: "gate_known_browser", Value: v.(string), Path: "/api/auth"}})
+	}
+	defer func() {
+		if v := knownBrowserCookieIn(t, c, base); v != "" {
+			knownBrowserFixture.Store(key, v)
+		}
+	}()
 	resp := postJSON(t, c, base+"/api/auth/login", credentialsRequest{Username: username, Password: password})
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)

@@ -209,7 +209,7 @@ auth:
   maxBytes: 1073741824   # 1 GiB`,
 	"CFG-0083": `history:
   keyFile: /etc/mikroview/keys/history.key   # outside the data directory
-# made once, only if no key exists yet, with: head -c 32 /dev/urandom | base64 > mikroview/keys/history.key`,
+# made once, only if no key exists yet, with: (umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key)`,
 	"CFG-0084": `history:
   days: 365   # the most Settings can set; a larger figure is kept as written`,
 
@@ -524,7 +524,7 @@ func PasskeysPossible(publicURL string) bool {
 // mount mistake, and `>` would truncate it (v0.7.0 audit O1-S1).
 func KeyRequired(keyFile string, noKey bool, keyErr error) Problem {
 	msg := "no key is mounted, and from v0.7.0 MikroView keeps its accounts, API tokens, recovery keys and sign-in history sealed under one -- there is no unencrypted mode, so nothing has been started or written"
-	remediation := "if no key exists yet, make one with `head -c 32 /dev/urandom | base64 > mikroview/keys/history.key` (the app folder's keys/history.key, " +
+	remediation := "if no key exists yet, make one with `(umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key)` (the app folder's keys/history.key, " +
 		"read from /etc/mikroview in the container), or point history.keyFile -- or MIKROVIEW_HISTORY_KEY_FILE -- at a key file kept outside " +
 		"the data directory, then start again. Never write a new key over one that exists: anything sealed under it can only be opened with it. " +
 		"Keep a copy of the key somewhere safe: without it the sealed data cannot be read"

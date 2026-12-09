@@ -32,6 +32,13 @@ import type {
 export const VALIDATE_PAUSE_MS = 600
 
 const PLACEHOLDER = /<<secret:([^>\s]+)>>/g
+/** The whole text, when the server hid the file rather than its secrets. */
+const FILE_PLACEHOLDER = /^\s*<<secret:(file@[0-9a-f]{8})>>\s*$/
+
+/** Line breaks as a textarea gives them back once something is typed. */
+function plainBreaks(text: string): string {
+  return text.replace(/\r\n?/g, '\n')
+}
 
 /** What the inline password field is asking for. */
 type PasswordReason = 'open' | 'download' | 'reveal' | 'load'
@@ -103,11 +110,14 @@ class ConfigEditorState {
   // logged: nothing renders the map itself, only the text it is
   // substituted into, and it is dropped on close and on sign-out.
   #secrets: Record<string, string> = {}
-  // For each line a Show changed: the revealed line -> the line as it
-  // was with its placeholder. Hide puts back only lines still reading
-  // exactly as revealed, so a secret the operator has edited stays as
-  // they typed it.
-  #revealedLines = new Map<string, string>()
+  // What Show changed, in file order: the lines as shown (a value may be
+  // several) and the one line with its placeholder that they replaced.
+  // Hide puts back only lines still reading exactly as shown, so a secret
+  // the operator has edited stays as they typed it.
+  #shown: { lines: string[]; masked: string }[] = []
+  // The whole text as Show made it and as it was before, and whether that
+  // was one placeholder for a whole hidden file.
+  #showing: { text: string; masked: string; file: boolean } | null = null
   #afterUnlock: (() => Promise<void>) | null = null
   #timer: ReturnType<typeof setTimeout> | null = null
   #checkSeq = 0
@@ -202,9 +212,9 @@ class ConfigEditorState {
       this.#cancelValidate()
       this.checking = false
       // The server answers with placeholders back in place, so whatever
-      // Show had revealed is masked again.
-      this.#revealedLines.clear()
-      this.revealed = false
+      // Show had revealed is masked again -- unless a whole hidden file was
+      // showing and its secrets still cannot be told apart.
+      if (!this.#showing?.file || res.text.includes('<<secret:')) this.#forgetShown()
       this.text = res.text
       this.changes = res.changes
       this.problems = res.problems
@@ -233,20 +243,10 @@ class ConfigEditorState {
         return
       }
       this.#secrets = { ...res.secrets }
-      this.#revealedLines.clear()
-      const lines = this.text.split('\n')
-      for (let i = 0; i < lines.length; i++) {
-        const masked = lines[i]
-        if (!masked.includes('<<secret:')) continue
-        const shown = masked.replace(PLACEHOLDER, (m, key: string) =>
-          Object.prototype.hasOwnProperty.call(this.#secrets, key) ? this.#secrets[key] : m,
-        )
-        if (shown !== masked) {
-          this.#revealedLines.set(shown, masked)
-          lines[i] = shown
-        }
-      }
-      const next = lines.join('\n')
+      this.#forgetShown()
+      const file = this.#secret(FILE_PLACEHOLDER.exec(this.text)?.[1] ?? '')
+      const next = file ?? this.#withSecrets(this.text)
+      this.#showing = { text: next, masked: this.text, file: file !== undefined }
       // Revealing is not an edit: saved moves with the text when it had
       // not been edited, so closing straight after Show asks nothing.
       if (this.saved === this.text) this.saved = next
@@ -257,20 +257,69 @@ class ConfigEditorState {
     }
   }
 
+  #secret(ref: string): string | undefined {
+    return Object.prototype.hasOwnProperty.call(this.#secrets, ref) ? this.#secrets[ref] : undefined
+  }
+
+  /** text with every placeholder that has a value replaced by it. */
+  #withSecrets(text: string): string {
+    return text
+      .split('\n')
+      .map((masked) => {
+        const shown = masked.replace(PLACEHOLDER, (m, ref: string) => this.#secret(ref) ?? m)
+        if (shown !== masked) {
+          const [was, now] = [masked, shown].map((l) => plainBreaks(l.replace(/\r$/, '')))
+          this.#shown.push({ lines: now.split('\n'), masked: was })
+        }
+        return shown
+      })
+      .join('\n')
+  }
+
+  /** text with every value still reading as it was shown behind its
+   *  placeholder again, equal ones in the order they were shown in. */
+  #withoutSecrets(text: string): string {
+    const left = [...this.#shown]
+    const lines = plainBreaks(text).split('\n')
+    const out: string[] = []
+    for (let i = 0; i < lines.length; ) {
+      const at = left.findIndex((s) => s.lines.every((l, n) => lines[i + n] === l))
+      if (at < 0) {
+        out.push(lines[i++])
+        continue
+      }
+      out.push(left[at].masked)
+      i += left[at].lines.length
+      left.splice(at, 1)
+    }
+    return out.join('\n')
+  }
+
   hideSecrets() {
+    this.error = null
+    const showing = this.#showing
+    const untouched = !!showing && plainBreaks(this.text) === plainBreaks(showing.text)
+    if (showing?.file && !untouched) {
+      this.error =
+        'Could not hide the secrets: this file was hidden as a whole and you have changed it. Carry forward hides them once the file reads cleanly.'
+      return
+    }
     const wasSaved = this.saved === this.text
-    const lines = this.text.split('\n').map((line) => this.#revealedLines.get(line) ?? line)
-    const next = lines.join('\n')
+    const next = untouched ? showing.masked : this.#withoutSecrets(this.text)
     if (wasSaved) this.saved = next
     this.text = next
-    this.#revealedLines.clear()
+    this.#forgetShown()
+  }
+
+  #forgetShown() {
+    this.#shown = []
+    this.#showing = null
     this.revealed = false
   }
 
   #clearSecrets() {
     this.#secrets = {}
-    this.#revealedLines.clear()
-    this.revealed = false
+    this.#forgetShown()
   }
 
   // --- the password, again ------------------------------------------------
@@ -427,8 +476,7 @@ class ConfigEditorState {
       return
     }
     this.#cancelValidate()
-    this.#revealedLines.clear()
-    this.revealed = false
+    this.#forgetShown()
     this.text = snap.text
     this.saved = snap.text
     this.changes = []

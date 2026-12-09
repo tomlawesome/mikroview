@@ -227,6 +227,10 @@ type historyFilesDeleteRequest struct {
 // who already holds a session is exactly the position a stolen-cookie
 // attacker is in, and this destroys up to a year of evidence in one
 // call. Admin-only for the PUT's reasons.
+//
+// A delete that removed some files and then failed is a 500, and is in the
+// audit log all the same, with what is still on disk: the days that went
+// are gone whatever the response says.
 func (s *Server) handleHistoryFilesDelete(w http.ResponseWriter, r *http.Request) {
 	if !requireAdmin(w, r) {
 		return
@@ -248,8 +252,7 @@ func (s *Server) handleHistoryFilesDelete(w http.ResponseWriter, r *http.Request
 	}
 
 	const turnOffFirst = "the on-disk event history is on -- turn history off first, then delete its files"
-	before := s.HistoryControl.HistorySettings()
-	if before.Enabled {
+	if s.HistoryControl.HistorySettings().Enabled {
 		// Before the password, so a request that could not succeed
 		// anyway does not spend one of the caller's re-check attempts.
 		writeProblem(w, http.StatusConflict, turnOffFirst)
@@ -260,17 +263,26 @@ func (s *Server) handleHistoryFilesDelete(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	s.historyFilesMu.Lock()
+	defer s.historyFilesMu.Unlock()
+
+	// Read here rather than taken from the check above: another delete may
+	// have finished while the password was being checked.
+	before := s.HistoryControl.HistorySettings().Held
 	if err := s.HistoryControl.DeleteHistoryFiles(); err != nil {
 		if errors.Is(err, ErrHistoryOn) {
 			writeProblem(w, http.StatusConflict, turnOffFirst)
 			return
 		}
 		settingsLog.Error(fmt.Sprintf("deleting the on-disk event history failed: %v", err))
+		if detail, changed := describePartialDelete(before, s.HistoryControl.HistorySettings().Held); changed {
+			s.Audit.Record(auditActor(r), "history.delete", "history", detail)
+		}
 		writeProblem(w, http.StatusInternalServerError, "the on-disk event history files could not all be deleted -- see the server log")
 		return
 	}
 
-	detail := describeHeld(before.Held)
+	detail := describeHeld(before)
 	s.Audit.Record(auditActor(r), "history.delete", "history", detail)
 	settingsLog.Info("on-disk event history files deleted: " + detail)
 
@@ -284,6 +296,27 @@ func describeHeld(h *HistoryHeld) string {
 		return "0 days, 0 bytes"
 	}
 	return fmt.Sprintf("%d days, %d bytes, %s–%s", h.Days, h.Bytes, h.Oldest, h.Newest)
+}
+
+// describePartialDelete is history.delete's audit detail for a delete that
+// failed, and whether it changed anything worth recording. Held is null
+// both for "nothing" and for "could not be read"; after a failed delete of
+// days that were known, it is the second.
+func describePartialDelete(before, after *HistoryHeld) (detail string, changed bool) {
+	switch {
+	case before == nil && after == nil:
+		return "", false
+	case before == nil:
+		// History is off, so no file appeared meanwhile: the first read
+		// failed, and whether anything went cannot be known.
+		return "what was held could not be read; not all deleted, still on disk: " + describeHeld(after), true
+	case after == nil:
+		return describeHeld(before) + "; not all deleted, what is left could not be read", true
+	case *before == *after:
+		return "", false
+	default:
+		return describeHeld(before) + "; not all deleted, still on disk: " + describeHeld(after), true
+	}
 }
 
 // describeHistory is one half of the audit trail's "from what to what".
