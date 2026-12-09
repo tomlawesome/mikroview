@@ -132,4 +132,24 @@ if [ "$DRY" != 1 ]; then
   echo $! > "$MV_DIR/feed.pid"
 fi
 
+# The capture scripts (frontend/scripts/capture-*.mjs) need MV_URL, MV_USER,
+# MV_PASS and MV_TOTP_SECRET. Write them where live-env.sh keeps the rest
+# of the instance's state (under /tmp, outside the repo), mode 0600, so a
+# run needs `. "$MV_DIR/capture.env"` and no hand edits. The secret is the
+# throwaway demo account's own; its value is never printed or committed.
+step '. "$MV_DIR/capture.env"   # for the capture scripts (mode 0600)'
+if [ "$DRY" != 1 ]; then
+  ( umask 077
+    {
+      printf 'export MV_URL=%s\n' "$MV_URL"
+      printf 'export MV_USER=%s\n' "$MV_USER"
+      printf 'export MV_PASS=%s\n' "$MV_PASS"
+      printf 'export MV_TOTP_SECRET=%s\n' "$MV_TOTP_SECRET"
+      printf 'export MV_DIR=%s\n' "$MV_DIR"
+      [ -z "${MV_SYSLOG_TLS_PORT:-}" ] || printf 'export MV_SYSLOG_TLS_PORT=%s\n' "$MV_SYSLOG_TLS_PORT"
+    } > "$MV_DIR/capture.env" )
+  chmod 600 "$MV_DIR/capture.env"
+  echo "Capture env: $MV_DIR/capture.env"
+fi
+
 echo "Build stamp: $stamp"
