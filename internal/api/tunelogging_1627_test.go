@@ -259,8 +259,11 @@ func TestRenderEscapesChainAndAction1627(t *testing.T) {
 
 // TestRenderRefusalR1NoPush1627 is behaviour 11, with the new sentence.
 func TestRenderRefusalR1NoPush1627(t *testing.T) {
-	status, raw := renderPush1627(t, "", oneRuleExport1627, []int{0})
-	if got, want := reason1627(t, status, raw), refusal1627(0, "drop", "dup", whyR1_1627); got != want {
+	// The rule has no comment of its own: a unique comment would render with
+	// no push at all (behaviour 20).
+	noComment := strings.Replace(oneRuleExport1627, "comment=dup ", "", 1)
+	status, raw := renderPush1627(t, "", noComment, []int{0})
+	if got, want := reason1627(t, status, raw), refusal1627(0, "drop", "", whyR1_1627); got != want {
 		t.Errorf("reason:\n got  %s\n want %s", got, want)
 	}
 }

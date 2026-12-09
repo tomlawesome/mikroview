@@ -673,10 +673,10 @@ describe("a dynamic rule in the pushed table (#1577)", () => {
   });
 
   it("still proposes the real rules after it, by their own ids", () => {
-    const p = proposeRules(TABLE_DYN, { 3: "D|last|" }, []);
+    const p = proposeRules(bare, { 3: "D|last|" }, []);
     expect(p.rules.map((r) => r.ordinal)).toEqual([3]);
     expect(tagBlock(bare, p.rules)).toBe(
-      '/ip firewall filter set [find where .id=*3 chain="input" action="drop"] log=yes log-prefix="D|last|"',
+      '/ip firewall filter set [find where .id=*D chain="input" action="drop"] log=yes log-prefix="D|last|"',
     );
   });
 
