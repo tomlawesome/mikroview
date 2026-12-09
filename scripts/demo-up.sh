@@ -139,14 +139,16 @@ fi
 # throwaway demo account's own; its value is never printed or committed.
 step '. "$MV_DIR/capture.env"   # for the capture scripts (mode 0600)'
 if [ "$DRY" != 1 ]; then
+  # Single-quote each value so sourcing the file cannot split or expand it.
+  q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
   ( umask 077
     {
-      printf 'export MV_URL=%s\n' "$MV_URL"
-      printf 'export MV_USER=%s\n' "$MV_USER"
-      printf 'export MV_PASS=%s\n' "$MV_PASS"
-      printf 'export MV_TOTP_SECRET=%s\n' "$MV_TOTP_SECRET"
-      printf 'export MV_DIR=%s\n' "$MV_DIR"
-      [ -z "${MV_SYSLOG_TLS_PORT:-}" ] || printf 'export MV_SYSLOG_TLS_PORT=%s\n' "$MV_SYSLOG_TLS_PORT"
+      printf 'export MV_URL=%s\n' "$(q "$MV_URL")"
+      printf 'export MV_USER=%s\n' "$(q "$MV_USER")"
+      printf 'export MV_PASS=%s\n' "$(q "$MV_PASS")"
+      printf 'export MV_TOTP_SECRET=%s\n' "$(q "$MV_TOTP_SECRET")"
+      printf 'export MV_DIR=%s\n' "$(q "$MV_DIR")"
+      [ -z "${MV_SYSLOG_TLS_PORT:-}" ] || printf 'export MV_SYSLOG_TLS_PORT=%s\n' "$(q "$MV_SYSLOG_TLS_PORT")"
     } > "$MV_DIR/capture.env" )
   chmod 600 "$MV_DIR/capture.env"
   echo "Capture env: $MV_DIR/capture.env"
