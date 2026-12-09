@@ -44,7 +44,9 @@ describe("#1462 step 1: Trivy pinned by digest", () => {
   it("every aquasec/trivy image reference carries @sha256:<64 hex>", () => {
     const refs = ci.split("\n")
       .filter((l) => !/^\s*#/.test(l))
-      .flatMap((l) => l.match(/aquasec\/trivy[^\s"']*/g) ?? []);
+      // The trivy image only: `aquasec/trivy-db` (#1621's TRIVY_DB_REPOSITORY)
+      // is the vulnerability database, which trivy fetches fresh by design.
+      .flatMap((l) => l.match(/aquasec\/trivy(?![\w-])[^\s"',]*/g) ?? []);
     assert.ok(refs.length > 0, "no aquasec/trivy reference found");
     for (const r of refs) {
       assert.match(r, /@sha256:[0-9a-f]{64}$/, `${r} is not pinned by digest`);

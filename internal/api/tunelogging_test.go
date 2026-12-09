@@ -602,10 +602,10 @@ func TestTuneLoggingRenderLoggingOnlyEnforcementBites(t *testing.T) {
 		t.Fatalf("status = %d, want 500 when the render step is tampered with", resp.StatusCode)
 	}
 
-	// Plain text (#1538 C14), and no annotated/commands output on a failed check.
+	// A problem document (#1502), and no annotated/commands output on a failed check.
 	got, _ := io.ReadAll(resp.Body)
-	if strings.TrimSpace(string(got)) != "logging-only check failed" {
-		t.Errorf("body = %q, want the plain-text \"logging-only check failed\"", got)
+	if d := problemDetail(t, resp.Header.Get("Content-Type"), got); d != "logging-only check failed" {
+		t.Errorf("body = %q, want the detail \"logging-only check failed\"", got)
 	}
 }
 

@@ -5,6 +5,7 @@ package routeros
 import (
 	"fmt"
 	"net"
+	"regexp"
 	"strings"
 
 	"github.com/tomlawesome/mikroview/internal/blcatalogue"
@@ -248,7 +249,12 @@ func UndoCaTrustCommands(dialect string) string {
 // without them, and the pushed scripts themselves are unchanged. A
 // router that never enrolled because of #1593 cannot push, so it never
 // reports a number a bump could flag.
-const WizardVersion = 7
+//
+// Bumped to 8 by issue #1548: PushBlock gains the interface-list-member
+// block, so the doors panel can judge rules scoped by in-interface-list.
+// A router whose script predates it is still handled (those rules stay
+// "not judged"), so like 5 this is a nudge to re-paste, not a fix.
+const WizardVersion = 8
 
 // LoggingSetup is what the current wizard's SyslogCommands leaves on a
 // router, in the router's own vocabulary: the mikroview logging
@@ -612,6 +618,14 @@ var blockSpecs = map[string]blockSpec{
 	// error that stops the script on 7.18.2 through 7.23.3, and print
 	// as-value carries whichever name the release uses on every version
 	// checked (docs/routeros-verification-logs/<version>-push-ip-service-address.log).
+	// interface-list-member is #1548's: which interfaces each interface
+	// list holds, so an in-interface-list rule can be judged against the
+	// WAN interface.
+	"interface-list-member": {
+		varName: "ilm",
+		source:  "/interface/list/member",
+		record:  `{"list"=($v->"list"); "interface"=($v->"interface")}`,
+	},
 	"ip-service": {
 		varName: "svc",
 		source:  "/ip/service",
@@ -866,6 +880,9 @@ func ResetBuiltinLoggingAction(name string) string {
 	return fmt.Sprintf(`/system logging action set [find name=%s] target=%s`, name, name)
 }
 
+// plainActionName is a logging action name that needs no quoting.
+var plainActionName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
+
 // RemoveLoggingActionCommands is the fix for a non-built-in action still
 // sending logs to this instance (#1373): remove the rules that feed it
 // before removing the action itself, since RouterOS refuses to remove
@@ -873,7 +890,16 @@ func ResetBuiltinLoggingAction(name string) string {
 // name=name]` match the router's own copy however many rules or none
 // point at it, the same guarded-lookup shape every other command in
 // this package uses rather than assuming a fixed id.
+//
+// The name is the router's own report, so it is encoded here, where the
+// command is built: a plain name stays bare, anything else goes in as one
+// quoted string (#1547). Both quoted lookups match on a router
+// (docs/routeros-verification-logs/7.23.3-find.log, which also shows
+// RouterOS itself allowing only letters and digits in an action's name).
 func RemoveLoggingActionCommands(name string) []string {
+	if !plainActionName.MatchString(name) {
+		name = `"` + QuoteScriptString(name) + `"`
+	}
 	return []string{
 		fmt.Sprintf(`/system logging remove [find action=%s]`, name),
 		fmt.Sprintf(`/system logging action remove [find name=%s]`, name),

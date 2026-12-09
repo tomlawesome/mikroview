@@ -121,7 +121,7 @@ func (s *Server) handleStoreSettingsUpdate(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if s.Settings == nil || s.Store == nil {
-		http.Error(w, "the event buffer is not adjustable on this instance", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "the event buffer is not adjustable on this instance")
 		return
 	}
 
@@ -137,7 +137,7 @@ func (s *Server) handleStoreSettingsUpdate(w http.ResponseWriter, r *http.Reques
 		// an out-of-range figure, so anything arriving here came from a
 		// script or a stale page and deserves to be told which end it
 		// hit rather than a bare 400.
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -147,7 +147,7 @@ func (s *Server) handleStoreSettingsUpdate(w http.ResponseWriter, r *http.Reques
 	previous := config.ByteSize(s.memory.current.Load())
 	if err := s.Settings.SetMaxMemory(int64(proposed)); err != nil {
 		settingsLog.Error(fmt.Sprintf("storing the event-buffer budget failed: %v -- the buffer was left at %s", err, previous))
-		http.Error(w, "the new event-buffer size could not be stored, so nothing was changed", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "the new event-buffer size could not be stored, so nothing was changed")
 		return
 	}
 

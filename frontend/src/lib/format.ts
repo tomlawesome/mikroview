@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { addressInCidr, parseAddress, parseCidr, type ParsedCidr } from './addressMatch'
+import { parseAddress, parseCidr, type ParsedCidr } from './addressMatch'
 import { homeNetworks } from './homeNetworks.svelte'
 
 // formatTime / formatHM: `fallback` is what a value that does not parse
@@ -28,35 +28,65 @@ export function formatAddr(ip?: string, port?: number): string {
   return port ? `${ip}:${port}` : ip
 }
 
-// IPv4-only mirror of the server's inside/outside rule (internal/ipscope:
-// RFC1918 / loopback / link-local, plus the configured networks.home) --
-// used client-side to decide whether the investigate affordance is worth
+// The browser's copy of the server's inside/outside rule
+// (internal/ipscope, (*Scope).IsPublic): an IPv4-mapped IPv6 address is
+// unmapped first; then not public if private (RFC 1918, fc00::/7),
+// loopback, unspecified, link-local unicast (the 169.254 block, fe80::/10),
+// link-local multicast (the 224.0.0.x block and ffX2:: of any flags) or
+// inside the configured networks.home, IPv4 or IPv6. Anything
+// else that parses is public (bar the whole of 0/8, which the browser has
+// always refused and the server's rule does not) -- documentation ranges, CGNAT, other
+// multicast and 64:ff9b::/96 included, as on the server. The shared
+// fixture internal/ipscope/testdata/is_public_cases.json holds both to
+// the same answers (#1486).
+//
+// Used client-side to decide whether the investigate affordance is worth
 // showing and which interface is a router's WAN, not as a security
-// boundary (the backend re-checks regardless). A courtesy, then, but it
-// reads the address with the one grammar (parseAddress, #1518): an
-// address the server would reject as malformed -- 999.1.1.1, or a
-// leading zero such as 192.0.2.010 -- is not offered a lookup button.
+// boundary (the backend re-checks regardless). It reads the address with
+// the one grammar (parseAddress, #1518): an address the server would
+// reject as malformed -- 999.1.1.1, a leading zero such as 192.0.2.010 --
+// is not public, so is not offered a lookup button.
 export function isPublicIp(ip?: string): boolean {
   if (!ip) return false
   const addr = parseAddress(ip)
-  if (!addr || addr.family !== 4) return false
-  const a = Number(addr.value >> 24n)
-  const b = Number((addr.value >> 16n) & 0xffn)
-  if (a === 10) return false
-  if (a === 172 && b >= 16 && b <= 31) return false
-  if (a === 192 && b === 168) return false
-  if (a === 127) return false
-  if (a === 169 && b === 254) return false
-  if (a === 0) return false
-  if (homeNetworks.v4.some((c) => addressInCidr(ip, c))) return false
-  return true
+  if (!addr) return false
+  let family: 4 | 6 = addr.family
+  let v = addr.value
+  if (family === 6 && v >> 32n === 0xffffn) {
+    family = 4
+    v &= 0xffffffffn
+  }
+  if (family === 4) {
+    const a = Number(v >> 24n)
+    const b = Number((v >> 16n) & 0xffn)
+    if (a === 10) return false
+    if (a === 172 && b >= 16 && b <= 31) return false
+    if (a === 192 && b === 168) return false
+    if (a === 127) return false
+    if (a === 169 && b === 254) return false
+    if (a === 0) return false // this-network 0/8; the server's rule has only 0.0.0.0
+    if (v >> 8n === 0xe00000n) return false // the 224.0.0.x block
+  } else {
+    const top = Number(v >> 112n) // first two bytes
+    if (v === 0n || v === 1n) return false
+    if ((top & 0xfe00) === 0xfc00) return false // fc00::/7
+    if ((top & 0xffc0) === 0xfe80) return false // fe80::/10
+    if ((top & 0xff0f) === 0xff02) return false // ffX2::/16
+  }
+  return !homeNetworks.cidrs.some((c) => c.family === family && inCidr(v, family, c))
+}
+
+function inCidr(v: bigint, family: 4 | 6, c: ParsedCidr): boolean {
+  const width = family === 4 ? 32n : 128n
+  const shift = width - BigInt(c.prefix)
+  return v >> shift === c.base >> shift
 }
 
 // setHomeNetworks installs networks.home from GET /api/networks (#1481).
-// IPv4 only, like isPublicIp; IPv6 and unparsable entries are skipped
-// (the server has already validated the list).
+// Both families, as the server's (*Scope).InHome reads them; unparsable
+// entries are skipped (the server has already validated the list).
 export function setHomeNetworks(cidrs: string[]): void {
-  homeNetworks.v4 = cidrs.map(parseCidr).filter((c): c is ParsedCidr => c !== null && c.family === 4)
+  homeNetworks.cidrs = cidrs.map(parseCidr).filter((c): c is ParsedCidr => c !== null)
 }
 
 // Converts an ISO 3166-1 alpha-2 country code (e.g. "US") to its flag

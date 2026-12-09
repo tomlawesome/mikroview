@@ -74,6 +74,10 @@ const (
 	// instead of the entries, which would not fit a push. See
 	// AddressListCount.
 	KindAddressListCount Kind = "address-list-count"
+	// KindInterfaceListMember is issue #1548's: /interface/list/member, one
+	// row per (list, interface), so an in-interface-list firewall or NAT
+	// rule can be judged against the WAN interface. See InterfaceListMember.
+	KindInterfaceListMember Kind = "interface-list-member"
 )
 
 // AddressListEntry mirrors /ip/firewall/address-list. Dynamic separates
@@ -731,6 +735,14 @@ type AddressListCount struct {
 	Family   string      `json:"family"`
 	Count    RouterOSInt `json:"count"`
 	LoadedAt string      `json:"loadedAt"`
+}
+
+// InterfaceListMember is one /interface/list/member row (#1548): the
+// interface Interface is in the list List. The doors panel reads these to
+// decide whether an in-interface-list rule covers the WAN interface.
+type InterfaceListMember struct {
+	List      string `json:"list"`
+	Interface string `json:"interface"`
 }
 
 // RouterOSInt decodes an integer that RouterOS's :serialize to=json may

@@ -28,6 +28,7 @@ import { watchlistState } from '../lib/watchlist.svelte'
 import { topologyNavState } from '../lib/topologyNav.svelte'
 import { wizardState } from '../lib/wizard.svelte'
 import { altitudeStopState } from '../lib/altitudeStop.svelte'
+import { cityViewState } from '../lib/cityView.svelte'
 import { hostsState } from '../lib/hosts.svelte'
 import { baselineState } from '../lib/baseline.svelte'
 import { portFilterState } from '../lib/portFilter.svelte'
@@ -253,6 +254,7 @@ beforeEach(() => {
   // moves the slider would otherwise leak its last stop into whichever
   // test runs next in this file.
   altitudeStopState.stop = 'city'
+  cityViewState.enabled = true // #1623: the city is opt-in
   nextEventId = 1
   nextFlagId = 1
   nextEntryId = 1

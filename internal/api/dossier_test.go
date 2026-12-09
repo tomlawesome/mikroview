@@ -261,3 +261,36 @@ func TestHandleHostDossierSaysWhenNoDHCPTableWasPushed(t *testing.T) {
 		t.Errorf("mac = %+v, want the address from the pushed ARP table", d.MAC)
 	}
 }
+
+// TestHandleHostDossierForAnAddressWithAZone: the card is still served with
+// 200, but it suggests no probe, because the line would not be a plain address.
+func TestHandleHostDossierForAnAddressWithAZone(t *testing.T) {
+	s, _ := newTestServer(t)
+	ts := httptest.NewServer(asViewer(s.mux()))
+	defer ts.Close()
+
+	status, d := getDossier(t, ts.URL, "2001:db8::1%25eth0")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want 200", status)
+	}
+	if d.SuggestedProbe != nil {
+		t.Errorf("probe = %+v, want none for an address with a zone", d.SuggestedProbe)
+	}
+}
+
+// TestHandleHostDossierWithoutAZoneKeepsItsProbe: a plain address still gets
+// the printed command and URL.
+func TestHandleHostDossierWithoutAZoneKeepsItsProbe(t *testing.T) {
+	s, st := newTestServer(t)
+	seedDossierHost(t, s, st)
+	ts := httptest.NewServer(asViewer(s.mux()))
+	defer ts.Close()
+
+	status, d := getDossier(t, ts.URL, "192.168.1.20")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want 200", status)
+	}
+	if d.SuggestedProbe == nil || !strings.HasSuffix(d.SuggestedProbe.Command, " 192.168.1.20") {
+		t.Fatalf("probe = %+v, want a command ending in the address", d.SuggestedProbe)
+	}
+}

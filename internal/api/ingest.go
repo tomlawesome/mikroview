@@ -135,7 +135,7 @@ func (s *Server) handleIngestRouterOS(w http.ResponseWriter, r *http.Request) {
 
 	now := time.Now()
 	if !s.IngestLimiter.Reserve(tok.ID, now) {
-		http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
+		writeProblem(w, http.StatusTooManyRequests, "rate limit exceeded")
 		return
 	}
 
@@ -158,7 +158,7 @@ func (s *Server) handleIngestRouterOS(w http.ResponseWriter, r *http.Request) {
 			s.Audit.Record("device:"+tok.Device, "ingest.routeros.refused", tok.Device,
 				fmt.Sprintf("push refused: %s is not %s's enrolled address", s.ClientIP(r), tok.Device))
 		}
-		http.Error(w, "this address is not enrolled for that device", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "this address is not enrolled for that device")
 		return
 	}
 
@@ -178,7 +178,7 @@ func (s *Server) handleIngestRouterOS(w http.ResponseWriter, r *http.Request) {
 			s.Audit.Record("device:"+tok.Device, "ingest.routeros.refused", tok.Device,
 				fmt.Sprintf("payload rejected: %v", err))
 		}
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -190,7 +190,7 @@ func (s *Server) handleIngestRouterOS(w http.ResponseWriter, r *http.Request) {
 			s.Audit.Record("device:"+tok.Device, "ingest.routeros.refused", tok.Device,
 				fmt.Sprintf("kind=%s: %v", payload.Kind, err))
 		}
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 

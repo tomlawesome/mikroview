@@ -68,7 +68,7 @@ type nameProvenanceResponse struct {
 // per the observe-never-probe invariant (docs/decisions/observe-never-probe.md).
 func (s *Server) handleNameProvenance(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 
@@ -78,7 +78,7 @@ func (s *Server) handleNameProvenance(w http.ResponseWriter, r *http.Request) {
 	device := q.Get("device")
 
 	if key == "" {
-		http.Error(w, "key is required", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "key is required")
 		return
 	}
 
@@ -110,7 +110,7 @@ func (s *Server) handleNameProvenance(w http.ResponseWriter, r *http.Request) {
 		}
 		p = s.Naming.PortProvenance(port)
 	default:
-		http.Error(w, "unknown entity type", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "unknown entity type")
 		return
 	}
 

@@ -166,7 +166,7 @@ func (s *Server) handleBaselineOff(w http.ResponseWriter, r *http.Request) {
 // feed has never shown would invent traffic rather than record it.
 func (s *Server) handleBaselineExpectedPut(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 
@@ -174,7 +174,7 @@ func (s *Server) handleBaselineExpectedPut(w http.ResponseWriter, r *http.Reques
 	// audit trail below, so it is checked before it is used for anything.
 	key := r.PathValue("key")
 	if err := baseline.ValidateKey(key); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -186,11 +186,11 @@ func (s *Server) handleBaselineExpectedPut(w http.ResponseWriter, r *http.Reques
 
 	l, err := s.Baseline.Expect(key, req.Reason, auditActor(r))
 	if errors.Is(err, baseline.ErrUnknownLine) {
-		http.Error(w, "not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "not found")
 		return
 	}
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	// The stored reason, not the request's: what went on the record is
@@ -210,17 +210,17 @@ func (s *Server) handleBaselineExpectedPut(w http.ResponseWriter, r *http.Reques
 // documents.
 func (s *Server) handleBaselineExpectedDelete(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 
 	key := r.PathValue("key")
 	if err := baseline.ValidateKey(key); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if !s.Baseline.Unexpect(key) {
-		http.Error(w, "not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "not found")
 		return
 	}
 	s.Audit.Record(auditActor(r), "baseline.unexpected", key, "")

@@ -14,9 +14,8 @@
 // row of the table is visible -- the table's height is not clipped -- and
 // it is the body that scrolls.
 
-import { session, check, done, goTo, feedSyslog } from './live-browser.mjs'
+import { session, check, done, goTo, feedSyslog, URL_BASE } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 const RULES = 40
 
 const rules = Array.from({ length: RULES }, (_, i) => ({

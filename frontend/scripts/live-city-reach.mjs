@@ -8,11 +8,9 @@
 // printed line, and Escape landing back on the exact camera standing
 // started from.
 
-import { session, check, done, feedAndSettle, tokenMint } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
-
-const { page, consoleErrors } = await session()
+const { page, consoleErrors } = await session({ cityView: true })
 
 let DEVICE
 for (let i = 0; i < 40 && !DEVICE; i++) {
@@ -23,19 +21,10 @@ for (let i = 0; i < 40 && !DEVICE; i++) {
 check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`)
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-city-reach', kind: 'ingest', device: DEVICE }),
 })
 const token = (await tokenRes.json()).value
-
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
 
 const LAN1 = '10.0.10.21'
 const SRV1 = '10.0.40.10'
@@ -47,7 +36,7 @@ const IOT_HOST = '10.0.20.31'
 const WSH_HOST = '10.0.50.10'
 
 check(
-  (await push({
+  (await push(token, {
     kind: 'ip-address',
     page: 1,
     pages: 1,
@@ -63,7 +52,7 @@ check(
 )
 
 check(
-  (await push({
+  (await push(token, {
     kind: 'filter-rule',
     page: 1,
     pages: 1,

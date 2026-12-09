@@ -753,9 +753,10 @@ func OpenWithBackend(b persist.Backend) (*Store, error) {
 // that genuinely needs to know a change has reached the backend before
 // proceeding (a test, or a `-backup` CLI invocation racing a change made
 // moments earlier in a separate, still-running process). Not meant for
-// routine use -- persistence off the hot path is the whole point of
-// issue #400; this is the deliberate escape hatch, not a replacement for
-// it. A store with no backend configured (wb == nil) is a safe no-op.
+// routine use on the detection path -- persistence off the hot path is
+// the whole point of issue #400. The API layer calls it once per
+// operator action, before answering (issue #1393); this is the deliberate
+// escape hatch, not a replacement for write-behind. A store with no backend configured (wb == nil) is a safe no-op.
 func (s *Store) Flush(ctx context.Context) error {
 	return s.wb.Flush(ctx)
 }
@@ -1833,7 +1834,9 @@ func (s *Store) pruneLocked() {
 // hot path. The trade-off: the very latest state is only durably
 // persisted once another persistLocked call arrives after this
 // interval elapses, so a change made right before mikroview crashes or
-// is killed can be lost for up to this long -- an explicit, bounded
+// is killed can be lost for up to this long (except an operator's own
+// action, which the API layer flushes before answering, issue #1393)
+// -- an explicit, bounded
 // version of the same "best-effort, not critical state" trade-off this
 // package's own doc comment already makes for flags persistence in
 // general (in-memory state, which every read goes through, is always

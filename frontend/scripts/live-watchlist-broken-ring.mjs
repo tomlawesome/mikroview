@@ -59,26 +59,14 @@
 // nothing but this binary's shipped catalogue and the count below starts
 // from zero by construction rather than by cleanup.
 
-import { session, feedSyslog, check, done, goTo, tokenMint } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, feedSyslog, check, done, goTo, tokenMint, api, push } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
 feedSyslog(3, 'broken-ring-probe')
 
-async function api(method, path_, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path_}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  // A 204 (every DELETE since #1538) carries no body to parse.
-  return { status: res.status(), body: res.status() < 400 && res.status() !== 204 ? await res.json() : null }
-}
-
 async function coverageFor(id) {
-  const got = await api('GET', '/api/definitions')
+  const got = await api(page.request, 'GET', '/api/definitions')
   const d = (got.body?.definitions ?? []).find((d) => d.id === id)
   return d?.coverage
 }
@@ -88,7 +76,9 @@ async function coverageFor(id) {
 // session() reset it before the page mounted -- see the header comment --
 // so this is a check that the reset actually happened rather than a
 // cleanup that makes it true.
-const strays = ((await api('GET', '/api/definitions')).body?.definitions ?? []).filter((d) => d.intent === 'expectation')
+const strayList = await api(page.request, 'GET', '/api/definitions')
+check(strayList.status === 200, `the definitions list is readable at the start (${strayList.status})`)
+const strays = (strayList.body?.definitions ?? []).filter((d) => d.intent === 'expectation')
 check(strays.length === 0, `the instance starts with no watches from earlier scenarios -- found ${strays.length}`)
 
 // The harness's own declared router, named rather than taken as
@@ -98,27 +88,20 @@ check(strays.length === 0, `the instance starts with no watches from earlier sce
 // where these pushes come from). Reading devices[0] meant a scenario
 // that ran earlier and left a router behind silently retargeted this
 // one at a device nothing here can push as.
-const device = ((await api('GET', '/api/devices')).body?.devices ?? []).find((d) => d.id === 'live-router')?.id
+const device = ((await api(page.request, 'GET', '/api/devices')).body?.devices ?? []).find((d) => d.id === 'live-router')?.id
 check(!!device, `the harness's own router is in the registry (${device})`)
 
-const tokenRes = await api('POST', '/api/tokens', tokenMint({ name: 'broken-ring', kind: 'ingest', device }))
+const tokenRes = await api(page.request, 'POST', '/api/tokens', tokenMint({ name: 'broken-ring', kind: 'ingest', device }))
 check(tokenRes.status === 201, `an ingest token is issued (${tokenRes.status})`)
 const token = tokenRes.body?.value
 
-async function push(records) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind: 'filter-rule', page: 1, pages: 1, records }),
-  })
-  return res.status
-}
+const pushRecords = (records) => push(token, { kind: 'filter-rule', page: 1, pages: 1, records })
 
 // A port nothing else in this shared instance's other scenarios watches,
 // so an unrelated rule cannot accidentally cover or scope it.
 const PORT = 19222
 
-const entry = await api('POST', '/api/definitions', {
+const entry = await api(page.request, 'POST', '/api/definitions', {
   name: 'broken ring watch',
   intent: 'expectation',
   kind: 'declarative',
@@ -172,7 +155,7 @@ async function settledRing(timeoutMs = 75000) {
 // right seat for it: this scenario's own job is agreement with a real
 // server, not re-proving the predicate's branches against one.)
 check(
-  (await push([{ ordinal: 0, chain: 'forward', action: 'drop' }])) === 200,
+  (await pushRecords([{ ordinal: 0, chain: 'forward', action: 'drop' }])) === 200,
   'a filter table with no logging rules is accepted',
 )
 let settled = await settledRing()
@@ -348,7 +331,7 @@ await ring.waitFor({ timeout: 5000 })
 
 // --- Driven back out: covered, and the ring clears with no acknowledge ---
 check(
-  (await push([{ ordinal: 0, chain: 'forward', action: 'drop', log: true, dstPort: String(PORT) }])) === 200,
+  (await pushRecords([{ ordinal: 0, chain: 'forward', action: 'drop', log: true, dstPort: String(PORT) }])) === 200,
   'a filter table with a logging rule covering the entry is accepted',
 )
 settled = await settledRing()
@@ -377,10 +360,10 @@ await page.setViewportSize({ width: 1280, height: 720 })
 // expects to find it -- "tables pushed by earlier scenarios have no
 // logging rules" is that scenario's own documented assumption.
 check(
-  (await push([{ ordinal: 0, chain: 'forward', action: 'drop' }])) === 200,
+  (await pushRecords([{ ordinal: 0, chain: 'forward', action: 'drop' }])) === 200,
   'the table is reset to non-logging for whatever runs next',
 )
-await api('DELETE', `/api/definitions/${id}`)
+await api(page.request, 'DELETE', `/api/definitions/${id}`)
 
 check(consoleErrors.length === 0, `no console errors -- got ${JSON.stringify(consoleErrors.slice(0, 3))}`)
 

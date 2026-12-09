@@ -90,13 +90,13 @@ func (s *Server) handleUpgradeAcknowledge(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if s.Setup == nil {
-		http.Error(w, "the setup ledger is not available", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "the setup ledger is not available")
 		return
 	}
 	u, ok, err := s.Setup.AcknowledgeUpgrade(auditActor(r), time.Now())
 	if err != nil {
 		apiLog.Error(fmt.Sprintf("acknowledging the upgrade failed: %v", err))
-		http.Error(w, "the acknowledgement could not be stored, so nothing was changed", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "the acknowledgement could not be stored, so nothing was changed")
 		return
 	}
 	if !ok {
@@ -108,7 +108,7 @@ func (s *Server) handleUpgradeAcknowledge(w http.ResponseWriter, r *http.Request
 		// shape a GET returns: the frontend treats any non-2xx here
 		// alike (upgrade.svelte.ts's acknowledge), and no audit entry
 		// is written for a click against nothing.
-		http.Error(w, "there is no upgrade to acknowledge", http.StatusConflict)
+		writeProblem(w, http.StatusConflict, "there is no upgrade to acknowledge")
 		return
 	}
 	s.Audit.Record(auditActor(r), "upgrade.acknowledged", u.Current, "upgraded from "+u.Previous)

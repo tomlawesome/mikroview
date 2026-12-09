@@ -10,6 +10,7 @@ import {
 import { decodeLogPrefix } from './fall.svelte'
 import { plainWords } from './plainWords'
 import { partitionNatTable, type NatEventFacts, type NatPartition } from './natMatch'
+import { AnchoredPopover } from './anchoredPopover.svelte'
 import { appState } from './state.svelte'
 import { operatorRules } from './dynamicRule'
 
@@ -68,8 +69,7 @@ interface NatLookupContext {
 //    could only be a display table; #445 kept the observation and noted
 //    that a filter line does not name its rule either -- the operator's
 //    log-prefix does, and it works identically on a NAT rule.
-class RouterLookupState {
-  anchor = $state<Anchor | null>(null)
+class RouterLookupState extends AnchoredPopover<Anchor> {
   mode = $state<RouterLookupMode>('rule')
   device = $state('')
   // #1195: the same router read "NAT rule — live-router" in the desktop
@@ -134,7 +134,7 @@ class RouterLookupState {
   // same two modes, same wording -- only the surface differs.
   openNatInSheet(device: string, ctx: NatLookupContext) {
     this.prepareNat(device, ctx)
-    this.anchor = null
+    this.releaseAnchor()
     this.sheetOpen = true
     this.begin(this.loadNat(device, ctx))
   }
@@ -171,13 +171,7 @@ class RouterLookupState {
 
   private open(rect: DOMRect, load: () => Promise<void>) {
     this.sheetOpen = false
-  // Hold the stream while this is open (#413's "the stream holds while
-  // you edit", stated once for every row-anchored surface). Newest-at-top
-  // pushes rows down as events arrive, and a popover anchored to a row
-  // that keeps moving is hostile. Guarded on anchor so re-opening for a
-  // different token does not take a second hold it will never release.
-    if (this.anchor === null) appState.holdStream()
-    this.anchor = { x: rect.left, y: rect.bottom }
+    this.setAnchor({ x: rect.left, y: rect.bottom })
     this.begin(load)
   }
 
@@ -206,10 +200,8 @@ class RouterLookupState {
   }
 
   close() {
-    if (this.anchor === null) return
-    this.anchor = null
+    if (!this.releaseAnchor()) return
     this.sheetOpen = false
-    appState.releaseStream()
   }
 }
 

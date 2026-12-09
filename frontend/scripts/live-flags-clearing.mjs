@@ -16,7 +16,7 @@
 // Store.add revives a cleared flag on the very next matching event, so
 // a later run at the same targets just works.
 
-import { session, check, done, feedPortScan, waitForFlag, goTo } from './live-browser.mjs'
+import { session, check, done, feedPortScan, waitForFlag, goTo, openFlags } from './live-browser.mjs'
 
 // 20, not 15: the port_scan detector's threshold IS 15 distinct ports,
 // so feeding exactly that leaves no margin -- a single event lost
@@ -27,11 +27,6 @@ const TARGETS = ['198.51.100.79', '198.51.100.80', '198.51.100.81']
 const { page } = await session()
 
 for (const ip of TARGETS) feedPortScan(20, ip)
-
-async function openFlags() {
-  await goTo(page, 'Flags')
-  await page.waitForSelector('table.ftable', { timeout: 15000 })
-}
 
 function rowFor(ip) {
   return page.locator(`tr.frow:has-text("${ip}")`)
@@ -51,7 +46,7 @@ for (const ip of TARGETS) {
 }
 
 if (raised.every((r) => r.ok)) {
-  await openFlags()
+  await openFlags(page, 15000)
 
   // Wait for each flag rather than for "a row exists". Three scans were
   // just fed and the detector raises them independently, so waiting on

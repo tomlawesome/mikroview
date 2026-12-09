@@ -22,9 +22,7 @@
 // *names* for 192.0.2.0/24 and 198.51.100.0/24, which doesn't matter for
 // this check -- it's about the raw address, not the label).
 
-import { session, feedRaw, feedSyslog, check, done, goTo, unfoldStreamFilter } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, feedRaw, feedSyslog, check, done, goTo, unfoldStreamFilter, api, URL_BASE, waitForArrival, waitUntil } from './live-browser.mjs'
 
 const SRCNAT_RULE = 'mv438-srcnat'
 const DSTNAT_RULE = 'mv438-dstnat'
@@ -75,31 +73,14 @@ const fixtures = [
 
 const { page, consoleErrors } = await session()
 
-async function api(path) {
-  const res = await page.request.fetch(`${URL_BASE}${path}`)
-  return { status: res.status(), body: res.status() < 400 ? await res.json() : null }
-}
-
 // Waits for a rule's event to reach the server, re-feeding it periodically
 // -- #465's pattern (see live-token-copy.mjs): under the full suite's
 // load a single fed line can be dropped by a saturated ingest queue, and
 // waiting on the rendered row alone turns that into an uncaught
 // Playwright timeout with no RESULT line.
-async function waitForArrival(rule, line, timeoutMs = 25000) {
-  feedRaw(line)
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    const { body } = await api(`/api/events?rule=${rule}&limit=5`)
-    if ((body?.events?.length ?? 0) > 0) return true
-    await new Promise((r) => setTimeout(r, 2000))
-    feedRaw(line)
-  }
-  return false
-}
-
 let allArrived = true
 for (const [rule, line] of fixtures) {
-  const arrived = await waitForArrival(rule, line)
+  const arrived = await waitForArrival(page.request, rule, line)
   check(arrived, `the ${rule} test event reached the server`)
   allArrived = allArrived && arrived
 }
@@ -114,18 +95,6 @@ if (!allArrived) {
 // is either non-throwing (waitUntil, page.isVisible) or explicitly
 // try/caught, never a bare page.waitForSelector/locator.waitFor that could
 // throw uncaught mid-scenario.
-
-/** waitUntil polls fn (never throws) until it returns truthy or times out. */
-async function waitUntil(fn, timeoutMs = 8000, intervalMs = 250) {
-  const deadline = Date.now() + timeoutMs
-  let last
-  while (Date.now() < deadline) {
-    last = await fn().catch(() => undefined)
-    if (last) return last
-    await page.waitForTimeout(intervalMs)
-  }
-  return last
-}
 
 /**
  * ensureFiltersOpen re-opens the filter strip.
@@ -363,7 +332,7 @@ const OLD_TRAFFIC_RULE = 'mv438-oldtraffic'
 const OLD_TRAFFIC_IP = '198.51.100.222'
 const NOISE_RULE = 'mv438-noiseflood'
 
-const oldTrafficArrived = await waitForArrival(
+const oldTrafficArrived = await waitForArrival(page.request,
   OLD_TRAFFIC_RULE,
   `firewall,info A|${OLD_TRAFFIC_RULE}| forward: in:bridge1 out:ether1, connection-state:new, ` +
     `proto TCP (SYN), ${OLD_TRAFFIC_IP}:5000->192.168.1.10:443, len 60`,
@@ -377,7 +346,7 @@ if (oldTrafficArrived) {
   // execFileSync call returning -- same reasoning as waitForArrival above.
   const noiseLanded = await waitUntil(
     async () => {
-      const { body } = await api(`/api/events?rule=${NOISE_RULE}&limit=500`)
+      const { body } = await api(page.request, 'GET', `/api/events?rule=${NOISE_RULE}&limit=500`)
       return (body?.events?.length ?? 0) >= 500
     },
     40000,

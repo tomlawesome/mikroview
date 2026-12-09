@@ -17,9 +17,7 @@
 // see -- that a real event landing really does make it into the real
 // menu a real browser renders, end to end.
 
-import { session, feedRaw, check, done, goTo, unfoldStreamFilter } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, feedRaw, check, done, goTo, unfoldStreamFilter, api, waitForArrival } from './live-browser.mjs'
 
 // Deliberately odd, so this run's own values cannot be confused with
 // anything the shared feed or a sibling scenario already pushed --
@@ -34,32 +32,15 @@ const NEVER_SEEN_IFACE = 'mv1226-iface-unseen'
 
 const { page, consoleErrors } = await session()
 
-async function api(path) {
-  const res = await page.request.fetch(`${URL_BASE}${path}`)
-  return { status: res.status(), body: res.status() < 400 ? await res.json() : null }
-}
-
 // Same wait-and-refeed pattern live-filter-parity.mjs uses: under the
 // full suite's load a single fed line can be dropped by a saturated
 // ingest queue, and a bare page.waitForSelector would turn that into an
 // uncaught timeout with no RESULT line.
-async function waitForArrival(line, timeoutMs = 25000) {
-  feedRaw(line)
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    const { body } = await api(`/api/events?rule=${RULE}&limit=5`)
-    if ((body?.events?.length ?? 0) > 0) return true
-    await new Promise((r) => setTimeout(r, 2000))
-    feedRaw(line)
-  }
-  return false
-}
-
 const line =
   `firewall,info A|${RULE}| forward: in:${IN_IFACE} out:${OUT_IFACE}, connection-state:new, ` +
   `proto ${PROTO}, 203.0.113.226:41111->203.0.113.227:443, len 60`
 
-const arrived = await waitForArrival(line)
+const arrived = await waitForArrival(page.request, RULE, line)
 check(arrived, `the ${RULE} test event reached the server`)
 if (!arrived) {
   // safe: skip-marker -- the failure was already recorded above
@@ -73,7 +54,7 @@ async function waitForSeenValues(field, value, timeoutMs = 15000) {
   const deadline = Date.now() + timeoutMs
   let last = null
   while (Date.now() < deadline) {
-    const { status, body } = await api('/api/seen-values')
+    const { status, body } = await api(page.request, 'GET', '/api/seen-values')
     last = { status, body }
     const values = (body?.fields?.[field] ?? []).map((v) => v.value)
     if (status === 200 && values.includes(value)) return last

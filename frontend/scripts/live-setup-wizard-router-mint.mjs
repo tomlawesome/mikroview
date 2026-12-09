@@ -26,9 +26,8 @@
 // follows -- the record, the mint, the enrol line, the receipts -- is
 // the real server's doing; /api/devices is never touched.
 
-import { session, check, done, goTo, adminPassword, feedRawFrom } from './live-browser.mjs'
+import { session, check, done, goTo, adminPassword, feedRawFrom, URL_BASE } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 // A loopback address of its own, so the enrol line arrives from the
 // address the form was given and nowhere else (#1291: the window opens
 // for that address alone), and a name no sibling scenario declares.

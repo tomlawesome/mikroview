@@ -78,6 +78,45 @@ func wanUnjudgedScope(inList, srcList, src string) string {
 	return ""
 }
 
+// wanMatch is a three-valued judgement of one interface condition
+// against the WAN (#1634): it matches, it does not, or this endpoint
+// cannot tell. "Cannot tell" always goes to Unjudged, never to silence.
+type wanMatch int
+
+const (
+	wanMatchYes wanMatch = iota
+	wanMatchNo
+	wanMatchUnknown
+)
+
+// wanNegation strips one leading "!" -- RouterOS's negation, kept in
+// the string by ingest -- and reports whether it was there. ok is false
+// when what is left is empty or itself negated ("!", "!!X"), which this
+// endpoint does not judge. Nothing else is trimmed or case-folded.
+func wanNegation(v string) (name string, negated, ok bool) {
+	name, negated = strings.CutPrefix(v, "!")
+	if name == "" || strings.HasPrefix(name, "!") {
+		return "", negated, false
+	}
+	return name, negated, true
+}
+
+// wanInterfaceMatch judges an in-interface value against the WAN: unset
+// matches, "X" matches when X is the WAN, "!X" when it is not.
+func wanInterfaceMatch(inIface, wan string) wanMatch {
+	if inIface == "" {
+		return wanMatchYes
+	}
+	name, negated, ok := wanNegation(inIface)
+	if !ok {
+		return wanMatchUnknown
+	}
+	if (name == wan) != negated {
+		return wanMatchYes
+	}
+	return wanMatchNo
+}
+
 // wanService is one enabled /ip/service row (issue #1329), shown beside
 // the input-chain doors under "to the router itself". Disabled services
 // are never rows -- the same reading doorsFor gives a disabled filter
@@ -153,6 +192,55 @@ func (s *Server) wanDoorsForDevice(device, wan string) wanDeviceDoors {
 		return out
 	}
 
+	// #1548: with /interface/list/member pushed, an in-interface-list rule
+	// is judged from the membership. listScope returns the in-interface-list
+	// value still to report as unjudged ("" once judged) and whether the
+	// rule is certainly not a door (its list does not match the WAN).
+	// Source-restricted rules are never claimed either way, so they fall
+	// through to wanUnjudgedScope with the list cleared.
+	//
+	// #1634: a "!"-prefixed value is a negation, not a list name: the bare
+	// name is judged and the answer inverted. all, none, dynamic and
+	// static are RouterOS built-ins judged by name, never looked up in the
+	// pushed members: all holds the WAN, none does not, and dynamic/static
+	// cannot be told (nothing pushed says how the WAN was created). A
+	// malformed negation ("!", "!!X") cannot be told either; anything that
+	// cannot be told stays unjudged with its value verbatim.
+	var wanLists map[string]bool
+	members, _, membersPushed := s.RouterState.InterfaceListMembers(device)
+	if membersPushed {
+		wanLists = map[string]bool{}
+		for _, m := range members {
+			if m.Interface == wan {
+				wanLists[m.List] = true
+			}
+		}
+	}
+	listScope := func(inList, srcList, src string) (stillUnjudged string, notADoor bool) {
+		if inList == "" || !membersPushed {
+			return inList, false
+		}
+		name, negated, ok := wanNegation(inList)
+		if !ok {
+			return inList, false
+		}
+		var holds bool
+		switch name {
+		case "all":
+			holds = true
+		case "none":
+			holds = false
+		case "dynamic", "static":
+			return inList, false
+		default:
+			holds = wanLists[name]
+		}
+		if holds != negated {
+			return "", false
+		}
+		return "", srcList == "" && src == ""
+	}
+
 	// Group 1a: input-chain accepts on the WAN interface. An unset
 	// in-interface reads as "any" -- the same convention doorWho and
 	// the forward-chain policy edges already give an unset interface
@@ -168,12 +256,18 @@ func (s *Server) wanDoorsForDevice(device, wan string) wanDeviceDoors {
 	//     may use it, and this endpoint has no way to tell whether that
 	//     restriction names the internet or the operator's own LAN
 	//     (`src-address-list=LAN` is the worked example).
-	//   - a non-empty InInterfaceList: the rule is scoped to an interface
-	//     list, and the push carries the list's name but never its members,
-	//     so this endpoint cannot tell `in-interface-list=LAN` from
-	//     `in-interface-list=WAN`. A push
-	//     from a script that predates the field leaves it "", and the rule
-	//     is listed as before until the script is re-pasted.
+	//   - a non-empty InInterfaceList on a router whose
+	//     /interface/list/member was never pushed: the list's name arrives
+	//     but not its members, so this endpoint cannot tell
+	//     `in-interface-list=LAN` from `in-interface-list=WAN`. Once
+	//     membership is pushed (#1548) the rule is a door when the list
+	//     holds the WAN and nothing when it does not (a list absent from
+	//     the pushed members is empty). A "!"-prefixed value is a negation
+	//     (`!LAN` matches a WAN outside LAN), and the built-ins all, none,
+	//     dynamic and static are judged by name (#1634).
+	//
+	// An in-interface of "!X" matches every interface but X; a malformed
+	// negation goes to Unjudged as in-interface=<verbatim>.
 	//
 	// The last two are not silently dropped: a rule that passes every
 	// known-not-a-door test but is skipped on a ground this endpoint
@@ -193,10 +287,19 @@ func (s *Server) wanDoorsForDevice(device, wan string) wanDeviceDoors {
 			if len(rule.ConnectionState) > 0 {
 				continue
 			}
-			if rule.InInterface != "" && rule.InInterface != wan {
+			ifaceMatch := wanInterfaceMatch(rule.InInterface, wan)
+			if ifaceMatch == wanMatchNo {
 				continue
 			}
-			if scope := wanUnjudgedScope(rule.InInterfaceList, rule.SrcAddressList, rule.SrcAddress); scope != "" {
+			inList, notADoor := listScope(rule.InInterfaceList, rule.SrcAddressList, rule.SrcAddress)
+			if notADoor {
+				continue
+			}
+			scope := wanUnjudgedScope(inList, rule.SrcAddressList, rule.SrcAddress)
+			if ifaceMatch == wanMatchUnknown {
+				scope = "in-interface=" + rule.InInterface
+			}
+			if scope != "" {
 				out.Unjudged = append(out.Unjudged, wanUnjudged{
 					Label:   "#" + strconv.Itoa(int(rule.Ordinal)),
 					Ordinal: int(rule.Ordinal),
@@ -230,10 +333,19 @@ func (s *Server) wanDoorsForDevice(device, wan string) wanDeviceDoors {
 			if !strings.EqualFold(rule.Chain, "dstnat") || !strings.EqualFold(rule.Action, "dst-nat") {
 				continue
 			}
-			if rule.InInterface != "" && rule.InInterface != wan {
+			ifaceMatch := wanInterfaceMatch(rule.InInterface, wan)
+			if ifaceMatch == wanMatchNo {
 				continue
 			}
-			if scope := wanUnjudgedScope(rule.InInterfaceList, "", rule.SrcAddress); scope != "" {
+			inList, notADoor := listScope(rule.InInterfaceList, "", rule.SrcAddress)
+			if notADoor {
+				continue
+			}
+			scope := wanUnjudgedScope(inList, "", rule.SrcAddress)
+			if ifaceMatch == wanMatchUnknown {
+				scope = "in-interface=" + rule.InInterface
+			}
+			if scope != "" {
 				out.Unjudged = append(out.Unjudged, wanUnjudged{
 					Label:   "#" + strconv.Itoa(int(rule.Ordinal)),
 					Ordinal: int(rule.Ordinal),

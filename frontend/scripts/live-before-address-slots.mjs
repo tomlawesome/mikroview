@@ -24,9 +24,7 @@
 // what this leaves behind is what the next scenario would have set up
 // anyway.
 
-import { session, check, done, feedRaw, clickSvgText, tokenMint } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, check, done, feedRaw, clickSvgText, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -47,20 +45,11 @@ for (let i = 0; i < 40 && !DEVICE; i++) {
 check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`)
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-topo-address-slots', kind: 'ingest', device: DEVICE }),
 })
 check(tokenRes.status() === 201, `an ingest token is issued (${tokenRes.status()})`)
 const token = (await tokenRes.json()).value
-
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
 
 // The address table really is absent, rather than merely not drawn --
 // the same endpoint the map itself reads (api.ts's fetchRouterAddresses).
@@ -72,11 +61,12 @@ check(
 )
 
 await page.click('.rail-name >> text=Topography')
-// #869 made the city the axis's centre and its default stop, and the 2D
-// stage is put away there. Everything below reads the 2D map's zone
-// cards, so say which side of the axis is meant rather than relying on
-// whichever one opens.
+// Everything below reads the 2D map's zone cards, so choose that stop
+// rather than rely on whichever one opens. With the city off the map
+// already opens on zones (#1623), and choosing the stop it is on saves
+// nothing, so step off it and back: the reload below checks it was saved.
 await page.waitForSelector('[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
+await page.locator('[data-card="topography"] .altitude input[type="range"]').fill('1')
 await page.locator('[data-card="topography"] .altitude input[type="range"]').fill('2')
 await page.waitForSelector('[data-card="topography"] .zone', { timeout: 10000 })
 
@@ -150,7 +140,7 @@ check(true, 'the statement\'s "Run setup… ▸" opens the wizard')
 // --- with a table pushed, the card returns to its normal state --------------
 
 check(
-  (await push({
+  (await push(token, {
     kind: 'ip-address',
     page: 1,
     pages: 1,
@@ -167,8 +157,7 @@ check(
 // keyed on the device list rather than this push (Topography.svelte) --
 // load-only, so the freshly pushed table needs a reload to reach the map.
 //
-// The reload has to come back at the same stop, or the zone cards below
-// stay put away behind the city. Since #1283 the slider's choice lives
+// The reload has to come back at the same stop. Since #1283 the slider's choice lives
 // on the server (GET /api/me/preferences, key `altitudeStop`) behind a
 // 500ms debounce, so wait for the record to hold it rather than race
 // the write with the reload.

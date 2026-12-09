@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/tomlawesome/mikroview/internal/audit"
 )
@@ -27,6 +28,14 @@ type fakeHistoryControl struct {
 	applied []appliedHistory
 	err     error
 	deletes int
+
+	// deleteErr, when set, is what DeleteHistoryFiles returns after it
+	// has set state.Held to leftAfterDelete: a delete that went part way.
+	deleteErr       error
+	leftAfterDelete *HistoryHeld
+	// deleteDelay holds each delete for that long before it acts, so two
+	// requests sent together overlap.
+	deleteDelay time.Duration
 }
 
 type appliedHistory struct {
@@ -59,6 +68,9 @@ func (f *fakeHistoryControl) ApplyHistory(enabled bool, days int, maxBytes int64
 }
 
 func (f *fakeHistoryControl) DeleteHistoryFiles() error {
+	if f.deleteDelay > 0 {
+		time.Sleep(f.deleteDelay)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.state.Enabled {
@@ -66,6 +78,10 @@ func (f *fakeHistoryControl) DeleteHistoryFiles() error {
 	}
 	if f.err != nil {
 		return f.err
+	}
+	if f.deleteErr != nil {
+		f.state.Held = f.leftAfterDelete
+		return f.deleteErr
 	}
 	f.deletes++
 	f.state.Held = nil

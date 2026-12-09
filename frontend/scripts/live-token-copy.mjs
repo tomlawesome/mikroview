@@ -15,9 +15,8 @@
 // changing, and the clipboard actually holding the raw IP -- not the
 // "nas-live-check" label the row displays -- after clicking it.
 
-import { session, feedRaw, check, done, unfoldStreamFilter, grantClipboard } from './live-browser.mjs'
+import { session, feedRaw, check, done, unfoldStreamFilter, grantClipboard, api } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 const RULE = 'live-token-copy'
 // 203.0.113.0/24 (RFC 5737 TEST-NET-3), not .2 specifically -- that's
 // live-before-router-lookup.mjs's camera.lan dns-static entry, the only other
@@ -49,15 +48,6 @@ const HOST_IP = '203.0.113.221'
 const HOST_LABEL = 'nas-live-check'
 
 const { page, consoleErrors } = await session()
-
-async function api(method, path, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  return { status: res.status(), body: res.status() < 400 ? await res.json() : null }
-}
 
 /** Polls an <input>'s value -- appState updates it reactively, not synchronously from this process's point of view. */
 async function waitForInputValue(selector, expected, timeoutMs = 3000) {
@@ -96,7 +86,7 @@ function isTransparent(color) {
 // A friendly label on the source IP -- the row must show HOST_LABEL, but
 // still copy HOST_IP. Without this, "copies the raw value" and "copies
 // whatever text happens to be on screen" are indistinguishable.
-const labelled = await api('POST', '/api/entities', { type: 'host', key: HOST_IP, label: HOST_LABEL })
+const labelled = await api(page.request, 'POST', '/api/entities', { type: 'host', key: HOST_IP, label: HOST_LABEL })
 check(labelled.status === 200 || labelled.status === 201, `the host entity label is saved (${labelled.status})`)
 
 const line =
@@ -116,7 +106,7 @@ feedRaw(line)
 let arrived = null
 const deadline = Date.now() + 25000
 while (Date.now() < deadline) {
-  const events = await api('GET', `/api/events?rule=${RULE}&limit=5`)
+  const events = await api(page.request, 'GET', `/api/events?rule=${RULE}&limit=5`)
   if ((events.body?.events?.length ?? 0) > 0) { arrived = events.body.events[0]; break }
   await new Promise((r) => setTimeout(r, 2500))
   feedRaw(line)

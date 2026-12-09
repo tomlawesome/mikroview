@@ -593,6 +593,10 @@ func DaysHeld(dir string) ([]DayFile, error) {
 // computed in local time.
 func Today() string { return dayOf(time.Now()) }
 
+// DayOf is the day an event received at t is filed under, as DaysHeld
+// names it. Exported for the same reason as Today.
+func DayOf(t time.Time) string { return dayOf(t) }
+
 // ReplayDay visits one of this store's days. See the package-level
 // ReplayDay.
 func (s *Store) ReplayDay(day string, cutoff time.Time, visit func(store.Event)) (int, error) {

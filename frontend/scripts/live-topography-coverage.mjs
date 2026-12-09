@@ -22,9 +22,7 @@
 // and a standalone run -- the third suite run failed exactly here, on
 // an inherited table that drew no coverage edges at all.
 
-import { session, check, done, feedSyslog as syslog, tokenMint } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, hoverShape, REQUESTED_WITH } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -40,19 +38,10 @@ for (let i = 0; i < 40 && !DEVICE; i++) {
 check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`)
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-topo-coverage', kind: 'ingest', device: DEVICE }),
 })
 const token = (await tokenRes.json()).value
-
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
 
 // The zones the captions read, then the rules the paint judges -- both
 // whole tables. The comments (the display names an operator actually
@@ -76,7 +65,7 @@ async function push(payload) {
 // `A|...|` event on exactly `in:ether1 out:bridge1`). An id nothing else
 // in the suite has ever touched has no such history to inherit.
 check(
-  (await push({
+  (await push(token, {
     kind: 'ip-address',
     page: 1,
     pages: 1,
@@ -89,7 +78,7 @@ check(
   'the zone table is pushed whole',
 )
 check(
-  (await push({
+  (await push(token, {
     kind: 'filter-rule',
     page: 1,
     pages: 1,
@@ -135,28 +124,6 @@ async function waitForCameraSettle(timeoutMs = 2000) {
     last = cur
   }
   return last
-}
-
-async function hoverShape(locator) {
-  const handle = await locator.elementHandle()
-  if (!handle) return null
-  const point = await page.evaluate((el) => {
-    const r = el.getBoundingClientRect()
-    if (!(r.width > 0) || !(r.height > 0)) return null
-    for (let i = 1; i <= 15; i++) {
-      for (let j = 1; j <= 15; j++) {
-        const x = r.left + (r.width * i) / 16
-        const y = r.top + (r.height * j) / 16
-        const top = document.elementFromPoint(x, y)
-        if (top !== null && (top === el || el.contains(top))) return { x, y }
-      }
-    }
-    return null
-  }, handle)
-  await handle.dispose()
-  if (!point) return null
-  await page.mouse.move(point.x, point.y)
-  return point
 }
 
 const CARD = '[data-card="topography"] .card[role="dialog"]'
@@ -206,7 +173,7 @@ check(/[1-9]/.test(darkInk ?? ''), `the dark boundary is drawn dashed (stroke-da
 // same card (DESIGN.md "Cards").
 
 const darkEdge = page.locator('[data-card="topography"] .cov-g:has(.cedge.dark)').first()
-check((await hoverShape(darkEdge)) !== null, 'the dark material can be pointed at')
+check((await hoverShape(page, darkEdge)) !== null, 'the dark material can be pointed at')
 await page.waitForSelector(CARD, { timeout: 5000 })
 await page.click(`${CARD} .pin`)
 await page.waitForSelector(`${CARD} .form`, { timeout: 5000 })
@@ -248,7 +215,7 @@ await page.mouse.move(4, 4)
 // guessing a margin over it, or the next hover risks reading its content.
 await page.waitForSelector(CARD, { state: 'detached', timeout: 2000 }).catch(() => {})
 const quietEdge = page.locator('[data-card="topography"] .cov-g:has(.cedge.quiet)').first()
-check((await hoverShape(quietEdge)) !== null, 'the declared boundary can be pointed at')
+check((await hoverShape(page, quietEdge)) !== null, 'the declared boundary can be pointed at')
 await page.waitForSelector(CARD, { timeout: 5000 })
 const quietCard = (await page.locator(CARD).textContent()) ?? ''
 check(

@@ -3,7 +3,7 @@
 import { geoLookup, lookupIp } from './api'
 import { plainWords } from './plainWords'
 import { ownerLabel } from './geo'
-import { appState } from './state.svelte'
+import { AnchoredPopover } from './anchoredPopover.svelte'
 import type { ReputationResult } from './types'
 
 interface Anchor {
@@ -20,8 +20,7 @@ interface Anchor {
 // only one popover can ever be open at a time, and so the trigger button
 // (rendered once per row, per IP) doesn't need to own any lookup state
 // itself -- it just calls open() with its own screen position.
-class IpLookupState {
-  anchor = $state<Anchor | null>(null)
+class IpLookupState extends AnchoredPopover<Anchor> {
   result = $state<ReputationResult | null>(null)
   loading = $state(false)
   error = $state<string | null>(null)
@@ -40,13 +39,7 @@ class IpLookupState {
   trigger: HTMLElement | null = null
 
   open(ip: string, rect: DOMRect, trigger: HTMLElement | null = null) {
-  // Hold the stream while this is open (#413's "the stream holds while
-  // you edit", stated once for every row-anchored surface). Newest-at-top
-  // pushes rows down as events arrive, and a popover anchored to a row
-  // that keeps moving is hostile. Guarded on anchor so re-opening for a
-  // different token does not take a second hold it will never release.
-    if (this.anchor === null) appState.holdStream()
-    this.anchor = { ip, x: rect.left, y: rect.bottom, rect }
+    this.setAnchor({ ip, x: rect.left, y: rect.bottom, rect })
     this.trigger = trigger
     this.result = null
     this.error = null
@@ -73,9 +66,7 @@ class IpLookupState {
   }
 
   close() {
-    if (this.anchor === null) return
-    this.anchor = null
-    appState.releaseStream()
+    this.releaseAnchor()
   }
 }
 

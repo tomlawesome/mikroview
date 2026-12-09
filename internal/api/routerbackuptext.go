@@ -81,7 +81,7 @@ func (s *Server) handleRouterBackupDiff(w http.ResponseWriter, r *http.Request) 
 	from := r.URL.Query().Get("from")
 	to := r.URL.Query().Get("to")
 	if from == "" || to == "" {
-		http.Error(w, "from and to must both name a generation", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "from and to must both name a generation")
 		return
 	}
 
@@ -130,12 +130,12 @@ func (s *Server) readBackupText(w http.ResponseWriter, r *http.Request, device, 
 		// No such generation, or no `.rsc` half of one that exists --
 		// the download route answers the same way, and for the same
 		// reason: which of the two it is is not the caller's business.
-		http.Error(w, "not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "not found")
 	default:
 		// A seal that will not open names this server's own files.
 		// That belongs in the log, not in a reply.
 		apiLog.Error(fmt.Sprintf("could not open %s's export %s: %v", device, generation, err))
-		http.Error(w, "the stored export could not be opened", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "the stored export could not be opened")
 	}
 	return "", false
 }

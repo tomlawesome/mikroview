@@ -14,6 +14,12 @@ means; everything else here stands. The two rules it adds are in "The
 always-on picture" below, and they apply to the 2D map identically —
 the two surfaces are drawn to one rule so they read as one product.
 
+**Alpha, and off by default (#1623, owner, 2026-12-08).** Until the city
+is finished, each person turns it on in Settings. While it is off the
+slider has only its three 2D stops, clients, services and zones, and the
+map opens on the person's saved 2D stop, otherwise on zones. Everything
+below describes the map with the city on.
+
 ## The model
 
 The city is a **second view of the same estate the 2D topography

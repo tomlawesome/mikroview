@@ -15,9 +15,7 @@
 //    window.confirm() dialog, and a stray click actually disarms it;
 //  - a freshly let-in account can actually sign in and reach the app.
 
-import { session, check, done, goTo, launchBrowser, grantClipboard, enrolFactorAndSignIn, adminPassword, removePerson } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, check, done, goTo, launchBrowser, grantClipboard, enrolFactorAndSignIn, adminPassword, removePerson, URL_BASE } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 

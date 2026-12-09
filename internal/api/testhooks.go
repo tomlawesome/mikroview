@@ -73,11 +73,11 @@ func (s *Server) handleTestClockAdvance(w http.ResponseWriter, r *http.Request) 
 	if req.Advance != "" {
 		d, err := time.ParseDuration(req.Advance)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("advance %q is not a Go duration (e.g. \"3m\")", req.Advance), http.StatusBadRequest)
+			writeProblem(w, http.StatusBadRequest, fmt.Sprintf("advance %q is not a Go duration (e.g. \"3m\")", req.Advance))
 			return
 		}
 		if d < 0 {
-			http.Error(w, "advance must not be negative -- the test clock only moves forward", http.StatusBadRequest)
+			writeProblem(w, http.StatusBadRequest, "advance must not be negative -- the test clock only moves forward")
 			return
 		}
 		advance = d
@@ -140,13 +140,13 @@ func (s *Server) handleTestReset(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.MatchLog != nil {
 		if err := s.MatchLog.Reset(); err != nil {
-			http.Error(w, fmt.Sprintf("clearing the match log: %v", err), http.StatusInternalServerError)
+			writeProblem(w, http.StatusInternalServerError, fmt.Sprintf("clearing the match log: %v", err))
 			return
 		}
 	}
 	if s.Suggest != nil {
 		if err := s.Suggest.Reset(); err != nil {
-			http.Error(w, fmt.Sprintf("clearing the suggestion candidates: %v", err), http.StatusInternalServerError)
+			writeProblem(w, http.StatusInternalServerError, fmt.Sprintf("clearing the suggestion candidates: %v", err))
 			return
 		}
 		_ = s.Suggest.Sync(suggest.Generate(s.RouterState))
@@ -159,7 +159,7 @@ func (s *Server) handleTestReset(w http.ResponseWriter, r *http.Request) {
 		// next one's starting point (pipeline 1408, shards 1 and 4).
 		// Before #1283 the fresh browser context did this for free.
 		if err := s.Prefs.Reset(); err != nil {
-			http.Error(w, fmt.Sprintf("clearing preferences: %v", err), http.StatusInternalServerError)
+			writeProblem(w, http.StatusInternalServerError, fmt.Sprintf("clearing preferences: %v", err))
 			return
 		}
 	}

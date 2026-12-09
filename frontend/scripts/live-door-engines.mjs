@@ -65,20 +65,27 @@ for (const [name, engine, required] of [
   // desync read below would report sync where there is only patience.
   await page.waitForTimeout(6000)
   const g = await doorGeometry(page)
-  // A second sample after another 700ms of the same CSS rain animation --
-  // there is no discrete "moved" event to wait for (no transitionend
-  // listener exists anywhere in the app), so this is real elapsed time a
-  // continuously-running animation needs before two samples can show
-  // different transforms.
-  await page.waitForTimeout(700)
-  const g2 = await doorGeometry(page)
+  // Later samples of the same CSS rain animation. There is no discrete
+  // "moved" event to wait for (no transitionend listener exists anywhere
+  // in the app), so the read is repeated until the strokes have moved, up
+  // to RAIN_WAIT_MS. One fixed 700ms gap judged a busy runner that
+  // painted no frame in that time as frozen rain (#1560); rain that is
+  // really frozen still fails, once the whole wait has passed.
+  const RAIN_WAIT_MS = 15000
+  const movedSince = (later) => later.transforms.filter((t) => !g.transforms.includes(t)).length
+  const waitStart = Date.now()
+  let g2
+  do {
+    await page.waitForTimeout(700)
+    g2 = await doorGeometry(page)
+  } while ((g2.distinctTransforms < 10 || movedSince(g2) < 10) && Date.now() - waitStart < RAIN_WAIT_MS)
   check(g.strokes >= 10, `[${name}] the fall renders its strokes -- ${g.strokes}`)
   check(g.distinctLefts >= 10, `[${name}] the strokes spread across the frame -- ${g.distinctLefts} distinct positions`)
   check(g.distinctTransforms >= 10, `[${name}] the strokes fall out of step with each other -- ${g.distinctTransforms} distinct offsets`)
-  const moved = g2.transforms.filter((t) => !g.transforms.includes(t)).length
+  const moved = movedSince(g2)
   check(
     g2.distinctTransforms >= 10 && moved >= 10,
-    `[${name}] the rain is falling, not frozen -- ${moved} strokes moved over 700ms`,
+    `[${name}] the rain is falling, not frozen -- ${moved} strokes moved within ${Date.now() - waitStart}ms`,
   )
   check(g.masked, `[${name}] the rain layer carries its centre mask`)
   check(g.brinkWidth >= 1 && g.brinkWidth <= 2, `[${name}] the amber brink draws thin -- ${g.brinkWidth}px`)

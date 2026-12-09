@@ -160,8 +160,8 @@ func TestRouterBackupSwitchOpenRequiresTheCorrectPassword(t *testing.T) {
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("a wrong password got %d, want 401: %s", resp.StatusCode, body)
 	}
-	if strings.TrimSpace(body) != "incorrect password" {
-		t.Errorf("the refusal reads %q, want the other re-checks' \"incorrect password\"", strings.TrimSpace(body))
+	if got := problemDetail(t, resp.Header.Get("Content-Type"), []byte(body)); got != "incorrect password" {
+		t.Errorf("the refusal reads %q, want the other re-checks' \"incorrect password\"", got)
 	}
 	if sw.startCalls != 0 {
 		t.Errorf("a wrong password still started the drop box (%d call(s))", sw.startCalls)

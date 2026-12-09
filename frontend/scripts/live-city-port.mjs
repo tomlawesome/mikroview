@@ -43,16 +43,15 @@
 // non-WAN lanes' event counts and sends enough SMB connections to clear
 // the cap's cutoff, rather than a fixed handful that only happened to
 // be enough before -declared and -marks existed.
-import { session, check, done, feedAndSettle, tokenMint } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 import { mkdirSync } from 'node:fs'
 
-const URL_BASE = process.env.MV_URL
 const OUT = process.env.CITY_PORT_SHOTS || '/tmp/1055-shots'
 mkdirSync(OUT, { recursive: true })
 
 const CARD = '[data-card="topography"]'
 
-const { page, consoleErrors } = await session()
+const { page, consoleErrors } = await session({ cityView: true })
 
 let DEVICE
 for (let i = 0; i < 40 && !DEVICE; i++) {
@@ -63,27 +62,18 @@ for (let i = 0; i < 40 && !DEVICE; i++) {
 check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`)
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-city-port', kind: 'ingest', device: DEVICE }),
 })
 check(tokenRes.status() === 201, `an ingest token is issued (${tokenRes.status()})`)
 const token = (await tokenRes.json()).value
-
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
 
 // The shared city estate (live-city-reach.mjs, live-city-stops.mjs,
 // live-city-walls.mjs all declare the same four lanes) -- so the
 // districts and the gates between them already exist by the time this
 // scenario runs.
 check(
-  (await push({
+  (await push(token, {
     kind: 'ip-address',
     page: 1,
     pages: 1,
@@ -103,7 +93,7 @@ check(
 // other names 3389, and nothing is ever sent to it: the nothing-seen
 // case below picks this one.
 check(
-  (await push({
+  (await push(token, {
     kind: 'filter-rule',
     page: 1,
     pages: 1,

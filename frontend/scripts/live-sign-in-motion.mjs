@@ -20,9 +20,8 @@
 // wizard is not due. Everything here signs in and out of the same
 // admin account; nothing is left behind.
 
-import { session, check, done, completeSecondFactor, openAccountMenu } from './live-browser.mjs'
+import { session, check, done, completeSecondFactor, openAccountMenu, URL_BASE } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 const USER = process.env.MV_USER
 const PASS = process.env.MV_PASS
 
@@ -122,6 +121,11 @@ await cold.context().close()
 const wrong = await freshPage()
 await wrong.goto(URL_BASE, { waitUntil: 'networkidle' })
 await wrong.waitForSelector('.wm-box')
+// The screen rises 8px as it arrives: measure once that is over, or a slow
+// machine is measured part way up.
+await wrong.locator('.wm-box').evaluate(async (el) => {
+  for (let e = el; e; e = e.parentElement) await Promise.all(e.getAnimations().map((a) => a.finished))
+})
 const boxBefore = await wrong.locator('.wm-box').boundingBox()
 await enterCredentials(wrong, 'not-the-password-' + Date.now())
 await wrong.click('button[type="submit"]')

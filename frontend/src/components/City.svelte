@@ -17,6 +17,7 @@
   import { tick, untrack } from 'svelte'
   import { restoreFocus } from '../lib/focusTrap'
   import { appState } from '../lib/state.svelte'
+  import { useMinuteClock } from '../lib/minuteClock.svelte'
   import { dossierState } from '../lib/dossier.svelte'
   import { zonesState } from '../lib/zones.svelte'
   import { tunnelsState } from '../lib/tunnels.svelte'
@@ -267,11 +268,8 @@
   // The map's own clock, on the same one-minute beat the flat map keeps:
   // a ghost's tally counts hours of quiet, and an hour that has passed
   // has to show without waiting for traffic to arrive.
-  let nowMs = $state(Date.now())
-  $effect(() => {
-    const t = setInterval(() => (nowMs = Date.now()), 60_000)
-    return () => clearInterval(t)
-  })
+  const minuteClock = useMinuteClock()
+  const nowMs = $derived(minuteClock.now)
 
   // The watch or the offer behind a ghost district, by the boundary the
   // district is keyed on -- the same identity the topography keys a zone

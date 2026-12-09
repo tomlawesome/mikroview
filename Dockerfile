@@ -27,7 +27,7 @@ RUN apk add --no-cache git
 RUN go mod download
 COPY . .
 COPY --from=frontend /src/frontend/dist ./web/dist
-# VERSION is passed by .github/workflows/docker.yml as the short commit
+# VERSION is passed by the GitLab publish pipeline as the short commit
 # SHA it's building from -- stamped into the binary so it can identify
 # itself at boot (see main.go's version var and logVersionAndMigration).
 # Left at its default for a plain `docker build` with no --build-arg,

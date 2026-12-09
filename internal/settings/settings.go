@@ -248,13 +248,11 @@ func (s *Store) MaxMemory() (int64, bool) {
 // question come to disagree. This refuses only what it cannot store at
 // all.
 //
-// The error is the persistence failure, if any. The in-memory value is
-// updated either way, so a disk problem degrades to "this will not
-// survive a restart" rather than silently refusing a change the operator
-// can see took effect -- the same contract every sibling store follows.
-// The caller is expected to say so; unlike those siblings this one
-// returns the error rather than only logging it, because the operator is
-// standing in front of the control that caused it.
+// The error is the persistence failure, if any, and it means nothing
+// changed: the store answers what it did before the call, so a later save
+// of another setting cannot carry the refused value to disk. Returned
+// rather than only logged, because the operator is standing in front of
+// the control that caused it, and the caller tells them so.
 func (s *Store) SetMaxMemory(bytes int64) error {
 	if bytes <= 0 {
 		return fmt.Errorf("%d is not a usable event-buffer budget", bytes)
@@ -262,8 +260,13 @@ func (s *Store) SetMaxMemory(bytes int64) error {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	prev := s.maxMemoryBytes
 	s.maxMemoryBytes = bytes
-	return s.persistLocked()
+	if err := s.persistLocked(); err != nil {
+		s.maxMemoryBytes = prev
+		return err
+	}
+	return nil
 }
 
 // History returns the stored on-disk-history settings, and whether any
@@ -287,6 +290,8 @@ func (s *Store) History() (History, bool) {
 // indistinguishable from "nothing stored" once written, so accepting
 // one would silently hand the config file's figures back at the next
 // restart.
+//
+// A failed save changes nothing, as SetMaxMemory says.
 func (s *Store) SetHistory(h History) error {
 	if h.Days < 1 {
 		return fmt.Errorf("%d is not a number of days to keep", h.Days)
@@ -297,8 +302,13 @@ func (s *Store) SetHistory(h History) error {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	prev := s.history
 	s.history = h
-	return s.persistLocked()
+	if err := s.persistLocked(); err != nil {
+		s.history = prev
+		return err
+	}
+	return nil
 }
 
 // Backup returns the stored router-backup switch position, and whether
@@ -312,14 +322,19 @@ func (s *Store) Backup() (Backup, bool) {
 }
 
 // SetBackup records a new switch position along with who moved it and
-// when. Always accepted: unlike history's days and byte cap, there is
-// nothing about an on/off switch this store can refuse.
+// when. Unlike history's days and byte cap, there is no position this
+// store refuses; the one error is a failed save, which changes nothing, as
+// SetMaxMemory says.
 func (s *Store) SetBackup(b Backup) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.backup = b
-	s.backupSet = true
-	return s.persistLocked()
+	prev, prevSet := s.backup, s.backupSet
+	s.backup, s.backupSet = b, true
+	if err := s.persistLocked(); err != nil {
+		s.backup, s.backupSet = prev, prevSet
+		return err
+	}
+	return nil
 }
 
 // GeoKey returns the stored key for a country data source, and whether
@@ -332,9 +347,8 @@ func (s *Store) GeoKey(source string) (GeoKey, bool) {
 }
 
 // SetGeoKey stores (or replaces) a country data source's sealed key.
-// The in-memory value is updated even when the write fails, the same
-// contract SetMaxMemory documents; the error says it will not survive a
-// restart.
+// Unlike SetMaxMemory, the in-memory value is updated even when the write
+// fails; the error says it will not survive a restart.
 func (s *Store) SetGeoKey(source string, k GeoKey) error {
 	if source == "" || len(k.Sealed) == 0 {
 		return fmt.Errorf("a geo key needs a source name and ciphertext")

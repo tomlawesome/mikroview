@@ -18,9 +18,7 @@
 // Rows go absent, never disabled, so every check below also proves that
 // grammar: no menu row renders greyed out for a tier that cannot use it.
 
-import { session, check, done, goTo, openAccountMenu, launchBrowser, enrolFactorAndSignIn, removePerson } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, check, done, goTo, openAccountMenu, launchBrowser, enrolFactorAndSignIn, removePerson, URL_BASE } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 

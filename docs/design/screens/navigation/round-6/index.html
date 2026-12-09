@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rail fit · navigation round 6</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{
+  --bg:#06080e;--bg-elevated:#0f1422;--fg:#e9eefb;--fg-muted:#97a4c4;--fg-dim:#55628a;--accent:#9db8e8;
+  --line:#1c2338;--page:#020309;--ok:#7fd1a0;--bad:#ff9a9a;
+  --font-mono:ui-monospace,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;padding:36px 40px 80px;background:var(--page);color:var(--fg);font:14px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif}
+h1{font-size:22px;margin:0 0 6px}
+h2{font-size:15px;margin:44px 0 4px}
+p{margin:0 0 8px;color:var(--fg-muted);max-width:76ch}
+.row{display:flex;gap:18px;align-items:flex-start;padding:14px 0 6px;width:max-content}
+.col{width:190px}
+.cap{height:112px;display:flex;flex-direction:column;gap:3px;border-top:2px solid var(--line);padding-top:8px}
+.cap b{font-size:14px}
+.cap small{color:var(--fg-dim);font-family:var(--font-mono);font-size:11px}
+.cap .why{color:var(--fg-muted);font-size:12px;line-height:1.35}
+.col.rec .cap{border-top-color:var(--accent)}
+.col.rec .cap b,.col.rec .cap small{color:var(--accent)}
+.chip{display:inline-block;margin-top:8px;padding:3px 9px;border:1px solid currentColor;border-radius:99px;font:600 11px/1.4 var(--font-mono);color:var(--ok)}
+.chip.bad{color:var(--bad)}
+
+/* One window. In a column it is the right-hand 190 px of a 1280-wide window, at true size. */
+.win{position:relative;width:190px;height:var(--h,720px);background:var(--bg);border:1px solid var(--line);display:flex;flex-direction:column;overflow:clip}
+.col .win{border-left:none}
+.col .win::before{content:'';position:absolute;inset:0 auto 0 0;width:46px;z-index:3;pointer-events:none;background:linear-gradient(to right,var(--page),transparent)}
+.win.full{width:1280px}
+.banner{flex:none;height:32px;position:relative;z-index:2;overflow:hidden;white-space:nowrap;text-align:right;padding:0 12px;background:#33250e;border-bottom:1px solid #6b4f1c;color:#ffd58a;font:600 11px/31px var(--font-mono);letter-spacing:.04em}
+.full .banner{text-align:center}
+.shell{flex:1;display:flex;min-height:0;overflow:clip}
+.card{flex:1;min-width:0;margin:18px 4px 18px 0;padding:22px 18px;display:flex;flex-direction:column;gap:12px;overflow:hidden;background:var(--bg-elevated);border:1px solid var(--line);border-left:none;border-radius:0 14px 14px 0}
+.card h4{display:none;margin:0 0 10px;font:600 20px/1.2 system-ui,sans-serif}
+.card i{display:block;flex:none;height:8px;border-radius:4px;background:#1a2238}
+.card i:nth-child(3n){width:62%}
+.full .card{margin-left:18px;border-left:1px solid var(--line);border-radius:14px;padding:26px 30px}
+.full .card h4{display:block}
+
+/* The rail as built today (Deck.svelte .roll-rail and .rail-name). */
+.rail{flex:none;align-self:center;width:30px;display:flex;flex-direction:column;align-items:center;gap:18px;padding:10px 4px 10px 8px;isolation:isolate}
+.rail button{flex:none;writing-mode:sideways-lr;white-space:nowrap;background:transparent;border:none;padding:2px;font-family:var(--font-mono);font-size:10px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--fg-dim);cursor:pointer;transition:font-size .35s,color .35s}
+.rail button:hover{color:var(--fg-muted)}
+.rail button.on{color:var(--fg);font-size:12.5px}
+.rail button:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:3px}
+
+/* AW: gaps flex between 10 px and today's 18 px, and the letter spacing eases from 0.18em to 0.12em. */
+.d-af .rail{height:100%;max-height:744px;justify-content:space-between;gap:10px}
+/* AX: spacing stays; the rail is capped to the window and rolls. */
+.d-ag .rail{max-height:100%;overflow-y:auto;scrollbar-width:none}
+/* AY: shorter names, nothing else changes (names are swapped in the script). */
+/* AZ: AW first, then AX. */
+.d-ai .rail{height:100%;max-height:744px;justify-content:space-between;gap:10px;overflow-y:auto;scrollbar-width:none}
+.d-af .shell,.d-ai .shell{container:deck / size}
+.d-af .rail button,.d-ai .rail button{letter-spacing:clamp(.12em,calc(.12em + (100cqh - 663px) * .0078),.18em)}
+.rail::-webkit-scrollbar{display:none}
+.rail.mt{-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 44px);mask-image:linear-gradient(to bottom,transparent 0,#000 44px)}
+.rail.mb{-webkit-mask-image:linear-gradient(to top,transparent 0,#000 44px);mask-image:linear-gradient(to top,transparent 0,#000 44px)}
+.rail.mt.mb{-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 44px,#000 calc(100% - 44px),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 44px,#000 calc(100% - 44px),transparent 100%)}
+.fullwrap{overflow-x:auto;padding:14px 0 6px}
+</style>
+</head>
+<body>
+<h1>The deck's name rail in a short window</h1>
+<p>Navigation round 6, issue #1425. At 1280×720 the rail of card names is taller than the window. With the connection banner up, the ends of the first and last names are cut off.</p>
+<p>Each column is the right-hand edge of the window at true size. Click a name to make it the current card. The line under each column is measured from the page, not typed in.</p>
+
+<h2>1280×720, connection banner up</h2>
+<div class="row" id="s1" data-h="720"></div>
+
+<h2>A shorter window: 1280×600, banner up</h2>
+<div class="row" id="s2" data-h="600"></div>
+
+<h2>The whole window at 1280×720, banner up: “Tighten, then roll”</h2>
+<div class="fullwrap" id="s3"><div class="win full d-ai" data-d="ai" data-active="7" style="--h:720px"></div><div class="chip"></div></div>
+
+<p style="margin-top:28px">On a tall window all four look the same as today. The banner and the card are stand-ins: only the rail is under review.</p>
+
+<script>
+const FULL = ['The fall','Topography','Metrics','Stream','The docket','Entities','Settings','Log every rule'];
+const SHORT = ['Fall','Topography','Metrics','Stream','Docket','Entities','Settings','Log rules'];
+const PEEK = 44; // how much of the next name stays in view when the rail rolls
+const COLS = [
+  {d:'today', name:'Today', tag:'as built', why:'Names keep their spacing. The rail is taller than the window.', active:7},
+  {d:'af', name:'Tighter rail', tag:'AW', why:'The gaps between names close up, and the letters sit a little closer, as the window gets shorter.', active:7},
+  {d:'ag', name:'Rolling rail', tag:'AX · first card', why:'Spacing stays. The rail rolls to keep the current name in view, and a cut end fades out.', active:0},
+  {d:'ag', name:'Rolling rail', tag:'AX · last card', why:'The same rail with the last card current.', active:7},
+  {d:'ah', name:'Short names', tag:'AY', why:'“Fall”, “Docket” and “Log rules” on the rail only. The cards keep their full names.', active:7},
+  {d:'ai', name:'Tighten, then roll', tag:'AZ · recommended', why:'Tightens first. The rail rolls only when that is not enough.', active:7, rec:true},
+];
+for (const row of document.querySelectorAll('.row')) {
+  row.innerHTML = COLS.map(c => `<div class="col${c.rec ? ' rec' : ''}"><div class="cap"><b>${c.name}</b><small>${c.tag}</small><span class="why">${c.why}</span></div><div class="win d-${c.d}" data-d="${c.d}" data-active="${c.active}" style="--h:${row.dataset.h}px"></div><div class="chip"></div></div>`).join('');
+}
+function build(win) {
+  const names = win.dataset.d === 'ah' ? SHORT : FULL;
+  win.innerHTML = '<div class="banner">' + (win.classList.contains('full') ? 'Connection lost. Reconnecting…' : 'Reconnecting…') + '</div><div class="shell"><div class="card"><h4></h4>' + '<i></i>'.repeat(9) + '</div><nav class="rail" aria-label="The deck"></nav></div>';
+  const rail = win.querySelector('.rail');
+  names.forEach((n, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = n;
+    b.addEventListener('click', () => activate(win, i, true));
+    b.addEventListener('focus', () => reveal(rail, b, true));
+    rail.append(b);
+  });
+  rail.addEventListener('scroll', () => fades(rail), {passive: true});
+  activate(win, Number(win.dataset.active) || 0, false);
+}
+function activate(win, i, smooth) {
+  const rail = win.querySelector('.rail');
+  [...rail.children].forEach((b, j) => {
+    b.classList.toggle('on', j === i);
+    if (j === i) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  win.querySelector('.card h4').textContent = FULL[i];
+  reveal(rail, rail.children[i], smooth);
+  // The current name grows over 350 ms, so settle once more after it.
+  setTimeout(() => { reveal(rail, rail.children[i], smooth); report(win); }, 420);
+  setTimeout(() => report(win), 1100);
+}
+function reveal(rail, b, smooth) {
+  if (rail.scrollHeight > rail.clientHeight + 1) {
+    const r = rail.getBoundingClientRect(), q = b.getBoundingClientRect();
+    let t = rail.scrollTop;
+    if (q.top - PEEK < r.top) t += q.top - PEEK - r.top;
+    else if (q.bottom + PEEK > r.bottom) t += q.bottom + PEEK - r.bottom;
+    rail.scrollTo({top: t, behavior: smooth ? 'smooth' : 'auto'});
+  }
+  fades(rail);
+}
+function fades(rail) {
+  const more = rail.scrollHeight > rail.clientHeight + 1;
+  rail.classList.toggle('mt', more && rail.scrollTop > 2);
+  rail.classList.toggle('mb', more && rail.scrollTop + rail.clientHeight < rail.scrollHeight - 2);
+}
+function report(win) {
+  const chip = win.parentElement.querySelector('.chip');
+  const rail = win.querySelector('.rail');
+  const shell = win.querySelector('.shell').getBoundingClientRect();
+  const rolls = getComputedStyle(rail).overflowY === 'auto' && rail.scrollHeight > rail.clientHeight + 1;
+  let hit = 0, worst = 0;
+  for (const b of rail.children) {
+    const q = b.getBoundingClientRect();
+    const cut = Math.max(0, shell.top - q.top) + Math.max(0, q.bottom - shell.bottom);
+    if (cut > 0.5) { hit++; worst = Math.max(worst, cut); }
+  }
+  if (rolls) {
+    chip.className = 'chip';
+    chip.textContent = hit ? `Fits · ${hit} ${hit === 1 ? 'name rolls' : 'names roll'} out of view` : 'Fits';
+  } else if (hit) {
+    chip.className = 'chip bad';
+    chip.textContent = `Cut off: ${hit} ${hit === 1 ? 'name' : 'names'}, up to ${Math.round(worst)} px`;
+  } else {
+    chip.className = 'chip';
+    chip.textContent = 'Fits · every name in view';
+  }
+}
+document.querySelectorAll('.win').forEach(build);
+</script>
+</body>
+</html>

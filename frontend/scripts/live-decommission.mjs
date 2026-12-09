@@ -19,9 +19,7 @@
 // six-quiet-hours path and its undo are covered by the Go tests, which
 // can move the clock.
 
-import { session, check, done, feedAndSettle, tokenMint } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
 // The retired segment, kept off every other scenario's ranges so the
 // offer this one asserts on is the offer this one caused -- and so the
@@ -46,19 +44,10 @@ for (let i = 0; i < 40 && !DEVICE; i++) {
 check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`)
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-decommission', kind: 'ingest', device: DEVICE }),
 })
 const token = (await tokenRes.json()).value
-
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
 
 const LIVE_LANES = [
   { address: '10.0.10.1/24', network: '10.0.10.0', interface: 'bridge-lan', comment: 'LAN' },
@@ -74,13 +63,13 @@ const addressCycle = (records) => ({ kind: 'ip-address', page: 1, pages: 1, rout
 // (routerstate/departures.go): the first is the baseline, and only a
 // later complete cycle that no longer carries the range says it went.
 
-check((await push(addressCycle([...LIVE_LANES, GARAGE]))) === 200, 'the router pushes an address table that carries the garage range')
+check((await push(token, addressCycle([...LIVE_LANES, GARAGE]))) === 200, 'the router pushes an address table that carries the garage range')
 
 // A lease for the address, so the offer's enrichment has a name to
 // freeze -- and so the receipt can say who it would have caught rather
 // than only how many.
 check(
-  (await push({
+  (await push(token, {
     kind: 'dhcp-lease',
     page: 1,
     pages: 1,
@@ -95,7 +84,7 @@ check(
 // "the range went silent" is not a claim mikroview will make when
 // nothing was ever able to hear it (engine/decommission_coverage.go).
 check(
-  (await push({
+  (await push(token, {
     kind: 'filter-rule',
     page: 1,
     pages: 1,
@@ -130,7 +119,7 @@ await feedAndSettle(page, ...before)
 
 // --- The push stops carrying it: the offer, with its receipt ------------
 
-check((await push(addressCycle(LIVE_LANES))) === 200, 'the next complete cycle no longer carries the garage range')
+check((await push(token, addressCycle(LIVE_LANES))) === 200, 'the next complete cycle no longer carries the garage range')
 
 const offers = await page.request.get(`${URL_BASE}/api/decommission`)
 const offered = offers.ok() ? await offers.json() : { offers: [] }

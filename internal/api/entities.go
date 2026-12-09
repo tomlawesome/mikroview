@@ -29,7 +29,7 @@ type entityRequest struct {
 // change anything that affects the instance -- may not.
 func (s *Server) handleEntitiesList(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"entities": s.Entities.List()})
@@ -40,7 +40,7 @@ func (s *Server) handleEntitiesList(w http.ResponseWriter, r *http.Request) {
 // User-tier (#653), same as handleEntitiesList.
 func (s *Server) handleEntitiesUpsert(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 
@@ -62,14 +62,14 @@ func (s *Server) handleEntitiesUpsert(w http.ResponseWriter, r *http.Request) {
 	e, err := s.Entities.Upsert(entities.Entity{Type: req.Type, Key: req.Key, Label: req.Label, Tags: req.Tags})
 	if err != nil {
 		if errors.Is(err, entities.ErrInvalidEntity) || errors.Is(err, entities.ErrInvalidEntityText) {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			writeProblem(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		// Anything else reaching here is a failed write (Store.Upsert's
 		// tryPersistLocked branch), whose text can carry the backend's
 		// own path or detail and has no business leaving this process.
 		apiLog.Error("saving an entity failed: " + err.Error())
-		http.Error(w, "could not save that entity", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "could not save that entity")
 		return
 	}
 	s.Audit.Record(auditActor(r), "entity.upsert", e.Type+":"+e.Key, "label="+e.Label)
@@ -88,7 +88,7 @@ func (s *Server) handleEntitiesUpsert(w http.ResponseWriter, r *http.Request) {
 // at all. User-tier (#653), same as handleEntitiesList.
 func (s *Server) handleEntitiesDelete(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 
@@ -101,11 +101,11 @@ func (s *Server) handleEntitiesDelete(w http.ResponseWriter, r *http.Request) {
 	deleted, err := s.Entities.Delete(req.Type, req.Key)
 	if err != nil {
 		apiLog.Error("deleting an entity failed: " + err.Error())
-		http.Error(w, "could not delete that entity", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "could not delete that entity")
 		return
 	}
 	if !deleted {
-		http.Error(w, "not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "not found")
 		return
 	}
 	s.Audit.Record(auditActor(r), "entity.delete", req.Type+":"+req.Key, "")

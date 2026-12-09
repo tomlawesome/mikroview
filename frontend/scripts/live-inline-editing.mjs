@@ -29,9 +29,8 @@
 // shadow this scenario's own labels exactly as it once shadowed
 // live-token-copy.mjs's (see that file's HOST_IP comment).
 
-import { session, feedRaw, feedSyslog as syslog, check, done, tokenMint } from './live-browser.mjs'
+import { session, feedRaw, feedSyslog as syslog, check, done, tokenMint, api, URL_BASE } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 const RULE = 'live-inline-editing'
 // Nothing router-supplied names this one, so labelling it takes effect.
 const FREE_IP = '203.0.113.171'
@@ -42,16 +41,6 @@ const LEASE_NAME = 'android-dhcp-1234'
 const NEW_LABEL = 'nas-inline-edit'
 
 const { page, consoleErrors } = await session()
-
-async function api(method, path, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  // A 204 (every DELETE since #1538) carries no body to parse.
-  return { status: res.status(), body: res.status() < 400 && res.status() !== 204 ? await res.json() : null }
-}
 
 // --- A router that actually names one of the two addresses ---------------
 
@@ -68,7 +57,7 @@ for (let i = 0; i < 40 && !DEVICE; i++) {
 }
 check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`)
 
-const tokenRes = await api('POST', '/api/tokens', tokenMint({ name: RULE, kind: 'ingest', device: DEVICE }))
+const tokenRes = await api(page.request, 'POST', '/api/tokens', tokenMint({ name: RULE, kind: 'ingest', device: DEVICE }))
 check(tokenRes.status === 201, `an ingest token is issued (${tokenRes.status})`)
 
 async function pushLeases(records) {
@@ -97,7 +86,7 @@ feedRaw(line)
 let arrived = null
 const deadline = Date.now() + 25000
 while (Date.now() < deadline) {
-  const events = await api('GET', `/api/events?rule=${RULE}&limit=5`)
+  const events = await api(page.request, 'GET', `/api/events?rule=${RULE}&limit=5`)
   if ((events.body?.events?.length ?? 0) > 0) {
     arrived = events.body.events[0]
     break
@@ -201,7 +190,8 @@ check(
 
 // The entity store must be untouched by any of that: the refusal is
 // before the write, not a write that gets undone.
-const afterRefusal = await api('GET', '/api/entities')
+const afterRefusal = await api(page.request, 'GET', '/api/entities')
+check(afterRefusal.status === 200, `the entity list is readable after the refusal (${afterRefusal.status})`)
 check(
   !(afterRefusal.body?.entities ?? []).some((e) => e.type === 'host' && e.key === LEASED_IP),
   'nothing was written for the router-named host',
@@ -261,7 +251,7 @@ try {
 }
 check(renamed, `the row already on screen now reads "${NEW_LABEL}" -- no reload, no re-query`)
 
-const saved = await api('GET', '/api/entities')
+const saved = await api(page.request, 'GET', '/api/entities')
 check(
   (saved.body?.entities ?? []).some(
     (e) => e.type === 'host' && e.key === FREE_IP && e.label === NEW_LABEL,
@@ -314,16 +304,17 @@ check(restored, 'an emptied field removes the label and the raw value shows agai
 const retired = await pushLeases([])
 check(retired === 200, `the pushed DHCP lease is retired (${retired})`)
 
-const revoked = await api('DELETE', `/api/tokens/${tokenRes.body.id}`)
+const revoked = await api(page.request, 'DELETE', `/api/tokens/${tokenRes.body.id}`)
 check(revoked.status === 200, `the ingest token is revoked (${revoked.status})`)
 
 // The emptied-field step above already removed the host entity, but
 // that is an assertion about the product, not a guarantee about this
 // scenario's footprint -- if it ever regresses, the entity would leak
 // into every later scenario. Delete unconditionally, then prove it.
-await api('DELETE', '/api/entities', { type: 'host', key: FREE_IP })
-await api('DELETE', '/api/entities', { type: 'host', key: LEASED_IP })
-const leftovers = await api('GET', '/api/entities')
+await api(page.request, 'DELETE', '/api/entities', { type: 'host', key: FREE_IP })
+await api(page.request, 'DELETE', '/api/entities', { type: 'host', key: LEASED_IP })
+const leftovers = await api(page.request, 'GET', '/api/entities')
+check(leftovers.status === 200, `the entity list is readable for the leftover check (${leftovers.status})`)
 check(
   !(leftovers.body?.entities ?? []).some((e) => e.key === FREE_IP || e.key === LEASED_IP),
   'no entity from this scenario is left behind for the next one to trip over',

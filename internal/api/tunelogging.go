@@ -122,7 +122,7 @@ type tuneLoggingRenderResponse struct {
 // nowhere else, per the issue's own "never persisted" invariant.
 func (s *Server) handleTuneLoggingAnalyse(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 
@@ -187,7 +187,7 @@ var renderExport = func(ex *export.Export, selected []int, prefixFor export.LogP
 // nobody asked for. See export.LoggingOnlyDiff.
 func (s *Server) handleTuneLoggingRender(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 
@@ -233,7 +233,7 @@ func (s *Server) handleTuneLoggingRender(w http.ResponseWriter, r *http.Request)
 
 	after, err := export.Parse(annotated)
 	if err != nil || !export.LoggingOnlyDiff(before, after) {
-		http.Error(w, "logging-only check failed", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "logging-only check failed")
 		return
 	}
 
@@ -326,7 +326,7 @@ func writeTuneLoggingRejection(w http.ResponseWriter, err error) {
 		})
 		return
 	}
-	http.Error(w, "invalid export", http.StatusBadRequest)
+	writeProblem(w, http.StatusBadRequest, "invalid export")
 }
 
 // deviceObservedSince is #435 contract's "observed since" source: the
