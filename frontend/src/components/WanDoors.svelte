@@ -22,6 +22,7 @@
   import { trapFocus } from '../lib/focusTrap'
   import FailureLine from './FailureLine.svelte'
   import { wanDoorsState, portUnion } from '../lib/wanDoors.svelte'
+  import { parseAddress } from '../lib/addressMatch'
   import { formatRelative } from '../lib/format'
   import CopyButton from './CopyButton.svelte'
   import GhostRows from './GhostRows.svelte'
@@ -82,10 +83,14 @@
     return `${svc.name} · ${svc.port}/tcp · ${svc.address ? `from ${svc.address}` : 'any address'}`
   }
 
+  // The address is the router's own report and the line is pasted into a
+  // shell, so only a plain address is printed; anything else reads as none
+  // pushed (#1547).
   function probeCommand(d: WanDeviceDoors): string {
     const ports = portUnion(d)
     if (ports.length === 0) return ''
-    return `nmap -Pn -p ${ports.join(',')} ${d.publicAddress || 'your-public-address'}`
+    const address = d.publicAddress && parseAddress(d.publicAddress) ? d.publicAddress : 'your-public-address'
+    return `nmap -Pn -p ${ports.join(',')} ${address}`
   }
 
   function routerDoors(d: WanDeviceDoors): WanDoor[] {

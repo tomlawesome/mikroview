@@ -13,10 +13,11 @@
 // not accepts versus denies (docs/decisions/scope-and-companion-projects.md, "Why MikroView suggests"), so
 // an accept on a dark boundary is proposed exactly as a drop is.
 //
-// The commands mirror the server's own per-rule tagging render
+// The tagging commands mirror the server's own per-rule tagging render
 // (internal/api/tunelogging.go's matcherFor and buildTuneLoggingCommands):
 // a rule is addressed by its comment when that comment is unique in the
-// table, by its position otherwise. The prefix is the server's (#1529):
+// table, by its position otherwise. Undo finds it by its tag instead
+// (undoBlock). The prefix is the server's (#1529):
 // the rules endpoint hands back the per-rule log-prefix Go assigns each
 // rule (internal/routeros/prefixrule.go), the same one Log every rule
 // writes, so the browser carries it and never slugs a rule itself.
@@ -133,15 +134,17 @@ export function tagBlock(table: readonly Pick<RouterFilterRule, 'ordinal' | 'com
     .join('\n')
 }
 
-// undoBlock is the ledger's Undo for tagged rules: the same rules,
-// logging switched back off and the prefix cleared.
-export function undoBlock(
-  table: readonly Pick<RouterFilterRule, 'ordinal' | 'comment'>[],
-  chosen: readonly Pick<RouterFilterRule, 'ordinal' | 'comment'>[],
-): string {
-  return [...chosen]
-    .sort((a, b) => a.ordinal - b.ordinal)
-    .map((r) => `/ip firewall filter set ${matcherFor(table, r)} log=no log-prefix=""`)
+// undoBlock is the ledger's Undo for tagged rules: logging switched back
+// off and the prefix cleared, one line per distinct tag. A rule is found by
+// the tag it carries, never by its position or comment (#1547): the pushed
+// table may be older than the router's, and a rule that moved still has its
+// tag, while one that was removed or renamed matches nothing
+// (docs/routeros-verification-logs/7.23.3-find.log). An empty tag gets no
+// line: log-prefix="" would match every rule without a prefix.
+export function undoBlock(prefixes: readonly string[]): string {
+  return [...new Set(prefixes)]
+    .filter((p) => p !== '')
+    .map((p) => `/ip firewall filter set [find where !dynamic log-prefix=${quoteScript(p)}] log=no log-prefix=""`)
     .join('\n')
 }
 
@@ -150,7 +153,7 @@ export function undoBlock(
 // logPrefixSlug the fall matches lines with), whoever set them -- this
 // wizard's tagging block, or docs/routeros-setup.md step 3 by hand. The
 // ledger reads it when a reopened run has no memory of its own Copy
-// (A2-F7), and the Undo for that row clears exactly these.
+// (A2-F7), and the Undo for that row clears the tags these carry.
 export function taggedInPush<T extends Pick<RouterFilterRule, 'log' | 'logPrefix' | 'disabled'>>(rules: readonly T[]): T[] {
   return rules.filter((r) => r.disabled !== true && r.log && logPrefixSlug(r.logPrefix) !== '')
 }
