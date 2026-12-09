@@ -379,12 +379,19 @@ describe('StepMint: your password, to mint the token', () => {
       await tick()
       await mint()
       await waitFor(() => expect(wizardRun.stage).toBe('paste'))
+      const enrolmentBefore = wizardState.enrolment
+      const mintedAtBefore = wizardState.enrolmentMintedAt
+      expect(enrolmentBefore).not.toBeNull()
+      expect(mintedAtBefore).not.toBe('')
       vi.mocked(mintEnrolment).mockResolvedValueOnce('password: not accepted')
       wizardRun.gotoStep(1)
       await tick()
       await mint('wrong')
       await waitFor(() => expect(screen.getByText('password: not accepted')).toBeTruthy())
       expect(wizardRun.stage).toBe('ask')
+      // The refusal must not touch the earlier enrolment or its time.
+      expect(wizardState.enrolment).toEqual(enrolmentBefore)
+      expect(wizardState.enrolmentMintedAt).toBe(mintedAtBefore)
     })
 
     it('going Back and minting again for the same router makes no second ingest token, and the block request still carries it', async () => {
