@@ -5964,9 +5964,9 @@ every route, before any handler runs, a 401 (no or invalid credentials) or a
 authentication layer, and its `type` is a link ending in a fixed name such as
 `#invalid-credentials`, `#rate-limited`, `#csrf-required` or
 `#sign-in-required`, and a script should branch on that rather than on
-`detail`, which is wording that may change. So are all the errors from
-`/api/auth/*` and `/api/tokens`, which refuse a request body with a field they
-do not know. That 401 carries `WWW-Authenticate: Bearer realm="gate"`. **Any
+`detail`, which is wording that may change. The errors from `/api/auth/*` and
+`/api/tokens` use these link-style types too, including the refusal of a
+request body with a field they do not know. That 401 carries `WWW-Authenticate: Bearer realm="gate"`. **Any
 request, to any route, with an `Authorization` header that is not
 `Bearer` is refused** -- a reverse proxy that adds basic auth in front of
 MikroView will break sign-in unless it keeps that header to itself. The header that tells
