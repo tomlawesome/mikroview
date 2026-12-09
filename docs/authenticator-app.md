@@ -249,7 +249,10 @@ mikroview -clear-second-factor <your-username>
 
 This clears both kinds at once — your authenticator app and every
 passkey, along with the shared recovery codes — whichever of them you
-actually had set up. It's the same shape as
+actually had set up. It also forgets the browsers and countries MikroView
+remembers for the account, so the next sign-in is not
+[held as a new browser](configuration.md#sign-ins-from-a-new-browser-or-country),
+even when there was no factor to clear. It's the same shape as
 `mikroview -recover-admin-account`: it needs host access and one of
 your recovery keys, and using it rotates your recovery keys, so save
 the new set it prints before confirming. See

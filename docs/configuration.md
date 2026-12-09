@@ -4098,7 +4098,9 @@ and wrong second-factor codes alike.
   someone who got that far knew the password.
 - **50 failed attempts in a row, with no successful sign-in between,
   disable the account's sign-in for 24 hours.** It lifts itself after
-  that, or another admin can lift it sooner. Choosing a new password does
+  that, or another admin can lift it sooner: in Settings, under people,
+  press **unlock** on that person's row and enter your own password. The
+  same button ends a lockout early. Choosing a new password does
   not lift it; an admin resetting the password does, and so does
   `mikroview -recover-admin-account` for the admin.
 - **100 failed attempts from one address within 24 hours ban that
@@ -4137,6 +4139,80 @@ curl -X POST https://mikroview.example.com/api/auth/unlock \
 - **Wrong guesses count** against the sign-in limit for the address they
   come from, as for the setup code. Every refusal looks the same.
 - Like the setup code, it needs `log.level` at `warn` or below.
+
+### Sign-ins from a new browser or country
+
+When someone signs in from a browser or a country their account has not
+used before, MikroView **holds** the sign-in, even if the password and the
+code were right. A stolen password is then not enough on its own. There is
+no setting to turn this off.
+
+MikroView remembers the last three browsers each account signed in from,
+each for 45 days after its last sign-in, and the last three countries, each
+for 90 days. A browser is recognised by a cookie, so these count as new:
+
+- a private window, or a browser whose cookies were cleared;
+- the same browser on a different address for MikroView, such as its IP
+  address instead of its name;
+- a browser not used to sign in for 45 days, or pushed out by three newer
+  ones.
+
+The country comes from [MikroView's country data](#geoip-country-flags-optional).
+Addresses on your own network have none, so there only the browser counts.
+
+**An account with nothing remembered is not held.** That is a new account,
+or one whose password an admin has just reset, or one that has just signed
+out everywhere.
+
+#### Getting past it
+
+- **A passkey.** Signing in with a passkey as the second step is never held.
+  If you used an authenticator code and also have a passkey, MikroView asks
+  for the passkey and then lets you in.
+- **An admin.** In Settings, under people, the person's row says **sign-in
+  held**, with the time, the browser and the country if it is known. Check
+  with the person that it was them. Then press **allow next sign-in** and
+  enter your own password. The person signs in again within ten minutes,
+  from any browser or place. It works once.
+- **A browser you have used before.** Sign in from there as usual.
+- **An escape code, if you are the only admin who could act.** MikroView
+  writes a one-time code to its log when it holds you, as a warning line
+  from the `gate` component:
+
+  ```
+  18:51:20 WARN  gate        │ sign-in for the admin account "alice" from 192.0.2.10 was stopped by the unusual-sign-in policy (refused, or held for a code or passkey), and no other admin can act -- let that attempt through with escape code ABCD-EFGH-JKLM-NPQR (valid 15 minutes, in the browser that was refused; it then signs in with the password and second factor it already proved)
+  ```
+
+  Find it with `grep 'escape code'`, then choose **Have an escape code from
+  MikroView's log?** on the sign-in screen you were held at. The code works
+  once, for 15 minutes, and only in that browser. Restarting MikroView ends
+  it. Wrong codes count as failed second steps. Like the setup code, it
+  needs `log.level` at `warn` or below.
+
+#### With single sign-on
+
+Sign-ins through your identity provider are held in the same way, and a
+passkey or an admin lets them through. MikroView never writes an escape code
+for one: an admin who also has a MikroView password should sign in with that
+instead, and gets a code if that is held too.
+
+#### The first sign-in after updating
+
+Updating restarts MikroView, so everyone signs in again. Use a browser you
+already use for MikroView and nothing changes: versions from v0.7.0 on have
+been remembering them. Coming straight from v0.6 or older, nothing is
+remembered yet, so the first sign-in is not held.
+
+#### If no one can let you in
+
+Two commands make MikroView forget the browsers and countries it remembers
+for an account, so its next sign-in is not held. Both need access to the
+machine MikroView runs on and a [recovery key](#recovery-keys):
+
+- `mikroview -recover-admin-account`, which also sets a new admin password;
+- `mikroview -clear-second-factor <username>`, which also removes the
+  account's second step. Use this one for an admin who signs in through SSO
+  only.
 
 ### Choosing a password: what is refused, and the password-list fetch
 
@@ -4428,6 +4504,21 @@ Clearing one kind leaves the other standing. See
 every way to recover from a lost phone, including the console command
 for an admin locked out of their own.
 
+When someone cannot sign in, their row says why and has the button that
+lets them back in. Each button asks for your own password:
+
+| Tag | What happened | Button |
+|---|---|---|
+| **locked** | too many failed sign-ins; lifts itself at the time shown | **unlock** |
+| **sign-in disabled** | 50 failed sign-ins in a row; lifts itself after 24 hours | **unlock** |
+| **sign-in held** | everything entered was right, but the browser or country is new | **allow next sign-in** |
+| **allowed until** 14:47 | you allowed their next sign-in, and they have not used it yet | none needed |
+
+Unlocking does not allow a held sign-in, and allowing one does not unlock.
+Your own row shows its tags but has neither button. See
+[Too many wrong guesses](#too-many-wrong-guesses-lockout-address-bans-and-the-unlock-code)
+and [Sign-ins from a new browser or country](#sign-ins-from-a-new-browser-or-country).
+
 ### Connecting your account to SSO
 
 If your deployment has SSO set up, you can switch your own account over
@@ -4626,6 +4717,10 @@ Changing the password signs out that account everywhere immediately,
 including on an already-running server. You don't need to restart
 MikroView.
 
+The command also forgets the browsers and countries MikroView remembers
+for the admin, so the sign-in that follows is not
+[held as a new browser](#sign-ins-from-a-new-browser-or-country).
+
 Two things this command deliberately won't do:
 
 - **It only recovers the admin account.** Other people's accounts are
@@ -4633,7 +4728,9 @@ Two things this command deliberately won't do:
 - **It can't help if the admin signs in through SSO only.** There's no
   password for MikroView to reset -- reset it at your identity
   provider, or use `-transfer-admin` to move the admin role to an
-  account that does have a MikroView password.
+  account that does have a MikroView password. If it is MikroView that
+  holds their sign-in, `mikroview -clear-second-factor <username>` forgets
+  the remembered browsers.
 
 If you have no recovery keys yet (your deployment predates them), run
 `mikroview -generate-recovery-keys` once, on a terminal, and store what
@@ -5754,7 +5851,9 @@ route keeps as-is, such as the preferences document, accept any keys.
 | `POST /api/suggestions/reset` | user tier, destructive: wipes the entire watchlist and regenerates suggestions from scratch -- requires `{"confirm": true}` in the request body. Widened from admin by #653; the confirm body, not the role gate, is the safeguard against an accidental call |
 | `GET /api/auth/session` | current auth state (setup-required / authenticated / not) -- always 200, never gated |
 | `POST /api/auth/register` | create the first (admin) account -- only while zero accounts exist. Body `{username, password, setupCode}`; `setupCode` is the one-time code from the server's log ([The setup code](#the-setup-code)). 401 for a wrong or missing code, 429 once the address has spent the sign-in limit, 409 once an account exists |
-| `POST /api/auth/login` | sign in, sets the session cookie. An account with a second factor gets `200 {"secondFactor": [...]}` and a short-lived pending cookie instead; `POST /api/auth/login/factor` finishes it |
+| `POST /api/auth/login` | sign in, sets the session cookie. An account with a second factor gets `200 {"secondFactor": [...]}` and a short-lived pending cookie instead; `POST /api/auth/login/factor` finishes it. Either route can answer `403` with a problem type ending `#sign-in-refused`: everything was right, but the browser or country is new to the account ([Sign-ins from a new browser or country](#sign-ins-from-a-new-browser-or-country)) |
+| `POST /api/auth/login/prove/begin`, `POST /api/auth/login/prove` | not session-gated: finish a held sign-in with a passkey. Offered when `POST /api/auth/login/factor` answers `200 {"prove": "passkey"}`, or SSO returns to `/?prove=1`. `begin` takes no body; `prove` takes `{"assertion": ...}`. The cookie set when the sign-in was held says which one it is |
+| `POST /api/auth/login/escape` | not session-gated: finish a held sign-in with the one-time escape code from the log, body `{"code"}`. Works only from the browser that was held, for 15 minutes |
 | `POST /api/auth/logout` | sign out, clears the session cookie |
 | `POST /api/auth/password` | open to any signed-in user, not admin-gated: changes the caller's own password and ends every other session on the account, issuing a fresh one for this browser. After an admin reset it takes only `newPassword` -- there is no current one -- and it is the only route that session can reach until it does |
 | `POST /api/auth/logout-all` | open to any signed-in user, not admin-gated: ends every session the caller holds everywhere, then re-establishes this one -- the settings page's "sign out everywhere" |
@@ -5762,12 +5861,14 @@ route keeps as-is, such as the preferences document, accept any keys.
 | `GET /api/third-party-notices` | open to any signed-in user: the licence/copyright texts of everything statically linked into this binary -- session-gated rather than public so an unauthenticated caller can't use it as a precise dependency-and-version inventory, though the same file already ships in the public repo and image |
 | `GET /api/me/preferences` | open to any signed-in user, not admin-gated: the caller's own preferences record (#1283), as `{"version": 1, "prefs": {...}}`. A user with no stored record yet gets `{"version": 1, "prefs": {}}`, not a 404 -- see [Preferences](#preferences-settings-live-on-the-server-per-user-1283) |
 | `PATCH /api/me/preferences` | open to any signed-in user, not admin-gated: merges the given `{"version": 1, "prefs": {...}}` into the caller's stored record -- only the keys present in `prefs` are changed, everything else stored is left alone; a key is cleared by sending it as `null`, which is stored as-is rather than removed. 204 on success. 400 for a wrong `version`, a `prefs` that isn't a JSON object, malformed JSON, or a body over the shared 64 KiB cap; 413 if the merged record would exceed 256 KiB per user, in which case nothing is saved (a record already over that size, from an older install, still loads and still reads back -- only growth is refused) |
-| `GET /api/auth/users` | admin-only: list accounts. Each row carries `heldForPasskey` (the admin passkey rule is holding that account at the enrolment screen) |
+| `GET /api/auth/users` | admin-only: list accounts. Each row carries `heldForPasskey` (the admin passkey rule is holding that account at the enrolment screen), and, only while they hold, `lockedUntil`, `disabledUntil`, `allowedUntil` and `heldSignIn` (`{at, outcome, userAgent?, country?}`) |
 | `POST /api/auth/users` | admin-only: create an additional account. Body `{username, password, role}`; a `role` of `admin` also needs the caller's password and a current second factor, and the web interface does not offer it |
 | `DELETE /api/auth/users/{id}` | admin-only: remove an account. Takes the calling admin's own `password` in the body |
 | `POST /api/auth/users/{id}/reset-password` | admin-only: issue a one-time code for somebody who has lost their password -- returns the code once, kills that account's old password and every session it holds, and forces a new password at their next sign-in. Takes the calling admin's own `password` in the body. Refused (409) on your own account and on an SSO-only one. See [Resetting someone's password](#resetting-someones-password) |
 | `PUT /api/auth/users/{id}/role` | admin-only: change an account's role, `{"role": "..."}`. Making someone an admin also needs the caller's password and a current second factor. A downgrade ends that account's sessions |
 | `POST /api/auth/users/{id}/logout-all` | admin-only: end every session an account holds, with an optional `{"reason": "..."}` of at most 200 plain characters. Answers how many ended |
+| `POST /api/auth/users/{id}/unlock` | admin-only: lift a lockout or a disabled sign-in on an account. Takes the calling admin's own `password` in the body; your own account also needs a current second factor (`code` or `assertion`). Answers `{username, wasDisabled, wasLockedOut}`. Leaves a held sign-in held |
+| `POST /api/auth/users/{id}/allow-sign-in` | admin-only: let an account's next sign-in through from any browser or country, once, within ten minutes. Takes the same body as `unlock`. Answers `{username, allowedUntil}`. Lifts no lockout |
 | `POST /api/auth/unlock` | not session-gated: lifts a disabled sign-in with the one-time unlock code from the log, body `{username, unlockCode}` -- see [Too many wrong guesses](#too-many-wrong-guesses-lockout-address-bans-and-the-unlock-code) |
 | `POST /api/auth/recovery-codes/confirm` | open to the account's own session: says the person has saved the ten recovery codes shown when they added their first second factor. Until it is called that factor is not live (the enrol response carries `pendingConfirmation: true`), and an enrolment not confirmed within ten minutes is dropped |
 | `POST /api/tokens` | admin-only: create an API or ingest token (see [API tokens](#api-tokens-read-only)) -- returns the raw value once, starting `gnt_`. Takes the calling admin's own `password` in the body, and an optional `expiresAt` |

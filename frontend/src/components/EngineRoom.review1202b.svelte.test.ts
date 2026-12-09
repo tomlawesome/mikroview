@@ -143,6 +143,9 @@ vi.mock('../lib/api', () => ({
     ssoAvailable: false,
     signedInSince: new Date().toISOString(),
   })),
+  // #1445, #1446
+  unlockUser: vi.fn(),
+  allowNextSignIn: vi.fn(),
 }))
 
 import { appState } from '../lib/state.svelte'

@@ -16,8 +16,9 @@
 #                               admin session, used instead of logging in.
 #                               A local admin must hold a second factor, so
 #                               a password login alone stops short of a
-#                               session; scripts/live-env.sh up leaves one
-#                               at $MV_DIR/admin.cookies.
+#                               session, and one from here is held as a
+#                               new browser (#1446); scripts/live-env.sh up
+#                               leaves a jar at $MV_DIR/admin.cookies.
 #   MV_SETUP_ADDRESS  required  host:port the CHR reaches MikroView on
 #                               (QEMU user networking: its host gateway)
 #   MV_EXPECTED_ADDRESS required the source address MikroView will see the

@@ -39,7 +39,7 @@ if (!preflight.body?.enabled) {
     false,
     'the router-backup vault reports disabled on this instance (no usable retention key) -- cannot exercise kept backups here',
   )
-  done()
+  await done()
 }
 
 // --- issue an ingest token and deliver one backup pair, the way a -------

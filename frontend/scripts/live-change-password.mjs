@@ -35,7 +35,7 @@ check(otherLogin.status === 200, `a second browser signs in (${otherLogin.status
 // account holds a second factor now, so this client is at the same
 // pending-factor step a browser would be, and has to finish it before
 // it holds the session the rest of this scenario is about.
-check(await completeFactorOverApi(other.request), 'the second browser completes its second factor')
+check(await completeFactorOverApi(otherCtx), 'the second browser completes its second factor')
 // GET /api/definitions is used below purely as an "is this session still
 // an authenticated admin" probe -- any admin-gated read would do, and
 // this is the one every other scenario in this directory already
