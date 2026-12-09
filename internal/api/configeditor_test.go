@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -109,7 +110,7 @@ func TestConfigEditorOpenNeedsThePassword(t *testing.T) {
 	}
 	var out editorOpenResponse
 	decodeInto(t, resp, &out)
-	if strings.Contains(out.Text, "editor-secret-1347") || !strings.Contains(out.Text, config.SecretPlaceholder("reputation.abuseIPDBKey")) {
+	if strings.Contains(out.Text, "editor-secret-1347") || !regexp.MustCompile(`<<secret:`+regexp.QuoteMeta("reputation.abuseIPDBKey")+`@[0-9a-f]{8}>>`).MatchString(out.Text) {
 		t.Errorf("open did not mask the secret:\n%s", out.Text)
 	}
 	if out.Path != f.path || out.ChangedSinceStart || out.Header != nil || out.SchemaGuess != 1 ||
@@ -140,7 +141,8 @@ func TestConfigEditorDownloadRevealAndReauth(t *testing.T) {
 		Secrets map[string]string `json:"secrets"`
 	}
 	decodeInto(t, f.get(t, "/api/config/editor/reveal"), &revealed)
-	if revealed.Secrets["reputation.abuseIPDBKey"] != `"editor-secret-1347"` {
+	_, abuseRef := placeholderOf(t, opened.Text, "reputation.abuseIPDBKey")
+	if revealed.Secrets[abuseRef] != `"editor-secret-1347"` || len(revealed.Secrets) != 1 {
 		t.Errorf("reveal = %v", revealed.Secrets)
 	}
 
@@ -377,18 +379,13 @@ func TestConfigEditorSummaryNeedsNoUnlock(t *testing.T) {
 func TestConfigCarryForwardNeverReturnsASecretValue(t *testing.T) {
 	const secret = "editor-secret-1347"
 	f := newEditorFixture(t)
-	resp := f.open(t, fixtureAdminPassword)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("open: %d", resp.StatusCode)
-	}
-	f.s.editor.mu.Lock()
-	for _, st := range f.s.editor.sessions {
-		st.unlockedAt = time.Now().Add(-editorUnlockWindow - time.Minute)
-	}
-	f.s.editor.mu.Unlock()
+	// A real placeholder, as the open response carries it: with the old bare
+	// form this test would check nothing.
+	var opened editorOpenResponse
+	decodeInto(t, f.open(t, fixtureAdminPassword), &opened)
+	ph, _ := placeholderOf(t, opened.Text, "reputation.abuseIPDBKey")
+	f.lapse()
 
-	ph := config.SecretPlaceholder("reputation.abuseIPDBKey")
 	for name, text := range map[string]string{
 		"comment, text that does not parse": "# " + ph + "\nlisten: [\n",
 		"comment and non-secret value":      "# " + ph + "\nlisten:\n  http: " + ph + "\n",

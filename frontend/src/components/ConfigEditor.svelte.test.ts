@@ -259,6 +259,153 @@ describe('secrets', () => {
   })
 })
 
+// #1547: placeholders carry an ID (<<secret:KEY@ID>>), reveal answers are
+// keyed by it, and values are often several lines.
+describe('secrets with references and several-line values', () => {
+  const REF_TEXT = [
+    'listen:',
+    '  http: ":8080"',
+    'oidc:',
+    '  clientSecret: <<secret:oidc.clientSecret@1a2b3c4d>>',
+    '  cookieSecret: <<secret:oidc.cookieSecret@5e6f7a8b>>',
+    'notify:',
+    '  smtp:',
+    '    host: mail.example.com',
+  ].join('\n')
+  const MULTI = '|\n    FAKE1\n    FAKE2'
+
+  async function show() {
+    await fireEvent.click(screen.getByRole('button', { name: 'Show secrets' }))
+    await settle()
+  }
+  async function hide() {
+    await fireEvent.click(screen.getByRole('button', { name: 'Hide secrets' }))
+    flushSync()
+  }
+
+  it('shows a several-line value and hides it again, exactly', async () => {
+    await openEditor({ text: REF_TEXT })
+    vi.mocked(revealConfigSecrets).mockResolvedValue({
+      secrets: { 'oidc.clientSecret@1a2b3c4d': MULTI, 'oidc.cookieSecret@5e6f7a8b': 'FAKE3' },
+    })
+    await show()
+    expect(textarea().value).toContain('  clientSecret: |\n    FAKE1\n    FAKE2\n  cookieSecret: FAKE3')
+    expect(configEditorState.edited).toBe(false)
+
+    await hide()
+    expect(textarea().value).toBe(REF_TEXT)
+    expect(textarea().value).not.toContain('FAKE1')
+    expect(screen.getByRole('button', { name: 'Show secrets' })).toBeTruthy()
+    expect(configEditorState.edited).toBe(false)
+  })
+
+  it('leaves an edited several-line value as typed and hides the others', async () => {
+    await openEditor({ text: REF_TEXT })
+    vi.mocked(revealConfigSecrets).mockResolvedValue({
+      secrets: { 'oidc.clientSecret@1a2b3c4d': MULTI, 'oidc.cookieSecret@5e6f7a8b': 'FAKE3' },
+    })
+    await show()
+    await type(textarea().value.replace('FAKE2', 'FAKE2-edited'))
+    await hide()
+
+    expect(textarea().value).toContain('  clientSecret: |\n    FAKE1\n    FAKE2-edited\n')
+    expect(textarea().value).toContain('  cookieSecret: <<secret:oidc.cookieSecret@5e6f7a8b>>')
+    expect(textarea().value).not.toContain('FAKE3')
+  })
+
+  it('puts two identical shown values back under their own placeholders, in file order', async () => {
+    const text = [
+      'oidc:',
+      '  clientSecret: <<secret:oidc.clientSecret@1a2b3c4d>>',
+      '  cookieSecret: <<secret:oidc.cookieSecret@5e6f7a8b>>',
+      'notify:',
+      '  webhook:',
+      '    headers:',
+      '      X-Dup: <<secret:notify.webhook.headers.X-Dup@11111111>>',
+      '      X-Dup: <<secret:notify.webhook.headers.X-Dup@22222222>>',
+    ].join('\n')
+    await openEditor({ text })
+    vi.mocked(revealConfigSecrets).mockResolvedValue({
+      secrets: {
+        'oidc.clientSecret@1a2b3c4d': MULTI,
+        'oidc.cookieSecret@5e6f7a8b': MULTI,
+        'notify.webhook.headers.X-Dup@11111111': 'FAKE-SAME',
+        'notify.webhook.headers.X-Dup@22222222': 'FAKE-SAME',
+      },
+    })
+    await show()
+    await hide()
+    expect(textarea().value).toBe(text)
+  })
+
+  it('hides a whole-file placeholder again when nothing was edited, and shows the file editable', async () => {
+    const FILE = 'listen:\n  http: ":8080"\nnotify:\n  bad: [\n'
+    const PH = '<<secret:file@1a2b3c4d>>'
+    await openEditor({ text: PH })
+    vi.mocked(revealConfigSecrets).mockResolvedValue({ secrets: { 'file@1a2b3c4d': FILE } })
+    await show()
+    expect(textarea().value).toBe(FILE)
+    expect(configEditorState.edited).toBe(false)
+    await hide()
+    expect(textarea().value).toBe(PH)
+    expect(screen.getByRole('button', { name: 'Show secrets' })).toBeTruthy()
+
+    await show()
+    await type(FILE + '# typed\n')
+    expect(configEditorState.edited).toBe(true)
+    expect(textarea().value).toBe(FILE + '# typed\n')
+  })
+
+  it('cannot hide a whole file that was edited: the text stays and the error says why', async () => {
+    const FILE = 'listen:\n  http: ":8080"\nnotify:\n  bad: [\n'
+    await openEditor({ text: '<<secret:file@1a2b3c4d>>' })
+    vi.mocked(revealConfigSecrets).mockResolvedValue({ secrets: { 'file@1a2b3c4d': FILE } })
+    await show()
+    await type(FILE + '# typed\n')
+    await hide()
+
+    expect(textarea().value).toBe(FILE + '# typed\n')
+    expect(screen.getByRole('button', { name: 'Hide secrets' })).toBeTruthy()
+    expect(
+      screen.getByText(
+        'Could not hide the secrets: this file was hidden as a whole and you have changed it. Carry forward hides them once the file reads cleanly.',
+      ),
+    ).toBeTruthy()
+  })
+
+  it('still hides the values of a file with CRLF line breaks once something was typed', async () => {
+    await openEditor({ text: REF_TEXT.replaceAll('\n', '\r\n') })
+    vi.mocked(revealConfigSecrets).mockResolvedValue({
+      secrets: { 'oidc.clientSecret@1a2b3c4d': MULTI.replaceAll('\n', '\r\n'), 'oidc.cookieSecret@5e6f7a8b': 'FAKE3' },
+    })
+    await show()
+    // A textarea gives back plain line breaks.
+    await type(textarea().value.replaceAll('\r\n', '\n') + '\n# typed')
+    await hide()
+    expect(configEditorState.text).not.toContain('FAKE')
+    expect(configEditorState.text.replaceAll('\r', '')).toBe(REF_TEXT + '\n# typed')
+  })
+
+  it('after Carry forward on a shown hidden file, the button says whether its secrets still show', async () => {
+    const FILE = 'oidc:\n  clientSecret: FAKE1\nbad: [\n'
+    await openEditor({ text: '<<secret:file@1a2b3c4d>>' })
+    vi.mocked(revealConfigSecrets).mockResolvedValue({ secrets: { 'file@1a2b3c4d': FILE } })
+    await show()
+
+    vi.mocked(carryForwardConfig).mockResolvedValue({ text: FILE, changes: [], problems: [] })
+    await configEditorState.carryForward()
+    flushSync()
+    expect(screen.getByRole('button', { name: 'Hide secrets' })).toBeTruthy()
+
+    const hidden = 'oidc:\n  clientSecret: <<secret:oidc.clientSecret@5e6f7a8b>>\n'
+    vi.mocked(carryForwardConfig).mockResolvedValue({ text: hidden, changes: [], problems: [] })
+    await configEditorState.carryForward()
+    flushSync()
+    expect(textarea().value).toBe(hidden)
+    expect(screen.getByRole('button', { name: 'Show secrets' })).toBeTruthy()
+  })
+})
+
 describe('Download', () => {
   it('saves the server\'s file under the server\'s name', async () => {
     await openEditor()
