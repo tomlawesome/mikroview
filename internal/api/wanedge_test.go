@@ -764,3 +764,14 @@ func TestWANDoorsNegatedListWithoutPushedMembershipStaysUnjudged(t *testing.T) {
 func TestWANDoorsNegatedListWithEmptyMembershipPushIsADoor(t *testing.T) {
 	wanWantDoors(t, wanDoorsDev(t, wanNegationInput(`"inInterfaceList":"!LAN"`), "", " "), 1, 0)
 }
+
+// A malformed in-interface negation cannot be judged: it goes to
+// Unjudged with its value verbatim, never to silence (#1634).
+func TestWANDoorsMalformedInterfaceNegationIsUnjudged(t *testing.T) {
+	for _, v := range []string{"!", "!!uplink0"} {
+		t.Run(v, func(t *testing.T) {
+			dev := wanDoorsDev(t, wanNegationInput(`"inInterface":"`+v+`"`), "", wanTestMembers)
+			wanWantUnjudgedScope(t, dev, "in-interface="+v)
+		})
+	}
+}
