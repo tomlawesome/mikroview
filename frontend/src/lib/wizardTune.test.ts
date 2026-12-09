@@ -188,7 +188,30 @@ describe('the block', () => {
 
   it('undoes the same rules by switching logging back off', () => {
     const p = proposeRules(TABLE, { 3: 'D|drop-everyth|', 4: 'D|drop-from-wa|', 5: 'A|port-forward|', 6: 'D|guest-lan|', 7: 'D|wg0-input|' }, [])
-    expect(undoBlock(TABLE, [p.rules[1]])).toBe('/ip firewall filter set [find comment="drop from WAN"] log=no log-prefix=""')
+    expect(undoBlock([p.rules[1].prefix])).toBe(
+      '/ip firewall filter set [find where !dynamic log-prefix="D|drop-from-wa|"] log=no log-prefix=""',
+    )
+  })
+
+  it('finds each rule by its tag: one line per distinct tag, in first-seen order', () => {
+    const line = (t: string) => `/ip firewall filter set [find where !dynamic log-prefix="${t}"] log=no log-prefix=""`
+    expect(undoBlock(['D|b|', 'A|a|', 'D|b|', 'A|a|'])).toBe([line('D|b|'), line('A|a|')].join('\n'))
+  })
+
+  it('is empty for no tags, and never writes a line for an empty tag', () => {
+    expect(undoBlock([])).toBe('')
+    expect(undoBlock([''])).toBe('')
+    expect(undoBlock(['', 'D|a|', ''])).toBe(
+      '/ip firewall filter set [find where !dynamic log-prefix="D|a|"] log=no log-prefix=""',
+    )
+  })
+
+  it('quotes a tag the way the rest of the block does, and never addresses a rule by number or comment', () => {
+    const tag = 'D|a"b$c|'
+    const text = undoBlock([tag, 'D|plain|'])
+    expect(text).toContain(`log-prefix=${quoteScript(tag)}]`)
+    expect(text).not.toContain('numbers=')
+    expect(text).not.toContain('find comment=')
   })
 })
 
