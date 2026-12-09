@@ -649,6 +649,9 @@ export async function lookupIp(ip: string): Promise<ReputationResult> {
 // "no data pushed yet" rather than an empty table pretending to be real.
 export interface RouterFilterRule {
   ordinal: number
+  // RouterOS's own .id for the rule ("*1A"), which a rule with no comment
+  // of its own is found by (#1627). Absent or '' from an older setup block.
+  id?: string
   comment: string
   chain: string
   action: string
@@ -686,8 +689,8 @@ export interface RouterFilterRule {
   bytes?: number
   // A row RouterOS made itself (#1577): with fasttrack on, a "special
   // dummy rule to show fasttrack counters" sits first in the table.
-  // /export leaves it out, but numbers=N counts it, so it stays in the
-  // push for its position and is never proposed. Absent from an older
+  // /export leaves it out; it stays in the push so the table arrives
+  // whole, and is never proposed. Absent from an older
   // push script, which reads as false.
   dynamic?: boolean
 }

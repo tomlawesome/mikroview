@@ -376,12 +376,17 @@ without one, so the wizard is never reached keyless.
 
   ```
   mkdir -p mikroview/keys
-  head -c 32 /dev/urandom | base64 > mikroview/keys/history.key
+  (umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key)
   ```
 
-  `install.sh` does exactly this for you on a fresh install, in a
-  throwaway helper container so the key never touches its own command
-  line or output — see [docs/install.md](install.md). Installing with
+  The second line makes the file readable by you alone from the start
+  (`umask 077`) and refuses to replace a key that is already there
+  (`set -C`).
+
+  `install.sh` makes a key for you on a fresh install, in a throwaway
+  helper container so the key never touches its own command line or
+  output, and never replaces one that is already there — see
+  [docs/install.md](install.md). Installing with
   Compose, or with install.md's bare `docker run` line, skips that step;
   run the two lines above yourself into `mikroview/keys/` first, or
   MikroView will refuse to start.
@@ -703,8 +708,9 @@ same way a corrupt document is — not silently treated as a fresh install.
 
 **`-backup`/`-restore` still work.** Both run with the key available, so
 the backup file itself carries plain, readable JSON either way; `-restore`
-writes each store back encrypted when the deployment it restores into has
-a key configured. Neither the key nor the retained event history travels
+writes each store back encrypted under the key of the deployment it
+restores into, and refuses, changing nothing, when that has no key.
+Neither the key nor the retained event history travels
 inside a backup — see the note under `history.keyFile` above.
 
 **Postgres keeps the rest in the clear, and seals the four auth stores.**
@@ -1455,10 +1461,11 @@ mode, and not `-recover-admin-account`, `-transfer-admin`,
 `-clear-second-factor` or `-generate-recovery-keys`. Nothing is written
 before it stops.
 
-**If the message says the key `is set to … but could not be used`, a key file already exists. Do not run the command below: it writes a new key over the old one, and everything sealed under the old key — accounts, API tokens, recovery keys and retained history — is lost for good.** Make the existing file readable by the account MikroView runs as instead (uid 1000 in the container: `sudo chown 1000:1000 mikroview/keys/history.key && chmod 600 mikroview/keys/history.key` on the host, as in [the install guide](install.md#the-key-make-it-once-before-the-first-start)), or point `history.keyFile` or `MIKROVIEW_HISTORY_KEY_FILE` at the right file. A file holding fewer than 32 bytes never sealed anything and can be replaced. Only when no key exists yet, make one once and keep a copy somewhere safe:
+**If the message says the key `is set to … but could not be used`, a key file already exists. Do not make a new one in its place: everything sealed under the old key — accounts, API tokens, recovery keys and retained history — would be lost for good.** Make the existing file readable by the account MikroView runs as instead (uid 1000 in the container: `sudo chown 1000:1000 mikroview/keys/history.key && chmod 600 mikroview/keys/history.key` on the host, as in [the install guide](install.md#the-key-make-it-once-before-the-first-start)), or point `history.keyFile` or `MIKROVIEW_HISTORY_KEY_FILE` at the right file. A file holding fewer than 32 bytes never sealed anything: delete it, then make a key. Only when no key exists yet, make one once and keep a copy somewhere safe (the command refuses to replace a file that is already there):
 
 ```sh
-head -c 32 /dev/urandom | base64 > mikroview/keys/history.key
+mkdir -p mikroview/keys
+(umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key)
 ```
 
 MikroView finds it there (the app folder's `keys/history.key`, read from
@@ -1970,7 +1977,9 @@ one route, `GET /api/droplist.rsc`, the same structural, separate-mux
 guarantee the read-only and ingest tokens carry (see [API
 tokens](#api-tokens-read-only)). Minting again **replaces** the existing
 key rather than adding a second one -- every router that fetches the drop
-list uses the same key, so there is only ever one to rotate.
+list uses the same key, so there is only ever one to rotate. If the old key
+cannot be revoked, the request fails and shows no new key: the old one may
+still work, so try again, or delete the key.
 
 ## Block known-bad addresses on the router (optional, #1360)
 
@@ -2065,7 +2074,12 @@ account on the server, read on sign-in and written on change. Signing
 out and signing in as someone else on the same browser shows that
 person's own settings, not the last one's, and a user's settings follow
 them to any browser they sign into. The record is cleared when the
-account itself is deleted. See `GET`/`PATCH /api/me/preferences` in the
+account itself is deleted; if that write fails or is cut short, the next
+start clears it. Each start removes every record whose account no longer
+exists, unless there are no accounts at all (a first run, or an accounts
+file that was moved aside). So if you swap the accounts file for a
+different one that does hold accounts, the records of accounts not in it
+are removed, as their API tokens are. See `GET`/`PATCH /api/me/preferences` in the
 [API reference](#api-reference); this package never interprets what is
 inside a record, so the frontend modules that own each key are the
 source of truth for its shape.
@@ -4286,6 +4300,12 @@ skipped it. Both `-backup` of an
 install with a match log and `-restore` of a backup carrying one need
 `history.keyFile`, and stop with nothing changed without it.
 
+`-restore` needs the key for every other store too: they are only ever
+written sealed. Without `history.keyFile` it stops with nothing changed,
+`-force` or not; mount the key and run the same command again. Only a
+backup holding nothing but the router-backup vault (already encrypted) or
+the schema number restores without one.
+
 Three things are deliberately left out:
 
 - **The TLS certificate and key material** (`tls.storePath`) — a
@@ -5786,7 +5806,7 @@ route keeps as-is, such as the preferences document, accept any keys.
 | `GET /api/ws` | live-tail WebSocket feed |
 | `GET /api/lookup/ip/{ip}` | on-demand reputation/threat-intel lookup for one public IP (see [IP reputation lookup](#ip-reputation-lookup-optional)) |
 | `GET /api/geo/lookup` | open to any signed-in user (#1352): the country and network owner (ASN and name) for one public address, `?ip=`, read on demand for the IP popover and host dossier and never attached to every event. A field is `null` when unknown (see [GeoIP country flags](#geoip-country-flags-optional)) |
-| `GET /api/routeros/{device}/rules` | the pushed firewall filter table for one router, in RouterOS's own display order (#186) -- read from MikroView's own stored state, never a live call to the router. When a table has been pushed the response also carries `prefixes` (ordinal, as a string key, to the per-rule log-prefix MikroView would give that rule -- the same one Log every rule writes; `""` for a rule it cannot tag, such as tarpit) and `renames` (the ordinals of enabled, logging rules still wearing the setup guide's one name per action, such as `D|drop|`), which the wizard's tune step reads (#1529); both are absent when `available` is false |
+| `GET /api/routeros/{device}/rules` | the pushed firewall filter table for one router, in RouterOS's own display order (#186) -- read from MikroView's own stored state, never a live call to the router. Each rule carries `id`, RouterOS's own id for it, `""` from a setup block that does not send it (#1627). When a table has been pushed the response also carries `prefixes` (ordinal, as a string key, to the per-rule log-prefix MikroView would give that rule -- the same one Log every rule writes; `""` for a rule it cannot tag, such as tarpit) and `renames` (the ordinals of enabled, logging rules still wearing the setup guide's one name per action, such as `D|drop|`), which the wizard's tune step reads (#1529); both are absent when `available` is false |
 | `GET /api/routeros/{device}/nat` | the pushed NAT table for one router, same shape and tier as the rules table above |
 | `GET /api/routeros/{device}/addresses` | the pushed `/ip/address` table for one router (#627) -- an interface's own configured address, distinct from the ARP/DHCP tables' observed-elsewhere addresses |
 | `GET /api/routeros/{device}/wireguard` | the pushed WireGuard interface and peer tables for one router, with per-tunnel up/down state derived from each peer's last handshake (issue #874) -- same tier and read-only shape as the three routeros routes above |
@@ -5876,7 +5896,7 @@ route keeps as-is, such as the preferences document, accept any keys.
 | `POST /api/setup/address` | admin-only (#1213): the address your routers reach this instance on, as typed into the setup ledger's header field; persisted beside the ledger's own marks and rendered into every router command the ledger shows |
 | `PUT /api/setup/backup-transport` | admin-only (#955): how the backup part of the wizard's Paste once script delivers its backup, set from Settings → router backups' deliver by row (#1494) -- `{"transport":"sftp"}` for the drop box in [7c](routeros-setup.md#7c-the-script), `{"transport":"https"}` for the slice push an HTTPS-only deployment needs. Stored beside the wizard's address answer, so it is the deployment's choice rather than one browser's, and `POST /api/setup/commands` renders whichever is stored. Writes one audit entry (`setup.backup_transport_set`) |
 | `POST /api/tune-logging/analyse` | user tier: reads an uploaded RouterOS `/export hide-sensitive`, refuses it if it carries a secret-shaped value (not truly hide-sensitive output), and -- once the device has been observed for 24 hours -- lists the filter rules that cross a dark boundary, with their packet/byte counters from the latest push where they can be matched (#435; the page is "Log every rule" since #1134, the endpoint path is not). Body capped at 2 MiB, its own limit above the shared 64 KiB JSON cap. Nothing about the upload is logged, persisted, or stored |
-| `POST /api/tune-logging/render` | user tier: switches logging on for the selected rules from an uploaded export and returns the edited file plus one `set` command per rule. The output is mechanically checked to differ from the input only in logging attributes before it is ever returned; a check failure answers 500 rather than an edited file (#435). A selected rule with no log-prefix of its own whose action has no code MikroView can read back (tarpit) answers 400 `{"rejected":{"reason":...}}` naming the rule (#1546). So does a selected rule that can only be addressed by `numbers=` when MikroView cannot be sure of its position: no filter-rule push held, a push from a setup block that does not mark RouterOS's own rows `dynamic`, or a push with fewer rules than the export (#1602) -- nothing is rendered then. Same body cap as analyse above, and the same never-stored guarantee |
+| `POST /api/tune-logging/render` | user tier: switches logging on for the selected rules from an uploaded export and returns the edited file plus one `set` command per rule. The output is mechanically checked to differ from the input only in logging attributes before it is ever returned; a check failure answers 500 rather than an edited file (#435). A selected rule with no log-prefix of its own whose action has no code MikroView can read back (tarpit) answers 400 `{"rejected":{"reason":...}}` naming the rule (#1546). So does a selected rule that has no comment of its own when MikroView cannot be certain of its id on the router: no filter-rule push held, a push without `dynamic` or `id` (an older setup block), or a push that does not match the export (#1602, #1627) -- nothing is rendered then. Same body cap as analyse above, and the same never-stored guarantee |
 | `GET /api/persistence` | admin-only: which backend this deployment's persisted state actually uses -- `file` (with its directory), `postgres`, or `memory` (#853: no `history.keyFile` configured, so the JSON-file state store refuses to persist at all -- a state MikroView no longer starts in, since v0.7.0 needs a key) -- gated the same as `GET /api/config/problems` below, since a filesystem path is the same infrastructure-map disclosure |
 | `GET /api/config/problems` | admin-only: the same configuration warnings `-validate-config` reports, as the UI shows them -- see [Problem codes](#problem-codes) |
 | `GET /api/config/upgrade` | admin-only (#1218): the "N new settings are available" notice and its ready-to-paste YAML (see [Upgrade notice](#upgrade-notice-issue-1218-optional)) |
@@ -5908,7 +5928,7 @@ route keeps as-is, such as the preferences document, accept any keys.
 | `GET /api/droplist` | admin-only: every drop-list entry (`cidr`, `addedBy`, `addedAt`, `reason`, `flagID` if raised from a flag) plus the pull key's own status (`key.present`, and when present `createdAt`/`createdBy`/`lastUsedAt`); `ownRangesKnown` (#1224); and, for #1225, `routers` (one `{device, held, total, confirmedAt}` per device that has ever pushed an address-list snapshot, `held` being how many of the drop list's entries that snapshot actually holds) plus `setup` (the four RouterOS commands rendered for the `address` query parameter, falling back to the request's own Host, with the key placeholder `<DROP-LIST-KEY>`) (see [Drop list](#drop-list-operator-authored-ranges-to-block-optional-12231224)) |
 | `POST /api/droplist` | admin-only: add an entry, given `{"cidr": "...", "reason": "...", "flagID": "..."}` (`flagID` optional). 201 with the stored entry, plus a `warning` string when no router has ever reported its own addresses yet -- the range still could not be checked against the router's own ranges, so the entry is stored anyway (refusing would break first-time setup) but the operator is told the check did not actually run. 400 for a range `internal/droplist.Validate` refuses (too broad, not public, or the router's own range), naming the specific rule in the response body; 400 if `flagID` names no flag; 409 for a duplicate of an existing entry |
 | `DELETE /api/droplist/{cidr}` | admin-only: remove the entry for `cidr` (e.g. `DELETE /api/droplist/203.0.113.0/24`). 204 on success, 404 if no entry matches |
-| `POST /api/droplist/key` | admin-only, and re-checks your password (#1447): mint the droplist-pull key a router's scheduled fetch presents at `GET /api/droplist.rsc`. Body `{"password": "...", "address": "..."}`: `password` is your own, checked in the same per-account re-check budget as `POST /api/devices/{id}/enrolment` -- missing or wrong is 401 (429 once the budget is spent) and leaves any existing key working; an account that signs in only through an identity provider gets 409. `address` is optional, same fallback to Host as `GET /api/droplist`'s `address` parameter, and sets what the returned `scheduler` command fetches from. Returns `{"key": "...", "createdAt": ..., "scheduler": "..."}`, the raw key and the filled-in scheduler command both shown exactly once (#1225). Minting again **replaces** any existing key rather than adding a second one, since every router fetches the same feed with the same credential; audited as `droplist.key_minted` |
+| `POST /api/droplist/key` | admin-only, and re-checks your password (#1447): mint the droplist-pull key a router's scheduled fetch presents at `GET /api/droplist.rsc`. Body `{"password": "...", "address": "..."}`: `password` is your own, checked in the same per-account re-check budget as `POST /api/devices/{id}/enrolment` -- missing or wrong is 401 (429 once the budget is spent) and leaves any existing key working; an account that signs in only through an identity provider gets 409. `address` is optional, same fallback to Host as `GET /api/droplist`'s `address` parameter, and sets what the returned `scheduler` command fetches from. Returns `{"key": "...", "createdAt": ..., "scheduler": "..."}`, the raw key and the filled-in scheduler command both shown exactly once (#1225). Minting again **replaces** any existing key rather than adding a second one, since every router fetches the same feed with the same credential; audited as `droplist.key_minted`. If the previous key cannot be revoked, it is a 500 with no new key issued, and the previous one may still work: try again |
 | `DELETE /api/droplist/key` | admin-only: revoke the droplist-pull key. 204 on success, 404 if none exists. Audited as `droplist.key_revoked` |
 | `GET /api/blocklist/builder` | admin-only (#1360): what the blocklist builder page draws for one router, `?device=` -- the catalogue of known-bad lists, the router's version and what it already holds of each |
 | `POST /api/blocklist/builder/commands` | admin-only (#1360): render the RouterOS block for the lists switched on. It re-sets the router's push script with an ingest token and adds raw drop rules, so it is a setup task at the drop list key's tier |
@@ -5944,9 +5964,9 @@ every route, before any handler runs, a 401 (no or invalid credentials) or a
 authentication layer, and its `type` is a link ending in a fixed name such as
 `#invalid-credentials`, `#rate-limited`, `#csrf-required` or
 `#sign-in-required`, and a script should branch on that rather than on
-`detail`, which is wording that may change. So are all the errors from
-`/api/auth/*` and `/api/tokens`, which refuse a request body with a field they
-do not know. That 401 carries `WWW-Authenticate: Bearer realm="gate"`. **Any
+`detail`, which is wording that may change. The errors from `/api/auth/*` and
+`/api/tokens` use these link-style types too, including the refusal of a
+request body with a field they do not know. That 401 carries `WWW-Authenticate: Bearer realm="gate"`. **Any
 request, to any route, with an `Authorization` header that is not
 `Bearer` is refused** -- a reverse proxy that adds basic auth in front of
 MikroView will break sign-in unless it keeps that header to itself. The header that tells

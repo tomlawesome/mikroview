@@ -321,7 +321,7 @@ func TestPushBlockFilterRuleCarriesDynamic1577(t *testing.T) {
 		t.Errorf("pushBlock(filter-rule) reads dynamic off print as-value, which 7.18.2 leaves out:\n%s", block)
 	}
 	if strings.Contains(block, "where") && strings.Contains(block, "!dynamic") {
-		t.Errorf("pushBlock(filter-rule) filters the dynamic row out; it must stay in the push so ordinals match RouterOS's numbers=:\n%s", block)
+		t.Errorf("pushBlock(filter-rule) filters the dynamic row out; it must stay in the push so the table arrives whole:\n%s", block)
 	}
 }
 

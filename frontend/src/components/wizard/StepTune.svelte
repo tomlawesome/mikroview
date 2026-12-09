@@ -7,7 +7,9 @@
   // · prefix) proposes the rules that log nothing on a boundary nobody
   // watches and, since #1529, the rules still logging under the setup
   // guide's one name per action (D|drop|), which it renames; the lead
-  // counts the two apart; a checkbox each and every one ticked to start;
+  // counts the two apart; a checkbox each and every one ticked to start,
+  // except a rule the push gives no way to find on the router, which is
+  // listed with its checkbox disabled and a hint saying why (#1627);
   // the tagging block below it (or "# nothing ticked"); Copy — N rules,
   // "Safe to paste again; it sets, never adds."; and the observation
   // line: quiet until Copy, waiting after, counting once the first new
@@ -26,7 +28,7 @@
   import { CopyFlash } from '../../lib/copyFlash.svelte'
   import { wizardState } from '../../lib/wizard.svelte'
   import { wizardRun } from '../../lib/wizardRun.svelte'
-  import { proposeRules, tagBlock, type TuneRule } from '../../lib/wizardTune'
+  import { matcherFor, proposeRules, tagBlock, type TuneRule } from '../../lib/wizardTune'
 
   // The router this run is about; a walk with no router record yet reads
   // the first device whose push carried a rule table.
@@ -41,7 +43,7 @@
 
   // One read of the rule table per visit to the step; the proposal is
   // fixed from there, and the ticks start all on (the prototype's
-  // chosen set).
+  // chosen set) bar the rules no command can find.
   $effect(() => {
     if (!device) return
     let stale = false
@@ -49,7 +51,11 @@
       .then((t) => {
         if (stale) return
         table = t
-        chosen = new Set(proposeRules(t.rules, t.prefixes ?? {}, t.renames ?? []).rules.map((r) => r.ordinal))
+        chosen = new Set(
+          proposeRules(t.rules, t.prefixes ?? {}, t.renames ?? [])
+            .rules.filter((r) => matcherFor(t.rules, r) !== '')
+            .map((r) => r.ordinal),
+        )
       })
       .catch(() => {
         if (!stale) table = { available: false, rules: [] }
@@ -63,6 +69,7 @@
   const proposal = $derived(proposeRules(table?.rules ?? [], table?.prefixes ?? {}, table?.renames ?? []))
   const renaming = $derived(proposal.rules.filter((r) => r.renames).length)
   const dark = $derived(proposal.rules.length - renaming)
+  const unaddressable = $derived(new Set(proposal.rules.filter((r) => matcherFor(table?.rules ?? [], r) === '').map((r) => r.ordinal)))
   const chosenRules = $derived(proposal.rules.filter((r) => chosen.has(r.ordinal)))
   const block = $derived(table ? tagBlock(table.rules, chosenRules) : '')
   const copied = $derived(wizardRun.tuneCopied)
@@ -128,11 +135,27 @@
       name per action, so a line cannot say which rule wrote it. Tick the ones to rename; this is the only second paste.
     </p>
   {/if}
+  {#if unaddressable.size > 0}
+    <p class="hint">
+      Rules that cannot be ticked have no comment of their own, and this router is still running an older setup block, whose push
+      does not send each rule's id. Paste the setup block again on the router (Run setup…), wait for its next push (about 20
+      minutes), then open this step again; or give the rule a comment no other rule has.
+    </p>
+  {/if}
   <div class="rules">
     <div class="h"><span></span><span>chain</span><span>action</span><span>rule</span><span>why it matters</span><span>prefix</span></div>
     {#each proposal.rules as r (r.ordinal)}
       <label class:lit={ev.tagged && chosen.has(r.ordinal)}>
-        <input type="checkbox" checked={chosen.has(r.ordinal)} onchange={() => toggle(r)} />
+        <!-- A click sent by a script gets past disabled, so it is cancelled too. -->
+        <input
+          type="checkbox"
+          checked={chosen.has(r.ordinal)}
+          disabled={unaddressable.has(r.ordinal)}
+          onclick={(e) => {
+            if (unaddressable.has(r.ordinal)) e.preventDefault()
+          }}
+          onchange={() => toggle(r)}
+        />
         <span class="mono">{r.chain}</span>
         <span class="act {r.action}">{r.action}</span>
         <span>{r.comment || `rule ${r.ordinal}`}</span>

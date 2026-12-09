@@ -382,8 +382,7 @@ func crossesDarkBoundary(in, out string, darkBoundaries []string) bool {
 // RouterOS's own dynamic rows left out (#1577): with fasttrack on, a
 // "special dummy rule to show fasttrack counters" sits first in the
 // pushed table but never in /export, so an export's rule i is the i-th
-// row returned here, while that row's Ordinal is still the `numbers=`
-// RouterOS addresses it by.
+// row returned here.
 func nonDynamicFilterRules(pushed []ingest.FilterRule) []ingest.FilterRule {
 	out := make([]ingest.FilterRule, 0, len(pushed))
 	for _, p := range pushed {
@@ -466,18 +465,18 @@ func buildTuneLoggingRules(s *Server, device string, ex *export.Export, darkBoun
 }
 
 // matcherFor picks how POST /api/tune-logging/render's per-rule `set`
-// command addresses r: `[find comment=...]` when r's comment is set and
-// unique among the filter section's rules -- the readable choice, and
-// the one RouterOS's own `find` accepts unambiguously -- and
-// `[find numbers=N]` for every rule that has no comment or shares one
-// with another rule (a comment match there could hit the wrong line).
+// command addresses r: `[find comment=...]` when r's comment is set and no
+// other rule has it, RouterOS's own dynamic rows included -- the readable
+// choice, which needs no push -- and by RouterOS's id for every other
+// rule (#1627).
 //
-// RouterOS's numbers= counts dynamic rows /export never emits (#1577:
-// fasttrack's dummy rule sits at numbers=0), so N is the Ordinal of the
-// push's r.Index-th non-dynamic row, and a comment a dynamic row also
-// carries is not unique. N is only ever read from a push that holds r
-// and says which rows are dynamic (#1602 A3-F1): with no push, a push
-// without the "dynamic" field, or a push too short to hold r, matcherFor
+// An export carries no ids, so r's comes from the push's r.Index-th
+// non-dynamic row, and only when the push and the export agree about that
+// rule (sameRule) and have the same number of rules. The row's own chain
+// and action go into the matcher too: after a reboot RouterOS can give a
+// deleted rule's id to another rule
+// (docs/routeros-verification-logs/7.23.3-rule-id.log). With no push, a
+// push from an older setup block, or one that disagrees, matcherFor
 // returns no matcher and why, the cause the render refusal names.
 func matcherFor(r export.Rule, m matchIndex) (matcher, why string) {
 	if r.Comment != "" && m.comments[r.Comment] == 1 {
@@ -486,24 +485,60 @@ func matcherFor(r export.Rule, m matchIndex) (matcher, why string) {
 	switch {
 	case !m.havePushed:
 		return "", "it has no rule list from this router yet (one arrives with each push, about every 20 minutes, and none is kept across a MikroView restart). Wait for the next push, then render again"
-	case !m.dynamicKnown:
-		return "", "this router is still running an older setup block, whose push does not mark the rows RouterOS adds itself (fasttrack adds one). Paste the setup block again on the router (Run setup…), wait for its next push (about 20 minutes), then render again"
-	case r.Index < 0 || r.Index >= len(m.rows):
-		return "", "the router's last push has fewer rules than this export. Wait for its next push (about 20 minutes), then render again"
+	case !m.idsKnown:
+		return "", "this router is still running an older setup block, whose push does not send each rule's id. Paste the setup block again on the router (Run setup…), wait for its next push (about 20 minutes), then render again"
+	case !m.sameCount || r.Index < 0 || r.Index >= len(m.rows) || !sameRule(r, m.rows[r.Index]):
+		return "", "the router's last push and this export do not show the same rule at this place in the list. Export again, wait for the router's next push (about 20 minutes), then render again"
 	}
-	return fmt.Sprintf("[find numbers=%d]", int(m.rows[r.Index].Ordinal)), ""
+	return idMatcher(m.rows[r.Index]), ""
+}
+
+// idMatcher finds the pushed row p by its id, narrowed by the chain and
+// action it was pushed with. An empty one is left out, never filled in:
+// RouterOS does not match action=accept on a rule whose action was never
+// set. .id has to come first in the where.
+func idMatcher(p ingest.FilterRule) string {
+	s := "[find where .id=" + p.ID
+	if p.Chain != "" {
+		s += " chain=" + export.Quote(p.Chain)
+	}
+	if p.Action != "" {
+		s += " action=" + export.Quote(p.Action)
+	}
+	return s + "]"
+}
+
+// sameRule reports whether export rule r and pushed row p agree on every
+// matcher both carry. disabled, logging and counters are left out: they
+// change without making it another rule.
+func sameRule(r export.Rule, p ingest.FilterRule) bool {
+	return r.Chain == p.Chain &&
+		effectiveFilterAction(r.Action) == effectiveFilterAction(p.Action) &&
+		r.Comment == p.Comment &&
+		r.SrcAddress == p.SrcAddress &&
+		r.SrcAddressList == p.SrcAddressList &&
+		r.DstAddress == p.DstAddress &&
+		r.Protocol == p.Protocol &&
+		r.DstPort == string(p.DstPort) &&
+		r.InInterface == p.InInterface &&
+		r.InInterfaceList == p.InInterfaceList &&
+		r.OutInterface == p.OutInterface &&
+		r.ConnectionState == strings.Join(p.ConnectionState, ",")
 }
 
 // matchIndex is what matcherFor reads, built once per render by
 // newMatchIndex so each lookup is constant time (#1602 P2-X1: scanning
 // every rule for every selected rule was quadratic). comments counts each
 // comment across the export's filter rules and the push's dynamic rows;
-// rows is the push's non-dynamic rows.
+// rows is the push's non-dynamic rows; idsKnown whether the push marks its
+// dynamic rows and gives every other row its id; sameCount whether rows
+// and the export have the same number of rules.
 type matchIndex struct {
-	comments     map[string]int
-	rows         []ingest.FilterRule
-	havePushed   bool
-	dynamicKnown bool
+	comments   map[string]int
+	rows       []ingest.FilterRule
+	havePushed bool
+	idsKnown   bool
+	sameCount  bool
 }
 
 func newMatchIndex(rules []export.Rule, pushed []ingest.FilterRule, havePushed bool) matchIndex {
@@ -518,11 +553,17 @@ func newMatchIndex(rules []export.Rule, pushed []ingest.FilterRule, havePushed b
 			comments[p.Comment]++
 		}
 	}
+	rows := nonDynamicFilterRules(pushed)
+	idsKnown := dynamicKnown(pushed)
+	for _, p := range rows {
+		idsKnown = idsKnown && p.ID != ""
+	}
 	return matchIndex{
-		comments:     comments,
-		rows:         nonDynamicFilterRules(pushed),
-		havePushed:   havePushed,
-		dynamicKnown: dynamicKnown(pushed),
+		comments:   comments,
+		rows:       rows,
+		havePushed: havePushed,
+		idsKnown:   idsKnown,
+		sameCount:  len(rows) == len(rules),
 	}
 }
 
@@ -532,7 +573,7 @@ func newMatchIndex(rules []export.Rule, pushed []ingest.FilterRule, havePushed b
 // itself used (prefixFor, else the rule's own) so the two outputs can
 // never disagree about what a rule ends up logging as. pushed is the
 // device's latest pushed filter table (nil when none) and havePushed
-// whether one is held, for matcherFor's numbers=. reason is non-empty,
+// whether one is held, for matcherFor's rule ids. reason is non-empty,
 // and commands empty, when a selected rule cannot be addressed: the
 // sentence for the first such rule (#1602 A3-F1).
 func buildTuneLoggingCommands(ex *export.Export, selected []int, prefixFor export.LogPrefixFunc, pushed []ingest.FilterRule, havePushed bool) (commands, reason string) {
@@ -564,7 +605,7 @@ func buildTuneLoggingCommands(ex *export.Export, selected []int, prefixFor expor
 		}
 		matcher, why := matcherFor(r, m)
 		if why != "" {
-			return "", fmt.Sprintf("rule %d (action=%s, comment %q) can only be picked out by its position in the router's rule list, and MikroView cannot be sure of that position: %s; or untick the rule, or give it a comment no other rule has and export again.", r.Index, effectiveFilterAction(r.Action), r.Comment, why)
+			return "", fmt.Sprintf("rule %d (action=%s, comment %q) has no comment of its own to be found by, and MikroView cannot be sure of its id on the router: %s; or untick the rule, or give it a comment no other rule has and export again.", r.Index, effectiveFilterAction(r.Action), r.Comment, why)
 		}
 		lines = append(lines, fmt.Sprintf("/ip firewall filter set %s log=yes log-prefix=%s", matcher, export.Quote(prefix)))
 	}

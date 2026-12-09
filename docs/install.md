@@ -77,7 +77,7 @@ docker run -d --name mikroview --restart unless-stopped \
 ```
 
 This is the one `docker run` `install.sh` shows you before running, but not
-the two throwaway helper-container runs it makes ahead of it to give a fresh
+the throwaway helper-container run it makes ahead of it to give a fresh
 install a key. Running the line above yourself skips that, and **MikroView
 refuses to start without a key** ([CFG-0083](configuration.md#cfg-0083)).
 Make it first, as below.
@@ -96,9 +96,8 @@ named volume the `docker run` line above uses, one command makes it:
 docker run --rm -v mikroview-etc:/etc/mikroview alpine sh -c '
   set -e
   mkdir -p /etc/mikroview/keys
-  head -c 32 /dev/urandom | base64 > /etc/mikroview/keys/history.key
+  (umask 077; set -C; head -c 32 /dev/urandom | base64 > /etc/mikroview/keys/history.key)
   chown 1000:1000 /etc/mikroview/keys/history.key
-  chmod 600 /etc/mikroview/keys/history.key
 '
 ```
 
@@ -112,12 +111,16 @@ understand:
   Doing it in a helper container means the key is created inside the
   volume and never appears on your command line or screen.
 - `mkdir -p .../keys` makes the folder MikroView looks in.
+- `umask 077` makes the key file readable by its owner only, from the
+  moment it exists.
+- `set -C` refuses to write over a file that is already there. If you paste
+  this twice, the second run stops with an error (`File exists`) and your
+  key is left alone. The brackets keep both settings to this one line.
 - `head -c 32 /dev/urandom | base64 > .../history.key` takes 32 random
   bytes from the operating system and writes them out as text. MikroView
   needs at least 32 bytes.
 - `chown 1000:1000` hands the file to the account MikroView runs as. Without
   it MikroView cannot read the file and stops with `permission denied`.
-- `chmod 600` makes the file readable by that account only.
 
 **Keep a copy of the key somewhere safe, apart from your data** (a password
 manager, or an encrypted backup). Without it nothing MikroView sealed can be
@@ -254,16 +257,16 @@ mikroview/
 
 ```sh
 mkdir -p mikroview/keys
-head -c 32 /dev/urandom | base64 > mikroview/keys/history.key
-sudo chown 1000:1000 mikroview/keys/history.key && chmod 600 mikroview/keys/history.key
+(umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key) &&
+  sudo chown 1000:1000 mikroview/keys/history.key
 ```
 
 Why each line:
 
 - `mkdir -p mikroview/keys` makes the `keys` folder inside the app folder. The compose file mounts the whole `mikroview/` folder at `/etc/mikroview`, and MikroView looks for `keys/history.key` there with nothing else set.
+- `umask 077` makes the key file readable by its owner only, from the moment it exists. `set -C` refuses to write over a key that is already there: pasted twice, the second run stops with an error and your key is left alone. The brackets keep both settings to this one line.
 - `head -c 32 /dev/urandom | base64 > ...` writes 32 random bytes, as text, to the key file. The key stays on this machine; nothing prints it. MikroView needs at least 32 bytes.
-- `sudo chown 1000:1000 ...` hands the file to the account the container runs as (uid `1000`). If you skip it and the file is yours but not uid 1000's, MikroView cannot read it and stops with `permission denied`. If your own account is uid 1000 (the first account on most Linux hosts) it already is, and `sudo` is harmless.
-- `chmod 600 ...` lets only that account read it.
+- `sudo chown 1000:1000 ...` hands the file to the account the container runs as (uid `1000`). If you skip it and the file is yours but not uid 1000's, MikroView cannot read it and stops with `permission denied`. If your own account is uid 1000 (the first account on most Linux hosts) it already is, and `sudo` is harmless. The `&&` before it means it runs only if the key was just made.
 
 **Keep a copy of the key somewhere safe, apart from `mikroview/data`** (a password manager, or an encrypted backup). Without the key the sealed accounts cannot be read, and a lost key cannot be recovered. Do not put it inside `mikroview/data`: a key kept beside the files it protects protects nothing.
 

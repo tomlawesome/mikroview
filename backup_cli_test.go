@@ -124,6 +124,7 @@ func TestRestoreWithoutForceRefusesToOverwriteAnExistingCorruptFile(t *testing.T
 	t.Setenv("MIKROVIEW_CONFIG", "")
 	t.Setenv("MIKROVIEW_POSTGRES_DSN_FILE", "")
 	t.Setenv("MIKROVIEW_AUTH_STORE_PATH", authPath)
+	mountRestoreKey(t)
 
 	backupPath := filepath.Join(dir, "mikroview.backup")
 	if err := writeBackup(backupPath, true, map[string][]byte{"auth": []byte(`{"users":[]}`)}); err != nil {
@@ -188,6 +189,7 @@ func TestBackupRestoreCarriesSchemaSoNoMigrationReruns(t *testing.T) {
 	dstDir := t.TempDir()
 	newAuthPath := filepath.Join(dstDir, "users.json")
 	t.Setenv("MIKROVIEW_AUTH_STORE_PATH", newAuthPath)
+	mountRestoreKey(t) // after the backup: a keyed backup refuses the plaintext source
 
 	if code := runRestore([]string{backupPath}); code != 0 {
 		t.Fatalf("runRestore = %d, want 0", code)
@@ -238,6 +240,7 @@ func TestRestoreRefusesASchemaDocumentNewerThanThisBuildKnows(t *testing.T) {
 	t.Setenv("MIKROVIEW_CONFIG", "")
 	t.Setenv("MIKROVIEW_POSTGRES_DSN_FILE", "")
 	t.Setenv("MIKROVIEW_AUTH_STORE_PATH", authPath)
+	mountRestoreKey(t)
 
 	tooNew, err := json.Marshal(struct {
 		Schema  int64  `json:"schema"`
@@ -418,6 +421,7 @@ func TestRestoreRollsBackEveryStoreWhenOneWriteFails(t *testing.T) {
 	t.Setenv("MIKROVIEW_ENTITIES_STORE_PATH", entitiesPath)
 	t.Setenv("MIKROVIEW_COVERAGE_STORE_PATH", coveragePath)
 	t.Setenv("MIKROVIEW_HOSTS_STORE_PATH", hostsPath)
+	mountRestoreKey(t)
 
 	backupPath := filepath.Join(dir, "mikroview.backup")
 	stores := map[string][]byte{
@@ -475,6 +479,7 @@ func TestRestoreRemovesTheMarkerOnSuccess(t *testing.T) {
 	t.Setenv("MIKROVIEW_CONFIG", "")
 	t.Setenv("MIKROVIEW_POSTGRES_DSN_FILE", "")
 	t.Setenv("MIKROVIEW_AUTH_STORE_PATH", authPath)
+	mountRestoreKey(t)
 
 	backupPath := filepath.Join(dir, "mikroview.backup")
 	if err := writeBackup(backupPath, true, map[string][]byte{"auth": []byte(`{"users":[]}`)}); err != nil {
@@ -527,6 +532,7 @@ func TestRestoreLeavesTheMarkerWhenRollbackCannotFullyRecover(t *testing.T) {
 	t.Setenv("MIKROVIEW_POSTGRES_DSN_FILE", "")
 	t.Setenv("MIKROVIEW_AUTH_STORE_PATH", authPath)
 	t.Setenv("MIKROVIEW_HOSTS_STORE_PATH", hostsPath)
+	mountRestoreKey(t)
 
 	backupPath := filepath.Join(dir, "mikroview.backup")
 	if err := writeBackup(backupPath, true, map[string][]byte{"hosts": []byte(`{"marker":"new-hosts"}`)}); err != nil {
@@ -565,6 +571,7 @@ func TestRestoreLeavesTheMarkerWhenTheVaultBundleFailsAfterStoresLand(t *testing
 	t.Setenv("MIKROVIEW_POSTGRES_DSN_FILE", "")
 	t.Setenv("MIKROVIEW_AUTH_STORE_PATH", authPath)
 	t.Setenv("MIKROVIEW_BACKUP_VAULT_DIR", vaultDir)
+	mountRestoreKey(t)
 
 	badBundle, err := json.Marshal(vaultBundle{Files: map[string][]byte{"../escape": []byte("x")}})
 	if err != nil {
@@ -661,6 +668,7 @@ func TestRestoreSkipsARetiredStoreAndRestoresTheRest(t *testing.T) {
 	t.Setenv("MIKROVIEW_CONFIG", "")
 	t.Setenv("MIKROVIEW_POSTGRES_DSN_FILE", "")
 	t.Setenv("MIKROVIEW_AUTH_STORE_PATH", authPath)
+	mountRestoreKey(t)
 
 	backupPath := filepath.Join(dir, "mikroview.backup")
 	stores := map[string][]byte{
@@ -689,6 +697,7 @@ func TestRestoreRefusesAnUnknownStoreNotOnTheRetiredList(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("MIKROVIEW_CONFIG", "")
 	t.Setenv("MIKROVIEW_POSTGRES_DSN_FILE", "")
+	mountRestoreKey(t)
 
 	backupPath := filepath.Join(dir, "mikroview.backup")
 	stores := map[string][]byte{

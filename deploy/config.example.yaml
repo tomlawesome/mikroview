@@ -91,12 +91,14 @@ devices:
 # mikroview/keys/history.key in the app folder. install.sh generates one
 # for you on a fresh install; otherwise make your own before the first
 # start, and keep a copy somewhere safe (a lost key means the sealed
-# accounts cannot be read). Generate it with:
-#   head -c 32 /dev/urandom | base64 > /run/secrets/mikroview-history.key
+# accounts cannot be read). Generate it with (it is private from the
+# start, and refuses to replace a key that is already there):
+#   mkdir -p /run/secrets
+#   (umask 077; set -C; head -c 32 /dev/urandom | base64 > /run/secrets/mikroview-history.key)
 # The key file has to be readable by the container's user (uid 1000),
 # the same rule as every other file you mount in -- if it is not,
 # MikroView refuses to start with "permission denied":
-#   sudo chown 1000:1000 mikroview-history.key && chmod 600 mikroview-history.key
+#   sudo chown 1000:1000 /run/secrets/mikroview-history.key
 # Off keeps what was already retained on disk and just stops adding to
 # it; MikroView warns where the files are. See docs/configuration.md's
 # "On-disk event history" section for what the encryption does and

@@ -38,7 +38,9 @@ func within1602(limit time.Duration, fn func()) bool {
 	}
 }
 
-// refMatcherFor is matcherFor as it stood before #1602.
+// refMatcherFor is matcherFor as the #1627 specification words it (the
+// pre-#1602 shape, with the id matcher and the two new refusals): a comment
+// found once; otherwise the id of the pushed row the export rule agrees with.
 func refMatcherFor(rules []export.Rule, r export.Rule, pushed []ingest.FilterRule, havePushed bool) (matcher, why string) {
 	if r.Comment != "" {
 		count := 0
@@ -57,15 +59,29 @@ func refMatcherFor(rules []export.Rule, r export.Rule, pushed []ingest.FilterRul
 		}
 	}
 	rows := nonDynamicFilterRules(pushed)
+	noID := false
+	for _, row := range rows {
+		if pushField1627(row, "ID") == "" {
+			noID = true
+		}
+	}
 	switch {
 	case !havePushed:
 		return "", "it has no rule list from this router yet (one arrives with each push, about every 20 minutes, and none is kept across a MikroView restart). Wait for the next push, then render again"
-	case !dynamicKnown(pushed):
-		return "", "this router is still running an older setup block, whose push does not mark the rows RouterOS adds itself (fasttrack adds one). Paste the setup block again on the router (Run setup…), wait for its next push (about 20 minutes), then render again"
-	case r.Index < 0 || r.Index >= len(rows):
-		return "", "the router's last push has fewer rules than this export. Wait for its next push (about 20 minutes), then render again"
+	case !dynamicKnown(pushed) || noID:
+		return "", "this router is still running an older setup block, whose push does not send each rule's id. Paste the setup block again on the router (Run setup…), wait for its next push (about 20 minutes), then render again"
+	case len(rows) != len(rules) || r.Index < 0 || r.Index >= len(rows) || !agree1627(r, rows[r.Index]):
+		return "", "the router's last push and this export do not show the same rule at this place in the list. Export again, wait for the router's next push (about 20 minutes), then render again"
 	}
-	return fmt.Sprintf("[find numbers=%d]", int(rows[r.Index].Ordinal)), ""
+	row := rows[r.Index]
+	m := "[find where .id=" + pushField1627(row, "ID")
+	if row.Chain != "" {
+		m += " chain=" + export.Quote(row.Chain)
+	}
+	if row.Action != "" {
+		m += " action=" + export.Quote(row.Action)
+	}
+	return m + "]", ""
 }
 
 // refBuildCommands is buildTuneLoggingCommands as it stood before #1602.
@@ -99,7 +115,7 @@ func refBuildCommands(ex *export.Export, selected []int, prefixFor export.LogPre
 		}
 		matcher, why := refMatcherFor(ex.FilterRules, r, pushed, havePushed)
 		if why != "" {
-			return "", fmt.Sprintf("rule %d (action=%s, comment %q) can only be picked out by its position in the router's rule list, and MikroView cannot be sure of that position: %s; or untick the rule, or give it a comment no other rule has and export again.", r.Index, effectiveFilterAction(r.Action), r.Comment, why)
+			return "", fmt.Sprintf("rule %d (action=%s, comment %q) has no comment of its own to be found by, and MikroView cannot be sure of its id on the router: %s; or untick the rule, or give it a comment no other rule has and export again.", r.Index, effectiveFilterAction(r.Action), r.Comment, why)
 		}
 		lines = append(lines, fmt.Sprintf("/ip firewall filter set %s log=yes log-prefix=%s", matcher, export.Quote(prefix)))
 	}
@@ -153,24 +169,41 @@ func TestTuneLoggingCommandsUnchanged1602(t *testing.T) {
 	prefixFor := renderPrefixFunc(ex)
 	all := []int{0, 1, 2, 3, 4, 5}
 
-	full := pushRows1602(t, `{"ordinal":0,"chain":"forward","action":"drop","comment":"special","dynamic":true},`+
+	// Each row carries the export rule's own fields (the export's rule i is
+	// the i-th non-dynamic row) and an id.
+	full := pushRows1602(t, `{"ordinal":0,"id":"*F","chain":"forward","action":"drop","comment":"special","dynamic":true},`+
+		`{"ordinal":1,"id":"*1","chain":"forward","action":"drop","comment":"uniq","dynamic":false},`+
+		`{"ordinal":2,"id":"*2","chain":"forward","action":"drop","comment":"shared","dynamic":false},`+
+		`{"ordinal":3,"id":"*3","chain":"forward","action":"drop","comment":"shared","dynamic":false},`+
+		`{"ordinal":4,"id":"*4","chain":"forward","action":"drop","comment":"dyn","dynamic":false},`+
+		`{"ordinal":5,"id":"*5","chain":"forward","action":"drop","dynamic":false},`+
+		`{"ordinal":6,"id":"*6","chain":"input","action":"accept","comment":"tail","dynamic":false}`)
+	dynShared := pushRows1602(t, `{"ordinal":0,"id":"*F","chain":"forward","action":"drop","comment":"dyn","dynamic":true},`+
+		`{"ordinal":1,"id":"*1","chain":"forward","action":"drop","comment":"uniq","dynamic":false},`+
+		`{"ordinal":2,"id":"*2","chain":"forward","action":"drop","comment":"shared","dynamic":false},`+
+		`{"ordinal":3,"id":"*3","chain":"forward","action":"drop","comment":"shared","dynamic":false},`+
+		`{"ordinal":4,"id":"*4","chain":"forward","action":"drop","comment":"dyn","dynamic":false},`+
+		`{"ordinal":5,"id":"*5","chain":"forward","action":"drop","dynamic":false},`+
+		`{"ordinal":6,"id":"*6","chain":"input","action":"accept","comment":"tail","dynamic":false}`)
+	noIDs := pushRows1602(t, `{"ordinal":0,"chain":"forward","action":"drop","comment":"special","dynamic":true},`+
 		`{"ordinal":1,"chain":"forward","action":"drop","comment":"uniq","dynamic":false},`+
 		`{"ordinal":2,"chain":"forward","action":"drop","comment":"shared","dynamic":false},`+
 		`{"ordinal":3,"chain":"forward","action":"drop","comment":"shared","dynamic":false},`+
 		`{"ordinal":4,"chain":"forward","action":"drop","comment":"dyn","dynamic":false},`+
 		`{"ordinal":5,"chain":"forward","action":"drop","dynamic":false},`+
 		`{"ordinal":6,"chain":"input","action":"accept","comment":"tail","dynamic":false}`)
-	dynShared := pushRows1602(t, `{"ordinal":0,"chain":"forward","action":"drop","comment":"dyn","dynamic":true},`+
-		`{"ordinal":1,"chain":"forward","action":"drop","comment":"uniq","dynamic":false},`+
-		`{"ordinal":2,"chain":"forward","action":"drop","comment":"shared","dynamic":false},`+
-		`{"ordinal":3,"chain":"forward","action":"drop","comment":"shared","dynamic":false},`+
-		`{"ordinal":4,"chain":"forward","action":"drop","comment":"dyn","dynamic":false},`+
-		`{"ordinal":5,"chain":"forward","action":"drop","dynamic":false},`+
-		`{"ordinal":6,"chain":"input","action":"accept","comment":"tail","dynamic":false}`)
+	// Rule 4 of the export is edited on the router: another chain.
+	disagree := pushRows1602(t, `{"ordinal":0,"id":"*F","chain":"forward","action":"drop","comment":"special","dynamic":true},`+
+		`{"ordinal":1,"id":"*1","chain":"forward","action":"drop","comment":"uniq","dynamic":false},`+
+		`{"ordinal":2,"id":"*2","chain":"forward","action":"drop","comment":"shared","dynamic":false},`+
+		`{"ordinal":3,"id":"*3","chain":"forward","action":"drop","comment":"shared","dynamic":false},`+
+		`{"ordinal":4,"id":"*4","chain":"forward","action":"drop","comment":"dyn","dynamic":false},`+
+		`{"ordinal":5,"id":"*5","chain":"input","action":"drop","dynamic":false},`+
+		`{"ordinal":6,"id":"*6","chain":"input","action":"accept","comment":"tail","dynamic":false}`)
 	keyless := pushRows1602(t, `{"ordinal":0,"chain":"forward","action":"drop","comment":"uniq"},`+
 		`{"ordinal":1,"chain":"forward","action":"drop","comment":"shared"}`)
-	short := pushRows1602(t, `{"ordinal":0,"chain":"forward","action":"drop","comment":"uniq","dynamic":false},`+
-		`{"ordinal":1,"chain":"forward","action":"drop","comment":"shared","dynamic":false}`)
+	short := pushRows1602(t, `{"ordinal":0,"id":"*1","chain":"forward","action":"drop","comment":"uniq","dynamic":false},`+
+		`{"ordinal":1,"id":"*2","chain":"forward","action":"drop","comment":"shared","dynamic":false}`)
 
 	cases := []struct {
 		name       string
@@ -188,6 +221,10 @@ func TestTuneLoggingCommandsUnchanged1602(t *testing.T) {
 		{"push without the dynamic field", []int{1}, keyless, true},
 		{"push without the dynamic field, unique", []int{0}, keyless, true},
 		{"push shorter than export", []int{2}, short, true},
+		{"no ids in the push", []int{1, 4}, noIDs, true},
+		{"no ids, unique comment", []int{0}, noIDs, true},
+		{"selected row disagrees", []int{4}, disagree, true},
+		{"another row disagrees", []int{1, 2}, disagree, true},
 		{"push shorter, first rule unique", []int{0, 1}, short, true},
 		{"everything selected, full push", all, full, true},
 		{"everything selected, no push", all, nil, false},
