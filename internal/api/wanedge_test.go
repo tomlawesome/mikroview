@@ -654,3 +654,124 @@ func TestWANDoorsInterfaceListRuleOnAnotherInterfaceIsNotADoorWithMembership(t *
 		t.Fatalf("got doors %+v unjudged %+v, want neither", dev.Doors, dev.Unjudged)
 	}
 }
+
+// A4-F1: negated and built-in interface lists. Both-table rows carry the same
+// condition on one input accept (#1) and one dst-nat rule (#4).
+func wanNegationBoth(cond string) (string, string) {
+	return `{"ordinal":1,"chain":"input","action":"accept","protocol":"tcp","dstPort":8291,` + cond + `}`,
+		`{"ordinal":4,"chain":"dstnat","action":"dst-nat","protocol":"tcp","dstPort":8080,` + cond + `,"toAddresses":"192.0.2.2"}`
+}
+
+func wanNegationInput(cond string) string {
+	return `{"ordinal":1,"chain":"input","action":"accept","protocol":"tcp","dstPort":8291,` + cond + `}`
+}
+
+func wanWantDoors(t *testing.T, dev wanDeviceDoors, doors, unjudged int) {
+	t.Helper()
+	if len(dev.Doors) != doors || len(dev.Unjudged) != unjudged {
+		t.Fatalf("want %d doors and %d unjudged, got doors %+v unjudged %+v", doors, unjudged, dev.Doors, dev.Unjudged)
+	}
+}
+
+func wanWantUnjudgedScope(t *testing.T, dev wanDeviceDoors, scope string) {
+	t.Helper()
+	if len(dev.Doors) != 0 || len(dev.Unjudged) != 1 || dev.Unjudged[0].Scope != scope {
+		t.Fatalf("want 0 doors and one unjudged with scope %q, got doors %+v unjudged %+v", scope, dev.Doors, dev.Unjudged)
+	}
+}
+
+func wanDoorsDev(t *testing.T, filter, nat, members string) wanDeviceDoors {
+	t.Helper()
+	ts := wanMembersServer(t, filter, nat, members)
+	return getWANDoors(t, ts, "?device=core&wan=uplink0").Devices[0]
+}
+
+func TestWANDoorsNegatedListNotHoldingTheWANIsADoor(t *testing.T) {
+	f, n := wanNegationBoth(`"inInterfaceList":"!LAN"`)
+	wanWantDoors(t, wanDoorsDev(t, f, n, wanTestMembers), 2, 0)
+}
+
+func TestWANDoorsNegatedListAbsentFromMembersIsADoor(t *testing.T) {
+	wanWantDoors(t, wanDoorsDev(t, wanNegationInput(`"inInterfaceList":"!GUEST"`), "", wanTestMembers), 1, 0)
+}
+
+func TestWANDoorsNegatedListWithSourceRestrictionStaysUnjudged(t *testing.T) {
+	dev := wanDoorsDev(t, wanNegationInput(`"inInterfaceList":"!LAN","srcAddress":"203.0.113.0/24"`), "", wanTestMembers)
+	wanWantUnjudgedScope(t, dev, "src-address=203.0.113.0/24")
+}
+
+func TestWANDoorsBuiltinAllHoldsTheWAN(t *testing.T) {
+	f, n := wanNegationBoth(`"inInterfaceList":"all"`)
+	wanWantDoors(t, wanDoorsDev(t, f, n, wanTestMembers), 2, 0)
+}
+
+func TestWANDoorsNegatedBuiltinNoneIsADoor(t *testing.T) {
+	wanWantDoors(t, wanDoorsDev(t, wanNegationInput(`"inInterfaceList":"!none"`), "", wanTestMembers), 1, 0)
+}
+
+func TestWANDoorsBuiltinDynamicAndStaticAreUnjudged(t *testing.T) {
+	for _, v := range []string{"dynamic", "static", "!dynamic", "!static"} {
+		t.Run(v, func(t *testing.T) {
+			dev := wanDoorsDev(t, wanNegationInput(`"inInterfaceList":"`+v+`"`), "", wanTestMembers)
+			wanWantUnjudgedScope(t, dev, "in-interface-list="+v)
+		})
+	}
+}
+
+func TestWANDoorsMalformedNegationIsUnjudged(t *testing.T) {
+	for _, v := range []string{"!", "!!LAN"} {
+		t.Run(v, func(t *testing.T) {
+			dev := wanDoorsDev(t, wanNegationInput(`"inInterfaceList":"`+v+`"`), "", wanTestMembers)
+			wanWantUnjudgedScope(t, dev, "in-interface-list="+v)
+		})
+	}
+}
+
+func TestWANDoorsNegatedInInterfaceIsADoor(t *testing.T) {
+	f, n := wanNegationBoth(`"inInterface":"!lan-port2"`)
+	wanWantDoors(t, wanDoorsDev(t, f, n, wanTestMembers), 2, 0)
+}
+
+func TestWANDoorsNegatedInterfaceAndNegatedListIsADoor(t *testing.T) {
+	wanWantDoors(t, wanDoorsDev(t, wanNegationInput(`"inInterface":"!lan-port2","inInterfaceList":"!LAN"`), "", wanTestMembers), 1, 0)
+}
+
+// Guards: these pass before and after the fix.
+func TestWANDoorsNegatedListHoldingTheWANIsNotADoor(t *testing.T) {
+	f, n := wanNegationBoth(`"inInterfaceList":"!WAN"`)
+	wanWantDoors(t, wanDoorsDev(t, f, n, wanTestMembers), 0, 0)
+}
+
+func TestWANDoorsBuiltinNoneAndNegatedAllAreNotDoors(t *testing.T) {
+	for _, v := range []string{"none", "!all"} {
+		t.Run(v, func(t *testing.T) {
+			wanWantDoors(t, wanDoorsDev(t, wanNegationInput(`"inInterfaceList":"`+v+`"`), "", wanTestMembers), 0, 0)
+		})
+	}
+}
+
+func TestWANDoorsNegatedWANInterfaceIsNotADoor(t *testing.T) {
+	wanWantDoors(t, wanDoorsDev(t, wanNegationInput(`"inInterface":"!uplink0"`), "", wanTestMembers), 0, 0)
+}
+
+func TestWANDoorsNegatedListWithoutPushedMembershipStaysUnjudged(t *testing.T) {
+	dev := wanDoorsDev(t, wanNegationInput(`"inInterfaceList":"!LAN"`), "", "")
+	wanWantUnjudgedScope(t, dev, "in-interface-list=!LAN")
+}
+
+// A membership push that carries zero rows is a known-empty membership, so
+// the list holds nothing and its negation holds the WAN.
+func TestWANDoorsNegatedListWithEmptyMembershipPushIsADoor(t *testing.T) {
+	wanWantDoors(t, wanDoorsDev(t, wanNegationInput(`"inInterfaceList":"!LAN"`), "", " "), 1, 0)
+}
+
+// A malformed in-interface negation cannot be judged: it goes to
+// Unjudged with its value verbatim, never to silence (#1634).
+func TestWANDoorsMalformedInterfaceNegationIsUnjudged(t *testing.T) {
+	for _, v := range []string{"!", "!!uplink0"} {
+		t.Run(v, func(t *testing.T) {
+			dev := wanDoorsDev(t, wanNegationInput(`"inInterface":"`+v+`"`), "", wanTestMembers)
+			wanWantUnjudgedScope(t, dev, "in-interface="+v)
+		})
+	}
+}

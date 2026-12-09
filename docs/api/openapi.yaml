@@ -78,6 +78,27 @@ tags:
   - {name: 'Router backups', description: 'Router backup vault'}
   - {name: 'Account', description: 'The signed-in user''s own settings'}
   - {name: 'System', description: 'Health, upgrade, audit and the CA certificate'}
+  - name: 'Sign-in'
+    description: >-
+      Sign-in, second factors, passkeys, sessions and accounts. The routes come
+      from the sign-in library MikroView uses, and `#NN` numbers in these
+      descriptions are that library's issue numbers, not MikroView's. Terms used
+      below. A remembered browser is one the account has signed in from before,
+      recognised by a cookie. A relying party is the site name and address a
+      passkey is tied to; it is ready when the server knows its own address. A
+      passkey exchange has two steps: a `begin` route hands the browser a
+      challenge, and a second route takes the browser's signed answer. A short
+      cookie holds the challenge between the two steps (the exchange cookie).
+      A sign-in step still owed is announced in the `X-Auth-Gate` header, and
+      until the account finishes it only the routes for that step work. The
+      steps are changing the password, setting up a second factor and
+      registering a passkey. A limiter counts failed sign-ins per client address
+      and per account, and a route that "counts" an attempt adds one to that
+      tally.
+
+      MikroView leaves passkey-alone sign-in off, so `POST /api/auth/login/passkey/begin`
+      and `POST /api/auth/login/passkey` always answer `404` here.
+
   - {name: 'Sign-in', description: 'Sign-in, sessions, second factors, passkeys, single sign-on and user administration'}
   - {name: 'Tokens', description: 'API and ingest tokens (admin)'}
 security:
@@ -109,8 +130,7 @@ paths:
       description: >-
         Rate-limited per client address and per account; only a right password, or a
         server error, hands the attempt back. A password reset clears the account's
-        own count, not the address's (#86). A browser the account remembers (the
-        known-browser cookie) shares the account's known-browser allowance past
+        own count, not the address's (#86). A browser the account remembers (the remembered-browser cookie) shares the account's remembered-browser allowance past
         either limit (#44). On an account with no second factor this signs in and
         sets the session cookie. On an account holding one it does not: it sets a
         short-lived pending-login cookie and names the factors to ask for next, and
@@ -187,11 +207,11 @@ paths:
       summary: 'Finish a refused or held sign-in with the escape code from the server log'
       description: >-
         Lets through a sign-in the unusual-sign-in policy refused or held (#66,
-        ADR-0011). Only a lone admin -- an admin with no other admin able to act --
+        sign-in library ADR-0011). Only a lone admin -- an admin with no other admin able to act --
         is ever offered it: `login`, `login/factor` or `login/passkey` answered
         `403` `sign-in-refused`, or held the sign-in for a confirmation code or a
         passkey, and set the escape cookie, and the server wrote a one-time code to
-        its own log (or handed it to the application's `Config.OnEscapeCode`);
+        its own log (or handed it to the application's own escape-code hook);
         nothing in any response carries it. `code` is that code, `xxxx-xxxx-xxxx-
         xxxx`, in either case, with or without the dashes. The code is useless
         without the cookie, and the cookie without the code. Shares the login rate
@@ -231,7 +251,7 @@ paths:
         the pending-login cookie it set. `code` is a current authenticator-app code
         or one unused recovery code (spent on use). `assertion` is the browser's
         answer to the options `POST /api/auth/login/factor/begin` gave, checked
-        against the passkey ceremony cookie that route set. Shares the login rate
+        against the passkey exchange cookie that route set. Shares the login rate
         limit; begin's own count is separate and is not handed back here. Sets the
         session cookie on success. Like `login`, the completed sign-in is first
         judged for unusual-sign-in signals and may be refused (`403` `sign-in-
@@ -281,13 +301,12 @@ paths:
         The passkey half of the second login step, reached with the pending-login
         cookie `POST /api/auth/login` set. Answers the W3C request options for
         `navigator.credentials.get()`, allowing only the account's passkeys
-        registered for the current relying party, and sets the passkey ceremony
-        cookie (sealed, path `/api/auth/login`, five minutes; each challenge is
+        registered for the current relying party, and sets the passkey exchange cookie (sealed, path `/api/auth/login`, five minutes; each challenge is
         usable once). Takes no body.
       security: [{csrfHeader: []}]
       responses:
         '200':
-          description: 'The request options; sets the passkey ceremony cookie.'
+          description: 'The request options; sets the passkey exchange cookie.'
           content:
             application/json: {schema: {type: object}}
         '401':
@@ -312,16 +331,16 @@ paths:
       operationId: postApiAuthLoginPasskey
       summary: 'Sign in with a passkey alone'
       description: >-
-        Completes the ceremony `POST /api/auth/login/passkey/begin` started (#77,
-        NIST SP 800-63B-4: a user-verifying passkey is a multi-factor cryptographic
-        authenticator, AAL2). The account is the one the assertion's user handle
+        MikroView leaves passkey-alone sign-in off, so this route answers `404`.
+        Completes the exchange `POST /api/auth/login/passkey/begin` started (#77; NIST SP 800-63B-4 treats a passkey that checks the
+        person as a multi-factor authenticator). The account is the one the assertion's user handle
         names, read before the signature is checked, and from then on this is a
         password attempt on it for the limiter: the account's lockout and disable,
-        the address ban and limit and the known-browser allowance all apply (`429`
-        before the signature is looked at), and a refused assertion keeps its
-        reservation, counted. A completed sign-in gives back this attempt and the
-        one `begin` took, and resets the account's count. A sign-in the policy
-        refuses or holds gives both back too, without resetting the count. A wrong
+        the address ban and limit and the remembered-browser allowance all apply (`429`
+        before the signature is looked at), and a refused assertion still counts as an
+        attempt. A completed sign-in gives back this attempt and the one `begin`
+        took, and resets the account's count. A sign-in the policy refuses or holds
+        gives both back too, without resetting the count. A wrong
         or unknown credential does not count toward the account's run of second-
         factor failures (no password was presented).
       security: [{csrfHeader: []}]
@@ -358,18 +377,20 @@ paths:
       operationId: postApiAuthLoginPasskeyBegin
       summary: 'Start a sign-in with a passkey alone'
       description: >-
+        MikroView leaves passkey-alone sign-in off, so this route answers `404`.
+
         Answers the W3C request options for `navigator.credentials.get()` with no
         allowed credentials -- the browser offers its own passkeys for this relying
         party, or its autofill does (conditional mediation) -- and user verification
         required (#77). Reached with no session and no cookie, and takes no body.
-        Sets the sign-in ceremony cookie (sealed, path `/api/auth`, five minutes;
+        Sets the sign-in exchange cookie (sealed, path `/api/auth`, five minutes;
         each challenge is usable once); the same options and cookie serve `POST
         /api/auth/login/passkey` and a passkey resume at `POST
         /api/auth/reauthenticate`.
       security: [{csrfHeader: []}]
       responses:
         '200':
-          description: 'The request options; sets the sign-in ceremony cookie.'
+          description: 'The request options; sets the sign-in exchange cookie.'
           content:
             application/json: {schema: {type: object}}
         '403':
@@ -394,20 +415,20 @@ paths:
       description: >-
         Completes a sign-in the unusual-sign-in policy held for a passkey (#65):
         `login/factor` or the SSO callback set the confirm cookie,
-        `login/prove/begin` set the ceremony cookie, and `assertion` is the
+        `login/prove/begin` set the exchange cookie, and `assertion` is the
         browser's answer to those options. Only the account's own passkey completes
         it -- another account's, one nobody registered, a suspected clone and a
         counter that did not advance are all `401` `invalid-credentials`, saying
         nothing of which. Shares the login rate limit (`429` before the signature is
-        looked at); a refused assertion keeps its reservation, counts as a failed
+        looked at); a refused assertion counts as an attempt and as a failed
         second factor as a wrong confirmation code does, and leaves the ticket open;
-        the ceremony stays open for a corrected one, except after a counter that did
+        the exchange stays open for a corrected one, except after a counter that did
         not advance or a passkey removed while the assertion was checked, either of
-        which spends it. A dead ceremony (no cookie, expired, already used) is `401`
+        which spends it. A dead exchange (no cookie, expired, already used) is `401`
         `step-expired` and counts as a refused assertion does; its cookie is cleared
         and the ticket stays, so `begin` can be asked again. The ticket is used by
         exactly one sign-in and lives 15 minutes. Sets the session cookie on success
-        and clears the confirm and passkey ceremony cookies; the session list, the
+        and clears the confirm and passkey exchange cookies; the session list, the
         sign-in history (marked `confirmed`) and the audit record say how the sign-
         in began (`code` or `sso`), with `action=prove` in the audit detail.
       security: [{csrfHeader: []}]
@@ -445,24 +466,23 @@ paths:
       summary: 'Start the passkey a held sign-in owes'
       description: >-
         Answers the W3C request options for `navigator.credentials.get()` for a
-        sign-in the unusual-sign-in policy held for a passkey (#65, ADR-0009): the
+        sign-in the unusual-sign-in policy held for a passkey (#65, sign-in library ADR-0009): the
         account's own passkeys registered for the current relying party, user
         verification preferred (possession of the key is the point, so a security
         key without a PIN qualifies). Reached with the confirm cookie `login/factor`
-        or the SSO callback set and no session; takes no body. Sets the passkey
-        ceremony cookie (sealed, path `/api/auth/login`, five minutes; each
+        or the SSO callback set and no session; takes no body. Sets the passkey exchange cookie (sealed, path `/api/auth/login`, five minutes; each
         challenge is usable once). It takes nothing on the login limit:
         `login/prove` is what is counted. Each begin is counted on the account's
         passkey-step begin budget, as `login/factor/begin`'s are (#80), and a locked
         or disabled account or a banned address is refused before any challenge,
-        with `login/factor/begin`'s known-browser exceptions: `429` either way.
+        with `login/factor/begin`'s remembered-browser exceptions: `429` either way.
         `404` when the application has no passkeys; `409` while the relying party is
         not ready or the account has no passkey usable here (one removed since the
         sign-in was held).
       security: [{csrfHeader: []}]
       responses:
         '200':
-          description: 'The request options; sets the passkey ceremony cookie.'
+          description: 'The request options; sets the passkey exchange cookie.'
           content:
             application/json: {schema: {type: object}}
         '401':
@@ -547,13 +567,13 @@ paths:
         Where the identity provider sends the browser back. Always redirects when
         SSO is on: to `/` after a sign-in (sets the session cookie), to
         `/?ssoLinked=1` after a link (sets a fresh session cookie), or to the
-        application's `Config.LoginPath` with `?ssoError=` and one of
+        application's sign-in page with `?ssoError=` and one of
         `state_mismatch`, `provider_error`, `verification_failed`, `not_permitted`,
         `login_failed`, `link_session_changed`, `link_identity_taken`,
         `link_failed`, `refused` (every credential right, and the unusual sign-in
         policy refused it, or held it for a code past the account's confirmation-
         code budget, #55, #84). A sign-in held for a confirmation code (#55) instead
-        redirects to `Config.LoginPath` with `?confirm=1` and sets the confirm
+        redirects to the application's sign-in page (`/` in MikroView) with `?confirm=1` and sets the confirm
         cookie, no session cookie; the frontend asks for the code and posts it to
         `POST /api/auth/login/confirm`. One held for a passkey (#65) redirects with
         `?prove=1` instead, and the frontend runs `POST /api/auth/login/prove/begin`
@@ -677,12 +697,12 @@ paths:
       description: >-
         Answers the W3C creation options for `navigator.credentials.create()`,
         excluding the account's passkeys already registered for the current relying
-        party, and sets the registration ceremony cookie (sealed, path
+        party, and sets the registration exchange cookie (sealed, path
         `/api/auth/passkeys`, five minutes). Password-gated (rate-limited re-check),
         as authenticator-app enrolment is; refused for an account with no local
         password before the body is read, and (`409`, after the password) while a
         first factor is on hold waiting for its recovery codes to be confirmed.
-        Reachable at the must-enrol-factor door. The password may be left out for
+        Reachable at the step where a second factor must be set up. The password may be left out for
         the account's first factor within five minutes of the sign-in that verified
         it, exactly as at `POST /api/auth/totp/enrol` (#146); otherwise a missing
         password is `401` `password-required`.
@@ -693,7 +713,7 @@ paths:
           application/json: {schema: {type: object, properties: {password: {type: string}}}}
       responses:
         '200':
-          description: 'The creation options; sets the registration ceremony cookie.'
+          description: 'The creation options; sets the registration exchange cookie.'
           content:
             application/json: {schema: {type: object}}
         '400':
@@ -720,20 +740,19 @@ paths:
       operationId: postApiAuthPasskeysRegisterFinish
       summary: 'Finish registering a passkey'
       description: >-
-        Verifies the browser's credential against the ceremony `register/begin`
+        Verifies the browser's credential against the exchange `register/begin`
         started and stores it. On the account's first second factor of either kind
         the passkey and ten new recovery codes are saved on hold and the codes
         returned once, with `pendingConfirmation` true: the passkey is not live,
         listed or offered at sign-in, and no session changes, until `POST
         /api/auth/recovery-codes/confirm`. On an account that already has a second
         factor the passkey is live at once, with no codes. A refused credential
-        keeps the ceremony cookie, so it can be corrected within the five minutes; a
-        stored passkey, a store refusal and a dead or spent ceremony clear it. A
+        keeps the exchange cookie, so it can be corrected within the five minutes; a
+        stored passkey, a store refusal and a dead or spent exchange clear it. A
         name holding a control or format character, a line or paragraph separator,
-        invalid UTF-8 or U+FFFD is refused with `400` before the ceremony cookie is
-        examined, so the ceremony stays live and the same credential can be finished
-        again with a good name; nothing is stored. Reachable at the must-enrol-
-        factor door.
+        invalid UTF-8 or U+FFFD is refused with `400` before the exchange cookie is
+        examined, so the exchange stays live and the same credential can be finished
+        again with a good name; nothing is stored. Reachable at the step where a second factor must be set up.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody:
         required: true
@@ -976,13 +995,13 @@ paths:
       summary: 'Confirm the first second factor''s recovery codes were saved'
       description: >-
         The caller says "I've saved these" for the recovery codes their account's
-        first second factor was held with (#58; see "First second factor" above).
+        first second factor was held with (#58).
         One write makes the held factor and its codes live; then every other session
         on the account ends, this browser gets a fresh session (sets the session
         cookie), and the factor is audited. Takes no body. `409` when nothing is on
         hold; `401` `step-expired` when the hold ran out (ten minutes) -- the factor
         and codes are deleted, and the caller sets the factor up again. Reachable at
-        the must-enrol-factor door.
+        the step where a second factor must be set up.
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
@@ -1014,7 +1033,7 @@ paths:
         limit), and nothing is created. The code is typed with or without its
         dashes, in either case. Refused once any account exists. Reachable while no
         account exists; still needs the CSRF header. The password is checked as
-        every new password is (see `changePassword`); a refused one is `400`, with
+        every new password is (the same rules as any new password); a refused one is `400`, with
         the reason.
       security: [{csrfHeader: []}]
       requestBody:
@@ -1095,7 +1114,7 @@ paths:
         No password, unlike sign out everywhere for an account with a local
         password: ending a session is a safe direction. Ending the session the
         request was made with clears the cookie and sets `signedOut`. Ends the
-        gauntlet session only, never the single sign-on provider's. Takes no body.
+        sign-in session only, never the single sign-on provider's. Takes no body.
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: ref, in: path, required: true, schema: {type: string}, description: 'A session''s `ref` from `GET /api/auth/sessions`.'}
@@ -1125,9 +1144,8 @@ paths:
         confirmation code or passkey an unusual sign-in owed, the escape code,
         resuming a timed-out session (`POST /api/auth/reauthenticate`), the SSO
         callback and every attempt the login limiter refused (#53). Kept in the
-        application's third sealed document (`signins`, ADR-0006), the newest 10,000
-        rows by default (`gauntlet.DefaultMaxSignInRows`; the application may set up
-        to 50,000); `total` says how full it is and `since` how far back it goes.
+        application's third sealed document (`signins`, sign-in library ADR-0006), the newest 10,000
+        rows by default (the application may raise this to 50,000); `total` says how full it is and `since` how far back it goes.
       security: [{sessionCookie: []}]
       parameters:
         - {name: user, in: query, required: false, schema: {type: string}, description: 'Only rows for this account `id`.'}
@@ -1161,18 +1179,18 @@ paths:
       description: >-
         For a signed-in caller about to grant admin, create an admin, unlock their
         own account or allow their own next sign-in (#82), or take an application's
-        own action on a route that calls `gate.StepUp` (#133): answers the W3C
+        own action on a route that asks for a passkey step-up (#133): answers the W3C
         request options for `navigator.credentials.get()`, allowing only the
         caller's passkeys registered for the current relying party, and sets the
-        step-up ceremony cookie (`gate_passkey_stepup`, sealed, path `/`, five
+        step-up exchange cookie (`gate_passkey_stepup`, sealed, path `/`, five
         minutes; each challenge is usable once). The browser's answer goes in that
         route's `assertion` (or `adminAssertion`) field, beside the password, in
-        place of a code. An application route that calls `gate.StepUp` may finish
-        the ceremony too, the same way. Takes no body.
+        place of a code. A route that asks for a passkey step-up may finish
+        the exchange too, the same way. Takes no body.
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         '200':
-          description: 'The request options; sets the step-up ceremony cookie.'
+          description: 'The request options; sets the step-up exchange cookie.'
           content:
             application/json: {schema: {type: object}}
         '401':
@@ -1247,8 +1265,7 @@ paths:
         that already has a second factor (a passkey) the app is active at once,
         every other session ends and a fresh session cookie is set; no codes are
         returned. A wrong code is `400` `invalid-request` and is counted on the re-
-        check budget (`429` once it is spent). Reachable at the must-enrol-factor
-        door.
+        check budget (`429` once it is spent). Reachable at the step where a second factor must be set up.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody:
         required: true
@@ -1286,7 +1303,7 @@ paths:
         again before confirming replaces the pending secret. `409` while the account
         already has an authenticator app, or a first factor is on hold waiting for
         its recovery codes to be confirmed, or the account has no local password.
-        Reachable at the must-enrol-factor door.
+        Reachable at the step where a second factor must be set up.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody:
         required: true
@@ -1384,8 +1401,8 @@ paths:
         The only way to add an account once registration has closed. `role` defaults
         to `user`. Creating an `admin` (#67) also needs the caller's own password
         and a current second factor on the same request, in `adminPassword` and
-        either `adminCode` or, since #82, `adminAssertion` (as in
-        `UnlockSelfRequest`): the password missing, or neither or both of the
+        either `adminCode` or, since #82, `adminAssertion` (the
+        passkey answer comes from `POST /api/auth/step-up/passkey/begin`): the password missing, or neither or both of the
         others, is `400` and checks nothing; any of them wrong is `401` and counts
         against the account's password re-check budget (`429` once it is spent), and
         nothing is created. A caller with no local password is `409` class
@@ -1393,9 +1410,9 @@ paths:
         class `step-expired`: start it again. An `adminAssertion` while the
         application has no passkeys is `404` once the password has passed, and
         nothing is created. The fields are not read for any other role. The password
-        is checked as every new password is (see `changePassword`); a refused one is
+        is checked as every new password is (the same rules as any new password); a refused one is
         `400`, with the reason. While the application requires every admin to hold a
-        passkey (#82), a new admin is created held at the `must-enrol-passkey` door
+        passkey (#82), a new admin is created held at the `must-enrol-passkey` step
         until it registers one (`heldForPasskey`).
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody:
@@ -1476,7 +1493,7 @@ paths:
       summary: 'Allow an account''s next sign-in for ten minutes (admin)'
       description: >-
         Allows the account's next sign-in from any browser or place for ten minutes
-        (#81, ADR-0009 decision 11): while the window is live, a sign-in the
+        (#81, sign-in library ADR-0009 decision 11): while the window is live, a sign-in the
         unusual-sign-in policy would hold for a code or a passkey, or refuse,
         completes instead, and its browser, country and place are remembered as any
         completed sign-in's are. Nothing is held: the person signs in again,
@@ -1518,7 +1535,7 @@ paths:
       operationId: postApiAuthUsersByIdLogoutAll
       summary: 'Sign another account out everywhere (admin)'
       description: >-
-        Ends every gauntlet session the account holds and forgets every browser,
+        Ends every sign-in session the account holds and forgets every browser,
         country and place it remembers, and any allow-sign-in window, whatever kind
         of account it is, SSO-only included (the account's own sign out everywhere
         keeps them for an SSO-only account), without issuing it a new session. The
@@ -1559,8 +1576,7 @@ paths:
       description: >-
         Recovery codes go too only when the account has no authenticator app left.
         While the application requires admin passkeys, an admin cleared here is held
-        from their next request until they register one: at the `must-enrol-passkey`
-        door, or first at `must-change-password` while they owe a password change
+        from their next request until they register one: at the `must-enrol-passkey` step, or first at `must-change-password` while they owe a password change
         (#82). Refused on the caller's own account. With no passkey to remove the
         answer is `200` with `cleared` false, and nothing is recorded or sent. Takes
         the calling admin's own password in the body (a rate-limited re-check, #72);
@@ -1654,7 +1670,8 @@ paths:
         The one route for every role change among `admin`, `user` and `viewer`, in
         either direction (#67, #75). Granting `admin` needs the caller's own
         password and a current second factor on the same request (`password`, and
-        `code` or, since #82, `assertion`, as in `UnlockSelfRequest`): the password
+        `code` or, since #82, `assertion`, the passkey answer from
+        `POST /api/auth/step-up/passkey/begin`): the password
         missing, or neither or both of the others, is `400` and checks nothing; any
         of them wrong is `401` and counts against the account's password re-check
         budget (`429` once it is spent), and nothing changes. A caller with no local
@@ -2672,15 +2689,15 @@ paths:
             (not IPv4, too broad, not public, or one of the router's own).
             Plain text naming the rule.
           content:
-            text/plain: {schema: {type: string}}
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: The range is already listed. Plain text.
+          description: The range is already listed.
           content:
-            text/plain: {schema: {type: string}}
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         default:
           $ref: '#/components/responses/ErrorText'
   /api/droplist.rsc:
@@ -2707,13 +2724,13 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '429':
-          description: The per-token rate limit is spent. Plain text.
+          description: The per-token rate limit is spent.
           content:
-            text/plain: {schema: {type: string}}
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '503':
-          description: The drop list has no persisted entries to serve. Plain text.
+          description: The drop list has no persisted entries to serve.
           content:
-            text/plain: {schema: {type: string}}
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         default:
           $ref: '#/components/responses/ErrorText'
   /api/droplist/key:
@@ -2746,23 +2763,22 @@ paths:
             keeps working).
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
-            text/plain: {schema: {type: string}}
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
           description: >-
             The account signs in only through an identity provider and has no
-            password to re-check. Plain text.
+            password to re-check.
           content:
-            text/plain: {schema: {type: string}}
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '429':
-          description: The password re-check budget is spent. Plain text.
+          description: The password re-check budget is spent.
           content:
-            text/plain: {schema: {type: string}}
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '503':
-          description: The key could not be stored. Plain text.
+          description: The key could not be stored.
           content:
-            text/plain: {schema: {type: string}}
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         default:
           $ref: '#/components/responses/ErrorText'
     delete:
@@ -2779,9 +2795,9 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          description: No pull key exists. Plain text.
+          description: No pull key exists.
           content:
-            text/plain: {schema: {type: string}}
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         default:
           $ref: '#/components/responses/ErrorText'
   /api/droplist/{cidr}:
@@ -2803,9 +2819,9 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          description: No entry for that range. Plain text.
+          description: No entry for that range.
           content:
-            text/plain: {schema: {type: string}}
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         default:
           $ref: '#/components/responses/ErrorText'
   /api/entities:
@@ -3177,27 +3193,27 @@ paths:
         '400':
           description: >-
             A malformed or out-of-spec request, or an op that is neither
-            begin nor slice. Plain text.
+            begin nor slice.
           content:
-            text/plain: {schema: {type: string}}
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
-          description: An unrecognised transfer id, or another device's. Plain text.
+          description: An unrecognised transfer id, or another device's.
           content:
-            text/plain: {schema: {type: string}}
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '429':
           description: >-
             Too many devices already in flight, or this device's ingest
-            allowance for the window is spent. Plain text.
+            allowance for the window is spent.
           content:
-            text/plain: {schema: {type: string}}
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '503':
           description: >-
             The router-backup vault is not enabled, or MikroView could not
-            store the finished file. Plain text.
+            store the finished file.
           content:
-            text/plain: {schema: {type: string}}
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         default:
           $ref: '#/components/responses/ErrorText'
   /api/ingest/routeros:
@@ -3228,19 +3244,19 @@ paths:
             The payload did not decode or validate (plain text naming the
             reason).
           content:
-            text/plain: {schema: {type: string}}
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           description: >-
             The request came from an address that is not the device's enrolled
-            address, so the push is refused. Plain text.
+            address, so the push is refused.
           content:
-            text/plain: {schema: {type: string}}
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '429':
-          description: This token's rate limit is spent. Plain text.
+          description: This token's rate limit is spent.
           content:
-            text/plain: {schema: {type: string}}
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         default:
           $ref: '#/components/responses/ErrorText'
   /api/lookup/ip/{ip}:
@@ -3295,9 +3311,9 @@ paths:
         '500':
           $ref: '#/components/responses/ErrorText'
         '503':
-          description: The match log is not available. Plain text.
+          description: The match log is not available.
           content:
-            text/plain: {schema: {type: string}}
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
   /api/me/preferences:
     get:
       tags: [Account]
@@ -4255,7 +4271,7 @@ paths:
         '200':
           description: 'Every token.'
           content:
-            application/json: {schema: {type: object, required: [tokens], properties: {tokens: {type: array}}}}
+            application/json: {schema: {type: object, required: [tokens], properties: {tokens: {type: array, items: {$ref: '#/components/schemas/ApiToken'}}}}}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -4281,12 +4297,12 @@ paths:
       requestBody:
         required: true
         content:
-          application/json: {schema: {type: object, required: [name, password], properties: {password: {type: string}, name: {type: string}, kind: {type: string}, device: {type: string}, expiresAt: {type: string}}}}
+          application/json: {schema: {type: object, required: [name, password], properties: {password: {type: string}, name: {type: string}, kind: {type: string}, device: {type: string}, expiresAt: {type: string, description: 'A time in the future in RFC 3339 form, or the word "never". Left out, the token gets the default lifetime.'}}}}
       responses:
         '201':
           description: 'Issued. `value` is the bearer token, shown once; it starts `gnt_`.'
           content:
-            application/json: {schema: {type: object}}
+            application/json: {schema: {$ref: '#/components/schemas/ApiToken'}}
         '400':
           $ref: '#/components/responses/ErrorText'
         '401':
@@ -4317,7 +4333,7 @@ paths:
         '200':
           description: 'Revoked.'
           content:
-            application/json: {schema: {type: object, required: [revoked], properties: {revoked: {}}}}
+            application/json: {schema: {type: object, required: [revoked], properties: {revoked: {type: boolean}}}}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -4502,37 +4518,51 @@ components:
         authentication layer, which runs before any handler, it is Problem
         Details with `WWW-Authenticate: Bearer realm="gate"`. A handler that
         refuses a credential itself (for example a bearer route that finds no
-        token, or a password re-check that fails) answers `text/plain` with
-        `WWW-Authenticate: Bearer realm="mikroview"`.
+        token) answers Problem Details too, with
+        `WWW-Authenticate: Bearer realm="mikroview"`. A password re-check that
+        fails on the token routes comes from the authentication layer and uses
+        `realm="gate"`.
       headers:
         WWW-Authenticate: {schema: {type: string}}
       content:
         application/problem+json:
           schema: {$ref: '#/components/schemas/ProblemDetails'}
-        text/plain:
-          schema: {type: string}
     Forbidden:
       description: >-
         Refused. From the authentication layer this is Problem Details (a
         missing `X-Requested-With: mikroview` header, or a sign-in step still
         owed, announced in the `X-Auth-Gate` header). From a handler, a role
-        too low for the route, it is plain text.
+        too low for the route, it is Problem Details as well, with the reason
+        in `detail`.
       content:
         application/problem+json:
           schema: {$ref: '#/components/schemas/ProblemDetails'}
-        text/plain:
-          schema: {type: string}
     BadRequestText:
-      description: A malformed query parameter or request body. Plain text naming the problem.
+      description: A malformed query parameter or request body. Problem Details; `detail` names the problem.
       content:
-        text/plain:
-          schema: {type: string}
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/ProblemDetails'}
     ErrorText:
       description: Any other error. A problem document with a short message as `detail`.
       content:
         application/problem+json:
           schema: {$ref: '#/components/schemas/ProblemDetails'}
   schemas:
+    ApiToken:
+      type: object
+      description: >-
+        An API token's record. The token itself is never stored; `value` is
+        present only in the response that issues the token.
+      required: [id, name, kind, createdAt]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        kind: {type: string}
+        device: {type: string, description: 'The device an ingest token is bound to. Left out for other kinds.'}
+        createdAt: {type: string, format: date-time}
+        lastUsedAt: {type: string, format: date-time, description: 'Left out until the token is first used.'}
+        expiresAt: {type: string, format: date-time, description: 'Left out for a token that never expires.'}
+        value: {type: string, description: 'The bearer token. Shown once, when it is issued.'}
     ProblemDetails:
       type: object
       description: RFC 9457 Problem Details, the shape of every error.

@@ -20,9 +20,10 @@ rewritten.
 
 - **Firewall and port-forward rules scoped by `in-interface-list` are now judged
   by the doors panel** (#1548). The push carries `/interface/list/member`
-  (re-paste the script to send it); a rule whose list holds the WAN interface
-  shows as a door, one whose list does not shows as nothing, and a router that
-  has never pushed the members keeps listing such rules as not judged.
+  (re-paste the script to send it). A rule whose list holds the WAN interface
+  (the interface facing the internet) shows in the doors panel as a door. A
+  rule whose list does not is left out of the doors panel. A router that has
+  never pushed the list members keeps showing such rules as "not judged".
 - **Settings shows which networks count as inside** (#1486). A new group,
   "inside and outside", says what `networks.home` is for and whether you need
   it, and lists each network in it beside the router interfaces that carry it.
@@ -33,19 +34,20 @@ rewritten.
   full request and response shapes; the other session routes carry a summary
   and are filled in over time. A test checks the file against the route table,
   so it cannot fall behind. Sign-in (`/api/auth/*`), token management
-  (`/api/tokens`) and `/ca.crt` are served by the sign-in layer, outside that table,
-  and are not described there yet.
+  (`/api/tokens`) and `/ca.crt` are served by the sign-in layer, outside that
+  table. They are described there too (#1616, under Fixed).
 
 ### Changed
 
 - **The city view is now in alpha and off by default** (#1623). It is not
   finished, so Topography shows only the 2D map, with three stops on its
-  slider, until you turn the city on in Settings → account. Each person
+  slider (clients, services and zones), until you turn on "city view" in
+  Settings → account. Each person
   chooses for themselves, and anyone who used the city before has to turn it
   on once. Viewers cannot open Settings, so they see the 2D map.
 - **The app starts with less to download** (#1414). Settings now loads the
-  first time it is opened, as the map does, which takes the JavaScript
-  fetched at start-up from about 287KB to about 239KB compressed.
+  first time it is opened, as the map does, which brings the JavaScript
+  fetched at start-up down to about 239KB compressed.
 
 - **The retired GitHub `docker.yml` workflow is removed** (#1482). Publishing
   has run through GitLab, with the two GitHub attest workflows
@@ -104,6 +106,12 @@ rewritten.
 
 ### Fixed
 
+- **The doors panel counts rules written for "any interface except"**
+  (#1634). A rule allowed in on any interface except a list (`!LAN`) or except
+  one interface (`!ether2`) now shows as a door when the internet side is not
+  in that list or is not that interface, instead of being left out. Rules on
+  the built-in lists are counted too: `all` is a door, `none` is not, and
+  `dynamic` or `static` shows as may be a door.
 - **An admin action now survives a power cut right after the click** (#1393).
   Forcing a segment off the map, judging a flag and the other decommission and
   flag actions are saved before the page is told they worked. A busy range of
