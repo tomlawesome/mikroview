@@ -27,9 +27,8 @@
 // own garbage event. #415 fixed the listener to reassemble by message
 // framing rather than by whether a read happened to fill its buffer,
 // so this can exercise the real worst case end to end again.
-import { session, feedRaw, check, done } from './live-browser.mjs'
+import { session, feedRaw, check, done, URL_BASE } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 const RULE = 'flags-clamp-live'
 
 // Balanced parens, no top-level comma inside them -- the shape the

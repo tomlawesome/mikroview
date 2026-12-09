@@ -141,7 +141,7 @@ const (
 )
 
 // version is stamped at build time via -ldflags "-X main.version=..."
-// (see Dockerfile and .github/workflows/docker.yml).
+// (see Dockerfile and .gitlab-ci.yml's build:image).
 //
 // It carries the lane as well as the commit, because "which build is
 // this" and "how much should I trust it" are the same question:

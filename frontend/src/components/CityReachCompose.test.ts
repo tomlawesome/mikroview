@@ -19,6 +19,7 @@ import { authState } from '../lib/auth.svelte'
 import { zonesState } from '../lib/zones.svelte'
 import { policyState } from '../lib/policy.svelte'
 import { topologyNavState } from '../lib/topologyNav.svelte'
+import { cityViewState } from '../lib/cityView.svelte'
 import { emptyFilters, type ClientEvent, type Device } from '../lib/types'
 import Topography from './Topography.svelte'
 import City from './City.svelte'
@@ -58,6 +59,7 @@ function event(over: Partial<ClientEvent> = {}): ClientEvent {
 }
 
 beforeEach(() => {
+  cityViewState.enabled = true
   appState.devices = [router()]
   appState.filters = emptyFilters()
   authState.role = 'admin'

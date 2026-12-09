@@ -100,6 +100,27 @@ re-implement.
   as the receiving pulse; alarm only where it already lives (the
   rail's flag badge). Text wears text tokens; greyscale-safe.
 
+## Inside and outside (#1486, ratified 2026-12-08)
+
+A group of its own after config and before keys, for everyone who can open
+Settings: an admin and a user (#657 keeps Settings from a viewer). It says why `networks.home` exists, then shows each listed network
+beside the router interface it is seen on, or "Nothing listed" and when
+that is right. It shows the list and never edits it: the file decides.
+Only an admin sees the line about changing the file. Visual reference:
+`round-11/bd-inside-and-outside.html`; build notes are in that round's
+README. Suggesting networks from a router is closed until routers push
+IPv6 addresses (round 10's verdict).
+
+## City view (alpha) (#1623, 2026-12-08)
+
+A row in the account group, after sessions and before version, for
+everyone who can open Settings. Each person chooses for themselves and it
+starts off. It has the shape of the sessions row: the label "city view"
+with a small "alpha" mark, then `off · turn on` or `on · turn off`, and a
+hint saying the city is unfinished and what turning it on adds to the
+slider. The choice applies at once and saves in the background, like the
+other personal preferences. The map itself carries no alpha mark.
+
 ## Superseded (considered and closed)
 
 - **Round 1, Z — the reading room** (killed: "fine but boring"):

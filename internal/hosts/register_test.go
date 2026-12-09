@@ -28,7 +28,11 @@ func TestRegistersMirrorsTheMapsOwnRule(t *testing.T) {
 		{"bridge-lan", "172.32.4.4", false, "172.32 is outside the private range, so it is public and not a host"},
 		{"bridge-lan", "127.0.0.1", true, "loopback reads as not-public in the browser rule, so the map counts it and so must this"},
 		{"bridge-lan", "203.0.113.9", false, "a public source is the far side of the boundary, not a host on it"},
-		{"bridge-lan", "999.1.2.3", false, "the browser rule range-checks nothing, so an impossible octet reads as public"},
+		{"bridge-lan", "999.1.2.3", true, "an impossible octet is not an address, so it is not public, as in the browser"},
+		{"bridge-lan", "2001:db8::1", false, "a public IPv6 source is the far side of the boundary, as in the browser (#1486)"},
+		{"bridge-lan", "::ffff:203.0.113.9", false, "a mapped public IPv4 source is public"},
+		{"bridge-lan", "0.1.2.3", true, "this-network 0/8 is not public in the browser"},
+		{"bridge-lan", "fe80::1", true, "link-local IPv6 is not public"},
 		{"", "10.0.10.5", false, "no inbound interface means no boundary for the host to stand on"},
 		{"bridge-lan", "", false, "no source address means no host"},
 		{"bridge-lan", strings.Repeat("a", 200), false, "a key too long to be addressed by the mark endpoints is not worth holding"},
@@ -41,14 +45,13 @@ func TestRegistersMirrorsTheMapsOwnRule(t *testing.T) {
 	}
 }
 
-// TestObserveCountsNonIPv4AsAHost pins the consequence of porting the
-// browser's isPublicIp exactly rather than substituting net.ParseIP:
-// anything that is not a dotted quad counts as a host, because that is
-// what the map does today.
-func TestObserveCountsNonIPv4AsAHost(t *testing.T) {
+// TestObserveCountsPrivateIPv6AsAHost: a private IPv6 source is a host,
+// as the browser's isPublicIp (now IPv6-aware, #1486) draws it. A public
+// IPv6 one is not (see TestRegistersMirrorsTheMapsOwnRule).
+func TestObserveCountsPrivateIPv6AsAHost(t *testing.T) {
 	r := newTestRegister(t)
 	if !r.Observe("bridge-lan", "fd00::5", "", time.Now()) {
-		t.Error("an IPv6 source was not registered -- the browser's isPublicIp reports every non-dotted-quad as not public, and this must match it")
+		t.Error("an IPv6 source was not registered -- fd00::/8 is private, so the browser draws it as a host")
 	}
 }
 

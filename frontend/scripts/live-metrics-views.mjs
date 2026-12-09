@@ -35,7 +35,7 @@
 // means. Do not "fix" a hidden line by widening the timeout: it will
 // never become visible.
 
-import { session, feedSyslog, feedPortScan, waitForFlag, check, responsive, done, goTo, waitForStreamRows } from './live-browser.mjs'
+import { session, feedSyslog, feedPortScan, waitForFlag, check, responsive, done, goTo, waitForStreamRows, apiUrl } from './live-browser.mjs'
 
 // Enough traffic for several minutes of the hour to carry a rate, and a
 // scan so at least one flag type has an episode to draw a tick for.
@@ -94,11 +94,6 @@ async function cursorLine(page, root) {
       timeColour: getComputedStyle(el).stroke === resolveToken('--now'),
     }
   })
-}
-
-/** apiUrl resolves a path against the page's own origin, for page.request. */
-function apiUrl(page, path) {
-  return new URL(path, page.url()).toString()
 }
 
 // Mirrors lib/format.ts's formatHM exactly, so a minute label read from

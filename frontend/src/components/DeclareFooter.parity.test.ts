@@ -31,6 +31,7 @@ import { hostsState } from '../lib/hosts.svelte'
 import { watchlistState } from '../lib/watchlist.svelte'
 import { topologyNavState } from '../lib/topologyNav.svelte'
 import { altitudeStopState } from '../lib/altitudeStop.svelte'
+import { cityViewState } from '../lib/cityView.svelte'
 import { wizardState } from '../lib/wizard.svelte'
 import { emptyFilters, type ClientEvent } from '../lib/types'
 import City from './City.svelte'
@@ -89,6 +90,7 @@ beforeEach(() => {
   topologyNavState.pendingDescend = null
   wizardState.open = false
   altitudeStopState.stop = 'city'
+  cityViewState.enabled = true // #1623: the city is opt-in
 })
 
 afterEach(() => {

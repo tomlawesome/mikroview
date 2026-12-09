@@ -50,6 +50,12 @@ import type {
   SetupStatus,
 } from './types'
 
+// What became of a mint: 'minted' with a block to paste; 'refused', nothing
+// was minted, or the walk was left meanwhile; 'failed', the enrolment token
+// was minted but what follows it (the ingest token, the block) was not, so
+// any earlier block is void.
+export type MintOutcome = 'minted' | 'refused' | 'failed'
+
 class WizardState {
   open = $state(false)
   // steps is which ledger is open (#1284): the full first-run set, or
@@ -176,6 +182,13 @@ class WizardState {
   // reuse -- the server keeps only the hash.
   token = $state('')
   tokenDevice = $state('')
+
+  // heldToken is that token as a command request for this walk's router
+  // may carry it: never one minted for another router (#1547).
+  private get heldToken(): string | undefined {
+    if (this.tokenDevice && this.tokenDevice !== this.ledgerDevice) return undefined
+    return this.token || undefined
+  }
 
   // commands is the last response from POST /api/setup/commands: the
   // rendered command blocks, the dialect table the pick-list lists, and
@@ -374,12 +387,12 @@ class WizardState {
   // asks for it again: internal/api/setupcommands.go leaves the backup
   // section blank while the drop box is closed, so the block that stands
   // is missing the part this switch just made possible. The same
-  // device/token key ensureIngestToken used, so the re-render carries the
+  // device/token key mintEnrolmentToken uses, so the re-render carries the
   // ingest token the backup script embeds.
   async dropBoxSwitched(next: RouterBackupSwitchState): Promise<void> {
     if (this.backups) this.backups = { ...this.backups, port: next.open ? next.port : undefined }
     if (!this.commands) return
-    await this.refreshCommands({ device: this.ledgerDevice || undefined, token: this.token || undefined })
+    await this.refreshCommands({ device: this.ledgerDevice || undefined, token: this.heldToken })
   }
 
   get marks(): SetupMark[] {
@@ -403,11 +416,13 @@ class WizardState {
       // refresh() from an effect, and a tracked read would re-run it on
       // every keystroke; the poll picks the new address up.
       const typed = untrack(() => this.address)
+      const enrolling = untrack(() => this.enrolment?.token)
       const [s, d] = await Promise.all([fetchSetupStatus(typed), fetchDevices()])
       this.status = s
       this.devices = d
       this.error = null
-      this.reconcileEnrolment(d)
+      // A list asked for before the token was minted cannot know of it.
+      if (this.enrolment?.token === enrolling) this.reconcileEnrolment(d)
       // The field's default order (#1213): the operator's own stored
       // answer first -- it survived whatever restart brought this
       // session here -- then the browser's own host, which is the
@@ -466,33 +481,43 @@ class WizardState {
   // including ones inside a function the effect calls, which is exactly
   // the "per keystroke" behaviour the debounce above exists to stop.
   // Every other caller omits it and gets the live value, same as before.
-  async refreshCommands(opts: { token?: string; device?: string; address?: string } = {}): Promise<void> {
-    if (!this.status) return
+  //
+  // Never throws: returns why the blocks could not be rendered (also kept
+  // in commandsError), or null. An answer a newer request has overtaken is
+  // dropped and is not a failure.
+  async refreshCommands(opts: { token?: string; device?: string; address?: string } = {}): Promise<string | null> {
+    if (!this.status) return null
     const seq = ++this.commandsRequestSeq
-    const result = await fetchSetupCommands({
-      address: opts.address ?? this.address,
-      syslogPort: this.status.instance.syslogPort,
-      kinds: this.status.pushKinds,
-      token: opts.token || undefined,
-      device: opts.device || undefined,
-      version: this.pickedVersion || undefined,
-      // The minted token travels with every command request, not only
-      // the one that follows a mint: the block is re-rendered whenever
-      // the address or the version changes, and a re-render that
-      // dropped the enrol line would quietly hand the operator a block
-      // that configures logging and enrols nothing.
-      enrolToken: this.enrolment?.token || undefined,
-    })
+    let result: SetupCommandsResponse | string
+    try {
+      result = await fetchSetupCommands({
+        address: opts.address ?? this.address,
+        syslogPort: this.status.instance.syslogPort,
+        kinds: this.status.pushKinds,
+        token: opts.token || undefined,
+        device: opts.device || undefined,
+        version: this.pickedVersion || undefined,
+        // The minted token travels with every command request, not only
+        // the one that follows a mint: the block is re-rendered whenever
+        // the address or the version changes, and a re-render that
+        // dropped the enrol line would quietly hand the operator a block
+        // that configures logging and enrols nothing.
+        enrolToken: this.enrolment?.token || undefined,
+      })
+    } catch (err) {
+      result = plainWords(err)
+    }
     // A newer call started (and may already have answered) while this
     // one was in flight -- its result is the stale one now, whichever
     // order the two responses actually arrived in.
-    if (seq !== this.commandsRequestSeq) return
+    if (seq !== this.commandsRequestSeq) return null
     if (typeof result === 'string') {
       this.commandsError = result
-      return
+      return result
     }
     this.commandsError = null
     this.commands = result
+    return null
   }
 
   // launch opens the ledger at the first step still waiting. Evidence
@@ -576,6 +601,7 @@ class WizardState {
     this.ledgerDevice = ''
     this.addingRouter = true
     this.tokenDevice = ''
+    this.token = ''
     this.clearEnrolment()
     this.walkMintedAt = ''
     this.pane = 1
@@ -588,11 +614,14 @@ class WizardState {
   // openReEnrol is a router row's Re-enrol… (#1284): the same ledger,
   // opened at Send logs for a router that already exists, with a fresh
   // token. The router is already named, so the step before it has
-  // nothing left to ask.
+  // nothing left to ask. The ingest token is kept only if it is this
+  // router's own.
   openReEnrol(device: string) {
+    const held = this.tokenDevice === device ? this.token : ''
     this.openAddRouter()
     this.ledgerDevice = device
     this.tokenDevice = device
+    this.token = held
     this.pane = this.steps.indexOf('syslog') + 1
     this.reEnrolling = true
   }
@@ -601,11 +630,23 @@ class WizardState {
   // creates it, so there is one call and not a field plus a save. The
   // new row becomes this walk's router, and the token the next step
   // mints belongs to it.
+  //
+  // The record is made before the password is checked, so a walk left at a
+  // wrong password leaves one behind. A refused name whose record was never
+  // finished is therefore taken up rather than refused (#1547): the caller
+  // goes on to mint for it, which still asks for the password. Judged on a
+  // fresh read only.
   async createRouter(name: string): Promise<string | null> {
     const result = await createDevice(name)
-    if (typeof result === 'string') return result
-    this.ledgerDevice = result.id
-    this.tokenDevice = result.id
+    if (typeof result === 'string') {
+      const id = name.trim()
+      await this.refresh()
+      // A walk opened for another router meanwhile keeps its own.
+      if (this.error !== null || this.ledgerDevice || !this.neverFinished(id)) return result
+      this.walkIsFor(id)
+      return null
+    }
+    this.walkIsFor(result.id)
     // The new row has to be in `devices` before the ledger is rebuilt,
     // or the name step reads "no router yet" until the next poll tick
     // and the operator watches their own act not happen.
@@ -613,20 +654,41 @@ class WizardState {
     return null
   }
 
+  private walkIsFor(id: string) {
+    this.ledgerDevice = id
+    this.tokenDevice = id
+    this.token = ''
+  }
+
+  // neverFinished: a router record nothing has come of -- not declared in
+  // config.yaml, never enrolled, nothing sent and nothing pushed. A pending
+  // enrolment does not count: minting again replaces it, as Reroll does.
+  private neverFinished(id: string): boolean {
+    const d = this.devices.find((x) => x.id === id)
+    if (!d || d.configured || d.acceptedIp || d.enrolledAt || d.eventCount !== 0) return false
+    const pushed = this.status?.devices.find((x) => x.device === id)?.pushedKinds
+    return Object.keys(pushed ?? {}).length === 0
+  }
+
   // mintEnrolmentToken is the Send logs step acting before it waits
   // (#1281), and the same call is Reroll -- re-minting is what the
   // control does, which is why there is no second endpoint for it. The
   // value comes back once and is written into the last line of the
   // block the server renders.
-  async mintEnrolmentToken(): Promise<void> {
+  //
+  // ingest runs between the mint and the block: it makes the ingest token
+  // if the walk needs one, and returns why it could not. The block is then
+  // asked for once, with both tokens -- never first without the ingest
+  // token, which the server answers with blank push and backup parts.
+  async mintEnrolmentToken(ingest: () => Promise<string | null> = async () => null): Promise<MintOutcome> {
     if (!this.ledgerDevice) {
       this.enrolmentError = 'Name the router first — a token is minted for a named router.'
-      return
+      return 'refused'
     }
     if (!this.enrolExpectedAddress.trim()) {
       this.enrolmentError =
         'Give the router’s own address first — the enrolment window opens for that address and nothing else.'
-      return
+      return 'refused'
     }
     // The mint button disables itself while this runs, but the address
     // field's Enter key calls straight in here and never saw that
@@ -634,10 +696,10 @@ class WizardState {
     // invalidates the first -- which the operator may already have
     // pasted into the router. The guard belongs here, where both
     // entry points meet, the same way rebinding's does.
-    if (this.enrolMinting) return
+    if (this.enrolMinting) return 'refused'
     if (!this.enrolPassword) {
       this.enrolmentError = 'Enter your password to mint an ingest token.'
-      return
+      return 'refused'
     }
     this.enrolmentError = null
     this.enrolMinting = true
@@ -664,18 +726,29 @@ class WizardState {
       this.enrolPassword = ''
       this.enrolMinting = false
     }
-    if (!this.open || this.pane !== requestPane || this.ledgerDevice !== requestDevice) return
+    if (!this.open || this.pane !== requestPane || this.ledgerDevice !== requestDevice) return 'refused'
     if (typeof result === 'string') {
       this.enrolmentError = result
-      return
+      return 'refused'
     }
+    const minted = result.token
     this.enrolment = result
     this.enrolmentMintedAt = new Date().toISOString()
     if (!this.walkMintedAt) this.walkMintedAt = this.enrolmentMintedAt
-    // Re-render the block so its last line carries the token just
-    // minted -- the server writes that line, and this is the only call
-    // that tells it which token to write.
-    await this.refreshCommands({ device: this.ledgerDevice })
+    let failed = await ingest()
+    // Closed, or opened for another router, while that was in flight.
+    if (this.enrolment?.token !== minted) return 'refused'
+    if (failed === null) {
+      // Re-render the block so its last line carries the token just
+      // minted -- the server writes that line, and this is the only call
+      // that tells it which token to write.
+      const refused = await this.refreshCommands({ device: this.ledgerDevice, token: this.heldToken })
+      if (this.enrolment?.token !== minted) return 'refused'
+      if (refused === null) return 'minted'
+      failed = couldNot('build', 'the block to paste', refused)
+    }
+    this.enrolmentError = failed
+    return 'failed'
   }
 
   // rebindEnrolmentWindow points the pending enrolment window at an

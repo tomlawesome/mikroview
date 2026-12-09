@@ -129,7 +129,7 @@ func (s *Server) handleHistorySettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.HistoryControl == nil {
-		http.Error(w, "the on-disk event history is not adjustable on this instance", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "the on-disk event history is not adjustable on this instance")
 		return
 	}
 	writeJSON(w, http.StatusOK, withBounds(s.HistoryControl.HistorySettings()))
@@ -156,7 +156,7 @@ func (s *Server) handleHistorySettingsUpdate(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if s.HistoryControl == nil {
-		http.Error(w, "the on-disk event history is not adjustable on this instance", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "the on-disk event history is not adjustable on this instance")
 		return
 	}
 
@@ -172,11 +172,11 @@ func (s *Server) handleHistorySettingsUpdate(w http.ResponseWriter, r *http.Requ
 		// setting is a real one, but this deployment cannot honour it
 		// until somebody mounts a key. A plain sentence, because the
 		// operator reading it has to know what to go and do.
-		http.Error(w, "no history key file is mounted, and there is no unencrypted mode -- mount a key file and restart before turning the history on", http.StatusConflict)
+		writeProblem(w, http.StatusConflict, "no history key file is mounted, and there is no unencrypted mode -- mount a key file and restart before turning the history on")
 		return
 	}
 	if req.Days < retention.MinDays {
-		http.Error(w, fmt.Sprintf("%d days is not a history to keep -- ask for at least one day", req.Days), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, fmt.Sprintf("%d days is not a history to keep -- ask for at least one day", req.Days))
 		return
 	}
 	// Above the cap only a figure already in force is accepted (#1512,
@@ -185,18 +185,18 @@ func (s *Server) handleHistorySettingsUpdate(w http.ResponseWriter, r *http.Requ
 	// the byte cap or the switch without its days being cut, but a new
 	// figure above the cap is not one Settings offers.
 	if req.Days > retention.MaxDays && req.Days != before.Days {
-		http.Error(w, fmt.Sprintf("%d days is more than the %d days that can be set here -- ask for %d or fewer", req.Days, retention.MaxDays, retention.MaxDays), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, fmt.Sprintf("%d days is more than the %d days that can be set here -- ask for %d or fewer", req.Days, retention.MaxDays, retention.MaxDays))
 		return
 	}
 	if req.MaxBytes < retention.MinBytes {
-		http.Error(w, fmt.Sprintf("%d bytes is smaller than a single day at any realistic rate -- set a cap of at least %d bytes, e.g. 1073741824 for 1 GiB",
-			req.MaxBytes, int64(retention.MinBytes)), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, fmt.Sprintf("%d bytes is smaller than a single day at any realistic rate -- set a cap of at least %d bytes, e.g. 1073741824 for 1 GiB",
+			req.MaxBytes, int64(retention.MinBytes)))
 		return
 	}
 
 	if err := s.HistoryControl.ApplyHistory(req.Enabled, req.Days, req.MaxBytes); err != nil {
 		settingsLog.Error(fmt.Sprintf("changing the on-disk event history failed: %v", err))
-		http.Error(w, "the on-disk event history could not be changed, so nothing was changed", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "the on-disk event history could not be changed, so nothing was changed")
 		return
 	}
 
@@ -227,12 +227,16 @@ type historyFilesDeleteRequest struct {
 // who already holds a session is exactly the position a stolen-cookie
 // attacker is in, and this destroys up to a year of evidence in one
 // call. Admin-only for the PUT's reasons.
+//
+// A delete that removed some files and then failed is a 500, and is in the
+// audit log all the same, with what is still on disk: the days that went
+// are gone whatever the response says.
 func (s *Server) handleHistoryFilesDelete(w http.ResponseWriter, r *http.Request) {
 	if !requireAdmin(w, r) {
 		return
 	}
 	if s.HistoryControl == nil {
-		http.Error(w, "the on-disk event history is not adjustable on this instance", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "the on-disk event history is not adjustable on this instance")
 		return
 	}
 	user := userFromContext(r)
@@ -248,11 +252,10 @@ func (s *Server) handleHistoryFilesDelete(w http.ResponseWriter, r *http.Request
 	}
 
 	const turnOffFirst = "the on-disk event history is on -- turn history off first, then delete its files"
-	before := s.HistoryControl.HistorySettings()
-	if before.Enabled {
+	if s.HistoryControl.HistorySettings().Enabled {
 		// Before the password, so a request that could not succeed
 		// anyway does not spend one of the caller's re-check attempts.
-		http.Error(w, turnOffFirst, http.StatusConflict)
+		writeProblem(w, http.StatusConflict, turnOffFirst)
 		return
 	}
 
@@ -260,17 +263,26 @@ func (s *Server) handleHistoryFilesDelete(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	s.historyFilesMu.Lock()
+	defer s.historyFilesMu.Unlock()
+
+	// Read here rather than taken from the check above: another delete may
+	// have finished while the password was being checked.
+	before := s.HistoryControl.HistorySettings().Held
 	if err := s.HistoryControl.DeleteHistoryFiles(); err != nil {
 		if errors.Is(err, ErrHistoryOn) {
-			http.Error(w, turnOffFirst, http.StatusConflict)
+			writeProblem(w, http.StatusConflict, turnOffFirst)
 			return
 		}
 		settingsLog.Error(fmt.Sprintf("deleting the on-disk event history failed: %v", err))
-		http.Error(w, "the on-disk event history files could not all be deleted -- see the server log", http.StatusInternalServerError)
+		if detail, changed := describePartialDelete(before, s.HistoryControl.HistorySettings().Held); changed {
+			s.Audit.Record(auditActor(r), "history.delete", "history", detail)
+		}
+		writeProblem(w, http.StatusInternalServerError, "the on-disk event history files could not all be deleted -- see the server log")
 		return
 	}
 
-	detail := describeHeld(before.Held)
+	detail := describeHeld(before)
 	s.Audit.Record(auditActor(r), "history.delete", "history", detail)
 	settingsLog.Info("on-disk event history files deleted: " + detail)
 
@@ -284,6 +296,27 @@ func describeHeld(h *HistoryHeld) string {
 		return "0 days, 0 bytes"
 	}
 	return fmt.Sprintf("%d days, %d bytes, %s–%s", h.Days, h.Bytes, h.Oldest, h.Newest)
+}
+
+// describePartialDelete is history.delete's audit detail for a delete that
+// failed, and whether it changed anything worth recording. Held is null
+// both for "nothing" and for "could not be read"; after a failed delete of
+// days that were known, it is the second.
+func describePartialDelete(before, after *HistoryHeld) (detail string, changed bool) {
+	switch {
+	case before == nil && after == nil:
+		return "", false
+	case before == nil:
+		// History is off, so no file appeared meanwhile: the first read
+		// failed, and whether anything went cannot be known.
+		return "what was held could not be read; not all deleted, still on disk: " + describeHeld(after), true
+	case after == nil:
+		return describeHeld(before) + "; not all deleted, what is left could not be read", true
+	case *before == *after:
+		return "", false
+	default:
+		return describeHeld(before) + "; not all deleted, still on disk: " + describeHeld(after), true
+	}
 }
 
 // describeHistory is one half of the audit trail's "from what to what".

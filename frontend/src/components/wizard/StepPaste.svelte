@@ -250,7 +250,7 @@
   {#if timer.state === 'over'}
     <div class="cautionbox longwait" aria-live="polite">
       <p>
-        <b>What to check</b> — nothing is lost and nothing needs doing over; the token is good until {ev.tokenUntil}.
+        <b>What to check</b> — nothing is lost and nothing needs doing over{ev.tokenUntil ? `; the token is good until ${ev.tokenUntil}` : ''}.
       </p>
       <ol>
         <li>Read the terminal: a line in red there is where the block stopped; nothing after it ran.</li>
@@ -329,7 +329,7 @@
         <span class="wiz-sr-only" role="status">{flash.key === 'paste' ? flash.label('paste', '') : ''}</span>
         {#if live && wizardRun.copiedAt}<span class="copied-at">Copied {formatTime(wizardRun.copiedAt)}</span>{/if}
         <span class="token-life">
-          Token good until {ev.tokenUntil} (15 minutes){#if !live}{' · '}<button type="button" class="linkish" onclick={toggleReroll}>Reroll</button>{/if}
+          {#if ev.tokenUntil}Token good until {ev.tokenUntil} (15 minutes){/if}{#if !live}{ev.tokenUntil ? ' · ' : ''}<button type="button" class="linkish" onclick={toggleReroll}>Reroll</button>{/if}
         </span>
       </div>
     </div>

@@ -18,9 +18,8 @@
 // and lanes fan at the waist card instead of running up the corridor
 // side by side.
 
-import { session, check, done, feedSyslog as syslog, tokenMint } from './live-browser.mjs'
+import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 const { page, consoleErrors } = await session()
 
 // Not `bridge1`/`bridge2`/`bridge3`: `bridge1` is the de facto generic
@@ -57,23 +56,14 @@ check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`
 syslog(30, 'topo-edges-traffic')
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-topo-edges', kind: 'ingest', device: DEVICE }),
 })
 check(tokenRes.status() === 201, `an ingest token is issued (${tokenRes.status()})`)
 const token = (await tokenRes.json()).value
 
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
-
 check(
-  (await push({
+  (await push(token, {
     kind: 'ip-address',
     page: 1,
     pages: 1,
@@ -158,7 +148,7 @@ const rules = [
 ]
 
 check(
-  (await push({ kind: 'filter-rule', page: 1, pages: 1, routerosVersion: '7.23.3 (stable)', records: rules })) === 200,
+  (await push(token, { kind: 'filter-rule', page: 1, pages: 1, routerosVersion: '7.23.3 (stable)', records: rules })) === 200,
   'the filter-rule table is accepted through the real ingest endpoint',
 )
 

@@ -363,9 +363,10 @@ without one, so the wizard is never reached keyless.
   admin sees a notice in the banner at the top of the app and a
   **Delete history files** action on the disk card in Settings. Click
   it once to arm it, again to confirm, then enter your password. The
-  deletion is recorded in the audit log as `history.delete`. The notice
-  stays until the files are deleted or history is turned back on. No
-  config setting deletes history.
+  deletion is recorded in the audit log as `history.delete`. One that
+  could not remove everything is recorded too, with what is still on
+  disk. The notice stays until the files are deleted or history is turned
+  back on. No config setting deletes history.
 - `history.keyFile` — path to a master key file that you generate.
   **Required from v0.7.0:** without a usable key MikroView does not
   start ([CFG-0083](#cfg-0083)). It seals the event history, the state
@@ -518,7 +519,9 @@ folder, and cannot list, read, delete, rename or overwrite anything —
 the vault (`internal/backupvault`) commits a generation only when the
 SFTP client's own transfer finishes; an interrupted push commits
 nothing and the router's script sees a failure, exactly as with any
-other push.
+other push. A token that is revoked or expires is refused at the next
+file, and again before a file is stored, even on a connection already
+open.
 
 **What arrives is checked, not merely stored.** The first bytes of a
 `.backup` upload are checked against RouterOS's own header: `88 ac a1
@@ -2161,8 +2164,14 @@ are not). The list only ever adds inside networks: it cannot make a
 private address outside, and it never widens which addresses MikroView
 itself connects to. Each entry must be a CIDR prefix; a `/0` is refused
 ([CFG-0105](#cfg-0105)). Empty, the default, changes nothing. Read at
-start-up; restart after changing it. Not yet editable in Settings, and
-the browser applies IPv4 entries only for now.
+start-up; restart after changing it. The browser applies the same list,
+IPv4 and IPv6 entries alike.
+
+Settings ▸ inside and outside shows the list, each network beside the
+router interfaces that carry it, as far as the routers have pushed their
+addresses. Routers push IPv4 addresses only, so an IPv6 entry always
+reads "no router reports it"; it still counts as inside. The list is not
+editable there: change it in `config.yaml`.
 
 ## MAC vendor lookups (optional, on by default)
 
@@ -5781,7 +5790,7 @@ route keeps as-is, such as the preferences document, accept any keys.
 | `POST /api/router-backups/passphrase` | admin-only: turns the lock on, given `{"passphrase": "..."}` (at least 12 characters) -- generates an X25519 key pair, re-seals every stored backup to the public half, and leaves the vault open for the session that set it. Audited as `router_backup.passphrase_set`; a 500 if a file could not be re-sealed, which is still audited and named in the response |
 | `DELETE /api/router-backups/passphrase` | admin-only: turns the lock off, given the current `{"passphrase": "..."}` -- re-seals every backup back to the retention key MikroView holds itself. Rate-limited like unlock. A wrong passphrase is a 403 audited as `router_backup.unlock_failed`; success as `router_backup.passphrase_removed`; a partial re-seal failure as `router_backup.passphrase_remove_failed` |
 | `PUT /api/router-backups/passphrase` | admin-only: changes the passphrase, given `{"current": "...", "passphrase": "..."}` -- re-wraps the vault's existing key pair under the new passphrase and a fresh salt in one atomic write; no stored backup is touched, so this cannot be interrupted half-way. Rate-limited like unlock. A wrong current passphrase is a 403 audited as `router_backup.unlock_failed`; success as `router_backup.passphrase_changed` |
-| `PUT /api/settings/router-backups` | admin-only (#1361): open or close the router-backup SFTP drop box, `{"open": true\|false}`. Opening re-checks the caller's `password` in the body; closing needs none (see [Router backups over SFTP](#router-backups-over-sftp-issue-394)) |
+| `PUT /api/settings/router-backups` | admin-only (#1361): open or close the router-backup SFTP drop box, `{"open": true\|false}`. Opening re-checks the caller's `password` in the body; closing needs none. A change that cannot be saved is refused with a 500 and nothing changes; asking for the position it is already in does nothing (see [Router backups over SFTP](#router-backups-over-sftp-issue-394)) |
 | `GET /api/droplist` | admin-only: every drop-list entry (`cidr`, `addedBy`, `addedAt`, `reason`, `flagID` if raised from a flag) plus the pull key's own status (`key.present`, and when present `createdAt`/`createdBy`/`lastUsedAt`); `ownRangesKnown` (#1224); and, for #1225, `routers` (one `{device, held, total, confirmedAt}` per device that has ever pushed an address-list snapshot, `held` being how many of the drop list's entries that snapshot actually holds) plus `setup` (the four RouterOS commands rendered for the `address` query parameter, falling back to the request's own Host, with the key placeholder `<DROP-LIST-KEY>`) (see [Drop list](#drop-list-operator-authored-ranges-to-block-optional-12231224)) |
 | `POST /api/droplist` | admin-only: add an entry, given `{"cidr": "...", "reason": "...", "flagID": "..."}` (`flagID` optional). 201 with the stored entry, plus a `warning` string when no router has ever reported its own addresses yet -- the range still could not be checked against the router's own ranges, so the entry is stored anyway (refusing would break first-time setup) but the operator is told the check did not actually run. 400 for a range `internal/droplist.Validate` refuses (too broad, not public, or the router's own range), naming the specific rule in the response body; 400 if `flagID` names no flag; 409 for a duplicate of an existing entry |
 | `DELETE /api/droplist/{cidr}` | admin-only: remove the entry for `cidr` (e.g. `DELETE /api/droplist/203.0.113.0/24`). 204 on success, 404 if no entry matches |
@@ -5795,7 +5804,7 @@ route keeps as-is, such as the preferences document, accept any keys.
 | `PUT /api/settings/store` | admin-only: set `store.maxMemory` on the running instance -- stores the figure and resizes the event ring to match, growing keeps everything held, shrinking drops the oldest events first. Body `{"maxMemory": <bytes>}`. Refused with 400 if outside the allowed range, rather than clamped (see [How events are stored](#how-events-are-stored)). Audit-logged as `settings.store_max_memory` |
 | `GET /api/settings/history` | admin-only: the on-disk event history's state -- `keyed` (a usable key file is mounted), `enabled`, the two caps, `held` (the window actually on disk: days, oldest, newest, bytes -- `null` when nothing is), `capped` (the byte cap rather than the day count is what last dropped a day), `bytesPerDay` (the newest complete day's file size, 0 if there isn't one), and the bounds a new figure must sit within: `minDays` (1), `maxDays` (365) and `minBytes` (1 MiB). `days` can be above `maxDays` when a larger figure was already in force; it is kept, never clamped. Admin for the read as well as the write, unlike the memory group: it names how much custody data this deployment keeps and how far back it reaches |
 | `PUT /api/settings/history` | admin-only: turn the on-disk event history on or off and set its two caps. Body `{"enabled": <bool>, "days": <int>, "maxBytes": <bytes>}`, answering with the same shape `GET` returns. Turning it on takes what the event buffer already holds and everything after; turning it off stops writing and keeps every retained file (#1354) -- deleting them is the route below. `days` below 1 or `maxBytes` below 1 MiB is refused with a 400, and so is `days` above 365 unless it is the figure already in force (so an install that kept more can still change the byte cap or the switch); a request to turn it on with no key file mounted is refused with a 409. Audit-logged as `settings.history` |
-| `DELETE /api/settings/history/files` | admin-only: delete every retained history file while history is off (#1354) -- the only way retained history is deleted wholesale. Body `{"password": "<your password>"}`, re-checked like the other password prompts and rate-limited with them: a wrong one is a 401 (`incorrect password`). Refused with a 409 while history is on. Answers with the same shape `GET` returns. Audit-logged as `history.delete`, with the days, bytes and date range deleted |
+| `DELETE /api/settings/history/files` | admin-only: delete every retained history file while history is off (#1354) -- the only way retained history is deleted wholesale. Body `{"password": "<your password>"}`, re-checked like the other password prompts and rate-limited with them: a wrong one is a 401 (`incorrect password`). Refused with a 409 while history is on. Answers with the same shape `GET` returns. Audit-logged as `history.delete`, with the days, bytes and date range deleted. If not everything could be removed the answer is a 500, and the entry also says what is still on disk |
 | `GET /api/settings/geo` | admin-only (#1352): the Engine Room's "Country and network owner" card -- which country source is live, each source's fetch state, and whether an IPinfo or MaxMind key is set and by whom. Never the key itself (see [GeoIP country flags](#geoip-country-flags-optional)) |
 | `PUT /api/settings/geo/ipinfo` | admin-only (#1352): store an IPinfo Lite token, `{"token": "..."}`, sealed under the history key. Needs a mounted `history.keyFile` |
 | `DELETE /api/settings/geo/ipinfo` | admin-only (#1352): remove the stored IPinfo token |
@@ -5812,11 +5821,13 @@ Every mutating (`POST`/`PUT`/`PATCH`/`DELETE`) request also requires an
 `X-Requested-With: mikroview` header once an account exists (a CSRF
 mitigation, see SECURITY.md); without it the answer is a 403.
 
-**Refusals by the authentication layer are Problem Details** (RFC 9457,
-v0.7.0). On every route, before any handler runs, a 401 (no or invalid
-credentials) or a 403 (a missing CSRF header, or a sign-in step still owed) is
-JSON with `Content-Type: application/problem+json` and the fields `type`,
-`title`, `status` and `detail`; `type` is a link ending in a fixed name such as
+**Every API error is Problem Details** (RFC 9457): JSON with
+`Content-Type: application/problem+json` and the fields `type`, `title`,
+`status` and `detail`. Refusals by the authentication layer have been this
+shape since v0.7.0; MikroView's own handlers answer it too since #1502. On
+every route, before any handler runs, a 401 (no or invalid credentials) or a
+403 (a missing CSRF header, or a sign-in step still owed) comes from the
+authentication layer, and its `type` is a link ending in a fixed name such as
 `#invalid-credentials`, `#rate-limited`, `#csrf-required` or
 `#sign-in-required`, and a script should branch on that rather than on
 `detail`, which is wording that may change. So are all the errors from
@@ -5828,9 +5839,12 @@ MikroView will break sign-in unless it keeps that header to itself. The header t
 the browser a sign-in step is owed is `X-Auth-Gate` (it was
 `X-Mikroview-Auth-Gate`), with the values `must-change-password`,
 `must-enrol-factor` and `must-enrol-passkey`. **Errors from MikroView's own
-handlers** (a role too low, a bad parameter, a refused body) are plain text, as
-is a 401 a handler itself answers, which carries `WWW-Authenticate: Bearer
-realm="mikroview"`.
+handlers** (a role too low, a bad parameter, a refused body) have `type`
+`about:blank`, the status phrase as `title` (such as `Bad Request`), and the
+message as `detail`, the same words they used to send as plain text. A 401 a
+handler itself answers also carries `WWW-Authenticate: Bearer
+realm="mikroview"`. Branch on the status code, and on `type` where it is a
+link, not on `detail`.
 
 `/api/events` query parameters: `device`, `action` (`accept`/`drop`/
 `reject`/`log`/`marked`/`natted`/`unknown` -- see

@@ -21,6 +21,8 @@ import { cleanup, render, screen, fireEvent, within } from '@testing-library/sve
 import { flushSync } from 'svelte'
 
 vi.mock('../lib/api', () => ({
+  fetchNetworks: vi.fn(async () => []),
+  fetchRouterAddresses: vi.fn(async () => ({ available: false, rules: [] })),
   saveSetupBackupTransport: vi.fn(async () => null),
   fetchSetupStatus: vi.fn(async () => ({
     instance: { tlsEnabled: true, hosts: [], syslogPort: ':6514', syslogEnabled: true },
@@ -1947,5 +1949,50 @@ describe('a refused port-scan window save uses the shared failure line (#1540 C4
     const line = screen.getByRole('alert')
     expect(line.textContent?.trim()).toMatch(/^Could not [a-z]+ .+: threshold must be at least 2$/)
     expect(line.classList.contains('failure-line')).toBe(true)
+  })
+})
+
+// #1486: the "inside and outside" group lists networks.home beside what the
+// routers report. It sits between config and keys, for every signed-in
+// person -- a viewer has no config group, so it follows what is there.
+describe('the inside and outside group (#1486)', () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        const url = String(input)
+        if (url === '/api/networks') return new Response(JSON.stringify({ home: [] }), { status: 200 })
+        return new Response('{}', { status: 404 })
+      }),
+    )
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('is there for an admin, between config and keys', async () => {
+    authState.state = 'authenticated'
+    authState.role = 'admin'
+    render(EngineRoom)
+    await settle()
+
+    const group = document.getElementById('engineroom-networks') as HTMLElement
+    expect(group).toBeTruthy()
+    expect(group.querySelector('h3')?.textContent).toBe('inside and outside')
+    expect(group.classList.contains('wide')).toBe(true)
+    expect(group.previousElementSibling?.id).toBe('engineroom-config')
+    expect(group.nextElementSibling?.id).toBe('keys')
+  })
+
+  it('is there for a viewer, who has no config group', async () => {
+    authState.state = 'authenticated'
+    authState.role = 'viewer'
+    render(EngineRoom)
+    await settle()
+
+    expect(document.getElementById('engineroom-config')).toBeNull()
+    const group = document.getElementById('engineroom-networks') as HTMLElement
+    expect(group).toBeTruthy()
+    expect(group.querySelector('h3')?.textContent).toBe('inside and outside')
   })
 })

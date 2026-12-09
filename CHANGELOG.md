@@ -18,6 +18,15 @@ rewritten.
 
 ### Added
 
+- **Firewall and port-forward rules scoped by `in-interface-list` are now judged
+  by the doors panel** (#1548). The push carries `/interface/list/member`
+  (re-paste the script to send it); a rule whose list holds the WAN interface
+  shows as a door, one whose list does not shows as nothing, and a router that
+  has never pushed the members keeps listing such rules as not judged.
+- **Settings shows which networks count as inside** (#1486). A new group,
+  "inside and outside", says what `networks.home` is for and whether you need
+  it, and lists each network in it beside the router interfaces that carry it.
+  It only shows the list; change it in `config.yaml` as before.
 - **An OpenAPI 3.1 description of the API** (#1501). `docs/api/openapi.yaml`
   lists every route in the server's route table. The routes outside callers use
   (read-only API token reads, the ingest pushes and the drop-list routes) carry
@@ -29,6 +38,27 @@ rewritten.
 
 ### Changed
 
+- **The city view is now in alpha and off by default** (#1623). It is not
+  finished, so Topography shows only the 2D map, with three stops on its
+  slider, until you turn the city on in Settings → account. Each person
+  chooses for themselves, and anyone who used the city before has to turn it
+  on once. Viewers cannot open Settings, so they see the 2D map.
+- **The app starts with less to download** (#1414). Settings now loads the
+  first time it is opened, as the map does, which takes the JavaScript
+  fetched at start-up from about 287KB to about 239KB compressed.
+
+- **The retired GitHub `docker.yml` workflow is removed** (#1482). Publishing
+  has run through GitLab, with the two GitHub attest workflows
+  (`publish-from-gitlab.yml` and `release-on-tag.yml`), since v0.7.1.
+
+- **API errors are now JSON problem details** (#1502). Every error from
+  `/api/` now has one shape: RFC 9457 problem details, with
+  `Content-Type: application/problem+json`. MikroView's own routes used to
+  answer one line of plain text. Their status codes do not change, and the
+  old message is now the `detail` field, word for word. `type` is
+  `about:blank` and `title` is the status phrase. If a script reads the
+  error body as text, read `detail` from the JSON instead. The web UI
+  shows the same words as before.
 - **First-time second-step setup skips the password just after sign-in**
   (#1582). Setting up the first authenticator app or passkey no longer asks
   for the password again within 5 minutes of typing it at sign-in; after
@@ -67,9 +97,36 @@ rewritten.
   The status codes are unchanged; a script that matched the old body text
   (`invalid JSON body`, `bad request`, `forbidden`, or the backup vault's
   `too many attempts -- wait a little and try again`) needs the new text.
+- **Repeating the drop box's current position does nothing** (#1547). Asking
+  to open a router-backup drop box that is already open, or to close one that
+  is already closed, no longer adds a second audit entry or sends a second
+  email. Opening still asks for your password.
 
 ### Fixed
 
+- **An admin action now survives a power cut right after the click** (#1393).
+  Forcing a segment off the map, judging a flag and the other decommission and
+  flag actions are saved before the page is told they worked. A busy range of
+  unknown senders also no longer pushes out a router that keeps retrying.
+- **The browser reads IPv6 addresses as the server does** (#1486). A public
+  IPv6 address now gets the investigate button and counts as outside, a
+  private or link-local one counts as inside, and `networks.home` IPv6 prefixes
+  apply. The host register follows: a public IPv6 source is no longer
+  registered as a host, a private one still is.
+- **Clicking a rail name right after load could leave the deck on the first
+  card in Firefox** (#1427). The deck now rolls again when Firefox cancels the
+  roll.
+- **The API description now covers sign-in, tokens and the CA download**
+  (#1616). `docs/api/openapi.yaml` lists every `/api/auth/*` route,
+  `GET`, `POST` and `DELETE` on `/api/tokens`, and `GET /ca.crt`, each with
+  its method, a summary and its error responses; a test keeps them in step
+  with the sign-in library's route table.
+- **The deck's name rail tightens, then rolls, in a short window** (#1425).
+  The rail no longer runs past the deck: its gaps ease from 18 px to 10 px and
+  its letter spacing from 0.18em to 0.12em as the deck gets shorter, so every
+  name fits at 1280×720 with the connection banner up. Below that the rail
+  scrolls itself to keep the current or focused name in view, with a fade at
+  a cut end.
 - **The paste instructions stay on screen after Copy** (#1585, #1594). The
   block and Copy stay until the router answers, so a lost clipboard is one
   press away. A bar shows the wait for the router's first message, which
@@ -177,6 +234,52 @@ rewritten.
   `a|b`, while the server reads `a`; they now follow the server's rule,
   so a rule is matched to the events it fired. One browser helper now
   quotes text for a pasted RouterOS command, in place of two copies.
+- **The router-backup drop box keeps running through a network error**
+  (#1547). An error while taking a new connection, such as the host running
+  out of file descriptors, used to stop the drop box while Settings still
+  showed it as open. It now waits a moment and tries again. If its port does
+  stop listening, Settings shows it as closed and you can open it again.
+- **A revoked router token stops working on a connection already open**
+  (#1547). The token is checked again when a file is opened and before it is
+  stored. If it was revoked or expired after the router logged in, the upload
+  fails, nothing is stored and the connection is closed. Closing the drop box
+  also cuts an upload under way, and nothing from it is kept; the 0.7.0 notes
+  said such an upload would finish.
+- **A setting that cannot be saved is not changed** (#1547). If opening or
+  closing the drop box cannot be saved, MikroView now says so and leaves
+  everything as it was. It used to report the change as done, and the next
+  restart undid it. While the settings cannot be saved, for example because
+  the disk is full, the drop box cannot be closed from the browser: free the
+  disk or stop MikroView. A refused change to the event buffer size or the
+  event history is also no longer written to disk by the next setting you
+  save.
+- **Turning event history on writes back the days missing from disk**
+  (#1547). If you turned history off, deleted its files and changed the days
+  or the size limit before turning it on again, the events still in memory
+  were not written. The same happened to days removed by a delete that failed
+  part way. They are now written, each event once. If turning history on
+  fails, the saved setting stays off.
+- **A history delete that only half worked is in the audit log** (#1547). The
+  `history.delete` entry says what was held and what is still on disk. Two
+  deletes sent at once no longer both claim the same days.
+- **The setup block keeps its push and backup parts** (#1547). Reroll, going
+  back and minting again, "enrol at … instead" and adding a second router in
+  the same session could leave those parts out. If the ingest token or the
+  block cannot be made, the wizard now says why under the password field and
+  stays there to try again, instead of waiting for a push the router was never
+  told to send.
+- **A router left half set up can be picked up again** (#1547). Closing the
+  wizard after a wrong password left the router's name taken. Typing the same
+  name now carries on with that router. A name that belongs to a router
+  already in use is still refused.
+- **Undo for tagged firewall rules finds each rule by its tag** (#1547). It
+  used the rule's comment or its place in the table, which could name another
+  rule once the table had changed. If several rules carry the same tag, Undo
+  clears them all, disabled ones included.
+- **The setup wizard always closes after Finish** (#1631). On a slow machine,
+  or if you switched tabs while it was closing, it could stay on screen.
+- **A newly refused address shows on Entities without a reload** (#1630). Its
+  card now appears within a few seconds while the page is open.
 
 ### Security
 
@@ -186,6 +289,16 @@ rewritten.
   2 MiB export to Tune logging, sent by any signed-in account, kept a core
   busy for minutes. Both now grow in step with the rule count; every
   label handed out is the same as before.
+- **The release jobs that hold keys install nothing while they run**
+  (#1613). Signing, publishing to GHCR and mirroring to GitHub used to
+  fetch packages next to the signing key, the GHCR token or the deploy
+  key. They now run on images pinned by digest with their tools already
+  inside, so a changed upstream package cannot run beside a key.
+- **Commands you copy no longer carry unchecked text from a router** (#1547).
+  The commands that remove an old logging action now quote its name. The
+  `nmap` line in the doors panel prints only a plain IP address and otherwise
+  shows `your-public-address`. The suggested check for a host is left out when
+  its address carries an IPv6 zone.
 
 ## [0.7.1] - 2026-11-26
 

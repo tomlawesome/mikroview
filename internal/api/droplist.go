@@ -226,7 +226,7 @@ func (s *Server) handleDroplistCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.FlagID != "" {
 		if _, ok := s.Flags.Get(req.FlagID); !ok {
-			http.Error(w, "no flag with that id", http.StatusBadRequest)
+			writeProblem(w, http.StatusBadRequest, "no flag with that id")
 			return
 		}
 	}
@@ -240,19 +240,19 @@ func (s *Server) handleDroplistCreate(w http.ResponseWriter, r *http.Request) {
 			// range/reason (too broad, not public, overlaps the router's
 			// own address, a duplicate), never anything about other
 			// operators' entries.
-			http.Error(w, err.Error(), http.StatusConflict)
+			writeProblem(w, http.StatusConflict, err.Error())
 		case errors.Is(err, droplist.ErrInvalidCIDR),
 			errors.Is(err, droplist.ErrNotIPv4),
 			errors.Is(err, droplist.ErrTooBroad),
 			errors.Is(err, droplist.ErrNotPublic),
 			errors.Is(err, droplist.ErrRouterOwn),
 			errors.Is(err, droplist.ErrBadText):
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			writeProblem(w, http.StatusBadRequest, err.Error())
 		default:
 			// Anything else reaching here is a failed write (Store.Add's
 			// tryPersistLocked branch), whose text can carry the backend's
 			// own path or detail and has no business leaving this process.
-			http.Error(w, "unable to add that entry", http.StatusInternalServerError)
+			writeProblem(w, http.StatusInternalServerError, "unable to add that entry")
 		}
 		return
 	}
@@ -284,10 +284,10 @@ func (s *Server) handleDroplistDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.Droplist.Remove(auditActor(r), r.PathValue("cidr")); err != nil {
 		if errors.Is(err, droplist.ErrNotFound) {
-			http.Error(w, "no entry for that range", http.StatusNotFound)
+			writeProblem(w, http.StatusNotFound, "no entry for that range")
 			return
 		}
-		http.Error(w, "unable to remove that entry", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "unable to remove that entry")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -354,7 +354,7 @@ func (s *Server) handleDroplistKeyCreate(w http.ResponseWriter, r *http.Request)
 	// plainly rather than quietly let through, with the 409 gauntlet's
 	// own password change gives the same situation.
 	if !user.LocalPassword() {
-		http.Error(w, "this account signs in through your identity provider, and minting a drop-list key needs a password re-check that does not exist for it yet; ask an admin with a local password to mint it", http.StatusConflict)
+		writeProblem(w, http.StatusConflict, "this account signs in through your identity provider, and minting a drop-list key needs a password re-check that does not exist for it yet; ask an admin with a local password to mint it")
 		return
 	}
 	// Counted in gauntlet's per-account password re-check budget (see
@@ -392,7 +392,7 @@ func (s *Server) handleDroplistKeyCreate(w http.ResponseWriter, r *http.Request)
 			status = http.StatusServiceUnavailable
 		}
 		authLog.Warn(err.Error())
-		http.Error(w, "unable to create the droplist pull key", status)
+		writeProblem(w, status, "unable to create the droplist pull key")
 		return
 	}
 	replaced := false
@@ -428,12 +428,12 @@ func (s *Server) handleDroplistKeyDelete(w http.ResponseWriter, r *http.Request)
 	}
 	toks := s.Tokens.ByKind(TokenKindDroplistPull)
 	if len(toks) == 0 {
-		http.Error(w, "no droplist pull key exists", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "no droplist pull key exists")
 		return
 	}
 	for _, t := range toks {
 		if err := s.Tokens.Revoke(t.ID); err != nil {
-			http.Error(w, "unable to revoke the droplist pull key", http.StatusInternalServerError)
+			writeProblem(w, http.StatusInternalServerError, "unable to revoke the droplist pull key")
 			return
 		}
 	}
@@ -465,7 +465,7 @@ func (s *Server) handleDroplistPull(w http.ResponseWriter, r *http.Request) {
 
 	now := time.Now()
 	if !s.IngestLimiter.Reserve(tok.ID, now) {
-		http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
+		writeProblem(w, http.StatusTooManyRequests, "rate limit exceeded")
 		return
 	}
 
@@ -479,7 +479,7 @@ func (s *Server) handleDroplistPull(w http.ResponseWriter, r *http.Request) {
 		// it imported last (see this handler's own doc comment above).
 		// A genuinely empty, *persisted* list still serves normally:
 		// that is an operator's own deliberate state, not data loss.
-		http.Error(w, "droplist has no persisted entries to serve", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "droplist has no persisted entries to serve")
 		return
 	}
 

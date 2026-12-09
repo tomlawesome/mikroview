@@ -160,7 +160,7 @@ func (s *Server) handleBlocklistBuilder(w http.ResponseWriter, r *http.Request) 
 	}
 	device := r.URL.Query().Get("device")
 	if device == "" || !validSetupDevice(device) {
-		http.Error(w, "device must be 1 to 64 characters from letters, digits, '.', '_' and '-'", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "device must be 1 to 64 characters from letters, digits, '.', '_' and '-'")
 		return
 	}
 
@@ -378,7 +378,7 @@ func (s *Server) handleBlocklistCommands(w http.ResponseWriter, r *http.Request)
 		req.Address = s.Setup.Address()
 	}
 	if err := validateBlocklistCommandsRequest(req); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -433,7 +433,7 @@ func (s *Server) handleBlocklistCommands(w http.ResponseWriter, r *http.Request)
 		// Every error here is the request's: a choice the list does not
 		// offer on this version, or a list chosen twice. Fixed wording,
 		// so nothing the caller sent is echoed back.
-		http.Error(w, "a choice this list does not offer on this router", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "a choice this list does not offer on this router")
 		return
 	}
 	writeJSON(w, http.StatusOK, blocklistCommandsResponse{Parts: block.Parts, CopyText: block.CopyText(), Blocked: blocked})

@@ -5,34 +5,9 @@
 // what was observed, pasted by the operator, never run by mikroview.
 // Runs after the other topography scenarios and feeds its own denial.
 
-import { session, check, done, feedRaw, eventsTotal, waitForEventsTotal, clickSvgText } from './live-browser.mjs'
+import { session, check, done, feedRaw, eventsTotal, waitForEventsTotal, clickSvgText, waitForSettle, hoverShape } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
-
-/**
- * Poll a selector's own transform+opacity signature until it stops
- * changing -- the real end of Topography.svelte's camera transitions
- * (`.camera { transition: transform 0.35s ease }`, and 0.55s opacity
- * fades on its child layers), not a guessed margin over them.
- */
-async function waitForSettle(selector, timeoutMs = 2000) {
-  const read = () =>
-    page.evaluate((sel) => {
-      const el = document.querySelector(sel)
-      if (!el) return null
-      const cs = getComputedStyle(el)
-      return cs.transform + '|' + cs.opacity
-    }, selector)
-  let last = await read()
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    await page.waitForTimeout(50)
-    const cur = await read()
-    if (cur === last && cur !== null) return cur
-    last = cur
-  }
-  return last
-}
 
 // A host with an accepted presence (so it stands on the zone card) and
 // a blocked ask toward the internet on a known port. Collected and fed
@@ -72,7 +47,7 @@ await page.waitForSelector('[data-card="topography"] .zone', { timeout: 10000 })
 // dot. `.host-link` kept its stylesheet rule but has no markup left, so
 // the old click simply never resolved.
 await page.locator('[data-card="topography"] .altitude input[type="range"]').fill('1')
-await waitForSettle('[data-card="topography"] .camera')
+await waitForSettle(page, '[data-card="topography"] .camera')
 await page.waitForSelector('[data-card="topography"] .hostrow .hot', { timeout: 10000 })
 // clickSvgText: the dot's throbbing ring keeps Playwright's own click
 // waiting for a box Firefox never lets settle (see live-browser.mjs).
@@ -92,31 +67,9 @@ await page.waitForSelector('[data-card="topography"] .membrane-layer', { timeout
 // usually some other shape. This walks the box for a point the strand
 // really answers at, the same way live-topography-coverage.mjs reaches
 // the dark material.
-async function hoverShape(locator) {
-  const handle = await locator.elementHandle()
-  if (!handle) return null
-  const point = await page.evaluate((el) => {
-    const r = el.getBoundingClientRect()
-    if (!(r.width > 0) || !(r.height > 0)) return null
-    for (let i = 1; i <= 15; i++) {
-      for (let j = 1; j <= 15; j++) {
-        const x = r.left + (r.width * i) / 16
-        const y = r.top + (r.height * j) / 16
-        const top = document.elementFromPoint(x, y)
-        if (top !== null && (top === el || el.contains(top))) return { x, y }
-      }
-    }
-    return null
-  }, handle)
-  await handle.dispose()
-  if (!point) return null
-  await page.mouse.move(point.x, point.y)
-  return point
-}
-
 const refusedStrand = page.locator('[data-card="topography"] .strand-g:has(.strand.refused)').first()
 await refusedStrand.waitFor({ timeout: 10000 })
-check((await hoverShape(refusedStrand)) !== null, 'the refused strand can be pointed at')
+check((await hoverShape(page, refusedStrand)) !== null, 'the refused strand can be pointed at')
 await page.waitForSelector('[data-card="topography"] .line-card [data-draft-rule]', { timeout: 5000 })
 // Pin the card first: a hover card closes itself CARD_GRACE_MS after the
 // pointer leaves it, and the clicks into the composer below move the

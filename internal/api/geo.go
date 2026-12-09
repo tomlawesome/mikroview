@@ -129,7 +129,7 @@ func (s *Server) geoKeyRemove(w http.ResponseWriter, r *http.Request, id geoip.S
 // contract), so the log must say it happened.
 func (s *Server) geoKeyChange(w http.ResponseWriter, r *http.Request, id geoip.SourceID, what string, apply func(actor string) error) {
 	if s.Geo == nil {
-		http.Error(w, "country data sources are not configured on this instance", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "country data sources are not configured on this instance")
 		return
 	}
 	actor := auditActor(r)
@@ -137,15 +137,15 @@ func (s *Server) geoKeyChange(w http.ResponseWriter, r *http.Request, id geoip.S
 	var ve *geoip.ValidationError
 	switch {
 	case errors.As(err, &ve):
-		http.Error(w, ve.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, ve.Error())
 		return
 	case errors.Is(err, geoip.ErrNoSealKey), errors.Is(err, geoip.ErrNoKeyStore):
-		http.Error(w, err.Error(), http.StatusConflict)
+		writeProblem(w, http.StatusConflict, err.Error())
 		return
 	case err != nil:
 		s.Audit.Record(actor, "settings.geo", string(id), what)
 		geoLog.Error(string(id) + ": " + err.Error())
-		http.Error(w, "the change is in effect but could not be saved, so it will not survive a restart", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "the change is in effect but could not be saved, so it will not survive a restart")
 		return
 	}
 	s.Audit.Record(actor, "settings.geo", string(id), what)
@@ -175,7 +175,7 @@ func (s *Server) handleGeoLookup(w http.ResponseWriter, r *http.Request) {
 	raw := r.URL.Query().Get("ip")
 	addr, err := netip.ParseAddr(raw)
 	if err != nil || addr.Zone() != "" {
-		http.Error(w, "ip must be an IPv4 or IPv6 address", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "ip must be an IPv4 or IPv6 address")
 		return
 	}
 	addr = addr.Unmap()

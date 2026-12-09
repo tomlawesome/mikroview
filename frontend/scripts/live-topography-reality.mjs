@@ -13,36 +13,9 @@
 // Self-contained: pushes its own address and filter-rule tables whole,
 // including the extra lane and the never-exercised rule the ghost needs.
 
-import { session, check, done, feedRaw, feedSyslog as syslog, eventsTotal, waitForEventsTotal, tokenMint } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, check, done, feedRaw, feedSyslog as syslog, eventsTotal, waitForEventsTotal, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
-
-/**
- * Poll a selector's own transform+opacity signature until it stops
- * changing -- the real end of Topography.svelte's camera transitions
- * (`.camera { transition: transform 0.35s ease }`, and 0.55s opacity
- * fades on its child layers), not a guessed margin over them.
- */
-async function waitForSettle(selector, timeoutMs = 2000) {
-  const read = () =>
-    page.evaluate((sel) => {
-      const el = document.querySelector(sel)
-      if (!el) return null
-      const cs = getComputedStyle(el)
-      return cs.transform + '|' + cs.opacity
-    }, selector)
-  let last = await read()
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    await page.waitForTimeout(50)
-    const cur = await read()
-    if (cur === last && cur !== null) return cur
-    last = cur
-  }
-  return last
-}
 
 syslog(2, 'topo-reality-probe')
 let DEVICE
@@ -54,27 +27,18 @@ for (let i = 0; i < 40 && !DEVICE; i++) {
 check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`)
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-topo-reality', kind: 'ingest', device: DEVICE }),
 })
 check(tokenRes.status() === 201, `an ingest token is issued (${tokenRes.status()})`)
 const token = (await tokenRes.json()).value
-
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
 
 // A second lane whose accepting rule nothing will exercise: the ghost.
 // A push replaces its kind's whole table, so the LAN's own address
 // rides along -- dropping it would strip the name an earlier scenario
 // gave the bridge1 lane.
 check(
-  (await push({
+  (await push(token, {
     kind: 'ip-address',
     page: 1,
     pages: 1,
@@ -91,7 +55,7 @@ check(
 // refusal, and the quiet lane's accepting rule nothing will exercise.
 // Self-contained on purpose -- a standalone run judges identically.
 check(
-  (await push({
+  (await push(token, {
     kind: 'filter-rule',
     page: 1,
     pages: 1,
@@ -211,7 +175,7 @@ check(
 // zones the same way the badges above are -- see the coverage scenario
 // for the full note. Off zones and onto services before touching either.
 await page.locator('[data-card="topography"] .altitude input[type="range"]').fill('1')
-await waitForSettle('[data-card="topography"] .camera')
+await waitForSettle(page, '[data-card="topography"] .camera')
 const escalated = page.locator('[data-card="topography"] .unplanned-card')
 if ((await escalated.count()) > 0) {
   await escalated.first().click()

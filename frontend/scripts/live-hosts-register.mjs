@@ -17,9 +17,7 @@
 // does mid-suite, where a shared instance already carries thousands of
 // hosts from everything that ran before it.
 
-import { session, check, done, feedRaw } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, check, done, feedRaw, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
 const IFACE = 'bridge-hostreg'
 const QUIET_IP = '10.77.0.11'
@@ -39,7 +37,7 @@ function inboundLine(srcIp, port) {
 
 const { page, consoleErrors } = await session()
 
-const jsonHeaders = { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' }
+const jsonHeaders = { 'Content-Type': 'application/json', ...REQUESTED_WITH }
 
 async function readHosts() {
   const res = await page.request.get(`${URL_BASE}/api/hosts`)
@@ -132,7 +130,7 @@ check(
 // --- Taking a statement back ---------------------------------------------
 const unmarkRes = await page.request.delete(
   `${URL_BASE}/api/hosts/${encodeURIComponent(QUIET_KEY)}/mark`,
-  { headers: { 'X-Requested-With': 'mikroview' } },
+  { headers: { ...REQUESTED_WITH } },
 )
 check(unmarkRes.status() === 204, `removing a mark answers 204 (${unmarkRes.status()})`)
 
@@ -141,7 +139,7 @@ check(!!unmarked, 'the host is back to plain presence with the mark gone')
 
 const secondUnmark = await page.request.delete(
   `${URL_BASE}/api/hosts/${encodeURIComponent(QUIET_KEY)}/mark`,
-  { headers: { 'X-Requested-With': 'mikroview' } },
+  { headers: { ...REQUESTED_WITH } },
 )
 check(
   secondUnmark.status() === 404,

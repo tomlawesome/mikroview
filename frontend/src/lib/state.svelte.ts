@@ -1048,8 +1048,7 @@ export function applyFilters(
     ) {
       return false
     }
-    // An address that can't be classified (missing, or -- see isPublicIp's
-    // own IPv4-only caveat -- IPv6) satisfies neither "internal" nor
+    // An address that is missing or unparsable satisfies neither "internal" nor
     // "external", mirroring internal/store/query.go's scopeMatches: a
     // specific scope excludes rather than guesses.
     if (f.srcScope) {

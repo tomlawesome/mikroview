@@ -205,7 +205,7 @@ func (s *Server) requireVaultUnlocked(w http.ResponseWriter, r *http.Request, ve
 	if s.vaultUnlock.holder() != "" {
 		msg = fmt.Sprintf("another session holds the vault unlock -- unlock it in this session to %s", verb)
 	}
-	http.Error(w, msg, http.StatusForbidden)
+	writeProblem(w, http.StatusForbidden, msg)
 	return false
 }
 
@@ -476,7 +476,7 @@ func (s *Server) handleRouterBackupSetPassphrase(w http.ResponseWriter, r *http.
 			s.vaultUnlock.claim(sessionID, callerUserID(r), now)
 			s.Audit.Record(auditActor(r), "router_backup.passphrase_set", "vault",
 				"not every stored backup was re-sealed -- the vault holds a mix of both schemes")
-			http.Error(w, "the vault passphrase is set and every stored backup is still readable, but not all of them were re-sealed -- the server log names the file that stopped it", http.StatusInternalServerError)
+			writeProblem(w, http.StatusInternalServerError, "the vault passphrase is set and every stored backup is still readable, but not all of them were re-sealed -- the server log names the file that stopped it")
 			return
 		}
 		writeVaultLockError(w, err)
@@ -522,7 +522,7 @@ func (s *Server) handleRouterBackupRemovePassphrase(w http.ResponseWriter, r *ht
 			s.expireVaultUnlock(now)
 			s.Audit.Record(auditActor(r), "router_backup.passphrase_remove_failed", "vault",
 				"not every stored backup could be re-sealed; the passphrase is still set and the vault is "+vaultStateWord(s.Vault.Locked()))
-			http.Error(w, "the vault passphrase was not removed -- not every stored backup could be re-sealed, so it is still needed to read them", http.StatusInternalServerError)
+			writeProblem(w, http.StatusInternalServerError, "the vault passphrase was not removed -- not every stored backup could be re-sealed, so it is still needed to read them")
 			return
 		}
 		writeVaultLockError(w, err)
@@ -611,19 +611,19 @@ func (s *Server) vaultLockStatus(r *http.Request, now time.Time) vaultLockStatus
 func writeVaultLockError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, backupvault.ErrWrongPassphrase):
-		http.Error(w, "that passphrase does not open the vault", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "that passphrase does not open the vault")
 	case errors.Is(err, backupvault.ErrPassphraseTooShort):
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, backupvault.ErrPassphraseSet):
-		http.Error(w, "a vault passphrase is already set", http.StatusConflict)
+		writeProblem(w, http.StatusConflict, "a vault passphrase is already set")
 	case errors.Is(err, backupvault.ErrNoPassphrase):
-		http.Error(w, "no vault passphrase is set", http.StatusConflict)
+		writeProblem(w, http.StatusConflict, "no vault passphrase is set")
 	case errors.Is(err, backupvault.ErrPassphraseBusy):
-		http.Error(w, "another vault passphrase change is in progress -- try again when it has finished", http.StatusConflict)
+		writeProblem(w, http.StatusConflict, "another vault passphrase change is in progress -- try again when it has finished")
 	case errors.Is(err, backupvault.ErrDisabled):
-		http.Error(w, "the router-backup vault is not enabled", http.StatusConflict)
+		writeProblem(w, http.StatusConflict, "the router-backup vault is not enabled")
 	default:
-		http.Error(w, "the vault refused that", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "the vault refused that")
 	}
 }
 

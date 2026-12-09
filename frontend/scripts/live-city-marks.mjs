@@ -33,9 +33,8 @@
 //     live-city-stops and live-city-walls all declare with this same
 //     range and name, and no sixth lane is ever created.
 
-import { session, check, done, feedRaw, waitForFlag, tokenMint } from './live-browser.mjs'
+import { session, check, done, feedRaw, waitForFlag, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 // The lane is shared with this file's neighbours on purpose (see the
 // header); the address is not -- it is used by no other scenario, so
 // nothing else's traffic can mark or unmark this host.
@@ -43,7 +42,7 @@ const LANE = 'vlan-iot'
 const MARKED_IP = '10.0.20.44'
 const PORTS = 25
 
-const { page, consoleErrors } = await session()
+const { page, consoleErrors } = await session({ cityView: true })
 
 let DEVICE
 for (let i = 0; i < 40 && !DEVICE; i++) {
@@ -54,22 +53,13 @@ for (let i = 0; i < 40 && !DEVICE; i++) {
 check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`)
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-city-marks', kind: 'ingest', device: DEVICE }),
 })
 const token = (await tokenRes.json()).value
 
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
-
 check(
-  (await push({
+  (await push(token, {
     kind: 'ip-address',
     page: 1,
     pages: 1,
@@ -208,7 +198,7 @@ check(!!open, `the open flag is readable from the API before it is judged (${ope
 
 if (open) {
   const judged = await page.request.post(`${URL_BASE}/api/flags/${encodeURIComponent(open.id)}/verdict`, {
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+    headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
     data: { verdict: 'checked' },
   })
   check(judged.ok(), `checking the flag clears it server-side (${judged.status()})`)

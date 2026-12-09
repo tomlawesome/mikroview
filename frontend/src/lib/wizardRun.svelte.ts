@@ -26,7 +26,8 @@ import { formatHM } from './format'
 import { appState } from './state.svelte'
 import { fallState, laneColors } from './fall.svelte'
 import { RECORD_NUMBERS, SETUP_STEPS, TITLES, caStep, type StepStatus } from './setupsteps'
-import { wizardState } from './wizard.svelte'
+import { couldNot } from './plainWords'
+import { wizardState, type MintOutcome } from './wizard.svelte'
 import { wizardJourney } from './wizardJourney.svelte'
 import { tourState } from './tour.svelte'
 import {
@@ -418,10 +419,10 @@ class WizardRun {
   // router"), sourced from POST /api/setup/commands' own Undo builders
   // (internal/routeros/commands.go's Undo* functions) -- never
   // hand-written here (docs/decisions/observe-never-probe.md). 'tune' is not answered from here: its
-  // lines depend on which rules this walk actually tagged, which needs
-  // the pushed rule table StepStand reads for itself the same way
-  // StepTune does (wizardTune.undoBlock), so that one row's text is
-  // built in the component and passed straight through by StepStand.
+  // lines depend on which tags this walk set, or on a reopened ledger on
+  // the tags in the pushed rule table StepStand reads for itself
+  // (wizardTune.undoBlock), so that one row's text is built in the
+  // component.
   undoTextFor(id: Exclude<LedgerRowId, 'tune'>): string {
     // The tail's row: everything the blocklist block made, the builder's
     // own "undo everything" (internal/routeros.BlocklistUndoAll).
@@ -613,9 +614,11 @@ class WizardRun {
   // the answer (#1291: minting is what opens the port, so it asks
   // every time). A token is minted for a named router, so a walk that
   // has no router record yet makes one here first (POST /api/devices,
-  // as the retired modal's name step did); a walk opened for a router
+  // as the retired modal's name step did), or takes up the one an earlier
+  // try left unfinished (createRouter); a walk opened for a router
   // that exists (Re-enrol…) already has one. The record's refusal
-  // reads where the mint's would.
+  // reads where the mint's would, and so does a failure after it: the
+  // walk only leaves Mint with a block to paste.
   private minting = false
   async mint() {
     if (!this.pass || this.minting) return
@@ -629,21 +632,32 @@ class WizardRun {
           return
         }
       }
-      wizardState.enrolExpectedAddress = this.addr
-      wizardState.enrolPassword = this.pass
-      // Kept for the ingest token below: wizardState clears its own copy
-      // once the enrolment call is made, and POST /api/tokens re-checks
-      // the same password (#1202).
       const password = this.pass
       this.pass = ''
-      await wizardState.mintEnrolmentToken()
-      if (wizardState.enrolment) {
-        await this.ensureIngestToken(password)
-        this.stage = 'paste'
-      }
+      if ((await this.mintAt(this.addr, password)) === 'minted') this.stage = 'paste'
     } finally {
       this.minting = false
     }
+  }
+
+  // mintAt is the act Mint, Reroll and "enrol at <other> instead" share:
+  // an enrolment token for the address, the ingest token if one is needed,
+  // then the block with both. The password is passed on for the ingest
+  // token because wizardState clears its own copy once the enrolment call
+  // is made, and POST /api/tokens re-checks the same one (#1202). On
+  // 'failed' the enrolment is forgotten here: no step may claim a live
+  // token the operator has no block for.
+  private async mintAt(address: string, password: string): Promise<MintOutcome> {
+    const walkMintedAt = wizardState.walkMintedAt
+    wizardState.enrolExpectedAddress = address
+    wizardState.enrolPassword = password
+    const outcome = await wizardState.mintEnrolmentToken(() => this.ensureIngestToken(password))
+    if (outcome === 'failed') {
+      wizardState.enrolment = null
+      wizardState.enrolmentMintedAt = ''
+      wizardState.walkMintedAt = walkMintedAt
+    }
+    return outcome
   }
 
   // ensureIngestToken mints the persistent ingest token
@@ -653,8 +667,7 @@ class WizardRun {
   // posts -- see routeros.PushScript/BackupScript, embedded in
   // steps.schedule/steps.backup by POST /api/setup/commands.
   //
-  // Called only from inside Mint and Reroll -- the password-checked
-  // act -- never from a form toggle on The router: an API credential
+  // Called only from inside mintAt -- the password-checked act -- never from a form toggle on The router: an API credential
   // must not be created by ticking Yes before the password step even
   // runs. If push and backup were both No at the moment of minting and
   // the operator later goes Back and answers one Yes, the rail lets
@@ -663,23 +676,26 @@ class WizardRun {
   // needed for that case, only that Back-and-forward keep landing on
   // Mint rather than skipping it (StepMint's own Enter/click always
   // call mint() afresh, whatever wizardState.enrolment already holds).
-  // A no-op once a token already stands for this device; POST
-  // /api/tokens writes its own audit line, so nothing else is recorded
-  // here. Best-effort: a failure here leaves the push/backup sections
-  // blank rather than failing the mint that already succeeded.
-  private async ensureIngestToken(password: string): Promise<void> {
-    if (this.push !== true && this.backup !== true) return
+  // A token that already stands for this device is reused; the block is
+  // rendered after this with whichever token stands. POST /api/tokens
+  // writes its own audit line, so nothing else is recorded here. Returns
+  // what the operator reads when the token could not be made, or null.
+  private async ensureIngestToken(password: string): Promise<string | null> {
+    if (this.push !== true && this.backup !== true) return null
     const device = wizardState.ledgerDevice
-    if (!device) return
-    if (wizardState.token && wizardState.tokenDevice === device) return
+    if (wizardState.token && wizardState.tokenDevice === device) return null
     try {
       const result = await createToken(`setup-${device}`, 'ingest', device, password)
-      if (typeof result === 'string' || !result.value) return
-      wizardState.token = result.value
-      wizardState.tokenDevice = device
-      await wizardState.refreshCommands({ device, token: result.value })
-    } catch {
-      // See the doc comment above: best-effort.
+      if (typeof result === 'string') return couldNot('create', 'the ingest token', result)
+      if (!result.value) return couldNot('create', 'the ingest token', 'the server did not send one')
+      // The walk may be another router's by now: this token is not its.
+      if (wizardState.ledgerDevice === device) {
+        wizardState.token = result.value
+        wizardState.tokenDevice = device
+      }
+      return null
+    } catch (err) {
+      return couldNot('create', 'the ingest token', err)
     }
   }
 
@@ -696,15 +712,14 @@ class WizardRun {
   // Reroll is Mint again for the same router and address (#1291: it
   // asks for the password every time, because minting is what opens
   // the port). Only reachable before Copy -- the paste step's own
-  // copyrow is what offers it -- so this never touches `stage`. Also
-  // ensures the ingest token, the same as Mint: a first attempt that
-  // failed or was skipped (push/backup answered after the fact is not
-  // reachable here, but a transient failure is) gets another chance.
+  // copyrow is what offers it. A wrong password changes nothing. A failure
+  // after the mint goes back to Mint with the reason: the block on screen
+  // holds a token the new mint has just cancelled.
   async reroll(password: string): Promise<void> {
-    wizardState.enrolExpectedAddress = this.addr
-    wizardState.enrolPassword = password
-    await wizardState.mintEnrolmentToken()
-    if (wizardState.enrolment) await this.ensureIngestToken(password)
+    if ((await this.mintAt(this.addr, password)) === 'failed') {
+      this.stage = 'ask'
+      this.q = 4
+    }
   }
 
   // "enrol at <other> instead" (DESIGN.md, "Refused sender"; #1370,
@@ -716,13 +731,13 @@ class WizardRun {
   // presents the fresh token it mints here. Once it succeeds,
   // evidence.refused reads empty on its own: refusedSince keeps only
   // addresses first seen after enrolmentMintedAt, which this call just
-  // moved to now.
+  // moved to now. A failure after the mint puts that time back, so the
+  // refused-sender box stays with the reason in its form.
   async enrolAtOther(password: string): Promise<void> {
     const other = this.evidence.refused
     if (!other) return
-    wizardState.enrolExpectedAddress = other
-    wizardState.enrolPassword = password
-    await wizardState.mintEnrolmentToken()
+    const mintedAt = wizardState.enrolmentMintedAt
+    if ((await this.mintAt(other, password)) === 'failed') wizardState.enrolmentMintedAt = mintedAt
   }
 
   // ---- the first-run tail (#1360) ----

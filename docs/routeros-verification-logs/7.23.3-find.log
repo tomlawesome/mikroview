@@ -1,0 +1,488 @@
+# Which rows do the printed find forms match, on a real CHR 7.23.3 (the
+# pinned default), 2026-12-08. Emulated under QEMU TCG, fresh image, serial
+# console only. One session, in order: Q1 firewall log-prefix find, Q2
+# logging action names and quoted find, Q3 find numbers=N with a dynamic
+# row above. No other RouterOS version was run.
+# Output is copied as the console printed it. Between the printed rows and
+# the command lines the log is unedited apart from this header.
+
+== :put [/system resource get version]
+:put [/system resource get version]
+7.23.3 (stable)
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=drop log=yes log-prefix="D|drop-from-wan|"
+/ip firewall filter add chain=forward action=drop log=yes log-prefix="D|drop-from-wan|"
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=drop log=yes log-prefix="D|drop-from-wan-2|"
+/ip firewall filter add chain=forward action=drop log=yes log-prefix="D|drop-from-wan-2|"
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=drop log=yes log-prefix="D|drop|"
+/ip firewall filter add chain=forward action=drop log=yes log-prefix="D|drop|"
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=drop log=yes
+/ip firewall filter add chain=forward action=drop log=yes
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=drop log=yes log-prefix="D|drop-from-wan|" disabled=yes
+/ip firewall filter add chain=forward action=drop log=yes log-prefix="D|drop-from-wan|" disabled=yes
+[admin@CHR] >
+== /ip firewall filter print detail where chain=forward
+/ip firewall filter print detail where chain=forward
+Flags: X - DISABLED, I - INVALID; D - DYNAMIC 
+ 0    chain=forward action=drop log=yes log-prefix="D|drop-from-wan|" 
+
+ 1    chain=forward action=drop log=yes log-prefix="D|drop-from-wan-2|" 
+
+ 2    chain=forward action=drop log=yes log-prefix="D|drop|" 
+
+ 3    chain=forward action=drop log=yes 
+
+ 4 X  chain=forward action=drop log=yes log-prefix="D|drop-from-wan|" 
+[admin@CHR] >
+== /ip firewall filter set [find where !dynamic log-prefix="D|drop-from-wan|"] log=no log-prefix=""
+/ip firewall filter set [find where !dynamic log-prefix="D|drop-from-wan|"] log=no log-prefix=""
+[admin@CHR] >
+== /ip firewall filter print detail where chain=forward
+/ip firewall filter print detail where chain=forward
+Flags: X - DISABLED, I - INVALID; D - DYNAMIC 
+ 0    chain=forward action=drop log=no log-prefix="" 
+
+ 1    chain=forward action=drop log=yes log-prefix="D|drop-from-wan-2|" 
+
+ 2    chain=forward action=drop log=yes log-prefix="D|drop|" 
+
+ 3    chain=forward action=drop log=yes 
+
+ 4 X  chain=forward action=drop log=no log-prefix="" 
+[admin@CHR] >
+== /ip firewall filter set [find where !dynamic log-prefix="D|drop-from-wan|"] log=no log-prefix=""
+/ip firewall filter set [find where !dynamic log-prefix="D|drop-from-wan|"] log=no log-prefix=""
+[admin@CHR] >
+== :put "exit-ok"
+:put "exit-ok"
+exit-ok
+[admin@CHR] >
+== /ip firewall filter print detail where chain=forward
+/ip firewall filter print detail where chain=forward
+Flags: X - DISABLED, I - INVALID; D - DYNAMIC 
+ 0    chain=forward action=drop log=no log-prefix="" 
+
+ 1    chain=forward action=drop log=yes log-prefix="D|drop-from-wan-2|" 
+
+ 2    chain=forward action=drop log=yes log-prefix="D|drop|" 
+
+ 3    chain=forward action=drop log=yes 
+
+ 4 X  chain=forward action=drop log=no log-prefix="" 
+[admin@CHR] >
+== /system logging action add name="my syslog" target=memory
+/system logging action add name="my syslog" target=memory
+failure: action name can contain only letters and numbers
+[admin@CHR] >
+== /system logging action add name="my syslog2" target=memory
+/system logging action add name="my syslog2" target=memory
+failure: action name can contain only letters and numbers
+[admin@CHR] >
+== /system logging action add name="oldsyslog" target=memory
+/system logging action add name="oldsyslog" target=memory
+[admin@CHR] >
+== /system logging action add name="oldsyslog2" target=memory
+/system logging action add name="oldsyslog2" target=memory
+[admin@CHR] >
+== /system logging action add name="q\"uote" target=memory
+/system logging action add name="q\"uote" target=memory
+failure: action name can contain only letters and numbers
+[admin@CHR] >
+== /system logging action add name="d\$ollar" target=memory
+/system logging action add name="d\$ollar" target=memory
+failure: action name can contain only letters and numbers
+[admin@CHR] >
+== /system logging action add name="b\\slash" target=memory
+/system logging action add name="b\\slash" target=memory
+failure: action name can contain only letters and numbers
+[admin@CHR] >
+== /system logging action add name="pipe|x;y#z" target=memory
+/system logging action add name="pipe|x;y#z" target=memory
+failure: action name can contain only letters and numbers
+[admin@CHR] >
+== /system logging action print detail
+/system logging action print detail
+Flags: * - DEFAULT; Y - MANAGED 
+ 0 *  name="memory" target=memory memory-lines=1000 memory-stop-on-full=no 
+
+ 1 *  name="disk" target=disk disk-file-name="log" disk-lines-per-file=1000 disk-file-count=2 disk-stop-on-full=no 
+
+ 2 *  name="echo" target=echo remember=yes 
+
+ 3 *  name="remote" target=remote remote=0.0.0.0 remote-port=514 src-address=0.0.0.0 remote-log-format=default remote-protocol=udp vrf=main 
+
+ 4    name="oldsyslog" target=memory memory-lines=1000 memory-stop-on-full=no 
+
+ 5    name="oldsyslog2" target=memory memory-lines=1000 memory-stop-on-full=no 
+[admin@CHR] >
+== /system logging add topics=info action="my syslog"
+/system logging add topics=info action="my syslog"
+input does not match any value of action
+[admin@CHR] >
+== /system logging add topics=warning action="my syslog2"
+/system logging add topics=warning action="my syslog2"
+input does not match any value of action
+[admin@CHR] >
+== /system logging add topics=error action=oldsyslog
+/system logging add topics=error action=oldsyslog
+[admin@CHR] >
+== /system logging add topics=critical action=oldsyslog2
+/system logging add topics=critical action=oldsyslog2
+[admin@CHR] >
+== /system logging print detail
+/system logging print detail
+Flags: X - DISABLED, I - INVALID; * - DEFAULT; Y - MANAGED 
+ 0  *  topics=info prefix="" regex="" action=memory 
+
+ 1  *  topics=error prefix="" regex="" action=memory 
+
+ 2  *  topics=warning prefix="" regex="" action=memory 
+
+ 3  *  topics=critical prefix="" regex="" action=echo 
+
+ 4     topics=error prefix="" regex="" action=oldsyslog 
+
+ 5     topics=critical prefix="" regex="" action=oldsyslog2 
+[admin@CHR] >
+== /system logging action add name="a-b" target=memory
+/system logging action add name="a-b" target=memory
+failure: action name can contain only letters and numbers
+[admin@CHR] >
+== /system logging action add name="a_b" target=memory
+/system logging action add name="a_b" target=memory
+failure: action name can contain only letters and numbers
+[admin@CHR] >
+== /system logging action add name="a.b" target=memory
+/system logging action add name="a.b" target=memory
+failure: action name can contain only letters and numbers
+[admin@CHR] >
+== /system logging action add name="a b" target=memory
+/system logging action add name="a b" target=memory
+failure: action name can contain only letters and numbers
+[admin@CHR] >
+== /system logging action add name="a:b" target=memory
+/system logging action add name="a:b" target=memory
+failure: action name can contain only letters and numbers
+[admin@CHR] >
+== /system logging action print where name~"^a"
+/system logging action print where name~"^a"
+Flags: * - DEFAULT; Y - MANAGED 
+[admin@CHR] >
+== /system logging remove [find action="oldsyslog"]
+/system logging remove [find action="oldsyslog"]
+[admin@CHR] >
+== /system logging print detail
+/system logging print detail
+Flags: X - DISABLED, I - INVALID; * - DEFAULT; Y - MANAGED 
+ 0  *  topics=info prefix="" regex="" action=memory 
+
+ 1  *  topics=error prefix="" regex="" action=memory 
+
+ 2  *  topics=warning prefix="" regex="" action=memory 
+
+ 3  *  topics=critical prefix="" regex="" action=echo 
+
+ 4     topics=critical prefix="" regex="" action=oldsyslog2 
+[admin@CHR] >
+== /system logging action remove [find name="oldsyslog"]
+/system logging action remove [find name="oldsyslog"]
+[admin@CHR] >
+== /system logging action print
+/system logging action print
+Flags: * - DEFAULT; Y - MANAGED 
+ 0 *  name="memory" target=memory memory-lines=1000 memory-stop-on-full=no 
+
+ 1 *  name="disk" target=disk disk-file-name="log" disk-lines-per-file=1000 disk-file-count=2 disk-stop-on-full=no 
+
+ 2 *  name="echo" target=echo remember=yes 
+
+ 3 *  name="remote" target=remote remote=0.0.0.0 remote-port=514 src-address=0.0.0.0 remote-log-format=default remote-protocol=udp vrf=main 
+
+ 4    name="oldsyslog2" target=memory memory-lines=1000 memory-stop-on-full=no 
+[admin@CHR] >
+== /system logging remove [find action="my syslog"]
+/system logging remove [find action="my syslog"]
+[admin@CHR] >
+== /system logging action remove [find name="my syslog"]
+/system logging action remove [find name="my syslog"]
+[admin@CHR] >
+== :put "after-empty-find"
+:put "after-empty-find"
+after-empty-find
+[admin@CHR] >
+== /system logging print
+/system logging print
+Flags: * - DEFAULT
+Columns: TOPICS, ACTION
+#   TOPICS    ACTION    
+0 * info      memory    
+1 * error     memory    
+2 * warning   memory    
+3 * critical  echo      
+4   critical  oldsyslog2
+[admin@CHR] >
+== /system logging action print
+/system logging action print
+Flags: * - DEFAULT; Y - MANAGED 
+ 0 *  name="memory" target=memory memory-lines=1000 memory-stop-on-full=no 
+
+ 1 *  name="disk" target=disk disk-file-name="log" disk-lines-per-file=1000 disk-file-count=2 disk-stop-on-full=no 
+
+ 2 *  name="echo" target=echo remember=yes 
+
+ 3 *  name="remote" target=remote remote=0.0.0.0 remote-port=514 src-address=0.0.0.0 remote-log-format=default remote-protocol=udp vrf=main 
+
+ 4    name="oldsyslog2" target=memory memory-lines=1000 memory-stop-on-full=no 
+[admin@CHR] >
+== /ip firewall filter remove [find]
+/ip firewall filter remove [find]
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=fasttrack-connection connection-state=established,related comment=ft
+/ip firewall filter add chain=forward action=fasttrack-connection connection-state=established,related comment=ft
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=accept comment=r1-accept
+/ip firewall filter add chain=forward action=accept comment=r1-accept
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=drop comment=r2-drop
+/ip firewall filter add chain=forward action=drop comment=r2-drop
+[admin@CHR] >
+== /ip firewall filter add chain=input action=drop comment=r3-input-drop
+/ip firewall filter add chain=input action=drop comment=r3-input-drop
+[admin@CHR] >
+== /ip firewall filter print
+/ip firewall filter print
+Flags: X - DISABLED, I - INVALID; D - DYNAMIC 
+ 0  D ;;; special dummy rule to show fasttrack counters
+      chain=forward action=passthrough 
+
+ 1    ;;; ft
+      chain=forward action=fasttrack-connection connection-state=established,related 
+
+ 2    ;;; r1-accept
+      chain=forward action=accept 
+
+ 3    ;;; r2-drop
+      chain=forward action=drop 
+
+ 4    ;;; r3-input-drop
+      chain=input action=drop 
+[admin@CHR] >
+== /ip firewall filter print detail
+/ip firewall filter print detail
+Flags: X - DISABLED, I - INVALID; D - DYNAMIC 
+ 0  D ;;; special dummy rule to show fasttrack counters
+      chain=forward action=passthrough 
+
+ 1    ;;; ft
+      chain=forward action=fasttrack-connection connection-state=established,related 
+
+ 2    ;;; r1-accept
+      chain=forward action=accept 
+
+ 3    ;;; r2-drop
+      chain=forward action=drop 
+
+ 4    ;;; r3-input-drop
+      chain=input action=drop 
+[admin@CHR] >
+== /ip firewall filter print where !dynamic
+/ip firewall filter print where !dynamic
+Flags: X - DISABLED, I - INVALID; D - DYNAMIC 
+ 1    ;;; ft
+      chain=forward action=fasttrack-connection connection-state=established,related 
+
+ 2    ;;; r1-accept
+      chain=forward action=accept 
+
+ 3    ;;; r2-drop
+      chain=forward action=drop 
+
+ 4    ;;; r3-input-drop
+      chain=input action=drop 
+[admin@CHR] >
+== :put [/ip firewall filter get [find numbers=3] comment]
+:put [/ip firewall filter get [find numbers=3] comment]
+no such item
+[admin@CHR] >
+== :put [/ip firewall filter get [find numbers=0] comment]
+:put [/ip firewall filter get [find numbers=0] comment]
+no such item
+[admin@CHR] >
+== :put [/ip firewall filter get [find numbers=2] comment]
+:put [/ip firewall filter get [find numbers=2] comment]
+no such item
+[admin@CHR] >
+== :put [/ip firewall filter get [find numbers=3 chain=forward action=drop] comment]
+:put [/ip firewall filter get [find numbers=3 chain=forward action=drop] comment]
+no such item
+[admin@CHR] >
+== :put [:len [/ip firewall filter find numbers=2 chain=forward action=drop]]
+:put [:len [/ip firewall filter find numbers=2 chain=forward action=drop]]
+0
+[admin@CHR] >
+== :put [:len [/ip firewall filter find numbers=3 chain=input]]
+:put [:len [/ip firewall filter find numbers=3 chain=input]]
+0
+[admin@CHR] >
+== :put [:len [/ip firewall filter find numbers=4 chain=forward action=drop]]
+:put [:len [/ip firewall filter find numbers=4 chain=forward action=drop]]
+0
+[admin@CHR] >
+== /ip firewall filter set [find numbers=2 chain=forward action=drop] comment=SHOULD-NOT-CHANGE
+/ip firewall filter set [find numbers=2 chain=forward action=drop] comment=SHOULD-NOT-CHANGE
+[admin@CHR] >
+== /ip firewall filter set [find numbers=3 chain=forward action=drop] comment=r2-changed
+/ip firewall filter set [find numbers=3 chain=forward action=drop] comment=r2-changed
+[admin@CHR] >
+== /ip firewall filter set [find numbers=3] comment=r2-changed-bare
+/ip firewall filter set [find numbers=3] comment=r2-changed-bare
+[admin@CHR] >
+== /ip firewall filter print where numbers=3
+/ip firewall filter print where numbers=3
+Flags: X - DISABLED, I - INVALID; D - DYNAMIC 
+[admin@CHR] >
+== /ip firewall filter print
+/ip firewall filter print
+Flags: X - DISABLED, I - INVALID; D - DYNAMIC 
+ 0  D ;;; special dummy rule to show fasttrack counters
+      chain=forward action=passthrough 
+
+ 1    ;;; ft
+      chain=forward action=fasttrack-connection connection-state=established,related 
+
+ 2    ;;; r1-accept
+      chain=forward action=accept 
+
+ 3    ;;; r2-drop
+      chain=forward action=drop 
+
+ 4    ;;; r3-input-drop
+      chain=input action=drop 
+[admin@CHR] >
+== :put [:len [/ip firewall filter find numbers=3]]
+:put [:len [/ip firewall filter find numbers=3]]
+0
+[admin@CHR] >
+== :put [:len [/ip firewall filter find where numbers=3]]
+:put [:len [/ip firewall filter find where numbers=3]]
+0
+[admin@CHR] >
+== :put [:len [/system logging find numbers=4]]
+:put [:len [/system logging find numbers=4]]
+0
+[admin@CHR] >
+== :put [:len [/ip firewall filter find]]
+:put [:len [/ip firewall filter find]]
+5
+[admin@CHR] >
+== :put [:len [/ip firewall filter find where !dynamic]]
+:put [:len [/ip firewall filter find where !dynamic]]
+4
+[admin@CHR] >
+== :put [/ip firewall filter find numbers="3"]
+:put [/ip firewall filter find numbers="3"]
+
+[admin@CHR] >
+== /ip firewall filter set numbers=3 comment=direct-set
+/ip firewall filter set numbers=3 comment=direct-set
+[admin@CHR] >
+== /ip firewall filter print where comment~"direct"
+/ip firewall filter print where comment~"direct"
+Flags: X - DISABLED, I - INVALID; D - DYNAMIC 
+ 3    ;;; direct-set
+      chain=forward action=drop 
+[admin@CHR] >
+== :put [/ip firewall filter get 3 comment]
+:put [/ip firewall filter get 3 comment]
+direct-set
+[admin@CHR] >
+== :put [:len [/ip firewall filter find numbers=3,4]]
+:put [:len [/ip firewall filter find numbers=3,4]]
+5
+[admin@CHR] >
+== :put [/ip firewall filter find]
+:put [/ip firewall filter find]
+*7;*6;*8;*9;*A
+[admin@CHR] >
+== :foreach n in={0;1;2;3;4;5} do={:put "numbers=$n -> [$[:tostr [/ip firewall filter find numbers=$n]]]"}
+:foreach n in={0;1;2;3;4;5} do={:put "numbers=$n -> [$[:tostr [/ip firewall filter find numbers=$n]]]"}
+numbers=0 -> []
+numbers=1 -> []
+numbers=2 -> []
+numbers=3 -> []
+numbers=4 -> []
+numbers=5 -> []
+[admin@CHR] >
+== :put "numbers=*9 -> [$[:tostr [/ip firewall filter find numbers=*9]]]"
+:put "numbers=*9 -> [$[:tostr [/ip firewall filter find numbers=*9]]]"
+missing value for where (line 1 column 65)
+[admin@CHR] >
+== :put "numbers=3,4 -> [$[:tostr [/ip firewall filter find numbers=3,4]]]"
+:put "numbers=3,4 -> [$[:tostr [/ip firewall filter find numbers=3,4]]]"
+numbers=3,4 -> [*7;*6;*8;*9;*A]
+[admin@CHR] >
+== :put "numbers=3 chain=input -> [$[:tostr [/ip firewall filter find numbers=3 chain=input]]]"
+:put "numbers=3 chain=input -> [$[:tostr [/ip firewall filter find numbers=3 chain=input]]]"
+numbers=3 chain=input -> []
+[admin@CHR] >
+== :put "numbers=1 chain=input -> [$[:tostr [/ip firewall filter find numbers=1 chain=input]]]"
+:put "numbers=1 chain=input -> [$[:tostr [/ip firewall filter find numbers=1 chain=input]]]"
+numbers=1 chain=input -> []
+[admin@CHR] >
+== :put "chain=input -> [$[:tostr [/ip firewall filter find chain=input]]]"
+:put "chain=input -> [$[:tostr [/ip firewall filter find chain=input]]]"
+chain=input -> [*A]
+[admin@CHR] >
+== :put "find 3 -> [$[:tostr [/ip firewall filter find 3]]]"
+:put "find 3 -> [$[:tostr [/ip firewall filter find 3]]]"
+find 3 -> [*7;*6;*8;*9;*A]
+[admin@CHR] >
+== /ip firewall filter print where .id=*9
+/ip firewall filter print where .id=*9
+Flags: X - DISABLED, I - INVALID; D - DYNAMIC 
+ 3    ;;; direct-set
+      chain=forward action=drop 
+[admin@CHR] >
+== :put "id of print row 3 comment: [$[/ip firewall filter get 3 comment]] id=[$[:tostr [/ip firewall filter find comment=direct-set]]]"
+:put "id of print row 3 comment: [$[/ip firewall filter get 3 comment]] id=[$[:tostr [/ip firewall filter find comment=direct-set]]]"
+id of print row 3 comment: [direct-set] id=[*9]
+[admin@CHR] >
+== /ip firewall filter remove [find where !dynamic]
+/ip firewall filter remove [find where !dynamic]
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=accept comment=c-a
+/ip firewall filter add chain=forward action=accept comment=c-a
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=drop comment=c-b
+/ip firewall filter add chain=forward action=drop comment=c-b
+[admin@CHR] >
+== /ip firewall filter print
+/ip firewall filter print
+Flags: X - DISABLED, I - INVALID; D - DYNAMIC 
+ 0  D ;;; special dummy rule to show fasttrack counters
+      chain=forward action=passthrough 
+
+ 1    ;;; c-a
+      chain=forward action=accept 
+
+ 2    ;;; c-b
+      chain=forward action=drop 
+[admin@CHR] >
+== :foreach n in={0;1;2} do={:put "numbers=$n -> [$[:tostr [/ip firewall filter find numbers=$n]]]"}
+:foreach n in={0;1;2} do={:put "numbers=$n -> [$[:tostr [/ip firewall filter find numbers=$n]]]"}
+numbers=0 -> []
+numbers=1 -> []
+numbers=2 -> []
+[admin@CHR] >
+== :put [:tostr [/ip firewall filter find]]
+:put [:tostr [/ip firewall filter find]]
+*7;*B;*C
+[admin@CHR] >
+== :put [/system resource get version]
+:put [/system resource get version]
+7.23.3 (stable)
+[admin@CHR] >

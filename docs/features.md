@@ -70,9 +70,15 @@
   against the retained buffer. See
   [docs/configuration.md](configuration.md) for the API and the
   server/client filtering split.
+- **Topography**: a map of your network, drawn from what the routers push
+  and log. One slider moves between clients, services and zones. A 3D
+  city view of the same network is in alpha: it is unfinished and off by
+  default, and each person can turn it on in Settings → account, which
+  adds four more stops to the slider.
 - **UI**: Svelte, no component framework, dark professional theme,
-  ~266KB of JavaScript over the wire (~898KB before compression). CI
-  gates the bundle at 300KB gzipped, a round figure the owner set when
+  ~239KB of JavaScript over the wire at start-up (~788KB before
+  compression); the map, Settings and the blocklist builder load when
+  first opened. CI gates the start-up total at 300KB gzipped, a round figure the owner set when
   the blocklist builder (#1360) outgrew the old 265KB gate (see
   [docs/decisions/ui-framework.md](decisions/ui-framework.md) for the
   gate's own history).

@@ -25,10 +25,9 @@
 import { execFileSync } from 'child_process'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import { session, check, done, tokenMint } from './live-browser.mjs'
+import { session, check, done, tokenMint, api, URL_BASE } from './live-browser.mjs'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const URL_BASE = process.env.MV_URL
 
 // router drives the CHR through the same script the Makefile target
 // uses, so there is one description of how to talk to the router rather
@@ -43,17 +42,8 @@ function router(...args) {
 
 const { page } = await session()
 
-async function api(method, path_, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path_}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  return { status: res.status(), body: res.status() < 400 ? await res.json() : null }
-}
-
 async function events(query = '') {
-  return (await api('GET', `/api/events?limit=500${query}`)).body?.events ?? []
+  return (await api(page.request, 'GET', `/api/events?limit=500${query}`)).body?.events ?? []
 }
 
 // waitFor polls until predicate finds something, rather than sleeping a
@@ -172,7 +162,7 @@ check(typedMac !== realMac, `the router reports MACs in a different case to the 
 // expectation definition, created with its matching data in an
 // `expectation` block and read back under the same key. The routes it
 // replaced are gone outright, so nothing here can fall back to them.
-const watched = await api('POST', '/api/definitions', {
+const watched = await api(page.request, 'POST', '/api/definitions', {
   name: 'real router input',
   intent: 'expectation',
   kind: 'declarative',
@@ -184,7 +174,7 @@ await summariseEvents('after the watched entry was created')
 router('traffic', '3')
 
 const matches = await waitFor(async () => {
-  const got = await api('GET', `/api/matches?mac=${encodeURIComponent(typedMac)}`)
+  const got = await api(page.request, 'GET', `/api/matches?mac=${encodeURIComponent(typedMac)}`)
   return got.body?.matches?.length ? got.body.matches : null
 })
 await summariseEvents('before: entry matches the device')
@@ -207,14 +197,14 @@ check(
 // with a count, not a record per packet.
 router('traffic', '4')
 const collapsed = await waitFor(async () => {
-  const got = await api('GET', `/api/matches?mac=${encodeURIComponent(typedMac)}`)
+  const got = await api(page.request, 'GET', `/api/matches?mac=${encodeURIComponent(typedMac)}`)
   const rec = got.body?.matches?.find((m) => m.tuple?.port === 15902)
   return rec && rec.count > 1 ? rec : null
 })
 await summariseEvents('before: repeated traffic collapsed into one record')
 check(!!collapsed, `repeated identical real traffic collapsed into one record (count ${collapsed?.count})`)
 check(
-  (await api('GET', `/api/matches?mac=${encodeURIComponent(typedMac)}`)).body.matches.filter(
+  (await api(page.request, 'GET', `/api/matches?mac=${encodeURIComponent(typedMac)}`)).body.matches.filter(
     (m) => m.tuple?.port === 15902,
   ).length === 1,
   'collapsing produced exactly one record for that tuple, not one per burst',
@@ -222,7 +212,7 @@ check(
 
 // --- #243: inverted entry, observe then promote, on real traffic --------
 
-const inverted = await api('POST', '/api/definitions', {
+const inverted = await api(page.request, 'POST', '/api/definitions', {
   name: 'real router egress',
   intent: 'expectation',
   kind: 'declarative',
@@ -237,14 +227,14 @@ await summariseEvents('after the inverted entry was created')
 router('traffic', '3')
 
 const observed = await waitFor(async () => {
-  const got = await api('GET', '/api/definitions')
+  const got = await api(page.request, 'GET', '/api/definitions')
   const d = (got.body?.definitions ?? []).find((x) => x.id === inverted.body?.id)
   return d?.expectation?.observed?.length ? d.expectation.observed[0] : null
 })
 await summariseEvents('before: real traffic became an Observed candidate')
 check(!!observed, 'real traffic from the device became an Observed candidate while observing')
 
-const promoted = await api('POST', `/api/definitions/${inverted.body?.id}/promote`, {
+const promoted = await api(page.request, 'POST', `/api/definitions/${inverted.body?.id}/promote`, {
   destinations: [{ destIp: observed?.destIp, port: observed?.port }],
 })
 check(
@@ -254,10 +244,10 @@ check(
 
 // --- #243 slice 5: suggestions, from tables the router itself pushed ----
 
-const device = (await api('GET', '/api/devices')).body?.devices?.[0]?.id
+const device = (await api(page.request, 'GET', '/api/devices')).body?.devices?.[0]?.id
 check(!!device, `the instance reports the device the router's events arrive from (${device})`)
 
-const token = await api('POST', '/api/tokens', tokenMint({
+const token = await api(page.request, 'POST', '/api/tokens', tokenMint({
   name: 'live-routeros-real',
   kind: 'ingest',
   device,
@@ -270,7 +260,7 @@ check(token.status === 201, `an ingest token scoped to that device is issued (${
 router('push', URL_BASE, token.body.value)
 
 const rules = await waitFor(async () => {
-  const got = await api('GET', `/api/routeros/${device}/rules`)
+  const got = await api(page.request, 'GET', `/api/routeros/${device}/rules`)
   return got.body?.available ? got.body : null
 })
 check(!!rules, "the router's own filter table arrived and is marked available")
@@ -283,7 +273,7 @@ check(
 // for why the fixture makes the router a DHCP client of itself. A
 // hand-typed static lease has no host-name at all (RouterOS refuses to
 // let you assert one), and a lease with no host-name suggests nothing.
-const suggestions = await api('POST', '/api/suggestions/reset', { confirm: true })
+const suggestions = await api(page.request, 'POST', '/api/suggestions/reset', { confirm: true })
 check(suggestions.status === 200, `suggestions regenerate from the pushed tables (${suggestions.status})`)
 const fromLease = (suggestions.body?.candidates ?? []).find((c) => c.name === 'CHR')
 check(

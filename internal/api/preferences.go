@@ -98,7 +98,7 @@ func (s *Server) handlePreferencesPatch(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if req.Version != preferencesSchemaVersion {
-		http.Error(w, "unsupported preferences version", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "unsupported preferences version")
 		return
 	}
 	// json.RawMessage already proved req.Prefs is syntactically valid
@@ -112,17 +112,17 @@ func (s *Server) handlePreferencesPatch(w http.ResponseWriter, r *http.Request) 
 	// alongside it explicitly.
 	var probe map[string]json.RawMessage
 	if err := json.Unmarshal(req.Prefs, &probe); err != nil || probe == nil {
-		http.Error(w, "prefs must be a JSON object", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "prefs must be a JSON object")
 		return
 	}
 
 	if err := s.Prefs.Merge(user.ID, req.Prefs); err != nil {
 		if errors.Is(err, prefs.ErrRecordTooLarge) {
-			http.Error(w, fmt.Sprintf("preferences record would exceed %d KiB; nothing was saved", prefs.MaxRecordBytes/1024), http.StatusRequestEntityTooLarge)
+			writeProblem(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("preferences record would exceed %d KiB; nothing was saved", prefs.MaxRecordBytes/1024))
 			return
 		}
 		apiLog.Error("saving preferences for " + user.ID + ": " + err.Error())
-		http.Error(w, "preferences could not be saved", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "preferences could not be saved")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -28,23 +28,11 @@
 // (internal/watchlist's nights.go tests) and left as a follow-up here if
 // a live proof is ever wanted.
 
-import { session, feedSyslog, check, done, tokenMint, advanceTestClock } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, feedSyslog, check, done, tokenMint, advanceTestClock, api, push } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session({ landing: 'fall' })
 
 feedSyslog(3, 'fall-watch-broken-probe')
-
-async function api(method, path_, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path_}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  // A 204 (every DELETE since #1538) carries no body to parse.
-  return { status: res.status(), body: res.status() < 400 && res.status() !== 204 ? await res.json() : null }
-}
 
 // The ingest token must be scoped to exactly the device feedSyslog's
 // events carry, or the pushed filter table attaches to a different
@@ -53,29 +41,22 @@ async function api(method, path_, body) {
 let device
 for (let i = 0; i < 40 && !device; i++) {
   await new Promise((r) => setTimeout(r, 250))
-  device = (await api('GET', '/api/devices')).body?.devices?.[0]?.id
+  device = (await api(page.request, 'GET', '/api/devices')).body?.devices?.[0]?.id
 }
 check(!!device, `the instance reports the device events arrive from (${device})`)
 
-const tokenRes = await api('POST', '/api/tokens', tokenMint({ name: 'fall-watch-broken', kind: 'ingest', device }))
+const tokenRes = await api(page.request, 'POST', '/api/tokens', tokenMint({ name: 'fall-watch-broken', kind: 'ingest', device }))
 check(tokenRes.status === 201, `an ingest token is issued (${tokenRes.status})`)
 const token = tokenRes.body?.value
 
-async function push(records) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind: 'filter-rule', page: 1, pages: 1, records }),
-  })
-  return res.status
-}
+const pushRecords = (records) => push(token, { kind: 'filter-rule', page: 1, pages: 1, records })
 
 // Two boundaries, neither interface pair used by any other scenario in
 // this suite: both log, so both read 'observed' rather than 'dark' --
 // the only thing that will tell them apart on the fall is which one
 // carries a broken watch.
 check(
-  (await push([
+  (await pushRecords([
     { ordinal: 0, comment: 'watch-broken probe', chain: 'forward', action: 'drop', log: true, inInterface: 'ether20', outInterface: 'bridge20' },
     { ordinal: 1, comment: 'watch-broken probe (healthy)', chain: 'forward', action: 'drop', log: true, inInterface: 'ether21', outInterface: 'bridge21' },
   ])) === 200,
@@ -120,7 +101,7 @@ const win = { start: fmt(opensAt), end: fmt(opensAt + 1) }
 
 const PORT = 47001
 
-const entryRes = await api('POST', '/api/definitions', {
+const entryRes = await api(page.request, 'POST', '/api/definitions', {
   name: 'fall-watch-broken sentinel',
   intent: 'expectation',
   kind: 'declarative',
@@ -134,7 +115,7 @@ check(entryRes.status === 201, `a boundary-scoped watch is created (${entryRes.s
 const id = entryRes.body?.id
 
 async function ringFor(entryId) {
-  const got = await api('GET', '/api/definitions')
+  const got = await api(page.request, 'GET', '/api/definitions')
   const d = (got.body?.definitions ?? []).find((d) => d.id === entryId)
   return { ring: d?.expectation?.ring, coverage: d?.coverage }
 }
@@ -195,9 +176,9 @@ check(
 )
 
 // --- Cleanup: leave no state a later scenario inherits ---------------------
-await api('DELETE', `/api/definitions/${id}`)
+await api(page.request, 'DELETE', `/api/definitions/${id}`)
 check(
-  (await push([{ ordinal: 0, chain: 'forward', action: 'drop' }])) === 200,
+  (await pushRecords([{ ordinal: 0, chain: 'forward', action: 'drop' }])) === 200,
   'the table is reset to non-logging for whatever runs next',
 )
 

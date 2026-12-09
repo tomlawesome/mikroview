@@ -12,9 +12,11 @@ vi.mock('./api', () => ({
   saveSetupBackupTransport: vi.fn(),
   rebindEnrolment: vi.fn(),
   fetchRefusedSenders: vi.fn(),
+  createDevice: vi.fn(),
 }))
 
 import {
+  createDevice,
   fetchDevices,
   fetchRefusedSenders,
   fetchSetupCommands,
@@ -260,6 +262,24 @@ describe('the minted token reaches the block the operator pastes (#1281)', () =>
       expect.objectContaining({ enrolToken: 'examplenotarealtoken' }),
     )
   })
+})
+
+// #1547: a device list asked for before a mint knows nothing of the token
+// the mint made, so its answer, landing after it, must not clear it.
+it('a device list asked for before the mint does not clear the new enrolment', async () => {
+  wizardState.reset()
+  vi.mocked(fetchSetupStatus).mockResolvedValue(status())
+  let land: (d: import('./types').Device[]) => void = () => {}
+  vi.mocked(fetchDevices).mockReturnValueOnce(new Promise((resolve) => (land = resolve)))
+  wizardState.ledgerDevice = 'edge-1'
+  const read = wizardState.refresh()
+  wizardState.enrolment = { token: 'examplenotarealtoken', expiresAt: '2026-09-19T12:15:00Z' }
+  land([
+    { id: 'edge-1', name: 'edge-1', sourceIp: '', configured: false, firstSeen: '', lastSeen: '', eventCount: 0, status: 'never_seen' },
+  ])
+  await read
+  expect(wizardState.enrolment?.token).toBe('examplenotarealtoken')
+  wizardState.reset()
 })
 
 // 2026-09-18 audit, stage 4 finding 14: refresh() already polls the
@@ -584,5 +604,171 @@ describe('status is fetched for the typed address (#1507)', () => {
     expect(wizardState.address).toBe('192.0.2.99:8443')
     const ca = wizardState.ledger.find((st) => st.key === 'ca')
     expect(ca?.status.state).toBe('blocked')
+  })
+})
+
+// A2-R3: the ingest token belongs to the router it was made for.
+describe('the ingest token follows its router through the doors (A2-R3)', () => {
+  function held(device: string) {
+    wizardState.token = 'held0000held0000held'
+    wizardState.tokenDevice = device
+  }
+
+  it('Add a router, and Re-enrol… for another router, let go of it', () => {
+    wizardState.reset()
+    held('edge-1')
+    wizardState.openAddRouter()
+    expect(wizardState.token).toBe('')
+    held('edge-1')
+    wizardState.openReEnrol('edge-2')
+    expect(wizardState.token).toBe('')
+    expect(wizardState.tokenDevice).toBe('edge-2')
+  })
+
+  it('the drop box switch never sends it for another router', async () => {
+    wizardState.reset()
+    wizardState.status = status()
+    wizardState.commands = { steps: {} } as never
+    wizardState.ledgerDevice = 'edge-2'
+    held('edge-1')
+    vi.mocked(fetchSetupCommands).mockReset()
+    vi.mocked(fetchSetupCommands).mockResolvedValue({ steps: {} } as never)
+    await wizardState.dropBoxSwitched({ open: true, port: '47022' })
+    expect(vi.mocked(fetchSetupCommands).mock.calls.map((c) => [c[0].device, c[0].token])).toEqual([['edge-2', undefined]])
+    wizardState.reset()
+  })
+
+  it('Re-enrol… again for the router whose token this session holds keeps it', () => {
+    wizardState.reset()
+    held('edge-1')
+    wizardState.openReEnrol('edge-1')
+    expect(wizardState.token).toBe('held0000held0000held')
+  })
+})
+
+// A2-R5: createRouter takes up a record an earlier try left unfinished.
+describe('createRouter takes up an unfinished record (A2-R5)', () => {
+  const REFUSAL = 'a router named edge-9 already exists'
+
+  function record(over: Partial<import('./types').Device> = {}): import('./types').Device {
+    return {
+      id: 'edge-9',
+      name: 'edge-9',
+      sourceIp: '',
+      configured: false,
+      firstSeen: '0001-01-01T00:00:00Z',
+      lastSeen: '0001-01-01T00:00:00Z',
+      eventCount: 0,
+      status: 'never_seen',
+      ...over,
+    }
+  }
+
+  function fresh() {
+    wizardState.reset()
+    vi.mocked(createDevice).mockReset()
+    vi.mocked(fetchDevices).mockReset()
+    vi.mocked(fetchSetupStatus).mockReset()
+    vi.mocked(fetchSetupStatus).mockResolvedValue(status())
+    vi.mocked(createDevice).mockResolvedValue(REFUSAL)
+    vi.mocked(fetchDevices).mockResolvedValue([record()])
+    wizardState.openAddRouter()
+  }
+
+  it('makes a new record for a new name, as before', async () => {
+    fresh()
+    vi.mocked(createDevice).mockResolvedValue(record())
+    expect(await wizardState.createRouter('edge-9')).toBeNull()
+    expect(createDevice).toHaveBeenCalledTimes(1)
+    expect(wizardState.ledgerDevice).toBe('edge-9')
+    expect(wizardState.tokenDevice).toBe('edge-9')
+    expect(wizardState.token).toBe('')
+  })
+
+  it('answers null for the refused name when its record was never finished, and sets it as the router', async () => {
+    fresh()
+    expect(await wizardState.createRouter('edge-9')).toBeNull()
+    expect(createDevice).toHaveBeenCalledTimes(1)
+    expect(wizardState.ledgerDevice).toBe('edge-9')
+    expect(wizardState.tokenDevice).toBe('edge-9')
+    expect(wizardState.token).toBe('')
+  })
+
+  it('never labels a token already held as the new router’s, whether made or taken up', async () => {
+    for (const answer of [record(), REFUSAL]) {
+      fresh()
+      vi.mocked(createDevice).mockResolvedValue(answer)
+      wizardState.token = 'held0000held0000held'
+      wizardState.tokenDevice = 'edge-1'
+      expect(await wizardState.createRouter('edge-9')).toBeNull()
+      expect(wizardState.tokenDevice).toBe('edge-9')
+      expect(wizardState.token).toBe('')
+    }
+  })
+
+  it('takes nothing up when another router’s walk was opened during the read', async () => {
+    fresh()
+    let land: (d: import('./types').Device[]) => void = () => {}
+    vi.mocked(fetchDevices).mockReturnValueOnce(new Promise((resolve) => (land = resolve)))
+    const creating = wizardState.createRouter('edge-9')
+    await vi.waitFor(() => expect(fetchDevices).toHaveBeenCalled())
+    wizardState.openReEnrol('edge-2')
+    land([record()])
+    expect(await creating).toBe(REFUSAL)
+    expect(wizardState.ledgerDevice).toBe('edge-2')
+  })
+
+  it('matches the trimmed name', async () => {
+    fresh()
+    expect(await wizardState.createRouter('  edge-9 ')).toBeNull()
+    expect(wizardState.ledgerDevice).toBe('edge-9')
+  })
+
+  it('takes it up when a pending enrolment is on it', async () => {
+    fresh()
+    vi.mocked(fetchDevices).mockResolvedValue([record({ enrolment: { pending: true, expiresAt: '2026-09-19T12:15:00Z' } })])
+    expect(await wizardState.createRouter('edge-9')).toBeNull()
+  })
+
+  it.each([
+    ['configured', { configured: true }],
+    ['accepting a sender', { acceptedIp: '192.0.2.1' }],
+    ['enrolled', { enrolledAt: '2026-09-19T12:00:00Z' }],
+    ['sending', { eventCount: 3 }],
+  ])('returns the server’s text when the router is %s', async (_label, over) => {
+    fresh()
+    vi.mocked(fetchDevices).mockResolvedValue([record(over)])
+    expect(await wizardState.createRouter('edge-9')).toBe(REFUSAL)
+    expect(wizardState.ledgerDevice).toBe('')
+  })
+
+  it('returns the server’s text when the router has pushed', async () => {
+    fresh()
+    vi.mocked(fetchSetupStatus).mockResolvedValue(
+      status({ devices: [{ device: 'edge-9', configured: false, sourceIp: '', events: 0, decodedActions: 0, pushedKinds: { 'filter-rule': '2026-09-19T12:00:00Z' } }] }),
+    )
+    expect(await wizardState.createRouter('edge-9')).toBe(REFUSAL)
+    expect(wizardState.ledgerDevice).toBe('')
+  })
+
+  it('returns the server’s text when no record has that exact id', async () => {
+    fresh()
+    vi.mocked(fetchDevices).mockResolvedValue([record({ id: 'Edge-9', name: 'Edge-9' })])
+    expect(await wizardState.createRouter('edge-9')).toBe(REFUSAL)
+  })
+
+  it('returns the server’s text, and takes up nothing from an older list, when the fresh read fails', async () => {
+    fresh()
+    wizardState.devices = [record()]
+    vi.mocked(fetchDevices).mockRejectedValue(new Error('unavailable'))
+    expect(await wizardState.createRouter('edge-9')).toBe(REFUSAL)
+    expect(wizardState.ledgerDevice).toBe('')
+  })
+
+  it('returns the server’s text for any other refusal', async () => {
+    fresh()
+    vi.mocked(createDevice).mockResolvedValue('the name is not allowed')
+    vi.mocked(fetchDevices).mockResolvedValue([])
+    expect(await wizardState.createRouter('edge-9')).toBe('the name is not allowed')
   })
 })

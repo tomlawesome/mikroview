@@ -21,9 +21,8 @@
 
 import http from 'http'
 import https from 'https'
-import { check, done, enrolDevice, goTo, mintBlocklistKey, pushFrom, session, tokenMint } from './live-browser.mjs'
+import { check, done, enrolDevice, goTo, mintBlocklistKey, pushFrom, session, tokenMint, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 const DEVICE = 'bl-tail'
 const ADDR = '127.0.0.62'
 
@@ -76,7 +75,7 @@ const caStatus = await new Promise((resolve, reject) => {
 })
 check(caStatus === 200, `${DEVICE} fetches the certificate from ${ADDR} (${caStatus})`)
 const tokRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-blocklist-tail', kind: 'ingest', device: DEVICE }),
 })
 const token = (await tokRes.json()).value

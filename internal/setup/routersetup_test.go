@@ -320,3 +320,34 @@ func TestLoggingReportDoesNotDisturbTheLedgersOtherHalves(t *testing.T) {
 		t.Errorf("marks after a restart = %+v, want the one step 3 skip", marks)
 	}
 }
+
+// A leftover action whose name has spaces or symbols is removed with the name
+// quoted, still as two commands, rules first.
+func TestLoggingLeftoversQuotesANonPlainActionName(t *testing.T) {
+	s := New()
+	body := `{"kind":"logging","page":1,"pages":1,"routerosVersion":"7.16.1","wizardVersion":3,
+ "records":[
+  {"type":"action","name":"my syslog","target":"remote","remote":"10.0.0.5","remotePort":"514","srcAddress":"0.0.0.0","remoteProtocol":"udp","remoteLogFormat":"syslog"},
+  {"type":"rule","topics":"firewall","action":"my syslog","disabled":"no"}
+ ]}`
+	p, err := ingest.DecodePayload(strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("DecodePayload: %v", err)
+	}
+	s.NoteLoggingReport("core", p, time.Now())
+
+	got := s.LoggingLeftovers("core", wantFor())
+	if len(got) != 1 {
+		t.Fatalf("leftovers = %+v, want exactly 1", got)
+	}
+	if got[0].Name != "my syslog" {
+		t.Errorf("leftover name = %q, want it unchanged", got[0].Name)
+	}
+	want := []string{
+		`/system logging remove [find action="my syslog"]`,
+		`/system logging action remove [find name="my syslog"]`,
+	}
+	if len(got[0].Commands) != 2 || got[0].Commands[0] != want[0] || got[0].Commands[1] != want[1] {
+		t.Errorf("leftover.Commands = %q, want %q", got[0].Commands, want)
+	}
+}

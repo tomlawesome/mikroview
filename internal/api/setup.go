@@ -397,13 +397,13 @@ func (s *Server) handleSetupMark(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.Setup == nil {
-		http.Error(w, "setup observations are not available", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "setup observations are not available")
 		return
 	}
 	mark, ok, err := s.Setup.NoteMark(req.Step, setup.MarkOutcome(req.Outcome), auditActor(r), req.Note, time.Now())
 	if err != nil {
 		apiLog.Error(fmt.Sprintf("recording a setup mark failed: %v", err))
-		http.Error(w, "the decision could not be stored, so nothing was changed", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "the decision could not be stored, so nothing was changed")
 		return
 	}
 	if !ok {
@@ -411,7 +411,7 @@ func (s *Server) handleSetupMark(w http.ResponseWriter, r *http.Request) {
 		// here, so this message cannot lag the wizard's step count the way
 		// it twice lagged before that constant existed (see MaxStep's own
 		// comment).
-		http.Error(w, fmt.Sprintf("step must be 1-%d and outcome one of skipped, forced", setup.MaxStep), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, fmt.Sprintf("step must be 1-%d and outcome one of skipped, forced", setup.MaxStep))
 		return
 	}
 	// The audit vocabulary is owned by the caller (see internal/audit's
@@ -465,21 +465,21 @@ func (s *Server) handleSetupAddress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !validSetupAddress(req.Address) {
-		http.Error(w, "address must be a hostname or IP address, optionally with :port", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "address must be a hostname or IP address, optionally with :port")
 		return
 	}
 	if s.Setup == nil {
-		http.Error(w, "setup observations are not available", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "setup observations are not available")
 		return
 	}
 	ok, err := s.Setup.SetAddress(req.Address)
 	if err != nil {
 		apiLog.Error(fmt.Sprintf("storing the setup address failed: %v", err))
-		http.Error(w, "the address could not be stored, so nothing was changed", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "the address could not be stored, so nothing was changed")
 		return
 	}
 	if !ok {
-		http.Error(w, "address could not be stored", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "address could not be stored")
 		return
 	}
 	s.Audit.Record(auditActor(r), "setup.address_set", req.Address, "")
@@ -528,17 +528,17 @@ func (s *Server) handleSetupBackupTransport(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if s.Setup == nil {
-		http.Error(w, "setup observations are not available", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "setup observations are not available")
 		return
 	}
 	ok, err := s.Setup.SetBackupTransport(req.Transport)
 	if err != nil {
 		apiLog.Error(fmt.Sprintf("storing the backup transport failed: %v", err))
-		http.Error(w, "the transport could not be stored, so nothing was changed", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "the transport could not be stored, so nothing was changed")
 		return
 	}
 	if !ok {
-		http.Error(w, "transport must be sftp or https", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "transport must be sftp or https")
 		return
 	}
 	s.Audit.Record(auditActor(r), "setup.backup_transport_set", req.Transport, "")
@@ -613,4 +613,5 @@ var ingestKindNames = []string{
 	string(ingest.KindARP),
 	string(ingest.KindIPAddress),
 	string(ingest.KindIPService),
+	string(ingest.KindInterfaceListMember),
 }

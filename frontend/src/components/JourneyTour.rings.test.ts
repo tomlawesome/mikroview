@@ -47,6 +47,7 @@ import type { Device, Entity, RuleUsage } from '../lib/types'
 // components' own test files).
 vi.mock('../lib/api', () => ({
   fetchDevices: vi.fn(async () => []),
+  fetchNetworks: vi.fn(async () => []),
   fetchRouterRules: vi.fn(async () => ({ available: false, rules: [] })),
   fetchEventsWindow: vi.fn(async () => ({
     events: [],
@@ -163,6 +164,7 @@ import { coverageState } from '../lib/coverage.svelte'
 import { topologyNavState } from '../lib/topologyNav.svelte'
 import { wizardState } from '../lib/wizard.svelte'
 import { altitudeStopState } from '../lib/altitudeStop.svelte'
+import { cityViewState } from '../lib/cityView.svelte'
 import { entitiesState } from '../lib/entities.svelte'
 import { suggestState } from '../lib/suggest.svelte'
 import { matchesState } from '../lib/matches.svelte'
@@ -368,6 +370,7 @@ beforeEach(() => {
   topologyNavState.pendingDescend = null
   wizardState.open = false
   altitudeStopState.stop = 'city'
+  cityViewState.enabled = true // #1623: the city is opt-in
 
   entitiesState.list = []
   suggestState.candidates = []

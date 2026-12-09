@@ -20,27 +20,9 @@
 // puts port_scan back to stock at the end rather than leaving a lowered
 // threshold behind for whatever runs next.
 
-import { session, check, done, goTo } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, check, done, goTo, api } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
-
-async function api(method, path_, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path_}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  const text = await res.text()
-  let parsed = null
-  try {
-    parsed = text ? JSON.parse(text) : null
-  } catch {
-    parsed = null
-  }
-  return { status: res.status(), body: parsed, text }
-}
 
 // The copy's row is drawn as soon as the list is re-read, but its drawer
 // opens only after a second request (the copy's schema) comes back, so
@@ -65,7 +47,7 @@ async function drawerOpens(row) {
 // account for, and the copy's paused state has to be the clone's doing
 // rather than inherited.
 const SEED_NAME = 'live-watchers-editor detector'
-const seed = await api('POST', '/api/definitions', {
+const seed = await api(page.request, 'POST', '/api/definitions', {
   name: SEED_NAME,
   intent: 'detection',
   detection: {
@@ -92,7 +74,7 @@ check((await row.count()) === 1, 'the port_scan row is on the bench')
 // The schema endpoint is what the panel's fields are built from. Read it
 // here too, so the bounds this scenario types within are the server's own
 // rather than numbers copied out of the detector's Go source.
-const schema = await api('GET', '/api/definitions/schema')
+const schema = await api(page.request, 'GET', '/api/definitions/schema')
 check(schema.status === 200, `GET /api/definitions/schema answers 200 (${schema.status})`)
 const portScanSchema = schema.body?.schemas?.port_scan ?? []
 const thresholdSchema = portScanSchema.find((p) => p.name === 'threshold')
@@ -101,7 +83,7 @@ check(
   `port_scan declares a threshold param (${JSON.stringify(portScanSchema.map((p) => p.name))})`,
 )
 
-const before = await api('GET', '/api/definitions/port_scan')
+const before = await api(page.request, 'GET', '/api/definitions/port_scan')
 check(before.status === 200, `GET /api/definitions/port_scan answers 200 (${before.status})`)
 const shippedThreshold = before.body?.provenance?.shippedParams?.threshold ?? before.body?.params?.threshold
 check(typeof shippedThreshold === 'number', `the row starts from a known threshold (${shippedThreshold})`)
@@ -135,7 +117,7 @@ await thresholdField.fill(String(tuned))
 await row.locator('.panel .save').click()
 await row.locator('.panel').waitFor({ state: 'detached' })
 
-const afterEdit = await api('GET', '/api/definitions/port_scan')
+const afterEdit = await api(page.request, 'GET', '/api/definitions/port_scan')
 check(
   afterEdit.body?.params?.threshold === tuned,
   `the edit reached the definition the engine evaluates (server says ${afterEdit.body?.params?.threshold}, typed ${tuned})`,
@@ -161,7 +143,7 @@ check(Number(windowSeconds) > 0, `the window param reads as a whole second count
 await windowField.fill(String(Number(windowSeconds) + 30))
 await row.locator('.panel .save').click()
 await row.locator('.panel').waitFor({ state: 'detached' })
-const afterWindow = await api('GET', '/api/definitions/port_scan')
+const afterWindow = await api(page.request, 'GET', '/api/definitions/port_scan')
 check(
   typeof afterWindow.body?.params?.window === 'string' && afterWindow.body.params.window.length > 0,
   `the window went back as the Go duration string the server stores (${JSON.stringify(afterWindow.body?.params?.window)})`,
@@ -197,7 +179,7 @@ check(
 
 await row.locator('.panel .save').click()
 await row.locator('.panel').waitFor({ state: 'detached' })
-const afterScope = await api('GET', '/api/definitions/port_scan')
+const afterScope = await api(page.request, 'GET', '/api/definitions/port_scan')
 check(
   (afterScope.body?.scope?.hosts ?? []).includes('198.51.100.42'),
   `the chip reached the stored scope (${JSON.stringify(afterScope.body?.scope?.hosts)})`,
@@ -215,7 +197,7 @@ await row.locator('.panel').waitFor({ state: 'visible' })
 await row.locator('.panel button[aria-label="remove host 198.51.100.42"]').click()
 await row.locator('.panel .save').click()
 await row.locator('.panel').waitFor({ state: 'detached' })
-const afterDrop = await api('GET', '/api/definitions/port_scan')
+const afterDrop = await api(page.request, 'GET', '/api/definitions/port_scan')
 check(
   !(afterDrop.body?.scope?.hosts ?? []).includes('198.51.100.42'),
   `removing a chip removes it from the stored scope (${JSON.stringify(afterDrop.body?.scope?.hosts)})`,
@@ -240,7 +222,7 @@ await page.waitForFunction(
   { timeout: 15000 },
 )
 
-const afterReset = await api('GET', '/api/definitions/port_scan')
+const afterReset = await api(page.request, 'GET', '/api/definitions/port_scan')
 check(
   afterReset.body?.params?.threshold === shippedThreshold,
   `reset puts the shipped threshold back (${afterReset.body?.params?.threshold}, want ${shippedThreshold})`,
@@ -274,7 +256,7 @@ check(
 // whole reason this is a live scenario and not a component test -- the
 // conditions being copied are assembled by Go in the running binary, and
 // a mocked store would hand back whatever the component asked for.
-const shipped = await api('GET', '/api/definitions/port_scan')
+const shipped = await api(page.request, 'GET', '/api/definitions/port_scan')
 check(
   (shipped.body?.structure?.conditions ?? []).length > 0,
   `port_scan's own conditions are on the wire for a copy to start from (${JSON.stringify(shipped.body?.structure)})`,
@@ -304,7 +286,7 @@ check(
 )
 
 const shippedCopyID = ((await shippedCopyRow.locator('.id').textContent()) ?? '').trim()
-const shippedStored = await api('GET', `/api/definitions/${encodeURIComponent(shippedCopyID)}`)
+const shippedStored = await api(page.request, 'GET', `/api/definitions/${encodeURIComponent(shippedCopyID)}`)
 check(
   shippedStored.status === 200 && shippedStored.body?.provenance?.origin === 'custom',
   `the copy is an operator-authored detector with its own id (${shippedCopyID}, ${shippedStored.status})`,
@@ -329,7 +311,7 @@ check(
 await shippedCopyRow.locator('.picker button[aria-label="scan"]').click()
 await shippedCopyRow.locator('.acts button:has-text("save")').click()
 await page.waitForTimeout(500)
-const filed = await api('GET', `/api/definitions/${encodeURIComponent(shippedCopyID)}`)
+const filed = await api(page.request, 'GET', `/api/definitions/${encodeURIComponent(shippedCopyID)}`)
 check(
   filed.body?.family === 'scan',
   `the family the picker chose reached the store (${JSON.stringify(filed.body?.family)})`,
@@ -392,7 +374,7 @@ check(
 )
 
 const copyID = ((await copyRow.locator('.id').textContent()) ?? '').trim()
-const stored = await api('GET', `/api/definitions/${encodeURIComponent(copyID)}`)
+const stored = await api(page.request, 'GET', `/api/definitions/${encodeURIComponent(copyID)}`)
 check(
   stored.status === 200 && stored.body?.enabled === false,
   `the store agrees the copy is paused (${stored.status}, enabled ${stored.body?.enabled})`,
@@ -415,21 +397,21 @@ check(
 
 for (const id of [seedID, copyID, shippedCopyID]) {
   if (!id) continue
-  await api('DELETE', `/api/definitions/${encodeURIComponent(id)}`)
+  await api(page.request, 'DELETE', `/api/definitions/${encodeURIComponent(id)}`)
 }
 
 // --- leave the bench as it was found ------------------------------------
 
-await api('PUT', '/api/definitions/port_scan', { scope: {} })
-await api('POST', '/api/definitions/port_scan/reset')
-const final = await api('GET', '/api/definitions/port_scan')
+await api(page.request, 'PUT', '/api/definitions/port_scan', { scope: {} })
+await api(page.request, 'POST', '/api/definitions/port_scan/reset')
+const final = await api(page.request, 'GET', '/api/definitions/port_scan')
 check(
   final.body?.params?.threshold === shippedThreshold &&
     (final.body?.scope?.ports ?? []).length === 0,
   `this scenario left port_scan as it found it (${JSON.stringify(final.body?.params)}, scope ${JSON.stringify(final.body?.scope)})`,
 )
 
-const leftovers = (await api('GET', '/api/definitions')).body?.definitions ?? []
+const leftovers = (await api(page.request, 'GET', '/api/definitions')).body?.definitions ?? []
 check(
   leftovers.filter(
     (d) => (d.name ?? '').startsWith('live-watchers-editor') || (d.name ?? '') === 'Port scan (copy)',

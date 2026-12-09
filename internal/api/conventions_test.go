@@ -44,32 +44,30 @@ func goSources(t *testing.T, dirs ...string) map[string]string {
 	return out
 }
 
-// C14: the config editor's refusals are plain text like every other route.
-func TestC14WriteReauthIsPlainText(t *testing.T) {
+// C14: the config editor's refusals are problem documents like every
+// other route (#1502); the reauth signal is a header, not the body.
+func TestC14WriteReauthIsAProblem(t *testing.T) {
 	rec := httptest.NewRecorder()
 	writeReauth(rec)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", rec.Code)
 	}
-	if ct := rec.Header().Get("Content-Type"); strings.Contains(ct, "json") {
-		t.Errorf("reauth Content-Type = %q, want plain text", ct)
+	if got := rec.Header().Get(reauthHeader); got != "required" {
+		t.Errorf("%s = %q, want required", reauthHeader, got)
 	}
-	if b := strings.TrimSpace(rec.Body.String()); strings.HasPrefix(b, "{") || b == "" {
-		t.Errorf("reauth body = %q, want a plain-text message (the signal moves to a header)", b)
+	if d := problemDetail(t, rec.Header().Get("Content-Type"), rec.Body.Bytes()); d == "" {
+		t.Errorf("reauth body = %q, want a message as detail (the signal moves to a header)", rec.Body.String())
 	}
 }
 
-func TestC14WriteEditorErrorIsPlainText(t *testing.T) {
+func TestC14WriteEditorErrorIsAProblem(t *testing.T) {
 	rec := httptest.NewRecorder()
 	writeEditorError(rec, http.StatusNotFound, "no such snapshot")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", rec.Code)
 	}
-	if ct := rec.Header().Get("Content-Type"); strings.Contains(ct, "json") {
-		t.Errorf("editor error Content-Type = %q, want plain text", ct)
-	}
-	if got := strings.TrimSpace(rec.Body.String()); got != "no such snapshot" {
-		t.Errorf("editor error body = %q, want the bare message", got)
+	if got := problemDetail(t, rec.Header().Get("Content-Type"), rec.Body.Bytes()); got != "no such snapshot" {
+		t.Errorf("editor error detail = %q, want the bare message", got)
 	}
 }
 
@@ -151,7 +149,7 @@ func TestKeepRequestEmptyPathSaysInvalidPath(t *testing.T) {
 			t.Error("keepRequest accepted empty path values")
 		}
 	})).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/", nil))
-	if rec.Code != http.StatusBadRequest || strings.TrimSpace(rec.Body.String()) != "invalid request path" {
-		t.Errorf("got %d %q, want 400 \"invalid request path\"", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusBadRequest || problemDetail(t, rec.Header().Get("Content-Type"), rec.Body.Bytes()) != "invalid request path" {
+		t.Errorf("got %d %q, want 400 with detail \"invalid request path\"", rec.Code, rec.Body.String())
 	}
 }

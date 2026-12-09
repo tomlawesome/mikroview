@@ -20,9 +20,7 @@
 // stop the push -- asked at the new location rather than rewritten
 // around it.
 
-import { session, check, done, goTo, adminPassword } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, check, done, goTo, adminPassword, URL_BASE } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 

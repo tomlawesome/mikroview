@@ -23,9 +23,7 @@
 // clear of every existing ordering assumption instead of adding a new one
 // nothing else knows to avoid.
 
-import { session, feedSyslog, feedRaw, check, responsive, done, goTo, unfoldStreamFilter, clickSvgText, tokenMint } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, feedSyslog, feedRaw, check, responsive, done, goTo, unfoldStreamFilter, clickSvgText, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session({ landing: 'fall' })
 
@@ -44,27 +42,18 @@ for (let i = 0; i < 40 && !DEVICE; i++) {
 check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`)
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-fall', kind: 'ingest', device: DEVICE }),
 })
 check(tokenRes.status() === 201, `an ingest token is issued (${tokenRes.status()})`)
 const token = (await tokenRes.json()).value
-
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
 
 // Two boundaries: one that logs (matches feedSyslog's own fixed
 // in:ether1/out:bridge1, forward shape, so real cadence lands on it),
 // and one that never logs -- the honesty distinction #616 asks the fall
 // to draw, not the taxonomy of what those interfaces "are".
 check(
-  (await push({
+  (await push(token, {
     kind: 'filter-rule',
     page: 1,
     pages: 1,

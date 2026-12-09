@@ -17,9 +17,7 @@
 // uses a source address nothing else here feeds and asserts about that
 // address rather than about the ledger being globally empty.
 
-import { session, check, done, feedPortScan, waitForFlag, goTo } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, check, done, feedPortScan, waitForFlag, goTo, api } from './live-browser.mjs'
 
 // Unused by every other scenario in this directory (checked against
 // every 198.51.100.* literal already in use here before picking it).
@@ -29,24 +27,8 @@ const { page, consoleErrors } = await session()
 
 feedPortScan(20, SCAN_IP)
 
-async function api(method, path_, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path_}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  const text = await res.text()
-  let parsed = null
-  try {
-    parsed = text ? JSON.parse(text) : null
-  } catch {
-    parsed = null
-  }
-  return { status: res.status(), body: parsed, text }
-}
-
 async function expectations() {
-  const res = await api('GET', '/api/flags/expectations')
+  const res = await api(page.request, 'GET', '/api/flags/expectations')
   return { status: res.status, list: res.body?.expectations ?? [] }
 }
 
@@ -58,7 +40,7 @@ async function expectations() {
 const raised = await waitForFlag(page, SCAN_IP)
 check(raised.ok, raised.message)
 
-const flags = await api('GET', '/api/flags')
+const flags = await api(page.request, 'GET', '/api/flags')
 const flag = (flags.body?.flags ?? []).find((f) => f.target === SCAN_IP)
 check(flag !== undefined, `the port scan is on the server's flag list (${SCAN_IP})`)
 check(
@@ -66,7 +48,7 @@ check(
   `port_scan declares a size, so the flag carries the measure an expectation records (${flag?.size})`,
 )
 
-const verdict = await api('POST', `/api/flags/${encodeURIComponent(flag.id)}/verdict`, {
+const verdict = await api(page.request, 'POST', `/api/flags/${encodeURIComponent(flag.id)}/verdict`, {
   verdict: 'expected',
 })
 check(verdict.status === 200, `the operator calls it expected (${verdict.status})`)

@@ -23,7 +23,8 @@
 //
 //  - docs/screenshots/fall-dark.png: the landing view.
 //  - docs/screenshots/topography-dark.png: the Topography rail view at
-//    its default stop, the city.
+//    the city stop. The city is an opt-in (#1623), so the script turns it
+//    on for this shot only.
 //  - docs/screenshots/topography-map-dark.png: the same view at the
 //    slider's `clients` stop -- the 2D map. The Pages site and README
 //    show this one, not the city (owner, 2026-09-15, #1130).
@@ -51,7 +52,7 @@
 import { chromium } from 'playwright'
 import { fileURLToPath } from 'url'
 import path from 'path'
-import { completeSecondFactor } from './live-browser.mjs'
+import { api, completeSecondFactor, turnOnCityView } from './live-browser.mjs'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const URL_BASE = process.env.MV_URL
@@ -93,13 +94,18 @@ const browser = await chromium.launch()
   await context.close()
 }
 
-// Topography.
+// Topography, the city.
 {
   const { context, page } = await signedInPage(browser)
+  await turnOnCityView(page)
+  await page.reload({ waitUntil: 'networkidle' })
+  await page.waitForSelector('#main-content', { timeout: 15000 })
   await page.click('.roll-rail button.rail-name:text-is("Topography")')
   await page.waitForTimeout(2000)
   await page.screenshot({ path: path.join(outDir, 'topography-dark.png') })
   console.log('captured topography-dark.png')
+  const off = await api(page.request, 'PATCH', '/api/me/preferences', { version: 1, prefs: { cityView: false } })
+  if (off.status !== 204) throw new Error(`turning the city view off answered ${off.status}`)
   await context.close()
 }
 

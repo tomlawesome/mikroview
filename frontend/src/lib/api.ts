@@ -3,6 +3,8 @@
 import { NO_ANSWER, wordsForStatus } from './plainWords'
 import { parseAddress, parseCidr } from './addressMatch'
 import type { OffBaseline } from './baseline'
+import type { ConfigProblem } from './configProblems.svelte'
+import type { Upgrade } from './upgrade.svelte'
 import type { ConfigUpgradeResponse } from './configUpgrade'
 import type {
   ApiToken,
@@ -160,7 +162,9 @@ function triggerForcedAuthGateRecheck(gate: ForcedAuthGate): void {
 // vi.stubGlobal('fetch', ...) after this module is already imported
 // still takes effect.
 async function fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  const res = await globalThis.fetch(input, init)
+  // No second argument when there is no init: a caller's stub (and a
+  // test asserting on the exact call) sees a bare GET as a bare GET.
+  const res = await (init === undefined ? globalThis.fetch(input) : globalThis.fetch(input, init))
   // res.headers is a plain field on plenty of this file's own test
   // stubs (a bare { ok, status, json, text } object standing in for a
   // real fetch Response), never populated because nothing before this
@@ -184,13 +188,14 @@ async function fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Resp
   return res
 }
 
-// #1202: gauntlet answers errors as RFC 9457 Problem Details
-// (application/problem+json: type, title, status, detail), while
-// mikroview's own routes answer one plain line.
+// #1202, #1502: every API error is an RFC 9457 Problem Details body
+// (application/problem+json: type, title, status, detail) -- gauntlet's
+// with a type link, mikroview's own routes with type about:blank. A
+// proxy in front may still answer plain text, so that is read too.
 // readError reads either: `detail` is what to show, and `kind` is the
 // anchor of the problem `type` ("invalid-credentials", "step-expired")
 // -- gauntlet's errors.md says to branch on that, never on the words.
-// `kind` is empty for a plain-text body (mikroview's own routes).
+// `kind` is empty for about:blank and for a plain-text body.
 interface ReadError {
   detail: string
   kind: string
@@ -218,7 +223,7 @@ async function readError(res: Response): Promise<ReadError> {
 }
 
 // What the operator reads for a failed response: a problem's detail, or
-// the plain text body as it always was.
+// a plain text body (from a proxy in front) as it is.
 async function errorText(res: Response): Promise<string> {
   return (await readError(res)).detail
 }
@@ -1996,6 +2001,34 @@ export async function fetchPersistence(): Promise<PersistenceInfo> {
   const res = await fetch('/api/persistence')
   if (!res.ok) throw new ApiError(`fetchPersistence: ${res.status}`, res.status)
   return res.json()
+}
+
+// #1520: the banner and notice stores' requests live here, so they get
+// the forced-auth-gate recheck and the freshness signal like every other
+// call. A refusal throws ApiError; the stores catch it to stay silent.
+export async function fetchConfigProblems(): Promise<{ problems?: ConfigProblem[] }> {
+  const res = await fetch('/api/config/problems')
+  if (!res.ok) throw new ApiError(`fetchConfigProblems: ${res.status}`, res.status)
+  return res.json()
+}
+
+export async function fetchUpgrade(): Promise<Upgrade> {
+  const res = await fetch('/api/upgrade')
+  if (!res.ok) throw new ApiError(`fetchUpgrade: ${res.status}`, res.status)
+  return res.json()
+}
+
+export async function acknowledgeUpgrade(): Promise<Upgrade> {
+  const res = await postJSON('/api/upgrade/acknowledge')
+  if (!res.ok) throw new ApiError(`acknowledgeUpgrade: ${res.status}`, res.status)
+  return res.json()
+}
+
+// fetchDownload is a GET whose Response the caller reads itself (export.ts's
+// downloadFromUrl needs the status and the body as a blob); a network
+// failure throws.
+export function fetchDownload(url: string): Promise<Response> {
+  return fetch(url)
 }
 
 // fetchSetupCommands renders the wizard's RouterOS command blocks

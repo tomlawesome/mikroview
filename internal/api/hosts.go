@@ -55,7 +55,7 @@ func (s *Server) handleHostsList(w http.ResponseWriter, r *http.Request) {
 // validation, surfaced as a 400.
 func (s *Server) handleHostMarkPut(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 
@@ -64,7 +64,7 @@ func (s *Server) handleHostMarkPut(w http.ResponseWriter, r *http.Request) {
 	// -- not left to the register's own validation further in.
 	key := r.PathValue("key")
 	if err := hosts.ValidateKey(key); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -76,11 +76,11 @@ func (s *Server) handleHostMarkPut(w http.ResponseWriter, r *http.Request) {
 
 	h, err := s.Hosts.Mark(key, hosts.MarkKind(req.Kind), req.Reason, auditActor(r))
 	if errors.Is(err, hosts.ErrUnknownHost) {
-		http.Error(w, "not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "not found")
 		return
 	}
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	// The stored kind and reason, not the request's: what went on the
@@ -102,17 +102,17 @@ func (s *Server) handleHostMarkPut(w http.ResponseWriter, r *http.Request) {
 // swallowing.
 func (s *Server) handleHostMarkDelete(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 
 	key := r.PathValue("key")
 	if err := hosts.ValidateKey(key); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if !s.Hosts.Unmark(key) {
-		http.Error(w, "not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "not found")
 		return
 	}
 	s.Audit.Record(auditActor(r), "hosts.unmark", key, "")

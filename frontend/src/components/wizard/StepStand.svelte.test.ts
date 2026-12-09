@@ -265,7 +265,40 @@ describe('StepStand: the ledger (#1385)', () => {
     await fireEvent.click(undoButtons[undoButtons.length - 1])
     await tick()
     expect(fetchRouterRules).toHaveBeenCalledWith('rb5009')
-    expect(screen.getByText('/ip firewall filter set [find comment="drop from WAN"] log=no log-prefix=""')).toBeTruthy()
+    expect(screen.getByText('/ip firewall filter set [find where !dynamic log-prefix="D|drop-from-wan|"] log=no log-prefix=""')).toBeTruthy()
+  })
+
+  it('shows the tag-based Undo even when the pushed table cannot be read', async () => {
+    vi.mocked(fetchRouterRules).mockRejectedValue(new Error('unavailable'))
+    landOnStand({ tagged: true })
+    render(StepStand)
+    await tick()
+
+    const undoButtons = screen.getAllByRole('button', { name: 'Undo' })
+    await fireEvent.click(undoButtons[undoButtons.length - 1])
+    await tick()
+    expect(screen.getByText('/ip firewall filter set [find where !dynamic log-prefix="D|drop-from-wan|"] log=no log-prefix=""')).toBeTruthy()
+  })
+
+  it('gives the same Undo text when the table has changed since the tagging', async () => {
+    vi.mocked(fetchRouterRules).mockResolvedValue({
+      available: true,
+      rules: [
+        rule({ ordinal: 0, chain: 'input', action: 'accept', comment: 'new rule', inInterface: 'ether2' }),
+        rule({ ordinal: 1, chain: 'input', action: 'accept', comment: 'ssh from mgmt', log: true, logPrefix: 'A|in-ssh|' }),
+        rule({ ordinal: 9, chain: 'input', action: 'drop', comment: 'drop from WAN', inInterface: 'ether1', log: true, logPrefix: 'D|drop-from-wan|' }),
+      ],
+    } as never)
+    landOnStand({ tagged: true })
+    render(StepStand)
+    await tick()
+
+    const undoButtons = screen.getAllByRole('button', { name: 'Undo' })
+    await fireEvent.click(undoButtons[undoButtons.length - 1])
+    await tick()
+    expect(screen.getByText('/ip firewall filter set [find where !dynamic log-prefix="D|drop-from-wan|"] log=no log-prefix=""')).toBeTruthy()
+    expect(document.body.textContent).not.toContain('numbers=')
+    expect(document.body.textContent).not.toContain('find comment="drop from WAN"')
   })
 
   it('undo everything reveals every green row’s block in order, then the forget act -- collapsed by default', async () => {
@@ -284,7 +317,7 @@ describe('StepStand: the ledger (#1385)', () => {
     // the forget button.
     const pres = Array.from(document.querySelectorAll('pre')).map((p) => p.textContent)
     const wholeBlock = pres.find((t) => t?.includes(UNDO.caTrust) && t?.includes('mv-backup'))!
-    const order = [UNDO.caTrust, UNDO.syslog, UNDO.schedule, UNDO.backup, 'drop from WAN'].map((s) => wholeBlock.indexOf(s))
+    const order = [UNDO.caTrust, UNDO.syslog, UNDO.schedule, UNDO.backup, 'drop-from-wan'].map((s) => wholeBlock.indexOf(s))
     expect(order).toEqual([...order].sort((a, b) => a - b))
 
     await fireEvent.click(screen.getByRole('button', { name: 'hide the undo lines' }))
@@ -388,7 +421,7 @@ describe('StepStand: the ledger (#1385)', () => {
       expect(row.querySelector('.step-n')?.textContent).toBe('✓')
       expect(screen.queryByText(/left dark/)).toBeNull()
 
-      const two = '/ip firewall filter set [find comment="ssh from mgmt"] log=no log-prefix=""\n/ip firewall filter set [find comment="drop from WAN"] log=no log-prefix=""'
+      const two = '/ip firewall filter set [find where !dynamic log-prefix="A|in-ssh|"] log=no log-prefix=""\n/ip firewall filter set [find where !dynamic log-prefix="D|drop-from-wan|"] log=no log-prefix=""'
       await fireEvent.click(row.querySelector('button')!)
       await tick()
       expect(screen.getByText(two, { normalizer: keepLines })).toBeTruthy()
@@ -399,6 +432,45 @@ describe('StepStand: the ledger (#1385)', () => {
       const whole = Array.from(document.querySelectorAll('pre')).map((p) => p.textContent ?? '').find((t) => t.includes(UNDO.schedule))!
       expect(whole).toContain(two)
       expect(whole.indexOf(two)).toBeGreaterThan(whole.indexOf(UNDO.schedule))
+    })
+
+    it('gives rules that share one tag a single Undo line', async () => {
+      vi.mocked(fetchRouterRules).mockResolvedValue({
+        available: true,
+        updatedAt: '2026-09-27T14:23:31Z',
+        rules: [
+          rule({ ordinal: 3, chain: 'input', action: 'drop', comment: 'one', inInterface: 'ether1', log: true, logPrefix: 'D|drop|' }),
+          rule({ ordinal: 4, chain: 'forward', action: 'drop', comment: 'two', inInterface: 'ether1', log: true, logPrefix: 'D|drop|' }),
+          rule({ ordinal: 5, chain: 'forward', action: 'drop', comment: 'three', inInterface: 'ether2', log: true, logPrefix: 'D|drop|', disabled: true }),
+        ],
+      } as never)
+      wizardState.ledgerDevice = 'rb5009'
+      wizardState.devices = [device()]
+      wizardState.status = status()
+      wizardRun.begin()
+
+      const { container } = render(StepStand)
+      await waitFor(() => expect(wizardRun.evidence.taggedRules).toBeGreaterThan(0))
+      const row = Array.from(container.querySelectorAll('.ledger .row')).find((r) => r.textContent?.includes('Rules tagged'))!
+      await fireEvent.click(row.querySelector('button')!)
+      await tick()
+      expect(
+        screen.getByText('/ip firewall filter set [find where !dynamic log-prefix="D|drop|"] log=no log-prefix=""', { normalizer: keepLines }),
+      ).toBeTruthy()
+    })
+
+    it('shows no tag Undo text when the table read fails', async () => {
+      vi.mocked(fetchRouterRules).mockRejectedValue(new Error('unavailable'))
+      wizardState.ledgerDevice = 'rb5009'
+      wizardState.devices = [device()]
+      wizardState.status = status()
+      wizardRun.begin()
+
+      render(StepStand)
+      await tick()
+      await fireEvent.click(screen.getByRole('button', { name: 'undo everything on the router first' }))
+      await tick()
+      expect(document.body.textContent).not.toContain('log-prefix=')
     })
   })
 })

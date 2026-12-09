@@ -29,9 +29,7 @@
 // Every line and address below is synthetic, using documentation address
 // space (RFC 5737 / RFC 1918). Nothing here comes from a real deployment.
 
-import { session, check, done, feedRaw, feedSyslog, unfoldStreamFilter, tokenMint } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, check, done, feedRaw, feedSyslog, unfoldStreamFilter, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
 // Every address below is unique to this scenario, checked against the
 // other live-*.mjs files rather than picked for looking plausible. They
@@ -83,20 +81,11 @@ for (let i = 0; i < 40 && !DEVICE; i++) {
 check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`)
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-nat-popup', kind: 'ingest', device: DEVICE }),
 })
 check(tokenRes.status() === 201, `an ingest token is issued (${tokenRes.status()})`)
 const token = (await tokenRes.json()).value
-
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
 
 /** Narrows the live view to one address and opens that row's detail
  * sheet, where the untagged lookup's trigger lives (#644). */
@@ -204,7 +193,7 @@ feedRaw(loggedLine)
 // the tagged event was logged with.
 
 check(
-  (await push({
+  (await push(token, {
     kind: 'nat-rule',
     page: 1,
     pages: 1,
