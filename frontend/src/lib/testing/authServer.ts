@@ -18,7 +18,7 @@ export function problem(status: number, cls: string, detail: string): Response {
 }
 
 type Answer = () => Response | Promise<Response>
-export interface Sent {
+interface Sent {
   method: string
   url: string
   body: string | undefined
