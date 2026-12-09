@@ -248,7 +248,7 @@ mikroview/
   data/                         MikroView's store; created for you
 ```
 
-The README's quickstart runs on defaults with named volumes and no folder of your own, and `install.sh` makes the key for you, so there is nothing to set up for a first try there. **The Compose form is no different about the config**: neither this example nor `deploy/docker-compose.yml` sets `MIKROVIEW_CONFIG`, so the app folder's own `config.yaml` is what decides, and a folder with no `config.yaml` starts on defaults just as the `docker run` above does. What it cannot start without is the key (next). Copy `deploy/config.example.yaml` in as `config.yaml` when you want to change something -- you do not need it to start. This follows the same shape as [`deploy/docker-compose.yml`](../deploy/docker-compose.yml) -- same ports, hardening and app-folder mount, local `build:` swapped for the prebuilt `image:` -- but leaves out the RouterOS-backup port and the less commonly moved store-path variables; see that file itself for the complete, fully-commented version.
+[The one-line install](#the-one-line-install) runs on defaults with named volumes and no folder of your own, and `install.sh` makes the key for you, so there is nothing to set up for a first try there. **The Compose form is no different about the config**: neither this example nor `deploy/docker-compose.yml` sets `MIKROVIEW_CONFIG`, so the app folder's own `config.yaml` is what decides, and a folder with no `config.yaml` starts on defaults just as the `docker run` above does. What it cannot start without is the key (next). Copy `deploy/config.example.yaml` in as `config.yaml` when you want to change something -- you do not need it to start. This follows the same shape as [`deploy/docker-compose.yml`](../deploy/docker-compose.yml) -- same ports, hardening and app-folder mount, local `build:` swapped for the prebuilt `image:` -- but leaves out the RouterOS-backup port and the less commonly moved store-path variables; see that file itself for the complete, fully-commented version.
 
 **Compose does not run `install.sh`, so nothing mints `keys/history.key` for you here -- and MikroView refuses to start without it** ([CFG-0083](configuration.md#cfg-0083)). It seals the accounts, API tokens, recovery keys and sign-in history under this key (and the on-disk event history, which is on by default). Make it once, before your first `up`, from the folder that holds the compose file:
 
@@ -331,7 +331,7 @@ own web UIs.
 
 ## Persistent data
 
-The README's bare `docker run` mounts a **named volume** over
+The bare `docker run` in [the no-script form](#the-no-script-form) mounts a **named volume** over
 `/var/lib/mikroview` -- where flags, local accounts, detector on/off
 toggles, the new-device detector's MAC registry, and the self-generated
 TLS certificate all persist. That no-folder default is deliberate: once
