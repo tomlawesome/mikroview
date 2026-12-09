@@ -22,10 +22,12 @@
 
 import {
   beginPasskeyLogin,
+  beginPasskeyProve,
   beginPasskeyRegistration,
   finishPasskeyRegistration,
   PASSKEY_STEP_EXPIRED,
   submitPasskeyLoginAssertion,
+  submitPasskeyProve,
   type PasskeyRegistrationFinish,
 } from './api'
 
@@ -103,7 +105,20 @@ export async function registerPasskey(name: string, password?: string): Promise<
 // passkey" button: begin -> browser prompt -> finish. Returns null on
 // success (authState.check() is the caller's job, same as submitFactor),
 // or error text otherwise.
-export async function loginWithPasskey(): Promise<string | null> {
+export function loginWithPasskey(): Promise<string | null> {
+  return signInCeremony(beginPasskeyLogin, submitPasskeyLoginAssertion)
+}
+
+// proveWithPasskey is the same for a held sign-in that a passkey settles
+// (#1446).
+export function proveWithPasskey(): Promise<string | null> {
+  return signInCeremony(beginPasskeyProve, submitPasskeyProve)
+}
+
+type Begin = typeof beginPasskeyLogin
+type Finish = typeof submitPasskeyLoginAssertion
+
+async function signInCeremony(begin: Begin, finish: Finish): Promise<string | null> {
   if (!passkeysSupported()) {
     return "This browser can't use a passkey — use another way in below."
   }
@@ -116,21 +131,21 @@ export async function loginWithPasskey(): Promise<string | null> {
   // step-expired ends in PASSKEY_STEP_EXPIRED's words instead of looping.
   let result: string | null = PASSKEY_STEP_EXPIRED
   for (let attempt = 0; attempt < MAX_PASSKEY_LOGIN_ATTEMPTS && result === PASSKEY_STEP_EXPIRED; attempt++) {
-    result = await passkeyLoginCeremony()
+    result = await oneCeremony(begin, finish)
   }
   return result
 }
 
 const MAX_PASSKEY_LOGIN_ATTEMPTS = 3
 
-async function passkeyLoginCeremony(): Promise<string | null> {
-  const begin = await beginPasskeyLogin()
-  if (typeof begin === 'string') return begin
+async function oneCeremony(begin: Begin, finish: Finish): Promise<string | null> {
+  const begun = await begin()
+  if (typeof begun === 'string') return begun
 
   let credential: Credential | null
   try {
     const options = PublicKeyCredential.parseRequestOptionsFromJSON(
-      begin.publicKey as Parameters<typeof PublicKeyCredential.parseRequestOptionsFromJSON>[0],
+      begun.publicKey as Parameters<typeof PublicKeyCredential.parseRequestOptionsFromJSON>[0],
     )
     credential = await navigator.credentials.get({ publicKey: options })
   } catch (err) {
@@ -139,5 +154,5 @@ async function passkeyLoginCeremony(): Promise<string | null> {
   if (!credential) return "That didn't complete — try again, or use another way in."
 
   const json = (credential as unknown as { toJSON(): unknown }).toJSON()
-  return submitPasskeyLoginAssertion(json)
+  return finish(json)
 }

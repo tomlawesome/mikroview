@@ -87,7 +87,7 @@ for (const [rule, line] of fixtures) {
 if (!allArrived) {
   // safe: skip-marker -- the failure was already recorded above
   check(true, 'skipped the rest -- token interactions cannot be exercised on rows that never arrived')
-  done()
+  await done()
 }
 
 // A page-load failure or a selector that never appears must still print a
@@ -137,7 +137,7 @@ check(ready, 'the live view loaded (filter bar rendered)')
 if (!ready) {
   // safe: skip-marker -- the failure was already recorded above
   check(true, 'skipped -- the bar never rendered')
-  done()
+  await done()
 }
 
 async function clearFilters() {

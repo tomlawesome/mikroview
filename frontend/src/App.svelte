@@ -120,7 +120,8 @@
   const atDoor = $derived(
     authState.state === 'unauthenticated' ||
       authState.state === 'must-change-password' ||
-      authState.state === 'pending-factor',
+      authState.state === 'pending-factor' ||
+      authState.state === 'pending-prove',
   )
   const atEnrol = $derived(
     authState.state === 'must-enrol-factor' || authState.state === 'must-enrol-passkey',
@@ -237,6 +238,7 @@
   // strips and surfaces a failed OIDC callback's ?ssoError= (see
   // internal/api/oidc.go's redirectWithSSOError).
   authState.consumeSSOErrorFromURL()
+  authState.consumeProveFromURL()
   authState.consumeSSOLinkedFromURL()
   // #1362: registers the handler that routes a mid-app 403 (a session
   // that lost its second factor, or was forced to change its password)

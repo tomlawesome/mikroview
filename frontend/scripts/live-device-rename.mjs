@@ -120,7 +120,7 @@ check(
 if (!declared) {
   // safe: skip-marker -- the failure was already recorded above
   check(true, 'skipped -- the rename cannot be exercised without the declared-router baseline')
-  done()
+  await done()
 }
 
 // --- The undeclared router arrives by enrolment, not by syslog source -----
@@ -151,7 +151,7 @@ check(
 if (!undeclared) {
   // safe: skip-marker -- the failure was already recorded above
   check(true, 'skipped -- the rename cannot be exercised without a device to rename')
-  done()
+  await done()
 }
 check(
   undeclared.name === UNDECLARED_ID && undeclared.nameSource === 'none',
@@ -176,7 +176,7 @@ check(rowFound, `a row from the undeclared router rendered, showing ${UNDECLARED
 if (!rowFound) {
   // safe: skip-marker -- the failure was already recorded above
   check(true, 'skipped -- the editor cannot be exercised on a row that never rendered')
-  done()
+  await done()
 }
 
 // Located by the rule label, never by the device name: the name in that

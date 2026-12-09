@@ -260,7 +260,9 @@ EOF
   # The first admin, with the setup code the container just logged
   # (#1415) -- read from `docker logs` as an operator would, and sent
   # over stdin so it never sits in a process listing. Never printed:
-  # this function's stdout is eval'd by the caller. `up` starts from an
+  # this function's stdout is eval'd by the caller. The jar keeps the
+  # browser the account now remembers: a sign-in without it is held
+  # (#1446), and live-browser.mjs reads it there. `up` starts from an
   # emptied volume, so no code means the server never logged one.
   setup_code="$(mv_wait_setup_code 40 docker logs "$APP_NAME")" || {
     log "no setup code in the container's log -- the server did not log the first-run line"
@@ -268,7 +270,7 @@ EOF
     return 1
   }
   printf '{"username":"%s","password":"%s","setupCode":"%s"}' "$MV_USER" "$MV_PASS" "$setup_code" |
-    curl -fsS $CURL_TLS -X POST -H 'Content-Type: application/json' \
+    curl -fsS $CURL_TLS -c "$MV_DIR/admin.cookies" -X POST -H 'Content-Type: application/json' \
       -H 'X-Requested-With: mikroview' \
       --data-binary @- \
       "https://$BIND:$HTTP_PORT/api/auth/register" >/dev/null

@@ -35,9 +35,27 @@ rewritten.
   so it cannot fall behind. Sign-in (`/api/auth/*`), token management
   (`/api/tokens`) and `/ca.crt` are served by the sign-in layer, outside that table,
   and are not described there yet.
+- **Unlock an account from Settings** (#1445). A person who is locked out, or
+  whose sign-in is disabled after too many failures, now says so on their row
+  under people, with an **unlock** button that asks for your own password. They
+  then sign in with the password and second step they already have.
 
 ### Changed
 
+- **A sign-in from a new browser or country is now held** (#1446), where it
+  used to be only noted. The person proves it is them with a passkey, or an
+  admin presses **allow next sign-in** on their row in Settings and they sign in
+  again within ten minutes. After updating, sign in from a browser you already
+  use for MikroView. A lone admin who is held finds a one-time escape code in
+  MikroView's log. See
+  [Sign-ins from a new browser or country](docs/configuration.md#sign-ins-from-a-new-browser-or-country).
+- **Unlocking another account over the API needs your password** (#1445).
+  `POST /api/auth/users/{id}/unlock` now takes the calling admin's own
+  `password` in the body and answers 401 without it. Scripts that call it must
+  send it.
+- **The recovery commands also forget remembered browsers** (#1446).
+  After `-recover-admin-account` or `-clear-second-factor`, that account's next
+  sign-in is not held.
 - **The city view is now in alpha and off by default** (#1623). It is not
   finished, so Topography shows only the 2D map, with three stops on its
   slider, until you turn the city on in Settings → account. Each person

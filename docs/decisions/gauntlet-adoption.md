@@ -316,7 +316,8 @@ step in the build notes, run on a copy under `~/projects/.backups/`.
 - Gate: `gate.New(gate.Config{CookieName: "mikroview_session",
   SecureCookie, CSRFHeaderValue: "mikroview", ProductName: "MikroView",
   LoginPath: "/", ClientIP, Country (ruling 6), AdminPasskey (ruling 1),
-  UnusualSignIns: {} (flag), Log, Audit, Now}, gate.Deps{Users,
+  UnusualSignIns: {} (flag) [superseded by ruling 22: `prove`], Log,
+  Audit, Now}, gate.Deps{Users,
   Sessions, Tokens, Limiter, OIDC, OIDCState, OIDCPolicy, Passkeys,
   SignIns})`. `Notices` stays nil: mikroview sends no mail. `Passkeys`
   is `passkey.New(passkey.Config{PublicURL: cfg.PublicURL, DisplayName:
@@ -436,7 +437,8 @@ keep working.
   only visible change is in the docs: "MikroView holds exactly one
   admin" becomes "the first account is the admin; an admin can make
   others". `-transfer-admin` keeps working.
-- **Unusual sign-ins are flagged.** A sign-in from a browser or country
+- **[Superseded by ruling 22: they are held.]** **Unusual sign-ins are
+  flagged.** A sign-in from a browser or country
   the account has not used before is recorded as unusual on the session
   and in the audit log, and the browser is remembered for 45 days (a
   `gate_known_browser` cookie). Nothing is refused and nobody is asked
@@ -454,7 +456,8 @@ tokens unused for a year (5), the sign-in country from the existing
 geoip data (6), the refreshed password list on and Have I Been Pwned off
 (7), the sign-in history recorded (8), passkey-alone sign-in off (9),
 SSO group-to-role mapping off (10). Off in v0.7.0 without a ruling: account notices
-(mikroview has no mail), unusual-sign-in `confirm`/`prove`/`block` (the
+(mikroview has no mail), unusual-sign-in `confirm`/`prove`/`block`
+[`prove` is on since ruling 22] (the
 first needs a delivery path mikroview lacks; `block` risks the lone
 admin, which gauntlet ADR-0011 mitigates but does not remove).
 
@@ -499,7 +502,9 @@ build tooling; only the common-password list enters the binary. Go
 - **Lone admin lockout**: 50 wrong passwords disable the only admin for
   24 hours. Gauntlet's answer is the unlock code in the server log, and
   mikroview's `-recover-admin-account` remains. Documented under
-  "Recovering the admin account".
+  "Recovering the admin account". [Widened by ruling 22: a lone admin on
+  an unknown browser is held too, and the escape code in the log, or the
+  two recovery commands, let them in.]
 - **[Superseded by ruling 19: there is no sealing in place.]** **Sealing in place** is one-way for every auth store, file and
   Postgres alike: `MigratePlaintext` seals on first open; rollback needs
   the copy or `pg_dump` taken before. The schema stamp stops an older
@@ -684,3 +689,17 @@ decision the design above states.
   like every non-auth store, protected by the database's own access
   control. Not chosen: sealing drop-list rows too, which under ruling 19
   would refuse every existing Postgres drop list at upgrade.
+- **Ruling 22, unusual sign-ins are held (2026-10-11; #1445, #1446;
+  supersedes "flag" in decisions 3 and 6):** `UnusualSignIns` is `prove`
+  for every signal, with no setting. A sign-in from a browser or country
+  the account does not remember needs a passkey; with no usable passkey it
+  is refused, until an admin allows the next one or a lone admin types the
+  escape code from the log. Two things were added in the build, so that
+  this locks nobody out and an admin's session alone lifts nothing:
+  - `POST /api/auth/users/{id}/unlock` on another account re-checks the
+    calling admin's password in mikroview before gauntlet's route runs.
+    gauntlet checks it only on the caller's own account.
+  - `-recover-admin-account` and `-clear-second-factor` forget the
+    account's remembered browsers. Without that, an SSO-only lone admin, or
+    several admins all on unknown browsers with no usable passkey, could
+    stay shut out for up to 45 days: neither gets an escape code.
