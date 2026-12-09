@@ -874,13 +874,13 @@ export async function advanceTestClock(request, advance) {
   return { status: 200, now }
 }
 
-// The read-check-write of COUNTER_FILE runs under a mkdir lock
-// (`totp-last-counter.lock`, #1466), the same scheme as fresh_totp_code in
-// scripts/seed-demo.py, so the two exclude each other. A lock older than
+// A file in $MV_DIR that several processes read and write is used under a
+// mkdir lock (`<file>.lock`, #1466), the same scheme as scripts/seed-demo.py,
+// so the two exclude each other. A lock older than
 // 30 s by its mtime is stale and removed; the value goes in through a temp
 // file and a rename, so a reader never sees half a number.
-async function claimStepLocked(secret) {
-  const lock = `${COUNTER_FILE}.lock`
+async function withLock(file, fn) {
+  const lock = `${file}.lock`
   for (;;) {
     try {
       fs.mkdirSync(lock)
@@ -899,6 +899,20 @@ async function claimStepLocked(secret) {
     }
   }
   try {
+    return fn()
+  } finally {
+    try { fs.rmdirSync(lock) } catch { /* already gone */ }
+  }
+}
+
+function replaceFile(file, text) {
+  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
+  fs.writeFileSync(tmp, text, { mode: 0o600 })
+  fs.renameSync(tmp, file)
+}
+
+function claimStepLocked(secret) {
+  return withLock(COUNTER_FILE, () => {
     const counter = Math.floor(serverNowMs() / 1000 / 30)
     let spent = -1
     try {
@@ -907,16 +921,104 @@ async function claimStepLocked(secret) {
       spent = -1
     }
     if (Number.isFinite(spent) && counter <= spent) return null
-    const tmp = `${COUNTER_FILE}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
-    fs.writeFileSync(tmp, String(counter))
-    fs.renameSync(tmp, COUNTER_FILE)
+    replaceFile(COUNTER_FILE, String(counter))
     return totpCode(secret, counter)
-  } finally {
-    try { fs.rmdirSync(lock) } catch { /* already gone */ }
-  }
+  })
 }
 
-async function freshTotpCode(secret) {
+// --- The admin's known browser (#1446) ------------------------------------
+//
+// A sign-in from a browser the account does not remember is held. Every
+// scenario opens a new browser and signs in as the one admin, so without
+// this each of them would be held. They share one remembered browser
+// instead: the server knows it by the gate_known_browser cookie, which
+// `live-env.sh up` leaves in its curl jar, $MV_DIR/admin.cookies.
+//
+// Each sign-in, and each password change, replaces the cookie's value and
+// forgets the old one, so the new value is written back after a sign-in
+// and again in done(). scripts/seed-demo.py uses the same file and lock.
+// The value lets a password and code through, so it is never printed.
+const KNOWN_BROWSER = 'gate_known_browser'
+const ADMIN_JAR = process.env.MV_DIR ? path.join(process.env.MV_DIR, 'admin.cookies') : null
+
+// The contexts the admin signed in from. A made account's context is not
+// one: its cookie names another account's browser.
+const adminContexts = new Set()
+
+// The jar is curl's Netscape format: seven tab-separated fields, with
+// #HttpOnly_ in front of the host for an HttpOnly cookie.
+function knownBrowserLine(text) {
+  const lines = text.split('\n')
+  const at = lines.findIndex((l) => l.split('\t')[5] === KNOWN_BROWSER)
+  return { lines, at, fields: at < 0 ? null : lines[at].split('\t') }
+}
+
+/**
+ * carryKnownBrowser makes a context the admin's remembered browser, for
+ * the host of `url`. Call it right before the request that completes the
+ * sign-in. Does nothing without a jar or a cookie in it.
+ */
+async function carryKnownBrowser(context, url) {
+  adminContexts.add(context)
+  if (!ADMIN_JAR || !fs.existsSync(ADMIN_JAR)) return
+  const { fields } = await withLock(ADMIN_JAR, () => knownBrowserLine(fs.readFileSync(ADMIN_JAR, 'utf8')))
+  if (!fields) return
+  const { hostname } = new URL(url)
+  // A browser several accounts use carries a token for each, so the ones
+  // this context already has stay, after the admin's.
+  const own = (await context.cookies(new URL('/api/auth', url).href)).find((c) => c.name === KNOWN_BROWSER)
+  const tokens = new Set([...fields[6].trim().split('.'), ...(own ? own.value.split('.') : [])])
+  await context.addCookies([
+    {
+      name: KNOWN_BROWSER,
+      value: [...tokens].slice(0, 4).join('.'),
+      domain: hostname,
+      path: '/api/auth',
+      expires: Number(fields[4]),
+      httpOnly: true,
+      secure: fields[3] === 'TRUE',
+      sameSite: 'Lax',
+    },
+  ])
+}
+
+/**
+ * keepKnownBrowser writes the newest value the admin's contexts hold back
+ * to the jar. The newest is the one that expires last: the server gives
+ * each the same lifetime from the moment it is set.
+ */
+async function keepKnownBrowser() {
+  if (!ADMIN_JAR || !fs.existsSync(ADMIN_JAR)) return
+  const held = []
+  for (const context of adminContexts) {
+    // A context the scenario has closed has no cookies to read; its
+    // sign-in was already written back.
+    const cookies = await context.cookies().catch(() => [])
+    held.push(...cookies.filter((c) => c.name === KNOWN_BROWSER))
+  }
+  const newest = held.sort((a, b) => b.expires - a.expires)[0]
+  if (!newest) return
+  await withLock(ADMIN_JAR, () => {
+    const { lines, at, fields } = knownBrowserLine(fs.readFileSync(ADMIN_JAR, 'utf8'))
+    const expires = Math.floor(newest.expires)
+    // Another process signed in since: its value is the live one.
+    if (fields && Number(fields[4]) > expires) return
+    const line = [
+      fields?.[0] ?? `#HttpOnly_${newest.domain}`,
+      'FALSE',
+      newest.path,
+      newest.secure ? 'TRUE' : 'FALSE',
+      expires,
+      KNOWN_BROWSER,
+      newest.value,
+    ].join('\t')
+    if (at < 0) lines.splice(lines.at(-1) === '' ? -1 : lines.length, 0, line)
+    else lines[at] = line
+    replaceFile(ADMIN_JAR, lines.join('\n'))
+  })
+}
+
+export async function freshTotpCode(secret) {
   for (;;) {
     if (COUNTER_FILE) {
       const code = await claimStepLocked(secret)
@@ -939,19 +1041,23 @@ async function freshTotpCode(secret) {
 // Retries across time steps for the same reason completeSecondFactor
 // does: one code, one sign-in, and a second attempt inside the same
 // 30-second window is refused as a replay.
-export async function completeFactorOverApi(request, urlBase = URL_BASE) {
+export async function completeFactorOverApi(context, urlBase = URL_BASE) {
   if (!TOTP_SECRET) {
     throw new Error('completeFactorOverApi needs MV_TOTP_SECRET -- run `eval "$(scripts/live-env.sh up)"`')
   }
-  const res = await request.fetch(`${urlBase}/api/auth/login/factor`, {
+  const code = await freshTotpCode(TOTP_SECRET)
+  await carryKnownBrowser(context, urlBase)
+  const res = await context.request.fetch(`${urlBase}/api/auth/login/factor`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: { code: await freshTotpCode(TOTP_SECRET) },
+    data: { code },
   })
   // Not retried, for the reason completeSecondFactor gives: the code was
   // already known-unspent, so a refusal is a fault worth surfacing rather
   // than an attempt worth spending.
-  return res.status() === 200
+  if (res.status() !== 200) return false
+  await keepKnownBrowser()
+  return true
 }
 
 // Waits for whichever of the two outcomes the password produced, so a
@@ -985,7 +1091,10 @@ export async function completeSecondFactor(page) {
       () => 'gave-up',
     ),
   ])
-  if (outcome === 'signed-in') return
+  if (outcome === 'signed-in') {
+    if (adminContexts.has(page.context())) await keepKnownBrowser()
+    return
+  }
   if (outcome === 'gave-up') {
     // No code box, but the step may still be here leading with a
     // passkey: an account holding both factors offers whichever suits
@@ -1026,7 +1135,11 @@ export async function completeSecondFactor(page) {
   // reach for -- the only thing that helps is the window turning over.
   // Costs nothing when the window has already moved on, which is the
   // common case for anything but a fast scenario following another.
-  await page.fill(codeBox, await freshTotpCode(TOTP_SECRET))
+  const code = await freshTotpCode(TOTP_SECRET)
+  // After the code, which can take 30 seconds to come: another process may
+  // have signed in, and replaced the cookie, in that time.
+  await carryKnownBrowser(page.context(), page.url())
+  await page.fill(codeBox, code)
   await page.click('button[type="submit"]')
   const signedIn = await page
     .waitForSelector('#main-content', { timeout: 15000 })
@@ -1038,11 +1151,18 @@ export async function completeSecondFactor(page) {
   // five-per-five-minutes allowance on it and turn one broken scenario
   // into every later one failing on a 429.
   if (!signedIn) {
+    if (await page.locator('p.held').count()) {
+      throw new Error(
+        'the admin sign-in was held: the gate_known_browser cookie in $MV_DIR/admin.cookies is not one ' +
+          'the account remembers; re-run `eval "$(scripts/live-env.sh up)"`',
+      )
+    }
     throw new Error(
       'the second-factor step refused a fresh code from MV_TOTP_SECRET -- the exported secret and ' +
         'the enrolled factor have drifted apart; re-run `eval "$(scripts/live-env.sh up)"`',
     )
   }
+  await keepKnownBrowser()
 }
 
 /**
@@ -1072,6 +1192,9 @@ export async function completeSecondFactor(page) {
  * Not retried, for the reason freshTotpCode's own comment gives: a
  * refused code is a spent login attempt against the same five-per-five-
  * minutes budget every other sign-in shares.
+ *
+ * Returns the new factor's secret, for a scenario that signs the same
+ * account in again (freshTotpCode).
  */
 export async function enrolFactorAndSignIn(page, password, urlBase = URL_BASE) {
   const call = (path, data) =>
@@ -1121,6 +1244,7 @@ export async function enrolFactorAndSignIn(page, password, urlBase = URL_BASE) {
   // Svelte app to drive by hand.
   await page.reload({ waitUntil: 'networkidle' })
   await page.waitForSelector('#main-content', { timeout: 15000 })
+  return secret
 }
 
 /**
@@ -1228,6 +1352,9 @@ export async function session({
 
   for (const [pattern, handler] of routes) await page.route(pattern, handler)
 
+  // Here as well as in completeSecondFactor: an admin without a second
+  // factor (live-container.sh's) is judged at the password.
+  await carryKnownBrowser(page.context(), URL_BASE)
   await page.goto(URL_BASE, { waitUntil: 'networkidle' })
   await page.fill('input[autocomplete="username"]', USER)
   await page.fill('input[autocomplete="current-password"]', PASS)
@@ -1676,7 +1803,17 @@ export async function clickSvgText(page, locator) {
   await page.mouse.click(x, y)
 }
 
-export function done() {
+/**
+ * done prints the verdict and ends the process. Await it when anything
+ * follows the call: it first saves the admin's known-browser cookie, which
+ * a password change or a passkey sign-in in the scenario has replaced.
+ */
+export async function done() {
+  // Bounded, so a browser that no longer answers cannot hold the verdict.
+  await Promise.race([
+    keepKnownBrowser().catch((err) => console.log(`NOTE the known-browser cookie was not saved: ${err.message}`)),
+    new Promise((r) => setTimeout(r, 5000)),
+  ])
   browser?.close()
   console.log(failed ? 'RESULT: FAIL' : 'RESULT: PASS')
   process.exit(failed ? 1 : 0)

@@ -15,87 +15,97 @@
   </picture>
 </p>
 
-See what your firewall just did. MikroView turns RouterOS's firewall log
-into a live picture of your network: every boundary the router watches,
-every connection accepted, dropped or rejected, and which rule decided
-it. The router pushes; MikroView never logs in to it — no RouterOS
-credentials, no API access, near-zero load on the router. One container,
-one Go binary with the interface built in.
+**A live view of your MikroTik firewall.**
+
+RouterOS can log every connection its firewall accepts, drops or
+rejects, but reading that log means scrolling through raw text.
+MikroView reads it as it arrives and turns it into a picture of your
+network: what is crossing each boundary, what is being stopped, and
+which rule made the call.
 
 <p align="center">
-  <img src="docs/screenshots/fall-dark.png" alt="The fall, MikroView's landing view: one column per traffic boundary the router watches, with marks pouring down as connections cross it" width="820" />
+  <img src="docs/screenshots/fall-dark.png" alt="The fall, MikroView's opening view: one column for each boundary the router guards, with a mark for every connection that crosses it, a port scan picked out in red, and one column hatched dark because nothing there is logged" width="820" />
 </p>
 
-## Quickstart
+The opening view gives each boundary your router guards its own column,
+from the internet into your LAN to your LAN into the IoT network, and
+adds a mark for every connection as it happens. A port scan stands out
+in red. A hatched column is one your firewall rules don't log at all,
+so you know the difference between a quiet link and one nobody is
+watching.
+
+MikroView also looks out for the usual trouble: port scans, sudden
+bursts of traffic, and repeated attempts at SSH, Winbox or remote
+desktop. It flags them and leaves the response to you. It can't change
+anything on the router. The router sends its log out over TLS and
+MikroView never logs in, so there's no router password or API access
+to hand over.
+
+## Map
+
+<p align="center">
+  <img src="docs/screenshots/topography-map-dark.png" alt="The map: the internet at the top, the router in the middle and five zones below with their devices, each link labelled with the ports it carried" width="820" />
+</p>
+
+Your network as the firewall sees it: the internet, the router, and the
+zones and devices behind it, with each link labelled by the ports that
+actually crossed it.
+
+## Stream
+
+<p align="center">
+  <img src="docs/screenshots/stream-dark.png" alt="The stream: a live table of firewall events, each row with its verdict, chain, source, destination, port and the rule that decided" width="820" />
+</p>
+
+When you want the detail, the stream is the full log as a live table,
+with the deciding rule on every row. Click any value to filter on it,
+and export what you're looking at to CSV.
+
+## Getting started
+
+<p align="center">
+  <img src="docs/screenshots/setup-wizard-ledger.png" alt="The setup wizard on its first step: the steps down the left, and the router's name and address with two yes or no questions on the right" width="620" />
+</p>
+
+You need a machine running Docker and a MikroTik router on RouterOS
+7.23 or later.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/tomlawesome/mikroview/main/install.sh | sh
 ```
 
-It pulls the image. It starts one container with two named volumes (your
-data, and the app folder) and three ports (syslog, HTTPS and the
-router-backup drop box). It prints the address to open.
-Running it again is the upgrade line: same volumes, latest image. The
-script is short enough to read before you run it —
-[`install.sh`](https://github.com/tomlawesome/mikroview/blob/main/install.sh)
-on GitHub.
+The installer prints an address to open. Creating the admin account
+takes a one-time code from the container log, so only someone with
+access to the host can claim it, and a second sign-in step with an
+authenticator app or a passkey. A short wizard then asks about your
+router and writes the RouterOS commands with your details filled in.
+Nothing changes on the router until you paste them.
 
-Open `https://<docker-host>` and create the admin account. It asks for
-a one-time setup code that MikroView prints to its log, so only someone
-with access to the host can claim the admin role:
-`docker logs mikroview | grep 'setup code'`
-([more](docs/configuration.md#the-setup-code)). Then the setup
-wizard writes every RouterOS command with your values already filled in
-— syslog over TLS, RouterOS 7.23+. Paste it into the router once and the
-picture builds itself. The browser warns about the self-signed
-certificate on first visit, as any self-hosted admin interface does;
-[docs/configuration.md](docs/configuration.md#tls) covers bringing your
-own.
+If your rules don't log everything yet, MikroView can take your
+firewall export and give it back with logging added where it's missing.
 
-`latest` is the most recent release. To pin one instead, pass its tag:
-`sh -s -- v<version>`. The
-no-script `docker run` form, the full Compose file, image tags and where
-your data lives are in [docs/install.md](docs/install.md).
+Rather not pipe a script into a shell? [docs/install.md](docs/install.md)
+covers the manual install.
 
-## Docs
+## Documentation
 
-- [docs/install.md](docs/install.md) — Compose file, image tags,
-  persistent data and bind-mount permissions
-- [docs/routeros-setup.md](docs/routeros-setup.md) — the RouterOS side:
-  syslog forwarding and the log-prefix convention
-- [docs/reading-the-fall.md](docs/reading-the-fall.md) — how to read the
-  fall, the landing view
-- [docs/features.md](docs/features.md) — what MikroView does, and the
-  authentication choices from local accounts to SSO
-- [docs/configuration.md](docs/configuration.md) — config.yaml
-  reference, environment variables, API
-- [docs/authenticator-app.md](docs/authenticator-app.md) — turning on a
-  second step at sign-in, with either an authenticator app or a passkey,
-  saving recovery codes, and what to do if you lose the phone or the key
-- [docs/upgrades.md](docs/upgrades.md) — what happens when you start
-  a newer build on existing data, and how to go back
-- [docs/security-by-design.md](docs/security-by-design.md) — the
-  security properties the design commits to
-- [SECURITY.md](SECURITY.md) — threat model, hardening and how to report
-  a vulnerability
-- [docs/development.md](docs/development.md) — running, feeding and
-  testing a checkout
+- [Install](docs/install.md) and [upgrade](docs/upgrades.md)
+- [Set up the router](docs/routeros-setup.md)
+- [Read the opening view](docs/reading-the-fall.md)
+- [Everything it does](docs/features.md)
+- [Settings reference](docs/configuration.md)
+- [Second step at sign-in](docs/authenticator-app.md)
+- Security: [how it is built](docs/security-by-design.md) and
+  [how to report a problem](SECURITY.md)
+- [Work on the code](docs/development.md). Pull requests aren't
+  accepted, but forks are welcome.
 
-## Contributions
+## Licence
 
-Not accepted: no pull requests, and there is no public bug tracker —
-development happens on a private GitLab and this repository is its
-mirror. Security problems are the exception: report them privately, see
-[SECURITY.md](SECURITY.md#reporting-a-vulnerability). You are free to
-fork under the AGPL.
-
-## License
-
-MikroView is free and open source under the
-[GNU AGPL v3.0](LICENSE). You can use, modify and self-host it at no
-cost. If you change it and offer it to others over a network, the AGPL
-asks you to publish your changes under the same licence. There is no
-other licence on offer.
+MikroView is free and open source under the [GNU AGPL v3.0](LICENSE).
+Run it, change it and host it yourself. If you offer a modified version
+to others over a network, the AGPL asks you to publish your changes
+under the same licence.
 
 MikroView is an independent, community project, not affiliated with or
 endorsed by MikroTik. RouterOS is a trademark of MikroTikls SIA.

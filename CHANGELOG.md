@@ -36,9 +36,27 @@ rewritten.
   so it cannot fall behind. Sign-in (`/api/auth/*`), token management
   (`/api/tokens`) and `/ca.crt` are served by the sign-in layer, outside that
   table. They are described there too (#1616, under Fixed).
+- **Unlock an account from Settings** (#1445). A person who is locked out, or
+  whose sign-in is disabled after too many failures, now says so on their row
+  under people, with an **unlock** button that asks for your own password. They
+  then sign in with the password and second step they already have.
 
 ### Changed
 
+- **A sign-in from a new browser or country is now held** (#1446), where it
+  used to be only noted. The person proves it is them with a passkey, or an
+  admin presses **allow next sign-in** on their row in Settings and they sign in
+  again within ten minutes. After updating, sign in from a browser you already
+  use for MikroView. A lone admin who is held finds a one-time escape code in
+  MikroView's log. See
+  [Sign-ins from a new browser or country](docs/configuration.md#sign-ins-from-a-new-browser-or-country).
+- **Unlocking another account over the API needs your password** (#1445).
+  `POST /api/auth/users/{id}/unlock` now takes the calling admin's own
+  `password` in the body and answers 401 without it. Scripts that call it must
+  send it.
+- **The recovery commands also forget remembered browsers** (#1446).
+  After `-recover-admin-account` or `-clear-second-factor`, that account's next
+  sign-in is not held.
 - **The city view is now in alpha and off by default** (#1623). It is not
   finished, so Topography shows only the 2D map, with three stops on its
   slider (clients, services and zones), until you turn on "city view" in
@@ -139,15 +157,29 @@ rewritten.
   block and Copy stay until the router answers, so a lost clipboard is one
   press away. A bar shows the wait for the router's first message, which
   can take up to 3 minutes.
-- **Log every rule no longer hands you a command for the wrong rule**
-  (#1602). On a router whose setup block predates v0.8.0, with fasttrack
-  on, the `[find numbers=N]` commands it gave pointed one rule too early,
-  so pasting them switched logging on for the rule before the one you
-  ticked. It now refuses instead, and says why: paste the setup block
-  again on that router and wait for its next push. It also refuses before
-  a router's first push after a MikroView restart, rather than guess the
-  position. Rules with a comment no other rule has still render as
-  before, and hit counts are no longer shown for such a router.
+- **Log every rule reads long firewall rules whole** (#1628). RouterOS
+  breaks a long line of an export in two, and MikroView misread the break:
+  the annotated file it gave back could have conditions emptied, such as
+  `connection-state` or `dst-address`, so importing it would make a rule
+  match more than it did. **Do not import an annotated file made by an
+  earlier version from a router with long rules.** Export again, render
+  again, and use the new file. Comments with accented letters or line breaks
+  are now found by the commands too. Removing secrets from stored router
+  exports reads long lines the same way.
+- **Tagging a rule that has no comment of its own now works** (#1627). In
+  the setup wizard and in Log every rule, the command for such a rule did
+  nothing before. It now finds the rule by the id RouterOS gives it.
+  **Paste the setup block again on each router first**, so its push sends
+  those ids; until then the wizard lists such a rule with a tick box you
+  cannot use.
+- **Log every rule no longer hands you a command that does nothing**
+  (#1602). The `[find numbers=N]` commands it gave matched no rule, so
+  pasting them did nothing. A rule without a comment of its own is now found
+  by its RouterOS id (#1627), which needs the setup block pasted again;
+  until then Log every rule refuses and says why. It also refuses before a
+  router's first push after a MikroView restart. Rules with a comment no
+  other rule has still render as before, and hit counts are no longer shown
+  for a router whose setup block predates v0.8.0.
 - **The (i) info box stays on screen and follows its row** (#1600). Near
   the bottom of the screen it now opens above the (i) instead of running
   off the edge, and if it fits neither way it scrolls inside itself. It
@@ -194,8 +226,8 @@ rewritten.
   arrives; with no known address it just says "Certificate fetched".
 - **With fasttrack on, a suggested logging change names the right rule**
   (#1577). RouterOS keeps a hidden fasttrack counter rule at the top of the
-  filter table: Log every rule could name the rule one place too early and
-  show its neighbour's hit count, and the setup wizard could offer to tag
+  filter table: Log every rule worked out the wrong place for a rule and
+  could show its neighbour's hit count, and the setup wizard could offer to tag
   the counter rule itself. The push script changed for this, so a router
   still running the older one is now flagged "setup behind" and needs the
   block pasted again before the fix applies to it.
@@ -242,6 +274,11 @@ rewritten.
   `a|b`, while the server reads `a`; they now follow the server's rule,
   so a rule is matched to the events it fired. One browser helper now
   quotes text for a pasted RouterOS command, in place of two copies.
+- **A deleted account's preferences are always cleared** (#1547). If saving
+  that part of the deletion failed or was cut short, the record stayed in the
+  preferences file. Each start now removes the preferences of accounts that no
+  longer exist. It removes nothing when there are no accounts at all, such as
+  when the accounts file has been moved aside.
 - **The router-backup drop box keeps running through a network error**
   (#1547). An error while taking a new connection, such as the host running
   out of file descriptors, used to stop the drop box while Settings still
@@ -302,11 +339,46 @@ rewritten.
   fetch packages next to the signing key, the GHCR token or the deploy
   key. They now run on images pinned by digest with their tools already
   inside, so a changed upstream package cannot run beside a key.
+- **Replacing the drop-list key says so when the old key could not be
+  revoked** (#1547). The request now fails, shows no new key and tells you the
+  old one may still work, so you can try again. Before, it reported success.
+- **`-restore` needs the history key** (#1547). Without one it stops and
+  changes nothing, with or without `-force`; before, it wrote accounts,
+  tokens, settings and saved config files unencrypted. Mount the key and run
+  the same command again. A backup holding only the router-backup vault still
+  restores without it.
+  **If you have already restored without a key**, run
+  `mikroview -restore <backup> -force` again with the key mounted: it replaces
+  the unencrypted files with encrypted ones. The stores go back to what the backup holds, so copy
+  the data directory first if you have used MikroView since. Do this even if MikroView starts,
+  because an unencrypted `config-snapshots.json` does not stop it: it only
+  turns config snapshots off. MikroView never deletes or encrypts that file by
+  itself.
+- **The installer's history key is private from the moment it exists**
+  (#1547). `install.sh` puts the key in place only once it is complete,
+  readable by MikroView's account alone and owned by it. If a step fails, no
+  key is left behind and running the installer again makes one. Where the
+  volume does not let the installer change a file's owner, a fresh install now
+  has no key, and MikroView says so and does not start. A key you already have
+  is never changed. If MikroView warns at start that others can read yours,
+  make sure it belongs to the account MikroView runs as (uid 1000 in the
+  container), then set it to mode 600. The commands in the docs for making a key by hand are
+  private from the start too, and refuse to replace a key.
 - **Commands you copy no longer carry unchecked text from a router** (#1547).
   The commands that remove an old logging action now quote its name. The
   `nmap` line in the doors panel prints only a plain IP address and otherwise
   shows `your-public-address`. The suggested check for a host is left out when
   its address carries an IPv6 zone.
+- **The config editor keeps each file's secrets apart, and hides all of
+  them** (#1547). Every hidden value now has a placeholder of its own, such
+  as `<<secret:oidc.clientSecret@1a2b3c4d>>`, so downloading or loading a
+  snapshot no longer changes which password the text in the editor stands
+  for. Secrets are hidden however the file writes them, over several lines
+  included. When MikroView cannot tell where they are, for example because
+  the file does not parse, it hides the whole file until you press Show
+  secrets. Problem messages and Carry forward no longer repeat any part of
+  a hidden value. Placeholders copied out of the editor before this upgrade
+  have no value any more: open the file again.
 
 ## [0.7.1] - 2026-11-26
 

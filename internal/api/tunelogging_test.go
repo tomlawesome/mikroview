@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -490,10 +489,11 @@ const duplicateCommentExport = "# 2026/09/01 10:00:00 by RouterOS 7.24.1\n" +
 	`add action=drop chain=forward comment="duplicate"` + "\n" +
 	`add action=drop chain=forward comment="duplicate"` + "\n"
 
-// TestTuneLoggingRenderMatcherFallsBackToNumbers covers the "or else
-// numbers=" half of the matcher choice with no push held: the position is
-// unknown, so render refuses rather than guess numbers=1 (#1602 A3-F1, B1).
-func TestTuneLoggingRenderMatcherFallsBackToNumbers(t *testing.T) {
+// TestTuneLoggingRenderNoPushRefusesAnUnaddressableRule covers the "no
+// comment of its own" half of the matcher choice with no push held: the rule's
+// id is unknown, so render refuses (R1) rather than guess (#1602 A3-F1, B1;
+// #1627 replaced the position with the id).
+func TestTuneLoggingRenderNoPushRefusesAnUnaddressableRule(t *testing.T) {
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asUser(s.mux()))
 	defer ts.Close()
@@ -518,12 +518,13 @@ func TestTuneLoggingRenderMatcherFallsBackToNumbers(t *testing.T) {
 }
 
 // TestTuneLoggingRenderMatcherFallsBackToNumbersWithPush is its twin with
-// a push that marks dynamic rows: numbers=1 from the pushed ordinal.
+// a push that marks dynamic rows and sends ids: the rule is addressed by its
+// own pushed id, with its chain and action (#1627).
 func TestTuneLoggingRenderMatcherFallsBackToNumbersWithPush(t *testing.T) {
 	s, _ := newTestServer(t)
 	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
-		`{"ordinal":0,"chain":"forward","action":"drop","comment":"duplicate","dynamic":false},` +
-		`{"ordinal":1,"chain":"forward","action":"drop","comment":"duplicate","dynamic":false}` +
+		`{"ordinal":0,"id":"*9","chain":"forward","action":"drop","comment":"duplicate","dynamic":false},` +
+		`{"ordinal":1,"id":"*A","chain":"forward","action":"drop","comment":"duplicate","dynamic":false}` +
 		`]}`
 	if err := s.RouterState.Apply("core", mustPayload(t, push), time.Now()); err != nil {
 		t.Fatal(err)
@@ -541,8 +542,11 @@ func TestTuneLoggingRenderMatcherFallsBackToNumbersWithPush(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.Commands, "[find numbers=1]") {
-		t.Errorf("Commands = %q, want a numbers=1 matcher (comment is not unique)", out.Commands)
+	if !strings.Contains(out.Commands, `[find where .id=*A chain="forward" action="drop"]`) {
+		t.Errorf("Commands = %q, want the id matcher of the second row (comment is not unique)", out.Commands)
+	}
+	if strings.Contains(out.Commands, "numbers=") || strings.Contains(out.Commands, ".id=*9") {
+		t.Errorf("Commands = %q, want no numbers= and not the first row's id", out.Commands)
 	}
 }
 
@@ -685,16 +689,16 @@ func TestTuneLoggingAnalyseCountersSkipDynamicRow1577(t *testing.T) {
 }
 
 // TestTuneLoggingRenderNumbersCountDynamicRow1577: a rule with no comment
-// is addressed by numbers=N, and N must be RouterOS's print index, dynamic
-// row included. The export's rule 1 is the first accept after the
-// fasttrack rule: numbers=2 on that router, not numbers=1.
+// is addressed by its own id (#1627), and the export's rule i is the push's
+// i-th non-dynamic row: the dynamic row's id is never used. The export's
+// rule 1 is the second non-dynamic row and rule 2 the third.
 func TestTuneLoggingRenderNumbersCountDynamicRow1577(t *testing.T) {
 	s, _ := newTestServer(t)
 	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
-		`{"ordinal":0,"chain":"forward","action":"passthrough","comment":"special dummy rule to show fasttrack counters","dynamic":true},` +
-		`{"ordinal":1,"chain":"forward","action":"fasttrack-connection","dynamic":false},` +
-		`{"ordinal":2,"chain":"forward","action":"accept","dynamic":false},` +
-		`{"ordinal":3,"chain":"input","action":"drop","dynamic":false}` +
+		`{"ordinal":0,"id":"*9","chain":"forward","action":"passthrough","comment":"special dummy rule to show fasttrack counters","dynamic":true},` +
+		`{"ordinal":1,"id":"*B","chain":"forward","action":"fasttrack-connection","connectionState":["established","related"],"dynamic":false},` +
+		`{"ordinal":2,"id":"*C","chain":"forward","action":"accept","connectionState":["established","related"],"dynamic":false},` +
+		`{"ordinal":3,"id":"*D","chain":"input","action":"drop","dynamic":false}` +
 		`]}`
 	if err := s.RouterState.Apply("core", mustPayload(t, push), time.Now()); err != nil {
 		t.Fatal(err)
@@ -717,14 +721,17 @@ func TestTuneLoggingRenderNumbersCountDynamicRow1577(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"[find numbers=2]", "[find numbers=3]"} {
+	for _, want := range []string{
+		`[find where .id=*C chain="forward" action="accept"]`,
+		`[find where .id=*D chain="input" action="drop"]`,
+	} {
 		if !strings.Contains(out.Commands, want) {
-			t.Errorf("Commands = %q, want %s (print index, dynamic row counted)", out.Commands, want)
+			t.Errorf("Commands = %q, want %s (the 2nd and 3rd non-dynamic rows' ids)", out.Commands, want)
 		}
 	}
-	for _, bad := range []string{"[find numbers=1]"} {
+	for _, bad := range []string{".id=*9", ".id=*B", "numbers="} {
 		if strings.Contains(out.Commands, bad) {
-			t.Errorf("Commands = %q, must not contain %s: on this router numbers=1 is the fasttrack rule", out.Commands, bad)
+			t.Errorf("Commands = %q, must not contain %s", out.Commands, bad)
 		}
 	}
 }
@@ -805,10 +812,10 @@ func renderA3F1(t *testing.T, push string, selected []int) (int, []byte) {
 
 // TestTuneLoggingRenderOldScriptPushNeverAddressesWrongRule_A3F1: a router
 // still on wizard script 6 pushes the fasttrack dummy row (ordinal 0) with
-// no "dynamic" field. The export's rule 1 (no comment) is really at
-// RouterOS position 2. The render must not hand back numbers=N for any
-// other N: either no numbers= command and a warning/refusal telling the
-// operator to paste the router's setup again, or numbers=2.
+// no "dynamic" field. The export's rule 1 (no comment) cannot be placed from
+// that push, so the render must refuse, with no numbers= command and a
+// refusal telling the operator to paste the router's setup again (#1627: the
+// "or numbers=2" answer is gone).
 func TestTuneLoggingRenderOldScriptPushNeverAddressesWrongRule_A3F1(t *testing.T) {
 	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
 		`{"ordinal":0,"chain":"forward","action":"passthrough","comment":"special dummy rule to show fasttrack counters"},` +
@@ -817,39 +824,19 @@ func TestTuneLoggingRenderOldScriptPushNeverAddressesWrongRule_A3F1(t *testing.T
 		`{"ordinal":3,"chain":"input","action":"drop"}` +
 		`]}`
 	status, raw := renderA3F1(t, push, []int{1})
-	body := string(raw)
-
-	nums := regexp.MustCompile(`numbers=(\d+)`).FindAllStringSubmatch(body, -1)
-	if status == http.StatusOK {
-		var out map[string]any
-		if err := json.Unmarshal(raw, &out); err != nil {
-			t.Fatal(err)
-		}
-		cmds, _ := out["commands"].(string)
-		nums = regexp.MustCompile(`numbers=(\d+)`).FindAllStringSubmatch(cmds, -1)
-	}
-	if len(nums) > 0 {
-		for _, m := range nums {
-			if m[1] != "2" {
-				t.Errorf("render hands back numbers=%s for the rule at RouterOS position 2 (status %d): %s", m[1], status, body)
-			}
-		}
-		return
-	}
-	// No numbers= command: the operator must be told to paste the setup again.
-	if !strings.Contains(strings.ToLower(body), "paste") {
-		t.Errorf("no numbers= command and no warning/refusal telling the operator to paste the router's setup again (status %d): %s", status, body)
-	}
+	rejectReasonA3F1(t, status, raw, "Paste the setup block again")
 }
 
 // TestTuneLoggingRenderCurrentScriptKeepsNumbers_A3F1 is the control: a
-// push with the dynamic field still yields numbers=2 and numbers=3.
+// push with the dynamic field and the ids yields the ids of the second and
+// third non-dynamic rows (#1627), and the same push without ids is refused
+// as an older setup block (R2).
 func TestTuneLoggingRenderCurrentScriptKeepsNumbers_A3F1(t *testing.T) {
 	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
-		`{"ordinal":0,"chain":"forward","action":"passthrough","comment":"special dummy rule to show fasttrack counters","dynamic":true},` +
-		`{"ordinal":1,"chain":"forward","action":"fasttrack-connection","dynamic":false},` +
-		`{"ordinal":2,"chain":"forward","action":"accept","dynamic":false},` +
-		`{"ordinal":3,"chain":"input","action":"drop","dynamic":false}` +
+		`{"ordinal":0,"id":"*9","chain":"forward","action":"passthrough","comment":"special dummy rule to show fasttrack counters","dynamic":true},` +
+		`{"ordinal":1,"id":"*B","chain":"forward","action":"fasttrack-connection","connectionState":["established","related"],"dynamic":false},` +
+		`{"ordinal":2,"id":"*C","chain":"forward","action":"accept","connectionState":["established","related"],"dynamic":false},` +
+		`{"ordinal":3,"id":"*D","chain":"input","action":"drop","dynamic":false}` +
 		`]}`
 	status, raw := renderA3F1(t, push, []int{1, 2})
 	if status != http.StatusOK {
@@ -859,11 +846,23 @@ func TestTuneLoggingRenderCurrentScriptKeepsNumbers_A3F1(t *testing.T) {
 	if err := json.Unmarshal(raw, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"[find numbers=2]", "[find numbers=3]"} {
+	for _, want := range []string{
+		`[find where .id=*C chain="forward" action="accept"]`,
+		`[find where .id=*D chain="input" action="drop"]`,
+	} {
 		if !strings.Contains(out.Commands, want) {
 			t.Errorf("Commands = %q, want %s", out.Commands, want)
 		}
 	}
+
+	noIDs := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
+		`{"ordinal":0,"chain":"forward","action":"passthrough","comment":"special dummy rule to show fasttrack counters","dynamic":true},` +
+		`{"ordinal":1,"chain":"forward","action":"fasttrack-connection","connectionState":["established","related"],"dynamic":false},` +
+		`{"ordinal":2,"chain":"forward","action":"accept","connectionState":["established","related"],"dynamic":false},` +
+		`{"ordinal":3,"chain":"input","action":"drop","dynamic":false}` +
+		`]}`
+	status, raw = renderA3F1(t, noIDs, []int{1, 2})
+	rejectReasonA3F1(t, status, raw, `whose push does not send each rule's id`)
 }
 
 // rejectReasonA3F1 asserts a 400 refusal whose reason holds want and whose
@@ -941,11 +940,11 @@ func TestTuneLoggingRenderKeylessPushUniqueCommentRenders_A3F1(t *testing.T) {
 // cannot place the export's third rule.
 func TestTuneLoggingRenderShortPushRefuses_A3F1(t *testing.T) {
 	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
-		`{"ordinal":0,"chain":"forward","action":"fasttrack-connection","dynamic":false},` +
-		`{"ordinal":1,"chain":"forward","action":"accept","dynamic":false}` +
+		`{"ordinal":0,"id":"*1","chain":"forward","action":"fasttrack-connection","dynamic":false},` +
+		`{"ordinal":1,"id":"*2","chain":"forward","action":"accept","dynamic":false}` +
 		`]}`
 	status, raw := renderA3F1(t, push, []int{2})
-	rejectReasonA3F1(t, status, raw, "fewer rules than this export")
+	rejectReasonA3F1(t, status, raw, "do not show the same rule at this place in the list")
 }
 
 // TestTuneLoggingAnalyseKeylessPushNoCounters_A3F1: a push without the

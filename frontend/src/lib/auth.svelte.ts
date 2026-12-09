@@ -8,10 +8,12 @@ import {
   PENDING_LOGIN_EXPIRED,
   register,
   setNewPasswordAfterReset,
+  SIGN_IN_HELD,
   signOutEverywhere,
+  submitEscapeCode,
   submitLoginFactor,
 } from "./api";
-import { loginWithPasskey as runPasskeyLogin } from "./passkeys.svelte";
+import { loginWithPasskey as runPasskeyLogin, proveWithPasskey as runPasskeyProve } from "./passkeys.svelte";
 import { appState } from "./state.svelte";
 import { flagsState } from "./flags.svelte";
 import { watchlistState } from "./watchlist.svelte";
@@ -169,6 +171,12 @@ function clearSessionState() {
 // from the session's mustEnrolPasskey, and AuthEnrolFactor draws it with
 // passkey-only wording. Order of the doors: password change, then this
 // one, then the any-factor door.
+// 'pending-prove' (#1446) is 'pending-factor' one step on: every
+// credential was right, but MikroView does not recognise the browser or
+// country, and a passkey must settle it. Like 'pending-factor' there is no
+// session and a reload falls back to the plain door; `prove` below holds
+// what it needs. After SSO it starts from the address bar instead of from
+// an answer, so apply() is what moves there once the session check is in.
 type AuthViewState =
   | "loading"
   | "setup-required"
@@ -177,6 +185,7 @@ type AuthViewState =
   | "must-enrol-passkey"
   | "must-enrol-factor"
   | "pending-factor"
+  | "pending-prove"
   | "authenticated";
 
 class AuthState {
@@ -255,6 +264,15 @@ class AuthState {
   // already gone; AuthScreen reads this the same way it reads ssoError,
   // as a banner on the password form this falls back to.
   signInTimedOut = $state(false);
+  // What timed out: after SSO there was no password to enter again (#1446).
+  signInTimedOutVia = $state<"password" | "sso">("password");
+  // #1446: how the sign-in that was just held was made, or '' for none.
+  // The door shows its held block, over the ordinary password form, while
+  // this is set. Kept in memory only, like `prove`: a reload is a plain door.
+  held = $state<"" | "password" | "sso">("");
+  // Set while a passkey must settle a held sign-in ('pending-prove').
+  // origin is where this account's passkeys work, absent after SSO.
+  prove = $state<{ via: "password" | "sso"; origin?: string } | null>(null);
   // Mirrors sessionResponse.mustChangePassword. Kept beside `state`
   // rather than replacing it so the rest of the app can keep asking the
   // one question it asks today ("are we signed in?") without learning
@@ -310,7 +328,10 @@ class AuthState {
     // identity, the other needs the person to still be signed in as
     // themselves.
     const code = params.get("ssoError");
-    if (code === "not_permitted") {
+    if (code === "refused") {
+      // #1446: the sign-in was held, which is not an error.
+      this.held = "sso";
+    } else if (code === "not_permitted") {
       this.ssoError =
         "Your account signed in successfully but is not permitted to use this MikroView. Contact whoever administers it.";
     } else if (code === "link_identity_taken") {
@@ -325,6 +346,18 @@ class AuthState {
       this.ssoError = "SSO sign-in failed — try again, or sign in with your password below.";
     }
     params.delete("ssoError");
+    const qs = params.toString();
+    history.replaceState(null, "", location.pathname + (qs ? `?${qs}` : ""));
+  }
+
+  // And for a held SSO sign-in that a passkey can settle (#1446): the
+  // callback redirects with ?prove=1. Only noted here -- the session check
+  // that follows decides whether the door is needed at all.
+  consumeProveFromURL() {
+    const params = new URLSearchParams(location.search);
+    if (!params.has("prove")) return;
+    this.prove = { via: "sso" };
+    params.delete("prove");
     const qs = params.toString();
     history.replaceState(null, "", location.pathname + (qs ? `?${qs}` : ""));
   }
@@ -367,7 +400,7 @@ class AuthState {
       // Can't reach the API at all -- treat as unauthenticated rather
       // than stalling on 'loading' forever; the live view's own
       // connection handling already surfaces a disconnected backend.
-      this.state = "unauthenticated";
+      this.state = this.prove ? "pending-prove" : "unauthenticated";
     }
   }
 
@@ -379,6 +412,10 @@ class AuthState {
   // the matching door without waiting for the next poll or a reload.
   apply(session: AuthSession) {
     this.ssoAvailable = session.ssoAvailable;
+    if (session.setupRequired || session.authenticated) {
+      this.held = "";
+      this.prove = null;
+    }
     if (session.setupRequired) {
       this.state = "setup-required";
     } else if (session.authenticated) {
@@ -424,7 +461,7 @@ class AuthState {
       // of the routes answering 503 until the config is fixed.
       if (this.state === "authenticated" && !serverModeState.setupOnly) void preferencesState.ensureLoaded();
     } else {
-      this.state = "unauthenticated";
+      this.state = this.prove ? "pending-prove" : "unauthenticated";
       this.username = "";
       this.role = "";
       this.hasLocalPassword = true;
@@ -462,8 +499,10 @@ class AuthState {
   async login(username: string, password: string): Promise<string | null> {
     this.signInTimedOut = false;
     const result = await login(username, password);
+    if (result === SIGN_IN_HELD) return this.signInHeld();
     if (typeof result === "string") return result;
     if (result) {
+      this.held = "";
       this.pendingSecondFactor = result.secondFactor;
       this.pendingPasskeyOrigin = result.passkeyOrigin;
       this.state = "pending-factor";
@@ -479,8 +518,60 @@ class AuthState {
   // apart, not this call. Success re-checks the session the same way
   // login() does, since this is what actually signs the caller in.
   async submitFactor(code: string): Promise<string | null> {
-    const err = await submitLoginFactor(code);
-    if (err) return this.pendingFactorFailed(err);
+    const result = await submitLoginFactor(code);
+    if (typeof result === "string") return this.pendingFactorFailed(result);
+    if (result) {
+      this.leavePendingFactor();
+      this.held = "";
+      this.prove = { via: "password", origin: result.passkeyOrigin };
+      this.state = "pending-prove";
+      return null;
+    }
+    await this.check();
+    return null;
+  }
+
+  // Every credential was right and the sign-in was held (#1446): back to
+  // the password form with the held block over it. Null, as for
+  // 'pending-factor': nothing is wrong, and nobody is signed in.
+  private signInHeld(): null {
+    this.leavePendingFactor();
+    this.signInTimedOut = false;
+    this.ssoError = null;
+    this.held = "password";
+    this.state = "unauthenticated";
+    return null;
+  }
+
+  private leavePendingFactor() {
+    this.pendingSecondFactor = [];
+    this.pendingPasskeyOrigin = undefined;
+  }
+
+  // proveWithPasskey settles a held sign-in (#1446), wired the way
+  // loginWithPasskey below is. The held sign-in itself running out leads
+  // back to the password form, with the word for it.
+  async proveWithPasskey(): Promise<string | null> {
+    const err = await runPasskeyProve();
+    if (err === PENDING_LOGIN_EXPIRED) {
+      this.signInTimedOutVia = this.prove?.via ?? "password";
+      this.signInTimedOut = true;
+      this.prove = null;
+      this.held = "";
+      this.state = "unauthenticated";
+      return null;
+    }
+    if (err) return err;
+    await this.check();
+    return null;
+  }
+
+  // submitEscape finishes a held sign-in with the one-time code from
+  // MikroView's log (#1446), from the held door or the prove door. A
+  // refusal of any kind leaves the screen where it is.
+  async submitEscape(code: string): Promise<string | null> {
+    const err = await submitEscapeCode(code);
+    if (err) return err;
     await this.check();
     return null;
   }
@@ -507,11 +598,12 @@ class AuthState {
   // the caller (submitFactor/loginWithPasskey) should itself return, so
   // each stays a one-line `if (err) return ...`.
   private pendingFactorFailed(err: string): string | null {
+    if (err === SIGN_IN_HELD) return this.signInHeld();
     // Trimmed: the server's http.Error ends the text with a newline.
     if (err.trim() !== PENDING_LOGIN_EXPIRED) return err;
     this.state = "unauthenticated";
-    this.pendingSecondFactor = [];
-    this.pendingPasskeyOrigin = undefined;
+    this.leavePendingFactor();
+    this.signInTimedOutVia = "password";
     this.signInTimedOut = true;
     return null;
   }

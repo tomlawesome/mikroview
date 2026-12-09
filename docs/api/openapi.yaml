@@ -1379,12 +1379,20 @@ paths:
       tags: [Sign-in]
       operationId: getApiAuthUsers
       summary: 'List accounts (admin)'
+      description: >-
+        Four fields are on a row only while they hold. `lockedUntil`: the account is
+        locked out until then. `disabledUntil`: its sign-in is disabled until then.
+        `allowedUntil`: an admin has allowed its next sign-in, not yet used.
+        `heldSignIn`: the latest sign-in the unusual-sign-in policy stopped, until
+        the account completes one or an admin allows the next; `userAgent` is what
+        the browser claimed and `country` a two-letter code, each left out when not
+        known.
       security: [{sessionCookie: []}]
       responses:
         '200':
           description: 'Every account.'
           content:
-            application/json: {schema: {type: array}}
+            application/json: {schema: {type: array, items: {type: object, properties: {lockedUntil: {type: string, format: date-time}, disabledUntil: {type: string, format: date-time}, allowedUntil: {type: string, format: date-time}, heldSignIn: {type: object, required: [at, outcome], properties: {at: {type: string, format: date-time}, outcome: {type: string}, userAgent: {type: string}, country: {type: string}}}}}}}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1764,12 +1772,17 @@ paths:
         changes -- not its password, second factors, sessions or a forced password
         change -- though this server process also forgets its recent counts for the
         account: attempts, confirmation and escape codes sent, and passkey second
-        steps begun. Answers `200` whether or not anything was lifted.
+        steps begun. Answers `200` whether or not anything was lifted. Another
+        account needs the caller's own `password` and nothing else in the body;
+        MikroView checks it before anything is lifted. Missing or wrong is `401`, a
+        spent re-check budget `429`, and a caller with no local password `409`. The
+        caller's own account needs a current second factor as well, in `code` or
+        `assertion`. A held sign-in stays held: see `allow-sign-in`.
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}, description: 'The account''s `id` from `GET /api/auth/users`.'}
       requestBody:
-        required: false
+        required: true
         content:
           application/json: {schema: {type: object, required: [password], properties: {password: {type: string}, code: {type: string}, assertion: {type: object}}}}
       responses:
@@ -2741,7 +2754,8 @@ paths:
       description: >-
         Admin only, and re-checks the caller's own password, from the same
         per-account budget as device enrolment. Minting again replaces any
-        existing key. The key and the filled-in scheduler command are shown
+        existing key, or fails with no new key issued if the existing one
+        cannot be revoked. The key and the filled-in scheduler command are shown
         exactly once.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody:
@@ -2773,6 +2787,13 @@ paths:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '429':
           description: The password re-check budget is spent.
+          content:
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
+        '500':
+          description: >-
+            The new key could not be stored (an existing key keeps working), or
+            the previous key could not be revoked: it may still work, and no
+            new key was issued. Try again.
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '503':
@@ -4884,6 +4905,10 @@ components:
       type: object
       properties:
         ordinal: {$ref: '#/components/schemas/RouterOSInt'}
+        id:
+          type: string
+          pattern: '^(\*[0-9A-Fa-f]{1,16})?$'
+          description: RouterOS's own `.id` for the rule, as pushed; empty or absent from an older setup block.
         comment: {type: string}
         chain: {type: string}
         action: {type: string}

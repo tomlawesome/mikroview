@@ -41,8 +41,10 @@ scripts/live-routeros.sh run \
   '/ip firewall filter add chain=forward action=drop dst-address=10.0.0.1-10.0.0.5 src-address=192.168.88.0/24 log=yes log-prefix="D|range|"' \
   '/ip firewall filter add chain=forward action=drop dst-address=198.51.100.0/24 comment="silent"' >/dev/null
 
-jar="$(mktemp)"
-curl -fsS -k -c "$jar" -X POST -H 'Content-Type: application/json' -H 'X-Requested-With: mikroview' \
+# live-container.sh's own jar: it holds the browser the admin account
+# remembers, and a sign-in without that is held (#1446).
+jar="$MV_DIR/admin.cookies"
+curl -fsS -k -b "$jar" -c "$jar" -X POST -H 'Content-Type: application/json' -H 'X-Requested-With: mikroview' \
   -d "{\"username\":\"$MV_USER\",\"password\":\"$MV_PASS\"}" "$MV_URL/api/auth/login" -o /dev/null
 
 # Traffic first, so mikroview knows which device the router is before a

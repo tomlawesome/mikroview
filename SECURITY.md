@@ -142,8 +142,13 @@ See [docs/security-by-design.md](docs/security-by-design.md).
   with identical bodies for a wrong password and an unknown name; refusal
   of any request with a non-`Bearer` `Authorization` header; new passwords
   checked against a list of the 10,000 most common ones and against the
-  username; and sign-ins from a new browser or country flagged on the
-  session and in the audit log. See
+  username; and sign-ins from a new browser or country held, even with
+  the right password and code, until a passkey, another admin's
+  allowance (one sign-in, ten minutes) or, for a lone admin, a one-time
+  escape code from the log lets them through (#1446). Where none of those
+  can be had, `-recover-admin-account` or `-clear-second-factor` (host
+  access plus a recovery key) makes the account forget its browsers, so
+  its next sign-in is not held. See
   [docs/configuration.md](docs/configuration.md#authentication) for each.
 - **First-run registration happens in the web UI, and needs a setup
   code from the server's log** (#1415). A server that starts with no
