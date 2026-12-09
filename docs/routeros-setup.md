@@ -542,7 +542,7 @@ real RouterOS 7.23.3 router before writing this down:
 ```
 :local recs [:toarray ""]
 :foreach i,v in=[/ip/firewall/filter print as-value] do={
-  :local rec {"ordinal"=$i; "comment"=($v->"comment"); "chain"=($v->"chain"); "action"=($v->"action"); "srcAddressList"=($v->"src-address-list"); "logPrefix"=($v->"log-prefix"); "dstPort"=($v->"dst-port"); "protocol"=($v->"protocol"); "log"=($v->"log"); "dstAddress"=($v->"dst-address"); "srcAddress"=($v->"src-address"); "connectionState"=($v->"connection-state"); "inInterface"=($v->"in-interface"); "inInterfaceList"=($v->"in-interface-list"); "outInterface"=($v->"out-interface"); "disabled"=[/ip/firewall/filter get ($v->".id") disabled]; "dynamic"=[/ip/firewall/filter get ($v->".id") dynamic]; "packets"=[/ip/firewall/filter get ($v->".id") packets]; "bytes"=[/ip/firewall/filter get ($v->".id") bytes]}
+  :local rec {"ordinal"=$i; "id"=($v->".id"); "comment"=($v->"comment"); "chain"=($v->"chain"); "action"=($v->"action"); "srcAddressList"=($v->"src-address-list"); "logPrefix"=($v->"log-prefix"); "dstPort"=($v->"dst-port"); "protocol"=($v->"protocol"); "log"=($v->"log"); "dstAddress"=($v->"dst-address"); "srcAddress"=($v->"src-address"); "connectionState"=($v->"connection-state"); "inInterface"=($v->"in-interface"); "inInterfaceList"=($v->"in-interface-list"); "outInterface"=($v->"out-interface"); "disabled"=[/ip/firewall/filter get ($v->".id") disabled]; "dynamic"=[/ip/firewall/filter get ($v->".id") dynamic]; "packets"=[/ip/firewall/filter get ($v->".id") packets]; "bytes"=[/ip/firewall/filter get ($v->".id") bytes]}
   :set recs ($recs, {$rec})
 }
 :local payload [:serialize to=json value={"kind"="filter-rule"; "page"=1; "pages"=1; "routerosVersion"=[/system/resource get version]; "records"=$recs}]
@@ -602,12 +602,18 @@ A counter can pass 2^31 on a busy rule; MikroView takes it up to 2^53.
 
 `dynamic` was added for issue #1577 and is read with `get` the same
 way: with fasttrack on, RouterOS keeps a dynamic "special dummy rule to
-show fasttrack counters" first in the table, `print as-value` returns
-it and `numbers=N` counts it, but `/export` leaves it out, so MikroView
-keeps the row for its position and never labels or proposes it. A push
-from a setup block older than this field cannot say which row that is,
-so Log every rule refuses to address a rule by its position on that
-router, and shows no hit counts, until the setup block is pasted again.
+show fasttrack counters" first in the table and `print as-value` returns
+it, but `/export` leaves it out. The row is kept and marked so MikroView
+can skip it: it is never labelled or proposed. A push from a setup block
+older than this field cannot say which row that is, so Log every rule
+shows no hit counts for that router until the setup block is pasted again.
+
+`id` was added for issue #1627: it is RouterOS's own id for the rule (its
+`.id`, such as `*1A`), and MikroView uses it to find a rule that has no
+comment of its own
+(`docs/routeros-verification-logs/7.23.3-rule-id.log`). Until the setup
+block is pasted again, a push without it makes Log every rule refuse such
+a rule, and the setup wizard list it with a tick box you cannot use.
 
 `routerosVersion` on the payload (not on a record — it describes the
 router, not a rule) is the router telling MikroView which RouterOS it is

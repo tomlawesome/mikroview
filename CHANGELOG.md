@@ -149,15 +149,29 @@ rewritten.
   block and Copy stay until the router answers, so a lost clipboard is one
   press away. A bar shows the wait for the router's first message, which
   can take up to 3 minutes.
-- **Log every rule no longer hands you a command for the wrong rule**
-  (#1602). On a router whose setup block predates v0.8.0, with fasttrack
-  on, the `[find numbers=N]` commands it gave pointed one rule too early,
-  so pasting them switched logging on for the rule before the one you
-  ticked. It now refuses instead, and says why: paste the setup block
-  again on that router and wait for its next push. It also refuses before
-  a router's first push after a MikroView restart, rather than guess the
-  position. Rules with a comment no other rule has still render as
-  before, and hit counts are no longer shown for such a router.
+- **Log every rule reads long firewall rules whole** (#1628). RouterOS
+  breaks a long line of an export in two, and MikroView misread the break:
+  the annotated file it gave back could have conditions emptied, such as
+  `connection-state` or `dst-address`, so importing it would make a rule
+  match more than it did. **Do not import an annotated file made by an
+  earlier version from a router with long rules.** Export again, render
+  again, and use the new file. Comments with accented letters or line breaks
+  are now found by the commands too. Removing secrets from stored router
+  exports reads long lines the same way.
+- **Tagging a rule that has no comment of its own now works** (#1627). In
+  the setup wizard and in Log every rule, the command for such a rule did
+  nothing before. It now finds the rule by the id RouterOS gives it.
+  **Paste the setup block again on each router first**, so its push sends
+  those ids; until then the wizard lists such a rule with a tick box you
+  cannot use.
+- **Log every rule no longer hands you a command that does nothing**
+  (#1602). The `[find numbers=N]` commands it gave matched no rule, so
+  pasting them did nothing. A rule without a comment of its own is now found
+  by its RouterOS id (#1627), which needs the setup block pasted again;
+  until then Log every rule refuses and says why. It also refuses before a
+  router's first push after a MikroView restart. Rules with a comment no
+  other rule has still render as before, and hit counts are no longer shown
+  for a router whose setup block predates v0.8.0.
 - **The (i) info box stays on screen and follows its row** (#1600). Near
   the bottom of the screen it now opens above the (i) instead of running
   off the edge, and if it fits neither way it scrolls inside itself. It
@@ -204,8 +218,8 @@ rewritten.
   arrives; with no known address it just says "Certificate fetched".
 - **With fasttrack on, a suggested logging change names the right rule**
   (#1577). RouterOS keeps a hidden fasttrack counter rule at the top of the
-  filter table: Log every rule could name the rule one place too early and
-  show its neighbour's hit count, and the setup wizard could offer to tag
+  filter table: Log every rule worked out the wrong place for a rule and
+  could show its neighbour's hit count, and the setup wizard could offer to tag
   the counter rule itself. The push script changed for this, so a router
   still running the older one is now flagged "setup behind" and needs the
   block pasted again before the fix applies to it.
