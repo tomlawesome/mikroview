@@ -104,6 +104,12 @@ rewritten.
 
 ### Fixed
 
+- **The doors panel counts rules written for "any interface except"**
+  (#1634). A rule allowed in on any interface except a list (`!LAN`) or except
+  one interface (`!ether2`) now shows as a door when the internet side is not
+  in that list or is not that interface, instead of being left out. Rules on
+  the built-in lists are counted too: `all` is a door, `none` is not, and
+  `dynamic` or `static` shows as may be a door.
 - **An admin action now survives a power cut right after the click** (#1393).
   Forcing a segment off the map, judging a flag and the other decommission and
   flag actions are saved before the page is told they worked. A busy range of
