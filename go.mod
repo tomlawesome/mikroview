@@ -3,6 +3,7 @@ module github.com/tomlawesome/mikroview
 go 1.27.4
 
 require (
+	github.com/coder/websocket v1.8.16
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/gorilla/websocket v1.5.3
