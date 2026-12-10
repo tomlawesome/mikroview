@@ -328,6 +328,14 @@ rewritten.
 
 ### Security
 
+- **The live feed (`/api/ws`) now runs on `github.com/coder/websocket`
+  v1.8.16 instead of `github.com/gorilla/websocket`** (#1559). gorilla has
+  had no tagged release since June 2024, so its fix for GO-2026-6278 never
+  shipped and the advisory was recorded as not affected (#1558). That record
+  is gone. The feed behaves as before: same keep-alive, message size limit,
+  close codes and same-origin rule. The `security:govulncheck` gate now also
+  fails when govulncheck's output is empty or cut short, instead of reading
+  it as "nothing found".
 - **A huge rule export no longer ties up a CPU** (#1602). Working out
   each rule's log-prefix, and which rules a render can pick out by
   comment, took time that grew with the square of the rule count, so one
