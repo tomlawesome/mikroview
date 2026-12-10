@@ -2791,13 +2791,15 @@ paths:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '500':
           description: >-
-            The new key could not be stored (an existing key keeps working), or
-            the previous key could not be revoked: it may still work, and no
+            The new key could not be created (an existing key keeps working),
+            or the previous key could not be revoked: it may still work, and no
             new key was issued. Try again.
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '503':
-          description: The key could not be stored.
+          description: >-
+            No key store is available, so no key can be saved and none was
+            issued.
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         default:
