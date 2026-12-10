@@ -166,7 +166,6 @@ floors:
                              # scripts/, not shipped.
 
   # --- inside the 70-85% band ---
-  internal/api: 84
   internal/backupvault: 82
   internal/decommission: 87
   internal/ingest: 77
@@ -183,6 +182,7 @@ floors:
   web: 71
 
   # --- above the band: done, not chased toward 100 ---
+  internal/api: 89            # 89.2% on batch-a for v0.8.0 (2026-12-10); was 84
   internal/audit: 94
   internal/auth: 87
   internal/backup: 89
