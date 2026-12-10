@@ -77,12 +77,22 @@ func run(args []string, stdout, stderr io.Writer) int {
 func regenerateCommand(outFile string, patterns []string) string {
 	cmd := "go run ./scripts/apitypes"
 	if outFile != defaultOut {
-		cmd += " -o " + outFile
+		cmd += " -o " + shellQuote(outFile)
 	}
 	if len(patterns) > 0 {
-		cmd += " " + strings.Join(patterns, " ")
+		for _, p := range patterns {
+			cmd += " " + shellQuote(p)
+		}
 	}
 	return cmd
+}
+
+// shellQuote leaves plain words alone and single-quotes anything else.
+func shellQuote(s string) string {
+	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_@%+=:,./-") == "" {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // firstDifference shows the first line where the file and the generated

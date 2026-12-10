@@ -28,6 +28,7 @@ type Basics struct {
 	F64    float64            `json:"f64"`
 	When   time.Time          `json:"when"`
 	Dur    time.Duration      `json:"dur"`
+	Number json.Number        `json:"number"`
 	Data   []byte             `json:"data"`
 	Raw    json.RawMessage    `json:"raw"`
 	Any    any                `json:"any"`

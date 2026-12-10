@@ -237,7 +237,7 @@ which is the only reason the real defect was still findable.
 
 ## scripts/apitypes, 2026-12-10 (#1530)
 
-The front-end type generator is the first `os/exec` in the module, and
+The front-end type generator is the first `os/exec` in the module's non-test code, and
 `injection_sinks_test.go` exempts exactly `scripts/apitypes/load.go`
 from it. It is a developer and CI tool (`go run ./scripts/apitypes`,
 run by `lint:go` and `scripts/precheck.sh`), never built into the

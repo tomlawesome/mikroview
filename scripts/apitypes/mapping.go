@@ -36,7 +36,7 @@ var stdTypes = map[string]string{
 	"net/netip.Addr":               "string",
 	"net/netip.Prefix":             "string",
 	"net/netip.AddrPort":           "string",
-	"encoding/json.Number":         "string",
+	"encoding/json.Number":         "number",
 	"encoding/json/jsontext.Value": "unknown",
 }
 

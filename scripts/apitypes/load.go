@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,7 +18,29 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
+
+const (
+	goListTimeout   = 2 * time.Minute
+	maxGoListOutput = 64 << 20
+)
+
+// cappedBuffer collects up to limit bytes; a write past that fails, which
+// makes the child process exit, and sets exceeded.
+type cappedBuffer struct {
+	bytes.Buffer
+	limit    int
+	exceeded bool
+}
+
+func (c *cappedBuffer) Write(p []byte) (int, error) {
+	if c.Len()+len(p) > c.limit {
+		c.exceeded = true
+		return 0, errors.New("output limit exceeded")
+	}
+	return c.Buffer.Write(p)
+}
 
 // listPkg is the part of `go list -json` output the loader reads.
 type listPkg struct {
@@ -50,17 +73,26 @@ type modPkg struct {
 func load(dir string, patterns []string) (*token.FileSet, []*modPkg, error) {
 	args := append([]string{"list", "-e", "-export", "-deps",
 		"-json=ImportPath,Dir,Export,GoFiles,ImportMap,DepOnly,Module,Error", "--"}, patterns...)
-	cmd := exec.Command("go", args...)
+	ctx, cancel := context.WithTimeout(context.Background(), goListTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "go", args...)
 	cmd.Dir = dir
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	stdout := &cappedBuffer{limit: maxGoListOutput}
+	stderr := &cappedBuffer{limit: maxGoListOutput}
+	cmd.Stdout, cmd.Stderr = stdout, stderr
 	if err := cmd.Run(); err != nil {
+		switch {
+		case stdout.exceeded || stderr.exceeded:
+			return nil, nil, fmt.Errorf("go list: output exceeds %d bytes", maxGoListOutput)
+		case errors.Is(ctx.Err(), context.DeadlineExceeded):
+			return nil, nil, fmt.Errorf("go list: timed out after %v", goListTimeout)
+		}
 		return nil, nil, fmt.Errorf("go list: %v\n%s", err, strings.TrimSpace(stderr.String()))
 	}
 
 	var list []*listPkg
 	byPath := map[string]*listPkg{}
-	dec := json.NewDecoder(&stdout)
+	dec := json.NewDecoder(stdout)
 	for {
 		p := new(listPkg)
 		if err := dec.Decode(p); errors.Is(err, io.EOF) {

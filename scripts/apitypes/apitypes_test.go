@@ -153,7 +153,7 @@ func TestMappingTable(t *testing.T) { // 4
 	out := gen(t, "./mapping")
 	wantMember(t, out, "Basics",
 		"s: string", "b: boolean", "i: number", "i8: number", "u64: number", "f32: number", "f64: number",
-		"when: string", "dur: number", "data: string", "raw: unknown", "any: unknown",
+		"when: string", "dur: number", "number: number", "data: string", "raw: unknown", "any: unknown",
 		"addr: string", "pfx: string",
 		"list: string[]", "arr: number[]", "objs: Inner[]",
 		"str: Record<string, number>", "num: Record<number, string>",
@@ -562,5 +562,26 @@ func TestCheckIsWiredIn(t *testing.T) { // 27
 	}
 	if !strings.Contains(string(jscpd), "**/*.gen.ts") {
 		t.Errorf(".jscpd.json ignore list lacks **/*.gen.ts")
+	}
+}
+
+func TestRegenerateCommandQuotesPaths(t *testing.T) { // review: shell-safe hint
+	if got, want := regenerateCommand(defaultOut, []string{"./..."}), "go run ./scripts/apitypes ./..."; got != want {
+		t.Errorf("plain: got %q want %q", got, want)
+	}
+	got := regenerateCommand("my dir/o'ut.ts", []string{"./a b", "$(x)"})
+	want := `go run ./scripts/apitypes -o 'my dir/o'\''ut.ts' './a b' '$(x)'`
+	if got != want {
+		t.Errorf("got %q want %q", got, want)
+	}
+}
+
+func TestCappedBuffer(t *testing.T) {
+	c := &cappedBuffer{limit: 4}
+	if _, err := c.Write([]byte("abcd")); err != nil || c.exceeded {
+		t.Fatalf("within limit: err=%v exceeded=%v", err, c.exceeded)
+	}
+	if _, err := c.Write([]byte("e")); err == nil || !c.exceeded {
+		t.Errorf("past limit should fail and set exceeded")
 	}
 }
