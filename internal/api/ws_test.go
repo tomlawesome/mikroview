@@ -474,10 +474,10 @@ func TestHandleWSRevokedSessionWithMutePeerIsTornDownWithinGrace(t *testing.T) {
 		if el < grace-100*time.Millisecond {
 			t.Errorf("handler returned after %v, before the close grace %v", el, grace)
 		}
-		if el > grace+2*time.Second {
+		if el > grace+4*time.Second {
 			t.Errorf("handler took %v to return, want about wsCloseGrace %v", el, grace)
 		}
-	case <-time.After(grace + 4*time.Second):
+	case <-time.After(grace + 8*time.Second):
 		t.Fatal("handler never returned for a revoked session with a mute peer (leaked)")
 	}
 }

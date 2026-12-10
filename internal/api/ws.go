@@ -26,20 +26,6 @@ const (
 	wsBatchInterval = 50 * time.Millisecond
 	wsBatchMaxSize  = 100
 	wsWriteTimeout  = 10 * time.Second
-	// wsPongTimeout bounds how long after its last pong (or the upgrade)
-	// a peer may go without answering a ping before the connection is
-	// treated as dead and dropped.
-	// wsCloseGrace bounds how long a revoked connection waits, after
-	// sending its close frame, for the peer to answer with its own close
-	// frame before handleWS tears the TCP connection
-	// down anyway. Without this grace the teardown races the peer's
-	// reply: a well-behaved client (every WebSocket library's default
-	// close handling, every browser) echoes a close frame on receipt, and if the TCP
-	// connection is already gone that echo fails with a broken pipe --
-	// which the peer then reports instead of the clean close it actually
-	// received (#416). The wait is on the peer's reply reaching our
-	// reader, not open-ended: a mute or hostile peer costs at most this
-	// long, once, on a connection that is being closed regardless.
 	// wsMaxMessageBytes caps one message from the client, fragments
 	// summed (#1490). The browser (frontend/src/lib/ws.ts) never calls
 	// send() on /api/ws -- its only traffic is control frames -- so 4 KiB
@@ -57,11 +43,25 @@ const (
 // internal/hub does the same for the same reason.
 var wsPingInterval = 30 * time.Second
 
-// wsPongTimeout and wsCloseGrace are vars so tests can shrink them (see
-// their doc comments' original home in the const block above).
+// wsPongTimeout and wsCloseGrace are vars, not consts, so tests can shrink
+// them; handleWS copies both once per connection.
 var (
+	// wsPongTimeout bounds how long after its last pong (or the upgrade)
+	// a peer may go without answering a ping before the connection is
+	// treated as dead and dropped.
 	wsPongTimeout = 60 * time.Second
-	wsCloseGrace  = time.Second
+	// wsCloseGrace bounds how long a revoked connection waits, after
+	// sending its close frame, for the peer to answer with its own close
+	// frame before handleWS tears the TCP connection
+	// down anyway. Without this grace the teardown races the peer's
+	// reply: a well-behaved client (every WebSocket library's default
+	// close handling, every browser) echoes a close frame on receipt, and if the TCP
+	// connection is already gone that echo fails with a broken pipe --
+	// which the peer then reports instead of the clean close it actually
+	// received (#416). The wait is on the peer's reply reaching our
+	// reader, not open-ended: a mute or hostile peer costs at most this
+	// long, once, on a connection that is being closed regardless.
+	wsCloseGrace = time.Second
 )
 
 // wsAcceptOptions leaves coder/websocket's own origin check on
