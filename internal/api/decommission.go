@@ -34,6 +34,8 @@ import (
 // "watch the dead range for stragglers?", with "in the last N hours this
 // would have caught 3". A dialogue that asks first and justifies second
 // is a different, weaker interaction.
+//
+//apitype:export DecommissionOffer
 type decommissionOfferView struct {
 	Device     string                     `json:"device"`
 	CIDR       string                     `json:"cidr"`
@@ -52,6 +54,8 @@ type decommissionOfferView struct {
 // Never the count alone: "would have caught 3" means nothing without the
 // period it was counted over, and a receipt that omits its span invites
 // the reader to supply a flattering one.
+//
+//apitype:export DecommissionReceipt
 type decommissionReceiptView struct {
 	EmissionCount int       `json:"emissionCount"`
 	Start         time.Time `json:"start"`
@@ -63,7 +67,7 @@ type decommissionReceiptView struct {
 	// the replay actually caught, most-seen first and capped at
 	// receiptAddressBound. Named because "would have caught 3" is an
 	// abstraction until the operator sees which device it means: #485's
-	// receipt sentence is "3 lines -- all from 10.0.70.14, last named
+	// receipt sentence is "3 lines -- all from 192.0.2.14, last named
 	// garage-cam", and the half after the dash is the persuasive half.
 	//
 	// Derived from the receipt's own bounded sample, which is everything
@@ -148,6 +152,8 @@ type decommissionSuggestionView struct {
 }
 
 // decommissionWatchView is one live watch, painted.
+//
+//apitype:export DecommissionWatch
 type decommissionWatchView struct {
 	decommission.Watch
 	// State is the watch's state at the moment of the request. Derived,
@@ -179,6 +185,8 @@ type decommissionWatchView struct {
 // paint, and because an offer and a ghost are the same object one
 // decision apart -- splitting them would mean two requests that can
 // disagree about a segment mid-answer.
+//
+//apitype:export DecommissionResponse
 type decommissionResponse struct {
 	Offers  []decommissionOfferView `json:"offers"`
 	Watches []decommissionWatchView `json:"watches"`

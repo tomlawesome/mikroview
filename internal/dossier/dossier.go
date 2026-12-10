@@ -170,6 +170,8 @@ type Input struct {
 }
 
 // Dossier is the assembled card.
+//
+//apitype:export HostDossier
 type Dossier struct {
 	IP          string    `json:"ip"`
 	GeneratedAt time.Time `json:"generatedAt"`
@@ -270,6 +272,8 @@ type Address struct {
 }
 
 // Peer is another host this one exchanged traffic with.
+//
+//apitype:export DossierPeer
 type Peer struct {
 	IP       string    `json:"ip"`
 	Name     string    `json:"name,omitempty"`

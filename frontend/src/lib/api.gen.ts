@@ -10,6 +10,26 @@
 export type Action = 'accept' | 'drop' | 'reject' | 'log' | 'marked' | 'natted' | 'unknown';
 // from internal/store.Action
 
+/**
+ * Address reports whether the host holds a DHCP lease or a fixed
+ * address, strictly from what routers have actually pushed.
+ */
+interface Address {
+  /** Assignment is "lease", "not-a-lease" or "unknown". */
+  assignment: string;
+  note: string;
+  /** Device is the router whose push answered. */
+  device?: string;
+  hostname?: string;
+  /** LeaseMAC is the MAC the lease is held by, when there is a lease. */
+  leaseMac?: string;
+  /** ARPMAC is the MAC a router's ARP table pairs with this address. */
+  arpMac?: string;
+  /** Consulted names the routers whose pushed state was read. */
+  consulted?: string[];
+}
+// from internal/dossier.Address
+
 /** Entry is one recorded admin mutation. */
 export interface AuditEntry {
   /**
@@ -70,6 +90,38 @@ export type BackupTransport = 'sftp' | 'https';
 // from internal/api.BackupTransport
 
 /**
+ * Cadence is the shape of the host's traffic over time -- the "and on
+ * what cadence" half of a fingerprint. Deliberately coarse: a device
+ * that talks every five minutes and one that talks in bursts are
+ * different animals, and finer statistics would invite claims the data
+ * cannot carry.
+ */
+interface Cadence {
+  known: boolean;
+  /** Span is between the first and last retained event, in seconds. */
+  spanSeconds?: number;
+  /**
+   * MeanGapSeconds and MedianGapSeconds are between consecutive
+   * events.
+   */
+  meanGapSeconds?: number;
+  medianGapSeconds?: number;
+  /** Shape is "regular", "bursty" or "occasional". */
+  shape?: string;
+  note?: string;
+}
+// from internal/dossier.Cadence
+
+/**
+ * Confidence is how much weight to put on a suggestion, in words. Words
+ * rather than a number on purpose: a percentage invites arithmetic the
+ * evidence cannot support, and an operator acts on "worth a look"
+ * versus "near certain", not on 0.62.
+ */
+type Confidence = 'weak' | 'fair' | 'strong';
+// from internal/dossier.Confidence
+
+/**
  * CountingMode selects which of #399's two ring primitives
  * (window.go's CountRing vs DistinctRing) a declarative definition's
  * window is built on.
@@ -92,6 +144,325 @@ export interface CoverageEvidence {
   missingDevices?: string[];
 }
 // from internal/api.coverageEvidence
+
+/**
+ * decommissionOfferView is one pending offer plus the receipt that
+ * argues for it.
+ *
+ * The receipt travels with the offer rather than being fetched on demand
+ * because #485's ratified sentence is that the offer appears *with* it:
+ * "watch the dead range for stragglers?", with "in the last N hours this
+ * would have caught 3". A dialogue that asks first and justifies second
+ * is a different, weaker interaction.
+ */
+export interface DecommissionOffer {
+  device: string;
+  cidr: string;
+  address: string;
+  interface: string;
+  name: string;
+  departedAt: string;
+  lastKnown?: KnownHost[];
+  coverage: WatchlistCoverage;
+  receipt?: DecommissionReceipt;
+  decline?: decommissionDeclineView;
+  suggested: decommissionSuggestionView;
+}
+// from internal/api.decommissionOfferView
+
+/**
+ * decommissionReceiptView is the replay answer, count and span together.
+ * Never the count alone: "would have caught 3" means nothing without the
+ * period it was counted over, and a receipt that omits its span invites
+ * the reader to supply a flattering one.
+ */
+export interface DecommissionReceipt {
+  emissionCount: number;
+  start: string;
+  end: string;
+  duration: string;
+  eventCount: number;
+  truncated: boolean;
+  /**
+   * Addresses are the distinct addresses inside the retired range that
+   * the replay actually caught, most-seen first and capped at
+   * receiptAddressBound. Named because "would have caught 3" is an
+   * abstraction until the operator sees which device it means: #485's
+   * receipt sentence is "3 lines -- all from 192.0.2.14, last named
+   * garage-cam", and the half after the dash is the persuasive half.
+   *
+   * Derived from the receipt's own bounded sample, which is everything
+   * the replay retains about which addresses it matched, so the counts
+   * are over that sample rather than over EmissionCount. Truncated
+   * says when the two can differ.
+   */
+  addresses?: decommissionReplayAddressView[];
+}
+// from internal/api.decommissionReceiptView
+
+/**
+ * decommissionResponse is one call for the whole surface: what is being
+ * offered, and what is already being watched.
+ *
+ * One endpoint rather than two because the map needs both on every
+ * paint, and because an offer and a ghost are the same object one
+ * decision apart -- splitting them would mean two requests that can
+ * disagree about a segment mid-answer.
+ */
+export interface DecommissionResponse {
+  offers: DecommissionOffer[];
+  watches: DecommissionWatch[];
+  /**
+   * EvidenceComplete carries #367's caveat outward: false means at
+   * least one router feeds events but never pushed its filter table,
+   * so a coverage answer of "nothing is logging this" cannot be
+   * trusted as a definite negative.
+   */
+  evidenceComplete: boolean;
+}
+// from internal/api.decommissionResponse
+
+/**
+ * Sighting is the most recent straggler in full: which address inside
+ * the dead range was seen, who it spoke to, and on what.
+ *
+ * Watch.TrafficCount answers "how much", and LastTrafficAt answers
+ * "when". Neither answers the question an operator actually asks of a
+ * range they retired -- *what is still talking, and to whom* -- and
+ * #485's ratified surface draws that answer as a callout and a card
+ * beside the ghost. This is that answer, carried on the record rather
+ * than reconstructed by every surface from the match log, so the map,
+ * the watchlist and the API cannot each pick a different straggler out
+ * of the same evidence.
+ *
+ * Every field but Address and At is optional, and absent rather than
+ * guessed. The same honesty rule Straggler states: a router line that
+ * did not say which interface it arrived on yields a Sighting with no
+ * interface, never a plausible one.
+ */
+export interface DecommissionSighting {
+  /**
+   * Address is the end of the event inside the dead range -- the
+   * straggler itself, as chosen by the rule Watch.RecordSighting
+   * documents.
+   */
+  address: string;
+  /**
+   * Name is the last-known name for Address, taken from the watch's
+   * own frozen LastKnown snapshot. Absent when no push ever named it,
+   * so the surface shows the bare address rather than a guess.
+   */
+  name?: string;
+  /**
+   * Peer is the other end of the event: what the straggler was
+   * talking to, or what was still talking at it.
+   */
+  peer?: string;
+  /** Protocol is the event's protocol as the router wrote it. */
+  protocol?: string;
+  /**
+   * Port is the destination port of the event -- the service, not the
+   * ephemeral end, which is what makes "still backing up to the NAS"
+   * readable off one line.
+   */
+  port?: number;
+  /** Interface is the in-interface the router saw the event arrive on. */
+  interface?: string;
+  /**
+   * Rule is the rule label that judged the event, so an operator can
+   * see which of their own rules is still carrying this traffic.
+   */
+  rule?: string;
+  /**
+   * Action is the router's verdict on the line -- a straggler that is
+   * being dropped is a different problem from one still being
+   * accepted.
+   */
+  action?: string;
+  /**
+   * At is when the sighting was taken, on the same clock the clean
+   * window runs on (mikroview's receive time, not the router's
+   * self-reported one -- see RecordTraffic).
+   */
+  at: string;
+}
+// from internal/decommission.Sighting
+
+/**
+ * State is how a retiring segment is painted, and what it is doing.
+ *
+ * The four values are the ones the record settles, and the reasoning for
+ * each boundary is worth stating because two separate owner rulings meet
+ * here: the 2026-08-17 lifecycle note ("active -> draining -> gone", with
+ * draining rendered as alerting) and #485's ratified surface, on which
+ * the ghost zone is "painted by its watch state (holding / broken)".
+ *
+ *   - StateHolding: the watch is running and nothing has ever straggled.
+ *     The clean window is counting down from creation. Quiet, and quiet
+ *     is a claim this state is entitled to make because StateBroken below
+ *     takes the cases where it would not be.
+ *   - StateDraining: traffic to or from the retired range has been seen.
+ *     The segment is still emptying. Alerting, per the owner's
+ *     preference for red/orange over greying out -- live traffic on a
+ *     dead segment is a problem being reported, not history being
+ *     remembered. Every observation resets the clean-window clock.
+ *   - StateBroken: nothing logs this range, so mikroview cannot tell
+ *     whether it is quiet. Not a quiet state and not an alerting one: an
+ *     unanswerable one. This is the existing broken-ring meaning (#546)
+ *     applied to a decommission watch, and it outranks the other two,
+ *     because "no straggler seen" from a pathway nobody is logging is the
+ *     absence-of-detection-presented-as-absence-of-threat failure.
+ *   - StateRetired: the clean window elapsed with nothing seen. The watch
+ *     is done and the zone leaves the map.
+ *
+ * Why "traffic seen at all" and not "traffic seen recently" separates
+ * draining from holding: the clean-window clock already carries recency
+ * (it restarts on every observation, so "retires in N hours" is the live
+ * countdown an operator reads), and a second, shorter recency threshold
+ * would be a number nothing in the record chooses. A segment that has
+ * straggled once is draining until it has been quiet long enough to
+ * retire -- which is precisely the sentence the owner ratified.
+ */
+export type DecommissionState = 'holding' | 'draining' | 'broken' | 'retired';
+// from internal/decommission.State
+
+/** decommissionWatchView is one live watch, painted. */
+export interface DecommissionWatch {
+  id: string;
+  /**
+   * CIDR is the retired range, canonicalised to its network prefix, so
+   * two watches for the same range are the same watch however the
+   * router happened to write the address.
+   */
+  cidr: string;
+  /**
+   * Device and Interface are where the segment stood. Interface is the
+   * zone identity the topography keys on (see frontend zones), so a
+   * ghost is drawn in the lane its zone occupied rather than appended
+   * somewhere new.
+   */
+  device: string;
+  interface: string;
+  /**
+   * Name is the zone's operator-facing name at the moment it departed
+   * -- the pushed address comment where there was one, else the
+   * interface. Frozen, because the thing that would supply it is gone.
+   */
+  name: string;
+  /**
+   * CreatedAt is when the watch was accepted, which is also when its
+   * first clean window started.
+   */
+  createdAt: string;
+  /**
+   * CleanWindow is how long this range must stay silent to retire. Per
+   * watch, not global: a range that hosted a nightly job honestly needs
+   * a longer window than a range of desk phones.
+   */
+  cleanWindow: number;
+  /**
+   * LastTrafficAt is the most recent observation to or from the range,
+   * zero if there has never been one. It is also the clock: the clean
+   * window is measured from here when it is set, and from CreatedAt
+   * when it is not. Keeping one field rather than a separate
+   * clockStartedAt is deliberate -- two fields that must agree are two
+   * fields that can disagree, and every reset writes the same instant
+   * to both anyway.
+   */
+  lastTrafficAt?: string;
+  /**
+   * TrafficCount is how many observations this watch has taken. Not a
+   * threshold -- one straggler is a violation -- but the operator's
+   * answer to "is this one stubborn device or the whole subnet".
+   */
+  trafficCount: number;
+  /**
+   * LastStraggler is the observation that most recently broke this
+   * watch, in full (see Sighting). One and not a list, because one
+   * straggler is the whole finding: the range was declared dead, so a
+   * single packet contradicts the declaration, and there is no
+   * threshold for a second one to cross. An operator working through a
+   * draining segment fixes the thing that is talking now, and the next
+   * event replaces this. The history of every straggler is the match
+   * log's job, not the record's.
+   */
+  lastStraggler?: DecommissionSighting;
+  /**
+   * Covered records whether anything is logging traffic that would
+   * reach this range. False makes the watch StateBroken: it cannot
+   * answer, and says so rather than reporting quiet.
+   */
+  covered: boolean;
+  /**
+   * Detached is the force-remove escape hatch (owner ruling,
+   * 2026-08-17). The segment leaves the map immediately; the watch
+   * survives as a standalone entry in the watchlist and finishes the
+   * same job, retiring on the same clean window. Nothing is silently
+   * dropped either way -- the two paths converge on the same end state.
+   */
+  detached: boolean;
+  /**
+   * ForcedAt/ForcedBy/ForcedReason are the recorded override the #385
+   * pattern requires alongside the heavy warning. Present only when
+   * Detached.
+   */
+  forcedAt?: string;
+  forcedBy?: string;
+  forcedReason?: string;
+  /**
+   * RetiredAt is set once the clean window has been observed to
+   * elapse. It is a recorded fact rather than a recomputation, so a
+   * watch that retired stays retired even if the clock is later
+   * adjusted -- StateAt still derives retirement from the window for a
+   * watch that has not been swept yet, so nothing depends on the sweep
+   * having run.
+   */
+  retiredAt?: string;
+  /** LastKnown is the frozen enrichment (see Straggler). */
+  lastKnown?: Straggler[];
+  /**
+   * ReplayCount is the receipt shown at the moment of the offer: how
+   * many stragglers this watch would have caught over the corpus it was
+   * replayed against. Kept because the number is the argument for the
+   * watch existing, and an operator revisiting it a day later deserves
+   * to see what convinced them.
+   */
+  replayCount: number;
+  /**
+   * ReplaySpan is the "in the last N hours" the count was measured
+   * over. A count without its span is not a receipt.
+   */
+  replaySpan: number;
+  /**
+   * State is the watch's state at the moment of the request. Derived,
+   * never stored, so it cannot go stale against the record -- see
+   * decommission.Watch.StateAt.
+   */
+  state: DecommissionState;
+  /**
+   * RetiresIn is how much longer the range must stay silent. Rendered
+   * as a duration string beside State, from the same computation, so
+   * the countdown and the paint can never disagree.
+   */
+  retiresIn: string;
+  /**
+   * Coverage is the live answer to "could a straggler be seen at all",
+   * alongside the stored Covered flag the state machine reads. Both are
+   * reported: the flag is what retirement is decided on, and this is
+   * the evidence for it.
+   */
+  coverage: WatchlistCoverage;
+  /**
+   * UndoableUntil is when the undo offered after a silent retirement
+   * stops being offered -- RetiredAt plus decommission.UndoWindow, and
+   * absent entirely for a watch that has not retired. Computed here
+   * from the store's own constant rather than restated on the surface,
+   * so the window cannot be one hour in the API and something else in
+   * the map's note line.
+   */
+  undoableUntil?: string;
+}
+// from internal/api.decommissionWatchView
 
 /**
  * definitionView is one definition as this API serves it: the whole
@@ -504,6 +875,28 @@ type DiffOp = '-' | '+';
 // from internal/routeros/export.DiffOp
 
 /**
+ * Evidence is one line behind a suggestion: the signal, and what was
+ * actually observed to record it.
+ */
+export interface DossierEvidence {
+  signal: string;
+  detail: string;
+}
+// from internal/dossier.Evidence
+
+/** Peer is another host this one exchanged traffic with. */
+export interface DossierPeer {
+  ip: string;
+  name?: string;
+  country?: string;
+  scope: string;
+  events: number;
+  ports?: number[];
+  lastSeen: string;
+}
+// from internal/dossier.Peer
+
+/**
  * droplistEntryResponse is what one entry looks like over the wire --
  * the CIDR rendered as its canonical string, never the netip.Prefix
  * struct itself.
@@ -792,6 +1185,15 @@ type Family = 'hostile' | 'scan' | 'outbound' | 'repeat' | 'surge' | 'presence' 
  */
 type Field = 'sourceAddress' | 'destinationAddress' | 'sourcePort' | 'destinationPort' | 'protocol' | 'action' | 'chain' | 'ruleLabel' | 'addressListMembership' | 'sourceIdentity' | 'connectionState' | 'inInterface' | 'outInterface' | 'timeOfDay' | 'dayOfWeek';
 // from internal/engine.Field
+
+/** Firewall is which rules the host's traffic matched. */
+interface Firewall {
+  known: boolean;
+  rules?: RuleMatch[];
+  more?: number;
+  note?: string;
+}
+// from internal/dossier.Firewall
 
 /** Event is a single parsed firewall log line from a RouterOS device. */
 export interface FirewallEvent {
@@ -1179,6 +1581,32 @@ export interface HistorySettings {
 }
 // from internal/api.HistorySettings
 
+/** Dossier is the assembled card. */
+export interface HostDossier {
+  ip: string;
+  generatedAt: string;
+  seen: Seen;
+  names: Names;
+  mac: MACBlock;
+  address: Address;
+  traffic: Traffic;
+  firewall: Firewall;
+  identity: Identity;
+  /**
+   * SuggestedProbe is a command the *operator* may run. mikroview
+   * never connects to a host on the operator's network -- see the
+   * Probe type.
+   */
+  suggestedProbe?: Probe;
+  /**
+   * Absent lists, in plain words, everything this dossier could not
+   * answer and why. It is the card's honesty surface: a UI that shows
+   * nothing else still has to show this.
+   */
+  absent?: string[];
+}
+// from internal/dossier.Dossier
+
 /**
  * HostPort mirrors internal/engine.HostPort's shape (one destination
  * host/port combination actually observed together) -- kept as this
@@ -1223,6 +1651,32 @@ export interface HourTopBucket {
   complete: boolean;
 }
 // from internal/store.HourTop
+
+/**
+ * Identity is the suggested reading of the host, or an explicit refusal
+ * to suggest one.
+ */
+interface Identity {
+  suggested: boolean;
+  profile?: string;
+  label?: string;
+  confidence?: Confidence;
+  because?: string;
+  /**
+   * Evidence is what the suggestion rests on -- always present when
+   * one is made, and populated with whatever *was* seen even when no
+   * suggestion is made, so a card that names nothing still shows its
+   * working.
+   */
+  evidence?: DossierEvidence[];
+  /**
+   * Alternatives are other profiles the same evidence also matched,
+   * so a suggestion never hides the reading it beat.
+   */
+  alternatives?: string[];
+  note: string;
+}
+// from internal/dossier.Identity
 
 /**
  * LossCounterStats is one counter's entry in LossStats -- see LossStats
@@ -1351,6 +1805,20 @@ type Kind = 'declarative' | 'programmatic';
 // from internal/engine.Kind
 
 /**
+ * KnownHost is one address the router named, and which pushed table
+ * named it. Source uses this package's own HostSource* vocabulary; it is
+ * empty for an address seen only in ARP, which proves the address was
+ * live without supplying a name.
+ */
+interface KnownHost {
+  address: string;
+  name?: string;
+  source?: string;
+  seenAt: string;
+}
+// from internal/routerstate.KnownHost
+
+/**
  * baselineFloorView is engine.BaselineFloor on the wire. A dimension
  * this floor does not bind is omitted rather than sent as a
  * meaningless 0 an operator could misread as "zero required" -- the
@@ -1418,6 +1886,43 @@ export interface LoggingLeftover {
   commands: string[];
 }
 // from internal/setup.LoggingLeftover
+
+/** MACBlock is the hardware address and everything read off it. */
+interface MACBlock {
+  known: boolean;
+  address?: string;
+  /**
+   * Source says how the address was learned: from the host's own
+   * events, or from a router's ARP table.
+   */
+  source?: string;
+  /**
+   * LocallyAdministered is the bit this issue exists to surface. True
+   * means no vendor exists -- see LocallyAdministeredNote.
+   */
+  locallyAdministered: boolean;
+  locallyAdministeredNote?: string;
+  /**
+   * GroupNote is set only in the anomalous case of a group/multicast
+   * bit on what is meant to be a station address.
+   */
+  groupNote?: string;
+  vendor: Vendor;
+  /**
+   * Registry is the vendor feed's own status: source, fetch time,
+   * staleness. A vendor name is never shown without it.
+   */
+  registry: Status;
+  /**
+   * FirstSeen and LastSeen come from the persisted MAC registry, and
+   * are absent rather than zero when it holds nothing for this
+   * address.
+   */
+  firstSeen?: string;
+  lastSeen?: string;
+  note?: string;
+}
+// from internal/dossier.MACBlock
 
 /** MACEntry is one LAN client MAC address' first/last-seen history. */
 export interface MACRegistryEntry {
@@ -1518,6 +2023,23 @@ export interface NameProvenance {
  */
 export type NameSource = 'none' | 'entity' | 'config' | 'config-device' | 'router-dns-static' | 'router-dhcp-lease' | 'router-wireguard-peer' | 'router';
 // from internal/naming.Source
+
+/** Names is the name in use and where it came from. */
+interface Names {
+  known: boolean;
+  name?: string;
+  /** Source is the naming layer's own provenance token. */
+  source?: NameSource;
+  /** SourceNote says what that token means in words. */
+  sourceNote?: string;
+  /**
+   * OwnLabel is the operator's saved label, reported separately
+   * because a router-pushed name shadows it rather than replacing it.
+   */
+  ownLabel?: string;
+  note?: string;
+}
+// from internal/dossier.Names
 
 /**
  * NightState is what one occurrence of an entry's window turned out to be.
@@ -1666,6 +2188,40 @@ export interface PersistenceInfo {
   dir?: string;
 }
 // from internal/api.PersistenceInfo
+
+/** PortUse is one port the host used, and in which direction. */
+interface PortUse {
+  port: number;
+  protocol?: string;
+  name?: string;
+  /**
+   * Direction is "out" (the host reached this port on something else)
+   * or "in" (something else reached this port on the host).
+   */
+  direction: string;
+  events: number;
+  peers: number;
+  lastSeen: string;
+}
+// from internal/dossier.PortUse
+
+/**
+ * Probe is a command for the operator to run, printed and never
+ * executed.
+ *
+ * mikroview is a passive observer of the operator's network: it reads
+ * what routers send it and connects to nothing on the LAN. An observer
+ * that starts probing changes character, and starts appearing in other
+ * tools' logs as a scanner. So the card may print the probe it would
+ * suggest; running it is the operator's decision and the operator's
+ * packet.
+ */
+interface Probe {
+  command?: string;
+  url?: string;
+  note: string;
+}
+// from internal/dossier.Probe
 
 /**
  * Provenance is a definition's origin, and -- for a shipped definition
@@ -2118,6 +2674,24 @@ export interface RuleCount {
 }
 // from internal/store.RuleCount
 
+/** RuleMatch is one firewall rule this host's traffic matched. */
+interface RuleMatch {
+  label: string;
+  name?: string;
+  chain?: string;
+  action?: string;
+  device?: string;
+  comment?: string;
+  /**
+   * CommentKnown separates "the router pushed its rules and this one
+   * carries no comment" from "no rule table has been pushed".
+   */
+  commentKnown: boolean;
+  events: number;
+  lastSeen: string;
+}
+// from internal/dossier.RuleMatch
+
 /** Usage is one rule label's lifetime record. */
 export interface RuleUsage {
   rule: string;
@@ -2135,6 +2709,30 @@ export interface RuleUsage {
  */
 export type Scope = '' | 'internal' | 'external';
 // from internal/store.Scope
+
+/**
+ * Seen is when this address was first and last heard from, and how much
+ * of that is inside the retained event window.
+ */
+interface Seen {
+  known: boolean;
+  /**
+   * FirstSeen, LastSeen and WindowStart are pointers so "never" is
+   * absent from the JSON rather than the year 1, which reads as a
+   * date and is exactly the kind of filled-in gap this card refuses.
+   */
+  firstSeen?: string;
+  firstSeenSource?: string;
+  lastSeen?: string;
+  /** Events is how many retained events involve this address. */
+  events: number;
+  /** WindowStart is the oldest moment those events could come from. */
+  windowStart?: string;
+  /** Interfaces are the boundary interfaces the host has been seen on. */
+  interfaces?: string[];
+  note?: string;
+}
+// from internal/dossier.Seen
 
 /**
  * Setup is the four RouterOS command strings issue #1225's setup card
@@ -2350,6 +2948,41 @@ type Standing = 'current' | 'behind' | 'never reported';
 // from internal/setup.Standing
 
 /**
+ * Status is what the registry can say about itself: where its data came
+ * from, when, and how much of it there is. The dossier prints it beside
+ * any vendor answer so a name is never shown without its provenance.
+ */
+interface Status {
+  source?: string;
+  /** Loaded is false until the first successful fetch or cache read. */
+  loaded: boolean;
+  entries: number;
+  /**
+   * FetchedAt is nil until something has been fetched or read from
+   * the cache -- a pointer rather than a zero time.Time, which would
+   * serialise as the year 1 and read as a date rather than as
+   * "never".
+   */
+  fetchedAt?: string;
+  /**
+   * FromCache reports that the currently-served data came off disk
+   * and has not yet been confirmed against IEEE in this process.
+   */
+  fromCache?: boolean;
+  /**
+   * Stale is FetchedAt older than StaleAfter. Stated, not hidden, and
+   * not a reason to stop serving.
+   */
+  stale?: boolean;
+  /**
+   * Note is the human sentence for the current state, including the
+   * "no vendor data yet" one.
+   */
+  note?: string;
+}
+// from internal/oui.Status
+
+/**
  * StoreSettings is the memory group's whole state on the wire: what the
  * buffer is set to, what it may be set to, and what the process is
  * actually costing the host right now.
@@ -2391,6 +3024,40 @@ export interface StoreMemory {
   stored: boolean;
 }
 // from internal/api.StoreSettings
+
+/**
+ * Straggler is one address inside a retiring range that the router had a
+ * name for, frozen at the moment the segment departed.
+ *
+ * Snapshotted rather than looked up live, for the import-edge reason in
+ * the package comment, and honest by construction about the absence rule
+ * observe-never-probe implies (docs/decisions/observe-never-probe.md): an entry exists only where a push actually covered
+ * that address. A range no push ever named yields no stragglers at all,
+ * and a violation from it is reported as a bare address rather than
+ * dressed in a guess.
+ */
+interface Straggler {
+  /** Address is the exact address the router named. */
+  address: string;
+  /**
+   * Name is what the router called it -- a DHCP lease hostname, a DNS
+   * static entry's name.
+   */
+  name: string;
+  /**
+   * Source names the pushed table the name came from, using
+   * internal/routerstate's own HostSource* vocabulary so the two cannot
+   * drift apart. Empty for an address seen in the ARP table with no
+   * name attached.
+   */
+  source?: string;
+  /**
+   * SeenAt is when the push that carried this name arrived -- the
+   * "until 2026-08-01" half of #460's worked example.
+   */
+  seenAt: string;
+}
+// from internal/decommission.Straggler
 
 /**
  * Candidate is one suggested watchlist entry, generated from data
@@ -2566,6 +3233,30 @@ export interface TimeBucket {
 }
 // from internal/store.TimeBucket
 
+/**
+ * Traffic is the fingerprint: who it talks to, what it answers on, and
+ * how often.
+ */
+interface Traffic {
+  known: boolean;
+  /** Destinations are hosts this host reached. */
+  destinations?: DossierPeer[];
+  /** Talkers are hosts that reached this host. */
+  talkers?: DossierPeer[];
+  /** Ports is every port seen, in both directions. */
+  ports?: PortUse[];
+  /**
+   * MoreDestinations/MoreTalkers/MorePorts are what the caps above
+   * left out, so a truncated list is never read as a complete one.
+   */
+  moreDestinations?: number;
+  moreTalkers?: number;
+  morePorts?: number;
+  cadence: Cadence;
+  note?: string;
+}
+// from internal/dossier.Traffic
+
 export interface TuneLoggingAnalyseRequest {
   device: string;
   export: string;
@@ -2712,6 +3403,36 @@ export interface VaultLock {
   idleTimeoutSeconds: number;
 }
 // from internal/api.vaultLockStatusResponse
+
+/**
+ * Vendor is the answer to "who registered this prefix". Known is false
+ * for every way of not having an answer, each of which carries its own
+ * Reason in words, because "we have no registry yet", "this address has
+ * no vendor by construction" and "the registry withholds this one" are
+ * three different next steps for an operator, not one blank field.
+ */
+interface Vendor {
+  known: boolean;
+  /**
+   * Name is the organisation IEEE lists, verbatim -- "Espressif
+   * Inc.", "Raspberry Pi Trading Ltd". Empty unless Known.
+   */
+  name?: string;
+  /** OUI is the prefix that was looked up, uppercase hex. */
+  oui?: string;
+  /** Registry is the IEEE registry the row came from: "MA-L". */
+  registry?: string;
+  /** Private reports the withheld-assignee case above. */
+  private?: boolean;
+  /** SubDelegated reports the MA-M/MA-S parent case above. */
+  subDelegated?: boolean;
+  /**
+   * Reason says, in plain words, why Known is false. Empty when it is
+   * true.
+   */
+  reason?: string;
+}
+// from internal/oui.Vendor
 
 /** Verdict is an operator's judgement of a flag -- see Flag.Verdict. */
 export type Verdict = 'expected' | 'checked' | 'investigate' | 'resolved';
@@ -3052,6 +3773,40 @@ interface declineView {
   definitionWindow: string;
 }
 // from internal/api.declineView
+
+/**
+ * decommissionDeclineView is what is shown instead when there is nothing
+ * to replay against -- an honest refusal rather than a zero.
+ */
+interface decommissionDeclineView {
+  reason: string;
+}
+// from internal/api.decommissionDeclineView
+
+/**
+ * decommissionReplayAddressView is one address the replay caught, with
+ * the router's last-known name for it where there is one.
+ *
+ * Name obeys the same absence rule the rest of this feature does: it
+ * comes from the departure's frozen last-known snapshot, and is absent
+ * -- never guessed -- for an address no push ever named.
+ */
+interface decommissionReplayAddressView {
+  address: string;
+  name?: string;
+  count: number;
+}
+// from internal/api.decommissionReplayAddressView
+
+/**
+ * decommissionSuggestionView carries the defaults the offer is
+ * pre-filled with, so the surface does not hard-code a number the server
+ * owns.
+ */
+interface decommissionSuggestionView {
+  cleanWindow: string;
+}
+// from internal/api.decommissionSuggestionView
 
 /**
  * dispatchView tells an operator whether the detector they authored can
