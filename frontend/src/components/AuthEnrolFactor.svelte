@@ -220,7 +220,7 @@
         error = result
         return
       }
-      qr = (result as { qr?: unknown }).qr
+      qr = result.qr
       secret = secretFromUri(result.uri)
       code = ''
       password = ''
