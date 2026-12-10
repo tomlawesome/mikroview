@@ -15,6 +15,13 @@ import type {
   RuleCount,
   Scope,
   TimeBucket,
+  WatchlistAddressListRef,
+  WatchlistBoundary,
+  WatchlistExpectation,
+  WatchlistIdentity,
+  WatchlistPermittedDest,
+  WatchNight,
+  WatchWindow,
 } from './api.gen'
 export type {
   Action,
@@ -37,6 +44,13 @@ export type {
   TimeBucket,
   UnattributedSource,
   Verdict,
+  WatchlistAddressListRef,
+  WatchlistBoundary,
+  WatchlistIdentity,
+  WatchlistMatch,
+  WatchlistPermittedDest,
+  WatchNight,
+  WatchWindow,
 } from './api.gen'
 
 // A FirewallEvent as held in the client-side buffer, stamped with the
@@ -740,7 +754,7 @@ export interface Definition {
   coverage?: WatchlistCoverage
   // The operator-facing entry an expectation converts back to. Absent
   // for a detection definition.
-  expectation?: WatchlistEntry
+  expectation?: WatchlistExpectation
   // The structure an operator-authored detector carries: its match
   // conditions and the aggregation around them (#502). Absent for a
   // shipped definition, whose structure is Go in the binary, and for an
@@ -906,177 +920,15 @@ export interface RuleUsage {
   count: number
 }
 
-// Mirrors internal/matchlog.Identity's JSON tags (#243) -- a device's
-// resolved identity, MAC-preferred with an IP fallback. At least one
-// field is populated wherever this appears as evidence (a matched
-// event's own identity); either or both may be empty when it appears as
-// an entry's *scope* instead (unscoped means "any source").
-export interface WatchlistIdentity {
-  mac?: string
-  ip?: string
-}
-
-// Mirrors internal/watchlist.PermittedDest's JSON tags.
-export interface WatchlistPermittedDest {
-  destIp: string
-  port: number
-}
-
-// Mirrors internal/watchlist.ObservedDest's JSON tags -- one candidate
-// destination/port pair seen while an inverted entry was Observing, not
-// yet promoted or dismissed.
-interface WatchlistObservedDest {
-  destIp: string
-  port: number
-  firstSeen: string
-  lastSeen: string
-  count: number
-}
-
-// Mirrors internal/watchlist.Window's JSON tags (#680): when an entry is
-// expected to see traffic.
-//
-// start/end are "HH:MM" clock times, and both carry `omitzero`
-// server-side -- 00:00 is the zero value, so a midnight-to-six window
-// arrives as `{end: "06:00"}` with no start at all. A missing one means
-// 00:00; never read absence as "no window".
-//
-// end <= start means the window runs into the following date, which is
-// the normal case rather than the edge: 22:00-06:00 is one night across
-// two dates. days is empty for "every day", 0 = Sunday, and filters on
-// the date the window *opened*. zone is an IANA name, empty meaning UTC,
-// and is the only local-time concept anywhere in mikroview -- every other
-// timestamp in this file is UTC.
-export interface WatchWindow {
-  start?: string
-  end?: string
-  days?: number[]
-  zone?: string
-}
-
-// Mirrors internal/watchlist.NightState. Three states, and the third is
-// the point: "not observed" is a night mikroview was down for, or one
-// where no rule was logging the pathway. It must never be rendered as
-// "empty" -- that would present an absence of ours as a fact about the
-// network.
-type WatchNightState = 'kept' | 'empty' | 'not observed'
-
-// Mirrors internal/watchlist.Night's JSON tags -- one occurrence of the
-// window and what happened in it. first/count carry `omitzero`/`omitempty`
-// server-side and are only meaningful on a kept night.
-export interface WatchNight {
-  opened: string
-  state: WatchNightState
-  first?: string
-  count?: number
-}
-
-// Mirrors internal/watchlist.Ring's JSON tags -- the recorded break in a
-// run of kept nights, written at the moment it broke. Absent entirely
-// when the ring is intact. `since` is the close of the first empty window
-// in the current run. The coverage-derived break (no rule logs this
-// pathway) is a different kind of broken and is not this: it comes from
-// live router state and arrives on the definition's own `coverage`.
-interface WatchRing {
-  broken?: boolean
-  since?: string
-  reason?: string
-}
-
-// Mirrors internal/watchlist.AddressListRef's JSON tags -- the router
-// address list an entry is scoped to, set when it was created by
-// accepting an address-list suggestion (internal/api/suggest.go's
-// KindAddressList branch, #1077). Full-replace on PUT, like source/
-// destIp/ports/boundary below, not a leave-alone pointer like window --
-// see internal/api's expectationRequest.SourceList doc comment. A caller
-// that edits any other field must resend this unchanged or the entry
-// loses its list scope (#1077).
-export interface WatchlistAddressListRef {
-  device?: string
-  list?: string
-}
-
-// Mirrors internal/watchlist.Boundary's JSON tags (#806) -- the boundary
-// a watcher is scoped to, keyed exactly as fall.svelte.ts's own
-// boundaryKeyOf(chain, inInterface, outInterface). Absent (the server's
-// `omitzero` zero value: every field empty) means unscoped -- matching
-// isn't restricted to one band, coverage stays estate-wide, and the fall
-// makes no per-band claim about this entry's ring.
-export interface WatchlistBoundary {
-  chain?: string
-  inInterface?: string
-  outInterface?: string
-}
-
-// Mirrors internal/watchlist.Entry's JSON tags (#243) -- see that type's
-// own doc comment for the full non-inverted/inverted matching rules.
-// ports/invert/includeStructuralNoise/observing/permitted/observed all
-// carry `omitempty` server-side, so any of them may be entirely absent
-// from a response rather than present with a zero value (empty
-// array/false) -- code reading these must treat absence and "present
-// but empty/false" identically, never assume a key exists.
-export interface WatchlistEntry {
-  id: string
-  name?: string
-  // Read back from the owning definition's own `enabled`, same as name
-  // above -- it is an envelope property, not part of the entry itself,
-  // but the only one the broken-ring predicate (#546) needs, so it rides
-  // along here rather than in a second id-keyed map. Only enabled
-  // expectations count toward "broken": an operator who switched a watch
-  // off is not promising mikroview can see it.
+// A watchlist entry as the Watchlist page holds it (lib/api.ts's
+// fetchWatchlistEntries): the wire entry (internal/watchlist.Entry) plus
+// the owning definition's own `enabled`. That is an envelope property,
+// not part of the entry, but the only one the broken-ring predicate
+// (#546) needs, so it rides along here rather than in a second id-keyed
+// map. Only enabled expectations count toward "broken": an operator who
+// switched a watch off is not promising mikroview can see it.
+export interface WatchlistEntry extends WatchlistExpectation {
   enabled: boolean
-  source?: WatchlistIdentity
-  // The router address list this entry is scoped to, if any -- see
-  // WatchlistAddressListRef's own doc comment (#1077). omitzero
-  // server-side, so absent means unscoped, same as an all-empty value.
-  sourceList?: WatchlistAddressListRef
-  destIp?: string
-  ports?: number[]
-  invert?: boolean
-  // Only meaningful when invert is true. omitempty server-side, so a
-  // false value is absent entirely, not present-and-false -- treat
-  // absence and false identically (see the doc comment above).
-  observing?: boolean
-  includeStructuralNoise?: boolean
-  permitted?: WatchlistPermittedDest[]
-  observed?: WatchlistObservedDest[]
-  // The watch window and its nightly memory (#680). All three carry
-  // `omitzero`/`omitempty` server-side: an entry with no window has none
-  // of them, which is what a row renders as "always".
-  window?: WatchWindow
-  nights?: WatchNight[]
-  ring?: WatchRing
-  // #806: the boundary this entry is scoped to, if any -- see
-  // WatchlistBoundary's own doc comment.
-  boundary?: WatchlistBoundary
-  createdAt: string
-}
-
-// Mirrors internal/matchlog.Tuple's JSON tags -- what a match was
-// actually recorded under: the matching event's own resolved identity
-// (never the entry's, possibly-unscoped, Source), the destination it
-// reached, and the port.
-interface WatchlistMatchTuple {
-  source: WatchlistIdentity
-  destIp: string
-  port: number
-}
-
-// Mirrors internal/matchlog.Record's JSON tags -- one watchlist match,
-// evidence-first. event is the full matched FirewallEvent, exactly what
-// the live view would have shown, not a summary. count > 1 means every
-// occurrence after the first collapsed into this same record rather than
-// being stored individually (see internal/matchlog's own doc comment on
-// why -- the rate cap that stops a noisy entry from recreating the
-// haystack this feature exists to avoid).
-export interface WatchlistMatch {
-  id: string
-  entryId: string
-  tuple: WatchlistMatchTuple
-  event: FirewallEvent
-  firstSeen: string
-  lastSeen: string
-  count: number
 }
 
 // Mirrors internal/suggest.Kind (#243 slice 5) -- what a candidate

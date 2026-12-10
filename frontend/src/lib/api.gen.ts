@@ -709,6 +709,32 @@ export type NameSource = 'none' | 'entity' | 'config' | 'config-device' | 'route
 // from internal/naming.Source
 
 /**
+ * NightState is what one occurrence of an entry's window turned out to be.
+ *
+ * Three states, not two, and the third is the whole point. "kept" and
+ * "empty" are both claims about the network. If the app was down for a
+ * night, or no firewall rule was logging the pathway, mikroview has no
+ * claim to make -- and reporting that as "empty" would be presenting an
+ * absence of our own as a fact about the network, which is the single
+ * failure this project refuses to ship. That night is "not observed".
+ */
+type NightState = 'kept' | 'empty' | 'not observed';
+// from internal/watchlist.NightState
+
+/**
+ * ObservedDest is one destination/port pair seen while an inverted entry
+ * was Observing, not yet promoted or dismissed.
+ */
+interface ObservedDest {
+  destIp: string;
+  port: number;
+  firstSeen: string;
+  lastSeen: string;
+  count: number;
+}
+// from internal/watchlist.ObservedDest
+
+/**
  * PermittedRecord is one expected verdict's write onto the watchlist --
  * the reversible half of an automatic step (#641).
  *
@@ -845,6 +871,34 @@ interface Result {
 // from internal/reputation.Result
 
 /**
+ * Ring is the recorded break in a watch's run of kept nights.
+ *
+ * Recorded at the moment it breaks rather than computed on read, because
+ * *why* it broke -- which window closed empty, and how long the run before
+ * it was -- is knowable then and expensive later: computing it on read
+ * means rebuilding seven nights of history on every list request.
+ *
+ * Only RingNoMatchInWindow is ever recorded. The other two reasons are
+ * live state, not history: coverage comes from what the routers are
+ * currently logging and paused from the definition's own enabled flag, so
+ * recording either would be a second, staler source of truth for a fact
+ * the caller already has. They exist as constants because the UI ranks all
+ * three -- paused > no logging visible > ring broken > watching -- and
+ * that ranking should name the same things this package does.
+ */
+interface Ring {
+  broken?: boolean;
+  /** Since is the close of the first empty window in the current run. */
+  since?: string;
+  reason?: RingReason;
+}
+// from internal/watchlist.Ring
+
+/** RingReason is why a watch's run of kept nights is broken. */
+type RingReason = 'no-match-in-window' | 'no-logging' | 'paused';
+// from internal/watchlist.RingReason
+
+/**
  * RouterSetup is one device's answer, as the device API serves it.
  * ScriptVersion is what the router's own script reported (0 when it has
  * never reported), CurrentVersion is routeros.WizardVersion -- both
@@ -903,6 +957,21 @@ export interface TimeBucket {
 // from internal/store.TimeBucket
 
 /**
+ * Tuple is what a watchlist entry actually matches on. Two matches with
+ * an identical Tuple for the same entry collapse into one Record rather
+ * than being stored individually (#243 section 4) -- repetition beyond
+ * the first carries no information besides "N of these," and collapsing
+ * is what stops a badly-tuned entry from recreating the haystack this
+ * feature exists to avoid.
+ */
+interface Tuple {
+  source: WatchlistIdentity;
+  destIp: string;
+  port: number;
+}
+// from internal/matchlog.Tuple
+
+/**
  * unattributedView is one syslog source address no router has claimed
  * (#1170): not declared under devices: in config.yaml, and not carried
  * by exactly one router's pushed /ip/address table. It is deliberately
@@ -931,6 +1000,306 @@ export interface UnattributedSource {
 /** Verdict is an operator's judgement of a flag -- see Flag.Verdict. */
 export type Verdict = 'expected' | 'checked' | 'investigate' | 'resolved';
 // from internal/flags.Verdict
+
+/**
+ * Night is one occurrence of an entry's window, and what happened in it.
+ *
+ * Opened is the UTC instant the window opened, and is this record's
+ * identity: a night is written once, keyed by it, which is what makes the
+ * lazy fill idempotent.
+ *
+ * Count and First are recorded even though nothing reads them for the
+ * kept/empty decision today. They are cheap here and impossible to
+ * reconstruct later -- matchlog keeps 48 hours, so by the time a size
+ * judgement or a "widen the window to what actually happens" offer wants
+ * them, the events they came from are long gone.
+ */
+export interface WatchNight {
+  opened: string;
+  state: NightState;
+  /**
+   * First is the first match inside the window, zero unless State is
+   * NightKept.
+   */
+  first?: string;
+  count?: number;
+}
+// from internal/watchlist.Night
+
+/**
+ * Window is the daily clock range an entry is expected to see traffic in:
+ * a start and end time of day, the days of the week the window opens on,
+ * and the IANA zone those clock times are read in.
+ *
+ * The interval is half-open, [Start, End), so 00:00-06:00 excludes
+ * 06:00:00 exactly.
+ *
+ * End <= Start means the window runs into the following date, and that is
+ * the normal case rather than the edge: 22:00-06:00 is eight hours across
+ * two dates. Start == End means no window at all -- an entry that is
+ * watched at every hour, which is what a row renders as "always". There is
+ * no separate "is there a window" flag because there is nothing a
+ * zero-length window could otherwise mean.
+ *
+ * Days empty means every day. Days filters on the date the window
+ * *opened*, never the date it closed, so a Saturday-night watch running
+ * 22:00-06:00 is one Saturday night, not a Saturday fragment plus a Sunday
+ * one.
+ *
+ * Zone empty means UTC. See this file's own comment for why an IANA name
+ * and not an offset.
+ */
+export interface WatchWindow {
+  start?: string;
+  end?: string;
+  days?: number[];
+  zone?: string;
+}
+// from internal/watchlist.Window
+
+/**
+ * AddressListRef names one router's address list.
+ *
+ * Device as well as List because an address list belongs to a router:
+ * two routers can both have a "mgmt" list meaning entirely different
+ * things, and a watchlist entry that silently matched either would be
+ * answering a question nobody asked.
+ */
+export interface WatchlistAddressListRef {
+  device?: string;
+  list?: string;
+}
+// from internal/watchlist.AddressListRef
+
+/**
+ * Boundary names the (chain, inInterface, outInterface) triple a watcher
+ * is scoped to (#806, decided on that issue by Fable 5, 2026-09-03).
+ *
+ * This is what lets a broken watch attribute to one of the fall's bands
+ * rather than to the whole estate: without it, WATCH BROKEN would put an
+ * estate-wide "nothing anywhere logs this" fact on one band that might be
+ * logging perfectly well. A watcher reaches a boundary by carrying one
+ * explicitly rather than by the fall joining on observed traffic (the IP
+ * a subject actually appeared with) -- that alternative cannot place a
+ * MAC-only or address-list watcher, and fails exactly when needed: a ring
+ * breaks because the subject sent nothing, so its IP is not in the
+ * window being drawn.
+ *
+ * Empty (every field unset) means unscoped, which is every entry stored
+ * before this field existed: definitions are the only source and the
+ * field is omitzero, so a stored entry with no boundary loads unscoped
+ * rather than being rewritten.
+ */
+export interface WatchlistBoundary {
+  chain?: string;
+  inInterface?: string;
+  outInterface?: string;
+}
+// from internal/watchlist.Boundary
+
+/**
+ * Entry is one watchlist entry. Source and DestIP are both optional for
+ * a non-inverted entry -- zero-value means unscoped ("any source"/"any
+ * destination"), which is what makes non-inverted matching a strict
+ * superset of today's Control Ports capability (port-only scoping)
+ * rather than a stricter replacement for it. An inverted entry is about
+ * one specific device's expected behaviour, so Source is required for
+ * it (see ErrInvertedRequiresSource) and Ports is unused.
+ */
+export interface WatchlistExpectation {
+  id: string;
+  name?: string;
+  /**
+   * Source is optional identity scoping for a non-inverted entry
+   * (#243 section 1's MAC-preferred, IP-fallback rule -- see
+   * matchlog.Identity), empty meaning "any source". Required,
+   * non-empty, for an inverted entry -- see Invert.
+   */
+  source?: WatchlistIdentity;
+  /**
+   * DestIP is optional destination scoping for a non-inverted entry.
+   * Empty matches any destination. Unused when Invert is true -- an
+   * inverted entry's destinations are its Permitted set instead.
+   */
+  destIp?: string;
+  /**
+   * Ports is the set of destination ports a non-inverted entry
+   * watches. Required for a non-inverted entry -- an entry with no
+   * ports would never match anything, which is indistinguishable from
+   * a mistake, so Upsert refuses it (see ErrNoPorts). Unused when
+   * Invert is true: an inverted entry watches every port its device
+   * touches, since the question is "did it reach somewhere
+   * unexpected," not "did it use a particular port."
+   */
+  ports?: number[];
+  /**
+   * SourceList scopes a non-inverted entry to whatever addresses are
+   * in a router's own address list *at the moment an event arrives*,
+   * rather than to one fixed address (#274 item 2).
+   *
+   * This is the piece that could not be built before. Source above is
+   * a stored identity, decided when the entry is created; an address
+   * list is edited on the router, often by the router itself
+   * (RouterOS adds dynamic entries from its own rules), so an entry
+   * scoped to one is only meaningful if membership is resolved live.
+   * Expanding the list into fixed entries at creation time was the
+   * alternative and is exactly wrong: it would be stale the first time
+   * the list changed, silently.
+   *
+   * Empty means unused, and Source applies instead. The two are not
+   * combined: an entry is scoped by an identity or by a list, and
+   * silently intersecting them would make "no matches" ambiguous in a
+   * way this package works hard to avoid.
+   */
+  sourceList?: WatchlistAddressListRef;
+  /**
+   * Invert switches this entry from "record attempts against these
+   * ports" to "this device should only ever reach the destinations in
+   * Permitted" -- see invert.go for the matching rule, and this
+   * package's doc comment for the design.
+   */
+  invert?: boolean;
+  /**
+   * Observing is only meaningful when Invert is true. While true,
+   * nothing this entry sees fires as a violation -- distinct
+   * destinations are recorded into Observed instead (see
+   * engine.DefinitionsStore.RecordObservation), for the operator to
+   * review and promote. A new inverted entry starts Observing; the
+   * definitions API's observing action is the mechanism to leave that
+   * state, on whatever cadence an operator (or slice 4's UI) decides --
+   * this package makes no judgement about when that should happen (#243
+   * open question 3).
+   */
+  observing?: boolean;
+  /**
+   * IncludeStructuralNoise opts an inverted entry INTO evaluating
+   * non-unicast destinations (broadcast/multicast/link-local), which
+   * are exempt by default -- see invert.go's isStructurallyExempt.
+   * Unused for a non-inverted entry.
+   */
+  includeStructuralNoise?: boolean;
+  /**
+   * Permitted is an inverted entry's promoted allow-list: a
+   * destination/port pair in here never fires, no matter how it got
+   * there (explicitly permitted by the operator, or promoted out of
+   * Observed). Unused for a non-inverted entry.
+   */
+  permitted?: WatchlistPermittedDest[];
+  /**
+   * Observed is an inverted entry's candidate list while Observing --
+   * every distinct destination/port the device has touched that isn't
+   * already Permitted, with first/last-seen and a count (the same
+   * evidence shape matchlog.Record uses, so "how often" is visible
+   * before deciding). Capped at engine.maxObservedPerEntry; see
+   * engine.DefinitionsStore.RecordObservation for what happens once
+   * full. Unused for a non-inverted entry.
+   */
+  observed?: ObservedDest[];
+  /**
+   * Window is when this entry is expected to see traffic: a daily
+   * clock range, days of the week, and the IANA zone those clock times
+   * are read in (#680). Zero means no window -- the entry is watched at
+   * every hour, which is what a row renders as "always". See Window,
+   * and window.go's file comment for why the zone exists at all when
+   * every other timestamp in this codebase is UTC.
+   */
+  window?: WatchWindow;
+  /**
+   * Nights is the last MaxNights occurrences of Window and what
+   * happened in each: kept, empty, or not observed. Recorded, not
+   * derived -- matchlog keeps 48 hours by default, so deriving seven
+   * nights from it would report a healthy watch as five empty nights
+   * and look like it had worked. Bounded, so it rides inside the
+   * existing definitions blob without growing. See Night.
+   */
+  nights?: WatchNight[];
+  /**
+   * Ring is the recorded break in this entry's run of kept nights,
+   * written at the moment it breaks. The coverage-derived break (no
+   * rule is logging this pathway) is a different kind of broken and
+   * stays computed on read from router state -- see Ring.
+   */
+  ring?: Ring;
+  /**
+   * Boundary scopes this entry to one (chain, inInterface, outInterface)
+   * triple, keyed exactly as the fall's own boundaryKeyOf (#806).
+   * Empty (the zero value, every field unset) means unscoped -- today's
+   * behaviour for every entry that predates this field: matching is not
+   * restricted to one boundary, coverage stays estate-wide, and the fall
+   * makes no per-band claim about this entry's ring. See Boundary's own
+   * doc comment for why this, not a join by observed traffic, is the
+   * ratified model.
+   */
+  boundary?: WatchlistBoundary;
+  /**
+   * SilentOccurrences is the sticky liveness mark MarkSilent writes and
+   * FillNights consults, via Observation.Silent (issue #730): the Open
+   * instant of every occurrence of Window found, at some tick, to have
+   * the device behind this entry's pathway gone stale. Persisted
+   * alongside Nights/Ring rather than held only in memory, for the same
+   * reason those are: it must survive a restart, and it must still be
+   * there whenever FillNights eventually gets around to closing the
+   * occurrence it names.
+   */
+  silentOccurrences?: string[];
+  createdAt: string;
+}
+// from internal/watchlist.Entry
+
+/**
+ * Identity is a matched event's device identity: MAC-preferred, IP as a
+ * fallback, never neither (#243 section 1). A MAC-bound identity
+ * survives its device's IP changing under DHCP; an IP-bound one does
+ * not -- an accepted limitation, not a silent one (see MatchesSource).
+ */
+export interface WatchlistIdentity {
+  mac?: string;
+  ip?: string;
+}
+// from internal/matchlog.Identity
+
+/**
+ * Record is one watchlist match, evidence-first: it embeds the full
+ * matched event so an operator investigating has everything the live
+ * view would have shown, not a summary reconstructed later from a
+ * smaller record. FirstSeen/LastSeen/Count implement collapsing --
+ * Count > 1 means every occurrence after the first was identical on
+ * Tuple, and only its timestamps and count were updated in the log, not
+ * a new Record written.
+ */
+export interface WatchlistMatch {
+  id: string;
+  entryId: string;
+  tuple: Tuple;
+  event: FirewallEvent;
+  firstSeen: string;
+  lastSeen: string;
+  count: number;
+  /**
+   * Provisional marks a match recorded while its expectation
+   * definition's baseline had not yet cleared its history floor --
+   * internal/engine.Baseline's warm-up gating
+   * (docs/decisions/evaluation-engine.md section 1, #368's fix made a
+   * chassis contract), the matchlog counterpart to flags.Flag.Provisional.
+   * false (the default, omitted from JSON) for every record recorded
+   * today: nothing wires the watchlist onto internal/engine.Baseline
+   * yet -- that is #406's job. Fixed at creation, like FirstSeen and
+   * Tuple: a collapsed repeat (see Append/AppendProvisional) never
+   * changes it.
+   */
+  provisional?: boolean;
+}
+// from internal/matchlog.Record
+
+/**
+ * PermittedDest is one destination/port pair an inverted entry's device
+ * is allowed to reach.
+ */
+export interface WatchlistPermittedDest {
+  destIp: string;
+  port: number;
+}
+// from internal/watchlist.PermittedDest
 
 interface netClassView {
   category: string;
