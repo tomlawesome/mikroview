@@ -247,7 +247,11 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	// dropped. Ping waits for its pong, so it runs off the main loop and
 	// reports back on pingDone; a tick while one is outstanding skips
 	// sending another.
-	pongDeadline := time.Now().Add(wsPongTimeout)
+	// Read the timing settings once per connection: tests shrink these
+	// package vars, and a handler left over from an earlier test must not
+	// read them while a later test writes them.
+	pongTimeout, closeGrace := wsPongTimeout, wsCloseGrace
+	pongDeadline := time.Now().Add(pongTimeout)
 	var pingDone chan error
 
 	batchTicker := time.NewTicker(wsBatchInterval)
@@ -292,7 +296,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return
 			}
-			pongDeadline = time.Now().Add(wsPongTimeout)
+			pongDeadline = time.Now().Add(pongTimeout)
 		case <-batchTicker.C:
 			if !flush() {
 				return
@@ -314,7 +318,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 				// the TCP connection.
 				select {
 				case <-closed:
-				case <-time.After(wsCloseGrace):
+				case <-time.After(closeGrace):
 					cancelRead()
 				}
 				return
