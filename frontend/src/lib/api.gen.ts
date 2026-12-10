@@ -89,6 +89,79 @@ export interface AuditResult {
 export type BackupTransport = 'sftp' | 'https';
 // from internal/api.BackupTransport
 
+/**
+ * Config is the establishment threshold: seen on Days distinct days out
+ * of the last Of. Held on the Register so a reader cannot answer
+ * "established?" against a different threshold than the API reports.
+ */
+export interface BaselineConfig {
+  days: number;
+  of: number;
+}
+// from internal/baseline.Config
+
+/**
+ * Expected is an operator's statement that a line is meant to be there.
+ *
+ * It is the only way a line leaves the bright state early (DESIGN.md,
+ * "Saying it is expected"): a reason, recorded with who said it. By and
+ * At are always set server-side, from the session and the clock -- a
+ * caller never gets to sign a mark with somebody else's name or backdate
+ * it, the same convention hosts.Mark and coverage.Declaration follow.
+ */
+export interface BaselineExpected {
+  reason: string;
+  by: string;
+  at: string;
+}
+// from internal/baseline.Expected
+
+/**
+ * Line is one entry in the register: a source/destination/port/protocol
+ * the feed has shown, how its recurrence stands, and whatever an
+ * operator has said about it.
+ */
+export interface BaselineLineRecord {
+  key: string;
+  srcIp: string;
+  dstIp: string;
+  /**
+   * Port is 0 when the event carried no destination port (store.Event
+   * uses the same convention), which the key renders as an empty field
+   * and the API as JSON null.
+   */
+  port?: number;
+  proto?: string;
+  /**
+   * Days is the recurrence bitmap: bit n set means the line was seen on
+   * the day n days before Anchor. Bit 0 is Anchor itself.
+   */
+  days: number;
+  /** Anchor is the day number (see dayNumber) bit 0 of Days refers to. */
+  anchor: number;
+  firstSeen: string;
+  lastSeen: string;
+  /**
+   * CountToday and FirstSeenToday describe the Anchor day only, and are
+   * reset by the roll forward. The card on a bright element lists
+   * exactly these two alongside the line (DESIGN.md).
+   */
+  countToday: number;
+  firstSeenToday?: string;
+  /** OutcomeToday is the worst verdict seen on the Anchor day. */
+  outcomeToday?: BaselineOutcome;
+  expected?: BaselineExpected;
+}
+// from internal/baseline.Line
+
+/**
+ * Outcome is the worst verdict a line drew on a given day. Only two
+ * values reach the map, because only two are verdicts: the design's
+ * table is "colour is the verdict", accept green and refused red.
+ */
+export type BaselineOutcome = 'accept' | 'drop';
+// from internal/baseline.Outcome
+
 export interface BlocklistBuilder {
   device: string;
   deviceName: string;
@@ -2509,6 +2582,72 @@ interface ObservedDest {
 // from internal/watchlist.ObservedDest
 
 /**
+ * offBaselineLine is one line in the off-baseline answer.
+ *
+ * A deliberately narrower shape than baseline.Line: the recurrence
+ * bitmap, the anchor day and the all-time first-seen are how the
+ * register decides, not what the map draws, and shipping them would
+ * invite a caller to re-derive establishment in the browser against a
+ * threshold the server did not use.
+ */
+export interface OffBaselineLine {
+  key: string;
+  srcIp: string;
+  dstIp: string;
+  /**
+   * Port is a JSON number, or null when the event carried no
+   * destination port -- null rather than 0, because 0 is not a port and
+   * a caller formatting `:0` into a label would be stating something
+   * untrue.
+   */
+  port: number | null;
+  proto: string;
+  /**
+   * Count and FirstSeenToday are today's, not all time: the card on a
+   * bright element lists exactly these two (DESIGN.md, "Saying it is
+   * expected").
+   */
+  count: number;
+  firstSeenToday: number;
+  /**
+   * Outcome is "accept" or "drop" -- the worst verdict this line drew
+   * today, since colour is the verdict and a line refused once has been
+   * refused.
+   */
+  outcome: BaselineOutcome;
+}
+// from internal/api.offBaselineLine
+
+/**
+ * offBaselineResponse is the whole answer to GET /api/baseline/off.
+ *
+ * Config travels with the lines rather than being fetched separately so
+ * the browser can say "3 of the last 14 days" using the numbers the
+ * server actually applied, and cannot drift into describing a threshold
+ * nobody used.
+ */
+export interface OffBaselineResponse {
+  config: BaselineConfig;
+  generatedAt: number;
+  count: number;
+  lines: OffBaselineLine[];
+  /**
+   * HostQuietAfterMs is how long a host may be silent before the map
+   * draws it quiet (config baseline.hostQuietAfter, 24h by default).
+   *
+   * It rides along here rather than on GET /api/hosts because it is a
+   * threshold, not a host: it belongs with the other two thresholds
+   * this endpoint already carries, and the alternative was a second
+   * request on every page load to fetch one number. It is a sibling of
+   * the pinned fields above, never inside config, so a caller reading
+   * config.days/config.of sees exactly the two-field object the design
+   * specified.
+   */
+  hostQuietAfterMs: number;
+}
+// from internal/api.offBaselineResponse
+
+/**
  * Operator is the closed set of comparisons a Condition may apply to its
  * Field -- see Condition's own doc comment for which operators each
  * Field accepts and what Values means under each.
@@ -2772,6 +2911,27 @@ export interface PortsResponse {
   doors: PortDoor[];
 }
 // from internal/api.portsResponse
+
+/**
+ * preferencesDocument is the wire shape both GET and PATCH use (#1283):
+ * a schema version alongside the caller's own opaque preferences
+ * object. This package never looks inside Prefs -- see internal/prefs's
+ * own doc comment for why that is deliberate.
+ *
+ * UserID is set only on the way out, by handlePreferencesGet: the
+ * frontend's one-time legacy-localStorage migration binds itself to
+ * whichever account first sees an empty record after the upgrade (a
+ * shared browser must not hand those old keys to a second account that
+ * later signs in on it), and needs this id to tell that account apart
+ * from any other. A PATCH body never carries one; nothing here reads it
+ * back in.
+ */
+export interface PreferencesRecord {
+  version: number;
+  prefs: Record<string, unknown>;
+  userId?: string;
+}
+// from internal/api.preferencesDocument
 
 /**
  * Probe is a command for the operator to run, printed and never
@@ -3697,6 +3857,15 @@ export interface ServedPort {
 // from internal/store.ServedPort
 
 /**
+ * Change names something on the server that a connected client may be
+ * displaying a now-stale answer about. It is deliberately only a name:
+ * the client refetches through the ordinary API, so nothing here has to
+ * carry (or keep in step with) the shape of what changed.
+ */
+export type ServerChange = 'router-state' | 'definitions';
+// from internal/hub.Change
+
+/**
  * ServingHost is one address seen serving in the window: what it
  * answered on, busiest first, capped at maxServedPorts with More
  * carrying the rest.
@@ -4517,6 +4686,20 @@ interface Vendor {
 /** Verdict is an operator's judgement of a flag -- see Flag.Verdict. */
 export type Verdict = 'expected' | 'checked' | 'investigate' | 'resolved';
 // from internal/flags.Verdict
+
+export interface WSEnvelope {
+  type: string;
+  events?: FirewallEvent[];
+  dropped?: number;
+  /**
+   * Change is set on a "changed" frame and names what changed, never
+   * what it changed to -- see hub.Change. The client refetches through
+   * the ordinary API, so this stream never becomes a second, partial
+   * copy of an endpoint's answer that could drift from it.
+   */
+  change?: ServerChange;
+}
+// from internal/api.wsEnvelope
 
 /** wanDeviceDoors is one device's whole section of the panel. */
 export interface WanDeviceDoors {

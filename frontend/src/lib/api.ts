@@ -2,17 +2,18 @@
 
 import { NO_ANSWER, wordsForStatus } from './plainWords'
 import { parseAddress, parseCidr } from './addressMatch'
-import type { OffBaseline } from './baseline'
 import type { ConfigProblem } from './configProblems.svelte'
 import type { Upgrade } from './upgrade.svelte'
 import type { ConfigUpgradeResponse } from './configUpgrade'
 import type {
+  BaselineLineRecord,
   BlocklistBuilder,
   BlocklistChoice,
   BlocklistCommands,
   CoverageDeclaration,
   Host,
   HostMarkKind,
+  OffBaselineResponse,
   PortsResponse,
   RouterFilterRule,
   RouterIPAddress,
@@ -137,6 +138,8 @@ export type {
   WanDoorsResponse,
   WanService,
   WanUnjudged,
+  OffBaselineResponse,
+  BaselineLineRecord,
 } from './api.gen'
 
 // Thrown instead of a plain Error by every fetch* function below --
@@ -2634,40 +2637,6 @@ export async function fetchTuneLoggingRender(
 // reason the settings block above gives: this file's other in-flight
 // changes and this one should not land on the same lines.
 // ─────────────────────────────────────────────────────────────────────
-
-// OffBaselineResponse is the wire shape of GET /api/baseline/off: the
-// OffBaseline document the drawing code works with, plus the host quiet
-// window.
-//
-// That window rides along because it is a threshold, not a host: it
-// belongs with the other two this endpoint already carries, and the
-// alternative was a second request on every page load to fetch one
-// number. It is deliberately outside `config`, so a caller reading
-// config.days/config.of sees exactly the two-field object baseline.ts
-// declares.
-export interface OffBaselineResponse extends OffBaseline {
-  hostQuietAfterMs: number
-}
-
-// BaselineLineRecord is the whole stored line, which the expected
-// endpoints echo back on success. Wider than OffBaselineLine: it carries
-// the recurrence bookkeeping the register decides with, which the map
-// does not draw.
-export interface BaselineLineRecord {
-  key: string
-  srcIp: string
-  dstIp: string
-  port?: number
-  proto?: string
-  days: number
-  anchor: number
-  firstSeen: string
-  lastSeen: string
-  countToday: number
-  firstSeenToday?: string
-  outcomeToday?: 'accept' | 'drop'
-  expected?: { reason: string; by: string; at: string }
-}
 
 // fetchOffBaseline reads today's off-baseline lines -- the lines seen
 // today that are not on the established pattern -- with the threshold

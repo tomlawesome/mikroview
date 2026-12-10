@@ -587,8 +587,4 @@ export type GhostState = 'none' | 'holding' | 'broken'
 // userId is set only on a GET response -- the caller's own account id, for
 // lib/preferences.svelte.ts's one-time legacy-localStorage migration to bind
 // itself to whichever account it runs for. Never sent on a PATCH.
-export interface PreferencesRecord {
-  version: number
-  prefs: Record<string, unknown>
-  userId?: string
-}
+export type { PreferencesRecord } from './api.gen'
