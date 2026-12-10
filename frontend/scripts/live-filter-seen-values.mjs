@@ -45,7 +45,7 @@ check(arrived, `the ${RULE} test event reached the server`)
 if (!arrived) {
   // safe: skip-marker -- the failure was already recorded above
   check(true, 'skipped the rest -- the seeding event never arrived')
-  done()
+  await done()
 }
 
 // --- GET /api/seen-values reports what the feed actually used -----------

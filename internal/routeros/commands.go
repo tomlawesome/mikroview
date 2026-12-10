@@ -236,7 +236,7 @@ func UndoCaTrustCommands(dialect string) string {
 //
 // Bumped to 7 by issue #1577: the filter-rule record now carries
 // RouterOS's own "dynamic", so fasttrack's dummy rule (first in the
-// table, counted by numbers=, absent from /export) is skipped when rules
+// table, absent from /export) is skipped when rules
 // are labelled, proposed or matched to an export. A router on 6 sends no
 // "dynamic", so its dummy row reads as a real rule and every later rule
 // is one place off; the bump is what flags that router "setup behind".
@@ -254,6 +254,9 @@ func UndoCaTrustCommands(dialect string) string {
 // block, so the doors panel can judge rules scoped by in-interface-list.
 // A router whose script predates it is still handled (those rules stay
 // "not judged"), so like 5 this is a nudge to re-paste, not a fix.
+//
+// Still 8 after #1627, which added `id` to the filter-rule record before
+// any release or dev build carried 8.
 const WizardVersion = 8
 
 // LoggingSetup is what the current wizard's SyslogCommands leaves on a
@@ -524,14 +527,17 @@ var blockSpecs = map[string]blockSpec{
 	//
 	// dynamic is read the same way (#1577): with fasttrack on, RouterOS
 	// keeps a dynamic "special dummy rule to show fasttrack counters"
-	// first in the table, `print as-value` returns it, and `numbers=N`
-	// counts it, while /export leaves it out. The row stays in the push so
-	// ordinals keep matching numbers=; the flag lets MikroView skip it.
+	// first in the table and `print as-value` returns it, while /export
+	// leaves it out. The row stays in the push so the table arrives whole;
+	// the flag lets MikroView skip it.
 	// `.proplist` is refused on print as-value, so `get` is the only way.
+	//
+	// id is RouterOS's own .id (#1627), which a rule with no comment of its
+	// own is found by.
 	"filter-rule": {
 		varName: "rule",
 		source:  "/ip/firewall/filter",
-		record: `{"ordinal"=$i; "comment"=($v->"comment"); "chain"=($v->"chain"); "action"=($v->"action"); ` +
+		record: `{"ordinal"=$i; "id"=($v->".id"); "comment"=($v->"comment"); "chain"=($v->"chain"); "action"=($v->"action"); ` +
 			`"srcAddressList"=($v->"src-address-list"); "logPrefix"=($v->"log-prefix"); "dstPort"=($v->"dst-port"); ` +
 			`"protocol"=($v->"protocol"); "log"=($v->"log"); "dstAddress"=($v->"dst-address"); "srcAddress"=($v->"src-address"); ` +
 			`"connectionState"=($v->"connection-state"); "inInterface"=($v->"in-interface"); "inInterfaceList"=($v->"in-interface-list"); "outInterface"=($v->"out-interface"); ` +

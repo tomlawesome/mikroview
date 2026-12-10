@@ -68,7 +68,7 @@ func (e *Export) Render(selected []int, prefixFor LogPrefixFunc) (annotated stri
 // prefix is non-empty and differs from r's own log-prefix,
 // log-prefix=prefix. An empty prefix, or one equal to what the token
 // already says, leaves the log-prefix token as it was. Every other
-// attribute is reused from r's original tokens verbatim, in their
+// word is reused from r's original tokens verbatim, in their
 // original order; log/log-prefix are appended at the end when r did
 // not already carry them.
 func (r Rule) setLogging(prefix string) string {
@@ -97,9 +97,7 @@ func (r Rule) setLogging(prefix string) string {
 	b.WriteString("add")
 	for _, t := range toks {
 		b.WriteByte(' ')
-		b.WriteString(t.key)
-		b.WriteByte('=')
-		b.WriteString(t.raw)
+		b.WriteString(t.text())
 	}
 	return b.String()
 }

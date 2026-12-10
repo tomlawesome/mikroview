@@ -54,7 +54,8 @@ var ErrRecordTooLarge = errors.New("prefs: the merged preferences record would e
 // internal/decommission's watches document uses, and for the same
 // reason: a record this package doesn't understand (a future field, or
 // one left behind by a user id that no longer resolves) is preserved
-// across a rewrite rather than silently dropped.
+// across a rewrite rather than silently dropped. Records whose account
+// is gone are removed only by DeleteOrphans, at the server's start.
 type document struct {
 	Records map[string]json.RawMessage `json:"records"`
 }
@@ -222,6 +223,32 @@ func (s *Store) Delete(userID string) error {
 		return fmt.Errorf("saving preferences: %w", err)
 	}
 	return nil
+}
+
+// DeleteOrphans removes every record whose user id exists reports false
+// for, in one save, and returns how many went. With no orphan nothing is
+// saved. A failed save restores every record and returns 0 and the error.
+func (s *Store) DeleteOrphans(exists func(userID string) bool) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	kept := make(map[string]json.RawMessage, len(s.records))
+	for id, raw := range s.records {
+		if exists(id) {
+			kept[id] = raw
+		}
+	}
+	removed := len(s.records) - len(kept)
+	if removed == 0 {
+		return 0, nil
+	}
+	prev := s.records
+	s.records = kept
+	if err := s.tryPersistLocked(); err != nil {
+		s.records = prev
+		return 0, fmt.Errorf("saving preferences: %w", err)
+	}
+	return removed, nil
 }
 
 // Reset drops every user's record. Only the test-hook reset

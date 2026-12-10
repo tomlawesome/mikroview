@@ -127,42 +127,14 @@ type secretSpan struct {
 	key        string
 }
 
-// secretSpans walks a logical line the way tokenize does -- same
-// quoting rules, same escapes -- but keeps each token's byte range so a
-// replacement can be spliced into the original text rather than
-// rebuilt from tokens, which would lose the line's own spacing.
+// secretSpans finds the secrets among a logical line's words, keeping
+// each one's byte range so a replacement can be spliced into the
+// original text rather than rebuilt from tokens, which would lose the
+// line's own spacing.
 func secretSpans(s string) []secretSpan {
 	var out []secretSpan
-	inQuotes := false
-	start := -1
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case c == '"':
-			inQuotes = !inQuotes
-			if start < 0 {
-				start = i
-			}
-		case c == '\\' && inQuotes && i+1 < len(s):
-			if start < 0 {
-				start = i
-			}
-			i++
-		case (c == ' ' || c == '\t') && !inQuotes:
-			if start >= 0 {
-				if sp, ok := secretSpanAt(s, start, i); ok {
-					out = append(out, sp)
-				}
-				start = -1
-			}
-		default:
-			if start < 0 {
-				start = i
-			}
-		}
-	}
-	if start >= 0 {
-		if sp, ok := secretSpanAt(s, start, len(s)); ok {
+	for _, w := range wordSpans(s) {
+		if sp, ok := secretSpanAt(s, w.start, w.end); ok {
 			out = append(out, sp)
 		}
 	}

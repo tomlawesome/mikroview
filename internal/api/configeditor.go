@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -37,6 +38,10 @@ const editorUnlockWindow = 15 * time.Minute
 // values outlive their last use, so a signed-out session's entry does
 // not sit in memory until the process restarts.
 const editorStateIdle = 12 * time.Hour
+
+// editorTextsKept is how many masked texts' values a session keeps, the
+// most recently used ones.
+const editorTextsKept = 64
 
 // editorMaxBodyBytes bounds a request carrying a config text: the
 // largest text a snapshot may hold, plus room for JSON escaping. Larger
@@ -67,19 +72,19 @@ type editorSession struct {
 	// unlockedAt is when this session last typed the password to open
 	// the editor; zero when it never has.
 	unlockedAt time.Time
-	// values is the secret each placeholder in this session's editor
-	// text stands for, exactly as written in the file it came from.
+	// texts is the secrets of each text masked for this session -- an
+	// open, a snapshot read back, one typed in the clear and carried
+	// forward -- least recently used first. Each maps a placeholder's REF
+	// to the value it stands for, exactly as written in the file it came
+	// from. Entries are added and dropped, never changed, so a placeholder
+	// means the same value for as long as it means one.
 	//
-	// One value per key: the text last loaded -- the running config at
-	// open, or a snapshot read back -- supplies it, and a secret typed
-	// over a placeholder replaces it on the next validate or Carry
-	// forward. Kept past the unlock window, because validate and Carry
-	// forward need it and do not need the unlock, and the process holds
-	// the running config's secrets anyway; the window guards reading the
-	// values out (Show, Download, a snapshot), not holding them; a value
-	// goes back only at its own setting (config.UnmaskSecrets), so
-	// validate and Carry forward never return one.
-	values   map[string]string
+	// Kept past the unlock window, because validate and Carry forward need
+	// them and do not need the unlock, and the process holds the running
+	// config's secrets anyway; the window guards reading the values out
+	// (Show, Download, a snapshot), not holding them, and neither validate
+	// nor Carry forward ever returns one.
+	texts    []map[string]string
 	lastUsed time.Time
 }
 
@@ -102,15 +107,41 @@ func (e *editorState) session(sessionID string, now time.Time) *editorSession {
 	}
 	st, ok := e.sessions[sessionID]
 	if !ok {
-		st = &editorSession{values: map[string]string{}}
+		st = &editorSession{}
 		e.sessions[sessionID] = st
 	}
 	st.lastUsed = now
 	return st
 }
 
-// editorValues returns a copy of the caller's remembered secret values.
-func (s *Server) editorValues(r *http.Request) map[string]string {
+// keep adds the values of a newly masked text, dropping the least
+// recently used beyond editorTextsKept.
+func (st *editorSession) keep(values map[string]string) {
+	if len(values) == 0 {
+		return
+	}
+	st.texts = append(st.texts, values)
+	if over := len(st.texts) - editorTextsKept; over > 0 {
+		st.texts = slices.Delete(st.texts, 0, over)
+	}
+}
+
+// use marks every text that one of refs came from as just used.
+func (st *editorSession) use(refs []string) {
+	var idle, used []map[string]string
+	for _, values := range st.texts {
+		if slices.ContainsFunc(refs, func(ref string) bool { _, ok := values[ref]; return ok }) {
+			used = append(used, values)
+		} else {
+			idle = append(idle, values)
+		}
+	}
+	st.texts = append(idle, used...)
+}
+
+// editorValues returns every secret value the caller's session holds, by
+// REF, for a request about text.
+func (s *Server) editorValues(r *http.Request, text string) map[string]string {
 	id := s.requestSessionID(r)
 	s.editor.mu.Lock()
 	defer s.editor.mu.Unlock()
@@ -118,34 +149,26 @@ func (s *Server) editorValues(r *http.Request) map[string]string {
 	if id == "" {
 		return out
 	}
-	for k, v := range s.editor.session(id, time.Now()).values {
-		out[k] = v
+	st := s.editor.session(id, time.Now())
+	st.use(config.SecretRefs(text))
+	for _, values := range st.texts {
+		for ref, v := range values {
+			out[ref] = v
+		}
 	}
 	return out
 }
 
-// rememberEditorValues records values for the caller's session. replace
-// drops what was held first (a newly loaded text brings its own set);
-// otherwise values are merged over it. A value that is itself a
-// placeholder is never recorded -- that would make a mask stand for
-// itself.
-func (s *Server) rememberEditorValues(r *http.Request, values map[string]string, replace bool) {
+// rememberEditorValues keeps the values of a text just masked for the
+// caller's session, beside the ones it already holds.
+func (s *Server) rememberEditorValues(r *http.Request, values map[string]string) {
 	id := s.requestSessionID(r)
 	if id == "" {
 		return
 	}
 	s.editor.mu.Lock()
 	defer s.editor.mu.Unlock()
-	st := s.editor.session(id, time.Now())
-	if replace {
-		st.values = map[string]string{}
-	}
-	for k, v := range values {
-		if len(config.SecretPlaceholders(v)) > 0 {
-			continue
-		}
-		st.values[k] = v
-	}
+	s.editor.session(id, time.Now()).keep(values)
 }
 
 // editorUnlocked reports whether the caller's session opened the editor
@@ -192,25 +215,6 @@ func (s *Server) editorGate(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// scrubSecrets replaces any secret value that found its way into a
-// message with its placeholder. config.Validate never words a value
-// into its messages, but a YAML type error quotes the offending text,
-// and the rail must not be where a secret shows up unasked.
-func scrubSecrets(problems []config.TextProblem, values map[string]string) []config.TextProblem {
-	out := make([]config.TextProblem, 0, len(problems))
-	for _, p := range problems {
-		for key, raw := range values {
-			for _, v := range []string{raw, strings.Trim(raw, `"'`)} {
-				if len(v) >= 4 {
-					p.Message = strings.ReplaceAll(p.Message, v, config.SecretPlaceholder(key))
-				}
-			}
-		}
-		out = append(out, p)
-	}
-	return out
-}
-
 type editorOpenRequest struct {
 	Password string `json:"password"`
 }
@@ -227,7 +231,8 @@ type editorOpenResponse struct {
 
 // handleConfigEditorOpen checks the caller's password again, unlocks the
 // editor for this session for editorUnlockWindow, and returns the
-// running config's text with its secrets masked.
+// running config's text with its secrets masked, or hidden as a whole when
+// they cannot be told apart from the rest (config.MaskSecrets).
 //
 // The text is re-read from the path MikroView started with, not served
 // from memory, so what the admin edits is the file as it is now; if that
@@ -273,7 +278,7 @@ func (s *Server) handleConfigEditorOpen(w http.ResponseWriter, r *http.Request) 
 	s.editor.mu.Lock()
 	st := s.editor.session(sessionID, now)
 	st.unlockedAt = now
-	st.values = values
+	st.keep(values)
 	s.editor.mu.Unlock()
 
 	resp := editorOpenResponse{
@@ -345,7 +350,8 @@ type editorTextRequest struct {
 }
 
 // handleConfigValidate runs the text through the same checks start-up
-// would (config.ValidateText), each problem placed on its line.
+// would (config.ValidateMasked), each problem placed on its line. It
+// remembers nothing: a secret being typed is not one to put back later.
 func (s *Server) handleConfigValidate(w http.ResponseWriter, r *http.Request) {
 	if !s.editorGate(w, r) {
 		return
@@ -354,16 +360,8 @@ func (s *Server) handleConfigValidate(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONBodyMax(w, r, &req, editorMaxBodyBytes) {
 		return
 	}
-	values := s.editorValues(r)
-	text := config.UnmaskSecrets(req.Text, values)
-	// A secret typed in the clear is remembered, so masking it on the
-	// way back out (Carry forward) and the download both still have it.
-	_, typed := config.MaskSecrets(text)
-	s.rememberEditorValues(r, typed, false)
-	for k, v := range typed {
-		values[k] = v
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"problems": scrubSecrets(config.ValidateText(text), values)})
+	problems := config.ValidateMasked(req.Text, s.editorValues(r, req.Text))
+	writeJSON(w, http.StatusOK, map[string]any{"problems": problems})
 }
 
 type carryForwardResponse struct {
@@ -373,7 +371,7 @@ type carryForwardResponse struct {
 }
 
 // handleConfigCarryForward rewrites the text for this build
-// (config.CarryForward) and, before handing the rewrite back, snapshots
+// (config.CarryForwardMasked) and, before handing the rewrite back, snapshots
 // the text as it was -- labelled with the version it was for -- so the
 // file before the rewrite can always be had again (#1347, answer 3).
 //
@@ -392,28 +390,19 @@ func (s *Server) handleConfigCarryForward(w http.ResponseWriter, r *http.Request
 	if !decodeJSONBodyMax(w, r, &req, editorMaxBodyBytes) {
 		return
 	}
-	values := s.editorValues(r)
-	text := config.UnmaskSecrets(req.Text, values)
-	out, changes, problems := config.CarryForward(text, s.ConfigEditor.RunningVersion)
+	values := s.editorValues(r, req.Text)
+	carried := config.CarryForwardMasked(req.Text, s.ConfigEditor.RunningVersion, values)
+	changes := carried.Changes
 	if changes == nil {
 		changes = []config.Change{}
 	}
-
-	if out != text {
-		if note := s.snapshotBeforeCarryForward(user.Username, text); note != "" {
+	if carried.Rewritten {
+		if note := s.snapshotBeforeCarryForward(user.Username, config.UnmaskSecrets(req.Text, values)); note != "" {
 			changes = append(changes, config.Change{Kind: "snapshot", Note: note})
 		}
 	}
-
-	masked, outValues := config.MaskSecrets(out)
-	s.rememberEditorValues(r, outValues, false)
-	for k, v := range outValues {
-		values[k] = v
-	}
-	if problems == nil {
-		problems = []config.TextProblem{}
-	}
-	writeJSON(w, http.StatusOK, carryForwardResponse{Text: masked, Changes: changes, Problems: scrubSecrets(problems, values)})
+	s.rememberEditorValues(r, carried.Typed)
+	writeJSON(w, http.StatusOK, carryForwardResponse{Text: carried.Text, Changes: changes, Problems: carried.Problems})
 }
 
 // snapshotBeforeCarryForward keeps text as a before-carry-forward
@@ -467,7 +456,7 @@ func (s *Server) handleConfigDownload(w http.ResponseWriter, r *http.Request) {
 		writeReauth(w)
 		return
 	}
-	text := config.UnmaskSecrets(req.Text, s.editorValues(r))
+	text := config.UnmaskSecrets(req.Text, s.editorValues(r, req.Text))
 	if keys := config.SecretPlaceholders(text); len(keys) > 0 {
 		writeEditorError(w, http.StatusBadRequest, "the text still holds masked secrets with no value to put back ("+strings.Join(keys, ", ")+") -- type them in, or open the editor again")
 		return
@@ -483,7 +472,7 @@ func (s *Server) handleConfigDownload(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleConfigEditorReveal returns the real value behind every
-// placeholder in the caller's editor text, within the unlock window.
+// placeholder the caller's session holds, by REF, within the unlock window.
 // Each value is exactly as written in the file, quotes included, so
 // putting it in place of its placeholder gives back the original text.
 func (s *Server) handleConfigEditorReveal(w http.ResponseWriter, r *http.Request) {
@@ -494,7 +483,7 @@ func (s *Server) handleConfigEditorReveal(w http.ResponseWriter, r *http.Request
 		writeReauth(w)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"secrets": s.editorValues(r)})
+	writeJSON(w, http.StatusOK, map[string]any{"secrets": s.editorValues(r, "")})
 }
 
 // snapshotView is one snapshot's metadata as the API gives it -- the
@@ -577,7 +566,7 @@ func (s *Server) handleConfigSnapshotCreate(w http.ResponseWriter, r *http.Reque
 	if store == nil {
 		return
 	}
-	text := config.UnmaskSecrets(req.Text, s.editorValues(r))
+	text := config.UnmaskSecrets(req.Text, s.editorValues(r, req.Text))
 	if keys := config.SecretPlaceholders(text); len(keys) > 0 {
 		writeEditorError(w, http.StatusBadRequest, "the text still holds masked secrets with no value to put back ("+strings.Join(keys, ", ")+") -- open the editor again first")
 		return
@@ -603,8 +592,9 @@ type snapshotGetResponse struct {
 // handleConfigSnapshotGet returns one snapshot, its secrets masked the
 // way the editor's own text is. Within the unlock window only: a
 // snapshot is a whole config file, secrets and all, and this is how it
-// is downloaded or loaded into the editor. Its secret values become the
-// ones this session's placeholders stand for (see editorSession.values).
+// is downloaded or loaded into the editor. Its placeholders are its own:
+// the ones in the editor's text keep the values they had (see
+// editorSession.texts).
 func (s *Server) handleConfigSnapshotGet(w http.ResponseWriter, r *http.Request) {
 	if !s.editorGate(w, r) {
 		return
@@ -623,7 +613,7 @@ func (s *Server) handleConfigSnapshotGet(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	masked, values := config.MaskSecrets(snap.Text)
-	s.rememberEditorValues(r, values, false)
+	s.rememberEditorValues(r, values)
 	writeJSON(w, http.StatusOK, snapshotGetResponse{snapshotView: viewOf(snap.Meta), Text: masked})
 }
 

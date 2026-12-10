@@ -59,7 +59,7 @@ const URL_BASE = process.env.MV_URL
 const USER = process.env.MV_USER
 const PASS = process.env.MV_PASS
 if (!URL_BASE || !USER || !PASS) {
-  console.error('MV_URL/MV_USER/MV_PASS unset -- run: eval "$(scripts/live-env.sh up)"')
+  console.error('MV_URL/MV_USER/MV_PASS unset -- run: . "$MV_DIR/capture.env" (scripts/demo-up.sh writes it)')
   process.exit(2)
 }
 
@@ -80,8 +80,24 @@ async function signedInPage(browser, beforeLoad) {
   // Every local account needs a second factor since #1253 (#1429).
   await completeSecondFactor(page)
   await page.waitForSelector('#main-content', { timeout: 15000 })
-  await page.waitForTimeout(2000)
+  await waitForArrivalOver(page)
   return { context, page }
+}
+
+// Sign-in plays the arrival (rain, logo, the columns striking on) as
+// classes on <body> -- journey, way-in, ak-* -- and clears them all when
+// it is over (lib/reloadFx.ts, lib/wizardJourney.ts). Waiting for them to
+// go, not a fixed delay, is what separates the fall from its arrival.
+async function waitForArrivalOver(page) {
+  await page.waitForFunction(
+    () => !/\b(journey|way-in|reload|reload-dark|reload-fade|ak-[a-z]+)\b/.test(document.body.className),
+    null,
+    { timeout: 20000 },
+  )
+  // The class clears a beat before the journey's own state does (the
+  // wizard's rail stays off screen until it ends): its canvas is the
+  // marker that the journey has really finished.
+  await page.locator('canvas.journey-fx').waitFor({ state: 'detached', timeout: 20000 })
 }
 
 const browser = await chromium.launch()
@@ -89,6 +105,9 @@ const browser = await chromium.launch()
 // The fall -- landing view.
 {
   const { context, page } = await signedInPage(browser)
+  // The fall itself: its rule tables and window have answered
+  // (Fall.svelte's data-ready) and the columns carry live marks.
+  await page.waitForSelector('.fall[data-ready] g.band .mark', { timeout: 20000 })
   await page.screenshot({ path: path.join(outDir, 'fall-dark.png') })
   console.log('captured fall-dark.png')
   await context.close()
@@ -109,17 +128,24 @@ const browser = await chromium.launch()
   await context.close()
 }
 
-// Topography, the 2D map: the altitude slider remembers its stop in
-// localStorage (lib/altitudeStop.svelte.ts), so set it before the app
-// loads rather than driving the slider.
+// Topography, the 2D map: the altitude slider's stop is a server-side
+// preference (altitudeStop, #1283; lib/altitudeStop.svelte.ts), read at
+// start-up, so save it over the API and reload rather than driving the
+// slider. Left at "clients" it is the account's stop for later runs too;
+// the default is "city", so put that back afterwards.
 {
-  const { context, page } = await signedInPage(browser, async (ctx) => {
-    await ctx.addInitScript(() => localStorage.setItem('mikroview:topography-altitude', 'clients'))
-  })
+  const { context, page } = await signedInPage(browser)
+  const set = await api(page.request, 'PATCH', '/api/me/preferences', { version: 1, prefs: { altitudeStop: 'clients' } })
+  if (set.status !== 204) throw new Error(`saving the altitude stop answered ${set.status}: ${set.text}`)
+  await page.reload({ waitUntil: 'networkidle' })
+  await page.waitForSelector('#main-content', { timeout: 15000 })
+  await waitForArrivalOver(page)
   await page.click('.roll-rail button.rail-name:text-is("Topography")')
   await page.waitForTimeout(2500)
   await page.screenshot({ path: path.join(outDir, 'topography-map-dark.png') })
   console.log('captured topography-map-dark.png')
+  const back = await api(page.request, 'PATCH', '/api/me/preferences', { version: 1, prefs: { altitudeStop: 'city' } })
+  if (back.status !== 204) throw new Error(`restoring the altitude stop answered ${back.status}`)
   await context.close()
 }
 

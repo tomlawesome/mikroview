@@ -10,8 +10,8 @@
 # a Compose writer: docs/install.md's "no-script form" is this same
 # line, for anyone who would rather paste it by hand.
 #
-# Two more, throwaway `docker run`s (#1357) come before it on a fresh
-# install, to give on-disk event history -- on by default since #1357 --
+# One more, throwaway `docker run` (#1357) comes before it, to give a
+# fresh install's on-disk event history -- on by default since #1357 --
 # a key to encrypt under. See the comment above that step.
 #
 # MIKROVIEW_IMAGE and MIKROVIEW_CONTAINER are deliberately undocumented
@@ -93,24 +93,45 @@ fi
 # (daemon error, failed pull, mount error), and that read as "no key"
 # and sent the create run over an existing one. The helper now decides
 # inside the one container that holds the volume: a key already there
-# ends it with exit 3 before anything is written, and the write itself
-# runs under noclobber (set -C), so it cannot replace a file even if it
-# were reached. Nothing printed has to be parsed: 0 made a key, 3 found
-# one, anything else (docker's own 125-127 included) changed nothing.
+# ends it with exit 3 before anything is written. Nothing printed has to
+# be parsed: 0 made a key, 3 found one, anything else (docker's own
+# 125-127 included) put no key in place and touched none already there.
+#
+# The key is written to a private temp file beside its final name, given
+# to uid 1000 there, and only then published by a hard link, which fails
+# rather than replace a file. So keys/history.key is never readable by
+# others, never partial and never overwritten, and a failed step leaves
+# no key for a later run to mistake for a good one. Where hard links are
+# refused, the final name is created exclusively instead (set -C) and
+# filled in; only there can a kill mid-write leave a short key, which
+# MikroView refuses and which has to be deleted by hand. The umask comes
+# after the mkdir: uid 1000 has to be able to reach the folder.
 key_rc=0
 key_err="$(docker run --rm -v "${etc_vol}:/etc/mikroview" alpine:3.24 sh -c '
     set -e
-    [ ! -e /etc/mikroview/keys/history.key ] || exit 3
+    key=/etc/mikroview/keys/history.key
+    [ ! -e "$key" ] || exit 3
     mkdir -p /etc/mikroview/keys
-    set -C
-    head -c 32 /dev/urandom | base64 > /etc/mikroview/keys/history.key
-    chown 1000:1000 /etc/mikroview/keys/history.key
-    chmod 600 /etc/mikroview/keys/history.key
+    umask 077
+    made=""
+    tmp="$(mktemp "$key.tmp-XXXXXX")"
+    clean() { rm -f "$tmp"; [ -z "$made" ] || rm -f "$made"; }
+    trap clean EXIT
+    head -c 32 /dev/urandom | base64 >"$tmp"
+    [ "$(wc -c <"$tmp")" -eq 45 ] || { echo "could not write a complete key" >&2; exit 1; }
+    chown 1000:1000 "$tmp"
+    if ! ln "$tmp" "$key" 2>/dev/null; then
+      ( set -C; : >"$key" ) || { [ ! -e "$key" ] || exit 3; exit 1; }
+      made="$key"
+      cat "$tmp" >>"$key"
+      chown 1000:1000 "$key"
+      made=""
+    fi
   ' 2>&1 >/dev/null)" || key_rc=$?
 case "$key_rc" in
   0) echo "install.sh: a key now lives in the ${etc_vol} volume at keys/history.key. MikroView seals the accounts, API tokens, recovery keys, sign-in history and the on-disk event history under it, and will not start without it. Back it up somewhere apart from the data volume (a password manager, or an encrypted backup): losing it locks you out of this instance for good -- the accounts become unreadable, no recovery key can help, and there is no way to recover a lost key. docs/install.md shows how to copy it out of the volume." ;;
   3) : ;; # already there -- told about it on an earlier run, and left alone
-  *) echo "install.sh: could not check for or create a history encryption key in ${etc_vol} (docker run exited ${key_rc}${key_err:+: $key_err}) -- nothing in the volume was changed, so a key already there is untouched; mikroview will refuse to start until one is mounted, since it keeps accounts and tokens sealed under it (see docs/install.md)" >&2 ;;
+  *) echo "install.sh: could not check for or create a history encryption key in ${etc_vol} (docker run exited ${key_rc}${key_err:+: $key_err}) -- nothing in the volume was changed, beyond at most an empty keys folder or an unused temporary file in it, so a key already there is untouched; mikroview will refuse to start until one is mounted, since it keeps accounts and tokens sealed under it (see docs/install.md)" >&2 ;;
 esac
 
 # Two named volumes: the data store, and the app folder #1243 taught the

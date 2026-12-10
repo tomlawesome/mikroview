@@ -168,7 +168,12 @@ type AddressListEntry struct {
 //     predates the field leaves it "", and the doors panel then lists
 //     the rule as it did before; re-pasting the script corrects it.
 type FilterRule struct {
-	Ordinal         RouterOSInt      `json:"ordinal"`
+	Ordinal RouterOSInt `json:"ordinal"`
+	// ID is RouterOS's own .id for the rule ("*1A"), kept exactly as sent
+	// (#1627): a rule with no comment of its own is found by it, and it is
+	// printed unquoted in a command, so validate holds it to that shape.
+	// "" means an older setup block that does not send it.
+	ID              string           `json:"id"`
 	Comment         string           `json:"comment"`
 	Chain           string           `json:"chain"`
 	Action          string           `json:"action"`
@@ -210,9 +215,9 @@ type FilterRule struct {
 	Bytes   RouterOSInt64 `json:"bytes"`
 	// Dynamic marks a row RouterOS made, not the operator (#1577): with
 	// fasttrack on, a "special dummy rule to show fasttrack counters"
-	// sits first in the table. /export never lists it, but `numbers=N`
-	// counts it, so the row is kept and skipped wherever a rule is
-	// labelled or proposed. A push from an older script omits the key,
+	// sits first in the table. /export never lists it, so the row is kept
+	// and skipped wherever a rule is labelled, proposed or matched to an
+	// export. A push from an older script omits the key,
 	// which decodes as false; DynamicKnown tells that case apart.
 	Dynamic bool `json:"dynamic"`
 

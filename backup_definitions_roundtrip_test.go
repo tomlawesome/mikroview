@@ -10,6 +10,7 @@ import (
 
 	"github.com/tomlawesome/mikroview/internal/backup"
 	"github.com/tomlawesome/mikroview/internal/engine"
+	"github.com/tomlawesome/mikroview/internal/persist"
 	"github.com/tomlawesome/mikroview/internal/watchlist"
 )
 
@@ -94,12 +95,13 @@ func TestBackupRestoreRoundTripCarriesDefinitions(t *testing.T) {
 	// restore that never touches the auth store itself.
 	t.Setenv("MIKROVIEW_AUTH_STORE_PATH", filepath.Join(dstDir, "users.json"))
 	t.Setenv("MIKROVIEW_ENGINE_DEFINITIONS_STORE_PATH", newDefinitionsPath)
+	key := mountRestoreKey(t) // after the backup: a keyed backup refuses the plaintext source
 
 	if code := runRestore([]string{backupPath}); code != 0 {
 		t.Fatalf("runRestore = %d, want 0", code)
 	}
 
-	defsAfter, err := engine.OpenDefinitionsStore(newDefinitionsPath)
+	defsAfter, err := engine.OpenDefinitionsStoreWithBackend(persist.NewEncryptedFileBackend(newDefinitionsPath, "definitions", key))
 	if err != nil {
 		t.Fatalf("OpenDefinitionsStore after restore: %v", err)
 	}

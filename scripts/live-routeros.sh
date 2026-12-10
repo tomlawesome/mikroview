@@ -228,25 +228,26 @@ traffic() {
   run "/ping 203.0.113.9 count=$n" >/dev/null
 }
 
-# push runs docs/routeros-setup.md step 4's three blocks -- filter rules,
-# DHCP leases, ARP -- from the router itself, over TLS it verifies with
-# the CA it imported in step 1.
+# push runs docs/routeros-setup.md step 4's three table blocks -- filter
+# rules, DHCP leases, ARP -- from the router itself, over TLS it verifies
+# with the CA it imported in step 1.
 #
-# Each documented block is one console line here rather than the several
-# the docs lay it out across. RouterOS treats a semicolon-separated line
-# as one scope, so the :local names survive across the statements exactly
-# as they do inside a saved script, which is what makes this the same
-# code path an operator schedules rather than a rewrite of it.
+# The blocks are not typed out here: scripts/routeroscommands -step=push
+# renders them from routeros.PushBlock, the generator the wizard calls,
+# so a field the real block drops or renames fails the live tests rather
+# than passing against a copy (#1643; the copy this replaced had already
+# drifted). They are pasted in one console write inside one { } scope,
+# as scripts/routeros-chr-paste.sh pastes the wizard's whole block, and
+# through stdin, as the block carries the token. PushBlock writes the
+# https:// itself, so only host[:port] is taken from the url.
 push() {
   local url="${1:?usage: live-routeros.sh push <mikroview url> <ingest token>}"
   local token="${2:?}"
-  local hdr="http-header-field=(\"Content-Type: application/json,Authorization: Bearer $token\")"
-  local dest="url=\"$url/api/ingest/routeros\" http-method=post"
-
-  run \
-    ":local recs [:toarray \"\"]; :foreach i,v in=[/ip/firewall/filter print as-value] do={ :local rec {\"ordinal\"=\$i; \"comment\"=(\$v->\"comment\"); \"chain\"=(\$v->\"chain\"); \"action\"=(\$v->\"action\"); \"srcAddressList\"=(\$v->\"src-address-list\"); \"logPrefix\"=(\$v->\"log-prefix\"); \"dstPort\"=(\$v->\"dst-port\"); \"protocol\"=(\$v->\"protocol\"); \"log\"=(\$v->\"log\"); \"dstAddress\"=(\$v->\"dst-address\"); \"srcAddress\"=(\$v->\"src-address\"); \"connectionState\"=(\$v->\"connection-state\"); \"inInterface\"=(\$v->\"in-interface\"); \"outInterface\"=(\$v->\"out-interface\")}; :set recs (\$recs, {\$rec}) }; :local payload [:serialize to=json value={\"kind\"=\"filter-rule\"; \"page\"=1; \"pages\"=1; \"routerosVersion\"=[/system/resource get version]; \"records\"=\$recs}]; /tool fetch $dest http-data=\$payload $hdr check-certificate=yes output=none" \
-    ":local leaseRecs [:toarray \"\"]; :foreach i,v in=[/ip/dhcp-server/lease print as-value] do={ :local rec {\"hostname\"=(\$v->\"host-name\"); \"mac\"=(\$v->\"mac-address\"); \"address\"=(\$v->\"address\")}; :set leaseRecs (\$leaseRecs, {\$rec}) }; :local leasePayload [:serialize to=json value={\"kind\"=\"dhcp-lease\"; \"page\"=1; \"pages\"=1; \"records\"=\$leaseRecs}]; /tool fetch $dest http-data=\$leasePayload $hdr check-certificate=yes output=none" \
-    ":local arpRecs [:toarray \"\"]; :foreach i,v in=[/ip/arp print as-value] do={ :local rec {\"address\"=(\$v->\"address\"); \"mac\"=(\$v->\"mac-address\")}; :set arpRecs (\$arpRecs, {\$rec}) }; :local arpPayload [:serialize to=json value={\"kind\"=\"arp\"; \"page\"=1; \"pages\"=1; \"records\"=\$arpRecs}]; /tool fetch $dest http-data=\$arpPayload $hdr check-certificate=yes output=none"
+  local address="${url#*://}"
+  address="${address%%/*}"
+  local block
+  block="$(cd "$REPO" && MV_INGEST_TOKEN="$token" go run ./scripts/routeroscommands -step=push -address "$address")"
+  printf '%s' "$block" | run --stdin
 }
 
 # host-addr prints the address the router should use to reach mikroview.

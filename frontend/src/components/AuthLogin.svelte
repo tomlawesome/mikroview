@@ -34,17 +34,31 @@
   // #1573: held over the loading app, the screen keeps showing the step
   // just completed -- the code step after a code was accepted, never a
   // fresh password form -- though authState has already moved on to
-  // 'authenticated'.
-  type Step = 'password' | 'factor' | 'new-password'
-  const liveStep = $derived<Step>(
-    authState.state === 'must-change-password' ? 'new-password' : authState.state === 'pending-factor' ? 'factor' : 'password',
-  )
-  let lastStep: Step = 'password'
-  const step = $derived.by<Step>(() => {
-    if (wizardJourney.holdDoor && authState.state === 'authenticated') return lastStep
-    lastStep = liveStep
-    return liveStep
+  // 'authenticated'. The held block and the prove step go with it (#1446):
+  // authState forgets both the moment somebody is signed in.
+  type Step = 'password' | 'factor' | 'prove' | 'new-password'
+  interface Shown {
+    step: Step
+    held: typeof authState.held
+    prove: typeof authState.prove
+  }
+  const STEPS: Partial<Record<typeof authState.state, Step>> = {
+    'must-change-password': 'new-password',
+    'pending-factor': 'factor',
+    'pending-prove': 'prove',
+  }
+  const live = $derived<Shown>({
+    step: STEPS[authState.state] ?? 'password',
+    held: authState.held,
+    prove: authState.prove,
   })
+  let last: Shown = { step: 'password', held: '', prove: null }
+  const shown = $derived.by<Shown>(() => {
+    if (wizardJourney.holdDoor && authState.state === 'authenticated') return last
+    last = live
+    return live
+  })
+  const step = $derived(shown.step)
 
   // #1251: after signing in with the one-time code an administrator read
   // out, the door does not open -- it asks for a password of your own
@@ -59,6 +73,11 @@
   // rather than 'authenticated', with the server's own pending cookie
   // carrying the login the rest of the way.
   const enteringCode = $derived(step === 'factor')
+
+  // #1446: a held sign-in that a passkey settles. No password or code
+  // left to ask for, so AuthScreen draws only the passkey and the ways
+  // round it.
+  const proving = $derived(step === 'prove')
 
   // The wording here has to follow what login() actually told us this
   // account holds (authState.pendingSecondFactor), not assume an
@@ -101,11 +120,15 @@
   factorOnly={enteringCode && !settingNewPassword}
   onsubmit={settingNewPassword
     ? (_username, password) => armed(authState.setNewPassword(password))
-    : enteringCode
+    : enteringCode || proving
       ? undefined
       : (username, password) => armed(authState.login(username, password))}
   onSubmitFactor={enteringCode && !settingNewPassword ? (code) => armed(authState.submitFactor(code)) : undefined}
   onLoginWithPasskey={enteringCode && !settingNewPassword ? () => armed(authState.loginWithPasskey()) : undefined}
-  ssoAvailable={!settingNewPassword && !enteringCode && authState.ssoAvailable}
+  held={step === 'password' ? shown.held : ''}
+  prove={proving ? shown.prove : null}
+  onProve={() => armed(authState.proveWithPasskey())}
+  onEscape={(code) => armed(authState.submitEscape(code))}
+  ssoAvailable={step === 'password' && authState.ssoAvailable}
   reverseBeat={reverseBeat}
 />

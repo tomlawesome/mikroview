@@ -82,6 +82,17 @@
     // button in 'passkey' mode below fires this directly, with no code
     // to carry.
     onLoginWithPasskey,
+    // #1446: the sign-in just made was held, by a password or through SSO
+    // -- said in a block over the ordinary password form, not in red:
+    // nothing the person entered was wrong.
+    held = '',
+    // #1446: the held sign-in a passkey settles. Set, this replaces every
+    // field; onProve runs the passkey, on a click only, as
+    // onLoginWithPasskey does.
+    prove = null,
+    onProve,
+    // #1446: the one-time code from MikroView's log, offered under both.
+    onEscape,
     // #1573: the sign-in door's own placement. The stack hangs from a top
     // worked out once from the plain password form (lib/doorPlace.ts), so
     // the wordmark's box never moves when the fields under it change.
@@ -118,6 +129,10 @@
       forgetPassword: () => void,
     ) => Promise<string | null>
     onLoginWithPasskey?: () => Promise<string | null>
+    held?: '' | 'password' | 'sso'
+    prove?: { via: 'password' | 'sso'; origin?: string } | null
+    onProve?: () => Promise<string | null>
+    onEscape?: (code: string) => Promise<string | null>
     hung?: boolean
   } = $props()
 
@@ -202,9 +217,63 @@
     if (result && factorWay === 'passkey') error = result
   }
 
+  // ---- #1446: a held sign-in ----
+  // After SSO the address of this account's passkeys is not known, so the
+  // button is offered and the browser answers for itself.
+  const proveUnreachable = $derived(!!prove?.origin && !passkeysUsableAt(prove.origin))
+  // Escape codes are only written for a password sign-in, so the note
+  // depends on how this one was made.
+  const heldVia = $derived(prove?.via ?? held)
+  let escapeOpen = $state(false)
+  let escapeCode = $state('')
+  // Beside `error`, not in it: the code sits in its own fold, and what was
+  // wrong with it is said there. One of the two shows at a time.
+  let escapeError = $state<string | null>(null)
+  let escaping = $state(false)
+
+  async function fireProve() {
+    error = null
+    escapeError = null
+    submitting = true
+    const result = await onProve?.()
+    submitting = false
+    if (result) error = result
+  }
+
+  async function openEscape() {
+    escapeOpen = true
+    await tick()
+    formEl?.querySelector<HTMLInputElement>('.escape input')?.focus({ preventScroll: true })
+  }
+
+  async function sendEscape() {
+    if (submitting) return
+    error = null
+    escapeError = null
+    if (!escapeCode) {
+      escapeError = "Enter the escape code from MikroView's log."
+      return
+    }
+    escaping = true
+    submitting = true
+    const result = await onEscape?.(escapeCode)
+    submitting = false
+    escaping = false
+    if (result) escapeError = result
+  }
+
+  // The field is inside the sign-in form, whose Enter sends the password.
+  function escapeKey(e: KeyboardEvent) {
+    if (e.key !== 'Enter' || e.isComposing) return
+    e.preventDefault()
+    void sendEscape()
+  }
+
   async function handleSubmit(e: Event) {
     e.preventDefault()
+    if (prove) return
     error = null
+    escapeError = null
 
     if (factorOnly) {
       if (!code) {
@@ -258,6 +327,21 @@
     const result = setupCode ? await onSubmitSetup?.(code, username, password, forgetPassword) : await onsubmit?.(username, password)
     endWait()
     if (result) error = result
+    // #1446: held again. The step is the same one, so nothing below clears
+    // the fields for it.
+    else if (authState.held) clearFields()
+  }
+
+  function clearFields() {
+    username = ''
+    password = ''
+    passwordConfirm = ''
+    code = ''
+    error = null
+    escapeOpen = false
+    escapeCode = ''
+    escapeError = null
+    void tick().then(() => formEl?.querySelector('input')?.focus({ preventScroll: true }))
   }
 
   // ---- #1573: one screen across the steps ----
@@ -266,7 +350,7 @@
   // the rain stay; only what is under the box changes. Port of the
   // ratified mock-up's change(): the old fields fade out over 120 ms, then
   // the new step's fade in (round-8 way-in.js / way-in.css).
-  const stepKey = $derived(gate ? 'gate' : factorOnly ? 'factor' : passwordOnly ? 'new-password' : 'form')
+  const stepKey = $derived(gate ? 'gate' : prove ? 'prove' : factorOnly ? 'factor' : passwordOnly ? 'new-password' : held ? 'held' : 'form')
   let prevKey = untrack(() => stepKey)
   let screenEl: HTMLDivElement
   let boxEl: HTMLDivElement
@@ -309,14 +393,10 @@
         enterTimer = setTimeout(() => (entering = false), 120 + 220)
       }
       // A fresh step starts as a fresh screen did: nothing typed carries over.
-      username = ''
-      password = ''
-      passwordConfirm = ''
-      code = ''
-      error = null
+      clearFields()
+      escaping = false
       endWait()
       factorWay = passkeyOffered ? 'passkey' : totpOffered ? 'totp' : 'recovery'
-      void tick().then(() => formEl?.querySelector('input')?.focus({ preventScroll: true }))
     })
   })
 
@@ -348,6 +428,13 @@
     clearTimeout(enterTimer)
   })
 </script>
+
+{#snippet passkeysElsewhere(origin: string | undefined)}
+  <p class="subtitle-note">
+    Your passkeys work at <a href={origin}>{origin}</a>
+    -- open MikroView there (you'll enter your password again), or use another way in below.
+  </p>
+{/snippet}
 
 <!-- data-void: the door is always the void (#645). The ratified scene
      -- round 29's door, "the fall rains over the whole void" -- was
@@ -398,7 +485,9 @@
                code, so the word for it lives beside ssoError's, on the
                form this falls back to rather than in the code box that
                is gone by the time this shows. -->
-          <p class="error">Your sign-in timed out -- enter your password again.</p>
+          <p class="error">
+            Your sign-in timed out -- {authState.signInTimedOutVia === 'sso' ? 'sign in again' : 'enter your password again'}.
+          </p>
         {/if}
 
         <form class="form-body" class:entering bind:this={formEl} onsubmit={handleSubmit} novalidate>
@@ -412,7 +501,20 @@
             <p class="subtitle">{subtitle}</p>
           {/if}
 
-          {#if factorOnly}
+          {#if prove}
+            <p class="held" role="status">
+              <b>Prove it's you.</b>
+              {prove.via === 'sso' ? 'Your SSO sign-in went through' : 'Your password and code were right'}, but MikroView
+              doesn't recognise this browser or place on your account. Your passkey settles it.
+            </p>
+            {#if proveUnreachable}
+              {@render passkeysElsewhere(prove.origin)}
+            {:else}
+              <button type="button" class="submit-btn" disabled={submitting} onclick={fireProve}>
+                {submitting && !escaping ? 'Waiting…' : 'Use your passkey'}
+              </button>
+            {/if}
+          {:else if factorOnly}
             <!-- #1250: the design's two named cases where the ordinary
                  code box is not the whole story -- said in words, above
                  whichever control (the passkey button or the code/
@@ -423,11 +525,7 @@
                 recovery codes to finish signing in.
               </p>
             {:else if passkeyUnreachable}
-              <p class="subtitle-note">
-                Your passkeys work at <a href={authState.pendingPasskeyOrigin}>{authState.pendingPasskeyOrigin}</a>
-                -- open MikroView there (you'll enter your password again), or use another way in
-                below.
-              </p>
+              {@render passkeysElsewhere(authState.pendingPasskeyOrigin)}
             {/if}
 
             {#if factorWay === 'passkey'}
@@ -456,6 +554,18 @@
               </label>
             {/if}
           {:else}
+            {#if held}
+              <p class="held" role="status">
+                <b>Your sign-in was held.</b>
+                Everything you entered was right, but MikroView doesn't recognise this browser or place on your account, so
+                it stopped here.
+              </p>
+              <p class="subtitle-note">
+                Ask an admin to allow your next sign-in, then sign in again within ten minutes. Or use a browser and
+                place you've signed in from before.
+              </p>
+            {/if}
+
             {#if setupCode}
               <!-- #1415: the note before the field, because the
                    operator looks for the thing before they type it; the
@@ -519,7 +629,12 @@
             <p class="error">{error}</p>
           {/if}
 
-          {#if !(factorOnly && factorWay === 'passkey')}
+          {#if prove}
+            <p class="subtitle-note">
+              No passkey with you? Ask an admin to allow your next sign-in, then sign in again within ten minutes. Or
+              use a browser and place you've signed in from before.
+            </p>
+          {:else if !(factorOnly && factorWay === 'passkey')}
             <button type="submit" class="submit-btn" disabled={submitting}>{slow ? 'Please wait…' : submitLabel}</button>
           {/if}
 
@@ -545,7 +660,45 @@
             {/if}
           {/if}
 
-          {#if ssoAvailable}
+          {#if heldVia && !escapeOpen}
+            <button type="button" class="link-btn" onclick={openEscape}>Have an escape code from MikroView's log?</button>
+          {:else if heldVia}
+            <!-- Shaped as the setup code's note and field above. The page
+                 cannot know whether a code was written -- the refusal
+                 looks the same to everyone -- so the note says who gets
+                 one. -->
+            <div class="escape">
+              <p class="subtitle-note">
+                {#if heldVia === 'sso'}
+                  Escape codes are only written for a password sign-in. If you're the only admin who could act, sign in
+                  with your password first; if that is held too, MikroView writes a one-time code to its log
+                  (<code>docker compose logs mikroview</code>),
+                {:else}
+                  If you're the only admin who could act, MikroView wrote a one-time escape code to its log when it held
+                  you (<code>docker compose logs mikroview</code>),
+                {/if}
+                on the line that says “escape code”. It works from this browser only, for 15 minutes.
+              </p>
+              <label>
+                <span class="sr-only">escape code</span>
+                <input
+                  type="text"
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  placeholder="escape code"
+                  bind:value={escapeCode}
+                  onkeydown={escapeKey}
+                />
+              </label>
+              {#if escapeError}
+                <p class="error">{escapeError}</p>
+              {/if}
+              <button type="button" class="submit-btn" disabled={submitting} onclick={sendEscape}>Sign in with the code</button>
+            </div>
+          {/if}
+
+          {#if ssoAvailable && !escapeOpen}
             <div class="divider"><span>or</span></div>
             <a class="sso-link" href="/api/auth/oidc/login">Sign in with SSO</a>
           {/if}
@@ -747,6 +900,39 @@
 
   .subtitle-note a {
     color: var(--accent);
+  }
+
+  /* #1446: a held sign-in (docs/design, account-holds round 1). Amber, not
+     the error's red: everything entered was right. */
+  .held {
+    width: 100%;
+    margin: 0 0 2px;
+    padding: 2px 0 2px 12px;
+    border-left: 2px solid var(--now);
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--fg-muted);
+    text-align: left;
+  }
+
+  .held b {
+    display: block;
+    color: var(--fg);
+    font-weight: 600;
+    margin-bottom: 3px;
+  }
+
+  .escape {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .escape code {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--fg-muted);
   }
 
   label {

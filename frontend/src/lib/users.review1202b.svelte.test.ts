@@ -18,6 +18,9 @@ vi.mock('./api', () => ({
   deleteUser: vi.fn(),
   fetchUsers: vi.fn(),
   resetUserPassword: vi.fn(),
+  // #1445, #1446
+  unlockUser: vi.fn(),
+  allowNextSignIn: vi.fn(),
 }))
 
 import { deleteUser, fetchUsers, USER_DELETED_TOKENS_REMAIN } from './api'

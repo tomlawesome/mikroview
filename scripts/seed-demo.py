@@ -56,6 +56,7 @@ import argparse
 import base64
 import collections
 import concurrent.futures
+import contextlib
 import hashlib
 import hmac
 import os
@@ -1389,12 +1390,11 @@ def fresh_totp_code():
         time.sleep(30 - time.time() % 30 + 1)
 
 
-def _claim_step_locked(secret, counter_file):
-    """Read-check-write of the counter file under the mkdir lock
-    `<counter_file>.lock` (#1466), shared with freshTotpCode in
-    live-browser.mjs. Returns the code, or None when the current step is
-    already spent. A lock older than 30 s (by its mtime) is stale."""
-    lock = counter_file + ".lock"
+@contextlib.contextmanager
+def _locked(path):
+    """Holds the mkdir lock `<path>.lock` (#1466), shared with withLock in
+    live-browser.mjs. A lock older than 30 s (by its mtime) is stale."""
+    lock = path + ".lock"
     while True:
         try:
             os.mkdir(lock)
@@ -1411,6 +1411,27 @@ def _claim_step_locked(secret, counter_file):
                 continue  # released between mkdir and stat
             time.sleep(0.05)
     try:
+        yield
+    finally:
+        try:
+            os.rmdir(lock)
+        except OSError:
+            pass
+
+
+def _replace_file(path, text):
+    """Writes through a temp file and a rename, so a reader never sees half."""
+    fd, tmp = tempfile.mkstemp(prefix=os.path.basename(path) + ".", suffix=".tmp",
+                               dir=os.path.dirname(path))
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.rename(tmp, path)
+
+
+def _claim_step_locked(secret, counter_file):
+    """Read-check-write of the counter file under its lock. Returns the
+    code, or None when the current step is already spent."""
+    with _locked(counter_file):
         counter = int(time.time() // 30)
         try:
             with open(counter_file) as f:
@@ -1419,17 +1440,58 @@ def _claim_step_locked(secret, counter_file):
             spent = -1
         if counter <= spent:
             return None
-        fd, tmp = tempfile.mkstemp(prefix="totp-last-counter.", suffix=".tmp",
-                                   dir=os.path.dirname(counter_file))
-        with os.fdopen(fd, "w") as f:
-            f.write(str(counter))
-        os.rename(tmp, counter_file)
+        _replace_file(counter_file, str(counter))
         return totp_code(secret, counter)
-    finally:
-        try:
-            os.rmdir(lock)
-        except OSError:
-            pass
+
+
+# A sign-in from a browser the account does not remember is held (#1446).
+# The admin's remembered browser is this cookie, in the curl jar
+# live-env.sh leaves at $MV_DIR/admin.cookies. Every sign-in replaces it,
+# so the new value goes back. live-browser.mjs shares the file and lock.
+KNOWN_BROWSER = "gate_known_browser"
+
+
+def _admin_jar():
+    path = os.path.join(os.environ["MV_DIR"], "admin.cookies") if os.environ.get("MV_DIR") else None
+    return path if path and os.path.exists(path) else None
+
+
+def _known_browser_line(text):
+    """The jar's lines, and the index of the known-browser one or None.
+    Netscape format: seven tab-separated fields, name sixth, value last."""
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        fields = line.split("\t")
+        if len(fields) == 7 and fields[5] == KNOWN_BROWSER:
+            return lines, i
+    return lines, None
+
+
+def known_browser():
+    """The admin's known-browser cookie value, or None."""
+    jar = _admin_jar()
+    if not jar:
+        return None
+    with _locked(jar), open(jar) as f:
+        lines, at = _known_browser_line(f.read())
+    return None if at is None else lines[at].split("\t")[6].strip()
+
+
+def keep_known_browser(cookies):
+    """Writes the value a sign-in just set back to the jar."""
+    jar = _admin_jar()
+    fresh = next((c for c in cookies if c.name == KNOWN_BROWSER), None)
+    if not jar or fresh is None:
+        return
+    with _locked(jar):
+        with open(jar) as f:
+            lines, at = _known_browser_line(f.read())
+        if at is None:
+            return
+        fields = lines[at].split("\t")
+        fields[4], fields[6] = str(int(fresh.expires or 0)), fresh.value
+        lines[at] = "\t".join(fields)
+        _replace_file(jar, "\n".join(lines))
 
 
 class API:
@@ -1437,18 +1499,25 @@ class API:
         self.base = base_url.rstrip("/")
         self.s = requests.Session()
         self.s.verify = False
-        r = self.s.post(f"{self.base}/api/auth/login",
-                         json={"username": user, "password": password},
-                         headers={CSRF_HEADER: CSRF_VALUE})
+        r = self._sign_in("/api/auth/login", {"username": user, "password": password})
         r.raise_for_status()
         # Since #1253 every local account holds a factor, so the password
         # alone answers {"secondFactor": [...]} rather than a session (#1429).
         if r.headers.get("Content-Type", "").startswith("application/json") \
                 and "totp" in (r.json() or {}).get("secondFactor", []):
-            r = self.s.post(f"{self.base}/api/auth/login/factor",
-                             json={"code": fresh_totp_code()},
-                             headers={CSRF_HEADER: CSRF_VALUE})
+            code = fresh_totp_code()
+            r = self._sign_in("/api/auth/login/factor", {"code": code})
             r.raise_for_status()
+        keep_known_browser(r.cookies)
+
+    def _sign_in(self, path, body):
+        """One sign-in step, sent as the admin's remembered browser. The
+        cookie goes on the request, not in the session, so the value read
+        now is the one sent even if another process has signed in since."""
+        token = known_browser()
+        return self.s.post(f"{self.base}{path}", json=body,
+                           headers={CSRF_HEADER: CSRF_VALUE},
+                           cookies={KNOWN_BROWSER: token} if token else None)
 
     def get(self, path, **kw):
         r = self.s.get(f"{self.base}{path}", **kw)
@@ -1523,7 +1592,8 @@ def cmd_push(args):
                                              "device": router, "expiresAt": "never",
                                              "password": args.password}).json()["value"]
         src = ROUTERS[router]["src"]
-        filt = [{"dynamic": False, **{k: v for k, v in r.items() if k != "fires"}} for r in FILTER_RULES[router]]
+        filt = [{"id": f"*{i:X}", "dynamic": False, **{k: v for k, v in r.items() if k != "fires"}}
+                for i, r in enumerate(FILTER_RULES[router], start=1)]
         ack = ingest_push(args.url, tok, "filter-rule", filt, src_ip=src)
         print(f"{router}: pushed {ack['records']} filter rules")
         ack = ingest_push(args.url, tok, "nat-rule", NAT_RULES[router], src_ip=src)

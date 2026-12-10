@@ -43,8 +43,9 @@ func toDroplistEntryResponse(e droplist.Entry) droplistEntryResponse {
 // GET /api/droplist rather than a separate endpoint -- the settings
 // group this backs shows the list and the key's state together. At most
 // one droplist-pull token is ever meant to exist (see
-// handleDroplistKeyCreate); Present is false and every other field is
-// its zero value when none does.
+// handleDroplistKeyCreate; a rotation that failed or was cut short can
+// leave a second until the next mint or delete); Present is false and
+// every other field is its zero value when none does.
 type droplistKeyStatus struct {
 	Present    bool      `json:"present"`
 	CreatedAt  time.Time `json:"createdAt,omitzero"`
@@ -321,8 +322,11 @@ type droplistKeyCreateResponse struct {
 // handleDroplistKeyCreate mints the droplist-pull key, rotating rather
 // than accumulating: at most one is ever meant to exist, since every
 // router fetches the same feed with the same credential, so minting
-// again revokes whatever was there first in the same call. Admin-only,
-// like every other token-issuing endpoint (gauntlet's POST /api/tokens).
+// again revokes whatever was there first in the same call. If an older
+// key cannot be revoked, the new one is revoked again and the request
+// fails: a rotation is only reported once the old key is dead.
+// Admin-only, like every other token-issuing endpoint (gauntlet's
+// POST /api/tokens).
 func (s *Server) handleDroplistKeyCreate(w http.ResponseWriter, r *http.Request) {
 	if !requireAdmin(w, r) {
 		return
@@ -400,9 +404,20 @@ func (s *Server) handleDroplistKeyCreate(w http.ResponseWriter, r *http.Request)
 		if t.ID == tok.ID {
 			continue
 		}
-		if err := s.Tokens.Revoke(t.ID); err == nil {
-			replaced = true
+		err := s.Tokens.Revoke(t.ID)
+		if errors.Is(err, gauntlet.ErrTokenNotFound) {
+			continue // already gone, which is all a revoke is for
 		}
+		if err != nil {
+			authLog.Error("revoking the previous droplist pull key " + t.ID + ": " + err.Error())
+			// Undo the create: nobody has seen the new key's value.
+			if err := s.Tokens.Revoke(tok.ID); err != nil && !errors.Is(err, gauntlet.ErrTokenNotFound) {
+				authLog.Error("revoking the new droplist pull key " + tok.ID + " failed too, so it is left behind, its value never shown; the next mint or delete removes it: " + err.Error())
+			}
+			writeProblem(w, http.StatusInternalServerError, "the previous droplist pull key could not be revoked and may still work; no new key was issued -- try again")
+			return
+		}
+		replaced = true
 	}
 	detail := ""
 	if replaced {

@@ -26,6 +26,12 @@ type problem struct {
 // other content is dropped, nosniff is set, and the error is not cached.
 // Content-Type carries no charset parameter, as gauntlet's does not.
 func writeProblem(w http.ResponseWriter, status int, detail string) {
+	writeTypedProblem(w, status, "about:blank", detail)
+}
+
+// writeTypedProblem is writeProblem with a problem type, for the few
+// answers the frontend tells apart by it rather than by status.
+func writeTypedProblem(w http.ResponseWriter, status int, problemType, detail string) {
 	h := w.Header()
 	h.Del("Content-Length")
 	h.Set("Content-Type", "application/problem+json")
@@ -35,7 +41,7 @@ func writeProblem(w http.ResponseWriter, status int, detail string) {
 	// The status line is already on the wire; a failed write cannot
 	// become a different status, so there is nothing more to do with it.
 	_ = json.NewEncoder(w).Encode(problem{
-		Type:   "about:blank",
+		Type:   problemType,
 		Title:  http.StatusText(status),
 		Status: status,
 		Detail: detail,

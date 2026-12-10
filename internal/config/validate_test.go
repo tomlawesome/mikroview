@@ -538,11 +538,15 @@ func TestKeyRequiredUnusableKeyNeverSaysToMakeANewOne(t *testing.T) {
 func TestKeyRequiredNoKeyStillSaysHowToMakeOneButOnlyWhenNoneExists(t *testing.T) {
 	p := KeyRequired("", true, errors.New("retention: no key file configured"))
 	out := Report([]Problem{p})
-	cmd := "head -c 32 /dev/urandom | base64 > mikroview/keys/history.key"
+	// Private from the start, and refuses to replace a key already there.
+	cmd := "(umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key)"
 	for _, want := range []string{"no key is mounted", cmd, "if no key exists yet", "Never write a new key over one that exists", "only if no key exists yet"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no-key refusal lacks %q:\n%s", want, out)
 		}
+	}
+	if all, safe := strings.Count(out, "/dev/urandom"), strings.Count(out, cmd); all != safe {
+		t.Errorf("%d of %d printed commands could overwrite a key:\n%s", all-safe, all, out)
 	}
 	if a, b := strings.Index(out, "if no key exists yet"), strings.Index(out, "head -c 32"); a < 0 || b < 0 || a > b {
 		t.Errorf("the condition must come before the command:\n%s", out)

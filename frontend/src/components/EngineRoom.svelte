@@ -75,11 +75,13 @@
   import Droplist from './Droplist.svelte'
   import GeoSources from './GeoSources.svelte'
   import { usersState } from '../lib/users.svelte'
+  import { heldParts, isAfter, lockOf, lockParts, signsInWith, type HoldParts } from '../lib/holds'
   import ResetCodeOverlay from './ResetCodeOverlay.svelte'
   import { tokensState } from '../lib/tokens.svelte'
   import { wizardState } from '../lib/wizard.svelte'
   import {
     formatEps,
+    formatHM,
     formatRelative,
     parseGoDurationSeconds,
     formatDaysSince,
@@ -97,6 +99,7 @@
     BackupTransport,
     DroplistResponse,
     PasswordResetCode,
+    AllowedSignIn,
     GeoSettings,
   } from '../lib/types'
   import EngineRoomWatchers from './EngineRoomWatchers.svelte'
@@ -128,8 +131,11 @@
     // and GET /api/auth/users 403 for anyone else (see the module doc
     // comment above), so fetching either as a lesser role would only
     // leave the group rendering an error it has no way to act on.
+    let usersTimer: ReturnType<typeof setInterval> | undefined
     if (isAdmin) {
       usersState.refresh().catch(() => {})
+      // Somebody held at the door shows up without a reload (#1446).
+      usersTimer = setInterval(() => { if (!authState.sessionEnded) usersState.refresh().catch(() => {}) }, 60_000)
       tokensState.refresh().catch(() => {})
     }
     // The disk group (#910) reads its own endpoint: the switch, the
@@ -187,6 +193,7 @@
       })
     return () => {
       clearInterval(historyTimer)
+      if (usersTimer) clearInterval(usersTimer)
       if (historyRetry) clearTimeout(historyRetry)
       if (routerBackupsTimer) clearInterval(routerBackupsTimer)
       if (droplistTimer) clearInterval(droplistTimer)
@@ -841,13 +848,14 @@
   let personError = $state<string | null>(null)
   let addingPerson = $state(false)
   // #1202 U8: gauntlet re-checks the calling admin's own password (a rate
-  // limited re-check) on the four actions on another account -- remove,
-  // reset password, clear authenticator app, clear passkeys. Each opens
+  // limited re-check) on the actions on another account -- remove,
+  // reset password, clear authenticator app, clear passkeys, allow next
+  // sign-in -- and MikroView does for unlock (#1445). Each opens
   // one prompt under the person's row (one at a time) asking for it, the
   // same shape as the mint-a-key form. The password is held only while the
   // prompt is open: emptied the moment it is read for the call, and on
   // every close.
-  type AdminAction = { kind: 'remove' | 'reset' | 'factor' | 'passkeys'; id: string }
+  type AdminAction = { kind: 'remove' | 'reset' | 'factor' | 'passkeys' | 'unlock' | 'allow'; id: string }
   let adminAction = $state<AdminAction | null>(null)
   let adminPassword = $state('')
   let adminError = $state<string | null>(null)
@@ -857,7 +865,33 @@
     reset: ['reset', 'their password'],
     factor: ['clear', 'their authenticator app'],
     passkeys: ['clear', 'their passkeys'],
+    unlock: ['unlock', 'this account'],
+    allow: ['allow', 'their next sign-in'],
   }
+  // #1445, #1446: what an unlock or an allowance just did, said under the
+  // row until another prompt opens; an allowance also until it runs out.
+  type PersonDone = { id: string; did: 'unlocked' | 'allowed'; text: string; until?: string }
+  let personDone = $state<PersonDone | null>(null)
+
+  function unlockedLine(id: string): PersonDone | null {
+    const user = usersState.list.find((u) => u.id === id)
+    if (!user) return null
+    const has = signsInWith(user)
+    return {
+      id,
+      did: 'unlocked',
+      text: user.heldSignIn
+        ? 'the held sign-in still has to be allowed'
+        : `${user.username} can sign in now${has ? `, with the ${has} they already have` : ''}`,
+    }
+  }
+
+  const allowedLine = (id: string, { username, allowedUntil }: AllowedSignIn): PersonDone => ({
+    id,
+    did: 'allowed',
+    text: `${username}'s next sign-in goes through from any browser or place until ${formatHM(allowedUntil)}, once; they sign in again themselves. After that, a new browser or country is held again.`,
+    until: allowedUntil,
+  })
   let adminField = $state<HTMLInputElement | undefined>(undefined)
   // The issued code, held only for as long as the dialog showing it is
   // open. Cleared on close: this is the one place it exists in clear,
@@ -905,6 +939,7 @@
     // and replaces any other prompt, which forgets its password.
     disarmAll()
     closeSignOutPrompt()
+    personDone = null
     adminAction = { kind, id }
     adminPassword = ''
     adminError = null
@@ -920,6 +955,7 @@
 
   function closeAdminPrompt() {
     adminAction = null
+    personDone = null
     adminPassword = ''
     adminError = null
   }
@@ -943,8 +979,16 @@
     // the work -- hence the catch, and the finally that keeps the prompt
     // from being stuck busy. A thrown 401 is the session being gone.
     let refusal: string | null = null
+    let done: PersonDone | null = null
     try {
-      if (action.kind === 'remove') {
+      if (action.kind === 'unlock') {
+        refusal = await usersState.unlock(action.id, password)
+        if (!refusal) done = unlockedLine(action.id)
+      } else if (action.kind === 'allow') {
+        const result = await usersState.allowNextSignIn(action.id, password)
+        if (typeof result === 'string') refusal = result
+        else done = allowedLine(action.id, result)
+      } else if (action.kind === 'remove') {
         refusal = await usersState.remove(action.id, password)
       } else if (action.kind === 'reset') {
         const result = await usersState.resetPassword(action.id, password)
@@ -964,12 +1008,11 @@
         authState.handleUnauthorized()
       } else {
         // Done server-side; only the list refresh failed.
+        const did = { unlock: 'Unlocked it', allow: 'Allowed it', factor: 'Turned it off', passkeys: 'Removed them', remove: 'Removed them' }
         personError =
           action.kind === 'reset'
             ? 'Reset it, but could not refresh the list. Reload, then reset again for a new code.'
-            : action.kind === 'factor'
-              ? 'Turned it off, but could not refresh the list. Reload to see the change.'
-              : 'Removed them, but could not refresh the list. Reload to see the change.'
+            : `${did[action.kind]}, but could not refresh the list. Reload to see the change.`
         closeAdminPrompt()
         return
       }
@@ -991,6 +1034,7 @@
       return
     }
     closeAdminPrompt()
+    personDone = done
   }
 
   // Round 28's arm-then-confirm gesture (Docket.svelte's clear-all
@@ -1873,7 +1917,14 @@
           <h3>people</h3>
           <p class="oghint">who may look in, and what each may do — the admin is made at the console, never here</p>
 
+          {#snippet hold(line: HoldParts | null)}
+            {#if line}
+              <p class="phold"><span>{line.before}<span class="t">{line.time}</span>{line.after}{#if line.dim}{' · '}<span class="dim">{line.dim}</span>{/if}</span></p>
+            {/if}
+          {/snippet}
+
           {#each people as user (user.id)}
+            {@const lock = lockOf(user, appState.now)}
             <div class="prow">
               <span class="pn">{user.username}</span>
               {#if user.role === 'admin'}<span class="pr admin">admin</span>{/if}
@@ -1895,11 +1946,47 @@
               <!-- #1202: an admin held at the passkey door (the admin
                    passkey rule), same shown-only-when-true convention. -->
               {#if user.heldForPasskey}<span class="pr">needs a passkey</span>{/if}
+              <!-- #1445, #1446: shown only while they hold, by this page's
+                   own clock between reads of the list. -->
+              {#if lock}<span class="pr hold">{lock === 'disabled' ? 'sign-in disabled' : 'locked'}</span>{/if}
+              {#if user.heldSignIn}<span class="pr hold">sign-in held</span>{/if}
+              {#if isAfter(user.allowedUntil, appState.now)}
+                <span class="pr allowed">allowed until {formatHM(user.allowedUntil)}</span>
+              {/if}
               <span class="pf">
                 {user.username === authState.username ? 'this is you · ' : ''}{user.lastLogin
                   ? `signed in ${formatRelative(user.lastLogin, appState.now)}`
                   : 'never signed in — yet'}
               </span>
+              {#if user.username !== authState.username}
+                <!-- #1445, #1446: what lets them back in, first among the
+                     verbs and on another admin's row too. Never on your
+                     own: you are in. -->
+                {#if lock}
+                  <button
+                    type="button"
+                    class="olink lift"
+                    class:armed={adminAction?.kind === 'unlock' && adminAction.id === user.id}
+                    aria-label="unlock {user.username}"
+                    disabled={adminBusy}
+                    onclick={(e) => openAdminPrompt(e, 'unlock', user.id)}
+                  >
+                    unlock
+                  </button>
+                {/if}
+                {#if user.heldSignIn}
+                  <button
+                    type="button"
+                    class="olink lift"
+                    class:armed={adminAction?.kind === 'allow' && adminAction.id === user.id}
+                    aria-label="allow {user.username}'s next sign-in"
+                    disabled={adminBusy}
+                    onclick={(e) => openAdminPrompt(e, 'allow', user.id)}
+                  >
+                    allow next sign-in
+                  </button>
+                {/if}
+              {/if}
               {#if user.role === 'admin'}
                 <span class="olink quiet dim" title="transfer the admin role from the command line first">
                   console-only
@@ -1963,6 +2050,8 @@
                 </button>
               {/if}
             </div>
+            {@render hold(lockParts(user, appState.now))}
+            {@render hold(heldParts(user, appState.now))}
             <!-- #1202 U8: the calling admin's own password, asked for under
                  the row the verb was chosen on. The error slot is always
                  present while the prompt is, so a screen reader hears it
@@ -1989,6 +2078,16 @@
                   <button type="button" disabled={adminBusy} onclick={submitAdminAction}>
                     {#if adminBusy}
                       working…
+                    {:else if adminAction.kind === 'unlock'}
+                      {#if user.heldSignIn}
+                        confirm — ends the lockout; the held sign-in is allowed separately
+                      {:else if user.hasTOTP && !user.passkeyCount}
+                        confirm — {user.username} can sign in now; their password and app stay as they are
+                      {:else}
+                        confirm — {user.username} can sign in now; how they sign in stays as it is
+                      {/if}
+                    {:else if adminAction.kind === 'allow'}
+                      confirm — their next sign-in gets through, once, within ten minutes
                     {:else if adminAction.kind === 'remove'}
                       confirm — signs them out, revokes their keys
                     {:else if adminAction.kind === 'reset'}
@@ -2008,6 +2107,9 @@
                 </span>
                 <div class="pwerr">{#if adminError}<FailureLine text={adminError} />{/if}</div>
               </div>
+            {/if}
+            {#if personDone?.id === user.id && (!personDone.until || isAfter(personDone.until, appState.now))}
+              <p class="oghint done" role="status"><b>{personDone.did}</b> — {personDone.text}</p>
             {/if}
           {/each}
 
@@ -2521,6 +2623,54 @@
   .pr.ingest {
     color: var(--accept);
     border-color: color-mix(in srgb, var(--accept) 40%, transparent);
+  }
+
+  /* An account that cannot sign in (docs/design, account-holds round 1).
+     The pill is in the account's own ink -- not --alarm, which the chrome
+     keeps for the flag badge, and not a verdict colour. The time is in
+     the room's time ink, and the verb that lifts the hold is the row's
+     one accent link. */
+  .pr.hold {
+    color: var(--fg);
+    border-color: var(--hair-2);
+  }
+
+  .pr.allowed {
+    color: var(--accept);
+    border-color: color-mix(in srgb, var(--accept) 45%, transparent);
+  }
+
+  .phold {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+    margin: -3px 0 6px 102px;
+    font-size: 12px;
+    color: var(--fg-muted);
+    line-height: 1.45;
+  }
+
+  .phold .t {
+    color: var(--now);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .phold .dim {
+    color: var(--fg-dim);
+  }
+
+  .prow .olink.lift {
+    color: var(--accent);
+  }
+
+  .oghint.done {
+    color: var(--fg-muted);
+    font-style: normal;
+  }
+
+  .oghint.done b {
+    color: var(--accept);
+    font-weight: 600;
   }
 
   .prow .pf {
