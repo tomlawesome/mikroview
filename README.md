@@ -67,8 +67,8 @@ and export what you're looking at to CSV.
   <img src="docs/screenshots/setup-wizard-ledger.png" alt="The setup wizard on its first step: the steps down the left, and the router's name and address with two yes or no questions on the right" width="620" />
 </p>
 
-You need a machine running Docker and a MikroTik router on RouterOS
-7.23 or later.
+You need a machine running Docker and a MikroTik router on
+RouterOS 7.23+.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/tomlawesome/mikroview/main/install.sh | sh

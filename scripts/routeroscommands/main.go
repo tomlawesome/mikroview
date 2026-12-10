@@ -20,7 +20,16 @@
 // placeholder address and token. It is what scripts/live-blocklist-chr.sh
 // pastes into a real CHR, read from the same generator the builder's API
 // calls. -undo=<key> prints one list's undo instead, and -undo=all the
-// undo for everything. -nul separates top-level console commands with a
+// undo for everything.
+//
+// -step=push -address=<host:port> prints docs/routeros-setup.md step 4's
+// table blocks (-kinds, default filter-rule,dhcp-lease,arp) from
+// routeros.PushBlock, wrapped in one { } scope so a single console paste
+// runs them. The ingest token comes from $MV_INGEST_TOKEN, never an
+// argument, so it stays out of process listings. It is what
+// scripts/live-routeros.sh push pastes into the live CHR, so the live
+// tests exercise the block the wizard renders rather than a hand-typed
+// copy of it (#1643). -nul separates top-level console commands with a
 // NUL byte rather than a newline, since a loader script's source spans
 // lines inside one command.
 package main
@@ -74,7 +83,7 @@ func render(step, dialect, address, syslogPort string) (string, error) {
 			routeros.RuleTaggingCommands(dialect),
 		}, "\n\n"), nil
 	default:
-		return "", fmt.Errorf("unknown -step %q (want catrust, syslog, ruletagging, blocklist, or all)", step)
+		return "", fmt.Errorf("unknown -step %q (want catrust, syslog, ruletagging, blocklist, push, or all)", step)
 	}
 }
 
@@ -123,15 +132,48 @@ func blocklistSteps(version, undo string) ([]string, error) {
 	return block.Steps(), nil
 }
 
+// defaultPushKinds are the three tables the live harness has always
+// pushed: the filter rules, and the DHCP leases and ARP entries #243's
+// suggestions are built from.
+const defaultPushKinds = "filter-rule,dhcp-lease,arp"
+
+// pushBlock renders -step=push: each kind's routeros.PushBlock, inside
+// one { } scope so the :local names hold across a single paste.
+func pushBlock(address, token, kinds, dialect string) (string, error) {
+	if address == "" || token == "" {
+		return "", fmt.Errorf("-address and $MV_INGEST_TOKEN are required for -step=push")
+	}
+	blocks := []string{"{"}
+	for _, kind := range strings.Split(kinds, ",") {
+		b := routeros.PushBlock(address, token, strings.TrimSpace(kind), dialect)
+		if b == "" {
+			return "", fmt.Errorf("unknown push kind %q", kind)
+		}
+		blocks = append(blocks, b)
+	}
+	return strings.Join(append(blocks, "}"), "\n"), nil
+}
+
 func main() {
 	dialect := flag.String("dialect", defaultDialect(), "dialect to render (defaults to the table's own default dialect)")
 	address := flag.String("address", "", "MikroView address (host[:port]) the CA-trust and syslog commands should point at")
 	syslogPort := flag.String("syslog-port", "", "syslog listen address (e.g. \":6514\") or bare port for the syslog step")
-	step := flag.String("step", "all", "catrust, syslog, ruletagging, blocklist, or all")
+	step := flag.String("step", "all", "catrust, syslog, ruletagging, blocklist, push, or all")
 	version := flag.String("version", "", "RouterOS version the blocklist block is written for (-step=blocklist)")
 	undo := flag.String("undo", "", "with -step=blocklist: print the undo for one list key, or all")
 	nul := flag.Bool("nul", false, "with -step=blocklist: separate console commands with NUL bytes")
+	kinds := flag.String("kinds", defaultPushKinds, "with -step=push: comma-separated push kinds")
 	flag.Parse()
+
+	if *step == "push" {
+		out, err := pushBlock(*address, os.Getenv("MV_INGEST_TOKEN"), *kinds, *dialect)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "routeroscommands: %v\n", err)
+			os.Exit(2)
+		}
+		fmt.Println(out)
+		return
+	}
 
 	if *step == "blocklist" {
 		steps, err := blocklistSteps(*version, *undo)
