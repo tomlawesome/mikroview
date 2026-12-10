@@ -188,7 +188,7 @@ describe('StepPaste: the stream line time (#1517 part 2)', () => {
   })
 
   async function timeOf(time: string): Promise<string | null | undefined> {
-    vi.mocked(fetchEvents).mockResolvedValue({ events: [fwEvent(time)], hasMore: false, windowStart: '', serverTime: '' })
+    vi.mocked(fetchEvents).mockResolvedValue({ events: [fwEvent(time)], hasMore: false, cursorEvicted: false, windowStart: '', serverTime: '' })
     render(StepPaste)
     await waitFor(() => expect(document.querySelector('.stream .l')).not.toBeNull())
     return document.querySelector('.stream .l .dim')?.textContent

@@ -3,65 +3,11 @@
 // The pushed-table shapes are declared beside their readers in api.ts.
 export type { RouterIPAddress, RouterTable } from './api'
 
-// Mirrors internal/store/event.go's JSON tags.
-//
-// accept/drop/reject are filter-table verdicts; log is a rule that logs
-// without deciding the packet's fate; marked is a mangle mark rule
-// (mark-connection / mark-routing / mark-packet) and natted is address
-// translation (masquerade / src-nat / dst-nat / redirect). unknown means
-// the parser genuinely could not tell -- see internal/store/event.go for
-// what it will and will not infer. Adding a member here is a
-// deliberately loud change: every Record<Action, ...> in the UI stops
-// type-checking until it has a label and a color. See #437.
-export type Action = 'accept' | 'drop' | 'reject' | 'log' | 'marked' | 'natted' | 'unknown'
-
-export interface FirewallEvent {
-  id: number
-  time: string
-  deviceId: string
-  sourceIp: string
-  action: Action
-  ruleLabel: string
-  // ruleName is a user-configured friendly display name for ruleLabel
-  // (see docs/configuration.md's "Friendly names") -- undefined if none
-  // is configured. ruleLabel stays the raw value for filtering/grouping.
-  ruleName?: string
-  chain: string
-  inInterface?: string
-  outInterface?: string
-  connState?: string
-  protocol?: string
-  srcMac?: string
-  srcIp?: string
-  srcPort?: number
-  dstIp?: string
-  dstPort?: number
-  // srcHostName/dstHostName are the same friendly-name relationship as
-  // ruleName, but for srcIp/dstIp.
-  srcHostName?: string
-  dstHostName?: string
-  // srcPortName/dstPortName (issue #109): same friendly-name
-  // relationship, but for srcPort/dstPort -- undefined whenever the port
-  // is 0/absent or has no matching entity. Unlike ruleName/hostName,
-  // there is no config.yaml fallback source for these (see
-  // internal/naming.Resolver.Port's doc comment): an entity is the only
-  // way a port ever gets a name.
-  srcPortName?: string
-  dstPortName?: string
-  natIp?: string
-  natPort?: number
-  natRaw?: string
-  srcCountry?: string
-  dstCountry?: string
-  length?: number
-  flags?: string
-  raw: string
-  // rawTruncated marks `raw` as having been cut to the server's cap
-  // (store.MaxRawBytes). Set only for lines far longer than any real
-  // RouterOS line, so the row can say so rather than presenting a
-  // shortened line as though it were what the router sent.
-  rawTruncated?: boolean
-}
+// Generated from the Go API types (scripts/apitypes, #1530). This file stays
+// the import facade: each group moves here from a hand-written copy once its
+// Go type carries an //apitype:export directive.
+import type { Action, FirewallEvent, RuleCount, Scope, TimeBucket } from './api.gen'
+export type { Action, EventsResult, FirewallEvent, RuleCount, Scope, TimeBucket } from './api.gen'
 
 // A FirewallEvent as held in the client-side buffer, stamped with the
 // browser's own receipt time. Used for age-based display expiry (see
@@ -232,26 +178,6 @@ export interface MACRegistryEntry {
   firstSeen: string
   lastSeen: string
   lastIp?: string
-}
-
-// Mirrors internal/store/query.go's Result.
-export interface EventsResult {
-  events: FirewallEvent[]
-  hasMore: boolean
-  windowStart: string
-  serverTime: string
-}
-
-// Mirrors internal/store/ring.go's RuleCount.
-export interface RuleCount {
-  rule: string
-  count: number
-}
-
-// Mirrors internal/store/ring.go's TimeBucket.
-export interface TimeBucket {
-  time: string
-  byAction: Partial<Record<Action, number>>
 }
 
 // Mirrors internal/store/ring.go's HourTop (#644 round 21's top
@@ -1616,9 +1542,6 @@ export interface Suggestion {
   firstSeen: string
   updatedAt: string
 }
-
-// Mirrors internal/store's Scope.
-export type Scope = '' | 'internal' | 'external'
 
 // #438 replaced the single "ip" box (matched src OR dst, either raw) with
 // side-scoped srcQuery/dstQuery -- see lib/addressMatch.ts for what each

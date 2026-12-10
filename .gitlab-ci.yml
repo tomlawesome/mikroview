@@ -779,6 +779,9 @@ lint:go:
   script:
     - go build ./...
     - go vet ./...
+    # #1530: frontend/src/lib/api.gen.ts must be what the Go API types
+    # generate; on a difference it prints the command that regenerates it.
+    - go run ./scripts/apitypes -check
     - |
       # Count the files first. A broken git makes `git ls-files` print nothing,
       # gofmt then reads stdin instead of a file list, and the check passes

@@ -79,7 +79,7 @@ function commands(): SetupCommandsResponse {
 const norm = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim()
 
 beforeEach(() => {
-  vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, windowStart: '', serverTime: '' })
+  vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, cursorEvicted: false, windowStart: '', serverTime: '' })
   wizardState.reset()
   wizardRun.reset()
   wizardState.commands = commands()

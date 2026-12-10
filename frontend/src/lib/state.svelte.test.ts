@@ -256,6 +256,7 @@ describe('AppState surfaces a failed refetch/initial load (issue #373)', () => {
     vi.mocked(fetchEvents).mockResolvedValue({
       events: [],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })
@@ -296,6 +297,7 @@ describe('AppState.initialLoadDone (#549)', () => {
     vi.mocked(fetchEvents).mockResolvedValue({
       events: [],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })
@@ -411,7 +413,7 @@ describe('relabel racing an in-flight refetch (#993)', () => {
       () => new Promise((resolve) => { land = resolve }),
     )
     return (events: FirewallEvent[]) =>
-      land({ events, hasMore: false, windowStart: '2026-01-01T00:00:00Z', serverTime: '2026-01-01T00:00:00Z' })
+      land({ events, hasMore: false, cursorEvicted: false, windowStart: '2026-01-01T00:00:00Z', serverTime: '2026-01-01T00:00:00Z' })
   }
 
   it('a refetch snapshotted before a rename cannot resurface the old name by landing after relabel', async () => {
@@ -447,6 +449,7 @@ describe('relabel racing an in-flight refetch (#993)', () => {
     vi.mocked(fetchEvents).mockResolvedValue({
       events: [evt({ id: 1, srcIp: '10.0.0.9', srcHostName: 'android-dhcp' })],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })

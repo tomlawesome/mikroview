@@ -55,6 +55,8 @@ func clampLimit(requested int) int {
 // one side of a connection. ScopeAny (the zero value) applies no
 // restriction, so an unset Query field behaves exactly as before this was
 // added.
+//
+//apitype:export
 type Scope string
 
 const (
@@ -111,6 +113,8 @@ type Query struct {
 }
 
 // Result is the response to a Query.
+//
+//apitype:export EventsResult
 type Result struct {
 	Events  []Event `json:"events"`
 	HasMore bool    `json:"hasMore"`

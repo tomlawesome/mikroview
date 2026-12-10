@@ -161,7 +161,7 @@ describe('StepPaste: the block and Copy', () => {
       lock: 'open',
     } as never)
     vi.mocked(fetchSetupCommands).mockResolvedValue(commands())
-    vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, windowStart: '', serverTime: '' })
+    vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, cursorEvicted: false, windowStart: '', serverTime: '' })
     wizardState.reset()
     wizardRun.reset()
     wizardState.commands = commands()
@@ -334,7 +334,7 @@ describe('StepPaste: the router’s turn -- the track', () => {
       lock: 'open',
     } as never)
     vi.mocked(fetchSetupCommands).mockResolvedValue(commands())
-    vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, windowStart: '', serverTime: '' })
+    vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, cursorEvicted: false, windowStart: '', serverTime: '' })
     wizardState.reset()
     wizardRun.reset()
     wizardState.commands = commands()
@@ -440,7 +440,7 @@ describe('StepPaste: the refused-sender recovery', () => {
       lock: 'open',
     } as never)
     vi.mocked(fetchSetupCommands).mockResolvedValue(commands())
-    vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, windowStart: '', serverTime: '' })
+    vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, cursorEvicted: false, windowStart: '', serverTime: '' })
     wizardState.reset()
     wizardRun.reset()
     wizardState.commands = commands()
@@ -532,7 +532,7 @@ describe('StepPaste: the certificate does not cover the address (#1365)', () => 
       lock: 'open',
     } as never)
     vi.mocked(fetchSetupCommands).mockResolvedValue(commands())
-    vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, windowStart: '', serverTime: '' })
+    vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, cursorEvicted: false, windowStart: '', serverTime: '' })
     wizardState.reset()
     wizardRun.reset()
     wizardState.commands = commands()
@@ -639,7 +639,7 @@ describe('StepPaste: a new enrol token keeps the push and backup parts (A2-R3)',
       lock: 'open',
     } as never)
     vi.mocked(fetchSetupCommands).mockImplementation(async (req) => serverAnswer(req))
-    vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, windowStart: '', serverTime: '' })
+    vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, cursorEvicted: false, windowStart: '', serverTime: '' })
     wizardState.reset()
     wizardRun.reset()
     wizardState.commands = serverAnswer({ address: '192.0.2.1', token: 'ingest0000ingest0000', enrolToken: 'demo0000demo0000demo' })
