@@ -499,6 +499,53 @@ export interface Device {
 export type DeviceStatus = 'live' | 'stale' | 'never_seen';
 // from internal/api.deviceStatusValue
 
+/** DiffOp is DiffLine.Op's vocabulary. */
+type DiffOp = '-' | '+';
+// from internal/routeros/export.DiffOp
+
+/**
+ * droplistEntryResponse is what one entry looks like over the wire --
+ * the CIDR rendered as its canonical string, never the netip.Prefix
+ * struct itself.
+ */
+export interface DroplistEntry {
+  cidr: string;
+  addedBy: string;
+  addedAt: string;
+  reason: string;
+  flagID?: string;
+}
+// from internal/api.droplistEntryResponse
+
+export interface DroplistResponse {
+  listName: string;
+  entries: DroplistEntry[];
+  key: droplistKeyStatus;
+  /**
+   * Routers is one entry per device that has ever pushed an
+   * address-list snapshot -- omitted (not zero-length) when none has,
+   * same as every other router-derived slice in this API.
+   */
+  routers?: droplistRouterStatus[];
+  /**
+   * OwnRangesKnown mirrors Store.OwnRangesKnown(): whether Add's
+   * own-range check has anything to check a candidate against at all,
+   * surfaced here too so the Settings group can tell the operator the
+   * check is still unproven even before they try adding anything (see
+   * ownRangesUnknownWarning).
+   */
+  ownRangesKnown: boolean;
+  /**
+   * Setup is the four RouterOS commands rendered for the address a
+   * router would reach mikroview on -- the "address" query parameter,
+   * falling back to the request's own Host. Key is always the literal
+   * placeholder "<DROP-LIST-KEY>" here: the real value is never shown
+   * on this route, only once, on the mint response (droplistKeyCreateResponse.Scheduler).
+   */
+  setup: Setup;
+}
+// from internal/api.droplistListResponse
+
 /**
  * Enrolment is one device's pending-token state, as GET /api/devices
  * reports it.
@@ -1815,6 +1862,162 @@ type RingReason = 'no-match-in-window' | 'no-logging' | 'paused';
 // from internal/watchlist.RingReason
 
 /**
+ * routerBackupDiffResponse is the comparison of two generations, oldest
+ * named by `from`. Lines carries only what the two do not share.
+ */
+export interface RouterBackupDiff {
+  device: string;
+  from: string;
+  to: string;
+  lines: RouterBackupDiffLine[];
+  same: boolean;
+}
+// from internal/api.routerBackupDiffResponse
+
+/**
+ * DiffLine is one line the two exports do not share. Line is 1-based,
+ * counted in whichever side the line belongs to -- the older one for a
+ * removal, the newer for an addition.
+ */
+export interface RouterBackupDiffLine {
+  op: DiffOp;
+  line: number;
+  text: string;
+}
+// from internal/routeros/export.DiffLine
+
+/**
+ * routerBackupGeneration is one kept generation -- the shape round 44's
+ * strip and newest-pair line are drawn from. Sizes/header are omitted
+ * (via omitempty/omitzero) for whichever half of the pair has not
+ * arrived yet, so the frontend can tell "not here" from "zero bytes".
+ */
+export interface RouterBackupGeneration {
+  id: string;
+  backupArrivedAt?: string;
+  rscArrivedAt?: string;
+  backupBytes?: number;
+  rscBytes?: number;
+  /**
+   * Header is the .backup's header label ("plain" or "encrypted"),
+   * empty until the .backup half of this generation has arrived.
+   */
+  header?: string;
+  /**
+   * Comment/ProtectedAt/ProtectedBy are carried only by an entry in
+   * a router's `protected` array (#1126) -- the admin's note saying
+   * why this one is kept, when they said so and who they were. Absent
+   * from every entry in `generations`, which is the cycling set.
+   */
+  comment?: string;
+  protectedAt?: string;
+  protectedBy?: string;
+}
+// from internal/api.routerBackupGeneration
+
+/**
+ * routerBackupRouter is one router's block (round 44's per-router
+ * strip). Missed/MissedIntervalSeconds/LastArrival together carry the
+ * owner's 2026-09-05 decision: the interval is learned from arrivals,
+ * not the scheduler line, and a router with one push has neither.
+ */
+export interface RouterBackupRouter {
+  device: string;
+  generations: RouterBackupGeneration[];
+  /**
+   * Protected is this router's kept pool (#1126), oldest first like
+   * Generations: generations an admin marked with a comment saying
+   * why. They are not in Generations, do not count towards the ten,
+   * and nothing but an admin releasing one removes them.
+   */
+  protected: RouterBackupGeneration[];
+  intervalKnown: boolean;
+  intervalSeconds?: number;
+  lastArrival?: string;
+  missed: number;
+}
+// from internal/api.routerBackupRouter
+
+/**
+ * routerBackupSwitchResponse is what every call below returns, so the
+ * frontend never has to infer the new state from which call it made --
+ * read back from RouterBackupSwitch.State() itself, never from what was
+ * merely asked for.
+ */
+export interface RouterBackupSwitchState {
+  open: boolean;
+  port?: string;
+}
+// from internal/api.routerBackupSwitchResponse
+
+/**
+ * routerBackupTextResponse is one generation's readable export.
+ * Redacted reports whether mikroview's ingest pass had to take anything
+ * out, so the screen can say so without re-reading the marker comment
+ * out of the text.
+ */
+export interface RouterBackupText {
+  device: string;
+  generation: string;
+  text: string;
+  lines: number;
+  redacted: boolean;
+}
+// from internal/api.routerBackupTextResponse
+
+export interface RouterBackupsResponse {
+  /**
+   * Enabled reports whether a retention key is open and usable -- #394's
+   * "no key, no backups": with this false the drop box refuses every
+   * login and Routers is always empty. False covers two different
+   * situations -- see KeyUnreadable, which says which one.
+   */
+  enabled: boolean;
+  /**
+   * KeyUnreadable is #1264 finding 5: true when history.keyFile names a
+   * file that exists but could not be read (unreadable, truncated,
+   * wrong), as opposed to Enabled being false because no key was
+   * configured at all. The frontend must never render the two the same
+   * way -- a broken key told to "mint a new one" strands every backup
+   * already encrypted under the old one, since minting overwrites the
+   * file rather than repairing it.
+   */
+  keyUnreadable: boolean;
+  routers: RouterBackupRouter[];
+  totalGenerations: number;
+  totalRouters: number;
+  totalBytes: number;
+  /**
+   * LowSpace reports that the vault's filesystem has dropped below
+   * its free-space floor (#1125), so each new arrival now replaces
+   * the oldest ordinary generation instead of adding one. Nothing is
+   * refused while this is true -- it is a warning that older
+   * generations are being cycled out sooner than usual.
+   */
+  lowSpace: boolean;
+  /**
+   * Lock is the optional admin passphrase's state (#956), always
+   * present so the group can render "locked" without a second call.
+   */
+  lock: VaultLock;
+  /**
+   * Port is the SFTP drop box's own listening port (round 44's "arrive
+   * by" row, and the Settings row's "drop box: closed / open on port
+   * N", #1361), empty while the drop box is closed -- a live read of
+   * the same SetupInstance.BackupPortNow() the wizard's step 6 already
+   * reads, not a second copy of anything.
+   */
+  port?: string;
+  /**
+   * Transport is the "deliver by" row (#1494): a live read of the same
+   * store handleSetupCommands renders from, so the group needs no second
+   * fetch.
+   */
+  transport: BackupTransport;
+}
+// from internal/api.routerBackupsResponse
+
+/**
  * RouterSetup is one device's answer, as the device API serves it.
  * ScriptVersion is what the router's own script reported (0 when it has
  * never reported), CurrentVersion is routeros.WizardVersion -- both
@@ -1932,6 +2135,50 @@ export interface RuleUsage {
  */
 export type Scope = '' | 'internal' | 'external';
 // from internal/store.Scope
+
+/**
+ * Setup is the four RouterOS command strings issue #1225's setup card
+ * renders for an operator to paste onto a router by hand: the scheduled
+ * fetch-and-import that keeps the router's drop list current, the
+ * firewall rule that actually blocks it, and the two commands that undo
+ * either one. Nothing here is ever run by mikroview itself -- see this
+ * package's own doc comment: stage 1 through this stage is the store,
+ * the feed and the rendered text only, never a connection out to a
+ * router.
+ */
+interface Setup {
+  /**
+   * Scheduler fetches the .rsc feed every 5 minutes and imports it.
+   * Reaching mikroview over TLS at all depends on the router already
+   * trusting mikroview's CA -- the ingest setup wizard's own
+   * mikroview-ca.crt fetch (internal/routeros/commands.go's
+   * CaTrustCommands) -- which the operator has necessarily already
+   * done if this router's state ever reached the page this is
+   * rendered on.
+   */
+  scheduler: string;
+  /**
+   * Rule adds the firewall rule that actually drops traffic from
+   * ListName.
+   */
+  rule: string;
+  /**
+   * DisableRule turns Rule off without deleting it, so re-enabling
+   * later needs no re-typing.
+   */
+  disableRule: string;
+  /**
+   * EmptyList clears every address ListName currently holds and
+   * disables Scheduler -- without disabling it too, the router's own
+   * 5-minute fetch would pull mikroview's feed again and refill the
+   * list with whatever mikroview still has stored, silently undoing
+   * the emergency stop within five minutes (#1260). Rule is left
+   * alone: the operator's other emergency command, DisableRule, is
+   * what stops enforcement.
+   */
+  emptyList: string;
+}
+// from internal/droplist.Setup
 
 /**
  * setupCommandsRequest is what the wizard sends to render RouterOS
@@ -2438,6 +2685,34 @@ export interface UnattributedSource {
 }
 // from internal/api.unattributedView
 
+/**
+ * vaultLockStatusResponse is what every control above returns, so the
+ * frontend never has to infer the new state from which call it made.
+ */
+export interface VaultLock {
+  passphraseSet: boolean;
+  /** Locked is the vault's own state: no private key held. */
+  locked: boolean;
+  /**
+   * UnlockedForYou is what the calling tab can actually do, which is
+   * the narrower question: another admin's unlock leaves Locked false
+   * and this false.
+   */
+  unlockedForYou: boolean;
+  /**
+   * MinPassphraseLength lets the form refuse early rather than making
+   * the server say no to something it could have said first.
+   */
+  minPassphraseLength: number;
+  /**
+   * MaxCommentLength is backupvault.MaxCommentRunes, served for the
+   * same reason, so the front end does not carry its own copy (#1510).
+   */
+  maxCommentLength: number;
+  idleTimeoutSeconds: number;
+}
+// from internal/api.vaultLockStatusResponse
+
 /** Verdict is an operator's judgement of a flag -- see Flag.Verdict. */
 export type Verdict = 'expected' | 'checked' | 'investigate' | 'resolved';
 // from internal/flags.Verdict
@@ -2795,6 +3070,42 @@ interface dispatchView {
   reason?: string;
 }
 // from internal/api.dispatchView
+
+/**
+ * droplistKeyStatus is the pull key's own status, folded into
+ * GET /api/droplist rather than a separate endpoint -- the settings
+ * group this backs shows the list and the key's state together. At most
+ * one droplist-pull token is ever meant to exist (see
+ * handleDroplistKeyCreate; a rotation that failed or was cut short can
+ * leave a second until the next mint or delete); Present is false and
+ * every other field is its zero value when none does.
+ */
+interface droplistKeyStatus {
+  present: boolean;
+  createdAt?: string;
+  createdBy?: string;
+  lastUsedAt?: string;
+}
+// from internal/api.droplistKeyStatus
+
+/**
+ * droplistRouterStatus is one device's drift against the drop list
+ * (issue #1225): how many of the store's own entries its last pushed
+ * address-list snapshot actually holds, alongside Total (the store's
+ * own entry count, the same for every device) so a caller can render
+ * "N of M" without a second request. Held/Total is a comparison against
+ * what the device says it has, not what the store has just resolved to
+ * be missing -- a device that has never pushed one at all is left out
+ * of the list entirely (see handleDroplistList), rather than reported
+ * here with a zero that would read as "confirmed empty".
+ */
+interface droplistRouterStatus {
+  device: string;
+  held: number;
+  total: number;
+  confirmedAt: string;
+}
+// from internal/api.droplistRouterStatus
 
 /**
  * learningProgressView is engine.LearningProgress on the wire: the

@@ -189,12 +189,13 @@ function backupsWith(device: string): RouterBackupsResponse {
     keyUnreadable: false,
     transport: 'sftp',
     routers: [
-      { device, generations: [{ id: 'g1', backupArrivedAt: '2026-09-01T00:00:00Z', backupBytes: 1024 }], intervalKnown: false, missed: 0 },
+      { device, generations: [{ id: 'g1', backupArrivedAt: '2026-09-01T00:00:00Z', backupBytes: 1024 }], intervalKnown: false, missed: 0, protected: [] },
     ],
     totalGenerations: 1,
     totalRouters: 1,
     totalBytes: 1024,
-    lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, idleTimeoutSeconds: 900 },
+    lowSpace: false,
+    lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, maxCommentLength: 120, idleTimeoutSeconds: 900 },
   }
 }
 
@@ -1165,13 +1166,15 @@ describe('The settings shelf (#633)', () => {
           device: 'rb5009',
           generations: [{ id: 'g1', backupArrivedAt: '2026-09-01T00:00:00Z', backupBytes: 1024 }],
           intervalKnown: false,
+          protected: [],
           missed: 0,
         },
       ],
       totalGenerations: 1,
       totalRouters: 1,
       totalBytes: 1024,
-      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, idleTimeoutSeconds: 900 },
+      lowSpace: false,
+      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, maxCommentLength: 120, idleTimeoutSeconds: 900 },
     })
     render(EngineRoom)
     await settle()
@@ -1603,11 +1606,12 @@ describe("EngineRoom's three newest settings groups (#1218 finding 15)", () => {
       keyUnreadable: false,
       transport: 'sftp',
       port: ':2222',
-      routers: [{ device: 'rb5009', generations: [{ id: 'g1', backupArrivedAt: '2026-09-01T00:00:00Z', backupBytes: 1024 }], intervalKnown: false, missed: 0 }],
+      routers: [{ device: 'rb5009', generations: [{ id: 'g1', backupArrivedAt: '2026-09-01T00:00:00Z', backupBytes: 1024 }], intervalKnown: false, missed: 0, protected: [] }],
       totalGenerations: 1,
       totalRouters: 1,
       totalBytes: 1024,
-      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, idleTimeoutSeconds: 900 },
+      lowSpace: false,
+      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, maxCommentLength: 120, idleTimeoutSeconds: 900 },
     })
     render(EngineRoom)
     await settle()
@@ -1722,7 +1726,8 @@ describe("EngineRoom's three newest settings groups (#1218 finding 15)", () => {
       totalGenerations: 0,
       totalRouters: 0,
       totalBytes: 0,
-      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, idleTimeoutSeconds: 900 },
+      lowSpace: false,
+      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, maxCommentLength: 120, idleTimeoutSeconds: 900 },
     })
     await fireEvent.click(within(backups as HTMLElement).getByRole('button', { name: 'ask again' }))
     await settle()

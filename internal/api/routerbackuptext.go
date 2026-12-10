@@ -27,6 +27,8 @@ import (
 // Redacted reports whether mikroview's ingest pass had to take anything
 // out, so the screen can say so without re-reading the marker comment
 // out of the text.
+//
+//apitype:export RouterBackupText
 type routerBackupTextResponse struct {
 	Device     string `json:"device"`
 	Generation string `json:"generation"`
@@ -37,6 +39,8 @@ type routerBackupTextResponse struct {
 
 // routerBackupDiffResponse is the comparison of two generations, oldest
 // named by `from`. Lines carries only what the two do not share.
+//
+//apitype:export RouterBackupDiff
 type routerBackupDiffResponse struct {
 	Device string            `json:"device"`
 	From   string            `json:"from"`

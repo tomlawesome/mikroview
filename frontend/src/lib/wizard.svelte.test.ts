@@ -536,8 +536,9 @@ describe('the drop box (#1361)', () => {
       totalGenerations: 0,
       totalRouters: 0,
       totalBytes: 0,
+      lowSpace: false,
       port,
-      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, idleTimeoutSeconds: 900 },
+      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, maxCommentLength: 120, idleTimeoutSeconds: 900 },
     }
   }
 

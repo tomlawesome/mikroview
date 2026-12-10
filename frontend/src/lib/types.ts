@@ -8,7 +8,6 @@ export type { RouterIPAddress, RouterTable } from './api'
 // Go type carries an //apitype:export directive.
 import type {
   Action,
-  BackupTransport,
   Definition,
   DefinitionDetection,
   DefinitionParamSchema,
@@ -37,6 +36,8 @@ export type {
   DefinitionParamSchema,
   DetectorScope,
   Device,
+  DroplistEntry,
+  DroplistResponse,
   EnrolmentToken,
   Entity,
   EventsResult,
@@ -66,6 +67,13 @@ export type {
   ReplayReceipt,
   ReplayResult,
   ReputationResult,
+  RouterBackupDiff,
+  RouterBackupDiffLine,
+  RouterBackupGeneration,
+  RouterBackupRouter,
+  RouterBackupsResponse,
+  RouterBackupSwitchState,
+  RouterBackupText,
   RouterosUpgrade,
   RouterosWarningRouter,
   RuleCount,
@@ -88,6 +96,7 @@ export type {
   TuneLoggingRenderResponse,
   TuneLoggingRule,
   UnattributedSource,
+  VaultLock,
   Verdict,
   WatchlistAddressListRef,
   WatchlistBoundary,
@@ -522,209 +531,6 @@ export function filtersFromSearchParams(params: URLSearchParams): Filters {
     rule: params.get('rule') ?? '',
     ruleRegex: params.get('ruleRegex') === 'true',
   }
-}
-
-// VaultLock (#1115, #956) is the optional admin passphrase's state --
-// every control that touches it returns one, and the frontend always
-// replaces what it shows from the object a call returned rather than
-// inferring the new state from which call was made. Mirrors internal/
-// api's vaultLockStatusResponse.
-export interface VaultLock {
-  passphraseSet: boolean
-  // locked is the vault's own state: no private key held anywhere.
-  locked: boolean
-  // unlockedForYou is the narrower, session-scoped question: another of
-  // the admin's own sign-ins can hold the unlock while this is false.
-  unlockedForYou: boolean
-  // minPassphraseLength lets the set/change form refuse early, before
-  // the server has to say no to something it could have said first.
-  minPassphraseLength: number
-  // maxCommentLength is backupvault.MaxCommentRunes, served so the keep
-  // form refuses an over-long comment early without carrying its own
-  // copy of the number (#1510). Counted in characters (runes). The
-  // server always sends it; optional so a lock object built without it
-  // still type-checks, and the form then leaves the refusal to the
-  // server.
-  maxCommentLength?: number
-  idleTimeoutSeconds: number
-}
-
-// GET /api/router-backups (#394, round 44's "router backups" group).
-// Mirrors internal/api's routerBackupsResponse.
-export interface RouterBackupsResponse {
-  // False when the retention key is not open and usable -- #394's "no
-  // key, no backups": the drop box refuses every login and routers is
-  // always empty. False covers two different situations -- see
-  // keyUnreadable, which says which one.
-  enabled: boolean
-  // keyUnreadable (#1264 finding 5): true when history.keyFile names a
-  // file that exists but could not be read (unreadable, truncated,
-  // wrong), as opposed to enabled being false because no key was
-  // configured at all. Never render the two the same way -- telling an
-  // operator with a broken key to mint a new one strands every backup
-  // already encrypted under the old one, since minting overwrites the
-  // file rather than repairing it.
-  keyUnreadable: boolean
-  routers: RouterBackupRouter[]
-  totalGenerations: number
-  totalRouters: number
-  totalBytes: number
-  // The SFTP drop box's own listening port ("arrive by"), a live read
-  // (#1361): absent while the drop box is closed, present the moment an
-  // admin opens it from Settings, with no reload needed.
-  port?: string
-  // The "deliver by" row (#1494): how the wizard's script delivers.
-  transport: BackupTransport
-  lock: VaultLock
-  // True while the vault's own filesystem is nearly full (#1125): every
-  // arrival now replaces the oldest generation instead of adding one.
-  // Nothing is refused while it is true -- releasing a kept backup is
-  // the one thing an admin can do here to free space (#1126).
-  lowSpace?: boolean
-}
-
-// RouterBackupSwitchState is PUT /api/settings/router-backups' answer
-// (#1361): the drop box's on/off control. Read back from the server's
-// own state rather than from which call was made -- the same rule every
-// other settings write in this file follows.
-export interface RouterBackupSwitchState {
-  open: boolean
-  /** The port it is listening on, "" while closed. */
-  port?: string
-}
-
-// One router's block (round 44's per-router strip). IntervalSeconds/
-// LastArrival/Missed together carry the owner's 2026-09-05 decision:
-// the interval is learned from arrivals, not the scheduler line the
-// wizard printed, and a router with one push has neither.
-export interface RouterBackupRouter {
-  device: string
-  generations: RouterBackupGeneration[] // oldest first
-  // The kept pool (#1126), oldest first as well: generations an admin
-  // marked with a comment saying why. They are not in generations, do
-  // not count towards the ten, and only a release takes one out.
-  protected?: RouterBackupGeneration[]
-  intervalKnown: boolean
-  intervalSeconds?: number
-  lastArrival?: string
-  missed: number
-}
-
-// One kept generation -- the shape round 44's strip and newest-pair
-// line are drawn from. The size/arrival fields are absent for whichever
-// half of the pair has not arrived yet, so "not here" reads differently
-// from "zero bytes".
-export interface RouterBackupGeneration {
-  id: string
-  backupArrivedAt?: string
-  rscArrivedAt?: string
-  backupBytes?: number
-  rscBytes?: number
-  // The .backup's header label ("plain" or "encrypted"), absent until
-  // that half of this generation has arrived.
-  header?: string
-  // Carried only by an entry in a router's `protected` array (#1126):
-  // why this one is kept, when that was said and by whom.
-  comment?: string
-  protectedAt?: string
-  protectedBy?: string
-}
-
-// GET /api/router-backups/{device}/{generation}/text (#895): one
-// generation's stored export, as mikroview kept it -- redacted at the
-// point it arrived, so there is nothing here to hide at display time.
-// `redacted` is the server saying its ingest pass had to take something
-// out, so the screen can say so without reading the marker comment out
-// of the text itself.
-export interface RouterBackupText {
-  device: string
-  generation: string
-  text: string
-  lines: number
-  redacted: boolean
-}
-
-// One line two stored exports do not share. `op` is '+' for a line the
-// newer export has and the older did not, '-' the other way round; a
-// line they share is not in the list at all. `line` is counted in
-// whichever side owns it.
-export interface RouterBackupDiffLine {
-  op: '+' | '-'
-  line: number
-  text: string
-}
-
-// GET /api/router-backups/{device}/diff?from=&to= (#895): what changed
-// between two of a router's stored exports, ignoring the date header
-// RouterOS stamps on every one of them. `same` is the empty case said
-// plainly, so the screen never has to read "no lines" as "nothing
-// changed" on its own.
-export interface RouterBackupDiff {
-  device: string
-  from: string
-  to: string
-  lines: RouterBackupDiffLine[]
-  same: boolean
-}
-
-// GET /api/droplist (#1225, #461): the router-pulled block list, third
-// of Settings' admin-only "what mikroview holds" groups alongside keys
-// and router backups. Mirrors internal/api's droplistResponse.
-export interface DroplistEntry {
-  cidr: string
-  addedBy: string
-  addedAt: string
-  reason: string
-  // Set when the entry came from a flag's "block…" action -- the row's
-  // "from flag" link opens that flag. Absent for an entry typed in by
-  // hand.
-  flagID?: string
-}
-
-// One router's own account of what it is holding, from the last
-// address-list snapshot it pushed -- held/total let a mismatch (the
-// router dropped some, or has more than mikroview knows about) read at
-// a glance rather than as a bare count.
-interface DroplistRouterHold {
-  device: string
-  held: number
-  total: number
-  confirmedAt: string
-}
-
-// The pull key's state -- present says whether the router can fetch the
-// list at all; the rest is provenance for the key row, all absent until
-// one is minted.
-interface DroplistKeyInfo {
-  present: boolean
-  createdAt?: string
-  createdBy?: string
-  lastUsedAt?: string
-}
-
-// The setup card's four printed blocks -- never applied by mikroview,
-// only ever copied and pasted onto the router by hand. scheduler carries
-// the `<DROP-LIST-KEY>` placeholder here; POST /api/droplist/key's own
-// response carries the same line with the real key filled in.
-interface DroplistSetup {
-  scheduler: string
-  rule: string
-  disableRule: string
-  emptyList: string
-}
-
-export interface DroplistResponse {
-  listName: string
-  entries: DroplistEntry[]
-  key: DroplistKeyInfo
-  // Absent or empty when no router has pushed an address-list snapshot
-  // yet -- distinct from an empty array meaning "reported and holds
-  // nothing".
-  routers?: DroplistRouterHold[]
-  // False until some router has reported its own address ranges -- new
-  // entries can't be checked against them until then.
-  ownRangesKnown: boolean
-  setup: DroplistSetup
 }
 
 // --- RouterOS version-aware commands (#436) --------------------------

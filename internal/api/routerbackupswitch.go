@@ -59,6 +59,8 @@ type routerBackupSwitchRequest struct {
 // frontend never has to infer the new state from which call it made --
 // read back from RouterBackupSwitch.State() itself, never from what was
 // merely asked for.
+//
+//apitype:export RouterBackupSwitchState
 type routerBackupSwitchResponse struct {
 	Open bool   `json:"open"`
 	Port string `json:"port,omitempty"`
