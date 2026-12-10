@@ -11,6 +11,10 @@ vulnerable code is not in MikroView's execute path (the VEX
 "vulnerable_code_not_in_execute_path" status) and the issue tracks moving
 off the vulnerable version. An entry no reachable finding names any more is
 stale and fails the gate, so the list cannot outlive the reason for it.
+
+The stream must hold a govulncheck "config" object: an empty or truncated
+output (the scan did not run, or died before writing anything) would
+otherwise read as "nothing found" and pass (#1559, review note on #1558).
 """
 import json
 import sys
@@ -29,27 +33,33 @@ def read_stream(text):
         yield obj
 
 
-def reachable_ids(path):
+def scan(path):
+    """Return (reachable OSV ids, whether a config object was seen)."""
     ids = set()
+    has_config = False
     with open(path, encoding="utf-8") as f:
         for obj in read_stream(f.read()):
+            if isinstance(obj, dict) and isinstance(obj.get("config"), dict):
+                has_config = True
             finding = obj.get("finding") if isinstance(obj, dict) else None
             if not isinstance(finding, dict):
                 continue
             trace = finding.get("trace") or []
             if trace and isinstance(trace[0], dict) and trace[0].get("function"):
                 ids.add(finding.get("osv"))
-    return ids
+    return ids, has_config
 
 
 def main(argv):
     if len(argv) != 3:
         print(__doc__.strip().splitlines()[2], file=sys.stderr)
         return 2
-    found = reachable_ids(argv[1])
+    found, has_config = scan(argv[1])
     with open(argv[2], encoding="utf-8") as f:
         entries = json.load(f)
     problems = []
+    if not has_config:
+        problems.append(f"{argv[1]}: no govulncheck config object -- empty or truncated output")
     if not isinstance(entries, list):
         problems.append(f"{argv[2]}: must be a JSON list")
         entries = []
