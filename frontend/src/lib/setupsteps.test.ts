@@ -818,6 +818,20 @@ describe('the forced-past record', () => {
     expect(router[1].witnessed).toBe(false)
   })
 
+  // The server routes a witnessed mark into witnesses, never into marks
+  // (internal/setup), so one found in marks is not a decision: it must
+  // not close the step, nor render as "forced past by" nobody.
+  it('ignores a witnessed mark that turns up in marks', () => {
+    const stray = status({
+      marks: [{ step: 2, outcome: 'witnessed', actor: '', at: '2026-08-23T09:00:00Z' }],
+    })
+    const ledger = buildLedger(stray, [], 'h')
+    expect(ledger[2].key).toBe('syslog')
+    expect(ledger[2].outcome).toBe('open')
+    expect(ledger[2].receipt).toBe('')
+    expect(ledger[2].witnessed).toBe(false)
+  })
+
   it('says the check could not run when the problem is on mikroview’s side', () => {
     const ledger = buildLedger(
       status({ instance: { ...status().instance, certificateCoversAddress: false, addressHost: '192.0.2.99' } }),
