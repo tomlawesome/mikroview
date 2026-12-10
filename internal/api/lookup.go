@@ -15,6 +15,8 @@ import (
 // folded into the reputation score: a datacenter label covers >10% of
 // IPv4, so turning it into suspicion belongs behind direction and
 // weighting decided elsewhere, not here.
+//
+//apitype:export ReputationResult
 type lookupResponse struct {
 	reputation.Result
 	NetClass *netClassView `json:"netClass,omitempty"`

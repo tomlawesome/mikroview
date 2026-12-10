@@ -30,6 +30,7 @@ import (
 
 var persistLog = logging.New("flags")
 
+//apitype:export FlagType
 type Type string
 
 const (
@@ -215,6 +216,8 @@ type Evidence struct {
 // reason NATInfo just below is its own copy rather than
 // internal/engine.NATInfo: the store's persisted shape belongs to this
 // package, not to whichever evaluator happens to produce it today.
+//
+//apitype:export
 type HostPort struct {
 	Host string `json:"host"`
 	Port int    `json:"port"`
@@ -230,6 +233,8 @@ type NATInfo struct {
 }
 
 // Flag is one raised, human-clearable signal.
+//
+//apitype:export
 type Flag struct {
 	ID        string    `json:"id"`
 	Type      Type      `json:"type"`
@@ -406,6 +411,8 @@ type expectationSnapshot struct {
 }
 
 // Verdict is an operator's judgement of a flag -- see Flag.Verdict.
+//
+//apitype:export
 type Verdict string
 
 // The four verdicts (#640). Every flag ends as one of them: either
@@ -467,6 +474,8 @@ func (v Verdict) Remembered() bool {
 // Type every time. Counts episode starts (Add/AddWithConfidence/
 // AddWithDetail's isNew), not every re-fire -- see bumpTimeSeriesLocked's
 // doc comment for why.
+//
+//apitype:export
 type FlagTimeBucket struct {
 	Time   time.Time       `json:"time"`
 	ByType map[Type]uint64 `json:"byType"`
@@ -499,6 +508,8 @@ const ExpectationTolerance = 1.5
 // additive JSON with an omit-when-unset tag, so an exclusion written
 // before this change reads back with Size nil and keeps meaning exactly
 // what it always meant. There is no migration and none is needed.
+//
+//apitype:export
 type Exclusion struct {
 	ID     string `json:"id"`
 	Type   Type   `json:"type"`

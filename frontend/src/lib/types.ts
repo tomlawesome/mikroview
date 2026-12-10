@@ -21,15 +21,22 @@ export type {
   Device,
   EnrolmentToken,
   EventsResult,
+  Exclusion,
   FirewallEvent,
+  Flag,
+  FlagTimeBucket,
+  FlagType,
+  HostPort,
   HourTopBucket,
   LoggingLeftover,
   MACRegistryEntry,
   RefusedSender,
+  ReputationResult,
   RuleCount,
   Scope,
   TimeBucket,
   UnattributedSource,
+  Verdict,
 } from './api.gen'
 
 // A FirewallEvent as held in the client-side buffer, stamped with the
@@ -515,81 +522,6 @@ export interface ApiToken {
   value?: string
 }
 
-// Mirrors internal/reputation/reputation.go's Result.
-export interface ReputationResult {
-  ip: string
-  ports?: number[]
-  hostnames?: string[]
-  vulns?: string[]
-  tags?: string[]
-  abuseScore?: number
-  totalReports?: number
-  countryCode?: string
-  isp?: string
-  // usageType/isTor (issue #58): AbuseIPDB-only, same as abuseScore --
-  // absent when that source isn't configured or has nothing to report.
-  usageType?: string
-  isTor?: boolean
-  // netClass (issue #114): mikroview's own local attribution of the IP to
-  // a Tor exit / VPN / datacenter / privacy relay, from the network-class
-  // feeds. Present only on a live lookup (not on a flag's captured
-  // reputation snapshot), and only when the IP matched a listed range.
-  // Display context, never a score.
-  netClass?: NetClass
-}
-
-interface NetClass {
-  category: string
-  source: string
-  label: string
-  detail?: string
-  // Pre-rendered "Label (Detail)", so the UI does not reassemble it.
-  display: string
-}
-
-// Mirrors internal/flags.Flag's JSON tags.
-export type FlagType =
-  | 'port_scan'
-  | 'activity_spike'
-  | 'critical_port'
-  | 'global_spike'
-  | 'distributed_brute_force'
-  | 'outbound_anomaly'
-  | 'internal_recon'
-  | 'rule_spike'
-  | 'repeated_drops'
-  | 'low_slow_scan'
-  | 'off_hours_activity'
-  | 'device_silence'
-  // new_device (issue #103 phase 1): raised directly from the ingest
-  // path (main.go), not through internal/detect like every other flag
-  // type above -- see internal/flags.TypeNewDevice. This is exactly the
-  // divergence DetectorName's doc comment below used to warn about: it
-  // has no corresponding detector-settings entry (no on/off toggle, no
-  // scope), so it must NOT be added to DetectorName.
-  | 'new_device'
-  // stale_rule (issue #102): raised by a standalone periodic sweep (see
-  // internal/detect.StaleRuleDetector), not the generic per-event
-  // detector-enable/scope pipeline every DetectorName-backed type goes
-  // through -- same "no matching detector-settings entry" exception as
-  // new_device above, not an oversight.
-  | 'stale_rule'
-  // unexpected_mail_sender (issue #108): a LAN source, untagged
-  // "trusted-mail-sender" in the entities store, originating an
-  // outbound connection to an external destination on an SMTP port (25,
-  // 465, 587) -- see internal/flags.TypeUnexpectedMailSender. Always on
-  // and deterministic (no threshold/window to tune), so like
-  // new_device/stale_rule above it has no matching DetectorName entry.
-  | 'unexpected_mail_sender'
-  // known_bad_ip (issue #113 Part B): a source IP matching a locally-
-  // cached CIDR range from a vetted threat-intel feed (Spamhaus DROP/
-  // EDROP by default -- see internal/blocklist's doc comment). Raised
-  // directly from internal/detect.Observe on a deterministic list-
-  // membership check, not gated by DetectorName/Scope -- same "no
-  // matching detector-settings entry" exception as new_device/stale_rule
-  // above.
-  | 'known_bad_ip'
-
 // The definition ids the engine room's watchers station carries
 // hand-written copy for (lib/detectorCopy.ts). No longer a closed set of
 // everything the server evaluates: GET /api/definitions lists every
@@ -972,185 +904,6 @@ export interface RuleUsage {
   firstSeen: string
   lastSeen: string
   count: number
-}
-
-// Mirrors internal/flags.NATInfo's JSON tags.
-interface NATInfo {
-  ip?: string
-  port?: number
-  raw?: string
-}
-
-// Mirrors internal/flags.HostPort's JSON tags -- one (destination host,
-// destination port) combination actually observed together on a single
-// event (issue #654). Never build this by crossing Evidence.hosts against
-// Evidence.ports: those are independent sets, and pairing every host with
-// every port implies combinations that were never seen (see #654 -- the
-// motivating case is a future watchlist draft that would otherwise offer
-// to permit connections the device never made).
-export interface HostPort {
-  host: string
-  port: number
-}
-
-// Mirrors internal/flags.Evidence's JSON tags -- structured supporting
-// detail beyond a flag's free-text `detail` string. Which fields a given
-// flag actually has depends on its type; see internal/detect.Scope's
-// doc comment (or docs/configuration.md) for exactly which.
-interface Evidence {
-  ports?: number[]
-  hosts?: string[]
-  nat?: NATInfo
-  // pairs/pairsTotal/pairsTotalIsFloor (#654): critical_port, and since
-  // #641 outbound_anomaly and internal_recon, whose pairs are what an
-  // expected verdict permits and what a "watch for this" draft is built
-  // from. pairs is capped the same way ports/hosts are (see
-  // internal/engine's maxEvidencePairs); pairsTotal is the distinct-pair
-  // count before that display cap, present only when the cap actually
-  // truncated the list -- absent (undefined) means pairs is already the
-  // complete set. A consumer must check pairsTotal, not just
-  // pairs.length, before treating the list as complete (issue #654's
-  // "never silently truncate" requirement).
-  //
-  // pairsTotal is itself bounded (internal/engine's
-  // maxEvidencePairsTracked, a resource-safety cap independent of the
-  // display cap -- see that constant's own doc comment for why an
-  // exact count isn't worth an unbounded map): past that second
-  // ceiling, pairsTotal stops growing and pairsTotalIsFloor is true,
-  // meaning pairsTotal is a lower bound ("at least this many"), not the
-  // real count. A consumer must render that case as "50 of 200+", never
-  // a flat "50 of 200" -- see pairsTruncated/pairsTruncationLabel in
-  // lib/evidencePairs.ts.
-  pairs?: HostPort[]
-  pairsTotal?: number
-  pairsTotalIsFloor?: boolean
-  // srcMac (#654): currently only port_scan and repeated_drops, and only
-  // when the triggering event's source was a local device -- absent for
-  // every other detector and for an external source. Lets a consumer
-  // identify the device by MAC (stable across a DHCP lease change)
-  // instead of by IP.
-  srcMac?: string
-}
-
-// Mirrors internal/flags.Exclusion's JSON tags -- one recorded
-// expectation for a (Type, Target) pair (#640; read by
-// ExpectationsLedger.svelte). id is the same flagID(Type, Target) key a
-// Flag's own id already uses.
-export interface Exclusion {
-  id: string
-  type: FlagType
-  target: string
-  // #640 turned an exclusion into a sized expectation, and these three
-  // are what the ledger (ExpectationsLedger.svelte) reads. All optional
-  // because the Go side omits them when empty and because an entry
-  // recorded before #640 genuinely has none.
-  //
-  // size is the measure recorded when the expectation was made -- the
-  // firing the operator judged normal. Absent (not zero) means the
-  // detector declares no size, which is the older, blunter "ignore this
-  // host on this detector": the row reads "any size" rather than "up
-  // to 0", which is the opposite meaning.
-  size?: number
-  // How many firings this expectation has suppressed -- the ledger's
-  // evidence that it is earning its place.
-  absorbed?: number
-  // When the expectation was first recorded, RFC 3339.
-  since?: string
-}
-
-// An operator's judgement of a flag (#640), set via
-// POST /api/flags/{id}/verdict. Every flag ends as one of these four --
-// there is no way to dismiss one without a judgement:
-//
-//   - 'expected': normal for this host, at this size. Clears, and
-//     records an expectation that absorbs further firings within 1.5x
-//     the size this one had.
-//   - 'checked': looked at, fine this time. Clears, suppresses nothing,
-//     and is remembered so a re-fire can say when it was checked.
-//   - 'investigate': of concern, being looked at. The one verdict that
-//     leaves the flag open; the row then offers expected or resolved.
-//   - 'resolved': dealt with, normally by a firewall change. Clears, and
-//     deliberately does not suppress -- if it comes back, the fix was
-//     not what was intended.
-export type Verdict = 'expected' | 'checked' | 'investigate' | 'resolved'
-
-export interface Flag {
-  id: string
-  type: FlagType
-  target: string
-  detail: string
-  count: number
-  firstSeen: string
-  lastSeen: string
-  cleared: boolean
-  clearedAt?: string
-  // 0-100, present only for detectors that make a statistical judgment
-  // call rather than a deterministic threshold crossing (currently just
-  // activity_spike's per-host baseline) -- absent means "not scored," not
-  // "zero confidence."
-  confidence?: number
-  // A reputation snapshot captured *at raise time* (not fetched live) --
-  // only present for single-IP detectors with a reputation key
-  // configured. Reuses ReputationResult rather than a separate type.
-  reputation?: ReputationResult
-  // The target's ISO 3166-1 alpha-2 country code, from the same GeoIP
-  // lookup already applied to the underlying event -- absent for an
-  // internal target or when GeoIP isn't configured.
-  country?: string
-  // Structured supporting evidence -- see Evidence's own doc comment.
-  // Absent/empty for detectors with nothing beyond `detail` to show.
-  evidence?: Evidence
-  // Mirrors internal/flags.Flag.Provisional (#642): true for a flag
-  // raised while its judgement's baseline had not yet cleared its
-  // history floor -- a z-score existed but was not yet trusted. Absent
-  // (omitempty on the wire) is the common case and means settled, same
-  // "absence is the default" convention verdict/confidence above
-  // already follow. Fixed at episode start, same as firstSeen -- it does
-  // not flip to false in place if the same episode's baseline later
-  // clears its floor (see internal/flags.Store.add's own doc comment).
-  provisional?: boolean
-  // Verdict/verdictBy/verdictAt (#638, #640): all three present together
-  // or all absent -- absent means never judged, not "judged with no
-  // opinion." verdictBy is the account that judged it; verdictAt is
-  // RFC3339.
-  verdict?: Verdict
-  verdictBy?: string
-  verdictAt?: string
-  // priorVerdict/priorVerdictAt (#640): the checked or resolved
-  // judgement this pair carried the last time it was cleared, kept
-  // across the re-fire that resets `verdict`. Present only on a flag
-  // that has come back after one of those two verdicts -- which is
-  // exactly when the card says "you checked this on 2 Sept and found it
-  // fine" or "resolved on 2 Sept -- it's back".
-  priorVerdict?: Verdict
-  priorVerdictAt?: string
-  // note/priorNote (#1232): the operator's own reason for the verdict,
-  // written in the drawer before the verdict was clicked, and the one
-  // the remembered priorVerdict carried. Both always optional -- absent
-  // is the ordinary case, and a verdict never requires one. The note
-  // belongs to the verdict: it is discarded when the verdict is undone,
-  // and carried to priorNote on a revival exactly as verdict is carried
-  // to priorVerdict.
-  note?: string
-  priorNote?: string
-  // size/expectedSize (#640): this firing's own size (the measure the
-  // detector compares against its threshold -- distinct ports for
-  // port_scan, and so on), and the size an expectation for this pair had
-  // recorded when this firing broke past it. expectedSize is present
-  // only on a firing an expectation refused to absorb, so its presence
-  // is exactly the "expected up to 30, saw 120" case. Both absent for a
-  // detector that declares no size.
-  size?: number
-  expectedSize?: number
-}
-
-// Mirrors internal/flags.FlagTimeBucket's JSON tags -- same shape
-// convention as TimeBucket above, but counting newly-raised flag
-// episodes by Type instead of raw events by Action. byType omits types
-// with a zero count for a given minute.
-export interface FlagTimeBucket {
-  time: string
-  byType: Partial<Record<FlagType, number>>
 }
 
 // Mirrors internal/matchlog.Identity's JSON tags (#243) -- a device's

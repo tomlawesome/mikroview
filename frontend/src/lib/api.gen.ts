@@ -200,6 +200,144 @@ export interface EventsResult {
 }
 // from internal/store.Result
 
+/**
+ * Evidence is structured supporting detail beyond the free-text Detail
+ * string -- which detector populates which field:
+ *   - Ports: port_scan's distinct ports touched (capped, see
+ *     internal/detect's maxEvidencePorts).
+ *   - Hosts: distributed_brute_force's distinct source IPs,
+ *     outbound_anomaly's/internal_recon's distinct destinations
+ *     (capped, see internal/detect's maxEvidenceHosts).
+ *   - NAT: repeated_drops' triggering event's NAT translation info,
+ *     when present.
+ *   - Pairs/PairsTotal/PairsTotalIsFloor (#654): the distinct
+ *     (destination host, destination port) combinations actually seen
+ *     together -- critical_port's, and since #641 outbound_anomaly's and
+ *     internal_recon's, which is what makes an expected verdict able to
+ *     permit exactly what a device was seen doing rather than the cross
+ *     product of two lists. Capped for display at internal/engine's maxEvidencePairs
+ *     (== maxEvidencePorts, see that constant's own doc comment for why).
+ *     Ports and Hosts above are independent sets -- crossing them implies
+ *     every combination was seen, which for a detector recording many of
+ *     each is almost never true (this is the #641 watchlist-draft problem
+ *     the issue names: 20 hosts x 50 ports reading as up to 1000
+ *     permitted connections a device never made). Pairs is what a caller
+ *     should build a "permit exactly this" draft from instead of
+ *     Ports x Hosts. PairsTotal is the distinct-pair count before the
+ *     display cap, present whenever Pairs is truncated by it, so a
+ *     caller can say "50 of 214 pairs" rather than showing 50 and
+ *     reading as complete -- the same "never silently truncate" rule
+ *     #379 already established for a wrong Detail sentence, applied
+ *     here to a structured list instead. That count itself is bounded
+ *     for the same resource-safety reason the display list is
+ *     (internal/engine's maxEvidencePairsTracked -- attacker-controlled
+ *     traffic must never size an unbounded map), so past that second,
+ *     larger ceiling PairsTotal stops being exact and PairsTotalIsFloor
+ *     is true; a caller must then render it as a lower bound ("50 of
+ *     200+"), never as the precise-looking flat number it would
+ *     otherwise look like.
+ *   - SrcMAC (#654): the triggering event's source MAC address, present
+ *     only where the detector declared it (currently port_scan and
+ *     repeated_drops -- see internal/engine's EvidenceMAC) and the
+ *     source was a local device. A flag identifying its subject only by
+ *     IP silently stops matching that device the moment its DHCP lease
+ *     changes; SrcMAC lets a consumer key on the same MAC-preferred
+ *     identity matchlog.Identity already uses instead.
+ *
+ * Zero value (all fields empty/nil) is valid and common -- most
+ * detectors (activity_spike, rule_spike, global_spike, stale_rule,
+ * unexpected_mail_sender) have nothing here at all, since their Detail
+ * string already says everything there is to say.
+ *
+ * Pairs, PairsTotal, PairsTotalIsFloor and SrcMAC are additive fields,
+ * following Provisional's own precedent on Flag (see that field's doc
+ * comment): they round-trip through JSON like every other field here,
+ * need no migration, and are simply absent (the Go zero value) on a flag
+ * persisted before #654 -- there is nothing to backfill, since Evidence
+ * is always overwritten wholesale on a re-fire (see add(), "f.Evidence =
+ * evidence") rather than accumulated, so no existing flag's evidence is
+ * retroactively wrong for lacking values #654 didn't exist to record yet.
+ */
+interface Evidence {
+  ports?: number[];
+  hosts?: string[];
+  nat?: NATInfo;
+  pairs?: HostPort[];
+  pairsTotal?: number;
+  pairsTotalIsFloor?: boolean;
+  srcMac?: string;
+}
+// from internal/flags.Evidence
+
+/**
+ * Exclusion is one permanently-excluded (Type, Target) pair -- see
+ * Store.Exclude's doc comment. ID is the same flagID(Type, Target) key
+ * flags themselves use, included so a caller (the admin exclusions API)
+ * can operate on an entry without recomputing it and without ambiguity
+ * from splitting it back apart (Target can itself contain ":", e.g. an
+ * IPv6 address, which would make that split ambiguous).
+ *
+ * #640 grew it from a flat "never flag this again" into a *sized*
+ * expectation: "this much of this, from this host, is normal." The key
+ * is unchanged -- still (Type, Target) -- and every added field is
+ * additive JSON with an omit-when-unset tag, so an exclusion written
+ * before this change reads back with Size nil and keeps meaning exactly
+ * what it always meant. There is no migration and none is needed.
+ */
+export interface Exclusion {
+  id: string;
+  type: FlagType;
+  target: string;
+  /**
+   * Size is the measure recorded when this expectation was made --
+   * whatever the detector declares its size to be (distinct ports for
+   * port_scan, events in the window for activity_spike, and so on: see
+   * internal/engine's shipped size declarations). Compared against a
+   * later firing's own size through Absorbs.
+   *
+   * nil means "this expectation has no size", which is both the
+   * pre-#640 shape read back off disk and what a detector that
+   * declares no size produces. It reads as the original, blunter
+   * meaning: ignore this host on this detector outright. That is a
+   * deliberate, documented fallback, not a degraded case -- some
+   * detectors genuinely have no count to be normal at (device_silence
+   * is an absence, known_bad_ip is list membership), and pretending
+   * otherwise would put a made-up number on the ledger.
+   */
+  size?: number;
+  /**
+   * Absorbed counts firings this expectation has suppressed. It is the
+   * evidence the entry is earning its place -- the ledger (#640 part C)
+   * shows it, and an expectation absorbing nothing is a candidate for
+   * pruning.
+   */
+  absorbed?: number;
+  /**
+   * Since is when this expectation was first recorded. Zero (omitted)
+   * for an exclusion written before #640, which has no such record --
+   * the ledger renders that absence rather than inventing a date.
+   */
+  since?: string;
+  /**
+   * Permitted is what each expected verdict on this pair wrote onto the
+   * watchlist as well as here (#641): the device's evidence pairs,
+   * recorded as permitted destinations on its inverted entry. One
+   * record per verdict, appended in the order the verdicts were given.
+   *
+   * It lives on the expectation rather than in a store of its own
+   * because the two halves are one act and the ledger (#640 part C)
+   * shows them together: the detector learned a size, and the device
+   * was allowed these destinations. Part C is what prunes them; this
+   * package only has to be able to say what was added, by which
+   * verdict, and when -- see PermittedRecord.
+   *
+   * Additive, omitted when empty, so an expectation recorded before
+   * #641 reads back with nothing here and means exactly what it did.
+   */
+  permitted?: PermittedRecord[];
+}
+// from internal/flags.Exclusion
+
 /** Event is a single parsed firewall log line from a RouterOS device. */
 export interface FirewallEvent {
   id: number;
@@ -278,6 +416,203 @@ export interface FirewallEvent {
 }
 // from internal/store.Event
 
+/** Flag is one raised, human-clearable signal. */
+export interface Flag {
+  id: string;
+  type: FlagType;
+  target: string;
+  detail: string;
+  count: number;
+  firstSeen: string;
+  lastSeen: string;
+  cleared: boolean;
+  clearedAt?: string;
+  /**
+   * Confidence is 0-100, set only by detectors that make a statistical
+   * judgment call rather than a deterministic threshold crossing (e.g.
+   * the per-host activity baseline -- see internal/detect/host_baseline.go).
+   * nil (omitted from JSON) means "not scored" -- a plain threshold
+   * detector is exactly as confident as the count it reports, so
+   * attaching a number there would be noise, not signal.
+   */
+  confidence?: number;
+  /**
+   * ReputationFloor is the last reputation-informed minimum confidence
+   * applied to this flag (see RaiseConfidenceFloor, internal/detect's
+   * async AbuseIPDB-informed check) -- reapplied against Confidence on
+   * every subsequent re-fire so a later, purely behavioral confidence
+   * recompute never silently discards reputation evidence gathered
+   * earlier in the same episode. nil means no reputation floor has
+   * been applied (either not configured, not looked up yet, or the
+   * target has no reputation data).
+   */
+  reputationFloor?: number;
+  /**
+   * Reputation is a snapshot of the target's reputation *as of when
+   * this episode's async lookup resolved*, not fetched live on read --
+   * the point is "what did this look like when it fired." Only ever
+   * set for single-IP detectors (see internal/detect's
+   * maybeCheckReputation) -- group detectors' async check still
+   * informs ReputationFloor/Confidence the same way, but there's no
+   * single coherent snapshot to attach when many different IPs were
+   * sampled.
+   */
+  reputation?: Result;
+  /**
+   * Country is the target's ISO 3166-1 alpha-2 code, from the same
+   * GeoIP lookup already performed at ingest time
+   * (store.Event.SrcCountry) -- captured synchronously at raise time,
+   * no extra lookup. Empty for an internal target or when GeoIP isn't
+   * configured.
+   */
+  country?: string;
+  /**
+   * Evidence is structured supporting detail beyond Detail -- see
+   * Evidence's own doc comment.
+   */
+  evidence?: Evidence;
+  /**
+   * Provisional marks a flag raised while its judgement's baseline had
+   * not yet cleared its history floor -- internal/engine.Baseline's
+   * warm-up gating (docs/decisions/evaluation-engine.md section 1,
+   * #368's fix made a chassis contract). false (the default, omitted
+   * from JSON) is correct for every flag raised today: nothing wires a
+   * detector onto internal/engine.Baseline yet -- that is #405's job.
+   * This field, and its matchlog.Record counterpart, land now
+   * (additive, no migration needed) so the persisted shape and its
+   * round trip are proven ahead of anything setting it to true.
+   */
+  provisional?: boolean;
+  /**
+   * Size is this firing's own size: the measure the detector compares
+   * against its threshold (#640) -- distinct ports for port_scan,
+   * events in the window for activity_spike, and so on. Supplied by
+   * whatever raised the flag; see internal/engine's shipped size
+   * declarations for what each detector calls its size.
+   *
+   * nil (omitted) means the detector declares no size, the same
+   * "nil means not scored" convention Confidence above already uses.
+   * It is what an expectation on this pair records, and what a later
+   * firing is judged against -- see Exclusion.Absorbs.
+   */
+  size?: number;
+  /**
+   * ExpectedSize is the size an expectation for this (Type, Target)
+   * had recorded at the moment this flag was raised past it -- set
+   * only on a firing that an existing expectation refused to absorb,
+   * so a card can read "expected up to 30, saw 120" from
+   * ExpectedSize and Size together.
+   *
+   * nil (omitted) is the ordinary case: no expectation exists for this
+   * pair, so nothing was expected and nothing was exceeded.
+   */
+  expectedSize?: number;
+  /**
+   * Verdict is an operator's judgement of this flag (#640, replacing
+   * #638's expected/noise/real): expected (normal for this host, and
+   * an expectation recorded for it), checked (looked at, fine this
+   * time), investigate (of concern, being looked at) or resolved
+   * (dealt with, normally a firewall change). Empty (omitted from
+   * JSON) means unjudged -- same "empty is the common, unset case"
+   * convention Provisional above follows. Set only through SetVerdict,
+   * which also owns VerdictBy/VerdictAt/Note and, for the three that
+   * clear, reuses clearLocked rather than duplicating it.
+   */
+  verdict?: Verdict;
+  /**
+   * PriorVerdict is the checked-or-resolved judgement this pair
+   * carried when it was last cleared, kept across the revival that
+   * wipes Verdict (#640). It is what makes a returning flag able to
+   * say "you checked this on 2 Sept and found it fine" or "resolved on
+   * 2 Sept -- it's back": both verdicts clear the flag and suppress
+   * nothing, so the only trace they leave is this memory.
+   *
+   * Only checked and resolved are remembered. Expected leaves an
+   * expectation instead, and a flag that returns past one already says
+   * so with Size/ExpectedSize; investigate never clears, so there is
+   * no revival to carry it over.
+   */
+  priorVerdict?: Verdict;
+  /**
+   * PriorVerdictAt is when PriorVerdict was given -- the date the
+   * returning card reads. Zero (omitted) exactly when PriorVerdict is
+   * empty, same omitzero convention as VerdictAt below.
+   */
+  priorVerdictAt?: string;
+  /**
+   * VerdictBy is the account that set Verdict -- empty exactly when
+   * Verdict is empty.
+   */
+  verdictBy?: string;
+  /**
+   * VerdictAt is when Verdict was set -- zero (omitted, same
+   * omitzero convention as ClearedAt) exactly when Verdict is empty.
+   */
+  verdictAt?: string;
+  /**
+   * Note is the operator's own reason for the verdict (#1232): free
+   * text they wrote while looking at the flag, kept with the
+   * judgement they then chose, so a flag that returns can say not
+   * only that a decision happened but why. Always optional -- empty
+   * (omitted) is the ordinary case.
+   *
+   * It belongs to the verdict, not to the flag: SetVerdict carries
+   * it, SetNote edits it afterwards, and UndoVerdict zeroes it with
+   * Verdict/VerdictBy/VerdictAt (owner, 2026-09-13: "if the verdict
+   * is undone, the note is lost"). One note, overwritten in place --
+   * the same "no history of a changed mind" this store keeps for the
+   * verdict itself, so there is nothing here to prune or cap.
+   *
+   * This is the only copy. The audit log records that a note was
+   * attached, edited or withdrawn and never the text (#1232's
+   * ratified §3), which is what lets "lost on undo" mean exactly one
+   * thing rather than leaving the words standing in a second home.
+   */
+  note?: string;
+  /**
+   * PriorNote is the note that came with PriorVerdict, kept across a
+   * revival the same way and under the same rule (#1232): what the
+   * operator wrote last time, for the drawer to read back beside the
+   * returning sentence. Empty exactly when PriorVerdict is, since
+   * the note travels with the verdict it explains -- and empty too
+   * when the remembered verdict simply carried no note.
+   */
+  priorNote?: string;
+}
+// from internal/flags.Flag
+
+/**
+ * FlagTimeBucket is one point in Store.TimeSeries: counts of newly-raised
+ * episodes by Type for a single one-minute window -- same shape
+ * convention as internal/store/ring.go's TimeBucket. ByType omits types
+ * with a zero count for that minute rather than listing every known
+ * Type every time. Counts episode starts (Add/AddWithConfidence/
+ * AddWithDetail's isNew), not every re-fire -- see bumpTimeSeriesLocked's
+ * doc comment for why.
+ */
+export interface FlagTimeBucket {
+  time: string;
+  byType: Partial<Record<FlagType, number>>;
+}
+// from internal/flags.FlagTimeBucket
+
+export type FlagType = 'port_scan' | 'activity_spike' | 'critical_port' | 'global_spike' | 'distributed_brute_force' | 'outbound_anomaly' | 'internal_recon' | 'rule_spike' | 'repeated_drops' | 'low_slow_scan' | 'off_hours_activity' | 'device_silence' | 'new_device' | 'stale_rule' | 'unexpected_mail_sender' | 'known_bad_ip';
+// from internal/flags.Type
+
+/**
+ * HostPort mirrors internal/engine.HostPort's shape (one destination
+ * host/port combination actually observed together) -- kept as this
+ * package's own type rather than importing the engine one, the same
+ * reason NATInfo just below is its own copy rather than
+ * internal/engine.NATInfo: the store's persisted shape belongs to this
+ * package, not to whichever evaluator happens to produce it today.
+ */
+export interface HostPort {
+  host: string;
+  port: number;
+}
+// from internal/flags.HostPort
+
 /**
  * HourTop is one axis minute's top talker and top port (#644 round 21's
  * table columns), computed from only the events the ring buffer
@@ -354,12 +689,70 @@ export interface MACRegistryEntry {
 // from internal/device.MACEntry
 
 /**
+ * NATInfo is one event's NAT translation detail (store.Event's
+ * NatIP/NatPort/NatRaw), attached to a flag's Evidence when the
+ * triggering event had one.
+ */
+interface NATInfo {
+  ip?: string;
+  port?: number;
+  raw?: string;
+}
+// from internal/flags.NATInfo
+
+/**
  * Source is the vocabulary of Provenance.Source, served as the
  * nameSource of GET /api/devices and the source of
  * GET /api/naming/provenance.
  */
 export type NameSource = 'none' | 'entity' | 'config' | 'config-device' | 'router-dns-static' | 'router-dhcp-lease' | 'router-wireguard-peer' | 'router';
 // from internal/naming.Source
+
+/**
+ * PermittedRecord is one expected verdict's write onto the watchlist --
+ * the reversible half of an automatic step (#641).
+ *
+ * Written by the API layer through Store.RecordPermitted rather than by
+ * SetVerdict itself: this store holds flags, and the entry the
+ * destinations landed on is an expectation definition in
+ * internal/engine's store, which this package neither imports nor should.
+ * What it does own is the *record* -- undo has to know exactly what to
+ * take back, and the ledger has to be able to show it.
+ */
+interface PermittedRecord {
+  /**
+   * EntryID is the inverted watchlist entry the destinations were
+   * written to.
+   */
+  entryId: string;
+  /**
+   * Dests is what was permitted, in the flag's own evidence order.
+   * Stored as this package's HostPort rather than
+   * watchlist.PermittedDest for the same reason HostPort exists at all:
+   * the persisted shape belongs here, not to whichever package happens
+   * to consume it.
+   */
+  dests?: HostPort[];
+  /**
+   * CreatedEntry records that this verdict is what brought the entry
+   * into existence -- there was no inverted entry for the device, so
+   * one was created in its observing state to hold the permission.
+   * Undo removes an entry it created and nothing else has touched;
+   * without this bit it could not tell that entry from one the
+   * operator made themselves.
+   */
+  createdEntry?: boolean;
+  /**
+   * Verdict is the judgement that wrote this. Always VerdictExpected
+   * today -- it is the only verdict that permits anything -- and stated
+   * rather than assumed so the ledger reads what happened off the
+   * record instead of inferring it from the record's existence.
+   */
+  verdict?: Verdict;
+  /** At is when it was written. */
+  at?: string;
+}
+// from internal/flags.PermittedRecord
 
 /**
  * handleDevicesRefused serves every syslog source address the listener
@@ -386,6 +779,70 @@ export interface RefusedSender {
   note?: string;
 }
 // from internal/api.refusedView
+
+/**
+ * lookupResponse is the reputation result plus mikroview's own local
+ * network-class attribution (issue #114). NetClass is display-only
+ * context -- "AWS (eu-west-1)", "Tor exit" -- and is deliberately not
+ * folded into the reputation score: a datacenter label covers >10% of
+ * IPv4, so turning it into suspicion belongs behind direction and
+ * weighting decided elsewhere, not here.
+ */
+export interface ReputationResult {
+  ip: string;
+  ports?: number[];
+  hostnames?: string[];
+  vulns?: string[];
+  tags?: string[];
+  abuseScore?: number;
+  totalReports?: number;
+  countryCode?: string;
+  isp?: string;
+  /**
+   * UsageType and IsTor (issue #58) are AbuseIPDB fields already
+   * present in its "check" response but not previously parsed --
+   * AbuseIPDB does classify hosting/data-center IP space via
+   * UsageType (e.g. "Data Center/Web Hosting/Transit"), resolving
+   * that issue's open question about whether a usable signal exists
+   * in a source mikroview already calls. Both are AbuseIPDB-only,
+   * same as AbuseScore/TotalReports -- empty/false if that source
+   * isn't configured.
+   */
+  usageType?: string;
+  isTor?: boolean;
+  netClass?: netClassView;
+}
+// from internal/api.lookupResponse
+
+/**
+ * Result is the combined reputation/intel info for one IP. Fields are
+ * left at their zero value per-source if that source wasn't configured,
+ * errored, or had nothing to report -- never a partial-failure error.
+ */
+interface Result {
+  ip: string;
+  ports?: number[];
+  hostnames?: string[];
+  vulns?: string[];
+  tags?: string[];
+  abuseScore?: number;
+  totalReports?: number;
+  countryCode?: string;
+  isp?: string;
+  /**
+   * UsageType and IsTor (issue #58) are AbuseIPDB fields already
+   * present in its "check" response but not previously parsed --
+   * AbuseIPDB does classify hosting/data-center IP space via
+   * UsageType (e.g. "Data Center/Web Hosting/Transit"), resolving
+   * that issue's open question about whether a usable signal exists
+   * in a source mikroview already calls. Both are AbuseIPDB-only,
+   * same as AbuseScore/TotalReports -- empty/false if that source
+   * isn't configured.
+   */
+  usageType?: string;
+  isTor?: boolean;
+}
+// from internal/reputation.Result
 
 /**
  * RouterSetup is one device's answer, as the device API serves it.
@@ -470,3 +927,20 @@ export interface UnattributedSource {
   explanation?: string;
 }
 // from internal/api.unattributedView
+
+/** Verdict is an operator's judgement of a flag -- see Flag.Verdict. */
+export type Verdict = 'expected' | 'checked' | 'investigate' | 'resolved';
+// from internal/flags.Verdict
+
+interface netClassView {
+  category: string;
+  source: string;
+  label: string;
+  detail?: string;
+  /**
+   * Display is the pre-rendered "Label (Detail)" string, so the UI does
+   * not have to reassemble it.
+   */
+  display: string;
+}
+// from internal/api.netClassView
