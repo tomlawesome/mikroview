@@ -606,6 +606,7 @@
     width: 88px;
     height: 88px;
     border-radius: 6px;
+    overflow: hidden; /* clip the QR's white square to the tile's rounded corners */
     background: #fff;
     /* A light tile regardless of theme: the QR standard needs real
        contrast against the modules qrcode.js draws in black, which a
