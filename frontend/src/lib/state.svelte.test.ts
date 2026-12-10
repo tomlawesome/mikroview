@@ -17,7 +17,7 @@ import { appState, applyFilters } from './state.svelte'
 import { MAX_CLIENT_EVENTS } from './constants'
 import { matchingIds } from './ruleMatcher'
 import { emptyFilters, type ClientEvent, type FirewallEvent, type Filters, type Stats } from './types'
-import { clientEvent, firewallEvent } from './testing/fixtures'
+import { clientEvent, firewallEvent, statsExtras } from './testing/fixtures'
 
 // Covers applyFilters's rule/ruleRegex branch specifically -- a
 // performance audit found the regex used to be constructed inside the
@@ -466,6 +466,7 @@ describe('relabel racing an in-flight refetch (#993)', () => {
 describe('AppState.setStats and the outrun episode (#1109, #1218 finding 10)', () => {
   function stats(overrides: Partial<Stats> = {}): Stats {
     return {
+      ...statsExtras(),
       total: 0,
       byAction: {},
       topRules: [],

@@ -27,26 +27,53 @@ import (
 
 var apiLog = logging.New("api")
 
+// healthzCommon is what both /api/healthz answers carry: the normal
+// one (healthzResponse) and setup-only mode's (setupOnlyHealthz).
+// version is the build-time-stamped short commit SHA ("dev" for a plain
+// local build) -- the same value `mikroview -version` prints.
+type healthzCommon struct {
+	Status string    `json:"status"`
+	Time   time.Time `json:"time"`
+	Uptime string    `json:"uptime"`
+	// UptimeSeconds duplicates Uptime for the UI's toolbar counter: Go's
+	// duration string ("73h4m2.1s") is for humans reading curl output,
+	// not for a client that wants to keep counting locally.
+	UptimeSeconds int64  `json:"uptimeSeconds"`
+	Version       string `json:"version"`
+}
+
+func (s *Server) healthzCommon() healthzCommon {
+	return healthzCommon{
+		Status:        "ok",
+		Time:          time.Now().UTC(),
+		Uptime:        time.Since(s.StartTime).String(),
+		UptimeSeconds: int64(time.Since(s.StartTime).Seconds()),
+		Version:       s.Version,
+	}
+}
+
+// healthzResponse is GET /api/healthz on a normal start.
+//
+//apitype:export HealthzResponse
+type healthzResponse struct {
+	healthzCommon
+	// GeoIP (#1198): whether country flags are available at all, so the
+	// country filter select and the Settings > ingest card can tell "no
+	// country data" apart from "no public traffic yet" instead of both
+	// just showing no flags.
+	GeoIP bool `json:"geoip"`
+	// GeoSource (#1352): which source is live -- "dbip", "ipinfo",
+	// "maxmind" or null. Public like the rest of healthz because every
+	// signed-in user's stream needs it: DB-IP's credit link shows only
+	// while DB-IP is the source in use.
+	GeoSource *string `json:"geoSource" ts:"GeoSourceName | null"`
+}
+
 func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{
-		"status": "ok",
-		"time":   time.Now().UTC(),
-		"uptime": time.Since(s.StartTime).String(),
-		// uptimeSeconds duplicates uptime for the UI's toolbar counter:
-		// Go's duration string ("73h4m2.1s") is for humans reading curl
-		// output, not for a client that wants to keep counting locally.
-		"uptimeSeconds": int64(time.Since(s.StartTime).Seconds()),
-		"version":       s.Version,
-		// geoip (#1198): whether country flags are available at all, so
-		// the country filter select and the Settings > ingest card can
-		// tell "no country data" apart from "no public traffic yet"
-		// instead of both just showing no flags.
-		"geoip": s.geoAvailable(),
-		// geoSource (#1352): which source is live -- "dbip", "ipinfo",
-		// "maxmind" or null. Public like the rest of healthz because
-		// every signed-in user's stream needs it: DB-IP's credit link
-		// shows only while DB-IP is the source in use.
-		"geoSource": s.geoSource(),
+	writeJSON(w, http.StatusOK, healthzResponse{
+		healthzCommon: s.healthzCommon(),
+		GeoIP:         s.geoAvailable(),
+		GeoSource:     s.geoSource(),
 	})
 }
 
@@ -408,29 +435,62 @@ const (
 // instant, or null when the buffer holds nothing. Marshalling the zero
 // time directly would put "0001-01-01T00:00:00Z" on the wire, which a
 // client can only mistake for a real reach of two thousand years.
-func oldestHeldJSON(t time.Time) any {
+func oldestHeldJSON(t time.Time) *time.Time {
 	if t.IsZero() {
 		return nil
 	}
-	return t.UTC()
+	u := t.UTC()
+	return &u
+}
+
+// statsResponse is GET /api/stats; handleStats says why each field is
+// there.
+//
+//apitype:export Stats
+type statsResponse struct {
+	Total            uint64                  `json:"total"`
+	ByAction         map[store.Action]uint64 `json:"byAction"`
+	TopRules         []store.RuleCount       `json:"topRules"`
+	TimeSeries       []store.TimeBucket      `json:"timeSeries"`
+	EventsPerSecond  float64                 `json:"eventsPerSecond"`
+	Capacity         int                     `json:"capacity"`
+	Count            int                     `json:"count"`
+	WindowSeconds    int                     `json:"windowSeconds"`
+	OldestHeld       *time.Time              `json:"oldestHeld"`
+	Memory           StoreSettings           `json:"memory"`
+	LiveSince        string                  `json:"liveSince"`
+	ConnectedClients int                     `json:"connectedClients"`
+	Syslog           syslog.ListenerStats    `json:"syslog"`
+	// Engine is absent on a server built without an engine.
+	Engine *statsEngine `json:"engine,omitempty"`
+	// RestoredTo is absent on a cold start.
+	RestoredTo string `json:"restoredTo,omitempty"`
+}
+
+// statsEngine is how checking is keeping up, and what it never saw
+// (#1109); see handleStats.
+type statsEngine struct {
+	Behind        uint64  `json:"behind"`
+	BehindSeconds float64 `json:"behindSeconds"`
+	Outrun        uint64  `json:"outrun"`
 }
 
 func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 	stats := s.Store.Stats()
-	body := map[string]any{
-		"total":           stats.Total,
-		"byAction":        stats.ByAction,
-		"topRules":        stats.TopRules,
-		"timeSeries":      stats.TimeSeries,
-		"eventsPerSecond": stats.EventsPerSecond,
-		"capacity":        stats.Capacity,
-		"count":           stats.Count,
-		"windowSeconds":   int(stats.Window.Seconds()),
+	body := statsResponse{
+		Total:           stats.Total,
+		ByAction:        stats.ByAction,
+		TopRules:        stats.TopRules,
+		TimeSeries:      stats.TimeSeries,
+		EventsPerSecond: stats.EventsPerSecond,
+		Capacity:        stats.Capacity,
+		Count:           stats.Count,
+		WindowSeconds:   int(stats.Window.Seconds()),
 		// How far back the buffer actually reaches, as opposed to how far
 		// back it was configured to. Null rather than a zero timestamp
 		// when nothing is held, so the client reads "no reach yet" and
 		// not "reaches back to the year 1" (#703).
-		"oldestHeld": oldestHeldJSON(stats.OldestHeld),
+		OldestHeld: oldestHeldJSON(stats.OldestHeld),
 		// The event buffer's budget, the range it may be moved within,
 		// and what the process is actually costing (#796). Here rather
 		// than behind its own GET because every surface that needs it --
@@ -443,7 +503,7 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 		// second poll), and it lands on the tier a viewer already has,
 		// which is what lets a viewer see the bar and the figure without
 		// a second access decision. See settings.go.
-		"memory": s.storeSettings(),
+		Memory: s.storeSettings(),
 		// When this process started observing (#795). Always present:
 		// "counting since 13:18 -- nothing before" is the honest thing
 		// to say about a cold start, not an absence.
@@ -458,14 +518,14 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 		// RFC3339 in UTC is the contract the UI reads, and marshalling
 		// the value directly would put a nanosecond fraction on the wire
 		// whose precision means nothing here.
-		"liveSince":        stats.LiveSince.UTC().Format(time.RFC3339),
-		"connectedClients": s.Hub.ClientCount(),
+		LiveSince:        stats.LiveSince.UTC().Format(time.RFC3339),
+		ConnectedClients: s.Hub.ClientCount(),
 		// Syslog listener saturation. Included here rather than behind
 		// its own endpoint because the condition it reports -- mikroview
 		// turning away a router the operator declared -- was previously
 		// visible only as a repeated line in the container log, which
 		// means visible to nobody. See internal/syslog.ListenerStats.
-		"syslog": syslog.Stats(),
+		Syslog: syslog.Stats(),
 	}
 	// How checking is keeping up, and what it never saw (#1109). Same
 	// reasoning as the syslog counters above: the condition was
@@ -478,11 +538,7 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 	// "nothing is wrong", so the UI has to be able to tell the two apart.
 	if s.Evaluation != nil {
 		behind, behindSeconds, outrun := s.Evaluation.Lag()
-		body["engine"] = map[string]any{
-			"behind":        behind,
-			"behindSeconds": behindSeconds,
-			"outrun":        outrun,
-		}
+		body.Engine = &statsEngine{Behind: behind, BehindSeconds: behindSeconds, Outrun: outrun}
 	}
 	// When the snapshot these counters came from was taken (#795), and
 	// only then. Absent on a cold start rather than null: the key's
@@ -490,7 +546,7 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 	// restart" -- and a null would make every client write the same
 	// two-step check to answer it.
 	if stats.RestoredTo != nil {
-		body["restoredTo"] = stats.RestoredTo.UTC().Format(time.RFC3339)
+		body.RestoredTo = stats.RestoredTo.UTC().Format(time.RFC3339)
 	}
 	writeJSON(w, http.StatusOK, body)
 }

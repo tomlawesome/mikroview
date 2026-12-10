@@ -574,6 +574,8 @@ func (s *Server) handleDefinitionsSchema(w http.ResponseWriter, r *http.Request)
 // changed only through their own dedicated endpoints, never by
 // overwriting the whole definition -- a plain PUT must not be able to
 // silently wipe an entry's accumulated observations.
+//
+//apitype:export WatchlistExpectationRequest
 type expectationRequest struct {
 	Source                 matchlog.Identity        `json:"source"`
 	SourceList             watchlist.AddressListRef `json:"sourceList"`
@@ -792,21 +794,23 @@ func (s *Server) createCustomDetection(w http.ResponseWriter, r *http.Request, r
 // slice) so an absent field means "leave this alone" rather than "set it
 // to the zero value" -- a caller toggling `enabled` must not silently
 // clear a definition's scope because it did not send one.
+//
+//apitype:export DefinitionUpdate
 type updateDefinitionRequest struct {
 	// Name renames an expectation definition. Refused for a shipped
 	// definition: its display name is a property of the binary that
 	// ships the logic, not of the deployment -- the same reasoning that
 	// keeps kind, intent, schema and provenance untouchable there (see
 	// engine.DefinitionsStore.SetParams).
-	Name        *string             `json:"name"`
-	Enabled     *bool               `json:"enabled"`
-	Scope       *engine.Scope       `json:"scope"`
-	Params      engine.Params       `json:"params"`
-	Expectation *expectationRequest `json:"expectation"`
+	Name        *string             `json:"name,omitempty"`
+	Enabled     *bool               `json:"enabled,omitempty"`
+	Scope       *engine.Scope       `json:"scope,omitempty"`
+	Params      engine.Params       `json:"params,omitempty"`
+	Expectation *expectationRequest `json:"expectation,omitempty"`
 	// Family re-files a custom detector under a flag family (#829); the
 	// empty string clears the filing. Refused for a shipped definition,
 	// the same way Name is.
-	Family *engine.Family `json:"family"`
+	Family *engine.Family `json:"family,omitempty" ts:"DetectorFamily | ''"`
 	// Detection rewrites an operator-authored detector's structure --
 	// its conditions and the aggregation around them. The conditions
 	// editor (#829) is the first thing in the UI that can author one, so
@@ -819,18 +823,20 @@ type updateDefinitionRequest struct {
 	// every other detector's, and a second door onto them would be two
 	// ways to write one value. See engine.DetectionSpec on where that
 	// line is drawn.
-	Detection *detectionStructureRequest `json:"detection"`
+	Detection *detectionStructureRequest `json:"detection,omitempty"`
 }
 
 // detectionStructureRequest is the structure half of detectionRequest --
 // what a detector *is*, without the two numbers that say how sensitive it
 // is. Its own type rather than a reused detectionRequest, so a caller
 // cannot send a threshold to an endpoint that would silently drop it.
+//
+//apitype:export DefinitionStructureUpdate
 type detectionStructureRequest struct {
 	Conditions     []engine.Condition  `json:"conditions"`
 	Key            engine.KeyMode      `json:"key"`
 	Counting       engine.CountingMode `json:"counting"`
-	DistinctField  engine.Field        `json:"distinctField"`
+	DistinctField  engine.Field        `json:"distinctField,omitempty"`
 	DetailTemplate string              `json:"detailTemplate"`
 }
 

@@ -19,6 +19,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, fireEvent, within } from '@testing-library/svelte'
 import { flushSync } from 'svelte'
+import { statsExtras } from '../lib/testing/fixtures'
 
 vi.mock('../lib/api', () => ({
   fetchNetworks: vi.fn(async () => []),
@@ -167,6 +168,7 @@ const fetchGeoSettings = vi.mocked(fetchGeoSettingsReal)
 
 function stats(overrides: Partial<Stats> = {}): Stats {
   return {
+    ...statsExtras(),
     total: 0,
     byAction: {},
     topRules: [],

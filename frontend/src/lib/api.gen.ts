@@ -980,7 +980,7 @@ export interface Definition {
    * the frontend palette by definition id, and absent for a custom one
    * nobody has filed yet.
    */
-  family?: Family;
+  family?: DetectorFamily;
   /**
    * Structure is what a *shipped* declarative detector matches on and
    * how it counts, read back off the builder that assembled it (#829).
@@ -1161,6 +1161,92 @@ export interface DefinitionParamSchema {
   enumValues?: string[];
 }
 // from internal/engine.ParamSchema
+
+/**
+ * detectionStructureRequest is the structure half of detectionRequest --
+ * what a detector *is*, without the two numbers that say how sensitive it
+ * is. Its own type rather than a reused detectionRequest, so a caller
+ * cannot send a threshold to an endpoint that would silently drop it.
+ */
+export interface DefinitionStructureUpdate {
+  conditions: DefinitionCondition[];
+  key: KeyMode;
+  counting: CountingMode;
+  distinctField?: Field;
+  detailTemplate: string;
+}
+// from internal/api.detectionStructureRequest
+
+/**
+ * updateDefinitionRequest is the wire shape for PUT
+ * /api/definitions/{id}. Every field is a pointer (or a nil-able map/
+ * slice) so an absent field means "leave this alone" rather than "set it
+ * to the zero value" -- a caller toggling `enabled` must not silently
+ * clear a definition's scope because it did not send one.
+ */
+export interface DefinitionUpdate {
+  /**
+   * Name renames an expectation definition. Refused for a shipped
+   * definition: its display name is a property of the binary that
+   * ships the logic, not of the deployment -- the same reasoning that
+   * keeps kind, intent, schema and provenance untouchable there (see
+   * engine.DefinitionsStore.SetParams).
+   */
+  name?: string;
+  enabled?: boolean;
+  scope?: DetectorScope;
+  params?: Record<string, unknown>;
+  expectation?: WatchlistExpectationRequest;
+  /**
+   * Family re-files a custom detector under a flag family (#829); the
+   * empty string clears the filing. Refused for a shipped definition,
+   * the same way Name is.
+   */
+  family?: DetectorFamily | '';
+  /**
+   * Detection rewrites an operator-authored detector's structure --
+   * its conditions and the aggregation around them. The conditions
+   * editor (#829) is the first thing in the UI that can author one, so
+   * this is the door it saves through; before it, the structure was
+   * write-once at create time.
+   *
+   * Threshold and window are deliberately not here even though
+   * detectionRequest carries them at create time: they are ordinary
+   * Params once the definition exists, tuned through Params above like
+   * every other detector's, and a second door onto them would be two
+   * ways to write one value. See engine.DetectionSpec on where that
+   * line is drawn.
+   */
+  detection?: DefinitionStructureUpdate;
+}
+// from internal/api.updateDefinitionRequest
+
+/**
+ * Family is the flag family an operator files a custom detector under --
+ * the one thing on the conditions editor that colours everything else
+ * (round 7/8 of #490's settings rounds, ratified on #829).
+ *
+ * The seven names are the frontend's own ratified palette
+ * (frontend/src/lib/flagPalette.ts): six inks the design record assigns
+ * to the sixteen shipped detectors by what the flag is *about*, plus the
+ * operator-authored accent every custom detector wore before this field
+ * existed. They are stored here, rather than derived, because a custom
+ * detector's subject is known only to its author: nothing in this binary
+ * can work out whether "garage probes" is a scan or a presence question.
+ *
+ * Deliberately a display fact and nothing more. No evaluation, dispatch,
+ * routing or threshold decision reads it -- a detector filed under
+ * hostile matches exactly what a detector filed under presence with the
+ * same conditions matches. That is why the set can be closed here without
+ * closing anything the engine does: adding a family is a palette change
+ * on both sides, never a change to what a detector can watch.
+ *
+ * Empty is valid and means "not filed": FamilyCustom's ink is what
+ * familyOf already falls back to, so an older stored definition reads the
+ * same as it always did.
+ */
+export type DetectorFamily = 'hostile' | 'scan' | 'outbound' | 'repeat' | 'surge' | 'presence' | 'custom';
+// from internal/engine.Family
 
 /**
  * Scope restricts which events a definition reacts to, beyond its own
@@ -1603,33 +1689,6 @@ export interface Exclusion {
 // from internal/flags.Exclusion
 
 /**
- * Family is the flag family an operator files a custom detector under --
- * the one thing on the conditions editor that colours everything else
- * (round 7/8 of #490's settings rounds, ratified on #829).
- *
- * The seven names are the frontend's own ratified palette
- * (frontend/src/lib/flagPalette.ts): six inks the design record assigns
- * to the sixteen shipped detectors by what the flag is *about*, plus the
- * operator-authored accent every custom detector wore before this field
- * existed. They are stored here, rather than derived, because a custom
- * detector's subject is known only to its author: nothing in this binary
- * can work out whether "garage probes" is a scan or a presence question.
- *
- * Deliberately a display fact and nothing more. No evaluation, dispatch,
- * routing or threshold decision reads it -- a detector filed under
- * hostile matches exactly what a detector filed under presence with the
- * same conditions matches. That is why the set can be closed here without
- * closing anything the engine does: adding a family is a palette change
- * on both sides, never a change to what a detector can watch.
- *
- * Empty is valid and means "not filed": FamilyCustom's ink is what
- * familyOf already falls back to, so an older stored definition reads the
- * same as it always did.
- */
-type Family = 'hostile' | 'scan' | 'outbound' | 'repeat' | 'surge' | 'presence' | 'custom';
-// from internal/engine.Family
-
-/**
  * Field is the closed set of event attributes a declarative Condition
  * may match against (issue #402, docs/decisions/evaluation-engine.md
  * section 2). This is the entire vocabulary a condition can name --
@@ -1911,6 +1970,18 @@ export interface FlagTimeBucket {
 export type FlagType = 'port_scan' | 'activity_spike' | 'critical_port' | 'global_spike' | 'distributed_brute_force' | 'outbound_anomaly' | 'internal_recon' | 'rule_spike' | 'repeated_drops' | 'low_slow_scan' | 'off_hours_activity' | 'device_silence' | 'new_device' | 'stale_rule' | 'unexpected_mail_sender' | 'known_bad_ip';
 // from internal/flags.Type
 
+/** flagsResponse is GET /api/flags; see handleFlagsList. */
+export interface FlagsResponse {
+  flags: Flag[];
+  timeSeries: FlagTimeBucket[];
+  /**
+   * BaselinesWarming is absent when the server cannot say -- see
+   * baselinesWarming.
+   */
+  baselinesWarming?: boolean;
+}
+// from internal/api.flagsResponse
+
 /**
  * KeyedSourceStatus adds the write-only key's state: whether one is set,
  * when and by whom -- never the value.
@@ -1975,6 +2046,35 @@ interface Header {
   layout: number;
 }
 // from internal/config.Header
+
+/** healthzResponse is GET /api/healthz on a normal start. */
+export interface HealthzResponse {
+  status: string;
+  time: string;
+  uptime: string;
+  /**
+   * UptimeSeconds duplicates Uptime for the UI's toolbar counter: Go's
+   * duration string ("73h4m2.1s") is for humans reading curl output,
+   * not for a client that wants to keep counting locally.
+   */
+  uptimeSeconds: number;
+  version: string;
+  /**
+   * GeoIP (#1198): whether country flags are available at all, so the
+   * country filter select and the Settings > ingest card can tell "no
+   * country data" apart from "no public traffic yet" instead of both
+   * just showing no flags.
+   */
+  geoip: boolean;
+  /**
+   * GeoSource (#1352): which source is live -- "dbip", "ipinfo",
+   * "maxmind" or null. Public like the rest of healthz because every
+   * signed-in user's stream needs it: DB-IP's credit link shows only
+   * while DB-IP is the source in use.
+   */
+  geoSource: GeoSourceName | null;
+}
+// from internal/api.healthzResponse
 
 /** HistoryHeld is the window of days actually on disk. */
 export interface HistoryHeld {
@@ -4015,6 +4115,25 @@ export interface SetupMark {
 // from internal/setup.Mark
 
 /**
+ * setupOnlyHealthz is GET /api/healthz in setup-only mode: no country
+ * data is loaded, so geoip and geoSource are absent rather than false.
+ */
+export interface SetupOnlyHealthz {
+  status: string;
+  time: string;
+  uptime: string;
+  /**
+   * UptimeSeconds duplicates Uptime for the UI's toolbar counter: Go's
+   * duration string ("73h4m2.1s") is for humans reading curl output,
+   * not for a client that wants to keep counting locally.
+   */
+  uptimeSeconds: number;
+  version: string;
+  mode: healthzMode;
+}
+// from internal/api.setupOnlyHealthz
+
+/**
  * setupStatus is what the guided setup wizard (#320) reads to tell an
  * operator whether each step has landed.
  *
@@ -4118,6 +4237,31 @@ type SpanMark = 'elided' | 'version';
  */
 type Standing = 'current' | 'behind' | 'never reported';
 // from internal/setup.Standing
+
+/**
+ * statsResponse is GET /api/stats; handleStats says why each field is
+ * there.
+ */
+export interface Stats {
+  total: number;
+  byAction: Partial<Record<Action, number>>;
+  topRules: RuleCount[];
+  timeSeries: TimeBucket[];
+  eventsPerSecond: number;
+  capacity: number;
+  count: number;
+  windowSeconds: number;
+  oldestHeld: string | null;
+  memory: StoreMemory;
+  liveSince: string;
+  connectedClients: number;
+  syslog: SyslogListenerStats;
+  /** Engine is absent on a server built without an engine. */
+  engine?: statsEngine;
+  /** RestoredTo is absent on a cold start. */
+  restoredTo?: string;
+}
+// from internal/api.statsResponse
 
 /**
  * Status is what the registry can say about itself: where its data came
@@ -5072,6 +5216,52 @@ export interface WatchlistExpectation {
 // from internal/watchlist.Entry
 
 /**
+ * expectationRequest is the operator-settable half of an expectation
+ * definition -- deliberately narrower than watchlist.Entry itself.
+ * Observing, Permitted and Observed are not settable here: Observing
+ * follows a fixed rule (see createDefinition/updateDefinition below), and
+ * Permitted/Observed are the observe/promote workflow's own state,
+ * changed only through their own dedicated endpoints, never by
+ * overwriting the whole definition -- a plain PUT must not be able to
+ * silently wipe an entry's accumulated observations.
+ */
+export interface WatchlistExpectationRequest {
+  source: WatchlistIdentity;
+  sourceList: WatchlistAddressListRef;
+  destIp: string;
+  ports: number[];
+  invert: boolean;
+  includeStructuralNoise: boolean;
+  /**
+   * Boundary scopes this entry to one (chain, inInterface,
+   * outInterface) triple (#806, watchlist.Boundary). Full-replace like
+   * Source/DestIP/Ports above, not a leave-alone pointer like Window
+   * below: the watchlist editor's boundary picker sends it alongside
+   * those on every save, so there is no partial-form caller yet that
+   * would need "absent means unchanged" semantics.
+   */
+  boundary?: WatchlistBoundary;
+  /**
+   * Window sets when this entry is expected to see traffic (#680,
+   * watchlist.Window). Deliberately a pointer, unlike every sibling
+   * field above: those replace in full whenever the expectation block
+   * is sent at all, but the docket form does not carry a window
+   * control yet (#761/#772, round 31) and will keep PUTting this block
+   * to change ports, invert or scope long before it does. Full-replace
+   * semantics for Window would mean the first such edit silently resets
+   * an operator's window to "always" -- the exact bug #773 exists to
+   * close, reappearing one field over. So nil means "leave the entry's
+   * current window alone" on PUT, and "no window" (the zero value,
+   * which Window.Defined reports as always-on) on POST, where there is
+   * no existing window to preserve. Sending an explicit zero-value
+   * window (start == end, e.g. "00:00"/"00:00") is how a caller that
+   * does know about windows clears one back to always.
+   */
+  window?: WatchWindow;
+}
+// from internal/api.expectationRequest
+
+/**
  * Identity is a matched event's device identity: MAC-preferred, IP as a
  * fallback, never neither (#243 section 1). A MAC-bound identity
  * survives its device's IP changing under DHCP; an IP-bound one does
@@ -5271,6 +5461,13 @@ interface droplistRouterStatus {
   confirmedAt: string;
 }
 // from internal/api.droplistRouterStatus
+
+/**
+ * healthzMode is setupOnlyHealthz's mode: one value, the one that tells
+ * the UI it is talking to a server in setup-only mode.
+ */
+type healthzMode = 'setup-only';
+// from internal/api.healthzMode
 
 /**
  * learningProgressView is engine.LearningProgress on the wire: the
@@ -5526,6 +5723,17 @@ interface setupInstance {
   backupTransport: BackupTransport;
 }
 // from internal/api.setupInstance
+
+/**
+ * statsEngine is how checking is keeping up, and what it never saw
+ * (#1109); see handleStats.
+ */
+interface statsEngine {
+  behind: number;
+  behindSeconds: number;
+  outrun: number;
+}
+// from internal/api.statsEngine
 
 /**
  * traceVerdict maps the router's own action onto the two the drawing

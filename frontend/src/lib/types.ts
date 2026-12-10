@@ -122,6 +122,8 @@ export type {
   WatchNight,
   WatchWindow,
 } from './api.gen'
+import type { HealthzResponse, SetupOnlyHealthz } from './api.gen'
+export type { DetectorFamily, HealthzResponse, SetupOnlyHealthz, Stats } from './api.gen'
 
 // A FirewallEvent as held in the client-side buffer, stamped with the
 // browser's own receipt time. Used for age-based display expiry (see
@@ -133,79 +135,9 @@ export interface ClientEvent extends FirewallEvent {
   receivedAt: number
 }
 
-// Mirrors internal/api/rest.go's handleHealthz response. version is the
-// build-time-stamped short commit SHA ("dev" for a plain local build) --
-// the same value `mikroview -version` prints, and the only place a
-// running deployment's build is checkable without host/container
-// access.
-export interface Healthz {
-  status: string
-  time: string
-  uptime: string
-  uptimeSeconds: number
-  version: string
-  // geoip (#1198): whether a country database is actually open. Country
-  // flags degrade silently to blank with none configured -- the same
-  // blank a quiet buffer with no public traffic yet would show -- so this
-  // is what lets the country filter and the Settings > ingest card tell
-  // the two apart instead of both just staying quiet.
-  geoip: boolean
-  // geoSource (#1352): which of the three country sources is live, or
-  // null when none has loaded yet. Every signed-in user needs it, not
-  // only admins: the fall's foot credits DB-IP only while it is the one
-  // in use.
-  geoSource?: GeoSourceName | null
-  // mode (#1347): "setup-only" when the config file was refused at
-  // start-up and the server is serving only sign-in and the config
-  // editor. Absent on a normal start (and on an older server).
-  mode?: 'setup-only' | string
-}
-
-// Mirrors internal/api/rest.go's handleStats response.
-export interface Stats {
-  total: number
-  byAction: Partial<Record<Action, number>>
-  topRules: RuleCount[]
-  timeSeries: TimeBucket[]
-  eventsPerSecond: number
-  capacity: number
-  count: number
-  windowSeconds: number
-  // How far back the buffer actually reaches, as opposed to how far back
-  // it was configured to: null when it holds nothing. Not the same as a
-  // query's windowStart, which is the configured retention -- capacity
-  // eviction moves this one and leaves that one alone (#703).
-  oldestHeld: string | null
-  // When this process started observing, and when the snapshot its
-  // counters were restored from was taken (#795). Mirrors
-  // internal/store.Stats: `restoredTo` is absent on a cold start rather
-  // than null, so its presence *is* the answer to "was this a warm
-  // restart"; `liveSince` is optional here only so an older server that
-  // does not send it leaves the statement off rather than rendering an
-  // invalid date. See lib/provenance.ts for the one place they are read.
-  liveSince?: string
-  restoredTo?: string
-  connectedClients: number
-  // How detection is keeping up, and what it never saw at all (#1109).
-  // The engine checks events straight out of the event buffer, in order,
-  // so falling behind loses nothing -- behind/behindSeconds is a backlog
-  // it will work through, and the readout says so. outrun is the real
-  // gap: events that left the buffer before checking reached them, so no
-  // detector ever saw them and no flag could be raised from them.
-  // Optional because a server built without an engine omits it, and
-  // because zeros are a real answer that such a server cannot give.
-  engine?: { behind: number; behindSeconds: number; outrun: number }
-  // The event buffer's budget, the range it may be moved within, and
-  // what the process is actually costing (#796) -- mirrors
-  // internal/api.StoreSettings. Optional so a test fixture or an older
-  // server that does not send it leaves the memory control absent
-  // rather than drawing a slider over undefined bounds.
-  memory?: StoreMemory
-  // Syslog listener saturation -- mirrors internal/syslog.ListenerStats.
-  // Optional so an older server (or a test fixture) that does not send
-  // it simply shows nothing rather than rendering NaN.
-  syslog?: SyslogListenerStats
-}
+// The two answers GET /api/healthz gives: a normal start, or setup-only
+// mode (#1347), whose answer carries mode and no country fields.
+export type Healthz = HealthzResponse | SetupOnlyHealthz
 
 // Mirrors internal/api/auth.go's sessionResponse.
 export interface AuthSession {
@@ -445,7 +377,7 @@ export interface DetectorSettings {
   detection?: DefinitionDetection
   // Carried through from Definition.family (#829) -- what the family
   // picker shows as chosen, and the ink the whole drawer wears.
-  family?: string
+  family?: Definition['family']
   // Carried through from Definition.structure (#829): a shipped
   // declarative detector's own conditions, read off its builder. Present
   // only on a shipped row, and its presence is what tells the bench which

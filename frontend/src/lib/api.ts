@@ -7,6 +7,10 @@ import type { Upgrade } from './upgrade.svelte'
 import type { ConfigUpgradeResponse } from './configUpgrade'
 import type {
   BaselineLineRecord,
+  DefinitionStructureUpdate,
+  DefinitionUpdate,
+  FlagsResponse,
+  WatchlistExpectationRequest,
   BlocklistBuilder,
   BlocklistChoice,
   BlocklistCommands,
@@ -140,6 +144,10 @@ export type {
   WanUnjudged,
   OffBaselineResponse,
   BaselineLineRecord,
+  DefinitionUpdate,
+  DefinitionStructureUpdate,
+  FlagsResponse,
+  WatchlistExpectationRequest,
 } from './api.gen'
 
 // Thrown instead of a plain Error by every fetch* function below --
@@ -739,22 +747,6 @@ export async function fetchRouterPPPActive(device: string): Promise<RouterPPPAct
   const res = await fetch(`/api/routeros/${encodeURIComponent(device)}/ppp-active`)
   if (!res.ok) throw new ApiError(`fetchRouterPPPActive: ${res.status}`, res.status)
   return res.json()
-}
-
-// Mirrors internal/api/flags.go's handleFlagsList response: the flag
-// list plus the last hour of newly-raised-episode counts by type (see
-// FlagTimeBucket) for the metrics page -- one endpoint, same convention
-// GET /api/stats already uses for its own timeSeries field.
-export interface FlagsResponse {
-  flags: Flag[]
-  timeSeries: FlagTimeBucket[]
-  // Whether any enabled detection is still warming (#768) -- the
-  // learning shelf's "why is mikroview silent" signal, carried on this
-  // response since the owner moved it off GET /api/definitions
-  // (2026-09-02). undefined means the server could not say (no live
-  // engine wired, or an older build): the shelf then makes no claim
-  // rather than a false one.
-  baselinesWarming?: boolean
 }
 
 export async function fetchFlags(): Promise<FlagsResponse> {
@@ -1501,36 +1493,10 @@ export async function fetchDefinitions(): Promise<{
   }
 }
 
-// updateDefinition sends only the fields it is given. Every field is
-// optional server-side and an absent one means "leave this alone", so a
-// caller toggling `enabled` cannot silently clear a definition's scope
-// by not sending one.
-export interface DefinitionUpdate {
-  name?: string
-  enabled?: boolean
-  scope?: DetectorScope
-  params?: Record<string, unknown>
-  expectation?: WatchlistEntryRequest
-  // The flag family a custom detector is filed under (#829); the empty
-  // string clears the filing. Absent leaves it alone, like every other
-  // field here.
-  family?: string
-  // A custom detector's structure -- its conditions and the aggregation
-  // around them -- as the conditions editor saves it (#829). Threshold
-  // and window are deliberately not in here: they are ordinary params
-  // and go up under `params` above, so there is one door onto each value
-  // rather than two.
-  detection?: DefinitionStructureUpdate
-}
-
-export interface DefinitionStructureUpdate {
-  conditions: DefinitionCondition[]
-  key: string
-  counting: string
-  distinctField?: string
-  detailTemplate: string
-}
-
+// updateDefinition sends only the fields it is given (DefinitionUpdate):
+// every field is optional server-side and an absent one means "leave this
+// alone", so a caller toggling `enabled` cannot silently clear a
+// definition's scope by not sending one.
 export async function updateDefinition(id: string, req: DefinitionUpdate): Promise<Definition | string> {
   const res = await putJSON(`/api/definitions/${encodeURIComponent(id)}`, req)
   if (res.ok) return await res.json()
@@ -1614,32 +1580,15 @@ export async function deleteEntity(type: string, key: string): Promise<string | 
 // here, only through their own dedicated endpoints below, so a plain
 // edit cannot silently wipe an entry's accumulated observations. name
 // rides beside it on create, and is not part of the block itself.
-export interface WatchlistEntryRequest {
-  name?: string
-  source?: WatchlistIdentity
-  // The router address list this entry is scoped to, if any (#1077,
-  // mirrors internal/watchlist.AddressListRef) -- full-replace like
-  // source/destIp/ports/boundary below, so a caller editing any other
-  // field must read this back off the entry it is editing and resend it
-  // unchanged, or the entry silently loses its list scope. See
-  // WatchlistAddressListRef's own doc comment.
-  sourceList?: WatchlistAddressListRef
-  destIp?: string
-  ports?: number[]
-  invert?: boolean
-  includeStructuralNoise?: boolean
-  // The (chain, inInterface, outInterface) boundary this entry is scoped
-  // to, if any (#806, mirrors internal/watchlist.Boundary). Absent or
-  // every field empty means unscoped, full-replace like source/destIp/
-  // ports above -- see internal/api's expectationRequest.Boundary doc
-  // comment for why this is not a leave-alone-on-PUT field like window.
-  boundary?: WatchlistBoundary
-}
+// What a caller hands createWatchlistEntry/updateWatchlistEntry: any of
+// the block's fields (expectationBlock fills the rest), plus the name.
+// window is not offered: the server leaves an absent one alone.
+export type WatchlistEntryRequest = Partial<Omit<WatchlistExpectationRequest, 'window'>> & { name?: string }
 
 // expectationBlock splits a request into the two halves the definitions
 // API takes: the entry's own matching data, and the name that lives on
 // the definition envelope around it.
-function expectationBlock(req: WatchlistEntryRequest) {
+function expectationBlock(req: WatchlistEntryRequest): WatchlistExpectationRequest {
   return {
     source: req.source ?? {},
     sourceList: req.sourceList ?? {},

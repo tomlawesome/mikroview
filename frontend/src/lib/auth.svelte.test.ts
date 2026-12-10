@@ -96,7 +96,7 @@ import { configProblemsState } from './configProblems.svelte'
 import { configUpgradeState } from './configUpgrade.svelte'
 import { preferencesState } from './preferences.svelte'
 import { emptyFilters, type ApiToken, type AuditEntry, type Device, type Flag, type RouterBackupsResponse, type Stats, type UserSummary, type WatchlistEntry } from './types'
-import { flag } from './testing/fixtures'
+import { flag, statsExtras } from './testing/fixtures'
 
 // #1362: App.svelte is what calls this in real use -- called once here,
 // directly, so the tests further down can drive the handler it
@@ -801,6 +801,7 @@ function fixtureDevice(): Device {
 
 function fixtureStats(): Stats {
   return {
+    ...statsExtras(),
     total: 1,
     byAction: {},
     topRules: [],

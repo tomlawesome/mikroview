@@ -57,7 +57,7 @@
     saysParts,
     windowSeconds,
   } from '../lib/detectionCopy'
-  import type { DefinitionCondition, DefinitionDetection, DetectorScope } from '../lib/types'
+  import type { DefinitionCondition, DefinitionDetection, DetectorFamily, DetectorScope } from '../lib/types'
   import { scopeSuggestionsState, CLASSIFICATIONS } from '../lib/scopeSuggestions.svelte'
   import { appState } from '../lib/state.svelte'
   import {
@@ -148,7 +148,7 @@
   let draftCounting = $state<DefinitionDetection['counting']>('total')
   let draftDistinct = $state<NonNullable<DefinitionDetection['distinctField']>>('destinationAddress')
   let draftTemplate = $state('')
-  let draftFamily = $state('')
+  let draftFamily = $state<DetectorFamily | ''>('')
   // Set while a half-written condition is in the bar -- the sentence
   // beside the greyed try and save pills, naming the line to finish.
   let unfinishedLine = $state('')
