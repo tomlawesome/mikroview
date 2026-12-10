@@ -121,6 +121,212 @@ interface Cadence {
 type Confidence = 'weak' | 'fair' | 'strong';
 // from internal/dossier.Confidence
 
+export interface ConfigCarryForwardResult {
+  text: string;
+  changes: ConfigChange[];
+  problems: ConfigEditorProblem[];
+}
+// from internal/api.carryForwardResponse
+
+/**
+ * Change is one thing Carry forward did to a config text, for the
+ * editor's Problems rail to list (#1347).
+ */
+export interface ConfigChange {
+  /**
+   * Kind is "header" (the four header lines added or brought up to
+   * date), "removed" (a key this build no longer reads was dropped),
+   * "renamed" (a key was given its new name, value unchanged) or
+   * "moved" (a top-level section was moved into its place in the
+   * layout). The API adds "snapshot" for the copy it keeps of the text
+   * before the rewrite (internal/api/configeditor.go).
+   */
+  kind: string;
+  key: string;
+  /** To is the new name of a renamed key; empty otherwise. */
+  to: string;
+  /**
+   * Line is the 1-based line in the text Carry forward was given, 0
+   * when the change is not about one line (the header).
+   */
+  line: number;
+  note: string;
+}
+// from internal/config.Change
+
+/**
+ * editorOpenResponse is POST /api/config/editor/open's answer. Text is
+ * masked: each secret value is a <<secret:key@id>> placeholder, or the
+ * whole text is one <<secret:file@id>> when the secrets could not be
+ * told apart.
+ */
+export interface ConfigEditorOpen {
+  text: string;
+  path: string;
+  changedSinceStart: boolean;
+  /**
+   * Header is null for a file written before headers existed (before
+   * v0.7).
+   */
+  header: Header | null;
+  /**
+   * SchemaGuess is the schema guessed from the keys a headerless file
+   * uses.
+   */
+  schemaGuess: number;
+  runningVersion: string;
+  runningSchema: number;
+}
+// from internal/api.editorOpenResponse
+
+/**
+ * TextProblem is one entry in the config editor's Problems rail
+ * (#1347): a problem with a config text, placed on the line it is about.
+ * Named apart from Problem, which is the loader's own richer record this
+ * is rendered from.
+ */
+export interface ConfigEditorProblem {
+  /**
+   * Line is the 1-based line the problem is on, 0 when it is about a
+   * setting the text does not contain (a default that the environment
+   * overrode badly, say) or about the file as a whole.
+   */
+  line: number;
+  /**
+   * Key is the dotted path of the setting, empty when the problem is
+   * not about one setting (a syntax error).
+   */
+  key: string;
+  /**
+   * Severity is "fatal" (MikroView would refuse to start) or
+   * "warning" (it would start, using a safe default instead).
+   */
+  severity: TextSeverity;
+  message: string;
+}
+// from internal/config.TextProblem
+
+/**
+ * editorSummaryResponse is GET /api/config/editor/summary's answer: the
+ * same file facts as editorOpenResponse, minus the text, plus the
+ * snapshot count.
+ */
+export interface ConfigEditorSummary {
+  path: string;
+  header: Header | null;
+  schemaGuess: number;
+  runningVersion: string;
+  runningSchema: number;
+  snapshotCount: number;
+  changedSinceStart: boolean;
+}
+// from internal/api.editorSummaryResponse
+
+/**
+ * snapshotGetResponse is GET /api/config/snapshots/{id}: the summary
+ * plus the text itself.
+ */
+export interface ConfigSnapshot {
+  id: string;
+  when: string;
+  by: string;
+  schema: number;
+  /**
+   * Version is the release its header named it for, "" for a
+   * headerless snapshot.
+   */
+  version: string;
+  /** Why is configsnap.ReasonManual or ReasonBeforeCarryForward. */
+  why: string;
+  note: string | null;
+  text: string;
+}
+// from internal/api.snapshotGetResponse
+
+/**
+ * snapshotView is one snapshot's metadata as the API gives it -- the
+ * field names the web side was built against, which differ from the
+ * store's own: when rather than takenAt, why rather than reason, and a
+ * note that is null rather than "" when there is none.
+ */
+export interface ConfigSnapshotSummary {
+  id: string;
+  when: string;
+  by: string;
+  schema: number;
+  /**
+   * Version is the release its header named it for, "" for a
+   * headerless snapshot.
+   */
+  version: string;
+  /** Why is configsnap.ReasonManual or ReasonBeforeCarryForward. */
+  why: string;
+  note: string | null;
+}
+// from internal/api.snapshotView
+
+/**
+ * snapshotsListResponse is GET /api/config/snapshots' envelope: the list
+ * plus how many of them MikroView keeps.
+ */
+export interface ConfigSnapshotsList {
+  /**
+   * Available is false when this server keeps no snapshots, with
+   * Reason saying why in words for the admin (null when available).
+   */
+  available: boolean;
+  reason: string | null;
+  keep: number;
+  snapshots: ConfigSnapshotSummary[];
+}
+// from internal/api.snapshotsListResponse
+
+/** configUpgradeResponse is what Settings ▸ Upgrade renders. */
+export interface ConfigUpgradeResponse {
+  /** Version is this build's own version string. */
+  version: string;
+  settings: ConfigUpgradeSetting[];
+}
+// from internal/api.configUpgradeResponse
+
+/**
+ * configUpgradeSetting is one MissingSetting (internal/config), reshaped
+ * for JSON -- key names of this package's own choosing rather than
+ * config.MissingSetting's exported Go field names leaking straight
+ * through.
+ */
+export interface ConfigUpgradeSetting {
+  key: string;
+  /**
+   * Block is the ready-to-paste YAML -- comment lines and all,
+   * already "#"-commented -- for this one setting, verbatim from
+   * deploy/config.example.yaml. See config.MissingSetting.
+   */
+  block: string;
+  /**
+   * Name is every key Block introduces ("ruleNames · hostNames"); Key
+   * alone everywhere else.
+   */
+  name: string;
+  /**
+   * Description, Default, Group and Reference are the setting's brief
+   * for the pick-from-a-list panel (#1587), from the one source
+   * config.MissingSetting carries. Reference is a heading anchor in
+   * docs/configuration.md, "" when the setting has no entry of its own.
+   */
+  description: string;
+  default: string;
+  group: string;
+  reference: string;
+}
+// from internal/api.configUpgradeSetting
+
+/** configValidateResponse is POST /api/config/validate's answer. */
+export interface ConfigValidateResult {
+  problems: ConfigEditorProblem[];
+}
+// from internal/api.configValidateResponse
+
 /**
  * CountingMode selects which of #399's two ring primitives
  * (window.go's CountRing vs DistinctRing) a declarative definition's
@@ -1508,6 +1714,18 @@ export interface GeoSourceStatus {
   lastError: string | null;
 }
 // from internal/geoip.SourceStatus
+
+/** Header is what the four header lines say. */
+interface Header {
+  schema: number;
+  /**
+   * WrittenBy is the release that wrote the file, as "v0.6.1" -- the
+   * "mikroview " the line itself carries is not repeated here.
+   */
+  writtenBy: string;
+  layout: number;
+}
+// from internal/config.Header
 
 /** HistoryHeld is the window of days actually on disk. */
 export interface HistoryHeld {
@@ -3223,6 +3441,13 @@ export interface SyslogListenerStats {
 // from internal/syslog.ListenerStats
 
 /**
+ * TextSeverity is a TextProblem's Severity: Severity.String()'s two
+ * words, named so the editor's problem list has a closed set.
+ */
+type TextSeverity = 'fatal' | 'warning';
+// from internal/config.TextSeverity
+
+/**
  * TimeBucket is one point in Stats.TimeSeries: counts by action for a
  * single one-minute window. ByAction omits actions with a zero count for
  * that minute rather than listing every slot every time.
@@ -3375,6 +3600,29 @@ export interface UnattributedSource {
   explanation?: string;
 }
 // from internal/api.unattributedView
+
+/**
+ * upgradeResponse is what GET /api/upgrade serves.
+ *
+ * Previous is empty when this instance has never crossed a version -- a
+ * first install, and the case the notice must stay silent for. Current
+ * is this build either way, so a caller always learns what it is
+ * talking to.
+ */
+export interface Upgrade {
+  previous: string;
+  current: string;
+  noticedAt?: string;
+  /**
+   * Acknowledged is true once an admin has pressed `done` on this
+   * crossing. A later upgrade is never acknowledged by an earlier
+   * admin's click: the record is replaced when the pair of versions
+   * changes (setup.Store.NoteUpgrade).
+   */
+  acknowledged: boolean;
+  routers: upgradeRouters;
+}
+// from internal/api.upgradeResponse
 
 /**
  * vaultLockStatusResponse is what every control above returns, so the
@@ -4127,6 +4375,38 @@ interface tuneLoggingRouterOS {
   dialect: string;
 }
 // from internal/api.tuneLoggingRouterOS
+
+/**
+ * upgradeRouters is the fleet's standing against the current wizard.
+ *
+ * Behind counts every declared router that is not reporting the current
+ * setup -- including one that has never reported at all, which is what
+ * a router still running a pre-#1241 script looks like. That is the
+ * count the notice shows, and the right one: "never said" is not
+ * evidence of being up to date.
+ *
+ * Reported is carried beside it because those two cases are the same to
+ * an operator and not at all the same to the notice. A fleet where
+ * every router has reported can be trusted to clear the notice on its
+ * own as each one catches up, so `done` has nothing to add; a fleet
+ * where some router has never said anything cannot be, and the
+ * operator's own `done` stays the only way to settle it. Behind alone
+ * cannot tell those apart.
+ */
+interface upgradeRouters {
+  behind: number;
+  total: number;
+  reported: number;
+  /**
+   * StaleLogging counts declared routers with at least one #1373
+   * leftover -- another action, or a built-in repointed here -- still
+   * sending logs from an earlier setup. Independent of Behind: a
+   * router can report the current wizard's own setup and still carry
+   * a leftover an even earlier one left running.
+   */
+  staleLogging: number;
+}
+// from internal/api.upgradeRouters
 
 interface windowView {
   start: string;

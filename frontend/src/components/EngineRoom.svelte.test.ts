@@ -1576,7 +1576,7 @@ describe("EngineRoom's three newest settings groups (#1218 finding 15)", () => {
     authState.role = 'admin'
     fetchConfigUpgrade.mockResolvedValueOnce({
       version: 'v1.3.0',
-      settings: [{ key: 'geoip', block: '# geoip:\n#   dbPath: /etc/mikroview/GeoLite2-Country.mmdb' }],
+      settings: [{ key: 'geoip', name: 'geoip', description: '', default: '', group: '', reference: '', block: '# geoip:\n#   dbPath: /etc/mikroview/GeoLite2-Country.mmdb' }],
     })
     render(EngineRoom)
     await settle()

@@ -693,7 +693,7 @@ func main() {
 				// A file that would not load reports as one error;
 				// the editor's own check counts what is in it.
 				for _, p := range config.ValidateText(string(readRawConfigYAML(configResult.ConfigPath))) {
-					if p.Severity == config.SeverityFatal.String() {
+					if p.Severity == config.TextFatal {
 						problems++
 					}
 				}

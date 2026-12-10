@@ -77,8 +77,8 @@ describe('ConfigCard (#1347)', () => {
     vi.mocked(fetchConfigSnapshots).mockResolvedValue({
       keep: 3,
       snapshots: [
-        { id: 'a', when: '2026-09-27T10:00:00Z', by: 'alex', schema: 7, version: 'mikroview v0.6.1', why: 'manual' },
-        { id: 'b', when: '2026-09-26T10:00:00Z', by: 'alex', schema: 7, version: '', why: 'before-carry-forward' },
+        { id: 'a', when: '2026-09-27T10:00:00Z', by: 'alex', schema: 7, version: 'mikroview v0.6.1', why: 'manual', note: null },
+        { id: 'b', when: '2026-09-26T10:00:00Z', by: 'alex', schema: 7, version: '', why: 'before-carry-forward', note: null },
       ],
     })
     render(ConfigCard)

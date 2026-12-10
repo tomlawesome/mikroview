@@ -289,7 +289,7 @@ func StampHeader(text, writtenBy string) string {
 	h := Header{WrittenBy: writtenBy, Schema: CurrentSchema, Layout: old.Layout}
 	fatal := false
 	for _, p := range ValidateText(text) {
-		if p.Severity == SeverityFatal.String() {
+		if p.Severity == TextFatal {
 			fatal = true
 			break
 		}

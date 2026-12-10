@@ -3284,7 +3284,9 @@ export async function revealConfigSecrets(): Promise<{ secrets: Record<string, s
 
 // {available, reason, keep, snapshots} -- keep is how many of them
 // MikroView keeps, for the card's and the panel's "the last N are kept".
-export async function fetchConfigSnapshots(): Promise<ConfigSnapshotsList> {
+// available and reason are not read: a server with no snapshot store
+// answers with an empty list, which is what the card shows either way.
+export async function fetchConfigSnapshots(): Promise<Pick<ConfigSnapshotsList, 'keep' | 'snapshots'>> {
   const res = await fetch('/api/config/snapshots')
   if (!res.ok) throw new ApiError(await serverSaid(res), res.status)
   const body = await res.json()

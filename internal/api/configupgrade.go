@@ -8,6 +8,8 @@ import "net/http"
 // for JSON -- key names of this package's own choosing rather than
 // config.MissingSetting's exported Go field names leaking straight
 // through.
+//
+//apitype:export ConfigUpgradeSetting
 type configUpgradeSetting struct {
 	Key string `json:"key"`
 	// Block is the ready-to-paste YAML -- comment lines and all,
@@ -28,6 +30,8 @@ type configUpgradeSetting struct {
 }
 
 // configUpgradeResponse is what Settings ▸ Upgrade renders.
+//
+//apitype:export ConfigUpgradeResponse
 type configUpgradeResponse struct {
 	// Version is this build's own version string.
 	Version  string                 `json:"version"`
