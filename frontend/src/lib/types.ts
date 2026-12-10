@@ -19,6 +19,8 @@ import type {
   RouterosStanding,
   RuleCount,
   Scope,
+  StoreMemory,
+  SyslogListenerStats,
   TimeBucket,
   WatchlistCoverage,
   WatchlistExpectation,
@@ -47,14 +49,18 @@ export type {
   GeoSettings,
   GeoSourceName,
   GeoSourceStatus,
+  HistoryHeld,
+  HistorySettings,
   HostPort,
   HourTopBucket,
+  IngestLossCounter,
   LearningFloor,
   LearningState,
   ListMode,
   LoggingLeftover,
   MACRegistryEntry,
   NameProvenance,
+  PersistenceInfo,
   RefusedSender,
   ReplayReceipt,
   ReplayResult,
@@ -62,8 +68,11 @@ export type {
   RuleCount,
   RuleUsage,
   Scope,
+  StoreMemory,
   Suggestion,
   SuggestionStatus,
+  SyslogIngestLoss,
+  SyslogListenerStats,
   TimeBucket,
   UnattributedSource,
   Verdict,
@@ -159,188 +168,6 @@ export interface Stats {
   // Optional so an older server (or a test fixture) that does not send
   // it simply shows nothing rather than rendering NaN.
   syslog?: SyslogListenerStats
-}
-
-// Mirrors internal/api.StoreSettings (#796). Every figure is in bytes.
-export interface StoreMemory {
-  // store.maxMemory in effect right now.
-  maxMemory: number
-  // The ends of the slider. See internal/config.MaxMemoryCeiling for the
-  // headroom rule that produced max.
-  min: number
-  max: number
-  // What max is a share of -- the cgroup limit if the server is in one,
-  // otherwise the machine's RAM. Zero when the server could read
-  // neither, in which case the track's right-hand end says the ceiling
-  // is a conservative default rather than naming a total nobody knows.
-  hostTotal: number
-  // internal/config.AssumedBytesPerEvent, so a proposed budget turns
-  // into an event count without a second copy of that constant here.
-  bytesPerEvent: number
-  // What the server process currently holds from the operating system.
-  resident: number
-  // Whether the figure came from the settings store rather than
-  // config.yaml.
-  stored: boolean
-}
-
-// GET/PUT /api/settings/history (#910, round 42's disk group). Every
-// byte figure is in bytes; days are whole days.
-export interface HistorySettings {
-  // Whether a key file is mounted. Without one nothing is kept on disk
-  // whatever `enabled` says, and the group draws no control at all.
-  keyed: boolean
-  enabled: boolean
-  // The days allowed. Normally minDays-maxDays; a figure above maxDays
-  // that was already in force is kept, never clamped (#1512).
-  days: number
-  // The byte cap applied alongside days -- whichever is reached first
-  // lets the oldest day go.
-  maxBytes: number
-  // What is actually on disk right now, or null when nothing is.
-  held: HistoryHeld | null
-  // True when the cap, not the days, is what decides the window.
-  capped: boolean
-  // Today's rate on disk, bytes per day once compressed. 0 when there is
-  // no rate to reckon from yet, in which case every "at today's rate"
-  // phrase is left off rather than invented.
-  bytesPerDay: number
-  // The bounds a new figure must sit within, from the server
-  // (internal/retention), as StoreMemory carries min and max: the
-  // slider's range is these, not a copy kept here.
-  minDays: number
-  maxDays: number
-  minBytes: number
-}
-
-export interface HistoryHeld {
-  // How many day files are on disk.
-  days: number
-  // The oldest and newest day files' dates, YYYY-MM-DD.
-  oldest: string
-  newest: string
-  bytes: number
-}
-
-// Mirrors internal/syslog.ListenerStats. The connection pool is finite,
-// and filling it means a router MikroView is meant to be watching gets
-// turned away with its log lines never arriving -- a silent blackout,
-// which used to be visible only as a repeated line in the container log.
-export interface SyslogListenerStats {
-  inUse: number
-  capacity: number
-  // How many slots only routers listed under `devices:` in config.yaml
-  // may use. 0 when no devices are declared, since holding capacity back
-  // for nobody would only shrink the pool.
-  reservedForConfigured: number
-  rejected: number
-  // Above zero means a *declared* router was turned away, which is the
-  // condition worth showing rather than saturation on its own.
-  rejectedConfigured: number
-  // Syslog messages discarded because the ingest channel was full --
-  // real router records that were received and then thrown away.
-  dropped: number
-  // Continuation reads discarded from a message over the 64 KiB
-  // per-message limit -- a read, not a message (#1203): one over-long
-  // run can cross the cap many times before a delimiter turns up. The
-  // commoner cause by far is a RouterOS router whose logging action
-  // lacks remote-log-format=syslog; a genuinely foreign sender is
-  // possible but rarer. See loss.oversized.runs for the same activity
-  // counted as runs instead of reads.
-  oversized: number
-  // The most recently rejected declared hosts, most-recent-first,
-  // bounded server-side (see internal/syslog.maxRejectedConfiguredHosts).
-  // #995: this is what lets the orange banner name the locked-out
-  // router instead of only counting it. Empty when nothing declared has
-  // been turned away.
-  rejectedConfiguredHosts: string[]
-  // The source of the most recent oversized message -- what the
-  // ingest-loss banner's "Oversized messages" row names. Empty string
-  // until the first oversized message.
-  oversizedHost: string
-  // #1234: all-time count of duplicate sightings across every source --
-  // the same arriving-raw-line already logged once from that source
-  // within a very short window (see loss.duplicate for the windowed,
-  // per-source view). Optional so a test fixture predating #1234 leaves
-  // the duplicate-detection drawer row inactive rather than throwing.
-  duplicateSightings?: number
-  // #1015: the freshness signal the totals above cannot give -- a total
-  // that stopped growing is indistinguishable from one that never grew.
-  // Optional so an older server (or a test fixture) that predates this
-  // field leaves every drawer row inactive rather than throwing.
-  loss?: SyslogIngestLoss
-}
-
-// One counter's freshness, as the server computes it against its own
-// per-counter window (5 min for dropped/rejectedConfigured, 60s for
-// rejected/oversized -- internal/syslog/tcp_listener.go). `active` is
-// computed when the request is served (now - lastAt <= window), so the
-// frontend never computes a rate of its own. `lastAt` is null when the
-// counter has never moved.
-interface IngestLossCounter {
-  recent: number
-  lastAt: string | null
-  active: boolean
-}
-
-// rejectedConfigured's hosts gain a lastAt each server-side, but the
-// top-level list keeps its existing shape and bound of 8 -- only the
-// most-recent-first ordering is sent here, unchanged.
-interface IngestLossHostsCounter extends IngestLossCounter {
-  hosts: string[]
-}
-
-// oversized's host is present only while its own lastAt is within the
-// window -- absent rather than the empty string SyslogListenerStats.
-// oversizedHost above uses, so a stale host name is never shown as if
-// it were current.
-export interface IngestLossHostCounter extends IngestLossCounter {
-  host?: string
-  // declared (#1203) is whether host names a device the operator
-  // declared under `devices:` -- computed server-side (internal/syslog
-  // already has that address list) so the banner never needs its own
-  // copy of it. False whenever host is absent.
-  declared: boolean
-  // runs (#1203) is the current episode's count of over-long *runs*,
-  // not discarded reads -- one run can span many reads (a single
-  // stalled RouterOS logging action can discard tens of thousands of
-  // reads), so this is the honest number for "how many times has this
-  // happened", unlike `recent` above which still counts reads.
-  runs: number
-  // setupDrift (#1205) is true when a sustained run of oversized
-  // activity is coming from a declared device -- almost always a
-  // router still missing remote-log-format=syslog. Optional so the
-  // (unrelated) oversized-banner fixtures committed for #1203 don't
-  // all need updating just to add a field they never read.
-  setupDrift?: boolean
-  // copyCount (#1234) is the apparent number of copies a duplicated
-  // logging rule is producing -- the most common multiplicity among a
-  // drifting source's recent duplicate sightings. Only ever set on the
-  // duplicate entry.
-  copyCount?: number
-}
-
-// Mirrors GET /api/stats' new `syslog.loss` block (internal/syslog.
-// ListenerStats.Loss). Nothing here is a rate -- see each field's own
-// comment above.
-export interface SyslogIngestLoss {
-  dropped: IngestLossCounter
-  rejectedConfigured: IngestLossHostsCounter
-  // Freshness of the *total* rejected-connection counter (tcpRejected),
-  // which counts every refusal, declared or not -- the server keeps no
-  // separate "undeclared-only" counter. This is still the right signal
-  // for the drawer's "Undeclared sources" row: rejectedConfigured
-  // already carries its own freshness for the declared-router subset,
-  // so a lockout alone does not hold this row open once the undeclared
-  // traffic that also matters here has stopped.
-  rejected: IngestLossCounter
-  oversized: IngestLossHostCounter
-  // duplicate (#1234) reports a source whose mikroview logging block
-  // looks pasted more than once: the same raw line arriving several
-  // times over from one router. host/copyCount are only present while
-  // active is true. Optional so fixtures predating #1234 keep
-  // compiling without it.
-  duplicate?: IngestLossHostCounter
 }
 
 // Mirrors internal/api/auth.go's sessionResponse.
@@ -682,26 +509,6 @@ export function filtersFromSearchParams(params: URLSearchParams): Filters {
     rule: params.get('rule') ?? '',
     ruleRegex: params.get('ruleRegex') === 'true',
   }
-}
-
-// Mirrors internal/api's PersistenceInfo (#677's settings persistence
-// row) -- which backend this deployment's persisted stores (flags,
-// definitions, watchlist entries, entities, tokens/accounts) actually
-// use right now.
-//
-// 'memory' is #853's third state: on the JSON path with no
-// history.keyFile configured, flags, definitions, watchlist entries and
-// entities don't persist at all -- there is no unencrypted mode to fall
-// back to -- so calling it 'file' would overclaim what is actually
-// happening. Accounts and tokens are the exception (#853 rule 6): they
-// hold only one-way hashes, so they keep persisting to a plain file
-// regardless of 'backend' here.
-export interface PersistenceInfo {
-  backend: 'file' | 'postgres' | 'memory'
-  // The directory the JSON documents live under -- present only for
-  // 'file'. Absent for 'postgres' (no filesystem path to report) and for
-  // 'memory' (nothing but accounts and tokens is actually written there).
-  dir?: string
 }
 
 // VaultLock (#1115, #956) is the optional admin passphrase's state --

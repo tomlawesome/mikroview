@@ -20,6 +20,7 @@ function inactive(): SyslogIngestLoss {
     dropped: { recent: 0, lastAt: null, active: false },
     rejectedConfigured: { recent: 0, lastAt: null, active: false, hosts: [] },
     rejected: { recent: 0, lastAt: null, active: false },
+    duplicate: { recent: 0, lastAt: null, active: false },
     oversized: { recent: 0, lastAt: null, active: false, declared: false, runs: 0 },
   }
 }

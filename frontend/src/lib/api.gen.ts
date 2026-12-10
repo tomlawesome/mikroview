@@ -1052,6 +1052,78 @@ export interface GeoSourceStatus {
 }
 // from internal/geoip.SourceStatus
 
+/** HistoryHeld is the window of days actually on disk. */
+export interface HistoryHeld {
+  days: number;
+  oldest: string;
+  newest: string;
+  bytes: number;
+}
+// from internal/api.HistoryHeld
+
+/**
+ * HistorySettings is the disk group's whole state on the wire: what is
+ * set, what is actually held, and which of the two caps is deciding.
+ *
+ * The setting and the window held are separate fields rather than one
+ * number because they are routinely different and the difference is the
+ * thing an operator must not be misled about -- history.days says 30,
+ * the disk holds whatever survived the byte cap, and reporting the
+ * setting as if it were the window would state a month of history this
+ * deployment does not have. See docs/decisions/event-retention.md and
+ * #910.
+ */
+export interface HistorySettings {
+  /**
+   * Keyed reports that a usable key file is mounted. False means the
+   * feature cannot run at all on this instance -- there is no
+   * unencrypted mode -- so Enabled is reported false whatever is
+   * stored, and the PUT refuses.
+   */
+  keyed: boolean;
+  /**
+   * Enabled is whether retention is actually running right now, not
+   * merely what was asked for: a stored "on" with no key mounted
+   * reads false here, because nothing is being written.
+   */
+  enabled: boolean;
+  /**
+   * Days and MaxBytes are the two caps in effect -- what is allowed,
+   * not what is held.
+   */
+  days: number;
+  maxBytes: number;
+  /** Held is the window actually on disk, or null when nothing is. */
+  held: HistoryHeld | null;
+  /**
+   * Capped says the byte cap, rather than the day count, is what last
+   * dropped a day -- the difference between "this is as far back as
+   * you asked for" and "this is as far back as the cap allows". False
+   * when it cannot be known: an unsure claim here would be worse than
+   * none.
+   */
+  capped: boolean;
+  /**
+   * BytesPerDay is today's rate, taken as the newest *complete* day's
+   * file size. Zero when no complete day exists yet -- the day still
+   * being written is a partial figure, and multiplying it out would
+   * tell an operator their month fits when it does not.
+   */
+  bytesPerDay: number;
+  /**
+   * MinDays, MaxDays and MinBytes are the bounds a new figure must sit
+   * within, as StoreMemory carries min and max, so the slider reads
+   * them rather than keeping its own copy (#1512). Set by the handler
+   * from internal/retention whatever the control reports. Days above
+   * MaxDays can still be in force -- a figure written or stored before
+   * the cap is honoured, never clamped -- and the card says so.
+   */
+  minDays: number;
+  maxDays: number;
+  minBytes: number;
+}
+// from internal/api.HistorySettings
+
 /**
  * HostPort mirrors internal/engine.HostPort's shape (one destination
  * host/port combination actually observed together) -- kept as this
@@ -1096,6 +1168,75 @@ export interface HourTopBucket {
   complete: boolean;
 }
 // from internal/store.HourTop
+
+/**
+ * LossCounterStats is one counter's entry in LossStats -- see LossStats
+ * and lossCounterStats.
+ */
+export interface IngestLossCounter {
+  /**
+   * Recent is the current episode's count -- how many times this
+   * counter has moved since it last went quiet for longer than its
+   * window, not the all-time total (that stays in ListenerStats'
+   * existing fields, for Settings). Nothing here is a rate.
+   */
+  recent: number;
+  /**
+   * LastAt is when the counter last moved, RFC3339 UTC, or nil if it
+   * never has.
+   */
+  lastAt: string | null;
+  /**
+   * Active is computed fresh on every request: now - LastAt <= this
+   * counter's window. It is the one thing the frontend needs to decide
+   * whether to show a row at all.
+   */
+  active: boolean;
+  /**
+   * Hosts lists the declared hosts rejected within window,
+   * most-recent-first. Only ever set on the rejectedConfigured entry.
+   */
+  hosts?: string[];
+  /**
+   * Host names the source of the most recent oversized message, but
+   * only while that message's own lastAt is still within window. Only
+   * ever set on the oversized entry.
+   */
+  host?: string;
+  /**
+   * Declared is whether Host names a device declared under `devices:`
+   * in config.yaml (#1203) -- computed here so the frontend never
+   * needs its own copy of that address list just to phrase the
+   * oversized banner: a declared source gets "known router" copy,
+   * anything else stays an unidentified sender. Only ever set on the
+   * oversized entry.
+   */
+  declared?: boolean;
+  /**
+   * Runs is the current episode's count of over-long *runs*, not
+   * discarded reads: a single run can generate many Recent hits
+   * (#1203's 138,309-read report was very likely a handful of runs
+   * from one stalled RouterOS logging action, not that many lost
+   * messages). Only ever set on the oversized entry.
+   */
+  runs?: number;
+  /**
+   * SetupDrift is #1205's narrow, detectable case: Declared plus a
+   * sustained run of oversized activity almost always means this
+   * router's logging action still lacks remote-log-format=syslog, the
+   * flag every wizard before 2026-09-12 omitted. Only ever set on the
+   * oversized entry -- see oversizedIsSetupDrift.
+   */
+  setupDrift?: boolean;
+  /**
+   * CopyCount is issue #1234's apparent copy count: the most common
+   * multiplicity (2, 3, ...) among a drifting source's recent
+   * duplicate sightings -- see duplicate.go. Only ever set on the
+   * duplicate entry.
+   */
+  copyCount?: number;
+}
+// from internal/syslog.LossCounterStats
 
 /**
  * Intent decides what an Evaluate call's emission feeds -- nothing else.
@@ -1422,6 +1563,48 @@ interface PermittedRecord {
 }
 // from internal/flags.PermittedRecord
 
+/** PersistenceBackend is PersistenceInfo.Backend's vocabulary (#853). */
+type PersistenceBackend = 'file' | 'postgres' | 'memory';
+// from internal/api.PersistenceBackend
+
+/**
+ * PersistenceInfo answers "where does mikroview keep its persisted state
+ * right now" (issue #677's settings persistence row) -- which backend
+ * internal/persist actually resolved to at boot for the stores it
+ * covers: flags, definitions, watchlist entries, entities, and tokens/
+ * accounts (see internal/persist's own package doc for the full list).
+ *
+ * Deliberately not the live event stream (internal/store's ring
+ * buffer): that package never touches internal/persist at all and is
+ * unconditionally memory-only regardless of config, which the frontend
+ * states on its own without needing this endpoint.
+ */
+export interface PersistenceInfo {
+  /**
+   * Backend is "file", "postgres", or "memory" -- whichever main.go's
+   * storage.backendFor actually resolved to for flags, definitions,
+   * watchlist entries and entities. "memory" is #853's third state: no
+   * history.keyFile configured, so those file-backed stores refuse to
+   * persist at all rather than writing in the clear -- see storage.go's
+   * backendFor and docs/decisions/event-retention.md's amendment. Never
+   * guessed independently of that decision.
+   *
+   * Since #1202 a server never starts without a key, so a running one
+   * reports "file" or "postgres"; "memory" remains the honest answer
+   * for a Server built without one (a test).
+   */
+  backend: PersistenceBackend;
+  /**
+   * Dir is the directory the JSON documents live under, for the file
+   * backend -- one representative store's own configured path (the
+   * accounts store's -- see main.go), directory-only rather than a
+   * specific filename since several documents share it. Absent for
+   * postgres (no filesystem path to report).
+   */
+  dir?: string;
+}
+// from internal/api.PersistenceInfo
+
 /**
  * Provenance is a definition's origin, and -- for a shipped definition
  * -- the params it shipped with. This is deliberately the *only* place
@@ -1681,6 +1864,49 @@ type Standing = 'current' | 'behind' | 'never reported';
 // from internal/setup.Standing
 
 /**
+ * StoreSettings is the memory group's whole state on the wire: what the
+ * buffer is set to, what it may be set to, and what the process is
+ * actually costing the host right now.
+ */
+export interface StoreMemory {
+  /** MaxMemory is store.maxMemory in effect, in bytes. */
+  maxMemory: number;
+  /**
+   * Min and Max are the ends of the slider, in bytes. See
+   * config.MaxMemoryCeiling for the headroom rule that produced Max.
+   */
+  min: number;
+  max: number;
+  /**
+   * HostTotal is what Max is a share of -- the cgroup limit if this
+   * process is in one, otherwise the machine's RAM. Zero when nothing
+   * could be read, in which case the UI says the ceiling is a
+   * conservative default rather than naming a total it does not know.
+   */
+  hostTotal: number;
+  /**
+   * BytesPerEvent is config.AssumedBytesPerEvent, so the frontend can
+   * turn a proposed budget into an event count without a second
+   * constant to keep in step with this one.
+   */
+  bytesPerEvent: number;
+  /**
+   * Resident is what this process currently holds from the operating
+   * system. It is the "and what is it actually costing" half of the
+   * trade-off: a budget is a promise, this is the bill.
+   */
+  resident: number;
+  /**
+   * Stored says the figure came from the settings store rather than
+   * the config file -- i.e. somebody set it here. The UI does not draw
+   * this today; it is what makes the JSON self-explanatory to anyone
+   * reading it from a script or a log.
+   */
+  stored: boolean;
+}
+// from internal/api.StoreSettings
+
+/**
  * Candidate is one suggested watchlist entry, generated from data
  * RouterOS has pushed, not yet or already acted on.
  */
@@ -1755,6 +1981,93 @@ export type SuggestionKind = 'device' | 'port' | 'addressList';
  */
 export type SuggestionStatus = 'off' | 'on' | 'hide';
 // from internal/suggest.Status
+
+/**
+ * LossStats is ListenerStats.Loss's shape -- issue #1015 (plus
+ * Duplicate, added by #1234).
+ */
+export interface SyslogIngestLoss {
+  dropped: IngestLossCounter;
+  rejectedConfigured: IngestLossCounter;
+  rejected: IngestLossCounter;
+  oversized: IngestLossCounter;
+  /**
+   * Duplicate is issue #1234's detection of a router whose mikroview
+   * logging block has been pasted more than once: Host names the
+   * source currently sending each line more than once, CopyCount the
+   * apparent number of copies. See duplicate.go.
+   */
+  duplicate: IngestLossCounter;
+}
+// from internal/syslog.LossStats
+
+/** ListenerStats is a snapshot of syslog listener saturation. */
+export interface SyslogListenerStats {
+  inUse: number;
+  capacity: number;
+  reservedForConfigured: number;
+  rejected: number;
+  /**
+   * RejectedConfigured counts refusals of a *declared* router. Any
+   * value above zero means mikroview turned away a device the operator
+   * told it to watch, which is the condition worth surfacing rather
+   * than saturation on its own.
+   */
+  rejectedConfigured: number;
+  /**
+   * Dropped counts syslog messages discarded because the ingest
+   * channel was full -- real router records that were received and
+   * then thrown away. Previously this happened with no counter and no
+   * log line at all.
+   */
+  dropped: number;
+  /**
+   * Oversized counts continuation reads discarded from a message
+   * larger than the 64 KiB per-message limit -- a read, not a
+   * message: one over-long run can cross the cap many times before a
+   * delimiter ever turns up, so this number is not "messages lost"
+   * (#1203). The commoner cause by far is a RouterOS router whose
+   * logging action lacks remote-log-format=syslog: with no
+   * per-message header there is no delimiter, so a fast burst reads
+   * as one long run. A genuinely foreign, non-RouterOS sender is
+   * possible but rarer. See LossStats.Oversized.Runs for the same
+   * activity counted as runs instead of reads.
+   */
+  oversized: number;
+  /**
+   * RejectedConfiguredHosts names the most recently rejected declared
+   * hosts, most-recent-first -- so the UI can say *which* router was
+   * locked out rather than only how many were. Bounded; see
+   * maxRejectedConfiguredHosts.
+   */
+  rejectedConfiguredHosts: string[];
+  /**
+   * OversizedHost names the source of the most recent oversized
+   * message, so the "non-RouterOS sender" banner can say which
+   * address to look at rather than leaving that half of its own copy
+   * unfillable. Empty until the first oversized message.
+   */
+  oversizedHost: string;
+  /**
+   * DuplicateSightings is issue #1234's all-time total: how many
+   * arriving raw lines matched one already seen from the same source
+   * within dupSightingWindow (see duplicate.go). Paired with
+   * Loss.Duplicate the same way Dropped/Oversized are paired with
+   * their own Loss entries -- this is the plain running count for
+   * Settings, Loss.Duplicate is the windowed "is this still
+   * happening, and from where" view.
+   */
+  duplicateSightings: number;
+  /**
+   * Loss is issue #1015's freshness signal for the four counters
+   * above: per-counter "is this still happening", not just "has this
+   * ever happened". Nothing existing above changes shape -- this is
+   * the one field added, so #1001's Settings readout and
+   * TestHandleStats keep passing unmodified. See LossStats.
+   */
+  loss: SyslogIngestLoss;
+}
+// from internal/syslog.ListenerStats
 
 /**
  * TimeBucket is one point in Stats.TimeSeries: counts by action for a

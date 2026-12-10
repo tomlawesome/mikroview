@@ -1289,10 +1289,12 @@ describe('The settings shelf (#633)', () => {
         oversized: 42,
         rejectedConfiguredHosts: [],
         oversizedHost: '192.168.254.1',
+        duplicateSightings: 0,
         loss: {
           dropped: { recent: 0, lastAt: null, active: false },
           rejectedConfigured: { recent: 0, lastAt: null, active: false, hosts: [] },
           rejected: { recent: 0, lastAt: null, active: false },
+          duplicate: { recent: 0, lastAt: null, active: false },
           oversized: {
             recent: 42,
             lastAt: new Date().toISOString(),
@@ -1330,10 +1332,12 @@ describe('The settings shelf (#633)', () => {
         oversized: 3,
         rejectedConfiguredHosts: [],
         oversizedHost: '203.0.113.9',
+        duplicateSightings: 0,
         loss: {
           dropped: { recent: 0, lastAt: null, active: false },
           rejectedConfigured: { recent: 0, lastAt: null, active: false, hosts: [] },
           rejected: { recent: 0, lastAt: null, active: false },
+          duplicate: { recent: 0, lastAt: null, active: false },
           oversized: {
             recent: 3,
             lastAt: new Date().toISOString(),
@@ -1404,10 +1408,12 @@ describe('The settings shelf (#633)', () => {
           oversized: 0,
           rejectedConfiguredHosts: [],
           oversizedHost: '',
+          duplicateSightings: 0,
           loss: {
             dropped: { recent: 0, lastAt: null, active: false },
             rejectedConfigured: { recent: 0, lastAt: null, active: false, hosts: [] },
             rejected: { recent: 0, lastAt: null, active: false },
+            duplicate: { recent: 0, lastAt: null, active: false },
             oversized: { recent: 0, lastAt: null, active: false, declared: false, runs: 0 },
             ...(duplicate
               ? {

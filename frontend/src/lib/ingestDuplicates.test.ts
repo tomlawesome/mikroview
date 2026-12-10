@@ -2,9 +2,9 @@
 
 import { describe, it, expect } from 'vitest'
 import { duplicateDrift, duplicateDriftMessage, duplicateCleanupCommand } from './ingestDuplicates'
-import type { IngestLossHostCounter, SyslogListenerStats } from './types'
+import type { IngestLossCounter, SyslogListenerStats } from './types'
 
-function statsWithDuplicate(duplicate: IngestLossHostCounter): SyslogListenerStats {
+function statsWithDuplicate(duplicate: IngestLossCounter): SyslogListenerStats {
   return {
     inUse: 0,
     capacity: 256,
@@ -15,6 +15,7 @@ function statsWithDuplicate(duplicate: IngestLossHostCounter): SyslogListenerSta
     oversized: 0,
     rejectedConfiguredHosts: [],
     oversizedHost: '',
+    duplicateSightings: 0,
     loss: {
       dropped: { recent: 0, lastAt: null, active: false },
       rejectedConfigured: { recent: 0, lastAt: null, active: false, hosts: [] },
