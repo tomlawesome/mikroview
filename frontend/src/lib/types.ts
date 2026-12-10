@@ -271,6 +271,9 @@ export interface AllowedSignIn {
 // param, extracted client-side rather than sent twice.
 export interface TotpEnrollment {
   uri: string
+  // #1476: the code to draw, one '0'/'1' string per row (dark = '1'),
+  // square, at least 21 rows. Validated where it is drawn (QrCode.svelte).
+  qr?: string[]
 }
 
 // One row of GET /api/auth/passkeys

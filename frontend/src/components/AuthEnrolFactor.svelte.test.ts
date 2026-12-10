@@ -40,9 +40,6 @@ vi.mock('../lib/passkeys.svelte', () => ({
 
 // jsdom has no canvas 2D context for the real action to draw into; the
 // markup around the canvas is what this file asserts on.
-vi.mock('../lib/qrcode', () => ({
-  qrCode: () => {},
-}))
 
 import {
   ApiError,
@@ -145,9 +142,9 @@ describe('AuthEnrolFactor (the forced-enrolment door, #1336)', () => {
     await enterTotpStage()
 
     // The mockup's grouped presentation of the same secret the QR holds.
-    expect(screen.getByTestId('totp-secret').textContent).toBe(
-      'GQ4T MNZV G5UW K2LN MFRG YZLB OR2W CZ3F',
-    )
+    expect(
+      Array.from(screen.getByTestId('totp-secret').querySelectorAll('.grp'), (g) => g.textContent).join(' '),
+    ).toBe('GQ4T MNZV G5UW K2LN MFRG YZLB OR2W CZ3F')
 
     vi.mocked(confirmTOTP).mockResolvedValue({ recoveryCodes: TEN_CODES, alreadyIssued: false })
     await fireEvent.input(screen.getByLabelText('Code from the app'), { target: { value: '123456' } })

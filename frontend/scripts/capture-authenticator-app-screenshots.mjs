@@ -363,8 +363,7 @@ await modal().locator('.actions button.confirm:text-is("Set up authenticator app
 await modal().locator('input[autocomplete="current-password"]').fill(PASS)
 await modal().locator('.actions button.confirm:text-is("Continue")').click()
 await modal().locator('[data-testid="totp-secret"]').waitFor({ timeout: 10000 })
-// QRCode.toCanvas (lib/qrcode.ts) draws asynchronously -- give it a
-// moment so the screenshot doesn't catch a blank canvas.
+// The code is an inline svg (#1476); a short settle keeps the shot steady.
 await page.waitForTimeout(500)
 await page.screenshot({ path: path.join(outDir, 'authenticator-enrol-dark.png') })
 console.log('captured authenticator-enrol-dark.png')
