@@ -39,6 +39,9 @@ function status(over: Partial<SetupStatus> = {}): SetupStatus {
       syslogEnabled: true,
       address: '',
       addressCandidates: [],
+      effectiveHosts: [],
+      certificateCoversAddress: true,
+      addressHost: '',
       backupTransport: 'sftp',
     },
     sources: [],
@@ -275,7 +278,7 @@ it('a device list asked for before the mint does not clear the new enrolment', a
   const read = wizardState.refresh()
   wizardState.enrolment = { token: 'examplenotarealtoken', expiresAt: '2026-09-19T12:15:00Z' }
   land([
-    { id: 'edge-1', name: 'edge-1', sourceIp: '', configured: false, firstSeen: '', lastSeen: '', eventCount: 0, status: 'never_seen' },
+    { id: 'edge-1', name: 'edge-1', sourceIp: '', configured: false, firstSeen: '', lastSeen: '', eventCount: 0, status: 'never_seen', acceptedIp: '', nameSource: 'none', enrolment: { pending: false } },
   ])
   await read
   expect(wizardState.enrolment?.token).toBe('examplenotarealtoken')
@@ -299,6 +302,9 @@ describe('refresh reconciles the cached enrolment against the poll', () => {
       firstSeen: '2026-09-19T09:00:00Z',
       lastSeen: '2026-09-19T09:00:00Z',
       eventCount: 0,
+      acceptedIp: '',
+      nameSource: 'none',
+      enrolment: { pending: false },
       status: 'live',
       ...over,
     }
@@ -530,8 +536,9 @@ describe('the drop box (#1361)', () => {
       totalGenerations: 0,
       totalRouters: 0,
       totalBytes: 0,
+      lowSpace: false,
       port,
-      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, idleTimeoutSeconds: 900 },
+      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, maxCommentLength: 120, idleTimeoutSeconds: 900 },
     }
   }
 
@@ -659,6 +666,9 @@ describe('createRouter takes up an unfinished record (A2-R5)', () => {
       firstSeen: '0001-01-01T00:00:00Z',
       lastSeen: '0001-01-01T00:00:00Z',
       eventCount: 0,
+      acceptedIp: '',
+      nameSource: 'none',
+      enrolment: { pending: false },
       status: 'never_seen',
       ...over,
     }
@@ -745,7 +755,7 @@ describe('createRouter takes up an unfinished record (A2-R5)', () => {
   it('returns the server’s text when the router has pushed', async () => {
     fresh()
     vi.mocked(fetchSetupStatus).mockResolvedValue(
-      status({ devices: [{ device: 'edge-9', configured: false, sourceIp: '', events: 0, decodedActions: 0, pushedKinds: { 'filter-rule': '2026-09-19T12:00:00Z' } }] }),
+      status({ devices: [{ device: 'edge-9', configured: false, sourceIp: '', events: 0, decodedActions: 0, acceptedIp: '', pushedKinds: { 'filter-rule': '2026-09-19T12:00:00Z' } }] }),
     )
     expect(await wizardState.createRouter('edge-9')).toBe(REFUSAL)
     expect(wizardState.ledgerDevice).toBe('')

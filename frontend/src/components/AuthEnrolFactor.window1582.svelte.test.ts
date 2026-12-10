@@ -13,9 +13,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/svelte'
 
-vi.mock('../lib/qrcode', () => ({
-  qrCode: () => {},
-}))
 
 import { authState, pageReload } from '../lib/auth.svelte'
 import { preferencesState } from '../lib/preferences.svelte'

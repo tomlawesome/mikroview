@@ -22,6 +22,19 @@ import type { WatchlistEntry } from './types'
 
 function rule(over: Partial<RouterFilterRule> = {}): RouterFilterRule {
   return {
+    id: '',
+    dstPort: '',
+    protocol: '',
+    dstAddress: '',
+    srcAddress: '',
+    connectionState: [],
+    inInterface: '',
+    inInterfaceList: '',
+    outInterface: '',
+    disabled: false,
+    packets: 0,
+    bytes: 0,
+    dynamic: false,
     ordinal: 0,
     comment: '',
     chain: 'forward',
@@ -35,6 +48,18 @@ function rule(over: Partial<RouterFilterRule> = {}): RouterFilterRule {
 
 function natRule(over: Partial<RouterNatRule> = {}): RouterNatRule {
   return {
+    logPrefix: '',
+    toAddresses: '',
+    toPorts: '',
+    dstPort: '',
+    protocol: '',
+    inInterface: '',
+    inInterfaceList: '',
+    outInterface: '',
+    srcAddress: '',
+    dstAddress: '',
+    disabled: false,
+    dynamic: false,
     ordinal: 0,
     comment: '',
     chain: 'srcnat',

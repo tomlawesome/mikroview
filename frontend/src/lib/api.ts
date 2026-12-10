@@ -2,10 +2,37 @@
 
 import { NO_ANSWER, wordsForStatus } from './plainWords'
 import { parseAddress, parseCidr } from './addressMatch'
-import type { OffBaseline } from './baseline'
 import type { ConfigProblem } from './configProblems.svelte'
 import type { Upgrade } from './upgrade.svelte'
 import type { ConfigUpgradeResponse } from './configUpgrade'
+import type {
+  BaselineLineRecord,
+  DefinitionStructureUpdate,
+  DefinitionUpdate,
+  FlagsResponse,
+  WatchlistExpectationRequest,
+  BlocklistBuilder,
+  BlocklistChoice,
+  BlocklistCommands,
+  CoverageDeclaration,
+  Host,
+  HostMarkKind,
+  OffBaselineResponse,
+  PortsResponse,
+  RouterFilterRule,
+  RouterIPAddress,
+  RouterNatRule,
+  RouterPPPActive,
+  RouterTableResponse,
+  RouterWireguardTunnels,
+  SeenField,
+  SeenValue,
+  SeenValuesResponse,
+  ServingResponse,
+  TraceResponse,
+  WanDoor,
+  WanDoorsResponse,
+} from './api.gen'
 import type {
   ApiToken,
   ConfigCarryForwardResult,
@@ -83,6 +110,45 @@ import type {
   WatchlistMatch,
   WatchlistPermittedDest,
 } from './types'
+
+// Generated from the Go API types (scripts/apitypes, #1530).
+export type {
+  BlocklistBuilder,
+  BlocklistCatalogueEntry,
+  BlocklistChoice,
+  BlocklistCommands,
+  BlocklistLedgerEntry,
+  BlocklistPart,
+  BlocklistRefresh,
+  CoverageDeclaration,
+  Host,
+  HostMarkKind,
+  PortCandidate,
+  PortDoor,
+  PortHost,
+  PortRib,
+  PortsResponse,
+  RouterFilterRule,
+  RouterIPAddress,
+  RouterNatRule,
+  RouterPPPSession,
+  RouterWireguardPeer,
+  ServedPort,
+  ServingHost,
+  ServingResponse,
+  TraceResponse,
+  WanDeviceDoors,
+  WanDoor,
+  WanDoorsResponse,
+  WanService,
+  WanUnjudged,
+  OffBaselineResponse,
+  BaselineLineRecord,
+  DefinitionUpdate,
+  DefinitionStructureUpdate,
+  FlagsResponse,
+  WatchlistExpectationRequest,
+} from './api.gen'
 
 // Thrown instead of a plain Error by every fetch* function below --
 // carries the HTTP status so a caller (App.svelte's polling effect) can
@@ -643,103 +709,11 @@ export async function lookupIp(ip: string): Promise<ReputationResult> {
   return res.json()
 }
 
-// The pushed firewall rule / NAT tables (issue #186 step 4) -- read from
-// mikroview's own local store, never the router. `available: false`
-// means that device has never pushed this table, which the UI shows as
-// "no data pushed yet" rather than an empty table pretending to be real.
-export interface RouterFilterRule {
-  ordinal: number
-  // RouterOS's own .id for the rule ("*1A"), which a rule with no comment
-  // of its own is found by (#1627). Absent or '' from an older setup block.
-  id?: string
-  comment: string
-  chain: string
-  action: string
-  srcAddressList: string
-  logPrefix: string
-  // Whether this rule logs at all -- internal/engine/coverage.go's own
-  // "only ever claim a definite answer" truth, reused by the fall (#616)
-  // to tell a dark (unlogged) boundary from a merely quiet one instead of
-  // guessing.
-  log: boolean
-  // #408's schema fields. Optional because a router whose push script
-  // predates them sends nothing. The interfaces and dstPort/protocol
-  // feed the topography's policy edges (#628); the rest is typed so the
-  // data is not lost on the way in.
-  connectionState?: string[]
-  inInterface?: string
-  outInterface?: string
-  // RouterOSPortSpec on the wire: a single port serialises as a JSON
-  // number, a list or range as the string RouterOS prints ("80,443").
-  dstPort?: number | string
-  protocol?: string
-  srcAddress?: string
-  dstAddress?: string
-  // Optional for the same reason as the fields above: a push made before
-  // #701 asked for it sends nothing, and absent must not read as
-  // "disabled". Counting enabled rules therefore tests `=== true`
-  // rather than falsiness.
-  disabled?: boolean
-  // packets/bytes (#435 decision 4, contract §1) are RouterOS's own
-  // counters for this rule -- kept whether or not it logs, which is what
-  // lets Log every rule show "fired N times" as the cost of switching
-  // logging on before it is switched on. Optional for the same reason as
-  // the fields above: a push predating #435 sends nothing.
-  packets?: number
-  bytes?: number
-  // A row RouterOS made itself (#1577): with fasttrack on, a "special
-  // dummy rule to show fasttrack counters" sits first in the table.
-  // /export leaves it out; it stays in the push so the table arrives
-  // whole, and is never proposed. Absent from an older
-  // push script, which reads as false.
-  dynamic?: boolean
-}
-
-// The NAT record's full rule anatomy (#408) plus the operator-set
-// log-prefix (#445). The two feed the popup's two different answers:
-// logPrefix names the rule outright when the operator tagged it, and the
-// anatomy is what an *untagged* translation is narrowed against -- see
-// lib/natMatch.ts. Everything below `action` is optional because a push
-// script predating either change simply sends nothing, which the popup
-// reports as such rather than treating an absent field as a mismatch.
-export interface RouterNatRule {
-  ordinal: number
-  comment: string
-  chain: string
-  action: string
-  logPrefix?: string
-  toAddresses?: string
-  toPorts?: string
-  dstPort?: string
-  protocol?: string
-  inInterface?: string
-  outInterface?: string
-  srcAddress?: string
-  dstAddress?: string
-  disabled?: boolean
-  dynamic?: boolean
-}
-
-// The pushed /ip/address table (issue #627) -- an interface's own
-// configured address, distinct from RouterFilterRule/RouterNatRule and
-// from the ARP/DHCP tables' observed-elsewhere addresses.
-export interface RouterIPAddress {
-  address: string
-  network: string
-  interface: string
-  comment: string
-}
-
-export interface RouterTable<T> {
-  available: boolean
-  updatedAt?: string
+// One pushed table (#186 step 4): the generated envelope
+// (internal/api.routerTableResponse, whose rows are `any` in Go) over the
+// generated row type each endpoint actually sends.
+export interface RouterTable<T> extends Omit<RouterTableResponse, 'rules'> {
   rules: T[]
-  // The filter table's only (#1529): the per-rule log-prefix the server
-  // assigns each rule, keyed by ordinal ('' for a rule with no code), and
-  // the ordinals still wearing their action's class prefix (D|drop|).
-  // Absent when nothing was pushed.
-  prefixes?: Record<string, string>
-  renames?: number[]
 }
 
 export async function fetchRouterRules(device: string): Promise<RouterTable<RouterFilterRule>> {
@@ -773,87 +747,6 @@ export async function fetchRouterPPPActive(device: string): Promise<RouterPPPAct
   const res = await fetch(`/api/routeros/${encodeURIComponent(device)}/ppp-active`)
   if (!res.ok) throw new ApiError(`fetchRouterPPPActive: ${res.status}`, res.status)
   return res.json()
-}
-
-// Per-tunnel state derived server-side from the pushed WireGuard tables
-// (issue #874, City 9's ingest side): a peer is "up" when its last
-// handshake was under three minutes old at push time, an interface is
-// "up" if any of its peers is, and "unknown" means the wireguard-peer
-// kind has never been pushed for this device at all -- never a guessed
-// down. A peer belongs to the interface its own pushed "interface"
-// property names; a push script old enough to omit that property leaves
-// every peer unattributed, and the server then lists every peer under
-// every interface rather than none (see the doc comment on
-// wireguardInterfaceView). The city's WireGuard footbridges read this
-// through tunnels.svelte.ts (#866); #877 draws the same state as the
-// topography's tunnel node.
-export interface RouterWireguardPeer {
-  publicKey: string
-  allowedAddress: string[]
-  endpointAddress: string
-  comment: string
-  lastHandshake?: string
-  currentEndpointAddress?: string
-  rx?: number
-  tx?: number
-  disabled?: boolean
-  state: 'up' | 'down'
-  since?: string
-}
-
-export interface RouterWireguardInterface {
-  name: string
-  comment: string
-  publicKey: string
-  listenPort: number
-  state: 'up' | 'down' | 'unknown'
-  peers: RouterWireguardPeer[]
-}
-
-export interface RouterWireguardTunnels {
-  available: boolean
-  updatedAt?: string
-  peersAvailable: boolean
-  peersUpdatedAt?: string
-  interfaces: RouterWireguardInterface[]
-}
-
-// One currently active /ppp/active session (issue #874) -- covers
-// L2TP, PPTP, SSTP and OVPN alike, all surfaced through the same
-// RouterOS menu. A row exists here only while RouterOS considers the
-// session active, so presence in this list is itself the up signal; a
-// tunnel name a caller already knows about from elsewhere that is not
-// present here reads as down.
-export interface RouterPPPSession {
-  name: string
-  service: string
-  address: string
-  callerId: string
-  uptime: string
-  state: 'up'
-  since?: string
-}
-
-export interface RouterPPPActive {
-  available: boolean
-  updatedAt?: string
-  sessions: RouterPPPSession[]
-}
-
-// Mirrors internal/api/flags.go's handleFlagsList response: the flag
-// list plus the last hour of newly-raised-episode counts by type (see
-// FlagTimeBucket) for the metrics page -- one endpoint, same convention
-// GET /api/stats already uses for its own timeSeries field.
-export interface FlagsResponse {
-  flags: Flag[]
-  timeSeries: FlagTimeBucket[]
-  // Whether any enabled detection is still warming (#768) -- the
-  // learning shelf's "why is mikroview silent" signal, carried on this
-  // response since the owner moved it off GET /api/definitions
-  // (2026-09-02). undefined means the server could not say (no live
-  // engine wired, or an older build): the shelf then makes no claim
-  // rather than a false one.
-  baselinesWarming?: boolean
 }
 
 export async function fetchFlags(): Promise<FlagsResponse> {
@@ -1600,36 +1493,10 @@ export async function fetchDefinitions(): Promise<{
   }
 }
 
-// updateDefinition sends only the fields it is given. Every field is
-// optional server-side and an absent one means "leave this alone", so a
-// caller toggling `enabled` cannot silently clear a definition's scope
-// by not sending one.
-export interface DefinitionUpdate {
-  name?: string
-  enabled?: boolean
-  scope?: DetectorScope
-  params?: Record<string, unknown>
-  expectation?: WatchlistEntryRequest
-  // The flag family a custom detector is filed under (#829); the empty
-  // string clears the filing. Absent leaves it alone, like every other
-  // field here.
-  family?: string
-  // A custom detector's structure -- its conditions and the aggregation
-  // around them -- as the conditions editor saves it (#829). Threshold
-  // and window are deliberately not in here: they are ordinary params
-  // and go up under `params` above, so there is one door onto each value
-  // rather than two.
-  detection?: DefinitionStructureUpdate
-}
-
-export interface DefinitionStructureUpdate {
-  conditions: DefinitionCondition[]
-  key: string
-  counting: string
-  distinctField?: string
-  detailTemplate: string
-}
-
+// updateDefinition sends only the fields it is given (DefinitionUpdate):
+// every field is optional server-side and an absent one means "leave this
+// alone", so a caller toggling `enabled` cannot silently clear a
+// definition's scope by not sending one.
 export async function updateDefinition(id: string, req: DefinitionUpdate): Promise<Definition | string> {
   const res = await putJSON(`/api/definitions/${encodeURIComponent(id)}`, req)
   if (res.ok) return await res.json()
@@ -1713,32 +1580,15 @@ export async function deleteEntity(type: string, key: string): Promise<string | 
 // here, only through their own dedicated endpoints below, so a plain
 // edit cannot silently wipe an entry's accumulated observations. name
 // rides beside it on create, and is not part of the block itself.
-export interface WatchlistEntryRequest {
-  name?: string
-  source?: WatchlistIdentity
-  // The router address list this entry is scoped to, if any (#1077,
-  // mirrors internal/watchlist.AddressListRef) -- full-replace like
-  // source/destIp/ports/boundary below, so a caller editing any other
-  // field must read this back off the entry it is editing and resend it
-  // unchanged, or the entry silently loses its list scope. See
-  // WatchlistAddressListRef's own doc comment.
-  sourceList?: WatchlistAddressListRef
-  destIp?: string
-  ports?: number[]
-  invert?: boolean
-  includeStructuralNoise?: boolean
-  // The (chain, inInterface, outInterface) boundary this entry is scoped
-  // to, if any (#806, mirrors internal/watchlist.Boundary). Absent or
-  // every field empty means unscoped, full-replace like source/destIp/
-  // ports above -- see internal/api's expectationRequest.Boundary doc
-  // comment for why this is not a leave-alone-on-PUT field like window.
-  boundary?: WatchlistBoundary
-}
+// What a caller hands createWatchlistEntry/updateWatchlistEntry: any of
+// the block's fields (expectationBlock fills the rest), plus the name.
+// window is not offered: the server leaves an absent one alone.
+export type WatchlistEntryRequest = Partial<Omit<WatchlistExpectationRequest, 'window'>> & { name?: string }
 
 // expectationBlock splits a request into the two halves the definitions
 // API takes: the entry's own matching data, and the name that lives on
 // the definition envelope around it.
-function expectationBlock(req: WatchlistEntryRequest) {
+function expectationBlock(req: WatchlistEntryRequest): WatchlistExpectationRequest {
   return {
     source: req.source ?? {},
     sourceList: req.sourceList ?? {},
@@ -2172,18 +2022,6 @@ export async function fetchConfigUpgrade(): Promise<ConfigUpgradeResponse> {
   return res.json()
 }
 
-// CoverageDeclaration mirrors internal/coverage.Declaration -- an
-// admin's on-record statement that a given boundary-direction pair
-// (`key`, e.g. "ether1|bridge1") is intentionally, not accidentally,
-// quiet (issue #630/#392). `declaredBy`/`declaredAt` are always
-// server-set, never sent by the client.
-export interface CoverageDeclaration {
-  key: string
-  reason: string
-  declaredBy: string
-  declaredAt: string
-}
-
 // fetchCoverageDeclarations/putCoverageDeclaration/deleteCoverageDeclaration:
 // CRUD over internal/coverage's persisted declaration store. Reading is
 // open to any signed-in user (same tier as fetchDefinitions); writing is
@@ -2213,53 +2051,11 @@ export async function deleteCoverageDeclaration(key: string): Promise<string | n
   return (await errorText(res)) || `deleteCoverageDeclaration: ${res.status}`
 }
 
-// HostMarkKind: what an operator said about a quiet host (#1016).
-// 'intended' means quiet on purpose and stays said; 'dismissed' means
-// take it off the map, and the server clears it by itself the next time
-// that host appears in the feed.
-export type HostMarkKind = 'intended' | 'dismissed'
-
-// HostMark mirrors internal/hosts.Mark. `by`/`at` are always server-set,
-// never sent by the client, same convention as CoverageDeclaration's
-// `declaredBy`/`declaredAt` above.
-export interface HostMark {
-  kind: HostMarkKind
-  reason?: string
-  by: string
-  at: string
-}
-
-// Host mirrors internal/hosts.Host -- one host the syslog feed has
-// shown, keyed `"<iface>|<ip>"`. `lastSeen` is what tells the map how
-// long a host has been quiet; `label` is the last hostname seen for the
-// address and may be absent, because a host nothing names is still a
-// host.
-export interface Host {
-  key: string
-  iface: string
-  ip: string
-  label?: string
-  firstSeen: string
-  lastSeen: string
-  events: number
-  mark?: HostMark
-}
-
-/** One value this instance has actually observed for a filter field
- *  (#1226), and the window it has been seen across. */
-export interface SeenValue {
-  value: string
-  firstSeen: string
-  lastSeen: string
-}
-
-/** The seen-values register's two lists. `interface` is one list, not
- *  two: the interface filter matches an event on its in *or* out
- *  interface, so there is one filter and one menu behind it. */
-export interface SeenValues {
-  proto: SeenValue[]
-  interface: SeenValue[]
-}
+/** The seen-values register's two lists, both always present (the
+ *  wire's `fields` may lack one). `interface` is one list, not two: the
+ *  interface filter matches an event on its in *or* out interface, so
+ *  there is one filter and one menu behind it. */
+export type SeenValues = Record<SeenField, SeenValue[]>
 
 // fetchSeenValues: the values this instance has actually seen for the
 // two filter fields that have no list anywhere else (#1226). Open to any
@@ -2272,7 +2068,7 @@ export interface SeenValues {
 export async function fetchSeenValues(): Promise<SeenValues> {
   const res = await fetch('/api/seen-values')
   if (!res.ok) throw new ApiError(`fetchSeenValues: ${res.status}`, res.status)
-  const body = await res.json()
+  const body: SeenValuesResponse = await res.json()
   const fields = body.fields ?? {}
   return { proto: fields.proto ?? [], interface: fields.interface ?? [] }
 }
@@ -2791,40 +2587,6 @@ export async function fetchTuneLoggingRender(
 // changes and this one should not land on the same lines.
 // ─────────────────────────────────────────────────────────────────────
 
-// OffBaselineResponse is the wire shape of GET /api/baseline/off: the
-// OffBaseline document the drawing code works with, plus the host quiet
-// window.
-//
-// That window rides along because it is a threshold, not a host: it
-// belongs with the other two this endpoint already carries, and the
-// alternative was a second request on every page load to fetch one
-// number. It is deliberately outside `config`, so a caller reading
-// config.days/config.of sees exactly the two-field object baseline.ts
-// declares.
-export interface OffBaselineResponse extends OffBaseline {
-  hostQuietAfterMs: number
-}
-
-// BaselineLineRecord is the whole stored line, which the expected
-// endpoints echo back on success. Wider than OffBaselineLine: it carries
-// the recurrence bookkeeping the register decides with, which the map
-// does not draw.
-export interface BaselineLineRecord {
-  key: string
-  srcIp: string
-  dstIp: string
-  port?: number
-  proto?: string
-  days: number
-  anchor: number
-  firstSeen: string
-  lastSeen: string
-  countToday: number
-  firstSeenToday?: string
-  outcomeToday?: 'accept' | 'drop'
-  expected?: { reason: string; by: string; at: string }
-}
-
 // fetchOffBaseline reads today's off-baseline lines -- the lines seen
 // today that are not on the established pattern -- with the threshold
 // that judged them and how many there are.
@@ -2876,69 +2638,6 @@ export async function deleteBaselineExpected(key: string): Promise<string | null
 // not land on the same lines.
 // ─────────────────────────────────────────────────────────────────────
 
-// PortCandidate is one chip in the picker. `count` is how many logged
-// lines named the port in the window and `named` whether a pushed
-// filter rule scopes to it -- a port with count 0 and named true is a
-// door nothing has knocked at, which is exactly the thing worth asking
-// about.
-export interface PortCandidate {
-  port: number
-  proto: string
-  count: number
-  named: boolean
-}
-
-// PortRib is one direction of one boundary pair on the selected port.
-// `out` is empty for a line the router logged with no out-interface --
-// the ordinary shape of a forward drop, and the reason the map draws
-// that direction dying at the router rather than reaching anywhere.
-export interface PortRib {
-  in: string
-  out: string
-  events: number
-  accepts: number
-  drops: number
-  refusedBy?: string
-}
-
-export interface PortHost {
-  ip: string
-  name?: string
-  events: number
-  accepts: number
-  drops: number
-}
-
-// PortDoor is a pushed filter rule that *names* the port, seen or not.
-// Policy, never traffic: the map draws it in its own vocabulary (two
-// posts across a rib) so it can never be read as a line that happened.
-export interface PortDoor {
-  device: string
-  label: string
-  ordinal: number
-  action: string
-  chain: string
-  in?: string
-  out?: string
-  dstPort: string
-  who: string
-  comment?: string
-}
-
-export interface PortsResponse {
-  generatedAt: number
-  windowSeconds: number
-  candidates: PortCandidate[]
-  selection?: { ports: number[]; proto: string; label: string }
-  events: number
-  accepts: number
-  drops: number
-  lines: number
-  ribs: PortRib[]
-  hosts: PortHost[]
-  doors: PortDoor[]
-}
-
 // fetchPorts asks where a port is used. With no ports it asks only what
 // the picker should offer, which is the same request the map makes when
 // the pill is first opened.
@@ -2956,30 +2655,6 @@ export async function fetchPorts(ports: number[], proto: string): Promise<PortsR
 // over the same living topology.
 // ─────────────────────────────────────────────────────────────────────
 
-// ServedPort is one port a host was seen answering on, in the window.
-export interface ServedPort {
-  port: number
-  proto: string
-  events: number
-}
-
-// ServingHost is one address seen serving in the window: what it
-// answered on, busiest first, capped server-side with `more` carrying
-// the rest -- the same shortlist-not-inventory shape PortCandidate's
-// list takes.
-export interface ServingHost {
-  ip: string
-  name?: string
-  ports: ServedPort[]
-  more: number
-}
-
-export interface ServingResponse {
-  generatedAt: number
-  windowSeconds: number
-  hosts: ServingHost[]
-}
-
 // fetchServing asks which hosts the window saw actually answer, and on
 // what. No selection to pass -- unlike the port filter, this lens has
 // nothing to narrow, only to turn on.
@@ -2996,59 +2671,6 @@ export async function fetchServing(): Promise<ServingResponse> {
 // ends at the router itself, set for one a dst-nat rule forwards
 // through to a host; lastSeen is undefined where nothing arrived.
 // ─────────────────────────────────────────────────────────────────────
-
-export interface WanDoorHost {
-  ip: string
-  name?: string
-}
-
-export interface WanDoor {
-  label: string
-  ordinal: number
-  dstPort: string
-  proto?: string
-  to?: WanDoorHost
-  comment?: string
-  lastSeen?: string
-}
-
-// One rule the endpoint could not place (A4-C1): it may be a door, but
-// the push never carries a list's members or who an address is.
-export interface WanUnjudged {
-  label: string
-  ordinal: number
-  dstPort: string
-  proto?: string
-  to?: WanDoorHost
-  comment?: string
-  // The condition, verbatim: "in-interface-list=WAN".
-  scope: string
-}
-
-export interface WanService {
-  name: string
-  port: number
-  // "" means no restriction -- RouterOS's own reading of an empty
-  // address property, carried straight through.
-  address: string
-}
-
-export interface WanDeviceDoors {
-  id: string
-  name?: string
-  wan: string
-  doors: WanDoor[]
-  // Optional: a server older than #1426 A4-C1 omits it; read as empty.
-  unjudged?: WanUnjudged[]
-  // null means the router has never pushed /ip/service (#1329) --
-  // distinct from an empty, pushed table.
-  services: WanService[] | null
-  publicAddress?: string
-}
-
-export interface WanDoorsResponse {
-  devices: WanDeviceDoors[]
-}
 
 // fetchWanDoors asks one device's own section of the doors panel. The
 // backend has no notion of which interface faces the internet -- see
@@ -3080,28 +2702,6 @@ export interface TraceRequest {
   // router, and the drawing and the callout would then disagree about
   // what happened.
   noOut?: boolean
-}
-
-// TraceResponse is one hop through the router, as the router knows it.
-// `found: false` is an honest miss -- the window holds nothing matching
-// -- and is drawn as words, never as a path that went nowhere.
-export interface TraceResponse {
-  found: boolean
-  verdict?: 'accepted' | 'refused'
-  event?: FirewallEvent
-  like: number
-  srcSeen: number
-  dstReached: number
-  // sameLine is the list's SAME LINE column (round 56, A1): the line's
-  // own events, newest first, the traced one included so it can be
-  // marked, capped at eight.
-  sameLine: FirewallEvent[]
-  // sameMinute is the SAME MINUTE column: the source's other events in
-  // the traced event's own clock minute, excluding anything already in
-  // sameLine, newest first, capped at eight. sameMinuteTotal is the
-  // exact count that is capped from.
-  sameMinute: FirewallEvent[]
-  sameMinuteTotal: number
 }
 
 export async function fetchTrace(req: TraceRequest): Promise<TraceResponse> {
@@ -3284,7 +2884,9 @@ export async function revealConfigSecrets(): Promise<{ secrets: Record<string, s
 
 // {available, reason, keep, snapshots} -- keep is how many of them
 // MikroView keeps, for the card's and the panel's "the last N are kept".
-export async function fetchConfigSnapshots(): Promise<ConfigSnapshotsList> {
+// available and reason are not read: a server with no snapshot store
+// answers with an empty list, which is what the card shows either way.
+export async function fetchConfigSnapshots(): Promise<Pick<ConfigSnapshotsList, 'keep' | 'snapshots'>> {
   const res = await fetch('/api/config/snapshots')
   if (!res.ok) throw new ApiError(await serverSaid(res), res.status)
   const body = await res.json()
@@ -3319,96 +2921,6 @@ export async function deleteConfigSnapshot(id: string): Promise<string | null> {
 // RouterOS block that makes a router fetch known-bad lists straight from
 // their sources; MikroView never serves a list and never connects to the
 // router. Every RouterOS line the page shows comes from these two calls.
-
-export type BlocklistDirection = 'from' | 'both'
-export type BlocklistRefresh = 'hourly' | '6h' | 'daily' | 'weekdays' | 'weekly'
-
-export interface BlocklistRefreshChoice {
-  value: BlocklistRefresh
-  // The release that brought the choice, where the card tags it ("7.24").
-  since?: string
-}
-
-export interface BlocklistCatalogueEntry {
-  key: string
-  name: string
-  short: string
-  url: string
-  url6?: string
-  terms: string
-  caveat?: string
-  default: boolean
-  defaultDirection: BlocklistDirection
-  ipv6: boolean
-  refresh: BlocklistRefreshChoice[]
-  refreshDefault: BlocklistRefresh
-  // A **phrase** is the one the drawn card sets bold.
-  facts: string
-  guide: string
-  flaggedByMikroView: boolean
-  startTime: string
-}
-
-export interface BlocklistLedgerEntry {
-  key: string
-  state: 'off' | 'held' | 'below-floor'
-  count: number
-  count6: number
-  loadedAt?: string
-  firedToday: number | null
-  flags24h: number | null
-  rules?: string[]
-  undo: string
-}
-
-export interface BlocklistBuilder {
-  device: string
-  deviceName: string
-  devices: { id: string; name: string }[]
-  routerosVersion: string
-  reportedAt?: string
-  reviewedVersion: string
-  minimumVersion: string
-  standing: 'ok' | 'below-floor' | 'no-push'
-  pushCurrent: boolean
-  catalogueDate: string
-  catalogue: BlocklistCatalogueEntry[]
-  leftOut: { name: string; why: string }[]
-  lists: BlocklistLedgerEntry[]
-  ownDroplist: { held: number; total: number; confirmedAt?: string; fetchedAt?: string }
-  undoAll: string
-  disableAll: string
-  upgrade?: string
-}
-
-export interface BlocklistChoice {
-  key: string
-  direction: BlocklistDirection
-  ipv6: boolean
-  log: boolean
-  refresh: BlocklistRefresh
-}
-
-export interface BlocklistSpan {
-  text: string
-  mark?: 'elided' | 'version'
-}
-
-export interface BlocklistPart {
-  ordinal: number
-  ink: string
-  title: string
-  note: BlocklistSpan[]
-  shown: BlocklistSpan[][]
-  fold?: BlocklistSpan[]
-  commands: string
-}
-
-export interface BlocklistCommands {
-  parts: BlocklistPart[]
-  copyText: string
-  blocked?: string[]
-}
 
 export async function fetchBlocklistBuilder(device: string): Promise<BlocklistBuilder> {
   const res = await fetch(`/api/blocklist/builder?device=${encodeURIComponent(device)}`)

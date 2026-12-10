@@ -31,8 +31,11 @@ class GeoipState {
   source = $state<GeoSourceName | null>(null)
   private once = loadOnce(async () => {
     const healthz = await fetchHealthz()
-    this.enabled = healthz.geoip
-    this.source = healthz.geoSource ?? null
+    // A setup-only answer carries no country fields: leave both unknown.
+    if ('geoip' in healthz) {
+      this.enabled = healthz.geoip
+      this.source = healthz.geoSource
+    }
   })
 
   ensureLoaded() {

@@ -43,6 +43,10 @@ rewritten.
 
 ### Changed
 
+- **The authenticator-app QR code is now drawn from the code the server sends**
+  (#1476), not by a QR library in the browser. It looks the same. If the code
+  is missing or malformed, a short note appears and the secret stays shown as
+  text.
 - **A sign-in from a new browser or country is now held** (#1446), where it
   used to be only noted. The person proves it is them with a passkey, or an
   admin presses **allow next sign-in** on their row in Settings and they sign in

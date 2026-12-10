@@ -8,6 +8,19 @@ import { policyEdgesFromRules } from './policy.svelte'
 
 function rule(over: Partial<RouterFilterRule> = {}): RouterFilterRule {
   return {
+    id: '',
+    dstPort: '',
+    protocol: '',
+    dstAddress: '',
+    srcAddress: '',
+    connectionState: [],
+    inInterface: '',
+    inInterfaceList: '',
+    outInterface: '',
+    disabled: false,
+    packets: 0,
+    bytes: 0,
+    dynamic: false,
     ordinal: 0,
     comment: '',
     chain: 'forward',
@@ -23,7 +36,7 @@ describe('policyEdgesFromRules', () => {
   it('aggregates one edge per pair per direction', () => {
     const edges = policyEdgesFromRules([
       rule({ inInterface: 'bridge1', outInterface: 'ether1' }),
-      rule({ ordinal: 1, inInterface: 'bridge1', outInterface: 'ether1', dstPort: 443 }),
+      rule({ ordinal: 1, inInterface: 'bridge1', outInterface: 'ether1', dstPort: '443' }),
       rule({ ordinal: 2, inInterface: 'ether1', outInterface: 'bridge1', action: 'drop' }),
     ])
     expect(edges.map((e) => e.key).sort()).toEqual(['bridge1|ether1', 'ether1|bridge1'])
@@ -60,7 +73,7 @@ describe('policyEdgesFromRules', () => {
 
   it('port badges keep table order, deduplicate, and split RouterOS lists', () => {
     const [e] = policyEdgesFromRules([
-      rule({ inInterface: 'a', outInterface: 'b', dstPort: 443 }),
+      rule({ inInterface: 'a', outInterface: 'b', dstPort: '443' }),
       rule({ ordinal: 1, inInterface: 'a', outInterface: 'b', dstPort: '80,443' }),
       rule({ ordinal: 2, inInterface: 'a', outInterface: 'b', dstPort: '1000-2000' }),
     ])
@@ -69,8 +82,8 @@ describe('policyEdgesFromRules', () => {
 
   it('refused ports are badged separately from accepted ones', () => {
     const [e] = policyEdgesFromRules([
-      rule({ inInterface: 'a', outInterface: 'b', dstPort: 443 }),
-      rule({ ordinal: 1, inInterface: 'a', outInterface: 'b', action: 'drop', dstPort: 23 }),
+      rule({ inInterface: 'a', outInterface: 'b', dstPort: '443' }),
+      rule({ ordinal: 1, inInterface: 'a', outInterface: 'b', action: 'drop', dstPort: '23' }),
     ])
     expect(e.acceptPorts).toEqual([':443'])
     expect(e.refusePorts).toEqual([':23'])
@@ -107,7 +120,7 @@ describe('policyEdgesFromRules', () => {
     const edges = policyEdgesFromRules([
       rule({ inInterface: 'a', outInterface: 'b' }),
       rule({ ordinal: 1, inInterface: 'c', outInterface: 'd' }),
-      rule({ ordinal: 2, inInterface: 'c', outInterface: 'd', dstPort: 53 }),
+      rule({ ordinal: 2, inInterface: 'c', outInterface: 'd', dstPort: '53' }),
     ])
     expect(edges[0].key).toBe('c|d')
   })

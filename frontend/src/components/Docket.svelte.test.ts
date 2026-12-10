@@ -47,7 +47,7 @@ import { auditState } from '../lib/audit.svelte'
 import { appState } from '../lib/state.svelte'
 import { formatHM } from '../lib/format'
 import type { Flag, Stats } from '../lib/types'
-import { flag } from '../lib/testing/fixtures'
+import { flag, statsExtras } from '../lib/testing/fixtures'
 
 // jsdom has no window.matchMedia -- the default pane is always Flags
 // (see the vi.mock comment above), which pulls in lib/viewport.svelte.ts
@@ -184,6 +184,7 @@ describe('the restart statement (#795)', () => {
 
   function statsWith(extra: Partial<Stats>): Stats {
     return {
+      ...statsExtras(),
       total: 0,
       byAction: {},
       topRules: [],

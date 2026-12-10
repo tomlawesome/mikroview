@@ -74,7 +74,7 @@ describe('the flags age cell over the shared ladder (#1517 part 2)', () => {
 
   beforeEach(() => {
     vi.resetAllMocks()
-    vi.mocked(fetchFlagEpisode).mockResolvedValue({ events: [], hasMore: false, windowStart: '', serverTime: '' })
+    vi.mocked(fetchFlagEpisode).mockResolvedValue({ events: [], hasMore: false, cursorEvicted: false, windowStart: '', serverTime: '' })
     authState.state = 'authenticated'
     authState.role = 'admin'
     appState.now = now

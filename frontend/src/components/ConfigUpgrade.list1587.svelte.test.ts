@@ -33,6 +33,7 @@ const FILES = 'Where files are kept'
 function s(key: string, group: string, reference = key + '-section') {
   return {
     key,
+    name: key,
     block: `# about ${key}\n# ${key}: on`,
     description: `Does ${key} things.`,
     default: `${key} default`,

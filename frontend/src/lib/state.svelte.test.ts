@@ -17,7 +17,7 @@ import { appState, applyFilters } from './state.svelte'
 import { MAX_CLIENT_EVENTS } from './constants'
 import { matchingIds } from './ruleMatcher'
 import { emptyFilters, type ClientEvent, type FirewallEvent, type Filters, type Stats } from './types'
-import { clientEvent, firewallEvent } from './testing/fixtures'
+import { clientEvent, firewallEvent, statsExtras } from './testing/fixtures'
 
 // Covers applyFilters's rule/ruleRegex branch specifically -- a
 // performance audit found the regex used to be constructed inside the
@@ -256,6 +256,7 @@ describe('AppState surfaces a failed refetch/initial load (issue #373)', () => {
     vi.mocked(fetchEvents).mockResolvedValue({
       events: [],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })
@@ -296,6 +297,7 @@ describe('AppState.initialLoadDone (#549)', () => {
     vi.mocked(fetchEvents).mockResolvedValue({
       events: [],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })
@@ -411,7 +413,7 @@ describe('relabel racing an in-flight refetch (#993)', () => {
       () => new Promise((resolve) => { land = resolve }),
     )
     return (events: FirewallEvent[]) =>
-      land({ events, hasMore: false, windowStart: '2026-01-01T00:00:00Z', serverTime: '2026-01-01T00:00:00Z' })
+      land({ events, hasMore: false, cursorEvicted: false, windowStart: '2026-01-01T00:00:00Z', serverTime: '2026-01-01T00:00:00Z' })
   }
 
   it('a refetch snapshotted before a rename cannot resurface the old name by landing after relabel', async () => {
@@ -447,6 +449,7 @@ describe('relabel racing an in-flight refetch (#993)', () => {
     vi.mocked(fetchEvents).mockResolvedValue({
       events: [evt({ id: 1, srcIp: '10.0.0.9', srcHostName: 'android-dhcp' })],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })
@@ -463,6 +466,7 @@ describe('relabel racing an in-flight refetch (#993)', () => {
 describe('AppState.setStats and the outrun episode (#1109, #1218 finding 10)', () => {
   function stats(overrides: Partial<Stats> = {}): Stats {
     return {
+      ...statsExtras(),
       total: 0,
       byAction: {},
       topRules: [],

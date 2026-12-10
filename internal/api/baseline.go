@@ -26,6 +26,8 @@ type baselineExpectedRequest struct {
 // register decides, not what the map draws, and shipping them would
 // invite a caller to re-derive establishment in the browser against a
 // threshold the server did not use.
+//
+//apitype:export OffBaselineLine
 type offBaselineLine struct {
 	Key   string `json:"key"`
 	SrcIP string `json:"srcIp"`
@@ -44,7 +46,7 @@ type offBaselineLine struct {
 	// Outcome is "accept" or "drop" -- the worst verdict this line drew
 	// today, since colour is the verdict and a line refused once has been
 	// refused.
-	Outcome string `json:"outcome"`
+	Outcome baseline.Outcome `json:"outcome"`
 }
 
 // offBaselineResponse is the whole answer to GET /api/baseline/off.
@@ -53,6 +55,8 @@ type offBaselineLine struct {
 // the browser can say "3 of the last 14 days" using the numbers the
 // server actually applied, and cannot drift into describing a threshold
 // nobody used.
+//
+//apitype:export OffBaselineResponse
 type offBaselineResponse struct {
 	Config      baseline.Config   `json:"config"`
 	GeneratedAt int64             `json:"generatedAt"`
@@ -110,9 +114,9 @@ func (s *Server) handleBaselineOff(w http.ResponseWriter, r *http.Request) {
 		if first.IsZero() {
 			first = l.LastSeen
 		}
-		outcome := string(l.OutcomeToday)
+		outcome := l.OutcomeToday
 		if outcome == "" {
-			outcome = string(baseline.OutcomeAccept)
+			outcome = baseline.OutcomeAccept
 		}
 		out = append(out, offBaselineLine{
 			Key:            l.Key,

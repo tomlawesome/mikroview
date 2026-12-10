@@ -19,6 +19,11 @@
     "jscpd"
   ],
   "ignoreIssues": {
+    // generated from Go by scripts/apitypes: a type marked for export
+    // there is published whether or not a screen imports it yet
+    "src/lib/api.gen.ts": [
+      "types"
+    ],
     // its three alias exports are names real callers import
     "src/lib/ingestLossBanners.ts": [
       "duplicates"

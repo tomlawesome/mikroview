@@ -41,6 +41,7 @@ function commands(): SetupCommandsResponse {
       schedule: step('PUSH-LINE'),
       backup: step('BACKUP-LINE'),
       backupSchedule: step('BACKUP-SCHEDULE-LINE'),
+      undo: { caTrust: '', syslog: '', schedule: '', backup: '' },
     },
   } as SetupCommandsResponse
 }

@@ -6,7 +6,7 @@
 // module imposes one neutral shape; a test that relies on other defaults
 // passes them as the override from a local wrapper.
 import { vi } from 'vitest'
-import type { ClientEvent, FirewallEvent, Flag } from '../types'
+import type { ClientEvent, FirewallEvent, Flag, Stats } from '../types'
 
 export function firewallEvent(over: Partial<FirewallEvent> = {}): FirewallEvent {
   return {
@@ -37,6 +37,21 @@ export function flag(over: Partial<Flag> = {}): Flag {
     lastSeen: '2026-01-01T00:00:00Z',
     cleared: false,
     ...over,
+  }
+}
+
+// The three Stats fields the server always sends and older fixtures left
+// out (#1530): quiet values, a counting start long past, nothing lost.
+export function statsExtras(): Pick<Stats, 'memory' | 'syslog' | 'liveSince'> {
+  const quiet = { recent: 0, lastAt: null, active: false }
+  return {
+    memory: { maxMemory: 268435456, min: 67108864, max: 1073741824, hostTotal: 0, bytesPerEvent: 1000, resident: 0, stored: false },
+    syslog: {
+      inUse: 0, capacity: 0, reservedForConfigured: 0, rejected: 0, rejectedConfigured: 0, dropped: 0,
+      oversized: 0, rejectedConfiguredHosts: [], oversizedHost: '', duplicateSightings: 0,
+      loss: { dropped: quiet, rejectedConfigured: quiet, rejected: quiet, oversized: quiet, duplicate: quiet },
+    },
+    liveSince: '2026-01-01T00:00:00Z',
   }
 }
 

@@ -30,6 +30,7 @@ import Metrics from './Metrics.svelte'
 // rule said. Reading the source text is the only way to prove a style
 // rule from here.
 import componentSource from './Metrics.svelte?raw'
+import { statsExtras } from '../lib/testing/fixtures'
 
 // jsdom implements no ResizeObserver, and `bind:clientWidth` -- how the
 // drawn views measure their own box, so the SVG can be sized in real CSS
@@ -48,6 +49,7 @@ function minute(n: number): string {
 }
 
 const stats: Stats = {
+  ...statsExtras(),
   oldestHeld: null,
   total: 3,
   byAction: { accept: 1231, drop: 109, reject: 2 },

@@ -65,6 +65,15 @@ var allowed = map[string][]string{
 	// re-audited on the same terms; see injection-audit.md's residual
 	// risk section.
 	"internal/matchlog/postgres.go": {`jackc/pgx`},
+	// scripts/apitypes (#1530) is a developer and CI tool that generates
+	// frontend/src/lib/api.gen.ts; it is not part of the shipped binary.
+	// It runs `go list -export -deps -json=...` to load the module, the
+	// method golang.org/x/tools/go/packages uses, without a dependency.
+	// No shell: the program is the literal "go", every flag is a constant,
+	// and the only variable arguments are package patterns from the
+	// command line of the person or CI job running it, after "--". See
+	// docs/decisions/injection-audit.md, "scripts/apitypes".
+	"scripts/apitypes/load.go": {`"os/exec"`, `exec.Command`},
 }
 
 // sources lists the files matching pathspec that git considers part of

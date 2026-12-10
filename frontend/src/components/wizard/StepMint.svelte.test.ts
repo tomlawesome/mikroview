@@ -51,6 +51,9 @@ function status(): SetupStatus {
       syslogEnabled: true,
       address: '192.0.2.15:8080',
       addressCandidates: [],
+      effectiveHosts: [],
+      certificateCoversAddress: true,
+      addressHost: '',
       backupTransport: 'sftp',
     },
     sources: [],
@@ -70,6 +73,9 @@ function device(over: Partial<Device> = {}): Device {
     firstSeen: '0001-01-01T00:00:00Z',
     lastSeen: '0001-01-01T00:00:00Z',
     eventCount: 0,
+    acceptedIp: '',
+    nameSource: 'none',
+    enrolment: { pending: false },
     status: 'never_seen',
     ...over,
   }
@@ -293,6 +299,7 @@ describe('StepMint: your password, to mint the token', () => {
         schedule: part('/system script add name=mv-push ...'),
         backup: part('/system script add name=mv-backup ...'),
         backupSchedule: part('/system scheduler add name=mv-backup ...'),
+        undo: { caTrust: '', syslog: '', schedule: '', backup: '' },
       },
     }
   }
@@ -568,7 +575,7 @@ describe('StepMint: your password, to mint the token', () => {
     const REFUSAL = 'a router named rb5009 already exists'
 
     function unfinishedStatus(extra: Partial<SetupStatus['devices'][number]> = {}): SetupStatus {
-      return { ...status(), devices: [{ device: 'rb5009', configured: false, sourceIp: '', events: 0, decodedActions: 0, ...extra }] }
+      return { ...status(), devices: [{ device: 'rb5009', configured: false, sourceIp: '', events: 0, decodedActions: 0, acceptedIp: '', ...extra }] }
     }
 
     beforeEach(() => {

@@ -7,7 +7,7 @@
 // because they are the identity of the flag types across themes (#492
 // retunes chrome, not the type inks). The mark carries the record's
 // severity grammar: ✱ an alarm, ▲ an advisory.
-import type { FlagType } from './types'
+import type { DetectorFamily, FlagType } from './types'
 
 export interface FlagFamily {
   ink: string
@@ -83,7 +83,7 @@ export const NAMED_FAMILIES: Record<string, FlagFamily> = {
 // The picker's own order, and the names the API stores -- listed once
 // here so the editor and the register cannot come to disagree about
 // which seven there are.
-export const FAMILY_NAMES: readonly string[] = [
+export const FAMILY_NAMES: readonly DetectorFamily[] = [
   'hostile',
   'scan',
   'outbound',

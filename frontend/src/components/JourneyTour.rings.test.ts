@@ -37,6 +37,7 @@ import { render } from '@testing-library/svelte'
 import { flushSync } from 'svelte'
 import type { RouterFilterRule } from '../lib/api'
 import type { Device, Entity, RuleUsage } from '../lib/types'
+import { statsExtras } from '../lib/testing/fixtures'
 
 // Union of what Fall.svelte.test.ts, Entities.svelte.test.ts,
 // EngineRoom.svelte.test.ts, Docket.svelte.test.ts and
@@ -337,6 +338,7 @@ beforeEach(() => {
   appState.filters = emptyFilters()
   appState.view = 'fall'
   appState.stats = {
+    ...statsExtras(),
     total: 0,
     byAction: {},
     topRules: [],

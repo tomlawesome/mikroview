@@ -29,6 +29,7 @@ function loss(overrides: Partial<SyslogIngestLoss> = {}): SyslogIngestLoss {
     dropped: { recent: 0, lastAt: null, active: false },
     rejectedConfigured: { recent: 0, lastAt: null, active: false, hosts: [] },
     rejected: { recent: 0, lastAt: null, active: false },
+    duplicate: { recent: 0, lastAt: null, active: false },
     oversized: { recent: 0, lastAt: null, active: false, declared: false, runs: 0 },
     ...overrides,
   }
@@ -46,6 +47,7 @@ function statsWithLoss(l: SyslogIngestLoss): { syslog: SyslogListenerStats } {
       oversized: 0,
       rejectedConfiguredHosts: [],
       oversizedHost: '',
+      duplicateSightings: 0,
       loss: l,
     },
   }

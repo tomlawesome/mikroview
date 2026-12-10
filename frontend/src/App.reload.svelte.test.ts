@@ -3,8 +3,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, cleanup } from '@testing-library/svelte'
 import type { Stats } from './lib/types'
+import { statsExtras } from './lib/testing/fixtures'
 
 const FAKE_STATS: Stats = {
+  ...statsExtras(),
   total: 0,
   byAction: {},
   topRules: [],

@@ -11,6 +11,7 @@
 import { describe, expect, it } from 'vitest'
 import { STATEMENT_WINDOW_MS, startStatement } from './provenance'
 import type { Stats } from './types'
+import { statsExtras } from './testing/fixtures'
 
 // The round-41 data story: mikroview restarted at 13:18, and the newest
 // snapshot had been taken at 13:14.
@@ -24,6 +25,7 @@ function at(msAfterBoot: number): Date {
 
 function stats(overrides: Partial<Stats> = {}): Stats {
   return {
+    ...statsExtras(),
     total: 0,
     byAction: {},
     topRules: [],

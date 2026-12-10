@@ -130,7 +130,7 @@ type NameFacts struct {
 	Name string
 	// Source is naming.Provenance.Source: "none", "entity", "config",
 	// "router-dns-static", "router-dhcp-lease", "router-wireguard-peer".
-	Source string
+	Source naming.Source
 	// Label is the operator's own saved label, set whether or not it is
 	// the name being displayed.
 	Label string
@@ -170,6 +170,8 @@ type Input struct {
 }
 
 // Dossier is the assembled card.
+//
+//apitype:export HostDossier
 type Dossier struct {
 	IP          string    `json:"ip"`
 	GeneratedAt time.Time `json:"generatedAt"`
@@ -217,7 +219,7 @@ type Names struct {
 	Known bool   `json:"known"`
 	Name  string `json:"name,omitempty"`
 	// Source is the naming layer's own provenance token.
-	Source string `json:"source,omitempty"`
+	Source naming.Source `json:"source,omitempty"`
 	// SourceNote says what that token means in words.
 	SourceNote string `json:"sourceNote,omitempty"`
 	// OwnLabel is the operator's saved label, reported separately
@@ -270,6 +272,8 @@ type Address struct {
 }
 
 // Peer is another host this one exchanged traffic with.
+//
+//apitype:export DossierPeer
 type Peer struct {
 	IP       string    `json:"ip"`
 	Name     string    `json:"name,omitempty"`

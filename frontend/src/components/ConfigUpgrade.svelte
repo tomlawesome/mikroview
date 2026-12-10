@@ -60,9 +60,9 @@
   const groups = $derived.by((): Group[] => {
     if (flat) return [{ name: '', rows: settings }]
     const known: readonly string[] = UPGRADE_GROUPS
-    const names = [...UPGRADE_GROUPS, ...new Set(settings.map((s) => s.group ?? '').filter((g) => !known.includes(g)))]
+    const names = [...UPGRADE_GROUPS, ...new Set(settings.map((s) => s.group).filter((g) => !known.includes(g)))]
     return names
-      .map((name) => ({ name, rows: settings.filter((s) => (s.group ?? '') === name) }))
+      .map((name) => ({ name, rows: settings.filter((s) => s.group === name) }))
       .filter((g) => g.rows.length > 0)
   })
 
@@ -172,8 +172,8 @@
                   onchange={(e) => toggle(s.key, e.currentTarget.checked)}
                 />
                 <span class="nm">{s.name || s.key}</span>
-                <span class="ds">{s.description ?? ''}</span>
-                <span class="un"><span class="pre">default: </span>{s.default ?? ''}</span>
+                <span class="ds">{s.description}</span>
+                <span class="un"><span class="pre">default: </span>{s.default}</span>
                 {#if s.reference}
                   <a
                     class="olink quiet rf"

@@ -219,14 +219,24 @@ type editorOpenRequest struct {
 	Password string `json:"password"`
 }
 
+// editorOpenResponse is POST /api/config/editor/open's answer. Text is
+// masked: each secret value is a <<secret:key@id>> placeholder, or the
+// whole text is one <<secret:file@id>> when the secrets could not be
+// told apart.
+//
+//apitype:export ConfigEditorOpen
 type editorOpenResponse struct {
-	Text              string         `json:"text"`
-	Path              string         `json:"path"`
-	ChangedSinceStart bool           `json:"changedSinceStart"`
-	Header            *config.Header `json:"header"`
-	SchemaGuess       int            `json:"schemaGuess"`
-	RunningVersion    string         `json:"runningVersion"`
-	RunningSchema     int            `json:"runningSchema"`
+	Text              string `json:"text"`
+	Path              string `json:"path"`
+	ChangedSinceStart bool   `json:"changedSinceStart"`
+	// Header is null for a file written before headers existed (before
+	// v0.7).
+	Header *config.Header `json:"header"`
+	// SchemaGuess is the schema guessed from the keys a headerless file
+	// uses.
+	SchemaGuess    int    `json:"schemaGuess"`
+	RunningVersion string `json:"runningVersion"`
+	RunningSchema  int    `json:"runningSchema"`
 }
 
 // handleConfigEditorOpen checks the caller's password again, unlocks the
@@ -296,6 +306,11 @@ func (s *Server) handleConfigEditorOpen(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// editorSummaryResponse is GET /api/config/editor/summary's answer: the
+// same file facts as editorOpenResponse, minus the text, plus the
+// snapshot count.
+//
+//apitype:export ConfigEditorSummary
 type editorSummaryResponse struct {
 	Path              string         `json:"path"`
 	Header            *config.Header `json:"header"`
@@ -361,9 +376,17 @@ func (s *Server) handleConfigValidate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	problems := config.ValidateMasked(req.Text, s.editorValues(r, req.Text))
-	writeJSON(w, http.StatusOK, map[string]any{"problems": problems})
+	writeJSON(w, http.StatusOK, configValidateResponse{Problems: problems})
 }
 
+// configValidateResponse is POST /api/config/validate's answer.
+//
+//apitype:export ConfigValidateResult
+type configValidateResponse struct {
+	Problems []config.TextProblem `json:"problems"`
+}
+
+//apitype:export ConfigCarryForwardResult
 type carryForwardResponse struct {
 	Text     string               `json:"text"`
 	Changes  []config.Change      `json:"changes"`
@@ -490,14 +513,19 @@ func (s *Server) handleConfigEditorReveal(w http.ResponseWriter, r *http.Request
 // field names the web side was built against, which differ from the
 // store's own: when rather than takenAt, why rather than reason, and a
 // note that is null rather than "" when there is none.
+//
+//apitype:export ConfigSnapshotSummary
 type snapshotView struct {
-	ID      string    `json:"id"`
-	When    time.Time `json:"when"`
-	By      string    `json:"by"`
-	Schema  int       `json:"schema"`
-	Version string    `json:"version"`
-	Why     string    `json:"why"`
-	Note    *string   `json:"note"`
+	ID     string    `json:"id"`
+	When   time.Time `json:"when"`
+	By     string    `json:"by"`
+	Schema int       `json:"schema"`
+	// Version is the release its header named it for, "" for a
+	// headerless snapshot.
+	Version string `json:"version"`
+	// Why is configsnap.ReasonManual or ReasonBeforeCarryForward.
+	Why  string  `json:"why"`
+	Note *string `json:"note"`
 }
 
 func viewOf(m configsnap.Meta) snapshotView {
@@ -509,6 +537,10 @@ func viewOf(m configsnap.Meta) snapshotView {
 	return v
 }
 
+// snapshotsListResponse is GET /api/config/snapshots' envelope: the list
+// plus how many of them MikroView keeps.
+//
+//apitype:export ConfigSnapshotsList
 type snapshotsListResponse struct {
 	// Available is false when this server keeps no snapshots, with
 	// Reason saying why in words for the admin (null when available).
@@ -584,6 +616,10 @@ func (s *Server) handleConfigSnapshotCreate(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusCreated, viewOf(meta))
 }
 
+// snapshotGetResponse is GET /api/config/snapshots/{id}: the summary
+// plus the text itself.
+//
+//apitype:export ConfigSnapshot
 type snapshotGetResponse struct {
 	snapshotView
 	Text string `json:"text"`

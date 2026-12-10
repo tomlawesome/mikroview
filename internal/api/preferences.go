@@ -32,9 +32,11 @@ const preferencesSchemaVersion = 1
 // later signs in on it), and needs this id to tell that account apart
 // from any other. A PATCH body never carries one; nothing here reads it
 // back in.
+//
+//apitype:export PreferencesRecord
 type preferencesDocument struct {
 	Version int             `json:"version"`
-	Prefs   json.RawMessage `json:"prefs"`
+	Prefs   json.RawMessage `json:"prefs" ts:"Record<string, unknown>"`
 	UserID  string          `json:"userId,omitempty"`
 }
 

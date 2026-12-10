@@ -110,6 +110,7 @@ func (s *Server) checkOrigin(r *http.Request) bool {
 	return err == nil && u.Host == r.Host
 }
 
+//apitype:export WSEnvelope
 type wsEnvelope struct {
 	Type    string        `json:"type"`
 	Events  []store.Event `json:"events,omitempty"`
