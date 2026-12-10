@@ -22,7 +22,6 @@ vi.mock('../lib/api', async (importOriginal) => {
   }
 })
 vi.mock('../lib/passkeys.svelte', () => ({ registerPasskey: vi.fn(), loginWithPasskey: vi.fn(), passkeysSupported: vi.fn(() => true) }))
-vi.mock('../lib/qrcode', () => ({ qrCode: () => {} }))
 vi.mock('../lib/clipboard', () => ({ copyToClipboard: vi.fn() }))
 
 import { confirmTOTP, enrolTOTP, fetchMyPreferences, saveMyPreferences } from '../lib/api'
