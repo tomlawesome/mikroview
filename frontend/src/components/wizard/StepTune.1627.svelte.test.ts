@@ -57,6 +57,9 @@ function status(decoded: number): SetupStatus {
       syslogEnabled: true,
       address: "192.0.2.15:8080",
       addressCandidates: [],
+      effectiveHosts: [],
+      certificateCoversAddress: true,
+      addressHost: '',
       backupTransport: "sftp",
     },
     sources: [
@@ -73,6 +76,7 @@ function status(decoded: number): SetupStatus {
         sourceIp: "192.0.2.1",
         events: 1204,
         decodedActions: decoded,
+        acceptedIp: '',
         pushedKinds: { "filter-rule": "2026-09-27T14:03:31Z" },
       },
     ],

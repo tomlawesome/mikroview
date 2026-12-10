@@ -49,6 +49,9 @@ function status(): SetupStatus {
       syslogEnabled: true,
       address: '192.0.2.15:8080',
       addressCandidates: [],
+      effectiveHosts: [],
+      certificateCoversAddress: true,
+      addressHost: '',
       backupTransport: 'sftp',
     },
     sources: [],
@@ -72,6 +75,7 @@ function commands(): SetupCommandsResponse {
       schedule: { commands: '', note: '', blocked: [] },
       backup: { commands: '', note: '', blocked: [] },
       backupSchedule: { commands: '', note: '', blocked: [] },
+      undo: { caTrust: '', syslog: '', schedule: '', backup: '' },
     },
   }
 }

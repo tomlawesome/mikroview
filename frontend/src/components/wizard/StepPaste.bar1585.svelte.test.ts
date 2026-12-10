@@ -61,6 +61,9 @@ function status(over: Partial<SetupStatus> = {}): SetupStatus {
       syslogEnabled: true,
       address: '192.0.2.15:8080',
       addressCandidates: [],
+      effectiveHosts: [],
+      certificateCoversAddress: true,
+      addressHost: '',
       backupTransport: 'sftp',
     },
     sources: [],
@@ -102,6 +105,7 @@ function commands(): SetupCommandsResponse {
       schedule: { commands: '/system script add name=mv-push ...', note: '', blocked: [] },
       backup: { commands: '/system script add name=mv-backup ...', note: '', blocked: [] },
       backupSchedule: { commands: '/system scheduler add name=mv-backup ...', note: '', blocked: [] },
+      undo: { caTrust: '', syslog: '', schedule: '', backup: '' },
     },
   }
 }
@@ -118,7 +122,7 @@ function afterCopy(arrived: { cert?: boolean; enrol?: boolean } = {}) {
   ]
   wizardState.status = status({
     sources: arrived.cert || arrived.enrol ? [{ source: '192.0.2.1', caFetchedAt: CERT, ...(arrived.enrol ? { syslogFirstSeenAt: ENROL } : {}) }] : [],
-    devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 0, decodedActions: 0 }],
+    devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 0, decodedActions: 0, acceptedIp: '' }],
   })
   wizardState.enrolment = { token: 'demo0000demo0000demo', expiresAt: '2026-09-27T14:17:00Z' }
   wizardState.enrolmentMintedAt = '2026-09-27T14:00:00Z'
@@ -411,7 +415,7 @@ describe('review 4: Re-enrol does not read the old enrolment as this paste', () 
     reEnrol()
     wizardState.status = status({
       sources: [{ source: '192.0.2.1', caFetchedAt: '2026-09-27T14:10:20Z' }],
-      devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 0, decodedActions: 0 }],
+      devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 0, decodedActions: 0, acceptedIp: '' }],
     })
     render(StepPaste)
     await tick()
@@ -426,7 +430,7 @@ describe('review 4: Re-enrol does not read the old enrolment as this paste', () 
     wizardState.devices = [device({ acceptedIp: '192.0.2.1', enrolledAt: '2026-09-27T14:10:50Z' })]
     wizardState.status = status({
       sources: [{ source: '192.0.2.1', caFetchedAt: '2026-09-27T14:10:20Z', syslogFirstSeenAt: '2026-09-27T14:10:50Z' }],
-      devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 0, decodedActions: 0 }],
+      devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 0, decodedActions: 0, acceptedIp: '' }],
     })
     render(StepPaste)
     await tick()

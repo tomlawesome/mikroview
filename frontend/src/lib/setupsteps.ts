@@ -950,7 +950,9 @@ export function buildLedger(
     const witnessedOnly = !hasEvidence && !mark && !!witness
     let outcome: Outcome = 'open'
     if (hasEvidence) outcome = 'done'
-    else if (mark) outcome = mark.outcome
+    // A 'witnessed' mark is the server's own record that the step
+    // happened: done, the same as a witness below.
+    else if (mark) outcome = mark.outcome === 'witnessed' ? 'done' : mark.outcome
     else if (witness) outcome = 'done'
     return {
       n,

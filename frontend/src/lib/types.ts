@@ -8,6 +8,7 @@ export type { RouterIPAddress, RouterTable } from './api'
 // Go type carries an //apitype:export directive.
 import type {
   Action,
+  BackupTransport,
   Definition,
   DefinitionDetection,
   DefinitionParamSchema,
@@ -16,7 +17,6 @@ import type {
   FirewallEvent,
   GeoSourceName,
   LearningState,
-  RouterosStanding,
   RuleCount,
   Scope,
   StoreMemory,
@@ -29,6 +29,7 @@ export type {
   Action,
   AuditEntry,
   AuditResult,
+  BackupTransport,
   CoverageEvidence,
   Definition,
   DefinitionCondition,
@@ -65,15 +66,27 @@ export type {
   ReplayReceipt,
   ReplayResult,
   ReputationResult,
+  RouterosUpgrade,
+  RouterosWarningRouter,
   RuleCount,
   RuleUsage,
   Scope,
+  SetupCommandsRequest,
+  SetupCommandsResponse,
+  SetupMark,
+  SetupStatus,
+  SetupWitness,
   StoreMemory,
   Suggestion,
   SuggestionStatus,
   SyslogIngestLoss,
   SyslogListenerStats,
   TimeBucket,
+  TuneLoggingAnalyseRequest,
+  TuneLoggingAnalyseResponse,
+  TuneLoggingRenderRequest,
+  TuneLoggingRenderResponse,
+  TuneLoggingRule,
   UnattributedSource,
   Verdict,
   WatchlistAddressListRef,
@@ -714,112 +727,6 @@ export interface DroplistResponse {
   setup: DroplistSetup
 }
 
-// BackupTransport is how the router hands its backup over (#955) --
-// the two values internal/setup will store and internal/routeros can
-// render a script for.
-export type BackupTransport = 'sftp' | 'https'
-
-// Mirrors internal/api's setupStatus (#320). Everything here is an
-// observation mikroview made on its own side -- it never connects to a
-// router, so "did that step work" is answered by what arrived, not by
-// asking the router.
-export interface SetupStatus {
-  instance: {
-    tlsEnabled: boolean
-    // tls.hosts as configured. Empty means the generated certificate
-    // covers localhost/127.0.0.1 only, which is the most common reason
-    // a router's first fetch fails.
-    hosts: string[]
-    // The list the certificate is actually issued for: hosts, or the
-    // generated defaults when hosts is empty (#1507).
-    effectiveHosts?: string[]
-    // The server's answer to "does the certificate cover the address":
-    // case-insensitive, and true when no certificate is in play. The
-    // front end reads it and never compares names itself.
-    certificateCoversAddress?: boolean
-    // The stored address with any port removed; empty when none is set.
-    addressHost?: string
-    syslogPort: string
-    syslogEnabled: boolean
-    // The operator's own answer (#1213) to "what address can your
-    // router reach mikroview on?" -- empty until they have answered
-    // once. Persisted server-side beside the setup ledger's marks, so a
-    // restart mid-wizard does not lose it.
-    address: string
-    // The server's own guesses at that answer: every address it is
-    // bound to, on its own HTTPS port. Offered as candidates for the
-    // field above, alongside the browser's own host -- never sent on
-    // the operator's behalf.
-    addressCandidates: string[]
-    // How step 6's router script delivers its backup (#955): 'sftp'
-    // through the drop box, or 'https' in /file read slices over the
-    // ingest channel, for an install reachable only through its reverse
-    // proxy. Stored server-side beside the address, because it is a
-    // property of the deployment rather than of the browser looking at
-    // the wizard. Never empty -- an install that has never chosen reads
-    // as 'sftp'.
-    backupTransport: BackupTransport
-  }
-  sources: {
-    source: string
-    caFetchedAt?: string
-    syslogFirstSeenAt?: string
-    syslogLastSeenAt?: string
-  }[]
-  devices: {
-    device: string
-    configured: boolean
-    sourceIp: string
-    events: number
-    // Events whose action was decoded from a log-prefix. Zero with
-    // events above zero means the rules log without the convention.
-    decodedActions: number
-    pushedKinds?: Record<string, string>
-  }[]
-  pushKinds: string[]
-  // The claim ledger's own marks (#487) -- see SetupMark. Always
-  // present, empty when nothing has been skipped or forced past.
-  marks: SetupMark[]
-  // The server's own witnesses (#1221) -- see SetupWitness. Always
-  // present, empty for a step never yet seen satisfied.
-  witnesses: SetupWitness[]
-}
-
-// Mirrors internal/setup.Mark (#487): the operator's own statement about
-// a step that produced no evidence. The other half of the claim ledger,
-// and served alongside the evidence because the surfaces that need it
-// are not only the wizard -- an empty stream explains its own silence
-// with the forced-past line that accounts for it.
-export interface SetupMark {
-  // 1-7, matching the wizard's seven steps.
-  step: number
-  // 'skipped' is quiet and moves on; 'forced' went past the heavy
-  // warning and is recorded loudly. There is no third outcome: a step
-  // with evidence needs no mark at all.
-  outcome: 'skipped' | 'forced'
-  // Resolved server-side from the session, never sent by the client.
-  actor: string
-  at: string
-  // What had not arrived when the decision was made, as the wizard's own
-  // observation line worded it.
-  note?: string
-}
-
-// Mirrors internal/api's setupWitness (#1221): a step mikroview itself
-// watched turn satisfied, kept as a floor under evidence that lives only
-// in memory and so does not survive a restart. Unlike SetupMark, nobody
-// decided this -- there is no actor, and no client can ever send one
-// (internal/setup.NoteMark keeps refusing the outcome).
-export interface SetupWitness {
-  step: number
-  // The fact observed at the moment this step was first seen satisfied,
-  // in the present tense the live receipts elsewhere use -- see
-  // witnessReceipt in lib/setupsteps.ts for how that becomes honestly
-  // past tense once it is all a restart has left.
-  receipt: string
-  at: string
-}
-
 // --- RouterOS version-aware commands (#436) --------------------------
 //
 // Mirrors internal/routeros's response to POST /api/setup/commands. The
@@ -828,139 +735,6 @@ export interface SetupWitness {
 // and now only renders what the server sends, selected by the row that
 // covers the router's (derived or picked) version.
 
-// RouterosRow is one entry of the dialect table -- a version range this
-// dialect's commands are the same across, how that row was verified, and
-// any per-version note (e.g. 7.24.0's find-lookup bug).
-interface RouterosRow {
-  from: string
-  to: string
-  dialect: string
-  verifiedBy: string
-  note: string
-}
-
-// RouterosUpgrade is one "from version X onward, this affects Y" warning
-// (#1344): a RouterOS change that persists from a release onward,
-// whatever dialect row that release falls in. Separate axis from
-// RouterosRow -- a row is a version range that renders the same
-// commands, an upgrade is a change routers at or past From all carry.
-export interface RouterosUpgrade {
-  id: string
-  from: string
-  steps: string[]
-  heading: string
-  body: string
-}
-
-interface RouterosTable {
-  minimum: string
-  newest: string
-  rows: RouterosRow[]
-  upgrades: RouterosUpgrade[]
-}
-
-// PickedVersion is the operator's version pick echoed back with its
-// standing, once the server has matched it against a row -- null when no
-// version was sent (routeros.picked in the contract). upgrades is the
-// IDs from RouterosUpgrade that apply to this version (#1344).
-interface PickedVersion {
-  version: string
-  standing: RouterosStanding
-  dialect: string
-  upgrades: string[]
-}
-
-// RouterosWarningRouter is one router the response carries a version for
-// (only those the server knows a version for at all), what it reports,
-// how that compares to the table, and which upgrade warnings (#1344)
-// apply to it.
-export interface RouterosWarningRouter {
-  id: string
-  name: string
-  routerosVersion: string
-  standing: RouterosStanding
-  upgrades: string[]
-}
-
-// CommandStep is one rendered block: the commands themselves, and any
-// note that goes with this exact step (e.g. the 7.24.0 rule-tagging
-// caveat) -- distinct from the router-standing warning, which is about
-// the router's version generally rather than one step's content.
-// blocked carries every reason a step's commands came back blank, as
-// machine-readable keys (#1217) -- the server says which precondition
-// is missing, the frontend owns the sentence it says about each one.
-// Only backup/backupSchedule ever set this today: no-token, no-device,
-// backups-off, no-retention-key, retention-key-unreadable (#1264 finding
-// 5 -- a configured key that could not be read, distinct from
-// no-retention-key's "none configured at all"). Undefined/empty means
-// either the block is not blank, or it is blank for a reason not covered
-// here (push and schedule's own token-and-kinds gate).
-interface CommandStep {
-  commands: string
-  note: string
-  blocked?: string[]
-}
-
-export interface SetupCommandsResponse {
-  routeros: RouterosTable
-  picked: PickedVersion | null
-  routers: RouterosWarningRouter[]
-  steps: {
-    caTrust: CommandStep
-    syslog: CommandStep
-    ruleTagging: CommandStep
-    push: CommandStep
-    schedule: CommandStep
-    // backup/backupSchedule are step 6's two blocks (#394, round 45),
-    // rendered only once a device, a token, the drop box's port and a
-    // configured retention key are all present -- see
-    // internal/api/setupcommands.go's handleSetupCommands. Blank
-    // (commands: '') is how the wizard reads "cannot be printed yet",
-    // the same convention every other step's blank block already uses.
-    backup: CommandStep
-    backupSchedule: CommandStep
-    // undo is the ledger's own Undo per row (#1385, "✓ · Where setup
-    // stands"): the RouterOS lines that remove what caTrust/syslog/
-    // schedule/backup(Schedule) above set up, read from the server's own
-    // builders (internal/routeros/commands.go's Undo* functions) rather
-    // than hand-written here. Unlike every block above, none of these
-    // embed the address or a token, so they render unconditionally --
-    // optional only so a test fixture built before #1385 still
-    // typechecks; a real response always carries it.
-    undo?: {
-      caTrust: string
-      syslog: string
-      schedule: string
-      backup: string
-    }
-  }
-}
-
-// SetupCommandsRequest is the POST /api/setup/commands body. Every field
-// but address is optional -- kinds/token are omitted before step 4 has
-// anything to embed, version is omitted until the operator has picked
-// one or a router has reported, and device is omitted until step 4 or
-// 6 has a router chosen (it names step 6's backup script is being
-// rendered for; the push script needs no such field). address itself
-// may be sent empty (#1213: the operator has not answered the wizard's
-// header field yet) -- every block that embeds it then comes back
-// blank with the "no-address" key on its own commandStep.blocked,
-// rather than the request being refused.
-export interface SetupCommandsRequest {
-  address: string
-  syslogPort?: string
-  token?: string
-  kinds?: string[]
-  version?: string
-  device?: string
-  // enrolToken is the raw enrolment token minted for device (#1281),
-  // echoed back so the server can write it into the block's last line.
-  // Only a hash of it is stored, so the server cannot look it up; it
-  // verifies this value against that hash and renders nothing if it
-  // does not match device's current, unexpired token.
-  enrolToken?: string
-}
-
 // --- Log every rule (#435) --------------------------------------------
 //
 // Mirrors internal/routeros/export and the two /api/tune-logging
@@ -968,93 +742,6 @@ export interface SetupCommandsRequest {
 // request/response pair -- nothing here is persisted, mirrored by the
 // component that renders it (LogEveryRule.svelte) never writing the
 // export text anywhere but its own component state.
-
-// TuneLoggingObserving is how long mikroview has been watching this
-// device -- present whether or not that is yet a full day (§2 of the
-// contract: "advise, never lock, compute nothing early").
-interface TuneLoggingObserving {
-  since: string
-  hours: number
-}
-
-// TuneLoggingRouterInfo is the export header's own version, read the
-// same way #436's dialect table reads a device's reported version --
-// reused RouterosStanding rather than a second enum for the same
-// answer.
-interface TuneLoggingRouterInfo {
-  version: string
-  standing: RouterosStanding
-  dialect: string
-}
-
-// TuneLoggingRule is one /ip firewall filter `add` line from the
-// uploaded export, with RouterOS's own packet/byte counters (#435
-// decision 4) matched in from the latest push where the ordinal and
-// chain+action agree.
-export interface TuneLoggingRule {
-  id: number
-  chain: string
-  action: string
-  comment: string
-  inInterface: string
-  outInterface: string
-  inInterfaceList: string
-  outInterfaceList: string
-  boundary: string
-  crossesDark: boolean
-  // everyPacket: this rule's connection-state names established or
-  // related, so switching logging on writes a line per packet rather
-  // than per connection (#1230). The row says so, and the rule starts
-  // unticked whatever crossesDark says.
-  everyPacket: boolean
-  log: boolean
-  logPrefix: string
-  // prefix: the log-prefix Log every rule leaves this rule with -- its
-  // per-rule one from the server, or the operator's own kept; '' for a
-  // rule with no code and no prefix (#1529).
-  prefix: string
-  // renames: the rule still wears its action's class prefix (D|drop|),
-  // which a render replaces with prefix; it starts ticked (#1529).
-  renames: boolean
-  packets: number
-  bytes: number
-  countersKnown: boolean
-  line: number
-}
-
-// TuneLoggingRejection is why the parser would not proceed -- key
-// material detected, meaning the upload was not `export hide-sensitive`
-// (§5 of the contract).
-interface TuneLoggingRejection {
-  reason: string
-}
-
-export interface TuneLoggingAnalyseRequest {
-  device: string
-  export: string
-  darkBoundaries: string[]
-}
-
-export interface TuneLoggingAnalyseResponse {
-  ready: boolean
-  observing: TuneLoggingObserving
-  routeros: TuneLoggingRouterInfo
-  rules: TuneLoggingRule[]
-  rejected: TuneLoggingRejection | null
-}
-
-export interface TuneLoggingRenderRequest {
-  device: string
-  export: string
-  selected: number[]
-}
-
-export interface TuneLoggingRenderResponse {
-  annotated: string
-  commands: string
-  changed: number
-  routeros: TuneLoggingRouterInfo
-}
 
 // ---- The device dossier (#410) --------------------------------------
 //

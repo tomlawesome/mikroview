@@ -67,6 +67,9 @@ function status(over: Partial<SetupStatus> = {}): SetupStatus {
       syslogEnabled: true,
       address: '192.0.2.15:8080',
       addressCandidates: [],
+      effectiveHosts: [],
+      certificateCoversAddress: true,
+      addressHost: '',
       backupTransport: 'sftp',
     },
     sources: [],
@@ -139,7 +142,7 @@ describe('Wizard: Tag them on a reopened ledger (#1608)', () => {
   const sending = () =>
     status({
       sources: [{ source: '192.0.2.1', caFetchedAt: '2026-09-27T14:02:58Z', syslogFirstSeenAt: '2026-09-27T14:03:04Z' }],
-      devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 69, decodedActions: 0, pushedKinds: { 'filter-rule': '2026-09-27T14:03:31Z' } }],
+      devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 69, decodedActions: 0, acceptedIp: '', pushedKinds: { 'filter-rule': '2026-09-27T14:03:31Z' } }],
     })
 
   function builder(held: boolean): BlocklistBuilder {

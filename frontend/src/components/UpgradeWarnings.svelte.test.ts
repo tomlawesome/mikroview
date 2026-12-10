@@ -35,6 +35,7 @@ function commands(over: Partial<SetupCommandsResponse> = {}): SetupCommandsRespo
       schedule: { commands: '', note: '' },
       backup: { commands: '', note: '' },
       backupSchedule: { commands: '', note: '' },
+      undo: { caTrust: '', syslog: '', schedule: '', backup: '' },
     },
     ...over,
   }

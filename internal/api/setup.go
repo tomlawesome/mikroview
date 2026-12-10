@@ -22,6 +22,8 @@ import (
 // a connection, an event, a push. Nothing here polls a router, because
 // mikroview never connects to one; that constraint is what the whole
 // design works within, not a limitation to route around.
+//
+//apitype:export SetupStatus
 type setupStatus struct {
 	// Instance is what the wizard needs to write correct commands: the
 	// address to put in them and whether the certificate covers it.
@@ -58,6 +60,8 @@ type setupStatus struct {
 // behind it is memory-only -- still reads as done, with a receipt that
 // says plainly it is a memory and not a current reading. See
 // SetupWizard.svelte's witnessReceipt for how the frontend words that.
+//
+//apitype:export SetupWitness
 type setupWitness struct {
 	Step int `json:"step"`
 	// Receipt is the fact observed at the moment this step was first
@@ -116,8 +120,21 @@ type setupInstance struct {
 	// reads as "sftp", the same answer POST /api/setup/commands renders
 	// against, so the wizard draws the pair from one value rather than
 	// keeping a default of its own.
-	BackupTransport string `json:"backupTransport"`
+	BackupTransport BackupTransport `json:"backupTransport"`
 }
+
+// BackupTransport is setupInstance.BackupTransport's vocabulary: the
+// values internal/setup accepts (validBackupTransport), named here so
+// the front end's union is generated from them.
+//
+//apitype:export
+type BackupTransport string
+
+// The two BackupTransport values, as internal/setup spells them.
+const (
+	BackupTransportSFTP  BackupTransport = setup.BackupTransportSFTP
+	BackupTransportHTTPS BackupTransport = setup.BackupTransportHTTPS
+)
 
 type setupDevice struct {
 	Device string `json:"device"`
@@ -226,10 +243,10 @@ func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	address := ""
-	backupTransport := setup.BackupTransportSFTP
+	transport := setup.BackupTransportSFTP
 	if s.Setup != nil {
 		address = s.Setup.Address()
-		backupTransport = s.Setup.BackupTransport()
+		transport = s.Setup.BackupTransport()
 	}
 	// The coverage fields judge the address being typed when the wizard
 	// sends one (?address=), else the stored one. An address
@@ -254,7 +271,7 @@ func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
 			SyslogEnabled:            s.SetupInstance.SyslogPort != "",
 			Address:                  address,
 			AddressCandidates:        nonNilStrings(s.SetupInstance.Candidates),
-			BackupTransport:          backupTransport,
+			BackupTransport:          BackupTransport(transport),
 		},
 		Sources:   sources,
 		Devices:   devices,

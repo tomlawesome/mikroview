@@ -67,6 +67,9 @@ function status(over: Partial<SetupStatus> = {}): SetupStatus {
       syslogEnabled: true,
       address: '192.0.2.15:8080',
       addressCandidates: [],
+      effectiveHosts: [],
+      certificateCoversAddress: true,
+      addressHost: '',
       backupTransport: 'sftp',
     },
     sources: [],
@@ -247,7 +250,7 @@ describe('Wizard: the full-screen shell', () => {
     wizardState.devices = [device({ acceptedIp: '192.0.2.1', enrolledAt: '2026-09-27T14:03:04Z' })]
     wizardState.status = status({
       sources: [{ source: '192.0.2.1', caFetchedAt: '2026-09-27T14:02:58Z', syslogFirstSeenAt: '2026-09-27T14:03:04Z' }],
-      devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 69, decodedActions: 12 }],
+      devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 69, decodedActions: 12, acceptedIp: '' }],
     })
     await tick()
     await waitFor(() => expect(document.querySelector('.bar .chips .att.logs')?.textContent).toMatch(/^logs · /))
@@ -265,7 +268,7 @@ describe('Wizard: the full-screen shell', () => {
   it('starts an add-a-router walk at The router whatever else is sending', async () => {
     wizardState.status = status({
       sources: [{ source: '10.9.9.9', caFetchedAt: '2026-09-27T14:02:58Z', syslogFirstSeenAt: '2026-09-27T14:03:04Z' }],
-      devices: [{ device: 'other', configured: true, sourceIp: '10.9.9.9', events: 300, decodedActions: 0 }],
+      devices: [{ device: 'other', configured: true, sourceIp: '10.9.9.9', events: 300, decodedActions: 0, acceptedIp: '' }],
     })
     wizardState.openAddRouter()
     render(Wizard)
@@ -320,6 +323,7 @@ describe('Wizard: the full-screen shell', () => {
           sourceIp: '192.0.2.1',
           events: 69,
           decodedActions: 12,
+          acceptedIp: '',
           pushedKinds: { 'filter-rule': '2026-09-27T14:03:31Z' },
         },
       ],
@@ -449,7 +453,7 @@ describe('Wizard: the first-run tail', () => {
   const sending = () =>
     status({
       sources: [{ source: '192.0.2.1', caFetchedAt: '2026-09-27T14:02:58Z', syslogFirstSeenAt: '2026-09-27T14:03:04Z' }],
-      devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 69, decodedActions: 0 }],
+      devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 69, decodedActions: 0, acceptedIp: '' }],
     })
 
   function builder(held: boolean): BlocklistBuilder {
@@ -650,6 +654,7 @@ describe('Wizard: Re-enrol… and backups that land after it opens (#1592)', () 
           sourceIp: '192.0.2.1',
           events: 69,
           decodedActions: 0,
+          acceptedIp: '',
           pushedKinds: { 'filter-rule': '2026-09-27T14:03:31Z' },
         },
       ],

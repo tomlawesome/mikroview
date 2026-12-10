@@ -39,6 +39,9 @@ function status(over: Partial<SetupStatus> = {}): SetupStatus {
       syslogEnabled: true,
       address: '',
       addressCandidates: [],
+      effectiveHosts: [],
+      certificateCoversAddress: true,
+      addressHost: '',
       backupTransport: 'sftp',
     },
     sources: [],
@@ -751,7 +754,7 @@ describe('createRouter takes up an unfinished record (A2-R5)', () => {
   it('returns the server’s text when the router has pushed', async () => {
     fresh()
     vi.mocked(fetchSetupStatus).mockResolvedValue(
-      status({ devices: [{ device: 'edge-9', configured: false, sourceIp: '', events: 0, decodedActions: 0, pushedKinds: { 'filter-rule': '2026-09-19T12:00:00Z' } }] }),
+      status({ devices: [{ device: 'edge-9', configured: false, sourceIp: '', events: 0, decodedActions: 0, acceptedIp: '', pushedKinds: { 'filter-rule': '2026-09-19T12:00:00Z' } }] }),
     )
     expect(await wizardState.createRouter('edge-9')).toBe(REFUSAL)
     expect(wizardState.ledgerDevice).toBe('')

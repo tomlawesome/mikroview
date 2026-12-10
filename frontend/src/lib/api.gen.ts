@@ -62,6 +62,14 @@ export interface AuditResult {
 // from internal/audit.Result
 
 /**
+ * BackupTransport is setupInstance.BackupTransport's vocabulary: the
+ * values internal/setup accepts (validBackupTransport), named here so
+ * the front end's union is generated from them.
+ */
+export type BackupTransport = 'sftp' | 'https';
+// from internal/api.BackupTransport
+
+/**
  * CountingMode selects which of #399's two ring primitives
  * (window.go's CountRing vs DistinctRing) a declarative definition's
  * window is built on.
@@ -1384,6 +1392,13 @@ export interface MACRegistryEntry {
 // from internal/device.MACEntry
 
 /**
+ * MarkOutcome is what the operator did with a step whose evidence had
+ * not arrived.
+ */
+type MarkOutcome = 'skipped' | 'forced' | 'witnessed';
+// from internal/setup.MarkOutcome
+
+/**
  * NATInfo is one event's NAT translation detail (store.Event's
  * NatIP/NatPort/NatRaw), attached to a flag's Evidence when the
  * triggering event had one.
@@ -1822,6 +1837,77 @@ interface RouterSetup {
 export type RouterosStanding = 'unknown' | 'below-minimum' | 'reviewed' | 'ahead-of-review';
 // from internal/routeros.StandingName
 
+/**
+ * Upgrade is one "from version X onward, this affects Y" warning the
+ * setup screen shows beside the commands, for every router whose
+ * reported version is at or past From. Separate from Rows: a row is a
+ * dialect range, an upgrade is a change that persists from a release
+ * onward, whatever row that release falls in.
+ */
+export interface RouterosUpgrade {
+  /**
+   * ID is the stable key the frontend groups on and tests name.
+   * Lower-case, hyphenated, never reused once shipped.
+   */
+  id: string;
+  /**
+   * From is the first RouterOS release the change applies to,
+   * inclusive. Every later version applies too; there is no upper
+   * bound (see UpgradesFor).
+   */
+  from: string;
+  /**
+   * Steps names the command blocks the change touches, as keys the
+   * frontend turns into step titles: "syslog", "push", "backup",
+   * "droplist". Keys, not titles, so a renamed step (#1284) cannot
+   * leave this pointing at a name that no longer exists.
+   */
+  steps: string[];
+  /**
+   * Heading is one sentence saying what RouterOS changed. Body says
+   * what the operator will see and what to do. Both are the
+   * finished, operator-facing text; the frontend adds only which
+   * routers it concerns and which steps.
+   */
+  heading: string;
+  body: string;
+}
+// from internal/routeros.Upgrade
+
+/**
+ * setupCommandsRouter is one router whose version mikroview actually
+ * knows -- from a push, or #436 step 3's /ca.crt?ros= hint -- with where
+ * it stands and which upgrade warnings (#1344) apply to it.
+ */
+export interface RouterosWarningRouter {
+  id: string;
+  name: string;
+  routerosVersion: string;
+  standing: RouterosStanding;
+  upgrades: string[];
+}
+// from internal/api.setupCommandsRouter
+
+/**
+ * Row is one entry in mikroview's command-dialect table (#436): a
+ * version range that renders the same RouterOS commands (Dialect), how
+ * that was established (VerifiedBy), and anything worth knowing about
+ * this specific range that the commands themselves don't say (Note).
+ *
+ * Keyed by dialect, not by version, is the design: most releases carry
+ * forward the previous row's dialect unchanged, which is what keeps this
+ * table light. A row exists to record a version boundary, not because
+ * every version needs its own.
+ */
+interface Row {
+  from: string;
+  to: string;
+  dialect: string;
+  verifiedBy: string;
+  note: string;
+}
+// from internal/routeros.Row
+
 /** RuleCount is one entry in Stats.TopRules. */
 export interface RuleCount {
   rule: string;
@@ -1846,6 +1932,159 @@ export interface RuleUsage {
  */
 export type Scope = '' | 'internal' | 'external';
 // from internal/store.Scope
+
+/**
+ * setupCommandsRequest is what the wizard sends to render RouterOS
+ * commands (#436): only Address is required, since every other field is
+ * either optional in the commands it feeds (SyslogPort falls back to the
+ * running configuration, Token/Kinds together gate whether a push script
+ * is worth rendering at all) or is itself optional input (Version, the
+ * operator's pick from the dialect table's rows).
+ */
+export interface SetupCommandsRequest {
+  address: string;
+  syslogPort?: string;
+  token?: string;
+  kinds?: string[];
+  version?: string;
+  /**
+   * Device names the router step 6's backup script is being rendered
+   * for -- the SFTP username and the destination file stem
+   * (routeros.BackupScript). The push script above needs no such
+   * field: PushBlock's payload carries no destination filename, only
+   * the token. It also names the device step 2's enrolment line is
+   * rendered for -- see EnrolToken.
+   */
+  device?: string;
+  /**
+   * EnrolToken is issue #1281's raw enrolment token, echoed back by
+   * the caller exactly the way Token above is: minted once by
+   * POST /api/devices/{id}/enrolment, held client-side, and handed
+   * back here on every render so the "Send logs" step can keep
+   * showing it until it is redeemed or expires. Never looked up from
+   * storage -- the registry keeps only a hash (see
+   * device.Registry.MintEnrolment) -- so this is verified against that
+   * hash (VerifyPendingToken) rather than trusted outright: a stale or
+   * unrelated value the caller echoes back is silently dropped rather
+   * than rendered into a command.
+   */
+  enrolToken?: string;
+}
+// from internal/api.setupCommandsRequest
+
+export interface SetupCommandsResponse {
+  routeros: routerosTable;
+  picked: pickedVersion | null;
+  routers: RouterosWarningRouter[];
+  steps: setupCommandsSteps;
+}
+// from internal/api.setupCommandsResponse
+
+/** Mark is one recorded decision about one step. */
+export interface SetupMark {
+  step: number;
+  outcome: MarkOutcome;
+  /**
+   * Actor is the acting username, resolved server-side from the
+   * session -- never taken from the request body, so the ledger cannot
+   * be made to name somebody else. Empty on a MarkWitnessed entry:
+   * nobody acted, mikroview simply watched something arrive.
+   */
+  actor: string;
+  at: string;
+  /**
+   * Note is what was not observed at the moment a skipped or forced
+   * mark was made ("no router has fetched /ca.crt"), which is what
+   * makes a forced-past line explain a silence rather than merely
+   * report a click. On a MarkWitnessed entry it carries the opposite:
+   * the receipt of what *was* observed, which is the whole point of
+   * witnessing it.
+   */
+  note?: string;
+}
+// from internal/setup.Mark
+
+/**
+ * setupStatus is what the guided setup wizard (#320) reads to tell an
+ * operator whether each step has landed.
+ *
+ * Every field is an observation made on mikroview's own side -- a fetch,
+ * a connection, an event, a push. Nothing here polls a router, because
+ * mikroview never connects to one; that constraint is what the whole
+ * design works within, not a limitation to route around.
+ */
+export interface SetupStatus {
+  /**
+   * Instance is what the wizard needs to write correct commands: the
+   * address to put in them and whether the certificate covers it.
+   */
+  instance: setupInstance;
+  /**
+   * Sources is per source address: who fetched the CA, who has a
+   * syslog connection.
+   */
+  sources: SourceObservation[];
+  /**
+   * Devices is per device: events seen, how many carried a decoded
+   * action, and which pushed tables have arrived.
+   */
+  devices: setupDevice[];
+  /**
+   * PushKinds is every table the push script sends, in the order the
+   * wizard shows them. Served rather than hard-coded in the frontend
+   * so adding a kind to internal/ingest cannot silently leave the
+   * wizard describing an incomplete script.
+   */
+  pushKinds: string[];
+  /**
+   * Marks is the other half of the claim ledger (#487): the steps the
+   * operator skipped or forced past, each with who and when. Served
+   * alongside the evidence because the surfaces that need it are not
+   * only the wizard -- an empty stream explains its own silence with
+   * the forced-past line that accounts for it.
+   */
+  marks: SetupMark[];
+  /**
+   * Witnesses is #1221's floor under evidence that lives only in
+   * memory: a step mikroview watched satisfied at least once, with the
+   * receipt it showed at the time. Nobody decided these -- see
+   * setupWitness -- so they are served separately from Marks rather
+   * than folded in as a third mark outcome the frontend would have to
+   * tell apart from an operator's own.
+   */
+  witnesses: SetupWitness[];
+}
+// from internal/api.setupStatus
+
+/**
+ * setupWitness is one step the server itself watched happen (#1221),
+ * read back from internal/setup's NoteWitnessed. It exists so a step
+ * whose live evidence does not survive a restart -- because the store
+ * behind it is memory-only -- still reads as done, with a receipt that
+ * says plainly it is a memory and not a current reading. See
+ * SetupWizard.svelte's witnessReceipt for how the frontend words that.
+ */
+export interface SetupWitness {
+  step: number;
+  /**
+   * Receipt is the fact observed at the moment this step was first
+   * seen satisfied, worded the same way the live receipts elsewhere in
+   * this file are -- the frontend only has to add the "seen on ..."
+   * half to make it honestly past tense.
+   */
+  receipt: string;
+  at: string;
+}
+// from internal/api.setupWitness
+
+/** SourceObservation is what has been seen from one source address. */
+interface SourceObservation {
+  source: string;
+  caFetchedAt?: string;
+  syslogFirstSeenAt?: string;
+  syslogLastSeenAt?: string;
+}
+// from internal/setup.SourceObservation
 
 /** Sources is Status's per-source half. */
 interface Sources {
@@ -2079,6 +2318,84 @@ export interface TimeBucket {
   byAction: Partial<Record<Action, number>>;
 }
 // from internal/store.TimeBucket
+
+export interface TuneLoggingAnalyseRequest {
+  device: string;
+  export: string;
+  darkBoundaries: string[];
+}
+// from internal/api.tuneLoggingAnalyseRequest
+
+export interface TuneLoggingAnalyseResponse {
+  ready: boolean;
+  observing: tuneLoggingObserving;
+  routeros: tuneLoggingRouterOS;
+  rules: TuneLoggingRule[];
+  rejected: tuneLoggingRejectReason | null;
+}
+// from internal/api.tuneLoggingAnalyseResponse
+
+export interface TuneLoggingRenderRequest {
+  device: string;
+  export: string;
+  selected: number[];
+}
+// from internal/api.tuneLoggingRenderRequest
+
+export interface TuneLoggingRenderResponse {
+  annotated: string;
+  commands: string;
+  changed: number;
+  routeros: tuneLoggingRouterOS;
+}
+// from internal/api.tuneLoggingRenderResponse
+
+/**
+ * tuneLoggingRule is one boundary-crossing (or not) filter rule, as
+ * POST /api/tune-logging/analyse's contract states field for field.
+ */
+export interface TuneLoggingRule {
+  id: number;
+  chain: string;
+  action: string;
+  comment: string;
+  inInterface: string;
+  outInterface: string;
+  inInterfaceList: string;
+  outInterfaceList: string;
+  boundary: string;
+  crossesDark: boolean;
+  /**
+   * EveryPacket is #1230's per-rule warning: this rule's
+   * connection-state names established or related, so logging it
+   * writes a line per packet rather than per connection. The page says
+   * so beside the rule and leaves it unticked by default, even when it
+   * crosses a dark boundary -- the flood the wizard's bulk block caused
+   * is reachable one rule at a time from here otherwise, and a rule
+   * with no interface scoping crosses every dark boundary, so the
+   * default selection would have ticked it.
+   */
+  everyPacket: boolean;
+  log: boolean;
+  logPrefix: string;
+  /**
+   * Prefix is the log-prefix render would leave this rule with: its
+   * per-rule one from routeros.AssignLogPrefixes, or an operator's own
+   * prefix unchanged; "" for a rule with no code and no prefix (#1529).
+   */
+  prefix: string;
+  /**
+   * Renames is true for an enabled, logging rule still wearing its
+   * action's class prefix (the setup guide's bootstrap, D|drop|),
+   * which render replaces with Prefix (#1529).
+   */
+  renames: boolean;
+  packets: number;
+  bytes: number;
+  countersKnown: boolean;
+  line: number;
+}
+// from internal/api.tuneLoggingRule
 
 /**
  * Tuple is what a watchlist entry actually matches on. Two matches with
@@ -2432,6 +2749,28 @@ export interface WatchlistPermittedDest {
 }
 // from internal/watchlist.PermittedDest
 
+/**
+ * commandStep is one rendered block: the commands themselves, and any
+ * note that belongs beside this specific step (currently only
+ * ruleTagging ever carries one -- a row's Note, when the selected
+ * version's row has one).
+ *
+ * Blocked carries every reason this block came back blank, as
+ * machine-readable keys (#1217): the server says which precondition is
+ * missing, the frontend owns the sentence it says about it. Only
+ * Backup/BackupSchedule ever set this today -- see the keys listed
+ * beside backupBlockedKeys below. Empty/omitted means either the block
+ * is not blank, or it is blank for a reason this field does not cover
+ * (Push/Schedule's own token-and-kinds gate, unrelated to #1217's
+ * backup-step complaint).
+ */
+interface commandStep {
+  commands: string;
+  note: string;
+  blocked?: string[];
+}
+// from internal/api.commandStep
+
 interface declineView {
   reason: string;
   corpusSpan: string;
@@ -2483,6 +2822,23 @@ interface netClassView {
 // from internal/api.netClassView
 
 /**
+ * pickedVersion is what the operator's Version selection (or its
+ * absence) resolved to: the standing that version holds, and the dialect
+ * used to render every step below.
+ */
+interface pickedVersion {
+  version: string;
+  standing: RouterosStanding;
+  dialect: string;
+  /**
+   * Upgrades is the IDs from routeros.UpgradesFor(req.Version) that
+   * apply to the picked version (#1344), always non-nil.
+   */
+  upgrades: string[];
+}
+// from internal/api.pickedVersion
+
+/**
  * replayabilityView is issue #403's contract on the wire: a definition
  * either produces a receipt or declares why it never can. Known is false
  * only when this binary could not build the definition at all (an id
@@ -2498,6 +2854,24 @@ interface replayabilityView {
 }
 // from internal/api.replayabilityView
 
+/**
+ * routerosTable is the dialect table itself, so the wizard can quote its
+ * bounds ("commands were written for 7.23 and later ... last checked
+ * against 7.24.1") without hard-coding them a second time.
+ */
+interface routerosTable {
+  minimum: string;
+  newest: string;
+  rows: Row[];
+  /**
+   * Upgrades is the whole catalogue of "from version X onward, this
+   * affects Y" warnings (#1344), next to Rows: the text lives once
+   * here, and routers/picked below point at it by ID.
+   */
+  upgrades: RouterosUpgrade[];
+}
+// from internal/api.routerosTable
+
 interface sampleView {
   at: string;
   target: string;
@@ -2508,6 +2882,185 @@ interface sampleView {
   provisional: boolean;
 }
 // from internal/api.sampleView
+
+interface setupCommandsSteps {
+  caTrust: commandStep;
+  syslog: commandStep;
+  ruleTagging: commandStep;
+  push: commandStep;
+  /**
+   * Schedule is step 4's whole hand-over since #1131: the push script
+   * saved, scheduled and run once, in one block the operator pastes
+   * as it stands. Push stays beside it as the bare script body, which
+   * is what the Engine Room's "copy the router lines" re-key affordance
+   * wants -- an existing mv-push script's source, not a second
+   * `/system script add`.
+   */
+  schedule: commandStep;
+  /**
+   * Backup/BackupSchedule are step 6's two blocks (#394, round 45):
+   * the script that saves, exports and pushes both files, and the
+   * nightly scheduler entry. Both stay blank when the drop box is not
+   * ready -- see backupReady below -- exactly as Push stays blank
+   * with no token or kinds.
+   */
+  backup: commandStep;
+  backupSchedule: commandStep;
+  /**
+   * Undo is the setup wizard ledger's own Undo per row (#1385): unlike
+   * every block above, none of these embed the address or a token --
+   * they only remove a fixed resource name -- so they render
+   * unconditionally rather than going blank on a precondition.
+   */
+  undo: setupCommandsUndo;
+}
+// from internal/api.setupCommandsSteps
+
+/**
+ * setupCommandsUndo is the RouterOS lines the ledger's Undo reveals per
+ * row (DESIGN.md, "✓ · Where setup stands"): the same builders the
+ * forward blocks above use, read backwards. Backup alone depends on the
+ * stored transport -- see where this is populated below.
+ */
+interface setupCommandsUndo {
+  caTrust: string;
+  syslog: string;
+  schedule: string;
+  backup: string;
+}
+// from internal/api.setupCommandsUndo
+
+interface setupDevice {
+  device: string;
+  /**
+   * Configured reports whether this device is declared under devices:
+   * in config.yaml. An undeclared one still works; it is identified by
+   * its address rather than a name.
+   */
+  configured: boolean;
+  sourceIp: string;
+  /**
+   * AcceptedIP is issue #1281's enrolled address, empty until a valid
+   * enrolment token is redeemed at some address (or, for a Configured
+   * device, never needed at all -- SourceIP already counts as
+   * enrolled). syslogSatisfied below is what reads this.
+   */
+  acceptedIp: string;
+  events: number;
+  /**
+   * DecodedActions is how many of those events carried an action
+   * decoded from a log-prefix. Zero, with events above zero, is the
+   * "rules log but without the prefix convention" state -- which looks
+   * healthy by every other measure.
+   */
+  decodedActions: number;
+  /**
+   * PushedKinds maps each pushed table to when it last arrived, so the
+   * wizard can say which of the four blocks in the push script are
+   * working rather than just "pushes are happening".
+   */
+  pushedKinds?: Record<string, string>;
+}
+// from internal/api.setupDevice
+
+interface setupInstance {
+  tlsEnabled: boolean;
+  /**
+   * Hosts is tls.hosts as configured. Empty means the generated
+   * certificate covers localhost/127.0.0.1 only, which is the single
+   * most common reason a router's first fetch fails.
+   */
+  hosts: string[];
+  /**
+   * EffectiveHosts is the list the certificate is actually issued for:
+   * Hosts, or the generated defaults when Hosts is empty (#1507).
+   */
+  effectiveHosts: string[];
+  /**
+   * CertificateCoversAddress is Go's answer (#1507, decision #1437) to
+   * "does the certificate cover the address the wizard is using":
+   * names compare case-insensitively, a bare IPv6 literal is not cut at
+   * its last colon, and it is true when there is no address yet or when
+   * neither HTTP TLS nor syslog TLS is on (no certificate is in play,
+   * #374).
+   */
+  certificateCoversAddress: boolean;
+  /**
+   * AddressHost is the stored setup address with any port removed
+   * (routeros.Hostname), empty when there is no address (#1507). The
+   * front end never splits an address itself.
+   */
+  addressHost: string;
+  /**
+   * SyslogPort is the port routers should send syslog to, taken from
+   * the running configuration rather than assumed to be 6514.
+   */
+  syslogPort: string;
+  /**
+   * SyslogEnabled is false when listen.syslogTls is empty, in which
+   * case no amount of router-side configuration will ever work and the
+   * wizard should say so rather than wait.
+   */
+  syslogEnabled: boolean;
+  /**
+   * Address is the operator's own stored answer (#1213) to "what
+   * address can your router reach mikroview on?" -- empty until they
+   * have answered once. Persisted in internal/setup beside the marks,
+   * so a restart mid-wizard does not lose it. Every RouterOS command
+   * the wizard renders is written against this value once it is set,
+   * never against the browser's own host.
+   */
+  address: string;
+  /**
+   * AddressCandidates are this instance's own guesses at that answer,
+   * from SetupInstance.Candidates (set at startup -- see that field's
+   * comment for how it is derived and why it never polls a router).
+   * The wizard offers these, and the browser's own host, as starting
+   * points for the field above -- never as a value sent on the
+   * operator's behalf.
+   */
+  addressCandidates: string[];
+  /**
+   * BackupTransport is how step 6's script delivers its backup
+   * (#955): "sftp" through the drop box, or "https" in slices over
+   * the ingest channel for a deployment reachable only through its
+   * reverse proxy. Never empty -- an install that has never chosen
+   * reads as "sftp", the same answer POST /api/setup/commands renders
+   * against, so the wizard draws the pair from one value rather than
+   * keeping a default of its own.
+   */
+  backupTransport: BackupTransport;
+}
+// from internal/api.setupInstance
+
+/**
+ * tuneLoggingObserving is #435 decision 5's honesty bound: the page is
+ * always reachable, but says how long mikroview has been watching
+ * rather than pretending to have an opinion before it has one.
+ */
+interface tuneLoggingObserving {
+  since: string;
+  hours: number;
+}
+// from internal/api.tuneLoggingObserving
+
+interface tuneLoggingRejectReason {
+  reason: string;
+}
+// from internal/api.tuneLoggingRejectReason
+
+/**
+ * tuneLoggingRouterOS mirrors POST /api/setup/commands' own picked-
+ * version shape (#436): the version read off the export's own header
+ * line, its standing against the dialect table, and the dialect that
+ * standing resolves to.
+ */
+interface tuneLoggingRouterOS {
+  version: string;
+  standing: RouterosStanding;
+  dialect: string;
+}
+// from internal/api.tuneLoggingRouterOS
 
 interface windowView {
   start: string;
