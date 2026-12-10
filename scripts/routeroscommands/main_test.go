@@ -3,9 +3,13 @@
 package main
 
 import (
+	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tomlawesome/mikroview/internal/routeros"
 )
@@ -88,7 +92,17 @@ func TestPushBlockCarriesTheFilterRuleFieldsTheLiveTestsDependOn(t *testing.T) {
 	}
 }
 
+// #1643: the live harness's push() must get its block from
+// routeroscommands, not hold a copy. A substring check on push()'s body
+// misses a copy moved into a helper, so this runs push() itself under bash
+// with a fake `go` that prints a sentinel, and a `run` that records its
+// input. No other helper is defined: one push() starts calling fails with
+// command-not-found.
 func TestLiveHarnessPushRendersTheBlockInsteadOfCopyingIt(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash is not installed")
+	}
 	src, err := os.ReadFile("../live-routeros.sh")
 	if err != nil {
 		t.Fatal(err)
@@ -102,13 +116,50 @@ func TestLiveHarnessPushRendersTheBlockInsteadOfCopyingIt(t *testing.T) {
 	if end < 0 {
 		t.Fatal("push() never closes")
 	}
-	body := s[start : start+end]
-	if !strings.Contains(body, "routeroscommands -step=push") {
-		t.Error("push() does not render its block with routeroscommands -step=push")
-	}
-	for _, copied := range []string{"print as-value", ":serialize", "/tool fetch"} {
-		if strings.Contains(body, copied) {
-			t.Errorf("push() holds its own copy of the push block (%q)", copied)
+	pushFn := s[start : start+end+3]
+
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin")
+	repo := filepath.Join(dir, "repo")
+	for _, d := range []string{bin, repo} {
+		if err := os.Mkdir(d, 0o755); err != nil {
+			t.Fatal(err)
 		}
+	}
+	sentinel := fmt.Sprintf("SENTINEL-PUSH-BLOCK-%d", time.Now().UnixNano())
+	fakeGo := "#!/bin/sh\n" +
+		"printf '%s' \"$*\" > \"$OUT/go.args\"\n" +
+		"printf '%s' \"$MV_INGEST_TOKEN\" > \"$OUT/go.token\"\n" +
+		"printf '%s' '" + sentinel + "'\n"
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte(fakeGo), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script := "run() {\n" +
+		"  printf '%s' \"$*\" > \"$OUT/run.args\"\n" +
+		"  cat > \"$OUT/run.stdin\"\n" +
+		"}\n" + pushFn + "\npush https://mv.invalid:8443/x tok\n"
+	cmd := exec.Command(bash, "-c", script)
+	cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "REPO="+repo, "OUT="+dir)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("push() failed: %v\n%s", err, out)
+	}
+	read := func(name string) string {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		return string(b)
+	}
+	if got := read("run.args"); got != "--stdin" {
+		t.Errorf("run got args %q, want --stdin", got)
+	}
+	if got := read("run.stdin"); got != sentinel {
+		t.Errorf("run got stdin %q, want the block routeroscommands printed (%q)", got, sentinel)
+	}
+	if got := read("go.args"); !strings.Contains(got, "run ./scripts/routeroscommands -step=push -address mv.invalid:8443") {
+		t.Errorf("go was called with %q", got)
+	}
+	if got := read("go.token"); got != "tok" {
+		t.Errorf("MV_INGEST_TOKEN reached go as %q, want tok", got)
 	}
 }
