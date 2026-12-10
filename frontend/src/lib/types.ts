@@ -6,8 +6,31 @@ export type { RouterIPAddress, RouterTable } from './api'
 // Generated from the Go API types (scripts/apitypes, #1530). This file stays
 // the import facade: each group moves here from a hand-written copy once its
 // Go type carries an //apitype:export directive.
-import type { Action, FirewallEvent, RuleCount, Scope, TimeBucket } from './api.gen'
-export type { Action, EventsResult, FirewallEvent, RuleCount, Scope, TimeBucket } from './api.gen'
+import type {
+  Action,
+  EventsResult,
+  FirewallEvent,
+  NameSource,
+  RouterosStanding,
+  RuleCount,
+  Scope,
+  TimeBucket,
+} from './api.gen'
+export type {
+  Action,
+  Device,
+  EnrolmentToken,
+  EventsResult,
+  FirewallEvent,
+  HourTopBucket,
+  LoggingLeftover,
+  MACRegistryEntry,
+  RefusedSender,
+  RuleCount,
+  Scope,
+  TimeBucket,
+  UnattributedSource,
+} from './api.gen'
 
 // A FirewallEvent as held in the client-side buffer, stamped with the
 // browser's own receipt time. Used for age-based display expiry (see
@@ -17,179 +40,6 @@ export type { Action, EventsResult, FirewallEvent, RuleCount, Scope, TimeBucket 
 // guaranteed accurate, but "when this browser got it" always is.
 export interface ClientEvent extends FirewallEvent {
   receivedAt: number
-}
-
-// Mirrors internal/device/registry.go's Info, plus internal/api/rest.go's
-// handleDevices-computed `status` (see that file's deviceView/deviceStatus).
-export interface Device {
-  id: string
-  name: string
-  sourceIp: string
-  configured: boolean
-  firstSeen: string
-  lastSeen: string
-  eventCount: number
-  // status (issue #98): "live" (an event within the configured staleness
-  // threshold), "stale" (LastSeen is older than that threshold), or
-  // "never_seen" (configured, but zero events ever received). Computed
-  // server-side, read-time, on every GET /api/devices -- always fresh,
-  // never a value this client itself has to derive or keep in sync.
-  status: 'live' | 'stale' | 'never_seen'
-  // routerosVersion (issue #675's router cards) is what this device last
-  // reported on a routerstate push -- empty until its first push
-  // arrives, same absence-is-not-evidence convention as everything else
-  // routerstate-derived.
-  routerosVersion?: string
-  // routerosStanding (#436) is how that reported version compares to the
-  // dialect table's covered range -- 'below-minimum' or 'ahead-of-review'
-  // are the only two cases the wizard's warning ever speaks to. Omitted
-  // (not 'unknown') until a version has been reported, the same
-  // absence-is-not-evidence convention routerosVersion already uses.
-  routerosStanding?: 'below-minimum' | 'reviewed' | 'ahead-of-review'
-  // multihomedCandidates (#442) is present only on a configured device
-  // that has received nothing while undeclared devices stream: the
-  // source addresses those undeclared devices arrive from, in id order,
-  // from the server's Registry.MultihomedCandidates. Candidates, never
-  // a diagnosis -- the server cannot know which arriving address (if
-  // any) is the same router on another of its interfaces, and neither
-  // can this client. The wizard's step 2 and the fleet cards read it.
-  multihomedCandidates?: string[]
-  // nameSource (#600) is where `name` above came from, in
-  // internal/naming's own vocabulary: 'config-device' for a name
-  // config.yaml decides (which no rename can out-rank), 'entity' for a
-  // stored rename, 'none' when the raw id is what shows. Served with
-  // the name so a reader gets the fact and the reason together, the way
-  // GET /api/naming/provenance reports a host name's origin.
-  nameSource?: NameSource
-  // setup (#1241) is the router-side half of the upgrade contract: what
-  // this router last reported of the logging setup the wizard pasted on
-  // it, judged against what the current wizard would paste. Mirrors
-  // internal/setup.RouterSetup. Absent only on a server built without a
-  // setup ledger -- "never reported" is itself an answer, never a
-  // missing field.
-  setup?: RouterSetupReport
-  // acceptedIp (#1281) is the one address this router's logs are
-  // accepted from: the address the enrol line arrived from. Absent
-  // until a router has enrolled, which is exactly what the wizard's
-  // Send logs step waits for -- lines from any other address are
-  // refused (see RefusedSender below).
-  acceptedIp?: string
-  // enrolledAt is when that line arrived, for the step's arrived
-  // observation ("Enrolled at 192.168.88.1 · 14:02").
-  enrolledAt?: string
-  // enrolment is the token standing for this router: whether one is
-  // minted and waiting to be used, and when it lapses. Absent on a
-  // router nobody is currently enrolling.
-  enrolment?: DeviceEnrolment
-  // registeredAt is when the router was accepted: since #1493 it is set
-  // together with acceptedIp and enrolledAt, and always equals
-  // enrolledAt. No longer independent of acceptedIp -- the old Register
-  // step (#1291) folded into acceptance of the enrol line.
-  registeredAt?: string
-  // loggingLeftovers (#1373) is what else this router last reported
-  // sending logs to MikroView from -- another action, or a RouterOS
-  // built-in (memory, remote, disk, echo) repointed here -- left running
-  // by a setup MikroView's own wizard has since moved past. Empty or
-  // absent means nothing was found; setup above answers a different
-  // question ("is mikroview's own action current"), so a router can
-  // carry a leftover here while setup reads "current".
-  loggingLeftovers?: LoggingLeftover[]
-}
-
-// Mirrors internal/setup.LoggingLeftover (#1373): one action still
-// sending logs to this instance from an earlier setup, and the exact
-// RouterOS commands that fix it -- reset for one of RouterOS's four
-// built-ins, remove (rules first) for anything else.
-export interface LoggingLeftover {
-  name: string
-  builtin: boolean
-  description: string
-  commands: string[]
-}
-
-// DeviceEnrolment is the enrolment token's standing as GET /api/devices
-// reports it (#1281). Never the token itself: that is shown once, by
-// the response that minted it, and the server keeps only its hash.
-interface DeviceEnrolment {
-  pending: boolean
-  expiresAt?: string
-}
-
-// EnrolmentToken is what POST /api/devices/{id}/enrolment answers with
-// (#1281) -- the value the wizard writes into its last logging line,
-// and the moment it lapses. Shown once; re-minting is Reroll.
-export interface EnrolmentToken {
-  token: string
-  expiresAt: string
-}
-
-// RefusedSender mirrors an entry of GET /api/devices/refused (#1281):
-// an address whose syslog lines were dropped because it is not any
-// router's enrolled address. A fact to read, never a thing to accept --
-// there is no accept control anywhere, by ruling: an address is
-// accepted only by a router presenting a token.
-export interface RefusedSender {
-  ip: string
-  firstSeen: string
-  lastSeen: string
-  lines: number
-  // note (#1373) is set only when this address belongs to an enrolled
-  // router -- it appears in that router's own pushed /ip/address table
-  // -- so the card can say whose other address this is rather than
-  // leave it as an unexplained "refused".
-  note?: string
-}
-
-// Mirrors internal/setup.RouterSetup (#1241). scriptVersion is what the
-// router's own script reported (0 when it never has); currentVersion is
-// routeros.WizardVersion, so a reader can say "script v3, current v5"
-// without asking a second question.
-interface RouterSetupReport {
-  standing: 'current' | 'behind' | 'never reported'
-  scriptVersion: number
-  currentVersion: number
-  reportedAt?: string
-}
-
-// Mirrors an entry of GET /api/devices' `unattributed` list (#1170):
-// a syslog source no router has claimed -- it matches no configured
-// devices[].sourceIp, and no single router's pushed /ip/address table
-// carries it. Deliberately NOT a Device and never widened into one: it
-// is a source, not a router, so nothing here may count it as one.
-// `lines` is how many lines have arrived from that address. explanation
-// is present only in the one case that needs a sentence -- two routers
-// have both pushed the address as their own, so nothing can tell which
-// of them sent those lines.
-export interface UnattributedSource {
-  address: string
-  lines: number
-  firstSeen: string
-  lastSeen: string
-  explanation?: string
-}
-
-// Mirrors internal/device.MACEntry's JSON shape (GET /api/devices/macs,
-// issue #675) -- one persisted MAC address' first/last-seen history and
-// the IP it was last paired with. lastIp is what the Entities page's
-// named-things table joins against a host entity's own IP key; absent
-// when this MAC has never been paired with one.
-export interface MACRegistryEntry {
-  mac: string
-  firstSeen: string
-  lastSeen: string
-  lastIp?: string
-}
-
-// Mirrors internal/store/ring.go's HourTop (#644 round 21's top
-// port/top talker table columns, served by GET /api/stats/tops). talker
-// and port are absent exactly when complete is false, or when the
-// minute genuinely held nothing to count -- either way, the table shows
-// an em dash rather than treating an absent field as zero.
-export interface HourTopBucket {
-  time: string
-  talker?: string
-  port?: string
-  complete: boolean
 }
 
 // Mirrors internal/api/rest.go's handleHealthz response. version is the
@@ -1074,34 +924,6 @@ export interface Entity {
   tags?: string[]
 }
 
-// Mirrors internal/api's nameProvenanceResponse (issue #413): where the
-// name currently shown for one row token comes from, and whether saving
-// a label for it here would change anything.
-//
-// `editable` is the field the inline editor is built around. The owner
-// ruled on 2026-08-22 that RouterOS keeps winning (#186 step 4c), so a
-// label saved for a host the router already names is stored and then
-// never displayed. POST /api/entities cannot tell the caller that -- the
-// write really did succeed -- so the editor asks this first and renders
-// an explanation instead of an input when the answer is false. `source`
-// says which pushed table holds the winning name and `router` says on
-// which device, because "change it on the router" is not actionable
-// without both.
-type NameSource =
-  | 'none'
-  | 'entity'
-  | 'config'
-  // config-device is a device display name declared in config.yaml's
-  // devices block (#600). Its own value rather than 'config' because
-  // the editability answer is the opposite one: a config.yaml alias for
-  // a host or rule is a fallback a label out-ranks, a declared device
-  // name wins and the editor refuses the edit.
-  | 'config-device'
-  | 'router-dns-static'
-  | 'router-dhcp-lease'
-  | 'router-wireguard-peer'
-  | 'router'
-
 export interface NameProvenance {
   type: EntityType
   key: string
@@ -1963,12 +1785,6 @@ export interface SetupWitness {
 // generate RouterOS syntax itself (lib/setupsteps.ts before this issue),
 // and now only renders what the server sends, selected by the row that
 // covers the router's (derived or picked) version.
-
-// RouterosStanding is how a version compares to the dialect table's
-// covered range. 'unknown' is a version the table cannot speak to, and
-// never appears for a row, picked or router entry the caller can render
-// a name against without evidence.
-type RouterosStanding = 'unknown' | 'below-minimum' | 'reviewed' | 'ahead-of-review'
 
 // RouterosRow is one entry of the dialect table -- a version range this
 // dialect's commands are the same across, how that row was verified, and

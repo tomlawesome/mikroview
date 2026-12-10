@@ -36,7 +36,7 @@ type nameProvenanceResponse struct {
 	// names it.
 	Name string `json:"name"`
 	// Source is one of internal/naming's Source* values.
-	Source string `json:"source"`
+	Source naming.Source `json:"source"`
 	// Label is the operator's own entity label for this key, reported
 	// even when it lost to a router-pushed name -- the editor says
 	// "your label 'nas' is not what is shown" rather than silently

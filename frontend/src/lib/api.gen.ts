@@ -10,6 +10,163 @@
 export type Action = 'accept' | 'drop' | 'reject' | 'log' | 'marked' | 'natted' | 'unknown';
 // from internal/store.Action
 
+/**
+ * deviceView adds a read-time-computed status to device.Info for the
+ * fleet-health view (issue #98) -- Info itself stays raw data with no
+ * notion of "stale," the same separation store.Event/detect keep between
+ * stored fact and derived judgment. Info is embedded rather than copied
+ * field-by-field so its JSON tags are reused as-is and this struct only
+ * ever needs to know about the one field it adds.
+ */
+export interface Device {
+  id: string;
+  name: string;
+  sourceIp: string;
+  configured: boolean;
+  firstSeen: string;
+  lastSeen: string;
+  eventCount: number;
+  /**
+   * AcceptedIP is issue #1281's enrolled address: empty until a valid
+   * enrolment token is redeemed at some source address (Registry.
+   * TryEnrol). Distinct from SourceIP, which is either the operator's
+   * config.yaml declaration or the first address
+   * attribution ever happened to see -- AcceptedIP is the one address
+   * this instance has actual evidence (a token, not merely a claim) is
+   * this router. Persisted (see persistLocked) so an enrolment
+   * survives a restart.
+   */
+  acceptedIp: string;
+  /** EnrolledAt is when AcceptedIP was set, zero until then. */
+  enrolledAt?: string;
+  /**
+   * RegisteredAt is when this router was accepted: always set alongside
+   * EnrolledAt since #1493, which folded the ledger's old Register step
+   * (#1291) into acceptance -- the operator confirmed the router when
+   * they minted its token with their password. Kept for its JSON field,
+   * which the frontend and older persisted files still carry; records
+   * from before #1291 are back-dated to EnrolledAt on load.
+   */
+  registeredAt?: string;
+  /**
+   * Status is "live" (an event within DeviceStaleAfter), "stale" (an
+   * event, but not within DeviceStaleAfter -- or DeviceStaleAfter isn't
+   * configured at all and one just hasn't arrived in a while, see
+   * deviceStatus), or "never_seen" (Configured: true in config.yaml,
+   * but zero events ever received). Distinct from -- and a superset
+   * of -- TypeDeviceSilence: that flag only ever fires for a
+   * Configured device that *was* active and went quiet, so a
+   * never-contacted device is never flagged even though it's also not
+   * "live" here.
+   */
+  status: DeviceStatus;
+  /**
+   * RouterOSVersion is what this device last reported on a routerstate
+   * push (issue #675's router cards -- "RouterOS 7.20.1 ... "), empty
+   * until its first push arrives. Read from RouterState rather than
+   * held on device.Info itself: routerstate is the one store that
+   * already tracks it (main.go wires the same push into both), and
+   * duplicating it into a second store risks the two disagreeing.
+   */
+  routerosVersion?: string;
+  /**
+   * RouterOSStanding is where RouterOSVersion sits against
+   * internal/routeros' dialect table (#436) -- "below-minimum",
+   * "reviewed" or "ahead-of-review", the same enum
+   * POST /api/setup/commands renders. Omitted rather than "unknown":
+   * there is nothing to say about a standing when there is no version
+   * to judge, or when what arrived does not parse as one, and the
+   * client must not read a missing field as any of the three real
+   * answers.
+   */
+  routerosStanding?: RouterosStanding;
+  /**
+   * MultihomedCandidates is set only on a configured device that has
+   * received nothing while undeclared devices are streaming: the
+   * source addresses of those undeclared devices, in id order, from
+   * device.Registry.MultihomedCandidates (#442). It is the evidence
+   * shape of a multi-homed router declared under one address and
+   * logging from another -- candidates, never a diagnosis, because
+   * the registry cannot know which discovered address (if any) is
+   * the same box. The wizard's step 2 and the fleet cards read it;
+   * neither re-derives it.
+   */
+  multihomedCandidates?: string[];
+  /**
+   * NameSource is where Name came from (internal/naming's Source*
+   * values), so every reader of this list gets the name *and* the
+   * reason for it -- the same question GET /api/naming/provenance
+   * answers for a host token (#413), asked here for the device the
+   * fleet cards and the live view's device column show (#600).
+   * "config-device" is a name config.yaml decides and no label can
+   * out-rank; "entity" is a stored rename; "none" means the raw id is
+   * what shows.
+   */
+  nameSource: NameSource;
+  /**
+   * Setup is #1241's router-side drift answer: whether what this
+   * router last reported of the wizard's logging setup is what the
+   * current wizard would leave on it -- "current", "behind" (with the
+   * script version it reported and the current one), or "never
+   * reported" for a router still running a script pasted before the
+   * page existed. Read from internal/setup, which holds the reported
+   * half, against internal/routeros, which holds what the wizard would
+   * write.
+   *
+   * Omitted only on a Server built without a setup store: "never
+   * reported" is itself an answer, never an absence, so a client must
+   * not read a missing field as one.
+   */
+  setup?: RouterSetup;
+  /**
+   * LoggingLeftovers is #1373's list of what else is still sending
+   * logs to this instance from an earlier setup -- another action, or
+   * a built-in RouterOS action repointed here -- each with the exact
+   * commands to remove or reset it. Omitted when there is nothing to
+   * report, the same reason Setup is a pointer: nil means "no setup
+   * store", not "nothing found", so this is only ever non-nil beside a
+   * non-nil Setup.
+   */
+  loggingLeftovers?: LoggingLeftover[];
+  /**
+   * Enrolment is issue #1281's pending-token state for this device --
+   * AcceptedIP/EnrolledAt above (on the embedded Info) are the
+   * finished state; this is what is in flight. Always present, never
+   * nil: {pending: false} is itself the answer when nothing is
+   * pending, the same "absence is not an omission" convention Setup
+   * above breaks from only because a nil Setup store is a real
+   * possibility this field's source (device.Registry) never is.
+   */
+  enrolment: Enrolment;
+}
+// from internal/api.deviceView
+
+/** deviceStatusValue is deviceView.Status's vocabulary (issue #98). */
+export type DeviceStatus = 'live' | 'stale' | 'never_seen';
+// from internal/api.deviceStatusValue
+
+/**
+ * Enrolment is one device's pending-token state, as GET /api/devices
+ * reports it.
+ */
+interface Enrolment {
+  pending: boolean;
+  expiresAt?: string;
+}
+// from internal/device.Enrolment
+
+/**
+ * deviceEnrolmentResponse is POST /api/devices/{id}/enrolment's 201
+ * body: the raw token, shown exactly once -- the registry keeps only
+ * its hash from this point on (device.Registry.MintEnrolment) -- and
+ * when it expires.
+ */
+export interface EnrolmentToken {
+  token: string;
+  expiresAt: string;
+}
+// from internal/api.deviceEnrolmentResponse
+
 /** Result is the response to a Query. */
 export interface EventsResult {
   events: FirewallEvent[];
@@ -121,6 +278,138 @@ export interface FirewallEvent {
 }
 // from internal/store.Event
 
+/**
+ * HourTop is one axis minute's top talker and top port (#644 round 21's
+ * table columns), computed from only the events the ring buffer
+ * currently holds -- never a persisted per-minute counter, and never
+ * the client's own capped tail. TimeBucket carries byAction alone for
+ * exactly this reason: a busy hour that has partially evicted deserves
+ * an honest "don't know," not a plausible-looking undercount.
+ */
+export interface HourTopBucket {
+  time: string;
+  /**
+   * Talker/Port are the winning source (SrcHostName when configured,
+   * else the raw address -- lib/whisperStats.ts's topTalker uses this
+   * same fallback over the client's own buffer) and destination port
+   * (falling back to the source port when there is no destination one,
+   * again matching whisperStats.ts's topPort) for this minute. Both
+   * empty whenever Complete is false, or the minute genuinely held
+   * nothing to count (e.g. ICMP-only traffic has no port).
+   */
+  talker?: string;
+  port?: string;
+  /**
+   * Complete is false once eviction has reached into this minute --
+   * the buffer no longer holds every event it received in that
+   * window, so Talker/Port are left blank rather than answering from
+   * whatever fragment survived. See Store.HourTops.
+   */
+  complete: boolean;
+}
+// from internal/store.HourTop
+
+/**
+ * LoggingLeftover is one action found on a device's last logging page
+ * that is still sending logs to this instance but is not the
+ * "mikroview" action the current wizard writes (#1373) -- another
+ * action of mikroview's own from an earlier setup, or one of RouterOS's
+ * built-ins (memory, remote, disk, echo) repointed here. Standing above
+ * answers "is mikroview's own setup current"; this answers "what else
+ * is still sending logs here that an earlier setup left behind".
+ */
+export interface LoggingLeftover {
+  /** Name is the RouterOS action's own name. */
+  name: string;
+  /**
+   * Builtin is true for one of RouterOS's four built-in actions --
+   * these are reset, never removed, because RouterOS creates them at
+   * boot and refuses to remove them.
+   */
+  builtin: boolean;
+  /** Description names what was found, for the operator's card. */
+  description: string;
+  /** Commands are the RouterOS commands that fix it, ready to paste. */
+  commands: string[];
+}
+// from internal/setup.LoggingLeftover
+
+/** MACEntry is one LAN client MAC address' first/last-seen history. */
+export interface MACRegistryEntry {
+  mac: string;
+  firstSeen: string;
+  lastSeen: string;
+  /**
+   * LastIP is the source IP this MAC was last paired with on an event
+   * (issue #675) -- an observation, not an identity: DHCP can hand the
+   * same MAC a different address later, so this is "where to find it
+   * now," not a claim the pairing is permanent. Set by NoteIP, entirely
+   * separate from Seen's first/last-seen bookkeeping so a caller that
+   * only wants "is this MAC new" is unaffected by whether IP pairing is
+   * tracked at all. Empty until the first event carrying both a MAC and
+   * an IP arrives for it.
+   */
+  lastIp?: string;
+}
+// from internal/device.MACEntry
+
+/**
+ * Source is the vocabulary of Provenance.Source, served as the
+ * nameSource of GET /api/devices and the source of
+ * GET /api/naming/provenance.
+ */
+export type NameSource = 'none' | 'entity' | 'config' | 'config-device' | 'router-dns-static' | 'router-dhcp-lease' | 'router-wireguard-peer' | 'router';
+// from internal/naming.Source
+
+/**
+ * handleDevicesRefused serves every syslog source address the listener
+ * gate has refused a line from (issue #1281): not yet a device's
+ * sourceIp/acceptedIp, and never carrying a valid enrolment marker
+ * either. In-memory, bounded to 256 addresses (device.Refused's own doc
+ * comment). Admin-only: unlike GET /api/devices, this names addresses
+ * that have never proven anything about themselves, which is closer to
+ * GET /api/audit's "who has been probing this instance" than to the
+ * fleet's own read.
+ * refusedView is device.Refused plus #1373's own-address note: when the
+ * address belongs to a router MikroView has already enrolled -- it
+ * appears in that router's own pushed /ip/address table -- the refused
+ * sender is not an unexplained stranger, it is that router's other
+ * address, still sending logs from a setup MikroView's own wizard has
+ * moved past (the owner's own case: a repointed built-in action kept
+ * sending from a src-address the wizard never uses).
+ */
+export interface RefusedSender {
+  ip: string;
+  firstSeen: string;
+  lastSeen: string;
+  lines: number;
+  note?: string;
+}
+// from internal/api.refusedView
+
+/**
+ * RouterSetup is one device's answer, as the device API serves it.
+ * ScriptVersion is what the router's own script reported (0 when it has
+ * never reported), CurrentVersion is routeros.WizardVersion -- both
+ * carried so a reader can say "script v3, current v5" without asking a
+ * second question.
+ */
+interface RouterSetup {
+  standing: Standing;
+  scriptVersion: number;
+  currentVersion: number;
+  reportedAt?: string;
+}
+// from internal/setup.RouterSetup
+
+/**
+ * StandingName is Standing as the API sends it (#436): the wire value
+ * both POST /api/setup/commands and GET /api/devices's
+ * routerosStanding use.
+ */
+export type RouterosStanding = 'unknown' | 'below-minimum' | 'reviewed' | 'ahead-of-review';
+// from internal/routeros.StandingName
+
 /** RuleCount is one entry in Stats.TopRules. */
 export interface RuleCount {
   rule: string;
@@ -138,6 +427,14 @@ export type Scope = '' | 'internal' | 'external';
 // from internal/store.Scope
 
 /**
+ * Standing is how one device's setup compares to the current wizard's.
+ * The three answers #1241 names, and no fourth: a device either matches
+ * what the wizard would write, does not, or has never said.
+ */
+type Standing = 'current' | 'behind' | 'never reported';
+// from internal/setup.Standing
+
+/**
  * TimeBucket is one point in Stats.TimeSeries: counts by action for a
  * single one-minute window. ByAction omits actions with a zero count for
  * that minute rather than listing every slot every time.
@@ -147,3 +444,29 @@ export interface TimeBucket {
   byAction: Partial<Record<Action, number>>;
 }
 // from internal/store.TimeBucket
+
+/**
+ * unattributedView is one syslog source address no router has claimed
+ * (#1170): not declared under devices: in config.yaml, and not carried
+ * by exactly one router's pushed /ip/address table. It is deliberately
+ * not a device and is not in the devices array -- the whole point of
+ * the issue is that mikroview stopped inventing a router named after an
+ * address that merely sent it a line. Its lines are kept and are stored
+ * under that address, which is what Lines counts.
+ */
+export interface UnattributedSource {
+  address: string;
+  lines: number;
+  firstSeen: string;
+  lastSeen: string;
+  /**
+   * Explanation is set only when the registry can say why it could
+   * not attribute rather than only that it could not: two or more
+   * routers have pushed this same address, so their own tables
+   * disagree. Named here, server-side, because the names are the
+   * registry's to resolve -- the client would otherwise have to
+   * re-derive a device display name it does not own.
+   */
+  explanation?: string;
+}
+// from internal/api.unattributedView

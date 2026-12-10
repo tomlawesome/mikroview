@@ -326,6 +326,9 @@ function device(over: Partial<Device> = {}): Device {
     firstSeen: '2026-08-23T09:00:00Z',
     lastSeen: '2026-08-23T09:00:00Z',
     eventCount: 1,
+    acceptedIp: '',
+    nameSource: 'none',
+    enrolment: { pending: false },
     status: 'live',
     ...over,
   }

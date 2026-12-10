@@ -31,6 +31,9 @@ function device(over: Partial<Device>): Device {
     firstSeen: minute(0),
     lastSeen: minute(0),
     eventCount: 0,
+    acceptedIp: '',
+    nameSource: 'none',
+    enrolment: { pending: false },
     status: 'live',
     ...over,
   }

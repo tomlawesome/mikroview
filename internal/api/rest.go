@@ -17,6 +17,7 @@ import (
 
 	"github.com/tomlawesome/mikroview/internal/device"
 	"github.com/tomlawesome/mikroview/internal/logging"
+	"github.com/tomlawesome/mikroview/internal/naming"
 	"github.com/tomlawesome/mikroview/internal/persist"
 	"github.com/tomlawesome/mikroview/internal/routeros"
 	"github.com/tomlawesome/mikroview/internal/setup"
@@ -68,6 +69,8 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 // stored fact and derived judgment. Info is embedded rather than copied
 // field-by-field so its JSON tags are reused as-is and this struct only
 // ever needs to know about the one field it adds.
+//
+//apitype:export Device
 type deviceView struct {
 	device.Info
 	// Status is "live" (an event within DeviceStaleAfter), "stale" (an
@@ -79,7 +82,7 @@ type deviceView struct {
 	// Configured device that *was* active and went quiet, so a
 	// never-contacted device is never flagged even though it's also not
 	// "live" here.
-	Status string `json:"status"`
+	Status deviceStatusValue `json:"status"`
 	// RouterOSVersion is what this device last reported on a routerstate
 	// push (issue #675's router cards -- "RouterOS 7.20.1 ... "), empty
 	// until its first push arrives. Read from RouterState rather than
@@ -95,7 +98,7 @@ type deviceView struct {
 	// to judge, or when what arrived does not parse as one, and the
 	// client must not read a missing field as any of the three real
 	// answers.
-	RouterOSStanding string `json:"routerosStanding,omitempty"`
+	RouterOSStanding routeros.StandingName `json:"routerosStanding,omitempty"`
 	// MultihomedCandidates is set only on a configured device that has
 	// received nothing while undeclared devices are streaming: the
 	// source addresses of those undeclared devices, in id order, from
@@ -114,7 +117,7 @@ type deviceView struct {
 	// "config-device" is a name config.yaml decides and no label can
 	// out-rank; "entity" is a stored rename; "none" means the raw id is
 	// what shows.
-	NameSource string `json:"nameSource"`
+	NameSource naming.Source `json:"nameSource"`
 	// Setup is #1241's router-side drift answer: whether what this
 	// router last reported of the wizard's logging setup is what the
 	// current wizard would leave on it -- "current", "behind" (with the
@@ -168,6 +171,8 @@ func multihomedCandidatesByDevice(reg *device.Registry) map[string][]string {
 // the issue is that mikroview stopped inventing a router named after an
 // address that merely sent it a line. Its lines are kept and are stored
 // under that address, which is what Lines counts.
+//
+//apitype:export UnattributedSource
 type unattributedView struct {
 	Address   string    `json:"address"`
 	Lines     uint64    `json:"lines"`
@@ -267,7 +272,7 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 		if version, ok := s.effectiveRouterOSVersion(info); ok {
 			v.RouterOSVersion = version
 			if standing := routeros.VersionStanding(version); standing != routeros.StandingUnknown {
-				v.RouterOSStanding = standing.String()
+				v.RouterOSStanding = standing.Name()
 			}
 		}
 		views = append(views, v)
@@ -378,15 +383,26 @@ func (s *Server) handleNetworks(w http.ResponseWriter, _ *http.Request) {
 // reports "stale" here -- consistent with DeviceSilenceDetector.Check's
 // own "0 disables the detector" contract, so the API and the actual
 // alert never disagree about whether staleness detection is even on.
-func deviceStatus(info device.Info, staleAfter time.Duration, now time.Time) string {
+func deviceStatus(info device.Info, staleAfter time.Duration, now time.Time) deviceStatusValue {
 	if info.LastSeen.IsZero() {
-		return "never_seen"
+		return deviceNeverSeen
 	}
 	if staleAfter > 0 && now.Sub(info.LastSeen) >= staleAfter {
-		return "stale"
+		return deviceStale
 	}
-	return "live"
+	return deviceLive
 }
+
+// deviceStatusValue is deviceView.Status's vocabulary (issue #98).
+//
+//apitype:export DeviceStatus
+type deviceStatusValue string
+
+const (
+	deviceLive      deviceStatusValue = "live"
+	deviceStale     deviceStatusValue = "stale"
+	deviceNeverSeen deviceStatusValue = "never_seen"
+)
 
 // oldestHeldJSON renders the buffer's reach for the wire: an RFC3339
 // instant, or null when the buffer holds nothing. Marshalling the zero

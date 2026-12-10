@@ -275,7 +275,7 @@ it('a device list asked for before the mint does not clear the new enrolment', a
   const read = wizardState.refresh()
   wizardState.enrolment = { token: 'examplenotarealtoken', expiresAt: '2026-09-19T12:15:00Z' }
   land([
-    { id: 'edge-1', name: 'edge-1', sourceIp: '', configured: false, firstSeen: '', lastSeen: '', eventCount: 0, status: 'never_seen' },
+    { id: 'edge-1', name: 'edge-1', sourceIp: '', configured: false, firstSeen: '', lastSeen: '', eventCount: 0, status: 'never_seen', acceptedIp: '', nameSource: 'none', enrolment: { pending: false } },
   ])
   await read
   expect(wizardState.enrolment?.token).toBe('examplenotarealtoken')
@@ -299,6 +299,9 @@ describe('refresh reconciles the cached enrolment against the poll', () => {
       firstSeen: '2026-09-19T09:00:00Z',
       lastSeen: '2026-09-19T09:00:00Z',
       eventCount: 0,
+      acceptedIp: '',
+      nameSource: 'none',
+      enrolment: { pending: false },
       status: 'live',
       ...over,
     }
@@ -659,6 +662,9 @@ describe('createRouter takes up an unfinished record (A2-R5)', () => {
       firstSeen: '0001-01-01T00:00:00Z',
       lastSeen: '0001-01-01T00:00:00Z',
       eventCount: 0,
+      acceptedIp: '',
+      nameSource: 'none',
+      enrolment: { pending: false },
       status: 'never_seen',
       ...over,
     }

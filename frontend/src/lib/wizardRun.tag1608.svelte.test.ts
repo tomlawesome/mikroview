@@ -64,6 +64,8 @@ const DEVICE: Device = {
   firstSeen: '2026-09-27T14:03:04Z',
   lastSeen: '2026-09-27T14:05:00Z',
   eventCount: 1204,
+  nameSource: 'none',
+  enrolment: { pending: false },
   status: 'live',
   acceptedIp: '192.0.2.1',
   enrolledAt: '2026-09-27T14:03:04Z',

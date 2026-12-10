@@ -438,6 +438,8 @@ func (s *Store) eventsPerSecondLocked() float64 {
 // the client's own capped tail. TimeBucket carries byAction alone for
 // exactly this reason: a busy hour that has partially evicted deserves
 // an honest "don't know," not a plausible-looking undercount.
+//
+//apitype:export HourTopBucket
 type HourTop struct {
 	Time time.Time `json:"time"`
 	// Talker/Port are the winning source (SrcHostName when configured,

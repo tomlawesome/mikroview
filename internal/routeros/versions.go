@@ -94,20 +94,38 @@ const (
 	StandingAheadOfReview
 )
 
-// String renders Standing the way the API contract does (#436): the wire
-// value both POST /api/setup/commands and GET /api/devices's
+// StandingName is Standing as the API sends it (#436): the wire value
+// both POST /api/setup/commands and GET /api/devices's
 // routerosStanding use.
-func (s Standing) String() string {
+//
+//apitype:export RouterosStanding
+type StandingName string
+
+// The wire values of StandingName, one per Standing.
+const (
+	StandingNameUnknown       StandingName = "unknown"
+	StandingNameBelowMinimum  StandingName = "below-minimum"
+	StandingNameReviewed      StandingName = "reviewed"
+	StandingNameAheadOfReview StandingName = "ahead-of-review"
+)
+
+// Name renders Standing the way the API contract does (#436).
+func (s Standing) Name() StandingName {
 	switch s {
 	case StandingBelowMinimum:
-		return "below-minimum"
+		return StandingNameBelowMinimum
 	case StandingReviewed:
-		return "reviewed"
+		return StandingNameReviewed
 	case StandingAheadOfReview:
-		return "ahead-of-review"
+		return StandingNameAheadOfReview
 	default:
-		return "unknown"
+		return StandingNameUnknown
 	}
+}
+
+// String is Name as a plain string.
+func (s Standing) String() string {
+	return string(s.Name())
 }
 
 // VersionStanding classifies the version a router reported, against
