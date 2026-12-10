@@ -11,7 +11,7 @@
 //    stays in [data-testid="totp-secret"], and a short note sits in an
 //    element with data-testid="qr-note".
 
-export const N = 21
+const N = 21
 
 // A deterministic 21x21 pattern that is asymmetric, so a transposed or
 // mirrored drawing fails.

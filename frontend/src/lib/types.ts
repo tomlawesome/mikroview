@@ -123,7 +123,7 @@ export type {
   WatchWindow,
 } from './api.gen'
 import type { HealthzResponse, SetupOnlyHealthz } from './api.gen'
-export type { DetectorFamily, HealthzResponse, SetupOnlyHealthz, Stats } from './api.gen'
+export type { DetectorFamily, Stats } from './api.gen'
 
 // A FirewallEvent as held in the client-side buffer, stamped with the
 // browser's own receipt time. Used for age-based display expiry (see
