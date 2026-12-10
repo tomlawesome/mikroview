@@ -48,6 +48,8 @@ const maxSelectedPorts = 64
 // interface conditions, which is what decides where the door is drawn:
 // a rule that drops stops the packet on the way in, a rule that accepts
 // opens the way out, and the map places the two accordingly.
+//
+//apitype:export PortDoor
 type portDoor struct {
 	Device string `json:"device"`
 	// Label is the rule as an operator would name it in RouterOS --
@@ -80,6 +82,7 @@ type portSelection struct {
 	Label string `json:"label"`
 }
 
+//apitype:export PortsResponse
 type portsResponse struct {
 	GeneratedAt int64 `json:"generatedAt"`
 	// WindowSeconds is the event buffer's own window -- the "in the
@@ -170,6 +173,8 @@ func (s *Server) handlePorts(w http.ResponseWriter, r *http.Request) {
 // actually answer, and what. Traffic only, the same seen/policy split
 // portsResponse keeps -- there is no door here, because the lens makes
 // no claim about what a pushed rule permits, only about what was seen.
+//
+//apitype:export ServingResponse
 type servingResponse struct {
 	GeneratedAt int64 `json:"generatedAt"`
 	// WindowSeconds is the same "in the window" the pill and the port
@@ -389,14 +394,16 @@ func (s *Server) routerDevices(device string) []string {
 // Found is false when nothing in the window matches what was asked for
 // -- an honest miss the map says in words, rather than an empty trace
 // drawn as though the line had gone nowhere.
+//
+//apitype:export TraceResponse
 type traceResponse struct {
 	Found bool `json:"found"`
 	// Verdict is "accepted" for a line the router let through and
 	// "refused" for one it stopped. Anything else the parser could not
 	// classify as either travels as "" and the map draws no verdict
 	// colour rather than picking one.
-	Verdict string       `json:"verdict,omitempty"`
-	Event   *store.Event `json:"event,omitempty"`
+	Verdict traceVerdictWord `json:"verdict,omitempty"`
+	Event   *store.Event     `json:"event,omitempty"`
 	// Like is how many more events in the window are on the same line --
 	// the crumb's "and 13 more like it", already the count *minus this
 	// one*, so nothing has to subtract on the far side.
@@ -496,12 +503,20 @@ func (s *Server) handleTrace(w http.ResponseWriter, r *http.Request) {
 // has ink for. A log, mark or NAT line is neither: it says what kind of
 // rule logged the packet, not whether the packet passed, so it travels
 // as no verdict at all rather than being coloured as one.
-func traceVerdict(a store.Action) string {
+// traceVerdictWord is traceResponse.Verdict's vocabulary.
+type traceVerdictWord string
+
+const (
+	traceAccepted traceVerdictWord = "accepted"
+	traceRefused  traceVerdictWord = "refused"
+)
+
+func traceVerdict(a store.Action) traceVerdictWord {
 	switch a {
 	case store.ActionAccept:
-		return "accepted"
+		return traceAccepted
 	case store.ActionDrop, store.ActionReject:
-		return "refused"
+		return traceRefused
 	default:
 		return ""
 	}

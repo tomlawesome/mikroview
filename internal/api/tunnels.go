@@ -80,9 +80,36 @@ func parseRouterOSDuration(s string) (time.Duration, error) {
 	return total, nil
 }
 
+// wireguardPeerState is a peer's derived state: up when its last
+// handshake is recent, down otherwise.
+type wireguardPeerState string
+
+const (
+	wireguardPeerUp   wireguardPeerState = "up"
+	wireguardPeerDown wireguardPeerState = "down"
+)
+
+// wireguardInterfaceState is an interface's derived state; unknown when
+// the wireguard-peer kind has never been pushed.
+type wireguardInterfaceState string
+
+const (
+	wireguardInterfaceUp      wireguardInterfaceState = "up"
+	wireguardInterfaceDown    wireguardInterfaceState = "down"
+	wireguardInterfaceUnknown wireguardInterfaceState = "unknown"
+)
+
+// pppSessionState is a PPP session's state: always up, since a session
+// is listed only while it is active.
+type pppSessionState string
+
+const pppSessionUp pppSessionState = "up"
+
 // wireguardPeerView is one pushed wireguard-peer record plus its
 // derived state (issue #874). Embeds the record so every pushed field
 // rides along unchanged; State and Since are the only additions.
+//
+//apitype:export RouterWireguardPeer
 type wireguardPeerView struct {
 	ingest.WireguardPeer
 	// State is "up" when LastHandshake parses to under
@@ -92,7 +119,7 @@ type wireguardPeerView struct {
 	// up. Computed once from the reported value itself: LastHandshake
 	// is already "time elapsed as of push time" (#874), so no
 	// additional clock reference is needed to classify it.
-	State string `json:"state"`
+	State wireguardPeerState `json:"state"`
 	// Since is the last handshake's estimated absolute time -- this
 	// table's push time minus LastHandshake -- present only when
 	// LastHandshake parsed. A peer with no parseable LastHandshake
@@ -113,6 +140,8 @@ type wireguardPeerView struct {
 // more honest fallback: attributing no peers to any interface would
 // report every tunnel down on a device whose tunnels may be fine. An
 // interface's State is "up" if any peer attached to it is.
+//
+//apitype:export RouterWireguardInterface
 type wireguardInterfaceView struct {
 	ingest.WireguardInterface
 	// State is "unknown" when the wireguard-peer kind has never been
@@ -121,8 +150,8 @@ type wireguardInterfaceView struct {
 	// #874 is explicit that a kind never pushed yields unknown, never a
 	// guess. Otherwise "up" when any pushed peer is up, "down"
 	// otherwise.
-	State string              `json:"state"`
-	Peers []wireguardPeerView `json:"peers"`
+	State wireguardInterfaceState `json:"state"`
+	Peers []wireguardPeerView     `json:"peers"`
 }
 
 // wireguardTunnelsResponse is GET /api/routeros/{device}/wireguard's
@@ -132,6 +161,8 @@ type wireguardInterfaceView struct {
 // wireguard-peer table, since a device can push one kind without the
 // other and a caller needs to tell "no interfaces named" apart from
 // "interfaces named, but handshake state unknown".
+//
+//apitype:export RouterWireguardTunnels
 type wireguardTunnelsResponse struct {
 	Available      bool                     `json:"available"`
 	UpdatedAt      *time.Time               `json:"updatedAt,omitempty"`
@@ -202,7 +233,7 @@ func (s *Server) handleRouterOSWireguard(w http.ResponseWriter, r *http.Request)
 			}
 		}
 
-		state := "unknown"
+		state := wireguardInterfaceUnknown
 		if peersOK {
 			if anyUp {
 				state = "up"
@@ -233,6 +264,8 @@ func (s *Server) handleRouterOSWireguard(w http.ResponseWriter, r *http.Request)
 
 // pppSessionView is one pushed ppp-active record plus its derived state
 // (issue #874).
+//
+//apitype:export RouterPPPSession
 type pppSessionView struct {
 	ingest.PPPActiveSession
 	// State is always "up": a row exists in this table only while
@@ -242,13 +275,15 @@ type pppSessionView struct {
 	// currently present; a caller that already knows a tunnel's name
 	// from elsewhere reads its absence from this list as down, per the
 	// same rule.
-	State string `json:"state"`
+	State pppSessionState `json:"state"`
 	// Since is this session's estimated start time -- this table's push
 	// time minus Uptime -- present only when Uptime parsed.
 	Since *time.Time `json:"since,omitempty"`
 }
 
 // pppActiveResponse is GET /api/routeros/{device}/ppp-active's body.
+//
+//apitype:export RouterPPPActive
 type pppActiveResponse struct {
 	Available bool             `json:"available"`
 	UpdatedAt *time.Time       `json:"updatedAt,omitempty"`

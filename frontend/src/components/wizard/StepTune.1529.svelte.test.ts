@@ -90,7 +90,7 @@ function device(): Device {
 }
 
 function rule(over: Partial<RouterFilterRule> & { ordinal: number }): RouterFilterRule {
-  return { comment: '', chain: 'forward', action: 'drop', srcAddressList: '', logPrefix: '', log: false, ...over }
+  return { id: '', dstPort: '', protocol: '', dstAddress: '', srcAddress: '', connectionState: [], inInterface: '', inInterfaceList: '', outInterface: '', disabled: false, packets: 0, bytes: 0, dynamic: false, comment: '', chain: 'forward', action: 'drop', srcAddressList: '', logPrefix: '', log: false, ...over }
 }
 
 const TABLE: RouterFilterRule[] = [

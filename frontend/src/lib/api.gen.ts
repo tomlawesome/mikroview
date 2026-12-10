@@ -89,6 +89,166 @@ export interface AuditResult {
 export type BackupTransport = 'sftp' | 'https';
 // from internal/api.BackupTransport
 
+export interface BlocklistBuilder {
+  device: string;
+  deviceName: string;
+  devices: blocklistDevice[];
+  routerosVersion: string;
+  reportedAt?: string;
+  reviewedVersion: string;
+  minimumVersion: string;
+  standing: blocklistStanding;
+  pushCurrent: boolean;
+  catalogueDate: string;
+  catalogue: BlocklistCatalogueEntry[];
+  leftOut: LeftOut[];
+  lists: BlocklistLedgerEntry[];
+  ownDroplist: blocklistOwnDroplist;
+  undoAll: string;
+  disableAll: string;
+  /**
+   * Upgrade is the commands a router below the floor upgrades with;
+   * empty otherwise.
+   */
+  upgrade?: string;
+}
+// from internal/api.blocklistBuilderResponse
+
+/** blocklistCatalogueEntry is one card, as this router's version offers it. */
+export interface BlocklistCatalogueEntry {
+  key: string;
+  name: string;
+  short: string;
+  url: string;
+  url6?: string;
+  terms: string;
+  caveat?: string;
+  default: boolean;
+  defaultDirection: BlocklistDirection;
+  ipv6: boolean;
+  refresh: BlocklistRefreshChoice[];
+  refreshDefault: BlocklistRefresh;
+  facts: string;
+  guide: string;
+  flaggedByMikroView: boolean;
+  startTime: string;
+}
+// from internal/api.blocklistCatalogueEntry
+
+/** BlocklistChoice is one list the operator switched on, and how. */
+export interface BlocklistChoice {
+  key: string;
+  direction: BlocklistDirection;
+  ipv6: boolean;
+  log: boolean;
+  refresh: BlocklistRefresh;
+}
+// from internal/routeros.BlocklistChoice
+
+export interface BlocklistCommands {
+  parts: BlocklistPart[];
+  copyText: string;
+  /**
+   * Blocked names why the block, or its part 1, is missing:
+   * "no-push" or "below-floor" (no block at all), "no-address" or
+   * "no-token" (the lists' parts without the push re-set).
+   */
+  blocked?: string[];
+}
+// from internal/api.blocklistCommandsResponse
+
+/** Direction is which traffic a list's rules drop. */
+export type BlocklistDirection = 'from' | 'both';
+// from internal/blcatalogue.Direction
+
+/**
+ * blocklistLedgerRow is what the router holds of one list, from its
+ * own push (BUILD.md part 6).
+ */
+export interface BlocklistLedgerEntry {
+  key: string;
+  state: blocklistState;
+  /**
+   * Count and Count6 are the router's mv-bl-<key> and mv-bl-<key>6
+   * entry counts; LoadedAt the first entry's creation-time, in the
+   * router's own clock and wording ("2026-10-01 04:17:02").
+   */
+  count: number;
+  count6: number;
+  loadedAt?: string;
+  /**
+   * FiredToday is how often the list's rules dropped a packet since
+   * local midnight (part 6); nil until the router has pushed its raw
+   * rules at least once.
+   */
+  firedToday: number | null;
+  /**
+   * Flags24h is how many flags MikroView raised from this list in the
+   * last 24 hours -- only for a list MikroView flags from; nil for the
+   * rest ("MikroView does not flag from it").
+   */
+  flags24h: number | null;
+  /**
+   * Rules are the comments of this list's rules the router holds,
+   * family-qualified (routeros.RawRuleKey), so the page knows which
+   * variants are on the router.
+   */
+  rules?: string[];
+  /** Undo is this list's own undo lines. */
+  undo: string;
+}
+// from internal/api.blocklistLedgerRow
+
+/**
+ * Part is one numbered part of the block, as drawn: a head
+ * ("# 2 · Spamhaus DROP — the fetch-and-load script"), the commands as
+ * the page shows them (sources folded), the fold line under them, and
+ * the exact text Copy puts on the clipboard.
+ */
+export interface BlocklistPart {
+  ordinal: number;
+  /** Ink is the list key, "push", or "" for the closing run-now line. */
+  ink: string;
+  /**
+   * Title is the head's bold name; "" for the run-now line, whose head
+   * is Note alone.
+   */
+  title: string;
+  note: BlocklistSpan[];
+  shown: BlocklistSpan[][];
+  fold?: BlocklistSpan[];
+  /** Commands is what this part contributes to the copied block. */
+  commands: string;
+}
+// from internal/routeros.Part
+
+/** Refresh is how often the router fetches a list again. */
+export type BlocklistRefresh = 'hourly' | '6h' | 'daily' | 'weekdays' | 'weekly';
+// from internal/blcatalogue.Refresh
+
+/**
+ * blocklistRefreshChoice is one refresh a card offers on this router,
+ * with the release that brought it where that is worth a tag (the drawn
+ * "weekdays 7.24").
+ */
+export interface BlocklistRefreshChoice {
+  value: BlocklistRefresh;
+  since?: string;
+}
+// from internal/api.blocklistRefreshChoice
+
+/**
+ * Span is a run of text in the page's rendering of a part, with
+ * what marks it: "" plain, "elided" a script source folded to an
+ * ellipsis, "version" a token that depends on the router's version (the
+ * drawn time ink).
+ */
+export interface BlocklistSpan {
+  text: string;
+  mark?: SpanMark;
+}
+// from internal/routeros.Span
+
 /**
  * Cadence is the shape of the host's traffic over time -- the "and on
  * what cadence" half of a fingerprint. Deliberately coarse: a device
@@ -334,6 +494,22 @@ export interface ConfigValidateResult {
  */
 type CountingMode = 'total' | 'distinct';
 // from internal/engine.CountingMode
+
+/**
+ * Declaration is one persisted, human-authored record that a boundary-
+ * direction pair is intentionally not expected to log anything. Key is
+ * the boundary-direction pair itself (e.g. "ether1|bridge1") -- an
+ * opaque, caller-defined string, not parsed or validated for shape by
+ * this package, since what counts as a boundary and a direction is a
+ * decision made by whatever calls Put, not by this store.
+ */
+export interface CoverageDeclaration {
+  key: string;
+  reason: string;
+  declaredBy: string;
+  declaredAt: string;
+}
+// from internal/coverage.Declaration
 
 /**
  * coverageEvidence records whether the pushed filter tables coverage is
@@ -1799,6 +1975,28 @@ export interface HistorySettings {
 }
 // from internal/api.HistorySettings
 
+/**
+ * Host is one entry in the register: a host the feed has shown, and
+ * whatever an operator has said about it.
+ *
+ * Label is the last hostname seen for the address and may be empty --
+ * naming is resolved per event upstream (internal/naming), and a host
+ * whose name nothing supplies is still a host. It is deliberately not
+ * sticky-per-field beyond "last non-empty wins": the register reports
+ * what the feed said most recently, not a merged best guess.
+ */
+export interface Host {
+  key: string;
+  iface: string;
+  ip: string;
+  label?: string;
+  firstSeen: string;
+  lastSeen: string;
+  events: number;
+  mark?: HostMark;
+}
+// from internal/hosts.Host
+
 /** Dossier is the assembled card. */
 export interface HostDossier {
   ip: string;
@@ -1824,6 +2022,24 @@ export interface HostDossier {
   absent?: string[];
 }
 // from internal/dossier.Dossier
+
+/**
+ * Mark is an operator's decision about one quiet host. By and At are
+ * always set server-side, from the session and the clock -- a caller
+ * never gets to sign a mark with somebody else's name or backdate it,
+ * the same convention coverage.Declaration follows.
+ */
+export interface HostMark {
+  kind: HostMarkKind;
+  reason?: string;
+  by: string;
+  at: string;
+}
+// from internal/hosts.Mark
+
+/** MarkKind is what an operator said about a quiet host. */
+export type HostMarkKind = 'intended' | 'dismissed';
+// from internal/hosts.MarkKind
 
 /**
  * HostPort mirrors internal/engine.HostPort's shape (one destination
@@ -2068,6 +2284,13 @@ export interface LearningState {
   nearest?: learningProgressView;
 }
 // from internal/api.learningView
+
+/** LeftOut is one list considered and not offered, with why. */
+interface LeftOut {
+  name: string;
+  why: string;
+}
+// from internal/blcatalogue.LeftOut
 
 /**
  * ListMode selects allow-vs-deny semantics for one Scope list axis --
@@ -2407,6 +2630,103 @@ export interface PersistenceInfo {
 }
 // from internal/api.PersistenceInfo
 
+/**
+ * PortCandidate is one entry in the picker: a destination port the
+ * window actually carried, with how many lines named it.
+ */
+export interface PortCandidate {
+  port: number;
+  proto: string;
+  count: number;
+  /**
+   * Named is whether a pushed filter rule scopes to this port. Count 0
+   * with Named true is a door nothing has knocked at, which is exactly
+   * the thing worth asking about.
+   */
+  named: boolean;
+}
+// from internal/store.PortCandidate
+
+/**
+ * portDoor is one pushed filter rule that names the selected port.
+ *
+ * It is not traffic and never counts as any. In/Out are the rule's own
+ * interface conditions, which is what decides where the door is drawn:
+ * a rule that drops stops the packet on the way in, a rule that accepts
+ * opens the way out, and the map places the two accordingly.
+ */
+export interface PortDoor {
+  device: string;
+  /**
+   * Label is the rule as an operator would name it in RouterOS --
+   * `#12`, from its ordinal in the pushed table. The ordinal is the
+   * display order RouterOS itself reports, which is what "go look at
+   * rule 12" means.
+   */
+  label: string;
+  ordinal: number;
+  /**
+   * Action is the rule's own, verbatim: "accept", "drop", "reject",
+   * and whatever else a table carries. The map draws a leaf for
+   * accept and a bar for anything that refuses.
+   */
+  action: string;
+  chain: string;
+  in?: string;
+  out?: string;
+  dstPort: string;
+  /**
+   * Who is the short "wan → any drop" phrase the door's title carries,
+   * built from the rule's own interfaces and action -- never from an
+   * inference about what the rule is for.
+   */
+  who: string;
+  /** Comment is the operator's own on the rule, when there is one. */
+  comment?: string;
+}
+// from internal/api.portDoor
+
+/**
+ * PortHost is one address seen on the selected port, either end of the
+ * line. The map lights the dots it already draws for these addresses;
+ * it never invents a dot from one.
+ */
+export interface PortHost {
+  ip: string;
+  name?: string;
+  events: number;
+  accepts: number;
+  drops: number;
+}
+// from internal/store.PortHost
+
+/**
+ * PortRib is one direction of one boundary pair, on the selected port.
+ *
+ * Out is empty for a line the router logged with no out-interface,
+ * which is the ordinary shape of a forward drop: the packet never
+ * reached one. That is a fact about the line, not a gap in it, so it
+ * travels as the empty string rather than being dropped from the
+ * answer -- the map draws that direction dying at the router.
+ */
+export interface PortRib {
+  in: string;
+  out: string;
+  events: number;
+  accepts: number;
+  drops: number;
+  /**
+   * RefusedBy is the rule that refused this direction, from the most
+   * recent refusal rather than the first -- same provenance and the
+   * same reason as reality.ts's own refusedBy (#966): a rule table can
+   * be edited under events already ingested, and naming a rule the
+   * current table no longer has for a direction it no longer explains
+   * would be a guess.
+   */
+  refusedBy?: string;
+}
+// from internal/store.PortRib
+
 /** PortUse is one port the host used, and in which direction. */
 interface PortUse {
   port: number;
@@ -2422,6 +2742,36 @@ interface PortUse {
   lastSeen: string;
 }
 // from internal/dossier.PortUse
+
+export interface PortsResponse {
+  generatedAt: number;
+  /**
+   * WindowSeconds is the event buffer's own window -- the "in the
+   * window" every wording on this feature refers to.
+   */
+  windowSeconds: number;
+  /**
+   * Candidates is what the picker offers: every destination port the
+   * window carried on tcp or udp, busiest first, plus every port a
+   * pushed rule names. Ports a rule names but nothing hit carry
+   * count 0 -- which is the whole reason policy is drawn at all.
+   */
+  candidates: PortCandidate[];
+  /**
+   * Selection, Ribs, Hosts, Doors and the counts are absent (null /
+   * zero) until ports are actually selected. An empty selection is not
+   * an empty answer: it is the picker's own state.
+   */
+  selection?: portSelection;
+  events: number;
+  accepts: number;
+  drops: number;
+  lines: number;
+  ribs: PortRib[];
+  hosts: PortHost[];
+  doors: PortDoor[];
+}
+// from internal/api.portsResponse
 
 /**
  * Probe is a command for the operator to run, printed and never
@@ -2792,6 +3142,254 @@ export interface RouterBackupsResponse {
 // from internal/api.routerBackupsResponse
 
 /**
+ * FilterRule mirrors one /ip/firewall/filter rule. Ordinal is RouterOS's
+ * own display order (0-based, as `print` shows it) -- a display
+ * affordance only, since it shifts whenever rules are added, removed or
+ * reordered and never appears in a log line (see issue #186 step 4c).
+ * LogPrefix is what actually resolves a log line back to a rule, and
+ * only when the operator has set one.
+ *
+ * DstPort and Protocol were added for issue #243 slice 5 (suggesting
+ * watchlist entries from a rule's already-blocked ports). DstPort is
+ * RouterOSPortSpec, not a plain string -- verified against a real
+ * RouterOS 7.23.3 router: a rule with a single numeric port
+ * (dst-port=3389) serialises that as a JSON *number* (3389.000000, the
+ * same float-landmine RouterOSInt exists for), while a rule with a list
+ * or range (dst-port=22,23 or 1000-2000) serialises as a JSON *string*.
+ * A plain Go string field rejects the numeric shape outright, which
+ * would mean this schema refuses real payloads from real routers for
+ * every rule that scopes exactly one port -- the common case.
+ *
+ * Log, DstAddress and SrcAddress were added for #274 item 1 (telling an
+ * operator when a watchlist entry can never match, because no rule logs
+ * traffic in its scope). All three verified against a real RouterOS
+ * 7.23.3 before being added, since the DstPort case above is the
+ * standing warning against assuming a shape:
+ *
+ *   - Log is the field that actually decides whether a rule can feed
+ *     mikroview anything, and it was the missing one. #274 framed the
+ *     blocker as the absent destination address, and that is real, but a
+ *     rule with log=no produces nothing regardless of its addresses.
+ *     LogPrefix's presence was the only available proxy and it is a bad
+ *     one in both directions -- a logging rule with no prefix produces
+ *     events (as action "unknown"), and there is no prefix without
+ *     logging only by convention.
+ *
+ *     Absent means false. A non-logging rule omits the key entirely
+ *     rather than serialising "log":false, which is why this is a plain
+ *     bool: encoding/json leaves it zero, which is the right answer.
+ *
+ *   - DstAddress/SrcAddress are always JSON *strings*, unlike DstPort,
+ *     in every shape RouterOS accepts: a bare address ("203.0.113.9"),
+ *     a CIDR ("198.51.100.0/24"), a range ("198.51.100.1-198.51.100.5") and a negated
+ *     form ("!198.51.100.0/24"). A bare IPv4 contains dots, so it cannot
+ *     serialise as a number the way a single port does. Absent when
+ *     unset, which means "any address" -- not "no addresses", and the
+ *     difference decides whether a rule covers an entry.
+ *
+ * ConnectionState, InInterface and OutInterface were added for issue
+ * #408, and nothing reads them yet -- that is deliberate, and the issue
+ * says so: the field has to be flowing before the consumer designed
+ * against it (#392's coverage model, phase 2) has any real pushed data
+ * to be shaped by rather than assumed ones.
+ *
+ *   - ConnectionState is RouterOSList, not a plain string, for the same
+ *     reason WireguardPeer.AllowedAddress is: RouterOS holds
+ *     connection-state as a *set* (established,related is two values,
+ *     not one string), and #443 is this schema's paid-for lesson about
+ *     what a set serialises as -- an array through :serialize to=json,
+ *     which a plain string field refuses outright. The list type takes
+ *     the array shape and the joined-string shape both, so neither a
+ *     RouterOS-native push nor a script that joins by hand is refused,
+ *     and a negated state ("!invalid") is just an element.
+ *
+ *     Absent means unset, which means "any state" -- deliberately not
+ *     Log's absent-means-false convention, because "matched no state"
+ *     and "did not match on state at all" are different claims and only
+ *     the second is true of a rule that carries no connection-state.
+ *
+ *   - InInterface/OutInterface are single interface names, so they are
+ *     plain strings: a rule matches at most one of each, and a name
+ *     cannot serialise as a number the way a single port does. Negation
+ *     ("!ether1") is part of the string. InInterfaceList is the separate
+ *     RouterOS in-interface-list property, added for the doors panel
+ *     (v0.7.0 pre-release audit, A4-F1): `accept in-interface-list=LAN`
+ *     used to arrive with InInterface "" and read as "any interface,
+ *     the WAN included". Absent means not yet reported, the same
+ *     reading Disabled documents below -- a push from a script that
+ *     predates the field leaves it "", and the doors panel then lists
+ *     the rule as it did before; re-pasting the script corrects it.
+ */
+export interface RouterFilterRule {
+  ordinal: number;
+  /**
+   * ID is RouterOS's own .id for the rule ("*1A"), kept exactly as sent
+   * (#1627): a rule with no comment of its own is found by it, and it is
+   * printed unquoted in a command, so validate holds it to that shape.
+   * "" means an older setup block that does not send it.
+   */
+  id: string;
+  comment: string;
+  chain: string;
+  action: string;
+  srcAddressList: string;
+  logPrefix: string;
+  dstPort: string;
+  protocol: string;
+  log: boolean;
+  dstAddress: string;
+  srcAddress: string;
+  connectionState: string[];
+  inInterface: string;
+  inInterfaceList: string;
+  outInterface: string;
+  /**
+   * Disabled is what lets a count of this table mean "rules doing
+   * something" rather than "rules present" (#701 fact 2). NATRule has
+   * carried it since #445; the filter table was never asked for it.
+   * A push made before the field was added omits it, which decodes as
+   * false -- enabled -- so an old push over-counts rather than
+   * under-counts, and re-pushing corrects it.
+   */
+  disabled: boolean;
+  /**
+   * Packets and Bytes were added for #435: RouterOS keeps a per-rule
+   * hit counter whether or not the rule logs, so the Log every rule
+   * helper can show "fired 41,000 times in the last day" beside a
+   * tick-box before any logging is switched on -- cost, from the
+   * router's own evidence, ahead of the decision to watch. A push made
+   * before this field existed omits it, which decodes as 0 -- the same
+   * "absent means not yet reported" reading Disabled documents above,
+   * not "fired zero times".
+   *
+   * Both are RouterOSInt64, WireguardPeer.RX/TX's type, since #1409.
+   * #435 chose a plain int32 range, but no push ever carried a counter
+   * to test that against: the script read them off `print as-value`,
+   * which leaves them out on every RouterOS release checked, so every
+   * push sent null. The script now reads them with `get`, and a busy
+   * rule passes 2 GiB without doing anything unusual -- int32 would
+   * refuse that router's whole filter page.
+   */
+  packets: number;
+  bytes: number;
+  /**
+   * Dynamic marks a row RouterOS made, not the operator (#1577): with
+   * fasttrack on, a "special dummy rule to show fasttrack counters"
+   * sits first in the table. /export never lists it, so the row is kept
+   * and skipped wherever a rule is labelled, proposed or matched to an
+   * export. A push from an older script omits the key,
+   * which decodes as false; DynamicKnown tells that case apart.
+   */
+  dynamic: boolean;
+}
+// from internal/ingest.FilterRule
+
+/**
+ * IPAddressEntry mirrors one /ip/address entry -- issue #627: an
+ * interface's own configured address, distinct from ARPEntry (what the
+ * router has observed answering) and DHCPLease (what it handed out).
+ * Address is the CIDR RouterOS shows (e.g. "192.0.2.1/24"); Network is
+ * the address's own network property, not derived from it here, since
+ * this package only decodes what a router says rather than recomputing
+ * it.
+ */
+export interface RouterIPAddress {
+  address: string;
+  network: string;
+  interface: string;
+  comment: string;
+}
+// from internal/ingest.IPAddressEntry
+
+/**
+ * NATRule mirrors one /ip/firewall/nat rule.
+ *
+ * #186 step 4c ruled that a NAT log line "gives a translation result,
+ * never which rule performed it", and read that as meaning NAT could
+ * only ever be a display table. #445 kept the observation and dropped
+ * the conclusion. The line does not name the rule -- but neither does a
+ * filter line, and filter events resolve anyway, through the log-prefix
+ * the operator chose to put on the rule. LogPrefix is that same
+ * operator-set join, and it says exactly as much for NAT as it does for
+ * filter: the router did not identify the rule, the operator labelled
+ * it. A rule with no LogPrefix stays unanswerable for a translation, and
+ * #445's popup says so rather than guessing.
+ *
+ * Everything from ToAddresses down was added for issue #408 as #445's
+ * stated prerequisite, and #445 now reads it: an *unlogged* translation
+ * cannot name a rule, so the popup instead partitions the table by what
+ * the event positively contradicts (wrong chain, wrong protocol, a port
+ * outside dst-port, a disabled rule) and shows the reason against each
+ * exclusion. The old ordinal/chain/action/comment shape gives that
+ * nothing to compute, since every rule is equally consistent with
+ * everything -- which is the state the popup's layer-3 floor detects and
+ * says out loud.
+ *
+ * Shapes follow FilterRule's already-verified ones rather than fresh
+ * assumptions, since these are the same RouterOS properties on a sibling
+ * menu: ports through RouterOSPortSpec (a single port serialises as a
+ * JSON number, a list or range as a string), addresses and interface
+ * names as plain strings (dots and names cannot become numbers), and
+ * Disabled/Dynamic as plain bools where an absent key means false the
+ * way FilterRule.Log already documents.
+ */
+export interface RouterNatRule {
+  ordinal: number;
+  comment: string;
+  chain: string;
+  action: string;
+  logPrefix: string;
+  toAddresses: string;
+  toPorts: string;
+  dstPort: string;
+  protocol: string;
+  inInterface: string;
+  inInterfaceList: string;
+  outInterface: string;
+  srcAddress: string;
+  dstAddress: string;
+  disabled: boolean;
+  dynamic: boolean;
+}
+// from internal/ingest.NATRule
+
+/** pppActiveResponse is GET /api/routeros/{device}/ppp-active's body. */
+export interface RouterPPPActive {
+  available: boolean;
+  updatedAt?: string;
+  sessions: RouterPPPSession[];
+}
+// from internal/api.pppActiveResponse
+
+/**
+ * pppSessionView is one pushed ppp-active record plus its derived state
+ * (issue #874).
+ */
+export interface RouterPPPSession {
+  name: string;
+  service: string;
+  address: string;
+  callerId: string;
+  uptime: string;
+  /**
+   * State is always "up": a row exists in this table only while
+   * RouterOS considers the session active ("a session present = up,
+   * absent = down" -- #874). This build holds no separate roster of
+   * configured PPP tunnels, so it can only assert "up" for sessions
+   * currently present; a caller that already knows a tunnel's name
+   * from elsewhere reads its absence from this list as down, per the
+   * same rule.
+   */
+  state: pppSessionState;
+  /**
+   * Since is this session's estimated start time -- this table's push
+   * time minus Uptime -- present only when Uptime parsed.
+   */
+  since?: string;
+}
+// from internal/api.pppSessionView
+
+/**
  * RouterSetup is one device's answer, as the device API serves it.
  * ScriptVersion is what the router's own script reported (0 when it has
  * never reported), CurrentVersion is routeros.WizardVersion -- both
@@ -2805,6 +3403,117 @@ interface RouterSetup {
   reportedAt?: string;
 }
 // from internal/setup.RouterSetup
+
+/**
+ * routerTableResponse is the shape both table endpoints return.
+ * Available distinguishes "this device has never pushed this table"
+ * from "it pushed an empty one" -- the UI renders the former as "no
+ * data pushed yet" rather than an empty table pretending to be real,
+ * the same absence-is-not-evidence framing internal/routerstate's own
+ * accessors use.
+ */
+export interface RouterTableResponse {
+  available: boolean;
+  updatedAt?: string;
+  rules: unknown;
+  /**
+   * Prefixes and Renames are the filter table's only (#1529): the
+   * per-rule log-prefix routeros.AssignLogPrefixes gives each rule,
+   * keyed by ordinal ("" for a rule with no code and no prefix), and the
+   * ordinals of enabled, logging rules still wearing their action's
+   * class prefix, which the wizard's tune step proposes renaming. Absent when nothing is pushed.
+   */
+  prefixes?: Record<string, string>;
+  renames?: number[];
+}
+// from internal/api.routerTableResponse
+
+/**
+ * wireguardInterfaceView is one pushed wireguard-interface record plus
+ * its derived state and the device's peers.
+ *
+ * A peer belongs to the interface named by ingest.WireguardPeer's
+ * Interface field, which RouterOS supplies as the peer record's own
+ * "interface" property. Where every peer for a device leaves it empty --
+ * a push script written before this field was collected -- there is
+ * nothing to attribute by, so every peer is listed under every
+ * interface, as the first cut of #874 did for all of them. That is the
+ * more honest fallback: attributing no peers to any interface would
+ * report every tunnel down on a device whose tunnels may be fine. An
+ * interface's State is "up" if any peer attached to it is.
+ */
+export interface RouterWireguardInterface {
+  name: string;
+  comment: string;
+  publicKey: string;
+  listenPort: number;
+  /**
+   * State is "unknown" when the wireguard-peer kind has never been
+   * pushed for this device at all -- this interface's own up/down
+   * cannot be computed from anything mikroview has seen, and issue
+   * #874 is explicit that a kind never pushed yields unknown, never a
+   * guess. Otherwise "up" when any pushed peer is up, "down"
+   * otherwise.
+   */
+  state: wireguardInterfaceState;
+  peers: RouterWireguardPeer[];
+}
+// from internal/api.wireguardInterfaceView
+
+/**
+ * wireguardPeerView is one pushed wireguard-peer record plus its
+ * derived state (issue #874). Embeds the record so every pushed field
+ * rides along unchanged; State and Since are the only additions.
+ */
+export interface RouterWireguardPeer {
+  publicKey: string;
+  allowedAddress: string[];
+  endpointAddress: string;
+  comment: string;
+  lastHandshake?: string;
+  currentEndpointAddress?: string;
+  rx?: number;
+  tx?: number;
+  disabled?: boolean;
+  interface?: string;
+  /**
+   * State is "up" when LastHandshake parses to under
+   * wireguardHandshakeWindow, "down" otherwise -- including when
+   * LastHandshake is absent or this build cannot parse it, since a
+   * peer this data cannot show as recently handshaken is not shown as
+   * up. Computed once from the reported value itself: LastHandshake
+   * is already "time elapsed as of push time" (#874), so no
+   * additional clock reference is needed to classify it.
+   */
+  state: wireguardPeerState;
+  /**
+   * Since is the last handshake's estimated absolute time -- this
+   * table's push time minus LastHandshake -- present only when
+   * LastHandshake parsed. A peer with no parseable LastHandshake
+   * carries no Since: "since when" is not a question this data
+   * answers for it.
+   */
+  since?: string;
+}
+// from internal/api.wireguardPeerView
+
+/**
+ * wireguardTunnelsResponse is GET /api/routeros/{device}/wireguard's
+ * body. Available/UpdatedAt describe the wireguard-interface table
+ * (the "no data pushed yet" convention routerTableResponse already
+ * uses); PeersAvailable/PeersUpdatedAt describe the independent
+ * wireguard-peer table, since a device can push one kind without the
+ * other and a caller needs to tell "no interfaces named" apart from
+ * "interfaces named, but handshake state unknown".
+ */
+export interface RouterWireguardTunnels {
+  available: boolean;
+  updatedAt?: string;
+  peersAvailable: boolean;
+  peersUpdatedAt?: string;
+  interfaces: RouterWireguardInterface[];
+}
+// from internal/api.wireguardTunnelsResponse
 
 /**
  * StandingName is Standing as the API sends it (#436): the wire value
@@ -2951,6 +3660,75 @@ interface Seen {
   note?: string;
 }
 // from internal/dossier.Seen
+
+/**
+ * Field is one of the two filter fields this register tracks. The string
+ * values are the API's field names and the on-disk keys, so they are
+ * contract: see docs/configuration.md.
+ */
+export type SeenField = 'proto' | 'interface';
+// from internal/seen.Field
+
+/** Value is one observed value and the window it has been seen across. */
+export interface SeenValue {
+  value: string;
+  firstSeen: string;
+  lastSeen: string;
+}
+// from internal/seen.Value
+
+/**
+ * seenValuesResponse is GET /api/seen-values' body. The wire shape is
+ * {"fields":{"interface":[...],"proto":[...]}}: encoding/json writes a
+ * map keyed by a string type as the field's own name, so the field
+ * names are contract, see internal/seen.Field.
+ */
+export interface SeenValuesResponse {
+  fields: Partial<Record<SeenField, SeenValue[]>>;
+}
+// from internal/api.seenValuesResponse
+
+/** ServedPort is one port a host was seen answering on, in the window. */
+export interface ServedPort {
+  port: number;
+  proto: string;
+  events: number;
+}
+// from internal/store.ServedPort
+
+/**
+ * ServingHost is one address seen serving in the window: what it
+ * answered on, busiest first, capped at maxServedPorts with More
+ * carrying the rest.
+ */
+export interface ServingHost {
+  ip: string;
+  name?: string;
+  ports: ServedPort[];
+  /**
+   * More is how many further ports the window carried beyond the six
+   * shown, so a busy host's badge never reads as its whole inventory.
+   */
+  more: number;
+}
+// from internal/store.ServingHost
+
+/**
+ * servingResponse is #1320's whole answer: every host the window saw
+ * actually answer, and what. Traffic only, the same seen/policy split
+ * portsResponse keeps -- there is no door here, because the lens makes
+ * no claim about what a pushed rule permits, only about what was seen.
+ */
+export interface ServingResponse {
+  generatedAt: number;
+  /**
+   * WindowSeconds is the same "in the window" the pill and the port
+   * filter both read from.
+   */
+  windowSeconds: number;
+  hosts: ServingHost[];
+}
+// from internal/api.servingResponse
 
 /**
  * Setup is the four RouterOS command strings issue #1225's setup card
@@ -3156,6 +3934,13 @@ interface Sources {
   maxmind: GeoKeyedSourceStatus;
 }
 // from internal/geoip.Sources
+
+/**
+ * Span marks.
+ * SpanMark is Span.Mark's vocabulary; "" (no mark) is omitted.
+ */
+type SpanMark = 'elided' | 'version';
+// from internal/routeros.SpanMark
 
 /**
  * Standing is how one device's setup compares to the current wizard's.
@@ -3459,6 +4244,53 @@ export interface TimeBucket {
 // from internal/store.TimeBucket
 
 /**
+ * traceResponse is one line's hop through the router.
+ *
+ * Found is false when nothing in the window matches what was asked for
+ * -- an honest miss the map says in words, rather than an empty trace
+ * drawn as though the line had gone nowhere.
+ */
+export interface TraceResponse {
+  found: boolean;
+  /**
+   * Verdict is "accepted" for a line the router let through and
+   * "refused" for one it stopped. Anything else the parser could not
+   * classify as either travels as "" and the map draws no verdict
+   * colour rather than picking one.
+   */
+  verdict?: traceVerdictWord;
+  event?: FirewallEvent;
+  /**
+   * Like is how many more events in the window are on the same line --
+   * the crumb's "and 13 more like it", already the count *minus this
+   * one*, so nothing has to subtract on the far side.
+   */
+  like: number;
+  /**
+   * SrcSeen is how many times this line was seen from its source in
+   * the window, and DstReached how many of those the router accepted.
+   * DstReached 0 is what "never reached" is drawn from.
+   */
+  srcSeen: number;
+  dstReached: number;
+  /**
+   * SameLine is the list's SAME LINE column (round 56, A1): the line's
+   * own events, newest first, the traced one included so the client can
+   * mark it, capped at eight.
+   */
+  sameLine: FirewallEvent[];
+  /**
+   * SameMinute is the list's SAME MINUTE column: the source's other
+   * events in the traced event's own clock minute, excluding anything
+   * already in SameLine, newest first, capped at eight. SameMinuteTotal
+   * is the exact count that is capped from.
+   */
+  sameMinute: FirewallEvent[];
+  sameMinuteTotal: number;
+}
+// from internal/api.traceResponse
+
+/**
  * Traffic is the fingerprint: who it talks to, what it answers on, and
  * how often.
  */
@@ -3685,6 +4517,124 @@ interface Vendor {
 /** Verdict is an operator's judgement of a flag -- see Flag.Verdict. */
 export type Verdict = 'expected' | 'checked' | 'investigate' | 'resolved';
 // from internal/flags.Verdict
+
+/** wanDeviceDoors is one device's whole section of the panel. */
+export interface WanDeviceDoors {
+  id: string;
+  name?: string;
+  wan: string;
+  /**
+   * Doors is every input-chain accept and dst-nat door together, in
+   * each source table's own rule order -- the frontend splits them
+   * into the two groups the note draws by whether To is set.
+   */
+  doors: WanDoor[];
+  /**
+   * Unjudged is every candidate rule skipped on a ground this endpoint
+   * cannot judge. Always an array, never null.
+   */
+  unjudged: WanUnjudged[];
+  /**
+   * Services is null when the router has never pushed /ip/service
+   * (issue #1329) -- distinct from an empty, pushed table, which is a
+   * real answer that the router runs none. Never invented from a
+   * filter rule.
+   */
+  services: WanService[] | null;
+  publicAddress?: string;
+}
+// from internal/api.wanDeviceDoors
+
+/**
+ * wanDoor is one enabled rule that lets something through the WAN edge
+ * -- either group the note describes: an input-chain accept (To nil)
+ * or a dst-nat rule (To set). Never a policy judgement past "a rule
+ * names it": see doorsFor's own comment on the same reasoning.
+ */
+export interface WanDoor {
+  /**
+   * Label is the rule's own ordinal, exactly as doorsFor's Label is:
+   * "#12", what an operator would call it in RouterOS.
+   */
+  label: string;
+  ordinal: number;
+  dstPort: string;
+  proto?: string;
+  to?: WanDoorHost;
+  comment?: string;
+  /**
+   * LastSeen is nil when nothing arrived at this door in the held
+   * window -- absence, not a zero time, so a caller cannot mistake
+   * "never" for the Unix epoch.
+   */
+  lastSeen?: string;
+}
+// from internal/api.wanDoor
+
+/**
+ * GET /api/doors/internet answers issue #1319: what the WAN edge lets
+ * in, and where each door leads. Two honest marks, kept apart the same
+ * way #1018's port doors and traffic already are -- "allowed through"
+ * is a pushed rule naming the door, whatever traffic did; "seen
+ * arriving" is traffic MikroView's own event buffer actually logged.
+ * Neither is evaluated against the other: a door with no traffic is
+ * still a door, and this endpoint never judges rule order or
+ * precedence.
+ *
+ * wanDoorHost is who a door leads to. nil means the door ends at the
+ * router itself -- an input-chain accept, or one of the pushed /ip
+ * service rows. Set means a dst-nat rule forwards through to a host on
+ * the operator's own network.
+ */
+export interface WanDoorHost {
+  ip: string;
+  name?: string;
+}
+// from internal/api.wanDoorHost
+
+export interface WanDoorsResponse {
+  devices: WanDeviceDoors[];
+}
+// from internal/api.wanDoorsResponse
+
+/**
+ * wanService is one enabled /ip/service row (issue #1329), shown beside
+ * the input-chain doors under "to the router itself". Disabled services
+ * are never rows -- the same reading doorsFor gives a disabled filter
+ * rule.
+ */
+export interface WanService {
+  name: string;
+  port: number;
+  /**
+   * Address is the service's own allow-list, verbatim; "" means no
+   * restriction -- RouterOS's own reading of an empty address
+   * property, not this endpoint's invention.
+   */
+  address: string;
+}
+// from internal/api.wanService
+
+/**
+ * wanUnjudged is one rule that passes every "known not a door" test but is
+ * scoped on something this endpoint cannot judge (an interface list's
+ * members, who an address is), so it may or may not be a door. Reported,
+ * never claimed: the panel must not print an all-clear past it.
+ */
+export interface WanUnjudged {
+  label: string;
+  ordinal: number;
+  dstPort: string;
+  proto?: string;
+  to?: WanDoorHost;
+  comment?: string;
+  /**
+   * Scope is the condition that stopped judgement, verbatim:
+   * in-interface-list=X, src-address-list=X or src-address=X.
+   */
+  scope: string;
+}
+// from internal/api.wanUnjudged
 
 /**
  * Night is one occurrence of an entry's window, and what happened in it.
@@ -3993,6 +4943,35 @@ export interface WatchlistPermittedDest {
 }
 // from internal/watchlist.PermittedDest
 
+interface blocklistDevice {
+  id: string;
+  name: string;
+}
+// from internal/api.blocklistDevice
+
+/**
+ * blocklistOwnDroplist is the rail's first row: the operator's own drop
+ * list, as this router holds it.
+ */
+interface blocklistOwnDroplist {
+  held: number;
+  total: number;
+  confirmedAt?: string;
+  fetchedAt?: string;
+}
+// from internal/api.blocklistOwnDroplist
+
+/** Standings a device can hold on the builder page. */
+type blocklistStanding = 'ok' | 'below-floor' | 'no-push';
+// from internal/api.blocklistStanding
+
+/**
+ * Ledger row states the server reports. The page adds "chosen" for a
+ * list that is off on the router but switched on in the page.
+ */
+type blocklistState = 'off' | 'held' | 'below-floor';
+// from internal/api.blocklistState
+
 /**
  * commandStep is one rendered block: the commands themselves, and any
  * note that belongs beside this specific step (currently only
@@ -4151,6 +5130,24 @@ interface pickedVersion {
   upgrades: string[];
 }
 // from internal/api.pickedVersion
+
+interface portSelection {
+  ports: number[];
+  proto: string;
+  /**
+   * Label is what the pill reads: `445/tcp`, `22,23/tcp`, or `445` on
+   * a selection that named no protocol.
+   */
+  label: string;
+}
+// from internal/api.portSelection
+
+/**
+ * pppSessionState is a PPP session's state: always up, since a session
+ * is listed only while it is active.
+ */
+type pppSessionState = 'up';
+// from internal/api.pppSessionState
 
 /**
  * replayabilityView is issue #403's contract on the wire: a definition
@@ -4348,6 +5345,16 @@ interface setupInstance {
 // from internal/api.setupInstance
 
 /**
+ * traceVerdict maps the router's own action onto the two the drawing
+ * has ink for. A log, mark or NAT line is neither: it says what kind of
+ * rule logged the packet, not whether the packet passed, so it travels
+ * as no verdict at all rather than being coloured as one.
+ * traceVerdictWord is traceResponse.Verdict's vocabulary.
+ */
+type traceVerdictWord = 'accepted' | 'refused';
+// from internal/api.traceVerdictWord
+
+/**
  * tuneLoggingObserving is #435 decision 5's honesty bound: the page is
  * always reachable, but says how long mikroview has been watching
  * rather than pretending to have an opinion before it has one.
@@ -4415,3 +5422,17 @@ interface windowView {
   eventCount: number;
 }
 // from internal/api.windowView
+
+/**
+ * wireguardInterfaceState is an interface's derived state; unknown when
+ * the wireguard-peer kind has never been pushed.
+ */
+type wireguardInterfaceState = 'up' | 'down' | 'unknown';
+// from internal/api.wireguardInterfaceState
+
+/**
+ * wireguardPeerState is a peer's derived state: up when its last
+ * handshake is recent, down otherwise.
+ */
+type wireguardPeerState = 'up' | 'down';
+// from internal/api.wireguardPeerState

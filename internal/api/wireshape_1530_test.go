@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/tomlawesome/mikroview/internal/config"
+	"github.com/tomlawesome/mikroview/internal/seen"
 )
 
 // #1530, design step 5: a handler that built its response as a
@@ -41,5 +43,24 @@ func TestConfigValidateResponseWireUnchanged(t *testing.T) {
 		},
 	} {
 		sameJSON(t, name, map[string]any{"problems": problems}, configValidateResponse{Problems: problems})
+	}
+}
+
+// handleSeenValues built map[string]any{"fields": map[string][]seen.Value}
+// with each key string(field).
+func TestSeenValuesResponseWireUnchanged(t *testing.T) {
+	at := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	for name, fields := range map[string]map[seen.Field][]seen.Value{
+		"empty lists": {seen.FieldProto: {}, seen.FieldInterface: {}},
+		"values": {
+			seen.FieldProto:     {{Value: "tcp", FirstSeen: at, LastSeen: at.Add(time.Hour)}},
+			seen.FieldInterface: {{Value: "ether1", FirstSeen: at, LastSeen: at}, {Value: "bridge", FirstSeen: at, LastSeen: at}},
+		},
+	} {
+		old := make(map[string][]seen.Value, len(fields))
+		for field, values := range fields {
+			old[string(field)] = values
+		}
+		sameJSON(t, name, map[string]any{"fields": old}, seenValuesResponse{Fields: fields})
 	}
 }
