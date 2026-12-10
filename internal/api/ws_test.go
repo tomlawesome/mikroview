@@ -3,7 +3,10 @@
 package api
 
 import (
+	"bufio"
 	"context"
+	"encoding/base64"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -374,5 +377,107 @@ func TestHandleWSNormalCloseHandshake(t *testing.T) {
 
 	if err := conn.Close(websocket.StatusNormalClosure, "bye"); err != nil {
 		t.Fatalf("close handshake did not complete cleanly: %v", err)
+	}
+}
+
+// --- #1559: silent-peer and mute-peer teardown --------------------------
+
+func shrinkWSTimings(t *testing.T, ping, pong, grace time.Duration) {
+	t.Helper()
+	p, q, g := wsPingInterval, wsPongTimeout, wsCloseGrace
+	wsPingInterval, wsPongTimeout, wsCloseGrace = ping, pong, grace
+	t.Cleanup(func() { wsPingInterval, wsPongTimeout, wsCloseGrace = p, q, g })
+}
+
+// trackWS wraps h so the test learns when a /api/ws handler returns.
+func trackWS(h http.Handler) (http.Handler, <-chan time.Time) {
+	done := make(chan time.Time, 4)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(w, r)
+		if r.URL.Path == "/api/ws" {
+			done <- time.Now()
+		}
+	}), done
+}
+
+// rawWSUpgrade does the WebSocket upgrade by hand over TCP and then leaves
+// the connection alone: it never reads another byte or answers any frame.
+func rawWSUpgrade(t *testing.T, ts *httptest.Server, cookie string) net.Conn {
+	t.Helper()
+	c, err := net.Dial("tcp", strings.TrimPrefix(ts.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	req := "GET /api/ws HTTP/1.1\r\nHost: " + strings.TrimPrefix(ts.URL, "http://") + "\r\n" +
+		"Upgrade: websocket\r\nConnection: Upgrade\r\n" +
+		"Sec-WebSocket-Key: " + base64.StdEncoding.EncodeToString(make([]byte, 16)) + "\r\nSec-WebSocket-Version: 13\r\n"
+	if cookie != "" {
+		req += "Cookie: " + sessionCookieName + "=" + cookie + "\r\n"
+	}
+	if _, err := c.Write([]byte(req + "\r\n")); err != nil {
+		t.Fatal(err)
+	}
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	br := bufio.NewReader(c)
+	resp, err := http.ReadResponse(br, nil)
+	if err != nil || resp.StatusCode != http.StatusSwitchingProtocols {
+		t.Fatalf("upgrade failed: %v %v", resp, err)
+	}
+	return c
+}
+
+// A peer that upgrades and then never answers a ping is dropped once
+// wsPongTimeout has passed since the upgrade -- not before, not never.
+func TestHandleWSDropsASilentPeerAfterPongTimeout(t *testing.T) {
+	const pong = 600 * time.Millisecond
+	shrinkWSTimings(t, 50*time.Millisecond, pong, time.Second)
+	s, _ := newTestServer(t)
+	h, done := trackWS(s.mux())
+	ts := httptest.NewServer(h)
+	defer ts.Close()
+
+	rawWSUpgrade(t, ts, "")
+	start := time.Now()
+
+	select {
+	case end := <-done:
+		if el := end.Sub(start); el < pong-100*time.Millisecond {
+			t.Errorf("handler returned after %v, before wsPongTimeout %v", el, pong)
+		}
+	case <-time.After(pong + 3*time.Second):
+		t.Fatalf("handler still running %v after a silent upgrade (wsPongTimeout %v)", pong+3*time.Second, pong)
+	}
+}
+
+// A revoked session whose peer never answers the close frame is torn down
+// after about wsCloseGrace, and the handler returns.
+func TestHandleWSRevokedSessionWithMutePeerIsTornDownWithinGrace(t *testing.T) {
+	const grace = 400 * time.Millisecond
+	shrinkWSTimings(t, 20*time.Millisecond, time.Minute, grace)
+	s := newAuthTestServer(t)
+	h, done := trackWS(s.Routes())
+	ts := httptest.NewServer(h)
+	defer ts.Close()
+
+	client := registerAdmin(t, s, ts)
+	sessionID := sessionIDFromJar(t, s, client, ts.URL)
+	rawWSUpgrade(t, ts, sessionID)
+	time.Sleep(100 * time.Millisecond) // let the handler start its loop
+
+	revoked := time.Now()
+	postJSON(t, client, ts.URL+"/api/auth/logout", map[string]any{}).Body.Close()
+
+	select {
+	case end := <-done:
+		el := end.Sub(revoked)
+		if el < grace-100*time.Millisecond {
+			t.Errorf("handler returned after %v, before the close grace %v", el, grace)
+		}
+		if el > grace+2*time.Second {
+			t.Errorf("handler took %v to return, want about wsCloseGrace %v", el, grace)
+		}
+	case <-time.After(grace + 4*time.Second):
+		t.Fatal("handler never returned for a revoked session with a mute peer (leaked)")
 	}
 }

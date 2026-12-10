@@ -29,7 +29,6 @@ const (
 	// wsPongTimeout bounds how long after its last pong (or the upgrade)
 	// a peer may go without answering a ping before the connection is
 	// treated as dead and dropped.
-	wsPongTimeout = 60 * time.Second
 	// wsCloseGrace bounds how long a revoked connection waits, after
 	// sending its close frame, for the peer to answer with its own close
 	// frame before handleWS tears the TCP connection
@@ -41,7 +40,6 @@ const (
 	// received (#416). The wait is on the peer's reply reaching our
 	// reader, not open-ended: a mute or hostile peer costs at most this
 	// long, once, on a connection that is being closed regardless.
-	wsCloseGrace = time.Second
 	// wsMaxMessageBytes caps one message from the client, fragments
 	// summed (#1490). The browser (frontend/src/lib/ws.ts) never calls
 	// send() on /api/ws -- its only traffic is control frames -- so 4 KiB
@@ -58,6 +56,13 @@ const (
 // shrink it rather than waiting out a real 30s tick. maxClients in
 // internal/hub does the same for the same reason.
 var wsPingInterval = 30 * time.Second
+
+// wsPongTimeout and wsCloseGrace are vars so tests can shrink them (see
+// their doc comments' original home in the const block above).
+var (
+	wsPongTimeout = 60 * time.Second
+	wsCloseGrace  = time.Second
+)
 
 // wsAcceptOptions leaves coder/websocket's own origin check on
 // (InsecureSkipVerify false, no OriginPatterns): it admits a request with
