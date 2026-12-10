@@ -28,6 +28,8 @@ import (
 // that explanation -- which pushed table holds the winning name, and on
 // which device -- since "change it on the router" is not actionable
 // without both.
+//
+//apitype:export NameProvenance
 type nameProvenanceResponse struct {
 	Type   string `json:"type"`
 	Key    string `json:"key"`

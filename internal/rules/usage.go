@@ -31,6 +31,8 @@ import (
 var persistLog = logging.New("rules")
 
 // Usage is one rule label's lifetime record.
+//
+//apitype:export RuleUsage
 type Usage struct {
 	Rule      string    `json:"rule"`
 	FirstSeen time.Time `json:"firstSeen"`

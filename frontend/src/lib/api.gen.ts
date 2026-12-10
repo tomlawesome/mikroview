@@ -10,6 +10,57 @@
 export type Action = 'accept' | 'drop' | 'reject' | 'log' | 'marked' | 'natted' | 'unknown';
 // from internal/store.Action
 
+/** Entry is one recorded admin mutation. */
+export interface AuditEntry {
+  /**
+   * ID is a monotonically increasing sequence number, assigned in
+   * Record's insertion order -- what Query's SinceID-less pagination
+   * actually orders/dedupes against, since Timestamp alone isn't
+   * guaranteed strictly increasing (two entries can share a wall-clock
+   * millisecond).
+   */
+  id: number;
+  timestamp: string;
+  /**
+   * Actor is the acting username -- or a sentinel like "unauthenticated"
+   * for the narrow callerIsAdminOrOpen zero-account bootstrap window,
+   * where a mutation can happen before any account (and so any
+   * username) exists. See internal/api's auditActor.
+   */
+  actor: string;
+  /**
+   * Action is a fixed short string identifying what happened, e.g.
+   * "user.create", "entity.upsert", "token.revoke" -- deliberately a
+   * plain string, not a closed Go enum, mirroring internal/entities.
+   * Entity.Type's own "extensible, not gatekept by this package"
+   * reasoning: callers (internal/api's handlers) own the vocabulary.
+   */
+  action: string;
+  /**
+   * Target is what was acted on -- a username, an entity's "type:key",
+   * a token name, a detector name, a flag ID -- whatever identifies the
+   * specific thing this action applies to.
+   */
+  target: string;
+  /**
+   * Detail is optional free-text context beyond Target, e.g. a created
+   * user's role, or a detector's new enabled state.
+   */
+  detail?: string;
+}
+// from internal/audit.Entry
+
+/**
+ * Result is the response to a Query -- same HasMore-signals-truncation
+ * shape as store.Result, so a caller can tell "that's everything in
+ * range" apart from "there's more, ask again with a narrower window."
+ */
+export interface AuditResult {
+  entries: AuditEntry[];
+  hasMore: boolean;
+}
+// from internal/audit.Result
+
 /**
  * CountingMode selects which of #399's two ring primitives
  * (window.go's CountRing vs DistinctRing) a declarative definition's
@@ -461,6 +512,21 @@ export interface EnrolmentToken {
   expiresAt: string;
 }
 // from internal/api.deviceEnrolmentResponse
+
+/**
+ * Entity is one persisted record: a friendly label and/or free-form tags
+ * attached to (Type, Key). Key is whatever the raw value is for that
+ * Type -- a host IP, a rule label -- there is at most one Entity per
+ * (Type, Key) pair; a second Upsert with the same pair replaces the
+ * first rather than creating a duplicate.
+ */
+export interface Entity {
+  type: string;
+  key: string;
+  label?: string;
+  tags?: string[];
+}
+// from internal/entities.Entity
 
 /** Result is the response to a Query. */
 export interface EventsResult {
@@ -934,6 +1000,59 @@ export type FlagType = 'port_scan' | 'activity_spike' | 'critical_port' | 'globa
 // from internal/flags.Type
 
 /**
+ * KeyedSourceStatus adds the write-only key's state: whether one is set,
+ * when and by whom -- never the value.
+ */
+export interface GeoKeyedSourceStatus {
+  keySet: boolean;
+  setAt: string | null;
+  setBy: string | null;
+  loaded: boolean;
+  fetchedAt: string | null;
+  nextRefresh: string | null;
+  lastError: string | null;
+}
+// from internal/geoip.KeyedSourceStatus
+
+/**
+ * geoLookupResponse is GET /api/geo/lookup's body. Every field is null
+ * when unknown.
+ */
+export interface GeoLookup {
+  country: string | null;
+  asn: number | null;
+  asName: string | null;
+}
+// from internal/api.geoLookupResponse
+
+/** Status is GET /api/settings/geo's body. */
+export interface GeoSettings {
+  source: GeoSourceName | null;
+  sources: Sources;
+}
+// from internal/geoip.Status
+
+/**
+ * SourceID names one of the three sources. The strings are the API's
+ * ("source": "ipinfo") and the settings document's keys.
+ */
+export type GeoSourceName = 'dbip' | 'ipinfo' | 'maxmind';
+// from internal/geoip.SourceID
+
+/**
+ * SourceStatus is one source's fetch state, as GET /api/settings/geo
+ * reports it. Pointers so "never" serialises as null rather than as the
+ * year 1.
+ */
+export interface GeoSourceStatus {
+  loaded: boolean;
+  fetchedAt: string | null;
+  nextRefresh: string | null;
+  lastError: string | null;
+}
+// from internal/geoip.SourceStatus
+
+/**
  * HostPort mirrors internal/engine.HostPort's shape (one destination
  * host/port combination actually observed together) -- kept as this
  * package's own type rather than importing the engine one, the same
@@ -1134,6 +1253,60 @@ interface NATInfo {
   raw?: string;
 }
 // from internal/flags.NATInfo
+
+/**
+ * nameProvenanceResponse answers "where does the name shown for this
+ * token come from, and would labelling it here change anything?".
+ *
+ * Editable is the field this endpoint exists for (issue #413). The
+ * owner's 2026-08-22 ruling kept "RouterOS always wins" (#186 step 4c):
+ * a mikroview-side label for a host RouterOS already names is stored
+ * faithfully and then never displayed. POST /api/entities accepts that
+ * write and reports success, because from its point of view the write
+ * did succeed -- which is exactly how an operator ends up typing a name,
+ * seeing a confirmation, and watching nothing change. The editor
+ * therefore has to ask *before* offering a field, and this is what it
+ * asks.
+ *
+ * So Editable=false is not advice: it is the instruction to render an
+ * explanation instead of an input. Source and Router say what to put in
+ * that explanation -- which pushed table holds the winning name, and on
+ * which device -- since "change it on the router" is not actionable
+ * without both.
+ */
+export interface NameProvenance {
+  type: string;
+  key: string;
+  device?: string;
+  /**
+   * Name is what is displayed for this key right now, "" if nothing
+   * names it.
+   */
+  name: string;
+  /** Source is one of internal/naming's Source* values. */
+  source: NameSource;
+  /**
+   * Label is the operator's own entity label for this key, reported
+   * even when it lost to a router-pushed name -- the editor says
+   * "your label 'nas' is not what is shown" rather than silently
+   * presenting an empty field over the top of a saved label.
+   */
+  label: string;
+  /**
+   * Editable is false when saving a label here would have no visible
+   * effect. See this type's doc comment.
+   */
+  editable: boolean;
+  /**
+   * Router is the device whose pushed table supplies the winning
+   * name, set only when a router-pushed name is what won -- the place
+   * to go and change it. A device name decided by config.yaml (#600)
+   * is equally uneditable and has no router to name: Source is what
+   * says which refusal this is.
+   */
+  router?: string;
+}
+// from internal/api.nameProvenanceResponse
 
 /**
  * Source is the vocabulary of Provenance.Source, served as the
@@ -1473,6 +1646,15 @@ export interface RuleCount {
 }
 // from internal/store.RuleCount
 
+/** Usage is one rule label's lifetime record. */
+export interface RuleUsage {
+  rule: string;
+  firstSeen: string;
+  lastSeen: string;
+  count: number;
+}
+// from internal/rules.Usage
+
 /**
  * Scope restricts a query to only-internal or only-external addresses on
  * one side of a connection. ScopeAny (the zero value) applies no
@@ -1482,6 +1664,14 @@ export interface RuleCount {
 export type Scope = '' | 'internal' | 'external';
 // from internal/store.Scope
 
+/** Sources is Status's per-source half. */
+interface Sources {
+  dbip: GeoSourceStatus;
+  ipinfo: GeoKeyedSourceStatus;
+  maxmind: GeoKeyedSourceStatus;
+}
+// from internal/geoip.Sources
+
 /**
  * Standing is how one device's setup compares to the current wizard's.
  * The three answers #1241 names, and no fourth: a device either matches
@@ -1489,6 +1679,82 @@ export type Scope = '' | 'internal' | 'external';
  */
 type Standing = 'current' | 'behind' | 'never reported';
 // from internal/setup.Standing
+
+/**
+ * Candidate is one suggested watchlist entry, generated from data
+ * RouterOS has pushed, not yet or already acted on.
+ */
+export interface Suggestion {
+  /**
+   * ID is a stable, content-derived identity -- the same candidate
+   * generated again on a later Sync must produce the same ID, so its
+   * Status survives being regenerated. Built by the generator that
+   * created it (slice 5b), not by this package -- see that code for
+   * the per-Kind key shape.
+   */
+  id: string;
+  kind: SuggestionKind;
+  status: SuggestionStatus;
+  /**
+   * Stale is set by Sync when an On candidate's generating
+   * justification stops appearing in a later scan -- e.g. the rule
+   * that blocked these ports was changed or removed. Never set for
+   * Off/Hide (nothing has been acted on yet, so there's nothing to
+   * warn about), and never cleared except by Sync seeing the
+   * candidate's justification hold again. See Sync's doc comment.
+   */
+  stale?: boolean;
+  /**
+   * Name is a short, human-readable label for display -- a device's
+   * hostname, or a summary of which rule/ports this covers.
+   */
+  name: string;
+  /**
+   * Justification is why this was suggested, for display and for
+   * Sync's own "does this still hold" comparison -- e.g. "blocked by
+   * rule D|rdp-test| on chain-1".
+   */
+  justification: string;
+  /**
+   * RouterDevice is which router (routerstate's own device key, the
+   * ingest token's Device) this candidate was derived from.
+   */
+  routerDevice: string;
+  /**
+   * Source is set for KindDevice -- the device this candidate would
+   * watch if accepted.
+   */
+  source?: WatchlistIdentity;
+  /**
+   * Ports is set for KindPort -- the ports this candidate would watch
+   * if accepted.
+   */
+  ports?: number[];
+  /**
+   * AddressList is set for KindAddressList -- see that Kind's doc
+   * comment.
+   */
+  addressList?: string;
+  /**
+   * EntryID is set once Status == StatusOn: the real watchlist.Entry.ID
+   * this candidate became. Empty otherwise.
+   */
+  entryId?: string;
+  firstSeen: string;
+  updatedAt: string;
+}
+// from internal/suggest.Candidate
+
+/** Kind identifies what a Candidate would become if accepted. */
+export type SuggestionKind = 'device' | 'port' | 'addressList';
+// from internal/suggest.Kind
+
+/**
+ * Status is where a Candidate sits in the operator's review -- see this
+ * package's doc comment for what each value means and how it's reached.
+ */
+export type SuggestionStatus = 'off' | 'on' | 'hide';
+// from internal/suggest.Status
 
 /**
  * TimeBucket is one point in Stats.TimeSeries: counts by action for a

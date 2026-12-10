@@ -12,20 +12,21 @@ import type {
   DefinitionDetection,
   DefinitionParamSchema,
   DetectorScope,
-  EventsResult,
+  Entity,
   FirewallEvent,
+  GeoSourceName,
   LearningState,
-  NameSource,
   RouterosStanding,
   RuleCount,
   Scope,
   TimeBucket,
   WatchlistCoverage,
   WatchlistExpectation,
-  WatchlistIdentity,
 } from './api.gen'
 export type {
   Action,
+  AuditEntry,
+  AuditResult,
   CoverageEvidence,
   Definition,
   DefinitionCondition,
@@ -34,12 +35,18 @@ export type {
   DetectorScope,
   Device,
   EnrolmentToken,
+  Entity,
   EventsResult,
   Exclusion,
   FirewallEvent,
   Flag,
   FlagTimeBucket,
   FlagType,
+  GeoKeyedSourceStatus,
+  GeoLookup,
+  GeoSettings,
+  GeoSourceName,
+  GeoSourceStatus,
   HostPort,
   HourTopBucket,
   LearningFloor,
@@ -47,12 +54,16 @@ export type {
   ListMode,
   LoggingLeftover,
   MACRegistryEntry,
+  NameProvenance,
   RefusedSender,
   ReplayReceipt,
   ReplayResult,
   ReputationResult,
   RuleCount,
+  RuleUsage,
   Scope,
+  Suggestion,
+  SuggestionStatus,
   TimeBucket,
   UnattributedSource,
   Verdict,
@@ -200,47 +211,6 @@ export interface HistorySettings {
   minDays: number
   maxDays: number
   minBytes: number
-}
-
-// The three country sources (#1352). Precedence is fixed server-side,
-// never chosen here: IPinfo beats MaxMind beats DB-IP.
-export type GeoSourceName = 'dbip' | 'ipinfo' | 'maxmind'
-
-// One source's download state, as GET /api/settings/geo reports it.
-// Timestamps are ISO strings or null; lastError is the server's own
-// words, already stripped of any key.
-export interface GeoSourceStatus {
-  loaded: boolean
-  fetchedAt: string | null
-  nextRefresh: string | null
-  lastError: string | null
-}
-
-// A source that needs a key: whether one is stored, and who stored it
-// when. The key itself never comes back.
-export interface GeoKeyedSourceStatus extends GeoSourceStatus {
-  keySet: boolean
-  setAt: string | null
-  setBy: string | null
-}
-
-// GET /api/settings/geo (admin), and the answer to every PUT/DELETE
-// under it.
-export interface GeoSettings {
-  source: GeoSourceName | null
-  sources: {
-    dbip: GeoSourceStatus
-    ipinfo: GeoKeyedSourceStatus
-    maxmind: GeoKeyedSourceStatus
-  }
-}
-
-// GET /api/geo/lookup?ip= (any signed-in user): an address's country
-// and network owner, each null when the loaded source does not know.
-export interface GeoLookup {
-  country: string | null
-  asn: number | null
-  asName: string | null
 }
 
 export interface HistoryHeld {
@@ -621,70 +591,13 @@ export interface DetectorSettings {
   structure?: DefinitionDetection
 }
 
-// Mirrors internal/entities.Entity's JSON tags (issue #107). type is
-// deliberately a plain string, not a closed union, mirroring the
-// backend's own "extensible, not a fixed enum" choice (internal/
-// entities.Store never validates Type); 'host'/'rule'/'port' below are
-// just the values this UI knows how to label/discover today, not a
-// validation allowlist -- an arbitrary string still round-trips fine.
+// The entity types this UI knows how to label and discover (issue
+// #107). Entity.type is a plain string on the wire (internal/entities
+// keeps the type set extensible and never validates it), so this is the
+// known values plus any other string, not a validation allowlist.
+// Hand-written because the Go side declares the values as untyped
+// constants; generating it needs a named Go type first.
 export type EntityType = 'host' | 'rule' | 'port' | 'device' | (string & {})
-
-export interface Entity {
-  type: EntityType
-  key: string
-  label?: string
-  tags?: string[]
-}
-
-export interface NameProvenance {
-  type: EntityType
-  key: string
-  device?: string
-  // name is what is displayed today, '' when nothing names the key.
-  name: string
-  source: NameSource
-  // label is the operator's own saved label for this key, reported even
-  // when a router-pushed name out-ranks it -- so the editor can say
-  // "your label is not what is shown" rather than presenting an empty
-  // field over the top of one that exists.
-  label: string
-  editable: boolean
-  router?: string
-}
-
-// Mirrors internal/audit.Entry's JSON tags (issue #112) -- one recorded
-// admin-privileged mutation (user created, entity upserted/deleted, API
-// token created/revoked, detector setting changed, flag exclusion
-// removed). action is deliberately a plain string, not a closed union,
-// same "extensible, not gatekept client-side" reasoning EntityType above
-// already follows for the backend's own internal/audit.Entry.Action.
-export interface AuditEntry {
-  id: number
-  timestamp: string
-  actor: string
-  action: string
-  target: string
-  detail?: string
-}
-
-// Mirrors internal/audit.Result's JSON tags -- the response to
-// GET /api/audit, same HasMore-signals-truncation shape as EventsResult.
-export interface AuditResult {
-  entries: AuditEntry[]
-  hasMore: boolean
-}
-
-// Mirrors internal/rules.Usage's JSON tags (issue #103) -- one rule
-// label's lifetime firing record, served by GET /api/rules. Used by the
-// Entities panel (issue #109) as the "discovered but unnamed rules"
-// source: every rule label mikroview has ever seen fire, independent of
-// whether it currently has an entity/label.
-export interface RuleUsage {
-  rule: string
-  firstSeen: string
-  lastSeen: string
-  count: number
-}
 
 // A watchlist entry as the Watchlist page holds it (lib/api.ts's
 // fetchWatchlistEntries): the wire entry (internal/watchlist.Entry) plus
@@ -695,45 +608,6 @@ export interface RuleUsage {
 // switched a watch off is not promising mikroview can see it.
 export interface WatchlistEntry extends WatchlistExpectation {
   enabled: boolean
-}
-
-// Mirrors internal/suggest.Kind (#243 slice 5) -- what a candidate
-// becomes if accepted. addressList is defined server-side but never
-// actually generated yet (see that Kind's own Go doc comment), so it
-// should never appear here in practice.
-type SuggestionKind = 'device' | 'port' | 'addressList'
-
-// Mirrors internal/suggest.Status -- see internal/suggest's package doc
-// comment for what each value means and how it's reached. 'off' is the
-// default for every newly generated candidate and the default review
-// view.
-export type SuggestionStatus = 'off' | 'on' | 'hide'
-
-// Mirrors internal/suggest.Candidate's JSON tags. id routinely contains
-// a raw NUL byte (the generator's internal join separator) -- always
-// build API paths with encodeURIComponent(id), never string-concatenate
-// it directly, or the request never reaches the server at all.
-export interface Suggestion {
-  id: string
-  kind: SuggestionKind
-  status: SuggestionStatus
-  // Set once an accepted (status: 'on') candidate's generating
-  // justification stops appearing in a later background sync -- the
-  // rule or device it was suggested from changed or was removed. Never
-  // auto-cleared except by that justification holding again; needs a
-  // clear, hard-to-miss visual treatment, not a subtle one (#243 slice
-  // 5 design: "a bright, hard-to-miss highlight").
-  stale?: boolean
-  name: string
-  justification: string
-  routerDevice: string
-  source?: WatchlistIdentity
-  ports?: number[]
-  addressList?: string
-  // Set once status is 'on': the real watchlist entry this became.
-  entryId?: string
-  firstSeen: string
-  updatedAt: string
 }
 
 // #438 replaced the single "ip" box (matched src OR dst, either raw) with
