@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"time"
@@ -16,6 +17,10 @@ import (
 )
 
 var wsLogger = logging.New("ws")
+
+// errWSPingPanicked is what a ping goroutine reports if it panicked
+// before Ping returned; the connection is then dropped.
+var errWSPingPanicked = errors.New("websocket ping panicked")
 
 const (
 	wsBatchInterval = 50 * time.Millisecond
@@ -313,10 +318,16 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 				done := make(chan error, 1)
 				pingDone = done
 				go func(deadline time.Time) {
+					// Always report back, even after a recovered panic: a
+					// ping that never reports would stop all later pings,
+					// and with no read deadline a dead peer would then hold
+					// its slot until restart.
+					err := errWSPingPanicked
+					defer func() { done <- err }()
 					defer logging.Recover(wsLogger)
 					ctx, cancel := context.WithDeadline(context.Background(), deadline)
 					defer cancel()
-					done <- conn.Ping(ctx)
+					err = conn.Ping(ctx)
 				}(pongDeadline)
 			}
 		}
