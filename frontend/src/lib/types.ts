@@ -139,7 +139,14 @@ export interface ClientEvent extends FirewallEvent {
 // mode (#1347), whose answer carries mode and no country fields.
 export type Healthz = HealthzResponse | SetupOnlyHealthz
 
-// Mirrors internal/api/auth.go's sessionResponse.
+// ─── Gauntlet's shapes ─────────────────────────────────────────────────
+//
+// Hand-written by decision (#1530, 2026-12-10): gauntlet's handlers build
+// these answers from structs private to gauntlet, so this repository has
+// no Go struct to generate them from. They stay here until gauntlet
+// exports its own types.
+
+// The session answer (GET /api/auth/session).
 export interface AuthSession {
   setupRequired: boolean
   authenticated: boolean
@@ -208,7 +215,7 @@ export interface AuthSession {
   }
 }
 
-// Mirrors internal/api's userSummary. Deliberately not the server's
+// One account in the users list. Deliberately not the server's
 // full auth.User -- that carries a password hash, and this type exists
 // so there is nothing on the client side to accidentally render.
 export interface UserSummary {
@@ -252,13 +259,13 @@ interface HeldSignIn {
   country?: string
 }
 
-// Mirrors gauntlet's answer to POST /api/auth/users/{id}/allow-sign-in (#1446).
+// The answer to POST /api/auth/users/{id}/allow-sign-in (#1446).
 export interface AllowedSignIn {
   username: string
   allowedUntil: string
 }
 
-// Mirrors internal/api/auth.go's totp enrol response (#1249): the
+// The TOTP enrol answer (#1249): the
 // otpauth:// URI AuthenticatorOverlay both draws as a QR code and shows
 // as text beside it -- the secret lives in the URI's own `secret` query
 // param, extracted client-side rather than sent twice.
@@ -266,7 +273,7 @@ export interface TotpEnrollment {
   uri: string
 }
 
-// Mirrors internal/api/passkey.go's row shape for GET /api/auth/passkeys
+// One row of GET /api/auth/passkeys
 // (#1250) -- one per registered credential, feeding PasskeysOverlay's
 // list step. `id` is the credential ID, base64url per the design (the
 // same encoding WebAuthn's own JSON helpers use, so it never needs
@@ -283,8 +290,7 @@ export interface PasskeySummary {
   rpId: string
 }
 
-// Mirrors internal/api/auth.go's resetPasswordResponse -- the response
-// to an admin reset, and the only place the code exists in clear. It is
+// The answer to an admin password reset, and the only place the code exists in clear. It is
 // not stored and cannot be fetched again: a second reset issues a new
 // code and kills this one.
 export interface PasswordResetCode {
@@ -295,13 +301,13 @@ export interface PasswordResetCode {
   expiresAt: string
 }
 
-// Mirrors internal/api/tokens.go's tokenResponse. value is present only
+// One API or ingest token. value is present only
 // in the response to creating a token (see api.ts's createToken) --
 // never on a listed token, and never recoverable afterward.
 export interface ApiToken {
   id: string
   name: string
-  // Mirrors internal/auth.TokenKind: "api" is a read-only token,
+  // "api" is a read-only token,
   // "ingest" a RouterOS push token scoped to one device (#186/#326).
   kind: 'api' | 'ingest'
   // Set only on ingest tokens -- the config.yaml device id the token
@@ -314,6 +320,11 @@ export interface ApiToken {
   expiresAt?: string
   value?: string
 }
+
+// ─── Front-end types ───────────────────────────────────────────────────
+//
+// View models, drafts and the filter state, some built over a generated
+// type, and EntityType, a wire value set Go does not type yet.
 
 // The definition ids the engine room's watchers station carries
 // hand-written copy for (lib/detectorCopy.ts). No longer a closed set of
@@ -392,7 +403,9 @@ export interface DetectorSettings {
 // keeps the type set extensible and never validates it), so this is the
 // known values plus any other string, not a validation allowlist.
 // Hand-written because the Go side declares the values as untyped
-// constants; generating it needs a named Go type first.
+// constants. A named Go type would change the entity type parameter of
+// entities.Store's Label, HasTag, Exists and Delete, and the interfaces
+// naming and engine read it through, so it waits for its own change.
 export type EntityType = 'host' | 'rule' | 'port' | 'device' | (string & {})
 
 // A watchlist entry as the Watchlist page holds it (lib/api.ts's
@@ -479,22 +492,6 @@ export function filtersFromSearchParams(params: URLSearchParams): Filters {
     ruleRegex: params.get('ruleRegex') === 'true',
   }
 }
-
-// --- RouterOS version-aware commands (#436) --------------------------
-//
-// Mirrors internal/routeros's response to POST /api/setup/commands. The
-// commands themselves moved server-side with #436: the wizard used to
-// generate RouterOS syntax itself (lib/setupsteps.ts before this issue),
-// and now only renders what the server sends, selected by the row that
-// covers the router's (derived or picked) version.
-
-// --- Log every rule (#435) --------------------------------------------
-//
-// Mirrors internal/routeros/export and the two /api/tune-logging
-// handlers (the #435 fixed contract). The upload never leaves this
-// request/response pair -- nothing here is persisted, mirrored by the
-// component that renders it (LogEveryRule.svelte) never writing the
-// export text anywhere but its own component state.
 
 // Decommission watches (#460), as drawn in design round 55. The wire
 // shapes (DecommissionResponse and its offers and watches) are generated.
