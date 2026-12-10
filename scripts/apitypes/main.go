@@ -44,7 +44,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	out, err := generate(".", patterns...)
 	if err != nil {
-		fmt.Fprintf(stderr, "apitypes: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "apitypes: %v\n", err)
 		return 2
 	}
 
@@ -54,12 +54,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 0
 		}
 		if readErr != nil {
-			fmt.Fprintf(stderr, "%s: cannot read it (%v); it should hold the generated API types.\n", *outFile, readErr)
+			_, _ = fmt.Fprintf(stderr, "%s: cannot read it (%v); it should hold the generated API types.\n", *outFile, readErr)
 		} else {
-			fmt.Fprintf(stderr, "%s is stale: it differs from what the Go API types generate.\n", *outFile)
-			fmt.Fprint(stderr, firstDifference(have, out))
+			_, _ = fmt.Fprintf(stderr, "%s is stale: it differs from what the Go API types generate.\n", *outFile)
+			_, _ = fmt.Fprint(stderr, firstDifference(have, out))
 		}
-		fmt.Fprintf(stderr, "To update it, run: %s\n", regenerateCommand(*outFile, fs.Args()))
+		_, _ = fmt.Fprintf(stderr, "To update it, run: %s\n", regenerateCommand(*outFile, fs.Args()))
 		return 1
 	}
 
@@ -67,10 +67,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	if err := writeAtomic(*outFile, out); err != nil {
-		fmt.Fprintf(stderr, "apitypes: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "apitypes: %v\n", err)
 		return 2
 	}
-	fmt.Fprintf(stdout, "wrote %s\n", *outFile)
+	_, _ = fmt.Fprintf(stdout, "wrote %s\n", *outFile)
 	return 0
 }
 
@@ -122,13 +122,15 @@ func writeAtomic(path string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
+	// After a successful rename the temp name is gone, so this fails
+	// harmlessly; on an error path it cleans up.
+	defer func() { _ = os.Remove(tmp.Name()) }()
 	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if err := tmp.Chmod(0o644); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if err := tmp.Close(); err != nil {

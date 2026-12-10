@@ -191,11 +191,11 @@ func (s *Server) handleRouterOSWireguard(w http.ResponseWriter, r *http.Request)
 	// doc comment for what happens when it is false.
 	attributed := false
 	for _, p := range peers {
-		v := wireguardPeerView{WireguardPeer: p, State: "down"}
+		v := wireguardPeerView{WireguardPeer: p, State: wireguardPeerDown}
 		if p.LastHandshake != "" {
 			if d, err := parseRouterOSDuration(p.LastHandshake); err == nil {
 				if d < wireguardHandshakeWindow {
-					v.State = "up"
+					v.State = wireguardPeerUp
 				}
 				since := peersUpdatedAt.Add(-d)
 				v.Since = &since
@@ -227,7 +227,7 @@ func (s *Server) handleRouterOSWireguard(w http.ResponseWriter, r *http.Request)
 
 		anyUp := false
 		for _, v := range attached {
-			if v.State == "up" {
+			if v.State == wireguardPeerUp {
 				anyUp = true
 				break
 			}
@@ -236,9 +236,9 @@ func (s *Server) handleRouterOSWireguard(w http.ResponseWriter, r *http.Request)
 		state := wireguardInterfaceUnknown
 		if peersOK {
 			if anyUp {
-				state = "up"
+				state = wireguardInterfaceUp
 			} else {
-				state = "down"
+				state = wireguardInterfaceDown
 			}
 		}
 		ifaceViews = append(ifaceViews, wireguardInterfaceView{
@@ -299,7 +299,7 @@ func (s *Server) handleRouterOSPPPActive(w http.ResponseWriter, r *http.Request)
 
 	views := make([]pppSessionView, 0, len(sessions))
 	for _, sess := range sessions {
-		v := pppSessionView{PPPActiveSession: sess, State: "up"}
+		v := pppSessionView{PPPActiveSession: sess, State: pppSessionUp}
 		if sess.Uptime != "" {
 			if d, err := parseRouterOSDuration(sess.Uptime); err == nil {
 				since := updatedAt.Add(-d)
