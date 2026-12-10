@@ -11,6 +11,301 @@ export type Action = 'accept' | 'drop' | 'reject' | 'log' | 'marked' | 'natted' 
 // from internal/store.Action
 
 /**
+ * CountingMode selects which of #399's two ring primitives
+ * (window.go's CountRing vs DistinctRing) a declarative definition's
+ * window is built on.
+ */
+type CountingMode = 'total' | 'distinct';
+// from internal/engine.CountingMode
+
+/**
+ * coverageEvidence records whether the pushed filter tables coverage is
+ * answered from can honestly be treated as *every* table that could feed
+ * an expectation (#367).
+ *
+ * Complete is false when at least one device has fed mikroview events but
+ * has never completed the optional filter-rule state push, so its rules
+ * were never read. MissingDevices names them, sorted, so the gap is
+ * visible rather than only implied by a downgraded answer.
+ */
+export interface CoverageEvidence {
+  complete: boolean;
+  missingDevices?: string[];
+}
+// from internal/api.coverageEvidence
+
+/**
+ * definitionView is one definition as this API serves it: the whole
+ * envelope, plus the four things a caller cannot derive from it --
+ * whether this binary can evaluate it at all, how far its params are
+ * from stock, whether it can answer a replay question, and (for an
+ * expectation) whether anything can actually feed it.
+ *
+ * The envelope fields are spelled out rather than embedding
+ * engine.Definition, so the wire shape is visible in one place and a
+ * field added to the engine's own struct cannot silently start appearing
+ * in an API response.
+ */
+export interface Definition {
+  id: string;
+  name: string;
+  description?: string;
+  intent: Intent;
+  kind: Kind;
+  enabled: boolean;
+  scope?: DetectorScope;
+  params?: Record<string, unknown>;
+  paramSchema?: DefinitionParamSchema[];
+  provenance: Provenance;
+  available: boolean;
+  distance?: Record<string, ParamDelta>;
+  replay: replayabilityView;
+  /**
+   * Coverage is only ever set for an expectation definition -- the
+   * question it answers ("can any pushed firewall rule produce an event
+   * this would match?", #274 item 1) is about an entry's scope, and a
+   * detection definition has no equivalent. Omitted rather than sent as
+   * "unknown" for everything else, so a caller cannot mistake silence
+   * for an answer.
+   */
+  coverage?: WatchlistCoverage;
+  /**
+   * Expectation is the operator-facing entry an expectation definition
+   * converts back to -- ports, source, destination, and the
+   * observed/permitted state an inverted entry accumulates. Absent for
+   * a detection definition. This is what the Watchlist page renders;
+   * the raw params it is stored as (JSON-in-a-string lists, see
+   * watchlistInvertedParamSchema) are a storage detail no UI should
+   * have to decode.
+   */
+  expectation?: WatchlistExpectation;
+  /**
+   * Detection is the operator-authored structure a custom detection
+   * carries -- its conditions and the aggregation around them. Absent
+   * for a shipped definition, whose structure is Go in this binary,
+   * and for an expectation, whose structure is fixed. See
+   * engine.DetectionSpec.
+   */
+  detection?: DefinitionDetection;
+  /**
+   * Family is the flag family an operator filed a custom detector
+   * under (#829) -- the ink the docket, the fall and the map draw its
+   * flags in. Absent for a shipped definition, whose family is the
+   * design record's own classification of the built-ins and is held in
+   * the frontend palette by definition id, and absent for a custom one
+   * nobody has filed yet.
+   */
+  family?: Family;
+  /**
+   * Structure is what a *shipped* declarative detector matches on and
+   * how it counts, read back off the builder that assembled it (#829).
+   *
+   * Exposed for one reason: cloning a shipped detector into a custom
+   * one has to start from the conditions the original actually uses,
+   * and those existed only as Go until this. Without it the copy
+   * arrives with an empty bar and the operator is asked to reconstruct
+   * a detector they only wanted to adjust.
+   *
+   * Not the same field as Detection above, and deliberately so.
+   * Detection is the operator's own stored structure, the thing a PUT
+   * can rewrite; this is a read-only account of the binary's, and
+   * writing it back changes nothing. Absent for a custom detection
+   * (which has Detection), for an expectation, and for a shipped
+   * programmatic detector, whose logic is Go with no conditions in it
+   * to report.
+   */
+  structure?: DefinitionDetection;
+  /**
+   * Dispatch is what this definition costs the ingest path, and is set
+   * only where an operator chose the conditions that decide it.
+   */
+  dispatch?: dispatchView;
+  /**
+   * Learning is this definition's live baseline warm-up state (issue
+   * #639) -- set only for one of the five baseline-backed shipped
+   * definitions (activity_spike, global_spike, rule_spike, off_hours,
+   * low_slow_scan), and only when a live engine.Engine is wired
+   * (Server.Learning non-nil). Omitted entirely for a definition with
+   * no warm-up concept, following Coverage's own rule in this struct:
+   * silence rather than a value a caller could mistake for "definitely
+   * nothing to learn."
+   */
+  learning?: LearningState;
+}
+// from internal/api.definitionView
+
+/**
+ * Condition is one (field, operator, value) match test -- the entire
+ * match language a declarative definition may express. There is no
+ * expression syntax, no user-supplied regex, no arithmetic: see this
+ * package's doc comment (engine.go) for the ADR's own words on why.
+ *
+ * Values holds the operand(s); its meaning depends on Operator:
+ *
+ *   - OpEquals / OpNotEquals: exactly one entry.
+ *   - OpInSet / OpNotInSet: one or more entries, matching if the event's
+ *     field value equals ANY of them -- this is where within-a-field OR
+ *     lives. A Condition list is AND'd together (see compileConditions);
+ *     each Condition's own Values is OR'd internally, the same rule
+ *     issue #44 established for Scope's own axes
+ *     (docs/decisions/evaluation-engine.md).
+ *   - OpInCIDR: one or more CIDR strings (address fields only), matching
+ *     if the address falls in ANY of them.
+ *   - OpInRange: exactly two entries, [low, high], inclusive. Decimal
+ *     for ports, dotted/colon IP text compared by byte order for
+ *     addresses, "HH:MM" for time of day (wraparound handled when
+ *     low > high -- see inClockRange).
+ *   - OpMatchesClassification: exactly one entry, one of "internal",
+ *     "external" or "any" -- store.Scope's own vocabulary
+ *     (internal/store/query.go), address fields only.
+ *
+ * FieldAddressListMembership is special: Values is exactly
+ * [device, list], naming the router and address list to check
+ * (watchlist.AddressListMembership.InAddressList) against the event's
+ * source address -- the only field this package resolves membership
+ * for, since nothing in the closed field set is "arbitrary address,
+ * caller's choice." Only OpEquals ("is a member") and OpNotEquals ("is
+ * not a member") apply to it.
+ *
+ * FieldSourceIdentity is special in the same way: Values is exactly
+ * [mac, ip], the stored identity to compare the event's own resolved
+ * identity against, and at least one of the two must be non-empty (an
+ * identity with neither names no device at all -- matchlog refuses to
+ * store or query one, see matchlog.ErrEmptyIdentity). Only OpEquals
+ * ("is this device") and OpNotEquals ("is not this device") apply.
+ *
+ * One Condition per Field is enforced by compileConditions -- a
+ * duplicate field is a construction-time error, not a second AND'd test
+ * (use InSet/InCIDR's own OR for multiple values on the same field).
+ */
+export interface DefinitionCondition {
+  field: Field;
+  operator: Operator;
+  values: string[];
+}
+// from internal/engine.Condition
+
+/**
+ * DetectionSpec is what a custom detection definition carries on its
+ * envelope that no other definition needs: the structure of the detector
+ * itself.
+ *
+ * The split it embodies (issue #502, and the addendum to
+ * docs/decisions/evaluation-engine.md) is between *structure* and
+ * *tunables*. Structure -- what the detector is -- lives here, and
+ * changes by editing the definition. Tunables -- how sensitive it is --
+ * stay in Params behind SetParams, exactly as a shipped declarative
+ * detector's threshold and window already do, so one params editor tunes
+ * every detector and refuseIdentityChange's guarantees keep applying
+ * uniformly. A shipped detector draws the same line; the only difference
+ * is that its structure is hard-coded in Go, because it has a builder to
+ * hold it and a custom detection has none.
+ *
+ * Set only on a definition that is all three of intent=detection,
+ * kind=declarative and provenance=custom -- Definition.Validate enforces
+ * both directions of that, so a shipped definition can never carry one
+ * and a custom detection can never lack one.
+ *
+ * Every field serialises deterministically: ordered slices and strings,
+ * no maps, no floats, and no durations (the one duration a detector
+ * needs, its window, is a Param). That is a hard requirement rather than
+ * a preference -- Registry.Sync decides whether a definition changed by
+ * byte-comparing its stored JSON, so a field whose encoding varied
+ * between two saves of the same value would silently drop the detector's
+ * accumulated window state on an unrelated edit.
+ */
+export interface DefinitionDetection {
+  /**
+   * Conditions is the match language, unchanged from the one
+   * expectations and shipped declarative detectors already use --
+   * there is no second condition language in this codebase, and the
+   * evaluation-engine ADR's "No DSL" decision forbids inventing a
+   * detection-only one.
+   */
+  conditions: DefinitionCondition[];
+  /**
+   * Key, Counting and DistinctField are the aggregation around those
+   * conditions -- the part that actually differs between an
+   * expectation (which pins all three in Go) and a detection (which
+   * must be able to vary them).
+   */
+  key: KeyMode;
+  counting: CountingMode;
+  distinctField?: Field;
+  /**
+   * DetailTemplate is the sentence a raised flag shows. It is operator
+   * input rendered into the UI, so its placeholders are a closed,
+   * validated set resolved when the definition is created -- see
+   * ValidateDetectionDetailTemplate.
+   */
+  detailTemplate: string;
+}
+// from internal/engine.DetectionSpec
+
+/**
+ * ParamSchema declares one param a definition accepts: its name, type,
+ * bounds, unit and a one-line description -- what the builder/settings
+ * UI renders a field from and what auto-tune is allowed to move within
+ * (docs/decisions/evaluation-engine.md section 4). A Definition carries
+ * its own []ParamSchema (see Definition.ParamSchema) -- "per-definition
+ * schema" per the ADR's own phrase.
+ *
+ * Bounds (Min/Max) are interpreted per Type:
+ *   - int, float: the raw numeric bound.
+ *   - duration: the bound in nanoseconds (float64(time.Duration)) --
+ *     e.g. Min=float64(time.Second) means "at least one second."
+ *   - portList, hostList, stringList: Max bounds the number of entries;
+ *     Min is not meaningful and is ignored.
+ *   - enum, bool: neither bound is meaningful; use EnumValues for enum.
+ *
+ * Pointers (not a zero value) so "no bound" is distinguishable from "the
+ * bound is exactly zero" (e.g. LowSlowScanDropRatio's Min really is 0).
+ */
+export interface DefinitionParamSchema {
+  name: string;
+  type: ParamType;
+  description: string;
+  unit?: string;
+  required?: boolean;
+  min?: number;
+  max?: number;
+  /**
+   * EnumValues is the closed set of accepted values for
+   * ParamTypeEnum -- unused (and unchecked) for every other Type.
+   */
+  enumValues?: string[];
+}
+// from internal/engine.ParamSchema
+
+/**
+ * Scope restricts which events a definition reacts to, beyond its own
+ * match/threshold logic -- moved from internal/detect.Scope unchanged in
+ * meaning (issue #401; internal/detect keeps its own copy untouched
+ * until #405 ports detectors onto this package). One deliberate
+ * superset struct covering every axis (hosts, ports, source
+ * classification, rule labels) rather than one bespoke struct per
+ * definition shape -- a definition's own evaluation code consults only
+ * the fields meaningful to its own signature and ignores the rest.
+ * Multiple active axes combine with AND (issue #44's decision, carried
+ * forward here); within one axis, Mode == ListModeDeny excludes a
+ * match, ListModeAllow (or unset, on a non-empty list) means only
+ * listed entries are admitted.
+ *
+ * Hosts entries accept a bare IP or a CIDR, mirroring store.Query.IP's
+ * existing convention.
+ */
+export interface DetectorScope {
+  hosts?: string[];
+  hostsMode?: ListMode;
+  ports?: number[];
+  portsMode?: ListMode;
+  classification?: Scope;
+  rules?: string[];
+  rulesMode?: ListMode;
+}
+// from internal/engine.Scope
+
+/**
  * deviceView adds a read-time-computed status to device.Info for the
  * fleet-health view (issue #98) -- Info itself stays raw data with no
  * notion of "stale," the same separation store.Event/detect keep between
@@ -338,6 +633,45 @@ export interface Exclusion {
 }
 // from internal/flags.Exclusion
 
+/**
+ * Family is the flag family an operator files a custom detector under --
+ * the one thing on the conditions editor that colours everything else
+ * (round 7/8 of #490's settings rounds, ratified on #829).
+ *
+ * The seven names are the frontend's own ratified palette
+ * (frontend/src/lib/flagPalette.ts): six inks the design record assigns
+ * to the sixteen shipped detectors by what the flag is *about*, plus the
+ * operator-authored accent every custom detector wore before this field
+ * existed. They are stored here, rather than derived, because a custom
+ * detector's subject is known only to its author: nothing in this binary
+ * can work out whether "garage probes" is a scan or a presence question.
+ *
+ * Deliberately a display fact and nothing more. No evaluation, dispatch,
+ * routing or threshold decision reads it -- a detector filed under
+ * hostile matches exactly what a detector filed under presence with the
+ * same conditions matches. That is why the set can be closed here without
+ * closing anything the engine does: adding a family is a palette change
+ * on both sides, never a change to what a detector can watch.
+ *
+ * Empty is valid and means "not filed": FamilyCustom's ink is what
+ * familyOf already falls back to, so an older stored definition reads the
+ * same as it always did.
+ */
+type Family = 'hostile' | 'scan' | 'outbound' | 'repeat' | 'surge' | 'presence' | 'custom';
+// from internal/engine.Family
+
+/**
+ * Field is the closed set of event attributes a declarative Condition
+ * may match against (issue #402, docs/decisions/evaluation-engine.md
+ * section 2). This is the entire vocabulary a condition can name --
+ * adding a new Field is a code change to this file, never a value an
+ * operator or a future API boundary can introduce on its own. See this
+ * package's own doc comment (engine.go) for the ADR sentence this
+ * closedness exists to make good on.
+ */
+type Field = 'sourceAddress' | 'destinationAddress' | 'sourcePort' | 'destinationPort' | 'protocol' | 'action' | 'chain' | 'ruleLabel' | 'addressListMembership' | 'sourceIdentity' | 'connectionState' | 'inInterface' | 'outInterface' | 'timeOfDay' | 'dayOfWeek';
+// from internal/engine.Field
+
 /** Event is a single parsed firewall log line from a RouterOS device. */
 export interface FirewallEvent {
   id: number;
@@ -645,6 +979,107 @@ export interface HourTopBucket {
 // from internal/store.HourTop
 
 /**
+ * Intent decides what an Evaluate call's emission feeds -- nothing else.
+ * docs/decisions/evaluation-engine.md section 3: the UI keeps Detect and
+ * Expect visually distinct because operators reason in those two modes,
+ * but the engine itself does not branch on Intent anywhere except the
+ * router (see Route) -- a definition is a definition.
+ */
+type Intent = 'detection' | 'expectation';
+// from internal/engine.Intent
+
+/**
+ * KeyMode is the closed set of ways a declarative definition keys its
+ * per-key window/threshold state (issue #402) -- what #399's Keyed[V] is
+ * keyed by for this definition. Every real detector this kind is meant
+ * to eventually replace (per docs/decisions/evaluation-engine.md
+ * section 2, port_scan/critical_port/repeated_drops/dest_spread/
+ * mail_sender/off_hours/known_bad_ip and kin) fits one of these four.
+ */
+type KeyMode = 'perSource' | 'perSourcePort' | 'perTarget' | 'perDestinationPort' | 'global';
+// from internal/engine.KeyMode
+
+/**
+ * Kind is how a definition's firing logic is expressed. Both kinds
+ * satisfy the same Evaluated interface (see engine.go) and carry the
+ * same envelope (Definition, below) -- the chassis branches on Kind
+ * nowhere except at construction time, when something builds the
+ * concrete Evaluated a Definition's Kind calls for.
+ *
+ * docs/decisions/evaluation-engine.md section 2 records why there are
+ * two, and why Programmatic is permanent rather than a stepping stone
+ * to "eventually everything is declarative":
+ *
+ *   - Declarative: conditions + window + threshold + emission,
+ *     expressed as data (structured match conditions -- field, operator,
+ *     value -- never a DSL, per the ADR's "No DSL" decision). What the
+ *     builder UI edits; what "fully custom detectors" means.
+ *   - Programmatic: built-in Go, wearing the same envelope, whose logic
+ *     stays code because some of what mikroview does cannot honestly be
+ *     a form: statistical baselines (the EMA confidence machinery),
+ *     absence-of-events detectors ("nothing arrived" is not a predicate
+ *     over an event -- there is no event for a condition to match
+ *     against), external-data lookups (reputation), and the inverted
+ *     watchlist's observed/permitted/violation state machine with live
+ *     SourceList resolution. Pretending these are declarative would
+ *     either dumb them down or turn the condition language into a
+ *     programming language -- both worse than saying plainly that some
+ *     definitions are built in.
+ *
+ * A definition's Kind is fixed at creation (see the custom-implies-
+ * declarative invariant on Provenance/Definition.Validate): only a
+ * shipped definition may be Programmatic, because only mikroview's own
+ * code -- not an operator authoring through the builder UI -- can supply
+ * the Go logic a Programmatic Kind requires.
+ */
+type Kind = 'declarative' | 'programmatic';
+// from internal/engine.Kind
+
+/**
+ * baselineFloorView is engine.BaselineFloor on the wire. A dimension
+ * this floor does not bind is omitted rather than sent as a
+ * meaningless 0 an operator could misread as "zero required" -- the
+ * same silence-over-guess rule learningView's own doc comment states.
+ */
+export interface LearningFloor {
+  minDurationSeconds?: number;
+  minSamples?: number;
+}
+// from internal/api.baselineFloorView
+
+/**
+ * learningView is engine.LearningState on the wire -- durations as
+ * integer seconds under names that say so, never a raw
+ * time.Duration/nanosecond count and never a duration string, so a
+ * frontend never has to know Go's own duration encoding to render this.
+ *
+ * Floor is always present when learningView itself is (including when
+ * Keys is 0 -- the fresh-install case #639 exists for: the floor is
+ * known statically, independent of anything having been observed yet).
+ * Keys and Ready are always present alongside it. Nearest is omitted
+ * when every observed key is ready, and also when no keys have been
+ * observed at all -- see learningViewFor.
+ */
+export interface LearningState {
+  floor: LearningFloor;
+  keys: number;
+  ready: number;
+  nearest?: learningProgressView;
+}
+// from internal/api.learningView
+
+/**
+ * ListMode selects allow-vs-deny semantics for one Scope list axis --
+ * moved from internal/detect.ListMode unchanged in meaning (see that
+ * package's own copy, kept until #405 ports it onto this one). The zero
+ * value ("") behaves like ListModeAllow on an empty list: mode is
+ * irrelevant when the list itself is empty, since allow-of-nothing would
+ * suppress everything.
+ */
+export type ListMode = '' | 'allow' | 'deny';
+// from internal/engine.ListMode
+
+/**
  * LoggingLeftover is one action found on a device's last logging page
  * that is still sending logs to this instance but is not the
  * "mikroview" action the current wizard writes (#1373) -- another
@@ -735,6 +1170,40 @@ interface ObservedDest {
 // from internal/watchlist.ObservedDest
 
 /**
+ * Operator is the closed set of comparisons a Condition may apply to its
+ * Field -- see Condition's own doc comment for which operators each
+ * Field accepts and what Values means under each.
+ */
+type Operator = 'equals' | 'notEquals' | 'inSet' | 'notInSet' | 'inCIDR' | 'inRange' | 'matchesClassification';
+// from internal/engine.Operator
+
+/**
+ * ParamDelta is one param's distance from its shipped default -- see
+ * Definition.Distance. Shipped/Current are nil when the param is absent
+ * on that side (added or removed since shipping), not merely zero-
+ * valued, so "never configured" and "explicitly set to the zero value"
+ * stay distinguishable.
+ */
+interface ParamDelta {
+  shipped?: unknown;
+  current?: unknown;
+}
+// from internal/engine.ParamDelta
+
+/**
+ * ParamType is one param's data type -- what ParamSchema declares and
+ * ValidateParams checks a Params value against. The base set is exactly
+ * what issue #401 asked for (int, duration, float, port list, host
+ * list, enum, bool); ParamTypeStringList was added during the
+ * detect.Config field-by-field walk (see shipped_params.go) for
+ * detect.Config.VPNInterfaces, whose values are interface-name glob
+ * patterns ("wireguard1", "wireguard*") -- not IP/CIDR entries, so
+ * ParamTypeHostList's validation would reject every real value of it.
+ */
+type ParamType = 'int' | 'duration' | 'float' | 'portList' | 'hostList' | 'stringList' | 'enum' | 'bool';
+// from internal/engine.ParamType
+
+/**
  * PermittedRecord is one expected verdict's write onto the watchlist --
  * the reversible half of an automatic step (#641).
  *
@@ -781,6 +1250,32 @@ interface PermittedRecord {
 // from internal/flags.PermittedRecord
 
 /**
+ * Provenance is a definition's origin, and -- for a shipped definition
+ * -- the params it shipped with. This is deliberately the *only* place
+ * "stock" is recorded: Definition.Distance is a pure function over
+ * ShippedParams and the definition's current Params, not a separately
+ * maintained override list that could drift from what it claims to
+ * describe. Clearing every override (setting Params back to exactly
+ * ShippedParams) and "resetting to default" are therefore the same
+ * state, not two operations that have to be kept in sync -- see
+ * Distance's own doc comment.
+ */
+interface Provenance {
+  origin: ProvenanceOrigin;
+  /**
+   * ShippedParams is empty/omitted for ProvenanceCustom (a custom
+   * definition has no stock to diff against) and holds the as-shipped
+   * default Params for ProvenanceShipped.
+   */
+  shippedParams?: Record<string, unknown>;
+}
+// from internal/engine.Provenance
+
+/** ProvenanceOrigin records where a definition came from. */
+type ProvenanceOrigin = 'shipped' | 'custom';
+// from internal/engine.ProvenanceOrigin
+
+/**
  * handleDevicesRefused serves every syslog source address the listener
  * gate has refused a line from (issue #1281): not yet a device's
  * sourceIp/acceptedIp, and never carrying a valid enrolment marker
@@ -805,6 +1300,56 @@ export interface RefusedSender {
   note?: string;
 }
 // from internal/api.refusedView
+
+/**
+ * receiptView is engine.Receipt on the wire. The covered window is
+ * mandatory and non-omittable here exactly as it is on the type (#403):
+ * every field of it is spelled out, so a response cannot carry a count
+ * without the window it was counted over.
+ */
+export interface ReplayReceipt {
+  window: windowView;
+  emissionCount: number;
+  sample: sampleView[];
+  sampleTruncated: boolean;
+  corpusTruncated: boolean;
+  anyProvisional: boolean;
+}
+// from internal/api.receiptView
+
+/**
+ * replayResponse carries exactly one of receipt or decline, mirroring
+ * engine.Result's own structural either/or -- a caller must handle the
+ * decline case explicitly rather than reading a short corpus as an
+ * ordinary receipt with a suspiciously small count.
+ */
+export interface ReplayResult {
+  receipt?: ReplayReceipt;
+  decline?: declineView;
+  /**
+   * Current is the same replay run again with the definition's live
+   * params -- the number the candidate's receipt is being compared
+   * against ("would have fired 3 times ... currently: 41", #786).
+   *
+   * It has to be measured here, in this request, rather than read off
+   * anything already counted: the flag time series counts new episodes
+   * over the last 60 minutes and Flag.count is re-fires within one
+   * episode, so neither is the same measurement as a receipt, and
+   * putting either beside one would compare two different questions
+   * (#824, gap 1). Running the identical replay over the identical
+   * corpus with only the params changed is the only like-for-like
+   * answer available, and it costs one more pass over traffic already
+   * in memory.
+   *
+   * Omitted when the candidate is empty: the replay then already ran
+   * with the live params, so the receipt above *is* the current
+   * number, and a copy of it beside itself would say nothing. The
+   * nested value never carries a Current of its own for the same
+   * reason.
+   */
+  current?: ReplayResult;
+}
+// from internal/api.replayResponse
 
 /**
  * lookupResponse is the reputation result plus mikroview's own local
@@ -1098,6 +1643,13 @@ export interface WatchlistBoundary {
 // from internal/watchlist.Boundary
 
 /**
+ * CoverageState is what can be said about whether any pushed firewall
+ * rule could produce an event matching an entry.
+ */
+export type WatchlistCoverage = 'unknown' | 'covered' | 'no-logging' | 'out-of-scope';
+// from internal/engine.CoverageState
+
+/**
  * Entry is one watchlist entry. Source and DestIP are both optional for
  * a non-inverted entry -- zero-value means unscoped ("any source"/"any
  * destination"), which is what makes non-inverted matching a strict
@@ -1301,6 +1853,43 @@ export interface WatchlistPermittedDest {
 }
 // from internal/watchlist.PermittedDest
 
+interface declineView {
+  reason: string;
+  corpusSpan: string;
+  definitionWindow: string;
+}
+// from internal/api.declineView
+
+/**
+ * dispatchView tells an operator whether the detector they authored can
+ * be narrowed by the engine's pre-index, or is consulted on every event.
+ *
+ * Disclosed rather than refused. A detector that watches one source
+ * address gives the pre-index nothing to narrow on, but it is a
+ * legitimate question for an operator to ask, and refusing it to protect
+ * an ingest budget they may not care about is the wrong default for an
+ * observe-only tool. Absorbing the cost silently is the dishonest
+ * option, so the answer travels with the definition -- on the create
+ * response and on every later read of it.
+ */
+interface dispatchView {
+  alwaysConsulted: boolean;
+  reason?: string;
+}
+// from internal/api.dispatchView
+
+/**
+ * learningProgressView is engine.LearningProgress on the wire: the
+ * furthest-along not-yet-ready key's raw progress, in the floor's own
+ * dimensions -- never a pre-baked percentage, so the frontend decides how
+ * (or whether) to collapse "3 of 14 days" into a bar.
+ */
+interface learningProgressView {
+  observedForSeconds: number;
+  samples: number;
+}
+// from internal/api.learningProgressView
+
 interface netClassView {
   category: string;
   source: string;
@@ -1313,3 +1902,38 @@ interface netClassView {
   display: string;
 }
 // from internal/api.netClassView
+
+/**
+ * replayabilityView is issue #403's contract on the wire: a definition
+ * either produces a receipt or declares why it never can. Known is false
+ * only when this binary could not build the definition at all (an id
+ * from a newer build, an envelope whose params no longer satisfy its own
+ * schema) -- reported as its own case rather than as "not replayable",
+ * since "cannot build" and "can never answer" are different facts. See
+ * engine.ReplayabilityOf.
+ */
+interface replayabilityView {
+  known: boolean;
+  capable: boolean;
+  reason?: string;
+}
+// from internal/api.replayabilityView
+
+interface sampleView {
+  at: string;
+  target: string;
+  detail: string;
+  ports?: number[];
+  hosts?: string[];
+  labels?: string[];
+  provisional: boolean;
+}
+// from internal/api.sampleView
+
+interface windowView {
+  start: string;
+  end: string;
+  duration: string;
+  eventCount: number;
+}
+// from internal/api.windowView

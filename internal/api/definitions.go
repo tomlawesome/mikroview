@@ -54,6 +54,8 @@ import (
 // engine.Definition, so the wire shape is visible in one place and a
 // field added to the engine's own struct cannot silently start appearing
 // in an API response.
+//
+//apitype:export Definition
 type definitionView struct {
 	ID          string                       `json:"id"`
 	Name        string                       `json:"name"`
@@ -138,6 +140,8 @@ type definitionView struct {
 // Keys and Ready are always present alongside it. Nearest is omitted
 // when every observed key is ready, and also when no keys have been
 // observed at all -- see learningViewFor.
+//
+//apitype:export LearningState
 type learningView struct {
 	Floor   baselineFloorView     `json:"floor"`
 	Keys    int                   `json:"keys"`
@@ -149,6 +153,8 @@ type learningView struct {
 // this floor does not bind is omitted rather than sent as a
 // meaningless 0 an operator could misread as "zero required" -- the
 // same silence-over-guess rule learningView's own doc comment states.
+//
+//apitype:export LearningFloor
 type baselineFloorView struct {
 	MinDurationSeconds int64 `json:"minDurationSeconds,omitempty"`
 	MinSamples         int   `json:"minSamples,omitempty"`
@@ -355,6 +361,8 @@ func definitionCoverage(d engine.Definition, rulesByDevice map[string][]ingest.F
 // has never completed the optional filter-rule state push, so its rules
 // were never read. MissingDevices names them, sorted, so the gap is
 // visible rather than only implied by a downgraded answer.
+//
+//apitype:export CoverageEvidence
 type coverageEvidence struct {
 	Complete       bool     `json:"complete"`
 	MissingDevices []string `json:"missingDevices,omitempty"`
@@ -1365,6 +1373,8 @@ type replayRequest struct {
 // engine.Result's own structural either/or -- a caller must handle the
 // decline case explicitly rather than reading a short corpus as an
 // ordinary receipt with a suspiciously small count.
+//
+//apitype:export ReplayResult
 type replayResponse struct {
 	Receipt *receiptView `json:"receipt,omitempty"`
 	Decline *declineView `json:"decline,omitempty"`
@@ -1394,6 +1404,8 @@ type replayResponse struct {
 // mandatory and non-omittable here exactly as it is on the type (#403):
 // every field of it is spelled out, so a response cannot carry a count
 // without the window it was counted over.
+//
+//apitype:export ReplayReceipt
 type receiptView struct {
 	Window          windowView   `json:"window"`
 	EmissionCount   int          `json:"emissionCount"`

@@ -8,23 +8,30 @@ export type { RouterIPAddress, RouterTable } from './api'
 // Go type carries an //apitype:export directive.
 import type {
   Action,
+  Definition,
+  DefinitionDetection,
+  DefinitionParamSchema,
+  DetectorScope,
   EventsResult,
   FirewallEvent,
+  LearningState,
   NameSource,
   RouterosStanding,
   RuleCount,
   Scope,
   TimeBucket,
-  WatchlistAddressListRef,
-  WatchlistBoundary,
+  WatchlistCoverage,
   WatchlistExpectation,
   WatchlistIdentity,
-  WatchlistPermittedDest,
-  WatchNight,
-  WatchWindow,
 } from './api.gen'
 export type {
   Action,
+  CoverageEvidence,
+  Definition,
+  DefinitionCondition,
+  DefinitionDetection,
+  DefinitionParamSchema,
+  DetectorScope,
   Device,
   EnrolmentToken,
   EventsResult,
@@ -35,9 +42,14 @@ export type {
   FlagType,
   HostPort,
   HourTopBucket,
+  LearningFloor,
+  LearningState,
+  ListMode,
   LoggingLeftover,
   MACRegistryEntry,
   RefusedSender,
+  ReplayReceipt,
+  ReplayResult,
   ReputationResult,
   RuleCount,
   Scope,
@@ -46,6 +58,7 @@ export type {
   Verdict,
   WatchlistAddressListRef,
   WatchlistBoundary,
+  WatchlistCoverage,
   WatchlistIdentity,
   WatchlistMatch,
   WatchlistPermittedDest,
@@ -559,22 +572,6 @@ type DetectorName =
   | 'off_hours_activity'
   | 'device_silence'
 
-// Mirrors internal/detect.ListMode.
-export type ListMode = '' | 'allow' | 'deny'
-
-// Mirrors internal/detect.Scope's JSON tags. See that type's doc
-// comment (and docs/configuration.md's "Per-detector toggles" section)
-// for exactly which fields each detector consults.
-export interface DetectorScope {
-  hosts?: string[]
-  hostsMode?: ListMode
-  ports?: number[]
-  portsMode?: ListMode
-  classification?: Scope
-  rules?: string[]
-  rulesMode?: ListMode
-}
-
 // One detection definition as the detector-settings page needs it,
 // projected from GET /api/definitions' own envelope (see Definition
 // below). name is the definition's id -- the same string the old
@@ -603,7 +600,7 @@ export interface DetectorSettings {
   // belongs to the binary that ships the logic and cannot be renamed,
   // and reset only means something for one that has stock params to go
   // back to.
-  origin?: DefinitionOrigin
+  origin?: Definition['provenance']['origin']
   // Whether any param currently differs from what the definition shipped
   // with -- Definition.distance flattened to the one bit the bench shows
   // (#787), so a row can say it has been tuned without the panel open.
@@ -622,237 +619,6 @@ export interface DetectorSettings {
   // arrives carrying the conditions, or a draft that carries the scope
   // and the numbers and asks for the conditions to be written.
   structure?: DefinitionDetection
-}
-
-// Mirrors internal/api's definitionView (issue #407) -- one definition
-// as the definitions API serves it: the whole engine envelope, plus the
-// four things a caller cannot derive from it (whether this binary can
-// evaluate it, how far its params are from the shipped defaults, whether
-// it can answer a replay question, and -- for an expectation -- whether
-// anything can actually feed it).
-type DefinitionIntent = 'detection' | 'expectation'
-type DefinitionKind = 'declarative' | 'programmatic'
-type DefinitionOrigin = 'shipped' | 'custom'
-
-// One param's declared type/bounds/description, so a tuning control is
-// rendered from the server's declaration rather than from a second copy
-// of every definition's knobs written in TypeScript -- the duplication
-// the evaluation-engine ADR exists to remove, which re-listing them here
-// would simply move up a layer.
-export interface DefinitionParamSchema {
-  name: string
-  type: 'int' | 'duration' | 'float' | 'portList' | 'hostList' | 'stringList' | 'enum' | 'bool'
-  description: string
-  unit?: string
-  required?: boolean
-  min?: number
-  max?: number
-  enumValues?: string[]
-}
-
-interface DefinitionProvenance {
-  origin: DefinitionOrigin
-  shippedParams?: Record<string, unknown>
-}
-
-// A definition either produces a replay receipt or declares why it never
-// can; known is false only when the server could not build it at all.
-// Kept as three fields rather than collapsed into one, because "cannot
-// build" and "can never answer" are different facts and showing the
-// second for the first would state a property nobody established.
-interface DefinitionReplayability {
-  known: boolean
-  capable: boolean
-  reason?: string
-}
-
-// What one replay covered (internal/api's windowView, engine.Window).
-// Mandatory on a receipt and never omitted: a count without the window it
-// was counted over is the overclaim #403's contract exists to rule out.
-// duration is a Go duration string ("4h12m0s") -- read it with
-// parseGoDurationSeconds, the same way a duration param is read.
-interface ReplayWindow {
-  start: string
-  end: string
-  duration: string
-  eventCount: number
-}
-
-// One emission a replay would have produced (internal/api's sampleView),
-// bounded server-side -- see ReplayReceipt.sampleTruncated.
-interface ReplaySample {
-  at: string
-  target: string
-  detail: string
-  ports?: number[]
-  hosts?: string[]
-  labels?: string[]
-  provisional: boolean
-}
-
-// The answer when the corpus was long enough to answer honestly
-// (internal/api's receiptView, engine.Receipt).
-//
-// The two truncation flags are separate facts and not interchangeable:
-// corpusTruncated means the corpus read was cut short, so emissionCount
-// is a floor rather than a total; sampleTruncated means only that the
-// listed sample is bounded, with emissionCount still exact.
-export interface ReplayReceipt {
-  window: ReplayWindow
-  emissionCount: number
-  sample: ReplaySample[]
-  sampleTruncated: boolean
-  corpusTruncated: boolean
-  anyProvisional: boolean
-}
-
-// The answer when it could not be answered honestly (internal/api's
-// declineView, engine.Decline): the corpus held less traffic than the
-// definition's window needs. corpusSpan and definitionWindow are Go
-// duration strings, like ReplayWindow.duration.
-interface ReplayDecline {
-  reason: string
-  corpusSpan: string
-  definitionWindow: string
-}
-
-// Exactly one of receipt or decline is set, mirroring engine.Result's own
-// structural either/or -- a caller has to handle the decline rather than
-// reading a short corpus as a receipt with a suspiciously small count.
-export interface ReplayResult {
-  receipt?: ReplayReceipt
-  decline?: ReplayDecline
-  // The same replay run again with the definition's live params -- the
-  // number the candidate above is being compared against, "currently: 41"
-  // beside "would have fired 3 times" (#786). Receipt-or-decline exactly
-  // like the outer result, because it is the same kind of answer; it
-  // never carries a `current` of its own.
-  //
-  // Present only where the request carried a candidate. With an empty
-  // candidate the receipt above already *is* the current number, so the
-  // server omits this rather than repeating it.
-  current?: ReplayResult
-}
-
-export interface Definition {
-  id: string
-  name: string
-  description?: string
-  intent: DefinitionIntent
-  kind: DefinitionKind
-  enabled: boolean
-  scope?: DetectorScope
-  params?: Record<string, unknown>
-  paramSchema?: DefinitionParamSchema[]
-  provenance: DefinitionProvenance
-  available: boolean
-  // Present only where a param differs from what the definition shipped
-  // with -- an empty object and an absent key both mean "stock".
-  distance?: Record<string, { shipped?: unknown; current?: unknown }>
-  replay: DefinitionReplayability
-  // Set only for an expectation definition; see WatchlistCoverage.
-  coverage?: WatchlistCoverage
-  // The operator-facing entry an expectation converts back to. Absent
-  // for a detection definition.
-  expectation?: WatchlistExpectation
-  // The structure an operator-authored detector carries: its match
-  // conditions and the aggregation around them (#502). Absent for a
-  // shipped definition, whose structure is Go in the binary, and for an
-  // expectation, whose structure is fixed. Threshold and window are not
-  // here -- they are ordinary params, tuned through the same editor as
-  // every other definition's.
-  detection?: DefinitionDetection
-  // The flag family an operator filed a custom detector under (#829) --
-  // the ink its flags wear on the docket, the fall and the map. Absent
-  // for a shipped definition, whose family the palette already holds by
-  // definition id, and for a custom one nobody has filed yet.
-  family?: string
-  // A shipped declarative detector's own match structure, read back off
-  // the builder that assembled it (#829). Read-only: writing it back
-  // changes nothing. Absent for a custom detection, which carries
-  // `detection` instead, and for a shipped detector whose logic is Go
-  // with no conditions in it to report.
-  structure?: DefinitionDetection
-  // What this definition costs the ingest path. Set only where an
-  // operator chose the conditions that decide it.
-  dispatch?: DefinitionDispatch
-  // Baseline warm-up state (#639) -- absent entirely for a definition
-  // with no warm-up concept (LearningReporter not implemented). See
-  // LearningState's own doc comment for what each field means and
-  // EngineRoomWatchers.svelte for the five states this renders as.
-  learning?: LearningState
-}
-
-// Mirrors internal/api's baselineFloorView JSON shape (#639) -- the
-// minimum history a baseline-backed definition needs before a key can be
-// trusted. Each field carries `omitempty` server-side: a dimension the
-// floor does not bind (BaselineFloor's own Go doc comment) is omitted
-// entirely rather than sent as a meaningless 0, so absent and 0 both
-// mean "no floor on this dimension" and must be treated identically.
-// MinDuration renders as days, MinSamples as samples, both together
-// where both bind (off_hours).
-export interface LearningFloor {
-  minDurationSeconds?: number
-  minSamples?: number
-}
-
-// Mirrors internal/engine.LearningProgress's JSON shape -- how far the
-// single furthest-along not-yet-ready key has gotten.
-interface LearningProgress {
-  observedForSeconds: number
-  samples: number
-}
-
-// Mirrors internal/engine.LearningState's JSON shape (#639): one
-// definition's baseline warm-up status, aggregated live across every
-// key the running engine currently holds -- not a persisted, possibly
-// stale, view (see the issue's "ask the live engine" architecture
-// decision). floor is always present, including when keys is 0.
-// nearest is omitted both when every observed key is ready and when no
-// key has been observed at all, so a caller must check keys/ready
-// before treating an absent nearest as "everything is ready."
-export interface LearningState {
-  floor: LearningFloor
-  keys: number
-  ready: number
-  nearest?: LearningProgress
-}
-
-// The condition language, unchanged from the one expectations and
-// shipped detectors already use -- there is no second one.
-export interface DefinitionCondition {
-  field: string
-  operator: string
-  values: string[]
-}
-
-export interface DefinitionDetection {
-  conditions: DefinitionCondition[]
-  key: string
-  counting: string
-  distinctField?: string
-  // The sentence a raised flag shows. Its placeholders are a closed set
-  // the server validates when the definition is created.
-  detailTemplate: string
-}
-
-// alwaysConsulted is true when the definition's conditions give the
-// engine's dispatch index nothing to narrow on, so it is evaluated
-// against every event rather than only the ones that could match. Such a
-// detector is accepted rather than refused -- reason says what it costs.
-interface DefinitionDispatch {
-  alwaysConsulted: boolean
-  reason?: string
-}
-
-// What GET /api/definitions returns alongside the definitions: whether
-// the pushed filter tables every coverage answer was derived from can
-// honestly be treated as all of them (#367). When complete is false,
-// every definite negative has already been downgraded to 'unknown'
-// server-side, and this is the only place a caller can see why.
-export interface CoverageEvidence {
-  complete: boolean
-  missingDevices?: string[]
 }
 
 // Mirrors internal/entities.Entity's JSON tags (issue #107). type is
@@ -1043,16 +809,6 @@ export function filtersFromSearchParams(params: URLSearchParams): Filters {
     ruleRegex: params.get('ruleRegex') === 'true',
   }
 }
-
-// Mirrors internal/watchlist.CoverageState (#274 item 1): whether
-// anything a router has pushed could actually feed a watchlist entry.
-//
-// 'unknown' is the default and by far the most common -- the router push
-// is optional, so most deployments have nothing to answer from. The UI
-// says nothing at all in that state; only the two definite negatives are
-// worth an operator's attention, and a false one of those is worse than
-// silence.
-export type WatchlistCoverage = 'unknown' | 'covered' | 'no-logging' | 'out-of-scope'
 
 // Mirrors internal/api's PersistenceInfo (#677's settings persistence
 // row) -- which backend this deployment's persisted stores (flags,

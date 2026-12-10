@@ -37,6 +37,8 @@ import (
 // byte-comparing its stored JSON, so a field whose encoding varied
 // between two saves of the same value would silently drop the detector's
 // accumulated window state on an unrelated edit.
+//
+//apitype:export DefinitionDetection
 type DetectionSpec struct {
 	// Conditions is the match language, unchanged from the one
 	// expectations and shipped declarative detectors already use --

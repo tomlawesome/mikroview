@@ -144,9 +144,9 @@
   // startDraftFrom() closes an open row's panel, so the two never
   // coexist and one ref is always the right one.
   let conditionsBarRef = $state<ReturnType<typeof ConditionsBar> | null>(null)
-  let draftKey = $state('perSource')
-  let draftCounting = $state('total')
-  let draftDistinct = $state('destinationAddress')
+  let draftKey = $state<DefinitionDetection['key']>('perSource')
+  let draftCounting = $state<DefinitionDetection['counting']>('total')
+  let draftDistinct = $state<NonNullable<DefinitionDetection['distinctField']>>('destinationAddress')
   let draftTemplate = $state('')
   let draftFamily = $state('')
   // Set while a half-written condition is in the bar -- the sentence
