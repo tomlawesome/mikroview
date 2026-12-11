@@ -142,3 +142,32 @@ func TestCarryForward1626BlankRunsBetweenSettingsReduced(t *testing.T) {
 		t.Errorf("settings lost:\n%q", out)
 	}
 }
+
+// A file with no settings is built from the template, as before the
+// #1629 change: not returned unchanged, and no fatal problem.
+func TestCarryForward1629NoSettingsFileUsesTemplate(t *testing.T) {
+	for name, in := range map[string]string{
+		"empty":        "",
+		"only-comment": "# only a comment\n",
+		"blank-lines":  "\n\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, problems, ok := carrySafely(t, in)
+			if !ok {
+				return
+			}
+			if out == in {
+				t.Errorf("returned unchanged, want a file built from the template; problems: %+v", problems)
+			}
+			if !strings.Contains(out, "# schema:") || !strings.Contains(out, "# layout: 1") {
+				t.Errorf("no template header in the result:\n%.200q", out)
+			}
+			if hasFatal(problems) {
+				t.Errorf("fatal problem reported: %+v", problems)
+			}
+			if strings.TrimSpace(in) != "" && !strings.Contains(out, strings.TrimSpace(in)) {
+				t.Errorf("the operator's comment was lost:\n%.200q", out)
+			}
+		})
+	}
+}
