@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -527,34 +528,196 @@ func TestRepoOutputIsCurrent(t *testing.T) { // 26
 	}
 }
 
+// executedLines returns the lines of src that run something: trimmed, with
+// blank lines and comment lines (leading "#") dropped and a YAML list
+// marker ("- ") removed, so a command named only in a comment never counts.
+func executedLines(src string) []string {
+	var out []string
+	for _, l := range strings.Split(src, "\n") {
+		l = strings.TrimSpace(l)
+		if l == "" || strings.HasPrefix(l, "#") {
+			continue
+		}
+		out = append(out, strings.TrimSpace(strings.TrimPrefix(l, "- ")))
+	}
+	return out
+}
+
+// yamlBlock returns the YAML block that starts with the line indent+key+":"
+// and ends before the next non-blank line indented no deeper than indent
+// (the next job, a top-level comment, or the job's next key), so a check
+// cannot spill into a neighbour.
+func yamlBlock(s, indent, key string) (string, bool) {
+	head := indent + key + ":"
+	lines := strings.Split(s, "\n")
+	start := -1
+	for n, l := range lines {
+		if strings.TrimRight(l, " ") == head {
+			start = n
+			break
+		}
+	}
+	if start < 0 {
+		return "", false
+	}
+	end := len(lines)
+	for n := start + 1; n < len(lines); n++ {
+		l := lines[n]
+		if strings.TrimSpace(l) != "" && len(l)-len(strings.TrimLeft(l, " \t")) <= len(indent) {
+			end = n
+			break
+		}
+	}
+	return strings.Join(lines[start:end], "\n"), true
+}
+
+// runsCommand reports whether line runs words (a command name plus its
+// leading arguments) as a command: the line, unquoted, starts with those
+// words, and any further words the caller requires (like "-check") are
+// among the rest. Extra flags and package patterns are allowed, so a
+// harmless edit like adding -v does not fail the wiring test.
+func runsCommand(line string, words []string, also ...string) bool {
+	f := strings.Fields(strings.Trim(line, `"'`))
+	if len(f) < len(words) {
+		return false
+	}
+	for i, w := range words {
+		if f[i] != w {
+			return false
+		}
+	}
+	for _, a := range also {
+		found := false
+		for _, x := range f[len(words):] {
+			if x == a {
+				found = true
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}
+
+// goToolLine reports whether line runs `go <sub>` on a package pattern
+// (an argument starting with "./"), and not as -h, -help or -n, which
+// print help or the commands without doing the work.
+func goToolLine(line, sub string) bool {
+	if !runsCommand(line, []string{"go", sub}) {
+		return false
+	}
+	pkg := false
+	for _, a := range strings.Fields(strings.Trim(line, `"'`))[2:] {
+		if strings.HasPrefix(a, "-") {
+			switch strings.TrimLeft(a, "-") {
+			case "h", "help", "n":
+				return false
+			}
+		}
+		pkg = pkg || strings.HasPrefix(a, "./")
+	}
+	return pkg
+}
+
+var shellFuncStart = regexp.MustCompile(`^(function\s+)?[A-Za-z_][A-Za-z0-9_]*\s*\(\)`)
+
+// precheckRuns reports whether precheck.sh runs the -check command on a
+// line that can actually execute. Deliberately not a shell parser; the
+// rules are: stop at the first top-level `exit`; skip function bodies
+// (a column-0 `name()` up to a column-0 `}`); skip comment, echo and `:`
+// lines; the command must start the line or follow a `||` or `&&` guard,
+// and that guard must not be a constant short-circuit (`true ||`,
+// `false &&`).
+func precheckRuns(src string) bool {
+	inFunc := false
+	for _, raw := range strings.Split(src, "\n") {
+		if inFunc {
+			if strings.HasPrefix(raw, "}") {
+				inFunc = false
+			}
+			continue
+		}
+		if shellFuncStart.MatchString(raw) {
+			inFunc = !strings.Contains(raw, "}")
+			continue
+		}
+		if raw == "exit" || strings.HasPrefix(raw, "exit ") {
+			return false
+		}
+		l := strings.TrimSpace(raw)
+		if l == "" || strings.HasPrefix(l, "#") || strings.HasPrefix(l, "echo ") || strings.HasPrefix(l, ":") {
+			continue
+		}
+		i := strings.Index(l, "go run ./scripts/apitypes")
+		if i < 0 || !runsCommand(l[i:], []string{"go", "run", "./scripts/apitypes"}, "-check") {
+			continue
+		}
+		pre := strings.TrimSpace(l[:i])
+		constant := false
+		for _, c := range []string{"true ||", "true||", "false &&", "false&&"} {
+			if strings.Contains(pre, c) {
+				constant = true
+			}
+		}
+		guarded := pre == "" || strings.HasSuffix(pre, "||") || strings.HasSuffix(pre, "&&")
+		if guarded && !constant {
+			return true
+		}
+	}
+	return false
+}
+
 func TestCheckIsWiredIn(t *testing.T) { // 27
-	const cmd = "go run ./scripts/apitypes -check"
 	root := filepath.Join("..", "..")
 	ci, err := os.ReadFile(filepath.Join(root, ".gitlab-ci.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := string(ci)
-	i := strings.Index(s, "\nlint:go:\n")
-	if i < 0 {
-		t.Fatal("lint:go job not found")
+	job, ok := yamlBlock(string(ci), "", "lint:go")
+	if !ok {
+		t.Fatal(".gitlab-ci.yml: lint:go job not found")
 	}
-	job := s[i+1:]
-	if end := strings.Index(job[1:], "\n\n#"); end >= 0 {
-		job = job[:end+1]
+	for _, l := range strings.Split(job, "\n") {
+		// Anywhere in the block, including nested under a rules: entry.
+		l = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "- "))
+		if v, found := strings.CutPrefix(l, "allow_failure:"); found {
+			if v, _, _ = strings.Cut(v, "#"); strings.TrimSpace(v) != "false" {
+				t.Errorf(".gitlab-ci.yml: lint:go has allow_failure:%s; a failing -check must fail the job", v)
+			}
+		}
 	}
-	if !strings.Contains(job, cmd) {
-		t.Errorf("lint:go does not run %q", cmd)
+	script, ok := yamlBlock(job, "  ", "script")
+	if !ok {
+		t.Fatal(".gitlab-ci.yml: lint:go has no script: list")
 	}
-	if v, c := strings.Index(job, "go vet ./..."), strings.Index(job, cmd); c >= 0 && c < v {
-		t.Errorf("-check must come after go build and go vet")
+	// Some go build and some go vet line must come before a line that
+	// runs the check; the order is judged on that line, not on whichever
+	// line of each kind happens to come first.
+	const check = "go run ./scripts/apitypes -check"
+	sawBuild, sawVet, sawCheck, ordered := false, false, false, false
+	for _, l := range executedLines(script) {
+		switch {
+		case goToolLine(l, "build"):
+			sawBuild = true
+		case goToolLine(l, "vet"):
+			sawVet = true
+		case runsCommand(l, []string{"go", "run", "./scripts/apitypes"}, "-check"):
+			sawCheck = true
+			ordered = ordered || (sawBuild && sawVet)
+		}
+	}
+	if !sawCheck {
+		t.Errorf(".gitlab-ci.yml: lint:go script: has no %q line", check)
+	} else if !ordered {
+		t.Errorf(".gitlab-ci.yml: lint:go script: no %q line has both a `go build ./<pkg>` and a `go vet ./<pkg>` line before it", check)
 	}
 	pre, err := os.ReadFile(filepath.Join(root, "scripts", "precheck.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(pre), cmd) {
-		t.Errorf("scripts/precheck.sh does not run %q", cmd)
+	if !precheckRuns(string(pre)) {
+		t.Errorf("scripts/precheck.sh: no line that can run %q (before any top-level exit, outside a function, not short-circuited by true || or :)", "go run ./scripts/apitypes -check")
 	}
 	jscpd, err := os.ReadFile(filepath.Join(root, ".jscpd.json"))
 	if err != nil {

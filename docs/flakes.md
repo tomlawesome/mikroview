@@ -13,6 +13,10 @@ testing-and-ci skill (owner, 2026-09-08).
 - 2026-12-04 · ea2a6ed5 (batch-a into dev MR !1363) · pipeline 6419, `gate:scenarios 3/4` (job 77384), **chromium** · `FAIL no console errors -- got ["…401 (Unauthorized) [GET …/api/events?rule=mv1283-scan&limit=500]"]`. The retry on the same commit (job 77484) passed it. Second sighting; not WebKit-only.
 - 2026-10-02 · 8759b3ac (dev, v0.7.0 audit head) · local `scripts/gate-local.sh --browser webkit --shards 4`, first full run, shard 3/4 · `FAIL no console errors -- got ["Failed to load resource: the server responded with a status of 401 (Unauthorized)"]`; the rest of the scenario passed. The second WebKit run of the same commit passed it.
 
+## TestObserveAndPermittedSurviveRestart: Flush hits its context deadline (internal/engine)
+
+- 2026-12-10 · 14e233aa9 (batch-b into dev MR !1394) · pipeline 7095, `test:go` (job 84293) · `definitions_expectations_test.go:579: Flush: context deadline exceeded` in TestObserveAndPermittedSurviveRestart; internal/engine took 129s against 68s on the previous run. The retry on the same commit (job 84318) passed it.
+
 ## TestOneNudgeCatchesUpOnAWholeBurst: times out waiting for one nudge (internal/engine)
 
 - 2026-12-10 · 8f1800135 (batch-b into dev MR !1394) · pipeline 7091, `test:go` (job 84233) · `engine_test.go:186: timed out waiting for one nudge to cover the whole burst`. The retry on the same commit (job 84258) passed it. Nothing in the batch touches the nudge path.

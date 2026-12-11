@@ -77,8 +77,11 @@ describe('startStatement (#795)', () => {
     // An older backend, or a fixture written before #795. The surface
     // goes back to saying nothing rather than guessing a boot time from
     // some other stamp -- an inferred claim about provenance is worse
-    // than no claim.
-    expect(startStatement(stats(), at(0))).toBeNull()
+    // than no claim. statsExtras() sets a liveSince, so take it out:
+    // the guard under test is the missing field, not the window.
+    const older: Partial<Stats> = stats()
+    delete older.liveSince
+    expect(startStatement(older as Stats, at(0))).toBeNull()
   })
 
   it('says nothing before the first fetch lands', () => {

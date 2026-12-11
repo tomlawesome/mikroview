@@ -446,7 +446,7 @@ workflow:
 # fetches; a fixed key (not lockfile- or go.mod-keyed) because nothing in
 # the repo names which fixture versions exist -- the registry does, and
 # the script itself decides what is missing. Both jobs run as root in an
-# unmodified golang:1.27.4 container, so there is no cross-uid risk here.
+# unmodified golang:1.27.5 container, so there is no cross-uid risk here.
 .upgrade_fixtures_cache_entry: &upgrade_fixtures_cache_entry
   key: upgrade-fixtures
   paths:
@@ -774,7 +774,7 @@ lint:go:
   needs:
     - {job: release_readiness, optional: true}
   tags: [light]
-  image: golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5
+  image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
   <<: [*dev_or_mr_code, *git_safe]
   script:
     - go build ./...
@@ -979,7 +979,7 @@ lint:supply-chain-pins:
 test:go:
   stage: test
   # Stays on big: peaks at ~7.2 GB, over the light lane's 6 GB cap.
-  image: golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5
+  image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
   # Not gated by #1038, and must not be: five tests read
   # docs/configuration.md and assert on its contents (ca_docs_test.go,
   # migrate_cli_test.go, internal/api/route_docs_test.go,
@@ -1149,7 +1149,7 @@ test:build-checks:
 test:postgres:
   stage: test
   tags: [light]
-  image: golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5
+  image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
   <<: *dev_or_mr_code_heavy
   # #1304 item E8: shared with test:go above -- see
   # upgrade_fixtures_cache_entry and the comment on test:go's cache.
@@ -2310,7 +2310,7 @@ security:govulncheck:
   needs:
     - {job: release_readiness, optional: true}
   tags: [light]
-  image: golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5
+  image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
   <<: [*dev_or_mr_code, *git_safe]
   script:
     - go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
@@ -2347,7 +2347,7 @@ security:govulncheck:
 security:fuzz:
   stage: security
   tags: [light]
-  image: golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5
+  image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
   <<: [*dev_or_mr_code_heavy, *git_safe]
   timeout: 15m
   script:
@@ -3304,7 +3304,7 @@ check:upgrade-fixture-recorded:
 
 chr-exercise:run:
   stage: chr-exercise
-  image: golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5
+  image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
   # #952: this job pushes chr/last-run.json to the chr-reports branch on
   # every run (scripts/chr-report.sh) and, on a fully clean exercise, also
   # pushes a branch and opens a merge request

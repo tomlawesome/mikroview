@@ -259,7 +259,11 @@ describe('Metrics', () => {
   })
 
   it('says nothing at all when the server sends no liveSince', () => {
-    // The base fixture is a pre-#795 stats payload.
+    // A pre-#795 stats payload: statsExtras() sets a liveSince, so the
+    // base fixture needs it taken out.
+    const older: Partial<Stats> = { ...stats }
+    delete older.liveSince
+    appState.stats = older as Stats
     const { container } = render(Metrics)
     expect(statement(container)).toBeNull()
   })
