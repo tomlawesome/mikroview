@@ -128,6 +128,14 @@ rewritten.
 
 ### Fixed
 
+- **Carry forward no longer crashes on unusual line-break characters**
+  (#1629). A config file holding U+0085, U+2028, U+2029 or a carriage return
+  on its own could crash Carry forward in the config editor, or come out with
+  settings missing or moved. Such a file is now left unchanged, with a message
+  that names the character and its line and says to delete or retype it.
+- **Carry forward keeps blank lines inside multi-line values** (#1626). Runs
+  of blank lines inside a `|` or `>` value were reduced to one. They now stay
+  as written. Runs of blank lines between settings are still reduced to one.
 - **The doors panel shows rules that accept new connections** (#1638). An
   input accept rule with `connection-state=new`, or with a negated state such
   as `!invalid`, lets new connections in from the internet and now shows as a
