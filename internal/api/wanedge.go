@@ -441,16 +441,23 @@ func admitsNewConnections(states ingest.RouterOSList) bool {
 	if len(states) == 0 {
 		return true
 	}
-	negated, hasNew := false, false
+	negated, hasNew, named := false, false, false
 	for _, st := range states {
 		st = strings.TrimSpace(st)
 		if strings.HasPrefix(st, "!") {
 			negated = true
 			st = strings.TrimSpace(st[1:])
 		}
+		if st != "" {
+			named = true
+		}
 		if strings.EqualFold(st, "new") {
 			hasNew = true
 		}
+	}
+	if !named && !negated {
+		// Only empty elements: no state is named, so any state matches.
+		return true
 	}
 	return hasNew != negated
 }

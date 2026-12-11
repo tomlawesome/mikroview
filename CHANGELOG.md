@@ -128,6 +128,11 @@ rewritten.
 
 ### Fixed
 
+- **The doors panel shows rules that accept new connections** (#1638). An
+  input accept rule with `connection-state=new`, or with a negated state such
+  as `!invalid`, lets new connections in from the internet and now shows as a
+  door. Before, every rule that named a connection state was left out. Rules
+  that only accept `established`, `related` or `untracked` are still left out.
 - **The doors panel counts rules written for "any interface except"**
   (#1634). A rule allowed in on any interface except a list (`!LAN`) or except
   one interface (`!ether2`) now shows as a door when the internet side is not
