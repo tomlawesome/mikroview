@@ -600,6 +600,26 @@ func runsCommand(line string, words []string, also ...string) bool {
 	return true
 }
 
+// goToolLine reports whether line runs `go <sub>` on a package pattern
+// (an argument starting with "./"), and not as -h, -help or -n, which
+// print help or the commands without doing the work.
+func goToolLine(line, sub string) bool {
+	if !runsCommand(line, []string{"go", sub}) {
+		return false
+	}
+	pkg := false
+	for _, a := range strings.Fields(strings.Trim(line, `"'`))[2:] {
+		if strings.HasPrefix(a, "-") {
+			switch strings.TrimLeft(a, "-") {
+			case "h", "help", "n":
+				return false
+			}
+		}
+		pkg = pkg || strings.HasPrefix(a, "./")
+	}
+	return pkg
+}
+
 var shellFuncStart = regexp.MustCompile(`^(function\s+)?[A-Za-z_][A-Za-z0-9_]*\s*\(\)`)
 
 // precheckRuns reports whether precheck.sh runs the -check command on a
@@ -659,7 +679,9 @@ func TestCheckIsWiredIn(t *testing.T) { // 27
 		t.Fatal(".gitlab-ci.yml: lint:go job not found")
 	}
 	for _, l := range strings.Split(job, "\n") {
-		if v, found := strings.CutPrefix(l, "  allow_failure:"); found {
+		// Anywhere in the block, including nested under a rules: entry.
+		l = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "- "))
+		if v, found := strings.CutPrefix(l, "allow_failure:"); found {
 			if v, _, _ = strings.Cut(v, "#"); strings.TrimSpace(v) != "false" {
 				t.Errorf(".gitlab-ci.yml: lint:go has allow_failure:%s; a failing -check must fail the job", v)
 			}
@@ -669,34 +691,26 @@ func TestCheckIsWiredIn(t *testing.T) { // 27
 	if !ok {
 		t.Fatal(".gitlab-ci.yml: lint:go has no script: list")
 	}
-	// Each command must be its own executed script line, in this order.
-	type step struct {
-		name  string
-		words []string
-		also  []string
-	}
-	steps := []step{
-		{"go build", []string{"go", "build"}, nil},
-		{"go vet", []string{"go", "vet"}, nil},
-		{"go run ./scripts/apitypes -check", []string{"go", "run", "./scripts/apitypes"}, []string{"-check"}},
-	}
-	at := make([]int, len(steps))
-	for i, s := range steps {
-		at[i] = -1
-		for n, l := range executedLines(script) {
-			if runsCommand(l, s.words, s.also...) {
-				at[i] = n
-				break
-			}
-		}
-		if at[i] < 0 {
-			t.Errorf(".gitlab-ci.yml: lint:go script: has no %q line", s.name)
+	// Some go build and some go vet line must come before a line that
+	// runs the check; the order is judged on that line, not on whichever
+	// line of each kind happens to come first.
+	const check = "go run ./scripts/apitypes -check"
+	sawBuild, sawVet, sawCheck, ordered := false, false, false, false
+	for _, l := range executedLines(script) {
+		switch {
+		case goToolLine(l, "build"):
+			sawBuild = true
+		case goToolLine(l, "vet"):
+			sawVet = true
+		case runsCommand(l, []string{"go", "run", "./scripts/apitypes"}, "-check"):
+			sawCheck = true
+			ordered = ordered || (sawBuild && sawVet)
 		}
 	}
-	for i := 1; i < len(steps); i++ {
-		if at[i-1] >= 0 && at[i] >= 0 && at[i] < at[i-1] {
-			t.Errorf(".gitlab-ci.yml: lint:go script: runs %q before %q; it must come after", steps[i].name, steps[i-1].name)
-		}
+	if !sawCheck {
+		t.Errorf(".gitlab-ci.yml: lint:go script: has no %q line", check)
+	} else if !ordered {
+		t.Errorf(".gitlab-ci.yml: lint:go script: no %q line has both a `go build ./<pkg>` and a `go vet ./<pkg>` line before it", check)
 	}
 	pre, err := os.ReadFile(filepath.Join(root, "scripts", "precheck.sh"))
 	if err != nil {
