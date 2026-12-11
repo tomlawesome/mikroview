@@ -279,7 +279,10 @@ describe('the restart statement (#795)', () => {
   })
 
   it('says nothing at all when the server sends no liveSince', async () => {
-    appState.stats = statsWith({})
+    // statsExtras() sets a liveSince; an older server sends none at all.
+    const older: Partial<Stats> = statsWith({})
+    delete older.liveSince
+    appState.stats = older as Stats
     const { container } = await draw()
     expect(chip(container)).toBeNull()
   })
