@@ -646,7 +646,9 @@ class WizardRun {
   // token because wizardState clears its own copy once the enrolment call
   // is made, and POST /api/tokens re-checks the same one (#1202). On
   // 'failed' the enrolment is forgotten here: no step may claim a live
-  // token the operator has no block for.
+  // token the operator has no block for. The commands go too: the new
+  // enrolment has already replaced the one the old block carries, so
+  // that block is dead and must not be left to show or copy (#1636).
   private async mintAt(address: string, password: string): Promise<MintOutcome> {
     const walkMintedAt = wizardState.walkMintedAt
     wizardState.enrolExpectedAddress = address
@@ -654,6 +656,7 @@ class WizardRun {
     const outcome = await wizardState.mintEnrolmentToken(() => this.ensureIngestToken(password))
     if (outcome === 'failed') {
       wizardState.enrolment = null
+      wizardState.commands = null
       wizardState.enrolmentMintedAt = ''
       wizardState.walkMintedAt = walkMintedAt
     }

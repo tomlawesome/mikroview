@@ -128,6 +128,15 @@ rewritten.
 
 ### Fixed
 
+- **Smaller history limits whose clean-up fails no longer claim nothing
+  changed.** The new limits are saved and in force; the reply now says so,
+  and that old history could not be removed yet, with the reason (#1636).
+- **An event that arrives as history is being turned off is no longer counted
+  as kept**, so turning history back on writes it instead of skipping it
+  (#1636).
+- **A re-enrol in setup whose token request fails no longer leaves the old
+  block on screen.** That block's enrolment had already been replaced, so
+  there is now nothing to show or copy; the failure message stays (#1636).
 - **The doors panel counts rules written for "any interface except"**
   (#1634). A rule allowed in on any interface except a list (`!LAN`) or except
   one interface (`!ether2`) now shows as a door when the internet side is not
