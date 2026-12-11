@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tomlawesome/mikroview/internal/ingest"
 	"github.com/tomlawesome/mikroview/internal/store"
 )
 
@@ -259,10 +260,11 @@ func (s *Server) wanDoorsForDevice(device, wan string) wanDeviceDoors {
 	// conditions are ruled out, either of which would make "from the
 	// internet" a claim this endpoint cannot back:
 	//
-	//   - a non-empty ConnectionState: `accept connection-state=
-	//     established,related` answers only-already-open connections,
-	//     never a fresh one arriving from the internet, and a real
-	//     router's input chain is full of exactly this rule.
+	//   - a ConnectionState that cannot admit new connections:
+	//     `accept connection-state=established,related` answers only
+	//     already-open connections, never a fresh one arriving from the
+	//     internet, and a real router's input chain is full of exactly
+	//     this rule (see admitsNewConnections, #1638).
 	//   - a non-empty SrcAddress/SrcAddressList: the rule restricts who
 	//     may use it, and this endpoint has no way to tell whether that
 	//     restriction names the internet or the operator's own LAN
@@ -295,7 +297,7 @@ func (s *Server) wanDoorsForDevice(device, wan string) wanDeviceDoors {
 			if !strings.EqualFold(rule.Chain, "input") || !strings.EqualFold(rule.Action, "accept") {
 				continue
 			}
-			if len(rule.ConnectionState) > 0 {
+			if !admitsNewConnections(rule.ConnectionState) {
 				continue
 			}
 			ifaceMatch := wanInterfaceMatch(rule.InInterface, wan)
@@ -426,4 +428,29 @@ func (s *Server) wanDoorsForDevice(device, wan string) wanDeviceDoors {
 	}
 
 	return out
+}
+
+// admitsNewConnections reports whether an accept rule's connection-state
+// match can let a fresh connection in (#1638). An empty list matches any
+// state, so it admits new. If any element starts with "!" the whole list
+// is one negated set: strip the "!" from every element and the rule
+// admits new iff "new" is not in the set. With no "!" anywhere it admits
+// new iff "new" is in the list. Names compare case-insensitively after
+// trimming spaces; empty elements are ignored.
+func admitsNewConnections(states ingest.RouterOSList) bool {
+	if len(states) == 0 {
+		return true
+	}
+	negated, hasNew := false, false
+	for _, st := range states {
+		st = strings.TrimSpace(st)
+		if strings.HasPrefix(st, "!") {
+			negated = true
+			st = strings.TrimSpace(st[1:])
+		}
+		if strings.EqualFold(st, "new") {
+			hasNew = true
+		}
+	}
+	return hasNew != negated
 }
