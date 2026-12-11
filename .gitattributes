@@ -1,3 +1,0 @@
-# Written by scripts/apitypes from the Go API types; regenerate, never edit.
-# Folded in merge request diffs on GitLab and in language stats on GitHub.
-frontend/src/lib/api.gen.ts gitlab-generated=true linguist-generated=true
