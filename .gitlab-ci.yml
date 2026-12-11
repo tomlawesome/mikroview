@@ -216,6 +216,7 @@ workflow:
   - "**/*.yaml"
   - "**/*.toml"
   - ".shellcheckrc"
+  - ".gitattributes"
   - "**/*.sh"
   - "**/*.bash"
   - "**/*.py"
