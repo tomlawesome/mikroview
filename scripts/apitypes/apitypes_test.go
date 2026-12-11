@@ -527,6 +527,40 @@ func TestRepoOutputIsCurrent(t *testing.T) { // 26
 	}
 }
 
+// executedLines returns the lines of src that run something: trimmed, with
+// blank lines and comment lines (leading "#") dropped and a YAML list
+// marker ("- ") removed, so a command named only in a comment never counts.
+func executedLines(src string) []string {
+	var out []string
+	for _, l := range strings.Split(src, "\n") {
+		l = strings.TrimSpace(l)
+		if l == "" || strings.HasPrefix(l, "#") {
+			continue
+		}
+		out = append(out, strings.TrimSpace(strings.TrimPrefix(l, "- ")))
+	}
+	return out
+}
+
+// yamlBlock returns the top-level YAML block that starts with the line
+// key+":" and ends before the next line starting in column 0 (the next job
+// or a top-level comment), so a check cannot spill into a neighbour.
+func yamlBlock(s, key string) (string, bool) {
+	i := strings.Index(s, "\n"+key+":\n")
+	if i < 0 {
+		return "", false
+	}
+	lines := strings.Split(s[i+1:], "\n")
+	end := len(lines)
+	for n := 1; n < len(lines); n++ {
+		if l := lines[n]; l != "" && l[0] != ' ' && l[0] != '\t' {
+			end = n
+			break
+		}
+	}
+	return strings.Join(lines[:end], "\n"), true
+}
+
 func TestCheckIsWiredIn(t *testing.T) { // 27
 	const cmd = "go run ./scripts/apitypes -check"
 	root := filepath.Join("..", "..")
@@ -534,26 +568,41 @@ func TestCheckIsWiredIn(t *testing.T) { // 27
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := string(ci)
-	i := strings.Index(s, "\nlint:go:\n")
-	if i < 0 {
+	job, ok := yamlBlock(string(ci), "lint:go")
+	if !ok {
 		t.Fatal("lint:go job not found")
 	}
-	job := s[i+1:]
-	if end := strings.Index(job[1:], "\n\n#"); end >= 0 {
-		job = job[:end+1]
+	// Each command must be its own executed script line, in this order.
+	at := map[string]int{}
+	order := []string{"go build ./...", "go vet ./...", cmd}
+	for n, l := range executedLines(job) {
+		for _, c := range order {
+			if _, seen := at[c]; !seen && l == c {
+				at[c] = n
+			}
+		}
 	}
-	if !strings.Contains(job, cmd) {
-		t.Errorf("lint:go does not run %q", cmd)
+	for _, c := range order {
+		if _, seen := at[c]; !seen {
+			t.Errorf("lint:go does not run %q", c)
+		}
 	}
-	if v, c := strings.Index(job, "go vet ./..."), strings.Index(job, cmd); c >= 0 && c < v {
-		t.Errorf("-check must come after go build and go vet")
+	if len(at) == len(order) && !(at[order[0]] < at[order[1]] && at[order[1]] < at[order[2]]) {
+		t.Errorf("lint:go must run %q, then %q, then %q", order[0], order[1], order[2])
 	}
 	pre, err := os.ReadFile(filepath.Join(root, "scripts", "precheck.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(pre), cmd) {
+	// The run line, not the header comment or the `echo "+ ..."` banner
+	// (which ends in a quote): a non-comment line ending in the command.
+	runs := false
+	for _, l := range executedLines(string(pre)) {
+		if strings.HasSuffix(l, cmd) {
+			runs = true
+		}
+	}
+	if !runs {
 		t.Errorf("scripts/precheck.sh does not run %q", cmd)
 	}
 	jscpd, err := os.ReadFile(filepath.Join(root, ".jscpd.json"))
