@@ -140,6 +140,9 @@ func CarryForward(text, writtenBy string) (string, []Change, []TextProblem) {
 // problems are only the ones the rewrite itself met, on the lines of the
 // text it was given.
 func rewriteForward(text, writtenBy string) (string, []Change, []TextProblem) {
+	if p := otherLineBreaks(text); len(p) > 0 {
+		return text, nil, p
+	}
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
 		return text, nil, nil
@@ -152,6 +155,9 @@ func rewriteForward(text, writtenBy string) (string, []Change, []TextProblem) {
 	}
 
 	lines := splitLines(text)
+	if bad, ok := positionsAgree(&doc, lines); !ok {
+		return text, nil, []TextProblem{misreadProblem(bad)}
+	}
 	origLine := make([]int, len(lines))
 	for i := range origLine {
 		origLine[i] = i + 1
@@ -229,6 +235,15 @@ func rewriteForward(text, writtenBy string) (string, []Change, []TextProblem) {
 		return text, nil, []TextProblem{{Severity: TextFatal,
 			Message: "Carry forward could not read the file back after removing old keys (" + err.Error() + ") -- nothing was changed"}}
 	}
+	if bad, ok := positionsAgree(&doc2, lines); !ok {
+		if bad >= 1 && bad <= len(origLine) {
+			bad = origLine[bad-1]
+		} else {
+			bad = 0
+		}
+		return text, nil, []TextProblem{misreadProblem(bad)}
+	}
+	inValue, keep := valueLines(documentRoot(&doc2), lines)
 	topLevel := map[string]bool{}
 	for _, sec := range layoutSections {
 		for _, k := range sec.Keys {
@@ -278,9 +293,10 @@ func rewriteForward(text, writtenBy string) (string, []Change, []TextProblem) {
 	type section struct {
 		key    string
 		start  int
-		lines  []string
+		lines  []textLine
 		origAt int
 	}
+	at := func(l int) textLine { return textLine{s: lines[l], inValue: inValue[l], keep: keep[l]} }
 	var anchors []int
 	for i := range anchorKey {
 		anchors = append(anchors, i)
@@ -308,15 +324,15 @@ func rewriteForward(text, writtenBy string) (string, []Change, []TextProblem) {
 	for i := len(sections) - 1; i >= 0; i-- {
 		for l := sections[i].start; l < end; l++ {
 			if !chrome[l] {
-				sections[i].lines = append(sections[i].lines, lines[l])
+				sections[i].lines = append(sections[i].lines, at(l))
 			}
 		}
 		end = sections[i].start
 	}
-	var preamble []string
+	var preamble []textLine
 	for l := 0; l < end; l++ {
 		if !chrome[l] {
-			preamble = append(preamble, lines[l])
+			preamble = append(preamble, at(l))
 		}
 	}
 
@@ -351,27 +367,38 @@ func rewriteForward(text, writtenBy string) (string, []Change, []TextProblem) {
 		changes = append(changes, Change{Kind: "moved", Key: s.key, Line: s.origAt, Note: "moved " + where})
 	}
 
-	out := []string{HeaderLines(Header{Schema: CurrentSchema, WrittenBy: writtenBy, Layout: CurrentLayout}), ""}
+	var out []textLine
+	layout := func(text string) {
+		for _, l := range splitLines(text) {
+			out = append(out, textLine{s: l})
+		}
+		out = append(out, textLine{})
+	}
+	layout(HeaderLines(Header{Schema: CurrentSchema, WrittenBy: writtenBy, Layout: CurrentLayout}))
 	if body := trimBlank(preamble); len(body) > 0 {
 		out = append(out, body...)
-		out = append(out, "")
+		out = append(out, textLine{})
 	}
 	next := 0
 	for s := range layoutSections {
-		out = append(out, layoutSections[s].Banner, "")
+		layout(layoutSections[s].Banner)
 		for ; next < len(order); next++ {
 			if sec, _ := layoutPosition(sections[order[next]].key); sec != s {
 				break
 			}
 			out = append(out, trimBlank(sections[order[next]].lines)...)
-			out = append(out, "")
+			out = append(out, textLine{})
 		}
 	}
 	for ; next < len(order); next++ {
 		out = append(out, trimBlank(sections[order[next]].lines)...)
-		out = append(out, "")
+		out = append(out, textLine{})
 	}
-	result := joinLines(collapseBlankRuns(trimBlank(splitLines(strings.Join(out, "\n")))))
+	var kept []string
+	for _, l := range collapseBlankRuns(trimBlank(out)) {
+		kept = append(kept, l.s)
+	}
+	result := joinLines(kept)
 
 	sort.SliceStable(changes, func(a, b int) bool { return changes[a].Line < changes[b].Line })
 	return result, changes, stuck
@@ -503,28 +530,294 @@ func nextCodeLineIsTopLevel(lines []string, i int) bool {
 	return true
 }
 
-// trimBlank drops leading and trailing blank lines.
-func trimBlank(lines []string) []string {
-	for len(lines) > 0 && strings.TrimSpace(lines[0]) == "" {
+// textLine is one line of the rewrite, with what the YAML reader says
+// about it (#1626). inValue: the line is part of a value that runs over
+// several lines (a | or > block, or a quoted or plain value folded onto
+// more lines), so it is kept exactly, blank or not. keep: the line is
+// part of a |+ or >+ block, whose value would take in any blank line
+// written after it.
+type textLine struct {
+	s       string
+	inValue bool
+	keep    bool
+}
+
+func (l textLine) blank() bool { return strings.TrimSpace(l.s) == "" }
+
+// trimBlank drops leading and trailing blank lines that are not part of
+// a value.
+func trimBlank(lines []textLine) []textLine {
+	for len(lines) > 0 && lines[0].blank() && !lines[0].inValue {
 		lines = lines[1:]
 	}
-	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+	for len(lines) > 0 && lines[len(lines)-1].blank() && !lines[len(lines)-1].inValue {
 		lines = lines[:len(lines)-1]
 	}
 	return lines
 }
 
-// collapseBlankRuns turns every run of blank lines into one, so a banner
-// or key taken out does not leave a gap behind it.
-func collapseBlankRuns(lines []string) []string {
-	var out []string
-	for i, l := range lines {
-		if strings.TrimSpace(l) == "" && i > 0 && strings.TrimSpace(lines[i-1]) == "" {
+// collapseBlankRuns turns every run of blank lines between settings into
+// one, so a banner or key taken out does not leave a gap behind it.
+// Blank lines inside a value stay as written, and no blank line is put
+// after a |+ or >+ block, where it would become part of the value.
+func collapseBlankRuns(lines []textLine) []textLine {
+	var out []textLine
+	for _, l := range lines {
+		if l.blank() && !l.inValue && len(out) > 0 && (out[len(out)-1].blank() || out[len(out)-1].keep) {
 			continue
 		}
 		out = append(out, l)
 	}
 	return out
+}
+
+// otherLineBreaks reports each line of text holding a character the YAML
+// reader takes as a line break but splitLines does not (#1629): U+0085,
+// U+2028, U+2029, or a carriage return not followed by a line feed. The
+// reader then numbers lines differently from the text Carry forward
+// rearranges, and inside a quoted value the character is part of the
+// value, not a break, so no single numbering is right for both: such a
+// file is refused rather than rewritten on a guess.
+func otherLineBreaks(text string) []TextProblem {
+	var out []TextProblem
+	line, reported := 1, 0
+	rs := []rune(text)
+	for i, r := range rs {
+		name := ""
+		switch {
+		case r == '\n':
+			line++
+		case r == '\r' && (i+1 == len(rs) || rs[i+1] != '\n'):
+			name = "U+000D (a carriage return on its own)"
+		case r == '\u0085':
+			name = "U+0085 (next line)"
+		case r == '\u2028':
+			name = "U+2028 (line separator)"
+		case r == '\u2029':
+			name = "U+2029 (paragraph separator)"
+		}
+		if name == "" || reported == line {
+			continue
+		}
+		reported = line
+		hint := ""
+		if r != '\r' {
+			hint = fmt.Sprintf(" If the character belongs in a value, put the value in double quotes and write it as \\u%04X instead.", r)
+		}
+		out = append(out, TextProblem{Line: line, Severity: TextFatal, Message: fmt.Sprintf(
+			"Line %d holds an unusual line-break character, %s, so Carry forward cannot safely rearrange this file -- nothing was changed. Delete or retype that character, then carry forward again.%s",
+			line, name, hint)})
+	}
+	return out
+}
+
+// positionsAgree checks the YAML reader's positions against lines before
+// any of them is used as an index (#1629): every node must start on a
+// line lines has, and every plain top-level key must stand at its column
+// as written. bad is the reader's line where they first disagree.
+func positionsAgree(doc *yaml.Node, lines []string) (bad int, ok bool) {
+	root := documentRoot(doc)
+	if root == nil {
+		// No settings (an empty, blank or comment-only file): the reader
+		// gave no positions, so there are none to disagree with.
+		return 0, true
+	}
+	bad = -1
+	var walk func(n *yaml.Node)
+	walk = func(n *yaml.Node) {
+		if bad < 0 && (n.Line < 1 || n.Line > len(lines)) {
+			bad = n.Line
+		}
+		for _, c := range n.Content {
+			walk(c)
+		}
+	}
+	walk(root)
+	if bad >= 0 {
+		return bad, false
+	}
+	if root.Kind != yaml.MappingNode {
+		return 0, true
+	}
+	for i := 0; i < len(root.Content); i += 2 {
+		k := root.Content[i]
+		if k.Kind != yaml.ScalarNode || k.Style != 0 || k.Anchor != "" {
+			continue
+		}
+		row := lines[k.Line-1]
+		if k.Line == 1 {
+			row = strings.TrimPrefix(row, "\ufeff")
+		}
+		r := []rune(row)
+		if c := k.Column - 1; c < 0 || c > len(r) || !strings.HasPrefix(string(r[c:]), k.Value) {
+			return k.Line, false
+		}
+	}
+	return 0, true
+}
+
+func misreadProblem(line int) TextProblem {
+	where := "the file"
+	if line > 0 {
+		where = fmt.Sprintf("line %d", line)
+	}
+	return TextProblem{Line: line, Severity: TextFatal, Message: "Carry forward could not work out where the settings on " + where +
+		" are, so nothing was changed: it would rather leave the file as it is than guess"}
+}
+
+// valueLines marks, by index into lines, the lines of every value that
+// runs over more than one line, using where the YAML reader says each
+// value starts and where the next node starts (#1626). inValue holds the
+// lines after a value's first; keep holds every line of a |+ or >+
+// block. The reader gives no end position, so a value's last line is
+// worked out inside that span: for a | or > block, the last line
+// indented deeper than the mapping or list holding it, then for keep
+// chomping the blank lines after it; for a quoted value, the line of its
+// closing quote; for a plain value, the last line that is not blank or
+// a comment. Where that cannot be told, the whole span is marked: a blank
+// line kept that could have gone is harmless, one taken out of a value
+// changes it.
+func valueLines(root *yaml.Node, lines []string) (inValue, keep map[int]bool) {
+	inValue, keep = map[int]bool{}, map[int]bool{}
+	if root == nil {
+		return inValue, keep
+	}
+	type pos struct{ line, col int }
+	var starts []pos
+	var collect func(n *yaml.Node)
+	collect = func(n *yaml.Node) {
+		starts = append(starts, pos{n.Line, n.Column})
+		for _, c := range n.Content {
+			collect(c)
+		}
+	}
+	collect(root)
+	sort.Slice(starts, func(a, b int) bool {
+		if starts[a].line != starts[b].line {
+			return starts[a].line < starts[b].line
+		}
+		return starts[a].col < starts[b].col
+	})
+	blank := func(l int) bool { return strings.TrimSpace(lines[l-1]) == "" }
+	var walk func(n, parent *yaml.Node)
+	walk = func(n, parent *yaml.Node) {
+		for _, c := range n.Content {
+			walk(c, n)
+		}
+		if n.Kind != yaml.ScalarNode || parent == nil {
+			return
+		}
+		// limit is the line the next node starts on; the value ends before it.
+		limit := len(lines) + 1
+		if i := sort.Search(len(starts), func(i int) bool {
+			p := starts[i]
+			return p.line > n.Line || p.line == n.Line && p.col > n.Column
+		}); i < len(starts) && starts[i].line < limit {
+			limit = starts[i].line
+		}
+		lastNonBlank := n.Line
+		for l := n.Line + 1; l < limit; l++ {
+			if !blank(l) {
+				lastNonBlank = l
+			}
+		}
+		last := lastNonBlank
+		isKeep := false
+		switch {
+		case n.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0:
+			// Content is indented deeper than the collection holding the
+			// block; a list's entries may sit one column further in.
+			threshold := parent.Column - 1
+			if parent.Kind == yaml.SequenceNode {
+				threshold--
+			}
+			last = n.Line
+			for l := n.Line + 1; l < limit; l++ {
+				if !blank(l) && len(lines[l-1])-len(strings.TrimLeft(lines[l-1], " ")) > threshold {
+					last = l
+				}
+			}
+			chomp, found := blockChomping(lines[n.Line-1], n.Column)
+			isKeep = chomp == '+' || !found
+			if isKeep {
+				for last+1 < limit && blank(last+1) {
+					last++
+				}
+			}
+		case n.Style&(yaml.DoubleQuotedStyle|yaml.SingleQuotedStyle) != 0:
+			if l, ok := closingQuoteLine(lines, n.Line, n.Column); ok && l < limit {
+				last = l
+			}
+		default:
+			last = n.Line
+			for l := n.Line + 1; l < limit; l++ {
+				if t := strings.TrimSpace(lines[l-1]); t != "" && !strings.HasPrefix(t, "#") {
+					last = l
+				}
+			}
+		}
+		for l := n.Line + 1; l <= last; l++ {
+			inValue[l-1] = true
+		}
+		if isKeep {
+			for l := n.Line; l <= last; l++ {
+				keep[l-1] = true
+			}
+		}
+	}
+	walk(root, nil)
+	return inValue, keep
+}
+
+// blockChomping reads the chomping indicator of the block scalar whose
+// header is on row at or after the reader's column: '+', '-' or 0 for
+// none (clip). found is false when no | or > is there to read.
+func blockChomping(row string, column int) (chomp rune, found bool) {
+	r := []rune(row)
+	for c := column - 1; c >= 0 && c < len(r); c++ {
+		if r[c] != '|' && r[c] != '>' {
+			continue
+		}
+		for _, h := range r[c+1:] {
+			switch {
+			case h == '+' || h == '-':
+				return h, true
+			case h < '0' || h > '9':
+				return 0, true
+			}
+		}
+		return 0, true
+	}
+	return 0, false
+}
+
+// closingQuoteLine is the line holding the closing quote of the quoted
+// value that opens at line, column. ok is false when no quote opens
+// there or none closes it.
+func closingQuoteLine(lines []string, line, column int) (int, bool) {
+	row := []rune(lines[line-1])
+	c := column - 1
+	if c < 0 || c >= len(row) || (row[c] != '"' && row[c] != '\'') {
+		return 0, false
+	}
+	q := row[c]
+	c++
+	for l := line; l <= len(lines); l, c = l+1, 0 {
+		if l > line {
+			row = []rune(lines[l-1])
+		}
+		for ; c < len(row); c++ {
+			switch {
+			case q == '"' && row[c] == '\\':
+				c++ // the escaped character; at the end of a line, the break
+			case q == '\'' && row[c] == '\'' && c+1 < len(row) && row[c+1] == '\'':
+				c++
+			case row[c] == q:
+				return l, true
+			}
+		}
+	}
+	return 0, false
 }
 
 // longestIncreasing marks the elements of seq on one longest strictly
