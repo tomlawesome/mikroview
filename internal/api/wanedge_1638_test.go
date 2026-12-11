@@ -48,6 +48,9 @@ func TestWANDoors1638ConnectionStateAdmittingNewIsJudgedLikeNoState(t *testing.T
 		{"!related", ingest.RouterOSList{"!related"}},
 		{"!untracked", ingest.RouterOSList{"!untracked"}},
 		{"!established,!related", ingest.RouterOSList{"!established", "!related"}},
+		{"!established,related", ingest.RouterOSList{"!established", "related"}},
+		{"!established,related,untracked", ingest.RouterOSList{"!established", "related", "untracked"}},
+		{"!invalid,established", ingest.RouterOSList{"!invalid", "established"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -74,6 +77,9 @@ func TestWANDoors1638ConnectionStateNotAdmittingNewStaysLeftOut(t *testing.T) {
 		{"established,related", ingest.RouterOSList{"established", "related"}},
 		{"established,related,untracked", ingest.RouterOSList{"established", "related", "untracked"}},
 		{"!new", ingest.RouterOSList{"!new"}},
+		{"!new,invalid", ingest.RouterOSList{"!new", "invalid"}},
+		{"!invalid,new", ingest.RouterOSList{"!invalid", "new"}},
+		{"!new,!invalid", ingest.RouterOSList{"!new", "!invalid"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
