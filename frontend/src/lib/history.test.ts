@@ -26,9 +26,9 @@ import {
   stateRow,
   stepDays,
 } from './history'
+import { MIB } from './memory'
 import type { HistorySettings } from './types'
 
-const MIB = 1024 * 1024
 const GIB = 1024 * MIB
 const en = { locale: 'en-GB' }
 
