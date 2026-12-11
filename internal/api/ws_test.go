@@ -3,28 +3,58 @@
 package api
 
 import (
+	"bufio"
+	"context"
+	"encoding/base64"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/gorilla/websocket"
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
 	"github.com/tomlawesome/mikroview/internal/hub"
 	"github.com/tomlawesome/mikroview/internal/store"
 )
+
+// The tests below use github.com/coder/websocket as the client so they pin the
+// wire behaviour of /api/ws (JSON pushes, keep-alive, close codes) and keep
+// holding whichever library the server is built on (#1559).
+
+// dialWSPlain opens /api/ws with optional upgrade headers.
+func dialWSPlain(t *testing.T, ts *httptest.Server, header http.Header) *websocket.Conn {
+	t.Helper()
+	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/api/ws"
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, _, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{HTTPHeader: header})
+	if err != nil {
+		t.Fatalf("dialing /api/ws: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.CloseNow() })
+	return conn
+}
+
+// readEnv reads one JSON envelope, failing the test after within.
+func readEnv(t *testing.T, conn *websocket.Conn, within time.Duration) wsEnvelope {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), within)
+	defer cancel()
+	var env wsEnvelope
+	if err := wsjson.Read(ctx, conn, &env); err != nil {
+		t.Fatalf("reading a JSON frame failed: %v", err)
+	}
+	return env
+}
 
 func TestHandleWSBroadcastsInsertedEvents(t *testing.T) {
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
 
-	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/api/ws"
-	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
+	conn := dialWSPlain(t, ts, nil)
 
 	// Give the server a moment to register the client before broadcasting,
 	// since Register() happens inside the handler goroutine after Upgrade.
@@ -32,11 +62,7 @@ func TestHandleWSBroadcastsInsertedEvents(t *testing.T) {
 
 	s.Hub.Broadcast(store.Event{ID: 99, Action: store.ActionAccept, SrcIP: "10.0.0.1"})
 
-	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
-	var env wsEnvelope
-	if err := conn.ReadJSON(&env); err != nil {
-		t.Fatalf("ReadJSON failed: %v", err)
-	}
+	env := readEnv(t, conn, 2*time.Second)
 
 	if env.Type != "events" || len(env.Events) != 1 || env.Events[0].ID != 99 {
 		t.Errorf("unexpected envelope: %+v", env)
@@ -48,12 +74,7 @@ func TestHandleWSBatchesMultipleEvents(t *testing.T) {
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
 
-	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/api/ws"
-	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
+	conn := dialWSPlain(t, ts, nil)
 
 	time.Sleep(50 * time.Millisecond)
 
@@ -70,14 +91,10 @@ func TestHandleWSBatchesMultipleEvents(t *testing.T) {
 	// on a single frame here was flaky by construction. Accumulate
 	// across frames instead, and only fail if batching isn't happening
 	// at all (i.e. one frame per event).
-	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
 	seen := map[uint64]bool{}
 	frames := 0
 	for len(seen) < 5 && frames < 5 {
-		var env wsEnvelope
-		if err := conn.ReadJSON(&env); err != nil {
-			t.Fatalf("ReadJSON failed after %d/5 events in %d frames: %v", len(seen), frames, err)
-		}
+		env := readEnv(t, conn, 2*time.Second)
 		frames++
 		for _, e := range env.Events {
 			seen[e.ID] = true
@@ -105,18 +122,12 @@ func shrinkWSPingInterval(t *testing.T, d time.Duration) {
 }
 
 // dialWSAs opens a live-tail connection carrying sessionID as its cookie,
-// the same way a browser's WebSocket upgrade would -- gorilla's dialer
-// doesn't share a cookie jar with an *http.Client, so the value has to be
-// attached to the upgrade request by hand.
+// the same way a browser's WebSocket upgrade would -- the dialer doesn't
+// share a cookie jar with an *http.Client, so the value has to be attached
+// to the upgrade request by hand.
 func dialWSAs(t *testing.T, ts *httptest.Server, sessionID string) *websocket.Conn {
 	t.Helper()
-	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/api/ws"
-	header := http.Header{"Cookie": []string{sessionCookieName + "=" + sessionID}}
-	conn, _, err := websocket.DefaultDialer.Dial(wsURL, header)
-	if err != nil {
-		t.Fatalf("dialing /api/ws: %v", err)
-	}
-	return conn
+	return dialWSPlain(t, ts, http.Header{"Cookie": []string{sessionCookieName + "=" + sessionID}})
 }
 
 // assertWSAlive proves events are still reaching conn -- the "before" half
@@ -125,28 +136,27 @@ func dialWSAs(t *testing.T, ts *httptest.Server, sessionID string) *websocket.Co
 func assertWSAlive(t *testing.T, s *Server, conn *websocket.Conn, eventID uint64) {
 	t.Helper()
 	s.Hub.Broadcast(store.Event{ID: eventID})
-	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
-	var env wsEnvelope
-	if err := conn.ReadJSON(&env); err != nil {
-		t.Fatalf("expected the connection to still be delivering events: %v", err)
-	}
+	readEnv(t, conn, 2*time.Second)
 }
 
 // assertWSClosesCleanly waits up to within for conn to close, and requires
-// the close to have arrived as a real WebSocket close frame (a
-// *websocket.CloseError) rather than the connection merely going dead --
-// see closeRevoked's doc comment for why that distinction matters: a clean
-// close is what makes the browser's onclose (and so ws.ts's reconnect
-// loop) fire the same way a normal disconnect does.
+// the close to have arrived as a real WebSocket close frame carrying the
+// policy-violation code 1008 (see closeRevoked) rather than the connection
+// merely going dead: a clean close is what makes the browser's onclose (and
+// so ws.ts's reconnect loop) fire the same way a normal disconnect does.
 func assertWSClosesCleanly(t *testing.T, conn *websocket.Conn, within time.Duration) {
 	t.Helper()
-	conn.SetReadDeadline(time.Now().Add(within))
-	_, _, err := conn.ReadMessage()
+	ctx, cancel := context.WithTimeout(context.Background(), within)
+	defer cancel()
+	_, _, err := conn.Read(ctx)
 	if err == nil {
 		t.Fatal("expected the connection to close, but it kept delivering")
 	}
-	if _, ok := err.(*websocket.CloseError); !ok {
-		t.Errorf("expected a clean WebSocket close frame, got %v (%T)", err, err)
+	if got := websocket.CloseStatus(err); got != 1008 {
+		t.Errorf("close status = %d, want 1008 (policy violation) as a real close frame; err: %v", got, err)
+	}
+	if !strings.Contains(err.Error(), "session no longer valid") {
+		t.Errorf("close reason missing from %v, want \"session no longer valid\"", err)
 	}
 }
 
@@ -163,7 +173,6 @@ func TestHandleWSClosesOnLogout(t *testing.T) {
 	sessionID := sessionIDFromJar(t, s, client, ts.URL)
 
 	conn := dialWSAs(t, ts, sessionID)
-	defer conn.Close()
 	assertWSAlive(t, s, conn, 1)
 
 	// The same session logging out from "another tab" -- a second request
@@ -193,7 +202,6 @@ func TestHandleWSClosesOnPasswordChange(t *testing.T) {
 	otherSessionID := sessionIDFromJar(t, s, other, ts.URL)
 
 	conn := dialWSAs(t, ts, otherSessionID)
-	defer conn.Close()
 	assertWSAlive(t, s, conn, 1)
 
 	resp := postJSON(t, admin, ts.URL+"/api/auth/password", changePasswordRequest{
@@ -231,7 +239,6 @@ func TestHandleWSClosesOnAccountDeletion(t *testing.T) {
 	viewerSessionID := sessionIDFromJar(t, s, viewerClient, ts.URL)
 
 	conn := dialWSAs(t, ts, viewerSessionID)
-	defer conn.Close()
 	assertWSAlive(t, s, conn, 1)
 
 	// gauntlet asks the admin for their password to delete an account.
@@ -258,7 +265,6 @@ func TestHandleWSStaysOpenForAValidSession(t *testing.T) {
 	sessionID := sessionIDFromJar(t, s, client, ts.URL)
 
 	conn := dialWSAs(t, ts, sessionID)
-	defer conn.Close()
 
 	// Outlive several revalidation ticks before checking anything.
 	time.Sleep(150 * time.Millisecond)
@@ -275,12 +281,7 @@ func TestHandleWSSendsAChangedFrame(t *testing.T) {
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
 
-	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/api/ws"
-	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
+	conn := dialWSPlain(t, ts, nil)
 
 	// Same reason as the broadcast tests above: Register happens inside
 	// the handler goroutine, after the upgrade.
@@ -288,15 +289,195 @@ func TestHandleWSSendsAChangedFrame(t *testing.T) {
 
 	s.Hub.Notify(hub.ChangeRouterState)
 
-	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
-	var env wsEnvelope
-	if err := conn.ReadJSON(&env); err != nil {
-		t.Fatalf("ReadJSON failed: %v", err)
-	}
+	env := readEnv(t, conn, 2*time.Second)
 	if env.Type != "changed" || env.Change != hub.ChangeRouterState {
 		t.Errorf("envelope = %+v, want type \"changed\" naming %q", env, hub.ChangeRouterState)
 	}
 	if len(env.Events) != 0 {
 		t.Errorf("a changed frame carried %d events; it must carry none", len(env.Events))
+	}
+}
+
+// TestHandleWSKeepsAnIdleConnectionAliveAcrossPings: server pings arrive every
+// wsPingInterval and a client that answers them (the library does it on its
+// reads) stays connected with nothing else flowing; a push after many ping
+// cycles is still delivered.
+func TestHandleWSKeepsAnIdleConnectionAliveAcrossPings(t *testing.T) {
+	shrinkWSPingInterval(t, 20*time.Millisecond)
+	s := newAuthTestServer(t)
+	ts := httptest.NewServer(s.Routes())
+	defer ts.Close()
+
+	client := registerAdmin(t, s, ts)
+	conn := dialWSAs(t, ts, sessionIDFromJar(t, s, client, ts.URL))
+
+	type result struct {
+		env wsEnvelope
+		err error
+	}
+	got := make(chan result, 1)
+	go func() {
+		var r result
+		r.err = wsjson.Read(context.Background(), conn, &r.env)
+		got <- r
+	}()
+
+	// Many ping/pong rounds with no application traffic at all.
+	time.Sleep(300 * time.Millisecond)
+	select {
+	case r := <-got:
+		t.Fatalf("idle connection delivered or closed on its own: %+v, %v", r.env, r.err)
+	default:
+	}
+
+	s.Hub.Broadcast(store.Event{ID: 7})
+	select {
+	case r := <-got:
+		if r.err != nil {
+			t.Fatalf("idle connection died across pings: %v", r.err)
+		}
+		if r.env.Type != "events" || len(r.env.Events) != 1 || r.env.Events[0].ID != 7 {
+			t.Errorf("unexpected envelope: %+v", r.env)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no push arrived on the idle connection")
+	}
+}
+
+// TestHandleWSAcceptsAMessageAtTheLimit: the limit is a ceiling, not a cut
+// below it -- a client message of exactly wsMaxMessageBytes keeps the
+// connection open.
+func TestHandleWSAcceptsAMessageAtTheLimit(t *testing.T) {
+	s, _ := newTestServer(t)
+	ts := httptest.NewServer(s.mux())
+	defer ts.Close()
+	conn := dialWSPlain(t, ts, nil)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := conn.Write(ctx, websocket.MessageText, []byte(strings.Repeat("x", int(wsMaxMessageBytes)))); err != nil {
+		t.Fatalf("writing a message at the limit: %v", err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	s.Hub.Broadcast(store.Event{ID: 5})
+	if env := readEnv(t, conn, 2*time.Second); env.Type != "events" {
+		t.Errorf("unexpected envelope after an at-limit message: %+v", env)
+	}
+}
+
+// TestHandleWSNormalCloseHandshake: a client close with 1000 completes the
+// handshake (the server echoes a close frame) and the server releases its
+// hub slot.
+func TestHandleWSNormalCloseHandshake(t *testing.T) {
+	s, _ := newTestServer(t)
+	ts := httptest.NewServer(s.mux())
+	defer ts.Close()
+	conn := dialWSPlain(t, ts, nil)
+	assertWSAlive(t, s, conn, 1)
+
+	if err := conn.Close(websocket.StatusNormalClosure, "bye"); err != nil {
+		t.Fatalf("close handshake did not complete cleanly: %v", err)
+	}
+}
+
+// --- #1559: silent-peer and mute-peer teardown --------------------------
+
+func shrinkWSTimings(t *testing.T, ping, pong, grace time.Duration) {
+	t.Helper()
+	p, q, g := wsPingInterval, wsPongTimeout, wsCloseGrace
+	wsPingInterval, wsPongTimeout, wsCloseGrace = ping, pong, grace
+	t.Cleanup(func() { wsPingInterval, wsPongTimeout, wsCloseGrace = p, q, g })
+}
+
+// trackWS wraps h so the test learns when a /api/ws handler returns.
+func trackWS(h http.Handler) (http.Handler, <-chan time.Time) {
+	done := make(chan time.Time, 4)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(w, r)
+		if r.URL.Path == "/api/ws" {
+			done <- time.Now()
+		}
+	}), done
+}
+
+// rawWSUpgrade does the WebSocket upgrade by hand over TCP and then leaves
+// the connection alone: it never reads another byte or answers any frame.
+func rawWSUpgrade(t *testing.T, ts *httptest.Server, cookie string) net.Conn {
+	t.Helper()
+	c, err := net.Dial("tcp", strings.TrimPrefix(ts.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	req := "GET /api/ws HTTP/1.1\r\nHost: " + strings.TrimPrefix(ts.URL, "http://") + "\r\n" +
+		"Upgrade: websocket\r\nConnection: Upgrade\r\n" +
+		"Sec-WebSocket-Key: " + base64.StdEncoding.EncodeToString(make([]byte, 16)) + "\r\nSec-WebSocket-Version: 13\r\n"
+	if cookie != "" {
+		req += "Cookie: " + sessionCookieName + "=" + cookie + "\r\n"
+	}
+	if _, err := c.Write([]byte(req + "\r\n")); err != nil {
+		t.Fatal(err)
+	}
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	br := bufio.NewReader(c)
+	resp, err := http.ReadResponse(br, nil)
+	if err != nil || resp.StatusCode != http.StatusSwitchingProtocols {
+		t.Fatalf("upgrade failed: %v %v", resp, err)
+	}
+	return c
+}
+
+// A peer that upgrades and then never answers a ping is dropped once
+// wsPongTimeout has passed since the upgrade -- not before, not never.
+func TestHandleWSDropsASilentPeerAfterPongTimeout(t *testing.T) {
+	const pong = 600 * time.Millisecond
+	shrinkWSTimings(t, 50*time.Millisecond, pong, time.Second)
+	s, _ := newTestServer(t)
+	h, done := trackWS(s.mux())
+	ts := httptest.NewServer(h)
+	defer ts.Close()
+
+	rawWSUpgrade(t, ts, "")
+	start := time.Now()
+
+	select {
+	case end := <-done:
+		if el := end.Sub(start); el < pong-100*time.Millisecond {
+			t.Errorf("handler returned after %v, before wsPongTimeout %v", el, pong)
+		}
+	case <-time.After(pong + 3*time.Second):
+		t.Fatalf("handler still running %v after a silent upgrade (wsPongTimeout %v)", pong+3*time.Second, pong)
+	}
+}
+
+// A revoked session whose peer never answers the close frame is torn down
+// after about wsCloseGrace, and the handler returns.
+func TestHandleWSRevokedSessionWithMutePeerIsTornDownWithinGrace(t *testing.T) {
+	const grace = 400 * time.Millisecond
+	shrinkWSTimings(t, 20*time.Millisecond, time.Minute, grace)
+	s := newAuthTestServer(t)
+	h, done := trackWS(s.Routes())
+	ts := httptest.NewServer(h)
+	defer ts.Close()
+
+	client := registerAdmin(t, s, ts)
+	sessionID := sessionIDFromJar(t, s, client, ts.URL)
+	rawWSUpgrade(t, ts, sessionID)
+	time.Sleep(100 * time.Millisecond) // let the handler start its loop
+
+	revoked := time.Now()
+	postJSON(t, client, ts.URL+"/api/auth/logout", map[string]any{}).Body.Close()
+
+	select {
+	case end := <-done:
+		el := end.Sub(revoked)
+		if el < grace-100*time.Millisecond {
+			t.Errorf("handler returned after %v, before the close grace %v", el, grace)
+		}
+		if el > grace+4*time.Second {
+			t.Errorf("handler took %v to return, want about wsCloseGrace %v", el, grace)
+		}
+	case <-time.After(grace + 8*time.Second):
+		t.Fatal("handler never returned for a revoked session with a mute peer (leaked)")
 	}
 }

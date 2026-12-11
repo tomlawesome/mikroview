@@ -43,6 +43,10 @@ rewritten.
 
 ### Changed
 
+- **The authenticator-app QR code is now drawn from the code the server sends**
+  (#1476), not by a QR library in the browser. It looks the same. If the code
+  is missing or malformed, a short note appears and the secret stays shown as
+  text.
 - **A sign-in from a new browser or country is now held** (#1446), where it
   used to be only noted. The person proves it is them with a passkey, or an
   admin presses **allow next sign-in** on their row in Settings and they sign in
@@ -328,6 +332,14 @@ rewritten.
 
 ### Security
 
+- **The live feed (`/api/ws`) now runs on `github.com/coder/websocket`
+  v1.8.16 instead of `github.com/gorilla/websocket`** (#1559). gorilla has
+  had no tagged release since June 2024, so its fix for GO-2026-6278 never
+  shipped and the advisory was recorded as not affected (#1558). That record
+  is gone. The feed behaves as before: same keep-alive, message size limit,
+  close codes and same-origin rule. The `security:govulncheck` gate now also
+  fails when govulncheck's output is empty or cut short, instead of reading
+  it as "nothing found".
 - **A huge rule export no longer ties up a CPU** (#1602). Working out
   each rule's log-prefix, and which rules a render can pick out by
   comment, took time that grew with the square of the rule count, so one

@@ -27,13 +27,15 @@ import (
 // service-to-service bearer token has ever been able to read, and the
 // filter strip is a browser surface with a session behind it.
 func (s *Server) handleSeenValues(w http.ResponseWriter, r *http.Request) {
-	fields := s.SeenValues.All()
-	// Marshalled through a plain map keyed by the field's own name, so
-	// the wire shape is {"fields":{"proto":[...],"interface":[...]}} --
-	// the field names are contract, see internal/seen.Field.
-	body := make(map[string][]seen.Value, len(fields))
-	for field, values := range fields {
-		body[string(field)] = values
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"fields": body})
+	writeJSON(w, http.StatusOK, seenValuesResponse{Fields: s.SeenValues.All()})
+}
+
+// seenValuesResponse is GET /api/seen-values' body. The wire shape is
+// {"fields":{"interface":[...],"proto":[...]}}: encoding/json writes a
+// map keyed by a string type as the field's own name, so the field
+// names are contract, see internal/seen.Field.
+//
+//apitype:export SeenValuesResponse
+type seenValuesResponse struct {
+	Fields map[seen.Field][]seen.Value `json:"fields"`
 }

@@ -12,7 +12,6 @@ vi.mock('../lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/api')>()
   return { ...actual, disableTOTP: vi.fn(), enrolTOTP: vi.fn(), fetchAuthSession: vi.fn(), logout: vi.fn() }
 })
-vi.mock('../lib/qrcode', () => ({ qrCode: () => ({ update: () => {}, destroy: () => {} }) }))
 vi.mock('../lib/clipboard', () => ({ copyToClipboard: vi.fn() }))
 
 import { enrolTOTP, fetchAuthSession, logout } from '../lib/api'

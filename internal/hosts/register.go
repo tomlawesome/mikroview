@@ -86,6 +86,8 @@ const (
 )
 
 // MarkKind is what an operator said about a quiet host.
+//
+//apitype:export HostMarkKind
 type MarkKind string
 
 const (
@@ -107,6 +109,8 @@ func (k MarkKind) Valid() bool { return k == MarkIntended || k == MarkDismissed 
 // always set server-side, from the session and the clock -- a caller
 // never gets to sign a mark with somebody else's name or backdate it,
 // the same convention coverage.Declaration follows.
+//
+//apitype:export HostMark
 type Mark struct {
 	Kind   MarkKind  `json:"kind"`
 	Reason string    `json:"reason,omitempty"`
@@ -122,6 +126,8 @@ type Mark struct {
 // whose name nothing supplies is still a host. It is deliberately not
 // sticky-per-field beyond "last non-empty wins": the register reports
 // what the feed said most recently, not a merged best guess.
+//
+//apitype:export Host
 type Host struct {
 	Key       string    `json:"key"`
 	Iface     string    `json:"iface"`

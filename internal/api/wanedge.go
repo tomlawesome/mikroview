@@ -24,6 +24,8 @@ import (
 // router itself -- an input-chain accept, or one of the pushed /ip
 // service rows. Set means a dst-nat rule forwards through to a host on
 // the operator's own network.
+//
+//apitype:export WanDoorHost
 type wanDoorHost struct {
 	IP   string `json:"ip"`
 	Name string `json:"name,omitempty"`
@@ -33,6 +35,8 @@ type wanDoorHost struct {
 // -- either group the note describes: an input-chain accept (To nil)
 // or a dst-nat rule (To set). Never a policy judgement past "a rule
 // names it": see doorsFor's own comment on the same reasoning.
+//
+//apitype:export WanDoor
 type wanDoor struct {
 	// Label is the rule's own ordinal, exactly as doorsFor's Label is:
 	// "#12", what an operator would call it in RouterOS.
@@ -52,6 +56,8 @@ type wanDoor struct {
 // scoped on something this endpoint cannot judge (an interface list's
 // members, who an address is), so it may or may not be a door. Reported,
 // never claimed: the panel must not print an all-clear past it.
+//
+//apitype:export WanUnjudged
 type wanUnjudged struct {
 	Label   string       `json:"label"`
 	Ordinal int          `json:"ordinal"`
@@ -121,6 +127,8 @@ func wanInterfaceMatch(inIface, wan string) wanMatch {
 // the input-chain doors under "to the router itself". Disabled services
 // are never rows -- the same reading doorsFor gives a disabled filter
 // rule.
+//
+//apitype:export WanService
 type wanService struct {
 	Name string `json:"name"`
 	Port int    `json:"port"`
@@ -131,6 +139,8 @@ type wanService struct {
 }
 
 // wanDeviceDoors is one device's whole section of the panel.
+//
+//apitype:export WanDeviceDoors
 type wanDeviceDoors struct {
 	ID   string `json:"id"`
 	Name string `json:"name,omitempty"`
@@ -146,10 +156,11 @@ type wanDeviceDoors struct {
 	// (issue #1329) -- distinct from an empty, pushed table, which is a
 	// real answer that the router runs none. Never invented from a
 	// filter rule.
-	Services      []wanService `json:"services"`
+	Services      []wanService `json:"services" ts:"WanService[] | null"`
 	PublicAddress string       `json:"publicAddress,omitempty"`
 }
 
+//apitype:export WanDoorsResponse
 type wanDoorsResponse struct {
 	Devices []wanDeviceDoors `json:"devices"`
 }

@@ -13,6 +13,9 @@ function device(setup?: Device['setup']): Device {
     firstSeen: '2026-09-15T10:00:00Z',
     lastSeen: '2026-09-15T10:05:00Z',
     eventCount: 12,
+    acceptedIp: '',
+    nameSource: 'none',
+    enrolment: { pending: false },
     status: 'live',
     setup,
   }
@@ -149,12 +152,12 @@ describe('routerAddress', () => {
   })
 
   it('falls back to sourceIp when nothing has enrolled', () => {
-    const d = { ...device(), sourceIp: '192.168.1.1', acceptedIp: undefined }
+    const d = { ...device(), sourceIp: '192.168.1.1', acceptedIp: '' }
     expect(routerAddress(d)).toBe('192.168.1.1')
   })
 
   it('says "no address yet" when neither is known', () => {
-    const d = { ...device(), sourceIp: '', acceptedIp: undefined }
+    const d = { ...device(), sourceIp: '', acceptedIp: '' }
     expect(routerAddress(d)).toBe('no address yet')
   })
 })

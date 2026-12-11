@@ -78,6 +78,13 @@ type RouterHostLookup interface {
 	HostNameSource(device, ip string) (name, source string)
 }
 
+// Source is the vocabulary of Provenance.Source, served as the
+// nameSource of GET /api/devices and the source of
+// GET /api/naming/provenance.
+//
+//apitype:export NameSource
+type Source string
+
 // Source values reported by Provenance.Source: which layer supplied the
 // name that is actually displayed.
 //
@@ -91,14 +98,14 @@ type RouterHostLookup interface {
 // a WireGuard peer comment.
 const (
 	// SourceNone: nothing names this key; the raw value is what shows.
-	SourceNone = "none"
+	SourceNone Source = "none"
 	// SourceEntity: an admin's own label, set here or in the Entities
 	// panel -- the only source #413's editor writes.
-	SourceEntity = "entity"
+	SourceEntity Source = "entity"
 	// SourceConfig: a config.yaml ruleNames/hostNames alias. Editable in
 	// the sense that an entity out-ranks it (see Rule/Host), so saving a
 	// label here does take effect.
-	SourceConfig = "config"
+	SourceConfig Source = "config"
 
 	// SourceConfigDevice: a device display name declared in
 	// config.yaml's devices block. Deliberately distinct from
@@ -108,22 +115,22 @@ const (
 	// declared device name wins (#600). One value, one editability
 	// answer -- a caller that reads Source can decide without also
 	// knowing which kind of key it asked about.
-	SourceConfigDevice = "config-device"
+	SourceConfigDevice Source = "config-device"
 
-	SourceRouterDNSStatic     = "router-dns-static"
-	SourceRouterDHCPLease     = "router-dhcp-lease"
-	SourceRouterWireguardPeer = "router-wireguard-peer"
+	SourceRouterDNSStatic     Source = "router-dns-static"
+	SourceRouterDHCPLease     Source = "router-dhcp-lease"
+	SourceRouterWireguardPeer Source = "router-wireguard-peer"
 	// SourceRouterUnknown covers a router-supplied name whose table the
 	// lookup did not name. Nothing produces it today; it exists so a
 	// future identity-carrying kind cannot silently arrive looking like
 	// an editable name.
-	SourceRouterUnknown = "router"
+	SourceRouterUnknown Source = "router"
 )
 
 // SourceNote puts a Source* token into words an operator can read: a
 // token is a fine thing for a UI to switch on and a poor thing to show.
 // It returns "" for a token it does not know.
-func SourceNote(source string) string {
+func SourceNote(source Source) string {
 	switch source {
 	case SourceRouterDNSStatic:
 		return "a static DNS entry pushed by the router, which outranks anything named here"
@@ -155,7 +162,7 @@ func SourceNote(source string) string {
 // than having to choose between the two facts.
 type Provenance struct {
 	Name   string
-	Source string
+	Source Source
 	Label  string
 }
 
@@ -190,7 +197,7 @@ func (p Provenance) Fixed() bool {
 // set of constants so internal/naming does not import
 // internal/routerstate -- the RouterHostLookup interface exists
 // precisely to keep that dependency out of the hot path.
-func routerSource(s string) string {
+func routerSource(s string) Source {
 	switch s {
 	case "dns-static":
 		return SourceRouterDNSStatic

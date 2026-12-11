@@ -90,6 +90,7 @@ describe('the ratified flags table (#688, round 29)', () => {
     vi.mocked(fetchFlagEpisode).mockResolvedValue({
       events: [],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })
@@ -371,6 +372,7 @@ describe('campaign summaries stay per-campaign after the one-pass rewrite (#1304
     vi.mocked(fetchFlagEpisode).mockResolvedValue({
       events: [],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })
@@ -431,6 +433,7 @@ describe('Flags tiers (#653)', () => {
     vi.mocked(fetchFlagEpisode).mockResolvedValue({
       events: [],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })
@@ -477,7 +480,7 @@ describe('Flags tiers (#653)', () => {
 describe('the drawer: headline, story and episode shape (#678)', () => {
   beforeEach(() => {
     vi.resetAllMocks()
-    vi.mocked(fetchFlagEpisode).mockResolvedValue({ events: [], hasMore: false, windowStart: '2026-01-01T00:00:00Z', serverTime: '2026-01-01T00:00:00Z' })
+    vi.mocked(fetchFlagEpisode).mockResolvedValue({ events: [], hasMore: false, cursorEvicted: false, windowStart: '2026-01-01T00:00:00Z', serverTime: '2026-01-01T00:00:00Z' })
     authState.state = 'authenticated'
     authState.role = 'admin'
     flagsState.list = [
@@ -528,6 +531,7 @@ describe('the drawer: headline, story and episode shape (#678)', () => {
         raw: '',
       })),
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T13:40:00Z',
       serverTime: '2026-01-01T13:42:00Z',
     })
@@ -556,6 +560,7 @@ describe('the drawer: headline, story and episode shape (#678)', () => {
         },
       ],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T13:40:00Z',
       serverTime: '2026-01-01T13:42:00Z',
     })
@@ -587,7 +592,7 @@ describe('the drawer: evidence pairs by host (#791, #654)', () => {
 
   beforeEach(() => {
     vi.resetAllMocks()
-    vi.mocked(fetchFlagEpisode).mockResolvedValue({ events: [], hasMore: false, windowStart: '2026-01-01T00:00:00Z', serverTime: '2026-01-01T00:00:00Z' })
+    vi.mocked(fetchFlagEpisode).mockResolvedValue({ events: [], hasMore: false, cursorEvicted: false, windowStart: '2026-01-01T00:00:00Z', serverTime: '2026-01-01T00:00:00Z' })
     authState.state = 'authenticated'
     authState.role = 'admin'
   })
@@ -780,6 +785,7 @@ describe('opening a flag drawer from the topography dial (#724)', () => {
     vi.mocked(fetchFlagEpisode).mockResolvedValue({
       events: [],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })
@@ -857,6 +863,7 @@ describe('the learning shelf (#642)', () => {
     vi.mocked(fetchFlagEpisode).mockResolvedValue({
       events: [],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })
@@ -1026,6 +1033,7 @@ describe('the learning shelf states the early-noise honesty line (#640)', () => 
     vi.mocked(fetchFlagEpisode).mockResolvedValue({
       events: [],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })
@@ -1083,6 +1091,7 @@ describe('CALL IT: the four verdicts on the row (#780, #640)', () => {
     vi.mocked(fetchFlagEpisode).mockResolvedValue({
       events: [],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })
@@ -1290,6 +1299,7 @@ describe('the drawer’s note (#1232, round 59)', () => {
     vi.mocked(fetchFlagEpisode).mockResolvedValue({
       events: [],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })
@@ -1641,7 +1651,7 @@ describe('campaigns, the confidence rating and the by-type strip (#988 round 47,
 
   beforeEach(() => {
     vi.resetAllMocks()
-    vi.mocked(fetchFlagEpisode).mockResolvedValue({ events: [], hasMore: false, windowStart: '2026-01-01T00:00:00Z', serverTime: '2026-01-01T00:00:00Z' })
+    vi.mocked(fetchFlagEpisode).mockResolvedValue({ events: [], hasMore: false, cursorEvicted: false, windowStart: '2026-01-01T00:00:00Z', serverTime: '2026-01-01T00:00:00Z' })
     // The API answers with the judged flag; the store copies its verdict
     // fields back onto the row.
     vi.mocked(setFlagVerdict).mockImplementation(async (id, verdict) => ({
@@ -1833,6 +1843,7 @@ describe('the docket below 1300px (#1150)', () => {
     vi.mocked(fetchFlagEpisode).mockResolvedValue({
       events: [],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })
@@ -1936,6 +1947,7 @@ describe('block… into the drop list (#1225, #461)', () => {
     vi.mocked(fetchFlagEpisode).mockResolvedValue({
       events: [],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })
@@ -2011,6 +2023,7 @@ describe('a failed verdict uses the shared failure line (#1540 C4)', () => {
     vi.mocked(fetchFlagEpisode).mockResolvedValue({
       events: [],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })
@@ -2100,6 +2113,7 @@ describe('what each flag type filters on (#1519)', () => {
     vi.mocked(fetchFlagEpisode).mockResolvedValue({
       events: [],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })
@@ -2160,6 +2174,7 @@ describe('the drawer’s watch and block actions by target kind (#1518)', () => 
     vi.mocked(fetchFlagEpisode).mockResolvedValue({
       events: [],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })

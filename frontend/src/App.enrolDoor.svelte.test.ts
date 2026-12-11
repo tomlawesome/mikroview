@@ -37,7 +37,6 @@ vi.mock('./lib/ws', () => ({
   liveSocket: { connect: vi.fn(), disconnect: vi.fn(), onChange: vi.fn(() => vi.fn()) },
 }))
 
-vi.mock('./lib/qrcode', () => ({ qrCode: () => {} }))
 
 if (!window.matchMedia) {
   window.matchMedia = (query: string) =>

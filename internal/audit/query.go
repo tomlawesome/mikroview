@@ -39,6 +39,8 @@ type Query struct {
 // Result is the response to a Query -- same HasMore-signals-truncation
 // shape as store.Result, so a caller can tell "that's everything in
 // range" apart from "there's more, ask again with a narrower window."
+//
+//apitype:export AuditResult
 type Result struct {
 	Entries []Entry `json:"entries"`
 	HasMore bool    `json:"hasMore"`

@@ -19,6 +19,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, fireEvent, within } from '@testing-library/svelte'
 import { flushSync } from 'svelte'
+import { statsExtras } from '../lib/testing/fixtures'
 
 vi.mock('../lib/api', () => ({
   fetchNetworks: vi.fn(async () => []),
@@ -167,6 +168,7 @@ const fetchGeoSettings = vi.mocked(fetchGeoSettingsReal)
 
 function stats(overrides: Partial<Stats> = {}): Stats {
   return {
+    ...statsExtras(),
     total: 0,
     byAction: {},
     topRules: [],
@@ -189,12 +191,13 @@ function backupsWith(device: string): RouterBackupsResponse {
     keyUnreadable: false,
     transport: 'sftp',
     routers: [
-      { device, generations: [{ id: 'g1', backupArrivedAt: '2026-09-01T00:00:00Z', backupBytes: 1024 }], intervalKnown: false, missed: 0 },
+      { device, generations: [{ id: 'g1', backupArrivedAt: '2026-09-01T00:00:00Z', backupBytes: 1024 }], intervalKnown: false, missed: 0, protected: [] },
     ],
     totalGenerations: 1,
     totalRouters: 1,
     totalBytes: 1024,
-    lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, idleTimeoutSeconds: 900 },
+    lowSpace: false,
+    lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, maxCommentLength: 120, idleTimeoutSeconds: 900 },
   }
 }
 
@@ -510,6 +513,9 @@ describe('The settings shelf (#633)', () => {
         firstSeen: '2026-08-01T00:00:00Z',
         lastSeen: '2026-09-01T00:00:00Z',
         eventCount: 10,
+        acceptedIp: '',
+        nameSource: 'none',
+        enrolment: { pending: false },
         status: 'live',
         routerosVersion: '',
       },
@@ -557,6 +563,9 @@ describe('The settings shelf (#633)', () => {
         firstSeen: '2026-08-01T00:00:00Z',
         lastSeen: '2026-09-01T00:00:00Z',
         eventCount: 10,
+        acceptedIp: '',
+        nameSource: 'none',
+        enrolment: { pending: false },
         status: 'live',
         routerosVersion: '',
       },
@@ -1159,13 +1168,15 @@ describe('The settings shelf (#633)', () => {
           device: 'rb5009',
           generations: [{ id: 'g1', backupArrivedAt: '2026-09-01T00:00:00Z', backupBytes: 1024 }],
           intervalKnown: false,
+          protected: [],
           missed: 0,
         },
       ],
       totalGenerations: 1,
       totalRouters: 1,
       totalBytes: 1024,
-      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, idleTimeoutSeconds: 900 },
+      lowSpace: false,
+      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, maxCommentLength: 120, idleTimeoutSeconds: 900 },
     })
     render(EngineRoom)
     await settle()
@@ -1283,10 +1294,12 @@ describe('The settings shelf (#633)', () => {
         oversized: 42,
         rejectedConfiguredHosts: [],
         oversizedHost: '192.168.254.1',
+        duplicateSightings: 0,
         loss: {
           dropped: { recent: 0, lastAt: null, active: false },
           rejectedConfigured: { recent: 0, lastAt: null, active: false, hosts: [] },
           rejected: { recent: 0, lastAt: null, active: false },
+          duplicate: { recent: 0, lastAt: null, active: false },
           oversized: {
             recent: 42,
             lastAt: new Date().toISOString(),
@@ -1324,10 +1337,12 @@ describe('The settings shelf (#633)', () => {
         oversized: 3,
         rejectedConfiguredHosts: [],
         oversizedHost: '203.0.113.9',
+        duplicateSightings: 0,
         loss: {
           dropped: { recent: 0, lastAt: null, active: false },
           rejectedConfigured: { recent: 0, lastAt: null, active: false, hosts: [] },
           rejected: { recent: 0, lastAt: null, active: false },
+          duplicate: { recent: 0, lastAt: null, active: false },
           oversized: {
             recent: 3,
             lastAt: new Date().toISOString(),
@@ -1398,10 +1413,12 @@ describe('The settings shelf (#633)', () => {
           oversized: 0,
           rejectedConfiguredHosts: [],
           oversizedHost: '',
+          duplicateSightings: 0,
           loss: {
             dropped: { recent: 0, lastAt: null, active: false },
             rejectedConfigured: { recent: 0, lastAt: null, active: false, hosts: [] },
             rejected: { recent: 0, lastAt: null, active: false },
+            duplicate: { recent: 0, lastAt: null, active: false },
             oversized: { recent: 0, lastAt: null, active: false, declared: false, runs: 0 },
             ...(duplicate
               ? {
@@ -1561,7 +1578,7 @@ describe("EngineRoom's three newest settings groups (#1218 finding 15)", () => {
     authState.role = 'admin'
     fetchConfigUpgrade.mockResolvedValueOnce({
       version: 'v1.3.0',
-      settings: [{ key: 'geoip', block: '# geoip:\n#   dbPath: /etc/mikroview/GeoLite2-Country.mmdb' }],
+      settings: [{ key: 'geoip', name: 'geoip', description: '', default: '', group: '', reference: '', block: '# geoip:\n#   dbPath: /etc/mikroview/GeoLite2-Country.mmdb' }],
     })
     render(EngineRoom)
     await settle()
@@ -1591,11 +1608,12 @@ describe("EngineRoom's three newest settings groups (#1218 finding 15)", () => {
       keyUnreadable: false,
       transport: 'sftp',
       port: ':2222',
-      routers: [{ device: 'rb5009', generations: [{ id: 'g1', backupArrivedAt: '2026-09-01T00:00:00Z', backupBytes: 1024 }], intervalKnown: false, missed: 0 }],
+      routers: [{ device: 'rb5009', generations: [{ id: 'g1', backupArrivedAt: '2026-09-01T00:00:00Z', backupBytes: 1024 }], intervalKnown: false, missed: 0, protected: [] }],
       totalGenerations: 1,
       totalRouters: 1,
       totalBytes: 1024,
-      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, idleTimeoutSeconds: 900 },
+      lowSpace: false,
+      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, maxCommentLength: 120, idleTimeoutSeconds: 900 },
     })
     render(EngineRoom)
     await settle()
@@ -1710,7 +1728,8 @@ describe("EngineRoom's three newest settings groups (#1218 finding 15)", () => {
       totalGenerations: 0,
       totalRouters: 0,
       totalBytes: 0,
-      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, idleTimeoutSeconds: 900 },
+      lowSpace: false,
+      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, maxCommentLength: 120, idleTimeoutSeconds: 900 },
     })
     await fireEvent.click(within(backups as HTMLElement).getByRole('button', { name: 'ask again' }))
     await settle()

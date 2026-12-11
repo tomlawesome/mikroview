@@ -143,14 +143,14 @@ describe('a source identity keeps an empty side, unlike other pairs', () => {
   })
 
   it('round-trips a one-sided identity through valueText back into parseValue', () => {
-    const macOnly = { field: 'sourceIdentity', operator: 'equals', values: ['aa:bb:cc:dd:ee:ff', ''] }
+    const macOnly = { field: 'sourceIdentity' as const, operator: 'equals' as const, values: ['aa:bb:cc:dd:ee:ff', ''] }
     expect(valueText(macOnly)).toBe('aa:bb:cc:dd:ee:ff,')
     expect(parseValue('sourceIdentity', valueText(macOnly))).toEqual({
       operator: 'equals',
       values: ['aa:bb:cc:dd:ee:ff', ''],
     })
 
-    const ipOnly = { field: 'sourceIdentity', operator: 'equals', values: ['', '10.0.0.5'] }
+    const ipOnly = { field: 'sourceIdentity' as const, operator: 'equals' as const, values: ['', '10.0.0.5'] }
     expect(valueText(ipOnly)).toBe(',10.0.0.5')
     expect(parseValue('sourceIdentity', valueText(ipOnly))).toEqual({
       operator: 'equals',

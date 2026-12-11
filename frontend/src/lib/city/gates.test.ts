@@ -7,6 +7,19 @@ import type { RouterFilterRule } from '../api'
 let ord = 0
 function rule(over: Partial<RouterFilterRule> = {}): RouterFilterRule {
   return {
+    id: '',
+    dstPort: '',
+    protocol: '',
+    dstAddress: '',
+    srcAddress: '',
+    connectionState: [],
+    inInterface: '',
+    inInterfaceList: '',
+    outInterface: '',
+    disabled: false,
+    packets: 0,
+    bytes: 0,
+    dynamic: false,
     ordinal: ord++,
     comment: '',
     chain: 'forward',

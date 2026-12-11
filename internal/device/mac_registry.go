@@ -19,6 +19,8 @@ import (
 var persistLog = logging.New("device-mac")
 
 // MACEntry is one LAN client MAC address' first/last-seen history.
+//
+//apitype:export MACRegistryEntry
 type MACEntry struct {
 	MAC       string    `json:"mac"`
 	FirstSeen time.Time `json:"firstSeen"`

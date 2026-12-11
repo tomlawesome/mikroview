@@ -157,6 +157,8 @@ func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) {
 // body: the raw token, shown exactly once -- the registry keeps only
 // its hash from this point on (device.Registry.MintEnrolment) -- and
 // when it expires.
+//
+//apitype:export EnrolmentToken
 type deviceEnrolmentResponse struct {
 	Token     string    `json:"token"`
 	ExpiresAt time.Time `json:"expiresAt"`
@@ -349,6 +351,8 @@ func (s *Server) handleDeviceEnrolmentDelete(w http.ResponseWriter, r *http.Requ
 // address, still sending logs from a setup MikroView's own wizard has
 // moved past (the owner's own case: a repointed built-in action kept
 // sending from a src-address the wizard never uses).
+//
+//apitype:export RefusedSender
 type refusedView struct {
 	device.Refused
 	Note string `json:"note,omitempty"`

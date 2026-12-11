@@ -46,7 +46,7 @@ func (f *fakeGeo) Status() geoip.Status {
 	defer f.mu.Unlock()
 	var st geoip.Status
 	if f.source != "" {
-		src := f.source
+		src := geoip.SourceID(f.source)
 		st.Source = &src
 	}
 	st.Sources.IPinfo.KeySet = f.token != ""

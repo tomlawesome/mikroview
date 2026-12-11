@@ -435,10 +435,9 @@
     // The ceiling is the server's (lock.maxCommentLength), counted in
     // runes as the server counts it (#1126). No maxlength on the field:
     // that counts UTF-16 units and would cut a comment short silently
-    // (#1510). A lock without the number leaves the refusal to the
-    // server, which enforces the same limit either way.
+    // (#1510). The server sends the number on every lock.
     const maxComment = lock.maxCommentLength
-    if (maxComment !== undefined && runeCount(comment) > maxComment) {
+    if (runeCount(comment) > maxComment) {
       formError = `At most ${maxComment} characters.`
       return
     }

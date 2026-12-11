@@ -21,6 +21,8 @@ import (
 // setting as if it were the window would state a month of history this
 // deployment does not have. See docs/decisions/event-retention.md and
 // #910.
+//
+//apitype:export
 type HistorySettings struct {
 	// Keyed reports that a usable key file is mounted. False means the
 	// feature cannot run at all on this instance -- there is no
@@ -70,6 +72,8 @@ func withBounds(h HistorySettings) HistorySettings {
 }
 
 // HistoryHeld is the window of days actually on disk.
+//
+//apitype:export
 type HistoryHeld struct {
 	Days   int    `json:"days"`
 	Oldest string `json:"oldest"` // YYYY-MM-DD, UTC

@@ -21,9 +21,6 @@ vi.mock('../lib/api', async (importOriginal) => {
   }
 })
 
-vi.mock('../lib/qrcode', () => ({
-  qrCode: () => ({ update: () => {}, destroy: () => {} }),
-}))
 
 vi.mock('../lib/clipboard', () => ({
   copyToClipboard: vi.fn(async () => true),

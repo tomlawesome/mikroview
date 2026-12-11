@@ -118,4 +118,24 @@ expect_rc 0 "repeated findings for one listed id"
 run "$TMP/f4.json" "$TMP/empty.json"
 expect_rc 0 "empty list, no findings"
 
+# 9. Input with no config object (empty or truncated govulncheck output) must
+# not pass as "nothing found" (#1559, review note on #1558).
+: > "$TMP/f9a.json"
+run "$TMP/f9a.json" "$TMP/empty.json"
+if [ "$rc" != 0 ]; then ok "empty govulncheck output fails"; else bad "empty govulncheck output passed the gate: $out"; fi
+printf '{\n  "progress": {"message": "Scanning your code"}\n}\n' > "$TMP/f9b.json"
+run "$TMP/f9b.json" "$TMP/empty.json"
+if [ "$rc" != 0 ]; then ok "output with no config object fails"; else bad "output with no config object passed the gate: $out"; fi
+{ reach GO-2026-6278; } > "$TMP/f9c.json"
+run "$TMP/f9c.json" "$TMP/l1.json"
+if [ "$rc" != 0 ]; then ok "findings with no config object fail even when listed"; else bad "listed findings with no config object passed: $out"; fi
+
+# 10. Repository guards (#1559): gorilla/websocket is replaced by
+# coder/websocket, so it must be gone from go.mod and its advisory's
+# not-affected entry must be gone with it.
+ROOT="$(cd "$HERE/.." && pwd)"
+if grep -q 'github.com/gorilla/websocket' "$ROOT/go.mod"; then bad "go.mod still requires github.com/gorilla/websocket"; else ok "go.mod does not require gorilla/websocket"; fi
+if grep -q 'GO-2026-6278' "$ROOT/security/govulncheck-not-affected.json"; then bad "security/govulncheck-not-affected.json still has a GO-2026-6278 entry"; else ok "no GO-2026-6278 not-affected entry"; fi
+if grep -q 'github.com/coder/websocket v1.8.16' "$ROOT/go.mod"; then ok "go.mod requires coder/websocket v1.8.16"; else bad "go.mod lacks github.com/coder/websocket v1.8.16"; fi
+
 exit "$fail"

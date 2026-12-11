@@ -19,7 +19,7 @@
   //
   // Enrolment logic and copy are AuthenticatorOverlay's and
   // PasskeysOverlay's own, reached through the same lib calls
-  // (enrolTOTP/confirmTOTP/registerPasskey/qrCode/copyToClipboard) --
+  // (enrolTOTP/confirmTOTP/registerPasskey/copyToClipboard) --
   // the overlays themselves are untouched and keep serving the account
   // menu (#1332 is that menu's own open defect; nothing here reaches
   // into it).
@@ -32,7 +32,7 @@
   import { passkeysSupported, registerPasskey } from '../lib/passkeys.svelte'
   import { copyToClipboard } from '../lib/clipboard'
   import { CopyFlash } from '../lib/copyFlash.svelte'
-  import { qrCode } from '../lib/qrcode'
+  import QrCode from './QrCode.svelte'
   import Fullfall from './Fullfall.svelte'
 
   // The mockup's five scenes fold to four stages: 'first' and
@@ -51,7 +51,7 @@
   type Stage = 'choose' | 'totp-password' | 'totp' | 'passkey' | 'codes'
 
   let stage = $state<Stage>('choose')
-  let uri = $state('')
+  let qr = $state<unknown>(undefined)
   let secret = $state('')
   let code = $state('')
   let name = $state('')
@@ -144,7 +144,7 @@
     code = ''
     name = ''
     password = ''
-    uri = ''
+    qr = undefined
     secret = ''
     busy = false
     error = message
@@ -173,8 +173,10 @@
   // The mockup draws the secret in groups of four ("GQ4T MNZV ..."), for
   // reading while typing it in by hand -- display only, the QR carries
   // the raw value.
-  function groupSecret(s: string): string {
-    return s.match(/.{1,4}/g)?.join(' ') ?? s
+  // #1476: groups are spans with a gap, not spaces, so the element's text
+  // stays the raw secret (copying it, and reading it back, give a usable key).
+  function groupSecret(s: string): string[] {
+    return s.match(/.{1,4}/g) ?? [s]
   }
 
   // Reached by clicking the authenticator-app key -- #1418/#1422 needs
@@ -218,7 +220,7 @@
         error = result
         return
       }
-      uri = result.uri
+      qr = result.qr
       secret = secretFromUri(result.uri)
       code = ''
       password = ''
@@ -581,11 +583,9 @@
             secret in by hand &mdash; then enter the code it shows.</p>
           <div class="prove">
             <div class="half">
-              <div class="qr" role="img" aria-label="QR code for the authenticator secret">
-                <canvas use:qrCode={uri} width="176" height="176"></canvas>
-              </div>
+              <div class="qr"><QrCode qr={qr} /></div>
               <div class="seclabel">Secret</div>
-              <div class="secret" data-testid="totp-secret">{groupSecret(secret)}</div>
+              <div class="secret" data-testid="totp-secret">{#each groupSecret(secret) as g, i (i)}<span class="grp">{g}</span>{/each}</div>
             </div>
             <div class="divide" aria-hidden="true"></div>
             <form class="half cred" onsubmit={confirm} aria-label="Confirm the authenticator app">
@@ -945,18 +945,17 @@
     margin-bottom: 10px;
   }
 
-  .qr canvas {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-
   .seclabel {
     display: block;
     font-size: 10px;
     color: var(--fg-dim);
     text-transform: uppercase;
     letter-spacing: 0.08em;
+  }
+
+  .grp {
+    display: inline-block;
+    margin-right: 0.5em;
   }
 
   .secret {

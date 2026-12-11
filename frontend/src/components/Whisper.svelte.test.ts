@@ -39,7 +39,7 @@ import { whisperState } from '../lib/whisper.svelte'
 import { groupModeState } from '../lib/groupMode.svelte'
 import { COLUMNS, PINNED_COLUMNS, columnState } from '../lib/columns.svelte'
 import { emptyFilters, type ClientEvent, type Stats, type TimeBucket } from '../lib/types'
-import { clientEvent } from '../lib/testing/fixtures'
+import { clientEvent, statsExtras } from '../lib/testing/fixtures'
 
 // #1197: opens the columns ▸ picker the same way an operator would, by
 // clicking the toggle -- moved here from FilterBar.svelte.test.ts's own
@@ -78,6 +78,7 @@ function bucket(i: number): TimeBucket {
 
 function stats(): Stats {
   return {
+    ...statsExtras(),
     total: N,
     byAction: { accept: N },
     topRules: [],

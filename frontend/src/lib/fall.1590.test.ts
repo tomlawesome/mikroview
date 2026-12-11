@@ -7,7 +7,7 @@ import type { RouterFilterRule } from './api'
 import { boundariesFromRules } from './fall.svelte'
 
 function rule(over: Partial<RouterFilterRule> = {}): RouterFilterRule {
-  return { ordinal: 0, comment: '', chain: 'forward', action: 'accept', srcAddressList: '', logPrefix: '', log: false, ...over }
+  return { id: '', dstPort: '', protocol: '', dstAddress: '', srcAddress: '', connectionState: [], inInterface: '', inInterfaceList: '', outInterface: '', disabled: false, packets: 0, bytes: 0, dynamic: false, ordinal: 0, comment: '', chain: 'forward', action: 'accept', srcAddressList: '', logPrefix: '', log: false, ...over }
 }
 const dummy = rule({ action: 'passthrough', comment: 'special dummy rule to show fasttrack counters', dynamic: true })
 

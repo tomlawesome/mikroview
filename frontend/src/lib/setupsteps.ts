@@ -824,9 +824,21 @@ const CHECKED: Record<StepKey, boolean> = {
   register: false,
 }
 
-// stepMarks indexes marks by step, so building the ledger stays one pass.
-function markFor(marks: SetupMark[], step: number): SetupMark | undefined {
-  return marks.find((m) => m.step === step)
+// An operator's own decision about a step. Go's MarkOutcome also has
+// 'witnessed', but the server routes a witnessed mark into witnesses,
+// never into marks (internal/setup's load switch), so the ledger reads
+// only the two decisions from marks.
+type DecisionMark = SetupMark & { outcome: 'skipped' | 'forced' }
+
+function isDecision(m: SetupMark): m is DecisionMark {
+  return m.outcome === 'skipped' || m.outcome === 'forced'
+}
+
+// markFor finds the operator's decision for a step. A witnessed mark in
+// marks is ignored rather than read as a decision: it would otherwise
+// render as "forced past by" an empty actor.
+function markFor(marks: SetupMark[], step: number): DecisionMark | undefined {
+  return marks.find((m): m is DecisionMark => m.step === step && isDecision(m))
 }
 
 // witnessFor is markFor's own twin for the server's witnesses (#1221).
@@ -856,7 +868,7 @@ function witnessReceipt(witness: SetupWitness): string {
 // decisionReceipt words a recorded decision for the step list. Skip is
 // quiet and force is loud, and the two must stay tellable apart at a
 // glance, so they are worded as differently as they are coloured.
-function decisionReceipt(mark: SetupMark): string {
+function decisionReceipt(mark: DecisionMark): string {
   if (mark.outcome === 'skipped') return `skipped by ${mark.actor} · ${when(mark.at)}`
   return `forced past by ${mark.actor} · ${when(mark.at)}`
 }

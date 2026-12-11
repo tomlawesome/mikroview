@@ -58,6 +58,7 @@ import { cityViewState } from '../lib/cityView.svelte'
 import { preferencesState } from '../lib/preferences.svelte'
 import type { Stats } from '../lib/types'
 import EngineRoom from './EngineRoom.svelte'
+import { statsExtras } from '../lib/testing/fixtures'
 
 const HINT =
   'a 3D city of your network in Topography — unfinished, so parts are rough or missing. on adds four stops to its slider: city, borough, district, street'
@@ -69,7 +70,7 @@ async function settle() {
 }
 
 function reset() {
-  appState.stats = { total: 0, byAction: {}, topRules: [], timeSeries: [], eventsPerSecond: 0, capacity: 100000, count: 0, oldestHeld: null, windowSeconds: 3600, connectedClients: 1 } as Stats
+  appState.stats = { ...statsExtras(), total: 0, byAction: {}, topRules: [], timeSeries: [], eventsPerSecond: 0, capacity: 100000, count: 0, oldestHeld: null, windowSeconds: 3600, connectedClients: 1 } as Stats
   appState.devices = []
   flagsState.list = []
   watchlistState.entries = []

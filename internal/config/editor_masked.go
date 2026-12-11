@@ -17,7 +17,7 @@ import (
 
 // hiddenFileProblem heads the problems of a file hidden as a whole.
 var hiddenFileProblem = TextProblem{
-	Line: 1, Severity: SeverityWarn.String(),
+	Line: 1, Severity: TextWarning,
 	Message: "MikroView cannot tell where the secrets are in this file, so all of it is hidden. Press Show secrets to see it and fix it.",
 }
 

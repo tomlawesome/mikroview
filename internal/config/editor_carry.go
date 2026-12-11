@@ -13,6 +13,8 @@ import (
 
 // Change is one thing Carry forward did to a config text, for the
 // editor's Problems rail to list (#1347).
+//
+//apitype:export ConfigChange
 type Change struct {
 	// Kind is "header" (the four header lines added or brought up to
 	// date), "removed" (a key this build no longer reads was dropped),
@@ -144,7 +146,7 @@ func rewriteForward(text, writtenBy string) (string, []Change, []TextProblem) {
 	}
 	if root := documentRoot(&doc); root != nil && (root.Kind != yaml.MappingNode || root.Style&yaml.FlowStyle != 0) {
 		return text, nil, []TextProblem{{
-			Line: root.Line, Severity: SeverityFatal.String(),
+			Line: root.Line, Severity: TextFatal,
 			Message: "Carry forward needs the file's top level to be settings, one per line (key: value) -- nothing was changed",
 		}}
 	}
@@ -189,7 +191,7 @@ func rewriteForward(text, writtenBy string) (string, []Change, []TextProblem) {
 			}
 			first, last := k.Line, maxNodeLine(v, k.Line)
 			if n.Style&yaml.FlowStyle != 0 || sharesLines(owners, first, last, k, v) {
-				stuck = append(stuck, TextProblem{Line: k.Line, Key: path, Severity: SeverityFatal.String(), Message: fmt.Sprintf(
+				stuck = append(stuck, TextProblem{Line: k.Line, Key: path, Severity: TextFatal, Message: fmt.Sprintf(
 					"%s shares its line with other settings, so Carry forward left it for you to take out by hand: it was removed in %s: %s",
 					path, removed.Version, removed.Why)})
 				continue
@@ -224,7 +226,7 @@ func rewriteForward(text, writtenBy string) (string, []Change, []TextProblem) {
 	// Where each top-level section starts, live or commented out.
 	var doc2 yaml.Node
 	if err := yaml.Unmarshal([]byte(joinLines(lines)), &doc2); err != nil {
-		return text, nil, []TextProblem{{Severity: SeverityFatal.String(),
+		return text, nil, []TextProblem{{Severity: TextFatal,
 			Message: "Carry forward could not read the file back after removing old keys (" + err.Error() + ") -- nothing was changed"}}
 	}
 	topLevel := map[string]bool{}

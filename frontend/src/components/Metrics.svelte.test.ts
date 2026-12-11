@@ -30,6 +30,7 @@ import Metrics from './Metrics.svelte'
 // rule said. Reading the source text is the only way to prove a style
 // rule from here.
 import componentSource from './Metrics.svelte?raw'
+import { statsExtras } from '../lib/testing/fixtures'
 
 // jsdom implements no ResizeObserver, and `bind:clientWidth` -- how the
 // drawn views measure their own box, so the SVG can be sized in real CSS
@@ -48,6 +49,7 @@ function minute(n: number): string {
 }
 
 const stats: Stats = {
+  ...statsExtras(),
   oldestHeld: null,
   total: 3,
   byAction: { accept: 1231, drop: 109, reject: 2 },
@@ -257,7 +259,11 @@ describe('Metrics', () => {
   })
 
   it('says nothing at all when the server sends no liveSince', () => {
-    // The base fixture is a pre-#795 stats payload.
+    // A pre-#795 stats payload: statsExtras() sets a liveSince, so the
+    // base fixture needs it taken out.
+    const older: Partial<Stats> = { ...stats }
+    delete older.liveSince
+    appState.stats = older as Stats
     const { container } = render(Metrics)
     expect(statement(container)).toBeNull()
   })

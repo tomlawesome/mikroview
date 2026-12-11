@@ -43,7 +43,8 @@ function backups(over: Partial<RouterBackupsResponse> = {}): RouterBackupsRespon
     totalGenerations: 0,
     totalRouters: 0,
     totalBytes: 0,
-    lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, idleTimeoutSeconds: 900 },
+    lowSpace: false,
+    lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, maxCommentLength: 120, idleTimeoutSeconds: 900 },
     ...over,
   }
 }
@@ -194,7 +195,7 @@ describe('step status', () => {
   // other measure. This is the state the wizard exists to name.
   it('flags events arriving with no decoded action', () => {
     const s = rulesStep(
-      status({ devices: [{ device: 'r', configured: true, sourceIp: '192.0.2.4', events: 40, decodedActions: 0 }] }),
+      status({ devices: [{ device: 'r', configured: true, sourceIp: '192.0.2.4', events: 40, decodedActions: 0, acceptedIp: '' }] }),
     )
     expect(s.state).toBe('partial')
     expect(s.detail).toBe('Events are arriving.')
@@ -203,7 +204,7 @@ describe('step status', () => {
 
   it('reports partial tagging honestly', () => {
     const s = rulesStep(
-      status({ devices: [{ device: 'r', configured: true, sourceIp: '192.0.2.4', events: 10, decodedActions: 4 }] }),
+      status({ devices: [{ device: 'r', configured: true, sourceIp: '192.0.2.4', events: 10, decodedActions: 4, acceptedIp: '' }] }),
     )
     expect(s.state).toBe('partial')
     expect(s.detail).toBe('4 of 10 events carry an action.')
@@ -220,6 +221,7 @@ describe('step status', () => {
             sourceIp: '192.0.2.4',
             events: 1,
             decodedActions: 1,
+            acceptedIp: '',
             pushedKinds: { 'filter-rule': '2026-08-13T00:00:00Z' },
           },
         ],
@@ -250,6 +252,7 @@ describe('a partial step states its shortfall apart from its arrival', () => {
             sourceIp: '192.0.2.4',
             events: 1,
             decodedActions: 1,
+            acceptedIp: '',
             pushedKinds: { 'filter-rule': '2026-08-13T00:00:00Z', arp: '2026-08-13T00:00:00Z' },
           },
         ],
@@ -273,6 +276,7 @@ describe('a partial step states its shortfall apart from its arrival', () => {
           sourceIp: '192.0.2.4',
           events: 4,
           decodedActions: 4,
+          acceptedIp: '',
           pushedKinds: {
             'filter-rule': '2026-08-13T00:00:00Z',
             'address-list': '2026-08-13T00:00:00Z',
@@ -300,6 +304,7 @@ describe('a partial step states its shortfall apart from its arrival', () => {
           sourceIp: '192.0.2.4',
           events: 1,
           decodedActions: 1,
+          acceptedIp: '',
           pushedKinds: { 'filter-rule': '2026-08-13T00:00:00Z' },
         },
       ],
@@ -326,6 +331,9 @@ function device(over: Partial<Device> = {}): Device {
     firstSeen: '2026-08-23T09:00:00Z',
     lastSeen: '2026-08-23T09:00:00Z',
     eventCount: 1,
+    acceptedIp: '',
+    nameSource: 'none',
+    enrolment: { pending: false },
     status: 'live',
     ...over,
   }
@@ -509,7 +517,7 @@ describe('the claim ledger', () => {
 
   it('reads a partially tagged rule set as counting, not as half-failed', () => {
     const ledger = buildLedger(
-      status({ devices: [{ device: 'r', configured: true, sourceIp: '192.0.2.4', events: 10, decodedActions: 4 }] }),
+      status({ devices: [{ device: 'r', configured: true, sourceIp: '192.0.2.4', events: 10, decodedActions: 4, acceptedIp: '' }] }),
       [],
       '192.0.2.10',
     )
@@ -635,6 +643,7 @@ describe('backupStep', () => {
             { id: 'g0', backupArrivedAt: '2026-09-02T03:00:00Z', rscArrivedAt: '2026-09-02T03:00:05Z', backupBytes: 412000, rscBytes: 38000 },
           ],
           intervalKnown: false,
+          protected: [],
           missed: 0,
         },
       ],
@@ -659,12 +668,14 @@ describe('backupReceipt', () => {
           device: 'rb5009',
           generations: [{ id: 'g0', backupArrivedAt: '2026-08-24T03:00:00Z', rscArrivedAt: '2026-08-24T03:00:05Z', backupBytes: 1000, rscBytes: 100 }],
           intervalKnown: false,
+          protected: [],
           missed: 0,
         },
         {
           device: 'hap-ax2',
           generations: [{ id: 'g1', backupArrivedAt: '2026-09-02T03:00:00Z', rscArrivedAt: '2026-09-02T03:00:05Z', backupBytes: 2000, rscBytes: 200 }],
           intervalKnown: false,
+          protected: [],
           missed: 0,
         },
       ],
@@ -688,6 +699,7 @@ describe('backupReceiptForDevice', () => {
           device: 'rb5009',
           generations: Array.from({ length: 10 }, (_, i) => ({ id: `g${i}`, backupArrivedAt: '2026-09-02T03:00:00Z', rscArrivedAt: '2026-09-02T03:00:05Z' })),
           intervalKnown: true,
+          protected: [],
           missed: 0,
         },
       ],
@@ -806,6 +818,20 @@ describe('the forced-past record', () => {
     expect(router[1].witnessed).toBe(false)
   })
 
+  // The server routes a witnessed mark into witnesses, never into marks
+  // (internal/setup), so one found in marks is not a decision: it must
+  // not close the step, nor render as "forced past by" nobody.
+  it('ignores a witnessed mark that turns up in marks', () => {
+    const stray = status({
+      marks: [{ step: 2, outcome: 'witnessed', actor: '', at: '2026-08-23T09:00:00Z' }],
+    })
+    const ledger = buildLedger(stray, [], 'h')
+    expect(ledger[2].key).toBe('syslog')
+    expect(ledger[2].outcome).toBe('open')
+    expect(ledger[2].receipt).toBe('')
+    expect(ledger[2].witnessed).toBe(false)
+  })
+
   it('says the check could not run when the problem is on mikroview’s side', () => {
     const ledger = buildLedger(
       status({ instance: { ...status().instance, certificateCoversAddress: false, addressHost: '192.0.2.99' } }),
@@ -823,7 +849,7 @@ describe('the finish', () => {
         sources: [
           { source: '192.0.2.4', caFetchedAt: '2026-08-23T09:00:00Z', syslogFirstSeenAt: '2026-08-23T09:00:00Z' },
         ],
-        devices: [{ device: 'r', configured: true, sourceIp: '192.0.2.4', events: 10, decodedActions: 10 }],
+        devices: [{ device: 'r', configured: true, sourceIp: '192.0.2.4', events: 10, decodedActions: 10, acceptedIp: '' }],
         marks: [mark(5, 'skipped')],
       }),
       [],

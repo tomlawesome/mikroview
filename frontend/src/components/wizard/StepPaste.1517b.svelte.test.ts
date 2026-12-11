@@ -64,6 +64,9 @@ function status(over: Partial<SetupStatus> = {}): SetupStatus {
       syslogEnabled: true,
       address: '192.0.2.15:8080',
       addressCandidates: [],
+      effectiveHosts: [],
+      certificateCoversAddress: true,
+      addressHost: '',
       backupTransport: 'sftp',
     },
     sources: [],
@@ -84,6 +87,8 @@ function device(over: Partial<Device> = {}): Device {
     firstSeen: '2026-09-27T14:03:04Z',
     lastSeen: '2026-09-27T14:05:00Z',
     eventCount: 0,
+    nameSource: 'none',
+    enrolment: { pending: false },
     status: 'live',
     acceptedIp: '192.0.2.1',
     enrolledAt: '2026-09-27T14:03:04Z',
@@ -110,6 +115,7 @@ function commands(steps: Partial<SetupCommandsResponse['steps']> = {}): SetupCom
       schedule: { commands: '/system script add name=mv-push ...\n/system scheduler add name=mv-push interval=20m ...', note: '', blocked: [] },
       backup: { commands: '/system script add name=mv-backup ...', note: '', blocked: [] },
       backupSchedule: { commands: '/system scheduler add name=mv-backup start-time=03:00:00 ...', note: '', blocked: [] },
+      undo: { caTrust: '', syslog: '', schedule: '', backup: '' },
       ...steps,
     },
   }
@@ -188,7 +194,7 @@ describe('StepPaste: the stream line time (#1517 part 2)', () => {
   })
 
   async function timeOf(time: string): Promise<string | null | undefined> {
-    vi.mocked(fetchEvents).mockResolvedValue({ events: [fwEvent(time)], hasMore: false, windowStart: '', serverTime: '' })
+    vi.mocked(fetchEvents).mockResolvedValue({ events: [fwEvent(time)], hasMore: false, cursorEvicted: false, windowStart: '', serverTime: '' })
     render(StepPaste)
     await waitFor(() => expect(document.querySelector('.stream .l')).not.toBeNull())
     return document.querySelector('.stream .l .dim')?.textContent

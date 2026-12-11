@@ -2404,6 +2404,9 @@ describe('#715 item 7 / #701 fact 2: the waist card says what round 30 says', ()
       firstSeen: '2026-01-01T00:00:00Z',
       lastSeen: '2026-09-03T00:00:00Z',
       eventCount: 10,
+      acceptedIp: '',
+      nameSource: 'none',
+      enrolment: { pending: false },
       status: 'live',
       ...over,
     }
@@ -2411,6 +2414,19 @@ describe('#715 item 7 / #701 fact 2: the waist card says what round 30 says', ()
 
   function rule(over: Partial<RouterFilterRule> = {}): RouterFilterRule {
     return {
+      id: '',
+      dstPort: '',
+      protocol: '',
+      dstAddress: '',
+      srcAddress: '',
+      connectionState: [],
+      inInterface: '',
+      inInterfaceList: '',
+      outInterface: '',
+      disabled: false,
+      packets: 0,
+      bytes: 0,
+      dynamic: false,
       ordinal: 0,
       comment: '',
       chain: 'forward',
@@ -3395,7 +3411,7 @@ describe('the boundary card and the declare path (round 49, #1016)', () => {
   it('opens the doors panel from the boundary card\'s own row when the card is the internet edge', () => {
     guestDark()
     wanDoorsState.devices = [
-      { id: 'router1', name: 'router1', wan: 'ether1', doors: [{ label: '#5', ordinal: 5, dstPort: '22' }], services: null },
+      { id: 'router1', name: 'router1', wan: 'ether1', doors: [{ label: '#5', ordinal: 5, dstPort: '22' }], services: null, unjudged: [] },
     ]
     const { container } = render(Topography)
     flushSync()
@@ -3413,7 +3429,7 @@ describe('the boundary card and the declare path (round 49, #1016)', () => {
 
   it('shows "· none" on the boundary card\'s row when nothing is a door', () => {
     guestDark()
-    wanDoorsState.devices = [{ id: 'router1', name: 'router1', wan: 'ether1', doors: [], services: null }]
+    wanDoorsState.devices = [{ id: 'router1', name: 'router1', wan: 'ether1', doors: [], services: null, unjudged: [] }]
     const { container } = render(Topography)
     flushSync()
 
@@ -3443,7 +3459,7 @@ describe('the boundary card and the declare path (round 49, #1016)', () => {
     const card = openInternetCard(container)
     expect(doorsRow(card)!.textContent!.trim()).toBe('Doors from the internet · reading…')
 
-    land({ devices: [{ id: 'router1', name: 'router1', wan: 'ether1', doors: [{ label: '#5', ordinal: 5, dstPort: '22' }], services: null }] })
+    land({ devices: [{ id: 'router1', name: 'router1', wan: 'ether1', doors: [{ label: '#5', ordinal: 5, dstPort: '22' }], services: null, unjudged: [] }] })
     await vi.waitFor(() => expect(wanDoorsState.loading).toBe(false))
     flushSync()
     expect(anchorText(container)).toBe('Doors from the internet · 1')
@@ -3469,7 +3485,7 @@ describe('the boundary card and the declare path (round 49, #1016)', () => {
   })
 
   it('still says "· none" once a read has landed and counted nothing (A5-F1 guard)', async () => {
-    vi.mocked(fetchWanDoors).mockResolvedValue({ devices: [{ id: 'router1', name: 'router1', wan: 'ether1', doors: [], services: null }] })
+    vi.mocked(fetchWanDoors).mockResolvedValue({ devices: [{ id: 'router1', name: 'router1', wan: 'ether1', doors: [], services: null, unjudged: [] }] })
     guestDark()
     wanDoorsState.devices = []
     const { container } = render(Topography)
