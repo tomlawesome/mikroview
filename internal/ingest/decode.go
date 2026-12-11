@@ -130,6 +130,11 @@ type Payload struct {
 	// wireFormat.WizardVersion.
 	WizardVersion int
 
+	// CommentsAltered is how many records on this page had an unsafe
+	// character in their comment replaced (#1632), for the caller's one
+	// log line per page. Never the comments themselves.
+	CommentsAltered int
+
 	AddressList         []AddressListEntry
 	FilterRules         []FilterRule
 	NATRules            []NATRule
@@ -195,7 +200,9 @@ func (p Payload) RecordCount() int {
 // ignored, every bound in this file is enforced before a Payload is ever
 // returned, and a payload that fails any check is refused whole rather
 // than partially applied -- this package has no concept of "apply what
-// parsed and skip the rest."
+// parsed and skip the rest." The one relaxation is a record's comment:
+// an unsafe character there is replaced, not refused, and the record
+// marked (#1632, commentCleaner).
 func DecodePayload(r io.Reader) (Payload, error) {
 	var wire wireFormat
 	dec := json.NewDecoder(r)
@@ -244,35 +251,35 @@ func DecodePayload(r io.Reader) (Payload, error) {
 	var err error
 	switch wire.Kind {
 	case KindAddressList:
-		out.AddressList, err = decodeRecords[AddressListEntry](wire.Records)
+		out.AddressList, out.CommentsAltered, err = decodeRecords[AddressListEntry](wire.Records)
 	case KindFilterRule:
-		out.FilterRules, err = decodeRecords[FilterRule](wire.Records)
+		out.FilterRules, out.CommentsAltered, err = decodeRecords[FilterRule](wire.Records)
 	case KindNATRule:
-		out.NATRules, err = decodeRecords[NATRule](wire.Records)
+		out.NATRules, out.CommentsAltered, err = decodeRecords[NATRule](wire.Records)
 	case KindDNSStatic:
-		out.DNSStatic, err = decodeRecords[DNSStaticEntry](wire.Records)
+		out.DNSStatic, out.CommentsAltered, err = decodeRecords[DNSStaticEntry](wire.Records)
 	case KindDHCPLease:
-		out.DHCPLeases, err = decodeRecords[DHCPLease](wire.Records)
+		out.DHCPLeases, out.CommentsAltered, err = decodeRecords[DHCPLease](wire.Records)
 	case KindARP:
-		out.ARP, err = decodeRecords[ARPEntry](wire.Records)
+		out.ARP, out.CommentsAltered, err = decodeRecords[ARPEntry](wire.Records)
 	case KindWireguardInterface:
-		out.WireguardInterfaces, err = decodeRecords[WireguardInterface](wire.Records)
+		out.WireguardInterfaces, out.CommentsAltered, err = decodeRecords[WireguardInterface](wire.Records)
 	case KindWireguardPeer:
-		out.WireguardPeers, err = decodeRecords[WireguardPeer](wire.Records)
+		out.WireguardPeers, out.CommentsAltered, err = decodeRecords[WireguardPeer](wire.Records)
 	case KindIPAddress:
-		out.IPAddresses, err = decodeRecords[IPAddressEntry](wire.Records)
+		out.IPAddresses, out.CommentsAltered, err = decodeRecords[IPAddressEntry](wire.Records)
 	case KindPPPActive:
-		out.PPPActive, err = decodeRecords[PPPActiveSession](wire.Records)
+		out.PPPActive, out.CommentsAltered, err = decodeRecords[PPPActiveSession](wire.Records)
 	case KindLogging:
-		out.Logging, err = decodeRecords[LoggingEntry](wire.Records)
+		out.Logging, out.CommentsAltered, err = decodeRecords[LoggingEntry](wire.Records)
 	case KindIPService:
-		out.IPServices, err = decodeRecords[IPServiceEntry](wire.Records)
+		out.IPServices, out.CommentsAltered, err = decodeRecords[IPServiceEntry](wire.Records)
 	case KindRawRule:
-		out.RawRules, err = decodeRecords[RawRule](wire.Records)
+		out.RawRules, out.CommentsAltered, err = decodeRecords[RawRule](wire.Records)
 	case KindAddressListCount:
-		out.AddressListCounts, err = decodeRecords[AddressListCount](wire.Records)
+		out.AddressListCounts, out.CommentsAltered, err = decodeRecords[AddressListCount](wire.Records)
 	case KindInterfaceListMember:
-		out.InterfaceListMembers, err = decodeRecords[InterfaceListMember](wire.Records)
+		out.InterfaceListMembers, out.CommentsAltered, err = decodeRecords[InterfaceListMember](wire.Records)
 	default:
 		return Payload{}, ErrUnknownKind
 	}
@@ -294,27 +301,56 @@ type recordValidator interface {
 // decodeRecords strictly decodes raw into a []T (T a record type) and
 // validates every element, refusing the whole page on the first failure
 // -- see DecodePayload's doc comment on why partial application isn't a
-// path this package offers.
-func decodeRecords[T recordValidator](raw json.RawMessage) ([]T, error) {
+// path this package offers. A comment is cleaned first (commentCleaner),
+// and altered counts the records whose comment was.
+func decodeRecords[T recordValidator](raw json.RawMessage) (records []T, altered int, err error) {
 	if len(raw) == 0 {
-		return nil, errors.New("ingest: records is required")
+		return nil, 0, errors.New("ingest: records is required")
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
-	var records []T
 	if err := dec.Decode(&records); err != nil {
-		return nil, fmt.Errorf("ingest: decoding records: %w", err)
+		return nil, 0, fmt.Errorf("ingest: decoding records: %w", err)
 	}
 	if len(records) > maxRecordsPerPage {
-		return nil, fmt.Errorf("ingest: %d records exceeds the %d-per-page limit", len(records), maxRecordsPerPage)
+		return nil, 0, fmt.Errorf("ingest: %d records exceeds the %d-per-page limit", len(records), maxRecordsPerPage)
 	}
-	for i, rec := range records {
-		if err := rec.validate(); err != nil {
-			return nil, fmt.Errorf("ingest: record %d: %w", i, err)
+	for i := range records {
+		if c, ok := any(&records[i]).(commentCleaner); ok && c.cleanComment() {
+			altered++
+		}
+		if err := records[i].validate(); err != nil {
+			return nil, 0, fmt.Errorf("ingest: record %d: %w", i, err)
 		}
 	}
-	return records, nil
+	return records, altered, nil
 }
+
+// commentCleaner is implemented (on the pointer) by every record type
+// with a comment. A comment is the one free-text field a person types on
+// the router, so an unsafe character in it is replaced rather than
+// refusing the page (#1632); every other field keeps validate's refusal.
+type commentCleaner interface {
+	cleanComment() bool
+}
+
+// cleanComment replaces each unsafe character in *comment with U+FFFD
+// (textcheck.Replace) and sets *altered to whether any was, whatever the
+// router sent for it. It runs before validate, so the comment still meets
+// validate's other checks (length, UTF-8) afterwards; a replacement is one
+// character for one, so it never changes the length.
+func cleanComment(comment *string, altered *bool) bool {
+	*comment, *altered = textcheck.Replace(*comment)
+	return *altered
+}
+
+func (e *AddressListEntry) cleanComment() bool   { return cleanComment(&e.Comment, &e.CommentAltered) }
+func (r *FilterRule) cleanComment() bool         { return cleanComment(&r.Comment, &r.CommentAltered) }
+func (r *NATRule) cleanComment() bool            { return cleanComment(&r.Comment, &r.CommentAltered) }
+func (w *WireguardInterface) cleanComment() bool { return cleanComment(&w.Comment, &w.CommentAltered) }
+func (p *WireguardPeer) cleanComment() bool      { return cleanComment(&p.Comment, &p.CommentAltered) }
+func (a *IPAddressEntry) cleanComment() bool     { return cleanComment(&a.Comment, &a.CommentAltered) }
+func (r *RawRule) cleanComment() bool            { return cleanComment(&r.Comment, &r.CommentAltered) }
 
 // validateFieldText holds text a router pushed to internal/textcheck's
 // rule, the one admin-typed text is held to: this data ends up in the

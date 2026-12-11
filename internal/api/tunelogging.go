@@ -484,8 +484,11 @@ func buildTuneLoggingRules(s *Server, device string, ex *export.Export, darkBoun
 // (docs/routeros-verification-logs/7.23.3-rule-id.log). With no push, a
 // push from an older setup block, or one that disagrees, matcherFor
 // returns no matcher and why, the cause the render refusal names.
+//
+// A comment ingest cleaned (#1632, m.altered) is never a matcher: it is
+// not the router's text, so the rule goes by id or is refused.
 func matcherFor(r export.Rule, m matchIndex) (matcher, why string) {
-	if r.Comment != "" && m.comments[r.Comment] == 1 {
+	if r.Comment != "" && !m.altered[r.Index] && m.comments[r.Comment] == 1 {
 		return fmt.Sprintf("[find comment=%s]", export.Quote(r.Comment)), ""
 	}
 	switch {
@@ -516,11 +519,12 @@ func idMatcher(p ingest.FilterRule) string {
 
 // sameRule reports whether export rule r and pushed row p agree on every
 // matcher both carry. disabled, logging and counters are left out: they
-// change without making it another rule.
+// change without making it another rule. So is a comment ingest cleaned
+// (#1632): its text is not the router's, so it cannot be compared.
 func sameRule(r export.Rule, p ingest.FilterRule) bool {
 	return r.Chain == p.Chain &&
 		effectiveFilterAction(r.Action) == effectiveFilterAction(p.Action) &&
-		r.Comment == p.Comment &&
+		(p.CommentAltered || r.Comment == p.Comment) &&
 		r.SrcAddress == p.SrcAddress &&
 		r.SrcAddressList == p.SrcAddressList &&
 		r.DstAddress == p.DstAddress &&
@@ -538,9 +542,12 @@ func sameRule(r export.Rule, p ingest.FilterRule) bool {
 // comment across the export's filter rules and the push's dynamic rows;
 // rows is the push's non-dynamic rows; idsKnown whether the push marks its
 // dynamic rows and gives every other row its id; sameCount whether rows
-// and the export have the same number of rules.
+// and the export have the same number of rules. altered holds, by export
+// Index, the rules whose comment ingest cleaned (#1632); their comments are
+// left out of comments, so they never count against another rule's.
 type matchIndex struct {
 	comments   map[string]int
+	altered    map[int]bool
 	rows       []ingest.FilterRule
 	havePushed bool
 	idsKnown   bool
@@ -548,29 +555,61 @@ type matchIndex struct {
 }
 
 func newMatchIndex(rules []export.Rule, pushed []ingest.FilterRule, havePushed bool) matchIndex {
+	rows := nonDynamicFilterRules(pushed)
+	sameCount := len(rows) == len(rules)
+	altered := exportCommentsAltered(rules, pushed, rows, sameCount && dynamicKnown(pushed))
 	comments := make(map[string]int, len(rules))
 	for _, r := range rules {
-		if r.Comment != "" {
+		if r.Comment != "" && !altered[r.Index] {
 			comments[r.Comment]++
 		}
 	}
 	for _, p := range pushed {
-		if p.Dynamic && p.Comment != "" {
+		if p.Dynamic && p.Comment != "" && !p.CommentAltered {
 			comments[p.Comment]++
 		}
 	}
-	rows := nonDynamicFilterRules(pushed)
 	idsKnown := dynamicKnown(pushed)
 	for _, p := range rows {
 		idsKnown = idsKnown && p.ID != ""
 	}
 	return matchIndex{
 		comments:   comments,
+		altered:    altered,
 		rows:       rows,
 		havePushed: havePushed,
 		idsKnown:   idsKnown,
-		sameCount:  len(rows) == len(rules),
+		sameCount:  sameCount,
 	}
+}
+
+// exportCommentsAltered marks, by Index, the export rules whose comment is
+// one ingest cleaned (#1632). When the push lines up with the export
+// (aligned: same count, dynamic rows known), a rule sameRule matches at its
+// place takes its row's flag. A rule it does not line up
+// with cannot be told apart, so any whose comment equals a cleaned one is
+// marked: an unsure answer costs a comment matcher, never a wrong command.
+func exportCommentsAltered(rules []export.Rule, pushed, rows []ingest.FilterRule, aligned bool) map[int]bool {
+	cleaned := make(map[string]bool)
+	for _, p := range pushed {
+		if p.CommentAltered {
+			cleaned[p.Comment] = true
+		}
+	}
+	if len(cleaned) == 0 {
+		return nil
+	}
+	out := make(map[int]bool)
+	for _, r := range rules {
+		if aligned && r.Index >= 0 && r.Index < len(rows) && sameRule(r, rows[r.Index]) {
+			if rows[r.Index].CommentAltered {
+				out[r.Index] = true
+			}
+		} else if cleaned[r.Comment] {
+			out[r.Index] = true
+		}
+	}
+	return out
 }
 
 // buildTuneLoggingCommands renders the render response's "commands"

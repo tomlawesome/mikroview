@@ -27,6 +27,7 @@ package textcheck
 
 import (
 	"strconv"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 )
@@ -38,6 +39,23 @@ import (
 func UnsafeRune(r rune) bool {
 	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) ||
 		unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r)
+}
+
+// Replace returns s with each character UnsafeRune refuses replaced by
+// one U+FFFD, and whether any was. For free text a caller keeps rather
+// than refuses (#1632: a pushed rule comment); the replacement keeps the
+// change visible, where dropping the character would let two different
+// strings look the same. Invalid UTF-8 is left for Reason to refuse.
+func Replace(s string) (string, bool) {
+	if !strings.ContainsFunc(s, UnsafeRune) {
+		return s, false
+	}
+	return strings.Map(func(r rune) rune {
+		if UnsafeRune(r) {
+			return utf8.RuneError
+		}
+		return r
+	}, s), true
 }
 
 // Safe reports whether s is safe UI text: valid UTF-8, at most maxRunes
