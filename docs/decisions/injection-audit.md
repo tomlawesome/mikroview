@@ -267,6 +267,6 @@ never the comment. No command finds a rule by a cleaned comment, since
 it is not the router's text: `matcherFor` in `internal/api/tunelogging.go`
 and `frontend/src/lib/wizardTune.ts` use the rule's id or refuse, and a
 cleaned comment takes no part in another rule's uniqueness test. The
-rune set is the one `textcheck` refuses and `logging.Printable`
-replaces; there is no second list. A router cannot set the marker
+rune set is the one `textcheck` refuses, which `logging.Printable`
+also replaces (along with invalid bytes); there is no second list. A router cannot set the marker
 itself: the decoder overwrites whatever arrives in it.

@@ -13,6 +13,7 @@ import (
 	"github.com/tomlawesome/mikroview/internal/ingest"
 	"github.com/tomlawesome/mikroview/internal/routeros"
 	"github.com/tomlawesome/mikroview/internal/routeros/export"
+	"github.com/tomlawesome/mikroview/internal/textcheck"
 )
 
 // tuneLoggingMaxBodyBytes bounds POST /api/tune-logging/{analyse,render}
@@ -517,14 +518,24 @@ func idMatcher(p ingest.FilterRule) string {
 	return s + "]"
 }
 
+// sameComment compares an export comment with a pushed one, cleaning the
+// export's first when ingest cleaned the pushed one.
+func sameComment(exported string, p ingest.FilterRule) bool {
+	if p.CommentAltered {
+		exported, _ = textcheck.Replace(exported)
+	}
+	return exported == p.Comment
+}
+
 // sameRule reports whether export rule r and pushed row p agree on every
 // matcher both carry. disabled, logging and counters are left out: they
-// change without making it another rule. So is a comment ingest cleaned
-// (#1632): its text is not the router's, so it cannot be compared.
+// change without making it another rule. A comment ingest cleaned
+// (#1632) is not the router's text, so the export's comment is cleaned
+// the same way before the two are compared.
 func sameRule(r export.Rule, p ingest.FilterRule) bool {
 	return r.Chain == p.Chain &&
 		effectiveFilterAction(r.Action) == effectiveFilterAction(p.Action) &&
-		(p.CommentAltered || r.Comment == p.Comment) &&
+		sameComment(r.Comment, p) &&
 		r.SrcAddress == p.SrcAddress &&
 		r.SrcAddressList == p.SrcAddressList &&
 		r.DstAddress == p.DstAddress &&

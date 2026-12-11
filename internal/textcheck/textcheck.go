@@ -45,7 +45,8 @@ func UnsafeRune(r rune) bool {
 // one U+FFFD, and whether any was. For free text a caller keeps rather
 // than refuses (#1632: a pushed rule comment); the replacement keeps the
 // change visible, where dropping the character would let two different
-// strings look the same. Invalid UTF-8 is left for Reason to refuse.
+// strings look the same. Invalid UTF-8 beside an unsafe character also
+// comes back as U+FFFD; alone it is left for Reason to refuse.
 func Replace(s string) (string, bool) {
 	if !strings.ContainsFunc(s, UnsafeRune) {
 		return s, false
