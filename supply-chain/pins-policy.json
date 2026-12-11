@@ -243,19 +243,19 @@
     },
     {
       "name": "Go toolchain (CI build/test image, pinned by digest #1615)",
-      "reference": "golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5",
+      "reference": "golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb",
       "shipped": false,
       "license": "BSD-3-Clause",
       "source": "https://github.com/docker-library/golang",
       "locations": [
         ".gitlab-ci.yml"
       ],
-      "reviewedOn": "2026-12-02",
-      "reviewBy": "2027-02-02"
+      "reviewedOn": "2026-12-11",
+      "reviewBy": "2027-02-11"
     },
     {
       "name": "Go toolchain (Dockerfile build stage)",
-      "reference": "golang:1.27.4-alpine",
+      "reference": "golang:1.27.5-alpine",
       "shipped": false,
       "license": "BSD-3-Clause",
       "source": "https://github.com/docker-library/golang",
