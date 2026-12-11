@@ -337,10 +337,6 @@ own rather than swelling that entry's count.
 
 - 2026-12-04 · ea2a6ed5 (batch-a into dev MR !1363) · pipeline 6419, `gate:scenarios 3/4` retry (job 77484), chromium · `live-journey.mjs:99 locator.waitFor: Timeout 30000ms exceeded … waiting for locator('.page.wiz') to be detached`; the page stayed as `.page.wiz.live`. The first run on the same commit (job 77384) passed it. First sighting.
 
-## live-roll-rail-fit: the rail and the deck are still moving when they are measured
-
-- 2026-12-08 · cb1023fe (chore/1525-live-helpers) · local `scripts/gate-local.sh --shards 4`, Chromium, shard 3/4 · `560+banner: the current name (Log every rule) is fully in view -- name [431.5, 561.5], rail [32.0, 560.0]`, then `focusing "<name>" does not roll the deck -- 1 -> 0` for all eight names. Both are a pixel or so short of the resting place, after the scenario's fixed 600 ms settle; that the roll had not finished is a guess. Passed in the next full run, at e0a1a00b, which changes only `live-engine-room.mjs`.
-
 ## live-waterfall: the cap band has no carriers on first read
 
 - 2026-12-08 · cb1023fe (chore/1525-live-helpers) · local `scripts/gate-local.sh --shards 4`, Chromium, shard 4/4 · `at most 8 carriers render per band -- got 0`. `live-waterfall.mjs` waits for the `ether6 → bridge6` band and then counts its `.carrier-hit` marks once, with no wait for the marks themselves. Passed in the next full run, at e0a1a00b, which changes only `live-engine-room.mjs`.
