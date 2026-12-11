@@ -262,8 +262,8 @@
       "locations": [
         "Dockerfile"
       ],
-      "reviewedOn": "2026-09-20",
-      "reviewBy": "2026-11-20"
+      "reviewedOn": "2026-12-11",
+      "reviewBy": "2027-02-11"
     },
     {
       "name": "Node.js (frontend build stage and the Alpine CI jobs, #1106)",
