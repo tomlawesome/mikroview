@@ -25,7 +25,11 @@ func slowDeadlineServer(t *testing.T) *httptest.Server {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
-	ts := httptest.NewUnstartedServer(slowAuthWriteDeadline(slow, 2*time.Second))
+	// #1654: the extended deadline is far above the 400 ms sleep, so a
+	// loaded -race runner cannot use it up (2 s did, three times). The
+	// server default stays below the sleep, so an unlisted path is still
+	// cut off.
+	ts := httptest.NewUnstartedServer(slowAuthWriteDeadline(slow, 30*time.Second))
 	ts.Config.WriteTimeout = 100 * time.Millisecond
 	ts.Start()
 	t.Cleanup(ts.Close)
@@ -34,7 +38,7 @@ func slowDeadlineServer(t *testing.T) *httptest.Server {
 
 func noKeepAliveClient() *http.Client {
 	return &http.Client{
-		Timeout:   5 * time.Second,
+		Timeout:   60 * time.Second,
 		Transport: &http.Transport{DisableKeepAlives: true},
 	}
 }
