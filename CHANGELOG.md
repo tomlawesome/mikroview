@@ -128,6 +128,10 @@ rewritten.
 
 ### Fixed
 
+- **Panning the city view during a zoom keeps the zoom's height** (#1625). A
+  pan, drag, mini-map click or keyboard focus move made while the camera was
+  still zooming used to leave it at the half-way height; it now carries on to
+  the stop's own height, and Escape returns to that height too.
 - **The doors panel counts rules written for "any interface except"**
   (#1634). A rule allowed in on any interface except a list (`!LAN`) or except
   one interface (`!ether2`) now shows as a door when the internet side is not
