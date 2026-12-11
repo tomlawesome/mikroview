@@ -37,10 +37,6 @@ testing-and-ci skill (owner, 2026-09-08).
 
 - 2026-12-02 · bd89258d (batch-b into dev MR !1346) · pipeline 6225, `test:go` (job 75249) · `hub_test.go:67: Broadcast blocked on a full, undrained client queue` after 2.18 s under `-race`. It passed in pipeline 6231 (job 75312) on the same commit.
 
-## TestWriteDeadline_ListedPathGetsFullReply: the login factor POST gets EOF (mikroview)
-
-- 2026-12-02 · bd89258d (batch-b into dev MR !1346) · pipeline 6231, `test:go` (job 75312) · `write_deadline_test.go:48: POST /api/auth/login/factor: want a reply, got ... EOF` after 3.00 s. It passed in pipeline 6225 (job 75249) on the same commit.
-
 ## TestWriteBehindBackoffCostsOneAttemptPerWindow: 2 attempts in one back-off window, want at most 1 (internal/persist)
 
 - 2026-12-02 · bd89258d (batch-b into dev MR !1346) · pipeline 6231, `test:go` (job 75312) · `writebehind_test.go:275: 500 events inside one back-off window produced 2 attempts, want at most 1` after 2.45 s. It passed in pipeline 6225 (job 75249) on the same commit.
@@ -287,10 +283,6 @@ own rather than swelling that entry's count.
 ## live-group-compression: the Stream filter line never appears (`.filterline .fbox`) under WebKit
 
 - 2026-11-18 · 9545c47a (batch-a, v0.7.0 audit head) · local `scripts/gate-local.sh --browser webkit --shards 4`, from a scratch clone with temporary logging in the Topography tunnel code (#1536 diagnosis, nothing here touched) · `unfoldStreamFilter` timed out waiting for `.filterline .fbox` (`live-browser.mjs:565`). The earlier full WebKit runs at 9545c47a passed it. First sighting.
-
-## WriteDeadline: a listed slow-auth path gets EOF instead of a reply (write_deadline_test.go)
-
-- 2026-11-26 · 7d3ffde1 (!1282, batch-a into dev) · CI pipeline 5552, `test:go` (job 67009) · `write_deadline_test.go:48: POST /api/auth/totp/confirm: want a reply, got ... EOF`; the retry (job 67061) passed.
 
 ## writebehind: the writer gives up after 1 attempt (writebehind_test.go:286)
 
