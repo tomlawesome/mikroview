@@ -57,6 +57,7 @@ testing-and-ci skill (owner, 2026-09-08).
 ## internal/api: the package hits the 20 minute go test timeout
 
 - 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70501) · `FAIL github.com/tomlawesome/mikroview/internal/api 1202.994s`, a test timeout dump of goroutines (httptest server in `Accept`), with `internal/authe2e` also taking 1171 s in the same run. The retry (job 70547) passed every test on the same commit; it failed only on the coverage ratchet, a real failure fixed in !1314.
+- 2026-12-11 · 81232c9ac (batch-b into dev MR !1394) · pipeline 7190, `test:go` (job 85269) · `panic: test timed out after 20m0s`, `FAIL github.com/tomlawesome/mikroview/internal/api 1204.547s`; no test was stuck (the one running had been going 0 s), and `internal/authe2e` took 1188 s in the same run. The package takes 830 to 880 s on a quieter runner. The retry (job 85336) passed on the same commit.
 
 ## live-connection-states: goTo("Metrics") times out (10 s) under Firefox
 

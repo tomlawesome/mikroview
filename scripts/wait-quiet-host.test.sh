@@ -39,8 +39,11 @@ tick() {
   busy="$1"
   total=$((total + 100))
   idle_acc=$((idle_acc + 100 - busy))
-  printf 'cpu  %d 0 0 %d 0 0 0 0 0 0\n' "$((total - idle_acc))" "$idle_acc" >"$QH_PROC_STAT.tmp"
-  mv "$QH_PROC_STAT.tmp" "$QH_PROC_STAT"
+  # One temp file per writer ($BASHPID is the subshell's own pid): a
+  # killed player can leave its last mv running, and with a shared
+  # name that mv took the next play's temp file from under it.
+  printf 'cpu  %d 0 0 %d 0 0 0 0 0 0\n' "$((total - idle_acc))" "$idle_acc" >"$QH_PROC_STAT.tmp.$BASHPID"
+  mv "$QH_PROC_STAT.tmp.$BASHPID" "$QH_PROC_STAT"
   printf '%s 0.00 0.00 1/100 1\n' "$2" >"$QH_PROC_LOADAVG"
 }
 
