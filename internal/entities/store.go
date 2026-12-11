@@ -60,6 +60,8 @@ const (
 // Type -- a host IP, a rule label -- there is at most one Entity per
 // (Type, Key) pair; a second Upsert with the same pair replaces the
 // first rather than creating a duplicate.
+//
+//apitype:export
 type Entity struct {
 	Type  string   `json:"type"`
 	Key   string   `json:"key"`

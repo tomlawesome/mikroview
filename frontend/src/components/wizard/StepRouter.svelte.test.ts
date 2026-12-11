@@ -177,7 +177,8 @@ describe('StepRouter: the drop box, when closed (#1361)', () => {
       totalGenerations: 0,
       totalRouters: 0,
       totalBytes: 0,
-      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, idleTimeoutSeconds: 900 },
+      lowSpace: false,
+      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, maxCommentLength: 120, idleTimeoutSeconds: 900 },
       ...over,
     }
   }
@@ -191,6 +192,9 @@ describe('StepRouter: the drop box, when closed (#1361)', () => {
         syslogEnabled: true,
         address: '192.0.2.15:8080',
         addressCandidates: [],
+        effectiveHosts: [],
+        certificateCoversAddress: true,
+        addressHost: '',
         backupTransport: 'sftp',
       },
       sources: [],

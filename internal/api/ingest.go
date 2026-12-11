@@ -266,6 +266,8 @@ func (s *Server) handleIngestRouterOS(w http.ResponseWriter, r *http.Request) {
 // data pushed yet" rather than an empty table pretending to be real,
 // the same absence-is-not-evidence framing internal/routerstate's own
 // accessors use.
+//
+//apitype:export RouterTableResponse
 type routerTableResponse struct {
 	Available bool       `json:"available"`
 	UpdatedAt *time.Time `json:"updatedAt,omitempty"`

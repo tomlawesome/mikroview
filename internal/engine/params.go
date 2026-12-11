@@ -47,6 +47,8 @@ const (
 //
 // Pointers (not a zero value) so "no bound" is distinguishable from "the
 // bound is exactly zero" (e.g. LowSlowScanDropRatio's Min really is 0).
+//
+//apitype:export DefinitionParamSchema
 type ParamSchema struct {
 	Name        string    `json:"name"`
 	Type        ParamType `json:"type"`

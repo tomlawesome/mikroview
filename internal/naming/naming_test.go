@@ -281,7 +281,7 @@ func TestHostProvenanceNamesTheRouterTableThatWon(t *testing.T) {
 
 	for _, tc := range []struct {
 		ip     string
-		source string
+		source Source
 	}{
 		{"10.0.0.5", SourceRouterDHCPLease},
 		{"10.0.0.6", SourceRouterDNSStatic},
@@ -326,7 +326,7 @@ func TestHostProvenanceAllowsEditsTheRouterDoesNotName(t *testing.T) {
 	for _, tc := range []struct {
 		ip     string
 		name   string
-		source string
+		source Source
 	}{
 		{"10.0.0.9", "nas", SourceEntity},
 		{"10.0.0.10", "from config", SourceConfig},
@@ -432,13 +432,13 @@ func TestDeviceProvenanceEntityNamesADiscoveredRouter(t *testing.T) {
 // namingSourceConstants returns every Source* string constant declared in
 // naming.go, read from the source so a constant added later is covered
 // without anyone editing this test.
-func namingSourceConstants(t *testing.T) map[string]string {
+func namingSourceConstants(t *testing.T) map[string]Source {
 	t.Helper()
 	f, err := parser.ParseFile(token.NewFileSet(), "naming.go", nil, 0)
 	if err != nil {
 		t.Fatalf("parse naming.go: %v", err)
 	}
-	out := map[string]string{}
+	out := map[string]Source{}
 	for _, d := range f.Decls {
 		gd, ok := d.(*ast.GenDecl)
 		if !ok || gd.Tok != token.CONST {
@@ -458,7 +458,7 @@ func namingSourceConstants(t *testing.T) map[string]string {
 				if err != nil {
 					t.Fatalf("unquote %s: %v", id.Name, err)
 				}
-				out[id.Name] = v
+				out[id.Name] = Source(v)
 			}
 		}
 	}

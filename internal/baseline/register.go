@@ -124,6 +124,8 @@ const (
 // Outcome is the worst verdict a line drew on a given day. Only two
 // values reach the map, because only two are verdicts: the design's
 // table is "colour is the verdict", accept green and refused red.
+//
+//apitype:export BaselineOutcome
 type Outcome string
 
 const (
@@ -143,6 +145,8 @@ func worse(a, b Outcome) bool { return b == OutcomeDrop && a != OutcomeDrop }
 // Config is the establishment threshold: seen on Days distinct days out
 // of the last Of. Held on the Register so a reader cannot answer
 // "established?" against a different threshold than the API reports.
+//
+//apitype:export BaselineConfig
 type Config struct {
 	Days int `json:"days"`
 	Of   int `json:"of"`
@@ -178,6 +182,8 @@ func (c Config) Normalise() Config {
 // At are always set server-side, from the session and the clock -- a
 // caller never gets to sign a mark with somebody else's name or backdate
 // it, the same convention hosts.Mark and coverage.Declaration follow.
+//
+//apitype:export BaselineExpected
 type Expected struct {
 	Reason string    `json:"reason"`
 	By     string    `json:"by"`
@@ -187,6 +193,8 @@ type Expected struct {
 // Line is one entry in the register: a source/destination/port/protocol
 // the feed has shown, how its recurrence stands, and whatever an
 // operator has said about it.
+//
+//apitype:export BaselineLineRecord
 type Line struct {
 	Key   string `json:"key"`
 	SrcIP string `json:"srcIp"`

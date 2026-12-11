@@ -51,6 +51,9 @@ function status(): SetupStatus {
       syslogEnabled: true,
       address: '192.0.2.15:8080',
       addressCandidates: [],
+      effectiveHosts: [],
+      certificateCoversAddress: true,
+      addressHost: '',
       backupTransport: 'sftp',
     },
     sources: [{ source: '192.0.2.1', caFetchedAt: '2026-09-27T14:02:58Z', syslogFirstSeenAt: '2026-09-27T14:03:04Z' }],
@@ -61,6 +64,7 @@ function status(): SetupStatus {
         sourceIp: '192.0.2.1',
         events: 1204,
         decodedActions: 5,
+        acceptedIp: '',
         pushedKinds: { 'filter-rule': '2026-09-27T14:03:31Z' },
       },
     ],
@@ -79,6 +83,8 @@ function device(over: Partial<Device> = {}): Device {
     firstSeen: '2026-09-27T14:03:04Z',
     lastSeen: '2026-09-27T14:05:00Z',
     eventCount: 1204,
+    nameSource: 'none',
+    enrolment: { pending: false },
     status: 'live',
     acceptedIp: '192.0.2.1',
     enrolledAt: '2026-09-27T14:03:04Z',
@@ -115,7 +121,7 @@ function commands(): SetupCommandsResponse {
 }
 
 function rule(over: Partial<RouterFilterRule> & { ordinal: number }): RouterFilterRule {
-  return { comment: '', chain: 'forward', action: 'drop', srcAddressList: '', logPrefix: '', log: false, ...over }
+  return { id: '', dstPort: '', protocol: '', dstAddress: '', srcAddress: '', connectionState: [], inInterface: '', inInterfaceList: '', outInterface: '', disabled: false, packets: 0, bytes: 0, dynamic: false, comment: '', chain: 'forward', action: 'drop', srcAddressList: '', logPrefix: '', log: false, ...over }
 }
 
 const TABLE: RouterTable<RouterFilterRule> = {
@@ -164,6 +170,9 @@ describe('every finished wizard step is the one green (#1597)', () => {
         syslogEnabled: true,
         address: '192.0.2.15:8080',
         addressCandidates: [],
+        effectiveHosts: [],
+        certificateCoversAddress: true,
+        addressHost: '',
         backupTransport: 'sftp',
       },
       sources: [],

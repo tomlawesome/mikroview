@@ -60,6 +60,8 @@ import (
 // rather than a stricter replacement for it. An inverted entry is about
 // one specific device's expected behaviour, so Source is required for
 // it (see ErrInvertedRequiresSource) and Ports is unused.
+//
+//apitype:export WatchlistExpectation
 type Entry struct {
 	ID   string `json:"id"`
 	Name string `json:"name,omitempty"`
@@ -192,6 +194,8 @@ type Entry struct {
 // before this field existed: definitions are the only source and the
 // field is omitzero, so a stored entry with no boundary loads unscoped
 // rather than being rewritten.
+//
+//apitype:export WatchlistBoundary
 type Boundary struct {
 	Chain        string `json:"chain,omitempty"`
 	InInterface  string `json:"inInterface,omitempty"`
@@ -215,6 +219,8 @@ func (b Boundary) Matches(chain, inInterface, outInterface string) bool {
 
 // PermittedDest is one destination/port pair an inverted entry's device
 // is allowed to reach.
+//
+//apitype:export WatchlistPermittedDest
 type PermittedDest struct {
 	DestIP string `json:"destIp"`
 	Port   int    `json:"port"`
@@ -332,6 +338,8 @@ func eventIdentity(e store.Event) matchlog.Identity {
 // two routers can both have a "mgmt" list meaning entirely different
 // things, and a watchlist entry that silently matched either would be
 // answering a question nobody asked.
+//
+//apitype:export WatchlistAddressListRef
 type AddressListRef struct {
 	Device string `json:"device,omitempty"`
 	List   string `json:"list,omitempty"`

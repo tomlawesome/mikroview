@@ -765,7 +765,7 @@ func TestDeviceStatus(t *testing.T) {
 		name       string
 		info       device.Info
 		staleAfter time.Duration
-		want       string
+		want       deviceStatusValue
 	}{
 		{
 			name:       "never seen regardless of threshold",
@@ -1161,10 +1161,10 @@ func TestHandleDevicesServesTheStoredNameWithProvenance(t *testing.T) {
 	for _, d := range body.Devices {
 		got[d.ID] = [2]string{d.Name, d.NameSource}
 	}
-	if got["lab-crs"] != [2]string{"lab crs", naming.SourceEntity} {
+	if got["lab-crs"] != [2]string{"lab crs", string(naming.SourceEntity)} {
 		t.Errorf("pushing device = %v, want the stored rename reported as an entity name", got["lab-crs"])
 	}
-	if got["core"] != [2]string{"Core", naming.SourceConfigDevice} {
+	if got["core"] != [2]string{"Core", string(naming.SourceConfigDevice)} {
 		t.Errorf("declared device = %v, want config.yaml's name reported as config-owned", got["core"])
 	}
 }

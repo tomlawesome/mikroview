@@ -1771,6 +1771,9 @@ describe('a released drag stays put (#975)', () => {
       firstSeen: '2026-01-01T00:00:00Z',
       lastSeen: '2026-09-03T00:00:00Z',
       eventCount: 1,
+      acceptedIp: '',
+      nameSource: 'none',
+      enrolment: { pending: false },
       status: 'live',
       ...over,
     }

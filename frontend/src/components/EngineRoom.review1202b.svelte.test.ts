@@ -28,6 +28,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/svelte'
 import { flushSync } from 'svelte'
+import { statsExtras } from '../lib/testing/fixtures'
 
 vi.mock('../lib/api', () => ({
   fetchNetworks: vi.fn(async () => []),
@@ -163,6 +164,7 @@ import EngineRoom from './EngineRoom.svelte'
 
 function stats(overrides: Partial<Stats> = {}): Stats {
   return {
+    ...statsExtras(),
     total: 0,
     byAction: {},
     topRules: [],

@@ -18,7 +18,7 @@ classic injection classes inapplicable rather than mitigated:
 | Class | Status |
 |---|---|
 | SQL injection | No SQL. The event store is an in-memory ring; `Query` is struct-field comparison, not a query language. Postgres (#131) will need this revisited. |
-| Command injection | No `os/exec` anywhere in the module. |
+| Command injection | No `os/exec` in the shipped binary. The one use is the build-time generator `scripts/apitypes` (see "scripts/apitypes, 2026-12-10" below). |
 | XSS | No `{@html}`, `innerHTML`, `eval`, or `new Function`. Svelte escapes interpolated text by default, so untrusted event data renders as text. |
 | Path traversal | Static assets are served by `http.FileServer(http.FS(embed.FS))`; net/http cleans and rejects traversal before the FS sees a path. |
 | Open redirect / header injection | The only user-influenced redirect is `?ssoError=<code>`, and `code` is one of eight compile-time constants. |
@@ -234,3 +234,17 @@ last-writer-wins as data loss), while a different half of the same area
 -- a shared temp filename -- turned out to be real and was fixed. The
 retraction was written up rather than the finding quietly disappearing,
 which is the only reason the real defect was still findable.
+
+## scripts/apitypes, 2026-12-10 (#1530)
+
+The front-end type generator is the first `os/exec` in the module's non-test code, and
+`injection_sinks_test.go` exempts exactly `scripts/apitypes/load.go`
+from it. It is a developer and CI tool (`go run ./scripts/apitypes`,
+run by `lint:go` and `scripts/precheck.sh`), never built into the
+shipped binary, and takes no network or request input. It runs one
+command: the program `go` with constant flags (`list -e -export -deps
+-json=...`) and, after `--`, the package patterns given on its own
+command line, defaulting to `./...`. No shell parses anything, so there
+is no control plane for a value to reach; whoever can choose the
+patterns can already run `go` directly. The generator writes only the
+file named by `-o`.

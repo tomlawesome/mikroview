@@ -58,6 +58,8 @@ var ErrInvalidDeclaration = errors.New("coverage: key and reason are required, m
 // opaque, caller-defined string, not parsed or validated for shape by
 // this package, since what counts as a boundary and a direction is a
 // decision made by whatever calls Put, not by this store.
+//
+//apitype:export CoverageDeclaration
 type Declaration struct {
 	Key        string    `json:"key"`
 	Reason     string    `json:"reason"`

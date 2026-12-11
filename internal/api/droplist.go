@@ -21,6 +21,8 @@ const TokenKindDroplistPull gauntlet.TokenKind = "droplist-pull"
 // droplistEntryResponse is what one entry looks like over the wire --
 // the CIDR rendered as its canonical string, never the netip.Prefix
 // struct itself.
+//
+//apitype:export DroplistEntry
 type droplistEntryResponse struct {
 	CIDR    string    `json:"cidr"`
 	AddedBy string    `json:"addedBy"`
@@ -86,6 +88,7 @@ type droplistRouterStatus struct {
 	ConfirmedAt time.Time `json:"confirmedAt"`
 }
 
+//apitype:export DroplistResponse
 type droplistListResponse struct {
 	ListName string                  `json:"listName"`
 	Entries  []droplistEntryResponse `json:"entries"`

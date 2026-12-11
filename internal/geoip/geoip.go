@@ -43,6 +43,8 @@ import (
 
 // SourceID names one of the three sources. The strings are the API's
 // ("source": "ipinfo") and the settings document's keys.
+//
+//apitype:export GeoSourceName
 type SourceID string
 
 const (
@@ -298,6 +300,8 @@ func (m *Manager) homeScope() *ipscope.Scope {
 // SourceStatus is one source's fetch state, as GET /api/settings/geo
 // reports it. Pointers so "never" serialises as null rather than as the
 // year 1.
+//
+//apitype:export GeoSourceStatus
 type SourceStatus struct {
 	Loaded      bool       `json:"loaded"`
 	FetchedAt   *time.Time `json:"fetchedAt"`
@@ -307,6 +311,8 @@ type SourceStatus struct {
 
 // KeyedSourceStatus adds the write-only key's state: whether one is set,
 // when and by whom -- never the value.
+//
+//apitype:export GeoKeyedSourceStatus
 type KeyedSourceStatus struct {
 	KeySet bool       `json:"keySet"`
 	SetAt  *time.Time `json:"setAt"`
@@ -322,9 +328,11 @@ type Sources struct {
 }
 
 // Status is GET /api/settings/geo's body.
+//
+//apitype:export GeoSettings
 type Status struct {
-	Source  *string `json:"source"`
-	Sources Sources `json:"sources"`
+	Source  *SourceID `json:"source"`
+	Sources Sources   `json:"sources"`
 }
 
 // Status reports every source's state. Safe on a nil Manager, which
@@ -337,8 +345,7 @@ func (m *Manager) Status() Status {
 	defer m.mu.RUnlock()
 	var st Status
 	if id := m.sourceLocked(); id != "" {
-		s := string(id)
-		st.Source = &s
+		st.Source = &id
 	}
 	st.Sources.DBIP = m.sources[DBIP].statusLocked()
 	st.Sources.IPinfo = m.sources[IPinfo].keyedStatusLocked()

@@ -22,19 +22,21 @@ import (
 // running configuration, Token/Kinds together gate whether a push script
 // is worth rendering at all) or is itself optional input (Version, the
 // operator's pick from the dialect table's rows).
+//
+//apitype:export SetupCommandsRequest
 type setupCommandsRequest struct {
 	Address    string   `json:"address"`
-	SyslogPort string   `json:"syslogPort"`
-	Token      string   `json:"token"`
-	Kinds      []string `json:"kinds"`
-	Version    string   `json:"version"`
+	SyslogPort string   `json:"syslogPort,omitempty"`
+	Token      string   `json:"token,omitempty"`
+	Kinds      []string `json:"kinds,omitempty"`
+	Version    string   `json:"version,omitempty"`
 	// Device names the router step 6's backup script is being rendered
 	// for -- the SFTP username and the destination file stem
 	// (routeros.BackupScript). The push script above needs no such
 	// field: PushBlock's payload carries no destination filename, only
 	// the token. It also names the device step 2's enrolment line is
 	// rendered for -- see EnrolToken.
-	Device string `json:"device"`
+	Device string `json:"device,omitempty"`
 	// EnrolToken is issue #1281's raw enrolment token, echoed back by
 	// the caller exactly the way Token above is: minted once by
 	// POST /api/devices/{id}/enrolment, held client-side, and handed
@@ -45,7 +47,7 @@ type setupCommandsRequest struct {
 	// hash (VerifyPendingToken) rather than trusted outright: a stale or
 	// unrelated value the caller echoes back is silently dropped rather
 	// than rendered into a command.
-	EnrolToken string `json:"enrolToken"`
+	EnrolToken string `json:"enrolToken,omitempty"`
 }
 
 // routerosTable is the dialect table itself, so the wizard can quote its
@@ -65,9 +67,9 @@ type routerosTable struct {
 // absence) resolved to: the standing that version holds, and the dialect
 // used to render every step below.
 type pickedVersion struct {
-	Version  string `json:"version"`
-	Standing string `json:"standing"`
-	Dialect  string `json:"dialect"`
+	Version  string                `json:"version"`
+	Standing routeros.StandingName `json:"standing"`
+	Dialect  string                `json:"dialect"`
 	// Upgrades is the IDs from routeros.UpgradesFor(req.Version) that
 	// apply to the picked version (#1344), always non-nil.
 	Upgrades []string `json:"upgrades"`
@@ -76,12 +78,14 @@ type pickedVersion struct {
 // setupCommandsRouter is one router whose version mikroview actually
 // knows -- from a push, or #436 step 3's /ca.crt?ros= hint -- with where
 // it stands and which upgrade warnings (#1344) apply to it.
+//
+//apitype:export RouterosWarningRouter
 type setupCommandsRouter struct {
-	ID              string   `json:"id"`
-	Name            string   `json:"name"`
-	RouterOSVersion string   `json:"routerosVersion"`
-	Standing        string   `json:"standing"`
-	Upgrades        []string `json:"upgrades"`
+	ID              string                `json:"id"`
+	Name            string                `json:"name"`
+	RouterOSVersion string                `json:"routerosVersion"`
+	Standing        routeros.StandingName `json:"standing"`
+	Upgrades        []string              `json:"upgrades"`
 }
 
 // commandStep is one rendered block: the commands themselves, and any
@@ -140,6 +144,7 @@ type setupCommandsUndo struct {
 	Backup   string `json:"backup"`
 }
 
+//apitype:export SetupCommandsResponse
 type setupCommandsResponse struct {
 	RouterOS routerosTable         `json:"routeros"`
 	Picked   *pickedVersion        `json:"picked"`
@@ -194,7 +199,7 @@ func (s *Server) handleSetupCommands(w http.ResponseWriter, r *http.Request) {
 		}
 		picked = &pickedVersion{
 			Version:  req.Version,
-			Standing: routeros.VersionStanding(req.Version).String(),
+			Standing: routeros.VersionStanding(req.Version).Name(),
 			Dialect:  d,
 			Upgrades: upgradeIDs(routeros.UpgradesFor(req.Version)),
 		}
@@ -213,7 +218,7 @@ func (s *Server) handleSetupCommands(w http.ResponseWriter, r *http.Request) {
 				ID:              info.ID,
 				Name:            info.Name,
 				RouterOSVersion: version,
-				Standing:        routeros.VersionStanding(version).String(),
+				Standing:        routeros.VersionStanding(version).Name(),
 				Upgrades:        upgrades,
 			})
 		}

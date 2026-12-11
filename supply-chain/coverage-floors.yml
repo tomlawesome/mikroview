@@ -152,6 +152,9 @@ floors:
                              # binary.
   internal/evict: 100       # #1328 added the first direct test of its
                              # contract; 100% measured 2026-09-27.
+  scripts/apitypes: 79      # 79.5% measured 2026-12-10 in CI (#1530). The API type
+                             # generator: a build-time tool under scripts/, not
+                             # shipped in the release binary.
   scripts/routerosappendrow: 38  # 38.1% measured 2026-11-18 (#1537). A CLI dev-tool
                              # under scripts/, not shipped in the release
                              # binary.

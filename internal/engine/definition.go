@@ -73,15 +73,20 @@ const (
 // value ("") behaves like ListModeAllow on an empty list: mode is
 // irrelevant when the list itself is empty, since allow-of-nothing would
 // suppress everything.
+//
+//apitype:export
 type ListMode string
 
 const (
+	// ListModeUnset is no mode chosen: the zero value, accepted on
+	// write (see isValidListMode) and omitted on read.
+	ListModeUnset ListMode = ""
 	ListModeAllow ListMode = "allow"
 	ListModeDeny  ListMode = "deny"
 )
 
 func isValidListMode(m ListMode) bool {
-	return m == "" || m == ListModeAllow || m == ListModeDeny
+	return m == ListModeUnset || m == ListModeAllow || m == ListModeDeny
 }
 
 // Scope restricts which events a definition reacts to, beyond its own
@@ -99,6 +104,8 @@ func isValidListMode(m ListMode) bool {
 //
 // Hosts entries accept a bare IP or a CIDR, mirroring store.Query.IP's
 // existing convention.
+//
+//apitype:export DetectorScope
 type Scope struct {
 	Hosts          []string    `json:"hosts,omitempty"`
 	HostsMode      ListMode    `json:"hostsMode,omitempty"`

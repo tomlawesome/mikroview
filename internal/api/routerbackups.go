@@ -9,13 +9,14 @@ import (
 	"time"
 
 	"github.com/tomlawesome/mikroview/internal/backupvault"
-	"github.com/tomlawesome/mikroview/internal/setup"
 )
 
 // routerBackupGeneration is one kept generation -- the shape round 44's
 // strip and newest-pair line are drawn from. Sizes/header are omitted
 // (via omitempty/omitzero) for whichever half of the pair has not
 // arrived yet, so the frontend can tell "not here" from "zero bytes".
+//
+//apitype:export RouterBackupGeneration
 type routerBackupGeneration struct {
 	ID              string    `json:"id"`
 	BackupArrivedAt time.Time `json:"backupArrivedAt,omitzero"`
@@ -38,6 +39,8 @@ type routerBackupGeneration struct {
 // strip). Missed/MissedIntervalSeconds/LastArrival together carry the
 // owner's 2026-09-05 decision: the interval is learned from arrivals,
 // not the scheduler line, and a router with one push has neither.
+//
+//apitype:export RouterBackupRouter
 type routerBackupRouter struct {
 	Device      string                   `json:"device"`
 	Generations []routerBackupGeneration `json:"generations"` // oldest first
@@ -52,6 +55,7 @@ type routerBackupRouter struct {
 	Missed          int                      `json:"missed"`
 }
 
+//apitype:export RouterBackupsResponse
 type routerBackupsResponse struct {
 	// Enabled reports whether a retention key is open and usable -- #394's
 	// "no key, no backups": with this false the drop box refuses every
@@ -88,7 +92,7 @@ type routerBackupsResponse struct {
 	// Transport is the "deliver by" row (#1494): a live read of the same
 	// store handleSetupCommands renders from, so the group needs no second
 	// fetch.
-	Transport string `json:"transport"`
+	Transport BackupTransport `json:"transport"`
 }
 
 func toRouterBackupGeneration(g backupvault.Generation) routerBackupGeneration {
@@ -152,11 +156,11 @@ func (s *Server) handleRouterBackupsList(w http.ResponseWriter, r *http.Request)
 		KeyUnreadable: s.SetupInstance.BackupKeyUnreadable,
 		Routers:       []routerBackupRouter{},
 		Port:          s.SetupInstance.BackupPortNow(),
-		Transport:     setup.BackupTransportSFTP,
+		Transport:     BackupTransportSFTP,
 		LowSpace:      s.Vault.LowSpace(),
 	}
 	if s.Setup != nil {
-		resp.Transport = s.Setup.BackupTransport()
+		resp.Transport = BackupTransport(s.Setup.BackupTransport())
 	}
 	resp.Lock = s.vaultLockStatus(r, time.Now())
 	if !s.Vault.Enabled() {

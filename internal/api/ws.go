@@ -3,11 +3,14 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"time"
 
-	"github.com/gorilla/websocket"
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
 	"github.com/tomlawesome/mikroview/internal/hub"
 	"github.com/tomlawesome/mikroview/internal/logging"
 	"github.com/tomlawesome/mikroview/internal/store"
@@ -15,31 +18,22 @@ import (
 
 var wsLogger = logging.New("ws")
 
+// errWSPingPanicked is what a ping goroutine reports if it panicked
+// before Ping returned; the connection is then dropped.
+var errWSPingPanicked = errors.New("websocket ping panicked")
+
 const (
 	wsBatchInterval = 50 * time.Millisecond
 	wsBatchMaxSize  = 100
 	wsWriteTimeout  = 10 * time.Second
-	wsPongTimeout   = 60 * time.Second
-	// wsCloseGrace bounds how long a revoked connection waits, after
-	// sending its close frame, for the peer to answer with its own close
-	// frame before the deferred conn.Close() tears the TCP connection
-	// down anyway. Without this grace the teardown races the peer's
-	// reply: a well-behaved client (gorilla's default close handler,
-	// every browser) echoes a close frame on receipt, and if the TCP
-	// connection is already gone that echo fails with a broken pipe --
-	// which the peer then reports instead of the clean close it actually
-	// received (#416). The wait is on the peer's reply reaching our
-	// reader, not open-ended: a mute or hostile peer costs at most this
-	// long, once, on a connection that is being closed regardless.
-	wsCloseGrace = time.Second
 	// wsMaxMessageBytes caps one message from the client, fragments
 	// summed (#1490). The browser (frontend/src/lib/ws.ts) never calls
 	// send() on /api/ws -- its only traffic is control frames -- so 4 KiB
 	// leaves ample room for any small text frame a non-browser client
 	// might send while stopping a peer making the reader buffer
-	// arbitrarily large messages. Over the limit, gorilla sends close
-	// 1009 (message too big) and ReadMessage returns ErrReadLimit, which
-	// the reader loop treats like any other end of the connection.
+	// arbitrarily large messages. Over the limit, coder/websocket sends
+	// close 1009 (message too big) and Read returns ErrMessageTooBig,
+	// which the reader loop treats like any other end of the connection.
 	wsMaxMessageBytes int64 = 4 << 10
 )
 
@@ -49,14 +43,36 @@ const (
 // internal/hub does the same for the same reason.
 var wsPingInterval = 30 * time.Second
 
-// CheckOrigin always allows at the gorilla/websocket-upgrader level --
-// the actual origin check happens in handleWS below, where s (and so
-// s.Auth.Count()) is in scope. Splitting it out to a standalone function
-// wouldn't have access to that without awkward global state.
-var upgrader = websocket.Upgrader{
-	ReadBufferSize:  1024,
-	WriteBufferSize: 4096,
-	CheckOrigin:     func(r *http.Request) bool { return true },
+// wsPongTimeout and wsCloseGrace are vars, not consts, so tests can shrink
+// them; handleWS copies both once per connection.
+var (
+	// wsPongTimeout bounds how long after its last pong (or the upgrade)
+	// a peer may go without answering a ping before the connection is
+	// treated as dead and dropped.
+	wsPongTimeout = 60 * time.Second
+	// wsCloseGrace bounds how long a revoked connection waits, after
+	// sending its close frame, for the peer to answer with its own close
+	// frame before handleWS tears the TCP connection
+	// down anyway. Without this grace the teardown races the peer's
+	// reply: a well-behaved client (every WebSocket library's default
+	// close handling, every browser) echoes a close frame on receipt, and if the TCP
+	// connection is already gone that echo fails with a broken pipe --
+	// which the peer then reports instead of the clean close it actually
+	// received (#416). The wait is on the peer's reply reaching our
+	// reader, not open-ended: a mute or hostile peer costs at most this
+	// long, once, on a connection that is being closed regardless.
+	wsCloseGrace = time.Second
+)
+
+// wsAcceptOptions leaves coder/websocket's own origin check on
+// (InsecureSkipVerify false, no OriginPatterns): it admits a request with
+// no Origin header or one whose host equals the request's Host, and
+// refuses anything else with 403. checkOrigin below runs first and is at
+// least as strict, so it decides and answers with the API's usual problem
+// body; the library's check stays on as a second lock rather than being
+// switched off (#1559). Compression stays off, as it was under gorilla.
+var wsAcceptOptions = &websocket.AcceptOptions{
+	CompressionMode: websocket.CompressionDisabled,
 }
 
 // checkOrigin requires a cross-site WebSocket upgrade to come from this
@@ -94,6 +110,7 @@ func (s *Server) checkOrigin(r *http.Request) bool {
 	return err == nil && u.Host == r.Host
 }
 
+//apitype:export WSEnvelope
 type wsEnvelope struct {
 	Type    string        `json:"type"`
 	Events  []store.Event `json:"events,omitempty"`
@@ -105,17 +122,31 @@ type wsEnvelope struct {
 	Change hub.Change `json:"change,omitempty"`
 }
 
-// closeRevoked sends a real WebSocket close frame rather than just
-// dropping the TCP connection (which the deferred conn.Close() in
-// handleWS still does afterwards regardless). gorilla/websocket's client
-// treats an abrupt drop and a close frame similarly for the purposes that
-// matter here (both fire the browser's onclose), but a close frame carries
-// a code and reason a client-side log or future diagnostic can read,
-// rather than looking identical to a network blip.
+// closeRevoked starts a real WebSocket close handshake (code 1008,
+// policy violation) rather than just dropping the TCP connection. An
+// abrupt drop and a close frame both fire the browser's onclose, but a
+// close frame carries a code and reason a client-side log or future
+// diagnostic can read, rather than looking identical to a network blip.
+//
+// conn.Close writes the frame and then waits for the peer's answering
+// frame, which handleWS's reader goroutine receives; it runs in its own
+// goroutine so handleWS can bound that wait by wsCloseGrace rather than
+// the library's own few seconds, and the deferred CloseNow in handleWS
+// waits for it to finish.
 func closeRevoked(conn *websocket.Conn) {
-	_ = conn.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
-	msg := websocket.FormatCloseMessage(websocket.ClosePolicyViolation, "session no longer valid")
-	_ = conn.WriteMessage(websocket.CloseMessage, msg)
+	go func() {
+		defer logging.Recover(wsLogger)
+		_ = conn.Close(websocket.StatusPolicyViolation, "session no longer valid")
+	}()
+}
+
+// wsWrite sends v as one JSON text frame, bounded by wsWriteTimeout. A
+// write that times out closes the connection (coder/websocket does so
+// when a write's context expires) and returns an error.
+func wsWrite(conn *websocket.Conn, v any) error {
+	ctx, cancel := context.WithTimeout(context.Background(), wsWriteTimeout)
+	defer cancel()
+	return wsjson.Write(ctx, conn, v)
 }
 
 // handleWS serves the live-tail feed: after the client has loaded a
@@ -181,34 +212,48 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	}
 	defer sub.Unregister()
 
-	conn, err := upgrader.Upgrade(w, r, nil)
+	conn, err := websocket.Accept(w, r, wsAcceptOptions)
 	if err != nil {
 		return
 	}
-	defer func() { _ = conn.Close() }()
+	defer func() { _ = conn.CloseNow() }()
 
 	conn.SetReadLimit(wsMaxMessageBytes)
-	_ = conn.SetReadDeadline(time.Now().Add(wsPongTimeout))
-	conn.SetPongHandler(func(string) error {
-		_ = conn.SetReadDeadline(time.Now().Add(wsPongTimeout))
-		return nil
-	})
 
-	// gorilla/websocket requires a dedicated reader to process control
-	// frames (pong) and to detect the client going away; we don't expect
-	// any application messages from the client. Any read error ends the
-	// connection quietly, including ErrReadLimit from an oversize
-	// message (#1490): that is the client's fault, not a server error.
+	// coder/websocket processes control frames (pong, close) only inside
+	// a Read, so a dedicated reader is required both for them and to
+	// detect the client going away; we don't expect any application
+	// messages from the client. Any read error ends the connection
+	// quietly, including ErrMessageTooBig from an oversize message
+	// (#1490): that is the client's fault, not a server error. Cancelling
+	// readCtx while a Read is blocked closes the connection outright,
+	// which is how the revoked-session path enforces wsCloseGrace.
+	readCtx, cancelRead := context.WithCancel(context.Background())
+	defer cancelRead()
 	closed := make(chan struct{})
 	go func() {
 		defer close(closed)
 		defer logging.Recover(wsLogger)
 		for {
-			if _, _, err := conn.ReadMessage(); err != nil {
+			if _, _, err := conn.Read(readCtx); err != nil {
 				return
 			}
 		}
 	}()
+
+	// Keep-alive: one ping at a time, each allowed until wsPongTimeout
+	// after the last pong (or the upgrade) for its answer -- the same
+	// window gorilla's read deadline gave, which every pong pushed back.
+	// A ping that goes unanswered by then fails, and the connection is
+	// dropped. Ping waits for its pong, so it runs off the main loop and
+	// reports back on pingDone; a tick while one is outstanding skips
+	// sending another.
+	// Read the timing settings once per connection: tests shrink these
+	// package vars, and a handler left over from an earlier test must not
+	// read them while a later test writes them.
+	pongTimeout, closeGrace := wsPongTimeout, wsCloseGrace
+	pongDeadline := time.Now().Add(pongTimeout)
+	var pingDone chan error
 
 	batchTicker := time.NewTicker(wsBatchInterval)
 	defer batchTicker.Stop()
@@ -220,11 +265,10 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		if len(batch) == 0 {
 			return true
 		}
-		_ = conn.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
 		// Dropped is the cumulative total for this connection, not a delta
 		// -- the client just needs to know "have I ever missed events,"
 		// not track deltas itself.
-		if err := conn.WriteJSON(wsEnvelope{Type: "events", Events: batch, Dropped: sub.Dropped()}); err != nil {
+		if err := wsWrite(conn, wsEnvelope{Type: "events", Events: batch, Dropped: sub.Dropped()}); err != nil {
 			return false
 		}
 		batch = batch[:0]
@@ -245,10 +289,15 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			// a quiet network produces no batches at all, and a pushed
 			// table arriving on an instance nothing is currently
 			// logging is exactly when the screen most needs telling.
-			_ = conn.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
-			if err := conn.WriteJSON(wsEnvelope{Type: "changed", Change: change}); err != nil {
+			if err := wsWrite(conn, wsEnvelope{Type: "changed", Change: change}); err != nil {
 				return
 			}
+		case err := <-pingDone:
+			pingDone = nil
+			if err != nil {
+				return
+			}
+			pongDeadline = time.Now().Add(pongTimeout)
 		case <-batchTicker.C:
 			if !flush() {
 				return
@@ -256,7 +305,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		case <-pingTicker.C:
 			// Checked before sending the ping, not after: this is about
 			// the session's validity, a separate question from the
-			// peer's liveness that the ping/pong/ReadDeadline machinery
+			// peer's liveness that the ping/pong/pongDeadline machinery
 			// already answers, and there's no reason to spend a write on
 			// a socket that's about to be closed anyway. See the doc
 			// comment above for why this is the revalidation point.
@@ -266,15 +315,30 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 				// close frame (or anything else fatal) arrives, so waiting
 				// on it here is waiting for the close handshake to finish
 				// -- bounded by wsCloseGrace, see its doc comment (#416).
+				// Past the grace, cancelling the reader's context drops
+				// the TCP connection.
 				select {
 				case <-closed:
-				case <-time.After(wsCloseGrace):
+				case <-time.After(closeGrace):
+					cancelRead()
 				}
 				return
 			}
-			_ = conn.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
-			if err := conn.WriteMessage(websocket.PingMessage, nil); err != nil {
-				return
+			if pingDone == nil {
+				done := make(chan error, 1)
+				pingDone = done
+				go func(deadline time.Time) {
+					// Always report back, even after a recovered panic: a
+					// ping that never reports would stop all later pings,
+					// and with no read deadline a dead peer would then hold
+					// its slot until restart.
+					err := errWSPingPanicked
+					defer func() { done <- err }()
+					defer logging.Recover(wsLogger)
+					ctx, cancel := context.WithDeadline(context.Background(), deadline)
+					defer cancel()
+					err = conn.Ping(ctx)
+				}(pongDeadline)
 			}
 		}
 	}

@@ -113,6 +113,8 @@ const lastSeenGranularity = time.Minute
 // Field is one of the two filter fields this register tracks. The string
 // values are the API's field names and the on-disk keys, so they are
 // contract: see docs/configuration.md.
+//
+//apitype:export SeenField
 type Field string
 
 const (
@@ -132,6 +134,8 @@ var Fields = []Field{FieldProto, FieldInterface}
 func (f Field) Valid() bool { return f == FieldProto || f == FieldInterface }
 
 // Value is one observed value and the window it has been seen across.
+//
+//apitype:export SeenValue
 type Value struct {
 	Value     string    `json:"value"`
 	FirstSeen time.Time `json:"firstSeen"`

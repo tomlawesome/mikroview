@@ -86,6 +86,8 @@ const noticeQueueSize = 8
 // displaying a now-stale answer about. It is deliberately only a name:
 // the client refetches through the ordinary API, so nothing here has to
 // carry (or keep in step with) the shape of what changed.
+//
+//apitype:export ServerChange
 type Change string
 
 const (

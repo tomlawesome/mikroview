@@ -65,6 +65,7 @@ function lock(over: Partial<VaultLock> = {}): VaultLock {
     locked: false,
     unlockedForYou: false,
     minPassphraseLength: 12,
+    maxCommentLength: 120,
     idleTimeoutSeconds: 900,
     ...over,
   }
@@ -78,6 +79,7 @@ function resp(over: Partial<RouterBackupsResponse> = {}): RouterBackupsResponse 
     totalGenerations: 0,
     totalRouters: 0,
     totalBytes: 0,
+    lowSpace: false,
     port: ':47022',
     transport: 'sftp',
     lock: lock(),
@@ -105,6 +107,7 @@ const router = {
     },
   ],
   intervalKnown: false,
+  protected: [],
   missed: 0,
 }
 
@@ -308,6 +311,7 @@ describe('a router that has missed its usual push', () => {
         { id: 'g0', backupArrivedAt: '2026-08-27T03:00:00Z', rscArrivedAt: '2026-08-27T03:00:05Z' },
       ],
       intervalKnown: true,
+      protected: [],
       intervalSeconds: 86400,
       lastArrival: '2026-08-30T03:00:00Z',
       missed: 3,
@@ -322,7 +326,7 @@ describe('a router that has missed its usual push', () => {
 
 describe('the facts column', () => {
   it('states the arrive-by port and the fixed allowance', () => {
-    const restingRouter = { device: 'rb5009', generations: [], intervalKnown: false, missed: 0 }
+    const restingRouter = { device: 'rb5009', generations: [], intervalKnown: false, missed: 0, protected: [] }
     render(RouterBackups, { props: { resp: resp({ routers: [restingRouter] }), fetchedAt: 0, onopenlost: vi.fn() } })
     expect(screen.getByText(/SFTP on port 47022/)).toBeTruthy()
     expect(screen.getByText(/10 pairs a router · 16 MiB a file/)).toBeTruthy()
@@ -495,6 +499,7 @@ const routerWithThree = {
     },
   ],
   intervalKnown: false,
+  protected: [],
   missed: 0,
 }
 
@@ -788,6 +793,7 @@ describe('reading one export, and comparing two', () => {
       { id: 'g1', backupArrivedAt: '2026-08-25T03:00:00Z', rscArrivedAt: '2026-08-25T03:00:05Z' },
     ],
     intervalKnown: false,
+    protected: [],
     missed: 0,
   }
 
@@ -933,7 +939,7 @@ describe('the deliver-by row (#1494)', () => {
   })
 
   it('arrive by reads the HTTPS line when the transport is https and the port is set', () => {
-    const restingRouter = { device: 'rb5009', generations: [], intervalKnown: false, missed: 0 }
+    const restingRouter = { device: 'rb5009', generations: [], intervalKnown: false, missed: 0, protected: [] }
     render(RouterBackups, {
       props: {
         resp: resp({ routers: [restingRouter], transport: 'https', port: ':47022' }),
@@ -979,6 +985,7 @@ describe('failures use the shared failure line (#1540 C4)', () => {
         { id: 'g1', backupArrivedAt: '2026-08-25T03:00:00Z', rscArrivedAt: '2026-08-25T03:00:05Z' },
       ],
       intervalKnown: false,
+      protected: [],
       missed: 0,
     }
     vi.mocked(fetchRouterBackupText).mockResolvedValue('the vault is locked -- unlock it with the vault passphrase first')

@@ -54,6 +54,8 @@ import (
 var persistLog = logging.New("suggest")
 
 // Kind identifies what a Candidate would become if accepted.
+//
+//apitype:export SuggestionKind
 type Kind string
 
 const (
@@ -79,6 +81,8 @@ const (
 
 // Status is where a Candidate sits in the operator's review -- see this
 // package's doc comment for what each value means and how it's reached.
+//
+//apitype:export SuggestionStatus
 type Status string
 
 const (
@@ -89,6 +93,8 @@ const (
 
 // Candidate is one suggested watchlist entry, generated from data
 // RouterOS has pushed, not yet or already acted on.
+//
+//apitype:export Suggestion
 type Candidate struct {
 	// ID is a stable, content-derived identity -- the same candidate
 	// generated again on a later Sync must produce the same ID, so its

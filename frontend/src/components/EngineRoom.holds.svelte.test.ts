@@ -105,7 +105,7 @@ vi.mock('../lib/api', async (importOriginal) => ({
   })),
 }))
 
-import { jsonResponse } from '../lib/testing/fixtures'
+import { jsonResponse, statsExtras } from '../lib/testing/fixtures'
 import { problem, stubAuthServer, words } from '../lib/testing/authServer'
 import { appState } from '../lib/state.svelte'
 import { authState } from '../lib/auth.svelte'
@@ -115,6 +115,7 @@ import EngineRoom from './EngineRoom.svelte'
 
 function stats(overrides: Partial<Stats> = {}): Stats {
   return {
+    ...statsExtras(),
     total: 0,
     byAction: {},
     topRules: [],

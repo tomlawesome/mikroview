@@ -30,6 +30,8 @@ import (
 // Empty is valid and means "not filed": FamilyCustom's ink is what
 // familyOf already falls back to, so an older stored definition reads the
 // same as it always did.
+//
+//apitype:export DetectorFamily
 type Family string
 
 const (

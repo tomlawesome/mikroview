@@ -49,6 +49,9 @@ function status(): SetupStatus {
       syslogEnabled: true,
       address: '192.0.2.15:8080',
       addressCandidates: [],
+      effectiveHosts: [],
+      certificateCoversAddress: true,
+      addressHost: '',
       backupTransport: 'sftp',
     },
     sources: [],
@@ -72,6 +75,7 @@ function commands(): SetupCommandsResponse {
       schedule: { commands: '', note: '', blocked: [] },
       backup: { commands: '', note: '', blocked: [] },
       backupSchedule: { commands: '', note: '', blocked: [] },
+      undo: { caTrust: '', syslog: '', schedule: '', backup: '' },
     },
   }
 }
@@ -79,7 +83,7 @@ function commands(): SetupCommandsResponse {
 const norm = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim()
 
 beforeEach(() => {
-  vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, windowStart: '', serverTime: '' })
+  vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, cursorEvicted: false, windowStart: '', serverTime: '' })
   wizardState.reset()
   wizardRun.reset()
   wizardState.commands = commands()

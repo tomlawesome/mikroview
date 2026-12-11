@@ -37,6 +37,8 @@ import (
 // scripts/live-blocklist-chr.sh).
 
 // BlocklistChoice is one list the operator switched on, and how.
+//
+//apitype:export BlocklistChoice
 type BlocklistChoice struct {
 	Key       string                `json:"key"`
 	Direction blcatalogue.Direction `json:"direction"`
@@ -85,21 +87,28 @@ func RawRuleKey(family, comment string) string { return family + "|" + comment }
 // what marks it: "" plain, "elided" a script source folded to an
 // ellipsis, "version" a token that depends on the router's version (the
 // drawn time ink).
+//
+//apitype:export BlocklistSpan
 type Span struct {
-	Text string `json:"text"`
-	Mark string `json:"mark,omitempty"`
+	Text string   `json:"text"`
+	Mark SpanMark `json:"mark,omitempty"`
 }
 
 // Span marks.
+// SpanMark is Span.Mark's vocabulary; "" (no mark) is omitted.
+type SpanMark string
+
 const (
-	MarkElided  = "elided"
-	MarkVersion = "version"
+	MarkElided  SpanMark = "elided"
+	MarkVersion SpanMark = "version"
 )
 
 // Part is one numbered part of the block, as drawn: a head
 // ("# 2 · Spamhaus DROP — the fetch-and-load script"), the commands as
 // the page shows them (sources folded), the fold line under them, and
 // the exact text Copy puts on the clipboard.
+//
+//apitype:export BlocklistPart
 type Part struct {
 	Ordinal int `json:"ordinal"`
 	// Ink is the list key, "push", or "" for the closing run-now line.

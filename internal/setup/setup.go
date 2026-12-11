@@ -438,6 +438,8 @@ const MaxStep = 8
 const StepBlocklist = 8
 
 // Mark is one recorded decision about one step.
+//
+//apitype:export SetupMark
 type Mark struct {
 	Step    int         `json:"step"`
 	Outcome MarkOutcome `json:"outcome"`

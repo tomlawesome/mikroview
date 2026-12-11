@@ -90,6 +90,7 @@ describe('the learning notice leads while baselines warm (#1598)', () => {
     vi.mocked(fetchFlagEpisode).mockResolvedValue({
       events: [],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })
@@ -253,6 +254,7 @@ describe('no learning notice once baselines have warmed, or without a signal (#1
     vi.mocked(fetchFlagEpisode).mockResolvedValue({
       events: [],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })

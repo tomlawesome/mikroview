@@ -48,6 +48,8 @@ func (s *Server) InitMemory(current config.ByteSize, bounds config.MemoryBounds)
 // StoreSettings is the memory group's whole state on the wire: what the
 // buffer is set to, what it may be set to, and what the process is
 // actually costing the host right now.
+//
+//apitype:export StoreMemory
 type StoreSettings struct {
 	// MaxMemory is store.maxMemory in effect, in bytes.
 	MaxMemory int64 `json:"maxMemory"`

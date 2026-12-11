@@ -37,9 +37,9 @@ type tuneLoggingObserving struct {
 // line, its standing against the dialect table, and the dialect that
 // standing resolves to.
 type tuneLoggingRouterOS struct {
-	Version  string `json:"version"`
-	Standing string `json:"standing"`
-	Dialect  string `json:"dialect"`
+	Version  string                `json:"version"`
+	Standing routeros.StandingName `json:"standing"`
+	Dialect  string                `json:"dialect"`
 }
 
 type tuneLoggingRejectReason struct {
@@ -48,6 +48,8 @@ type tuneLoggingRejectReason struct {
 
 // tuneLoggingRule is one boundary-crossing (or not) filter rule, as
 // POST /api/tune-logging/analyse's contract states field for field.
+//
+//apitype:export TuneLoggingRule
 type tuneLoggingRule struct {
 	ID               int    `json:"id"`
 	Chain            string `json:"chain"`
@@ -84,12 +86,14 @@ type tuneLoggingRule struct {
 	Line          int   `json:"line"`
 }
 
+//apitype:export TuneLoggingAnalyseRequest
 type tuneLoggingAnalyseRequest struct {
 	Device         string   `json:"device"`
 	Export         string   `json:"export"`
 	DarkBoundaries []string `json:"darkBoundaries"`
 }
 
+//apitype:export TuneLoggingAnalyseResponse
 type tuneLoggingAnalyseResponse struct {
 	Ready     bool                     `json:"ready"`
 	Observing tuneLoggingObserving     `json:"observing"`
@@ -98,12 +102,14 @@ type tuneLoggingAnalyseResponse struct {
 	Rejected  *tuneLoggingRejectReason `json:"rejected"`
 }
 
+//apitype:export TuneLoggingRenderRequest
 type tuneLoggingRenderRequest struct {
 	Device   string `json:"device"`
 	Export   string `json:"export"`
 	Selected []int  `json:"selected"`
 }
 
+//apitype:export TuneLoggingRenderResponse
 type tuneLoggingRenderResponse struct {
 	Annotated string              `json:"annotated"`
 	Commands  string              `json:"commands"`
@@ -138,7 +144,7 @@ func (s *Server) handleTuneLoggingAnalyse(w http.ResponseWriter, r *http.Request
 	}
 
 	dialect := defaultDialect()
-	standing := routeros.VersionStanding(ex.Version).String()
+	standing := routeros.VersionStanding(ex.Version).Name()
 	if row, ok := routeros.RowFor(ex.Version); ok {
 		dialect = row.Dialect
 	}
@@ -203,7 +209,7 @@ func (s *Server) handleTuneLoggingRender(w http.ResponseWriter, r *http.Request)
 	}
 
 	dialect := defaultDialect()
-	standing := routeros.VersionStanding(before.Version).String()
+	standing := routeros.VersionStanding(before.Version).Name()
 	if row, ok := routeros.RowFor(before.Version); ok {
 		dialect = row.Dialect
 	}

@@ -1,31 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Types for GET/POST /api/config/upgrade (#1218) -- kept in their own
-// module rather than lib/types.ts, which another change in flight also
-// touches -- and the pure half of the pick-from-a-list panel (#1587).
+// GET /api/config/upgrade's types (#1218) and the pure half of the
+// pick-from-a-list panel (#1587).
 
-/** One optional setting this build understands that config.yaml does not set. */
-export interface ConfigUpgradeSetting {
-  key: string
-  /** Ready-to-paste YAML, comment lines and all, already "#"-commented. */
-  block: string
-  /** Every key the block introduces ("ruleNames · hostNames"); key when absent. */
-  name?: string
-  /** One plain line saying what the setting does (#1587). */
-  description?: string
-  /** What MikroView does while the setting is left out. */
-  default?: string
-  /** Which group of the list it belongs to; see UPGRADE_GROUPS. */
-  group?: string
-  /** Heading anchor in docs/configuration.md; '' when it has no entry of its own. */
-  reference?: string
-}
+import type { ConfigUpgradeSetting } from './api.gen'
 
-export interface ConfigUpgradeResponse {
-  /** This build's own version string. */
-  version: string
-  settings: ConfigUpgradeSetting[]
-}
+// The wire shapes are generated from internal/api's configUpgradeSetting
+// and configUpgradeResponse (#1530).
+export type { ConfigUpgradeResponse, ConfigUpgradeSetting } from './api.gen'
+
+/** The two fields the block helpers read. */
+type SettingBlock = Pick<ConfigUpgradeSetting, 'key' | 'block'>
 
 /** The groups in the order the panel draws them (round 9, AR). */
 export const UPGRADE_GROUPS = [
@@ -47,7 +32,7 @@ export const CONFIG_REFERENCE_URL =
  * all, in the server's (the file's) order whatever order they were ticked
  * in, joined by one blank line. Nothing ticked is ''.
  */
-export function buildBlock(settings: readonly ConfigUpgradeSetting[], ticked: ReadonlySet<string>): string {
+export function buildBlock(settings: readonly SettingBlock[], ticked: ReadonlySet<string>): string {
   return settings
     .filter((s) => ticked.has(s.key))
     .map((s) => s.block)
@@ -65,7 +50,7 @@ export interface BlockLine {
  * would edit: everything above the key's own line explains, and below it
  * an empty or doubly-commented line explains too.
  */
-export function blockLines(setting: ConfigUpgradeSetting): BlockLine[] {
+export function blockLines(setting: SettingBlock): BlockLine[] {
   const lines = setting.block.split('\n')
   const keyLine = new RegExp(`^#? ?${setting.key}:`)
   const at = lines.findIndex((l) => keyLine.test(l))

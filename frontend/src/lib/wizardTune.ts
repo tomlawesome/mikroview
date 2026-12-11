@@ -32,7 +32,8 @@ export interface TuneRule {
   // The push's own 0-based position, dynamic rows counted (#1577): a key
   // for this list, never an address on the router.
   ordinal: number
-  // RouterOS's id for the rule, as pushed; unset from an older setup block.
+  // RouterOS's id for the rule, as pushed; unset when the push sent "" or
+  // the proposal came from an older setup block.
   id?: string
   chain: string
   action: string
@@ -79,7 +80,7 @@ function quoteValue(s: string): string {
 // the rule has neither a comment of its own nor an id.
 export function matcherFor(
   rules: readonly Pick<RouterFilterRule, 'comment'>[],
-  rule: Pick<RouterFilterRule, 'comment' | 'chain' | 'action' | 'id'>,
+  rule: Pick<RouterFilterRule, 'comment' | 'chain' | 'action'> & { id?: string },
 ): string {
   if (rule.comment && rules.filter((r) => r.comment === rule.comment).length <= 1) {
     return `[find comment=${quoteValue(rule.comment)}]`
@@ -132,7 +133,7 @@ export function proposeRules(
     } else continue
     out.push({
       ordinal: r.ordinal,
-      id: r.id,
+      id: r.id || undefined, // the wire sends "" for a rule with no id
       chain: r.chain,
       action: r.action,
       comment: r.comment,

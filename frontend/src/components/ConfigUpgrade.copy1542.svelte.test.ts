@@ -19,7 +19,7 @@ import ConfigUpgrade from './ConfigUpgrade.svelte'
 async function clickCopy(): Promise<HTMLElement> {
   vi.mocked(fetchConfigUpgrade).mockResolvedValue({
     version: 'v1.2.3',
-    settings: [{ key: 'geoip', block: '# geoip:' }],
+    settings: [{ key: 'geoip', name: 'geoip', description: '', default: '', group: '', reference: '', block: '# geoip:' }],
   })
   render(ConfigUpgrade)
   await Promise.resolve()

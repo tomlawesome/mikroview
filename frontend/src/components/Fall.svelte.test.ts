@@ -154,6 +154,7 @@ async function renderFall(opts: {
   vi.mocked(fetchEventsWindow).mockResolvedValue({
     events: opts.events ?? [],
     hasMore: false,
+    cursorEvicted: false,
     windowStart: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
     serverTime: new Date().toISOString(),
   })
@@ -356,6 +357,7 @@ describe('the window-cap chip (#801, round 36 item 6.1)', () => {
     vi.mocked(fetchEventsWindow).mockResolvedValue({
       events: [],
       hasMore: true,
+      cursorEvicted: false,
       windowStart: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
       serverTime: new Date().toISOString(),
     })
@@ -387,6 +389,7 @@ describe('the window-cap chip (#801, round 36 item 6.1)', () => {
     const page = (hasMore: boolean) => ({
       events: [],
       hasMore,
+      cursorEvicted: false,
       windowStart: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
       serverTime: new Date().toISOString(),
     })
@@ -1248,6 +1251,7 @@ describe('the fall says when its columns can be drawn (#1573)', () => {
   const win = {
     events: [] as ClientEvent[],
     hasMore: false,
+    cursorEvicted: false,
     windowStart: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
     serverTime: new Date().toISOString(),
   }

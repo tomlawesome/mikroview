@@ -49,6 +49,9 @@ function status(decoded: number): SetupStatus {
       syslogEnabled: true,
       address: '192.0.2.15:8080',
       addressCandidates: [],
+      effectiveHosts: [],
+      certificateCoversAddress: true,
+      addressHost: '',
       backupTransport: 'sftp',
     },
     sources: [{ source: '192.0.2.1', caFetchedAt: '2026-09-27T14:02:58Z', syslogFirstSeenAt: '2026-09-27T14:03:04Z' }],
@@ -59,6 +62,7 @@ function status(decoded: number): SetupStatus {
         sourceIp: '192.0.2.1',
         events: 1204,
         decodedActions: decoded,
+        acceptedIp: '',
         pushedKinds: { 'filter-rule': '2026-09-27T14:03:31Z' },
       },
     ],
@@ -77,6 +81,8 @@ function device(): Device {
     firstSeen: '2026-09-27T14:03:04Z',
     lastSeen: '2026-09-27T14:05:00Z',
     eventCount: 1204,
+    nameSource: 'none',
+    enrolment: { pending: false },
     status: 'live',
     acceptedIp: '192.0.2.1',
     enrolledAt: '2026-09-27T14:03:04Z',
@@ -84,7 +90,7 @@ function device(): Device {
 }
 
 function rule(over: Partial<RouterFilterRule> & { ordinal: number }): RouterFilterRule {
-  return { comment: '', chain: 'forward', action: 'drop', srcAddressList: '', logPrefix: '', log: false, ...over }
+  return { id: '', dstPort: '', protocol: '', dstAddress: '', srcAddress: '', connectionState: [], inInterface: '', inInterfaceList: '', outInterface: '', disabled: false, packets: 0, bytes: 0, dynamic: false, comment: '', chain: 'forward', action: 'drop', srcAddressList: '', logPrefix: '', log: false, ...over }
 }
 
 const TABLE: RouterFilterRule[] = [

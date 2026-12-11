@@ -11,10 +11,21 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
+// TextSeverity is a TextProblem's Severity: Severity.String()'s two
+// words, named so the editor's problem list has a closed set.
+type TextSeverity string
+
+const (
+	TextFatal   TextSeverity = "fatal"
+	TextWarning TextSeverity = "warning"
+)
+
 // TextProblem is one entry in the config editor's Problems rail
 // (#1347): a problem with a config text, placed on the line it is about.
 // Named apart from Problem, which is the loader's own richer record this
 // is rendered from.
+//
+//apitype:export ConfigEditorProblem
 type TextProblem struct {
 	// Line is the 1-based line the problem is on, 0 when it is about a
 	// setting the text does not contain (a default that the environment
@@ -25,8 +36,8 @@ type TextProblem struct {
 	Key string `json:"key"`
 	// Severity is "fatal" (MikroView would refuse to start) or
 	// "warning" (it would start, using a safe default instead).
-	Severity string `json:"severity"`
-	Message  string `json:"message"`
+	Severity TextSeverity `json:"severity"`
+	Message  string       `json:"message"`
 }
 
 // ValidateText checks a config text the way start-up would check it as
@@ -43,7 +54,7 @@ type TextProblem struct {
 func ValidateText(text string) []TextProblem {
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
-		return []TextProblem{{Line: yamlErrorLine(err), Severity: SeverityFatal.String(), Message: err.Error()}}
+		return []TextProblem{{Line: yamlErrorLine(err), Severity: TextFatal, Message: err.Error()}}
 	}
 	lines := keyLines(&doc)
 
@@ -54,10 +65,10 @@ func ValidateText(text string) []TextProblem {
 	if err := dec.Decode(&cfg); err != nil && !errors.Is(err, io.EOF) {
 		var loadErr *yaml.LoadErrors
 		if !errors.As(err, &loadErr) {
-			return []TextProblem{{Line: yamlErrorLine(err), Severity: SeverityFatal.String(), Message: err.Error()}}
+			return []TextProblem{{Line: yamlErrorLine(err), Severity: TextFatal, Message: err.Error()}}
 		}
 		for _, issue := range keyIssues(loadErr) {
-			problems = append(problems, TextProblem{Line: issue.Line, Key: issue.Key, Severity: SeverityFatal.String(), Message: issue.Msg})
+			problems = append(problems, TextProblem{Line: issue.Line, Key: issue.Key, Severity: TextFatal, Message: issue.Msg})
 		}
 	}
 
@@ -65,13 +76,13 @@ func ValidateText(text string) []TextProblem {
 	if err != nil && len(result.Fatal) == 0 {
 		// Not a Validate finding: the app folder refusing half a TLS
 		// pair, or a flag error. Still a refusal to start.
-		problems = append(problems, TextProblem{Severity: SeverityFatal.String(), Message: err.Error()})
+		problems = append(problems, TextProblem{Severity: TextFatal, Message: err.Error()})
 	}
 	for _, p := range append(result.Fatal, result.Warnings...) {
 		problems = append(problems, TextProblem{
 			Line:     lineForKey(lines, p.Key),
 			Key:      p.Key,
-			Severity: p.Severity.String(),
+			Severity: TextSeverity(p.Severity.String()),
 			Message:  problemMessage(p),
 		})
 	}

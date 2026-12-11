@@ -80,6 +80,8 @@ import (
 // would be a number nothing in the record chooses. A segment that has
 // straggled once is draining until it has been quiet long enough to
 // retire -- which is precisely the sentence the owner ratified.
+//
+//apitype:export DecommissionState
 type State string
 
 const (
@@ -152,6 +154,8 @@ type Straggler struct {
 // guessed. The same honesty rule Straggler states: a router line that
 // did not say which interface it arrived on yields a Sighting with no
 // interface, never a plausible one.
+//
+//apitype:export DecommissionSighting
 type Sighting struct {
 	// Address is the end of the event inside the dead range -- the
 	// straggler itself, as chosen by the rule Watch.RecordSighting

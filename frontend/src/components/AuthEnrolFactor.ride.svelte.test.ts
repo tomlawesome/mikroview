@@ -28,9 +28,6 @@ vi.mock('../lib/passkeys.svelte', () => ({
   passkeysSupported: vi.fn(() => true),
 }))
 
-vi.mock('../lib/qrcode', () => ({
-  qrCode: () => {},
-}))
 
 import { fetchMyPreferences, saveMyPreferences } from '../lib/api'
 import { authState, pageReload } from '../lib/auth.svelte'

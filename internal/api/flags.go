@@ -24,14 +24,22 @@ import (
 // mikroview silent" line. Additive and omitted when it cannot be
 // answered -- see baselinesWarming below.
 func (s *Server) handleFlagsList(w http.ResponseWriter, r *http.Request) {
-	body := map[string]any{
-		"flags":      s.Flags.List(),
-		"timeSeries": s.Flags.TimeSeries(),
-	}
-	if warming := s.baselinesWarming(s.now()); warming != nil {
-		body["baselinesWarming"] = *warming
-	}
-	writeJSON(w, http.StatusOK, body)
+	writeJSON(w, http.StatusOK, flagsResponse{
+		Flags:            s.Flags.List(),
+		TimeSeries:       s.Flags.TimeSeries(),
+		BaselinesWarming: s.baselinesWarming(s.now()),
+	})
+}
+
+// flagsResponse is GET /api/flags; see handleFlagsList.
+//
+//apitype:export FlagsResponse
+type flagsResponse struct {
+	Flags      []flags.Flag           `json:"flags"`
+	TimeSeries []flags.FlagTimeBucket `json:"timeSeries"`
+	// BaselinesWarming is absent when the server cannot say -- see
+	// baselinesWarming.
+	BaselinesWarming *bool `json:"baselinesWarming,omitempty"`
 }
 
 // baselinesWarming answers the learning shelf's one question (#768): is

@@ -37,6 +37,9 @@ function router(over: Partial<Device> = {}): Device {
     firstSeen: '2026-01-01T00:00:00Z',
     lastSeen: '2026-09-03T00:00:00Z',
     eventCount: 10,
+    acceptedIp: '',
+    nameSource: 'none',
+    enrolment: { pending: false },
     status: 'live',
     ...over,
   }

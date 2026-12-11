@@ -576,6 +576,8 @@ func (s *Server) handleRouterBackupChangePassphrase(w http.ResponseWriter, r *ht
 
 // vaultLockStatusResponse is what every control above returns, so the
 // frontend never has to infer the new state from which call it made.
+//
+//apitype:export VaultLock
 type vaultLockStatusResponse struct {
 	PassphraseSet bool `json:"passphraseSet"`
 	// Locked is the vault's own state: no private key held.

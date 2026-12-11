@@ -8,7 +8,7 @@ import { proposeRules } from './wizardTune'
 // heading and hint can count renames apart from rules that log nothing.
 
 function rule(over: Partial<RouterFilterRule> & { ordinal: number }): RouterFilterRule {
-  return { comment: '', chain: 'forward', action: 'drop', srcAddressList: '', logPrefix: '', log: false, ...over }
+  return { id: '', dstPort: '', protocol: '', dstAddress: '', srcAddress: '', connectionState: [], inInterface: '', inInterfaceList: '', outInterface: '', disabled: false, packets: 0, bytes: 0, dynamic: false, comment: '', chain: 'forward', action: 'drop', srcAddressList: '', logPrefix: '', log: false, ...over }
 }
 
 describe('a proposed row says whether it renames (#1529)', () => {

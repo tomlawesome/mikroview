@@ -57,6 +57,8 @@ type upgradeRouters struct {
 // first install, and the case the notice must stay silent for. Current
 // is this build either way, so a caller always learns what it is
 // talking to.
+//
+//apitype:export Upgrade
 type upgradeResponse struct {
 	Previous  string    `json:"previous"`
 	Current   string    `json:"current"`

@@ -154,6 +154,8 @@ func (s *Server) geoKeyChange(w http.ResponseWriter, r *http.Request, id geoip.S
 
 // geoLookupResponse is GET /api/geo/lookup's body. Every field is null
 // when unknown.
+//
+//apitype:export GeoLookup
 type geoLookupResponse struct {
 	Country *string `json:"country"`
 	ASN     *uint   `json:"asn"`

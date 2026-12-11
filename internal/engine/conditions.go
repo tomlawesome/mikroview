@@ -132,6 +132,8 @@ const (
 // One Condition per Field is enforced by compileConditions -- a
 // duplicate field is a construction-time error, not a second AND'd test
 // (use InSet/InCIDR's own OR for multiple values on the same field).
+//
+//apitype:export DefinitionCondition
 type Condition struct {
 	Field    Field    `json:"field"`
 	Operator Operator `json:"operator"`

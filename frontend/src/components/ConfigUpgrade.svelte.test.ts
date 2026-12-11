@@ -66,8 +66,8 @@ describe('ConfigUpgrade (#1218)', () => {
     await renderPanel(
       response({
         settings: [
-          { key: 'geoip', block: '# geoip:\n#   dbPath: /etc/mikroview/GeoLite2-Country.mmdb' },
-          { key: 'backup', block: '# backup:\n#   enabled: false' },
+          { key: 'geoip', name: 'geoip', description: '', default: '', group: '', reference: '', block: '# geoip:\n#   dbPath: /etc/mikroview/GeoLite2-Country.mmdb' },
+          { key: 'backup', name: 'backup', description: '', default: '', group: '', reference: '', block: '# backup:\n#   enabled: false' },
         ],
       }),
     )
@@ -82,7 +82,7 @@ describe('ConfigUpgrade (#1218)', () => {
 
   it('copies the exact block text and shows copied on the button that was clicked', async () => {
     await renderPanel(
-      response({ settings: [{ key: 'geoip', block: '# geoip:\n#   dbPath: x' }] }),
+      response({ settings: [{ key: 'geoip', name: 'geoip', description: '', default: '', group: '', reference: '', block: '# geoip:\n#   dbPath: x' }] }),
     )
     await fireEvent.click(screen.getByLabelText('include geoip'))
     flushSync()
@@ -100,12 +100,12 @@ describe('ConfigUpgrade (#1218)', () => {
   // not remembered past this visit (a fresh mount, e.g. Settings
   // scrolled back to, shows the panel again).
   it('shows a close control alongside the settings', async () => {
-    await renderPanel(response({ settings: [{ key: 'geoip', block: '# geoip:' }] }))
+    await renderPanel(response({ settings: [{ key: 'geoip', name: 'geoip', description: '', default: '', group: '', reference: '', block: '# geoip:' }] }))
     expect(screen.getByRole('button', { name: 'close' })).toBeTruthy()
   })
 
   it('closing hides the panel without calling the API', async () => {
-    await renderPanel(response({ settings: [{ key: 'geoip', block: '# geoip:' }] }))
+    await renderPanel(response({ settings: [{ key: 'geoip', name: 'geoip', description: '', default: '', group: '', reference: '', block: '# geoip:' }] }))
 
     await fireEvent.click(screen.getByRole('button', { name: 'close' }))
     flushSync()

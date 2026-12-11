@@ -364,6 +364,8 @@ var profiles = []Profile{
 
 // Evidence is one line behind a suggestion: the signal, and what was
 // actually observed to record it.
+//
+//apitype:export DossierEvidence
 type Evidence struct {
 	Signal string `json:"signal"`
 	Detail string `json:"detail"`

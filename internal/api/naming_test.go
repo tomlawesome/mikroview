@@ -120,7 +120,7 @@ func TestNameProvenanceAllowsEditsThatTakeEffect(t *testing.T) {
 		key        string
 		device     string
 		wantName   string
-		wantSource string
+		wantSource naming.Source
 	}{
 		{"host", "192.168.1.99", "core", "", naming.SourceNone},
 		{"rule", "fw-fwd-drop-inv", "", "Forward: drop invalid", naming.SourceConfig},

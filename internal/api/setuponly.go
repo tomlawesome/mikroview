@@ -17,7 +17,6 @@ package api
 
 import (
 	"net/http"
-	"time"
 )
 
 // SetupOnlyMessage is what every route outside setup-only mode's small
@@ -71,12 +70,20 @@ func (s *Server) SetupOnlyRoutes() http.Handler {
 // straight to the editor with a banner saying why, and a container
 // health check still sees a process that is up and serving.
 func (s *Server) handleSetupOnlyHealthz(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{
-		"status":        "ok",
-		"mode":          "setup-only",
-		"time":          time.Now().UTC(),
-		"uptime":        time.Since(s.StartTime).String(),
-		"uptimeSeconds": int64(time.Since(s.StartTime).Seconds()),
-		"version":       s.Version,
-	})
+	writeJSON(w, http.StatusOK, setupOnlyHealthz{healthzCommon: s.healthzCommon(), Mode: healthzSetupOnly})
+}
+
+// healthzMode is setupOnlyHealthz's mode: one value, the one that tells
+// the UI it is talking to a server in setup-only mode.
+type healthzMode string
+
+const healthzSetupOnly healthzMode = "setup-only"
+
+// setupOnlyHealthz is GET /api/healthz in setup-only mode: no country
+// data is loaded, so geoip and geoSource are absent rather than false.
+//
+//apitype:export SetupOnlyHealthz
+type setupOnlyHealthz struct {
+	healthzCommon
+	Mode healthzMode `json:"mode"`
 }

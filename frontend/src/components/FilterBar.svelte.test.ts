@@ -21,7 +21,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/svelte'
 import { flushSync } from 'svelte'
 import type { FirewallEvent } from '../lib/types'
-import { firewallEvent } from '../lib/testing/fixtures'
+import { firewallEvent, statsExtras } from '../lib/testing/fixtures'
 
 // jsdom has no window.matchMedia -- viewport.svelte.ts's ViewportState
 // singleton calls it at module-load time (same fix used throughout this
@@ -288,6 +288,7 @@ describe('FilterBar, the filter line (#697, ratified round 30)', () => {
   describe('the span control, moved from the bar', () => {
     function statsHolding(oldestHeld: string | null) {
       appState.stats = {
+        ...statsExtras(),
         total: 0,
         byAction: {},
         topRules: [],

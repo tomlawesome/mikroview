@@ -187,7 +187,8 @@ export function selectIngestLossRows(input: IngestLossRowInputs): IngestLossBann
   }
 
   if (loss?.rejectedConfigured.active) {
-    const host = loss.rejectedConfigured.hosts[0]
+    // hosts is omitempty server-side: absent, not [], when empty.
+    const host = loss.rejectedConfigured.hosts?.[0]
     const lockout = host ? ` (${host} locked out)` : ''
     rows.push({
       id: 'rejectedConfigured',
@@ -214,8 +215,9 @@ export function selectIngestLossRows(input: IngestLossRowInputs): IngestLossBann
     // a single stalled sender can discard tens of thousands of reads
     // that are still just a handful of runs. Falls back to the honest
     // read-level unit only against a server that predates Runs.
-    const usingRuns = loss.oversized.runs > 0
-    const count = usingRuns ? loss.oversized.runs : loss.oversized.recent
+    const runs = loss.oversized.runs ?? 0
+    const usingRuns = runs > 0
+    const count = usingRuns ? runs : loss.oversized.recent
     const unit = usingRuns ? noun(count, 'over-long run') : noun(count, 'discarded read')
     const verb = count === 1 ? 'was' : 'were'
     const host = loss.oversized.host

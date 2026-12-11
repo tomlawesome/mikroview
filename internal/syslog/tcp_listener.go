@@ -518,6 +518,8 @@ func activeRejectedConfiguredHostsSnapshot(window time.Duration, now time.Time) 
 }
 
 // ListenerStats is a snapshot of syslog listener saturation.
+//
+//apitype:export SyslogListenerStats
 type ListenerStats struct {
 	InUse                 int    `json:"inUse"`
 	Capacity              int    `json:"capacity"`
@@ -572,6 +574,8 @@ type ListenerStats struct {
 
 // LossCounterStats is one counter's entry in LossStats -- see LossStats
 // and lossCounterStats.
+//
+//apitype:export IngestLossCounter
 type LossCounterStats struct {
 	// Recent is the current episode's count -- how many times this
 	// counter has moved since it last went quiet for longer than its
@@ -620,6 +624,8 @@ type LossCounterStats struct {
 
 // LossStats is ListenerStats.Loss's shape -- issue #1015 (plus
 // Duplicate, added by #1234).
+//
+//apitype:export SyslogIngestLoss
 type LossStats struct {
 	Dropped            LossCounterStats `json:"dropped"`
 	RejectedConfigured LossCounterStats `json:"rejectedConfigured"`

@@ -64,13 +64,6 @@ allow-dependencies-licenses: []
 # inheriting this review. An entry matching no shipped file fails the job
 # as stale -- delete it.
 bundled-assets:
-  - pkg:npm/qrcode@1.5.4 lib/core/qrcode.js MIT
-  # Inlined from Kazuhiko Arase's "QRCode for JavaScript" (d-project.com),
-  # modified by Ryan Day, qrcode's own author. The file's header comment
-  # (lib/core/qrcode.js, lines 15-39) states it for both: "Copyright (c)
-  # 2009 Kazuhiko Arase ... Licensed under the MIT license". The same
-  # comment notes "QR Code" is a registered trademark of DENSO WAVE -- a
-  # trademark notice, not a licence term.
   # gauntlet's common-password list (its ADR 0007): SHA-1 hashes of the
   # 10,000 most common passwords, built by gauntlet's own monthly pipeline
   # from the Have I Been Pwned Pwned Passwords range API, which places no

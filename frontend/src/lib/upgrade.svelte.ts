@@ -16,31 +16,10 @@
 import { acknowledgeUpgrade, fetchUpgrade } from './api'
 import { loadOnce } from './loadOnce.svelte'
 import { TITLES } from './setupsteps'
+import type { Upgrade } from './api.gen'
 
-/** How the declared fleet stands against the current wizard (#1241). */
-interface UpgradeRouters {
-  /** Routers not reporting the current setup -- including any that have never reported. */
-  behind: number
-  total: number
-  /** Routers that have sent their setup page at all, whatever it said. */
-  reported: number
-  // staleLogging (#1373) counts routers with at least one leftover --
-  // another action, or a RouterOS built-in repointed here -- still
-  // sending logs from a setup this instance's wizard has moved past.
-  // Independent of `behind`: a router can report the current wizard's
-  // own setup and still carry one.
-  staleLogging: number
-}
-
-export interface Upgrade {
-  /** The build this install came from. Empty on a first install. */
-  previous: string
-  current: string
-  noticedAt?: string
-  /** True once an admin has pressed `done` on this upgrade, server-side, for every session. */
-  acknowledged: boolean
-  routers: UpgradeRouters
-}
+// The wire shape is generated from internal/api's upgradeResponse (#1530).
+export type { Upgrade } from './api.gen'
 
 class UpgradeState {
   upgrade = $state<Upgrade | null>(null)

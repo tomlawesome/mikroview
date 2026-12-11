@@ -129,8 +129,8 @@ type AddressListEntry struct {
 //
 //   - DstAddress/SrcAddress are always JSON *strings*, unlike DstPort,
 //     in every shape RouterOS accepts: a bare address ("203.0.113.9"),
-//     a CIDR ("10.0.0.0/8"), a range ("10.0.0.1-10.0.0.5") and a negated
-//     form ("!10.0.0.0/8"). A bare IPv4 contains dots, so it cannot
+//     a CIDR ("198.51.100.0/24"), a range ("198.51.100.1-198.51.100.5") and a negated
+//     form ("!198.51.100.0/24"). A bare IPv4 contains dots, so it cannot
 //     serialise as a number the way a single port does. Absent when
 //     unset, which means "any address" -- not "no addresses", and the
 //     difference decides whether a rule covers an entry.
@@ -167,6 +167,8 @@ type AddressListEntry struct {
 //     reading Disabled documents below -- a push from a script that
 //     predates the field leaves it "", and the doors panel then lists
 //     the rule as it did before; re-pasting the script corrects it.
+//
+//apitype:export RouterFilterRule
 type FilterRule struct {
 	Ordinal RouterOSInt `json:"ordinal"`
 	// ID is RouterOS's own .id for the rule ("*1A"), kept exactly as sent
@@ -291,6 +293,8 @@ func (r FilterRule) DynamicKnown() bool { return !r.dynamicKeyAbsent }
 // names as plain strings (dots and names cannot become numbers), and
 // Disabled/Dynamic as plain bools where an absent key means false the
 // way FilterRule.Log already documents.
+//
+//apitype:export RouterNatRule
 type NATRule struct {
 	Ordinal         RouterOSInt      `json:"ordinal"`
 	Comment         string           `json:"comment"`
@@ -420,10 +424,12 @@ type WireguardPeer struct {
 // IPAddressEntry mirrors one /ip/address entry -- issue #627: an
 // interface's own configured address, distinct from ARPEntry (what the
 // router has observed answering) and DHCPLease (what it handed out).
-// Address is the CIDR RouterOS shows (e.g. "192.168.1.1/24"); Network is
+// Address is the CIDR RouterOS shows (e.g. "192.0.2.1/24"); Network is
 // the address's own network property, not derived from it here, since
 // this package only decodes what a router says rather than recomputing
 // it.
+//
+//apitype:export RouterIPAddress
 type IPAddressEntry struct {
 	Address   string `json:"address"`
 	Network   string `json:"network"`
@@ -830,6 +836,8 @@ type RouterOSPortSpec string
 // Absent decodes to nil, which means "unset" -- never "matches nothing".
 // A nil list marshals back as [] rather than null, so a JSON consumer
 // (the rule-table endpoints) always sees an array.
+//
+//apitype:as string[]
 type RouterOSList []string
 
 func (l *RouterOSList) UnmarshalJSON(data []byte) error {

@@ -32,6 +32,8 @@ import (
 
 // CoverageState is what can be said about whether any pushed firewall
 // rule could produce an event matching an entry.
+//
+//apitype:export WatchlistCoverage
 type CoverageState string
 
 const (
