@@ -3490,6 +3490,13 @@ export interface RouterFilterRule {
    */
   id: string;
   comment: string;
+  /**
+   * CommentAltered is true when ingest replaced an unsafe character in
+   * Comment with U+FFFD (#1632): Comment is then not the router's text,
+   * so no command may find the rule by it. Set only by the decoder; a
+   * pushed value is overwritten.
+   */
+  commentAltered?: boolean;
   chain: string;
   action: string;
   srcAddressList: string;
@@ -3558,6 +3565,7 @@ export interface RouterIPAddress {
   network: string;
   interface: string;
   comment: string;
+  commentAltered?: boolean;
 }
 // from internal/ingest.IPAddressEntry
 
@@ -3596,6 +3604,7 @@ export interface RouterIPAddress {
 export interface RouterNatRule {
   ordinal: number;
   comment: string;
+  commentAltered?: boolean;
   chain: string;
   action: string;
   logPrefix: string;
@@ -3705,6 +3714,7 @@ export interface RouterTableResponse {
 export interface RouterWireguardInterface {
   name: string;
   comment: string;
+  commentAltered?: boolean;
   publicKey: string;
   listenPort: number;
   /**
@@ -3730,6 +3740,7 @@ export interface RouterWireguardPeer {
   allowedAddress: string[];
   endpointAddress: string;
   comment: string;
+  commentAltered?: boolean;
   lastHandshake?: string;
   currentEndpointAddress?: string;
   rx?: number;

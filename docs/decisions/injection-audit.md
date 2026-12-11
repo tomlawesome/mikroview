@@ -248,3 +248,25 @@ command line, defaulting to `./...`. No shell parses anything, so there
 is no control plane for a value to reach; whoever can choose the
 patterns can already run `go` directly. The generator writes only the
 file named by `-o`.
+
+## Pushed comments are sanitised, not refused, 2026-12-11 (#1632)
+
+Since #1510 an unsafe character (`textcheck.UnsafeRune`: control,
+format, line or paragraph separator) in any pushed field refused the
+whole page, so one rule comment with a line break hid every rule that
+router pushed. The `comment` field alone is now relaxed: the decoder
+(`internal/ingest`, `commentCleaner`) replaces each such character with
+one U+FFFD before `validate` runs, and marks the record
+`commentAltered`. Every other field keeps the refusal: its shape is
+fixed, so an unsafe character there is a broken or hostile sender.
+
+The protections of #1510 still hold. The replacement happens at
+decode, so no unsafe character reaches RouterState, the browser, an
+export or the audit trail. The log gets one line per page with counts,
+never the comment. No command finds a rule by a cleaned comment, since
+it is not the router's text: `matcherFor` in `internal/api/tunelogging.go`
+and `frontend/src/lib/wizardTune.ts` use the rule's id or refuse, and a
+cleaned comment takes no part in another rule's uniqueness test. The
+rune set is the one `textcheck` refuses, which `logging.Printable`
+also replaces (along with invalid bytes); there is no second list. A router cannot set the marker
+itself: the decoder overwrites whatever arrives in it.

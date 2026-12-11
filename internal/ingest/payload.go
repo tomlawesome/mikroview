@@ -84,10 +84,11 @@ const (
 // operator-authored entries from ones a rule (e.g. a port-scan blocklist
 // action) generated -- see issue #186 step 4b.
 type AddressListEntry struct {
-	List    string `json:"list"`
-	Address string `json:"address"`
-	Comment string `json:"comment"`
-	Dynamic bool   `json:"dynamic"`
+	List           string `json:"list"`
+	Address        string `json:"address"`
+	Comment        string `json:"comment"`
+	CommentAltered bool   `json:"commentAltered,omitempty"` // see FilterRule.CommentAltered
+	Dynamic        bool   `json:"dynamic"`
 }
 
 // FilterRule mirrors one /ip/firewall/filter rule. Ordinal is RouterOS's
@@ -175,8 +176,13 @@ type FilterRule struct {
 	// (#1627): a rule with no comment of its own is found by it, and it is
 	// printed unquoted in a command, so validate holds it to that shape.
 	// "" means an older setup block that does not send it.
-	ID              string           `json:"id"`
-	Comment         string           `json:"comment"`
+	ID      string `json:"id"`
+	Comment string `json:"comment"`
+	// CommentAltered is true when ingest replaced an unsafe character in
+	// Comment with U+FFFD (#1632): Comment is then not the router's text,
+	// so no command may find the rule by it. Set only by the decoder; a
+	// pushed value is overwritten.
+	CommentAltered  bool             `json:"commentAltered,omitempty"`
 	Chain           string           `json:"chain"`
 	Action          string           `json:"action"`
 	SrcAddressList  string           `json:"srcAddressList"`
@@ -298,6 +304,7 @@ func (r FilterRule) DynamicKnown() bool { return !r.dynamicKeyAbsent }
 type NATRule struct {
 	Ordinal         RouterOSInt      `json:"ordinal"`
 	Comment         string           `json:"comment"`
+	CommentAltered  bool             `json:"commentAltered,omitempty"` // see FilterRule.CommentAltered
 	Chain           string           `json:"chain"`
 	Action          string           `json:"action"`
 	LogPrefix       string           `json:"logPrefix"`
@@ -337,10 +344,11 @@ type ARPEntry struct {
 
 // WireguardInterface mirrors one /interface/wireguard interface.
 type WireguardInterface struct {
-	Name       string      `json:"name"`
-	Comment    string      `json:"comment"`
-	PublicKey  string      `json:"publicKey"`
-	ListenPort RouterOSInt `json:"listenPort"`
+	Name           string      `json:"name"`
+	Comment        string      `json:"comment"`
+	CommentAltered bool        `json:"commentAltered,omitempty"` // see FilterRule.CommentAltered
+	PublicKey      string      `json:"publicKey"`
+	ListenPort     RouterOSInt `json:"listenPort"`
 }
 
 // WireguardPeer mirrors one /interface/wireguard/peers entry.
@@ -412,6 +420,7 @@ type WireguardPeer struct {
 	AllowedAddress  RouterOSList `json:"allowedAddress"`
 	EndpointAddress string       `json:"endpointAddress"`
 	Comment         string       `json:"comment"`
+	CommentAltered  bool         `json:"commentAltered,omitempty"` // see FilterRule.CommentAltered
 
 	LastHandshake          string        `json:"lastHandshake,omitempty"`
 	CurrentEndpointAddress string        `json:"currentEndpointAddress,omitempty"`
@@ -431,10 +440,11 @@ type WireguardPeer struct {
 //
 //apitype:export RouterIPAddress
 type IPAddressEntry struct {
-	Address   string `json:"address"`
-	Network   string `json:"network"`
-	Interface string `json:"interface"`
-	Comment   string `json:"comment"`
+	Address        string `json:"address"`
+	Network        string `json:"network"`
+	Interface      string `json:"interface"`
+	Comment        string `json:"comment"`
+	CommentAltered bool   `json:"commentAltered,omitempty"` // see FilterRule.CommentAltered
 }
 
 // PPPActiveSession mirrors one /ppp/active row -- issue #874's second
@@ -711,6 +721,7 @@ type RawRule struct {
 	Ordinal        RouterOSInt   `json:"ordinal"`
 	Family         string        `json:"family"`
 	Comment        string        `json:"comment"`
+	CommentAltered bool          `json:"commentAltered,omitempty"` // see FilterRule.CommentAltered
 	Chain          string        `json:"chain"`
 	Action         string        `json:"action"`
 	SrcAddressList string        `json:"srcAddressList"`

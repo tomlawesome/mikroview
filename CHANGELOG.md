@@ -145,6 +145,10 @@ rewritten.
   pan, drag, mini-map click or keyboard focus move made while the camera was
   still zooming used to leave it at the half-way height; it now carries on to
   the stop's own height, and Escape returns to that height too.
+- **A rule comment with a line break no longer stops the router's other rules
+  arriving**. MikroView used to refuse the whole page of rules. Now each such
+  character in a comment shows as �, and the wizard and Log every rule find
+  that rule by its id instead of by its comment (#1632).
 - **The doors panel counts rules written for "any interface except"**
   (#1634). A rule allowed in on any interface except a list (`!LAN`) or except
   one interface (`!ether2`) now shows as a door when the internet side is not
