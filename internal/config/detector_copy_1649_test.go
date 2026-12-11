@@ -16,7 +16,7 @@ import (
 
 // TestDetectorCopyNumbersMatchDefaults (#1649) holds the numbers written
 // into frontend/src/lib/detectorCopy.ts's prose to defaults(). The copy is
-// hand-written ("at least 15 distinct destination ports within 60
+// written, not generated ("at least 15 distinct destination ports within 60
 // seconds by default") and copies values that live here, so a default
 // changed in one place would otherwise leave the engine-room text stating
 // something the product no longer does.
