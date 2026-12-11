@@ -588,21 +588,25 @@ func otherLineBreaks(text string) []TextProblem {
 		case r == '\n':
 			line++
 		case r == '\r' && (i+1 == len(rs) || rs[i+1] != '\n'):
-			name = "a carriage return (U+000D) with no line feed after it"
+			name = "U+000D (a carriage return on its own)"
 		case r == '\u0085':
-			name = "the character U+0085 (next line)"
+			name = "U+0085 (next line)"
 		case r == '\u2028':
-			name = "the character U+2028 (line separator)"
+			name = "U+2028 (line separator)"
 		case r == '\u2029':
-			name = "the character U+2029 (paragraph separator)"
+			name = "U+2029 (paragraph separator)"
 		}
 		if name == "" || reported == line {
 			continue
 		}
 		reported = line
+		hint := ""
+		if r != '\r' {
+			hint = fmt.Sprintf(" If the character belongs in a value, put the value in double quotes and write it as \\u%04X instead.", r)
+		}
 		out = append(out, TextProblem{Line: line, Severity: TextFatal, Message: fmt.Sprintf(
-			"Line %d holds %s, which YAML reads as a line break, so Carry forward cannot tell for certain where each setting is -- nothing was changed. Take the character out (inside double quotes it can be written as an escape such as \\u2028) and carry forward again.",
-			line, name)})
+			"Line %d holds an unusual line-break character, %s, so Carry forward cannot safely rearrange this file -- nothing was changed. Delete or retype that character, then carry forward again.%s",
+			line, name, hint)})
 	}
 	return out
 }
@@ -612,22 +616,27 @@ func otherLineBreaks(text string) []TextProblem {
 // line lines has, and every plain top-level key must stand at its column
 // as written. bad is the reader's line where they first disagree.
 func positionsAgree(doc *yaml.Node, lines []string) (bad int, ok bool) {
+	root := documentRoot(doc)
+	if root == nil {
+		// No settings (an empty, blank or comment-only file): the reader
+		// gave no positions, so there are none to disagree with.
+		return 0, true
+	}
 	bad = -1
 	var walk func(n *yaml.Node)
 	walk = func(n *yaml.Node) {
-		if bad < 0 && (n.Line < 1 || n.Line > len(lines)) && n.Kind != yaml.DocumentNode {
+		if bad < 0 && (n.Line < 1 || n.Line > len(lines)) {
 			bad = n.Line
 		}
 		for _, c := range n.Content {
 			walk(c)
 		}
 	}
-	walk(doc)
+	walk(root)
 	if bad >= 0 {
 		return bad, false
 	}
-	root := documentRoot(doc)
-	if root == nil || root.Kind != yaml.MappingNode {
+	if root.Kind != yaml.MappingNode {
 		return 0, true
 	}
 	for i := 0; i < len(root.Content); i += 2 {
@@ -652,8 +661,8 @@ func misreadProblem(line int) TextProblem {
 	if line > 0 {
 		where = fmt.Sprintf("line %d", line)
 	}
-	return TextProblem{Line: line, Severity: TextFatal, Message: "Carry forward read " + where +
-		" differently from the YAML reader, so it changed nothing rather than guess where the settings are"}
+	return TextProblem{Line: line, Severity: TextFatal, Message: "Carry forward could not work out where the settings on " + where +
+		" are, so nothing was changed: it would rather leave the file as it is than guess"}
 }
 
 // valueLines marks, by index into lines, the lines of every value that
