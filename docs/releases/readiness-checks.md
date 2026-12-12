@@ -282,7 +282,8 @@ reads the same in every project:
   Developer and may not run pipelines on protected `preview`), so that leg
   has its own job, below;
 - `before_script`: `apk add --no-cache git python3`, and
-  `git config --global --add safe.directory "$CI_PROJECT_DIR"`;
+  `git config --global --add safe.directory "$CI_PROJECT_DIR"`, then a check
+  that git can read the checkout, which fails the job with git's own error;
 - script: fetch the source and target branches and the tags from `origin`
   into `refs/remotes/origin/*`, check out `$CI_COMMIT_SHA` detached, then
   `python3 scripts/release-readiness.py --target "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" --remote origin`.

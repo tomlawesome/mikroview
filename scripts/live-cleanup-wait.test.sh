@@ -11,7 +11,7 @@
 # wait up to a limit, then KILL), whose behaviour live-stop.test.sh runs.
 #
 # Static check, in three parts:
-#   - every cleanup() in scripts/live-*.sh that stops a server (a kill,
+#   - every cleanup() in scripts/live-*.sh and lib/live-standalone.sh that stops a server (a kill,
 #     pkill or live_stop_* call) before an rm -rf does so through
 #     live_stop_pid;
 #   - neither those cleanups nor down() in live-env.sh have a bare kill
@@ -43,7 +43,8 @@ facts() {
       END { print bare + 0, stops + 0, helper + 0, rm + 0 }'
 }
 
-for f in "$HERE"/live-*.sh; do
+# lib/live-standalone.sh holds the cleanup() the standalone live checks share.
+for f in "$HERE"/live-*.sh "$HERE"/lib/live-standalone.sh; do
   case "$f" in *.test.sh) continue ;; esac
   name="$(basename "$f")"
   uses_helper=0

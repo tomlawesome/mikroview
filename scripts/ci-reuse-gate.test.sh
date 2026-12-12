@@ -9,6 +9,8 @@
 # (walking earlier pipelines) is unit-tested with a fake fetch in
 # ci-reuse-gate.test.js; this script never talks to a network.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
+export CHECK_EQ_NOUN="exit"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$HERE/.." && pwd)"
@@ -17,14 +19,6 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 fail=0
-check() {
-  if [ "$1" = "$2" ]; then
-    echo "ok - $3"
-  else
-    echo "FAIL - $3: expected exit [$2] got [$1]"
-    fail=1
-  fi
-}
 
 # A scratch repo, not this one: the real tree's size and history are
 # irrelevant, and computeHash must work from any git checkout.
@@ -67,7 +61,7 @@ run_gate() {  # run_gate <expected-exit> <label> <job> [env=val ...]
   ( cd "$GATE_REPO" && env "$@" node "$SCRIPT" gate "$job" ) >"$TMP/out" 2>&1
   local rc=$?
   set -e
-  check "$rc" "$want" "$label"
+  check_eq "$rc" "$want" "$label"
 }
 
 run_gate 1 "not a merge request: runs" "test:postgres"
@@ -85,7 +79,7 @@ before="$(hash_for test:postgres)"
 echo '# edited' >> "$GATE_REPO/README.md"
 git -C "$GATE_REPO" -c user.email=test@example.invalid -c user.name=test commit -aqm "docs only"
 after_docs="$(hash_for test:postgres)"
-check "$before" "$after_docs" "test:postgres hash is unaffected by a docs-only change"
+check_eq "$before" "$after_docs" "test:postgres hash is unaffected by a docs-only change"
 
 echo 'package main // changed' > "$GATE_REPO/internal/main.go"
 git -C "$GATE_REPO" -c user.email=test@example.invalid -c user.name=test commit -aqm "go change"
@@ -107,8 +101,8 @@ git -C "$GATE_REPO" -c user.email=test@example.invalid -c user.name=test commit 
 scenarios_1_after="$(hash_for 'gate:scenarios 1/4')"
 scenarios_2_after="$(hash_for 'gate:scenarios 2/4')"
 scenarios_4_after="$(hash_for 'gate:scenarios 4/4')"
-check "$scenarios_1_before" "$scenarios_1_after" "editing shard 2's script leaves shard 1's hash unchanged"
-check "$scenarios_4_before" "$scenarios_4_after" "editing shard 2's script leaves shard 4's hash unchanged"
+check_eq "$scenarios_1_before" "$scenarios_1_after" "editing shard 2's script leaves shard 1's hash unchanged"
+check_eq "$scenarios_4_before" "$scenarios_4_after" "editing shard 2's script leaves shard 4's hash unchanged"
 if [ "$scenarios_2_before" = "$scenarios_2_after" ]; then
   echo "FAIL - editing shard 2's own script should move shard 2's hash"
   fail=1
@@ -139,11 +133,11 @@ fi
 expected_pg_hash="$(hash_for test:postgres)"
 ( cd "$GATE_REPO" && env CI_PIPELINE_ID=555 CI_JOB_ID=777 node "$SCRIPT" evidence test:postgres ) >/dev/null
 recorded="$(python3 -c "import json;print(json.load(open('$GATE_REPO/ci-reuse-evidence/test_postgres.json'))['inputs'])")"
-check "$recorded" "$expected_pg_hash" "evidence records the same hash the CLI computes"
+check_eq "$recorded" "$expected_pg_hash" "evidence records the same hash the CLI computes"
 
 # #1350: evidence gains `commit`, the SHA the gate ran on.
 recorded_commit="$(python3 -c "import json;print(json.load(open('$GATE_REPO/ci-reuse-evidence/test_postgres.json'))['commit'])")"
 expected_commit="$(git -C "$GATE_REPO" rev-parse HEAD)"
-check "$recorded_commit" "$expected_commit" "evidence records the commit it ran on"
+check_eq "$recorded_commit" "$expected_commit" "evidence records the commit it ran on"
 
 exit "$fail"

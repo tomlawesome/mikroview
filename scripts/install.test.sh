@@ -15,6 +15,7 @@
 # real docker and real curl are both on this host, but nothing in here
 # is actually listening on the ports install.sh prints.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL="$HERE/../install.sh"
@@ -23,14 +24,6 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 fails=0
-check() {
-  if [ "$1" = "true" ]; then
-    echo "  ok   $2"
-  else
-    echo "  FAIL $2"
-    fails=$((fails + 1))
-  fi
-}
 
 # stub_bin <dir> <with-docker>: a PATH entry carrying real hostname/awk/
 # curl/sleep (via symlink, so install.sh's non-docker calls behave
@@ -174,108 +167,108 @@ run() {
 # --- default image/version ------------------------------------------------
 ARGS=(); ENV_VARS=(); WITH_DOCKER=true
 run default
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" "default run exits 0 (rc=$rc, out: $out)"
-check "$(case "$calls" in *"run -d --name mikroview --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 -p 6514:6514 -p 443:8080 -p 47022:47022 -v mikroview-data:/var/lib/mikroview -v mikroview-etc:/etc/mikroview:ro ghcr.io/tomlawesome/mikroview:latest"*) echo true;; *) echo false;; esac)" \
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "default run exits 0 (rc=$rc, out: $out)"
+check_true "$(case "$calls" in *"run -d --name mikroview --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 -p 6514:6514 -p 443:8080 -p 47022:47022 -v mikroview-data:/var/lib/mikroview -v mikroview-etc:/etc/mikroview:ro ghcr.io/tomlawesome/mikroview:latest"*) echo true;; *) echo false;; esac)" \
   "default run line: latest, mikroview name, both named volumes, 6514/443/47022"
-check "$(case "$out" in *"SECURITY.md"*) echo false;; *) echo true;; esac)" \
+check_true "$(case "$out" in *"SECURITY.md"*) echo false;; *) echo true;; esac)" \
   "#1282: no resolvable digest (stub inspect prints nothing) means no SECURITY.md line"
 
 # --- #1282: a resolved digest is printed with a pointer to SECURITY.md -----
 ARGS=(); ENV_VARS=(STUB_DIGEST="ghcr.io/tomlawesome/mikroview@sha256:deadbeef"); WITH_DOCKER=true
 run digest-resolved
-check "$(case "$out" in *"ghcr.io/tomlawesome/mikroview@sha256:deadbeef"*"SECURITY.md"*"cosign verify"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$out" in *"ghcr.io/tomlawesome/mikroview@sha256:deadbeef"*"SECURITY.md"*"cosign verify"*) echo true;; *) echo false;; esac)" \
   "the resolved digest is printed, pointing at SECURITY.md's cosign verify"
 
 # --- hardening flags (#1286): each must appear on the run line -------------
 for flag in "--read-only" "--cap-drop ALL" "--security-opt no-new-privileges" "--pids-limit 128"; do
-  check "$(case "$calls" in *"$flag"*) echo true;; *) echo false;; esac)" \
+  check_true "$(case "$calls" in *"$flag"*) echo true;; *) echo false;; esac)" \
     "hardening flag on the run line: $flag"
 done
 
 # --- version from the first argument --------------------------------------
 ARGS=(v0.6.0); ENV_VARS=(); WITH_DOCKER=true
 run arg-version
-check "$(case "$calls" in *"ghcr.io/tomlawesome/mikroview:v0.6.0"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$calls" in *"ghcr.io/tomlawesome/mikroview:v0.6.0"*) echo true;; *) echo false;; esac)" \
   "a first argument sets the version (v0.6.0)"
 
 # --- version from MIKROVIEW_VERSION ----------------------------------------
 ARGS=(); ENV_VARS=(MIKROVIEW_VERSION=v0.7.0); WITH_DOCKER=true
 run env-version
-check "$(case "$calls" in *"ghcr.io/tomlawesome/mikroview:v0.7.0"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$calls" in *"ghcr.io/tomlawesome/mikroview:v0.7.0"*) echo true;; *) echo false;; esac)" \
   "MIKROVIEW_VERSION sets the version when no argument is given"
 
 # --- MIKROVIEW_IMAGE skips the pull ----------------------------------------
 ARGS=(); ENV_VARS=(MIKROVIEW_IMAGE=registry.example/mikroview:custom); WITH_DOCKER=true
 run image-override
-check "$(case "$calls" in *"pull "*) echo false;; *) echo true;; esac)" \
+check_true "$(case "$calls" in *"pull "*) echo false;; *) echo true;; esac)" \
   "MIKROVIEW_IMAGE skips the pull entirely (no pull line in the docker log)"
-check "$(case "$calls" in *"registry.example/mikroview:custom"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$calls" in *"registry.example/mikroview:custom"*) echo true;; *) echo false;; esac)" \
   "MIKROVIEW_IMAGE's exact reference reaches the run line"
 
 # --- port env overrides appear in the run line ------------------------------
 ARGS=(); ENV_VARS=(MIKROVIEW_HTTPS_PORT=8443 MIKROVIEW_SYSLOG_PORT=16514); WITH_DOCKER=true
 run port-override
-check "$(case "$calls" in *"-p 16514:6514 -p 8443:8080"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$calls" in *"-p 16514:6514 -p 8443:8080"*) echo true;; *) echo false;; esac)" \
   "MIKROVIEW_HTTPS_PORT/MIKROVIEW_SYSLOG_PORT land in the run line"
 
 # --- #1361: the router-backup drop box's port is always published,
 # and MIKROVIEW_BACKUP_PORT can move it the same way the other two do ---
 ARGS=(); ENV_VARS=(); WITH_DOCKER=true
 run backup-port-default
-check "$(case "$calls" in *"-p 47022:47022"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$calls" in *"-p 47022:47022"*) echo true;; *) echo false;; esac)" \
   "the router-backup drop box's port (47022) is published by default"
-check "$(case "$out" in *"nothing answers"*"Settings"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$out" in *"nothing answers"*"Settings"*) echo true;; *) echo false;; esac)" \
   "the final output warns that nothing answers on it until an admin opens the drop box"
 
 ARGS=(); ENV_VARS=(MIKROVIEW_BACKUP_PORT=17022); WITH_DOCKER=true
 run backup-port-override
-check "$(case "$calls" in *"-p 17022:47022"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$calls" in *"-p 17022:47022"*) echo true;; *) echo false;; esac)" \
   "MIKROVIEW_BACKUP_PORT lands in the run line"
 
 # --- an existing container is stopped/removed before re-creation -----------
 ARGS=(); ENV_VARS=(STUB_EXISTS=1); WITH_DOCKER=true
 run existing-container
-check "$(case "$calls" in *$'\n'"stop mikroview"$'\n'*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$calls" in *$'\n'"stop mikroview"$'\n'*) echo true;; *) echo false;; esac)" \
   "an existing container is stopped"
-check "$(case "$calls" in *$'\n'"rm mikroview"$'\n'*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$calls" in *$'\n'"rm mikroview"$'\n'*) echo true;; *) echo false;; esac)" \
   "and removed, before the run line (both appear ahead of it in the log)"
-check "$(case "$calls" in *"rm mikroview"$'\n'*"run -d"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$calls" in *"rm mikroview"$'\n'*"run -d"*) echo true;; *) echo false;; esac)" \
   "stop/rm happen before the new run, not after"
 
 # --- container name drives both volume names --------------------------------
 ARGS=(); ENV_VARS=(MIKROVIEW_CONTAINER=mikroview-ci); WITH_DOCKER=true
 run container-name
-check "$(case "$calls" in *"--name mikroview-ci"*"-v mikroview-ci-data:/var/lib/mikroview -v mikroview-ci-etc:/etc/mikroview:ro"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$calls" in *"--name mikroview-ci"*"-v mikroview-ci-data:/var/lib/mikroview -v mikroview-ci-etc:/etc/mikroview:ro"*) echo true;; *) echo false;; esac)" \
   "MIKROVIEW_CONTAINER renames the container and both named volumes"
 
 # --- no existing container: nothing is stopped or removed ------------------
 ARGS=(); ENV_VARS=(); WITH_DOCKER=true
 run no-existing-container
-check "$(case "$calls" in *$'\n'"stop mikroview"$'\n'*) echo false;; *) echo true;; esac)" \
+check_true "$(case "$calls" in *$'\n'"stop mikroview"$'\n'*) echo false;; *) echo true;; esac)" \
   "no existing container: nothing is stopped"
-check "$(case "$calls" in *$'\n'"rm mikroview"$'\n'*) echo false;; *) echo true;; esac)" \
+check_true "$(case "$calls" in *$'\n'"rm mikroview"$'\n'*) echo false;; *) echo true;; esac)" \
   "no existing container: nothing is removed"
 
 # --- docker installed but daemon unreachable --------------------------------
 ARGS=(); ENV_VARS=(STUB_INFO_RC=1); WITH_DOCKER=true
 run daemon-unreachable
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "docker info failing exits non-zero (rc=$rc)"
-check "$(case "$out" in *"not answering"*) echo true;; *) echo false;; esac)" \
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "docker info failing exits non-zero (rc=$rc)"
+check_true "$(case "$out" in *"not answering"*) echo true;; *) echo false;; esac)" \
   "and says plainly that docker is installed but not answering"
-check "$(case "$calls" in *"pull"*) echo false;; *) echo true;; esac)" \
+check_true "$(case "$calls" in *"pull"*) echo false;; *) echo true;; esac)" \
   "and never reaches the pull (info is checked first)"
 
 # --- docker run fails, no recognizable pattern ------------------------------
 ARGS=(); ENV_VARS=(STUB_RUN_RC=1 STUB_RUN_ERR="docker: some other daemon error."); WITH_DOCKER=true
 run run-fails-generic
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "a failing docker run exits non-zero (rc=$rc)"
-check "$(case "$out" in *"some other daemon error"*) echo true;; *) echo false;; esac)" \
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "a failing docker run exits non-zero (rc=$rc)"
+check_true "$(case "$out" in *"some other daemon error"*) echo true;; *) echo false;; esac)" \
   "docker run's own stderr reaches the operator"
-check "$(case "$out" in *"port conflict"*) echo false;; *) echo true;; esac)" \
+check_true "$(case "$out" in *"port conflict"*) echo false;; *) echo true;; esac)" \
   "an unrecognized failure gets no port-conflict hint"
-check "$(case "$calls" in *$'\n'"rm -f mikroview"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$calls" in *$'\n'"rm -f mikroview"*) echo true;; *) echo false;; esac)" \
   "the half-created container is cleaned up with rm -f after a failed run"
-check "$(case "$out" in *"already gone"*) echo false;; *) echo true;; esac)" \
+check_true "$(case "$out" in *"already gone"*) echo false;; *) echo true;; esac)" \
   "no existing container was removed, so no recovery message about one being gone"
 
 # --- R3 (#1304): a run failure after the old container was already removed -
@@ -283,53 +276,53 @@ check "$(case "$out" in *"already gone"*) echo false;; *) echo true;; esac)" \
 # that re-running the script recovers.
 ARGS=(); ENV_VARS=(STUB_EXISTS=1 STUB_RUN_RC=1 STUB_RUN_ERR="docker: some other daemon error."); WITH_DOCKER=true
 run run-fails-after-existing-removed
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "a failing run after removing the old container still exits non-zero (rc=$rc)"
-check "$(case "$out" in *"already gone"*"mikroview-data"*"mikroview-etc"*"re-running"*) echo true;; *) echo false;; esac)" \
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "a failing run after removing the old container still exits non-zero (rc=$rc)"
+check_true "$(case "$out" in *"already gone"*"mikroview-data"*"mikroview-etc"*"re-running"*) echo true;; *) echo false;; esac)" \
   "says the previous container is already gone, its data is untouched in both volumes, and re-running recovers"
 
 # --- docker run fails on a port conflict: the operator gets the hint -------
 ARGS=(); ENV_VARS=(STUB_RUN_RC=125 STUB_RUN_ERR="docker: Error response from daemon: driver failed programming external connectivity: Bind for 0.0.0.0:443 failed: port is already allocated."); WITH_DOCKER=true
 run run-fails-port-conflict
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "a port-conflict run failure exits non-zero (rc=$rc)"
-check "$(case "$out" in *"port conflict"*"MIKROVIEW_HTTPS_PORT=8443"*) echo true;; *) echo false;; esac)" \
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "a port-conflict run failure exits non-zero (rc=$rc)"
+check_true "$(case "$out" in *"port conflict"*"MIKROVIEW_HTTPS_PORT=8443"*) echo true;; *) echo false;; esac)" \
   "a bind/already-allocated failure gets the port-conflict hint with the retry command"
-check "$(case "$calls" in *$'\n'"rm -f mikroview"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$calls" in *$'\n'"rm -f mikroview"*) echo true;; *) echo false;; esac)" \
   "the half-created container is cleaned up here too"
 
 # --- healthz never answers: install.sh warns but still exits 0 -------------
 ARGS=(); ENV_VARS=(STUB_CURL_RC=1); WITH_DOCKER=true
 run healthz-never-answers
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" "a healthz that never answers is a warning, not a failure (rc=$rc)"
-check "$(case "$out" in *"healthz did not answer within 30s"*) echo true;; *) echo false;; esac)" \
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "a healthz that never answers is a warning, not a failure (rc=$rc)"
+check_true "$(case "$out" in *"healthz did not answer within 30s"*) echo true;; *) echo false;; esac)" \
   "and says so, pointing at docker logs"
 
 # --- #1357: a fresh install gets a history key before mikroview starts -----
 ARGS=(); ENV_VARS=(); WITH_DOCKER=true
 run fresh-history-key
 KEYF="$TMP/fresh-history-key/etc/keys/history.key"
-check "$(case "$calls" in *"run --rm -v mikroview-etc:/etc/mikroview alpine:3.24 sh -c"*"history.key"*"set -C"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$calls" in *"run --rm -v mikroview-etc:/etc/mikroview alpine:3.24 sh -c"*"history.key"*"set -C"*) echo true;; *) echo false;; esac)" \
   "one writable helper container checks for and creates the key under noclobber (set -C)"
-check "$(case "$calls" in *":ro alpine:3.24 test -e"*) echo false;; *) echo true;; esac)" \
+check_true "$(case "$calls" in *":ro alpine:3.24 test -e"*) echo false;; *) echo true;; esac)" \
   "no separate :ro key-exists check is made"
-check "$([ -f "$KEYF" ] && [ "$(wc -c <"$KEYF")" -eq 45 ] && echo true || echo false)" \
+check_true "$([ -f "$KEYF" ] && [ "$(wc -c <"$KEYF")" -eq 45 ] && echo true || echo false)" \
   "a fresh install leaves a 44-char base64 key plus newline at keys/history.key"
 # history.key appears in the helper's own logged call; the position check
 # must be on the helper call, so look at the first line mentioning it.
 first_key_line="$(printf '%s\n' "$calls" | grep -n 'history.key' | head -n1 | cut -d: -f1)"
 run_d_line="$(printf '%s\n' "$calls" | grep -n 'run -d --name mikroview' | head -n1 | cut -d: -f1)"
-check "$([ -n "$first_key_line" ] && [ -n "$run_d_line" ] && [ "$first_key_line" -lt "$run_d_line" ] && echo true || echo false)" \
+check_true "$([ -n "$first_key_line" ] && [ -n "$run_d_line" ] && [ "$first_key_line" -lt "$run_d_line" ] && echo true || echo false)" \
   "the key helper runs before mikroview's own run -d line"
-check "$(case "$calls" in *"sh -c"*"history.key"*"run -d --name mikroview"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$calls" in *"sh -c"*"history.key"*"run -d --name mikroview"*) echo true;; *) echo false;; esac)" \
   "the create helper (sh -c script naming history.key) itself runs before run -d, not just a check"
-check "$(case "$out" in *"a key now lives"*"keys/history.key"*"Back it up"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$out" in *"a key now lives"*"keys/history.key"*"Back it up"*) echo true;; *) echo false;; esac)" \
   "the operator is told a key now lives, where, and to back it up"
-check "$(case "$out" in *"will not start without it"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$out" in *"will not start without it"*) echo true;; *) echo false;; esac)" \
   "the operator is told mikroview will not start without the key"
-check "$(case "$out" in *"locks you out"*"no way to recover a lost key"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$out" in *"locks you out"*"no way to recover a lost key"*) echo true;; *) echo false;; esac)" \
   "the operator is told losing it locks them out and a lost key cannot be recovered"
-check "$(case "$out" in *"makes the retained history unreadable"*) echo false;; *) echo true;; esac)" \
+check_true "$(case "$out" in *"makes the retained history unreadable"*) echo false;; *) echo true;; esac)" \
   "the old understated 'makes the retained history unreadable' wording is gone"
-check "$(case "$out" in *"accounts"*"API tokens"*"recovery keys"*"sign-in history"*"event history"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$out" in *"accounts"*"API tokens"*"recovery keys"*"sign-in history"*"event history"*) echo true;; *) echo false;; esac)" \
   "the message names what the key seals: accounts, API tokens, recovery keys, sign-in history, event history"
 
 # --- #1357: an already-mounted key is left alone and not re-announced ------
@@ -337,37 +330,37 @@ mkdir -p "$TMP/existing-history-key/etc/keys"
 printf OLDKEY >"$TMP/existing-history-key/etc/keys/history.key"
 ARGS=(); ENV_VARS=(); WITH_DOCKER=true
 run existing-history-key
-check "$([ "$(cat "$TMP/existing-history-key/etc/keys/history.key")" = "OLDKEY" ] && echo true || echo false)" \
+check_true "$([ "$(cat "$TMP/existing-history-key/etc/keys/history.key")" = "OLDKEY" ] && echo true || echo false)" \
   "an existing key is left byte-for-byte unchanged"
-check "$(case "$out" in *"Back it up"*|*"locks you out"*|*"a key now lives"*) echo false;; *) echo true;; esac)" \
+check_true "$(case "$out" in *"Back it up"*|*"locks you out"*|*"a key now lives"*) echo false;; *) echo true;; esac)" \
   "and nothing is printed about it -- it was told on an earlier run"
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" "an upgrade run over an existing key exits 0 (rc=$rc)"
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "an upgrade run over an existing key exits 0 (rc=$rc)"
 
 # --- #1426: the key check failing at docker level never replaces the key ---
 mkdir -p "$TMP/key-check-fails/etc/keys"
 printf OLDKEY >"$TMP/key-check-fails/etc/keys/history.key"
 ARGS=(); ENV_VARS=(STUB_KEY_CHECK_RC=125); WITH_DOCKER=true
 run key-check-fails
-check "$([ "$(cat "$TMP/key-check-fails/etc/keys/history.key")" = "OLDKEY" ] && echo true || echo false)" \
+check_true "$([ "$(cat "$TMP/key-check-fails/etc/keys/history.key")" = "OLDKEY" ] && echo true || echo false)" \
   "a failing key check (daemon error) does not replace the existing key"
-check "$(case "$out" in *"Back it up"*) echo false;; *) echo true;; esac)" \
+check_true "$(case "$out" in *"Back it up"*) echo false;; *) echo true;; esac)" \
   "and no fresh-key announcement is printed"
-check "$(case "$out" in *"could not"*) echo false;; *) echo true;; esac)" \
+check_true "$(case "$out" in *"could not"*) echo false;; *) echo true;; esac)" \
   "and no failure is reported, as the key was found"
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" "and the install exits 0 (rc=$rc)"
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "and the install exits 0 (rc=$rc)"
 
 # --- #1426: the single key helper failing at docker level is named ---------
 mkdir -p "$TMP/key-helper-docker-fails/etc/keys"
 printf OLDKEY >"$TMP/key-helper-docker-fails/etc/keys/history.key"
 ARGS=(); ENV_VARS=(STUB_KEY_RC=125); WITH_DOCKER=true
 run key-helper-docker-fails
-check "$([ "$(cat "$TMP/key-helper-docker-fails/etc/keys/history.key")" = "OLDKEY" ] && echo true || echo false)" \
+check_true "$([ "$(cat "$TMP/key-helper-docker-fails/etc/keys/history.key")" = "OLDKEY" ] && echo true || echo false)" \
   "a key helper that fails at docker level leaves the existing key alone"
-check "$(case "$out" in *"could not check for or create a history encryption key in mikroview-etc"*"exited 125"*"nothing in the volume was changed"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$out" in *"could not check for or create a history encryption key in mikroview-etc"*"exited 125"*"nothing in the volume was changed"*) echo true;; *) echo false;; esac)" \
   "and the failure names the exit code and says nothing in the volume was changed"
-check "$(case "$out" in *"Back it up"*) echo false;; *) echo true;; esac)" \
+check_true "$(case "$out" in *"Back it up"*) echo false;; *) echo true;; esac)" \
   "and no fresh-key announcement is printed"
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" "and the install goes on to the run line (rc=$rc)"
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "and the install goes on to the run line (rc=$rc)"
 
 # --- #1426 O1-R4 break attempt: odd-but-present keys are never replaced ----
 # A key that is a dangling symlink (test -e is false for it), a zero-byte
@@ -389,8 +382,8 @@ for odd in odd-dangling odd-empty odd-locked odd-lockeddir; do
     odd-empty) same="$([ -f "$K" ] && [ ! -s "$K" ] && echo true || echo false)" ;;
     *) same="$([ "$(cat "$K")" = "OLDKEY" ] && echo true || echo false)" ;;
   esac
-  check "$same" "$odd: the existing key is left exactly as it was by an upgrade run"
-  check "$(case "$out" in *"a key now lives"*) echo false;; *) echo true;; esac)" \
+  check_true "$same" "$odd: the existing key is left exactly as it was by an upgrade run"
+  check_true "$(case "$out" in *"a key now lives"*) echo false;; *) echo true;; esac)" \
     "$odd: and no fresh-key announcement is printed"
 done
 
@@ -416,45 +409,45 @@ mkdir -p "$TMP/key-private"
 ARGS=(); ENV_VARS=(STUB_CHOWN_LOG="$TMP/key-private/chown.log" STUB_PROBE_LOG="$TMP/key-private/probe.log"); WITH_DOCKER=true
 run key-private
 K="$TMP/key-private/etc/keys/history.key"
-check "$([ -f "$K" ] && [ "$(wc -c <"$K")" -eq 45 ] && [ "$(mode_of "$K")" = "600" ] && echo true || echo false)" \
+check_true "$([ -f "$K" ] && [ "$(wc -c <"$K")" -eq 45 ] && [ "$(mode_of "$K")" = "600" ] && echo true || echo false)" \
   "a fresh install leaves a 45-byte key with mode 600"
-check "$(private_log "$TMP/key-private/chown.log")" \
+check_true "$(private_log "$TMP/key-private/chown.log")" \
   "the key was mode 600 at the moment it was given to uid 1000"
-check "$(never_open "$TMP/key-private/probe.log")" \
+check_true "$(never_open "$TMP/key-private/probe.log")" \
   "no file in keys/ was group- or other-accessible at any step the helper took"
-check "$([ "$(keys_left key-private)" = "history.key" ] && echo true || echo false)" \
+check_true "$([ "$(keys_left key-private)" = "history.key" ] && echo true || echo false)" \
   "nothing but history.key is left in keys/"
-check "$([ "$(announced "$out")" = "1" ] && [ "$rc" -eq 0 ] && echo true || echo false)" \
+check_true "$([ "$(announced "$out")" = "1" ] && [ "$rc" -eq 0 ] && echo true || echo false)" \
   "the key is announced once and the install exits 0 (rc=$rc)"
-check "$([ "$(mode_of "$TMP/key-private/etc/keys")" = "755" ] && echo true || echo false)" \
+check_true "$([ "$(mode_of "$TMP/key-private/etc/keys")" = "755" ] && echo true || echo false)" \
   "keys/ itself keeps the mode a fresh install gives it (755 under umask 022), so uid 1000 can reach it"
 
 # chown refused: no key, no temp file, no announcement, on to the run line.
 mkdir -p "$TMP/key-chown-refused"
 ARGS=(); ENV_VARS=(STUB_CHOWN_RC=1 STUB_PROBE_LOG="$TMP/key-chown-refused/probe.log"); WITH_DOCKER=true
 run key-chown-refused
-check "$([ ! -e "$TMP/key-chown-refused/etc/keys/history.key" ] && echo true || echo false)" \
+check_true "$([ ! -e "$TMP/key-chown-refused/etc/keys/history.key" ] && echo true || echo false)" \
   "a refused chown leaves no history.key"
-check "$([ -z "$(keys_left key-chown-refused)" ] && echo true || echo false)" \
+check_true "$([ -z "$(keys_left key-chown-refused)" ] && echo true || echo false)" \
   "and no temp file or other key material in keys/"
-check "$(never_open "$TMP/key-chown-refused/probe.log")" \
+check_true "$(never_open "$TMP/key-chown-refused/probe.log")" \
   "and nothing in keys/ was group- or other-accessible at any step"
-check "$(case "$out" in *"could not check for or create"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$out" in *"could not check for or create"*) echo true;; *) echo false;; esac)" \
   "and the failure message is printed"
-check "$([ "$(announced "$out")" = "0" ] && echo true || echo false)" "and nothing is announced"
+check_true "$([ "$(announced "$out")" = "0" ] && echo true || echo false)" "and nothing is announced"
 helper_rc="$(exit_of_helper "$out")"
-check "$([ -n "$helper_rc" ] && [ "$helper_rc" != "0" ] && [ "$helper_rc" != "3" ] && echo true || echo false)" \
+check_true "$([ -n "$helper_rc" ] && [ "$helper_rc" != "0" ] && [ "$helper_rc" != "3" ] && echo true || echo false)" \
   "and the helper's exit code is neither 0 nor 3 (was ${helper_rc:-none})"
-check "$(case "$calls" in *"run -d --name mikroview"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$calls" in *"run -d --name mikroview"*) echo true;; *) echo false;; esac)" \
   "and the install goes on to the run line"
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" "and exits 0 (rc=$rc)"
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "and exits 0 (rc=$rc)"
 # Run again after chown works: the key is made and announced.
 mkdir -p "$TMP/key-chown-works-again"
 cp -a "$TMP/key-chown-refused/etc" "$TMP/key-chown-works-again/etc"
 ARGS=(); ENV_VARS=(); WITH_DOCKER=true
 run key-chown-works-again
 K="$TMP/key-chown-works-again/etc/keys/history.key"
-check "$([ -f "$K" ] && [ "$(wc -c <"$K")" -eq 45 ] && [ "$(mode_of "$K")" = "600" ] && [ "$(announced "$out")" = "1" ] && echo true || echo false)" \
+check_true "$([ -f "$K" ] && [ "$(wc -c <"$K")" -eq 45 ] && [ "$(mode_of "$K")" = "600" ] && [ "$(announced "$out")" = "1" ] && echo true || echo false)" \
   "a later run, with chown working, makes the key and announces it"
 
 # chmod refused: the same -- unless the helper never needed chmod at all
@@ -465,10 +458,10 @@ ARGS=(); ENV_VARS=(STUB_CHMOD_RC=1 STUB_CHMOD_LOG="$TMP/key-chmod-refused/chmod.
 run key-chmod-refused
 K="$TMP/key-chmod-refused/etc/keys/history.key"
 if [ -e "$K" ]; then
-  check "$([ ! -s "$TMP/key-chmod-refused/chmod.log" ] && [ "$(wc -c <"$K")" -eq 45 ] && [ "$(mode_of "$K")" = "600" ] && [ "$(announced "$out")" = "1" ] && echo true || echo false)" \
+  check_true "$([ ! -s "$TMP/key-chmod-refused/chmod.log" ] && [ "$(wc -c <"$K")" -eq 45 ] && [ "$(mode_of "$K")" = "600" ] && [ "$(announced "$out")" = "1" ] && echo true || echo false)" \
     "a key made while chmod is refused is only made without asking chmod, and is 45 bytes, mode 600"
 else
-  check "$([ -z "$(keys_left key-chmod-refused)" ] && [ "$(announced "$out")" = "0" ] && [ "$rc" -eq 0 ] && echo true || echo false)" \
+  check_true "$([ -z "$(keys_left key-chmod-refused)" ] && [ "$(announced "$out")" = "0" ] && [ "$rc" -eq 0 ] && echo true || echo false)" \
     "a refused chmod leaves no history.key and no temp file, announces nothing, and the install goes on"
 fi
 
@@ -479,15 +472,15 @@ for rnd in short-random.bin does-not-exist.bin; do
   mkdir -p "$TMP/$lbl"
   ARGS=(); ENV_VARS=(STUB_URANDOM="$TMP/$rnd"); WITH_DOCKER=true
   run "$lbl"
-  check "$([ ! -e "$TMP/$lbl/etc/keys/history.key" ] && [ -z "$(keys_left "$lbl")" ] && echo true || echo false)" \
+  check_true "$([ ! -e "$TMP/$lbl/etc/keys/history.key" ] && [ -z "$(keys_left "$lbl")" ] && echo true || echo false)" \
     "$rnd: a short or failed random read leaves no history.key and no temp file"
-  check "$(case "$out" in *"could not check for or create"*) echo true;; *) echo false;; esac)" \
+  check_true "$(case "$out" in *"could not check for or create"*) echo true;; *) echo false;; esac)" \
     "$rnd: and the failure message is printed"
-  check "$([ "$(announced "$out")" = "0" ] && [ "$rc" -eq 0 ] && echo true || echo false)" \
+  check_true "$([ "$(announced "$out")" = "0" ] && [ "$rc" -eq 0 ] && echo true || echo false)" \
     "$rnd: and nothing is announced (rc=$rc)"
   # The failure text must stay true: where it says nothing was changed,
   # keys/ holds nothing.
-  check "$(case "$out" in *"nothing in the volume was changed"*) [ -z "$(keys_left "$lbl")" ] && echo true || echo false;; *) echo true;; esac)" \
+  check_true "$(case "$out" in *"nothing in the volume was changed"*) [ -z "$(keys_left "$lbl")" ] && echo true || echo false;; *) echo true;; esac)" \
     "$rnd: a failure that claims nothing in the volume was changed leaves keys/ empty"
 done
 
@@ -497,7 +490,7 @@ printf 'partial' >"$TMP/key-stray-temp/etc/keys/.history.key.tmp-stray"; chmod 6
 ARGS=(); ENV_VARS=(); WITH_DOCKER=true
 run key-stray-temp
 K="$TMP/key-stray-temp/etc/keys/history.key"
-check "$([ -f "$K" ] && [ "$(wc -c <"$K")" -eq 45 ] && [ "$(mode_of "$K")" = "600" ] && [ "$(announced "$out")" = "1" ] && echo true || echo false)" \
+check_true "$([ -f "$K" ] && [ "$(wc -c <"$K")" -eq 45 ] && [ "$(mode_of "$K")" = "600" ] && [ "$(announced "$out")" = "1" ] && echo true || echo false)" \
   "a stray temp file from a killed run does not stop the next run making a key"
 
 # Killed after publishing: the key is complete and private, and is left alone.
@@ -508,7 +501,7 @@ before_key="$(cat "$TMP/key-after-publish/etc/keys/history.key")"
 ARGS=(); ENV_VARS=(); WITH_DOCKER=true
 run key-after-publish
 K="$TMP/key-after-publish/etc/keys/history.key"
-check "$([ "$(cat "$K")" = "$before_key" ] && [ "$(mode_of "$K")" = "600" ] && [ "$(announced "$out")" = "0" ] && [ "$rc" -eq 0 ] && echo true || echo false)" \
+check_true "$([ "$(cat "$K")" = "$before_key" ] && [ "$(mode_of "$K")" = "600" ] && [ "$(announced "$out")" = "0" ] && [ "$rc" -eq 0 ] && echo true || echo false)" \
   "a published key left by a killed run keeps its bytes and mode, and is not announced again"
 
 # No hard links on the filesystem: a key is still made, private from the start.
@@ -516,22 +509,22 @@ mkdir -p "$TMP/key-no-links"
 ARGS=(); ENV_VARS=(STUB_LN_RC=1 STUB_CHOWN_LOG="$TMP/key-no-links/chown.log" STUB_PROBE_LOG="$TMP/key-no-links/probe.log"); WITH_DOCKER=true
 run key-no-links
 K="$TMP/key-no-links/etc/keys/history.key"
-check "$([ -f "$K" ] && [ "$(wc -c <"$K")" -eq 45 ] && [ "$(mode_of "$K")" = "600" ] && [ "$(announced "$out")" = "1" ] && [ "$rc" -eq 0 ] && echo true || echo false)" \
+check_true "$([ -f "$K" ] && [ "$(wc -c <"$K")" -eq 45 ] && [ "$(mode_of "$K")" = "600" ] && [ "$(announced "$out")" = "1" ] && [ "$rc" -eq 0 ] && echo true || echo false)" \
   "with hard links refused a 45-byte mode 600 key is still made and announced once"
-check "$([ "$(keys_left key-no-links)" = "history.key" ] && echo true || echo false)" \
+check_true "$([ "$(keys_left key-no-links)" = "history.key" ] && echo true || echo false)" \
   "and nothing else is left in keys/"
-check "$(private_log "$TMP/key-no-links/chown.log")" \
+check_true "$(private_log "$TMP/key-no-links/chown.log")" \
   "and the key was mode 600 when it was given to uid 1000"
-check "$(never_open "$TMP/key-no-links/probe.log")" \
+check_true "$(never_open "$TMP/key-no-links/probe.log")" \
   "and nothing in keys/ was group- or other-accessible at any step"
 
 # No hard links, and the last step on the published name is refused: the
 # key this run put there goes again.
 ARGS=(); ENV_VARS=(STUB_LN_RC=1 STUB_CHOWN_FINAL_RC=1); WITH_DOCKER=true
 run key-no-links-chown-refused
-check "$([ -z "$(keys_left key-no-links-chown-refused)" ] && echo true || echo false)" \
+check_true "$([ -z "$(keys_left key-no-links-chown-refused)" ] && echo true || echo false)" \
   "with hard links refused, a failed last step leaves no history.key and no temp file"
-check "$(case "$out" in *"could not check for or create"*) [ "$(announced "$out")" = "0" ] && echo true || echo false;; *) echo false;; esac)" \
+check_true "$(case "$out" in *"could not check for or create"*) [ "$(announced "$out")" = "0" ] && echo true || echo false;; *) echo false;; esac)" \
   "and the failure message is printed and nothing is announced"
 
 # An existing key is never tightened, whoever owns it: 0644 stays 0644.
@@ -541,7 +534,7 @@ before_key="$(cat "$TMP/key-existing-644/etc/keys/history.key")"
 ARGS=(); ENV_VARS=(); WITH_DOCKER=true
 run key-existing-644
 K="$TMP/key-existing-644/etc/keys/history.key"
-check "$([ "$(cat "$K")" = "$before_key" ] && [ "$(mode_of "$K")" = "644" ] && [ "$(announced "$out")" = "0" ] && echo true || echo false)" \
+check_true "$([ "$(cat "$K")" = "$before_key" ] && [ "$(mode_of "$K")" = "644" ] && [ "$(announced "$out")" = "0" ] && echo true || echo false)" \
   "an existing 0644 key keeps its bytes and its mode"
 
 # Two installers at once: one key published, the loser changes nothing and
@@ -566,20 +559,20 @@ for _ in $(seq 1 300); do
 done
 wait || true
 K="$two/etc/keys/history.key"
-check "$([ -e "$two/a.rc" ] && [ -e "$two/b.rc" ] && [ "$(cat "$two/a.rc")" = "0" ] && [ "$(cat "$two/b.rc")" = "0" ] && echo true || echo false)" \
+check_true "$([ -e "$two/a.rc" ] && [ -e "$two/b.rc" ] && [ "$(cat "$two/a.rc")" = "0" ] && [ "$(cat "$two/b.rc")" = "0" ] && echo true || echo false)" \
   "both installers finish and exit 0"
-check "$([ -f "$K" ] && [ "$(wc -c <"$K")" -eq 45 ] && [ "$(mode_of "$K")" = "600" ] && echo true || echo false)" \
+check_true "$([ -f "$K" ] && [ "$(wc -c <"$K")" -eq 45 ] && [ "$(mode_of "$K")" = "600" ] && echo true || echo false)" \
   "one complete mode 600 key is published"
-check "$([ "$(ls -A "$two/etc/keys")" = "history.key" ] && echo true || echo false)" \
+check_true "$([ "$(ls -A "$two/etc/keys")" = "history.key" ] && echo true || echo false)" \
   "the loser's temp file is gone: only history.key is in keys/"
-check "$([ "$(cat "$two/a.out" "$two/b.out" | grep -c 'a key now lives')" = "1" ] && echo true || echo false)" \
+check_true "$([ "$(cat "$two/a.out" "$two/b.out" | grep -c 'a key now lives')" = "1" ] && echo true || echo false)" \
   "the key is announced exactly once between the two"
 
 # --- missing docker refuses plainly with a non-zero exit -------------------
 ARGS=(); ENV_VARS=(); WITH_DOCKER=false
 run missing-docker
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "no docker on PATH exits non-zero (rc=$rc)"
-check "$(case "$out" in *"docker is not installed"*) echo true;; *) echo false;; esac)" \
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "no docker on PATH exits non-zero (rc=$rc)"
+check_true "$(case "$out" in *"docker is not installed"*) echo true;; *) echo false;; esac)" \
   "and says plainly that docker is not installed"
 
 echo

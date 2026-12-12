@@ -24,8 +24,9 @@
 //
 // Exactly what the map already counted: the source address of an event
 // arriving on an inbound interface, when that address is not public.
-// See Registers, which is a faithful port of the browser's own rule so
-// the two halves cannot disagree about what a host is.
+// See Registers, which delegates to ipscope and adds the browser's two
+// edges (all of 0/8, and a zoned address) so the two halves cannot
+// disagree about what a host is.
 //
 // # The cap
 //

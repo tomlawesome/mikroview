@@ -782,10 +782,24 @@ class AppState {
   private eventsFetchesInFlight = 0
   private midFlightRelabels: (<E extends FirewallEvent>(e: E) => E)[] = []
 
+  // #1640: one controller for the events fetches this state starts, so
+  // sign-out can cancel them before the logout request goes out. Replaced
+  // after each abort so a later sign-in in the same page can fetch again.
+  private eventsAbort = new AbortController()
+
+  abortEventsFetches() {
+    this.eventsAbort.abort()
+    this.eventsAbort = new AbortController()
+  }
+
+  private isAbort(err: unknown): boolean {
+    return (err as { name?: string } | null)?.name === 'AbortError'
+  }
+
   private async fetchEventsRelabelSafe(): Promise<FirewallEvent[]> {
     this.eventsFetchesInFlight++
     try {
-      const res = await fetchEvents({ ...this.filters, limit: 500 })
+      const res = await fetchEvents({ ...this.filters, limit: 500 }, this.eventsAbort.signal)
       const raced = this.midFlightRelabels
       return raced.length === 0 ? res.events : res.events.map((e) => raced.reduce((ev, rw) => rw(ev), e))
     } finally {
@@ -824,6 +838,8 @@ class AppState {
       this.setStats(stats)
       this.fetchFailed = false
     } catch (err) {
+      // A cancelled request (sign-out, #1640) is not a failure.
+      if (this.isAbort(err)) return
       // Left the buffer exactly as it was (empty, on first load) rather
       // than treating the rejection as "zero events" -- see fetchFailed's
       // doc comment. Rethrown so App.svelte's existing
@@ -847,6 +863,7 @@ class AppState {
       this.setInitialEvents(await this.fetchEventsRelabelSafe())
       this.fetchFailed = false
     } catch (err) {
+      if (this.isAbort(err)) return
       // Deliberately does not touch `events` -- the pre-refetch buffer is
       // left as-is (see the class doc comment: it is the "instant but
       // possibly incomplete" layer). fetchFailed is what stops that

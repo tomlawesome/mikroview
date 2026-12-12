@@ -514,10 +514,18 @@ certificate the machine trusts in front of MikroView — see
 [the TLS section](configuration.md#tls).
 
 ```
+read -rsp 'mikroview password: ' MV_PASS && echo
 curl -k -b <your session cookie> -X POST https://<mikroview-host:port>/api/tokens \
   -H 'Content-Type: application/json' -H 'X-Requested-With: mikroview' \
-  -d '{"name":"office-router","kind":"ingest","device":"office-router"}'
+  --data-binary @- <<JSON
+{"name":"office-router","kind":"ingest","device":"office-router","password":"$MV_PASS","expiresAt":"never"}
+JSON
+unset MV_PASS
 ```
+
+The call asks for your admin password again. `"expiresAt":"never"` keeps
+the router's token from lapsing; leave it out and the token gets the
+default lifetime.
 
 The response's `value` field is the token — shown exactly once, the
 same one-time-display every MikroView token uses. **One token per

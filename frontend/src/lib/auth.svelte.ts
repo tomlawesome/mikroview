@@ -681,6 +681,9 @@ class AuthState {
     // then the session may already be gone.
     await preferencesState.flush();
     this.sessionEnded = false;
+    // #1640: cancel an events request still in flight, so it does not
+    // come back 401 once the server has ended the session.
+    appState.abortEventsFetches();
     const err = await logout();
     if (err) exit.cancel();
     else {

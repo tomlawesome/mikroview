@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2154  # rc and out are set by run() in lib/test-lib.sh
 # SPDX-License-Identifier: AGPL-3.0-only
 #
 # Exercises scripts/check-release-surfaces.sh against a throwaway git
@@ -9,6 +10,7 @@
 # reasoning as assert-ui-built.test.sh: a check nobody has watched fail
 # is not a check.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$HERE/check-release-surfaces.sh"
@@ -17,20 +19,9 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 fails=0
-check() {
-  if [ "$1" = "true" ]; then
-    echo "  ok   $2"
-  else
-    echo "  FAIL $2"
-    fails=$((fails + 1))
-  fi
-}
 
-run() { # run <dir>; sets rc and out
-  set +e
-  out="$(sh "$1/scripts/check-release-surfaces.sh" 2>&1)"
-  rc=$?
-  set -e
+run_surfaces() { # run_surfaces <dir>; sets rc and out
+  run sh "$1/scripts/check-release-surfaces.sh"
 }
 
 commit() { # commit <dir> <date> <message>
@@ -43,15 +34,12 @@ commit() { # commit <dir> <date> <message>
 # A minimal, entirely-clean fixture: every check should pass against it
 # unmodified. Each test case below copies this (git history and all)
 # and breaks exactly one thing.
-new_repo() { # new_repo <dir>
+new_fixture_repo() { # new_fixture_repo <dir>: new_repo plus the clean fixture
   local dir="$1"
-  rm -rf "$dir"
+  new_repo "$dir"
   mkdir -p "$dir/docs/screenshots" "$dir/docs/reviews" "$dir/site" \
     "$dir/frontend/src/components" "$dir/frontend/src/lib" \
     "$dir/.github/workflows" "$dir/scripts"
-  git -C "$dir" init -q
-  git -C "$dir" config user.email "test@example.com"
-  git -C "$dir" config user.name "Test"
 
   cp "$SCRIPT" "$dir/scripts/check-release-surfaces.sh"
   chmod +x "$dir/scripts/check-release-surfaces.sh"
@@ -137,11 +125,11 @@ EOF
 }
 
 good="$TMP/good"
-new_repo "$good"
+new_fixture_repo "$good"
 
 # --- an all-good fixture passes ------------------------------------------
-run "$good"
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" "an all-good fixture passes (rc=$rc)"
+run_surfaces "$good"
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "an all-good fixture passes (rc=$rc)"
 
 # --- check 1: changelog heading ------------------------------------------
 c1="$TMP/case1-changelog"
@@ -153,27 +141,27 @@ cat >"$c1/CHANGELOG.md" <<'EOF'
 
 Wrong version heading.
 EOF
-run "$c1"
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "changelog with no heading for VERSION fails (rc=$rc)"
-check "$(case "$out" in *"FAIL: CHANGELOG.md has no '## [0.1.0] - ' heading"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$c1"
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "changelog with no heading for VERSION fails (rc=$rc)"
+check_true "$(case "$out" in *"FAIL: CHANGELOG.md has no '## [0.1.0] - ' heading"*) echo true;; *) echo false;; esac)" \
   "and names the missing heading"
 
 # --- check 2: dead tracker ------------------------------------------------
 c2="$TMP/case2-tracker"
 cp -r "$good" "$c2"
 printf '\nSee https://github.com/tomlawesome/mikroview/issues/5 for background.\n' >>"$c2/README.md"
-run "$c2"
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "a dead GitHub Issues link fails (rc=$rc)"
-check "$(case "$out" in *"FAIL: README.md:"*"dead GitHub Issues link"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$c2"
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "a dead GitHub Issues link fails (rc=$rc)"
+check_true "$(case "$out" in *"FAIL: README.md:"*"dead GitHub Issues link"*) echo true;; *) echo false;; esac)" \
   "and names the file and line"
 
 # --- check 3: relative links resolve --------------------------------------
 c3="$TMP/case3-link"
 cp -r "$good" "$c3"
 printf '\nSee [missing](docs/missing.md) for more.\n' >>"$c3/README.md"
-run "$c3"
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "a broken relative link fails (rc=$rc)"
-check "$(case "$out" in *"FAIL: README.md:"*"docs/missing.md"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$c3"
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "a broken relative link fails (rc=$rc)"
+check_true "$(case "$out" in *"FAIL: README.md:"*"docs/missing.md"*) echo true;; *) echo false;; esac)" \
   "and names the missing target"
 
 # --- check 4: docs listed --------------------------------------------------
@@ -184,9 +172,9 @@ cat >"$c4/docs/orphan.md" <<'EOF'
 
 Not linked from anywhere.
 EOF
-run "$c4"
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "an unreferenced docs page fails (rc=$rc)"
-check "$(case "$out" in *"FAIL: docs/orphan.md -- not referenced"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$c4"
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "an unreferenced docs page fails (rc=$rc)"
+check_true "$(case "$out" in *"FAIL: docs/orphan.md -- not referenced"*) echo true;; *) echo false;; esac)" \
   "and names the orphaned doc"
 
 # --- check 5: Go version ----------------------------------------------------
@@ -197,36 +185,36 @@ cat >"$c5/docs/development.md" <<'EOF'
 
 Requires Go 1.20+.
 EOF
-run "$c5"
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "a stale Go version claim fails (rc=$rc)"
-check "$(case "$out" in *"FAIL: docs/development.md says Go 1.20+ but go.mod requires 1.21"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$c5"
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "a stale Go version claim fails (rc=$rc)"
+check_true "$(case "$out" in *"FAIL: docs/development.md says Go 1.20+ but go.mod requires 1.21"*) echo true;; *) echo false;; esac)" \
   "and names both versions"
 
 # --- check 6: screenshots checked against their own mapped source files ---
 #
-# new_repo()'s install.sh/deploy/docker-compose.yml used to be missing
+# new_fixture_repo()'s install.sh/deploy/docker-compose.yml used to be missing
 # the ":ro" suffix on the /etc/mikroview volume line, which failed check
 # 8's hardening-parity pairing and made the script's overall rc always 1
-# for every fixture derived from new_repo() -- fixed (#1295). The
+# for every fixture derived from new_fixture_repo() -- fixed (#1295). The
 # "passes" cases below now assert the whole-script rc again, alongside
 # the section's own ok:/FAIL: lines.
 shots="$TMP/screens"
-new_repo "$shots"
+new_fixture_repo "$shots"
 
 # the all-good fixture's own screenshot passes against its mapped sources
-run "$shots"
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" "an unmodified fixture's screenshot check passes (rc=$rc)"
-check "$(case "$out" in *"ok: screenshot fresh: docs/screenshots/fall-dark.png"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$shots"
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "an unmodified fixture's screenshot check passes (rc=$rc)"
+check_true "$(case "$out" in *"ok: screenshot fresh: docs/screenshots/fall-dark.png"*) echo true;; *) echo false;; esac)" \
   "a screenshot fresh against its mapped sources passes"
-check "$(case "$out" in *"FAIL:"*"fall-dark.png"*) echo false;; *) echo true;; esac)" \
+check_true "$(case "$out" in *"FAIL:"*"fall-dark.png"*) echo false;; *) echo true;; esac)" \
   "and no FAIL line names it"
 
 # one of the two mapped sources changes after the screenshot -> FAIL,
 # naming that source specifically (not just "something in frontend/src")
 printf 'export const Fall = 2;\n' >"$shots/frontend/src/components/Fall.svelte"
 commit "$shots" "2026-01-02T00:00:00" "change Fall.svelte"
-run "$shots"
-check "$(case "$out" in *"FAIL: docs/screenshots/fall-dark.png -- frontend/src/components/Fall.svelte changed at"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$shots"
+check_true "$(case "$out" in *"FAIL: docs/screenshots/fall-dark.png -- frontend/src/components/Fall.svelte changed at"*) echo true;; *) echo false;; esac)" \
   "a screenshot whose mapped source moved after capture fails, naming the specific source file"
 
 # an unrelated component changing does NOT flag this screenshot (the old
@@ -237,19 +225,19 @@ cp -r "$good" "$c6b"
 mkdir -p "$c6b/frontend/src/components"
 printf 'export const Other = 1;\n' >"$c6b/frontend/src/components/Other.svelte"
 commit "$c6b" "2026-01-02T12:00:00" "add unrelated component"
-run "$c6b"
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" "an unrelated component change still passes overall (rc=$rc)"
-check "$(case "$out" in *"FAIL:"*"fall-dark.png"*) echo false;; *) echo true;; esac)" \
+run_surfaces "$c6b"
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "an unrelated component change still passes overall (rc=$rc)"
+check_true "$(case "$out" in *"FAIL:"*"fall-dark.png"*) echo false;; *) echo true;; esac)" \
   "a change to an unmapped component does not flag fall-dark.png"
 
 # recapturing the screenshot after its source moved clears it -> pass
 printf 'png-v2\n' >"$shots/docs/screenshots/fall-dark.png"
 commit "$shots" "2026-01-03T00:00:00" "recapture screenshot"
-run "$shots"
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" "a recaptured screenshot's fixture passes overall (rc=$rc)"
-check "$(case "$out" in *"ok: screenshot fresh: docs/screenshots/fall-dark.png"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$shots"
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "a recaptured screenshot's fixture passes overall (rc=$rc)"
+check_true "$(case "$out" in *"ok: screenshot fresh: docs/screenshots/fall-dark.png"*) echo true;; *) echo false;; esac)" \
   "a recaptured screenshot passes"
-check "$(case "$out" in *"FAIL:"*"fall-dark.png"*) echo false;; *) echo true;; esac)" \
+check_true "$(case "$out" in *"FAIL:"*"fall-dark.png"*) echo false;; *) echo true;; esac)" \
   "and no FAIL line names it"
 
 # a recapture that comes out pixel-identical (#1317): the source moved
@@ -260,21 +248,21 @@ c6d="$TMP/case6d-identical-recapture"
 cp -r "$good" "$c6d"
 printf 'changed\n' >>"$c6d/frontend/src/components/Fall.svelte"
 commit "$c6d" "2026-01-03T00:00:00" "move the component the crop does not show"
-run "$c6d"
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "before the record, the identical recapture still fails (rc=$rc)"
+run_surfaces "$c6d"
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "before the record, the identical recapture still fails (rc=$rc)"
 printf 'recaptured at this commit, output identical\n' >"$c6d/docs/screenshots/fall-dark.png.checked"
 commit "$c6d" "2026-01-04T00:00:00" "record the identical recapture"
-run "$c6d"
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" "a recorded identical recapture passes overall (rc=$rc)"
-check "$(case "$out" in *"ok: screenshot fresh: docs/screenshots/fall-dark.png"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$c6d"
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "a recorded identical recapture passes overall (rc=$rc)"
+check_true "$(case "$out" in *"ok: screenshot fresh: docs/screenshots/fall-dark.png"*) echo true;; *) echo false;; esac)" \
   "and the screenshot reads as fresh"
 
 # the record does not silence later drift: the source moving again after
 # it fails exactly as an unrecaptured screenshot does
 printf 'changed again\n' >>"$c6d/frontend/src/components/Fall.svelte"
 commit "$c6d" "2026-01-05T00:00:00" "move the component again"
-run "$c6d"
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "drift after the record fails again (rc=$rc)"
+run_surfaces "$c6d"
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "drift after the record fails again (rc=$rc)"
 
 # a screenshot with no entry in screenshot_sources() fails loudly, naming
 # itself, rather than silently passing or guessing
@@ -283,9 +271,9 @@ cp -r "$shots" "$c6c"
 printf '\n![other](docs/screenshots/unmapped.png)\n' >>"$c6c/README.md"
 printf 'png\n' >"$c6c/docs/screenshots/unmapped.png"
 commit "$c6c" "2026-01-04T00:00:00" "add an unmapped screenshot"
-run "$c6c"
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "a screenshot with no screenshot_sources() entry fails (rc=$rc)"
-check "$(case "$out" in *"FAIL: docs/screenshots/unmapped.png -- no entry in check-release-surfaces.sh's screenshot_sources()"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$c6c"
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "a screenshot with no screenshot_sources() entry fails (rc=$rc)"
+check_true "$(case "$out" in *"FAIL: docs/screenshots/unmapped.png -- no entry in check-release-surfaces.sh's screenshot_sources()"*) echo true;; *) echo false;; esac)" \
   "and names it as unmapped rather than guessing"
 
 # a screenshot referenced but never committed fails as untracked
@@ -293,9 +281,9 @@ c6d="$TMP/case6d-untracked"
 cp -r "$shots" "$c6d"
 printf '\n![other](docs/screenshots/stream-dark.png)\n' >>"$c6d/README.md"
 # deliberately not committed -- README references it, nothing ever added it
-run "$c6d"
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "a screenshot referenced but never committed fails (rc=$rc)"
-check "$(case "$out" in *"FAIL: docs/screenshots/stream-dark.png -- untracked (never committed)"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$c6d"
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "a screenshot referenced but never committed fails (rc=$rc)"
+check_true "$(case "$out" in *"FAIL: docs/screenshots/stream-dark.png -- untracked (never committed)"*) echo true;; *) echo false;; esac)" \
   "and names it as untracked"
 
 # a screenshot used only by site/index.html (as img/<name>.png, which
@@ -310,14 +298,14 @@ for f in components/EventRow.svelte components/LiveTable.svelte components/Filte
   printf 'export const v = 1;\n' >"$c6e/frontend/src/$f"
 done
 commit "$c6e" "2026-01-05T00:00:00" "add the site-only screenshot and its sources"
-run "$c6e"
-check "$(case "$out" in *"ok: screenshot fresh: docs/screenshots/stream-dark.png"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$c6e"
+check_true "$(case "$out" in *"ok: screenshot fresh: docs/screenshots/stream-dark.png"*) echo true;; *) echo false;; esac)" \
   "a site-only screenshot fresh against its sources is checked and passes"
 printf 'export const v = 2;\n' >"$c6e/frontend/src/components/EventRow.svelte"
 commit "$c6e" "2026-01-06T00:00:00" "move a component the site screenshot shows"
-run "$c6e"
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "a site-only screenshot whose source moved after capture fails (rc=$rc)"
-check "$(case "$out" in *"FAIL: docs/screenshots/stream-dark.png -- frontend/src/components/EventRow.svelte changed at"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$c6e"
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "a site-only screenshot whose source moved after capture fails (rc=$rc)"
+check_true "$(case "$out" in *"FAIL: docs/screenshots/stream-dark.png -- frontend/src/components/EventRow.svelte changed at"*) echo true;; *) echo false;; esac)" \
   "and names the site-only screenshot and the moved source"
 
 # --- check 7: review records -----------------------------------------------
@@ -326,9 +314,9 @@ check "$(case "$out" in *"FAIL: docs/screenshots/stream-dark.png -- frontend/src
 c7a="$TMP/case7a-missing-review"
 cp -r "$good" "$c7a"
 rm "$c7a/docs/reviews/2026-01-01-v0.1.0.md"
-run "$c7a"
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "a missing review record for VERSION fails (rc=$rc)"
-check "$(case "$out" in *"FAIL: docs/reviews has no record for v0.1.0 (docs/quality-strategy.md: every release gets one)"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$c7a"
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "a missing review record for VERSION fails (rc=$rc)"
+check_true "$(case "$out" in *"FAIL: docs/reviews has no record for v0.1.0 (docs/quality-strategy.md: every release gets one)"*) echo true;; *) echo false;; esac)" \
   "and names the missing version"
 
 # an older record still carrying the pending-disclosure marker -> FAIL, names the file
@@ -336,17 +324,17 @@ c7b="$TMP/case7b-pending-older"
 cp -r "$good" "$c7b"
 printf '0.2.0\n' >"$c7b/VERSION"
 printf '\n<!-- pending-disclosure: #1 #2 -->\n' >>"$c7b/docs/reviews/2026-01-01-v0.1.0.md"
-run "$c7b"
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "an older review record with a pending-disclosure marker fails (rc=$rc)"
-check "$(case "$out" in *"FAIL: docs/reviews/2026-01-01-v0.1.0.md -- still carries a pending-disclosure marker"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$c7b"
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "an older review record with a pending-disclosure marker fails (rc=$rc)"
+check_true "$(case "$out" in *"FAIL: docs/reviews/2026-01-01-v0.1.0.md -- still carries a pending-disclosure marker"*) echo true;; *) echo false;; esac)" \
   "and names the file"
 
 # the current version's own record may still carry the marker -> passes
 c7c="$TMP/case7c-pending-current"
 cp -r "$good" "$c7c"
 printf '\n<!-- pending-disclosure: #3 -->\n' >>"$c7c/docs/reviews/2026-01-01-v0.1.0.md"
-run "$c7c"
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" "the current version's own pending-disclosure marker does not fail (rc=$rc)"
+run_surfaces "$c7c"
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "the current version's own pending-disclosure marker does not fail (rc=$rc)"
 
 # --- #1570: pending-disclosure `allowed-for: vX` passes for that release only
 
@@ -363,9 +351,9 @@ c7d="$TMP/case7d-allowed-for-current"
 cp -r "$good" "$c7d"
 cut_release "$c7d" 0.2.0
 printf '\n<!-- pending-disclosure: #1 allowed-for: v0.2.0 -->\n' >>"$c7d/docs/reviews/2026-01-01-v0.1.0.md"
-run "$c7d"
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" "an older record's marker allowed-for the version being cut passes (rc=$rc)"
-check "$(printf '%s\n' "$out" | grep 'ok:' | grep -F 'docs/reviews/2026-01-01-v0.1.0.md' | grep -qF 'v0.2.0' && echo true || echo false)" \
+run_surfaces "$c7d"
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "an older record's marker allowed-for the version being cut passes (rc=$rc)"
+check_true "$(printf '%s\n' "$out" | grep 'ok:' | grep -F 'docs/reviews/2026-01-01-v0.1.0.md' | grep -qF 'v0.2.0' && echo true || echo false)" \
   "and an ok line names the file and the version it was allowed for"
 
 # same marker, a different version being cut -> fails, names the file
@@ -373,9 +361,9 @@ c7e="$TMP/case7e-allowed-for-other"
 cp -r "$good" "$c7e"
 cut_release "$c7e" 0.3.0
 printf '\n<!-- pending-disclosure: #1 allowed-for: v0.2.0 -->\n' >>"$c7e/docs/reviews/2026-01-01-v0.1.0.md"
-run "$c7e"
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "a marker allowed-for another version fails (rc=$rc)"
-check "$(case "$out" in *"FAIL: docs/reviews/2026-01-01-v0.1.0.md"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$c7e"
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "a marker allowed-for another version fails (rc=$rc)"
+check_true "$(case "$out" in *"FAIL: docs/reviews/2026-01-01-v0.1.0.md"*) echo true;; *) echo false;; esac)" \
   "and names the file"
 
 # two markers, one allowed for this release and one without allowed-for -> fails
@@ -383,9 +371,9 @@ c7f="$TMP/case7f-allowed-and-bare"
 cp -r "$good" "$c7f"
 cut_release "$c7f" 0.2.0
 printf '\n<!-- pending-disclosure: #1 allowed-for: v0.2.0 -->\n<!-- pending-disclosure: #2 -->\n' >>"$c7f/docs/reviews/2026-01-01-v0.1.0.md"
-run "$c7f"
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "one allowed marker plus one bare marker fails (rc=$rc)"
-check "$(case "$out" in *"FAIL: docs/reviews/2026-01-01-v0.1.0.md"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$c7f"
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "one allowed marker plus one bare marker fails (rc=$rc)"
+check_true "$(case "$out" in *"FAIL: docs/reviews/2026-01-01-v0.1.0.md"*) echo true;; *) echo false;; esac)" \
   "and names the file"
 
 # two markers, one allowed for this release and one for another version -> fails
@@ -393,33 +381,33 @@ c7g="$TMP/case7g-allowed-and-other"
 cp -r "$good" "$c7g"
 cut_release "$c7g" 0.2.0
 printf '\n<!-- pending-disclosure: #1 allowed-for: v0.2.0 -->\n<!-- pending-disclosure: #2 allowed-for: v0.9.0 -->\n' >>"$c7g/docs/reviews/2026-01-01-v0.1.0.md"
-run "$c7g"
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "one allowed marker plus one for another version fails (rc=$rc)"
+run_surfaces "$c7g"
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "one allowed marker plus one for another version fails (rc=$rc)"
 
 # two markers both allowed for this release -> passes
 c7h="$TMP/case7h-two-allowed"
 cp -r "$good" "$c7h"
 cut_release "$c7h" 0.2.0
 printf '\n<!-- pending-disclosure: #1 allowed-for: v0.2.0 -->\n<!-- pending-disclosure: #2 allowed-for: v0.2.0 -->\n' >>"$c7h/docs/reviews/2026-01-01-v0.1.0.md"
-run "$c7h"
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" "two markers both allowed-for the version being cut pass (rc=$rc)"
+run_surfaces "$c7h"
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "two markers both allowed-for the version being cut pass (rc=$rc)"
 
 # D-F1: a marker on the last line with no trailing newline still fails
 c7i="$TMP/case7i-unterminated-marker"
 cp -r "$good" "$c7i"
 cut_release "$c7i" 0.2.0
 printf '\n<!-- pending-disclosure: #1 -->' >>"$c7i/docs/reviews/2026-01-01-v0.1.0.md"
-run "$c7i"
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "an older record whose last line is an unterminated pending-disclosure marker fails (rc=$rc)"
-check "$(case "$out" in *"FAIL: docs/reviews/2026-01-01-v0.1.0.md -- still carries a pending-disclosure marker"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$c7i"
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "an older record whose last line is an unterminated pending-disclosure marker fails (rc=$rc)"
+check_true "$(case "$out" in *"FAIL: docs/reviews/2026-01-01-v0.1.0.md -- still carries a pending-disclosure marker"*) echo true;; *) echo false;; esac)" \
   "and names the file"
 
 # D-F1 control: an older record with no marker at all passes
 c7j="$TMP/case7j-no-marker-older"
 cp -r "$good" "$c7j"
 cut_release "$c7j" 0.2.0
-run "$c7j"
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" "an older record with no pending-disclosure marker passes (rc=$rc)"
+run_surfaces "$c7j"
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "an older record with no pending-disclosure marker passes (rc=$rc)"
 
 # --- check 8: install/compose hardening parity ------------------------------
 
@@ -427,18 +415,18 @@ check "$([ "$rc" -eq 0 ] && echo true || echo false)" "an older record with no p
 c8a="$TMP/case8a-install-drift"
 cp -r "$good" "$c8a"
 sed 's/--read-only //' "$c8a/install.sh" >"$c8a/install.sh.new" && mv "$c8a/install.sh.new" "$c8a/install.sh"
-run "$c8a"
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "install.sh missing --read-only fails hardening parity (rc=$rc)"
-check "$(case "$out" in *"FAIL: hardening drift"*"--read-only"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$c8a"
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "install.sh missing --read-only fails hardening parity (rc=$rc)"
+check_true "$(case "$out" in *"FAIL: hardening drift"*"--read-only"*) echo true;; *) echo false;; esac)" \
   "and names the drifted flag"
 
 # removing the matching line from deploy/docker-compose.yml fails too
 c8b="$TMP/case8b-compose-drift"
 cp -r "$good" "$c8b"
 grep -v 'pids_limit: 128' "$c8b/deploy/docker-compose.yml" >"$c8b/deploy/docker-compose.yml.new" && mv "$c8b/deploy/docker-compose.yml.new" "$c8b/deploy/docker-compose.yml"
-run "$c8b"
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "deploy/docker-compose.yml missing pids_limit fails hardening parity (rc=$rc)"
-check "$(case "$out" in *"FAIL: hardening drift"*"pids_limit: 128"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$c8b"
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "deploy/docker-compose.yml missing pids_limit fails hardening parity (rc=$rc)"
+check_true "$(case "$out" in *"FAIL: hardening drift"*"pids_limit: 128"*) echo true;; *) echo false;; esac)" \
   "and names the drifted line"
 
 # neither file present (a repo mid-migration, or another project's fixture): skip, not a failure
@@ -446,9 +434,9 @@ c8c="$TMP/case8c-no-install-files"
 cp -r "$good" "$c8c"
 rm -f "$c8c/install.sh"
 rm -rf "$c8c/deploy"
-run "$c8c"
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" "no install.sh/docker-compose.yml present passes (rc=$rc)"
-check "$(case "$out" in *"skip: install/compose hardening parity"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$c8c"
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "no install.sh/docker-compose.yml present passes (rc=$rc)"
+check_true "$(case "$out" in *"skip: install/compose hardening parity"*) echo true;; *) echo false;; esac)" \
   "and says so"
 
 # --- check 9: shot markers realized -----------------------------------------
@@ -459,14 +447,14 @@ c9a="$TMP/case9a-shot-marker"
 cp -r "$good" "$c9a"
 printf '\n<!-- shot: the widget in its collapsed state -->\n' >>"$c9a/docs/x.md"
 commit "$c9a" "2026-01-02T00:00:00" "add an unrealized shot marker"
-run "$c9a"
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "an unrealized shot marker fails (rc=$rc)"
-check "$(case "$out" in *"FAIL: docs/x.md:"*"shot marker 'the widget in its collapsed state' has no screenshot yet"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$c9a"
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "an unrealized shot marker fails (rc=$rc)"
+check_true "$(case "$out" in *"FAIL: docs/x.md:"*"shot marker 'the widget in its collapsed state' has no screenshot yet"*) echo true;; *) echo false;; esac)" \
   "and names the file, the line, and the marker's own text"
 
 # a fixture with no shot markers at all passes that check specifically
-run "$good"
-check "$(case "$out" in *"ok: no unrealized shot markers"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$good"
+check_true "$(case "$out" in *"ok: no unrealized shot markers"*) echo true;; *) echo false;; esac)" \
   "a fixture with no shot markers passes"
 
 # two markers sharing one line are reported as two failures, each with
@@ -476,20 +464,20 @@ c9b="$TMP/case9b-two-shot-markers-one-line"
 cp -r "$good" "$c9b"
 printf '\n<!-- shot: the widget collapsed --><!-- shot: the widget expanded -->\n' >>"$c9b/docs/x.md"
 commit "$c9b" "2026-01-02T00:00:00" "add two unrealized shot markers on one line"
-run "$c9b"
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "two shot markers on one line fails (rc=$rc)"
-check "$(case "$out" in *"shot marker 'the widget collapsed' has no screenshot yet"*) echo true;; *) echo false;; esac)" \
+run_surfaces "$c9b"
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "two shot markers on one line fails (rc=$rc)"
+check_true "$(case "$out" in *"shot marker 'the widget collapsed' has no screenshot yet"*) echo true;; *) echo false;; esac)" \
   "and names the first marker's own text"
-check "$(case "$out" in *"shot marker 'the widget expanded' has no screenshot yet"*) echo true;; *) echo false;; esac)" \
+check_true "$(case "$out" in *"shot marker 'the widget expanded' has no screenshot yet"*) echo true;; *) echo false;; esac)" \
   "and the second marker's own text, not garbled together with the first"
 
 # --- check 10 is retired (#1482) ------------------------------------------
 # The release smoke test lived in .github/workflows/docker.yml, now deleted.
 # The fixture has no docker.yml and the script must neither mention the
 # retired check nor skip it by name.
-run "$good"
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" "a fixture with no docker.yml passes (rc=$rc)"
-check "$(case "$out" in *"docker.yml"*|*"release smoke test"*) echo false;; *) echo true;; esac)" \
+run_surfaces "$good"
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "a fixture with no docker.yml passes (rc=$rc)"
+check_true "$(case "$out" in *"docker.yml"*|*"release smoke test"*) echo false;; *) echo true;; esac)" \
   "and the output never mentions docker.yml or the release smoke test"
 
 echo

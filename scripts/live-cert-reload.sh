@@ -18,14 +18,9 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO"
 . "$REPO/scripts/live-stores.sh"
 . "$REPO/scripts/live-slot.sh"
-. "$REPO/scripts/live-stop.sh"
-. "$REPO/scripts/live-web-dist.sh"
+. "$REPO/scripts/lib/live-standalone.sh"
 
 DIR="$(mktemp -d)"
-cleanup() {
-  live_stop_pid "${PID:-}"
-  rm -rf "$DIR"
-}
 trap cleanup EXIT
 
 # Ports come from the shared standalone allocator (live-slot.sh), not a
@@ -66,19 +61,11 @@ $(mv_history_key_block "$DIR")
 devices: [{id: live-router, name: Live Router, sourceIp: 127.0.0.1}]
 EOF
 
-( cd frontend && npm run build >/dev/null 2>&1 )
-mv_rebuild_web_dist
-# -buildvcs=false: throwaway binary, nothing reads its VCS stamp, and
-# stamping fails outright in a linked git worktree (#357).
-go build -buildvcs=false -o "$DIR/mikroview" .
+build_once --rebuild-frontend
 
-MIKROVIEW_CONFIG="$DIR/cfg.yaml" "$DIR/mikroview" > "$DIR/server.log" 2>&1 &
-PID=$!
+start_server
 
-for _ in $(seq 1 40); do
-  curl -fsS -k "https://127.0.0.1:$HTTP_PORT/api/healthz" >/dev/null 2>&1 && break
-  sleep 0.25
-done
+wait_healthz_or_fail "$HTTP_PORT"
 
 # The subject the listener actually serves, read off a real handshake.
 served() {
@@ -87,7 +74,6 @@ served() {
 }
 
 fail=0
-say() { printf '  %-5s %s\n' "$1" "$2"; }
 
 https_before="$(served "$HTTP_PORT")"
 syslog_before="$(served "$SYSLOG_PORT")"

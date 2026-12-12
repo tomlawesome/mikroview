@@ -11,6 +11,7 @@
 # since the stub "image" cannot match the real one's hash.
 # CHR_RETRY_PAUSE=0 keeps the pause between attempts from sleeping.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIB="$HERE/lib/chr-image.sh"
@@ -19,25 +20,17 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 fails=0
-check() {
-  if [ "$1" = "true" ]; then
-    echo "  ok   $2"
-  else
-    echo "  FAIL $2"
-    fails=$((fails + 1))
-  fi
-}
 
 # --- one declaration of the version -------------------------------------
 # Pattern assembled so this file does not itself contain the literal.
 ver_re="7.23"".3"
 n="$(grep -rn "$ver_re" "$HERE" | wc -l)"
-check "$([ "$n" -eq 1 ] && echo true || echo false)" \
+check_true "$([ "$n" -eq 1 ] && echo true || echo false)" \
   "grep -rn on the pinned CHR version in scripts finds exactly one line (found $n)"
 
 # --- the committed checksum is real ------------------------------------
 want_sha="$(env -u CI bash -c 'log() { :; }; source "$1"; chr_expected_sha' _ "$LIB" 2>/dev/null)"
-check "$([[ "$want_sha" =~ ^[0-9a-f]{64}$ ]] && echo true || echo false)" \
+check_true "$([[ "$want_sha" =~ ^[0-9a-f]{64}$ ]] && echo true || echo false)" \
   "the pinned CHR version has a committed 64-hex sha256"
 
 # --- retry loop ---------------------------------------------------------
@@ -85,11 +78,11 @@ out="$(
 )" || rc=$?
 
 calls="$(cat "$TMP/curl.count" 2>/dev/null || echo 0)"
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" \
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" \
   "chr_image succeeds on the third attempt (exit $rc)"
-check "$([ "$calls" -eq 3 ] && echo true || echo false)" \
+check_true "$([ "$calls" -eq 3 ] && echo true || echo false)" \
   "exactly three curl calls (got $calls)"
-check "$([ -n "$out" ] && [ -f "$out" ] && echo true || echo false)" \
+check_true "$([ -n "$out" ] && [ -f "$out" ] && echo true || echo false)" \
   "chr_image prints the path of the unpacked image ($out)"
 
 # --- checksum mismatch fails closed -----------------------------------
@@ -99,11 +92,11 @@ rc=0
 env -u CI PATH="$TMP/bin:$PATH" CHR_VERSION=9.9.9 CHR_DIR="$TMP/cache2" CHR_RETRY_PAUSE=0 \
   bash -c 'log() { printf "%s\n" "$*" >&2; }; source "$1" || exit 90; chr_image' _ "$LIB" \
   >/dev/null 2>"$TMP/err2" || rc=$?
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "a checksum mismatch fails (exit $rc)"
-check "$([ ! -e "$TMP/unzip.called" ] && echo true || echo false)" "the archive is not unpacked after a mismatch"
-check "$([ ! -e "$TMP/cache2/chr-9.9.9.img" ] && [ ! -e "$TMP/cache2/chr-9.9.9.img.zip" ] && echo true || echo false)" \
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "a checksum mismatch fails (exit $rc)"
+check_true "$([ ! -e "$TMP/unzip.called" ] && echo true || echo false)" "the archive is not unpacked after a mismatch"
+check_true "$([ ! -e "$TMP/cache2/chr-9.9.9.img" ] && [ ! -e "$TMP/cache2/chr-9.9.9.img.zip" ] && echo true || echo false)" \
   "no image and no zip are left after a mismatch"
-check "$(grep -q 'does not match' "$TMP/err2" && echo true || echo false)" "the mismatch is reported"
+check_true "$(grep -q 'does not match' "$TMP/err2" && echo true || echo false)" "the mismatch is reported"
 
 # --- no committed checksum fails closed, before any download -----------
 rm -f "$TMP/fakelib/chr-9.9.9.sha256" "$TMP/curl.args"
@@ -111,7 +104,7 @@ rc=0
 env -u CI PATH="$TMP/bin:$PATH" CHR_VERSION=9.9.9 CHR_DIR="$TMP/cache3" CHR_RETRY_PAUSE=0 \
   bash -c 'log() { printf "%s\n" "$*" >&2; }; source "$1" || exit 90; chr_image' _ "$LIB" \
   >/dev/null 2>"$TMP/err3" || rc=$?
-check "$([ "$rc" -ne 0 ] && [ ! -e "$TMP/curl.args" ] && echo true || echo false)" \
+check_true "$([ "$rc" -ne 0 ] && [ ! -e "$TMP/curl.args" ] && echo true || echo false)" \
   "a version with no committed sha256 fails without downloading (exit $rc)"
 
 # --- MVCHR_BASE_URL: honoured outside CI, ignored in CI ----------------
@@ -125,9 +118,9 @@ url_used() {  # url_used <CI value, or empty for unset> -> the URL curl got
     bash -c 'log() { :; }; source "$1"; chr_image >/dev/null' _ "$LIB" >/dev/null 2>&1
   grep -o 'http[^ ]*' "$TMP/curl.args" | head -n 1
 }
-check "$(url_used "" | grep -q 'base.example.test' && echo true || echo false)" \
+check_true "$(url_used "" | grep -q 'base.example.test' && echo true || echo false)" \
   "outside CI MVCHR_BASE_URL is honoured"
-check "$(url_used true | grep -q 'download.mikrotik.com' && echo true || echo false)" \
+check_true "$(url_used true | grep -q 'download.mikrotik.com' && echo true || echo false)" \
   "in CI MVCHR_BASE_URL is ignored"
 
 if [ "$fails" -ne 0 ]; then

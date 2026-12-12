@@ -208,7 +208,7 @@ func (s *Server) routerBackupSwitchChanged() (ConfigProblem, bool) {
 	return ConfigProblem{
 		Code:     "router-backup-switch-changed",
 		Key:      "router-backups",
-		Severity: "warn",
+		Severity: ConfigProblemWarning,
 		Message: fmt.Sprintf("The router-backup drop box was %s by %s on %s.",
 			routerBackupSwitchWord(pos.Enabled), by, pos.ChangedAt.Format("2 January 2006")),
 	}, true

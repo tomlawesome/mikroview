@@ -15,18 +15,11 @@
 # again here: renaming it there has to fail here. Same reasoning as
 # dockerignore.test.sh -- a rule said in one place drifts.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 fails=0
-check() {
-  if [ "$1" = "true" ]; then
-    echo "  ok   $2"
-  else
-    echo "  FAIL $2"
-    fails=$((fails + 1))
-  fi
-}
 
 # The log_dest= line in the exercise's companion script, with the version
 # placeholder resolved: docs/routeros-verification-logs/<version>.log.
@@ -36,14 +29,14 @@ if [ -z "$log_dest" ]; then
   exit 1
 fi
 verification_log="${log_dest/\$\{version\}/7.24.4}"
-check "$([ "$verification_log" != "$log_dest" ] && echo true || echo false)" \
+check_true "$([ "$verification_log" != "$log_dest" ] && echo true || echo false)" \
   "resolved the version placeholder in $log_dest"
 
 # Not ignored: the transcript the CHR job commits. `git check-ignore -q`
 # without -v exits 1 when no rule ignores the path, negations included.
 ok=false
 git -C "$ROOT" check-ignore -q "$verification_log" || ok=true
-check "$ok" "$verification_log is not ignored"
+check_true "$ok" "$verification_log is not ignored"
 
 # Still ignored: the strays the *.log rule is actually for. The negation
 # is anchored and one level deep, so neither a root log, nor a log
@@ -53,7 +46,7 @@ for stray in gate-run.log frontend/build.log docs/some-other.log \
   "$(dirname "$verification_log")/nested/7.24.4.log"; do
   ok=false
   git -C "$ROOT" check-ignore -q "$stray" && ok=true
-  check "$ok" "$stray is still ignored"
+  check_true "$ok" "$stray is still ignored"
 done
 
 # End-to-end, because the exit code above is not what broke: the job runs
@@ -67,7 +60,7 @@ mkdir -p "$scratch/$(dirname "$verification_log")"
 printf 'console transcript\n' > "$scratch/$verification_log"
 ok=false
 git -C "$scratch" add "$verification_log" 2>/dev/null && ok=true
-check "$ok" "git add accepts $verification_log (#1318)"
+check_true "$ok" "git add accepts $verification_log (#1318)"
 
 if [ "$fails" -gt 0 ]; then
   echo "gitignore.test.sh: $fails failure(s)" >&2

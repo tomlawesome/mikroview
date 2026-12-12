@@ -2,7 +2,6 @@
 
 import { NO_ANSWER, wordsForStatus } from './plainWords'
 import { parseAddress, parseCidr } from './addressMatch'
-import type { ConfigProblem } from './configProblems.svelte'
 import type { Upgrade } from './upgrade.svelte'
 import type { ConfigUpgradeResponse } from './configUpgrade'
 import type {
@@ -26,6 +25,7 @@ import type {
   RouterTableResponse,
   RouterWireguardTunnels,
   SeenField,
+  ConfigProblem,
   SeenValue,
   SeenValuesResponse,
   ServingResponse,
@@ -482,8 +482,9 @@ export function buildQuery(filters: Partial<Filters> & { limit?: number; sinceId
 
 export async function fetchEvents(
   filters: Partial<Filters> & { limit?: number; sinceId?: number } = {},
+  signal?: AbortSignal,
 ): Promise<EventsResult> {
-  const res = await fetch(`/api/events${buildQuery(filters)}`)
+  const res = await fetch(`/api/events${buildQuery(filters)}`, { signal })
   if (!res.ok) throw new ApiError(`fetchEvents: ${res.status}`, res.status)
   return res.json()
 }
