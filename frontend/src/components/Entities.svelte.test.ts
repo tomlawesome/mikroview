@@ -560,6 +560,42 @@ describe('Entities router cards (#675)', () => {
       expect(container.textContent).toContain('declared in config.yaml; remove it there instead')
       expect(getByText('Remove it')).toBeTruthy()
     })
+
+    // #1547 A3-F5: the server answers 500 when the router is already
+    // forgotten but its token could not be revoked. The list must still
+    // refresh (the router is gone) and the warning stays visible.
+    it('refreshes the list and still shows the warning when the delete half-succeeded (followup A3-F5)', async () => {
+      deleteDevice.mockResolvedValue(
+        'The router is forgotten, but its token could not be revoked and still works. Revoke it elsewhere.',
+      )
+      appState.devices = [unregisteredDevice()]
+      const { getByLabelText, getByText, container } = render(Entities)
+      await settle()
+      fetchDevices.mockClear()
+
+      getByLabelText(/Remove rb5009/).click()
+      flushSync()
+      getByText('Remove it').click()
+      await settle()
+
+      expect(fetchDevices).toHaveBeenCalled()
+      expect(container.textContent).toContain('could not be revoked')
+    })
+
+    it('does not refresh the list when the delete was refused outright (followup A3-F5 guard)', async () => {
+      deleteDevice.mockResolvedValue('device: this device is declared in config.yaml; remove it there instead')
+      appState.devices = [unregisteredDevice()]
+      const { getByLabelText, getByText } = render(Entities)
+      await settle()
+      fetchDevices.mockClear()
+
+      getByLabelText(/Remove rb5009/).click()
+      flushSync()
+      getByText('Remove it').click()
+      await settle()
+
+      expect(fetchDevices).not.toHaveBeenCalled()
+    })
   })
 
   it('draws the empty berth as one more card at the end of the router row, saying what it does (#718, #1168)', async () => {

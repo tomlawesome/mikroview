@@ -710,3 +710,119 @@ func TestDeviceEnrolmentMintDoesNotStarveTheAdminsLogin(t *testing.T) {
 		t.Errorf("login status = %d, want 200", login.StatusCode)
 	}
 }
+
+// auditProbeBackend is a token-store backend whose saves, once armed,
+// note whether the device.removed audit line already exists -- so a test
+// can tell whether the line is written before the revoke loop or after.
+type auditProbeBackend struct {
+	armed        bool
+	sawAudit     bool
+	revokeSaves  int
+	auditQuerier func() bool
+}
+
+func (b *auditProbeBackend) Load(context.Context) (persist.Snapshot, error) {
+	return persist.Snapshot{}, nil
+}
+
+func (b *auditProbeBackend) Save(_ context.Context, _ []byte, expect int64) (int64, error) {
+	if b.armed {
+		b.revokeSaves++
+		if b.auditQuerier() {
+			b.sawAudit = true
+		}
+	}
+	return expect + 1, nil
+}
+
+func (b *auditProbeBackend) Close() error     { return nil }
+func (b *auditProbeBackend) Describe() string { return "audit probe test backend" }
+
+// TestFollowupDeviceDeleteWritesAuditBeforeRevokeLoop (#1547 A1-R3): the
+// orphan sweep relies on a device.removed line existing, so a crash in
+// the middle of the revoke loop must not leave none. The line is written
+// before the first revoke.
+func TestFollowupDeviceDeleteWritesAuditBeforeRevokeLoop(t *testing.T) {
+	s, ts, admin := deviceTestServer(t)
+	probe := &auditProbeBackend{}
+	probe.auditQuerier = func() bool {
+		for _, e := range s.Audit.Query(audit.Query{}).Entries {
+			if e.Action == "device.removed" && e.Target == "hap-ax3" {
+				return true
+			}
+		}
+		return false
+	}
+	tokens, err := gauntlet.OpenTokenStore(probe, gauntlet.TokenOptions{Kinds: TokenKinds})
+	if err != nil {
+		t.Fatalf("OpenTokenStore: %v", err)
+	}
+	s.Tokens = tokens
+	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
+	if _, _, err := s.Tokens.Create("setup-hap-ax3", gauntlet.TokenKindIngest, "hap-ax3", nil, time.Now()); err != nil {
+		t.Fatalf("Tokens.Create: %v", err)
+	}
+	probe.armed = true
+
+	resp := deleteNoBody(t, admin, ts.URL+"/api/devices/hap-ax3")
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", resp.StatusCode)
+	}
+	if probe.revokeSaves == 0 {
+		t.Fatal("the revoke never saved; the probe saw nothing")
+	}
+	if !probe.sawAudit {
+		t.Error("the device.removed audit line did not exist yet when the token revoke was saved; want it written before the revoke loop")
+	}
+}
+
+// TestFollowupDeviceDeleteStillRecordsOneAuditLineWithTokenDetail guards
+// A1-R3's move: one line only, still naming the token.
+func TestFollowupDeviceDeleteStillRecordsOneAuditLineWithTokenDetail(t *testing.T) {
+	s, ts, admin := deviceTestServer(t)
+	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
+	if _, _, err := s.Tokens.Create("setup-hap-ax3", gauntlet.TokenKindIngest, "hap-ax3", nil, time.Now()); err != nil {
+		t.Fatalf("Tokens.Create: %v", err)
+	}
+	resp := deleteNoBody(t, admin, ts.URL+"/api/devices/hap-ax3")
+	resp.Body.Close()
+	n := 0
+	for _, e := range s.Audit.Query(audit.Query{}).Entries {
+		if e.Action == "device.removed" && e.Target == "hap-ax3" {
+			n++
+			if e.Detail != "its token, its enrolment and its record" {
+				t.Errorf("detail = %q", e.Detail)
+			}
+		}
+	}
+	if n != 1 {
+		t.Errorf("device.removed lines = %d, want exactly 1", n)
+	}
+}
+
+// TestFollowupDeviceDeleteRevokeFailureNamesWhereTokensAreListed (#1547
+// A3-F2): the failure message must not send the operator to a "Tokens"
+// place that does not exist in Settings.
+func TestFollowupDeviceDeleteRevokeFailureNamesWhereTokensAreListed(t *testing.T) {
+	s, ts, admin := deviceTestServer(t)
+	budget := &saveBudgetBackend{left: 1}
+	tokens, err := gauntlet.OpenTokenStore(budget, gauntlet.TokenOptions{Kinds: TokenKinds})
+	if err != nil {
+		t.Fatalf("OpenTokenStore: %v", err)
+	}
+	s.Tokens = tokens
+	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
+	if _, _, err := s.Tokens.Create("setup-hap-ax3", gauntlet.TokenKindIngest, "hap-ax3", nil, time.Now()); err != nil {
+		t.Fatalf("Tokens.Create: %v", err)
+	}
+	resp := deleteNoBody(t, admin, ts.URL+"/api/devices/hap-ax3")
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", resp.StatusCode)
+	}
+	if strings.Contains(string(body), "under Tokens") {
+		t.Errorf("body = %q, still points at a \"Tokens\" place that does not exist", body)
+	}
+}
