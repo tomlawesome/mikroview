@@ -55,4 +55,24 @@ describe('geoipState.refresh (A4-F8)', () => {
     await geoipState.ensureLoaded()
     expect(fetchMock).toHaveBeenCalledTimes(n)
   })
+
+  it('keeps the newer answer when an older load finishes last', async () => {
+    let releaseOld!: () => void
+    const old = new Promise<void>((r) => (releaseOld = r))
+    fetchMock
+      .mockImplementationOnce(async () => {
+        await old
+        return healthz(false, null)
+      })
+      .mockResolvedValue(healthz(true, 'dbip'))
+    const first = geoipState.ensureLoaded()
+    const second = geoipState.refresh()
+    await second
+    releaseOld()
+    await first.catch(() => {})
+    await new Promise((r) => setTimeout(r, 0))
+
+    expect(geoipState.enabled).toBe(true)
+    expect(geoipState.source).toBe('dbip')
+  })
 })

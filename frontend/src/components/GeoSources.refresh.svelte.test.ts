@@ -16,7 +16,7 @@ vi.mock('../lib/api', () => ({
   fetchGeoSettings: vi.fn(),
 }))
 
-import { fetchGeoSettings, setGeoIpinfoToken, setGeoMaxmindKey } from '../lib/api'
+import { fetchGeoSettings, removeGeoIpinfoToken, setGeoIpinfoToken, setGeoMaxmindKey } from '../lib/api'
 import { appState } from '../lib/state.svelte'
 import GeoSources from './GeoSources.svelte'
 import type { GeoKeyedSourceStatus, GeoSettings } from '../lib/types'
@@ -95,5 +95,25 @@ describe('a failed key save reads the status again (A4-R2)', () => {
 
     expect(onchanged).toHaveBeenCalledWith(next)
     expect(fetchGeoSettings).not.toHaveBeenCalled()
+  })
+
+  it('a failed remove reads the status again, and the row stays busy until that finishes', async () => {
+    const keyed = settings({ ipinfo: { ...noKey, keySet: true, setBy: 'alex', setAt: new Date().toISOString() } }, 'ipinfo')
+    vi.mocked(removeGeoIpinfoToken).mockResolvedValue('could not remove the token')
+    let release!: (s: GeoSettings) => void
+    vi.mocked(fetchGeoSettings).mockReturnValue(new Promise((r) => (release = r)))
+    const onchanged = vi.fn()
+    render(GeoSources, { props: { settings: keyed, onchanged } })
+
+    const btn = row('ipinfo').querySelector('button') as HTMLButtonElement
+    await fireEvent.click(btn)
+    await fireEvent.click(row('ipinfo').querySelector('button') as HTMLButtonElement)
+
+    await vi.waitFor(() => expect(fetchGeoSettings).toHaveBeenCalledTimes(1))
+    expect((row('ipinfo').querySelector('button') as HTMLButtonElement).disabled).toBe(true)
+    release(keyed)
+    await vi.waitFor(() => expect(onchanged).toHaveBeenCalledWith(keyed))
+    await vi.waitFor(() => expect((row('ipinfo').querySelector('button') as HTMLButtonElement).disabled).toBe(false))
+    expect(screen.getByRole('alert').textContent).toBe('could not remove the token')
   })
 })

@@ -57,12 +57,13 @@
     ipinfoBusy = true
     ipinfoError = null
     const result = await setGeoIpinfoToken(token)
-    ipinfoBusy = false
     if (typeof result === 'string') {
       ipinfoError = result
       await readAgain()
+      ipinfoBusy = false
       return
     }
+    ipinfoBusy = false
     // The key has gone to the server; it is not kept here either.
     ipinfoToken = ''
     onchanged(result)
@@ -83,11 +84,13 @@
     ipinfoBusy = true
     ipinfoError = null
     const result = await removeGeoIpinfoToken()
-    ipinfoBusy = false
     if (typeof result === 'string') {
       ipinfoError = result
+      await readAgain()
+      ipinfoBusy = false
       return
     }
+    ipinfoBusy = false
     onchanged(result)
   }
 
@@ -105,12 +108,13 @@
     maxmindBusy = true
     maxmindError = null
     const result = await setGeoMaxmindKey(account, key)
-    maxmindBusy = false
     if (typeof result === 'string') {
       maxmindError = result
       await readAgain()
+      maxmindBusy = false
       return
     }
+    maxmindBusy = false
     maxmindAccount = ''
     maxmindKey = ''
     onchanged(result)
@@ -131,11 +135,13 @@
     maxmindBusy = true
     maxmindError = null
     const result = await removeGeoMaxmindKey()
-    maxmindBusy = false
     if (typeof result === 'string') {
       maxmindError = result
+      await readAgain()
+      maxmindBusy = false
       return
     }
+    maxmindBusy = false
     onchanged(result)
   }
 

@@ -76,7 +76,12 @@
   let builderModule = $state<BuilderModule | undefined>(undefined)
   let builderFailed = $state(false)
   $effect(() => {
-    if (!blocklistState.open || builderModule || builderFailed) return
+    // Closing the builder forgets a failure, so opening it again tries afresh.
+    if (!blocklistState.open) {
+      builderFailed = false
+      return
+    }
+    if (builderModule || builderFailed) return
     import('./components/blocklist/lazy').then(
       (m) => (builderModule = m),
       () => (builderFailed = true),
@@ -567,6 +572,7 @@
     <div class="chunk-failed" role="alert">
       <p>Could not load the blocklist builder.</p>
       <button type="button" onclick={() => (builderFailed = false)}>Try again</button>
+      <button type="button" onclick={() => (blocklistState.open = false)}>Close</button>
     </div>
   {/if}
   <WizardJourney />

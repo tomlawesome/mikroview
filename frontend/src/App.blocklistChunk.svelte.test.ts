@@ -83,6 +83,23 @@ afterEach(() => {
 })
 
 describe('the blocklist builder chunk fails to load (A5-R1)', () => {
+  // Runs first: a chunk that has loaded once stays loaded for the file.
+  it('Close dismisses the message, and opening the builder again tries afresh', async () => {
+    chunk.fails = true
+    render(App)
+    await vi.waitFor(() => expect(authState.state).toBe('authenticated'))
+    blocklistState.open = true
+    await screen.findByRole('button', { name: /try again/i })
+    const before = chunk.loads
+
+    await fireEvent.click(screen.getByRole('button', { name: /close/i }))
+    expect(screen.queryByRole('button', { name: /try again/i })).toBeNull()
+    expect(blocklistState.open).toBe(false)
+
+    blocklistState.open = true
+    await vi.waitFor(() => expect(chunk.loads).toBeGreaterThan(before))
+  })
+
   it('says so and offers Try again, which loads the chunk again', async () => {
     render(App)
     await vi.waitFor(() => expect(authState.state).toBe('authenticated'))

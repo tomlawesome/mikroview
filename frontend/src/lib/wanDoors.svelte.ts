@@ -13,8 +13,9 @@ import { expandPortList, isPort } from './portMatch'
 // many ports and none of them is a single figure worth printing.
 //
 // A door keeps its protocol (A4-F2): "udp" doors go on the UDP list and
-// every other door on the TCP one, as do the pushed services, which are
-// all TCP. The printed check asks for one protocol at a time, so a UDP
+// every other door on the TCP one. The pushed services are TCP by
+// definition: wanService (internal/api/wanedge.go) carries no protocol,
+// and /ip service names TCP listeners only. The printed check asks for one protocol at a time, so a UDP
 // port is never offered to a TCP scan.
 export function portUnion(d: WanDeviceDoors, proto: 'tcp' | 'udp' = 'tcp'): number[] {
   const ports = new Set<number>()

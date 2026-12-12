@@ -182,7 +182,12 @@
   let bodyModule = $state<BodyModule | undefined>(undefined)
   let bodyFailed = $state(false)
   $effect(() => {
-    if (step !== 'block' || bodyModule || bodyFailed) return
+    // Leaving the step forgets a failure, so coming back tries afresh.
+    if (step !== 'block') {
+      bodyFailed = false
+      return
+    }
+    if (bodyModule || bodyFailed) return
     import('../blocklist/lazy').then(
       (m) => (bodyModule = m),
       () => (bodyFailed = true),

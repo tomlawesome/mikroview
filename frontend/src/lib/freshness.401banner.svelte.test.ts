@@ -79,4 +79,29 @@ describe('a 401 while the stale-version banner is up (PROP-P4-S1)', () => {
     expect(authState.username).toBe('')
     expect(authModule.pageReload.now).toHaveBeenCalledOnce()
   })
+
+  it('reaches the normal sign-out when healthz fails', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+
+    authState.handleUnauthorized()
+    await settle()
+
+    expect(authState.state).toBe('unauthenticated')
+    expect(authModule.pageReload.now).toHaveBeenCalledOnce()
+  })
+
+  it('reaches the normal sign-out when healthz takes more than 5 seconds', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+
+      authState.handleUnauthorized()
+      await vi.advanceTimersByTimeAsync(5100)
+
+      expect(authState.state).toBe('unauthenticated')
+      expect(authModule.pageReload.now).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
