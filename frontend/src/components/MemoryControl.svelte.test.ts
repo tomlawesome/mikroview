@@ -13,9 +13,9 @@ vi.mock('../lib/api', () => ({
 }))
 
 import MemoryControl from './MemoryControl.svelte'
+import { MIB } from '../lib/memory'
 import type { Stats, StoreMemory } from '../lib/types'
 
-const MIB = 1024 * 1024
 
 const mem: StoreMemory = {
   maxMemory: 120 * MIB,

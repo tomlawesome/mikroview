@@ -175,19 +175,22 @@ func clamp(days int, maxBytes int64) (int, int64) {
 	return days, maxBytes
 }
 
-// Append hands one event to retention. It never blocks on disk.
+// Append hands one event to retention. It never blocks on disk. It
+// reports whether the store took the event: false when the store is nil
+// or already closed, so a caller can tell a dropped event from a kept
+// one (#1636).
 //
 // Nil-safe, because the caller is the ingest path and retention being
 // off is the default: a nil check here beats a nil check at every call
 // site, and beats an ingest path that panics on the ordinary case.
-func (s *Store) Append(e store.Event) {
+func (s *Store) Append(e store.Event) bool {
 	if s == nil {
-		return
+		return false
 	}
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
-		return
+		return false
 	}
 	s.pending = append(s.pending, record{Event: e, ReceivedAt: e.ReceivedAt})
 	due := len(s.pending) >= s.flushEvents
@@ -198,6 +201,7 @@ func (s *Store) Append(e store.Event) {
 		default: // a flush is already pending; nothing to add by queueing another
 		}
 	}
+	return true
 }
 
 // run is the flusher goroutine.

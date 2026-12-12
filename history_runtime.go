@@ -175,8 +175,9 @@ func (r *historyRuntime) Append(e store.Event) {
 		}
 		r.heldMu.Unlock()
 	}
-	if st := r.cur.Load(); st != nil {
-		st.Append(e)
+	// Counted only when the store took it: one that turnOff has just
+	// closed drops the event, and counting it would mark it kept (#1636).
+	if st := r.cur.Load(); st != nil && st.Append(e) {
 		r.noteWritten(e.ID)
 	}
 }

@@ -194,6 +194,15 @@ func (s *Server) handleIngestRouterOS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// #1632: a comment with an unsafe character was cleaned, not refused.
+	// One line per page, counts only: the comment itself never reaches the
+	// log.
+	if payload.CommentsAltered > 0 {
+		apiLog.Warn("pushed comments had unsafe characters replaced",
+			"device", tok.Device, "kind", string(payload.Kind),
+			"page", payload.Page, "altered", payload.CommentsAltered, "records", payload.RecordCount())
+	}
+
 	// #1170: the push is what puts this router in the one device
 	// registry every count reads. The token's own Device is the
 	// identity -- the operator minted it for one router and the wizard

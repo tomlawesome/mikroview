@@ -214,8 +214,10 @@ func TestDecodePayloadRejectsControlCharacterInField(t *testing.T) {
 	// accepts it and hands validateFieldText a real control rune to
 	// catch -- unlike a literal unescaped control byte in the JSON
 	// source, which the decoder itself would already refuse per the
-	// JSON spec before validateFieldText ever runs.
-	decodeErr(t, `{"kind":"filter-rule","page":1,"pages":1,"records":[{"ordinal":0,"comment":"evil\u0007bell","chain":"","action":"","srcAddressList":"","logPrefix":""}]}`)
+	// JSON spec before validateFieldText ever runs. The field is
+	// logPrefix, not comment: since #1632 a comment's unsafe character is
+	// replaced instead (decode_1632_test.go).
+	decodeErr(t, `{"kind":"filter-rule","page":1,"pages":1,"records":[{"ordinal":0,"comment":"","chain":"","action":"","srcAddressList":"","logPrefix":"evil\u0007bell"}]}`)
 }
 
 func TestDecodePayloadRejectsFormatCharacterInField(t *testing.T) {
@@ -588,8 +590,9 @@ func TestIPAddressRejectsControlAndFormatCharacters(t *testing.T) {
 	// validateFieldText's doc comment -- written as JSON escapes so the
 	// decoder accepts them and validateFieldText gets a real rune to
 	// refuse, same as TestDecodePayloadRejectsControlCharacterInField and
-	// TestDecodePayloadRejectsFormatCharacterInField.
-	decodeErr(t, `{"kind":"ip-address","page":1,"pages":1,"records":[{"address":"192.168.1.1/24","network":"","interface":"","comment":"evil\u0007bell"}]}`)
+	// TestDecodePayloadRejectsFormatCharacterInField. In interface, not
+	// comment: since #1632 a comment's is replaced instead.
+	decodeErr(t, `{"kind":"ip-address","page":1,"pages":1,"records":[{"address":"192.168.1.1/24","network":"","interface":"evil\u0007bell","comment":""}]}`)
 	decodeErr(t, `{"kind":"ip-address","page":1,"pages":1,"records":[{"address":"192.168.1.1/24\u202e","network":"","interface":"","comment":""}]}`)
 }
 
@@ -1394,8 +1397,10 @@ func TestRawRuleAndCountRejectAnUnknownFamily(t *testing.T) {
 	decodeErr(t, `{"kind":"address-list-count","page":1,"pages":1,"records":[{"list":"mv-bl-et","family":"IP","count":1,"loadedAt":""}]}`)
 }
 
+// In logPrefix, not comment: since #1632 a comment's unsafe character is
+// replaced instead (decode_1632_test.go).
 func TestRawRuleRejectsControlAndFormatCharacters(t *testing.T) {
-	decodeErr(t, `{"kind":"raw-rule","page":1,"pages":1,"records":[{"ordinal":0,"family":"ip","comment":"evil\u0007bell","chain":"prerouting","action":"drop"}]}`)
+	decodeErr(t, `{"kind":"raw-rule","page":1,"pages":1,"records":[{"ordinal":0,"family":"ip","logPrefix":"evil\u0007bell","chain":"prerouting","action":"drop"}]}`)
 	decodeErr(t, `{"kind":"raw-rule","page":1,"pages":1,"records":[{"ordinal":0,"family":"ip","chain":"prerouting","action":"drop","dstAddressList":"list\u202e"}]}`)
 }
 
@@ -1438,10 +1443,11 @@ func TestFilterAndNATRuleRoundTripInInterfaceList(t *testing.T) {
 // refuses a line or paragraph separator (Zl/Zp) as droplist does; this
 // package's copy checked control and format characters only. Written as
 // JSON escapes so the decoder accepts them and validateFieldText gets a
-// real rune to refuse.
+// real rune to refuse. In interface, not comment: since #1632 a comment's
+// is replaced instead (decode_1632_test.go).
 func TestIPAddressRejectsLineAndParagraphSeparators(t *testing.T) {
-	decodeErr(t, `{"kind":"ip-address","page":1,"pages":1,"records":[{"address":"192.168.1.1/24","network":"","interface":"","comment":"a b"}]}`)
-	decodeErr(t, `{"kind":"ip-address","page":1,"pages":1,"records":[{"address":"192.168.1.1/24","network":"","interface":"","comment":"a b"}]}`)
+	decodeErr(t, `{"kind":"ip-address","page":1,"pages":1,"records":[{"address":"192.168.1.1/24","network":"","interface":"a b","comment":""}]}`)
+	decodeErr(t, `{"kind":"ip-address","page":1,"pages":1,"records":[{"address":"192.168.1.1/24","network":"","interface":"a b","comment":""}]}`)
 }
 
 // TestFilterRuleDynamicKnown_A3F1 (#1602 A3-F1): a record without the

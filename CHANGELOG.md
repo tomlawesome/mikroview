@@ -141,6 +141,23 @@ rewritten.
   as `!invalid`, lets new connections in from the internet and now shows as a
   door. Before, every rule that named a connection state was left out. Rules
   that only accept `established`, `related` or `untracked` are still left out.
+- **Panning the city view during a zoom keeps the zoom's height** (#1625). A
+  pan, drag, mini-map click or keyboard focus move made while the camera was
+  still zooming used to leave it at the half-way height; it now carries on to
+  the stop's own height, and Escape returns to that height too.
+- **A rule comment with a line break no longer stops the router's other rules
+  arriving**. MikroView used to refuse the whole page of rules. Now each such
+  character in a comment shows as �, and the wizard and Log every rule find
+  that rule by its id instead of by its comment (#1632).
+- **Smaller history limits whose clean-up fails no longer claim nothing
+  changed.** The new limits are saved and in force; the reply now says so,
+  and that old history could not be removed yet, with the reason (#1636).
+- **An event that arrives as history is being turned off is no longer counted
+  as kept**, so turning history back on writes it instead of skipping it
+  (#1636).
+- **A re-enrol in setup whose token request fails no longer leaves the old
+  block on screen.** That block's enrolment had already been replaced, so
+  there is now nothing to show or copy; the failure message stays (#1636).
 - **The doors panel counts rules written for "any interface except"**
   (#1634). A rule allowed in on any interface except a list (`!LAN`) or except
   one interface (`!ether2`) now shows as a door when the internet side is not
