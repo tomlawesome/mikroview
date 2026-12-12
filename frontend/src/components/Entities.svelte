@@ -107,6 +107,7 @@
   import { formatLastHeard, formatSpacedAge, formatHM } from '../lib/format'
   import {
     deleteContract,
+    deleteHalfSucceeded,
     deviceState,
     loggingLeftovers,
     multihomedEcho,
@@ -240,10 +241,16 @@
   let deletingId = $state<string | null>(null)
   let deleteError = $state<string | null>(null)
   let deleteBusy = $state(false)
+  // A delete that half-succeeded (#1547 A3-F5): the router is gone, so
+  // its card and the confirm step with it, but its key still works. The
+  // warning has to outlive the card, so it sits above the router row,
+  // naming the router whose key is still live, until it is dismissed.
+  let removedWarning = $state<string | null>(null)
 
   function startDelete(deviceId: string) {
     deletingId = deviceId
     deleteError = null
+    removedWarning = null
   }
 
   function cancelDelete() {
@@ -256,9 +263,13 @@
     deleteError = null
     try {
       const err = await deleteDevice(deviceId)
-      if (err) {
+      if (err && !deleteHalfSucceeded(err)) {
         deleteError = couldNot('remove', 'this router', err)
         return
+      }
+      if (err) {
+        const d = appState.devices.find((x) => x.id === deviceId)
+        removedWarning = `${d?.name || d?.sourceIp || deviceId}: ${err}`
       }
       deletingId = null
       await appState.refreshDevicesAndStats().catch(() => {})
@@ -813,6 +824,10 @@
   <div class="opwrap"><div class="opanel">
     <div class="og">
       <h3>routers — every one that pushes here</h3>
+        {#if removedWarning}
+          <FailureLine text={removedWarning} />
+          <button type="button" class="row-action" onclick={() => (removedWarning = null)}>dismiss</button>
+        {/if}
         <div class="fcards">
           {#each registeredRouters as d (d.id)}
             {@const st = deviceState(d, appState.now)}

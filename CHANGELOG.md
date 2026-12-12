@@ -131,6 +131,26 @@ rewritten.
 - **Signing out no longer leaves a failed-request line in the browser
   console** (#1640). A request for events still in flight when you sign out
   is now cancelled instead of coming back refused.
+- **The wrong-name hint no longer offers the client's address as a host**
+  (#1547). The log line now says to add the name you typed to `tls.hosts`.
+- **The recovery-key error speaks of recovery keys** (#1547). Without a
+  store path it no longer says "create a user".
+- **Stale country-data download files are cleaned up** (#1547). Leftovers
+  from a killed download, older than a day, are removed at startup.
+- **Nested address ranges show the most specific detail** (#1547). A feed
+  whose ranges nest (AWS) now gives the inner range's region.
+- **Backup notices name config snapshots** (#1547). The success notice and
+  the world-readable refusal now list them among what the file holds.
+- **Removing a router says it revokes the router's ingest key** (#1547). The
+  confirm step now says so.
+- **A router removed without its key being revoked leaves the list** (#1547).
+  The router list refreshes, and the warning that its key still works stays
+  on the page, naming the router, until dismissed.
+- **That warning names Settings, keys** (#1547), where ingest keys are listed
+  and revoked, instead of a "Tokens" page that does not exist.
+- **Removing a router is written to the audit log before its key is revoked**
+  (#1547), so a crash part-way still leaves the record. A key that could not
+  be revoked gets a second line, "removed router …, key not revoked".
 - **Carry forward no longer crashes on unusual line-break characters**
   (#1629). A config file holding U+0085, U+2028, U+2029 or a carriage return
   on its own could crash Carry forward in the config editor, or come out with
@@ -180,6 +200,8 @@ rewritten.
   Forcing a segment off the map, judging a flag and the other decommission and
   flag actions are saved before the page is told they worked. A busy range of
   unknown senders also no longer pushes out a router that keeps retrying.
+- **Marking a host, a baseline verdict, and an "expected" verdict or its undo
+  now survive a power cut right after the click** (#1637).
 - **The browser reads IPv6 addresses as the server does** (#1486). A public
   IPv6 address now gets the investigate button and counts as outside, a
   private or link-local one counts as inside, and `networks.home` IPv6 prefixes
