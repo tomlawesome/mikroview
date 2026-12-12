@@ -1150,8 +1150,8 @@ MikroView every night — the binary `.backup` that restores it whole on
 a replacement, and the readable `.rsc` export you can open in Settings
 and compare against the night before (#895). The export has its secrets
 taken out twice over: once by RouterOS, as the script writes the file,
-and once by MikroView as it arrives, so the readable copy has never
-held a password.
+and once by MikroView as it arrives and again each time its rules for
+what counts as secret grow, so the readable copy holds no password.
 **MikroView is the place you turn to when the router is gone**, so this
 is worth setting up before that day, not after. See
 [configuration.md](configuration.md#router-backups-over-sftp-issue-394)
@@ -1204,12 +1204,22 @@ The export is taken with `hide-sensitive`, which is RouterOS's own pass
 over the text: passwords, pre-shared keys and private keys are left out
 of the file before it goes anywhere. MikroView runs a second pass of
 its own as the file arrives, and replaces anything that got past the
-first with `"<removed>"`, so the copy it stores has never had a secret
-in it. When that second pass finds something, the stored file gets a
+first with `"<removed>"`. It blanks every setting MikroTik documents as
+sensitive, and any setting whose name contains `password`, `passphrase`,
+`secret` or `psk` or ends in `-key`, `-pin` or `-token` — when in doubt
+a value is blanked, since the readable copy is never sent back to a
+router. When that second pass finds something, the stored file gets a
 line at the top saying how many values went and on which lines — a
-removal you can see, rather than a silent gap. That readable copy is
-what **read** and **compare with previous** show you in Settings, and
-reading either is written to the audit log with your name.
+removal you can see, rather than a silent gap.
+
+When a MikroView upgrade widens those rules, every stored export is
+cleaned again the next time MikroView starts (or, with a vault
+passphrase set, the next time the vault is unlocked), and every read is
+cleaned on the way out until then. A MikroView backup archive made
+before the upgrade still holds its exports as they were until it is
+restored. That readable copy is what **read** and **compare with
+previous** show you in Settings, and reading either is written to the
+audit log with your name.
 
 The two files have names of their own on purpose: `mv-backup.backup` is
 the restore copy and `mv-export.rsc` is the readable one, so neither

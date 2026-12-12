@@ -31,14 +31,39 @@ import (
 // and still reads as "a value lived here".
 const RemovedValue = `"<removed>"`
 
+// RulesVersion names the secret rule in force: the list in secretKeys
+// and the pattern in isSecretKey. Raise it whenever either changes. The
+// router-backup vault records, for each stored text export, the version
+// that last cleaned it, and cleans every copy recorded under an older
+// one again (#1633), so a widened rule reaches copies stored before it.
+const RulesVersion = 1
+
+// Marker wordings: ingest is a fresh export cleaned on arrival; later
+// is a stored copy cleaned again, whose values may have gone at either
+// time.
+const (
+	markerIngest = "removed at ingest"
+	markerLater  = "removed at ingest or later"
+)
+
+// markerPrefix starts every marker line Redact or Reclean writes.
+const markerPrefix = "# mikroview: "
+
 // Redaction reports what Redact took out. Lines are 1-based line
 // numbers **in the returned text**, not in the text handed in: the
 // marker comment occupies line 1, and a value spread over continuation
 // lines is rewritten onto one, so the input's numbering is not the
 // numbering whoever reads the redacted copy will be counting.
+//
+// Count is the values this call removed. Total is every removed value
+// the returned text holds, including those an earlier pass blanked, and
+// Lines names every line holding one: it is what the marker reports.
 type Redaction struct {
 	Count int
+	Total int
 	Lines []int
+
+	wording string
 }
 
 // Marker is the comment Redact prepends, and is empty for a Redaction
@@ -51,16 +76,29 @@ func (r Redaction) Marker() string {
 	for i, n := range r.Lines {
 		nums[i] = strconv.Itoa(n)
 	}
-	return fmt.Sprintf("# mikroview: %d secret values removed at ingest (lines %s)",
-		r.Count, strings.Join(nums, ", "))
+	total, wording := r.Total, r.wording
+	if total < r.Count {
+		total = r.Count
+	}
+	if wording == "" {
+		wording = markerIngest
+	}
+	return fmt.Sprintf("%s%d secret values %s (lines %s)", markerPrefix, total, wording, strings.Join(nums, ", "))
 }
 
 // Redact replaces the value of every `key=value` token whose key is
-// secret (isSecretKey), and prepends the marker comment when it removed anything.
+// secret (isSecretKey), and prepends the marker comment when it removed
+// anything. It is the ingest pass; Reclean is the same pass over a copy
+// already stored.
 //
 // Text with nothing to remove comes back byte-identical, marker
 // comment included: a file that never carried a secret is not annotated
-// to say so.
+// to say so, and a cleaned copy cleaned again changes nothing.
+//
+// Text that already starts with a marker (a copy cleaned under older
+// rules) has it rebuilt, never stacked: when something new is removed,
+// the old marker line is dropped and one new one counts every removed
+// value in the text, old and new (#1633).
 //
 // Continuation lines are followed the same way Parse follows them, so a
 // value wrapped across two physical lines is caught whole. The one
@@ -70,9 +108,26 @@ func (r Redaction) Marker() string {
 // on the second line, which is the one outcome this pass exists to
 // prevent. Lines with nothing removed are copied through untouched.
 func Redact(text string) (string, Redaction) {
-	lines := strings.Split(text, "\n")
+	return redact(text, markerIngest)
+}
+
+// Reclean is Redact for a stored copy being cleaned again with the
+// rules in force (#1633): the same cleaning, but a rebuilt marker says
+// the values went at ingest or later, since some may have gone now.
+func Reclean(text string) (string, Redaction) {
+	return redact(text, markerLater)
+}
+
+func redact(text, wording string) (string, Redaction) {
+	body := text
+	if first, rest, ok := strings.Cut(text, "\n"); ok && isMarkerLine(first) {
+		body = rest
+	} else if !ok && isMarkerLine(text) {
+		body = ""
+	}
+	lines := strings.Split(body, "\n")
 	out := make([]string, 0, len(lines)+1)
-	var red Redaction
+	red := Redaction{wording: wording}
 
 	for i := 0; i < len(lines); {
 		trimmed := strings.TrimSpace(strings.TrimRight(lines[i], "\r"))
@@ -84,7 +139,12 @@ func Redact(text string) (string, Redaction) {
 
 		logical, lastLine := joinContinuation(lines, i)
 		spans := secretSpans(logical)
+		kept := removedCount(logical)
 		if len(spans) == 0 {
+			if kept > 0 {
+				red.Total += kept
+				red.Lines = append(red.Lines, len(out)+1)
+			}
 			out = append(out, lines[i:lastLine+1]...)
 			i = lastLine + 1
 			continue
@@ -103,13 +163,14 @@ func Redact(text string) (string, Redaction) {
 		b.WriteString(logical[prev:])
 
 		red.Count += len(spans)
+		red.Total += len(spans) + kept
 		red.Lines = append(red.Lines, len(out)+1)
 		out = append(out, b.String())
 		i = lastLine + 1
 	}
 
 	if red.Count == 0 {
-		return text, red
+		return text, Redaction{}
 	}
 	// Every recorded line shifts down by one, because the marker is
 	// about to take line 1.
@@ -117,6 +178,33 @@ func Redact(text string) (string, Redaction) {
 		red.Lines[j]++
 	}
 	return red.Marker() + "\n" + strings.Join(out, "\n"), red
+}
+
+// isMarkerLine reports whether line is a marker Redact or Reclean
+// wrote: the prefix, a count, then "secret values removed".
+func isMarkerLine(line string) bool {
+	rest, ok := strings.CutPrefix(strings.TrimRight(line, "\r"), markerPrefix)
+	if !ok {
+		return false
+	}
+	n := 0
+	for n < len(rest) && rest[n] >= '0' && rest[n] <= '9' {
+		n++
+	}
+	return n > 0 && strings.HasPrefix(rest[n:], " secret values removed")
+}
+
+// removedCount is how many secret settings on a logical line already
+// hold the removed marker, as an earlier pass wrote it.
+func removedCount(s string) int {
+	n := 0
+	for _, w := range wordSpans(s) {
+		key, raw, ok := strings.Cut(s[w.start:w.end], "=")
+		if ok && raw == RemovedValue && isSecretKey(key) {
+			n++
+		}
+	}
+	return n
 }
 
 // secretSpan is one `key=value` token Redact must rewrite: the byte

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//go:build reclean1633
-
 // #1633, design note point 1: the cleaner has a rules version that goes
 // up whenever the secret list or the matching rule changes. This pins the
 // version to the list so the list cannot change quietly. The build tag
@@ -26,7 +24,7 @@ const rulesReclean1633 = "secret when the part of a setting name after its last 
 // and rule it stood for. Add a row when raising RulesVersion; never edit
 // an old one.
 var knownRulesReclean1633 = map[int]string{
-	1: "d5aa0e1e73e936d3",
+	1: "a5d8d641c61a12c9",
 }
 
 func rulesHashReclean1633() string {

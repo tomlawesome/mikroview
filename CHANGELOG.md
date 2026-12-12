@@ -132,8 +132,22 @@ rewritten.
   written with a prefix, such as `security.passphrase` in the Wi-Fi section,
   kept its value in the stored export when the router sent it; it is now
   removed like `passphrase` alone, and the Log every rule check refuses it the
-  same way. Cleaning an already cleaned export changes nothing. Exports taken
-  before this fix may still hold such a value.
+  same way. Cleaning an already cleaned export changes nothing.
+
+  More secret settings are blanked: every one MikroTik's documentation lists
+  as sensitive (`ipsec-secret`, `tcp-md5-key`, `eap-password`, `sim-pin` and
+  many more), and any setting whose name contains `password`, `passphrase`,
+  `secret` or `psk`, or ends in `-key`, `-pin` or `-token`. A harmless value
+  with such a name is blanked too.
+
+  Every stored text export is cleaned again with these rules when mikroview
+  starts, and whenever the rules change. A vault locked with a passphrase is
+  cleaned when it is unlocked. Viewing, comparing or downloading an export
+  cleans it on the way out as well.
+
+  Limit: a mikroview backup archive made before this version and kept
+  elsewhere still holds its exports as they were. They are cleaned when that
+  archive is restored.
 
 - **Carry forward no longer crashes on unusual line-break characters**
   (#1629). A config file holding U+0085, U+2028, U+2029 or a carriage return
