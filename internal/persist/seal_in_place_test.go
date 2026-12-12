@@ -294,9 +294,10 @@ func TestAWrongKeyFailsAndLeavesTheSealedFileAlone(t *testing.T) {
 	}
 }
 
-// The seal binds the file's path "as today": sealed bytes copied to another
-// path do not open there.
-func TestTheSealBindsTheFileToItsPath(t *testing.T) {
+// The seal binds the file to its store name (#1450), not its path: sealed
+// bytes opened as another store do not open, and the refused open leaves
+// the file as it was.
+func TestTheSealBindsTheFileToItsStoreName(t *testing.T) {
 	dir := t.TempDir()
 	a := filepath.Join(dir, "users.json")
 	if _, err := NewEncryptedFileBackend(a, "auth", testKey(t, 0x01)).Save(context.Background(), []byte(`{"users":[]}`), 0); err != nil {
