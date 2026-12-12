@@ -28,8 +28,12 @@ type Change struct {
 	To string `json:"to"`
 	// Line is the 1-based line in the text Carry forward was given, 0
 	// when the change is not about one line (the header).
-	Line int    `json:"line"`
-	Note string `json:"note"`
+	Line int `json:"line"`
+	// LineIn says which text Line is in: "before" (the text Carry forward
+	// was given) or "after" (the text it returned). Empty when Line is 0.
+	// Every line Carry forward reports today is in the text it was given.
+	LineIn string `json:"lineIn"`
+	Note   string `json:"note"`
 }
 
 // layoutSections is layout 1 (owner, 2026-09-25): every top-level key in
@@ -213,14 +217,14 @@ func rewriteForward(text, writtenBy string) (string, []Change, []TextProblem) {
 				continue
 			}
 			if to := removed.RenamedTo; to != "" && parentPath(to) == prefix && renameKeyInPlace(lines, k, lastPathPart(to)) {
-				changes = append(changes, Change{Kind: "renamed", Key: path, To: to, Line: k.Line, Note: fmt.Sprintf(
+				changes = append(changes, Change{Kind: "renamed", Key: path, To: to, Line: k.Line, LineIn: "before", Note: fmt.Sprintf(
 					"renamed in %s: %s", removed.Version, removed.Why)})
 				continue
 			}
 			for l := first; l <= last; l++ {
 				drop[l-1] = true
 			}
-			changes = append(changes, Change{Kind: "removed", Key: path, To: removed.RenamedTo, Line: k.Line, Note: fmt.Sprintf(
+			changes = append(changes, Change{Kind: "removed", Key: path, To: removed.RenamedTo, Line: k.Line, LineIn: "before", Note: fmt.Sprintf(
 				"removed in %s: %s", removed.Version, removed.Why)})
 		}
 	}
@@ -391,7 +395,7 @@ func rewriteForward(text, writtenBy string) (string, []Change, []TextProblem) {
 		if sec < len(layoutSections) {
 			where = "into " + layoutSections[sec].Name
 		}
-		changes = append(changes, Change{Kind: "moved", Key: s.key, Line: s.origAt, Note: "moved " + where})
+		changes = append(changes, Change{Kind: "moved", Key: s.key, Line: s.origAt, LineIn: "before", Note: "moved " + where})
 	}
 
 	var out []textLine

@@ -329,8 +329,11 @@ func (s *Server) handleSetupCommands(w http.ResponseWriter, r *http.Request) {
 	// the ingest channel that is already open, so the only thing it
 	// waits on beyond the address is the token -- the same precondition
 	// step 4 has.
+	// Read once: the open/closed decision and the script must agree (A2-R4).
+	backupPort := ""
 	if !httpsTransport {
-		if s.SetupInstance.BackupPortNow() == "" {
+		backupPort = s.SetupInstance.BackupPortNow()
+		if backupPort == "" {
 			backupBlockedKeys = append(backupBlockedKeys, "backups-off")
 		}
 		// #1264 finding 5: Vault.Enabled() alone cannot tell "no key
@@ -369,7 +372,7 @@ func (s *Server) handleSetupCommands(w http.ResponseWriter, r *http.Request) {
 			// req.Address carries -- same reasoning SyslogCommands' Hostname
 			// call gives for stripping the web port off before pairing it
 			// with the syslog port.
-			backupCommands = routeros.BackupScript(routeros.Hostname(req.Address), s.SetupInstance.BackupPortNow(), req.Device, req.Token, dialect)
+			backupCommands = routeros.BackupScript(routeros.Hostname(req.Address), backupPort, req.Device, req.Token, dialect)
 			backupScheduleCommands = routeros.BackupScheduleCommands(dialect)
 		}
 	}

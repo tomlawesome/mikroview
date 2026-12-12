@@ -174,8 +174,8 @@ describe('Carry forward', () => {
     vi.mocked(carryForwardConfig).mockResolvedValue({
       text: '# schema: 8\nlisten:\n  syslog: ":5514"\n',
       changes: [
-        { kind: 'renamed', key: 'listen.syslogUdp', to: 'listen.syslog', line: 3, note: 'renamed in v0.2.0' },
-        { kind: 'removed', key: 'store.maxEvents', to: '', line: 0, note: 'no longer used' },
+        { kind: 'renamed', key: 'listen.syslogUdp', to: 'listen.syslog', line: 3, lineIn: 'after', note: 'renamed in v0.2.0' },
+        { kind: 'removed', key: 'store.maxEvents', to: '', line: 0, lineIn: '', note: 'no longer used' },
       ],
       problems: [{ line: 3, key: 'listen.syslog', severity: 'warning', message: 'check the port' }],
     })

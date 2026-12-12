@@ -399,10 +399,11 @@
             <ul class="changes">
               {#each ed.changes as c, i (i)}
                 <li>
-                  <button type="button" class="row" onclick={() => goToLine(c.line)} disabled={!(c.line > 0)}>
+                  <button type="button" class="row" onclick={() => c.lineIn !== 'before' && goToLine(c.line)} disabled={!(c.line > 0) || c.lineIn === 'before'}>
                     <span class="kind">{c.kind}</span>
                     <code>{c.key}</code>
                     {#if c.to}{' '}<span class="to">→ <code>{c.to}</code></span>{/if}
+                    {#if c.line > 0 && c.lineIn === 'before'}<span class="note">line {c.line} before</span>{/if}
                     {#if c.note}<span class="note">{c.note}</span>{/if}
                   </button>
                 </li>
@@ -440,6 +441,8 @@
           <h3>Snapshots</h3>
           {#if ed.snapshotsError}
             <FailureLine verb="list" thing="the snapshots" said={ed.snapshotsError} />
+          {:else if ed.snapshotsUnavailable}
+            <p class="quiet">{ed.snapshotsUnavailable}</p>
           {:else if ed.snapshotsLoaded && ed.snapshots.length === 0}
             <p class="quiet">None yet. Snapshot keeps a copy of the text; Carry forward keeps one of the file before it changes anything.</p>
           {/if}
