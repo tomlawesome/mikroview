@@ -169,8 +169,7 @@ rewritten.
   flag actions are saved before the page is told they worked. A busy range of
   unknown senders also no longer pushes out a router that keeps retrying.
 - **Marking a host, a baseline verdict, and an "expected" verdict or its undo
-  now survive a power cut right after the click** (#1637), like the other
-  admin actions.
+  now survive a power cut right after the click** (#1637).
 - **The browser reads IPv6 addresses as the server does** (#1486). A public
   IPv6 address now gets the investigate button and counts as outside, a
   private or link-local one counts as inside, and `networks.home` IPv6 prefixes

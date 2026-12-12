@@ -170,15 +170,16 @@ func (s *Server) handleFlagsVerdict(w http.ResponseWriter, r *http.Request) {
 	// expected verdict is a read-modify-write across two stores (this
 	// flag's expectation, and the device's inverted entry), and two
 	// verdicts on the same device interleaving would let one's promotion
-	// land inside the other's withdrawal. Held for the whole handler, not
-	// per store call, because it is the compound operation that has to be
-	// atomic -- the same reasoning definitionsEnabledScopeMu records for
+	// land inside the other's withdrawal. Held for the whole in-memory
+	// change, not per store call, because it is the compound operation
+	// that has to be atomic -- the same reasoning definitionsEnabledScopeMu records for
 	// its own pair of calls. Released before the durable save below
 	// (#1637 A7-R1), so a stalled disk holds up this request only, not
 	// every other verdict. That changes when the save runs, not what it
 	// saves: each store hands its writer a whole snapshot at every
 	// mutation, and the writer saves the newest, so a flush that a later
 	// verdict overtakes saves that verdict's state too, never an older one.
+	var withdrawing bool
 	f, touchedDefinitions, ok := func() (flags.Flag, bool, bool) {
 		s.verdictWatchlistMu.Lock()
 		defer s.verdictWatchlistMu.Unlock()
@@ -200,6 +201,7 @@ func (s *Server) handleFlagsVerdict(w http.ResponseWriter, r *http.Request) {
 		}
 
 		touchedDefinitions := prior.Verdict == flags.VerdictExpected || req.Verdict == flags.VerdictExpected
+		withdrawing = prior.Verdict == flags.VerdictExpected && req.Verdict != flags.VerdictExpected
 		now := time.Now()
 		f, ok := s.Flags.SetVerdict(id, req.Verdict, actor, req.Note, now)
 		if !ok {
@@ -232,7 +234,7 @@ func (s *Server) handleFlagsVerdict(w http.ResponseWriter, r *http.Request) {
 	if req.Note != "" {
 		detail += ", with note"
 	}
-	flushAdminWrite(r, "flag.verdict", s.verdictStoresFlush(touchedDefinitions))
+	flushAdminWrite(r, "flag.verdict", s.verdictStoresFlush(touchedDefinitions, withdrawing))
 	s.Audit.Record(actor, "flag.verdict", id, detail)
 	writeJSON(w, http.StatusOK, f)
 }
@@ -242,13 +244,22 @@ func (s *Server) handleFlagsVerdict(w http.ResponseWriter, r *http.Request) {
 // when the verdict permitted destinations there or took them back
 // (#1637 A7-F2). One flush, one deadline and at most one warning for
 // the request, as flushAdminWrite expects.
-func (s *Server) verdictStoresFlush(definitions bool) func(context.Context) error {
+//
+// The order matters if power is lost between the two saves. Setting
+// "expected" saves the flag first, so the record of what it permitted
+// reaches disk before the permitted destinations do. Taking destinations
+// back saves the definitions first, so the disk never holds permitted
+// destinations whose flag no longer records them: nothing could then
+// take them back (withdrawPermittedFor treats no record as done).
+func (s *Server) verdictStoresFlush(definitions, withdrawing bool) func(context.Context) error {
 	return func(ctx context.Context) error {
-		err := s.Flags.Flush(ctx)
-		if definitions {
-			err = errors.Join(err, s.Definitions.Flush(ctx))
+		if !definitions {
+			return s.Flags.Flush(ctx)
 		}
-		return err
+		if withdrawing {
+			return errors.Join(s.Definitions.Flush(ctx), s.Flags.Flush(ctx))
+		}
+		return errors.Join(s.Flags.Flush(ctx), s.Definitions.Flush(ctx))
 	}
 }
 
@@ -364,7 +375,7 @@ func (s *Server) handleFlagsVerdictUndo(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	flushAdminWrite(r, "flag.verdict_undo", s.verdictStoresFlush(touchedDefinitions))
+	flushAdminWrite(r, "flag.verdict_undo", s.verdictStoresFlush(touchedDefinitions, true))
 	s.Audit.Record(actor, "flag.verdict_undo", id, "")
 	writeJSON(w, http.StatusOK, f)
 }
