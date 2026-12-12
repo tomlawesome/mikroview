@@ -53,7 +53,7 @@
 //	host register, shares      hosts.isPublicIP                (*Scope).IsPublic, except that a zoned
 //	the browser's isPublicIp                                  address or text that is not an address is
 //	                                                          not public (the browser's grammar refuses
-//	                                                          both).
+//	                                                          both), and all of 0/8 is not public.
 //
 //	dossier peer display      dossier.scopeOf                 "local" if private, loopback, link-local
 //	scope                                                     unicast, any multicast, unspecified or in

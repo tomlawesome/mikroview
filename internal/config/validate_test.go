@@ -540,7 +540,7 @@ func TestKeyRequiredNoKeyStillSaysHowToMakeOneButOnlyWhenNoneExists(t *testing.T
 	out := Report([]Problem{p})
 	// Private from the start, and refuses to replace a key already there.
 	cmd := "(umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key)"
-	for _, want := range []string{"no key is mounted", cmd, "if no key exists yet", "Never write a new key over one that exists", "only if no key exists yet"} {
+	for _, want := range []string{"no key is mounted", cmd, cmd + " && sudo chown 1000:1000 mikroview/keys/history.key", "if no key exists yet", "Never write a new key over one that exists", "only if no key exists yet"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no-key refusal lacks %q:\n%s", want, out)
 		}

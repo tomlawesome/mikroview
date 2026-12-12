@@ -2700,7 +2700,7 @@ paths:
           description: >-
             The body is invalid, flagID names no flag, or the range is refused
             (not IPv4, too broad, not public, or one of the router's own).
-            Plain text naming the rule.
+            The problem detail names the rule.
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '401':
@@ -3264,7 +3264,7 @@ paths:
               schema: {$ref: '#/components/schemas/IngestAck'}
         '400':
           description: >-
-            The payload did not decode or validate (plain text naming the
+            The payload did not decode or validate (the problem detail names the
             reason).
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
