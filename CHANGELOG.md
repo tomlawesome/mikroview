@@ -136,6 +136,15 @@ rewritten.
 - **Carry forward keeps blank lines inside multi-line values** (#1626). Runs
   of blank lines inside a `|` or `>` value were reduced to one. They now stay
   as written. Runs of blank lines between settings are still reduced to one.
+- **Carry forward removes all of an old setting's value** (#1658). Removing a
+  setting whose value ran over several lines left the rest of the value behind,
+  where it became part of the setting above. The whole value now goes. A `|+`
+  or `>+` value next to a removed setting, or a `|` or `>` value on the last
+  line of a file with no final line break, no longer gains a line break.
+- **Carry forward handles a byte-order mark** (#1659). A config file starting
+  with the invisible byte-order mark some Windows editors add came out broken,
+  with the mark moved below the header. The mark is now dropped and the file
+  is rewritten as it would be without it.
 - **The doors panel shows rules that accept new connections** (#1638). An
   input accept rule with `connection-state=new`, or with a negated state such
   as `!invalid`, lets new connections in from the internet and now shows as a
