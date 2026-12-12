@@ -142,7 +142,11 @@ rewritten.
   the GeoIP state again each time Settings opens. A session that has really
   expired now signs you out even while the "new version" banner is up. The
   hint over rules that cannot be ticked names both causes.
-
+- **Config editor follow-ups** (#1637, #1547). Log every rule's analyse step
+  now shows why an export was refused instead of raw JSON. Carry forward says
+  which text each line number refers to ("line 7 before" is not a jump). The
+  snapshot list shows why snapshots cannot be kept instead of "None yet". The
+  setup commands read the drop-box port once per request.
 - **Signing out no longer leaves a failed-request line in the browser
   console** (#1640). A request for events still in flight when you sign out
   is now cancelled instead of coming back refused.

@@ -811,3 +811,39 @@ func TestValidSetupDeviceLengthMatchesTokenStore(t *testing.T) {
 		t.Errorf("a device name one character over gauntlet.MaxDeviceIDLen (%d) was accepted", gauntlet.MaxDeviceIDLen)
 	}
 }
+
+// TestHandleSetupCommandsReadsTheDropBoxPortOnce covers A2-R4 (#1637): the
+// handler decides whether the drop box is open and then renders the port into
+// the SFTP script. Both must come from one reading of BackupPort, so a port
+// that changes during the request cannot leave the open/closed decision and the
+// script disagreeing. Today the port is read twice (setupcommands.go, the
+// backups-off check and the BackupScript call), so the script gets the later
+// value and the read count is 2.
+func TestHandleSetupCommandsReadsTheDropBoxPortOnce(t *testing.T) {
+	s, _ := newTestServer(t)
+	reads := 0
+	s.SetupInstance.BackupPort = func() string {
+		reads++
+		if reads == 1 {
+			return "47022"
+		}
+		return "47023"
+	}
+	v, err := backupvault.Open(t.TempDir(), testRetentionKey(t), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Vault = v
+	ts := httptest.NewServer(s.mux())
+	defer ts.Close()
+
+	got := postSetupCommands(t, ts.URL, setupCommandsRequest{
+		Address: "10.0.40.5:8443", Token: "tok-123", Device: "rb5009",
+	})
+	if reads != 1 {
+		t.Errorf("BackupPort read %d times in one request, want exactly 1", reads)
+	}
+	if !strings.Contains(got.Steps.Backup.Commands, "port=47022") || strings.Contains(got.Steps.Backup.Commands, "port=47023") {
+		t.Errorf("backup commands = %q, want the port from the single reading (47022)", got.Steps.Backup.Commands)
+	}
+}
