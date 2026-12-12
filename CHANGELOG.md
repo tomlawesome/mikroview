@@ -170,6 +170,46 @@ rewritten.
 - **Removing a router is written to the audit log before its key is revoked**
   (#1547), so a crash part-way still leaves the record. A key that could not
   be revoked gets a second line, "removed router …, key not revoked".
+- **Router exports lose prefixed secrets too** (#1633). A secret setting
+  written with a prefix, such as `security.passphrase` in the Wi-Fi section,
+  kept its value in the stored export when the router sent it; it is now
+  removed like `passphrase` alone, and the Log every rule check refuses it the
+  same way. Cleaning an already cleaned export changes nothing.
+
+  More secret settings are blanked: every one MikroTik's documentation lists
+  as sensitive (`ipsec-secret`, `tcp-md5-key`, `eap-password`, `sim-pin` and
+  many more), and any setting whose name contains `password`, `passphrase`,
+  `secret` or `psk`, or ends in `-key`, `-pin` or `-token`. A harmless value
+  with such a name is blanked too, except `public-key` (a WireGuard peer's
+  public key), which is kept. Only a setting MikroTik documents as sensitive
+  makes the Log every rule check refuse an export; one caught by the name
+  alone is blanked but never refused, so a WireGuard router's export is
+  accepted.
+
+  Secrets inside scripts are blanked as well, in a script's `source=`, a
+  scheduler's `on-event=`, a netwatch script or any other quoted value such as
+  a comment: the value of a secret setting (the drop-box password in the
+  `mv-backup` script); a variable or array key with a secret name, however it
+  is spelt (`:local apiKey`, `API_KEY`, `botToken`, `pass`, `pwd`,
+  `{"password"=...}`); and, in the script's own text, the value of an
+  `Authorization:`, `X-Auth-Key:` or `X-API-Key:` header (the ingest token in
+  the push script), a URL's password (`user:pass@`), a URL parameter with a
+  secret name (`token=`, `api_key=`, `password=`, `pass=`, `pwd=`) and a
+  Telegram bot token. Where a secret's end inside a string is unclear,
+  everything to the end of that string goes. The rest of the script is kept
+  as it was. A firewall layer7 `regexp=` pattern is not searched, since it
+  only describes text to match. A secret held anywhere else in a script, such
+  as in a message text or under a name like `x`, is not recognised and stays.
+
+  Every stored text export is cleaned again with these rules when mikroview
+  starts, and whenever the rules change. A vault locked with a passphrase is
+  cleaned when it is unlocked. Viewing, comparing or downloading an export
+  cleans it on the way out as well.
+
+  Limit: a mikroview backup archive made before this version and kept
+  elsewhere still holds its exports as they were. They are cleaned when that
+  archive is restored.
+
 - **Carry forward no longer crashes on unusual line-break characters**
   (#1629). A config file holding U+0085, U+2028, U+2029 or a carriage return
   on its own could crash Carry forward in the config editor, or come out with
