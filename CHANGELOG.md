@@ -128,6 +128,21 @@ rewritten.
 
 ### Fixed
 
+- **A failed load now says so and offers "Try again"** (#1547). The home
+  networks list, the blocklist builder and the setup wizard's last step each
+  showed nothing, or a stuck message, when they could not load. Each now
+  shows a message and a button that tries again.
+- **The doors panel no longer says nothing arrived, and checks UDP too**
+  (#1637). A router with no doors no longer claims no traffic arrived. The
+  suggested nmap check lists TCP ports only, and a second line with `-sU`
+  lists the UDP ports when there are any.
+- **Small fixes to scope, keys and sign-out** (#1637). An event with an
+  unreadable address no longer shows under Internal or External. After a failed
+  GeoIP key save the panel shows what the server really holds, and it reads
+  the GeoIP state again each time Settings opens. A session that has really
+  expired now signs you out even while the "new version" banner is up. The
+  hint over rules that cannot be ticked names both causes.
+
 - **Signing out no longer leaves a failed-request line in the browser
   console** (#1640). A request for events still in flight when you sign out
   is now cancelled instead of coming back refused.

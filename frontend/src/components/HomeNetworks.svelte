@@ -20,10 +20,17 @@
 
   // null until it answers.
   let listed = $state<string[] | 'failed' | null>(null)
-  fetchNetworks().then(
-    (home) => (listed = home),
-    () => (listed = 'failed'),
-  )
+  function load() {
+    fetchNetworks().then(
+      (home) => (listed = home),
+      () => (listed = 'failed'),
+    )
+  }
+  load()
+  function retry() {
+    listed = null
+    load()
+  }
 
   // One answer per router; an id with no entry has not answered yet.
   const answers = new SvelteMap<string, RouterIPAddress[] | 'failed'>()
@@ -106,6 +113,7 @@
 <div class="wrows">
   {#if listed === 'failed'}
     <p class="intro">{NO_ANSWER}</p>
+    <button type="button" class="retry" onclick={retry}>Try again</button>
   {:else if listed && listed.length === 0}
     <p class="intro">
       <b>Nothing listed.</b> That is right unless your own devices use public addresses, such as an IPv6 prefix from
@@ -216,6 +224,16 @@
     font-family: var(--font-mono);
     font-size: 11.5px;
     color: var(--fg);
+  }
+
+  .retry {
+    margin-top: 8px;
+    padding: 5px 10px;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    color: var(--fg);
+    cursor: pointer;
   }
 
   .nnote {

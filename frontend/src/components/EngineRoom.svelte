@@ -122,7 +122,7 @@
       })
     detectorSettingsState.refresh().catch(() => {})
     versionState.ensureLoaded().catch(() => {})
-    geoipState.ensureLoaded().catch(() => {})
+    geoipState.refresh().catch(() => {})
     // 403s for a non-admin (see persistenceState's own doc comment) --
     // the disk group's `state` row is simply left out for that caller,
     // same swallow-and-degrade shape as fetchSetupStatus above.
