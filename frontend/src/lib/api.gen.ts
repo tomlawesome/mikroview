@@ -19,6 +19,14 @@ export const DEFAULT_HOST_QUIET_AFTER_NS = 86400000000000;
 // from internal/config.DefaultHostQuietAfter
 
 /**
+ * HistoryHeldWhileOffCode is the live entry's code: history is off, but
+ * retained day files are still on disk (#1354). The frontend keys the
+ * entry's link to the disk card on it.
+ */
+export const HISTORY_HELD_WHILE_OFF_CODE = 'history-held-while-off';
+// from internal/api.HistoryHeldWhileOffCode
+
+/**
  * MaxGenerations is how many generations the vault keeps per router
  * before the oldest is dropped (#394, owner decision 2026-09-05).
  */
@@ -523,6 +531,48 @@ export interface ConfigEditorSummary {
   changedSinceStart: boolean;
 }
 // from internal/api.editorSummaryResponse
+
+/**
+ * ConfigProblem is one thing wrong with the running configuration,
+ * surfaced so an operator sees it in the app rather than only in a
+ * startup log line that scrolled past weeks ago.
+ *
+ * Deliberately declared here rather than imported from internal/config:
+ * internal packages stay leaves (same reasoning internal/detect gives
+ * for duplicating config's thresholds rather than importing it). main.go
+ * converts across at wiring time.
+ */
+export interface ConfigProblem {
+  code: string;
+  key: string;
+  /**
+   * Message never contains a secret's value -- internal/config's
+   * validation is responsible for that, and has a test asserting it.
+   */
+  message: string;
+  /**
+   * Applied is the safe default substituted for a bad value. This is
+   * what makes clamping defensible rather than a silent override, so
+   * dropping it from the response would change the ethics of the
+   * feature, not just its presentation.
+   */
+  applied?: string;
+  remediation?: string;
+  /**
+   * Severity is "warning" for a live finding that is not a setting being
+   * ignored -- the banner draws those apart from the startup list,
+   * whose heading says "being ignored". Empty for the startup list.
+   */
+  severity?: ConfigProblemSeverity;
+}
+// from internal/api.ConfigProblem
+
+/**
+ * ConfigProblemSeverity is ConfigProblem.Severity's closed set of wire
+ * words (#1648).
+ */
+type ConfigProblemSeverity = 'warning';
+// from internal/api.ConfigProblemSeverity
 
 /**
  * snapshotGetResponse is GET /api/config/snapshots/{id}: the summary

@@ -2,7 +2,6 @@
 
 import { NO_ANSWER, wordsForStatus } from './plainWords'
 import { parseAddress, parseCidr } from './addressMatch'
-import type { ConfigProblem } from './configProblems.svelte'
 import type { Upgrade } from './upgrade.svelte'
 import type { ConfigUpgradeResponse } from './configUpgrade'
 import type {
@@ -26,6 +25,7 @@ import type {
   RouterTableResponse,
   RouterWireguardTunnels,
   SeenField,
+  ConfigProblem,
   SeenValue,
   SeenValuesResponse,
   ServingResponse,

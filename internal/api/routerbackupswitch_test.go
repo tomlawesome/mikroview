@@ -325,8 +325,8 @@ func TestRouterBackupSwitchChangedBannerShowsARecentChange(t *testing.T) {
 	if !ok {
 		t.Fatal("a change from moments ago reported no banner")
 	}
-	if p.Severity != "warn" {
-		t.Errorf("severity = %q, want warn", p.Severity)
+	if p.Severity != ConfigProblemWarning {
+		t.Errorf("severity = %q, want warning", p.Severity)
 	}
 	if !strings.Contains(p.Message, "alice") || !strings.Contains(p.Message, "opened") {
 		t.Errorf("message %q does not name who opened it", p.Message)
