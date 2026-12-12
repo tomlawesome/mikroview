@@ -141,7 +141,6 @@ rewritten.
   whose ranges nest (AWS) now gives the inner range's region.
 - **Backup notices name config snapshots** (#1547). The success notice and
   the world-readable refusal now list them among what the file holds.
-
 - **Removing a router says it revokes the router's ingest key** (#1547). The
   confirm step now says so.
 - **A router removed without its key being revoked leaves the list** (#1547).
