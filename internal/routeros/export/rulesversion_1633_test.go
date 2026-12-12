@@ -25,6 +25,9 @@ var namesReclean1633 = []string{
 	"public-key", "remote-public-key", "peer-public-key", "wg.public-key",
 	"keyboard", "monkey", "pinned", "hotkey", "keyring", "tokens", "private-algo",
 	"key.size", "name", "comment", "interface",
+	// Version 3: script strings and variable names are matched after
+	// normalising (apiKey, api_key, API_KEY -> api-key; botToken -> bot-token).
+	"api-key", "bot-token",
 }
 
 // knownRulesReclean1633 is every rules version and the hash of the answers
@@ -33,6 +36,10 @@ var namesReclean1633 = []string{
 var knownRulesReclean1633 = map[int]string{
 	1: "7fe51c0bb35f3cfb",
 	2: "235e8cdbdea467f8",
+	// Version 3: the documented list is unchanged; Redact also searches the
+	// strings inside script bodies and normalises variable names. The hash
+	// moves because the fixed name list above gained the normalised forms.
+	3: "0f2324aa6be3e97c",
 }
 
 func answersHashReclean1633(answer func(string) bool) string {
