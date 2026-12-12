@@ -355,6 +355,10 @@ workflow:
     - !reference [.batch-intake, job_rule]
     - !reference [.dev_or_mr_code_frontend, rules]
 
+# A merge request into preview: the one rule most test and gate jobs add beside
+# their .dev_or_mr* ones. A scalar anchor, because some uses add `changes:`.
+.on_preview_mr: &on_preview_mr '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview"'
+
 # #1472: the two pipelines that publish the product image -- a push to
 # preview (a dev -> preview promotion landing) and a push of a v* release
 # tag. Build once, test the built bytes, promote by digest: build:image
@@ -364,10 +368,6 @@ workflow:
 # merge requests and dev add these rules beside their .dev_or_mr* ones;
 # the publish jobs run on these alone. Not docs-gated: a release is never
 # skipped because its last commit touched prose.
-# A merge request into preview: the one rule most test and gate jobs add beside
-# their .dev_or_mr* ones. A scalar anchor, because some uses add `changes:`.
-.on_preview_mr: &on_preview_mr '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview"'
-
 .publish_ref:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "preview"'
@@ -495,7 +495,7 @@ workflow:
     - *reuse_gate
 
 # The registry login the publishing and pulling jobs share. The two jobs that
-# log in differently (publish:channel pipes printf, not echo; the upgrade
+# log in differently (publish:ghcr pipes printf, not echo; the upgrade
 # fixture job chains the pull onto the login's exit status) keep their own.
 .registry_login:
   script:

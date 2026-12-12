@@ -687,7 +687,8 @@ else:
     if str(job.get("timeout")) != "10m": errs.append("release_readiness timeout is not 10m")
     if str((job.get("variables") or {}).get("GIT_DEPTH")) != "0": errs.append("release_readiness GIT_DEPTH is not 0")
     txt = yaml.dump(job)
-    for need in ("apk add --no-cache git python3", "release-readiness.py --target", "--remote origin", ".git_safe", "CI_COMMIT_SHA"):
+    if ".git_safe" in txt: txt += yaml.dump(doc.get(".git_safe") or {})
+    for need in ("apk add --no-cache git python3", "release-readiness.py --target", "--remote origin", "safe.directory", "CI_COMMIT_SHA"):
         if need not in txt: errs.append("release_readiness script lacks %r" % need)
     rs = " ".join(str(r) for r in rules_of(job))
     if "preview" not in rs: errs.append("release_readiness rules do not name preview")
