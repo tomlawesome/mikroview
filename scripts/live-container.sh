@@ -275,7 +275,18 @@ EOF
       --data-binary @- \
       "https://$BIND:$HTTP_PORT/api/auth/register" >/dev/null
 
+  # The admin must hold a second factor (#1253): without one every scenario's
+  # first ordinary request is refused. The secret is exported because the
+  # browser phase needs it to finish sign-in.
+  # shellcheck disable=SC2086
+  totp_secret="$(mv_enrol_totp "https://$BIND:$HTTP_PORT" "$MV_DIR/admin.cookies" "$MV_PASS" \
+    "$MV_DIR/totp-last-counter" $CURL_TLS)" || {
+    log "could not enrol the admin's second factor"
+    return 1
+  }
+
   echo "export MV_URL=https://$BIND:$HTTP_PORT"
+  echo "export MV_TOTP_SECRET=$totp_secret"
   echo "export MV_USER=$MV_USER"
   echo "export MV_PASS=$MV_PASS"
   echo "export MV_DIR=$MV_DIR"
@@ -286,6 +297,8 @@ EOF
 # with live-env.sh (#1523) and dial "$SYSLOG_TLS_HOST":"$SYSLOG_TLS_PORT".
 # shellcheck source=lib/live-feed.sh
 . "$(cd "$(dirname "$0")" && pwd -P)/lib/live-feed.sh"
+# shellcheck source=lib/live-totp.sh
+. "$(cd "$(dirname "$0")" && pwd -P)/lib/live-totp.sh"
 
 logs() { docker logs "$APP_NAME" 2>&1; }
 
