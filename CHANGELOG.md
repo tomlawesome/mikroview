@@ -131,6 +131,17 @@ rewritten.
 - **Signing out no longer leaves a failed-request line in the browser
   console** (#1640). A request for events still in flight when you sign out
   is now cancelled instead of coming back refused.
+- **The wrong-name hint no longer offers the client's address as a host**
+  (#1547). The log line now says to add the name you typed to `tls.hosts`.
+- **The recovery-key error speaks of recovery keys** (#1547). Without a
+  store path it no longer says "create a user".
+- **Stale country-data download files are cleaned up** (#1547). Leftovers
+  from a killed download, older than a day, are removed at startup.
+- **Nested address ranges show the most specific detail** (#1547). A feed
+  whose ranges nest (AWS) now gives the inner range's region.
+- **Backup notices name config snapshots** (#1547). The success notice and
+  the world-readable refusal now list them among what the file holds.
+
 - **Carry forward no longer crashes on unusual line-break characters**
   (#1629). A config file holding U+0085, U+2028, U+2029 or a carriage return
   on its own could crash Carry forward in the config editor, or come out with
