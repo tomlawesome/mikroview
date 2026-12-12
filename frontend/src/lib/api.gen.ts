@@ -3,6 +3,75 @@
 // To change a type, change the Go struct, then run: go run ./scripts/apitypes
 
 /**
+ * DefaultHostQuietAfter is how long a host may be silent before the map
+ * calls it quiet, owner-ratified at 24 hours on 2026-09-07.
+ *
+ * The number it replaced was ten minutes, chosen in slice B before
+ * anything drew it. The owner's correction was that ten minutes is not
+ * evidence of anything -- a laptop with its lid shut over lunch is not a
+ * host that has gone away -- and that presence is only worth drawing at
+ * the scale of a working day.
+ *
+ * Generated into the front end as DEFAULT_HOST_QUIET_AFTER_NS (nanoseconds,
+ * a Go duration's own unit); the front end divides it down to milliseconds.
+ */
+export const DEFAULT_HOST_QUIET_AFTER_NS = 86400000000000;
+// from internal/config.DefaultHostQuietAfter
+
+/**
+ * MaxGenerations is how many generations the vault keeps per router
+ * before the oldest is dropped (#394, owner decision 2026-09-05).
+ */
+export const MAX_GENERATIONS = 10;
+// from internal/backupvault.MaxGenerations
+
+/** NATChainDst is the destination-NAT chain. */
+export const NAT_CHAIN_DST = 'dstnat';
+// from internal/routeros.NATChainDst
+
+/** NATChainSrc is the source-NAT chain. */
+export const NAT_CHAIN_SRC = 'srcnat';
+// from internal/routeros.NATChainSrc
+
+/** StepBackup is record 6: backing up the router. */
+export const STEP_BACKUP = 6;
+// from internal/setup.StepBackup
+
+/**
+ * StepBlocklist is record 8 (#1360): the first-run tail that offers the
+ * blocklist builder after the wizard's steps. The operator's "Not now"
+ * marks it skipped through POST /api/setup/mark; the server witnesses it
+ * the first time a push reports a blocklist list holding entries
+ * (internal/api's ingest handler). Either one retires the tail.
+ */
+export const STEP_BLOCKLIST = 8;
+// from internal/setup.StepBlocklist
+
+/** StepCA is record 1: the instance's certificate. */
+export const STEP_CA = 1;
+// from internal/setup.StepCA
+
+/** StepName is record 5: naming the router. */
+export const STEP_NAME = 5;
+// from internal/setup.StepName
+
+/** StepPush is record 4: the first push. */
+export const STEP_PUSH = 4;
+// from internal/setup.StepPush
+
+/** StepRegister is record 7: registering the router. */
+export const STEP_REGISTER = 7;
+// from internal/setup.StepRegister
+
+/** StepRules is record 3: the logging rules. */
+export const STEP_RULES = 3;
+// from internal/setup.StepRules
+
+/** StepSyslog is record 2: the first syslog connection. */
+export const STEP_SYSLOG = 2;
+// from internal/setup.StepSyslog
+
+/**
  * Action is what the rule that logged an event did with the packet. The
  * front end keys its per-action tables on it, so a new value here fails
  * svelte-check until every table has it (#437).

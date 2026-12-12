@@ -568,6 +568,11 @@ type Baseline struct {
 // evidence of anything -- a laptop with its lid shut over lunch is not a
 // host that has gone away -- and that presence is only worth drawing at
 // the scale of a working day.
+//
+// Generated into the front end as DEFAULT_HOST_QUIET_AFTER_NS (nanoseconds,
+// a Go duration's own unit); the front end divides it down to milliseconds.
+//
+//apitype:const DEFAULT_HOST_QUIET_AFTER_NS
 const DefaultHostQuietAfter = 24 * time.Hour
 
 // Audit configures internal/audit's persisted admin-action accountability

@@ -224,16 +224,16 @@ func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
 		// belongs there if #1221's gap is ever seen on that step too.
 		now := time.Now()
 		if receipt, ok := caSatisfied(sources); ok {
-			s.Setup.NoteWitnessed(1, receipt, now)
+			s.Setup.NoteWitnessed(setup.StepCA, receipt, now)
 		}
 		if receipt, ok := syslogSatisfied(devices); ok {
-			s.Setup.NoteWitnessed(2, receipt, now)
+			s.Setup.NoteWitnessed(setup.StepSyslog, receipt, now)
 		}
 		if receipt, ok := rulesSatisfied(devices); ok {
-			s.Setup.NoteWitnessed(3, receipt, now)
+			s.Setup.NoteWitnessed(setup.StepRules, receipt, now)
 		}
 		if receipt, ok := pushSatisfied(devices); ok {
-			s.Setup.NoteWitnessed(4, receipt, now)
+			s.Setup.NoteWitnessed(setup.StepPush, receipt, now)
 		}
 
 		marks = s.Setup.Marks()

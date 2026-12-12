@@ -746,6 +746,9 @@ lint:script-tests:
     - apk add --no-cache bash git python3 py3-yaml nodejs coreutils openssl jq >/dev/null
     - git config --global --add safe.directory "$CI_PROJECT_DIR"
     - bash scripts/ci-changed-paths-guard.test.sh
+    # #1645: the test:go-docs package list and -run pattern against the Go tests
+    # that read docs.
+    - bash scripts/ci-docs-tests-guard.test.sh
     - bash scripts/ci-reuse-gate.test.sh
     - bash scripts/gate-remote.test.sh
     - bash scripts/coverage-floor.test.sh
@@ -1047,6 +1050,44 @@ test:go:
       - coverage-unit.out
       - coverage-program.out
     expire_in: 1 week
+
+test:go-docs:
+  stage: test
+  # #1645: a merge request into batch-a or batch-b skips test:go (batch
+  # intake: the heavy jobs run once, on the batch-to-dev merge request), so
+  # a README or docs/ edit could break a Go test that asserts on that text
+  # and nobody saw it until the batch merged (!1385 and TestDocsState-
+  # TheMinimumRouterOS). This job runs just those tests, and only there:
+  # everywhere else test:go already runs them. It starts when a file such a
+  # test reads has changed. light, no `-race` and no coverage: it is a few
+  # packages compiled once, not the suite.
+  #
+  # The package list and the -run pattern are variables so that
+  # scripts/ci-docs-tests-guard.py (run by lint:script-tests) can read them:
+  # it goes red when a Go test starts reading a doc file and is not listed
+  # here, when a listed name stops being such a test, or when a file a test
+  # names is not in the changes: list below. Regenerate by running the guard.
+  # #1537: uses no other job's output, so it starts at once.
+  needs:
+    - {job: release_readiness, optional: true}
+  tags: [light]
+  image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
+  <<: *git_safe
+  variables:
+    DOCS_TEST_PACKAGES: ". ./internal/api ./internal/authe2e ./internal/config ./internal/routeros"
+    DOCS_TEST_RUN: "^(TestCACertDocRowDoesNotExcludeTLSDisabled|TestDockerfileShipsTheMigrationMountPoint|TestDocsSpellForceWithOneDash1542|TestInstallDocComposeConfigIsOptional|TestRestoreWithoutForceAdvisesCopyingTheDataDirectoryFirst|TestBearerTokenRouteListMatchesReadOnlyRoutes|TestEveryRegisteredRouteIsInTheAPIReference|TestOpenAPIDescribesTheSignInTokenAndCARoutes|TestOpenAPIDescriptionIsOpenAPI31|TestOpenAPIDescriptionMatchesTheRouteTable|TestOpenAPIErrorResponseIsProblemJSON|TestOpenAPIExternalOperationsAreComplete|TestOpenAPISignInAndTokenErrorsAreProblemJSON|TestAdminPasskeyRequiredWithoutAPublicURLIsRefusedAtValidation|TestNoKeyRefusesStartUpWithACFGCodeAndHowToMountOne|TestEveryEnvOverrideIsDocumented|TestEveryProblemCodeIsDocumented|TestMissingSettingsDescriptionsAreInTheConfigurationReference|TestUpgradeNotesTableInConfigurationReference|TestDocBackupScriptIsOneLine|TestDocBlocklistPushBlocksMatchGenerators|TestDocCarriesTheWrappedBlocksNewLines|TestDocHandEscapeRuleMatchesGenerators|TestDocSchedulerAndRuleBlocksMatchGenerators|TestDocsStateTheMinimumRouterOS|TestSetupDocAddsAreAllGuarded)$"
+  rules:
+    - !reference [.dev-landing, job_rule]
+    - !reference [.catchup-check, job_rule]
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $BATCH_INTAKE == "true"
+      changes:
+        - "README.md"
+        - "SECURITY.md"
+        - "docs/**/*.md"
+        - "docs/api/openapi.yaml"
+        - "site/index.html"
+  script:
+    - go test -count=1 -timeout 10m -run "$DOCS_TEST_RUN" $DOCS_TEST_PACKAGES
 
 test:frontend:
   stage: test

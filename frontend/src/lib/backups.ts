@@ -8,6 +8,7 @@
 // turns those numbers, and the generation list beside them, into the
 // sentence the drawing writes.
 
+import { MAX_GENERATIONS } from './api.gen'
 import type { RouterBackupGeneration, RouterBackupRouter, VaultLock } from './types'
 import { formatDayMonth, formatDurationShort, formatHM } from './format'
 
@@ -24,11 +25,9 @@ export function vaultGated(lock: VaultLock | null | undefined): boolean {
   return lock.passphraseSet && !lock.unlockedForYou
 }
 
-/** MAX_GENERATIONS mirrors backupvault.MaxGenerations -- ten kept per
- * router, oldest dropped first (owner decision, #394). Not imported
- * (the frontend has no access to the Go constant); round 44's own
- * receipt line ("10 of 10 kept") is what pins the two together. */
-export const MAX_GENERATIONS = 10
+// MAX_GENERATIONS is backupvault.MaxGenerations -- ten kept per router,
+// oldest dropped first (owner decision, #394) -- generated from Go (#1647).
+export { MAX_GENERATIONS }
 
 /**
  * cadencePhrase names how often a router pushes, from the interval the
