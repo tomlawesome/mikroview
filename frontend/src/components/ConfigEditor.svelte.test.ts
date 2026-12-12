@@ -197,6 +197,41 @@ describe('Carry forward', () => {
     expect(fetchConfigSnapshots).toHaveBeenCalledTimes(2)
   })
 
+  // A6-F6 (#1637): Carry forward's line numbers refer to the text it was
+  // given, which is no longer the text in the editor. Each change names the
+  // text its line is in with lineIn ('before' | 'after'). A line in the new
+  // text is a jump; one that refers only to the old text is labelled and is
+  // not a jump into the new text.
+  it('jumps only for a line in the new text and labels a line in the old text "before"', async () => {
+    await openEditor()
+    const newText = Array.from({ length: 12 }, (_, i) => `line${i + 1}`).join('\n')
+    vi.mocked(carryForwardConfig).mockResolvedValue({
+      text: newText,
+      changes: [
+        { kind: 'removed', key: 'store.maxEvents', to: '', line: 7, lineIn: 'before', note: 'no longer used' },
+        { kind: 'moved', key: 'listen', to: '', line: 3, lineIn: 'after', note: 'moved up' },
+      ],
+      problems: [],
+    } as unknown as Awaited<ReturnType<typeof carryForwardConfig>>)
+    await fireEvent.click(screen.getByRole('button', { name: 'Carry forward' }))
+    await settle()
+
+    const rows = Array.from(document.querySelectorAll('.changes button.row')) as HTMLButtonElement[]
+    expect(rows).toHaveLength(2)
+    expect(rows[0].textContent).toMatch(/line 7 before/)
+    expect(rows[1].textContent).not.toMatch(/before/)
+
+    // A line that refers to the old text does not move the caret in the new.
+    const ta = textarea()
+    ta.setSelectionRange(0, 0)
+    await fireEvent.click(rows[0])
+    expect(ta.selectionStart).toBe(0)
+
+    // A line in the new text jumps to the start of that line (line 3).
+    await fireEvent.click(rows[1])
+    expect(ta.selectionStart).toBe('line1\nline2\n'.length)
+  })
+
   it('asks to confirm the guessed schema first for a file with no header', async () => {
     await openEditor({ header: null, schemaGuess: 3 })
     vi.mocked(carryForwardConfig).mockResolvedValue({ text: 'x', changes: [], problems: [] })
@@ -218,6 +253,22 @@ describe('Carry forward', () => {
     await settle()
     expect(screen.getByRole('alert').textContent).toBe('Could not carry this forward: the text is not YAML')
     expect(textarea().value).toBe(TEXT)
+  })
+})
+
+describe('snapshots that cannot be kept (A5-F4, #1637)', () => {
+  it('shows the server\'s reason instead of an empty list when snapshots are not available', async () => {
+    vi.mocked(fetchConfigSnapshots).mockResolvedValue({
+      available: false,
+      reason: 'No data directory is configured, so snapshots cannot be kept.',
+      snapshots: [],
+      keep: 0,
+    } as unknown as Awaited<ReturnType<typeof fetchConfigSnapshots>>)
+    await openEditor()
+    await configEditorState.refreshSnapshots()
+    await settle()
+    expect(document.querySelector('.snaps')?.textContent).toContain('No data directory is configured, so snapshots cannot be kept.')
+    expect(document.querySelector('.snaps')?.textContent).not.toContain('None yet')
   })
 })
 
