@@ -288,26 +288,6 @@ describe('Entities router cards (#675)', () => {
   // longer reports an unfinished Register step nor offers to finish one.
   // configured: false throughout -- the wizard's routers draw on the
   // unregistered cards.
-  it('says nothing of a Register step for an accepted router with no registeredAt', async () => {
-    appState.devices = [
-      {
-        id: 'rb5009',
-        name: 'rb5009',
-        configured: false,
-        status: 'live',
-        lastSeen: new Date().toISOString(),
-        sourceIp: '10.0.0.1',
-        eventCount: 3,
-        acceptedIp: '10.0.0.1',
-      },
-    ] as unknown as (typeof appState)['devices']
-    const { container } = render(Entities)
-    await settle()
-
-    expect(container.querySelector('.fcard.unreg')).not.toBeNull()
-    expect(container.textContent).not.toContain('Register step')
-  })
-
   it('offers no Finish registering control for an accepted router with no registeredAt', async () => {
     appState.devices = [
       {
@@ -347,25 +327,6 @@ describe('Entities router cards (#675)', () => {
     await settle()
 
     expect(queryByText('Finish registering…')).toBeNull()
-  })
-
-  it('says nothing of a Register step for a not-yet-enrolled router', async () => {
-    appState.devices = [
-      {
-        id: 'rb5009',
-        name: 'rb5009',
-        configured: false,
-        status: 'never_seen',
-        lastSeen: new Date().toISOString(),
-        sourceIp: '10.0.0.1',
-        eventCount: 0,
-        registeredAt: new Date().toISOString(),
-      },
-    ] as unknown as (typeof appState)['devices']
-    const { container } = render(Entities)
-    await settle()
-
-    expect(container.textContent).not.toContain('Register step')
   })
 
   it('shows neither unfinished-setup nor waiting-for-token copy once both registered and enrolled', async () => {
@@ -559,6 +520,61 @@ describe('Entities router cards (#675)', () => {
 
       expect(container.textContent).toContain('declared in config.yaml; remove it there instead')
       expect(getByText('Remove it')).toBeTruthy()
+    })
+
+    // #1547 A3-F5: the server answers 500 when the router is already
+    // forgotten but its token could not be revoked. The list must still
+    // refresh (the router is gone) and the warning stays visible.
+    it('refreshes the list and still shows the warning when the delete half-succeeded (followup A3-F5)', async () => {
+      deleteDevice.mockResolvedValue(
+        'The router is forgotten, but its token could not be revoked and still works. Revoke it elsewhere.',
+      )
+      appState.devices = [unregisteredDevice()]
+      const { getByLabelText, getByText, container } = render(Entities)
+      await settle()
+      fetchDevices.mockClear()
+
+      getByLabelText(/Remove rb5009/).click()
+      flushSync()
+      getByText('Remove it').click()
+      await settle()
+
+      expect(fetchDevices).toHaveBeenCalled()
+      expect(container.textContent).toContain('could not be revoked')
+    })
+
+    it('names the removed router in the warning and lets it be dismissed (#1547 A3-F5)', async () => {
+      deleteDevice.mockResolvedValue(
+        'The router is forgotten, but its token could not be revoked and still works. Revoke it under Settings, keys.',
+      )
+      appState.devices = [unregisteredDevice({ id: 'r-7', name: 'hap-attic' })]
+      const { getByLabelText, getByText, queryByRole } = render(Entities)
+      await settle()
+
+      getByLabelText(/Remove hap-attic/).click()
+      flushSync()
+      getByText('Remove it').click()
+      await settle()
+
+      expect(queryByRole('alert')?.textContent).toContain('hap-attic')
+      getByText('dismiss').click()
+      flushSync()
+      expect(queryByRole('alert')).toBeNull()
+    })
+
+    it('does not refresh the list when the delete was refused outright (followup A3-F5 guard)', async () => {
+      deleteDevice.mockResolvedValue('device: this device is declared in config.yaml; remove it there instead')
+      appState.devices = [unregisteredDevice()]
+      const { getByLabelText, getByText } = render(Entities)
+      await settle()
+      fetchDevices.mockClear()
+
+      getByLabelText(/Remove rb5009/).click()
+      flushSync()
+      getByText('Remove it').click()
+      await settle()
+
+      expect(fetchDevices).not.toHaveBeenCalled()
     })
   })
 

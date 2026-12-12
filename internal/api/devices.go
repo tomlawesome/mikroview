@@ -97,8 +97,15 @@ func deviceErrorText(err error) string {
 // longer has any record of -- Authenticate checks only the token's own
 // kind, hash and revoked flag, never whether its device still exists.
 // So this revokes every ingest token scoped to id as part of the same
-// delete, and the one audit line below names whichever of the three
-// this call actually forgot.
+// delete, and the one device.removed audit line below names whichever
+// of the three this call sets out to forget (a device.remove_incomplete
+// line follows only when a token's revoke fails).
+// deviceRemovedTokenKeptLead opens handleDeviceDelete's 500 for a router
+// forgotten whose token could not be revoked. The front end tells that
+// half-success from a refusal by these words (frontend/src/lib/fleet.ts,
+// deleteHalfSucceeded), and a test holds the two copies together.
+const deviceRemovedTokenKeptLead = "The router is forgotten, but its token could not be revoked"
+
 func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) {
 	if !requireAdmin(w, r) {
 		return
@@ -124,32 +131,43 @@ func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	// Revoked after the delete, not before: a refused delete (a
 	// config.yaml device, an unknown id) must leave its tokens alone.
-	// A revoke that cannot be saved is said out loud rather than
-	// swallowed -- the token would still open pushes and SFTP backups
-	// for this name, and a 204 would tell the operator it had not.
-	revokedTokens, failedTokens := 0, 0
+	//
+	// The audit line goes in before the revoke loop (#1547 A1-R3): the
+	// orphan-token sweep (orphantokens.go) revokes a dead router's
+	// leftover token only once a device.removed line exists for it, so a
+	// crash part-way through the loop must not leave the router gone
+	// with no line. Its detail is therefore what this removal sets out
+	// to forget, decided before any revoke runs, not an outcome.
+	var ingest []*gauntlet.Token
 	if s.Tokens != nil {
 		for _, tok := range s.Tokens.ByKind(gauntlet.TokenKindIngest) {
-			if tok.Device != id {
-				continue
+			if tok.Device == id {
+				ingest = append(ingest, tok)
 			}
-			if err := s.Tokens.Revoke(tok.ID); err != nil {
-				failedTokens++
-				continue
-			}
-			revokedTokens++
 		}
 	}
-	if failedTokens > 0 {
-		s.Audit.Record(auditActor(r), "device.removed", id, "its enrolment and its record; its token was not revoked")
-		writeProblem(w, http.StatusInternalServerError, "The router is forgotten, but its token could not be revoked and still works. Revoke it under Tokens.")
-		return
-	}
 	detail := "its enrolment and its record"
-	if revokedTokens > 0 {
+	if len(ingest) > 0 {
 		detail = "its token, its enrolment and its record"
 	}
 	s.Audit.Record(auditActor(r), "device.removed", id, detail)
+	// A revoke that cannot be saved is said out loud rather than
+	// swallowed -- the token would still open pushes and SFTP backups
+	// for this name, and a 204 would tell the operator it had not. The
+	// line above named the token as something this removal forgets, so
+	// a device.remove_incomplete line corrects it rather than leave that
+	// standing. orphantokens.go's restart sweep retries the revoke.
+	failedTokens := 0
+	for _, tok := range ingest {
+		if err := s.Tokens.Revoke(tok.ID); err != nil {
+			failedTokens++
+		}
+	}
+	if failedTokens > 0 {
+		s.Audit.Record(auditActor(r), "device.remove_incomplete", id, "its token was not revoked and still works")
+		writeProblem(w, http.StatusInternalServerError, deviceRemovedTokenKeptLead+" and still works. Revoke it under Settings, keys.")
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
