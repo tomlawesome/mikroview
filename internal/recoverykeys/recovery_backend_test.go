@@ -107,12 +107,6 @@ func isolatedSchemaDSN(t *testing.T, dsn string) string {
 func TestRecoveryKeysSurviveAReopenOnEitherBackend(t *testing.T) {
 	eachRecoveryBackend(t, func(t *testing.T, open func() *RecoveryStore, _ string) {
 		s := open()
-		if s.Exists() {
-			// Postgres is shared between subtests in a run; start clean.
-			if _, err := s.Redeem("PURGE"); err == nil {
-				t.Fatal("unexpected")
-			}
-		}
 		keys, err := s.Generate()
 		if err != nil {
 			t.Fatalf("Generate: %v", err)

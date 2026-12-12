@@ -4,11 +4,13 @@ package authe2e
 
 import (
 	"bytes"
+	"context"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/tomlawesome/mikroview/internal/persist"
 	"github.com/tomlawesome/mikroview/internal/retention"
 )
 
@@ -99,6 +101,13 @@ func TestBackupOfAnOldFormatInstallWritesNothingAndTheNextStartRebinds(t *testin
 	for _, name := range []string{"users.json", "tokens.json", "droplist.json"} {
 		if bytes.Equal(readBytes(t, ri.w.a.file(name)), old[name]) {
 			t.Errorf("%s was not re-bound to its store name by the start", name)
+		}
+		// Different bytes only show the file was rewritten. Open it with
+		// a path binding that cannot match the file, so only the
+		// store-name binding can open it.
+		b := persist.NewEncryptedFileBackendForPath(ri.w.a.file(name), "/nowhere/"+name, storeNameFor(name), key)
+		if _, err := b.Load(context.Background()); err != nil {
+			t.Errorf("%s does not open under its store-name binding after the start: %v", name, err)
 		}
 	}
 }
