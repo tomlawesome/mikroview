@@ -55,8 +55,8 @@ func (r Redaction) Marker() string {
 		r.Count, strings.Join(nums, ", "))
 }
 
-// Redact replaces the value of every `key=value` token whose key is in
-// secretKeys, and prepends the marker comment when it removed anything.
+// Redact replaces the value of every `key=value` token whose key is
+// secret (isSecretKey), and prepends the marker comment when it removed anything.
 //
 // Text with nothing to remove comes back byte-identical, marker
 // comment included: a file that never carried a secret is not annotated
@@ -145,13 +145,15 @@ func secretSpans(s string) []secretSpan {
 // An empty value is left alone for the same reason scanForSecrets skips
 // it: `password=""` is RouterOS's own redaction or simply an unset
 // property, and counting it as a removal would claim a secret was there
-// when none was.
+// when none was. A value that is already RemovedValue, exactly as this
+// pass writes it, is left alone too, so cleaning a cleaned export
+// changes nothing and counts nothing (#1633).
 func secretSpanAt(s string, start, end int) (secretSpan, bool) {
 	key, raw, ok := strings.Cut(s[start:end], "=")
-	if !ok || !secretKeys[key] {
+	if !ok || !isSecretKey(key) {
 		return secretSpan{}, false
 	}
-	if unquote(raw) == "" {
+	if unquote(raw) == "" || raw == RemovedValue {
 		return secretSpan{}, false
 	}
 	return secretSpan{start: start, end: end, key: key}, true

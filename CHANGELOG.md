@@ -128,6 +128,13 @@ rewritten.
 
 ### Fixed
 
+- **Router exports lose prefixed secrets too** (#1633). A secret setting
+  written with a prefix, such as `security.passphrase` in the Wi-Fi section,
+  kept its value in the stored export when the router sent it; it is now
+  removed like `passphrase` alone, and the Log every rule check refuses it the
+  same way. Cleaning an already cleaned export changes nothing. Exports taken
+  before this fix may still hold such a value.
+
 - **Carry forward no longer crashes on unusual line-break characters**
   (#1629). A config file holding U+0085, U+2028, U+2029 or a carriage return
   on its own could crash Carry forward in the config editor, or come out with

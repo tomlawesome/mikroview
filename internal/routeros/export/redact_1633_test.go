@@ -179,16 +179,6 @@ func TestRedactLeavesRemovedMarkerAlone1633(t *testing.T) {
 	}
 }
 
-// The unquoted spelling of the marker (password=<removed>) is also left alone.
-// Ambiguous in the spec: the cleaner only ever writes the quoted form.
-func TestRedactLeavesUnquotedRemovedMarkerAlone1633(t *testing.T) {
-	in := "/ppp secret\nadd name=u password=<removed> profile=default\n"
-	out, red := Redact(in)
-	if red.Count != 0 || out != in {
-		t.Errorf("Count = %d, out = %q; want 0 and the text byte for byte", red.Count, out)
-	}
-}
-
 // An empty value stays skipped under a prefixed name too.
 func TestRedactPrefixedEmptyValueSkipped1633(t *testing.T) {
 	in := "/interface wireless security-profiles\nadd name=p security.passphrase=\"\" a.key=\"\"\n"

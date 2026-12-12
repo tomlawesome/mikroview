@@ -33,10 +33,21 @@ var secretKeys = map[string]bool{
 	"psk":                 true,
 }
 
+// isSecretKey is the one test of whether an export setting is secret,
+// shared by Redact and Parse's refusal so the two cannot drift (#1633):
+// the part of the name after its last dot must be on secretKeys,
+// exactly. RouterOS 7 writes some settings with a prefix
+// (`security.passphrase`), which a whole-name match missed; matching
+// only the last part keeps `security.keyring` or `key.size` out.
+func isSecretKey(name string) bool {
+	return secretKeys[name[strings.LastIndexByte(name, '.')+1:]]
+}
+
 // SecretFieldError reports that Parse found a value for a key RouterOS's
 // hide-sensitive export is documented to omit -- the sign that the text
-// handed in is a plain, unredacted /export instead. Key and Line (the
-// source's 1-based line number) name where.
+// handed in is a plain, unredacted /export instead. Key (the setting's
+// name as written, prefix included) and Line (the source's 1-based line
+// number) name where.
 type SecretFieldError struct {
 	Key  string
 	Line int
@@ -168,8 +179,8 @@ func normalizeSection(logical string) string {
 	return strings.ReplaceAll(strings.TrimSpace(logical), " ", "/")
 }
 
-// scanForSecrets checks every key=value token in toks against
-// secretKeys, refusing the whole parse on the first hit whose value is
+// scanForSecrets checks every key=value token in toks with
+// isSecretKey, refusing the whole parse on the first hit whose value is
 // non-empty. An empty value (RouterOS's own redaction, or simply an
 // unset property) is not a hit -- see secretKeys' doc comment. Neither
 // is mikroview's own removal marker (#895): Redact has already taken
@@ -178,7 +189,7 @@ func normalizeSection(logical string) string {
 func scanForSecrets(toks []string, line int) error {
 	for _, t := range toks {
 		key, raw, ok := strings.Cut(t, "=")
-		if !ok || !secretKeys[key] {
+		if !ok || !isSecretKey(key) {
 			continue
 		}
 		if unquote(raw) == "" || raw == RemovedValue {
