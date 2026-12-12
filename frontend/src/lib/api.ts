@@ -482,8 +482,9 @@ export function buildQuery(filters: Partial<Filters> & { limit?: number; sinceId
 
 export async function fetchEvents(
   filters: Partial<Filters> & { limit?: number; sinceId?: number } = {},
+  signal?: AbortSignal,
 ): Promise<EventsResult> {
-  const res = await fetch(`/api/events${buildQuery(filters)}`)
+  const res = await fetch(`/api/events${buildQuery(filters)}`, { signal })
   if (!res.ok) throw new ApiError(`fetchEvents: ${res.status}`, res.status)
   return res.json()
 }

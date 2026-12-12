@@ -128,6 +128,9 @@ rewritten.
 
 ### Fixed
 
+- **Signing out no longer leaves a failed-request line in the browser
+  console** (#1640). A request for events still in flight when you sign out
+  is now cancelled instead of coming back refused.
 - **Carry forward no longer crashes on unusual line-break characters**
   (#1629). A config file holding U+0085, U+2028, U+2029 or a carriage return
   on its own could crash Carry forward in the config editor, or come out with
