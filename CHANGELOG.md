@@ -144,10 +144,18 @@ rewritten.
   alone is blanked but never refused, so a WireGuard router's export is
   accepted.
 
-  Passwords inside scripts are blanked as well: a secret setting within a
-  script's `source=`, a scheduler's `on-event=` or a netwatch script, such as
-  the drop-box password in the `mv-backup` script, loses its value; the rest
-  of the script is kept as it was.
+  Secrets inside scripts are blanked as well, in a script's `source=`, a
+  scheduler's `on-event=`, a netwatch script or any other quoted value such as
+  a comment: the value of a secret setting (the drop-box password in the
+  `mv-backup` script); a variable or array key with a secret name, however it
+  is spelt (`:local apiKey`, `API_KEY`, `botToken`, `{"password"=...}`); and,
+  in the script's own text, the value of an `Authorization:` header (the
+  ingest token in the push script), a URL's password (`user:pass@`), a URL
+  parameter with a secret name (`token=`, `api_key=`, `password=`) and a
+  Telegram bot token. Where a secret's end is unclear, everything to the end
+  of its string goes. The rest of the script is kept as it was. A secret held
+  anywhere else in a script, such as in a message text or under a name like
+  `x`, is not recognised and stays.
 
   Every stored text export is cleaned again with these rules when mikroview
   starts, and whenever the rules change. A vault locked with a passphrase is

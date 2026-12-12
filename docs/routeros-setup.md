@@ -1151,7 +1151,8 @@ a replacement, and the readable `.rsc` export you can open in Settings
 and compare against the night before (#895). The export has its secrets
 taken out twice over: once by RouterOS, as the script writes the file,
 and once by MikroView as it arrives and again each time its rules for
-what counts as secret grow, so the readable copy holds no password.
+what counts as secret grow, so no password MikroView recognises reaches
+the readable copy.
 **MikroView is the place you turn to when the router is gone**, so this
 is worth setting up before that day, not after. See
 [configuration.md](configuration.md#router-backups-over-sftp-issue-394)
@@ -1210,8 +1211,13 @@ sensitive, and any setting whose name contains `password`, `passphrase`,
 `public-key`, which is public) — when in doubt a value is blanked, since
 the readable copy is never sent back to a router. The same goes for
 those settings inside a script's text, such as the `password=` in the
-`mv-backup` script above: the value goes and the rest of the script
-stays. When that second pass finds something, the stored file gets a
+`mv-backup` script above, for script variables and array keys with such
+a name however they are spelt (`apiKey`, `API_KEY`), and, in the
+script's own strings, for an `Authorization:` header's value (the token
+in the push script), a URL's password, a URL parameter with a secret
+name and a Telegram bot token: the value goes and the rest of the script
+stays. A secret kept anywhere else in a script, under a name MikroView
+does not recognise, stays in the readable copy. When that second pass finds something, the stored file gets a
 line at the top saying how many values went and on which lines — a
 removal you can see, rather than a silent gap.
 

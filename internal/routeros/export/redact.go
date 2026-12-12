@@ -34,11 +34,15 @@ const RemovedValue = `"<removed>"`
 // RulesVersion names the secret rule in force: the list in secretKeys,
 // the pattern in isSecretKey, and where Redact looks for them. Raise it
 // whenever any of these changes. Version 2: public-key is not secret,
-// and secrets inside quoted script bodies are blanked (#1633). The
+// and secrets inside quoted script bodies are blanked (#1633). Version
+// 3: inside script bodies, also Authorization header values, URL
+// passwords, secret query parameters and Telegram bot tokens in the
+// script's own strings, and variable and array-key names matched after
+// normalising (apiKey, api_key, API_KEY); isSecretKey is unchanged. The
 // router-backup vault records, for each stored text export, the version
 // that last cleaned it, and cleans every copy recorded under an older
 // one again (#1633), so a widened rule reaches copies stored before it.
-const RulesVersion = 2
+const RulesVersion = 3
 
 // Marker wordings: ingest is a fresh export cleaned on arrival; later
 // is a stored copy cleaned again, whose values may have gone at either
@@ -244,7 +248,7 @@ func secretSpans(s string) []secretSpan {
 		base := w.start + len(key) + 1
 		inner, _ := scriptSecrets(raw)
 		for _, r := range inner {
-			out = append(out, secretSpan{start: base + r.start, end: base + r.end, text: escapedRemovedValue})
+			out = append(out, secretSpan{start: base + r.start, end: base + r.end, text: r.text})
 		}
 	}
 	return out
