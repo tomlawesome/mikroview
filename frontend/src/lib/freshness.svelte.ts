@@ -48,6 +48,8 @@ function focusedFieldHasContent(doc: Pick<Document, 'activeElement'> = document)
 /** What one check concluded: the server runs this tab's own build,
  * a mismatch was found and dealt with (banner or reload), or healthz
  * could not be read. */
+const HEALTHZ_TIMEOUT_MS = 5000
+
 type Outcome = 'current' | 'handled' | 'unknown'
 
 class FreshnessState {
@@ -119,6 +121,26 @@ class FreshnessState {
    * expiry) or healthz cannot say: the ordinary 401 bounce goes ahead.
    */
   async claimUnauthorized(): Promise<boolean> {
+    if (this.banner) {
+      // The banner is up, but a 401 is the upgrade's doing only while the
+      // server still runs a different build from this bundle. A 401 means
+      // the server answered, so if healthz fails or takes over 5 s the
+      // answer is "not an upgrade": the normal sign-out goes ahead.
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        const healthz = await Promise.race([
+          fetchHealthz(),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error('healthz timed out')), HEALTHZ_TIMEOUT_MS)
+          }),
+        ])
+        return healthz.version !== __MIKROVIEW_VERSION__
+      } catch {
+        return false
+      } finally {
+        clearTimeout(timer)
+      }
+    }
     return (await this.decide()) === 'handled'
   }
 

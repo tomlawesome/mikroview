@@ -171,3 +171,24 @@ func TestCarryForward1629NoSettingsFileUsesTemplate(t *testing.T) {
 		})
 	}
 }
+
+// TestCarryForwardChangesSayWhichTextTheirLineIsIn covers A6-F6 (#1637): a
+// reported line is in the text Carry forward was given, and says so.
+func TestCarryForwardChangesSayWhichTextTheirLineIsIn(t *testing.T) {
+	_, changes, _ := CarryForward(v010Config, "v0.6.1")
+	lined := 0
+	for _, c := range changes {
+		switch {
+		case c.Line > 0 && c.LineIn != "before":
+			t.Errorf("%s %s: line %d has lineIn %q, want \"before\"", c.Kind, c.Key, c.Line, c.LineIn)
+		case c.Line == 0 && c.LineIn != "":
+			t.Errorf("%s %s: no line but lineIn %q", c.Kind, c.Key, c.LineIn)
+		}
+		if c.Line > 0 {
+			lined++
+		}
+	}
+	if lined == 0 {
+		t.Fatal("no change with a line to check")
+	}
+}

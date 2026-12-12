@@ -288,7 +288,7 @@ describe('WanDoors', () => {
 
     expect(
       screen.getByText(
-        'Nothing in the pushed tables lets the internet in, and nothing arrived in the window.',
+        'Nothing in the pushed tables lets the internet in.',
       ),
     ).toBeTruthy()
     expect(
@@ -343,7 +343,7 @@ describe('WanDoors unjudged rules (A4-C1)', () => {
     await open()
 
     expect(screen.getByTestId('wd-empty-core').textContent).toContain(
-      'Nothing in the pushed tables lets the internet in, and nothing arrived in the window.',
+      'Nothing in the pushed tables lets the internet in.',
     )
     expect(screen.queryByTestId('wd-unjudged-core')).toBeNull()
     expect(screen.queryByText('not judged')).toBeNull()

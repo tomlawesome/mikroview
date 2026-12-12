@@ -2,7 +2,7 @@
 
 import { clearIngestLoss as clearIngestLossApi, fetchDevices, fetchEvents, fetchNetworks, fetchStats } from './api'
 import { NAT_CHAIN_DST, NAT_CHAIN_SRC } from './api.gen'
-import { matchesAddressQuery, type AddressCandidate } from './addressMatch'
+import { matchesAddressQuery, parseAddress, type AddressCandidate } from './addressMatch'
 import { MAX_CLIENT_EVENTS } from './constants'
 import { LANDING_BY_CARD } from './deckCards'
 import { deckOrderState } from './deckOrder.svelte'
@@ -1070,13 +1070,13 @@ export function applyFilters(
     // "external", mirroring internal/store/query.go's scopeMatches: a
     // specific scope excludes rather than guesses.
     if (f.srcScope) {
-      if (!e.srcIp) return false
+      if (!e.srcIp || !parseAddress(e.srcIp)) return false
       const external = isPublicIp(e.srcIp)
       if (f.srcScope === 'internal' && external) return false
       if (f.srcScope === 'external' && !external) return false
     }
     if (f.dstScope) {
-      if (!e.dstIp) return false
+      if (!e.dstIp || !parseAddress(e.dstIp)) return false
       const external = isPublicIp(e.dstIp)
       if (f.dstScope === 'internal' && external) return false
       if (f.dstScope === 'external' && !external) return false

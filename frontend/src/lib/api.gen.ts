@@ -460,6 +460,12 @@ export interface ConfigChange {
    * when the change is not about one line (the header).
    */
   line: number;
+  /**
+   * LineIn says which text Line is in: "before" (the text Carry forward
+   * was given) or "after" (the text it returned). Empty when Line is 0.
+   * Every line Carry forward reports today is in the text it was given.
+   */
+  lineIn: string;
   note: string;
 }
 // from internal/config.Change

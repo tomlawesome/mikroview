@@ -74,9 +74,18 @@
   // The blocklist builder's page (#1360) loads on first open.
   type BuilderModule = typeof import('./components/blocklist/lazy')
   let builderModule = $state<BuilderModule | undefined>(undefined)
+  let builderFailed = $state(false)
   $effect(() => {
-    if (!blocklistState.open || builderModule) return
-    import('./components/blocklist/lazy').then((m) => (builderModule = m)).catch(() => {})
+    // Closing the builder forgets a failure, so opening it again tries afresh.
+    if (!blocklistState.open) {
+      builderFailed = false
+      return
+    }
+    if (builderModule || builderFailed) return
+    import('./components/blocklist/lazy').then(
+      (m) => (builderModule = m),
+      () => (builderFailed = true),
+    )
   })
 
   // The deck's scenes (#633). Entities and Settings joined the deck in
@@ -559,6 +568,12 @@
   {#if builderModule}
     {@const Builder = builderModule.Builder}
     <Builder />
+  {:else if builderFailed && blocklistState.open}
+    <div class="chunk-failed" role="alert">
+      <p>Could not load the blocklist builder.</p>
+      <button type="button" onclick={() => (builderFailed = false)}>Try again</button>
+      <button type="button" onclick={() => (blocklistState.open = false)}>Close</button>
+    </div>
   {/if}
   <WizardJourney />
   {#if configEditorState.visible}
@@ -579,6 +594,23 @@
 {/if}
 
 <style>
+  .chunk-failed {
+    position: fixed;
+    inset: auto 16px 16px auto;
+    z-index: 100;
+    padding: 10px 14px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--fg);
+    font-size: 13px;
+  }
+
+  .chunk-failed p {
+    margin: 0 0 8px;
+    color: var(--reject);
+  }
+
   .door-rest {
     display: contents;
   }
