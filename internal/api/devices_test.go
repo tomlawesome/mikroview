@@ -290,8 +290,8 @@ func TestDeviceDeleteSaysSoWhenItsTokenCannotBeRevoked(t *testing.T) {
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500 when the token could not be revoked", resp.StatusCode)
 	}
-	if !strings.Contains(string(body), "Tokens") {
-		t.Errorf("body = %q, want it to send the operator to Tokens to revoke it", body)
+	if !strings.Contains(string(body), "Settings, keys") {
+		t.Errorf("body = %q, want it to send the operator to Settings, keys to revoke it", body)
 	}
 	if _, valid := s.Tokens.Authenticate(raw, gauntlet.TokenKindIngest, time.Now()); !valid {
 		t.Error("the token stopped authenticating, but its revoke was never saved")

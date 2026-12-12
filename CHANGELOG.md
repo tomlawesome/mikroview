@@ -128,6 +128,16 @@ rewritten.
 
 ### Fixed
 
+- **Removing a router says it revokes the router's ingest key** (#1547). The
+  confirm step now says so.
+- **A router removed without its key being revoked leaves the list** (#1547).
+  The router list refreshes, and the warning that its key still works stays
+  on the page.
+- **That warning names Settings, keys** (#1547), where ingest keys are listed
+  and revoked, instead of a "Tokens" page that does not exist.
+- **Removing a router is written to the audit log before its key is revoked**
+  (#1547), so a crash part-way still leaves the record. A key that could not
+  be revoked gets a second line saying so.
 - **Carry forward no longer crashes on unusual line-break characters**
   (#1629). A config file holding U+0085, U+2028, U+2029 or a carriage return
   on its own could crash Carry forward in the config editor, or come out with

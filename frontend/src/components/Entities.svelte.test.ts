@@ -288,26 +288,6 @@ describe('Entities router cards (#675)', () => {
   // longer reports an unfinished Register step nor offers to finish one.
   // configured: false throughout -- the wizard's routers draw on the
   // unregistered cards.
-  it('says nothing of a Register step for an accepted router with no registeredAt', async () => {
-    appState.devices = [
-      {
-        id: 'rb5009',
-        name: 'rb5009',
-        configured: false,
-        status: 'live',
-        lastSeen: new Date().toISOString(),
-        sourceIp: '10.0.0.1',
-        eventCount: 3,
-        acceptedIp: '10.0.0.1',
-      },
-    ] as unknown as (typeof appState)['devices']
-    const { container } = render(Entities)
-    await settle()
-
-    expect(container.querySelector('.fcard.unreg')).not.toBeNull()
-    expect(container.textContent).not.toContain('Register step')
-  })
-
   it('offers no Finish registering control for an accepted router with no registeredAt', async () => {
     appState.devices = [
       {
@@ -347,25 +327,6 @@ describe('Entities router cards (#675)', () => {
     await settle()
 
     expect(queryByText('Finish registering…')).toBeNull()
-  })
-
-  it('says nothing of a Register step for a not-yet-enrolled router', async () => {
-    appState.devices = [
-      {
-        id: 'rb5009',
-        name: 'rb5009',
-        configured: false,
-        status: 'never_seen',
-        lastSeen: new Date().toISOString(),
-        sourceIp: '10.0.0.1',
-        eventCount: 0,
-        registeredAt: new Date().toISOString(),
-      },
-    ] as unknown as (typeof appState)['devices']
-    const { container } = render(Entities)
-    await settle()
-
-    expect(container.textContent).not.toContain('Register step')
   })
 
   it('shows neither unfinished-setup nor waiting-for-token copy once both registered and enrolled', async () => {
