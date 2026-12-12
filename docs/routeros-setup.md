@@ -1206,13 +1206,16 @@ of the file before it goes anywhere. MikroView runs a second pass of
 its own as the file arrives, and replaces anything that got past the
 first with `"<removed>"`. It blanks every setting MikroTik documents as
 sensitive, and any setting whose name contains `password`, `passphrase`,
-`secret` or `psk` or ends in `-key`, `-pin` or `-token` — when in doubt
-a value is blanked, since the readable copy is never sent back to a
-router. When that second pass finds something, the stored file gets a
+`secret` or `psk` or ends in `-key`, `-pin` or `-token` (except
+`public-key`, which is public) — when in doubt a value is blanked, since
+the readable copy is never sent back to a router. The same goes for
+those settings inside a script's text, such as the `password=` in the
+`mv-backup` script above: the value goes and the rest of the script
+stays. When that second pass finds something, the stored file gets a
 line at the top saying how many values went and on which lines — a
 removal you can see, rather than a silent gap.
 
-When a MikroView upgrade widens those rules, every stored export is
+When a MikroView upgrade changes those rules, every stored export is
 cleaned again the next time MikroView starts (or, with a vault
 passphrase set, the next time the vault is unlocked), and every read is
 cleaned on the way out until then. A MikroView backup archive made

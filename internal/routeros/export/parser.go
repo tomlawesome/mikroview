@@ -21,7 +21,8 @@ const filterSectionPath = "/ip/firewall/filter"
 // sensitive parameters" and the property tables under
 // https://manual.mikrotik.com/docs/cli-reference/ (v7.26). Many names
 // here are also caught by the pattern in isSecretKey; they stay listed
-// so the list can be checked against the documentation on its own.
+// so the list can be checked against the documentation on its own, and
+// because Parse's refusal uses this list alone.
 // Sorted within each group. Changing this list or the pattern means
 // raising RulesVersion, so every stored export is cleaned again.
 var secretKeys = map[string]bool{
@@ -115,12 +116,16 @@ var secretKeys = map[string]bool{
 	"trap-community":      true, // /snmp
 }
 
-// isSecretKey is the one test of whether an export setting is secret,
-// shared by Redact and Parse's refusal so the two cannot drift (#1633).
-// Only the part of the name after its last dot counts, so a RouterOS 7
-// prefix (`security.passphrase`) does not hide a secret. That part is
-// secret when it is on secretKeys, or when it matches the pattern for
-// names RouterOS may add later:
+// isSecretKey is the one test of whether an export setting is secret, as
+// Redact blanks it, outside and inside script bodies (#1633). Parse's
+// refusal uses only the documented list (isListedSecretKey): a name the
+// pattern alone catches is blanked but never refused, since an export
+// can carry one legitimately. Only the part of the name after its last
+// dot counts, so a RouterOS 7 prefix (`security.passphrase`) does not
+// hide a secret. public-key and any name ending in -public-key are
+// public by definition and never secret. Otherwise that part is secret
+// when it is on secretKeys, or when it matches the pattern for names
+// RouterOS may add later:
 //
 //   - contains password, passphrase, secret or psk;
 //   - is key, ends in -key, or is key-<digits> or ends in -key-<digits>;
@@ -131,7 +136,7 @@ var secretKeys = map[string]bool{
 // `key=` naming an SSH public key, a container variable or an IPsec key.
 func isSecretKey(name string) bool {
 	last := name[strings.LastIndexByte(name, '.')+1:]
-	if last == "" {
+	if last == "" || lastWordIs(last, "public-key") {
 		return false
 	}
 	if secretKeys[last] {
@@ -144,6 +149,12 @@ func isSecretKey(name string) bool {
 	}
 	return lastWordIs(last, "key") || lastWordIs(last, "pin") ||
 		lastWordIs(last, "token") || endsInKeyNumber(last)
+}
+
+// isListedSecretKey reports whether the part of name after its last dot
+// is on the documented list, secretKeys. Parse refuses on this alone.
+func isListedSecretKey(name string) bool {
+	return secretKeys[name[strings.LastIndexByte(name, '.')+1:]]
 }
 
 // lastWordIs reports whether s is word, or ends in "-" + word.
@@ -166,9 +177,11 @@ func endsInKeyNumber(s string) bool {
 	return lastWordIs(s[:i], "key")
 }
 
-// SecretFieldError reports that Parse found a value for a key RouterOS's
-// hide-sensitive export is documented to omit -- the sign that the text
-// handed in is a plain, unredacted /export instead. Key (the setting's
+// SecretFieldError reports that Parse found a value for a key on the
+// documented list (secretKeys) of settings RouterOS's hide-sensitive
+// export omits -- the sign that the text handed in is a plain,
+// unredacted /export instead. A name only isSecretKey's pattern catches
+// is never refused (#1633). Key (the setting's
 // name as written, prefix included) and Line (the source's 1-based line
 // number) name where.
 type SecretFieldError struct {
@@ -208,8 +221,8 @@ func isControlRune(r rune) bool {
 var versionPattern = regexp.MustCompile(`by RouterOS (\S+)`)
 
 // Parse reads text as a RouterOS `/export hide-sensitive` and returns
-// the decoded Export, or a *SecretFieldError if a secret-shaped key
-// carries a value (see secretKeys).
+// the decoded Export, or a *SecretFieldError if a key on the documented
+// list carries a value (see secretKeys).
 //
 // Every line is kept verbatim in the returned Export.Lines; only
 // /ip firewall filter's add lines (in either the space-separated
@@ -302,8 +315,9 @@ func normalizeSection(logical string) string {
 	return strings.ReplaceAll(strings.TrimSpace(logical), " ", "/")
 }
 
-// scanForSecrets checks every key=value token in toks with
-// isSecretKey, refusing the whole parse on the first hit whose value is
+// scanForSecrets checks every key=value token in toks against the
+// documented list (isListedSecretKey, #1633), refusing the whole parse
+// on the first hit whose value is
 // non-empty. An empty value (RouterOS's own redaction, or simply an
 // unset property) is not a hit -- see secretKeys' doc comment. Neither
 // is mikroview's own removal marker (#895): Redact has already taken
@@ -312,7 +326,7 @@ func normalizeSection(logical string) string {
 func scanForSecrets(toks []string, line int) error {
 	for _, t := range toks {
 		key, raw, ok := strings.Cut(t, "=")
-		if !ok || !isSecretKey(key) {
+		if !ok || !isListedSecretKey(key) {
 			continue
 		}
 		if unquote(raw) == "" || raw == RemovedValue {

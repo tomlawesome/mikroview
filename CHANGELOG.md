@@ -138,7 +138,16 @@ rewritten.
   as sensitive (`ipsec-secret`, `tcp-md5-key`, `eap-password`, `sim-pin` and
   many more), and any setting whose name contains `password`, `passphrase`,
   `secret` or `psk`, or ends in `-key`, `-pin` or `-token`. A harmless value
-  with such a name is blanked too.
+  with such a name is blanked too, except `public-key` (a WireGuard peer's
+  public key), which is kept. Only a setting MikroTik documents as sensitive
+  makes the Log every rule check refuse an export; one caught by the name
+  alone is blanked but never refused, so a WireGuard router's export is
+  accepted.
+
+  Passwords inside scripts are blanked as well: a secret setting within a
+  script's `source=`, a scheduler's `on-event=` or a netwatch script, such as
+  the drop-box password in the `mv-backup` script, loses its value; the rest
+  of the script is kept as it was.
 
   Every stored text export is cleaned again with these rules when mikroview
   starts, and whenever the rules change. A vault locked with a passphrase is
