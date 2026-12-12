@@ -140,15 +140,21 @@ func CarryForward(text, writtenBy string) (string, []Change, []TextProblem) {
 // problems are only the ones the rewrite itself met, on the lines of the
 // text it was given.
 func rewriteForward(text, writtenBy string) (string, []Change, []TextProblem) {
+	// A byte-order mark at the very start carries no meaning in UTF-8 and
+	// the YAML reader skips it, so it is dropped (#1659); kept, it would
+	// end up after the header the rewrite puts above it. A refusal hands
+	// back the text as given.
+	given := text
+	text = strings.TrimPrefix(text, "\ufeff")
 	if p := otherLineBreaks(text); len(p) > 0 {
-		return text, nil, p
+		return given, nil, p
 	}
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
-		return text, nil, nil
+		return given, nil, nil
 	}
 	if root := documentRoot(&doc); root != nil && (root.Kind != yaml.MappingNode || root.Style&yaml.FlowStyle != 0) {
-		return text, nil, []TextProblem{{
+		return given, nil, []TextProblem{{
 			Line: root.Line, Severity: TextFatal,
 			Message: "Carry forward needs the file's top level to be settings, one per line (key: value) -- nothing was changed",
 		}}
@@ -156,11 +162,15 @@ func rewriteForward(text, writtenBy string) (string, []Change, []TextProblem) {
 
 	lines := splitLines(text)
 	if bad, ok := positionsAgree(&doc, lines); !ok {
-		return text, nil, []TextProblem{misreadProblem(bad)}
+		return given, nil, []TextProblem{misreadProblem(bad)}
 	}
 	origLine := make([]int, len(lines))
 	for i := range origLine {
 		origLine[i] = i + 1
+	}
+	inValue0, keep0, valueEnd := valueLines(documentRoot(&doc), lines)
+	if !strings.HasSuffix(text, "\n") {
+		stripFinalChomping(documentRoot(&doc), lines, valueEnd)
 	}
 
 	var changes []Change
@@ -195,7 +205,7 @@ func rewriteForward(text, writtenBy string) (string, []Change, []TextProblem) {
 				visit(v, path)
 				continue
 			}
-			first, last := k.Line, maxNodeLine(v, k.Line)
+			first, last := k.Line, maxNodeLine(v, k.Line, valueEnd)
 			if n.Style&yaml.FlowStyle != 0 || sharesLines(owners, first, last, k, v) {
 				stuck = append(stuck, TextProblem{Line: k.Line, Key: path, Severity: TextFatal, Message: fmt.Sprintf(
 					"%s shares its line with other settings, so Carry forward left it for you to take out by hand: it was removed in %s: %s",
@@ -217,6 +227,23 @@ func rewriteForward(text, writtenBy string) (string, []Change, []TextProblem) {
 	if root := documentRoot(&doc); root != nil {
 		visit(root, "")
 	}
+	// A blank line after a removed key belongs to no value, but once the
+	// key's lines go it would follow a |+ or >+ block directly and join
+	// that value (#1658), so it goes with them.
+	lastKept := -1
+	for i := 0; i < len(lines); i++ {
+		if !drop[i] {
+			lastKept = i
+			continue
+		}
+		if lastKept < 0 || !keep0[lastKept] {
+			continue
+		}
+		for i+1 < len(lines) && (drop[i+1] || strings.TrimSpace(lines[i+1]) == "" && !inValue0[i+1]) {
+			i++
+			drop[i] = true
+		}
+	}
 	if len(drop) > 0 {
 		var kept []string
 		var keptOrig []int
@@ -232,7 +259,7 @@ func rewriteForward(text, writtenBy string) (string, []Change, []TextProblem) {
 	// Where each top-level section starts, live or commented out.
 	var doc2 yaml.Node
 	if err := yaml.Unmarshal([]byte(joinLines(lines)), &doc2); err != nil {
-		return text, nil, []TextProblem{{Severity: TextFatal,
+		return given, nil, []TextProblem{{Severity: TextFatal,
 			Message: "Carry forward could not read the file back after removing old keys (" + err.Error() + ") -- nothing was changed"}}
 	}
 	if bad, ok := positionsAgree(&doc2, lines); !ok {
@@ -241,9 +268,9 @@ func rewriteForward(text, writtenBy string) (string, []Change, []TextProblem) {
 		} else {
 			bad = 0
 		}
-		return text, nil, []TextProblem{misreadProblem(bad)}
+		return given, nil, []TextProblem{misreadProblem(bad)}
 	}
-	inValue, keep := valueLines(documentRoot(&doc2), lines)
+	inValue, keep, _ := valueLines(documentRoot(&doc2), lines)
 	topLevel := map[string]bool{}
 	for _, sec := range layoutSections {
 		for _, k := range sec.Keys {
@@ -428,16 +455,63 @@ func documentRoot(doc *yaml.Node) *yaml.Node {
 	return nil
 }
 
-// maxNodeLine is the last line any node under n starts on, at least min.
-func maxNodeLine(n *yaml.Node, min int) int {
+// maxNodeLine is the last line n's text reaches, at least min: the last
+// line any node under it starts on, or a scalar's last line by end
+// (valueLines), whichever is later (#1658).
+func maxNodeLine(n *yaml.Node, min int, end map[*yaml.Node]int) int {
 	m := min
 	if n.Line > m {
 		m = n.Line
 	}
+	if e := end[n]; e > m {
+		m = e
+	}
 	for _, c := range n.Content {
-		m = maxNodeLine(c, m)
+		m = maxNodeLine(c, m, end)
 	}
 	return m
+}
+
+// stripFinalChomping marks strip (-) the | or > block whose text runs to
+// the last line of lines, when that line is not blank and the text has
+// no final line break (#1658). With no break after its last line, keep,
+// clip and strip read the same value; the rewrite ends every line with a
+// break, which keep or clip would take into the value, and strip does not.
+func stripFinalChomping(root *yaml.Node, lines []string, end map[*yaml.Node]int) {
+	if root == nil || len(lines) == 0 || strings.TrimSpace(lines[len(lines)-1]) == "" {
+		return
+	}
+	var walk func(n *yaml.Node)
+	walk = func(n *yaml.Node) {
+		for _, c := range n.Content {
+			walk(c)
+		}
+		if n.Kind != yaml.ScalarNode || n.Style&(yaml.LiteralStyle|yaml.FoldedStyle) == 0 || end[n] != len(lines) {
+			return
+		}
+		r := []rune(lines[n.Line-1])
+		c := n.Column - 1
+		for ; c >= 0 && c < len(r) && r[c] != '|' && r[c] != '>'; c++ {
+		}
+		if c < 0 || c >= len(r) {
+			return
+		}
+	indicators:
+		for h := c + 1; h < len(r); h++ {
+			switch {
+			case r[h] == '-':
+				return
+			case r[h] == '+':
+				r[h] = '-'
+				lines[n.Line-1] = string(r)
+				return
+			case r[h] < '0' || r[h] > '9':
+				break indicators
+			}
+		}
+		lines[n.Line-1] = string(r[:c+1]) + "-" + string(r[c+1:])
+	}
+	walk(root)
 }
 
 // nodeLineOwners maps each line to the scalars (keys and values) that
@@ -676,11 +750,12 @@ func misreadProblem(line int) TextProblem {
 // closing quote; for a plain value, the last line that is not blank or
 // a comment. Where that cannot be told, the whole span is marked: a blank
 // line kept that could have gone is harmless, one taken out of a value
-// changes it.
-func valueLines(root *yaml.Node, lines []string) (inValue, keep map[int]bool) {
-	inValue, keep = map[int]bool{}, map[int]bool{}
+// changes it. end holds each scalar's last line, which is also how far a
+// removed key's value reaches (#1658).
+func valueLines(root *yaml.Node, lines []string) (inValue, keep map[int]bool, end map[*yaml.Node]int) {
+	inValue, keep, end = map[int]bool{}, map[int]bool{}, map[*yaml.Node]int{}
 	if root == nil {
-		return inValue, keep
+		return inValue, keep, end
 	}
 	type pos struct{ line, col int }
 	var starts []pos
@@ -756,6 +831,7 @@ func valueLines(root *yaml.Node, lines []string) (inValue, keep map[int]bool) {
 				}
 			}
 		}
+		end[n] = last
 		for l := n.Line + 1; l <= last; l++ {
 			inValue[l-1] = true
 		}
@@ -766,7 +842,7 @@ func valueLines(root *yaml.Node, lines []string) (inValue, keep map[int]bool) {
 		}
 	}
 	walk(root, nil)
-	return inValue, keep
+	return inValue, keep, end
 }
 
 // blockChomping reads the chomping indicator of the block scalar whose
