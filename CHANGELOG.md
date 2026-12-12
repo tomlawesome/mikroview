@@ -148,14 +148,16 @@ rewritten.
   scheduler's `on-event=`, a netwatch script or any other quoted value such as
   a comment: the value of a secret setting (the drop-box password in the
   `mv-backup` script); a variable or array key with a secret name, however it
-  is spelt (`:local apiKey`, `API_KEY`, `botToken`, `{"password"=...}`); and,
-  in the script's own text, the value of an `Authorization:` header (the
-  ingest token in the push script), a URL's password (`user:pass@`), a URL
-  parameter with a secret name (`token=`, `api_key=`, `password=`) and a
-  Telegram bot token. Where a secret's end is unclear, everything to the end
-  of its string goes. The rest of the script is kept as it was. A secret held
-  anywhere else in a script, such as in a message text or under a name like
-  `x`, is not recognised and stays.
+  is spelt (`:local apiKey`, `API_KEY`, `botToken`, `pass`, `pwd`,
+  `{"password"=...}`); and, in the script's own text, the value of an
+  `Authorization:`, `X-Auth-Key:` or `X-API-Key:` header (the ingest token in
+  the push script), a URL's password (`user:pass@`), a URL parameter with a
+  secret name (`token=`, `api_key=`, `password=`, `pass=`, `pwd=`) and a
+  Telegram bot token. Where a secret's end inside a string is unclear,
+  everything to the end of that string goes. The rest of the script is kept
+  as it was. A firewall layer7 `regexp=` pattern is not searched, since it
+  only describes text to match. A secret held anywhere else in a script, such
+  as in a message text or under a name like `x`, is not recognised and stays.
 
   Every stored text export is cleaned again with these rules when mikroview
   starts, and whenever the rules change. A vault locked with a passphrase is

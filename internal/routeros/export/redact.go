@@ -38,11 +38,15 @@ const RemovedValue = `"<removed>"`
 // 3: inside script bodies, also Authorization header values, URL
 // passwords, secret query parameters and Telegram bot tokens in the
 // script's own strings, and variable and array-key names matched after
-// normalising (apiKey, api_key, API_KEY); isSecretKey is unchanged. The
+// normalising (apiKey, api_key, API_KEY); isSecretKey is unchanged.
+// Version 4: pass and pwd count as names inside scripts, X-Auth-Key and
+// X-API-Key headers are blanked like Authorization, a header value
+// outside a string stops where a value would, and regexp= values are not
+// searched. The
 // router-backup vault records, for each stored text export, the version
 // that last cleaned it, and cleans every copy recorded under an older
 // one again (#1633), so a widened rule reaches copies stored before it.
-const RulesVersion = 3
+const RulesVersion = 4
 
 // Marker wordings: ingest is a fresh export cleaned on arrival; later
 // is a stored copy cleaned again, whose values may have gone at either
@@ -215,10 +219,20 @@ func removedCount(s string) int {
 			}
 			continue
 		}
+		if isPatternKey(key) {
+			continue
+		}
 		_, kept := scriptSecrets(raw)
 		n += kept
 	}
 	return n
+}
+
+// isPatternKey reports a setting whose value is a pattern, not a
+// script: a layer7 protocol's regexp= describes text such as `token=`
+// to match, and is never searched for secrets of its own (#1633).
+func isPatternKey(key string) bool {
+	return key[strings.LastIndexByte(key, '.')+1:] == "regexp"
 }
 
 // secretSpan is one byte range of a logical line Redact must rewrite,
@@ -242,7 +256,7 @@ func secretSpans(s string) []secretSpan {
 			continue
 		}
 		key, raw, ok := strings.Cut(s[w.start:w.end], "=")
-		if !ok || isSecretKey(key) {
+		if !ok || isSecretKey(key) || isPatternKey(key) {
 			continue
 		}
 		base := w.start + len(key) + 1

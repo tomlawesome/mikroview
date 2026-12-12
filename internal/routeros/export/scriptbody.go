@@ -304,7 +304,7 @@ func isNameByte(c byte) bool {
 }
 
 // Secrets inside a script's own text (#1633, second review): an
-// Authorization header, a URL's userinfo password, a URL query parameter
+// Authorization, X-Auth-Key or X-API-Key header, a URL's userinfo password, a URL query parameter
 // whose name is secret, and the token in a Telegram bot URL
 // (/bot<digits>:<token>/). Each is replaced by the bare word <removed>,
 // which needs no escaping inside a string or out of one.
@@ -341,25 +341,46 @@ func stringSecrets(s []byte) (out []valueSpan, kept int) {
 	return out, kept
 }
 
+// secretHeaders are the HTTP headers, written with their colon and in
+// lower case, whose value is a credential. Proxy-Authorization ends in
+// the first one and is caught by it.
+var secretHeaders = []string{"authorization:", "x-auth-key:", "x-api-key:"}
+
+// headerAt is the length of the secret header name at s[i:to], or 0.
+func headerAt(s []byte, i, to int) int {
+	for _, h := range secretHeaders {
+		if i+len(h) <= to && strings.EqualFold(string(s[i:i+len(h)]), h) {
+			return len(h)
+		}
+	}
+	return 0
+}
+
 // textSecrets searches s[from:to], one string's text (inString) or the
-// text between strings, for Authorization headers and URLs.
+// text between strings, for secret headers and URLs.
 func textSecrets(s []byte, from, to int, inString bool) (out []valueSpan, kept int) {
-	const header = "authorization:"
 	for i := from; i < to; i++ {
-		switch {
-		case i+len(header) <= to && strings.EqualFold(string(s[i:i+len(header)]), header):
-			vs := skipBlank(s, i+len(header))
-			// Where the header's value ends is unclear outside a
-			// string: it runs to the end of the text.
-			end := len(s)
+		if n := headerAt(s, i, to); n > 0 {
+			vs := skipBlank(s, i+n)
+			var end int
 			if inString {
 				end = headerValueEnd(s, vs, to)
+			} else {
+				var done bool
+				end, done = bareHeaderValueEnd(s, vs)
+				if done {
+					kept++
+					i = max(i, end-1)
+					continue
+				}
 			}
 			if vs < end {
 				out, kept = addSpan(out, kept, s, vs, end)
 			}
 			i = max(i, end-1)
-		case i+3 <= to && s[i] == ':' && s[i+1] == '/' && s[i+2] == '/' && i > from && isASCIILetter(s[i-1]):
+			continue
+		}
+		if i+3 <= to && s[i] == ':' && s[i+1] == '/' && s[i+2] == '/' && i > from && isASCIILetter(s[i-1]) {
 			end := urlEnd(s, i+3, to, inString)
 			for _, v := range urlSecrets(s, i+3, end) {
 				out, kept = addSpan(out, kept, s, v.start, v.end)
@@ -368,6 +389,25 @@ func textSecrets(s []byte, from, to int, inString bool) (out []valueSpan, kept i
 		}
 	}
 	return out, kept
+}
+
+// bareHeaderValueEnd is where a header value starting at vs outside any
+// string ends: it is the scheme word and the token word after it
+// (`Bearer abc`), or one word alone, each ending where a value would
+// (scriptValueEnd: a blank, ";" or closing bracket). done reports a
+// value that is already removedWord, which is left as it is.
+func bareHeaderValueEnd(s []byte, vs int) (end int, done bool) {
+	if vs >= len(s) || isValueStop(s[vs]) {
+		return vs, false
+	}
+	end = scriptValueEnd(s, vs)
+	if string(s[vs:end]) == removedWord {
+		return end, true
+	}
+	if n := skipBlank(s, end); n > end && n < len(s) && !isValueStop(s[n]) {
+		end = scriptValueEnd(s, n)
+	}
+	return end, false
 }
 
 // addSpan records s[start:end] as a secret replaced by removedWord, or
@@ -500,8 +540,9 @@ func querySecrets(s []byte, i, end int) []valueSpan {
 	return out
 }
 
-// mergeSpans sorts spans and joins any that overlap, so no byte is
-// replaced twice. A joined span keeps the replacement of the one that
+// mergeSpans sorts spans and joins any that overlap or touch, so no
+// byte is replaced twice and no two markers end up side by side, which a
+// second pass would read differently. A joined span keeps the replacement of the one that
 // starts first: it starts where that one does, so it sits in the same
 // place, inside a string or out of one.
 func mergeSpans(spans []valueSpan) []valueSpan {
@@ -513,7 +554,7 @@ func mergeSpans(spans []valueSpan) []valueSpan {
 	})
 	var out []valueSpan
 	for _, v := range spans {
-		if n := len(out); n > 0 && v.start < out[n-1].end {
+		if n := len(out); n > 0 && v.start <= out[n-1].end {
 			out[n-1].end = max(out[n-1].end, v.end)
 			continue
 		}
@@ -527,7 +568,8 @@ func mergeSpans(spans []valueSpan) []valueSpan {
 // inside a script body. Script authors spell names freely, so the name
 // is normalised first (normaliseScriptName: apiKey, api_key and API_KEY
 // are all api-key), and a name run together with token, or written
-// apikey, accesskey or authkey, counts too. Top-level export settings
+// apikey, accesskey or authkey, and pass or pwd (or ending in -pass,
+// -pwd), count too. Top-level export settings
 // keep isSecretKey's rule: RouterOS writes those itself.
 func isScriptSecretName(name string) bool {
 	n := normaliseScriptName(name)
@@ -536,6 +578,9 @@ func isScriptSecretName(name string) bool {
 	}
 	last := n[strings.LastIndexByte(n, '.')+1:]
 	if strings.HasSuffix(last, "token") {
+		return true
+	}
+	if lastWordIs(last, "pass") || lastWordIs(last, "pwd") {
 		return true
 	}
 	for _, w := range []string{"apikey", "accesskey", "authkey"} {

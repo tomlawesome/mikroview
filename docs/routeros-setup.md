@@ -1213,8 +1213,8 @@ the readable copy is never sent back to a router. The same goes for
 those settings inside a script's text, such as the `password=` in the
 `mv-backup` script above, for script variables and array keys with such
 a name however they are spelt (`apiKey`, `API_KEY`), and, in the
-script's own strings, for an `Authorization:` header's value (the token
-in the push script), a URL's password, a URL parameter with a secret
+script's own strings, for the value of an `Authorization:`,
+`X-Auth-Key:` or `X-API-Key:` header (the token in the push script), a URL's password, a URL parameter with a secret
 name and a Telegram bot token: the value goes and the rest of the script
 stays. A secret kept anywhere else in a script, under a name MikroView
 does not recognise, stays in the readable copy. When that second pass finds something, the stored file gets a
