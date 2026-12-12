@@ -3,6 +3,8 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -171,56 +173,83 @@ func (s *Server) handleFlagsVerdict(w http.ResponseWriter, r *http.Request) {
 	// land inside the other's withdrawal. Held for the whole handler, not
 	// per store call, because it is the compound operation that has to be
 	// atomic -- the same reasoning definitionsEnabledScopeMu records for
-	// its own pair of calls.
-	s.verdictWatchlistMu.Lock()
-	defer s.verdictWatchlistMu.Unlock()
+	// its own pair of calls. Released before the durable save below
+	// (#1637 A7-R1), so a stalled disk holds up this request only, not
+	// every other verdict. That changes when the save runs, not what it
+	// saves: each store hands its writer a whole snapshot at every
+	// mutation, and the writer saves the newest, so a flush that a later
+	// verdict overtakes saves that verdict's state too, never an older one.
+	f, touchedDefinitions, ok := func() (flags.Flag, bool, bool) {
+		s.verdictWatchlistMu.Lock()
+		defer s.verdictWatchlistMu.Unlock()
 
-	prior, known := s.Flags.Get(id)
-	if !known {
-		writeProblem(w, http.StatusNotFound, "flag not found")
-		return
-	}
-	// Changing one's mind away from expected takes back the destinations
-	// that verdict permitted, exactly as undoing it would -- the
-	// watchlist counterpart of the expectation withdrawal SetVerdict
-	// already does. Before the verdict changes, since the record lives on
-	// the expectation the change may delete.
-	if prior.Verdict == flags.VerdictExpected && req.Verdict != flags.VerdictExpected {
-		if !s.withdrawPermittedFor(w, id, actor) {
-			return
+		prior, known := s.Flags.Get(id)
+		if !known {
+			writeProblem(w, http.StatusNotFound, "flag not found")
+			return flags.Flag{}, false, false
 		}
-	}
+		// Changing one's mind away from expected takes back the destinations
+		// that verdict permitted, exactly as undoing it would -- the
+		// watchlist counterpart of the expectation withdrawal SetVerdict
+		// already does. Before the verdict changes, since the record lives on
+		// the expectation the change may delete.
+		if prior.Verdict == flags.VerdictExpected && req.Verdict != flags.VerdictExpected {
+			if !s.withdrawPermittedFor(w, id, actor) {
+				return flags.Flag{}, false, false
+			}
+		}
 
-	now := time.Now()
-	f, ok := s.Flags.SetVerdict(id, req.Verdict, actor, req.Note, now)
+		touchedDefinitions := prior.Verdict == flags.VerdictExpected || req.Verdict == flags.VerdictExpected
+		now := time.Now()
+		f, ok := s.Flags.SetVerdict(id, req.Verdict, actor, req.Note, now)
+		if !ok {
+			writeProblem(w, http.StatusNotFound, "flag not found")
+			return flags.Flag{}, false, false
+		}
+		if req.Verdict == flags.VerdictExpected {
+			rec, wrote, err := s.permitFlagEvidence(f, actor, now)
+			if err != nil {
+				// The two land together or not at all, the same rule #640
+				// applied to the clear and the expectation that justifies it:
+				// a flag cleared as expected while the destinations it
+				// declared normal never reached the watchlist would be a
+				// judgement half-recorded, with nothing on screen saying
+				// which half.
+				s.Flags.UndoVerdict(id)
+				writeProblem(w, http.StatusInternalServerError, "recording this flag's destinations on the watchlist failed, so the verdict was not kept: "+err.Error())
+				return flags.Flag{}, false, false
+			}
+			if wrote {
+				s.Flags.RecordPermitted(id, rec)
+			}
+		}
+		return f, touchedDefinitions, true
+	}()
 	if !ok {
-		writeProblem(w, http.StatusNotFound, "flag not found")
 		return
-	}
-	if req.Verdict == flags.VerdictExpected {
-		rec, wrote, err := s.permitFlagEvidence(f, actor, now)
-		if err != nil {
-			// The two land together or not at all, the same rule #640
-			// applied to the clear and the expectation that justifies it:
-			// a flag cleared as expected while the destinations it
-			// declared normal never reached the watchlist would be a
-			// judgement half-recorded, with nothing on screen saying
-			// which half.
-			s.Flags.UndoVerdict(id)
-			writeProblem(w, http.StatusInternalServerError, "recording this flag's destinations on the watchlist failed, so the verdict was not kept: "+err.Error())
-			return
-		}
-		if wrote {
-			s.Flags.RecordPermitted(id, rec)
-		}
 	}
 	detail := string(req.Verdict)
 	if req.Note != "" {
 		detail += ", with note"
 	}
-	flushAdminWrite(r, "flag.verdict", s.Flags.Flush)
+	flushAdminWrite(r, "flag.verdict", s.verdictStoresFlush(touchedDefinitions))
 	s.Audit.Record(actor, "flag.verdict", id, detail)
 	writeJSON(w, http.StatusOK, f)
+}
+
+// verdictStoresFlush is the flush a verdict or its undo hands
+// flushAdminWrite: the flags store always, and the definitions store too
+// when the verdict permitted destinations there or took them back
+// (#1637 A7-F2). One flush, one deadline and at most one warning for
+// the request, as flushAdminWrite expects.
+func (s *Server) verdictStoresFlush(definitions bool) func(context.Context) error {
+	return func(ctx context.Context) error {
+		err := s.Flags.Flush(ctx)
+		if definitions {
+			err = errors.Join(err, s.Definitions.Flush(ctx))
+		}
+		return err
+	}
 }
 
 // handleFlagNote replaces the note on an already-judged flag (#1232's
@@ -302,32 +331,40 @@ func (s *Server) handleFlagsVerdictUndo(w http.ResponseWriter, r *http.Request) 
 	id := r.PathValue("id")
 	actor := auditActor(r)
 
-	// Same lock, same reason, as handleFlagsVerdict above.
-	s.verdictWatchlistMu.Lock()
-	defer s.verdictWatchlistMu.Unlock()
+	// Same lock, same reason, as handleFlagsVerdict above, and released
+	// before the durable save for the same reason too.
+	f, touchedDefinitions, ok := func() (flags.Flag, bool, bool) {
+		s.verdictWatchlistMu.Lock()
+		defer s.verdictWatchlistMu.Unlock()
 
-	prior, known := s.Flags.Get(id)
-	if !known {
-		writeProblem(w, http.StatusNotFound, "flag not found")
-		return
-	}
-	// Undoing an expected verdict takes back the destinations it
-	// permitted as well as the expectation it recorded (#641). An undo
-	// that reopened the flag while leaving the device permitted would be
-	// the watchlist version of the half-undo UndoVerdict's own doc
-	// comment rules out.
-	if prior.Verdict == flags.VerdictExpected {
-		if !s.withdrawPermittedFor(w, id, actor) {
-			return
+		prior, known := s.Flags.Get(id)
+		if !known {
+			writeProblem(w, http.StatusNotFound, "flag not found")
+			return flags.Flag{}, false, false
 		}
-	}
+		// Undoing an expected verdict takes back the destinations it
+		// permitted as well as the expectation it recorded (#641). An undo
+		// that reopened the flag while leaving the device permitted would be
+		// the watchlist version of the half-undo UndoVerdict's own doc
+		// comment rules out.
+		if prior.Verdict == flags.VerdictExpected {
+			if !s.withdrawPermittedFor(w, id, actor) {
+				return flags.Flag{}, false, false
+			}
+		}
 
-	f, ok := s.Flags.UndoVerdict(id)
+		touchedDefinitions := prior.Verdict == flags.VerdictExpected
+		f, ok := s.Flags.UndoVerdict(id)
+		if !ok {
+			writeProblem(w, http.StatusNotFound, "flag not found")
+			return flags.Flag{}, false, false
+		}
+		return f, touchedDefinitions, true
+	}()
 	if !ok {
-		writeProblem(w, http.StatusNotFound, "flag not found")
 		return
 	}
-	flushAdminWrite(r, "flag.verdict_undo", s.Flags.Flush)
+	flushAdminWrite(r, "flag.verdict_undo", s.verdictStoresFlush(touchedDefinitions))
 	s.Audit.Record(actor, "flag.verdict_undo", id, "")
 	writeJSON(w, http.StatusOK, f)
 }
