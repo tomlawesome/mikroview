@@ -15,6 +15,7 @@
 #      a stray process matching $MV_DIR/mikroview) and has no fixed sleep.
 # Every fake is killed on exit, whatever happens.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -34,14 +35,6 @@ trap cleanup EXIT
 trap 'exit 143' TERM INT
 
 fails=0
-check() {
-  if [ "$1" = "true" ]; then
-    echo "  ok   $2"
-  else
-    echo "  FAIL $2"
-    fails=$((fails + 1))
-  fi
-}
 now_ms() { echo $(($(date +%s%N) / 1000000)); }
 # A zombie is not a live server: it holds no files and cannot write.
 alive() {
@@ -55,7 +48,7 @@ if [ -f "$HERE/live-stop.sh" ]; then
   # shellcheck source=scripts/live-stop.sh
   . "$HERE/live-stop.sh"
 else
-  check false "scripts/live-stop.sh exists"
+  check_true false "scripts/live-stop.sh exists"
   live_stop_pid() { echo "live_stop_pid: scripts/live-stop.sh missing" >&2; return 127; }
   live_stop_matching() { echo "live_stop_matching: scripts/live-stop.sh missing" >&2; return 127; }
 fi
@@ -86,8 +79,8 @@ FAKE
 
 PID=""
 wait_ready() {
-  local d="$1" i
-  for i in $(seq 1 50); do
+  local d="$1" _
+  for _ in $(seq 1 50); do
     [ -e "$d/ready" ] && return 0
     sleep 0.1
   done
@@ -120,15 +113,15 @@ for kind in child orphan; do
   rc=0
   live_stop_pid "$PID" || rc=$?
   ms=$(($(now_ms) - t0))
-  check "$([ "$rc" -eq 0 ] && echo true || echo false)" \
+  check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" \
     "live_stop_pid slow-exit $kind: returns 0 (got $rc)"
-  check "$(alive "$PID" && echo false || echo true)" \
+  check_true "$(alive "$PID" && echo false || echo true)" \
     "live_stop_pid slow-exit $kind: process is gone on return"
   rmrc=0
   rm -rf "$d" 2>/dev/null || rmrc=$?
-  check "$([ "$rmrc" -eq 0 ] && [ ! -e "$d" ] && echo true || echo false)" \
+  check_true "$([ "$rmrc" -eq 0 ] && [ ! -e "$d" ] && echo true || echo false)" \
     "live_stop_pid slow-exit $kind: rm -rf straight after succeeds, directory gone"
-  check "$([ "$ms" -lt 5000 ] && echo true || echo false)" \
+  check_true "$([ "$ms" -lt 5000 ] && echo true || echo false)" \
     "live_stop_pid slow-exit $kind: returns once the process is gone, not at the limit (${ms} ms)"
 done
 
@@ -140,11 +133,11 @@ for kind in child orphan; do
   rc=0
   live_stop_pid "$PID" 1 || rc=$?
   ms=$(($(now_ms) - t0))
-  check "$([ "$rc" -eq 0 ] && echo true || echo false)" \
+  check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" \
     "live_stop_pid ignores-TERM $kind: returns 0 (got $rc)"
-  check "$(alive "$PID" && echo false || echo true)" \
+  check_true "$(alive "$PID" && echo false || echo true)" \
     "live_stop_pid ignores-TERM $kind: process is dead on return"
-  check "$([ "$ms" -lt 4000 ] && echo true || echo false)" \
+  check_true "$([ "$ms" -lt 4000 ] && echo true || echo false)" \
     "live_stop_pid ignores-TERM $kind: dead within limit + 2 s (${ms} ms)"
 done
 
@@ -160,17 +153,17 @@ t0="$(now_ms)"
 rc=0
 live_stop_matching "$TMP/fake-slow.sh" || rc=$?
 ms=$(($(now_ms) - t0))
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" \
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" \
   "live_stop_matching slow-exit: returns 0 (got $rc)"
-check "$(alive "$p1" && echo false || echo true)" \
+check_true "$(alive "$p1" && echo false || echo true)" \
   "live_stop_matching slow-exit: the child match is gone on return"
-check "$(alive "$p2" && echo false || echo true)" \
+check_true "$(alive "$p2" && echo false || echo true)" \
   "live_stop_matching slow-exit: the non-child match is gone on return"
 rmrc=0
 rm -rf "$d1" "$d2" 2>/dev/null || rmrc=$?
-check "$([ "$rmrc" -eq 0 ] && [ ! -e "$d1" ] && [ ! -e "$d2" ] && echo true || echo false)" \
+check_true "$([ "$rmrc" -eq 0 ] && [ ! -e "$d1" ] && [ ! -e "$d2" ] && echo true || echo false)" \
   "live_stop_matching slow-exit: rm -rf straight after succeeds, directories gone"
-check "$([ "$ms" -lt 5000 ] && echo true || echo false)" \
+check_true "$([ "$ms" -lt 5000 ] && echo true || echo false)" \
   "live_stop_matching slow-exit: returns once the processes are gone, not at the limit (${ms} ms)"
 
 for kind in child orphan; do
@@ -180,11 +173,11 @@ for kind in child orphan; do
   rc=0
   live_stop_matching "$TMP/fake-ignore.sh" 1 || rc=$?
   ms=$(($(now_ms) - t0))
-  check "$([ "$rc" -eq 0 ] && echo true || echo false)" \
+  check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" \
     "live_stop_matching ignores-TERM $kind: returns 0 (got $rc)"
-  check "$(alive "$PID" && echo false || echo true)" \
+  check_true "$(alive "$PID" && echo false || echo true)" \
     "live_stop_matching ignores-TERM $kind: process is dead on return"
-  check "$([ "$ms" -lt 4000 ] && echo true || echo false)" \
+  check_true "$([ "$ms" -lt 4000 ] && echo true || echo false)" \
     "live_stop_matching ignores-TERM $kind: dead within limit + 2 s (${ms} ms)"
 done
 
@@ -199,7 +192,7 @@ out="$(bash -c '
   live_stop_matching "$2/no-such-process-xyzzy" 1
   echo reached
 ' _ "$HERE/live-stop.sh" "$TMP" 2>&1)" && rc=0 || rc=$?
-check "$([ "$rc" -eq 0 ] && [ "${out##*$'\n'}" = reached ] && echo true || echo false)" \
+check_true "$([ "$rc" -eq 0 ] && [ "${out##*$'\n'}" = reached ] && echo true || echo false)" \
   "empty, vanished and unmatched targets return 0 under set -e (rc $rc)"
 rc=0
 bash -c '
@@ -208,14 +201,14 @@ bash -c '
   trap "live_stop_pid \"\"; live_stop_matching \"$2/no-such-process-xyzzy\" 1" EXIT
   exit 0
 ' _ "$HERE/live-stop.sh" "$TMP" >/dev/null 2>&1 || rc=$?
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" \
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" \
   "helpers in an EXIT trap under set -e leave the exit status 0 (rc $rc)"
 
 # --- live-env.sh down ----------------------------------------------------------
 # MV_DIR is taken from the environment (MV_DIR="${MV_DIR:-...}"), so down
 # runs against a temp directory with no edit to live-env.sh.
 down_body="$(awk '/^down\(\) *\{/{on=1} on{print} on&&/^\}/{exit}' "$HERE/live-env.sh")"
-check "$([ -n "$down_body" ] && ! printf '%s\n' "$down_body" | grep -Eq '(^|[^[:alnum:]_])sleep[[:space:]]' && echo true || echo false)" \
+check_true "$([ -n "$down_body" ] && ! printf '%s\n' "$down_body" | grep -Eq '(^|[^[:alnum:]_])sleep[[:space:]]' && echo true || echo false)" \
   "live-env.sh down(): no fixed sleep standing in for the wait"
 
 run_down() {
@@ -224,13 +217,13 @@ run_down() {
   rc=0
   MV_DIR="$mv" bash "$HERE/live-env.sh" down >/dev/null 2>&1 || rc=$?
   ms=$(($(now_ms) - t0))
-  check "$([ "$rc" -eq 0 ] && echo true || echo false)" \
+  check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" \
     "live-env.sh down $label: exits 0 (got $rc)"
-  check "$(alive "$pid" && echo false || echo true)" \
+  check_true "$(alive "$pid" && echo false || echo true)" \
     "live-env.sh down $label: the server is gone"
-  check "$([ ! -e "$mv" ] && echo true || echo false)" \
+  check_true "$([ ! -e "$mv" ] && echo true || echo false)" \
     "live-env.sh down $label: \$MV_DIR was removed"
-  check "$([ "$ms" -lt 8000 ] && echo true || echo false)" \
+  check_true "$([ "$ms" -lt 8000 ] && echo true || echo false)" \
     "live-env.sh down $label: does not wait out the whole limit (${ms} ms)"
 }
 

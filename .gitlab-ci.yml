@@ -2024,6 +2024,7 @@ gate:scripts:
     - scripts/gate-summary.test.sh
     - scripts/demo-up.test.sh
     - scripts/precheck.test.sh
+    - scripts/live-standalone.test.sh
   artifacts:
     when: always
     paths:
