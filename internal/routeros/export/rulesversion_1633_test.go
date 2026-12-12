@@ -10,7 +10,9 @@ package export
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -40,6 +42,30 @@ var knownRulesReclean1633 = map[int]string{
 	// strings inside script bodies and normalises variable names. The hash
 	// moves because the fixed name list above gained the normalised forms.
 	3: "0f2324aa6be3e97c",
+	// Version 4: the hash also covers Redact's output over a fixed corpus of
+	// script bodies, so how scripts are searched is pinned too.
+	4: "dd788cab543b7f66",
+}
+
+// scriptCorpusReclean1633 is a fixed set of script bodies, each written as
+// it sits inside source="...": the step 4c mv-push script from the docs, a
+// URL with a token query, a camelCase variable, an Authorization header, a
+// bare password value and a layer7 pattern.
+func scriptCorpusReclean1633() []string {
+	raw, err := os.ReadFile("../../../docs/routeros-setup.md")
+	if err != nil {
+		panic(err)
+	}
+	_, after, _ := strings.Cut(string(raw), "### 4c. The push script")
+	_, after, _ = strings.Cut(after, "```\n")
+	block, _, _ := strings.Cut(after, "```")
+	return []string{
+		escapeBody1633(strings.TrimSuffix(block, "\n")),
+		`/tool fetch url=\"https://host.example/in?user=mv&token=tok-abc123&page=2\"`,
+		`:global apiKey \"abc123\"; :set botToken xyz789`,
+		`/tool fetch http-header-field=(\"Authorization: Bearer TOKEN-abc123\")`,
+		`/tool fetch user=mv password=abc123 mode=https`,
+	}
 }
 
 func answersHashReclean1633(answer func(string) bool) string {
@@ -55,6 +81,12 @@ func answersHashReclean1633(answer func(string) bool) string {
 		} else {
 			b.WriteString(n + "=plain\n")
 		}
+	}
+	// Version 4: Redact's output over a fixed corpus of script bodies, so a
+	// change to how scripts are searched moves the hash too.
+	for _, body := range scriptCorpusReclean1633() {
+		out, red := Redact("/system script\nadd name=s1 source=\"" + body + "\"\n")
+		b.WriteString(out + "\n" + strconv.Itoa(red.Count) + "\n")
 	}
 	sum := sha256.Sum256([]byte(b.String()))
 	return hex.EncodeToString(sum[:])[:16]

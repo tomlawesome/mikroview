@@ -16,6 +16,7 @@ func FuzzRedactScriptBody1633(f *testing.F) {
 		`:local a {"apiKey"="k"; "user"="u"}; :global API_KEY k; :set botToken "t"`,
 		`/tool fetch url="https://api.telegram.org/bot1:tok/send?chat_id=1"`,
 		`password=[:pick [/x get y] 0 5] "authorization: x`,
+		`password=AuthoriZAtion:)`,
 		`https://u:p/q@h?api_key=`, `"\"=`, `:local`, `"x"=`, `bot1:`,
 	} {
 		f.Add(seed)

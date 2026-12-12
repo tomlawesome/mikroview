@@ -211,3 +211,58 @@ func TestRedactScriptBodyExistingBehaviourGuard1633(t *testing.T) {
 		t.Errorf("malformed body: Count = %d, text changed:\n%q\n%q", red.Count, bad, out)
 	}
 }
+
+// Second review, item 1: a bare password value that reads like a header
+// name must not eat the ")" after it, and a second pass changes nothing.
+func TestRedactPasswordValueLikeHeaderKeepsBracket1633(t *testing.T) {
+	in := "/system script\n" + scriptLine1633("source", `password=AuthoriZAtion:)`) + "\n"
+	out, red := Redact(in)
+	if red.Count != 1 {
+		t.Errorf("Count = %d, want 1", red.Count)
+	}
+	if want := "/system script\n" + scriptLine1633("source", `password=`+escRemoved1633+`)`) + "\n"; body1633(out) != want {
+		t.Errorf("got  %q\nwant %q", body1633(out), want)
+	}
+	again, red2 := Redact(out)
+	if again != out || red2.Count != 0 {
+		t.Errorf("second pass changed the text or counted %d:\n%q\n%q", red2.Count, out, again)
+	}
+	if a, b := strings.Count(out, "<removed>"), strings.Count(again, "<removed>"); a != b {
+		t.Errorf("marker count moved from %d to %d", a, b)
+	}
+}
+
+// Item 2: pass and pwd as query keys and variable names; X-Auth-Key and
+// x-api-key headers inside script strings.
+func TestRedactPassPwdAndKeyHeaders1633(t *testing.T) {
+	cases := []struct{ name, pre, mid, post, leak string }{
+		{"pass query", `/tool fetch url=\"https://host.example/in?pass=`, `pw-abc123`, `&page=2\"`, "pw-abc123"},
+		{"pwd query", `/tool fetch url=\"https://host.example/in?page=2&pwd=`, `pw-abc123`, `\"`, "pw-abc123"},
+		{"X-Auth-Key header", `/tool fetch http-header-field=(\"X-Auth-Key:`, ` key-abc123`, `\") output=none`, "key-abc123"},
+		{"x-api-key header", `/tool fetch http-header-field=(\"x-api-key:`, ` key-abc123`, `\") output=none`, "key-abc123"},
+		{"X-API-KEY header", `/tool fetch http-header-field=(\"X-API-KEY:`, ` key-abc123`, `\") output=none`, "key-abc123"},
+		{"x-auth-key after another header", `/tool fetch http-header-field=(\"Accept: text/plain,x-auth-key:`, ` key-abc123`, `\")`, "key-abc123"},
+	}
+	for _, tc := range cases {
+		checkInString1633(t, tc.name, tc.pre, tc.mid, tc.post, []string{tc.leak}, 1)
+	}
+	for _, name := range []string{"pass", "pwd"} {
+		body := `:local ` + name + ` abc123; :log info done`
+		want := `:local ` + name + ` ` + escRemoved1633 + `; :log info done`
+		in := "/system script\n" + scriptLine1633("source", body) + "\n"
+		out, red := Redact(in)
+		if red.Count != 1 || body1633(out) != "/system script\n"+scriptLine1633("source", want)+"\n" {
+			t.Errorf(":local %s: Count = %d, got %q", name, red.Count, out)
+		}
+	}
+}
+
+// Item 3: a layer7 pattern naming token= and password= is a pattern, not a
+// secret, and stays as written.
+func TestRedactLeavesLayer7RegexpAlone1633(t *testing.T) {
+	in := "/ip firewall layer7-protocol\nadd name=leaky regexp=\"^.*(token=|password=).*\"\n"
+	out, red := Redact(in)
+	if out != in || red.Count != 0 {
+		t.Errorf("layer7 pattern changed or counted %d:\n%q\n%q", red.Count, in, out)
+	}
+}
