@@ -15,10 +15,13 @@ import (
 const fakeSecret1633 = "example-secret"
 
 // newSecretNames1633 are documented secret settings that isSecretKey does not
-// catch today. Name is as `/export show-sensitive` prints it; Menu and URL say
+// catch today (the rows from the issue note's extra list are
+// caught by neither the list nor the pattern today). Name is as `/export show-sensitive` prints it; Menu and URL say
 // where RouterOS documents it. Names whose secrecy the documentation only
-// implies, and `auth-key` (a secret under /routing/ospf, but a non-secret key
-// reference under /system/ntp), are left out on purpose.
+// implies are marked "listed on purpose, see issue note": the decided rule
+// puts them on the list although the documentation is silent or ambiguous
+// (auth-key is a secret under /routing/ospf but a key reference under
+// /system/ntp; the one rule for every line blanks both).
 var newSecretNames1633 = []struct{ Name, Menu, URL string }{
 	{"ipsec-secret", "/interface/l2tp-client", "https://manual.mikrotik.com/docs/cli-reference/interface/l2tp-client/"},
 	{"eap-password", "/interface/wifi/security", "https://manual.mikrotik.com/docs/cli-reference/interface/wifi/security/"},
@@ -65,6 +68,20 @@ var newSecretNames1633 = []struct{ Name, Menu, URL string }{
 	{"pin", "/interface/lte", "https://manual.mikrotik.com/docs/cli-reference/interface/lte/"},
 	{"pin-number", "/lcd/pin", "https://manual.mikrotik.com/docs/cli-reference/lcd/pin/"},
 	{"challenge-password", "/certificate/scep-server/ra", "https://manual.mikrotik.com/docs/cli-reference/certificate/scep-server/ra/"},
+	{"auth-key", "/routing/ospf/interface-template", "listed on purpose, see issue note; https://manual.mikrotik.com/docs/cli-reference/routing/ospf/interface-template/"},
+	{"enc-key", "/ip/ipsec/installed-sa", "listed on purpose, see issue note; https://manual.mikrotik.com/docs/cli-reference/ip/ipsec/installed-sa/"},
+	{"radius-password", "/ip/dhcp-server/config", "listed on purpose, see issue note; https://manual.mikrotik.com/docs/cli-reference/ip/dhcp-server/config/"},
+	{"identity", "/zerotier", "listed on purpose, see issue note; https://manual.mikrotik.com/docs/cli-reference/zerotier/"},
+	{"bhaul-passphrase", "/interface/wifi/easymesh", "listed on purpose, see issue note; https://manual.mikrotik.com/docs/cli-reference/interface/wifi/easymesh/"},
+	{"dpp-ppkey", "/interface/wifi/easymesh", "listed on purpose, see issue note; https://manual.mikrotik.com/docs/cli-reference/interface/wifi/easymesh/"},
+	{"dpp-priv-proto-key", "/interface/wifi/easymesh", "listed on purpose, see issue note; https://manual.mikrotik.com/docs/cli-reference/interface/wifi/easymesh/"},
+	{"hkdf-secret", "/system/keymat-provider", "listed on purpose, see issue note; https://manual.mikrotik.com/docs/cli-reference/system/keymat-provider/"},
+	{"reconfigure-key", "/ip/dhcp-client", "listed on purpose, see issue note; https://manual.mikrotik.com/docs/cli-reference/ip/dhcp-client/"},
+	{"mtik-key", "/iot/bluetooth/peripheral-devices", "listed on purpose, see issue note; https://manual.mikrotik.com/docs/cli-reference/iot/bluetooth/peripheral-devices/"},
+	{"secret-download-key", "/system/backup/cloud", "listed on purpose, see issue note; https://manual.mikrotik.com/docs/cli-reference/system/backup/cloud/"},
+	{"file-access-token", "/ip/cloud/back-to-home-user", "listed on purpose, see issue note; https://manual.mikrotik.com/docs/cli-reference/ip/cloud/back-to-home-user/"},
+	{"provisioning-code", "/tr069-client", "listed on purpose, see issue note; https://manual.mikrotik.com/docs/cli-reference/tr069-client/"},
+	{"trap-community", "/snmp", "listed on purpose, see issue note; https://manual.mikrotik.com/docs/cli-reference/snmp/"},
 }
 
 type case1633 struct{ label, in string }
@@ -113,22 +130,73 @@ func TestParseRefusesDocumentedSecretNames1633(t *testing.T) {
 	}
 }
 
+// patternNames1633 are names RouterOS does not have today (or that older
+// tests pinned as harmless) that the widened pattern must catch: contains
+// password, passphrase, secret or psk; is key or ends in -key or -key-<digits>;
+// is pin or ends in -pin; ends in -token.
+var patternNames1633 = []string{
+	"new-feature-password", "x.api-secret", "backup-passphrase", "wpa3-psk",
+	"signing-key", "static-key-7", "unlock-pin", "bearer-token", "mpsk-group",
+	"foo-key-12", "api-token", "a.b.signing-key", "passwordless",
+	"passphrase-hint", "secretary", "passwords-file", "password-authentication",
+	"public-key", "lacp-user-key", "static-transmit-key", "client-cert-key",
+	"x.unlock-pin", "pin",
+}
+
+// Each pattern name is cleaned and counted.
+func TestRedactPatternSecretNames1633(t *testing.T) {
+	for _, name := range patternNames1633 {
+		for _, val := range values1633 {
+			out, red := Redact(line1633("/x", name, val))
+			if red.Count != 1 {
+				t.Errorf("%s=%s: Count = %d, want 1", name, val, red.Count)
+			}
+			if strings.Contains(out, fakeSecret1633) {
+				t.Errorf("%s=%s: the value survived: %q", name, val, out)
+			}
+			if want := "add name=x " + name + "=" + RemovedValue + " comment=keep"; !strings.Contains(out, want) {
+				t.Errorf("%s=%s: out = %q, want a line %q", name, val, out, want)
+			}
+		}
+	}
+}
+
+// Parse refuses a pattern name that still carries a value.
+func TestParseRefusesPatternSecretNames1633(t *testing.T) {
+	for _, name := range patternNames1633 {
+		for _, val := range values1633 {
+			_, err := Parse(line1633("/x", name, val))
+			var sfe *SecretFieldError
+			if !errors.As(err, &sfe) {
+				t.Errorf("%s=%s: Parse error = %v, want a *SecretFieldError", name, val, err)
+				continue
+			}
+			if sfe.Key != name || sfe.Line != 2 {
+				t.Errorf("%s=%s: error = key %q line %d, want key %q line 2", name, val, sfe.Key, sfe.Line, name)
+			}
+		}
+	}
+}
+
 // guard1633 are settings that must come through Redact untouched and that
-// Parse accepts: names that only contain or end in a secret-sounding word,
-// near neighbours of the documented secret names, and plain settings.
+// Parse accepts under the widened rule (#1633): names the pattern does not
+// match (a secret word only inside a longer word, "-key" or "-pin" or
+// "-token" only as part of a longer last word, "key-" not followed by a
+// number at the end), near neighbours of the secret names, and plain settings.
+// "token" on its own is pinned as untouched because the pattern says "ends in
+// -token"; see the hand-back, this is the one doubtful row.
 var guard1633 = []string{
 	"comment=hello", "name=router-1", "address=192.0.2.1/24", "disabled=no",
-	"hotkey=1", "monkey=x", "secretary=x", "keyboard-layout=us", "keyring=main",
-	"key.size=2048", "security.keyring=x", "passphrase-hint=x", "passwords-file=x",
-	"key-size=2048", "key-type=rsa", "key-usage=tls-server", "key-id=1",
-	"host-key-type=ed25519", "lacp-user-key=0", "static-transmit-key=key-0",
-	"group-key-update=1h", "security.ft-r0-key-lifetime=1d", "public-key=abc",
+	"hotkey=1", "monkey=x", "keyboard-layout=us", "keyring=main", "keys=x",
+	"key.size=2048", "security.keyring=x", "key-size=2048", "key-type=rsa",
+	"key-usage=tls-server", "key-id=1", "host-key-type=ed25519",
+	"group-key-update=1h", "security.ft-r0-key-lifetime=1d", "max-key-count=10",
 	"authentication=pap", "authentication-types=wpa2-psk", "authentication-protocol=SHA1",
-	"auth-method=pre-shared-key", "auth=sha1", "password-authentication=yes",
-	"pin-status=ready", "ping-timeout=1s", "pinned=yes", "sae-pwe=both",
-	"eap-methods=eap-tls", "eap-username=bob", "private-algo=none",
-	"max-key-count=10", "l2tpv3-digest-hash=sha1", "mac-auth-mode=mac-as-username",
-	"security.eap-methods=eap-tls", "client-cert-key=file.pem",
+	"auth-method=pre-shared-key", "auth=sha1", "pin-status=ready", "ping-timeout=1s",
+	"pinned=yes", "spin=1", "sae-pwe=both", "eap-methods=eap-tls", "eap-username=bob",
+	"private-algo=none", "l2tpv3-digest-hash=sha1", "mac-auth-mode=mac-as-username",
+	"security.eap-methods=eap-tls", "keepalive-timeout=10s", "tokens=2", "token=abc",
+	"log-prefix=lan", "connection-state=new", "in-interface-list=LAN", "passthrough=yes",
 }
 
 // Ordinary settings keep their values, count nothing, and parse.
@@ -191,13 +259,18 @@ func TestDotEdgeNames1633(t *testing.T) {
 	}
 }
 
-// For every row above: the cleaned copy parses, and cleaning it again changes
+// For every list, pattern and guard row: the cleaned copy parses, and cleaning it again changes
 // nothing and counts nothing.
 func TestCleanedCopyParsesAndRepeats1633(t *testing.T) {
 	var inputs []case1633
 	for _, tc := range newSecretNames1633 {
 		for _, val := range values1633 {
 			inputs = append(inputs, case1633{tc.Name + "=" + val, line1633(tc.Menu, tc.Name, val)})
+		}
+	}
+	for _, name := range patternNames1633 {
+		for _, val := range values1633 {
+			inputs = append(inputs, case1633{name + "=" + val, line1633("/x", name, val)})
 		}
 	}
 	for _, kv := range guard1633 {

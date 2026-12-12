@@ -68,16 +68,14 @@ func TestRedactPrefixedSecretMatchesUnprefixedCounting1633(t *testing.T) {
 	}
 }
 
-// A name that merely ends with or contains a secret word is not secret.
+// A name that only has a secret word inside a longer word (hotkey, keyring) is not secret.
 func TestRedactNonSecretNamesKeepValues1633(t *testing.T) {
 	lines := []string{
 		"/interface wireless security-profiles",
 		"add name=a hotkey=1",
 		"add name=b monkey=x",
 		"add name=c security.keyring=x",
-		"add name=d passphrase-hint=x",
 		"add name=e key.size=2048",
-		"add name=f secretary=x",
 		"add name=g password.min-length=8",
 	}
 	in := strings.Join(lines, "\n") + "\n"
@@ -122,7 +120,7 @@ func TestParseAcceptsPrefixedMarkerAndEmpty1633(t *testing.T) {
 func TestParseAcceptsNonSecretNames1633(t *testing.T) {
 	in := "/interface wireless security-profiles\n" +
 		"add name=a hotkey=1\nadd name=b monkey=x\nadd name=c security.keyring=x\n" +
-		"add name=d passphrase-hint=x\nadd name=e key.size=2048\n"
+		"add name=e key.size=2048\n"
 	if _, err := Parse(in); err != nil {
 		t.Errorf("Parse error = %v, want success", err)
 	}
@@ -199,7 +197,7 @@ var export1633 = strings.Join([]string{
 	`add name="br lan" comment="uplink=ether1 and more"`,
 	`/interface wireless security-profiles`,
 	`set [ find default=yes ] supplicant-identity=MikroTik hotkey=1 monkey=x \`,
-	`    security.keyring=x passphrase-hint="the first = hint" key.size=2048`,
+	`    security.keyring=x hint-text="the first = hint" key.size=2048`,
 	`add authentication-types=wpa2-psk name=guest password=""`,
 	`/ip address`,
 	`add address=192.0.2.1/24 comment="lan, a=b c=d" interface="br lan" network=192.0.2.0`,
@@ -211,7 +209,7 @@ var export1633 = strings.Join([]string{
 	`/ppp secret`,
 	`add name=vpn-user password="" profile=default`,
 	`/snmp`,
-	`set contact="ops=team a@example.invalid" enabled=yes trap-community=public`,
+	`set contact="ops=team a@example.invalid" enabled=yes trap-version=2`,
 	`/system identity`,
 	`set name=router-1`,
 	``,
