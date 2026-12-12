@@ -11,7 +11,25 @@ import assert from "node:assert/strict";
 import { ciBlocks, read, root } from "./test-support.mjs";
 
 const ci = read(".gitlab-ci.yml");
-const { job, section } = ciBlocks(ci);
+const { job: rawJob, section } = ciBlocks(ci);
+
+// A job that `extends: .lint_report` (#1528) gets that base's keys by
+// GitLab's merge; the checks below read job text, so fold the base in: its
+// plain keys are appended, and its artifacts children go under the job's own
+// `artifacts:` line.
+function job(name, comments = false) {
+  const t = rawJob(name, comments);
+  if (!/^ {2}extends: \.lint_report\s*$/m.test(t)) return t;
+  const base = rawJob(".lint_report").split("\n").slice(1).join("\n");
+  const baseArt = section(base, "artifacts");
+  const baseRest = base.replace(baseArt, "").trimEnd();
+  const kids = baseArt.split("\n").slice(1);
+  const lines = t.split("\n");
+  const at = lines.findIndex((l) => /^ {2}artifacts:/.test(l));
+  assert.ok(at >= 0, `${name} has no artifacts entry`);
+  lines.splice(at + 1, 0, ...kids);
+  return `${lines.join("\n")}\n${baseRest}`;
+}
 
 
 const jobs = [
