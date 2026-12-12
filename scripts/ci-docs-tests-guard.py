@@ -100,7 +100,8 @@ def parse(root, files):
     for rel in files:
         d = os.path.dirname(rel) or "."
         defs = pkgs.setdefault(d, {})
-        lines = open(os.path.join(root, rel), encoding="utf-8").read().split("\n")
+        with open(os.path.join(root, rel), encoding="utf-8") as fh:
+            lines = fh.read().split("\n")
         i = 0
         while i < len(lines):
             line = lines[i]
@@ -132,7 +133,7 @@ def readers(defs):
         for n, (body, _) in defs.items():
             if n in hit:
                 continue
-            if any(re.search(r"\b%s\b" % re.escape(h), body) for h in hit):
+            if any(re.search(rf"\b{re.escape(h)}\b", body) for h in hit):
                 hit.add(n)
                 changed = True
     return hit
