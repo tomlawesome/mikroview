@@ -12,12 +12,15 @@ import (
 	"github.com/tomlawesome/mikroview/internal/device"
 )
 
-// RevokeOrphanedIngestTokens is a one-time startup sweep (#1399) for
-// ingest tokens minted for a router that was removed the old way --
-// before #1385 taught handleDeviceDelete (internal/api/devices.go) to
-// revoke a device's tokens as part of the same delete. Any token that
-// delete would have revoked on the spot, had #1385 existed yet, is
-// revoked here instead, on the next restart.
+// RevokeOrphanedIngestTokens is a startup sweep (#1399) for ingest
+// tokens whose router was removed without them being revoked. It began
+// for routers removed the old way -- before #1385 taught
+// handleDeviceDelete (internal/api/devices.go) to revoke a device's
+// tokens as part of the same delete -- and is now also that delete's
+// safety net (#1547 A1-R3): handleDeviceDelete writes its
+// device.removed line before its revoke loop, so a revoke that failed
+// or a crash mid-loop leaves a token this sweep revokes on the next
+// restart.
 //
 // Deliberately narrower than "revoke every ingest token whose device
 // isn't in the registry": a Settings-minted token for a router that has
@@ -56,7 +59,7 @@ func RevokeOrphanedIngestTokens(devices *device.Registry, tokens *gauntlet.Token
 			apiLog.Error(fmt.Sprintf("revoking orphaned ingest token %s for removed router %s failed: %v -- will retry on the next restart", tok.ID, tok.Device, err))
 			continue
 		}
-		auditStore.Record("system", "token.revoke", tok.ID, fmt.Sprintf("its router %s was removed before removal revoked tokens (#1385)", tok.Device))
+		auditStore.Record("system", "token.revoke", tok.ID, fmt.Sprintf("its router %s was removed without this token being revoked", tok.Device))
 		revoked++
 	}
 	if revoked > 0 || failed > 0 {

@@ -97,9 +97,15 @@ func deviceErrorText(err error) string {
 // longer has any record of -- Authenticate checks only the token's own
 // kind, hash and revoked flag, never whether its device still exists.
 // So this revokes every ingest token scoped to id as part of the same
-// delete, and the one audit line below names whichever of the three
-// this call sets out to forget (a second line follows only when a
-// token's revoke fails).
+// delete, and the one device.removed audit line below names whichever
+// of the three this call sets out to forget (a device.remove_incomplete
+// line follows only when a token's revoke fails).
+// deviceRemovedTokenKeptLead opens handleDeviceDelete's 500 for a router
+// forgotten whose token could not be revoked. The front end tells that
+// half-success from a refusal by these words (frontend/src/lib/fleet.ts,
+// deleteHalfSucceeded), and a test holds the two copies together.
+const deviceRemovedTokenKeptLead = "The router is forgotten, but its token could not be revoked"
+
 func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) {
 	if !requireAdmin(w, r) {
 		return
@@ -149,7 +155,8 @@ func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) {
 	// swallowed -- the token would still open pushes and SFTP backups
 	// for this name, and a 204 would tell the operator it had not. The
 	// line above named the token as something this removal forgets, so
-	// a second line corrects it rather than leave that standing.
+	// a device.remove_incomplete line corrects it rather than leave that
+	// standing. orphantokens.go's restart sweep retries the revoke.
 	failedTokens := 0
 	for _, tok := range ingest {
 		if err := s.Tokens.Revoke(tok.ID); err != nil {
@@ -157,8 +164,8 @@ func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if failedTokens > 0 {
-		s.Audit.Record(auditActor(r), "device.removed", id, "its token was not revoked and still works")
-		writeProblem(w, http.StatusInternalServerError, "The router is forgotten, but its token could not be revoked and still works. Revoke it under Settings, keys.")
+		s.Audit.Record(auditActor(r), "device.remove_incomplete", id, "its token was not revoked and still works")
+		writeProblem(w, http.StatusInternalServerError, deviceRemovedTokenKeptLead+" and still works. Revoke it under Settings, keys.")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

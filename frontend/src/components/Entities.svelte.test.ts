@@ -543,6 +543,25 @@ describe('Entities router cards (#675)', () => {
       expect(container.textContent).toContain('could not be revoked')
     })
 
+    it('names the removed router in the warning and lets it be dismissed (#1547 A3-F5)', async () => {
+      deleteDevice.mockResolvedValue(
+        'The router is forgotten, but its token could not be revoked and still works. Revoke it under Settings, keys.',
+      )
+      appState.devices = [unregisteredDevice({ id: 'r-7', name: 'hap-attic' })]
+      const { getByLabelText, getByText, queryByRole } = render(Entities)
+      await settle()
+
+      getByLabelText(/Remove hap-attic/).click()
+      flushSync()
+      getByText('Remove it').click()
+      await settle()
+
+      expect(queryByRole('alert')?.textContent).toContain('hap-attic')
+      getByText('dismiss').click()
+      flushSync()
+      expect(queryByRole('alert')).toBeNull()
+    })
+
     it('does not refresh the list when the delete was refused outright (followup A3-F5 guard)', async () => {
       deleteDevice.mockResolvedValue('device: this device is declared in config.yaml; remove it there instead')
       appState.devices = [unregisteredDevice()]

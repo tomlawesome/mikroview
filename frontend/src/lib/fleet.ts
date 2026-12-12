@@ -189,7 +189,8 @@ export function deleteContract(d: Device): string {
 // revoked -- from a refusal that changed nothing. The server sends no
 // problem type for it, only this sentence (internal/api/devices.go's
 // handleDeviceDelete), so its opening words are matched here and
-// nowhere else.
+// nowhere else on this side. The Go side builds the message from its
+// deviceRemovedTokenKeptLead, and a Go test checks this exact text.
 const ROUTER_FORGOTTEN_KEY_KEPT = 'The router is forgotten, but its token could not be revoked'
 
 export function deleteHalfSucceeded(err: string): boolean {

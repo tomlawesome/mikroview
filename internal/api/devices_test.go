@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -269,7 +270,8 @@ func TestDeviceDeleteRevokesItsIngestTokenAndSaysSoInTheAudit(t *testing.T) {
 // whose ingest token cannot be durably revoked must not answer 204. The
 // token still authenticates pushes and SFTP backups for that name, so
 // "forgotten" would be a false all-clear; the operator is told to revoke
-// it under Tokens instead, and the audit line says the same.
+// it under Settings, keys instead, and a device.remove_incomplete audit
+// line says the same, beside the one device.removed line.
 func TestDeviceDeleteSaysSoWhenItsTokenCannotBeRevoked(t *testing.T) {
 	s, ts, admin := deviceTestServer(t)
 	budget := &saveBudgetBackend{left: 1} // Create saves once; Revoke's save fails
@@ -297,13 +299,61 @@ func TestDeviceDeleteSaysSoWhenItsTokenCannotBeRevoked(t *testing.T) {
 		t.Error("the token stopped authenticating, but its revoke was never saved")
 	}
 	var detail string
+	removed := 0
 	for _, e := range s.Audit.Query(audit.Query{}).Entries {
-		if e.Action == "device.removed" && e.Target == "hap-ax3" {
+		if e.Action == "device.remove_incomplete" && e.Target == "hap-ax3" {
 			detail = e.Detail
 		}
+		if e.Action == "device.removed" && e.Target == "hap-ax3" {
+			removed++
+		}
+	}
+	if removed != 1 {
+		t.Errorf("device.removed lines = %d, want exactly 1", removed)
 	}
 	if !strings.Contains(detail, "not revoked") {
 		t.Errorf("audit detail = %q, want it to say the token was not revoked", detail)
+	}
+}
+
+// TestDeviceDeleteTokenKeptWordsMatchTheFrontEnd ties the two copies of
+// the half-success message's opening words: the 500's detail starts with
+// deviceRemovedTokenKeptLead, and frontend/src/lib/fleet.ts matches that
+// exact text to refresh the list. A wording change on either side fails.
+func TestDeviceDeleteTokenKeptWordsMatchTheFrontEnd(t *testing.T) {
+	fleet, err := os.ReadFile("../../frontend/src/lib/fleet.ts")
+	if err != nil {
+		t.Fatalf("read fleet.ts: %v", err)
+	}
+	if !strings.Contains(string(fleet), "'"+deviceRemovedTokenKeptLead+"'") {
+		t.Errorf("frontend/src/lib/fleet.ts does not match %q", deviceRemovedTokenKeptLead)
+	}
+
+	s, ts, admin := deviceTestServer(t)
+	budget := &saveBudgetBackend{left: 1} // Create saves once; Revoke's save fails
+	tokens, err := gauntlet.OpenTokenStore(budget, gauntlet.TokenOptions{Kinds: TokenKinds})
+	if err != nil {
+		t.Fatalf("OpenTokenStore: %v", err)
+	}
+	s.Tokens = tokens
+	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
+	if _, _, err := s.Tokens.Create("setup-hap-ax3", gauntlet.TokenKindIngest, "hap-ax3", nil, time.Now()); err != nil {
+		t.Fatalf("Tokens.Create: %v", err)
+	}
+	resp := deleteNoBody(t, admin, ts.URL+"/api/devices/hap-ax3")
+	var p struct {
+		Detail string `json:"detail"`
+	}
+	err = json.NewDecoder(resp.Body).Decode(&p)
+	resp.Body.Close()
+	if err != nil {
+		t.Fatalf("decode problem: %v", err)
+	}
+	if resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", resp.StatusCode)
+	}
+	if !strings.HasPrefix(p.Detail, deviceRemovedTokenKeptLead) {
+		t.Errorf("detail = %q, want it to start with %q", p.Detail, deviceRemovedTokenKeptLead)
 	}
 }
 

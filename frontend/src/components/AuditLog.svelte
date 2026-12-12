@@ -193,6 +193,9 @@
     // (#1161).
     'token.create': (e) => ({ lead: 'minted key ', key: e.target, tail: tailOf(e.detail) }),
     'token.revoke': (e) => ({ lead: 'revoked key ', key: e.target, tail: '' }),
+    // #1547: the second line of a router removal whose key could not be
+    // revoked; the device.removed row before it says the removal began.
+    'device.remove_incomplete': (e) => ({ lead: 'removed router ', key: e.target, tail: ', key not revoked' }),
     'entity.upsert': (e) => ({ lead: 'updated entity ', key: e.target, tail: tailOf(e.detail) }),
     'entity.delete': (e) => ({ lead: 'deleted entity ', key: e.target, tail: '' }),
     'coverage.declare': (e) => ({ lead: 'declared coverage for ', key: e.target, tail: tailOf(e.detail) }),
