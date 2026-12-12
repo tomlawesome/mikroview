@@ -54,11 +54,12 @@ func TestExplainHandshakeSaysWhoRejectedWhom(t *testing.T) {
 			[]string{"hung up during the handshake", "did not trust our certificate"}, "hung-up"},
 		{"read tcp 192.0.2.4:1: read: connection reset by peer",
 			[]string{"went away before finishing"}, "went-away"},
-		// #1365: "add it to tls.hosts" never said the syntax. The line now
-		// gives the exact hosts: entry to add, naming the peer, and says
-		// to keep whatever is already there.
+		// #1365: "add it to tls.hosts" never said the syntax. The line
+		// says where the entry goes (hosts: under tls:) and to keep
+		// whatever is already there. It asks for the name that was typed,
+		// not the peer's address, which is the wrong thing to add (#1547).
 		{"x509: certificate is valid for 192.0.2.10, not 192.0.2.4",
-			[]string{"a name our certificate does not cover", "name you typed", "keeping any hosts already there"}, "wrong-name"},
+			[]string{"a name our certificate does not cover", "add the name you typed to hosts: under tls: in config.yaml", "keeping any hosts already there"}, "wrong-name"},
 	}
 	for _, c := range cases {
 		got, cause := explainHandshake("192.0.2.4", c.raw)
