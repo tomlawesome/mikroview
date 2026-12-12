@@ -200,6 +200,16 @@ func (s *Server) handleHistorySettingsUpdate(w http.ResponseWriter, r *http.Requ
 
 	if err := s.HistoryControl.ApplyHistory(req.Enabled, req.Days, req.MaxBytes); err != nil {
 		settingsLog.Error(fmt.Sprintf("changing the on-disk event history failed: %v", err))
+		// The limits are stored and in force before the oldest days are
+		// removed, so a failed clean-up leaves the new limits saved: say
+		// that, not "nothing was changed" (#1636). The state read back is
+		// the signal; the limits are not rolled back.
+		if now := s.HistoryControl.HistorySettings(); now.Enabled == req.Enabled && now.Days == req.Days && now.MaxBytes == req.MaxBytes {
+			detail := fmt.Sprintf("%s -> %s (removing old history failed)", describeHistory(before), describeHistory(now))
+			s.Audit.Record(auditActor(r), "settings.history", "history", detail)
+			writeProblem(w, http.StatusInternalServerError, fmt.Sprintf("the new history limits were saved, but old history could not be removed yet: %v", err))
+			return
+		}
 		writeProblem(w, http.StatusInternalServerError, "the on-disk event history could not be changed, so nothing was changed")
 		return
 	}
