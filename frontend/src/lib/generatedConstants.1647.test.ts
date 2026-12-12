@@ -20,9 +20,9 @@
 // Comments are stripped first, so a rewritten comment cannot move the verdict.
 // Test files, lib/testing/ fixtures and api.gen.ts itself are skipped.
 //
-// The ingest-loss window is NOT checked here: see the skipped test at the
-// bottom. The two sides disagree today and which one is meant is an open
-// decision.
+// The ingest-loss window is NOT checked here: the browser's
+// WS_DROPPED_WINDOW_MS and the server's loss windows time different
+// counters, so nothing is generated for it (decided on #1647).
 
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
@@ -94,18 +94,5 @@ describe('no front-end copy of a generated Go constant (#1647)', () => {
   it('the NAT chain names are not written out outside api.gen.ts', () => {
     const hits = scan(/(['"`])(?:srcnat|dstnat)\1/)
     expect(hits.length, report(hits, 'a NAT chain name is spelled as a string literal')).toBe(0)
-  })
-
-  // OPEN DECISION (#1647): the ingest-loss window is 60 s in the browser
-  // (lib/ingestLossBanners.ts WS_DROPPED_WINDOW_MS, for the WebSocket
-  // dropped counter) and 5 min in Go (internal/syslog/tcp_listener.go
-  // lossWindowDropped / lossWindowRejectedConfigured; 60 s for
-  // lossWindowRejected / lossWindowOversized). They count different things,
-  // so whether they are one constant or two is the owner's call. Enable and
-  // fill this in once it is made; until then nothing here may force them
-  // equal.
-  it.skip('the ingest-loss window comes from api.gen.ts (blocked: open decision, one constant or two, 60 s vs 5 min)', () => {
-    const hits = scan(/\b(?:const|let|var)\s+WS_DROPPED_WINDOW_MS\b[^=\n]*=\s*([^\n;]+)/, (m) => BARE_NUMBER.test(m[1].trim()))
-    expect(hits.length, report(hits, 'the loss window is defined as a number')).toBe(0)
   })
 })

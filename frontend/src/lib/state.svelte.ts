@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { clearIngestLoss as clearIngestLossApi, fetchDevices, fetchEvents, fetchNetworks, fetchStats } from './api'
+import { NAT_CHAIN_DST, NAT_CHAIN_SRC } from './api.gen'
 import { matchesAddressQuery, type AddressCandidate } from './addressMatch'
 import { MAX_CLIENT_EVENTS } from './constants'
 import { LANDING_BY_CARD } from './deckCards'
@@ -34,7 +35,7 @@ import { mergeOutcome, RuleMatcher, type MatchCandidate } from './ruleMatcher'
 // "Chain" section (a select, not free text, because this is a small,
 // closed-ish vocabulary). srcnat/dstnat spelled lower-case to match what
 // RouterOS actually emits (internal/routeros/parser.go's isNATChain).
-const BUILTIN_CHAINS = ['input', 'forward', 'output', 'srcnat', 'dstnat']
+const BUILTIN_CHAINS = ['input', 'forward', 'output', NAT_CHAIN_SRC, NAT_CHAIN_DST]
 
 function stamp(events: FirewallEvent[]): ClientEvent[] {
   const receivedAt = Date.now()
@@ -1001,8 +1002,8 @@ function toCandidate(e: FirewallEvent): MatchCandidate {
 // copy of it.
 export function natSide(e: FirewallEvent): 'src' | 'dst' | null {
   const chain = e.chain?.toLowerCase()
-  if (chain === 'srcnat') return 'src'
-  if (chain === 'dstnat') return 'dst'
+  if (chain === NAT_CHAIN_SRC) return 'src'
+  if (chain === NAT_CHAIN_DST) return 'dst'
   return null
 }
 
