@@ -608,7 +608,7 @@ func runBackup(args []string) int {
 		return 1
 	}
 	logger.Info(fmt.Sprintf("wrote %d store(s) to %s", len(stores), dest))
-	fmt.Println("This file contains your accounts, API tokens and recovery-key digests.")
+	fmt.Println("This file contains your accounts, API tokens, recovery-key digests and config snapshots.")
 	fmt.Println("Treat it exactly as you would the data directory itself.")
 	return 0
 }
@@ -633,7 +633,7 @@ func writeBackup(dest string, force bool, stores map[string][]byte) error {
 		// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
 		if fi, err := os.Stat(dir); err == nil && fi.Mode().Perm()&0o007 != 0 {
 			return fmt.Errorf("refusing to write a backup into %s, which is world-readable -- "+
-				"this file carries your accounts and recovery-key digests. Choose a private "+
+				"this file carries your accounts, recovery-key digests and config snapshots. Choose a private "+
 				"directory, or pass -force if you are certain", dir)
 		}
 	}

@@ -166,6 +166,7 @@ func New(opts Options) *Manager {
 	}
 	m.loadKeys()
 	m.loadCache()
+	m.sweepStaleTemps()
 	m.mu.Lock()
 	m.lastSource = m.sourceLocked()
 	m.mu.Unlock()

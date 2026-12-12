@@ -58,7 +58,7 @@ func TestExplainHandshakeSaysWhoRejectedWhom(t *testing.T) {
 		// gives the exact hosts: entry to add, naming the peer, and says
 		// to keep whatever is already there.
 		{"x509: certificate is valid for 192.0.2.10, not 192.0.2.4",
-			[]string{"a name our certificate does not cover", `hosts: ["192.0.2.4"]`, "keeping any hosts already there"}, "wrong-name"},
+			[]string{"a name our certificate does not cover", "name you typed", "keeping any hosts already there"}, "wrong-name"},
 	}
 	for _, c := range cases {
 		got, cause := explainHandshake("192.0.2.4", c.raw)
