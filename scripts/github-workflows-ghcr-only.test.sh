@@ -5,14 +5,12 @@
 # GitLab, so the three workflows that used to pull from it read only GHCR,
 # and .gitlab-ci.yml gains the publish:ghcr job that pushes there.
 set -uo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 1
 
 fail=0
-check() {
-  if [ "$1" = "$2" ]; then echo "ok - $3"; else echo "FAIL - $3: expected [$2] got [$1]"; fail=1; fi
-}
 absent() {  # absent <file> <fixed string>
   if [ -f "$1" ] && ! grep -qF -- "$2" "$1"; then echo yes; else echo no; fi
 }
@@ -20,7 +18,7 @@ absent() {  # absent <file> <fixed string>
 WF=.github/workflows
 for f in publish-from-gitlab.yml release-on-tag.yml countersign.yml; do
   for needle in gitlab.tomlawson.io registry.tomlawson.io GITLAB_READ_TOKEN gitlab-await-tested-image; do
-    check "$(absent "$WF/$f" "$needle")" "yes" "$f does not mention $needle"
+    check_eq "$(absent "$WF/$f" "$needle")" "yes" "$f does not mention $needle"
   done
 done
 
@@ -39,7 +37,7 @@ for m in re.finditer(r"verify-release-signature\.sh((?:[^\n]*\\\n)*[^\n]*)", tex
 sys.exit(1)
 PY
   then ok=yes; fi
-  check "$ok" "yes" "$f runs verify-release-signature.sh against a ghcr.io/ reference"
+  check_eq "$ok" "yes" "$f runs verify-release-signature.sh against a ghcr.io/ reference"
 done
 
 # --- .gitlab-ci.yml: the publish:ghcr job ---
@@ -145,11 +143,11 @@ print("script=" + ("yes" if "scripts/publish-ghcr.sh" in job else "no"))
 PY
 )"
 get() { printf '%s\n' "$py_out" | sed -n "s/^$1=//p"; }
-check "$(get exists)" "yes" ".gitlab-ci.yml defines job publish:ghcr"
-check "$(get needs_channel)" "yes" "publish:ghcr needs publish:channel"
-check "$(get protected_refs)" "yes" "publish:ghcr runs only on protected refs (preview push or v* tag)"
-check "$(get tags)" "yes" "publish:ghcr uses the signing runner's tags (as sign:release-digest)"
-check "$(get repourl)" "yes" "publish:ghcr script does not use CI_REPOSITORY_URL (it carries the job token)"
-check "$(get script)" "yes" "publish:ghcr script calls scripts/publish-ghcr.sh"
+check_eq "$(get exists)" "yes" ".gitlab-ci.yml defines job publish:ghcr"
+check_eq "$(get needs_channel)" "yes" "publish:ghcr needs publish:channel"
+check_eq "$(get protected_refs)" "yes" "publish:ghcr runs only on protected refs (preview push or v* tag)"
+check_eq "$(get tags)" "yes" "publish:ghcr uses the signing runner's tags (as sign:release-digest)"
+check_eq "$(get repourl)" "yes" "publish:ghcr script does not use CI_REPOSITORY_URL (it carries the job token)"
+check_eq "$(get script)" "yes" "publish:ghcr script calls scripts/publish-ghcr.sh"
 
 exit "$fail"

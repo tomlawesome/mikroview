@@ -31,27 +31,16 @@
 # (secondFactorEnrolled), so record-upgrade-fixture.sh's own
 # post-processing keeps seeing the field it expects.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 
 TMP="$(mktemp -d)"
-SERVER_PID=""
-cleanup() {
-  [ -z "$SERVER_PID" ] || kill "$SERVER_PID" >/dev/null 2>&1 || true
-  rm -rf "$TMP"
-}
+BG_PID=""
 trap cleanup EXIT
 
 fails=0
-check() {
-  if [ "$1" = "true" ]; then
-    echo "  ok   $2"
-  else
-    echo "  FAIL $2"
-    fails=$((fails + 1))
-  fi
-}
 
 # A throwaway self-signed cert -- session.py's ssl_ctx sets
 # check_hostname=False and verify_mode=CERT_NONE (it talks to a
@@ -245,46 +234,46 @@ run_case() {
   LOG="$TMP/log-$mode"
   : > "$LOG"
   python3 "$TMP/fake_server.py" "$https_port" "$syslog_port" "$mode" "$LOG" "$TMP/cert.pem" "$TMP/key.pem" &
-  SERVER_PID=$!
-  wait_for_port "$https_port" || { echo "fake server for $mode never opened $https_port"; kill "$SERVER_PID" 2>/dev/null || true; exit 1; }
+  BG_PID=$!
+  wait_for_port "$https_port" || { echo "fake server for $mode never opened $https_port"; kill "$BG_PID" 2>/dev/null || true; exit 1; }
 
   set +e
   OUT="$(MV_SETUP_CODE="$setup_code" python3 "$ROOT/scripts/upgrade-fixture-session.py" \
     "https://127.0.0.1:$https_port" 127.0.0.1 "$syslog_port" A "v-test-$mode" plain no)"
   RC=$?
   set -e
-  kill "$SERVER_PID" >/dev/null 2>&1 || true
-  wait "$SERVER_PID" 2>/dev/null || true
-  SERVER_PID=""
+  kill "$BG_PID" >/dev/null 2>&1 || true
+  wait "$BG_PID" 2>/dev/null || true
+  BG_PID=""
 }
 
 # --- v0.6.1-shaped server: the forced-enrolment door is up ----------
 run_case new 18443 11514 abcd-efgh-jkmn-pqrs
-check "$([ "$RC" -eq 0 ] && echo true || echo false)" "session.py completes against a server enforcing the second-factor door (rc=$RC)"
+check_true "$([ "$RC" -eq 0 ] && echo true || echo false)" "session.py completes against a server enforcing the second-factor door (rc=$RC)"
 if [ "$RC" -ne 0 ]; then
   printf '    %s\n' "${OUT//$'\n'/$'\n    '}"
 fi
-check "$(grep -q 'REGISTER setupCode present' "$LOG" && echo true || echo false)" "session.py registered the first admin with the setup code it was handed (#1415)"
-check "$(grep -q 'abcd-efgh-jkmn-pqrs' <<<"$OUT" && echo false || echo true)" "the setup code is nowhere in the manifest session.py prints"
+check_true "$(grep -q 'REGISTER setupCode present' "$LOG" && echo true || echo false)" "session.py registered the first admin with the setup code it was handed (#1415)"
+check_true "$(grep -q 'abcd-efgh-jkmn-pqrs' <<<"$OUT" && echo false || echo true)" "the setup code is nowhere in the manifest session.py prints"
 
 enrolled="$(python3 -c "import json,sys; print(json.loads(sys.argv[1])['secondFactorEnrolled'])" "$OUT" 2>/dev/null || echo ERROR)"
-check "$([ "$enrolled" = "True" ] && echo true || echo false)" "manifest reports secondFactorEnrolled=true when the door was up"
-check "$(grep -q 'POST /api/auth/totp/enrol' "$LOG" && echo true || echo false)" "session.py asked to enrol a factor"
-check "$(grep -q 'ENROL password present' "$LOG" && echo true || echo false)" "session.py sent its own password with the enrol request (#1418, #1422)"
-check "$(grep -q 'POST /api/auth/totp/confirm' "$LOG" && echo true || echo false)" "session.py confirmed it with a code the fake server's own RFC 6238 check accepted"
+check_true "$([ "$enrolled" = "True" ] && echo true || echo false)" "manifest reports secondFactorEnrolled=true when the door was up"
+check_true "$(grep -q 'POST /api/auth/totp/enrol' "$LOG" && echo true || echo false)" "session.py asked to enrol a factor"
+check_true "$(grep -q 'ENROL password present' "$LOG" && echo true || echo false)" "session.py sent its own password with the enrol request (#1418, #1422)"
+check_true "$(grep -q 'POST /api/auth/totp/confirm' "$LOG" && echo true || echo false)" "session.py confirmed it with a code the fake server's own RFC 6238 check accepted"
 
 # --- pre-v0.6.1-shaped server: no totp routes exist, nothing gated --
 run_case old 18444 11515
-check "$([ "$RC" -eq 0 ] && echo true || echo false)" "session.py completes unmodified against a server with no second-factor door (rc=$RC)"
+check_true "$([ "$RC" -eq 0 ] && echo true || echo false)" "session.py completes unmodified against a server with no second-factor door (rc=$RC)"
 if [ "$RC" -ne 0 ]; then
   printf '    %s\n' "${OUT//$'\n'/$'\n    '}"
 fi
 
 enrolled_old="$(python3 -c "import json,sys; print(json.loads(sys.argv[1])['secondFactorEnrolled'])" "$OUT" 2>/dev/null || echo ERROR)"
-check "$([ "$enrolled_old" = "False" ] && echo true || echo false)" "manifest reports secondFactorEnrolled=false when the server has no such route"
-check "$(grep -q 'POST /api/auth/totp/enrol' "$LOG" && echo true || echo false)" "session.py still tried the enrol route once (that 404 is the detection, not a version check)"
-check "$(! grep -q 'POST /api/auth/totp/confirm' "$LOG" && echo true || echo false)" "session.py never called confirm once enrol itself 404'd"
-check "$(grep -q 'REGISTER setupCode absent' "$LOG" && echo true || echo false)" "session.py sends no setupCode when it was handed none, as against a release before #1415"
+check_true "$([ "$enrolled_old" = "False" ] && echo true || echo false)" "manifest reports secondFactorEnrolled=false when the server has no such route"
+check_true "$(grep -q 'POST /api/auth/totp/enrol' "$LOG" && echo true || echo false)" "session.py still tried the enrol route once (that 404 is the detection, not a version check)"
+check_true "$(! grep -q 'POST /api/auth/totp/confirm' "$LOG" && echo true || echo false)" "session.py never called confirm once enrol itself 404'd"
+check_true "$(grep -q 'REGISTER setupCode absent' "$LOG" && echo true || echo false)" "session.py sends no setupCode when it was handed none, as against a release before #1415"
 
 echo
 if [ "$fails" -ne 0 ]; then
