@@ -43,6 +43,8 @@ import (
 
 // MaxGenerations is how many generations the vault keeps per router
 // before the oldest is dropped (#394, owner decision 2026-09-05).
+//
+//apitype:const
 const MaxGenerations = 10
 
 // MaxFileBytes is the per-file cap. A loaded router's `.backup` measured

@@ -16,17 +16,17 @@ import {
   putBaselineExpected,
   type OffBaselineResponse,
 } from './api'
+import { DEFAULT_HOST_QUIET_AFTER_NS } from './api.gen'
 import { EMPTY_OFF_BASELINE, type OffBaseline, type OffBaselineLine } from './baseline'
 
 /**
  * How long a host may be silent before the map calls it quiet, when the
  * server has not said otherwise yet.
  *
- * Kept in step with config.DefaultHostQuietAfter on the server and with
- * hosts.svelte.ts's own constant; the server's configured figure
- * replaces it as soon as the first fetch lands.
+ * Generated from config.DefaultHostQuietAfter on the server (#1647); the
+ * server's configured figure replaces it as soon as the first fetch lands.
  */
-const DEFAULT_HOST_QUIET_AFTER_MS = 24 * 60 * 60_000
+const DEFAULT_HOST_QUIET_AFTER_MS = DEFAULT_HOST_QUIET_AFTER_NS / 1_000_000
 
 class BaselineState {
   /**

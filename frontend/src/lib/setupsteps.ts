@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { STEP_BACKUP, STEP_BLOCKLIST, STEP_CA, STEP_NAME, STEP_PUSH, STEP_REGISTER, STEP_RULES, STEP_SYSLOG } from './api.gen'
+
 // The rules for deciding whether each of the setup wizard's steps has
 // landed (#320), plus the small address-handling helpers the wizard and
 // a few other surfaces still need on the client.
@@ -487,16 +489,16 @@ export const SETUP_STEPS: readonly StepKey[] = [
 // StepBlocklist) without joining SETUP_STEPS: an offer after the steps,
 // not one of them.
 export const RECORD_NUMBERS: Readonly<Record<StepKey | 'block', number>> = {
-  ca: 1,
-  syslog: 2,
-  rules: 3,
-  push: 4,
-  name: 5,
-  backup: 6,
+  ca: STEP_CA,
+  syslog: STEP_SYSLOG,
+  rules: STEP_RULES,
+  push: STEP_PUSH,
+  name: STEP_NAME,
+  backup: STEP_BACKUP,
   // 7 is new with #1291 and has no history to preserve; it is last
   // because nothing was ever recorded under it before.
-  register: 7,
-  block: 8,
+  register: STEP_REGISTER,
+  block: STEP_BLOCKLIST,
 }
 
 // ROUTER_STEPS is the router ledger (#1284): the same six router-side
