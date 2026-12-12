@@ -180,9 +180,13 @@
   // entry bundle stays inside its budget (check-bundle-budget.mjs).
   type BodyModule = typeof import('../blocklist/lazy')
   let bodyModule = $state<BodyModule | undefined>(undefined)
+  let bodyFailed = $state(false)
   $effect(() => {
-    if (step !== 'block' || bodyModule) return
-    import('../blocklist/lazy').then((m) => (bodyModule = m)).catch(() => {})
+    if (step !== 'block' || bodyModule || bodyFailed) return
+    import('../blocklist/lazy').then(
+      (m) => (bodyModule = m),
+      () => (bodyFailed = true),
+    )
   })
   const announcement = $derived(announce(rows))
 
@@ -343,6 +347,11 @@
         {#if bodyModule}
           {@const BuilderBody = bodyModule.BuilderBody}
           <BuilderBody variant="tail" />
+        {:else if bodyFailed}
+          <div class="chunk-failed" role="alert">
+            <p>Could not load this step.</p>
+            <button type="button" onclick={() => (bodyFailed = false)}>Try again</button>
+          </div>
         {/if}
       {:else}
       <div class="body" class:away>
@@ -381,3 +390,16 @@
   </div>
   <p class="wiz-sr-only" role="status">{announcement}</p>
 {/if}
+
+<style>
+  .chunk-failed {
+    padding: 24px;
+    color: var(--fg);
+    font-size: 13px;
+  }
+
+  .chunk-failed p {
+    margin: 0 0 8px;
+    color: var(--reject);
+  }
+</style>

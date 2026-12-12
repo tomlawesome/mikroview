@@ -42,6 +42,13 @@ class GeoipState {
     return this.once.ensureLoaded()
   }
 
+  /** Asks the server again, whatever is cached: the settings panel calls it
+   *  when it opens, so a change made elsewhere shows. */
+  refresh() {
+    this.once.reset()
+    return this.once.ensureLoaded()
+  }
+
   reset() {
     this.enabled = null
     this.source = null

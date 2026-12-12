@@ -19,7 +19,7 @@
   // there is no picker here. Every write answers the whole new state,
   // which is handed to the parent through onchanged rather than guessed.
   import { appState } from '../lib/state.svelte'
-  import { removeGeoIpinfoToken, removeGeoMaxmindKey, setGeoIpinfoToken, setGeoMaxmindKey } from '../lib/api'
+  import { fetchGeoSettings, removeGeoIpinfoToken, removeGeoMaxmindKey, setGeoIpinfoToken, setGeoMaxmindKey } from '../lib/api'
   import { formatRelative } from '../lib/format'
   import { formatUntil, inUseLine } from '../lib/geo'
   import type { GeoKeyedSourceStatus, GeoSettings, GeoSourceStatus } from '../lib/types'
@@ -34,6 +34,16 @@
   } = $props()
 
   const src = $derived(settings.sources)
+
+  // A save that failed may still have landed (a timeout), so the status is
+  // read again and handed up; the refusal stays on the row.
+  async function readAgain() {
+    try {
+      onchanged(await fetchGeoSettings())
+    } catch {
+      // The status stays as it was; the row's own error is still shown.
+    }
+  }
 
   // --- IPinfo --------------------------------------------------------------
   let ipinfoToken = $state('')
@@ -50,6 +60,7 @@
     ipinfoBusy = false
     if (typeof result === 'string') {
       ipinfoError = result
+      await readAgain()
       return
     }
     // The key has gone to the server; it is not kept here either.
@@ -97,6 +108,7 @@
     maxmindBusy = false
     if (typeof result === 'string') {
       maxmindError = result
+      await readAgain()
       return
     }
     maxmindAccount = ''

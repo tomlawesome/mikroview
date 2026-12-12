@@ -135,7 +135,7 @@ function rule(
 // the counts, starts unticked with its checkbox disabled, gets no line in
 // the block, and one extra hint explains why.
 const HINT =
-  "Rules that cannot be ticked have no comment of their own, and this router is still running an older setup block, whose push does not send each rule's id. Paste the setup block again on the router (Run setup…), wait for its next push (about 20 minutes), then open this step again; or give the rule a comment no other rule has.";
+  "Rules that cannot be ticked have no comment of their own, or a comment shared with another rule, and this router is still running an older setup block, whose push does not send each rule's id. Paste the setup block again on the router (Run setup…), wait for its next push (about 20 minutes), then open this step again; or give the rule a comment no other rule has.";
 
 // 0: a unique comment; 1: no comment, has an id; 2: no comment, no id;
 // 3: the same comment as 4, id on 3 only, none on 4.

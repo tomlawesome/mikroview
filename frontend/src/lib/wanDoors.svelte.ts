@@ -11,7 +11,12 @@ import { expandPortList, isPort } from './portMatch'
 // Ranges are skipped, the same "a rule table is bounded, traffic is not"
 // reading api/ports.go's namedPorts gives the same field: a range names
 // many ports and none of them is a single figure worth printing.
-export function portUnion(d: WanDeviceDoors): number[] {
+//
+// A door keeps its protocol (A4-F2): "udp" doors go on the UDP list and
+// every other door on the TCP one, as do the pushed services, which are
+// all TCP. The printed check asks for one protocol at a time, so a UDP
+// port is never offered to a TCP scan.
+export function portUnion(d: WanDeviceDoors, proto: 'tcp' | 'udp' = 'tcp'): number[] {
   const ports = new Set<number>()
   const add = (spec: string) => {
     for (const part of spec.split(',')) {
@@ -20,8 +25,8 @@ export function portUnion(d: WanDeviceDoors): number[] {
       if (one) ports.add(one[0])
     }
   }
-  for (const door of d.doors) add(door.dstPort)
-  for (const svc of d.services ?? []) if (isPort(svc.port)) ports.add(svc.port)
+  for (const door of d.doors) if ((door.proto?.toLowerCase() === 'udp') === (proto === 'udp')) add(door.dstPort)
+  if (proto === 'tcp') for (const svc of d.services ?? []) if (isPort(svc.port)) ports.add(svc.port)
   return [...ports].sort((a, b) => a - b)
 }
 

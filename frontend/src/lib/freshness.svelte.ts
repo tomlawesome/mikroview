@@ -119,6 +119,17 @@ class FreshnessState {
    * expiry) or healthz cannot say: the ordinary 401 bounce goes ahead.
    */
   async claimUnauthorized(): Promise<boolean> {
+    if (this.banner) {
+      // The banner is up, but a 401 is the upgrade's doing only while the
+      // server still runs a different build from this bundle. On this
+      // bundle's own build it is a real expiry and must sign out. If
+      // healthz cannot answer, the banner's earlier finding stands.
+      try {
+        return (await fetchHealthz()).version !== __MIKROVIEW_VERSION__
+      } catch {
+        return true
+      }
+    }
     return (await this.decide()) === 'handled'
   }
 
