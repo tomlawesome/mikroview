@@ -140,7 +140,7 @@ var patternNames1633 = []string{
 	"foo-key-12", "api-token", "a.b.signing-key", "passwordless",
 	"passphrase-hint", "secretary", "passwords-file", "password-authentication",
 	"public-key", "lacp-user-key", "static-transmit-key", "client-cert-key",
-	"x.unlock-pin", "pin",
+	"x.unlock-pin", "pin", "token", "key-0",
 }
 
 // Each pattern name is cleaned and counted.
@@ -183,8 +183,6 @@ func TestParseRefusesPatternSecretNames1633(t *testing.T) {
 // match (a secret word only inside a longer word, "-key" or "-pin" or
 // "-token" only as part of a longer last word, "key-" not followed by a
 // number at the end), near neighbours of the secret names, and plain settings.
-// "token" on its own is pinned as untouched because the pattern says "ends in
-// -token"; see the hand-back, this is the one doubtful row.
 var guard1633 = []string{
 	"comment=hello", "name=router-1", "address=192.0.2.1/24", "disabled=no",
 	"hotkey=1", "monkey=x", "keyboard-layout=us", "keyring=main", "keys=x",
@@ -195,7 +193,7 @@ var guard1633 = []string{
 	"auth-method=pre-shared-key", "auth=sha1", "pin-status=ready", "ping-timeout=1s",
 	"pinned=yes", "spin=1", "sae-pwe=both", "eap-methods=eap-tls", "eap-username=bob",
 	"private-algo=none", "l2tpv3-digest-hash=sha1", "mac-auth-mode=mac-as-username",
-	"security.eap-methods=eap-tls", "keepalive-timeout=10s", "tokens=2", "token=abc",
+	"security.eap-methods=eap-tls", "keepalive-timeout=10s", "tokens=2",
 	"log-prefix=lan", "connection-state=new", "in-interface-list=LAN", "passthrough=yes",
 }
 
