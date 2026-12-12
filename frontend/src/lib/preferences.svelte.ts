@@ -221,7 +221,7 @@ class PreferencesState {
 
 export const preferencesState = new PreferencesState()
 
-// Every legacy key this issue moves off localStorage. All eight start
+// Every legacy key this issue moves off localStorage. All nine start
 // with 'mikroview' (as either 'mikroview-' or 'mikroview:'), which is
 // also the sweep clearLegacyLocalPreferences() below uses -- listed here
 // individually only because migrateLegacyLocalPreferences needs to read
