@@ -1852,15 +1852,7 @@ func main() {
 		}()
 	}
 
-	// OUI registry refresh (issue #410): same shape as the two sweeps
-	// above, jittered for the same thundering-herd reason netclass
-	// gives -- IEEE serves this file to everyone who asks, and it
-	// should not be asked by every instance at once. The first fetch
-	// runs after the jitter rather than at start, because a cached
-	// registry is already serving lookups by then; a cold start with no
-	// cache reports "no vendor data yet" until it lands, which is the
-	// honest state and not an error.
-	// Country data refresh (#1352): same jitter reasoning as OUI above,
+	// Country data refresh (#1352): same jitter reasoning as the OUI refresh below,
 	// but a cold start (nothing cached) waits at most a minute rather
 	// than an hour -- flags are meant to work with no setup, and an
 	// hour of blank flags on a fresh install reads as broken. The loop
@@ -1874,6 +1866,14 @@ func main() {
 		geo.Run(ctx, jitter)
 	}()
 
+	// OUI registry refresh (issue #410): same shape as the two sweeps
+	// above, jittered for the same thundering-herd reason netclass
+	// gives -- IEEE serves this file to everyone who asks, and it
+	// should not be asked by every instance at once. The first fetch
+	// runs after the jitter rather than at start, because a cached
+	// registry is already serving lookups by then; a cold start with no
+	// cache reports "no vendor data yet" until it lands, which is the
+	// honest state and not an error.
 	if ouiRegistry.Enabled() {
 		go func() {
 			defer logging.Recover(ouiLog)
