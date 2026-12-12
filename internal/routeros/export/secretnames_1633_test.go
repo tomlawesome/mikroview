@@ -139,7 +139,7 @@ var patternNames1633 = []string{
 	"signing-key", "static-key-7", "unlock-pin", "bearer-token", "mpsk-group",
 	"foo-key-12", "api-token", "a.b.signing-key", "passwordless",
 	"passphrase-hint", "secretary", "passwords-file", "password-authentication",
-	"public-key", "lacp-user-key", "static-transmit-key", "client-cert-key",
+	"lacp-user-key", "static-transmit-key", "client-cert-key",
 	"x.unlock-pin", "pin", "token", "key-0",
 }
 
@@ -161,18 +161,16 @@ func TestRedactPatternSecretNames1633(t *testing.T) {
 	}
 }
 
-// Parse refuses a pattern name that still carries a value.
-func TestParseRefusesPatternSecretNames1633(t *testing.T) {
+// Parse accepts a pattern-only name that carries a value: the refusal uses
+// the documented list alone (the pattern still blanks it in stored copies).
+func TestParseAcceptsPatternSecretNames1633(t *testing.T) {
 	for _, name := range patternNames1633 {
+		if secretKeys[name[strings.LastIndexByte(name, '.')+1:]] {
+			continue
+		}
 		for _, val := range values1633 {
-			_, err := Parse(line1633("/x", name, val))
-			var sfe *SecretFieldError
-			if !errors.As(err, &sfe) {
-				t.Errorf("%s=%s: Parse error = %v, want a *SecretFieldError", name, val, err)
-				continue
-			}
-			if sfe.Key != name || sfe.Line != 2 {
-				t.Errorf("%s=%s: error = key %q line %d, want key %q line 2", name, val, sfe.Key, sfe.Line, name)
+			if _, err := Parse(line1633("/x", name, val)); err != nil {
+				t.Errorf("%s=%s: Parse error = %v, want success", name, val, err)
 			}
 		}
 	}
