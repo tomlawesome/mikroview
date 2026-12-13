@@ -185,10 +185,12 @@ func (s *Server) handleFlagsVerdict(w http.ResponseWriter, r *http.Request) {
 	// deferred, lets it go on every path out of this handler, error or
 	// panic, unless a failed first save has handed it on (#1705).
 	var hold *verdictHold
-	defer func() { hold.done() }()
 	f, ok := func() (flags.Flag, bool) {
 		s.verdictWatchlistMu.Lock()
 		defer s.verdictWatchlistMu.Unlock()
+		// Deferred after the Unlock, so it runs first: no other verdict
+		// takes the lock while this one's hold is still on (#1705).
+		defer func() { hold.done() }()
 
 		prior, known := s.Flags.Get(id)
 		if !known {
@@ -444,10 +446,12 @@ func (s *Server) handleFlagsVerdictUndo(w http.ResponseWriter, r *http.Request) 
 	// the durable save for the same reason too. Likewise the hold on the
 	// flags store and its deferred release (#1705).
 	var hold *verdictHold
-	defer func() { hold.done() }()
 	f, ok := func() (flags.Flag, bool) {
 		s.verdictWatchlistMu.Lock()
 		defer s.verdictWatchlistMu.Unlock()
+		// Deferred after the Unlock, so it runs first: no other verdict
+		// takes the lock while this one's hold is still on (#1705).
+		defer func() { hold.done() }()
 
 		prior, known := s.Flags.Get(id)
 		if !known {

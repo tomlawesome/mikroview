@@ -5,6 +5,7 @@ package persist
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -211,15 +212,44 @@ func TestWriteBehindAfterNextSaveWaitsForTheLatestChange(t *testing.T) {
 	}
 }
 
-// Shutdown does not wait on a hold: Close saves what is dirty.
-func TestWriteBehindCloseSavesAHeldStore(t *testing.T) {
-	w, b := openHoldTest(t)
+// Close does not save a held store (#1705): the hold means another store
+// must reach disk first, and Close cannot know it has. It reports the
+// unsaved changes once instead. An unheld store is still saved.
+func TestWriteBehindCloseDoesNotSaveAHeldStore(t *testing.T) {
+	b := newCountingBackend()
+	var mu sync.Mutex
+	var reported []string
+	w, _, err := OpenWriteBehind(context.Background(), b, "test store", WriteBehindOptions{
+		MinInterval: 5 * time.Millisecond,
+		OnSaveError: func(msg string) { mu.Lock(); reported = append(reported, msg); mu.Unlock() },
+	}, func([]byte) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
 	w.Hold()
 	w.MarkDirty([]byte("held"))
 	if err := w.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := savedPayload(b); got != "held" {
-		t.Errorf("saved at Close = %q, want %q", got, "held")
+	if got := savesOf(b); got != 0 {
+		t.Errorf("saves at Close of a held store = %d, want 0", got)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(reported) != 1 || !strings.Contains(reported[0], "test store") || !strings.Contains(reported[0], "not saved") {
+		t.Errorf("reported at Close = %q, want one message naming the store and saying its changes were not saved", reported)
+	}
+}
+
+func TestWriteBehindCloseSavesAnUnheldStore(t *testing.T) {
+	w, b := openHoldTest(t)
+	w.Hold()
+	w.Release()
+	w.MarkDirty([]byte("latest"))
+	if err := w.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := savedPayload(b); got != "latest" {
+		t.Errorf("saved at Close = %q, want %q", got, "latest")
 	}
 }
