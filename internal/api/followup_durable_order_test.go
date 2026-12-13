@@ -5,8 +5,10 @@ package api
 import (
 	"context"
 	"net/http"
+	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/tomlawesome/mikroview/internal/engine"
 	"github.com/tomlawesome/mikroview/internal/flags"
@@ -69,6 +71,13 @@ func (b fuOrderBackend) Save(ctx context.Context, payload []byte, expect int64) 
 // log into one order log. Both are flushed once so their intervals are live.
 func fuOrdered(t *testing.T, s *Server) (*fuOrderLog, *persisttest.CountingBackend) {
 	t.Helper()
+	log, _, db := fuOrderedBoth(t, s)
+	return log, db
+}
+
+// fuOrderedBoth is fuOrdered that also hands back the flags backend.
+func fuOrderedBoth(t *testing.T, s *Server) (*fuOrderLog, *persisttest.CountingBackend, *persisttest.CountingBackend) {
+	t.Helper()
 	log := &fuOrderLog{}
 	fb := fuOrderBackend{persisttest.NewCountingBackend(), "flags", log}
 	db := fuOrderBackend{persisttest.NewCountingBackend(), "definitions", log}
@@ -87,7 +96,28 @@ func fuOrdered(t *testing.T, s *Server) (*fuOrderLog, *persisttest.CountingBacke
 		t.Fatal(err)
 	}
 	s.Definitions = ds
-	return log, db.CountingBackend
+	return log, fb.CountingBackend, db.CountingBackend
+}
+
+// fuPastGaps waits until both background writers' minimum gaps since their
+// last save (definitions 200 ms, flags 1 s) have passed, so a change
+// marked dirty afterwards is saved by the writer at once, on its own
+// goroutine (#1705).
+func fuPastGaps(t *testing.T) {
+	t.Helper()
+	time.Sleep(1300 * time.Millisecond)
+}
+
+// fuFirstOrder checks the order of the first completed save of each store
+// after the request: first's must come before second's. Extra saves, such
+// as a second definitions save in a withdrawal, are valid.
+func fuFirstOrder(t *testing.T, log *fuOrderLog, first, second string) {
+	t.Helper()
+	got := log.got()
+	i, j := slices.Index(got, first), slices.Index(got, second)
+	if i < 0 || j < 0 || i > j {
+		t.Fatalf("saves after the request = %v, want the first %s save before the first %s save", got, first, second)
+	}
 }
 
 func fuWantOrder(t *testing.T, log *fuOrderLog, want ...string) {
@@ -187,4 +217,146 @@ func TestFollowupDurableOrderSetExpectedSavesFlagsBeforeDefinitions(t *testing.T
 		t.Fatalf("verdict = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
 	fuWantOrder(t, log, "flags", "definitions")
+}
+
+// -- #1705: the order holds however long since either store last saved.
+
+func TestFollowupDurableOrderHoldsPastBothMinimumGaps(t *testing.T) {
+	t.Run("set expected saves flags before definitions", func(t *testing.T) {
+		s, _ := newTestServer(t)
+		log, _ := fuOrdered(t, s)
+		f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
+		mustFlush(t, s.Flags.Flush)
+		mustFlush(t, s.Definitions.Flush)
+		fuPastGaps(t)
+		log.arm()
+
+		rec := op(t, s, http.MethodPost, "/api/flags/"+f.ID+"/verdict", `{"verdict":"expected"}`)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("verdict = %d, want 200: %s", rec.Code, rec.Body.String())
+		}
+		fuFirstOrder(t, log, "flags", "definitions")
+	})
+
+	cases := []struct {
+		name, method, path, body string
+	}{
+		{"undo", http.MethodDelete, "/api/flags/verdict/", ""},
+		{"change away from expected", http.MethodPost, "/api/flags/", `{"verdict":"investigate"}`},
+	}
+	for _, c := range cases {
+		t.Run("withdrawal "+c.name+" saves definitions before flags", func(t *testing.T) {
+			s, _ := newTestServer(t)
+			log, _ := fuOrdered(t, s)
+			f := fuExpectedFlag(t, s)
+			path := c.path + f.ID
+			if c.method == http.MethodPost {
+				path = c.path + f.ID + "/verdict"
+			}
+			fuPastGaps(t)
+			log.arm()
+
+			rec := op(t, s, c.method, path, c.body)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s = %d, want 200: %s", c.name, rec.Code, rec.Body.String())
+			}
+			fuFirstOrder(t, log, "definitions", "flags")
+		})
+	}
+}
+
+// fuSavesWithin polls until b has saved more than from times, or gives up
+// after a generous limit; the writers' own gaps are 200 ms and 1 s.
+func fuSavesWithin(b *persisttest.CountingBackend, from int) bool {
+	deadline := time.Now().Add(8 * time.Second)
+	for time.Now().Before(deadline) {
+		if b.Saves() > from {
+			return true
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	return false
+}
+
+// fuChangeBothStores makes one change to each store, without flushing.
+func fuChangeBothStores(t *testing.T, s *Server, target string) {
+	t.Helper()
+	pairedFlag(t, s, target, flags.HostPort{Host: "198.51.100.11", Port: 445})
+	defs := s.Definitions.List()
+	if len(defs) == 0 {
+		t.Fatal("no definitions to change")
+	}
+	d := defs[0].Definition
+	if err := s.Definitions.SetEnabledAndScope(d.ID, !d.Enabled, d.Scope); err != nil {
+		t.Fatalf("changing a definition: %v", err)
+	}
+}
+
+// Nothing stays held after the request ends: a later change to either store
+// reaches disk on its own, within its normal gap.
+func TestFollowupDurableOrderNothingStaysHeldAfterTheRequest(t *testing.T) {
+	t.Run("set expected", func(t *testing.T) {
+		s, _ := newTestServer(t)
+		_, fb, db := fuOrderedBoth(t, s)
+		f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
+		mustFlush(t, s.Flags.Flush)
+		mustFlush(t, s.Definitions.Flush)
+		fuPastGaps(t)
+		if r := op(t, s, http.MethodPost, "/api/flags/"+f.ID+"/verdict", `{"verdict":"expected"}`); r.Code != http.StatusOK {
+			t.Fatalf("verdict = %d: %s", r.Code, r.Body.String())
+		}
+		fSaves, dSaves := fb.Saves(), db.Saves()
+		fuChangeBothStores(t, s, "203.0.113.60")
+		if !fuSavesWithin(db, dSaves) {
+			t.Error("a definitions change after the request never reached disk: the store is still held")
+		}
+		if !fuSavesWithin(fb, fSaves) {
+			t.Error("a flags change after the request never reached disk: the store is still held")
+		}
+	})
+
+	t.Run("withdrawal", func(t *testing.T) {
+		s, _ := newTestServer(t)
+		_, fb, db := fuOrderedBoth(t, s)
+		f := fuExpectedFlag(t, s)
+		fuPastGaps(t)
+		if r := op(t, s, http.MethodDelete, "/api/flags/verdict/"+f.ID, ""); r.Code != http.StatusOK {
+			t.Fatalf("undo = %d: %s", r.Code, r.Body.String())
+		}
+		fSaves, dSaves := fb.Saves(), db.Saves()
+		fuChangeBothStores(t, s, "203.0.113.60")
+		if !fuSavesWithin(db, dSaves) {
+			t.Error("a definitions change after the request never reached disk: the store is still held")
+		}
+		if !fuSavesWithin(fb, fSaves) {
+			t.Error("a flags change after the request never reached disk: the store is still held")
+		}
+	})
+
+	// A failed first save still lets the second store save later.
+	t.Run("set expected with the flags save failing", func(t *testing.T) {
+		fuShortSaveTimeout(t)
+		s, _ := newTestServer(t)
+		fb := &failAfterSetupBackend{}
+		fs, err := flags.OpenWithBackend(fb)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = fs.Close(context.Background()) })
+		s.Flags = fs
+		db := fuDefinitions(t, s)
+		f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
+		mustFlush(t, s.Flags.Flush)
+		fuPastGaps(t)
+		fb.fail()
+		fuCaptureLog(t)
+		if r := op(t, s, http.MethodPost, "/api/flags/"+f.ID+"/verdict", `{"verdict":"expected"}`); r.Code != http.StatusOK {
+			t.Fatalf("verdict = %d, want the normal 200 despite the failed save: %s", r.Code, r.Body.String())
+		}
+		dSaves := db.Saves()
+		fuChangeBothStores(t, s, "203.0.113.60")
+		if !fuSavesWithin(db, dSaves) {
+			t.Error("a definitions change after a request whose flags save failed never reached disk: the store is still held")
+		}
+	})
 }
