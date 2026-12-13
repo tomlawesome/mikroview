@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/oschwald/maxminddb-golang/v2"
@@ -458,5 +459,45 @@ func (m *Manager) saveState() {
 	}
 	if err != nil {
 		m.log.Warn(fmt.Sprintf("country data cache: cannot write the state file (%v)", err))
+	}
+}
+
+// staleTempAge is how old a download temp must be before startup removes
+// it: a younger one may be a download in flight in another process.
+const staleTempAge = 24 * time.Hour
+
+// sweepStaleTemps removes download temps (".geoip-<source>-*", the names
+// fetchInto creates) that a killed download left in the cache directory
+// and that are older than a day. It looks only at the directory's own
+// entries, removes only regular files (never follows a symlink, never
+// recurses), and logs a failure rather than failing the start.
+func (m *Manager) sweepStaleTemps() {
+	if m.cacheDir == "" {
+		return
+	}
+	entries, err := os.ReadDir(m.cacheDir)
+	if err != nil {
+		return
+	}
+	cutoff := m.now().Add(-staleTempAge)
+	for _, e := range entries {
+		name := e.Name()
+		isTemp := false
+		for _, id := range precedence {
+			if strings.HasPrefix(name, ".geoip-"+string(id)+"-") {
+				isTemp = true
+				break
+			}
+		}
+		if !isTemp || !e.Type().IsRegular() {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || !info.ModTime().Before(cutoff) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(m.cacheDir, name)); err != nil {
+			m.log.Warn(fmt.Sprintf("country data cache: could not remove the stale download file %s (%v)", name, err))
+		}
 	}
 }

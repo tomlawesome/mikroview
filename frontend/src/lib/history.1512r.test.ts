@@ -15,10 +15,9 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { dayX, daysAtX, pageStepDays, proposeCap, proposeDays, stepDays } from './history'
-import { TRACK_X0, TRACK_X1 } from './memory'
+import { MIB, TRACK_X0, TRACK_X1 } from './memory'
 import type { HistorySettings } from './types'
 
-const MIB = 1024 * 1024
 const GIB = 1024 * MIB
 
 function settings(overrides: Partial<HistorySettings> = {}): HistorySettings {

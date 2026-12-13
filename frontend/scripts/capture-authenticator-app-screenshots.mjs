@@ -44,12 +44,13 @@
 //
 // The account this drives is live-env.sh's own admin -- the one and
 // only account a fresh instance has, minted by `up` and gone entirely
-// once `scripts/live-env.sh down` deletes $MV_DIR. Unlike
-// capture-engine-room-screenshots.mjs's "jenny", there is no second,
-// purpose-made account created and torn down here: the secret and the
-// ten recovery codes captured on screen are real numbers, but they
-// belong to an account that stops existing the moment this instance
-// goes away, which is what makes shipping them in a doc fine.
+// once `scripts/live-env.sh down` deletes $MV_DIR. The admin flow below
+// uses only that account. The door capture further down is the one place
+// a second account is made (POST /api/auth/users), and it too lives only
+// in this instance. The secret and the ten recovery codes captured on
+// screen are real numbers, but they belong to accounts that stop existing
+// the moment this instance goes away, which is what makes shipping them
+// in a doc fine.
 //
 // Usage:
 //   eval "$(scripts/live-env.sh up)"

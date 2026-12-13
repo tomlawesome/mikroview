@@ -27,6 +27,7 @@
 #     needs the real image, exercised by the real runs recorded in
 #     #1310's report, not a stub.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -34,14 +35,6 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 fails=0
-check() {
-  if [ "$1" = "true" ]; then
-    echo "  ok   $2"
-  else
-    echo "  FAIL $2"
-    fails=$((fails + 1))
-  fi
-}
 
 # stub_docker <dir> <log-file> <capture-dir> -- writes a fake `docker`
 # that appends one tab-separated line per invocation to <log-file> and:
@@ -176,13 +169,13 @@ run_recorder v0.6.0
 if [ "$rc" -ne 0 ]; then
   printf '    %s\n' "${out//$'\n'/$'\n    '}"
 fi
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" "records v0.6.0 against the stub docker (rc=$rc)"
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "records v0.6.0 against the stub docker (rc=$rc)"
 
 bad_mounts="$(no_host_path_v)"
 if [ -n "$bad_mounts" ]; then
   printf '    %s\n' "${bad_mounts//$'\n'/$'\n    '}"
 fi
-check "$([ -z "$bad_mounts" ] && echo true || echo false)" \
+check_true "$([ -z "$bad_mounts" ] && echo true || echo false)" \
   "no docker run/create names a host path (starts with /) as a -v source -- only named volumes"
 
 declared_ok=false
@@ -191,25 +184,25 @@ if [ -f "$CAPTURE/config.yaml" ] \
   && grep -q 'sourceIp: 127.0.0.1' "$CAPTURE/config.yaml"; then
   declared_ok=true
 fi
-check "$declared_ok" \
+check_true "$declared_ok" \
   "a config.yaml declaring the fixture router was copied to /etc/mikroview for a generation-C version"
 
-check "$(grep -q 'tls yes' "$LOG" && echo true || echo false)" \
+check_true "$(grep -q 'tls yes' "$LOG" && echo true || echo false)" \
   "the scripted session was told the router was declared (argv ends ... tls yes)"
 
-check "$([ -s "$SCRATCH/testdata/upgrade/v0.6.0/manifest.json" ] && echo true || echo false)" \
+check_true "$([ -s "$SCRATCH/testdata/upgrade/v0.6.0/manifest.json" ] && echo true || echo false)" \
   "wrote a manifest for the recorded version"
 
 # #1415: the setup code the container logged reaches the scripted
 # session through its environment -- `-e MV_SETUP_CODE` with no value
 # on the docker command line, so the code itself is in no argv.
-check "$([ "$(cat "$CAPTURE.setup-code" 2>/dev/null)" = "abcd-efgh-jkmn-pqrs" ] && echo true || echo false)" \
+check_true "$([ "$(cat "$CAPTURE.setup-code" 2>/dev/null)" = "abcd-efgh-jkmn-pqrs" ] && echo true || echo false)" \
   "the scripted session was handed the setup code from the container's log"
-check "$(awk -F'\t' '$1 == "run"' "$LOG" | grep -q "$(printf '\t')-e$(printf '\t')MV_SETUP_CODE$(printf '\t')" && echo true || echo false)" \
+check_true "$(awk -F'\t' '$1 == "run"' "$LOG" | grep -q "$(printf '\t')-e$(printf '\t')MV_SETUP_CODE$(printf '\t')" && echo true || echo false)" \
   "the scripted session's docker run passes MV_SETUP_CODE by name"
-check "$(grep -q 'abcd-efgh-jkmn-pqrs' "$LOG" && echo false || echo true)" \
+check_true "$(grep -q 'abcd-efgh-jkmn-pqrs' "$LOG" && echo false || echo true)" \
   "the setup code appears in no docker command line"
-check "$(grep -rq 'abcd-efgh-jkmn-pqrs' "$SCRATCH/testdata" && echo false || echo true)" \
+check_true "$(grep -rq 'abcd-efgh-jkmn-pqrs' "$SCRATCH/testdata" && echo false || echo true)" \
   "the setup code is nowhere in the recorded manifest"
 
 # --- --check (#1358 item 3): runs against a local image reference
@@ -235,15 +228,15 @@ run_check "$BIN"
 if [ "$rc" -ne 0 ]; then
   printf '    %s\n' "${out//$'\n'/$'\n    '}"
 fi
-check "$([ "$rc" -eq 0 ] && echo true || echo false)" "--check records against a local image reference (rc=$rc)"
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "--check records against a local image reference (rc=$rc)"
 
-check "$(echo "$out" | grep -q 'PUT\|packages/generic' && echo false || echo true)" \
+check_true "$(echo "$out" | grep -q 'PUT\|packages/generic' && echo false || echo true)" \
   "--check never mentions an upload, even with MIKROVIEW_UPGRADE_FIXTURE_SKIP_UPLOAD unset"
 
-check "$([ -s "$SCRATCH/testdata/upgrade/v0.6.1-check/manifest.json" ] && echo true || echo false)" \
+check_true "$([ -s "$SCRATCH/testdata/upgrade/v0.6.1-check/manifest.json" ] && echo true || echo false)" \
   "--check writes its manifest under a -check-suffixed directory, never the real version's"
 
-check "$([ ! -e "$SCRATCH/testdata/upgrade/v0.6.1/manifest.json" ] && echo true || echo false)" \
+check_true "$([ ! -e "$SCRATCH/testdata/upgrade/v0.6.1/manifest.json" ] && echo true || echo false)" \
   "--check does not touch the real v0.6.1 manifest directory"
 
 # --check refuses --postgres and refuses an explicit version -- both are
@@ -253,14 +246,14 @@ bad_out="$(cd "$SCRATCH" && bash scripts/record-upgrade-fixture.sh --check local
 bad_rc=$?
 set -e
 if [ "$bad_rc" -eq 0 ]; then printf '    %s\n' "${bad_out//$'\n'/$'\n    '}"; fi
-check "$([ "$bad_rc" -ne 0 ] && echo true || echo false)" "--check --postgres is refused"
+check_true "$([ "$bad_rc" -ne 0 ] && echo true || echo false)" "--check --postgres is refused"
 
 set +e
 bad_out="$(cd "$SCRATCH" && bash scripts/record-upgrade-fixture.sh --check local-test-image:rc v0.6.1 2>&1)"
 bad_rc=$?
 set -e
 if [ "$bad_rc" -eq 0 ]; then printf '    %s\n' "${bad_out//$'\n'/$'\n    '}"; fi
-check "$([ "$bad_rc" -ne 0 ] && echo true || echo false)" "--check with an explicit version argument is refused"
+check_true "$([ "$bad_rc" -ne 0 ] && echo true || echo false)" "--check with an explicit version argument is refused"
 
 # --- --check fails the pipeline on a broken session, the same as a real
 # tag-time recording would (#1358's actual incident) -- and writes no
@@ -271,8 +264,8 @@ stub_docker_failing_session "$FAILBIN" "$FAILLOG"
 
 rm -rf "$SCRATCH/testdata"
 run_check "$FAILBIN"
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "--check fails the job when the scripted session fails (rc=$rc)"
-check "$([ ! -e "$SCRATCH/testdata/upgrade/v0.6.1-check/manifest.json" ] && echo true || echo false)" \
+check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "--check fails the job when the scripted session fails (rc=$rc)"
+check_true "$([ ! -e "$SCRATCH/testdata/upgrade/v0.6.1-check/manifest.json" ] && echo true || echo false)" \
   "--check writes no manifest when the session failed"
 
 echo

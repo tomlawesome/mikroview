@@ -140,8 +140,8 @@ func TestConfigProblemsReportHistoryHeldWhileOff(t *testing.T) {
 		t.Fatalf("history off with 27 days on disk gave %d entries, want 1: %+v", len(got), got)
 	}
 	p := got[0]
-	if p.Code != HistoryHeldWhileOffCode || p.Severity != "warn" || p.Key != "history.enabled" {
-		t.Errorf("the entry is %+v, want code %s, severity warn, key history.enabled", p, HistoryHeldWhileOffCode)
+	if p.Code != HistoryHeldWhileOffCode || p.Severity != ConfigProblemWarning || p.Key != "history.enabled" {
+		t.Errorf("the entry is %+v, want code %s, severity warning, key history.enabled", p, HistoryHeldWhileOffCode)
 	}
 	for _, want := range []string{"History is off", "27 days", "2026-08-07 → 2026-09-02", "812.0MiB", "Nothing new is kept"} {
 		if !strings.Contains(p.Message, want) {

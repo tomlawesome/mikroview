@@ -11,18 +11,11 @@
 # path that must never leave the machine. Same reasoning as
 # check-release-surfaces.test.sh: a rule said in one place drifts.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 fails=0
-check() {
-  if [ "$1" = "true" ]; then
-    echo "  ok   $2"
-  else
-    echo "  FAIL $2"
-    fails=$((fails + 1))
-  fi
-}
 
 # Paths that hold secret-shaped material and are gitignored for that
 # reason. Add here whenever .gitignore gains another such entry.
@@ -30,10 +23,10 @@ check() {
 for path in .upgrade-fixtures; do
   ok=false
   grep -qxE "/?${path}/?" "$ROOT/.gitignore" && ok=true
-  check "$ok" ".gitignore names $path"
+  check_true "$ok" ".gitignore names $path"
   ok=false
   grep -qxE "/?${path}/?" "$ROOT/.dockerignore" && ok=true
-  check "$ok" ".dockerignore names $path"
+  check_true "$ok" ".dockerignore names $path"
 done
 
 if [ "$fails" -gt 0 ]; then

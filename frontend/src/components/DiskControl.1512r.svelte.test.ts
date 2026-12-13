@@ -21,9 +21,9 @@ vi.mock('../lib/api', () => ({
 }))
 
 import DiskControl from './DiskControl.svelte'
+import { MIB } from '../lib/memory'
 import type { HistorySettings, Stats } from '../lib/types'
 
-const MIB = 1024 * 1024
 const GIB = 1024 * MIB
 const VIEWBOX_W = 520
 

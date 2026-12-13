@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from 'vitest'
-import { leftoverFixCommands, loggingLeftovers, RECENT_WINDOW_MS, recentCount, routerAddress, setupEcho } from './fleet'
+import { deleteContract, leftoverFixCommands, loggingLeftovers, RECENT_WINDOW_MS, recentCount, routerAddress, setupEcho } from './fleet'
 import type { ClientEvent, Device, LoggingLeftover } from './types'
 import { clientEvent } from './testing/fixtures'
 
@@ -159,5 +159,22 @@ describe('routerAddress', () => {
   it('says "no address yet" when neither is known', () => {
     const d = { ...device(), sourceIp: '', acceptedIp: '' }
     expect(routerAddress(d)).toBe('no address yet')
+  })
+})
+
+// #1547 A5-S4: Remove… also revokes the router's ingest key, so the
+// confirm sentence has to say so.
+describe('deleteContract (followup A5-S4)', () => {
+  it('says the router’s ingest token is revoked', () => {
+    expect(deleteContract(device())).toMatch(/revokes its ingest token/)
+  })
+
+  it('still names what goes and what stays', () => {
+    const d = { ...device(), acceptedIp: '192.0.2.7', enrolment: { pending: true } }
+    const s = deleteContract(d)
+    expect(s).toContain('Core')
+    expect(s).toContain('its enrolled address 192.0.2.7')
+    expect(s).toContain('its pending enrolment')
+    expect(s).toContain('Its events stay.')
   })
 })

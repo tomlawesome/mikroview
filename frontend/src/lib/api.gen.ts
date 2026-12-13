@@ -3,6 +3,83 @@
 // To change a type, change the Go struct, then run: go run ./scripts/apitypes
 
 /**
+ * DefaultHostQuietAfter is how long a host may be silent before the map
+ * calls it quiet, owner-ratified at 24 hours on 2026-09-07.
+ *
+ * The number it replaced was ten minutes, chosen in slice B before
+ * anything drew it. The owner's correction was that ten minutes is not
+ * evidence of anything -- a laptop with its lid shut over lunch is not a
+ * host that has gone away -- and that presence is only worth drawing at
+ * the scale of a working day.
+ *
+ * Generated into the front end as DEFAULT_HOST_QUIET_AFTER_NS (nanoseconds,
+ * a Go duration's own unit); the front end divides it down to milliseconds.
+ */
+export const DEFAULT_HOST_QUIET_AFTER_NS = 86400000000000;
+// from internal/config.DefaultHostQuietAfter
+
+/**
+ * HistoryHeldWhileOffCode is the live entry's code: history is off, but
+ * retained day files are still on disk (#1354). The frontend keys the
+ * entry's link to the disk card on it.
+ */
+export const HISTORY_HELD_WHILE_OFF_CODE = 'history-held-while-off';
+// from internal/api.HistoryHeldWhileOffCode
+
+/**
+ * MaxGenerations is how many generations the vault keeps per router
+ * before the oldest is dropped (#394, owner decision 2026-09-05).
+ */
+export const MAX_GENERATIONS = 10;
+// from internal/backupvault.MaxGenerations
+
+/** NATChainDst is the destination-NAT chain. */
+export const NAT_CHAIN_DST = 'dstnat';
+// from internal/routeros.NATChainDst
+
+/** NATChainSrc is the source-NAT chain. */
+export const NAT_CHAIN_SRC = 'srcnat';
+// from internal/routeros.NATChainSrc
+
+/** StepBackup is record 6: backing up the router. */
+export const STEP_BACKUP = 6;
+// from internal/setup.StepBackup
+
+/**
+ * StepBlocklist is record 8 (#1360): the first-run tail that offers the
+ * blocklist builder after the wizard's steps. The operator's "Not now"
+ * marks it skipped through POST /api/setup/mark; the server witnesses it
+ * the first time a push reports a blocklist list holding entries
+ * (internal/api's ingest handler). Either one retires the tail.
+ */
+export const STEP_BLOCKLIST = 8;
+// from internal/setup.StepBlocklist
+
+/** StepCA is record 1: the instance's certificate. */
+export const STEP_CA = 1;
+// from internal/setup.StepCA
+
+/** StepName is record 5: naming the router. */
+export const STEP_NAME = 5;
+// from internal/setup.StepName
+
+/** StepPush is record 4: the first push. */
+export const STEP_PUSH = 4;
+// from internal/setup.StepPush
+
+/** StepRegister is record 7: registering the router. */
+export const STEP_REGISTER = 7;
+// from internal/setup.StepRegister
+
+/** StepRules is record 3: the logging rules. */
+export const STEP_RULES = 3;
+// from internal/setup.StepRules
+
+/** StepSyslog is record 2: the first syslog connection. */
+export const STEP_SYSLOG = 2;
+// from internal/setup.StepSyslog
+
+/**
  * Action is what the rule that logged an event did with the packet. The
  * front end keys its per-action tables on it, so a new value here fails
  * svelte-check until every table has it (#437).
@@ -383,6 +460,12 @@ export interface ConfigChange {
    * when the change is not about one line (the header).
    */
   line: number;
+  /**
+   * LineIn says which text Line is in: "before" (the text Carry forward
+   * was given) or "after" (the text it returned). Empty when Line is 0.
+   * Every line Carry forward reports today is in the text it was given.
+   */
+  lineIn: string;
   note: string;
 }
 // from internal/config.Change
@@ -454,6 +537,48 @@ export interface ConfigEditorSummary {
   changedSinceStart: boolean;
 }
 // from internal/api.editorSummaryResponse
+
+/**
+ * ConfigProblem is one thing wrong with the running configuration,
+ * surfaced so an operator sees it in the app rather than only in a
+ * startup log line that scrolled past weeks ago.
+ *
+ * Deliberately declared here rather than imported from internal/config:
+ * internal packages stay leaves (same reasoning internal/detect gives
+ * for duplicating config's thresholds rather than importing it). main.go
+ * converts across at wiring time.
+ */
+export interface ConfigProblem {
+  code: string;
+  key: string;
+  /**
+   * Message never contains a secret's value -- internal/config's
+   * validation is responsible for that, and has a test asserting it.
+   */
+  message: string;
+  /**
+   * Applied is the safe default substituted for a bad value. This is
+   * what makes clamping defensible rather than a silent override, so
+   * dropping it from the response would change the ethics of the
+   * feature, not just its presentation.
+   */
+  applied?: string;
+  remediation?: string;
+  /**
+   * Severity is "warning" for a live finding that is not a setting being
+   * ignored -- the banner draws those apart from the startup list,
+   * whose heading says "being ignored". Empty for the startup list.
+   */
+  severity?: ConfigProblemSeverity;
+}
+// from internal/api.ConfigProblem
+
+/**
+ * ConfigProblemSeverity is ConfigProblem.Severity's closed set of wire
+ * words (#1648).
+ */
+type ConfigProblemSeverity = 'warning';
+// from internal/api.ConfigProblemSeverity
 
 /**
  * snapshotGetResponse is GET /api/config/snapshots/{id}: the summary
@@ -3490,6 +3615,13 @@ export interface RouterFilterRule {
    */
   id: string;
   comment: string;
+  /**
+   * CommentAltered is true when ingest replaced an unsafe character in
+   * Comment with U+FFFD (#1632): Comment is then not the router's text,
+   * so no command may find the rule by it. Set only by the decoder; a
+   * pushed value is overwritten.
+   */
+  commentAltered?: boolean;
   chain: string;
   action: string;
   srcAddressList: string;
@@ -3558,6 +3690,7 @@ export interface RouterIPAddress {
   network: string;
   interface: string;
   comment: string;
+  commentAltered?: boolean;
 }
 // from internal/ingest.IPAddressEntry
 
@@ -3596,6 +3729,7 @@ export interface RouterIPAddress {
 export interface RouterNatRule {
   ordinal: number;
   comment: string;
+  commentAltered?: boolean;
   chain: string;
   action: string;
   logPrefix: string;
@@ -3705,6 +3839,7 @@ export interface RouterTableResponse {
 export interface RouterWireguardInterface {
   name: string;
   comment: string;
+  commentAltered?: boolean;
   publicKey: string;
   listenPort: number;
   /**
@@ -3730,6 +3865,7 @@ export interface RouterWireguardPeer {
   allowedAddress: string[];
   endpointAddress: string;
   comment: string;
+  commentAltered?: boolean;
   lastHandshake?: string;
   currentEndpointAddress?: string;
   rx?: number;

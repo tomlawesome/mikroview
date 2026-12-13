@@ -174,12 +174,27 @@ export function routerAddress(d: Device): string {
 // only the registry entry, the accepted address and any pending
 // token). Never offered for a configured: true device -- the server
 // refuses that with ErrDeviceConfigured, since config.yaml rebuilds it
-// every boot -- so the card shows a note instead of this button.
+// every boot -- so the card shows a note instead of this button. The
+// same delete revokes the router's ingest key (handleDeviceDelete), so
+// the sentence says that too (#1547 A5-S4).
 export function deleteContract(d: Device): string {
   const going = [d.name || d.id]
   if (d.acceptedIp) going.push(`its enrolled address ${d.acceptedIp}`)
   if (d.enrolment?.pending) going.push('its pending enrolment')
-  return `Removes ${prose(going)}. Its events stay.`
+  return `Removes ${prose(going)}, and revokes its ingest token. Its events stay.`
+}
+
+// deleteHalfSucceeded (#1547 A3-F5) tells the one failed delete that
+// still removed the router -- forgotten, but its ingest key could not be
+// revoked -- from a refusal that changed nothing. The server sends no
+// problem type for it, only this sentence (internal/api/devices.go's
+// handleDeviceDelete), so its opening words are matched here and
+// nowhere else on this side. The Go side builds the message from its
+// deviceRemovedTokenKeptLead, and a Go test checks this exact text.
+const ROUTER_FORGOTTEN_KEY_KEPT = 'The router is forgotten, but its token could not be revoked'
+
+export function deleteHalfSucceeded(err: string): boolean {
+  return err.startsWith(ROUTER_FORGOTTEN_KEY_KEPT)
 }
 
 // unattributedLabel (#1170) names a syslog source the registry could not

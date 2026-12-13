@@ -11,15 +11,13 @@
 # prints a canned console transcript, and a stub curl on PATH answers the
 # MikroView calls the script makes. Tokens are obvious fakes.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 fails=0
-check() {
-  if [ "$1" = "true" ]; then echo "  ok   $2"; else echo "  FAIL $2"; fails=$((fails + 1)); fi
-}
 
 export FAKE_INGEST="fake-ingest-0123456789abcdef"
 export FAKE_ENROL="fake-enrol-fedcba9876543210"
@@ -103,18 +101,18 @@ leaks() {
 for v in whole wrap wrap-many redraw-K redraw-2K mixed; do
   echo "refused block, token echoed: $v"
   run_case "$v" 0
-  check "$([ "$status" -ne 0 ] && echo true || echo false)" "exits non-zero (got $status)"
-  check "$([[ "$out" == *"$ERR_LINE"* ]] && echo true || echo false)" "prints the RouterOS error line"
-  check "$([ "$(leaks "$out" "$FAKE_INGEST")" = false ] && echo true || echo false)" "no 8+ character run of the ingest token"
-  check "$([ "$(leaks "$out" "$FAKE_ENROL")" = false ] && echo true || echo false)" "no 8+ character run of the enrol token"
+  check_true "$([ "$status" -ne 0 ] && echo true || echo false)" "exits non-zero (got $status)"
+  check_true "$([[ "$out" == *"$ERR_LINE"* ]] && echo true || echo false)" "prints the RouterOS error line"
+  check_true "$([ "$(leaks "$out" "$FAKE_INGEST")" = false ] && echo true || echo false)" "no 8+ character run of the ingest token"
+  check_true "$([ "$(leaks "$out" "$FAKE_ENROL")" = false ] && echo true || echo false)" "no 8+ character run of the enrol token"
 done
 
 for v in whole wrap mixed; do
   echo "console timeout, token echoed: $v"
   run_case "$v" 1
-  check "$([ "$status" -ne 0 ] && echo true || echo false)" "exits non-zero (got $status)"
-  check "$([ "$(leaks "$out" "$FAKE_INGEST")" = false ] && echo true || echo false)" "no 8+ character run of the ingest token"
-  check "$([ "$(leaks "$out" "$FAKE_ENROL")" = false ] && echo true || echo false)" "no 8+ character run of the enrol token"
+  check_true "$([ "$status" -ne 0 ] && echo true || echo false)" "exits non-zero (got $status)"
+  check_true "$([ "$(leaks "$out" "$FAKE_INGEST")" = false ] && echo true || echo false)" "no 8+ character run of the ingest token"
+  check_true "$([ "$(leaks "$out" "$FAKE_ENROL")" = false ] && echo true || echo false)" "no 8+ character run of the enrol token"
 done
 
 [ "$fails" -eq 0 ] || { echo "$fails check(s) failed"; exit 1; }

@@ -937,7 +937,7 @@ shows you that guess.
 
 ### The config editor
 
-**Engine Room ▸ Config** opens your running `config.yaml` in a full-screen
+**Settings ▸ Engine room ▸ Config** opens your running `config.yaml` in a full-screen
 editor, with the same checks `-validate-config` runs shown beside it as
 you type, each on its line. It is for admins only, and opening it asks
 for your password again. That unlocks it for **15 minutes**; showing the
@@ -2146,7 +2146,7 @@ ones, so the feature is quiet the day you enable it.
 | Source | What it covers | Notes |
 |---|---|---|
 | `tor` | Tor exit nodes | The Tor Project's own list — tiny, first-party, highest precision |
-| `apple_private_relay` | Apple iCloud Private Relay egress ranges | Official `egress-ip-ranges.csv`, fetched from Apple directly. On by default alongside `x4b_vpn` — not a separate opt-in — because `x4b_vpn`'s own upstream data includes these same ranges, so disabling this one would leave ordinary iPhone/iPad/Mac traffic misclassified as a VPN exit |
+| `apple_private_relay` | Apple iCloud Private Relay egress ranges | Official `egress-ip-ranges.csv`, fetched from Apple directly. On by default alongside `x4b_vpn` — not a separate opt-in — because `x4b_vpn`'s own upstream data includes these same ranges, so an address that both lists carry is labelled a VPN exit (VPN is checked first) |
 | `x4b_vpn` | Commercial VPN exits | [X4BNet](https://github.com/X4BNet/lists_vpn) (MIT); ~0.08% of IPv4, precise |
 | `x4b_datacenter` | Cloud / hosting / datacenter | Broad — ~10% of IPv4. Useful as a label, noisy as a signal. Opt-in |
 | `aws` | AWS ranges, with region | Official `ip-ranges.json`. Opt-in |

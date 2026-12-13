@@ -31,8 +31,8 @@ syslog_port="${MIKROVIEW_SYSLOG_PORT:-6514}"
 # deploy/docker-compose.yml, since the switch that actually opens the
 # listener lives in Settings now and moves at runtime with no restart --
 # a container's own port mapping cannot follow that. Undocumented for
-# users deliberately: change backup.listen in config.yaml first if you
-# need a different port, and change this to match.
+# users deliberately. This sets the host side only. The container side is
+# fixed at 47022 below, so it must match backup.listen in config.yaml.
 backup_port="${MIKROVIEW_BACKUP_PORT:-47022}"
 
 if ! command -v docker >/dev/null 2>&1; then

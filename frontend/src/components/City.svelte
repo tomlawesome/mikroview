@@ -483,6 +483,9 @@
   const geomCam = $derived<Cam>({ S: Sgeom, ox: 0, oy: 0 })
 
   let S = $state(STOP_HEIGHT.city)
+  // The height the move in progress is heading for; equals S when none
+  // runs. A pan during a zoom keeps this, not the half-way S (#1625).
+  let targetS = STOP_HEIGHT.city
   let centre = $state<Pt>([0, 0])
   let started = false
   let lastStop: Stop | null = null
@@ -548,6 +551,7 @@
 
   function moveCamera(toS: number, to: Pt) {
     const target = clampCentre(to, ground.bounds)
+    targetS = toS
     if (anim !== null) cancelAnimationFrame(anim)
     anim = null
     if (reducedMotion() || typeof requestAnimationFrame !== 'function') {
@@ -593,6 +597,7 @@
       if (!started) {
         started = true
         S = initialS ?? (s === 'city' ? cityFitS(g.townBounds) : STOP_HEIGHT[s])
+        targetS = S
         centre = clampCentre(initialCentre ?? centreFor(s, focus), g.bounds)
         return
       }
@@ -769,7 +774,7 @@
     // original saved camera -- surfacing always returns to where you
     // stood before the first click, not to whichever subject you last
     // passed through.
-    const savedS = stand ? stand.savedS : S
+    const savedS = stand ? stand.savedS : targetS
     const savedCentre = stand ? stand.savedCentre : centre
     stand = { ...subject, savedS, savedCentre }
     // Standing clears the port filter, exactly as it does on the flat
@@ -918,6 +923,7 @@
     if (!drag.moved) return
     if (anim !== null) cancelAnimationFrame(anim)
     anim = null
+    S = targetS
     centre = clampCentre([drag.c[0] - dx / (IK * S), drag.c[1] - dy / (VK * S)], ground.bounds)
   }
   function onPointerUp() {
@@ -967,7 +973,7 @@
   }
 
   function panByStage(dx: number, dy: number) {
-    moveCamera(S, [centre[0] - dx / (IK * S), centre[1] - dy / (VK * S)])
+    moveCamera(targetS, [centre[0] - dx / (IK * S), centre[1] - dy / (VK * S)])
   }
 
   function onMinimapClick(e: MouseEvent) {
@@ -975,7 +981,7 @@
     const r = el.getBoundingClientRect()
     const x = ((e.clientX - r.left) / (r.width || 1)) * MINI_W
     const y = ((e.clientY - r.top) / (r.height || 1)) * MINI_H
-    moveCamera(S, groundAt(miniCam, x, y))
+    moveCamera(targetS, groundAt(miniCam, x, y))
   }
 
   /* ---------------- focus: the keyboard walk ---------------- */
@@ -986,7 +992,7 @@
     if (!f) return
     const d = districtOf(f.districtId)
     const b = d?.buildings.find((x) => x.id === f.id) ?? ground.nodes.find((n) => n.id === f.id)
-    if (recentre) moveCamera(S, b ? [b.u, b.v] : d ? [d.u, d.v] : centre)
+    if (recentre) moveCamera(targetS, b ? [b.u, b.v] : d ? [d.u, d.v] : centre)
     await tick()
     const el = svgEl?.querySelector<SVGGElement>('[data-cid="' + CSS.escape(f.id) + '"]')
     el?.focus({ preventScroll: true })

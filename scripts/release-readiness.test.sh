@@ -45,14 +45,14 @@
 # Not covered here: the .gitlab-ci.yml wiring test (spec, last section); it
 # belongs with the CI change that adds the release_readiness job.
 set -uo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$HERE/release-readiness.py"
 TMP="$(mktemp -d)"
 STUB="$TMP/stub"
 mkdir -p "$STUB"
-STUB_PID=""
-cleanup() { [ -n "$STUB_PID" ] && kill "$STUB_PID" 2>/dev/null; rm -rf "$TMP"; }
+BG_PID=""
 trap cleanup EXIT
 
 export GIT_CONFIG_GLOBAL="$TMP/gitconfig" GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
@@ -98,7 +98,8 @@ s.serve_forever()
 PY
 echo '{}' >"$STUB/routes.json"
 python3 "$TMP/stub.py" "$STUB" &
-STUB_PID=$!
+# shellcheck disable=SC2034  # read by cleanup() in lib/test-lib.sh
+BG_PID=$!
 for _ in $(seq 1 50); do [ -s "$STUB/port" ] && break; sleep 0.1; done
 PORT="$(cat "$STUB/port")"
 apilog() { grep "/api/v4/" "$STUB/log"; true; }   # GitLab requests only (go.dev is sent without a token)
@@ -687,6 +688,7 @@ else:
     if str(job.get("timeout")) != "10m": errs.append("release_readiness timeout is not 10m")
     if str((job.get("variables") or {}).get("GIT_DEPTH")) != "0": errs.append("release_readiness GIT_DEPTH is not 0")
     txt = yaml.dump(job)
+    if ".git_safe" in txt: txt += yaml.dump(doc.get(".git_safe") or {})
     for need in ("apk add --no-cache git python3", "release-readiness.py --target", "--remote origin", "safe.directory", "CI_COMMIT_SHA"):
         if need not in txt: errs.append("release_readiness script lacks %r" % need)
     rs = " ".join(str(r) for r in rules_of(job))

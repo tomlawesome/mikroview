@@ -821,6 +821,15 @@ class WizardState {
     this.reEnrolling = false
   }
 
+  // wouldAutoLaunch is maybeAutoLaunch's test without its side effects:
+  // the journey (#1386) asks it under the held door, and then spends the
+  // slot and launches itself, or lets the door down.
+  wouldAutoLaunch(hasDevices: boolean): boolean {
+    if (this.autoLaunched) return false
+    if (!this.status) return false
+    return !hasDevices && this.marks.length === 0
+  }
+
   // maybeAutoLaunch is the record's first-run rule: first admin sign-in
   // with no router sending, after the shell has painted. The caller owns
   // "after the shell has painted" and the role check; what is decided
@@ -837,15 +846,6 @@ class WizardState {
   // open" instead would re-arm the moment the operator closed the modal,
   // and reopen it under them -- an explicit close that undoes itself is
   // worse than no close at all.
-  // wouldAutoLaunch is maybeAutoLaunch's test without its side effects:
-  // the journey (#1386) asks it under the held door, and then spends the
-  // slot and launches itself, or lets the door down.
-  wouldAutoLaunch(hasDevices: boolean): boolean {
-    if (this.autoLaunched) return false
-    if (!this.status) return false
-    return !hasDevices && this.marks.length === 0
-  }
-
   maybeAutoLaunch(hasDevices: boolean) {
     if (this.autoLaunched) return
     // No ledger yet means no answer yet, not an answer of "no".

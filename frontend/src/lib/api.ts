@@ -2,7 +2,6 @@
 
 import { NO_ANSWER, wordsForStatus } from './plainWords'
 import { parseAddress, parseCidr } from './addressMatch'
-import type { ConfigProblem } from './configProblems.svelte'
 import type { Upgrade } from './upgrade.svelte'
 import type { ConfigUpgradeResponse } from './configUpgrade'
 import type {
@@ -26,6 +25,7 @@ import type {
   RouterTableResponse,
   RouterWireguardTunnels,
   SeenField,
+  ConfigProblem,
   SeenValue,
   SeenValuesResponse,
   ServingResponse,
@@ -482,8 +482,9 @@ export function buildQuery(filters: Partial<Filters> & { limit?: number; sinceId
 
 export async function fetchEvents(
   filters: Partial<Filters> & { limit?: number; sinceId?: number } = {},
+  signal?: AbortSignal,
 ): Promise<EventsResult> {
-  const res = await fetch(`/api/events${buildQuery(filters)}`)
+  const res = await fetch(`/api/events${buildQuery(filters)}`, { signal })
   if (!res.ok) throw new ApiError(`fetchEvents: ${res.status}`, res.status)
   return res.json()
 }
@@ -2553,7 +2554,16 @@ export async function fetchTuneLoggingAnalyse(
 ): Promise<TuneLoggingAnalyseResponse | string> {
   const res = await postJSON('/api/tune-logging/analyse', req)
   if (res.ok) return res.json()
-  return (await errorText(res)) || `fetchTuneLoggingAnalyse: ${res.status}`
+  // The server refuses an export it will not read with a 400 and
+  // {"rejected":{"reason":"..."}}: show the reason, not the JSON.
+  const text = await errorText(res)
+  try {
+    const reason = JSON.parse(text)?.rejected?.reason
+    if (typeof reason === 'string' && reason) return reason
+  } catch {
+    // Not JSON: a plain-text failure, shown as it is.
+  }
+  return text || `fetchTuneLoggingAnalyse: ${res.status}`
 }
 
 // fetchTuneLoggingRender asks for the same diff twice over: the
@@ -2884,13 +2894,17 @@ export async function revealConfigSecrets(): Promise<{ secrets: Record<string, s
 
 // {available, reason, keep, snapshots} -- keep is how many of them
 // MikroView keeps, for the card's and the panel's "the last N are kept".
-// available and reason are not read: a server with no snapshot store
-// answers with an empty list, which is what the card shows either way.
-export async function fetchConfigSnapshots(): Promise<Pick<ConfigSnapshotsList, 'keep' | 'snapshots'>> {
+// available is false when the server keeps no snapshots, with reason
+// saying why; the editor shows that instead of "None yet".
+export async function fetchConfigSnapshots(): Promise<
+  Pick<ConfigSnapshotsList, 'keep' | 'snapshots'> & Partial<Pick<ConfigSnapshotsList, 'available' | 'reason'>>
+> {
   const res = await fetch('/api/config/snapshots')
   if (!res.ok) throw new ApiError(await serverSaid(res), res.status)
   const body = await res.json()
   return {
+    available: body?.available !== false,
+    reason: typeof body?.reason === 'string' ? body.reason : null,
     keep: typeof body?.keep === 'number' ? body.keep : 0,
     snapshots: Array.isArray(body?.snapshots) ? body.snapshots : [],
   }

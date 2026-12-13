@@ -66,16 +66,13 @@ func (c Class) String() string {
 // itself -- so 120k Apple Private Relay prefixes sharing a few hundred
 // distinct city names cost a few hundred strings, not 120k.
 //
-// Sorted per source by from, and looked up the same way netipx.IPSet
-// itself resolves Contains: binary search for the last range starting
-// at or before the address, then check it actually reaches that far.
-// That is only correct when a single source's own ranges do not
-// overlap -- true of every feed on the menu (each is a flat list of
-// disjoint blocks from one publisher) but not enforced, so a future feed
-// whose ranges nest could resolve to the wrong neighbour's detail. It
-// cannot resolve to the wrong *source* or *category*: membership is
-// decided by the per-source netipx.IPSet below, which handles overlap
-// correctly by construction. Only the cosmetic detail string is at risk.
+// Per source the ranges are flattened at build time into sorted,
+// disjoint pieces (flattenDetail): where ranges nest, the most specific
+// one owns the overlap and the enclosing one keeps the rest. Lookup is
+// then a binary search for the last piece starting at or before the
+// address, then a check that it reaches that far. Only the cosmetic
+// detail string depends on this index: membership, source and category
+// are decided by the per-source netipx.IPSet below.
 type detailRange struct {
 	from, to netip.Addr
 	detail   uint32
@@ -354,7 +351,7 @@ func (c *Classifier) markFetched(src Source, into *map[Source]time.Time) {
 // tie): one set per source makes an exact collision between two sources
 // resolve the same way ClassOrder already resolves a nested one, so a
 // second tie-break mechanism would be redundant -- see
-// TestClassOrderDecidesExactCollisions.
+// TestClassOrderVPNWinsOverPrivateRelayOnExactCollision.
 func buildSets(bySrc map[Source][]classifiedPrefix) (map[Source]*netipx.IPSet, map[Source][]detailRange, []string) {
 	sets := make(map[Source]*netipx.IPSet, len(bySrc))
 	details := make(map[Source][]detailRange, len(bySrc))
@@ -393,11 +390,50 @@ func buildSets(bySrc map[Source][]classifiedPrefix) (map[Source]*netipx.IPSet, m
 		set, _ := b.IPSet()
 		sets[src] = set
 		if hasDetail {
-			sort.Slice(ranges, func(i, j int) bool { return ranges[i].from.Less(ranges[j].from) })
-			details[src] = ranges
+			details[src] = flattenDetail(ranges)
 		}
 	}
 	return sets, details, detailStrings
+}
+
+// flattenDetail turns detail ranges that may nest into sorted, disjoint
+// pieces in which the most specific range wins. CIDR blocks either nest
+// or are disjoint, never partly overlap. One sort plus one linear sweep
+// with a stack of open enclosing ranges; the result has at most twice as
+// many pieces as the input, so Lookup stays a binary search.
+func flattenDetail(in []detailRange) []detailRange {
+	sort.SliceStable(in, func(i, j int) bool {
+		if c := in[i].from.Compare(in[j].from); c != 0 {
+			return c < 0
+		}
+		return in[i].to.Compare(in[j].to) > 0 // enclosing range first
+	})
+	out := make([]detailRange, 0, len(in))
+	var stack []detailRange
+	var cursor netip.Addr // first address not yet emitted; invalid after the last address
+	emit := func(from, to netip.Addr, d uint32) {
+		if from.IsValid() && from.Compare(to) <= 0 {
+			out = append(out, detailRange{from: from, to: to, detail: d})
+		}
+	}
+	closeUntil := func(limit netip.Addr) {
+		for n := len(stack); n > 0 && (!limit.IsValid() || stack[n-1].to.Less(limit)); n = len(stack) {
+			top := stack[n-1]
+			stack = stack[:n-1]
+			emit(cursor, top.to, top.detail)
+			cursor = top.to.Next()
+		}
+	}
+	for _, r := range in {
+		closeUntil(r.from)
+		if n := len(stack); n > 0 && cursor.Less(r.from) {
+			emit(cursor, r.from.Prev(), stack[n-1].detail)
+		}
+		cursor = r.from
+		stack = append(stack, r)
+	}
+	closeUntil(netip.Addr{})
+	return out
 }
 
 // maxCoverage is "more address space than any number means to a

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { clearIngestLoss as clearIngestLossApi, fetchDevices, fetchEvents, fetchNetworks, fetchStats } from './api'
-import { matchesAddressQuery, type AddressCandidate } from './addressMatch'
+import { NAT_CHAIN_DST, NAT_CHAIN_SRC } from './api.gen'
+import { matchesAddressQuery, parseAddress, type AddressCandidate } from './addressMatch'
 import { MAX_CLIENT_EVENTS } from './constants'
 import { LANDING_BY_CARD } from './deckCards'
 import { deckOrderState } from './deckOrder.svelte'
@@ -34,7 +35,7 @@ import { mergeOutcome, RuleMatcher, type MatchCandidate } from './ruleMatcher'
 // "Chain" section (a select, not free text, because this is a small,
 // closed-ish vocabulary). srcnat/dstnat spelled lower-case to match what
 // RouterOS actually emits (internal/routeros/parser.go's isNATChain).
-const BUILTIN_CHAINS = ['input', 'forward', 'output', 'srcnat', 'dstnat']
+const BUILTIN_CHAINS = ['input', 'forward', 'output', NAT_CHAIN_SRC, NAT_CHAIN_DST]
 
 function stamp(events: FirewallEvent[]): ClientEvent[] {
   const receivedAt = Date.now()
@@ -781,10 +782,24 @@ class AppState {
   private eventsFetchesInFlight = 0
   private midFlightRelabels: (<E extends FirewallEvent>(e: E) => E)[] = []
 
+  // #1640: one controller for the events fetches this state starts, so
+  // sign-out can cancel them before the logout request goes out. Replaced
+  // after each abort so a later sign-in in the same page can fetch again.
+  private eventsAbort = new AbortController()
+
+  abortEventsFetches() {
+    this.eventsAbort.abort()
+    this.eventsAbort = new AbortController()
+  }
+
+  private isAbort(err: unknown): boolean {
+    return (err as { name?: string } | null)?.name === 'AbortError'
+  }
+
   private async fetchEventsRelabelSafe(): Promise<FirewallEvent[]> {
     this.eventsFetchesInFlight++
     try {
-      const res = await fetchEvents({ ...this.filters, limit: 500 })
+      const res = await fetchEvents({ ...this.filters, limit: 500 }, this.eventsAbort.signal)
       const raced = this.midFlightRelabels
       return raced.length === 0 ? res.events : res.events.map((e) => raced.reduce((ev, rw) => rw(ev), e))
     } finally {
@@ -823,6 +838,8 @@ class AppState {
       this.setStats(stats)
       this.fetchFailed = false
     } catch (err) {
+      // A cancelled request (sign-out, #1640) is not a failure.
+      if (this.isAbort(err)) return
       // Left the buffer exactly as it was (empty, on first load) rather
       // than treating the rejection as "zero events" -- see fetchFailed's
       // doc comment. Rethrown so App.svelte's existing
@@ -846,6 +863,7 @@ class AppState {
       this.setInitialEvents(await this.fetchEventsRelabelSafe())
       this.fetchFailed = false
     } catch (err) {
+      if (this.isAbort(err)) return
       // Deliberately does not touch `events` -- the pre-refetch buffer is
       // left as-is (see the class doc comment: it is the "instant but
       // possibly incomplete" layer). fetchFailed is what stops that
@@ -1001,8 +1019,8 @@ function toCandidate(e: FirewallEvent): MatchCandidate {
 // copy of it.
 export function natSide(e: FirewallEvent): 'src' | 'dst' | null {
   const chain = e.chain?.toLowerCase()
-  if (chain === 'srcnat') return 'src'
-  if (chain === 'dstnat') return 'dst'
+  if (chain === NAT_CHAIN_SRC) return 'src'
+  if (chain === NAT_CHAIN_DST) return 'dst'
   return null
 }
 
@@ -1052,13 +1070,13 @@ export function applyFilters(
     // "external", mirroring internal/store/query.go's scopeMatches: a
     // specific scope excludes rather than guesses.
     if (f.srcScope) {
-      if (!e.srcIp) return false
+      if (!e.srcIp || !parseAddress(e.srcIp)) return false
       const external = isPublicIp(e.srcIp)
       if (f.srcScope === 'internal' && external) return false
       if (f.srcScope === 'external' && !external) return false
     }
     if (f.dstScope) {
-      if (!e.dstIp) return false
+      if (!e.dstIp || !parseAddress(e.dstIp)) return false
       const external = isPublicIp(e.dstIp)
       if (f.dstScope === 'internal' && external) return false
       if (f.dstScope === 'external' && !external) return false

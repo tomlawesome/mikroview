@@ -1,24 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-export type ConfigProblem = {
-  code: string
-  key: string
-  message: string
-  applied?: string
-  remediation?: string
-  /**
-   * 'warn' for a live finding that is not a setting being ignored --
-   * today only history held on disk while off (#1354). Drawn apart from
-   * the startup list, whose heading says "being ignored".
-   */
-  severity?: 'warn'
-}
-
+import type { ConfigProblem } from './api.gen'
 import { fetchConfigProblems } from './api'
 import { loadOnce } from './loadOnce.svelte'
 
-/** The live entry's code (internal/api's HistoryHeldWhileOffCode). */
-export const HISTORY_HELD_WHILE_OFF = 'history-held-while-off'
+/** The wire severity of a live finding (internal/api's ConfigProblemWarning). */
+const WARNING: ConfigProblem['severity'] = 'warning'
 
 // Configuration problems found at startup, where mikroview substituted a
 // safe default for a value the operator set.
@@ -75,12 +62,12 @@ class ConfigProblemsState {
 
   /** The startup list: settings being ignored. */
   get ignored() {
-    return this.problems.filter((p) => p.severity !== 'warn')
+    return this.problems.filter((p) => p.severity !== WARNING)
   }
 
   /** Live findings that are not a setting being ignored. */
   get warnings() {
-    return this.problems.filter((p) => p.severity === 'warn')
+    return this.problems.filter((p) => p.severity === WARNING)
   }
 
   // #1083, v0.6.0 pre-release audit Security stage: configProblemsState
