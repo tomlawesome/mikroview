@@ -301,46 +301,6 @@ func captureLogR1633(t *testing.T, fn func()) []string {
 	return strings.Split(strings.TrimRight(string(out), "\n"), "\n")
 }
 
-// numbersR1633 is the standalone whole numbers in a log line's message
-// (after the column separator): digits not glued to a letter, a dot, a
-// hyphen or a slash, so an id, a path or a time does not count.
-func numbersR1633(line string) []int {
-	if i := strings.Index(line, "│"); i >= 0 {
-		line = line[i+len("│"):]
-	}
-	okBefore := func(c byte) bool { return strings.IndexByte(" =(:,[\"\t", c) >= 0 }
-	okAfter := func(c byte) bool { return strings.IndexByte(" ,);:.]\"\t", c) >= 0 }
-	var out []int
-	for i := 0; i < len(line); {
-		if line[i] < '0' || line[i] > '9' {
-			i++
-			continue
-		}
-		j := i
-		n := 0
-		for j < len(line) && line[j] >= '0' && line[j] <= '9' {
-			n = n*10 + int(line[j]-'0')
-			j++
-		}
-		if (i == 0 || okBefore(line[i-1])) && (j == len(line) || okAfter(line[j])) {
-			out = append(out, n)
-		}
-		i = j
-	}
-	return out
-}
-
-func hasIntR1633(ns []int, want ...int) bool {
-	for _, w := range want {
-		for _, n := range ns {
-			if n == w {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // C: an old export is cleaned on disk at the next start: both values
 // blanked in the file itself, the index's size is the new length, and the
 // backup half of the same generation is not touched.
