@@ -47,7 +47,27 @@ await page.routeWebSocket('**/api/ws', (ws) => {
 await page.reload()
 await page.waitForSelector('.roll-rail .rail-name', { timeout: 15000 })
 
-const settle = () => page.waitForTimeout(600) // past the 0.35s name transition
+// Past the 0.35s name transition, then until the deck and the rail have
+// both stopped moving: a roll eases for a third of a second on an idle
+// machine and far longer on a loaded runner, and a position read
+// mid-roll is not the resting one. Two reads 200 ms apart that agree
+// mean at rest.
+const settle = async () => {
+  await page.waitForTimeout(600)
+  await page.waitForFunction(
+    () =>
+      new Promise((resolve) => {
+        const read = () => [document.querySelector('.deck')?.scrollTop, document.querySelector('.roll-rail')?.scrollTop]
+        const [deck, rail] = read()
+        setTimeout(() => {
+          const [deck2, rail2] = read()
+          resolve(deck === deck2 && rail === rail2)
+        }, 200)
+      }),
+    null,
+    { timeout: 15000 },
+  )
+}
 
 /** One read of everything the cases need, in a single evaluate. */
 const measure = () =>
@@ -196,7 +216,7 @@ for (let i = 0; i < count; i++) {
     const el = document.activeElement
     return el?.classList.contains('rail-name') ? el.textContent.trim() : null
   })
-  await page.waitForTimeout(150)
+  await settle()
   const s = await measure()
   const n = s.names.find((x) => x.text === focused)
   check(!!n && inView(s, n), `560+banner: focused "${focused}" is fully in view -- name [${n?.top.toFixed(1)}, ${n?.bottom.toFixed(1)}], rail [${s.nav.top.toFixed(1)}, ${s.nav.bottom.toFixed(1)}]`)
