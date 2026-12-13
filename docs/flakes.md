@@ -54,10 +54,11 @@ testing-and-ci skill (owner, 2026-09-08).
 
 - 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70421) · `dispatcher_test.go:60: timed out waiting for 1 batch(es), got 1`. The retry passed on the same commit.
 
-## internal/api: the package hits the 20 minute go test timeout
+## internal/api: the package hits the 20 minute go test timeout (#1698)
 
 - 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70501) · `FAIL github.com/tomlawesome/mikroview/internal/api 1202.994s`, a test timeout dump of goroutines (httptest server in `Accept`), with `internal/authe2e` also taking 1171 s in the same run. The retry (job 70547) passed every test on the same commit; it failed only on the coverage ratchet, a real failure fixed in !1314.
 - 2026-12-11 · 81232c9ac (batch-b into dev MR !1394) · pipeline 7190, `test:go` (job 85269) · `panic: test timed out after 20m0s`, `FAIL github.com/tomlawesome/mikroview/internal/api 1204.547s`; no test was stuck (the one running had been going 0 s), and `internal/authe2e` took 1188 s in the same run. The package takes 830 to 880 s on a quieter runner. The retry (job 85336) passed on the same commit.
+- 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `test:go` (jobs 88186 and its retry 88342) · `panic: test timed out after 20m0s` in both `internal/api` and `internal/authe2e`, on a different running test each time; the runner host's load was about 37 on 32 cores. Third sighting: #1698.
 
 ## live-connection-states: goTo("Metrics") times out (10 s) under Firefox
 
@@ -256,6 +257,7 @@ own rather than swelling that entry's count.
 
 - 2026-10-01 · e46f7cf5 base, local lockfile-only change · chore/deps-2026-10-01, local `npm test -- --coverage`, jsdom bumped to 30.1.1 in frontend/package-lock.json, no source change · three failures in one run: `scripts/perf-compare.test.mjs`'s shared `@testing-library/svelte` `beforeEach` hook hit its 10s timeout, and two `City: brightness by baseline` tests (`throbs the arrived-at building's own outline...`, `writes \`expected\` through the register...`) hit the 20s test timeout. `npx vitest run src/components/City.svelte.test.ts scripts/perf-compare.test.mjs` alone passed all 115 immediately after, and a full second `npm test -- --coverage` run passed all 3558 tests clean. The commit touches only frontend/package-lock.json and THIRD-PARTY-NOTICES.md, neither of which City.svelte, perf-compare.ts or testing-library's setup read. First sighting.
 
+- 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `test:frontend` (job 88343) · `City.svelte.test.ts` "works from any city stop, not just one" hit the 20 s test timeout, alone this time (perf-compare passed); `CityReachCompose.test.ts` "is byte-identical for the same blocked strand" hit the 10 s hook timeout in the same run. The runner host's load was about 37 on 32 cores. The retry (job 88357) passed on the same commit.
 ## live-city-declared: the zones stop does not redraw the declared lane
 
 - 2026-10-03 · b6427ac1 (dev) · local `scripts/gate-local.sh --browser firefox --shards 4`, shard 1/4 · `FAIL the zones stop still draws a card for the declared lane (null)` and `declared quiet, the zones card is no longer drawn dark (null)`; every other check passed. A rerun of shard 1/4 alone under Firefox on the same commit passed this scenario. First sighting.
@@ -333,3 +335,23 @@ own rather than swelling that entry's count.
 ## live-waterfall: the cap band has no carriers on first read
 
 - 2026-12-08 · cb1023fe (chore/1525-live-helpers) · local `scripts/gate-local.sh --shards 4`, Chromium, shard 4/4 · `at most 8 carriers render per band -- got 0`. `live-waterfall.mjs` waits for the `ether6 → bridge6` band and then counts its `.carrier-hit` marks once, with no wait for the marks themselves. Passed in the next full run, at e0a1a00b, which changes only `live-engine-room.mjs`.
+
+## CityHosts.test.ts: "dismisses a host through the register, with no reason needed" times out (20 s)
+
+- 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `test:frontend` (job 88187) · `Test timed out in 20000ms` (CityHosts.test.ts:435); 1 of 5,559 failed, the run took 1,004 s on a host at load about 37 on 32 cores. Both retries (jobs 88343 and 88357) passed it on the same commit. First sighting.
+
+## security:gitleaks: the scan runs past the job's 5 minute cap
+
+- 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `security:gitleaks` (jobs 88201 and its retry 88344) · `execution took longer than 5m0s` after `no leaks found`: the scan took 3m38s, twice pipeline 7400's 1m48s on more history, plus about 2 minutes of job setup. The runner host's load was about 37 on 32 cores. The second retry (job 88358) passed in 115 s. First sighting.
+
+## TestARevokedSessionStillClosesItsSocket: close status -1, want 1008 (internal/authe2e)
+
+- 2026-12-13 · aeaa949df (batch-a into dev MR !1413) · pipeline 7400, `test:go` (job 88032) · close status -1 want 1008, then `EOF`, after 60.6 s. Passed in pipeline 7408 (jobs 88186, 88342, 88356) on 52a315f2f, which changes only a CI glob, a UI string and their guard tests. First sighting.
+
+## TestAStartRefusedByAPlaintextMatchLogLeavesOldFormatFilesAsTheyWere: POST /api/auth/totp/confirm times out (internal/authe2e)
+
+- 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `test:go` (job 88342) · `context deadline exceeded (Client.Timeout exceeded while awaiting headers)` at harness_test.go:795 after 77.5 s, on a host at load about 37 on 32 cores. The retry (job 88356) passed on the same commit. First sighting.
+
+## TestForgetRendezvousesWithARunningEngine: timed out waiting for evaluation to be underway (internal/engine)
+
+- 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `test:go` (job 88342) · `engine_test.go:300: timed out waiting for evaluation to be underway` after 5.5 s, on a host at load about 37 on 32 cores. The retry (job 88356) passed on the same commit. First sighting.
