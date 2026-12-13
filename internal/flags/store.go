@@ -772,6 +772,23 @@ func (s *Store) Flush(ctx context.Context) error {
 	return s.wb.Flush(ctx)
 }
 
+// HoldSaves pauses this store's saves without dropping changes, until a
+// matching ReleaseSaves; FlushPastHolds saves past it. For a caller that
+// must get another store to disk before this one (#1705); see
+// persist.WriteBehind.Hold. A store with no backend configured is a safe
+// no-op.
+func (s *Store) HoldSaves() { s.wb.Hold() }
+
+// ReleaseSaves undoes one HoldSaves; see persist.WriteBehind.Release.
+func (s *Store) ReleaseSaves() { s.wb.Release() }
+
+// FlushPastHolds is Flush that saves even while another caller holds this
+// store, for the store that must reach disk first in an ordered pair; see
+// persist.WriteBehind.FlushPastHolds.
+func (s *Store) FlushPastHolds(ctx context.Context) error {
+	return s.wb.FlushPastHolds(ctx)
+}
+
 // Close stops this store's write-behind writer goroutine, flushing
 // whatever is still dirty within persist.SaveTimeout before returning --
 // main's shutdown joins on this so a change made right before exit is
