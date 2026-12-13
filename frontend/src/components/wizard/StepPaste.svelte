@@ -312,21 +312,27 @@
        (round 17), and Show the block brings it, and Copy again, back. -->
   {#if !folded}
     <div class="pastebox">
-      <p class="instr">
-        Paste this into the router’s <b>terminal</b> (WinBox ▸ New Terminal, or ssh), not a script. The braces make the
-        router read all of it before it runs any of it.
-      </p>
-      <pre class="script" aria-label="The block to paste">{blockText}</pre>
+      <!-- No block (a failed re-enrol left none, #1636): no instruction,
+           nothing to show and no Copy that would copy nothing. Reroll stays. -->
+      {#if blockText}
+        <p class="instr">
+          Paste this into the router’s <b>terminal</b> (WinBox ▸ New Terminal, or ssh), not a script. The braces make the
+          router read all of it before it runs any of it.
+        </p>
+        <pre class="script" aria-label="The block to paste">{blockText}</pre>
+      {/if}
       <div class="copyrow">
         <!-- The label flips to "copied" for a moment (#1542); the control's
              name stays Copy so it can be found and pressed again. -->
-        <button
-          type="button"
-          class:primary={!live}
-          aria-label={live ? 'Copy again' : 'Copy'}
-          onclick={() => copy('paste')}>{flash.label('paste', live ? 'Copy again' : 'Copy')}</button
-        >
-        <span class="wiz-sr-only" role="status">{flash.key === 'paste' ? flash.label('paste', '') : ''}</span>
+        {#if blockText}
+          <button
+            type="button"
+            class:primary={!live}
+            aria-label={live ? 'Copy again' : 'Copy'}
+            onclick={() => copy('paste')}>{flash.label('paste', live ? 'Copy again' : 'Copy')}</button
+          >
+          <span class="wiz-sr-only" role="status">{flash.key === 'paste' ? flash.label('paste', '') : ''}</span>
+        {/if}
         {#if live && wizardRun.copiedAt}<span class="copied-at">Copied {formatTime(wizardRun.copiedAt)}</span>{/if}
         <span class="token-life">
           {#if ev.tokenUntil}Token good until {ev.tokenUntil} (15 minutes){/if}{#if !live}{ev.tokenUntil ? ' · ' : ''}<button type="button" class="linkish" onclick={toggleReroll}>Reroll</button>{/if}
@@ -369,7 +375,7 @@
           >{showBlock ? 'Hide the block' : 'Show the block'}</button
         >
       </div>
-      {#if showBlock}
+      {#if showBlock && blockText}
         <pre class="script" aria-label="The block to paste">{blockText}</pre>
         <div class="copyrow">
           <button type="button" aria-label="Copy again" onclick={() => copy('again')}>{flash.label('again', 'Copy again')}</button>

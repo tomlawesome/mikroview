@@ -103,6 +103,8 @@ class ConfigEditorState {
   /** How many snapshots MikroView keeps, from the list route's own answer. */
   snapshotsKeep = $state(0)
   snapshotsLoaded = $state(false)
+  /** Why snapshots cannot be kept here, when the server says so. */
+  snapshotsUnavailable = $state<string | null>(null)
   snapshotsError = $state<string | null>(null)
   snapshotting = $state(false)
 
@@ -412,7 +414,8 @@ class ConfigEditorState {
 
   async refreshSnapshots(): Promise<void> {
     try {
-      const { snapshots, keep } = await fetchConfigSnapshots()
+      const { snapshots, keep, available, reason } = await fetchConfigSnapshots()
+      this.snapshotsUnavailable = available === false ? reason || 'Snapshots cannot be kept here.' : null
       this.snapshots = [...snapshots].sort((a, b) => (a.when < b.when ? 1 : a.when > b.when ? -1 : 0))
       this.snapshotsKeep = keep
       this.snapshotsError = null

@@ -39,6 +39,9 @@ export interface TuneRule {
   action: string
   // The rule's own comment; '' when it has none.
   comment: string
+  // True when the server replaced an unsafe character in the comment
+  // (#1632): it is then not the router's text, so never a matcher.
+  commentAltered?: boolean
   // Why it matters: the boundary this rule sits on, in the fall's words.
   why: string
   // The full log-prefix the block sets ("D|fwd-drop|").
@@ -77,12 +80,18 @@ function quoteValue(s: string): string {
 // (dynamic rows included, #1577), otherwise by RouterOS's id, narrowed by
 // the pushed chain and action because an id can be reused after a reboot
 // (#1627). An empty chain or action is left out, never filled in. '' when
-// the rule has neither a comment of its own nor an id.
+// the rule has neither a comment of its own nor an id. A comment the server
+// cleaned (commentAltered, #1632) is never used, and takes no part in
+// whether another rule's comment is unique.
 export function matcherFor(
-  rules: readonly Pick<RouterFilterRule, 'comment'>[],
-  rule: Pick<RouterFilterRule, 'comment' | 'chain' | 'action'> & { id?: string },
+  rules: readonly Pick<RouterFilterRule, 'comment' | 'commentAltered'>[],
+  rule: Pick<RouterFilterRule, 'comment' | 'chain' | 'action' | 'commentAltered'> & { id?: string },
 ): string {
-  if (rule.comment && rules.filter((r) => r.comment === rule.comment).length <= 1) {
+  if (
+    rule.comment &&
+    !rule.commentAltered &&
+    rules.filter((r) => !r.commentAltered && r.comment === rule.comment).length <= 1
+  ) {
     return `[find comment=${quoteValue(rule.comment)}]`
   }
   if (!rule.id) return ''
@@ -137,6 +146,7 @@ export function proposeRules(
       chain: r.chain,
       action: r.action,
       comment: r.comment,
+      ...(r.commentAltered ? { commentAltered: true } : {}),
       why,
       prefix,
       boundaryKey: key,
@@ -150,7 +160,7 @@ export function proposeRules(
 // table order. `set` rather than `add`, so pasting it again sets the
 // same thing again -- "Safe to paste again; it sets, never adds." A rule
 // that cannot be addressed (matcherFor) gets no line.
-export function tagBlock(table: readonly Pick<RouterFilterRule, 'comment'>[], chosen: readonly TuneRule[]): string {
+export function tagBlock(table: readonly Pick<RouterFilterRule, 'comment' | 'commentAltered'>[], chosen: readonly TuneRule[]): string {
   return [...chosen]
     .sort((a, b) => a.ordinal - b.ordinal)
     .map((r) => ({ matcher: matcherFor(table, r), prefix: r.prefix }))

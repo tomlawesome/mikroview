@@ -128,6 +128,127 @@ rewritten.
 
 ### Fixed
 
+- **A failed load now says so and offers "Try again"** (#1547). The home
+  networks list, the blocklist builder and the setup wizard's last step each
+  showed nothing, or a stuck message, when they could not load. Each now
+  shows a message and a button that tries again.
+- **The doors panel no longer says nothing arrived, and checks UDP too**
+  (#1637). A router with no doors no longer claims no traffic arrived. The
+  suggested nmap check lists TCP ports only, and a second line with `-sU`
+  lists the UDP ports when there are any.
+- **Small fixes to scope, keys and sign-out** (#1637). An event with an
+  unreadable address no longer shows under Internal or External. After a failed
+  GeoIP key save the panel shows what the server really holds, and it reads
+  the GeoIP state again each time Settings opens. A session that has really
+  expired now signs you out even while the "new version" banner is up. The
+  hint over rules that cannot be ticked names both causes.
+- **Config editor follow-ups** (#1637, #1547). Log every rule's analyse step
+  now shows why an export was refused instead of raw JSON. Carry forward says
+  which text each line number refers to ("line 7 before" is not a jump). The
+  snapshot list shows why snapshots cannot be kept instead of "None yet". The
+  setup commands read the drop-box port once per request.
+- **Signing out no longer leaves a failed-request line in the browser
+  console** (#1640). A request for events still in flight when you sign out
+  is now cancelled instead of coming back refused.
+- **The wrong-name hint no longer offers the client's address as a host**
+  (#1547). The log line now says to add the name you typed to `tls.hosts`.
+- **The recovery-key error speaks of recovery keys** (#1547). Without a
+  store path it no longer says "create a user".
+- **Stale country-data download files are cleaned up** (#1547). Leftovers
+  from a killed download, older than a day, are removed at startup.
+- **Nested address ranges show the most specific detail** (#1547). A feed
+  whose ranges nest (AWS) now gives the inner range's region.
+- **Backup notices name config snapshots** (#1547). The success notice and
+  the world-readable refusal now list them among what the file holds.
+- **Removing a router says it revokes the router's ingest key** (#1547). The
+  confirm step now says so.
+- **A router removed without its key being revoked leaves the list** (#1547).
+  The router list refreshes, and the warning that its key still works stays
+  on the page, naming the router, until dismissed.
+- **That warning names Settings, keys** (#1547), where ingest keys are listed
+  and revoked, instead of a "Tokens" page that does not exist.
+- **Removing a router is written to the audit log before its key is revoked**
+  (#1547), so a crash part-way still leaves the record. A key that could not
+  be revoked gets a second line, "removed router …, key not revoked".
+- **Router exports lose prefixed secrets too** (#1633). A secret setting
+  written with a prefix, such as `security.passphrase` in the Wi-Fi section,
+  kept its value in the stored export when the router sent it; it is now
+  removed like `passphrase` alone, and the Log every rule check refuses it the
+  same way. Cleaning an already cleaned export changes nothing.
+
+  More secret settings are blanked: every one MikroTik's documentation lists
+  as sensitive (`ipsec-secret`, `tcp-md5-key`, `eap-password`, `sim-pin` and
+  many more), and any setting whose name contains `password`, `passphrase`,
+  `secret` or `psk`, or ends in `-key`, `-pin` or `-token`. A harmless value
+  with such a name is blanked too, except `public-key` (a WireGuard peer's
+  public key), which is kept. Only a setting MikroTik documents as sensitive
+  makes the Log every rule check refuse an export; one caught by the name
+  alone is blanked but never refused, so a WireGuard router's export is
+  accepted.
+
+  Secrets inside scripts are blanked as well, in a script's `source=`, a
+  scheduler's `on-event=`, a netwatch script or any other quoted value such as
+  a comment: the value of a secret setting (the drop-box password in the
+  `mv-backup` script); a variable or array key with a secret name, however it
+  is spelt (`:local apiKey`, `API_KEY`, `botToken`, `pass`, `pwd`,
+  `{"password"=...}`); and, in the script's own text, the value of an
+  `Authorization:`, `X-Auth-Key:` or `X-API-Key:` header (the ingest token in
+  the push script), a URL's password (`user:pass@`), a URL parameter with a
+  secret name (`token=`, `api_key=`, `password=`, `pass=`, `pwd=`) and a
+  Telegram bot token. Where a secret's end inside a string is unclear,
+  everything to the end of that string goes. The rest of the script is kept
+  as it was. A firewall layer7 `regexp=` pattern is not searched, since it
+  only describes text to match. A secret held anywhere else in a script, such
+  as in a message text or under a name like `x`, is not recognised and stays.
+
+  Every stored text export is cleaned again with these rules when mikroview
+  starts, and whenever the rules change. A vault locked with a passphrase is
+  cleaned when it is unlocked. Viewing, comparing or downloading an export
+  cleans it on the way out as well.
+
+  Limit: a mikroview backup archive made before this version and kept
+  elsewhere still holds its exports as they were. They are cleaned when that
+  archive is restored.
+
+- **Carry forward no longer crashes on unusual line-break characters**
+  (#1629). A config file holding U+0085, U+2028, U+2029 or a carriage return
+  on its own could crash Carry forward in the config editor, or come out with
+  settings missing or moved. Such a file is now left unchanged, with a message
+  that names the character and its line and says to delete or retype it.
+- **Carry forward keeps blank lines inside multi-line values** (#1626). Runs
+  of blank lines inside a `|` or `>` value were reduced to one. They now stay
+  as written. Runs of blank lines between settings are still reduced to one.
+- **Carry forward removes all of an old setting's value** (#1658). Removing a
+  setting whose value ran over several lines left the rest of the value behind,
+  where it became part of the setting above. The whole value now goes. A `|+`
+  or `>+` value next to a removed setting, or a `|` or `>` value on the last
+  line of a file with no final line break, no longer gains a line break.
+- **Carry forward handles a byte-order mark** (#1659). A config file starting
+  with the invisible byte-order mark some Windows editors add came out broken,
+  with the mark moved below the header. The mark is now dropped and the file
+  is rewritten as it would be without it.
+- **The doors panel shows rules that accept new connections** (#1638). An
+  input accept rule with `connection-state=new`, or with a negated state such
+  as `!invalid`, lets new connections in from the internet and now shows as a
+  door. Before, every rule that named a connection state was left out. Rules
+  that only accept `established`, `related` or `untracked` are still left out.
+- **Panning the city view during a zoom keeps the zoom's height** (#1625). A
+  pan, drag, mini-map click or keyboard focus move made while the camera was
+  still zooming used to leave it at the half-way height; it now carries on to
+  the stop's own height, and Escape returns to that height too.
+- **A rule comment with a line break no longer stops the router's other rules
+  arriving**. MikroView used to refuse the whole page of rules. Now each such
+  character in a comment shows as �, and the wizard and Log every rule find
+  that rule by its id instead of by its comment (#1632).
+- **Smaller history limits whose clean-up fails no longer claim nothing
+  changed.** The new limits are saved and in force; the reply now says so,
+  and that old history could not be removed yet, with the reason (#1636).
+- **An event that arrives as history is being turned off is no longer counted
+  as kept**, so turning history back on writes it instead of skipping it
+  (#1636).
+- **A re-enrol in setup whose token request fails no longer leaves the old
+  block on screen.** That block's enrolment had already been replaced, so
+  there is now nothing to show or copy; the failure message stays (#1636).
 - **The doors panel counts rules written for "any interface except"**
   (#1634). A rule allowed in on any interface except a list (`!LAN`) or except
   one interface (`!ether2`) now shows as a door when the internet side is not
@@ -138,6 +259,8 @@ rewritten.
   Forcing a segment off the map, judging a flag and the other decommission and
   flag actions are saved before the page is told they worked. A busy range of
   unknown senders also no longer pushes out a router that keeps retrying.
+- **Marking a host, a baseline verdict, and an "expected" verdict or its undo
+  now survive a power cut right after the click** (#1637).
 - **The browser reads IPv6 addresses as the server does** (#1486). A public
   IPv6 address now gets the investigate button and counts as outside, a
   private or link-local one counts as inside, and `networks.home` IPv6 prefixes

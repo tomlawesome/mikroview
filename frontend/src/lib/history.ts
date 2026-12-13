@@ -14,14 +14,13 @@
 // whole days.
 
 import type { HistoryHeld, HistorySettings, PersistenceInfo } from './types'
-import { TRACK_X0, TRACK_X1, formatHours, formatSize } from './memory'
+import { MIB, TRACK_X0, TRACK_X1, formatHours, formatSize } from './memory'
 
 // The doubling scale runs from the served minDays at the track's left
 // end to the served maxDays at its right (#1512): the server owns both
 // bounds (internal/retention) and this file keeps no copy of either,
 // so every helper below is passed them.
 const TRACK_W = TRACK_X1 - TRACK_X0
-const MIB = 1024 * 1024
 
 /**
  * dayX places a day figure along the track: round 42's doubling scale

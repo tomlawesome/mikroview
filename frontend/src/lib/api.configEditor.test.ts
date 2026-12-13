@@ -90,7 +90,22 @@ describe('config editor API (#1347)', () => {
   it('reads the snapshot list envelope, keep and all', async () => {
     const one = { id: 'a', when: '2026-09-27T10:00:00Z', by: 'alex', schema: 7, version: 'mikroview v0.6.1', why: 'manual' }
     stub(new Response(JSON.stringify({ available: true, reason: null, keep: 5, snapshots: [one] }), { status: 200 }))
-    expect(await fetchConfigSnapshots()).toEqual({ keep: 5, snapshots: [one] })
+    expect(await fetchConfigSnapshots()).toEqual({ available: true, reason: null, keep: 5, snapshots: [one] })
+  })
+
+  it('returns available and reason when the server has no snapshot store (A5-F4)', async () => {
+    stub(
+      new Response(
+        JSON.stringify({ available: false, reason: 'No data directory is configured, so snapshots cannot be kept.', keep: 0, snapshots: [] }),
+        { status: 200 },
+      ),
+    )
+    expect(await fetchConfigSnapshots()).toEqual({
+      available: false,
+      reason: 'No data directory is configured, so snapshots cannot be kept.',
+      keep: 0,
+      snapshots: [],
+    })
   })
 
   it('reads the ungated summary route', async () => {

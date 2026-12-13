@@ -18,6 +18,8 @@ import (
 // <store path>.lock. It holds no data; -migrate-data skips it.
 const LockFileSuffix = ".lock"
 
+var noLockOnce sync.Once
+
 // lockStore takes an exclusive advisory lock on path's sidecar lock file,
 // blocking until it is free, and returns the function that releases it.
 //
@@ -27,8 +29,6 @@ const LockFileSuffix = ".lock"
 // rename replaces the store file, and a lock on the replaced inode
 // guards nothing. flock, not fcntl: its lock belongs to the open file,
 // so two goroutines of one process exclude each other too.
-var noLockOnce sync.Once
-
 func lockStore(path string) (func(), error) {
 	// #nosec G304 G703 -- the path is this deployment's own configured store path plus a fixed suffix.
 	f, err := os.OpenFile(path+LockFileSuffix, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o600)

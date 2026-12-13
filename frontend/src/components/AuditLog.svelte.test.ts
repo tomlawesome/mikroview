@@ -106,6 +106,12 @@ describe('AuditLog sort and filter (#649)', () => {
     expect(document.querySelector('tbody')?.textContent).not.toContain('updated entity')
   })
 
+  it('reads a router removal whose key was not revoked in plain words (#1547)', async () => {
+    await renderLog([entry({ id: 1, actor: 'alex', action: 'device.remove_incomplete', target: 'rb5009' })])
+
+    expect(document.querySelector('tbody')?.textContent).toContain('removed router rb5009, key not revoked')
+  })
+
   it('says plainly when nothing matches the filters, rather than an empty table', async () => {
     await renderLog([entry({ actor: 'alex' })])
 

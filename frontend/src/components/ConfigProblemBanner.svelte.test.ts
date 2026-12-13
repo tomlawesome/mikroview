@@ -57,7 +57,7 @@ describe('the history-held-while-off entry', () => {
   const held = {
     code: 'history-held-while-off',
     key: 'history.enabled',
-    severity: 'warn',
+    severity: 'warning',
     message: 'History is off, but 3 days (2026-09-01 → 2026-09-03, 12.0KiB) are still on disk. Nothing new is kept.',
     remediation: 'Turn history on with the same key to use them, or delete them in Settings.',
   }

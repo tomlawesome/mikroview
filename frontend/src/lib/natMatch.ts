@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import type { RouterNatRule } from './api'
+import { NAT_CHAIN_DST, NAT_CHAIN_SRC } from './api.gen'
 import type { FirewallEvent } from './types'
 import { addressInCidr, parseAddress, parseCidr } from './addressMatch'
 
@@ -206,7 +207,7 @@ export function addressSpecMatches(spec: string, actual: string | undefined): bo
 // state which side of the connection a translation rewrote.
 function isNatChain(chain: string | undefined): boolean {
   const c = (chain ?? '').toLowerCase()
-  return c === 'srcnat' || c === 'dstnat'
+  return c === NAT_CHAIN_SRC || c === NAT_CHAIN_DST
 }
 
 interface Check {

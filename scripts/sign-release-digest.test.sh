@@ -8,6 +8,7 @@
 # evidence that names some other image must stop a signature from being
 # minted rather than guessed at.
 set -uo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$HERE/sign-release-digest.sh"
@@ -18,14 +19,6 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 fail=0
-check() {
-  if [ "$1" = "$2" ]; then
-    echo "ok - $3"
-  else
-    echo "FAIL - $3: expected [$2] got [$1]"
-    fail=1
-  fi
-}
 
 REPO="registry.example.test/ai/mikroview"
 COMMIT="$(printf '1%.0s' $(seq 1 40))"
@@ -162,8 +155,8 @@ out="$(run -- \
   STUB_COSIGN_PASSWORD_SEEN="$COSIGN_PASSWORD_SEEN" \
   2>"$TMP/err1")"
 rc=$?
-check "$rc" "0" "happy path exits 0"
-check "$(cat "$COSIGN_PASSWORD_SEEN" 2>/dev/null)" "hunter2" "cosign saw the runner's key password"
+check_eq "$rc" "0" "happy path exits 0"
+check_eq "$(cat "$COSIGN_PASSWORD_SEEN" 2>/dev/null)" "hunter2" "cosign saw the runner's key password"
 grep -q "login registry.example.test -u gitlab-ci-token --password-stdin" "$LOGIN_CALLS" 2>/dev/null &&
   echo "ok - the job token logs in to the GitLab registry on stdin" || { echo "FAIL - the job token logs in to the GitLab registry on stdin"; fail=1; }
 grep -q "imagetools inspect ${REPO}@${GOOD_DIGEST}" "$INSPECT_CALLS" 2>/dev/null &&
@@ -174,13 +167,13 @@ grep -q -- "^attest --key ${KEYDIR}/cosign.key --yes --type spdxjson --predicate
   echo "ok - cosign attested the SPDX SBOM to the same digest" || { echo "FAIL - cosign attested the SPDX SBOM to the same digest: $(cat "$COSIGN_CALL" 2>/dev/null)"; fail=1; }
 # Ruling v2: a verify call may now come first, so compare the first sign
 # and first attest lines rather than the first call.
-check "$(grep -nE '^(sign|attest) ' "$COSIGN_CALL" | head -n 1 | cut -d: -f2 | cut -d' ' -f1)" "sign" "the signature comes before the attestation"
+check_eq "$(grep -nE '^(sign|attest) ' "$COSIGN_CALL" | head -n 1 | cut -d: -f2 | cut -d' ' -f1)" "sign" "the signature comes before the attestation"
 grep -q "$GOOD_DIGEST" <<< "$out" && echo "ok - the signed digest is reported" || { echo "FAIL - the signed digest is reported"; fail=1; }
 
 # 2. Missing key: refuses, naming the exact path expected.
 out2="$(run -- MV_SIGNING_DIR="$TMP/no-key-dir" 2>&1)"
 rc=$?
-check "$rc" "1" "a missing key refuses"
+check_eq "$rc" "1" "a missing key refuses"
 grep -q "$TMP/no-key-dir/cosign.key" <<< "$out2" && echo "ok - the refusal names the expected key path" || { echo "FAIL - the refusal names the expected key path"; fail=1; }
 
 # 3. Missing password: key present, password file absent.
@@ -189,7 +182,7 @@ mkdir -p "$NOPASSDIR"
 printf 'not a real key -- test fixture\n' > "$NOPASSDIR/cosign.key"
 out3="$(run -- MV_SIGNING_DIR="$NOPASSDIR" 2>&1)"
 rc=$?
-check "$rc" "1" "a missing password file refuses"
+check_eq "$rc" "1" "a missing password file refuses"
 grep -q "$NOPASSDIR/password" <<< "$out3" && echo "ok - the refusal names the expected password path" || { echo "FAIL - the refusal names the expected password path"; fail=1; }
 
 # 4. Unresolvable digest: imagetools inspect itself fails -- nothing to
@@ -202,9 +195,9 @@ out4="$(run -- \
   STUB_COSIGN_CALL="$COSIGN_CALL4" \
   2>&1)"
 rc=$?
-check "$rc" "1" "an unresolvable digest refuses"
+check_eq "$rc" "1" "an unresolvable digest refuses"
 grep -q "could not inspect" <<< "$out4" && echo "ok - the refusal says the inspect failed" || { echo "FAIL - the refusal says the inspect failed"; fail=1; }
-check "$([ -e "$COSIGN_CALL4" ] && echo called || echo not-called)" "not-called" "nothing is signed when the inspect fails"
+check_eq "$([ -e "$COSIGN_CALL4" ] && echo called || echo not-called)" "not-called" "nothing is signed when the inspect fails"
 
 # 5. Ambiguous digest: a genuine second platform manifest (not an
 # attestation) is refused rather than silently signing one of them.
@@ -213,7 +206,7 @@ out5="$(run -- \
   STUB_INSPECT_OUTPUT="$(multi_platform_output)" \
   2>&1)"
 rc=$?
-check "$rc" "1" "an ambiguous (multi-arch) digest refuses"
+check_eq "$rc" "1" "an ambiguous (multi-arch) digest refuses"
 grep -q "2 platform manifests" <<< "$out5" && echo "ok - the refusal names the platform count" || { echo "FAIL - the refusal names the platform count"; fail=1; }
 
 # 6. Malformed digest, on the exercise path (a named tag, so nothing but
@@ -224,7 +217,7 @@ out6="$(run v9.9.9 -- \
   STUB_INSPECT_OUTPUT="$(printf 'Name: x\nDigest: not-a-real-digest\n\nManifests:\n  Platform: linux/amd64\n')" \
   2>&1)"
 rc=$?
-check "$rc" "1" "a malformed digest refuses"
+check_eq "$rc" "1" "a malformed digest refuses"
 grep -q "is not sha256:<64 hex>" <<< "$out6" && echo "ok - the refusal says the digest shape is wrong" || { echo "FAIL - the refusal says the digest shape is wrong"; fail=1; }
 
 # 7. No evidence at all (publish:image did not run): refuse before the
@@ -239,9 +232,9 @@ out7="$(run -- \
   STUB_COSIGN_CALL="$COSIGN_CALL7" \
   2>&1)"
 rc=$?
-check "$rc" "1" "missing evidence refuses"
+check_eq "$rc" "1" "missing evidence refuses"
 grep -q "publish:image must run and pass first" <<< "$out7" && echo "ok - the refusal names publish:image" || { echo "FAIL - the refusal names publish:image: $out7"; fail=1; }
-check "$([ -e "$COSIGN_CALL7" ] || [ -e "$LOGIN_CALLS7" ] && echo touched || echo untouched)" "untouched" "missing evidence touches neither the registry nor cosign"
+check_eq "$([ -e "$COSIGN_CALL7" ] || [ -e "$LOGIN_CALLS7" ] && echo touched || echo untouched)" "untouched" "missing evidence touches neither the registry nor cosign"
 
 # 8. Evidence naming another repository: refused, never signed.
 EVIDENCE8="$TMP/evidence-other-repo.json"
@@ -254,8 +247,8 @@ run -- \
   STUB_COSIGN_CALL="$COSIGN_CALL8" \
   >/dev/null 2>&1
 rc=$?
-check "$rc" "1" "evidence for another repository refuses"
-check "$([ -e "$COSIGN_CALL8" ] && echo called || echo not-called)" "not-called" "nothing is signed for another repository's evidence"
+check_eq "$rc" "1" "evidence for another repository refuses"
+check_eq "$([ -e "$COSIGN_CALL8" ] && echo called || echo not-called)" "not-called" "nothing is signed for another repository's evidence"
 
 # 9. Evidence from another commit's pipeline: refused.
 COSIGN_CALL9="$TMP/cosign-call-9"
@@ -266,9 +259,9 @@ out9="$(run -- \
   STUB_COSIGN_CALL="$COSIGN_CALL9" \
   2>&1)"
 rc=$?
-check "$rc" "1" "evidence from another commit refuses"
+check_eq "$rc" "1" "evidence from another commit refuses"
 grep -q "records commit .*this pipeline is" <<< "$out9" && echo "ok - the refusal says the evidence is another pipeline's commit" || { echo "FAIL - the refusal says the evidence is another pipeline's commit: $out9"; fail=1; }
-check "$([ -e "$COSIGN_CALL9" ] && echo called || echo not-called)" "not-called" "nothing is signed for another commit's evidence"
+check_eq "$([ -e "$COSIGN_CALL9" ] && echo called || echo not-called)" "not-called" "nothing is signed for another commit's evidence"
 
 # 10. No SBOM: refuse before signing, rather than leave a signed digest
 # with no attestation beside it.
@@ -280,9 +273,9 @@ out10="$(run -- \
   STUB_COSIGN_CALL="$COSIGN_CALL10" \
   2>&1)"
 rc=$?
-check "$rc" "1" "a missing SBOM refuses"
+check_eq "$rc" "1" "a missing SBOM refuses"
 grep -q "security:trivy-image must run and pass first" <<< "$out10" && echo "ok - the refusal names security:trivy-image" || { echo "FAIL - the refusal names security:trivy-image: $out10"; fail=1; }
-check "$([ -e "$COSIGN_CALL10" ] && echo called || echo not-called)" "not-called" "nothing is signed without the SBOM"
+check_eq "$([ -e "$COSIGN_CALL10" ] && echo called || echo not-called)" "not-called" "nothing is signed without the SBOM"
 
 # 11. The registry answers with a digest other than the recorded one.
 out11="$(run -- \
@@ -290,7 +283,7 @@ out11="$(run -- \
   STUB_INSPECT_OUTPUT="$(single_platform_output "$OTHER_DIGEST")" \
   2>&1)"
 rc=$?
-check "$rc" "1" "a digest other than the recorded one refuses"
+check_eq "$rc" "1" "a digest other than the recorded one refuses"
 grep -q "not the recorded $GOOD_DIGEST" <<< "$out11" && echo "ok - the refusal names the recorded digest" || { echo "FAIL - the refusal names the recorded digest: $out11"; fail=1; }
 
 # 12. The exercise path (#1309): a named tag resolves in the GitLab
@@ -305,12 +298,12 @@ run v9.9.9 -- \
   STUB_COSIGN_CALL="$COSIGN_CALL12" \
   >/dev/null 2>&1
 rc=$?
-check "$rc" "0" "the exercise path exits 0"
+check_eq "$rc" "0" "the exercise path exits 0"
 grep -q "imagetools inspect ${REPO}:v9.9.9" "$INSPECT_CALLS12" 2>/dev/null &&
   echo "ok - the exercise path resolves the tag in the GitLab registry" || { echo "FAIL - the exercise path resolves the tag in the GitLab registry"; fail=1; }
 grep -q -- "^sign --key ${KEYDIR}/cosign.key --yes ${REPO}@${GOOD_DIGEST}$" "$COSIGN_CALL12" 2>/dev/null &&
   echo "ok - the exercise path signs the tag's digest" || { echo "FAIL - the exercise path signs the tag's digest"; fail=1; }
-check "$(grep -c '^attest' "$COSIGN_CALL12" 2>/dev/null)" "0" "the exercise path attests nothing"
+check_eq "$(grep -c '^attest' "$COSIGN_CALL12" 2>/dev/null)" "0" "the exercise path attests nothing"
 
 # 13. Exercise path, no evidence: any merge-request job can push a tag into
 # the registry, so a tag is never signed on its own say-so.
@@ -322,9 +315,9 @@ out13="$(run v9.9.9 -- \
   STUB_COSIGN_CALL="$COSIGN_CALL13" \
   2>&1)"
 rc=$?
-check "$rc" "1" "the exercise path without evidence refuses"
+check_eq "$rc" "1" "the exercise path without evidence refuses"
 grep -q "publish:image must run and pass first" <<< "$out13" && echo "ok - the exercise refusal names publish:image" || { echo "FAIL - the exercise refusal names publish:image: $out13"; fail=1; }
-check "$([ -e "$COSIGN_CALL13" ] && echo called || echo not-called)" "not-called" "the exercise path signs nothing without evidence"
+check_eq "$([ -e "$COSIGN_CALL13" ] && echo called || echo not-called)" "not-called" "the exercise path signs nothing without evidence"
 
 # 14. Exercise path whose tag now names a digest this pipeline did not test.
 COSIGN_CALL14="$TMP/cosign-call-14"
@@ -334,25 +327,25 @@ out14="$(run v9.9.9 -- \
   STUB_COSIGN_CALL="$COSIGN_CALL14" \
   2>&1)"
 rc=$?
-check "$rc" "1" "an exercise tag whose digest differs from the evidence refuses"
+check_eq "$rc" "1" "an exercise tag whose digest differs from the evidence refuses"
 grep -q "not the recorded $GOOD_DIGEST" <<< "$out14" && echo "ok - the exercise refusal names the recorded digest" || { echo "FAIL - the exercise refusal names the recorded digest: $out14"; fail=1; }
-check "$([ -e "$COSIGN_CALL14" ] && echo called || echo not-called)" "not-called" "the exercise path signs nothing for an untested digest"
+check_eq "$([ -e "$COSIGN_CALL14" ] && echo called || echo not-called)" "not-called" "the exercise path signs nothing for an untested digest"
 
 # 15. The GitLab job's predefined registry variables must be set.
 for var in CI_REGISTRY CI_REGISTRY_USER CI_REGISTRY_PASSWORD; do
   cc="$TMP/cosign-call-15-$var"
   o="$(run -- MV_SIGNING_DIR="$KEYDIR" "$var=" STUB_COSIGN_CALL="$cc" 2>&1)"
   rc=$?
-  check "$rc" "1" "$var unset refuses"
+  check_eq "$rc" "1" "$var unset refuses"
   grep -q "${var} is not set" <<< "$o" && echo "ok - the refusal names $var" || { echo "FAIL - the refusal names $var: $o"; fail=1; }
-  check "$([ -e "$cc" ] && echo called || echo not-called)" "not-called" "nothing is signed with $var unset"
+  check_eq "$([ -e "$cc" ] && echo called || echo not-called)" "not-called" "nothing is signed with $var unset"
 done
 cc="$TMP/cosign-call-15-image"
 o="$(run -- MV_SIGNING_DIR="$KEYDIR" CI_REGISTRY_IMAGE= STUB_COSIGN_CALL="$cc" 2>&1)"
 rc=$?
-check "$rc" "1" "no repository (CI_REGISTRY_IMAGE unset) refuses"
+check_eq "$rc" "1" "no repository (CI_REGISTRY_IMAGE unset) refuses"
 grep -q "CI_REGISTRY_IMAGE (or MV_IMAGE) is not set" <<< "$o" && echo "ok - the refusal names CI_REGISTRY_IMAGE" || { echo "FAIL - the refusal names CI_REGISTRY_IMAGE: $o"; fail=1; }
-check "$([ -e "$cc" ] && echo called || echo not-called)" "not-called" "nothing is signed with no repository"
+check_eq "$([ -e "$cc" ] && echo called || echo not-called)" "not-called" "nothing is signed with no repository"
 
 # 15b. #1615: the MV_* overrides are for these tests, which run outside CI.
 # Under a web or API pipeline, or with CI set, they are ignored, so the
@@ -364,16 +357,16 @@ if [ ! -e /etc/mikroview-signing ]; then
     o="$(run -- MV_SIGNING_DIR="$KEYDIR" "$env_set" \
       STUB_INSPECT_OUTPUT="$(single_platform_output)" STUB_COSIGN_CALL="$cc" 2>&1)"
     rc=$?
-    check "$rc" "1" "$env_set: MV_SIGNING_DIR is ignored, so the key is not found"
+    check_eq "$rc" "1" "$env_set: MV_SIGNING_DIR is ignored, so the key is not found"
     grep -q "no private key at /etc/mikroview-signing/cosign.key" <<< "$o" &&
       echo "ok - $env_set: the refusal names the real key directory" ||
       { echo "FAIL - $env_set: the refusal names the real key directory: $o"; fail=1; }
-    check "$([ -e "$cc" ] && echo called || echo not-called)" "not-called" "$env_set: the cosign stub is never reached"
+    check_eq "$([ -e "$cc" ] && echo called || echo not-called)" "not-called" "$env_set: the cosign stub is never reached"
   done
   # A source other than web or api (a push, say) still reads them.
   o="$(run -- MV_SIGNING_DIR="$KEYDIR" CI_PIPELINE_SOURCE=push \
     STUB_INSPECT_OUTPUT="$(single_platform_output)" STUB_COSIGN_CALL="$TMP/cosign-call-15b-push" 2>&1)"
-  check "$?" "0" "CI_PIPELINE_SOURCE=push, outside CI: the overrides are honoured"
+  check_eq "$?" "0" "CI_PIPELINE_SOURCE=push, outside CI: the overrides are honoured"
 else
   echo "skip - /etc/mikroview-signing exists here; the override-ignored cases need it absent"
 fi
@@ -399,12 +392,12 @@ out16="$(run -- \
   STUB_VERIFY_EXIT=0 STUB_VERIFY_OUTPUT="$SIGNED_JSON" \
   2>"$TMP/err16")"
 rc=$?
-check "$rc" "0" "already signed: exits 0"
+check_eq "$rc" "0" "already signed: exits 0"
 grep -qE -- "^verify --key ${PUBKEY_RE} .*${REPO}@${GOOD_DIGEST}( |$)" "$CC16" 2>/dev/null &&
   echo "ok - already signed: verify --key is asked about the recorded digest" || { echo "FAIL - already signed: verify --key is asked about the recorded digest: $(cat "$CC16" 2>/dev/null)"; fail=1; }
-check "$(count_calls sign "$CC16")" "0" "already signed: no sign call"
+check_eq "$(count_calls sign "$CC16")" "0" "already signed: no sign call"
 grep -q "already signed" <<< "$out16" && echo "ok - already signed: stdout says already signed" || { echo "FAIL - already signed: stdout says already signed: $out16"; fail=1; }
-check "$(count_calls attest "$CC16")" "1" "already signed: the attestation still runs once"
+check_eq "$(count_calls attest "$CC16")" "1" "already signed: the attestation still runs once"
 
 # 17. Already attested: verify-attestation --type spdxjson exits 0, so no
 # second attestation; the signature still proceeds.
@@ -416,12 +409,12 @@ out17="$(run -- \
   STUB_VERIFY_ATT_EXIT=0 STUB_VERIFY_ATT_OUTPUT="$ATTESTED_LINE" \
   2>"$TMP/err17")"
 rc=$?
-check "$rc" "0" "already attested: exits 0"
+check_eq "$rc" "0" "already attested: exits 0"
 grep -qE -- "^verify-attestation --key ${PUBKEY_RE} --type spdxjson.*${REPO}@${GOOD_DIGEST}( |$)" "$CC17" 2>/dev/null &&
   echo "ok - already attested: verify-attestation --type spdxjson is asked about the recorded digest" || { echo "FAIL - already attested: verify-attestation --type spdxjson is asked about the recorded digest: $(cat "$CC17" 2>/dev/null)"; fail=1; }
-check "$(count_calls attest "$CC17")" "0" "already attested: no attest call"
+check_eq "$(count_calls attest "$CC17")" "0" "already attested: no attest call"
 grep -q "already attested" <<< "$out17" && echo "ok - already attested: stdout says already attested" || { echo "FAIL - already attested: stdout says already attested: $out17"; fail=1; }
-check "$(count_calls sign "$CC17")" "1" "already attested: the signature still runs once"
+check_eq "$(count_calls sign "$CC17")" "1" "already attested: the signature still runs once"
 
 # 18. Neither yet: both verifies exit 1, so sign then attest, once each.
 CC18="$TMP/cosign-call-18"
@@ -431,10 +424,10 @@ run -- \
   STUB_COSIGN_CALL="$CC18" \
   >/dev/null 2>"$TMP/err18"
 rc=$?
-check "$rc" "0" "fresh digest: exits 0"
-check "$(count_calls sign "$CC18")" "1" "fresh digest: sign called once"
-check "$(count_calls attest "$CC18")" "1" "fresh digest: attest called once"
-check "$(grep -nE '^(sign|attest) ' "$CC18" | head -n 1 | cut -d: -f2 | cut -d' ' -f1)" "sign" "fresh digest: sign before attest"
+check_eq "$rc" "0" "fresh digest: exits 0"
+check_eq "$(count_calls sign "$CC18")" "1" "fresh digest: sign called once"
+check_eq "$(count_calls attest "$CC18")" "1" "fresh digest: attest called once"
+check_eq "$(grep -nE '^(sign|attest) ' "$CC18" | head -n 1 | cut -d: -f2 | cut -d' ' -f1)" "sign" "fresh digest: sign before attest"
 
 # 19. Exercise path (tag argument): the signature check is consulted; a
 # fresh digest is signed once, an already-signed one not at all; never an
@@ -446,10 +439,10 @@ run v9.9.9 -- \
   STUB_COSIGN_CALL="$CC19" \
   >/dev/null 2>"$TMP/err19"
 rc=$?
-check "$rc" "0" "exercise path, fresh: exits 0"
-check "$([ "$(count_calls verify "$CC19")" -ge 1 ] && echo yes || echo no)" "yes" "exercise path, fresh: verify is checked"
-check "$(count_calls sign "$CC19")" "1" "exercise path, fresh: sign called once"
-check "$(count_calls attest "$CC19")" "0" "exercise path, fresh: no attest"
+check_eq "$rc" "0" "exercise path, fresh: exits 0"
+check_eq "$([ "$(count_calls verify "$CC19")" -ge 1 ] && echo yes || echo no)" "yes" "exercise path, fresh: verify is checked"
+check_eq "$(count_calls sign "$CC19")" "1" "exercise path, fresh: sign called once"
+check_eq "$(count_calls attest "$CC19")" "0" "exercise path, fresh: no attest"
 CC19b="$TMP/cosign-call-19b"
 out19b="$(run v9.9.9 -- \
   MV_SIGNING_DIR="$KEYDIR" \
@@ -458,9 +451,9 @@ out19b="$(run v9.9.9 -- \
   STUB_VERIFY_EXIT=0 STUB_VERIFY_OUTPUT="$SIGNED_JSON" \
   2>"$TMP/err19b")"
 rc=$?
-check "$rc" "0" "exercise path, already signed: exits 0"
-check "$(count_calls sign "$CC19b")" "0" "exercise path, already signed: no sign call"
-check "$(count_calls attest "$CC19b")" "0" "exercise path, already signed: no attest"
+check_eq "$rc" "0" "exercise path, already signed: exits 0"
+check_eq "$(count_calls sign "$CC19b")" "0" "exercise path, already signed: no sign call"
+check_eq "$(count_calls attest "$CC19b")" "0" "exercise path, already signed: no attest"
 grep -q "already signed" <<< "$out19b" && echo "ok - exercise path, already signed: stdout says already signed" || { echo "FAIL - exercise path, already signed: stdout says already signed: $out19b"; fail=1; }
 
 # 20. A verify that exits 0 but prints no JSON array is not proof of a
@@ -475,8 +468,8 @@ for case in empty text; do
     STUB_VERIFY_EXIT=0 STUB_VERIFY_OUTPUT="$o" \
     >/dev/null 2>"$TMP/err20-$case"
   rc=$?
-  check "$rc" "0" "verify exit 0 with $case output: exits 0"
-  check "$(count_calls sign "$cc")" "1" "verify exit 0 with $case output: still signs"
+  check_eq "$rc" "0" "verify exit 0 with $case output: exits 0"
+  check_eq "$(count_calls sign "$cc")" "1" "verify exit 0 with $case output: still signs"
 done
 
 exit "$fail"

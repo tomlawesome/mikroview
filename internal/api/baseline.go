@@ -197,6 +197,7 @@ func (s *Server) handleBaselineExpectedPut(w http.ResponseWriter, r *http.Reques
 		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	flushAdminWrite(r, "baseline.expected", s.Baseline.Flush)
 	// The stored reason, not the request's: what went on the record is
 	// what the audit line should say.
 	s.Audit.Record(auditActor(r), "baseline.expected", l.Key, "reason="+l.Expected.Reason)
@@ -227,6 +228,7 @@ func (s *Server) handleBaselineExpectedDelete(w http.ResponseWriter, r *http.Req
 		writeProblem(w, http.StatusNotFound, "not found")
 		return
 	}
+	flushAdminWrite(r, "baseline.unexpected", s.Baseline.Flush)
 	s.Audit.Record(auditActor(r), "baseline.unexpected", key, "")
 	w.WriteHeader(http.StatusNoContent)
 }

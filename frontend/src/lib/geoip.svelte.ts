@@ -29,8 +29,13 @@ export const GEOIP_DOCS_URL =
 class GeoipState {
   enabled = $state<boolean | null>(null)
   source = $state<GeoSourceName | null>(null)
+  // Each load takes a number when it starts; only the newest may write, so
+  // an older answer arriving late cannot overwrite a newer one.
+  private latest = 0
   private once = loadOnce(async () => {
+    const mine = ++this.latest
     const healthz = await fetchHealthz()
+    if (mine !== this.latest) return
     // A setup-only answer carries no country fields: leave both unknown.
     if ('geoip' in healthz) {
       this.enabled = healthz.geoip
@@ -39,6 +44,13 @@ class GeoipState {
   })
 
   ensureLoaded() {
+    return this.once.ensureLoaded()
+  }
+
+  /** Asks the server again, whatever is cached: the settings panel calls it
+   *  when it opens, so a change made elsewhere shows. */
+  refresh() {
+    this.once.reset()
     return this.once.ensureLoaded()
   }
 

@@ -216,6 +216,7 @@ workflow:
   - "**/*.yaml"
   - "**/*.toml"
   - ".shellcheckrc"
+  - ".gitattributes"
   - "**/*.sh"
   - "**/*.bash"
   - "**/*.py"
@@ -354,6 +355,10 @@ workflow:
     - !reference [.batch-intake, job_rule]
     - !reference [.dev_or_mr_code_frontend, rules]
 
+# A merge request into preview: the one rule most test and gate jobs add beside
+# their .dev_or_mr* ones. A scalar anchor, because some uses add `changes:`.
+.on_preview_mr: &on_preview_mr '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview"'
+
 # #1472: the two pipelines that publish the product image -- a push to
 # preview (a dev -> preview promotion landing) and a push of a v* release
 # tag. Build once, test the built bytes, promote by digest: build:image
@@ -478,6 +483,24 @@ workflow:
     exit 0
   fi
 
+# The two lines every Alpine docker job opens with before it may skip: Node
+# (the gate needs it; the image has none) and the gate itself. Used by the
+# jobs that never run on a publishing ref. test:container is the one that
+# does, so it keeps its own copy with the publish-ref skip (#1472) -- see
+# the comment there; the other two (test:install-line, gate:image) have no
+# .publish_ref rule, so the skip would never fire and is absent on purpose.
+.reuse_prelude:
+  script:
+    - apk add --no-cache nodejs >/dev/null
+    - *reuse_gate
+
+# The registry login the publishing and pulling jobs share. The two jobs that
+# log in differently (publish:ghcr pipes printf, not echo; the upgrade
+# fixture job chains the pull onto the login's exit status) keep their own.
+.registry_login:
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+
 # The other half: the proof the next pipeline reads back. The LAST line of
 # a candidate job's `script:`, so it is reached only when everything
 # before it passed -- never in `after_script`, which runs whatever the job
@@ -528,7 +551,7 @@ release_readiness:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "dev" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview"'
   before_script:
     - apk add --no-cache git python3 >/dev/null
-    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - !reference [.git_safe, before_script]
   script:
     - git fetch --quiet --tags origin "+refs/heads/$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" "+refs/heads/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
     - git checkout --quiet --detach "$CI_COMMIT_SHA"
@@ -557,7 +580,7 @@ release_readiness:main:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "preview"'
   before_script:
     - apk add --no-cache git python3 >/dev/null
-    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - !reference [.git_safe, before_script]
   script:
     - git fetch --quiet --tags origin "+refs/heads/preview:refs/remotes/origin/preview" "+refs/heads/main:refs/remotes/origin/main"
     - git checkout --quiet --detach "$CI_COMMIT_SHA"
@@ -664,7 +687,7 @@ lint:changed-paths-guard:
     GIT_DEPTH: 0
   script:
     - apk add --no-cache git python3 py3-yaml >/dev/null
-    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - !reference [.git_safe, before_script]
     - python3 scripts/ci-changed-paths-guard.py --git
 
 # #1459: reads docs/flakes.md and goes red on a malformed sighting or a
@@ -688,7 +711,7 @@ lint:flake-check:
     # #1456: no tracked text file may spell the owner's name (sha256 only).
     # Reads docs too, so it lives in this docs-inclusive job.
     - apk add --no-cache git nodejs >/dev/null
-    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - !reference [.git_safe, before_script]
     - node --test scripts/names-guard.test.mjs
 
 # The shared check for personal details (ai/agent-infra#32, #1460): one set of
@@ -743,8 +766,11 @@ lint:script-tests:
   <<: *dev_or_mr_code
   script:
     - apk add --no-cache bash git python3 py3-yaml nodejs coreutils openssl jq >/dev/null
-    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - !reference [.git_safe, before_script]
     - bash scripts/ci-changed-paths-guard.test.sh
+    # #1645: the test:go-docs package list and -run pattern against the Go tests
+    # that read docs.
+    - bash scripts/ci-docs-tests-guard.test.sh
     - bash scripts/ci-reuse-gate.test.sh
     - bash scripts/gate-remote.test.sh
     - bash scripts/coverage-floor.test.sh
@@ -832,17 +858,27 @@ lint:frontend:
 # package by exact version in frontend/package-lock.json. Renovate reads the
 # image: lines and the package.json pins; see docs/ci-scanners.md.
 
+# The shape the report-first scanners share (#1462, #1463): lint stage, light
+# lane, start at once, cut when superseded, and the report kept as an artifact
+# even when the job fails. Each job adds its own image, rules, script and the
+# artifact paths.
+.lint_report:
+  stage: lint
+  tags: [light]
+  needs:
+    - {job: release_readiness, optional: true}
+  interruptible: true
+  artifacts:
+    when: always
+    expire_in: 30 days
+
 # shellcheck on every *.sh, warning and up. koalaman/shellcheck-alpine has no
 # entrypoint, so the script runs as in any other job; find stands in for
 # git ls-files because the checkout is all there is and the image has no git.
 lint:shellcheck:
-  stage: lint
-  tags: [light]
+  extends: .lint_report
   image: ${CI_IMAGE_CACHE_DOCKERHUB}/koalaman/shellcheck-alpine:v0.11.0@sha256:9955be09ea7f0dbf7ae942ac1f2094355bb30d96fffba0ec09f5432207544002
-  needs:
-    - {job: release_readiness, optional: true}
   <<: *dev_or_mr_code
-  interruptible: true
   # blocking since its findings reached zero (#1462)
   script:
     - rc=0
@@ -850,22 +886,16 @@ lint:shellcheck:
     - cat shellcheck-report.txt
     - exit $rc
   artifacts:
-    when: always
     paths:
       - shellcheck-report.txt
-    expire_in: 30 days
 
 # golangci-lint v2 with .golangci.yml (the standard set plus dupl; gosec is
 # off because security:gosec runs it). GOPRIVATE comes from the global
 # variables, as for lint:go.
 lint:golangci:
-  stage: lint
-  tags: [light]
+  extends: .lint_report
   image: ${CI_IMAGE_CACHE_DOCKERHUB}/golangci/golangci-lint:v2.15.0@sha256:fbfcfd12a6f8d7f1b97b3362ca80fc2a244d46863148c73cb88e7793af96c481
-  needs:
-    - {job: release_readiness, optional: true}
   <<: [*dev_or_mr_code, *git_safe]
-  interruptible: true
   # blocking since its findings reached zero (#1462)
   script:
     - rc=0
@@ -873,22 +903,16 @@ lint:golangci:
     - cat golangci-report.txt
     - exit $rc
   artifacts:
-    when: always
     paths:
       - golangci-report.txt
-    expire_in: 30 days
 
 # ruff with ruff.toml: the defaults plus the S (security) rules, on the
 # checkout's *.py files (ruff skips what .gitignore ignores). The -alpine image
 # has a shell; its default command is ruff, which the script replaces.
 lint:ruff:
-  stage: lint
-  tags: [light]
+  extends: .lint_report
   image: ${CI_IMAGE_CACHE_GHCR}/astral-sh/ruff:0.17.4-alpine@sha256:7a717be3a7cfbef698a9b99e1555add93ec6b195242fe273997683e49b051f51
-  needs:
-    - {job: release_readiness, optional: true}
   <<: *dev_or_mr_code
-  interruptible: true
   # blocking since its findings reached zero (#1462)
   script:
     - rc=0
@@ -896,21 +920,15 @@ lint:ruff:
     - cat ruff-report.txt
     - exit $rc
   artifacts:
-    when: always
     paths:
       - ruff-report.txt
-    expire_in: 30 days
 
 # knip on frontend/ (unused files, exports and dependencies), configured by
 # frontend/knip.jsonc; an exact-version devDependency, installed with npm ci.
 lint:knip:
-  stage: lint
-  tags: [light]
+  extends: .lint_report
   image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
-  needs:
-    - {job: release_readiness, optional: true}
   <<: [*dev_or_mr_code_frontend, *npm_cache]
-  interruptible: true
   # blocking since its findings reached zero (#1463)
   script:
     - cd frontend
@@ -920,10 +938,8 @@ lint:knip:
     - cat ../knip-report.txt
     - exit $rc
   artifacts:
-    when: always
     paths:
       - knip-report.txt
-    expire_in: 30 days
 
 # jscpd on frontend/src (.jscpd.json). Blocking on new findings (#1463):
 # jscpd runs with exit code 0 and scripts/jscpd-baseline.mjs compares its
@@ -933,13 +949,9 @@ lint:knip:
 # every installed package's registry signature and provenance attestation and
 # fails the job if one is invalid.
 lint:jscpd:
-  stage: lint
-  tags: [light]
+  extends: .lint_report
   image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
-  needs:
-    - {job: release_readiness, optional: true}
   <<: [*dev_or_mr_code_frontend, *npm_cache]
-  interruptible: true
   script:
     - cd frontend
     - npm ci --ignore-scripts
@@ -948,10 +960,8 @@ lint:jscpd:
     - frontend/node_modules/.bin/jscpd --exit-code 0
     - node scripts/jscpd-baseline.mjs jscpd-report/jscpd-report.json frontend/.jscpd-baseline.txt
   artifacts:
-    when: always
     paths:
       - jscpd-report/
-    expire_in: 30 days
 
 lint:supply-chain-pins:
   stage: lint
@@ -1046,6 +1056,44 @@ test:go:
       - coverage-unit.out
       - coverage-program.out
     expire_in: 1 week
+
+test:go-docs:
+  stage: test
+  # #1645: a merge request into batch-a or batch-b skips test:go (batch
+  # intake: the heavy jobs run once, on the batch-to-dev merge request), so
+  # a README or docs/ edit could break a Go test that asserts on that text
+  # and nobody saw it until the batch merged (!1385 and TestDocsState-
+  # TheMinimumRouterOS). This job runs just those tests, and only there:
+  # everywhere else test:go already runs them. It starts when a file such a
+  # test reads has changed. light, no `-race` and no coverage: it is a few
+  # packages compiled once, not the suite.
+  #
+  # The package list and the -run pattern are variables so that
+  # scripts/ci-docs-tests-guard.py (run by lint:script-tests) can read them:
+  # it goes red when a Go test starts reading a doc file and is not listed
+  # here, when a listed name stops being such a test, or when a file a test
+  # names is not in the changes: list below. Regenerate by running the guard.
+  # #1537: uses no other job's output, so it starts at once.
+  needs:
+    - {job: release_readiness, optional: true}
+  tags: [light]
+  image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
+  <<: *git_safe
+  variables:
+    DOCS_TEST_PACKAGES: ". ./internal/api ./internal/authe2e ./internal/config ./internal/routeros ./internal/routeros/export"
+    DOCS_TEST_RUN: "^(TestCACertDocRowDoesNotExcludeTLSDisabled|TestDockerfileShipsTheMigrationMountPoint|TestDocsSpellForceWithOneDash1542|TestInstallDocComposeConfigIsOptional|TestRestoreWithoutForceAdvisesCopyingTheDataDirectoryFirst|TestBearerTokenRouteListMatchesReadOnlyRoutes|TestEveryRegisteredRouteIsInTheAPIReference|TestOpenAPIDescribesTheSignInTokenAndCARoutes|TestOpenAPIDescriptionIsOpenAPI31|TestOpenAPIDescriptionMatchesTheRouteTable|TestOpenAPIErrorResponseIsProblemJSON|TestOpenAPIExternalOperationsAreComplete|TestOpenAPISignInAndTokenErrorsAreProblemJSON|TestAdminPasskeyRequiredWithoutAPublicURLIsRefusedAtValidation|TestNoKeyRefusesStartUpWithACFGCodeAndHowToMountOne|TestEveryEnvOverrideIsDocumented|TestEveryProblemCodeIsDocumented|TestMissingSettingsDescriptionsAreInTheConfigurationReference|TestUpgradeNotesTableInConfigurationReference|TestDocBackupScriptIsOneLine|TestDocBlocklistPushBlocksMatchGenerators|TestDocCarriesTheWrappedBlocksNewLines|TestDocHandEscapeRuleMatchesGenerators|TestDocSchedulerAndRuleBlocksMatchGenerators|TestDocsStateTheMinimumRouterOS|TestSetupDocAddsAreAllGuarded|TestRedactMvPushScriptFromDocs1633|TestRulesVersionPinsTheSecretRuleReclean1633)$"
+  rules:
+    - !reference [.dev-landing, job_rule]
+    - !reference [.catchup-check, job_rule]
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $BATCH_INTAKE == "true"
+      changes:
+        - "README.md"
+        - "SECURITY.md"
+        - "docs/**/*.md"
+        - "docs/api/openapi.yaml"
+        - "site/index.html"
+  script:
+    - go test -count=1 -timeout 10m -run "$DOCS_TEST_RUN" $DOCS_TEST_PACKAGES
 
 test:frontend:
   stage: test
@@ -1174,7 +1222,7 @@ test:postgres:
     POSTGRES_DB: mikroview
     MIKROVIEW_TEST_POSTGRES: postgres://postgres:ci@postgres:5432/mikroview?sslmode=require
   before_script:
-    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - !reference [.git_safe, before_script]
     # The runner only waits for the service's port, and Postgres listens
     # briefly during its own init before restarting, so a port check can
     # pass early. Ask the server itself, as ci.yml did. Debian's client
@@ -1345,7 +1393,7 @@ build:image:
     - !reference [.publish_ref, rules]
     - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview"'
+    - if: *on_preview_mr
     - !reference [.dev_or_mr_code_heavy, rules]
   variables:
     MV_CI_IMAGE: mikroview-ci:$CI_COMMIT_SHA
@@ -1470,6 +1518,7 @@ test:container:
     # to preview or a v* tag tests the bytes it ships, whatever
     # scripts/ci-reuse-gate.js would decide. Same test as .publish_ref's
     # rules; on dev and merge requests the gate runs as *reuse_gate does.
+    # Not .reuse_prelude: that one has no skip, see its comment.
     - |
       publish_ref=false
       if [ "${CI_PIPELINE_SOURCE:-}" = "push" ]; then
@@ -1569,8 +1618,7 @@ test:install-line:
     APP: mikroview-install-$CI_JOB_ID
     IMG: mikroview-ci:$CI_COMMIT_SHA
   script:
-    - apk add --no-cache nodejs >/dev/null
-    - *reuse_gate
+    - !reference [.reuse_prelude, script]
     - docker load -i image.tar
     - |
       HTTPS_PORT=$((20000 + CI_JOB_ID % 20000))
@@ -1686,9 +1734,8 @@ gate:image:
     # apk before the reuse gate (#1066): this image is Alpine and carries
     # neither Node nor curl by default, and scripts/ci-reuse-gate.js needs
     # Node to run at all.
-    - apk add --no-cache nodejs >/dev/null
-    - *reuse_gate
-    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - !reference [.reuse_prelude, script]
+    - !reference [.registry_login, script]
     - |
       TAG="df-$(sha256sum live-check.Dockerfile | cut -c1-12)"
       if docker manifest inspect "$IMAGE:$TAG" >/dev/null 2>&1; then
@@ -1769,7 +1816,7 @@ gate:image:
     # job takes its before_script from .git_safe, and a job-level one
     # replaces an inherited one outright rather than adding to it (the
     # chr-exercise job carries the same warning), so adding one here
-    # would quietly drop the safe.directory setup and break the
+    # would quietly drop the .git_safe setup and break the
     # checkout. `script` runs in the same shell straight after it, so
     # starting the clock on the first line costs nothing and clobbers
     # nothing.
@@ -1877,7 +1924,7 @@ gate:scenarios:firefox:
   rules:
     - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview"'
+    - if: *on_preview_mr
   variables:
     MV_BROWSER: firefox
 
@@ -1886,7 +1933,7 @@ gate:scenarios:webkit:
   rules:
     - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview"'
+    - if: *on_preview_mr
   variables:
     MV_BROWSER: webkit
 
@@ -1977,6 +2024,7 @@ gate:scripts:
     - scripts/gate-summary.test.sh
     - scripts/demo-up.test.sh
     - scripts/precheck.test.sh
+    - scripts/live-standalone.test.sh
   artifacts:
     when: always
     paths:
@@ -2053,12 +2101,12 @@ perf:promotion:
   rules:
     - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview"
+    - if: *on_preview_mr
       changes: *code_paths
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview"
+    - if: *on_preview_mr
       changes: *docs_only_paths
       when: never
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview"
+    - if: *on_preview_mr
   resource_group: perf-promotion
   timeout: 90m
   # #1104: the hold stops the runner picking up *new* jobs; it cannot
@@ -2792,7 +2840,7 @@ build:ci-tools-signing:
       when: manual
       allow_failure: true
   script:
-    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - !reference [.registry_login, script]
     - |
       set -eu
       TAG="df-$(sha256sum ci-tools-signing.Dockerfile | cut -c1-12)"
@@ -2866,7 +2914,7 @@ publish:image:
   script:
     - apk add --no-cache bash >/dev/null
     - docker load -i image.tar
-    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - !reference [.registry_login, script]
     - |
       set -eu
       tested_id="$(docker image inspect --format '{{.Id}}' "mikroview-ci:$CI_COMMIT_SHA")"
@@ -2926,7 +2974,7 @@ publish:channel:
     # pinned, checksum-verified download; python3 for the evidence and
     # for verify-release-signature.sh's JSON check.
     - apk add --no-cache bash coreutils curl git python3 >/dev/null
-    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - !reference [.registry_login, script]
     - |
       set -eu
       digest="$(python3 -I scripts/gitlab-tested-image.py digest .mv-supply-chain/gitlab-tested-image.json "$CI_REGISTRY_IMAGE")"
@@ -3158,7 +3206,7 @@ check:upgrade-fixture-recorder:
   rules:
     - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview"'
+    - if: *on_preview_mr
   timeout: 20m
   script:
     - apk add --no-cache bash coreutils python3 >/dev/null
@@ -3332,9 +3380,9 @@ chr-exercise:run:
     - if: '$CHR_EXERCISE == "true" && $CI_PIPELINE_SOURCE == "web"'
     - if: '$CHR_EXERCISE == "true" && $CI_PIPELINE_SOURCE == "api"'
   before_script:
-    # Repeated rather than merged from .git_safe: a job-level before_script
-    # replaces an inherited one outright, so this job cannot have both.
-    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    # A job-level before_script replaces an inherited one outright, so the
+    # .git_safe lines are pulled in by reference rather than inherited.
+    - !reference [.git_safe, before_script]
     # Not version-pinned (#1615): the base image above is pinned by digest,
     # and apt checks Debian's signed index, but `=version` pins would break
     # the job the first time Debian replaces a package (superseded versions
