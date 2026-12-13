@@ -145,7 +145,7 @@ func TestRedactionMarkerWordingCover(t *testing.T) {
 func TestRedactMarkerOnlyTextCover(t *testing.T) {
 	in := "# mikroview: 1 secret values removed at ingest (lines 2)"
 	out, red := Redact(in)
-	if red.Count != 0 || strings.Contains(out, "\n") {
+	if red.Count != 0 || out != in {
 		t.Errorf("Redact(marker only) = %q, %+v", out, red)
 	}
 }
