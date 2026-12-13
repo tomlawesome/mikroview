@@ -17,6 +17,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -612,15 +613,22 @@ func TestPassLogsOneSummaryLineReclean1633(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
+	// Each count is read from beside its own label, so swapped counts fail.
+	summaryRe := regexp.MustCompile(`(\d+) checked, (\d+) changed, (\d+) could not be read`)
 	var summaries []string
 	for _, l := range lines {
-		ns := numbersR1633(l)
-		if strings.Contains(l, "backupvault") && hasIntR1633(ns, 3) && hasIntR1633(ns, 2) && hasIntR1633(ns, 9, 7) {
-			summaries = append(summaries, l)
+		m := summaryRe.FindStringSubmatch(l)
+		if m == nil || !strings.Contains(l, "backupvault") {
+			continue
+		}
+		summaries = append(summaries, l)
+		if m[1] != "9" || m[2] != "3" || m[3] != "2" {
+			t.Errorf("summary line has checked %s, changed %s, unreadable %s; want checked 9, changed 3, unreadable 2: %s",
+				m[1], m[2], m[3], l)
 		}
 	}
 	if len(summaries) != 1 {
-		t.Errorf("summary lines naming checked 9 (or 7), changed 3, unreadable 2 = %d, want exactly 1; the start logged:\n%s",
+		t.Errorf("summary lines = %d, want exactly 1; the start logged:\n%s",
 			len(summaries), strings.Join(lines, "\n"))
 	}
 }
