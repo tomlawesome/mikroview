@@ -2405,7 +2405,7 @@ security:fuzz:
   artifacts:
     when: on_failure
     paths:
-      - internal/*/testdata/fuzz/
+      - internal/**/testdata/fuzz/
     expire_in: 30 days
 
 # zizmor (MIT) on .github/workflows/, offline (no GitHub token). It has no
