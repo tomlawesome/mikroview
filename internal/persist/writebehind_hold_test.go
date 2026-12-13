@@ -5,6 +5,7 @@ package persist
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 )
@@ -113,28 +114,101 @@ func TestWriteBehindFlushWaitsForRelease(t *testing.T) {
 	}
 }
 
-// FlushPastHolds saves now despite a hold, once: a change after it waits
-// for the release.
-func TestWriteBehindFlushPastHoldsSavesOnce(t *testing.T) {
-	w, b := openHoldTest(t)
-	w.Hold()
-	w.MarkDirty([]byte("first"))
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	if err := w.FlushPastHolds(ctx); err != nil {
+// flakyBackend is countingBackend whose saves can be made to fail.
+type flakyBackend struct {
+	*countingBackend
+	mu   sync.Mutex
+	fail bool
+}
+
+func (b *flakyBackend) setFailing(fail bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.fail = fail
+}
+
+func (b *flakyBackend) Save(ctx context.Context, payload []byte, expect int64) (int64, error) {
+	b.mu.Lock()
+	fail := b.fail
+	b.mu.Unlock()
+	if fail {
+		return 0, errors.New("save failing on purpose")
+	}
+	return b.countingBackend.Save(ctx, payload, expect)
+}
+
+// The ordered pair's failure path: the first store's save fails, so the
+// second's Release goes to the first's AfterNextSave. The second must not
+// save while the first keeps failing, and must once the first's
+// background retry succeeds.
+func TestWriteBehindReleaseOnFirstStoresNextSuccessfulSave(t *testing.T) {
+	fb := &flakyBackend{countingBackend: newCountingBackend()}
+	first, _, err := OpenWriteBehind(context.Background(), fb, "first store", WriteBehindOptions{MinInterval: 20 * time.Millisecond}, func([]byte) error { return nil })
+	if err != nil {
 		t.Fatal(err)
 	}
-	if got := savedPayload(b); got != "first" {
-		t.Fatalf("saved = %q, want %q", got, "first")
+	t.Cleanup(func() { _ = first.Close(context.Background()) })
+	second, sb := openHoldTest(t)
+
+	fb.setFailing(true)
+	second.Hold()
+	first.MarkDirty([]byte("first"))
+	second.MarkDirty([]byte("second"))
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if err := first.Flush(ctx); err == nil {
+		t.Fatal("first Flush succeeded against a failing backend")
+	}
+	first.AfterNextSave(second.Release)
+
+	time.Sleep(holdQuiet) // several failed background retries
+	if got := savesOf(sb); got != 0 {
+		t.Fatalf("second store saves while the first keeps failing = %d, want 0", got)
+	}
+	if !second.Held() {
+		t.Fatal("second store released by a failed save")
 	}
 
-	w.MarkDirty([]byte("second"))
-	time.Sleep(holdQuiet)
-	if got := savesOf(b); got != 1 {
-		t.Fatalf("saves after a later change while still held = %d, want 1", got)
+	fb.setFailing(false)
+	waitForSaves(t, fb.countingBackend, 1)
+	waitForSaves(t, sb, 1)
+	if second.Held() {
+		t.Error("second store still held after the first store saved")
 	}
-	w.Release()
-	waitForSaves(t, b, 2)
+	if got := savedPayload(sb); got != "second" {
+		t.Errorf("second store saved %q, want %q", got, "second")
+	}
+}
+
+func TestWriteBehindAfterNextSaveRunsAtOnceWhenClean(t *testing.T) {
+	w, _ := openHoldTest(t)
+	ran := false
+	w.AfterNextSave(func() { ran = true })
+	if !ran {
+		t.Error("AfterNextSave on a store with nothing dirty did not run at once")
+	}
+}
+
+// A save of an older state does not satisfy AfterNextSave: only one that
+// includes the latest change at registration does.
+func TestWriteBehindAfterNextSaveWaitsForTheLatestChange(t *testing.T) {
+	w, b := openHoldTest(t)
+	b.setBlocking(true)
+	w.MarkDirty([]byte("old"))
+	b.waitUntilBlocked(t) // an attempt of "old" is in flight
+	w.MarkDirty([]byte("new"))
+	ran := make(chan string, 1)
+	w.AfterNextSave(func() { ran <- savedPayload(b) })
+	b.setBlocking(false)
+	b.release <- struct{}{} // let "old" land
+	select {
+	case got := <-ran:
+		if got != "new" {
+			t.Fatalf("AfterNextSave ran after saving %q, want after %q", got, "new")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("AfterNextSave never ran")
+	}
 }
 
 // Shutdown does not wait on a hold: Close saves what is dirty.

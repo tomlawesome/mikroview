@@ -115,10 +115,11 @@ type WriteBehind struct {
 	// independently.
 	forceNow bool
 	// holds counts Hold calls not yet matched by Release; while it is
-	// above zero run saves nothing except for FlushPastHolds (pastHold)
-	// and Close. See Hold.
-	holds    int
-	pastHold bool
+	// above zero nothing saves except Close. See Hold.
+	holds int
+	// onSaved are AfterNextSave callbacks, each waiting for a successful
+	// save of a generation at least gen.
+	onSaved []savedHook
 
 	wake  chan struct{}
 	stopc chan struct{}
@@ -278,18 +279,10 @@ func (w *WriteBehind) Flush(ctx context.Context) error {
 	if w == nil {
 		return nil
 	}
-	return w.flush(ctx, false)
-}
-
-// flush is Flush, and FlushPastHolds when pastHold is true.
-func (w *WriteBehind) flush(ctx context.Context, pastHold bool) error {
 	w.mu.Lock()
 	dirty := w.dirty
 	if dirty {
 		w.forceNow = true
-		if pastHold {
-			w.pastHold = true
-		}
 	}
 	w.mu.Unlock()
 	if !dirty {
@@ -319,7 +312,8 @@ func (w *WriteBehind) flush(ctx context.Context, pastHold bool) error {
 
 // Hold pauses this store's saves without dropping changes: until a
 // matching Release, MarkDirty still records every change, but neither
-// the writer goroutine nor Flush saves it. Counted -- each Hold needs its
+// the writer goroutine nor Flush saves it; a Flush waits for the release
+// or its ctx. Counted -- each Hold needs its
 // own Release, and the store saves again only once the last one lands.
 //
 // This is the second half of the ordered-write pattern (#1705): a caller
@@ -329,11 +323,10 @@ func (w *WriteBehind) flush(ctx context.Context, pastHold bool) error {
 // can save on its own, as soon as its MinInterval has passed, before the
 // first store's save has completed.
 //
-// While held, a Flush waits for the release (or its ctx) rather than
-// saving past the hold; FlushPastHolds is the one exception, for a
-// caller saving the first store of its own ordered pair. Close still
-// performs its final save: shutdown does not wait on a hold. A nil
-// receiver is a no-op.
+// If the first store's save fails, pass Release to that store's
+// AfterNextSave rather than calling it, so the second store stays held
+// until the first has saved. Close still performs its final save:
+// shutdown does not wait on a hold. A nil receiver is a no-op.
 func (w *WriteBehind) Hold() {
 	if w == nil {
 		return
@@ -363,19 +356,46 @@ func (w *WriteBehind) Release() {
 	}
 }
 
-// FlushPastHolds is Flush for the store that must reach disk first in an
-// ordered pair (see Hold): it saves now even while another caller holds
-// this store. Without that, two ordered pairs running in opposite
-// directions at once -- one holding this store while flushing the other,
-// the other holding the other while flushing this -- would each wait on
-// the other's hold until their deadlines. Only the one attempt it
-// triggers passes the hold; anything marked dirty after that waits for
-// the release like any other save.
-func (w *WriteBehind) FlushPastHolds(ctx context.Context) error {
+// Held reports whether a Hold is outstanding. A nil receiver is never
+// held.
+func (w *WriteBehind) Held() bool {
 	if w == nil {
-		return nil
+		return false
 	}
-	return w.flush(ctx, true)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.holds > 0
+}
+
+type savedHook struct {
+	gen uint64
+	fn  func()
+}
+
+// AfterNextSave calls fn once everything marked dirty so far has been
+// saved successfully: at once if nothing is dirty, otherwise on the
+// writer goroutine after the first successful save that includes the
+// latest change -- whether that save came from Flush, the background
+// retry or Close. A failed save does not call it. This is how an ordered
+// pair whose first save failed keeps the second store held until the
+// first store's retry succeeds (#1705): pass the second store's Release.
+// Not called if the store never saves again. A nil receiver calls fn at
+// once ("persistence not configured" has nothing to wait for).
+//
+// fn runs without w.mu held, and before a waiting Flush returns.
+func (w *WriteBehind) AfterNextSave(fn func()) {
+	if w == nil {
+		fn()
+		return
+	}
+	w.mu.Lock()
+	if !w.dirty {
+		w.mu.Unlock()
+		fn()
+		return
+	}
+	w.onSaved = append(w.onSaved, savedHook{gen: w.generation, fn: fn})
+	w.mu.Unlock()
 }
 
 // Close stops the writer goroutine, performs one final attempt if
@@ -407,7 +427,7 @@ func (w *WriteBehind) Close(ctx context.Context) error {
 }
 
 // run is the single writer goroutine: attempts a save whenever something
-// is dirty, spaced by at least w.interval between attempt completions
+// is dirty and no Hold is outstanding, spaced by at least w.interval between attempt completions
 // (see this type's own doc comment for why that's stamped after, not
 // before), and exits once stopc is closed -- performing one last attempt
 // on the way out if anything is still dirty.
@@ -484,10 +504,9 @@ func (w *WriteBehind) run() {
 	}
 }
 
-// heldLocked reports whether a Hold stops a save now: one is outstanding
-// and no FlushPastHolds has asked past it. w.mu must be held.
+// heldLocked reports whether a Hold stops a save now. w.mu must be held.
 func (w *WriteBehind) heldLocked() bool {
-	return w.holds > 0 && !w.pastHold
+	return w.holds > 0
 }
 
 // attempt performs one SaveWithRetry against whatever payload was
@@ -511,16 +530,7 @@ func (w *WriteBehind) attempt(parent context.Context, ignoreHold bool) bool {
 	payload := w.payload
 	expect := w.version
 	gen := w.generation
-	// FlushPastHolds passes a hold for one attempt: this one.
-	usedPastHold := w.pastHold
 	w.mu.Unlock()
-	if usedPastHold {
-		defer func() {
-			w.mu.Lock()
-			w.pastHold = false
-			w.mu.Unlock()
-		}()
-	}
 
 	ctx, cancel := context.WithTimeout(parent, w.timeout)
 	defer cancel()
@@ -539,18 +549,35 @@ func (w *WriteBehind) attempt(parent context.Context, ignoreHold bool) bool {
 			w.name, w.backend.Describe()))
 	}
 
+	// AfterNextSave callbacks this save satisfies run before dirty clears,
+	// so a Flush that sees it clear also sees what they did (a Release).
+	// Outside w.mu: a callback may take another store's lock.
 	w.mu.Lock()
 	w.version = version
+	var due []func()
+	kept := w.onSaved[:0]
+	for _, h := range w.onSaved {
+		if h.gen <= gen {
+			due = append(due, h.fn)
+		} else {
+			kept = append(kept, h)
+		}
+	}
+	w.onSaved = kept
+	w.mu.Unlock()
+	for _, fn := range due {
+		fn()
+	}
+
+	w.mu.Lock()
 	if w.generation == gen {
 		w.dirty = false
 		// A Flush that arrived while this attempt was in flight is
 		// satisfied by it: nothing newer is dirty, so Flush returns as
 		// soon as it sees dirty clear. Disarm forceNow here too --
 		// otherwise it stays armed for the next unrelated MarkDirty,
-		// which then skips MinInterval (#941). FlushPastHolds's pass
-		// likewise, so it cannot carry over to a later held change.
+		// which then skips MinInterval (#941).
 		w.forceNow = false
-		w.pastHold = false
 	}
 	w.mu.Unlock()
 	return true

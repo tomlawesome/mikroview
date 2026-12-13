@@ -5,7 +5,9 @@ package api
 import (
 	"context"
 	"net/http"
+	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -333,7 +335,10 @@ func TestFollowupDurableOrderNothingStaysHeldAfterTheRequest(t *testing.T) {
 		}
 	})
 
-	// A failed first save still lets the second store save later.
+	// A failed first save keeps the second store held until the first
+	// saves (#1705, superseding "a failed first save still lets the second
+	// store save later"): while flags saves fail, definitions do not reach
+	// disk; once flags save, they do.
 	t.Run("set expected with the flags save failing", func(t *testing.T) {
 		fuShortSaveTimeout(t)
 		s, _ := newTestServer(t)
@@ -350,13 +355,65 @@ func TestFollowupDurableOrderNothingStaysHeldAfterTheRequest(t *testing.T) {
 		fuPastGaps(t)
 		fb.fail()
 		fuCaptureLog(t)
+		dSaves := db.Saves()
 		if r := op(t, s, http.MethodPost, "/api/flags/"+f.ID+"/verdict", `{"verdict":"expected"}`); r.Code != http.StatusOK {
 			t.Fatalf("verdict = %d, want the normal 200 despite the failed save: %s", r.Code, r.Body.String())
 		}
-		dSaves := db.Saves()
 		fuChangeBothStores(t, s, "203.0.113.60")
+		time.Sleep(1500 * time.Millisecond) // past both gaps, several flags retries
+		if got := db.Saves(); got != dSaves {
+			t.Fatalf("definitions saved %d time(s) while the flags save kept failing, want none: permitted destinations on disk with no flag", got-dSaves)
+		}
+		fb.heal()
 		if !fuSavesWithin(db, dSaves) {
-			t.Error("a definitions change after a request whose flags save failed never reached disk: the store is still held")
+			t.Error("definitions never reached disk after the flags save succeeded: the store is still held")
 		}
 	})
+}
+
+// Two verdicts at once, a permit and a withdrawal on different flags, run
+// one after the other through both saves (#1705): the order log is one
+// request's saves then the other's, each in its own order. Past both gaps,
+// so the background writers are free to save at once.
+func TestFollowupDurableOrderConcurrentPermitAndWithdrawal(t *testing.T) {
+	// permit: flags, then definitions; withdrawal: definitions, then
+	// flags. The first store may save more than once (its writer saving
+	// one step of the change, the flush the rest); that is valid order.
+	permitThenWithdraw := regexp.MustCompile(`^(F )+D (D )+F$`)
+	withdrawThenPermit := regexp.MustCompile(`^(D )+F (F )+D( D)*$`)
+	const iterations = 8
+	for i := 0; i < iterations; i++ {
+		s, _ := newTestServer(t)
+		log, _ := fuOrdered(t, s)
+		withdrawn := fuExpectedFlag(t, s)
+		permitted := pairedFlag(t, s, "203.0.113.70", flags.HostPort{Host: "198.51.100.20", Port: 445})
+		mustFlush(t, s.Flags.Flush)
+		mustFlush(t, s.Definitions.Flush)
+		fuPastGaps(t)
+		log.arm()
+
+		var wg sync.WaitGroup
+		codes := make([]int, 2)
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			codes[0] = op(t, s, http.MethodPost, "/api/flags/"+permitted.ID+"/verdict", `{"verdict":"expected"}`).Code
+		}()
+		go func() {
+			defer wg.Done()
+			codes[1] = op(t, s, http.MethodDelete, "/api/flags/verdict/"+withdrawn.ID, "").Code
+		}()
+		wg.Wait()
+		if codes[0] != http.StatusOK || codes[1] != http.StatusOK {
+			t.Fatalf("iteration %d: permit = %d, withdrawal = %d, want 200 each", i, codes[0], codes[1])
+		}
+		var short []string
+		for _, n := range log.got() {
+			short = append(short, strings.ToUpper(n[:1]))
+		}
+		got := strings.Join(short, " ")
+		if !permitThenWithdraw.MatchString(got) && !withdrawThenPermit.MatchString(got) {
+			t.Fatalf("iteration %d: saves = %v, want one request's saves in its order, then the other's", i, log.got())
+		}
+	}
 }
