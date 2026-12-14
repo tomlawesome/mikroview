@@ -512,6 +512,7 @@ func TestExpectedVerdictNeverSavesTheVerdictWithoutItsPermittedRecord(t *testing
 	if rec.Code != http.StatusOK {
 		t.Fatalf("verdict = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
+	complete := 0
 	for i, p := range b.saved() {
 		mem := persisttest.NewCountingBackend()
 		if _, err := mem.Save(context.Background(), p, 0); err != nil {
@@ -525,6 +526,11 @@ func TestExpectedVerdictNeverSavesTheVerdictWithoutItsPermittedRecord(t *testing
 		ex, ok := doc.Expectation(flags.TypeInternalRecon, "203.0.113.50")
 		if !ok || len(ex.Permitted) != 1 {
 			t.Errorf("save %d holds the expected verdict with expectation %+v (found %v): the permitted record is missing", i+1, ex, ok)
+			continue
 		}
+		complete++
+	}
+	if complete == 0 {
+		t.Error("no save holds the expected verdict with its permitted record, so the test checked nothing")
 	}
 }
