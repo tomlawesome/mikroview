@@ -171,6 +171,7 @@ testing-and-ci skill (owner, 2026-09-08).
 - 2026-09-18 · f036645d (fix/v060-audit, !1069) · pipeline 1253, `gate:scenarios 1/4` · `Escape restores the exact pan position (14.3 -> 20.8)` -- same check, same shape as the 2026-09-16 sighting: the viewport read 20.8 after the settle instead of the 14.3 it started at, every other check in the scenario passed. The commit changes two unrelated scenario scripts (live-fleet-setup-standing, live-setup-wizard) and nothing that pans the map; shard 1 passed on the parent commit in pipeline 1252.
 
 - 2026-12-08 · cb1023fe (chore/1525-live-helpers) · local `scripts/gate-local.sh --shards 4`, Chromium, shard 1/4 · `Escape restores the exact pan position (10.1 -> 9.7)`, every other check in the scenario passed. The host's load average was about 38 near the end of the run. The next full run, at e0a1a00b, passed; the only change between them is the group list in `live-engine-room.mjs`.
+- 2026-12-13 · dae290f15 (batch-a into dev MR !1413) · pipeline 7437, `gate:scenarios:quarantined` (job 88647, allowed to fail) · `FAIL Escape restores the exact pan position (36.2 -> 33.6)`.
 
 ## live-topography-trace-list: a keyboard re-trace lands on no row
 
@@ -362,3 +363,7 @@ own rather than swelling that entry's count.
 ## TestForgetRendezvousesWithARunningEngine: timed out waiting for evaluation to be underway (internal/engine)
 
 - 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `test:go` (job 88342) · `engine_test.go:300: timed out waiting for evaluation to be underway` after 5.5 s, on a host at load about 37 on 32 cores. The retry (job 88356) passed on the same commit. First sighting.
+
+## live-smoke: the live table does not refill (5 s) after the rule filter is cleared
+
+- 2026-12-13 · dae290f15 (batch-a into dev MR !1413) · pipeline 7437, `gate:scenarios 3/4` (job 88645) · `page.waitForFunction: Timeout 5000ms exceeded` at live-smoke.mjs:34, waiting for the row count to return after `input.rule` is emptied; the shard took 1,264 s. The retry (job 88664) passed on the same commit. First sighting.
