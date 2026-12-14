@@ -50,6 +50,7 @@ func readEnv(t *testing.T, conn *websocket.Conn, within time.Duration) wsEnvelop
 }
 
 func TestHandleWSBroadcastsInsertedEvents(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -70,6 +71,7 @@ func TestHandleWSBroadcastsInsertedEvents(t *testing.T) {
 }
 
 func TestHandleWSBatchesMultipleEvents(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -277,6 +279,7 @@ func TestHandleWSStaysOpenForAValidSession(t *testing.T) {
 // changed and nothing else, delivered on a socket carrying no events at
 // all -- which is exactly the instance a freshly pushed table arrives on.
 func TestHandleWSSendsAChangedFrame(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -348,6 +351,7 @@ func TestHandleWSKeepsAnIdleConnectionAliveAcrossPings(t *testing.T) {
 // below it -- a client message of exactly wsMaxMessageBytes keeps the
 // connection open.
 func TestHandleWSAcceptsAMessageAtTheLimit(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -369,6 +373,7 @@ func TestHandleWSAcceptsAMessageAtTheLimit(t *testing.T) {
 // handshake (the server echoes a close frame) and the server releases its
 // hub slot.
 func TestHandleWSNormalCloseHandshake(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()

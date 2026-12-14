@@ -11,6 +11,7 @@ import (
 // ipscope.Canonical after splitting off the port; these verdicts must not
 // move.
 func TestPeerHostVerdicts(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ name, remote, want string }{
 		{"v4 with port", "192.0.2.1:41234", "192.0.2.1"},
 		{"mapped v4 with port is unmapped", "[::ffff:192.0.2.1]:41234", "192.0.2.1"},

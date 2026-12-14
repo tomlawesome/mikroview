@@ -129,6 +129,7 @@ func postIngestFrom(t *testing.T, ts *httptest.Server, token, from, body string)
 const validARPPayload = `{"kind":"arp","page":1,"pages":1,"records":[{"address":"192.168.1.50","mac":"aa:bb:cc:dd:ee:ff"}]}`
 
 func TestIngestRouteAcceptsAValidPushFromAnIngestToken(t *testing.T) {
+	t.Parallel()
 	ts, _, raw := ingestTestServer(t, "router-1")
 
 	resp := postIngest(t, ts, raw, validARPPayload)
@@ -156,6 +157,7 @@ func TestIngestRouteAcceptsAValidPushFromAnIngestToken(t *testing.T) {
 // anywhere, so IsEnrolledAt is false for every address, including the
 // one the request genuinely arrives from.
 func TestIngestRouteRefusesAPushFromAnUnenrolledAddress(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Devices = device.NewRegistry(nil)
 	if _, err := s.Devices.Create("router-1", "router-1", time.Now()); err != nil {
@@ -194,6 +196,7 @@ func TestIngestRouteRefusesAPushFromAnUnenrolledAddress(t *testing.T) {
 // readOnlyRoutes, which does not register POST /api/ingest/routeros --
 // so this must 404, the same "valid token, wrong mux" shape.
 func TestIngestRouteRejectsAReadOnlyToken(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -220,6 +223,7 @@ func TestIngestRouteRejectsAReadOnlyToken(t *testing.T) {
 // falls through to the real mux and 404s there, the same as any other
 // route that was never registered for session access.
 func TestIngestRouteRejectsASession(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -253,6 +257,7 @@ func TestIngestRouteRejectsASession(t *testing.T) {
 // that no token means no access, not which of the two refusal codes
 // fires first.
 func TestIngestRouteRejectsNoToken(t *testing.T) {
+	t.Parallel()
 	ts, _, _ := ingestTestServer(t, "router-1")
 
 	resp := postIngest(t, ts, "", validARPPayload)
@@ -263,6 +268,7 @@ func TestIngestRouteRejectsNoToken(t *testing.T) {
 }
 
 func TestIngestRouteRejectsARevokedToken(t *testing.T) {
+	t.Parallel()
 	ts, s, raw := ingestTestServer(t, "router-1")
 
 	tokens := s.Tokens.List()
@@ -289,6 +295,7 @@ func TestIngestRouteRejectsARevokedToken(t *testing.T) {
 }
 
 func TestIngestRouteRejectsAnInvalidPayload(t *testing.T) {
+	t.Parallel()
 	ts, _, raw := ingestTestServer(t, "router-1")
 
 	cases := []struct {
@@ -316,6 +323,7 @@ func TestIngestRouteRejectsAnInvalidPayload(t *testing.T) {
 // keyed per-token, not global -- a second token for a different device
 // must be unaffected by the first one being exhausted.
 func TestIngestRouteRateLimitsPerToken(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	// A tight limiter so the test doesn't need 120 requests to prove the
 	// point -- IngestLimiter is swapped after server construction since
@@ -372,6 +380,7 @@ func TestIngestRouteRateLimitsPerToken(t *testing.T) {
 // -- auditActor(r) falls back to that for any request with no session
 // user, which an ingest-token request never has.
 func TestIngestRouteAudits(t *testing.T) {
+	t.Parallel()
 	ts, s, raw := ingestTestServer(t, "router-7")
 
 	resp := postIngest(t, ts, raw, validARPPayload)
@@ -402,6 +411,7 @@ func TestIngestRouteAudits(t *testing.T) {
 }
 
 func TestIngestRouteRejectsOversizedBody(t *testing.T) {
+	t.Parallel()
 	ts, _, raw := ingestTestServer(t, "router-1")
 
 	huge := `{"kind":"arp","page":1,"pages":1,"records":[{"address":"` + strings.Repeat("a", 70*1024) + `","mac":""}]}`
@@ -417,6 +427,7 @@ func TestIngestRouteRejectsOversizedBody(t *testing.T) {
 // attributed, from GET /api/routeros/{device}/rules under an ordinary
 // session -- and only for the device the token was scoped to.
 func TestIngestPushIsReadableFromTheTableEndpoints(t *testing.T) {
+	t.Parallel()
 	ts, _, raw := ingestTestServer(t, "router-7")
 
 	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
@@ -484,6 +495,7 @@ func TestIngestPushIsReadableFromTheTableEndpoints(t *testing.T) {
 // address-sort contract is the one that applies (see
 // TestDHCPLeasesARPAddressListsSortedAndAccessible).
 func TestIngestPushedIPAddressesAreReadableFromTheTableEndpoint(t *testing.T) {
+	t.Parallel()
 	ts, _, raw := ingestTestServer(t, "router-7")
 
 	push := `{"kind":"ip-address","page":1,"pages":1,"records":[` +
@@ -531,6 +543,7 @@ func TestIngestPushedIPAddressesAreReadableFromTheTableEndpoint(t *testing.T) {
 // actually sends (#1405); an address key entirely absent instead marks
 // one of RouterOS's own dynamic rows, which the endpoint now leaves out.
 func TestIngestPushedIPServicesAreReadableFromTheTableEndpoint(t *testing.T) {
+	t.Parallel()
 	ts, _, raw := ingestTestServer(t, "router-7")
 
 	push := `{"kind":"ip-service","page":1,"pages":1,"records":[` +
@@ -576,6 +589,7 @@ func TestIngestPushedIPServicesAreReadableFromTheTableEndpoint(t *testing.T) {
 // per-kind record cap through the real endpoint: the page that would
 // cross it comes back 400, and the state already held stays intact.
 func TestIngestOversizedStateIsRefused(t *testing.T) {
+	t.Parallel()
 	ts, _, raw := ingestTestServer(t, "router-7")
 
 	page := func(n, pages int) string {
@@ -615,6 +629,7 @@ func TestIngestOversizedStateIsRefused(t *testing.T) {
 // A successful, scheduled push is not an accountability event; what it
 // erases is. Owner decision on #285 finding 15.
 func TestRoutineIngestPushesDoNotWriteAuditRows(t *testing.T) {
+	t.Parallel()
 	s := &Server{}
 	now := time.Now()
 
@@ -632,6 +647,7 @@ func TestRoutineIngestPushesDoNotWriteAuditRows(t *testing.T) {
 // outcome changing, or enough time passing that the trail would
 // otherwise fall silent.
 func TestNotableIngestEventsStillWriteAuditRows(t *testing.T) {
+	t.Parallel()
 	s := &Server{}
 	now := time.Now()
 
@@ -657,6 +673,7 @@ func TestNotableIngestEventsStillWriteAuditRows(t *testing.T) {
 // would move the flood a branch over, since a decode error is entirely
 // caller-controlled and cheaper to produce than a valid push.
 func TestRepeatedIngestRefusalsDoNotFloodTheAuditLog(t *testing.T) {
+	t.Parallel()
 	s := &Server{}
 	now := time.Now()
 
@@ -677,6 +694,7 @@ func TestRepeatedIngestRefusalsDoNotFloodTheAuditLog(t *testing.T) {
 // next comes round. The notice names only what changed; the client
 // refetches through the ordinary API (see hub.Change).
 func TestIngestNotifiesOpenScreensThatRouterStateMoved(t *testing.T) {
+	t.Parallel()
 	ts, s, raw := ingestTestServer(t, "router-1")
 
 	sub, err := s.Hub.Register()
@@ -707,6 +725,7 @@ func TestIngestNotifiesOpenScreensThatRouterStateMoved(t *testing.T) {
 // changed -- and, worse, would make a stream of rejected pushes look
 // from the client side exactly like a stream of accepted ones.
 func TestRefusedIngestNotifiesNobody(t *testing.T) {
+	t.Parallel()
 	ts, s, raw := ingestTestServer(t, "router-1")
 
 	sub, err := s.Hub.Register()

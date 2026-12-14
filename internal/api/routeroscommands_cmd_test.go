@@ -20,6 +20,7 @@ import (
 // POST /api/setup/commands renders for the same address and syslog
 // port, dialect "a" (the one dialect the table holds today).
 func TestRouterosCommandsCmdMatchesSetupCommandsAPI(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("shells out to `go run`; skipped under -short")
 	}

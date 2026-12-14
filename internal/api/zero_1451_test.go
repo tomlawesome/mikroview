@@ -13,6 +13,7 @@ import (
 // #1451: paths no other test reached.
 
 func TestFindDepartureMatchesDeviceAndRangeInAnyWrittenForm(t *testing.T) {
+	t.Parallel()
 	s, _ := decommissionServer(t)
 	lab := ingest.IPAddressEntry{Address: "192.0.2.1/24", Network: "192.0.2.0", Interface: "ether3", Comment: "lab"}
 	desks := ingest.IPAddressEntry{Address: "198.51.100.1/24", Network: "198.51.100.0", Interface: "ether4", Comment: "desks"}
@@ -43,6 +44,7 @@ func TestFindDepartureMatchesDeviceAndRangeInAnyWrittenForm(t *testing.T) {
 }
 
 func TestStragglersFromCopiesTheFrozenSnapshot(t *testing.T) {
+	t.Parallel()
 	if got := stragglersFrom(nil); got != nil {
 		t.Errorf("stragglersFrom(nil) = %v, want nil", got)
 	}
@@ -68,6 +70,7 @@ func TestStragglersFromCopiesTheFrozenSnapshot(t *testing.T) {
 }
 
 func TestVaultStateWord(t *testing.T) {
+	t.Parallel()
 	if vaultStateWord(true) != "locked" || vaultStateWord(false) != "unlocked" {
 		t.Errorf("vaultStateWord = %q / %q", vaultStateWord(true), vaultStateWord(false))
 	}

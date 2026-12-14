@@ -73,6 +73,7 @@ func generationIDs(t *testing.T, v *backupvault.Vault) []string {
 // seen from the far end: the router pushed a secret, and what an admin
 // can read back has the marker where the value was and says so.
 func TestRouterBackupTextReadsTheRedactedCopy(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Vault = vaultWithTwoExports(t)
 	ids := generationIDs(t, s.Vault)
@@ -109,6 +110,7 @@ func TestRouterBackupTextReadsTheRedactedCopy(t *testing.T) {
 // TestRouterBackupDiffReportsOnlyWhatChanged: the date header differs on
 // every export and is ignored; the rule that was added is not.
 func TestRouterBackupDiffReportsOnlyWhatChanged(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Vault = vaultWithTwoExports(t)
 	ids := generationIDs(t, s.Vault)
@@ -156,6 +158,7 @@ func TestRouterBackupDiffReportsOnlyWhatChanged(t *testing.T) {
 // missing is a bad request, not an empty answer that reads as "nothing
 // changed".
 func TestRouterBackupDiffNeedsBothGenerations(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Vault = vaultWithTwoExports(t)
 	ids := generationIDs(t, s.Vault)
@@ -200,6 +203,7 @@ func diffStatus(t *testing.T, client *http.Client, ts *httptest.Server, from, to
 // that silently stopped applying here (a refactor that missed one call
 // site, say) would have shipped unnoticed.
 func TestTextAndDiffRefuseALockedVault(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Vault = vaultWithTwoExports(t)
 	ts := httptest.NewServer(s.Routes())
@@ -249,6 +253,7 @@ func TestTextAndDiffRefuseALockedVault(t *testing.T) {
 // Both routes must produce that refusal through one function, which
 // means the literal text appears in the package's source exactly once.
 func TestVaultUnlockRefusalIsOneGateNotTwoCopies(t *testing.T) {
+	t.Parallel()
 	const refusal = "another session holds the vault unlock"
 	var total int
 	for _, file := range []string{"routerbackups.go", "routerbackuptext.go", "routerbackupslock.go"} {

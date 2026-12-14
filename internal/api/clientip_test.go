@@ -35,6 +35,7 @@ func requestFrom(peer string, header string, values ...string) *http.Request {
 // one header -- the limiter would still appear to work while enforcing
 // nothing.
 func TestClientIPIgnoresForwardingHeadersByDefault(t *testing.T) {
+	t.Parallel()
 	s := &Server{} // no TrustedProxies: the out-of-the-box configuration
 
 	for _, spoof := range []string{"192.0.2.4", "198.51.100.10", "203.0.113.77"} {
@@ -52,6 +53,7 @@ func TestClientIPIgnoresForwardingHeadersByDefault(t *testing.T) {
 // logins exhaust the single shared bucket and lock out the entire
 // deployment.
 func TestClientIPSeparatesUsersBehindATrustedProxy(t *testing.T) {
+	t.Parallel()
 	s := serverWithProxies(t, "", "10.0.0.0/8")
 
 	attacker := s.clientIP(requestFrom("10.0.0.2:5555", "X-Forwarded-For", "203.0.113.9"))
@@ -69,6 +71,7 @@ func TestClientIPSeparatesUsersBehindATrustedProxy(t *testing.T) {
 }
 
 func TestClientIP(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		trusted []string
@@ -205,6 +208,7 @@ func TestClientIP(t *testing.T) {
 }
 
 func TestParseTrustedProxiesRejectsGarbage(t *testing.T) {
+	t.Parallel()
 	for _, entry := range []string{"not-an-ip", "10.0.0.0/99", "10.0.0.0/", "example.com"} {
 		if _, err := config.ParseTrustedProxies([]string{entry}); err == nil {
 			t.Errorf("ParseTrustedProxies(%q) accepted an unparseable entry", entry)
@@ -213,6 +217,7 @@ func TestParseTrustedProxiesRejectsGarbage(t *testing.T) {
 }
 
 func TestParseTrustedProxiesSkipsBlankEntries(t *testing.T) {
+	t.Parallel()
 	got, err := config.ParseTrustedProxies([]string{"", "  ", "10.0.0.0/8"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

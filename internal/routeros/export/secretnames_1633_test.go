@@ -113,9 +113,13 @@ func TestRedactDocumentedSecretNames1633(t *testing.T) {
 	}
 }
 
-// Parse refuses a documented secret name that still carries a value.
+// Parse refuses a documented secret name that still carries a value. The
+// doubtful group is accepted instead: see doubtful_refusal_a3f1_test.go.
 func TestParseRefusesDocumentedSecretNames1633(t *testing.T) {
 	for _, tc := range newSecretNames1633 {
+		if doubtfulSetA3F1[tc.Name] {
+			continue // listed on purpose, blanked but never refused (A3-F1)
+		}
 		for _, val := range values1633 {
 			_, err := Parse(line1633(tc.Menu, tc.Name, val))
 			var sfe *SecretFieldError

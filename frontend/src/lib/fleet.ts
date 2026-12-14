@@ -181,7 +181,7 @@ export function deleteContract(d: Device): string {
   const going = [d.name || d.id]
   if (d.acceptedIp) going.push(`its enrolled address ${d.acceptedIp}`)
   if (d.enrolment?.pending) going.push('its pending enrolment')
-  return `Removes ${prose(going)}, and revokes its ingest key. Its events stay.`
+  return `Removes ${prose(going)}, and revokes its ingest token. Its events stay.`
 }
 
 // deleteHalfSucceeded (#1547 A3-F5) tells the one failed delete that

@@ -13,6 +13,7 @@ import (
 )
 
 func TestHandleCoverageList(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	if _, err := s.Coverage.Put("ether1|bridge1", "internal management link", "admin"); err != nil {
 		t.Fatal(err)
@@ -42,6 +43,7 @@ func TestHandleCoverageList(t *testing.T) {
 }
 
 func TestHandleCoveragePutCreates(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -73,6 +75,7 @@ func TestHandleCoveragePutCreates(t *testing.T) {
 }
 
 func TestHandleCoveragePutUpserts(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	if _, err := s.Coverage.Put("ether1|bridge1", "first reason", "someone"); err != nil {
 		t.Fatal(err)
@@ -94,6 +97,7 @@ func TestHandleCoveragePutUpserts(t *testing.T) {
 }
 
 func TestHandleCoveragePutRejectsInvalidBody(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -111,6 +115,7 @@ func TestHandleCoveragePutRejectsInvalidBody(t *testing.T) {
 }
 
 func TestHandleCoverageDelete(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	if _, err := s.Coverage.Put("ether1|bridge1", "a reason", "admin"); err != nil {
 		t.Fatal(err)
@@ -137,6 +142,7 @@ func TestHandleCoverageDelete(t *testing.T) {
 }
 
 func TestHandleCoverageDeleteUnknownKeyIs404(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()

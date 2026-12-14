@@ -22,7 +22,7 @@ const filterSectionPath = "/ip/firewall/filter"
 // https://manual.mikrotik.com/docs/cli-reference/ (v7.26). Many names
 // here are also caught by the pattern in isSecretKey; they stay listed
 // so the list can be checked against the documentation on its own, and
-// because Parse's refusal uses this list alone.
+// because Parse's refusal uses this list minus undocumentedSecretKeys.
 // Sorted within each group. Changing this list or the pattern means
 // raising RulesVersion, so every stored export is cleaned again.
 var secretKeys = map[string]bool{
@@ -99,7 +99,8 @@ var secretKeys = map[string]bool{
 	// Listed on purpose although the documentation is silent, ambiguous
 	// or shows them only as runtime state (see the #1633 note "The list
 	// checked against MikroTik's documentation"). When in doubt a value
-	// is blanked: a stored export is only read, never sent back.
+	// is blanked: a stored export is only read, never sent back. These
+	// are blanked, never refused (undocumentedSecretKeys).
 	"auth-key":            true, // secret under /routing/ospf; a key id under /system/ntp, blanked too
 	"bhaul-passphrase":    true, // /interface/wifi/easymesh
 	"dpp-ppkey":           true, // /interface/wifi/easymesh
@@ -151,10 +152,34 @@ func isSecretKey(name string) bool {
 		lastWordIs(last, "token") || endsInKeyNumber(last)
 }
 
+// undocumentedSecretKeys is the last group of secretKeys: names listed
+// although the documentation is silent, ambiguous or shows them only as
+// runtime state. They stay on secretKeys so Redact blanks them, but under
+// the #1633 rule only documented names refuse an export, so Parse never
+// refuses on these (audit A3-F1).
+var undocumentedSecretKeys = map[string]bool{
+	"auth-key":            true,
+	"bhaul-passphrase":    true,
+	"dpp-ppkey":           true,
+	"dpp-priv-proto-key":  true,
+	"enc-key":             true,
+	"file-access-token":   true,
+	"hkdf-secret":         true,
+	"identity":            true,
+	"mtik-key":            true,
+	"provisioning-code":   true,
+	"radius-password":     true,
+	"reconfigure-key":     true,
+	"secret-download-key": true,
+	"trap-community":      true,
+}
+
 // isListedSecretKey reports whether the part of name after its last dot
-// is on the documented list, secretKeys. Parse refuses on this alone.
+// is on the documented list: on secretKeys and not on
+// undocumentedSecretKeys. Parse refuses on this alone.
 func isListedSecretKey(name string) bool {
-	return secretKeys[name[strings.LastIndexByte(name, '.')+1:]]
+	last := name[strings.LastIndexByte(name, '.')+1:]
+	return secretKeys[last] && !undocumentedSecretKeys[last]
 }
 
 // lastWordIs reports whether s is word, or ends in "-" + word.

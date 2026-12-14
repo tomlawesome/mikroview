@@ -101,6 +101,7 @@ func seedWatch(t *testing.T, s *Server) decommission.Watch {
 }
 
 func TestDecommissionForceIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, b := durableDecommission(t)
 	w := seedWatch(t, s)
 
@@ -115,6 +116,7 @@ func TestDecommissionForceIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestDecommissionUndoIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, b := durableDecommission(t)
 	w := addWatch(t, s, "192.0.2.0/24", time.Now().Add(-6*time.Hour-30*time.Minute))
 	if len(s.Decommissions.Sweep(time.Now())) != 1 {
@@ -133,6 +135,7 @@ func TestDecommissionUndoIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestDecommissionDeleteIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, b := durableDecommission(t)
 	w := seedWatch(t, s)
 
@@ -146,6 +149,7 @@ func TestDecommissionDeleteIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestDecommissionCreateIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, b := durableDecommission(t)
 	mustFlush(t, s.Decommissions.Flush)
 	lab := ingest.IPAddressEntry{Address: "192.0.2.1/24", Network: "192.0.2.0", Interface: "ether3", Comment: "lab"}
@@ -164,6 +168,7 @@ func TestDecommissionCreateIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestFlagVerdictIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	b := durableFlags(t, s)
 	f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
@@ -180,6 +185,7 @@ func TestFlagVerdictIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestFlagVerdictUndoIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	b := durableFlags(t, s)
 	f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
@@ -197,6 +203,7 @@ func TestFlagVerdictUndoIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestFlagNoteIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	b := durableFlags(t, s)
 	f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
@@ -214,6 +221,7 @@ func TestFlagNoteIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestFlagClearAllIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	b := durableFlags(t, s)
 	f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
@@ -230,6 +238,7 @@ func TestFlagClearAllIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestExpectationForgetIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	b := durableFlags(t, s)
 	f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
@@ -254,6 +263,7 @@ func TestExpectationForgetIsOnDiskBeforeTheAnswer(t *testing.T) {
 // Undoing an expected verdict withdraws the permitted record and the
 // expectation; the saved document shows both gone.
 func TestExpectedVerdictUndoIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	b := durableFlags(t, s)
 	f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
@@ -278,6 +288,7 @@ func TestExpectedVerdictUndoIsOnDiskBeforeTheAnswer(t *testing.T) {
 // Verdict "expected" with permitted evidence is one flush, and the
 // document it saves carries both the verdict and the permitted record.
 func TestExpectedVerdictWithEvidenceIsOneSaveWithBothHalves(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	b := durableFlags(t, s)
 	f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
@@ -304,6 +315,7 @@ func TestExpectedVerdictWithEvidenceIsOneSaveWithBothHalves(t *testing.T) {
 // A refused request does not flush: something else is left dirty with the
 // interval live, and the answer must not save it.
 func TestRefusedOperatorRequestsCauseNoSave(t *testing.T) {
+	t.Parallel()
 	s, b := durableDecommission(t)
 	w := seedWatch(t, s)
 	fb := durableFlags(t, s)

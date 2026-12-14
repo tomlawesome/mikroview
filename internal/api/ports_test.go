@@ -70,6 +70,7 @@ func getPorts(t *testing.T, ts *httptest.Server, query string) portsResponse {
 }
 
 func TestPortsOffersSeenAndNamedPorts(t *testing.T) {
+	t.Parallel()
 	ts, _ := portsServer(t)
 	got := getPorts(t, ts, "")
 
@@ -96,6 +97,7 @@ func TestPortsOffersSeenAndNamedPorts(t *testing.T) {
 }
 
 func TestPortsDrawsSeenTrafficAndDoorsApart(t *testing.T) {
+	t.Parallel()
 	ts, _ := portsServer(t)
 	got := getPorts(t, ts, "?port=445&proto=tcp")
 
@@ -133,6 +135,7 @@ func TestPortsDrawsSeenTrafficAndDoorsApart(t *testing.T) {
 }
 
 func TestPortsNothingSeenStillDrawsTheDoor(t *testing.T) {
+	t.Parallel()
 	ts, _ := portsServer(t)
 	got := getPorts(t, ts, "?port=3389&proto=tcp")
 
@@ -147,6 +150,7 @@ func TestPortsNothingSeenStillDrawsTheDoor(t *testing.T) {
 }
 
 func TestPortsUdpTakesOnlyUdpDoors(t *testing.T) {
+	t.Parallel()
 	ts, _ := portsServer(t)
 	got := getPorts(t, ts, "?port=445&proto=udp")
 
@@ -162,6 +166,7 @@ func TestPortsUdpTakesOnlyUdpDoors(t *testing.T) {
 }
 
 func TestPortsRefusesAMalformedSelection(t *testing.T) {
+	t.Parallel()
 	ts, _ := portsServer(t)
 	for _, q := range []string{"?port=notaport", "?port=0", "?port=70000", "?port=445&proto=sctp", "?port=1-65535", "?since=yesterday"} {
 		res, err := http.Get(ts.URL + "/api/ports" + q)
@@ -178,6 +183,7 @@ func TestPortsRefusesAMalformedSelection(t *testing.T) {
 }
 
 func TestPortLabelSaysWhatWasAskedFor(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		ports []int
 		proto string
@@ -196,6 +202,7 @@ func TestPortLabelSaysWhatWasAskedFor(t *testing.T) {
 }
 
 func TestTraceEndpointAnswersOneHop(t *testing.T) {
+	t.Parallel()
 	ts, _ := portsServer(t)
 
 	res, err := http.Get(ts.URL + "/api/trace?in=ether4&port=445&proto=tcp")
@@ -224,6 +231,7 @@ func TestTraceEndpointAnswersOneHop(t *testing.T) {
 }
 
 func TestTraceEndpointCarriesTheList(t *testing.T) {
+	t.Parallel()
 	ts, s := portsServer(t)
 	// A same-minute line from cam-porch: same sender, a different
 	// destination, so it belongs in SAME MINUTE, not SAME LINE.
@@ -265,6 +273,7 @@ func TestTraceEndpointCarriesTheList(t *testing.T) {
 }
 
 func TestTraceEndpointMissesHonestly(t *testing.T) {
+	t.Parallel()
 	ts, _ := portsServer(t)
 
 	res, err := http.Get(ts.URL + "/api/trace?port=3389&proto=tcp")
@@ -282,6 +291,7 @@ func TestTraceEndpointMissesHonestly(t *testing.T) {
 }
 
 func TestTraceEndpointRefusesAnEmptyOrMalformedAsk(t *testing.T) {
+	t.Parallel()
 	ts, _ := portsServer(t)
 	for _, q := range []string{"", "?event=nope", "?event=0", "?port=0", "?in=ether4&since=yesterday"} {
 		res, err := http.Get(ts.URL + "/api/trace" + q)
@@ -296,6 +306,7 @@ func TestTraceEndpointRefusesAnEmptyOrMalformedAsk(t *testing.T) {
 }
 
 func TestTraceEndpointNoOutTakesTheLineThatNeverLeft(t *testing.T) {
+	t.Parallel()
 	ts, s := portsServer(t)
 	// Newer, same in-interface and port, but this one did leave the
 	// router. Without `noOut` the trace lands on it, which is a

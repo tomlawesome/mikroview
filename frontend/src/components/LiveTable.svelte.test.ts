@@ -336,13 +336,23 @@ describe('LiveTable row-render cost scales with row count, not worse (#728)', ()
 
     const small = MAX_RENDERED_ROWS / 8 // 100
     const large = MAX_RENDERED_ROWS // 800, the real worst case in view
-    const smallCost = mountRows(small)
-    const largeCost = mountRows(large)
+    // Minimum of several interleaved mounts of each size (#1708): host load
+    // only ever adds time to a sample, so the fastest of each size is the
+    // closest to its true cost, and interleaving small/large lets a load
+    // burst hit both. A single sample of each measured 28.5-29.3 on loaded
+    // hosts against the 24 bound, with true linear cost near 8.
+    const SAMPLES = 5
+    let smallCost = Infinity
+    let largeCost = Infinity
+    for (let i = 0; i < SAMPLES; i++) {
+      smallCost = Math.min(smallCost, mountRows(small))
+      largeCost = Math.min(largeCost, mountRows(large))
+    }
 
     const rowRatio = large / small // 8
     const costRatio = largeCost / smallCost
     expect(costRatio).toBeLessThan(rowRatio * 3) // fails past 24x -- linear is ~8x, quadratic ~64x
-  }, 30000) // generous for the same shared-runner reason as the #232 test above; not the property under test
+  }, 60000) // ten mounts plus warm-up; generous for the same shared-runner reason as the #232 test above, not the property under test
 })
 
 describe('a new row does not restripe the rows below it (#1308)', () => {

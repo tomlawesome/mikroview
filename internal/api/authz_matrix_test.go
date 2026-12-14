@@ -529,6 +529,7 @@ var authzMatrix = []routeExpectation{
 // silently describe an ever-smaller fraction of the API as routes get
 // added.
 func TestEveryRouteIsInTheAuthorizationMatrix(t *testing.T) {
+	t.Parallel()
 	declared := make(map[string]bool, len(authzMatrix))
 	for _, r := range authzMatrix {
 		declared[r.method+" "+r.path] = true
@@ -573,6 +574,7 @@ var retiredRoutes = []routeExpectation{
 // in the route table, and an admin -- who passes every tier check --
 // gets 404 from the running server.
 func TestRetiredRoutesAreAbsent(t *testing.T) {
+	t.Parallel()
 	registered := make(map[string]bool)
 	for _, p := range registeredRoutePatterns(t) {
 		registered[p] = true
@@ -609,6 +611,7 @@ func TestRetiredRoutesAreAbsent(t *testing.T) {
 // /api/tokens routes are gauntlet's (#1202) and covered by its own
 // suite, so they have no rows here.
 func TestAuthorizationMatrixIsEnforced(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	// The matrix covers the two MV_TEST_HOOKS routes, so the server it is
 	// driven against has to be one that registers them. Turning the flag
@@ -748,6 +751,7 @@ var bearerMuxRoutes = map[string][]string{
 // can only confirm the routes we already thought of -- it cannot notice
 // one that was added. Source is where "a route was added" is visible.
 func TestBearerMuxesServeOnlyTheirDeclaredRoutes(t *testing.T) {
+	t.Parallel()
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "gauntlet.go", nil, 0)
 	if err != nil {
@@ -838,6 +842,7 @@ var resetCodeSessionOpenPaths = map[string]bool{
 // checked on the endpoints somebody remembered would miss the next one
 // added.
 func TestResetCodeSessionReachesNothingButTheChangePasswordRoute(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.TestHooks = true
 	ts := httptest.NewServer(s.Routes())
