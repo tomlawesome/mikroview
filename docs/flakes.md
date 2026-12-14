@@ -321,13 +321,6 @@ own rather than swelling that entry's count.
 - 2026-11-27 · 5149fcdc (fix/v080-grammars, #1509, #1518, #1519 combined) · local `go test -count=1 ./internal/authe2e/` on a loaded host (load average about 80) · `review1202_test.go:161: binary started, but was expected to refuse`, while the test's own log showed the refusal error. It passed when run alone on the same tree.
 - 2026-12-08 · c14c36453 (feat/1445-account-holds, #1445, #1446) · local `go test -race ./internal/authe2e` on a loaded host · the same failure. It passed alone with `-race` on the same tree. Second sighting.
 
-## LiveTable.svelte.test.ts #728: row-render cost ratio over its bound under load (#1708)
-
-- 2026-11-27 · 24c271d31 (fix/1517-time-format, #1517) · local vitest on a loaded host (load average about 38) · the #728 row-render cost check measured an 8x ratio of 29.3 against a bound of 24. It passed when run alone on the same tree, and the change touches no table code.
-
-- 2026-12-13 · 76648bddc (batch-a into dev MR !1413) · pipeline 7426, `test:frontend` (job 88419) · `expected 28.553627767324134 to be less than 24`; the runner host's load was falling from about 33. The retry (job 88443) passed on the same commit.
-- 2026-12-13 · dae290f15 (batch-a into dev MR !1413) · pipeline 7437, `test:frontend` (job 88625) · `expected 28.852739432214506 to be less than 24`. Third sighting: #1708.
-
 ## live-sign-in-motion.mjs: the 300 ms sign-out canvas check
 
 - 2026-12-01 · de6c3ea1d (fix/1602-audit-tests, #1602 test fixes) · local live run · the 300 ms canvas check after sign-out failed on the first run and passed on the rerun of the same tree, before the script was changed.
