@@ -18,6 +18,27 @@ rewritten.
 
 ## [0.8.0] - 2026-12-14
 
+### Breaking changes
+
+- **The accounts file changes format, and cannot be rolled back to 0.7.x**
+  (#1565, #1582). The first time this version saves the accounts, earlier
+  releases can no longer read them. Take a backup of the accounts before you
+  upgrade. Going back means restoring that backup.
+
+- **RouterOS 7.23 is now the minimum** (#1601). Upgrade RouterOS on each
+  router first.
+
+- **Paste the new setup block again on each router** (#1589, #1577). Every
+  router must have the new block pasted in again in this release.
+
+- **API errors are now JSON** (#1502). Every error body from `/api/` is
+  RFC 9457 problem details, not plain text. If a script reads the body as
+  text, change it to read `detail` from the JSON.
+
+- **Unlocking another account needs the admin's password** (#1445). Scripts
+  that call `POST /api/auth/users/{id}/unlock` must send the calling admin's
+  own `password` in the body, or they get 401.
+
 ### Added
 
 - **Firewall and port-forward rules scoped by `in-interface-list` are now judged
@@ -321,13 +342,12 @@ rewritten.
   off the edge, and if it fits neither way it scrolls inside itself. It
   moves with the list when you scroll, and closes when its (i) scrolls out
   of view.
-- **Paste the new setup block again on each router** (#1589). Pasted
+- **The setup block no longer loses lines on the router** (#1589). Pasted
   whole, the old block lost the start of every line that arrived while a
   `/tool fetch` was printing its progress, so the push and backup scripts
   were never saved. The block is now wrapped in `{` … `}`, so the router
   reads all of it before running any of it. Pasting the new block once also
-  enrols a router set up with v0.7.1 or earlier that never enrolled; every
-  router is asked to paste again in this release anyway, for #1577 below.
+  enrols a router set up with v0.7.1 or earlier that never enrolled.
 - **The setup block's parts run in a safer order** (#1591). They run
   certificate, logs, push, backup: the enrol line now comes before anything
   that posts to MikroView. The first push and backup start in the
@@ -464,8 +484,8 @@ rewritten.
   had no tagged release since June 2024, so its fix for GO-2026-6278 never
   shipped and the advisory was recorded as not affected (#1558). That record
   is gone. The feed behaves as before: same keep-alive, message size limit,
-  close codes and same-origin rule. The `security:govulncheck` gate now also
-  fails when govulncheck's output is empty or cut short, instead of reading
+  close codes and same-origin rule. The check of the Go dependencies against
+  known vulnerabilities now also fails when its output is empty or cut short, instead of reading
   it as "nothing found".
 - **A huge rule export no longer ties up a CPU** (#1602). Working out
   each rule's log-prefix, and which rules a render can pick out by
