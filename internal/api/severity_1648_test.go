@@ -22,6 +22,7 @@ type rawProblems struct {
 }
 
 func TestConfigProblemSeverityWireValue1648HistoryHeld(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.HistoryControl = offWithFilesHistory()
 	ts := httptest.NewServer(asAdmin(s.mux()))
@@ -45,6 +46,7 @@ func TestConfigProblemSeverityWireValue1648HistoryHeld(t *testing.T) {
 }
 
 func TestConfigProblemSeverityWireValue1648RouterBackupSwitch(t *testing.T) {
+	t.Parallel()
 	sw := &fakeRouterBackupSwitch{port: "47022"}
 	_, _, ts, admin := routerBackupSwitchServer(t, sw)
 
@@ -76,6 +78,7 @@ func TestConfigProblemSeverityWireValue1648RouterBackupSwitch(t *testing.T) {
 }
 
 func TestConfigProblemSeverityIsANamedStringType1648(t *testing.T) {
+	t.Parallel()
 	f, ok := reflect.TypeOf(ConfigProblem{}).FieldByName("Severity")
 	if !ok {
 		t.Fatal("ConfigProblem has no Severity field")
@@ -90,6 +93,7 @@ func TestConfigProblemSeverityIsANamedStringType1648(t *testing.T) {
 
 // The generated TypeScript carries the severity union and the code constant.
 func TestConfigProblemSeverityGeneratedIntoApiGen1648(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile("../../frontend/src/lib/api.gen.ts")
 	if err != nil {
 		t.Fatal(err)

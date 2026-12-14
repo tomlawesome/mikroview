@@ -151,6 +151,7 @@ func fuExpectedFlag(t *testing.T, s *Server) flags.Flag {
 // Changing expected to another verdict takes the destinations back, and the
 // withdrawal is on disk before the answer.
 func TestFollowupDurableExpectedVerdictChangedAwayWithdrawalIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	fb := durableFlags(t, s)
 	db := fuDefinitions(t, s)
@@ -178,6 +179,7 @@ func TestFollowupDurableExpectedVerdictChangedAwayWithdrawalIsOnDiskBeforeTheAns
 
 // A request that takes permitted destinations back saves definitions first.
 func TestFollowupDurableOrderWithdrawalSavesDefinitionsBeforeFlags(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, method, path, body string
 	}{
@@ -207,6 +209,7 @@ func TestFollowupDurableOrderWithdrawalSavesDefinitionsBeforeFlags(t *testing.T)
 // Setting expected saves flags first: the flag recording why destinations
 // are permitted must be on disk before the destinations are.
 func TestFollowupDurableOrderSetExpectedSavesFlagsBeforeDefinitions(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	log, _ := fuOrdered(t, s)
 	f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
@@ -224,6 +227,7 @@ func TestFollowupDurableOrderSetExpectedSavesFlagsBeforeDefinitions(t *testing.T
 // -- #1705: the order holds however long since either store last saved.
 
 func TestFollowupDurableOrderHoldsPastBothMinimumGaps(t *testing.T) {
+	t.Parallel()
 	t.Run("set expected saves flags before definitions", func(t *testing.T) {
 		s, _ := newTestServer(t)
 		log, _ := fuOrdered(t, s)
@@ -376,6 +380,7 @@ func TestFollowupDurableOrderNothingStaysHeldAfterTheRequest(t *testing.T) {
 // request's saves then the other's, each in its own order. Past both gaps,
 // so the background writers are free to save at once.
 func TestFollowupDurableOrderConcurrentPermitAndWithdrawal(t *testing.T) {
+	t.Parallel()
 	// permit: flags, then definitions; withdrawal: definitions, then
 	// flags. The first store may save more than once (its writer saving
 	// one step of the change, the flush the rest); that is valid order.

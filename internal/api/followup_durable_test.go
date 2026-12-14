@@ -86,6 +86,7 @@ func fuShortSaveTimeout(t *testing.T) {
 // -- A7-F1: host marks and baseline expected statements
 
 func TestFollowupDurableHostMarkIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	b := persisttest.NewCountingBackend()
 	s := fuHostsServer(t, b)
 	mustFlush(t, s.Hosts.Flush)
@@ -105,6 +106,7 @@ func TestFollowupDurableHostMarkIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestFollowupDurableHostUnmarkIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	b := persisttest.NewCountingBackend()
 	s := fuHostsServer(t, b)
 	if _, err := s.Hosts.Mark(fuHostKey, hosts.MarkIntended, "the lab NAS", "u"); err != nil {
@@ -126,6 +128,7 @@ func TestFollowupDurableHostUnmarkIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestFollowupDurableBaselineExpectedIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	b := persisttest.NewCountingBackend()
 	s := fuBaselineServer(t, b)
 	mustFlush(t, s.Baseline.Flush)
@@ -145,6 +148,7 @@ func TestFollowupDurableBaselineExpectedIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestFollowupDurableBaselineUnexpectedIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	b := persisttest.NewCountingBackend()
 	s := fuBaselineServer(t, b)
 	if _, err := s.Baseline.Expect(fuBaselineKey(), "nightly sync", "u"); err != nil {
@@ -206,6 +210,7 @@ func TestFollowupDurableHostAndBaselineWritesWarnWhenTheSaveFails(t *testing.T) 
 
 // Guard: the normal success path, with a live backend, is unchanged.
 func TestFollowupDurableHostAndBaselineHandlersKeepTheirAnswers(t *testing.T) {
+	t.Parallel()
 	hb := persisttest.NewCountingBackend()
 	hs := fuHostsServer(t, hb)
 	rec := op(t, hs, http.MethodPut, "/api/hosts/"+fuHostKey+"/mark", `{"kind":"dismissed","reason":""}`)
@@ -278,6 +283,7 @@ func fuInverted(t *testing.T, b persist.Backend) int {
 }
 
 func TestFollowupDurableExpectedVerdictPermitsAreOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	durableFlags(t, s)
 	db := fuDefinitions(t, s)
@@ -295,6 +301,7 @@ func TestFollowupDurableExpectedVerdictPermitsAreOnDiskBeforeTheAnswer(t *testin
 }
 
 func TestFollowupDurableExpectedVerdictUndoWithdrawalIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	durableFlags(t, s)
 	db := fuDefinitions(t, s)
@@ -319,6 +326,7 @@ func TestFollowupDurableExpectedVerdictUndoWithdrawalIsOnDiskBeforeTheAnswer(t *
 
 // Guard: the verdict's own answer and the flags-side save are unchanged.
 func TestFollowupDurableExpectedVerdictKeepsItsAnswer(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	b := durableFlags(t, s)
 	f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
@@ -428,6 +436,7 @@ func TestFollowupDurableVerdictWaitsForAStalledVerdictSave(t *testing.T) {
 
 // Guard: the lock is free again once a verdict has been answered.
 func TestFollowupDurableVerdictReleasesTheWatchlistLockWhenDone(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
 	for _, c := range []struct{ m, p, b string }{

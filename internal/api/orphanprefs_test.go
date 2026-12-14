@@ -246,6 +246,7 @@ func TestSweepOrphanedPreferencesLeavesEverythingWhenAccountsHoldNone(t *testing
 }
 
 func TestSweepOrphanedPreferencesLeavesEverythingWhenAccountsAreNotPersisted(t *testing.T) {
+	t.Parallel()
 	accounts, err := gauntlet.OpenStore(nil, gauntlet.Options{
 		ProductName:  ProductName,
 		OnSetupCode:  gauntlet.SetupCodeFunc(func(string) {}),
@@ -272,6 +273,7 @@ func TestSweepOrphanedPreferencesLeavesEverythingWhenAccountsAreNotPersisted(t *
 }
 
 func TestSweepOrphanedPreferencesToleratesMissingStores(t *testing.T) {
+	t.Parallel()
 	accounts, ids := accountsWithEveryKind(t)
 	st, b := newPrefsStore(t)
 	mustMergePrefs(t, st, "no-such-account")
@@ -335,6 +337,7 @@ func TestSweepOrphanedPreferencesFailedSaveKeepsEveryRecordLogsAnErrorAndReturns
 // The same username remade after a deletion has a new id and does not
 // inherit the old record.
 func TestSweepOrphanedPreferencesMatchesByIDNotUsername(t *testing.T) {
+	t.Parallel()
 	accounts, _ := accountsWithEveryKind(t)
 	now := time.Now()
 	old, err := accounts.CreateUser("frank", fixtureUserPassword, gauntlet.RoleUser, now)

@@ -28,6 +28,7 @@ import (
 var httpErrorExceptions = map[string]string{}
 
 func TestNoHTTPErrorCallsInNonTestSources(t *testing.T) {
+	t.Parallel()
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
@@ -91,12 +92,14 @@ func requireProblem(t *testing.T, resp *http.Response, status int, detail string
 }
 
 func TestProblemDetails400BadDeviceName(t *testing.T) {
+	t.Parallel()
 	_, ts, admin := deviceTestServer(t)
 	resp := postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "has a space"})
 	requireProblem(t, resp, http.StatusBadRequest, "name must be 1 to 64 characters from letters, digits, '.', '_' and '-'")
 }
 
 func TestProblemDetails403NonAdminDeviceDelete(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
 	postJSON(t, admin, ts.URL+"/api/auth/users", createUserRequest{Username: "viewer", Password: fixtureUserPassword, Role: "user"}).Body.Close()
@@ -109,12 +112,14 @@ func TestProblemDetails403NonAdminDeviceDelete(t *testing.T) {
 }
 
 func TestProblemDetails404UnknownDeviceDelete(t *testing.T) {
+	t.Parallel()
 	_, ts, admin := deviceTestServer(t)
 	resp := deleteNoBody(t, admin, ts.URL+"/api/devices/nope")
 	requireProblem(t, resp, http.StatusNotFound, device.ErrDeviceNotFound.Error())
 }
 
 func TestProblemDetails409DuplicateDevice(t *testing.T) {
+	t.Parallel()
 	_, ts, admin := deviceTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
 	resp := postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"})
@@ -122,6 +127,7 @@ func TestProblemDetails409DuplicateDevice(t *testing.T) {
 }
 
 func TestProblemDetails413PreferencesRecordTooLarge(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -143,6 +149,7 @@ func TestProblemDetails413PreferencesRecordTooLarge(t *testing.T) {
 }
 
 func TestProblemDetails500DeviceSaveFails(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	reg, err := device.OpenRegistryWithBackend(unsavableBackend{}, nil)
 	if err != nil {
@@ -156,6 +163,7 @@ func TestProblemDetails500DeviceSaveFails(t *testing.T) {
 // TestOpenAPIErrorResponseIsProblemJSON: the shared ErrorText response
 // declares application/problem+json with a schema of the four fields.
 func TestOpenAPIErrorResponseIsProblemJSON(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile(openAPIPath)
 	if err != nil {
 		t.Fatal(err)

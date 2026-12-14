@@ -13,6 +13,7 @@ import (
 // depend on internet access being available in the test environment.
 // The success path (real Shodan/AbuseIPDB responses) isn't covered here.
 func TestHandleIPLookupRejectsNonPublicIP(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()

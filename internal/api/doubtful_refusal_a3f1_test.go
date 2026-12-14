@@ -14,6 +14,7 @@ import (
 // hide-sensitive export carries. The analyse route answers success, not a
 // rejection. Addresses are RFC 5737.
 func TestTuneLoggingAnalyseAcceptsNtpAuthKeyA3F1(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	setDeviceFirstSeen(s, 25*time.Hour)
 	ts := httptest.NewServer(asUser(s.mux()))

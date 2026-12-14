@@ -36,6 +36,7 @@ func auditEntriesFor(t *testing.T, admin *http.Client, ts *httptest.Server, acti
 const partialDeleteSentence = "the on-disk event history files could not all be deleted -- see the server log"
 
 func TestHistoryFilesDeleteEverythingRecordsWhatWasHeld(t *testing.T) {
+	t.Parallel()
 	ctl := offWithFilesHistory()
 	_, ts, admin := historyFilesServer(t, ctl)
 
@@ -53,6 +54,7 @@ func TestHistoryFilesDeleteEverythingRecordsWhatWasHeld(t *testing.T) {
 }
 
 func TestHistoryFilesPartialDeleteIsAuditedWithWhatIsLeft(t *testing.T) {
+	t.Parallel()
 	ctl := offWithFilesHistory()
 	ctl.deleteErr = errors.New("remove failed")
 	ctl.leftAfterDelete = &HistoryHeld{Days: 12, Oldest: "2026-08-21", Newest: "2026-09-02", Bytes: 400000000}
@@ -79,6 +81,7 @@ func TestHistoryFilesPartialDeleteIsAuditedWithWhatIsLeft(t *testing.T) {
 }
 
 func TestHistoryFilesPartialDeleteWithUnreadableRemainderIsAudited(t *testing.T) {
+	t.Parallel()
 	ctl := offWithFilesHistory()
 	ctl.deleteErr = errors.New("remove failed")
 	ctl.leftAfterDelete = nil
@@ -101,6 +104,7 @@ func TestHistoryFilesPartialDeleteWithUnreadableRemainderIsAudited(t *testing.T)
 // What was held could not be read, and then could: whether anything went is
 // unknown, so the entry says so rather than claiming nothing was held.
 func TestHistoryFilesFailedDeleteWithUnreadableStartIsAudited(t *testing.T) {
+	t.Parallel()
 	ctl := offWithFilesHistory()
 	ctl.state.Held = nil
 	ctl.deleteErr = errors.New("remove failed")
@@ -121,6 +125,7 @@ func TestHistoryFilesFailedDeleteWithUnreadableStartIsAudited(t *testing.T) {
 // An error that removed nothing changed nothing, so there is nothing to
 // record.
 func TestHistoryFilesDeleteThatRemovedNothingIsNotAudited(t *testing.T) {
+	t.Parallel()
 	t.Run("same days and bytes before and after", func(t *testing.T) {
 		ctl := offWithFilesHistory()
 		same := *ctl.state.Held
@@ -153,6 +158,7 @@ func TestHistoryFilesDeleteThatRemovedNothingIsNotAudited(t *testing.T) {
 }
 
 func TestHistoryFilesRetryAfterAPartialDeleteRecordsWhatWasStillThere(t *testing.T) {
+	t.Parallel()
 	ctl := offWithFilesHistory()
 	ctl.deleteErr = errors.New("remove failed")
 	ctl.leftAfterDelete = &HistoryHeld{Days: 12, Oldest: "2026-08-21", Newest: "2026-09-02", Bytes: 400000000}
@@ -187,6 +193,7 @@ func TestHistoryFilesRetryAfterAPartialDeleteRecordsWhatWasStillThere(t *testing
 
 // Unchanged: the refusals leave no delete entry.
 func TestHistoryFilesDeleteRefusalsLeaveNoEntry(t *testing.T) {
+	t.Parallel()
 	t.Run("history on", func(t *testing.T) {
 		ctl := keyedHistory()
 		_, ts, admin := historyFilesServer(t, ctl)
@@ -227,6 +234,7 @@ func TestHistoryFilesDeleteRefusalsLeaveNoEntry(t *testing.T) {
 // Two deletes at once: both answer 200, and the audit log tells the truth
 // once -- one entry names what was held, the other says nothing was.
 func TestHistoryFilesDeleteSentTwiceAtOnceIsAuditedOnce(t *testing.T) {
+	t.Parallel()
 	ctl := offWithFilesHistory()
 	ctl.deleteDelay = 150 * time.Millisecond
 	_, ts, admin := historyFilesServer(t, ctl)

@@ -35,6 +35,7 @@ func vaultWithOnePush(t *testing.T) *backupvault.Vault {
 }
 
 func TestRouterBackupsListReportsDisabledWithNoKey(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -70,6 +71,7 @@ func TestRouterBackupsListReportsDisabledWithNoKey(t *testing.T) {
 // SetupInstance.BackupKeyUnreadable rather than derived from Vault at
 // all (Vault.Enabled() cannot see the difference either way).
 func TestRouterBackupsListReportsKeyUnreadable(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.SetupInstance.BackupKeyUnreadable = true
 	ts := httptest.NewServer(s.Routes())
@@ -94,6 +96,7 @@ func TestRouterBackupsListReportsKeyUnreadable(t *testing.T) {
 }
 
 func TestRouterBackupsListReportsTheDropBoxPort(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Vault = vaultWithOnePush(t)
 	s.SetupInstance.BackupPort = func() string { return ":47022" }
@@ -116,6 +119,7 @@ func TestRouterBackupsListReportsTheDropBoxPort(t *testing.T) {
 }
 
 func TestRouterBackupsListNonAdminForbidden(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -146,6 +150,7 @@ func TestRouterBackupsListNonAdminForbidden(t *testing.T) {
 }
 
 func TestRouterBackupsListReportsGenerationsAndMissed(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Vault = vaultWithOnePush(t)
 	ts := httptest.NewServer(s.Routes())
@@ -181,6 +186,7 @@ func TestRouterBackupsListReportsGenerationsAndMissed(t *testing.T) {
 }
 
 func TestRouterBackupDownloadRoundTripsAndAudits(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Vault = vaultWithOnePush(t)
 	ts := httptest.NewServer(s.Routes())
@@ -227,6 +233,7 @@ func TestRouterBackupDownloadRoundTripsAndAudits(t *testing.T) {
 }
 
 func TestRouterBackupDownloadUnknownGenerationIs404(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Vault = vaultWithOnePush(t)
 	ts := httptest.NewServer(s.Routes())
@@ -244,6 +251,7 @@ func TestRouterBackupDownloadUnknownGenerationIs404(t *testing.T) {
 }
 
 func TestRouterBackupDownloadRejectsUnknownKind(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Vault = vaultWithOnePush(t)
 	ts := httptest.NewServer(s.Routes())
@@ -265,6 +273,7 @@ func TestRouterBackupDownloadRejectsUnknownKind(t *testing.T) {
 // thinks -- true while the disk is under the floor, false once it is
 // back above it -- so Settings can warn without a second call.
 func TestRouterBackupsListCarriesTheLowSpaceFlag(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	vault := vaultWithOnePush(t)
 	s.Vault = vault
@@ -329,6 +338,7 @@ func TestRouterBackupsListCarriesTheLowSpaceFlag(t *testing.T) {
 // an unmeasurable disk is not evidence the disk is full, and it is not
 // evidence the disk has room either.
 func TestRouterBackupsListUnaffectedByAFailedSpaceProbe(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	vault := vaultWithOnePush(t)
 	s.Vault = vault
@@ -401,6 +411,7 @@ func TestRouterBackupsListUnaffectedByAFailedSpaceProbe(t *testing.T) {
 // "deliver by" row reads the transport from this same response, a live
 // read of the store the wizard's commands render from.
 func TestRouterBackupsListReportsTheBackupTransport(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Setup = setup.New()
 	ts := httptest.NewServer(s.Routes())

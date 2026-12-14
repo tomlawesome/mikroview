@@ -46,6 +46,7 @@ func strictHistoryServer(t *testing.T) (*httptest.Server, *fakeHistoryControl) {
 const historyURLPath = "/api/settings/history"
 
 func TestStrictJSONHistorySettingsRefusesUnknownField(t *testing.T) {
+	t.Parallel()
 	ts, ctl := strictHistoryServer(t)
 	code, _, body := rawBody(t, http.DefaultClient, http.MethodPut, ts.URL+historyURLPath,
 		`{"enabled":true,"days":30,"maxBytes":1073741824,"retainForever":true}`)
@@ -61,6 +62,7 @@ func TestStrictJSONHistorySettingsRefusesUnknownField(t *testing.T) {
 }
 
 func TestStrictJSONHistorySettingsRefusesMisspeltField(t *testing.T) {
+	t.Parallel()
 	ts, ctl := strictHistoryServer(t)
 	// snake_case spelling of a real camelCase field, sent beside the right one.
 	code, _, body := rawBody(t, http.DefaultClient, http.MethodPut, ts.URL+historyURLPath,
@@ -80,6 +82,7 @@ func TestStrictJSONHistorySettingsRefusesMisspeltField(t *testing.T) {
 }
 
 func TestStrictJSONHistorySettingsKnownFieldsStillWork(t *testing.T) {
+	t.Parallel()
 	ts, ctl := strictHistoryServer(t)
 	code, _, body := rawBody(t, http.DefaultClient, http.MethodPut, ts.URL+historyURLPath,
 		`{"enabled":true,"days":30,"maxBytes":1073741824}`)
@@ -92,6 +95,7 @@ func TestStrictJSONHistorySettingsKnownFieldsStillWork(t *testing.T) {
 }
 
 func TestStrictJSONDeviceCreateRefusesUnknownField(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	code, _, body := rawBody(t, admin, http.MethodPost, ts.URL+"/api/devices",
 		`{"name":"hap-ax3","displayName":"Hall AP"}`)
@@ -104,6 +108,7 @@ func TestStrictJSONDeviceCreateRefusesUnknownField(t *testing.T) {
 }
 
 func TestStrictJSONDeviceCreateKnownFieldsStillWork(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	code, _, body := rawBody(t, admin, http.MethodPost, ts.URL+"/api/devices", `{"name":"hap-ax3"}`)
 	if code != http.StatusCreated {
@@ -116,6 +121,7 @@ func TestStrictJSONDeviceCreateKnownFieldsStillWork(t *testing.T) {
 }
 
 func TestStrictJSONPreferencesPatchRefusesUnknownField(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -138,6 +144,7 @@ func TestStrictJSONPreferencesPatchRefusesUnknownField(t *testing.T) {
 // prefs is an open object by design: keys inside it are the frontend's
 // and must keep being accepted. Only the document's own fields are strict.
 func TestStrictJSONPreferencesPatchKnownFieldsStillWork(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -155,6 +162,7 @@ func TestStrictJSONPreferencesPatchKnownFieldsStillWork(t *testing.T) {
 }
 
 func TestStrictJSONDefinitionCreateRefusesNestedUnknownField(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -171,6 +179,7 @@ func TestStrictJSONDefinitionCreateRefusesNestedUnknownField(t *testing.T) {
 }
 
 func TestStrictJSONDefinitionCreateRefusesTopLevelUnknownField(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -187,6 +196,7 @@ func TestStrictJSONDefinitionCreateRefusesTopLevelUnknownField(t *testing.T) {
 }
 
 func TestStrictJSONDefinitionCreateKnownFieldsStillWork(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -205,6 +215,7 @@ func TestStrictJSONDefinitionCreateKnownFieldsStillWork(t *testing.T) {
 // The refusal is the same kind of response the route already gives for a
 // body it cannot parse: same status, content type and message.
 func TestStrictJSONRefusalMatchesMalformedJSONResponse(t *testing.T) {
+	t.Parallel()
 	hist, _ := strictHistoryServer(t)
 	_, devTS, admin := deviceTestServer(t)
 	s := newAuthTestServer(t)

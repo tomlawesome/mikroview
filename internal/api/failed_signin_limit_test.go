@@ -13,6 +13,7 @@ import (
 // The users list does not carry the number, so a gauntlet release that
 // changes it must fail here.
 func TestDisabledSignInLimitIsTheNumberTheScreenStates(t *testing.T) {
+	t.Parallel()
 	if gauntlet.MaxConsecutiveLoginFailures != 50 {
 		t.Fatalf("gauntlet disables a sign-in after %d failures in a row; the people section says 50", gauntlet.MaxConsecutiveLoginFailures)
 	}

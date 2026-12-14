@@ -25,6 +25,7 @@ func historyPut(t *testing.T, inForce int, body string) (*http.Response, string,
 // the cap (#1512): the slider cannot draw it and a larger window than the
 // UI offers is not what the operator is told they are choosing.
 func TestHistorySettingsRefusesANewDaysAboveTheCap(t *testing.T) {
+	t.Parallel()
 	resp, body, ctl := historyPut(t, 30, `{"enabled":true,"days":366,"maxBytes":1073741824}`)
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("PUT days 366 with 30 in force returned %d, want 400: %s", resp.StatusCode, body)
@@ -38,6 +39,7 @@ func TestHistorySettingsRefusesANewDaysAboveTheCap(t *testing.T) {
 }
 
 func TestHistorySettingsAcceptsTheCap(t *testing.T) {
+	t.Parallel()
 	resp, body, ctl := historyPut(t, 30, `{"enabled":true,"days":365,"maxBytes":1073741824}`)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("PUT days 365 returned %d, want 200: %s", resp.StatusCode, body)
@@ -52,6 +54,7 @@ func TestHistorySettingsAcceptsTheCap(t *testing.T) {
 // 2026-11-27): the size cap can still be changed on an install that kept
 // 1000 days, and the days are stored as they were, not clamped.
 func TestHistorySettingsKeepsAnOverCapDaysAlreadyInForce(t *testing.T) {
+	t.Parallel()
 	resp, body, ctl := historyPut(t, 1000, `{"enabled":true,"days":1000,"maxBytes":2147483648}`)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("PUT days 1000 with 1000 in force returned %d, want 200: %s", resp.StatusCode, body)
@@ -71,6 +74,7 @@ func TestHistorySettingsKeepsAnOverCapDaysAlreadyInForce(t *testing.T) {
 // Only the value already in force is exempt. A different over-cap figure
 // is a new one, even when it is lower than what is stored.
 func TestHistorySettingsRefusesADifferentOverCapDays(t *testing.T) {
+	t.Parallel()
 	resp, body, ctl := historyPut(t, 1000, `{"enabled":true,"days":999,"maxBytes":1073741824}`)
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("PUT days 999 with 1000 in force returned %d, want 400: %s", resp.StatusCode, body)
@@ -88,6 +92,7 @@ func TestHistorySettingsRefusesADifferentOverCapDays(t *testing.T) {
 // does not set them: the endpoint puts them on the wire whatever the
 // control reports.
 func TestHistorySettingsGetCarriesTheBounds(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.HistoryControl = keyedHistory()
 

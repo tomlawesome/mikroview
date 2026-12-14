@@ -43,6 +43,7 @@ func deleteHistoryFiles(t *testing.T, c *http.Client, ts *httptest.Server, passw
 }
 
 func TestHistoryFilesDeleteRefusesAWrongPassword(t *testing.T) {
+	t.Parallel()
 	ctl := offWithFilesHistory()
 	_, ts, admin := historyFilesServer(t, ctl)
 
@@ -59,6 +60,7 @@ func TestHistoryFilesDeleteRefusesAWrongPassword(t *testing.T) {
 }
 
 func TestHistoryFilesDeleteRefusesWhileHistoryIsOn(t *testing.T) {
+	t.Parallel()
 	ctl := keyedHistory()
 	_, ts, admin := historyFilesServer(t, ctl)
 
@@ -75,6 +77,7 @@ func TestHistoryFilesDeleteRefusesWhileHistoryIsOn(t *testing.T) {
 }
 
 func TestHistoryFilesDeleteDeletesAndIsAudited(t *testing.T) {
+	t.Parallel()
 	ctl := offWithFilesHistory()
 	_, ts, admin := historyFilesServer(t, ctl)
 
@@ -108,6 +111,7 @@ func TestHistoryFilesDeleteDeletesAndIsAudited(t *testing.T) {
 // The re-check shares the password-recheck bucket, so a run of guesses
 // is stopped rather than left as an oracle behind a session cookie.
 func TestHistoryFilesDeleteIsRateLimited(t *testing.T) {
+	t.Parallel()
 	ctl := offWithFilesHistory()
 	_, ts, admin := historyFilesServer(t, ctl)
 

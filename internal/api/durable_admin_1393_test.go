@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -101,6 +102,7 @@ func seedWatch(t *testing.T, s *Server) decommission.Watch {
 }
 
 func TestDecommissionForceIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, b := durableDecommission(t)
 	w := seedWatch(t, s)
 
@@ -115,6 +117,7 @@ func TestDecommissionForceIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestDecommissionUndoIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, b := durableDecommission(t)
 	w := addWatch(t, s, "192.0.2.0/24", time.Now().Add(-6*time.Hour-30*time.Minute))
 	if len(s.Decommissions.Sweep(time.Now())) != 1 {
@@ -133,6 +136,7 @@ func TestDecommissionUndoIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestDecommissionDeleteIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, b := durableDecommission(t)
 	w := seedWatch(t, s)
 
@@ -146,6 +150,7 @@ func TestDecommissionDeleteIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestDecommissionCreateIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, b := durableDecommission(t)
 	mustFlush(t, s.Decommissions.Flush)
 	lab := ingest.IPAddressEntry{Address: "192.0.2.1/24", Network: "192.0.2.0", Interface: "ether3", Comment: "lab"}
@@ -164,6 +169,7 @@ func TestDecommissionCreateIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestFlagVerdictIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	b := durableFlags(t, s)
 	f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
@@ -180,6 +186,7 @@ func TestFlagVerdictIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestFlagVerdictUndoIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	b := durableFlags(t, s)
 	f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
@@ -197,6 +204,7 @@ func TestFlagVerdictUndoIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestFlagNoteIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	b := durableFlags(t, s)
 	f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
@@ -214,6 +222,7 @@ func TestFlagNoteIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestFlagClearAllIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	b := durableFlags(t, s)
 	f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
@@ -230,6 +239,7 @@ func TestFlagClearAllIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestExpectationForgetIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	b := durableFlags(t, s)
 	f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
@@ -254,6 +264,7 @@ func TestExpectationForgetIsOnDiskBeforeTheAnswer(t *testing.T) {
 // Undoing an expected verdict withdraws the permitted record and the
 // expectation; the saved document shows both gone.
 func TestExpectedVerdictUndoIsOnDiskBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	b := durableFlags(t, s)
 	f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
@@ -278,6 +289,7 @@ func TestExpectedVerdictUndoIsOnDiskBeforeTheAnswer(t *testing.T) {
 // Verdict "expected" with permitted evidence is one flush, and the
 // document it saves carries both the verdict and the permitted record.
 func TestExpectedVerdictWithEvidenceIsOneSaveWithBothHalves(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	b := durableFlags(t, s)
 	f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
@@ -304,6 +316,7 @@ func TestExpectedVerdictWithEvidenceIsOneSaveWithBothHalves(t *testing.T) {
 // A refused request does not flush: something else is left dirty with the
 // interval live, and the answer must not save it.
 func TestRefusedOperatorRequestsCauseNoSave(t *testing.T) {
+	t.Parallel()
 	s, b := durableDecommission(t)
 	w := seedWatch(t, s)
 	fb := durableFlags(t, s)
@@ -427,5 +440,97 @@ func TestAFailedOrStuckFlushStillAnswersSuccessAndWarns(t *testing.T) {
 				t.Errorf("no warning logged; log = %q", logged.String())
 			}
 		})
+	}
+}
+
+// savesAllOf is a counting backend that keeps every payload it saves, so
+// a test can check each document the disk ever held, not just the last.
+type savesAllOf struct {
+	*persisttest.CountingBackend
+	mu       sync.Mutex
+	payloads [][]byte
+}
+
+func (b *savesAllOf) Save(ctx context.Context, payload []byte, expect int64) (int64, error) {
+	v, err := b.CountingBackend.Save(ctx, payload, expect)
+	if err == nil {
+		b.mu.Lock()
+		b.payloads = append(b.payloads, payload)
+		b.mu.Unlock()
+	}
+	return v, err
+}
+
+func (b *savesAllOf) saved() [][]byte {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([][]byte(nil), b.payloads...)
+}
+
+// #1705 follow-up (pipeline of !1421, job 89925): an expected verdict
+// changes the flags store twice -- the verdict and its expectation, then,
+// once the watchlist entry exists, the record of what it permitted. The
+// flags store's own writer must not save between the two: a crash there
+// leaves a flag judged expected, its suppression live, and nothing on the
+// ledger or the watchlist for what it declared normal. The writer here
+// has no interval left to wait (its store opened on a saved document and
+// has not saved since), and the definitions store's change hook, which
+// runs between the two flags changes, gives it time to save if it can.
+func TestExpectedVerdictNeverSavesTheVerdictWithoutItsPermittedRecord(t *testing.T) {
+	t.Parallel()
+	s, _ := newTestServer(t)
+	b := &savesAllOf{CountingBackend: persisttest.NewCountingBackend()}
+
+	seed, err := flags.OpenWithBackend(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	size := 3
+	seed.AddEmission(flags.TypeInternalRecon, "203.0.113.50", "3 distinct internal destinations in 60s", nil,
+		flags.Evidence{Pairs: []flags.HostPort{{Host: "198.51.100.10", Port: 445}}, PairsTotal: 1}, "", false, &size, time.Now())
+	if err := seed.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	fs := reopenFlags(t, b)
+	t.Cleanup(func() { _ = fs.Close(context.Background()) })
+	s.Flags = fs
+	list := fs.List()
+	if len(list) != 1 {
+		t.Fatalf("flags after reopening = %+v, want the one seeded", list)
+	}
+	f := list[0]
+	before := b.Saves()
+
+	s.Definitions.SetOnChange(func() {
+		deadline := time.Now().Add(time.Second)
+		for b.Saves() == before && time.Now().Before(deadline) {
+			time.Sleep(2 * time.Millisecond)
+		}
+	})
+
+	rec := op(t, s, http.MethodPost, "/api/flags/"+f.ID+"/verdict", `{"verdict":"expected"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("verdict = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	complete := 0
+	for i, p := range b.saved() {
+		mem := persisttest.NewCountingBackend()
+		if _, err := mem.Save(context.Background(), p, 0); err != nil {
+			t.Fatal(err)
+		}
+		doc := reopenFlags(t, mem)
+		got, _ := doc.Get(f.ID)
+		if got.Verdict != flags.VerdictExpected {
+			continue
+		}
+		ex, ok := doc.Expectation(flags.TypeInternalRecon, "203.0.113.50")
+		if !ok || len(ex.Permitted) != 1 {
+			t.Errorf("save %d holds the expected verdict with expectation %+v (found %v): the permitted record is missing", i+1, ex, ok)
+			continue
+		}
+		complete++
+	}
+	if complete == 0 {
+		t.Error("no save holds the expected verdict with its permitted record, so the test checked nothing")
 	}
 }
