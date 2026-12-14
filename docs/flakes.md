@@ -360,3 +360,7 @@ own rather than swelling that entry's count.
 ## live-smoke: the live table does not refill (5 s) after the rule filter is cleared
 
 - 2026-12-13 · dae290f15 (batch-a into dev MR !1413) · pipeline 7437, `gate:scenarios 3/4` (job 88645) · `page.waitForFunction: Timeout 5000ms exceeded` at live-smoke.mjs:34, waiting for the row count to return after `input.rule` is emptied; the shard took 1,264 s. The retry (job 88664) passed on the same commit. First sighting.
+
+## live_stop_matching ignores-TERM child: dead within limit + 2 s (scripts, lint:script-tests)
+
+- 2026-12-14 · 3c29b2831 (batch-b catch-up MR !1419) · pipeline 7506, `lint:script-tests` (job 89281) · `FAIL live_stop_matching ignores-TERM child: dead within limit + 2 s (4062 ms)`; every other check passed. The retry (job 89343) passed on the same commit. First sighting.
