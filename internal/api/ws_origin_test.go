@@ -18,6 +18,7 @@ import (
 // a same-origin Origin are admitted; any other origin is refused with 403
 // before the upgrade, carrying the session cookie or not.
 func TestHandleWSOriginRule(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()

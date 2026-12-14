@@ -58,12 +58,6 @@ testing-and-ci skill (owner, 2026-09-08).
 
 - 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70421) · `dispatcher_test.go:60: timed out waiting for 1 batch(es), got 1`. The retry passed on the same commit.
 
-## internal/api: the package hits the 20 minute go test timeout (#1698)
-
-- 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70501) · `FAIL github.com/tomlawesome/mikroview/internal/api 1202.994s`, a test timeout dump of goroutines (httptest server in `Accept`), with `internal/authe2e` also taking 1171 s in the same run. The retry (job 70547) passed every test on the same commit; it failed only on the coverage ratchet, a real failure fixed in !1314.
-- 2026-12-11 · 81232c9ac (batch-b into dev MR !1394) · pipeline 7190, `test:go` (job 85269) · `panic: test timed out after 20m0s`, `FAIL github.com/tomlawesome/mikroview/internal/api 1204.547s`; no test was stuck (the one running had been going 0 s), and `internal/authe2e` took 1188 s in the same run. The package takes 830 to 880 s on a quieter runner. The retry (job 85336) passed on the same commit.
-- 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `test:go` (jobs 88186 and its retry 88342) · `panic: test timed out after 20m0s` in both `internal/api` and `internal/authe2e`, on a different running test each time; the runner host's load was about 37 on 32 cores. Third sighting: #1698.
-
 ## live-connection-states: goTo("Metrics") times out (10 s) under Firefox
 
 - 2026-11-27 · 467c8fd8 (dev, v0.7.1 preview MR !1292) · pipeline 5629, `gate:scenarios:firefox 1/4` (job 68248) · `goTo("Metrics") timed out waiting for card "metrics"`, with the card present but `offsetFromDeckTop: -686` (scrolled past). The rerun (job 68474) passed on the same commit.

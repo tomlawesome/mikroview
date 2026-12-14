@@ -14,6 +14,7 @@ import (
 )
 
 func TestParseRouterOSDuration(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		in   string
 		want time.Duration
@@ -37,6 +38,7 @@ func TestParseRouterOSDuration(t *testing.T) {
 }
 
 func TestParseRouterOSDurationRejectsGarbage(t *testing.T) {
+	t.Parallel()
 	for _, in := range []string{"", "not a duration", "5", "5x", "1h garbage"} {
 		if _, err := parseRouterOSDuration(in); err == nil {
 			t.Errorf("parseRouterOSDuration(%q) = nil error, want a rejection", in)
@@ -60,6 +62,7 @@ func applyIngest(t *testing.T, s *Server, device, body string) {
 // window is up, one over it (or one that has never handshaken) is down,
 // and the interface is up because at least one of its peers is.
 func TestHandleRouterOSWireguardDerivesState(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	applyIngest(t, s, "core", `{"kind":"wireguard-interface","page":1,"pages":1,"records":[{"name":"wg0","comment":"","publicKey":"","listenPort":51820}]}`)
 	applyIngest(t, s, "core", `{"kind":"wireguard-peer","page":1,"pages":1,"records":[
@@ -130,6 +133,7 @@ func TestHandleRouterOSWireguardDerivesState(t *testing.T) {
 // interface named by wireguard-interface with no wireguard-peer push at
 // all must report unknown, not down.
 func TestHandleRouterOSWireguardUnknownWhenPeerKindNeverPushed(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	applyIngest(t, s, "core", `{"kind":"wireguard-interface","page":1,"pages":1,"records":[{"name":"wg0","comment":"","publicKey":"","listenPort":51820}]}`)
 
@@ -164,6 +168,7 @@ func TestHandleRouterOSWireguardUnknownWhenPeerKindNeverPushed(t *testing.T) {
 // interfaces at all, and a caller reads that as unknown rather than
 // "down" or "no WireGuard configured".
 func TestHandleRouterOSWireguardNoDataAtAll(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -223,6 +228,7 @@ func peerKeys(t *testing.T, peers []struct {
 // interface's peers under the other, and each interface's own State
 // must depend only on the peers actually attributed to it.
 func TestHandleRouterOSWireguardAttributesPeersByInterfaceField(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	applyIngest(t, s, "core", `{"kind":"wireguard-interface","page":1,"pages":1,"records":[
 	  {"name":"wg0","comment":"","publicKey":"","listenPort":51820},
@@ -273,6 +279,7 @@ func TestHandleRouterOSWireguardAttributesPeersByInterfaceField(t *testing.T) {
 // interface field on any peer: every peer still attaches to every
 // interface, rather than to none.
 func TestHandleRouterOSWireguardFallsBackWithoutInterfaceField(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	applyIngest(t, s, "core", `{"kind":"wireguard-interface","page":1,"pages":1,"records":[
 	  {"name":"wg0","comment":"","publicKey":"","listenPort":51820},
@@ -313,6 +320,7 @@ func TestHandleRouterOSWireguardFallsBackWithoutInterfaceField(t *testing.T) {
 // session present in the push is state "up", with Since estimated from
 // the reported uptime.
 func TestHandleRouterOSPPPActive(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	applyIngest(t, s, "core", `{"kind":"ppp-active","page":1,"pages":1,"records":[
 	  {"name":"branch-l2tp","service":"l2tp","address":"10.20.0.5","callerId":"203.0.113.44","uptime":"1h0m0s"}
@@ -359,6 +367,7 @@ func TestHandleRouterOSPPPActive(t *testing.T) {
 // pushed ppp-active: available false, and an empty (never null) array
 // -- absence of a push is not the same claim as "no sessions are up".
 func TestHandleRouterOSPPPActiveNoDataAtAll(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()

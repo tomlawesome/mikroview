@@ -75,6 +75,7 @@ const exportHeader1628 = "# 2026/09/01 10:00:00 by RouterOS 7.24.1\n/ip firewall
 // e-acute as `\C3\A9` or as the character itself; the log-prefix is quoted the
 // same way.
 func TestRenderCommandQuotesNonASCII1628(t *testing.T) {
+	t.Parallel()
 	const want = `/ip firewall filter set [find comment="say \"hi\" \$x \\ caf\C3\A9"] log=yes log-prefix="X|a|"`
 	for name, comment := range map[string]string{
 		"as the router writes it": `say \"hi\" \$x \\ caf\C3\A9`,
@@ -99,6 +100,7 @@ func TestRenderCommandQuotesNonASCII1628(t *testing.T) {
 // filter rule whose comment holds `\n` is accepted, and its command writes
 // the line feed as `\0A`, never raw.
 func TestRenderCommandForACommentWithAnEscapedNewline1628(t *testing.T) {
+	t.Parallel()
 	out := renderOK1628(t, exportHeader1628+`add action=drop chain=forward comment="line1\nline2" log=yes log-prefix="X|a|"`+"\n", []int{0})
 	if want := `/ip firewall filter set [find comment="line1\0Aline2"] log=yes log-prefix="X|a|"`; out.Commands != want {
 		t.Errorf("Commands:\n got  %s\n want %s", out.Commands, want)
@@ -113,6 +115,7 @@ func TestRenderCommandForACommentWithAnEscapedNewline1628(t *testing.T) {
 // across its wrapping, and the annotated text keeps everything outside the
 // rules as it was.
 func TestRenderWrappedExport1628(t *testing.T) {
+	t.Parallel()
 	text := wrappedExport1628(t)
 	out := renderOK1628(t, text, []int{0, 6, 10, 11})
 	if out.Changed != 4 {
@@ -159,6 +162,7 @@ func TestRenderWrappedExport1628(t *testing.T) {
 // every-packet flag comes from a connection-state the router wrapped onto the
 // next line (rules 0, 8 and 10); rule 7's `new` does not set it.
 func TestAnalyseWrappedExport1628(t *testing.T) {
+	t.Parallel()
 	status, raw := post1628(t, "/api/tune-logging/analyse", wrappedExport1628(t), nil, func(s *Server) { setDeviceFirstSeen(s, 25*time.Hour) })
 	if status != http.StatusOK {
 		t.Fatalf("status = %d: %s", status, raw)
@@ -193,6 +197,7 @@ func TestAnalyseWrappedExport1628(t *testing.T) {
 // TestRenderWrappedSecretIsRefused1628: a secret whose key the router wrapped
 // is refused like any other, with no part of it in the answer.
 func TestRenderWrappedSecretIsRefused1628(t *testing.T) {
+	t.Parallel()
 	text := exportHeader1628 + "add action=drop chain=forward comment=x\n" +
 		"/ppp secret\nadd name=vpn-user pass\\\n    word=\"fake-example-value\"\n"
 	for _, path := range []string{"/api/tune-logging/render", "/api/tune-logging/analyse"} {

@@ -18,6 +18,7 @@ import (
 // counter that falls (a reboot) restarts the count rather than going
 // negative or losing what came before.
 func TestFiredSinceAcrossMidnightAndAReboot(t *testing.T) {
+	t.Parallel()
 	midnight := time.Date(2026, 10, 1, 0, 0, 0, 0, time.Local)
 	at := func(h, m int) time.Time {
 		return midnight.Add(time.Duration(h)*time.Hour + time.Duration(m)*time.Minute)
@@ -51,6 +52,7 @@ func TestFiredSinceAcrossMidnightAndAReboot(t *testing.T) {
 }
 
 func TestFlagsCountedPerFeedLabel(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	all := []flags.Flag{
 		{Type: flags.TypeKnownBadIP, Detail: "matches Spamhaus DROP (1.10.16.0/20)", LastSeen: now.Add(-time.Hour)},
@@ -67,6 +69,7 @@ func TestFlagsCountedPerFeedLabel(t *testing.T) {
 // summed; flags only for the lists MikroView flags from; and a list the
 // router stops holding goes back to off.
 func TestBlocklistLedgerFollowsThePushes(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := blocklistTestServer(t, "7.24.4")
 	raw := func(from, to int) string {
 		return `{"kind":"raw-rule","page":1,"pages":1,"records":[` +
@@ -101,6 +104,7 @@ func TestBlocklistLedgerFollowsThePushes(t *testing.T) {
 // list with entries, through the real ingest endpoint; it survives a
 // restart; and a push with nothing loaded witnesses nothing.
 func TestBlocklistWitnessIsRecordEight(t *testing.T) {
+	t.Parallel()
 	ts, s, token := ingestTestServer(t, "rb5009")
 	path := filepath.Join(t.TempDir(), "setup.json")
 	ledger, err := setup.Open(path)

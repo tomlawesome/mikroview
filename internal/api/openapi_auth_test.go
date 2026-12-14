@@ -134,6 +134,7 @@ func gauntletOperations(t *testing.T) map[string]string {
 // gauntlet and main.go register for these prefixes is in the document with
 // its method, and the document lists none under them that is not registered.
 func TestOpenAPIDescribesTheSignInTokenAndCARoutes(t *testing.T) {
+	t.Parallel()
 	registered := gauntletOperations(t)
 	_, documented := loadOpenAPI(t)
 
@@ -168,6 +169,7 @@ func TestOpenAPIDescribesTheSignInTokenAndCARoutes(t *testing.T) {
 // (4xx/5xx, after resolving a components/responses $ref) offers
 // application/problem+json with the ProblemDetails schema.
 func TestOpenAPISignInAndTokenErrorsAreProblemJSON(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile(openAPIPath)
 	if err != nil {
 		t.Fatal(err)

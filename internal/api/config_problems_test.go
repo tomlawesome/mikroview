@@ -21,6 +21,7 @@ import (
 // written. The refusal it claimed to cover is now
 // TestConfigProblemsRefusesACallerWithNoSession, below.
 func TestConfigProblemsServesAnAdmin(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.ConfigProblems = []ConfigProblem{{
 		Code: "CFG-0010", Key: "store.retention",
@@ -55,6 +56,7 @@ func TestConfigProblemsServesAnAdmin(t *testing.T) {
 // internal/config's canary test: even if a future rule started quoting a
 // value, this asserts it doesn't reach the wire.
 func TestConfigProblemsNeverEchoesSecrets(t *testing.T) {
+	t.Parallel()
 	const canary = "CANARY-d34db33f"
 
 	s, _ := newTestServer(t)
@@ -89,6 +91,7 @@ func TestConfigProblemsNeverEchoesSecrets(t *testing.T) {
 // nothing. Config problems name config keys, filesystem paths, the OIDC
 // issuer and SMTP hosts -- an infrastructure map.
 func TestConfigProblemsRefusesACallerWithNoSession(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.ConfigProblems = []ConfigProblem{{
 		Code: "CFG-0010", Key: "store.retention",
@@ -113,6 +116,7 @@ func TestConfigProblemsRefusesACallerWithNoSession(t *testing.T) {
 // that is true, gone the moment the files are deleted or history is
 // turned back on.
 func TestConfigProblemsReportHistoryHeldWhileOff(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ctl := offWithFilesHistory()
 	s.HistoryControl = ctl

@@ -39,6 +39,7 @@ func rulesPage1627(t *testing.T, base string, cl *http.Client) []map[string]any 
 // TestIngestKeepsRuleIDsAndTheRulesEndpointReturnsThem1627 is behaviours 2 and
 // 21: ids come back as sent, and a record with none answers "" as before.
 func TestIngestKeepsRuleIDsAndTheRulesEndpointReturnsThem1627(t *testing.T) {
+	t.Parallel()
 	ts, _, raw := ingestTestServer(t, "router-7")
 	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
 		`{"ordinal":0,"id":"*3","chain":"input","action":"drop","dynamic":false},` +
@@ -75,6 +76,7 @@ func TestIngestKeepsRuleIDsAndTheRulesEndpointReturnsThem1627(t *testing.T) {
 // HTTP: 400, the error names id and does not repeat the value, and the table
 // already held stays.
 func TestIngestBadRuleIDRefusesThePageAndKeepsTheTable1627(t *testing.T) {
+	t.Parallel()
 	ts, _, raw := ingestTestServer(t, "router-7")
 	good := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
 		`{"ordinal":0,"id":"*3","chain":"input","action":"drop","dynamic":false}]}`
