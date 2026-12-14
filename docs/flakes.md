@@ -358,3 +358,7 @@ own rather than swelling that entry's count.
 ## live_stop_matching ignores-TERM child: dead within limit + 2 s (scripts, lint:script-tests)
 
 - 2026-12-14 · 3c29b2831 (batch-b catch-up MR !1419) · pipeline 7506, `lint:script-tests` (job 89281) · `FAIL live_stop_matching ignores-TERM child: dead within limit + 2 s (4062 ms)`; every other check passed. The retry (job 89343) passed on the same commit. First sighting.
+
+## TestExpectedVerdictWithEvidenceIsOneSaveWithBothHalves: 2 saves, want one (internal/api)
+
+- 2026-12-14 · b15f01807 (batch-b into dev MR !1421) · pipeline 7534, `test:go` (job 89925) · `durable_admin_1393_test.go:303: saves during the request = 2, want exactly one flush` after 1.55 s. Not a flake: the flags store's writer saved between the verdict and its permitted record once its 1 s interval had passed (#1705 follow-up); fixed on fix/v080-ci-flakes.
