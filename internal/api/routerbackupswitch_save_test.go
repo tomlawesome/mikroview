@@ -197,6 +197,7 @@ func TestRouterBackupSwitchCloseThatCannotBeSavedChangesNothing(t *testing.T) {
 }
 
 func TestRouterBackupSwitchOpenThatCannotBeSavedClosesTheBoxAgain(t *testing.T) {
+	t.Parallel()
 	sw := &fakeRouterBackupSwitch{port: "47022"}
 	s, notifier, ts, admin, b := failableSwitchServer(t, sw)
 	prev := seedPosition(t, s, false)
@@ -218,6 +219,7 @@ func TestRouterBackupSwitchOpenThatCannotBeSavedClosesTheBoxAgain(t *testing.T) 
 }
 
 func TestRouterBackupSwitchOpenThatCannotBeSavedLeavesAnAlreadyOpenBoxOpen(t *testing.T) {
+	t.Parallel()
 	sw := &fakeRouterBackupSwitch{open: true, port: "47022"}
 	s, notifier, ts, admin, b := failableSwitchServer(t, sw)
 	// Nothing stored, so the box being open matches no stored position.
@@ -241,6 +243,7 @@ func TestRouterBackupSwitchOpenThatCannotBeSavedLeavesAnAlreadyOpenBoxOpen(t *te
 // A later unrelated save that works must not carry the refused position to
 // disk; and repeating the close once saving works succeeds as normal.
 func TestRouterBackupSwitchRefusedPositionIsNotCarriedByALaterSave(t *testing.T) {
+	t.Parallel()
 	t.Run("refused close", func(t *testing.T) {
 		sw := &fakeRouterBackupSwitch{open: true, port: "47022"}
 		s, notifier, ts, admin, b := failableSwitchServer(t, sw)
@@ -297,6 +300,7 @@ func TestRouterBackupSwitchRefusedPositionIsNotCarriedByALaterSave(t *testing.T)
 
 // Unchanged: the other refusals store nothing.
 func TestRouterBackupSwitchOpenRefusalsStillStoreNothingOnAFailableStore(t *testing.T) {
+	t.Parallel()
 	t.Run("port in use", func(t *testing.T) {
 		sw := &fakeRouterBackupSwitch{startErr: errors.New("listen tcp :47022: address already in use")}
 		s, notifier, ts, admin, b := failableSwitchServer(t, sw)
@@ -330,6 +334,7 @@ func TestRouterBackupSwitchOpenRefusalsStillStoreNothingOnAFailableStore(t *test
 // A request for the position that is already both live and stored answers
 // with the current state and does nothing else.
 func TestRouterBackupSwitchRepeatOfTheCurrentPositionDoesNothingElse(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		open bool
@@ -363,6 +368,7 @@ func TestRouterBackupSwitchRepeatOfTheCurrentPositionDoesNothingElse(t *testing.
 }
 
 func TestRouterBackupSwitchOpenRepeatStillNeedsThePasswordFirst(t *testing.T) {
+	t.Parallel()
 	sw := &fakeRouterBackupSwitch{open: true, port: "47022"}
 	s, _, ts, admin, _ := failableSwitchServer(t, sw)
 	seedPosition(t, s, true)
@@ -375,6 +381,7 @@ func TestRouterBackupSwitchOpenRepeatStillNeedsThePasswordFirst(t *testing.T) {
 
 // Live and stored disagree: neither request is the no-op.
 func TestRouterBackupSwitchStoredOpenButNotListeningIsNotANoOp(t *testing.T) {
+	t.Parallel()
 	t.Run("close stores closed and records it", func(t *testing.T) {
 		sw := &fakeRouterBackupSwitch{port: "47022"} // not listening
 		s, notifier, ts, admin, _ := failableSwitchServer(t, sw)
@@ -414,6 +421,7 @@ func TestRouterBackupSwitchStoredOpenButNotListeningIsNotANoOp(t *testing.T) {
 
 // The same change sent twice at once takes effect once.
 func TestRouterBackupSwitchSameChangeSentTwiceAtOnceTakesEffectOnce(t *testing.T) {
+	t.Parallel()
 	t.Run("close", func(t *testing.T) {
 		sw := &slowSwitch{fakeRouterBackupSwitch: &fakeRouterBackupSwitch{open: true, port: "47022"}, delay: 150 * time.Millisecond}
 		s, notifier, ts, admin, _ := failableSwitchServer(t, sw)
@@ -472,6 +480,7 @@ func TestRouterBackupSwitchSameChangeSentTwiceAtOnceTakesEffectOnce(t *testing.T
 // An open and a close at once: whichever wins, the live state and the
 // stored position agree afterwards.
 func TestRouterBackupSwitchOpenAndCloseAtOnceLeaveLiveAndStoredInAgreement(t *testing.T) {
+	t.Parallel()
 	sw := &slowSwitch{fakeRouterBackupSwitch: &fakeRouterBackupSwitch{port: "47022"}, delay: 60 * time.Millisecond}
 	s, _, ts, admin, _ := failableSwitchServer(t, sw)
 
@@ -519,6 +528,7 @@ func (s *gatedSwitch) Stop() {
 // the position yet. If the close could run there, the open would then store
 // "open" over a box that is closed.
 func TestRouterBackupSwitchCloseDuringAnOpenWaitsForIt(t *testing.T) {
+	t.Parallel()
 	sw := &gatedSwitch{
 		fakeRouterBackupSwitch: &fakeRouterBackupSwitch{port: "47022"},
 		opened:                 make(chan struct{}),
@@ -562,6 +572,9 @@ func (n *slowNotifier) SendNotice(string, string) error {
 
 // A mail server that does not answer must not stop another admin moving the
 // switch.
+//
+// Not parallel (#1698): its 10 s wait covers a password re-check, which
+// queues for gauntlet's four hash slots behind every parallel test's.
 func TestRouterBackupSwitchIsNotHeldWhileAnEmailIsSent(t *testing.T) {
 	sw := &fakeRouterBackupSwitch{port: "47022"}
 	s, _, ts, admin, _ := failableSwitchServer(t, sw)

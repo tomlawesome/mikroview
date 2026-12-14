@@ -22,6 +22,10 @@ import (
 // linearBound1602 is far above what a linear run needs (tens of
 // milliseconds to well under a second) and far below the quadratic run
 // (minutes), so host load cannot flip the verdict.
+//
+// The tests timed with within1602 do not call t.Parallel (#1698): beside
+// the rest of the package's parallel tests under -race, the 5 s bound on
+// the body-cap requests was overrun on a loaded host.
 const linearBound1602 = 10 * time.Second
 
 func within1602(limit time.Duration, fn func()) bool {
@@ -155,6 +159,7 @@ func bigExport1602() (string, int) {
 // small table, the commands and refusal match the pre-fix code in every
 // case the specification lists.
 func TestTuneLoggingCommandsUnchanged1602(t *testing.T) {
+	t.Parallel()
 	text := "# 2026/09/01 10:00:00 by RouterOS 7.24.1\n/ip firewall filter\n" +
 		"add action=drop chain=forward comment=uniq\n" + // 0
 		"add action=drop chain=forward comment=shared\n" + // 1

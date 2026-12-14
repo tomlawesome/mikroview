@@ -48,6 +48,7 @@ func mintBody(addr string) deviceEnrolmentRequest {
 }
 
 func TestDeviceCreateDeclaresANamelessDevice(t *testing.T) {
+	t.Parallel()
 	_, ts, admin := deviceTestServer(t)
 
 	resp := postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"})
@@ -66,6 +67,7 @@ func TestDeviceCreateDeclaresANamelessDevice(t *testing.T) {
 }
 
 func TestDeviceCreateRejectsAnEmptyOrBadName(t *testing.T) {
+	t.Parallel()
 	_, ts, admin := deviceTestServer(t)
 
 	for _, name := range []string{"", "  ", "has a space", strings.Repeat("x", 65)} {
@@ -78,6 +80,7 @@ func TestDeviceCreateRejectsAnEmptyOrBadName(t *testing.T) {
 }
 
 func TestDeviceCreateConflictsOnADuplicateID(t *testing.T) {
+	t.Parallel()
 	_, ts, admin := deviceTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
 
@@ -103,6 +106,7 @@ func (unsavableBackend) Close() error     { return nil }
 func (unsavableBackend) Describe() string { return "/var/lib/mikroview/secret-path/devices.json" }
 
 func TestDeviceCreateReportsAFailedSaveAndChangesNothing(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	reg, err := device.OpenRegistryWithBackend(unsavableBackend{}, nil)
 	if err != nil {
@@ -132,6 +136,7 @@ func TestDeviceCreateReportsAFailedSaveAndChangesNothing(t *testing.T) {
 // router's record, token and enrolment from the ledger's Undo-everything
 // panel, same tier as every other device-identity write in this file.
 func TestDeviceDeleteRequiresAdmin(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
 	postJSON(t, admin, ts.URL+"/api/auth/users", createUserRequest{Username: "viewer", Password: fixtureUserPassword, Role: "user"}).Body.Close()
@@ -151,6 +156,7 @@ func TestDeviceDeleteRequiresAdmin(t *testing.T) {
 }
 
 func TestDeviceDeleteClearsItAndRefusesAConfiguredOne(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
 
@@ -192,6 +198,7 @@ func TestDeviceDeleteClearsItAndRefusesAConfiguredOne(t *testing.T) {
 // the same way TestDeviceDeleteClearsItAndRefusesAConfiguredOne proves
 // the registry side directly against s.Devices.
 func TestDeviceDeleteRecordsAnAuditEntry(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
 
@@ -222,6 +229,7 @@ func TestDeviceDeleteRecordsAnAuditEntry(t *testing.T) {
 // router this registry no longer has any record of. One audit line
 // either way, naming whichever of the three this call actually forgot.
 func TestDeviceDeleteRevokesItsIngestTokenAndSaysSoInTheAudit(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
 	adminUser, ok := s.Auth.ByUsername("admin")
@@ -273,6 +281,7 @@ func TestDeviceDeleteRevokesItsIngestTokenAndSaysSoInTheAudit(t *testing.T) {
 // it under Settings, keys instead, and a device.remove_incomplete audit
 // line says the same, beside the one device.removed line.
 func TestDeviceDeleteSaysSoWhenItsTokenCannotBeRevoked(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	budget := &saveBudgetBackend{left: 1} // Create saves once; Revoke's save fails
 	tokens, err := gauntlet.OpenTokenStore(budget, gauntlet.TokenOptions{Kinds: TokenKinds})
@@ -321,6 +330,7 @@ func TestDeviceDeleteSaysSoWhenItsTokenCannotBeRevoked(t *testing.T) {
 // deviceRemovedTokenKeptLead, and frontend/src/lib/fleet.ts matches that
 // exact text to refresh the list. A wording change on either side fails.
 func TestDeviceDeleteTokenKeptWordsMatchTheFrontEnd(t *testing.T) {
+	t.Parallel()
 	fleet, err := os.ReadFile("../../frontend/src/lib/fleet.ts")
 	if err != nil {
 		t.Fatalf("read fleet.ts: %v", err)
@@ -363,6 +373,7 @@ func TestDeviceDeleteTokenKeptWordsMatchTheFrontEnd(t *testing.T) {
 // backup both left No) must not have its audit line claim a token was
 // forgotten that never existed.
 func TestDeviceDeleteWithNoTokenNamesOnlyTheEnrolmentAndRecord(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
 
@@ -388,6 +399,7 @@ func TestDeviceDeleteWithNoTokenNamesOnlyTheEnrolmentAndRecord(t *testing.T) {
 }
 
 func TestDeviceEnrolmentMintReplacesAndRerolls(t *testing.T) {
+	t.Parallel()
 	_, ts, admin := deviceTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
 
@@ -413,6 +425,7 @@ func TestDeviceEnrolmentMintReplacesAndRerolls(t *testing.T) {
 }
 
 func TestDeviceEnrolmentMintUnknownDeviceNotFound(t *testing.T) {
+	t.Parallel()
 	_, ts, admin := deviceTestServer(t)
 	resp := postJSON(t, admin, ts.URL+"/api/devices/nope/enrolment", mintBody("10.10.0.1"))
 	defer resp.Body.Close()
@@ -422,6 +435,7 @@ func TestDeviceEnrolmentMintUnknownDeviceNotFound(t *testing.T) {
 }
 
 func TestDeviceEnrolmentDeleteBurnsThePendingToken(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
 	mint := postJSON(t, admin, ts.URL+"/api/devices/hap-ax3/enrolment", mintBody("10.10.0.1"))
@@ -447,6 +461,7 @@ func TestDeviceEnrolmentDeleteBurnsThePendingToken(t *testing.T) {
 }
 
 func TestDevicesRefusedListsAndBoundsAddresses(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	s.Devices.Refuse("10.10.0.9", []byte("junk"))
 
@@ -474,6 +489,7 @@ func TestDevicesRefusedListsAndBoundsAddresses(t *testing.T) {
 // an unexplained "refused" -- the owner's own case, where a repointed
 // built-in action kept sending from an address the wizard never uses.
 func TestDevicesRefusedNamesAnEnrolledRoutersOtherAddress(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	pushingRouter(t, s, "core", "203.0.113.9/24")
 	pushIPAddresses(t, s, "core",
@@ -509,6 +525,7 @@ func TestDevicesRefusedNamesAnEnrolledRoutersOtherAddress(t *testing.T) {
 // new fields end to end (issue #1281): acceptedIp/enrolledAt on the
 // device row, and the separate in-flight enrolment object.
 func TestHandleDevicesReportsAcceptedIPAndEnrolment(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
 	mint := postJSON(t, admin, ts.URL+"/api/devices/hap-ax3/enrolment", mintBody("10.10.0.1"))
@@ -569,6 +586,7 @@ func TestHandleDevicesReportsAcceptedIPAndEnrolment(t *testing.T) {
 // arrive exactly like this -- authenticated, admin, and with no
 // password.
 func TestDeviceEnrolmentMintRefusesWithoutAPassword(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
 
@@ -587,6 +605,7 @@ func TestDeviceEnrolmentMintRefusesWithoutAPassword(t *testing.T) {
 // TestDeviceEnrolmentMintRefusesAWrongPassword: the re-proof is a real
 // check, not a required-field formality.
 func TestDeviceEnrolmentMintRefusesAWrongPassword(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
 
@@ -614,6 +633,7 @@ func TestDeviceEnrolmentMintRefusesAWrongPassword(t *testing.T) {
 // same endpoint, so it re-proves too. That is the feature working, not
 // a snag to smooth over.
 func TestDeviceEnrolmentMintRerollAsksEveryTime(t *testing.T) {
+	t.Parallel()
 	_, ts, admin := deviceTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
 	postJSON(t, admin, ts.URL+"/api/devices/hap-ax3/enrolment", mintBody("10.10.0.1")).Body.Close()
@@ -630,6 +650,7 @@ func TestDeviceEnrolmentMintRerollAsksEveryTime(t *testing.T) {
 // window binds to one address (#1291), so there is no way to ask for a
 // token that opens the port to everyone.
 func TestDeviceEnrolmentMintRequiresAnExpectedAddress(t *testing.T) {
+	t.Parallel()
 	_, ts, admin := deviceTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
 
@@ -651,6 +672,7 @@ func TestDeviceEnrolmentMintRequiresAnExpectedAddress(t *testing.T) {
 // TestDeviceRegistrationEndpointIsGone is #1493: registration is
 // acceptance of the enrol line, so no request registers a router.
 func TestDeviceRegistrationEndpointIsGone(t *testing.T) {
+	t.Parallel()
 	_, ts, admin := deviceTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
 
@@ -665,6 +687,7 @@ func TestDeviceRegistrationEndpointIsGone(t *testing.T) {
 // TestDeviceEnrolmentRebindMovesTheWindowWithoutANewToken is ruling
 // 23a end to end: one click, no password, same token.
 func TestDeviceEnrolmentRebindMovesTheWindowWithoutANewToken(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
 	mint := postJSON(t, admin, ts.URL+"/api/devices/hap-ax3/enrolment", mintBody("10.10.0.1"))
@@ -694,6 +717,7 @@ func TestDeviceEnrolmentRebindMovesTheWindowWithoutANewToken(t *testing.T) {
 // TestDeviceEnrolmentRebindRefusesAnAddressNeverTurnedAway: the rebind
 // can only point at somewhere that already reached the listener.
 func TestDeviceEnrolmentRebindRefusesAnAddressNeverTurnedAway(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
 	postJSON(t, admin, ts.URL+"/api/devices/hap-ax3/enrolment", mintBody("10.10.0.1")).Body.Close()
@@ -719,6 +743,7 @@ func TestDeviceEnrolmentRebindRefusesAnAddressNeverTurnedAway(t *testing.T) {
 // password ever being checked. The vault-unlock gate already keys its
 // own bucket separately (vaultUnlockLimiterKey); this does the same.
 func TestDeviceEnrolmentMintDoesNotStarveTheAdminsLogin(t *testing.T) {
+	t.Parallel()
 	// The tight limiter goes in before the gate is built over it, so the
 	// sign-in below and the mint's re-check share one limiter, as they do
 	// in the server -- in separate budgets.
@@ -793,6 +818,7 @@ func (b *auditProbeBackend) Describe() string { return "audit probe test backend
 // the middle of the revoke loop must not leave none. The line is written
 // before the first revoke.
 func TestFollowupDeviceDeleteWritesAuditBeforeRevokeLoop(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	probe := &auditProbeBackend{}
 	probe.auditQuerier = func() bool {
@@ -830,6 +856,7 @@ func TestFollowupDeviceDeleteWritesAuditBeforeRevokeLoop(t *testing.T) {
 // TestFollowupDeviceDeleteStillRecordsOneAuditLineWithTokenDetail guards
 // A1-R3's move: one line only, still naming the token.
 func TestFollowupDeviceDeleteStillRecordsOneAuditLineWithTokenDetail(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/devices", deviceCreateRequest{Name: "hap-ax3"}).Body.Close()
 	if _, _, err := s.Tokens.Create("setup-hap-ax3", gauntlet.TokenKindIngest, "hap-ax3", nil, time.Now()); err != nil {
@@ -855,6 +882,7 @@ func TestFollowupDeviceDeleteStillRecordsOneAuditLineWithTokenDetail(t *testing.
 // A3-F2): the failure message must not send the operator to a "Tokens"
 // place that does not exist in Settings.
 func TestFollowupDeviceDeleteRevokeFailureNamesWhereTokensAreListed(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	budget := &saveBudgetBackend{left: 1}
 	tokens, err := gauntlet.OpenTokenStore(budget, gauntlet.TokenOptions{Kinds: TokenKinds})

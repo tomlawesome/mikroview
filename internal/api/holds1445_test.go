@@ -136,6 +136,7 @@ func wantStillLocked(t *testing.T, admin *http.Client, ts *httptest.Server) {
 // Behaviours 7 and 10 (server side): the right password lifts a lockout, the
 // account signs in from its usual browser, and a held sign-in stays held.
 func TestUnlockWithTheAdminsPasswordLiftsTheLockoutAndLeavesTheHold(t *testing.T) {
+	t.Parallel()
 	s, ts, admin, unlock := lockedFixture(t)
 	if err := s.Auth.HoldSignIn(mustUserID(t, s, "anna"), gauntlet.HeldSignIn{At: time.Now(), Outcome: gauntlet.SignInRefused}); err != nil {
 		t.Fatal(err)
@@ -166,6 +167,7 @@ func TestUnlockWithTheAdminsPasswordLiftsTheLockoutAndLeavesTheHold(t *testing.T
 
 // Behaviour 7: a disabled sign-in is lifted the same way.
 func TestUnlockWithTheAdminsPasswordLiftsADisabledSignIn(t *testing.T) {
+	t.Parallel()
 	s, ts, admin, unlock := lockedFixture(t)
 	id := mustUserID(t, s, "anna")
 	// Wrong guesses through the last half day, each past the lockout before.
@@ -197,6 +199,7 @@ func TestUnlockWithTheAdminsPasswordLiftsADisabledSignIn(t *testing.T) {
 
 // Behaviour 17: a password that is wrong, empty or missing.
 func TestUnlockRefusesAWrongEmptyOrMissingPassword(t *testing.T) {
+	t.Parallel()
 	for name, body := range map[string]string{
 		"wrong":             `{"password":"not-the-admins-password"}`,
 		"empty":             `{"password":""}`,
@@ -233,6 +236,7 @@ func TestUnlockRefusesAWrongEmptyOrMissingPassword(t *testing.T) {
 
 // Behaviour 17: the re-check budget, a body that is not JSON, an unknown id.
 func TestUnlockRefusesASpentBudgetABadBodyAndAnUnknownAccount(t *testing.T) {
+	t.Parallel()
 	t.Run("budget spent", func(t *testing.T) {
 		s, ts, admin, unlock := lockedFixture(t)
 		recheckBudgetLeft(t, s, fixtureAdminUsername)
@@ -265,6 +269,7 @@ func TestUnlockRefusesASpentBudgetABadBodyAndAnUnknownAccount(t *testing.T) {
 // Behaviour 17: an admin who signs in through the provider has no password
 // to check.
 func TestUnlockByAnSSOOnlyAdminIsRefusedWithoutSpendingTheBudget(t *testing.T) {
+	t.Parallel()
 	s, ts, admin, unlock := lockedFixture(t)
 	u, _, err := s.Auth.FindOrCreateOIDCUser("https://idp.example", "subject-placeholder", "sso-admin", time.Now())
 	if err != nil {
@@ -289,6 +294,7 @@ func TestUnlockByAnSSOOnlyAdminIsRefusedWithoutSpendingTheBudget(t *testing.T) {
 
 // Behaviour 20: not an admin, or not signed in. Must not change.
 func TestUnlockAndAllowAreRefusedToAnyoneButAnAdminAndCheckNoPassword(t *testing.T) {
+	t.Parallel()
 	s, ts, admin, unlock := lockedFixture(t)
 	allow := strings.TrimSuffix(unlock, "unlock") + "allow-sign-in"
 	user := createAccount(t, s, ts, "plain-user", fixtureOtherPassword, gauntlet.RoleUser)
@@ -321,6 +327,7 @@ func TestUnlockAndAllowAreRefusedToAnyoneButAnAdminAndCheckNoPassword(t *testing
 // Behaviour 28: your own account still needs the second factor as well. Must
 // not change.
 func TestUnlockingYourOwnAccountStillNeedsTheSecondFactor(t *testing.T) {
+	t.Parallel()
 	s, ts, admin, _ := lockedFixture(t)
 	own := ts.URL + "/api/auth/users/" + mustUserID(t, s, fixtureAdminUsername) + "/unlock"
 	if a := send(t, admin, own, "", passwordBody(t, fixtureAdminPassword)); a.status != http.StatusBadRequest {
@@ -338,6 +345,7 @@ func TestUnlockingYourOwnAccountStillNeedsTheSecondFactor(t *testing.T) {
 // Behaviour 19: allowing the next sign-in leaves a lockout alone. Must not
 // change.
 func TestAllowSignInLeavesALockoutInPlace(t *testing.T) {
+	t.Parallel()
 	_, ts, admin, unlock := lockedFixture(t)
 	allow := strings.TrimSuffix(unlock, "unlock") + "allow-sign-in"
 	if a := send(t, admin, allow, "", passwordBody(t, "not-the-admins-password")); a.status != http.StatusUnauthorized || a.Detail != "incorrect password" {
@@ -396,6 +404,7 @@ func wantRefused(t *testing.T, what string, a answer) {
 // 1.1: a known browser in a country the account does not remember is held,
 // and the admin sees where it came from.
 func TestSignInFromANewCountryIsHeld(t *testing.T) {
+	t.Parallel()
 	country := "GB"
 	_, ts, admin := heldFixture(t, &country)
 	c := &http.Client{Jar: mustCookieJar(t)}
@@ -416,6 +425,7 @@ func TestSignInFromANewCountryIsHeld(t *testing.T) {
 
 // 1.1: remembered browsers count for 45 days and countries for 90.
 func TestOnlyWhatIsStillRememberedHoldsASignIn(t *testing.T) {
+	t.Parallel()
 	const day = 24 * time.Hour
 	for name, tc := range map[string]struct {
 		ago            time.Duration
@@ -445,6 +455,7 @@ func TestOnlyWhatIsStillRememberedHoldsASignIn(t *testing.T) {
 // 1.1: a passkey that cannot be used here (passkeys are off, as on an
 // install reached by IP address) is no way to prove it.
 func TestHeldAccountWhosePasskeyCannotBeUsedIsRefused(t *testing.T) {
+	t.Parallel()
 	country := ""
 	s, ts, _ := heldFixture(t, &country)
 	id := mustUserID(t, s, "mia")

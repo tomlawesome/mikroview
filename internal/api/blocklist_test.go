@@ -74,6 +74,7 @@ func postBlocklistCommands(t *testing.T, client *http.Client, url string, body a
 var etDefaults = routeros.BlocklistChoice{Key: "et", Direction: "both", Log: true, Refresh: "weekdays"}
 
 func TestBlocklistRoutesAreAdminOnly(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := blocklistTestServer(t, "7.24.4")
 	for _, role := range []string{"user", "viewer"} {
 		postJSON(t, admin, ts.URL+"/api/auth/users", createUserRequest{Username: role + "1", Password: fixtureUserPassword, Role: role}).Body.Close()
@@ -97,6 +98,7 @@ func TestBlocklistRoutesAreAdminOnly(t *testing.T) {
 }
 
 func TestBlocklistBuilderReadsTheRoutersOwnVersionAndHold(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := blocklistTestServer(t, "7.24.4")
 	pushBlocklistPage(t, s, "rb5009", `{"kind":"address-list-count","page":1,"pages":1,"records":[`+
 		`{"list":"mv-bl-spamhaus","family":"ip","count":1692,"loadedAt":"2026-10-01 04:17:02"},`+
@@ -146,6 +148,7 @@ func TestBlocklistBuilderReadsTheRoutersOwnVersionAndHold(t *testing.T) {
 // The no-push and below-floor standings: no version means no commands,
 // and below the floor the lists read below-floor.
 func TestBlocklistStandings(t *testing.T) {
+	t.Parallel()
 	_, ts, admin := blocklistTestServer(t, "")
 	_, got := getBuilder(t, admin, ts.URL+"/api/blocklist/builder?device=rb5009")
 	if got.Standing != "no-push" || got.RouterOSVersion != "" {
@@ -170,6 +173,7 @@ func TestBlocklistStandings(t *testing.T) {
 // The block is written for the version the router pushed; the request
 // cannot name one, and saying one anyway is refused rather than ignored.
 func TestBlocklistCommandsUseThePushedVersion(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := blocklistTestServer(t, "7.23")
 	s.Setup = nil
 	code, cmd, raw := postBlocklistCommands(t, admin, ts.URL, blocklistCommandsRequest{Device: "rb5009", Address: "mikroview.lan:8443", Token: "tok-123",
@@ -201,6 +205,7 @@ func TestBlocklistCommandsUseThePushedVersion(t *testing.T) {
 // #1095's rule for this route: anything that would change the shape of
 // the commands is refused.
 func TestBlocklistCommandsRejectUnsafeInput(t *testing.T) {
+	t.Parallel()
 	_, ts, admin := blocklistTestServer(t, "7.24.4")
 	ok := blocklistCommandsRequest{Device: "rb5009", Address: "mikroview.lan:8443", Token: "tok", Lists: []routeros.BlocklistChoice{etDefaults}}
 	if code, _, raw := postBlocklistCommands(t, admin, ts.URL, ok); code != http.StatusOK {
@@ -271,6 +276,7 @@ func TestBlocklistCommandsRejectUnsafeInput(t *testing.T) {
 // the builder's two; without a token or an address it is left out and
 // says why.
 func TestBlocklistCommandsPushPart(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := blocklistTestServer(t, "7.24.4")
 	s.Setup = nil
 	pushBlocklistPage(t, s, "rb5009", `{"kind":"arp","page":1,"pages":1,"records":[]}`)
@@ -291,6 +297,7 @@ func TestBlocklistCommandsPushPart(t *testing.T) {
 
 // A variant switched off is removed when the router's push still shows it.
 func TestBlocklistCommandsConvergeOnWhatTheRouterHolds(t *testing.T) {
+	t.Parallel()
 	s, ts, admin := blocklistTestServer(t, "7.24.4")
 	pushBlocklistPage(t, s, "rb5009", `{"kind":"raw-rule","page":1,"pages":1,"records":[`+
 		`{"ordinal":0,"family":"ip","comment":"mikroview blocklist: et (to)","chain":"prerouting","action":"drop","srcAddressList":null,"dstAddressList":"mv-bl-et","logPrefix":"D|bl-et|","log":true,"disabled":false,"packets":0,"bytes":0}]}`)
@@ -307,6 +314,7 @@ func TestBlocklistCommandsConvergeOnWhatTheRouterHolds(t *testing.T) {
 // over-long request is refused for its length, and a two-entry duplicate
 // (well under the cap) is refused for the duplicate, not the length.
 func TestBlocklistCommandsRefuseMoreListsThanTheCatalogue(t *testing.T) {
+	t.Parallel()
 	_, ts, admin := blocklistTestServer(t, "7.24.4")
 	ok := blocklistCommandsRequest{Device: "rb5009", Address: "mikroview.lan:8443", Token: "tok"}
 
