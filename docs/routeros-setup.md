@@ -1213,21 +1213,32 @@ The export is taken with `hide-sensitive`, which is RouterOS's own pass
 over the text: passwords, pre-shared keys and private keys are left out
 of the file before it goes anywhere. MikroView runs a second pass of
 its own as the file arrives, and replaces anything that got past the
-first with `"<removed>"`. It blanks every setting MikroTik documents as
-sensitive, and any setting whose name contains `password`, `passphrase`,
-`secret` or `psk` or ends in `-key`, `-pin` or `-token` (except
-`public-key`, which is public) — when in doubt a value is blanked, since
-the readable copy is never sent back to a router. The same goes for
-those settings inside a script's text, such as the `password=` in the
-`mv-backup` script above, for script variables and array keys with such
-a name however they are spelt (`apiKey`, `API_KEY`), and, in the
-script's own strings, for the value of an `Authorization:`,
-`X-Auth-Key:` or `X-API-Key:` header (the token in the push script), a URL's password, a URL parameter with a secret
-name and a Telegram bot token: the value goes and the rest of the script
-stays. A secret kept anywhere else in a script, under a name MikroView
-does not recognise, stays in the readable copy. When that second pass finds something, the stored file gets a
-line at the top saying how many values went and on which lines — a
-removal you can see, rather than a silent gap.
+first with `"<removed>"`. It blanks:
+
+- every setting MikroTik documents as sensitive;
+- any setting whose name contains `password`, `passphrase`, `secret` or
+  `psk`, or ends in `-key`, `-pin` or `-token` (except `public-key`,
+  which is public).
+
+When in doubt a value is blanked, since the readable copy is never sent
+back to a router. The same goes inside a script's text, where it blanks:
+
+- those settings, such as the `password=` in the `mv-backup` script
+  above;
+- script variables and array keys with such a name, however they are
+  spelt (`apiKey`, `API_KEY`);
+- in the script's own strings, the value of an `Authorization:`,
+  `X-Auth-Key:` or `X-API-Key:` header (the token in the push script),
+  a URL's password, a URL parameter with a secret name and a Telegram
+  bot token.
+
+In each case the value goes and the rest of the script stays. A secret
+kept anywhere else in a script, under a name MikroView does not
+recognise, stays in the readable copy.
+
+When that second pass finds something, the stored file gets a line at
+the top saying how many values went and on which lines — a removal you
+can see, rather than a silent gap.
 
 When a MikroView upgrade changes those rules, every stored export is
 cleaned again the next time MikroView starts (or, with a vault

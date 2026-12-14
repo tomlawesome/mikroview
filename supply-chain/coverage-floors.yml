@@ -171,7 +171,7 @@ floors:
   # --- inside the 70-85% band ---
   internal/backupvault: 82
   internal/decommission: 87
-  internal/ingest: 77
+  internal/ingest: 83
   internal/notify: 84
   internal/oidc: 85
   internal/retention: 84

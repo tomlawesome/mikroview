@@ -17,6 +17,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -300,46 +301,6 @@ func captureLogR1633(t *testing.T, fn func()) []string {
 	return strings.Split(strings.TrimRight(string(out), "\n"), "\n")
 }
 
-// numbersR1633 is the standalone whole numbers in a log line's message
-// (after the column separator): digits not glued to a letter, a dot, a
-// hyphen or a slash, so an id, a path or a time does not count.
-func numbersR1633(line string) []int {
-	if i := strings.Index(line, "│"); i >= 0 {
-		line = line[i+len("│"):]
-	}
-	okBefore := func(c byte) bool { return strings.IndexByte(" =(:,[\"\t", c) >= 0 }
-	okAfter := func(c byte) bool { return strings.IndexByte(" ,);:.]\"\t", c) >= 0 }
-	var out []int
-	for i := 0; i < len(line); {
-		if line[i] < '0' || line[i] > '9' {
-			i++
-			continue
-		}
-		j := i
-		n := 0
-		for j < len(line) && line[j] >= '0' && line[j] <= '9' {
-			n = n*10 + int(line[j]-'0')
-			j++
-		}
-		if (i == 0 || okBefore(line[i-1])) && (j == len(line) || okAfter(line[j])) {
-			out = append(out, n)
-		}
-		i = j
-	}
-	return out
-}
-
-func hasIntR1633(ns []int, want ...int) bool {
-	for _, w := range want {
-		for _, n := range ns {
-			if n == w {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // C: an old export is cleaned on disk at the next start: both values
 // blanked in the file itself, the index's size is the new length, and the
 // backup half of the same generation is not touched.
@@ -612,15 +573,22 @@ func TestPassLogsOneSummaryLineReclean1633(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
+	// Each count is read from beside its own label, so swapped counts fail.
+	summaryRe := regexp.MustCompile(`(\d+) checked, (\d+) changed, (\d+) could not be read`)
 	var summaries []string
 	for _, l := range lines {
-		ns := numbersR1633(l)
-		if strings.Contains(l, "backupvault") && hasIntR1633(ns, 3) && hasIntR1633(ns, 2) && hasIntR1633(ns, 9, 7) {
-			summaries = append(summaries, l)
+		m := summaryRe.FindStringSubmatch(l)
+		if m == nil || !strings.Contains(l, "backupvault") {
+			continue
+		}
+		summaries = append(summaries, l)
+		if m[1] != "9" || m[2] != "3" || m[3] != "2" {
+			t.Errorf("summary line has checked %s, changed %s, unreadable %s; want checked 9, changed 3, unreadable 2: %s",
+				m[1], m[2], m[3], l)
 		}
 	}
 	if len(summaries) != 1 {
-		t.Errorf("summary lines naming checked 9 (or 7), changed 3, unreadable 2 = %d, want exactly 1; the start logged:\n%s",
+		t.Errorf("summary lines = %d, want exactly 1; the start logged:\n%s",
 			len(summaries), strings.Join(lines, "\n"))
 	}
 }
