@@ -330,6 +330,7 @@ own rather than swelling that entry's count.
 ## live-waterfall: the cap band has no carriers on first read
 
 - 2026-12-08 · cb1023fe (chore/1525-live-helpers) · local `scripts/gate-local.sh --shards 4`, Chromium, shard 4/4 · `at most 8 carriers render per band -- got 0`. `live-waterfall.mjs` waits for the `ether6 → bridge6` band and then counts its `.carrier-hit` marks once, with no wait for the marks themselves. Passed in the next full run, at e0a1a00b, which changes only `live-engine-room.mjs`.
+- 2026-12-15 · c776d882 (dev, v0.8.0 promotion !1424) · pipeline of !1424, job 90235 · the same count taken once with no wait for the marks, now on Firefox. Second sighting; fixed on fix/v080-engine-scenarios (#1735).
 
 ## CityHosts.test.ts: "dismisses a host through the register, with no reason needed" times out (20 s)
 
@@ -366,3 +367,11 @@ own rather than swelling that entry's count.
 ## LiveTable.svelte.test.ts "does not cost dramatically more than linearly per row" times out (vitest, #1708)
 
 - 2026-12-14 · b15f01807 (batch-b into dev MR !1421) · pipeline 7534, `test:frontend` (job 89926) · `Test timed out in 60000ms` after 108 s: ten mounts of 100 and 800 rows (215e0b4b8's minimum of five) on a loaded runner. Sizes halved and sampling time-bounded on fix/v080-ci-flakes.
+
+## live-roll-rail-fit: "rolling back, the current name is fully in view" reads a scroll still moving (WebKit)
+
+- 2026-12-15 · c776d882 (dev, v0.8.0 promotion !1424) · pipeline of !1424, jobs 90238 and 90291, WebKit · `560+banner: rolling back, the current name (The fall) is fully in view` failed on the first run and passed on retry: the settle check can stop on a scroll that is still moving. Fixed on fix/v080-engine-scenarios (#1735).
+
+## TestBackupRuntimeStopRefusesAnUploadOnALoggedInConnection: SSH handshake times out
+
+- 2026-12-15 · c776d882 (dev, v0.8.0 promotion !1424) · job 90208 / test:go · `backups_serve_test.go:311: login: ssh: handshake failed: ... i/o timeout` in TestBackupRuntimeStopRefusesAnUploadOnALoggedInConnection. First sighting; the SSH handshake timed out on a loaded runner during the promotion pipeline. Retried as job 90259.

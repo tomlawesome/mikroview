@@ -278,6 +278,9 @@ check(Number(dashWidth) <= 4, `a carrier's dash is a thin strip, not a fill -- g
 // most recently active as individual carriers.
 const capBand = page.locator('.fall .band').filter({ has: page.locator('.band-label:text-is("ether6 → bridge6")') })
 await capBand.waitFor({ timeout: 10000 })
+// Carriers arrive with the stream; wait for the eighth before counting
+// (a single count raced the render on Firefox). The check stays "exactly 8".
+await capBand.locator('.carrier-hit').nth(7).waitFor({ timeout: 10000 }).catch(() => {})
 const carrierCount = await capBand.locator('.carrier-hit').count()
 check(carrierCount === 8, `at most 8 carriers render per band -- got ${carrierCount}`)
 const quieterText = await capBand.locator('.quieter').textContent()
