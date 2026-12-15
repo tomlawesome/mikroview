@@ -16,6 +16,29 @@ rewritten.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-14
+
+### Breaking changes
+
+- **The accounts file changes format, and cannot be rolled back to 0.7.x**
+  (#1565, #1582). The first time this version saves the accounts, earlier
+  releases can no longer read them. Take a backup of the accounts before you
+  upgrade. Going back means restoring that backup.
+
+- **RouterOS 7.23 is now the minimum** (#1601). Upgrade RouterOS on each
+  router first.
+
+- **Paste the new setup block again on each router** (#1589, #1577). Every
+  router must have the new block pasted in again in this release.
+
+- **API errors are now JSON** (#1502). Every error body from `/api/` is
+  RFC 9457 problem details, not plain text. If a script reads the body as
+  text, change it to read `detail` from the JSON.
+
+- **Unlocking another account needs the admin's password** (#1445). Scripts
+  that call `POST /api/auth/users/{id}/unlock` must send the calling admin's
+  own `password` in the body, or they get 401.
+
 ### Added
 
 - **Firewall and port-forward rules scoped by `in-interface-list` are now judged
@@ -70,11 +93,6 @@ rewritten.
 - **The app starts with less to download** (#1414). Settings now loads the
   first time it is opened, as the map does, which brings the JavaScript
   fetched at start-up down to about 239KB compressed.
-
-- **The retired GitHub `docker.yml` workflow is removed** (#1482). Publishing
-  has run through GitLab, with the two GitHub attest workflows
-  (`publish-from-gitlab.yml` and `release-on-tag.yml`), since v0.7.1.
-
 - **API errors are now JSON problem details** (#1502). Every error from
   `/api/` now has one shape: RFC 9457 problem details, with
   `Content-Type: application/problem+json`. MikroView's own routes used to
@@ -125,6 +143,12 @@ rewritten.
   to open a router-backup drop box that is already open, or to close one that
   is already closed, no longer adds a second audit entry or sends a second
   email. Opening still asks for your password.
+
+### Removed
+
+- **The retired GitHub `docker.yml` workflow is removed** (#1482). Publishing
+  has run through GitLab, with the two GitHub attest workflows
+  (`publish-from-gitlab.yml` and `release-on-tag.yml`), since v0.7.1.
 
 ### Fixed
 
@@ -318,13 +342,12 @@ rewritten.
   off the edge, and if it fits neither way it scrolls inside itself. It
   moves with the list when you scroll, and closes when its (i) scrolls out
   of view.
-- **Paste the new setup block again on each router** (#1589). Pasted
+- **The setup block no longer loses lines on the router** (#1589). Pasted
   whole, the old block lost the start of every line that arrived while a
   `/tool fetch` was printing its progress, so the push and backup scripts
   were never saved. The block is now wrapped in `{` … `}`, so the router
   reads all of it before running any of it. Pasting the new block once also
-  enrols a router set up with v0.7.1 or earlier that never enrolled; every
-  router is asked to paste again in this release anyway, for #1577 below.
+  enrols a router set up with v0.7.1 or earlier that never enrolled.
 - **The setup block's parts run in a safer order** (#1591). They run
   certificate, logs, push, backup: the enrol line now comes before anything
   that posts to MikroView. The first push and backup start in the
@@ -370,7 +393,6 @@ rewritten.
   Copy flashes "Copied", returns to "Copy — N rules", and each copy re-records the chosen rules.
 - **The first start after upgrading from 0.6.1 no longer warns that another process changed settings, setup and suggestions** (#1583).
   The warnings came from MikroView's own one-time re-seal of those files; no data was lost. A change made by a real second process still warns.
-
 - **A history longer than 365 days is kept, and Settings says so** (#1512).
   `history.days` above 365, the most the Settings slider sets, is now
   warned about ([CFG-0084](docs/configuration.md#cfg-0084)) and kept as
@@ -387,12 +409,10 @@ rewritten.
   duration to whole seconds (`1m30.5s` became `91s`); a setting you did not
   change now goes back exactly as it was stored, and a changed duration is
   saved as entered.
-
 - **The setup wizard's live log no longer shows "Invalid Date"** (#1517). A
   firewall event whose time could not be read printed the words "Invalid Date"
   on the paste step's stream; it now shows the time text as received, like
   every other clock in the app.
-
 - **Every rule is named by its own comment** (#1529). Log every rule used to
   give each rule it tagged its action's name (`D|drop|`), so every drop rule
   shared one label; it now names each rule from its comment (else its
@@ -400,13 +420,11 @@ rewritten.
   gives it, and shows that name beside the rule. A rule still wearing the
   setup page's `D|drop|`-style prefix starts ticked so it gets its own name;
   a prefix you chose yourself is never changed.
-
 - **A rule label with a bar in it is read the same way everywhere** (#1529).
   The screens that name a rule from its log-prefix (the rules popover,
   the entities rules tab, the fall) used to read `D|a|b|` as the label
   `a|b`, while the server reads `a`; they now follow the server's rule,
-  so a rule is matched to the events it fired. One browser helper now
-  quotes text for a pasted RouterOS command, in place of two copies.
+  so a rule is matched to the events it fired.
 - **A deleted account's preferences are always cleared** (#1547). If saving
   that part of the deletion failed or was cut short, the record stayed in the
   preferences file. Each start now removes the preferences of accounts that no
@@ -466,8 +484,8 @@ rewritten.
   had no tagged release since June 2024, so its fix for GO-2026-6278 never
   shipped and the advisory was recorded as not affected (#1558). That record
   is gone. The feed behaves as before: same keep-alive, message size limit,
-  close codes and same-origin rule. The `security:govulncheck` gate now also
-  fails when govulncheck's output is empty or cut short, instead of reading
+  close codes and same-origin rule. The check of the Go dependencies against
+  known vulnerabilities now also fails when its output is empty or cut short, instead of reading
   it as "nothing found".
 - **A huge rule export no longer ties up a CPU** (#1602). Working out
   each rule's log-prefix, and which rules a render can pick out by
