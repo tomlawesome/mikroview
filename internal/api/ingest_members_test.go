@@ -11,6 +11,7 @@ import (
 // stored, and read back through the pushed state; a malformed page is
 // refused the way every other table's is, leaving the held rows intact.
 func TestIngestPushedInterfaceListMembersAreStored(t *testing.T) {
+	t.Parallel()
 	ts, srv, raw := ingestTestServer(t, "router-7")
 
 	push := `{"kind":"interface-list-member","page":1,"pages":1,"records":[` +

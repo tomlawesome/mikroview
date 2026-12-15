@@ -50,6 +50,7 @@ func pushAndGetRules1529(t *testing.T, push string) (*httptest.Server, rulesTabl
 // a mis-cased, empty or object-property-shaped one gets no class prefix, and
 // an upper-case action's own D|drop| is an operator's prefix and is kept.
 func TestRulesEndpointOddActions1529(t *testing.T) {
+	t.Parallel()
 	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
 		`{"ordinal":0,"chain":"input","action":"DROP","comment":"a","logPrefix":"","log":false},` +
 		`{"ordinal":1,"chain":"input","action":"__proto__","comment":"b","logPrefix":"","log":false},` +
@@ -87,6 +88,7 @@ add action=drop chain=input comment=c disabled=yes log=yes log-prefix="D|drop|"
 // already writes lines; it is never what switches logging on, and a disabled
 // rule writes nothing to rename. Prefixes are unchanged for such rules.
 func TestRenamesNeedLoggingOn1529(t *testing.T) {
+	t.Parallel()
 	ts, table := pushAndGetRules1529(t, renamesNeedLoggingPush1529)
 	if len(table.Renames) != 1 || table.Renames[0] != 0 {
 		t.Errorf("rules endpoint renames = %v, want [0]", table.Renames)

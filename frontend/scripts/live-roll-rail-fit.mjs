@@ -200,9 +200,26 @@ check(!!cur && inView(m, cur), `560+banner: the current name (${cur?.text}) is f
 check(m.docScroll === docBefore, `560+banner: rolling the rail leaves the document's scroll alone -- ${docBefore} -> ${m.docScroll}`)
 
 await rollTo('The fall')
+// The settle above can stop on a scroll that is still moving (WebKit): wait
+// for the current name to be in view, then read it; the check still fails
+// if it never gets there.
+await page
+  .waitForFunction(
+    () => {
+      const nav = document.querySelector('.roll-rail').getBoundingClientRect()
+      const shell = document.querySelector('.deck-shell').getBoundingClientRect()
+      const el = document.querySelector('.roll-rail .rail-name.on')
+      if (!el) return false
+      const r = el.getBoundingClientRect()
+      return r.top >= Math.max(nav.top, shell.top) - 0.5 && r.bottom <= Math.min(nav.bottom, shell.bottom) + 0.5
+    },
+    null,
+    { timeout: 5000 },
+  )
+  .catch(() => {})
 m = await measure()
 const first = m.names.find((n) => n.on)
-check(!!first && inView(m, first), `560+banner: rolling back, the current name (${first?.text}) is fully in view`)
+check(!!first && inView(m, first), `560+banner: rolling back, the current name (${first?.text}) is fully in view -- name [${first?.top.toFixed(1)}, ${first?.bottom.toFixed(1)}], rail [${m.nav.top.toFixed(1)}, ${m.nav.bottom.toFixed(1)}], shell [${m.shell.top.toFixed(1)}, ${m.shell.bottom.toFixed(1)}]`)
 
 // --- 5. Keyboard focus rolls the rail, never the app (#1423) ---------------
 await page.evaluate(() => document.querySelector('.roll-rail .rail-name').focus())

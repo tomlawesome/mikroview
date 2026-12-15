@@ -53,6 +53,7 @@ func assertServerStillServes(t *testing.T, s *Server, ts *httptest.Server) {
 }
 
 func TestHandleWSOversizeMessageClosesWith1009(t *testing.T) {
+	t.Parallel()
 	s, ts, conn := signedInWS(t)
 
 	big := []byte(strings.Repeat("a", 2*int(wsMaxMessageBytes)+1))
@@ -65,6 +66,7 @@ func TestHandleWSOversizeMessageClosesWith1009(t *testing.T) {
 }
 
 func TestHandleWSJustOverTheLimitClosesWith1009(t *testing.T) {
+	t.Parallel()
 	s, ts, conn := signedInWS(t)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -76,6 +78,7 @@ func TestHandleWSJustOverTheLimitClosesWith1009(t *testing.T) {
 }
 
 func TestHandleWSFragmentedOversizeIsCutOff(t *testing.T) {
+	t.Parallel()
 	s, ts, conn := signedInWS(t)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

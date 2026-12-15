@@ -109,6 +109,7 @@ func getReclean1633(t *testing.T, client *http.Client, url string) string {
 
 // K: the text view of an old copy never carries the secret.
 func TestRouterBackupTextOfOldCopyIsCleanReclean1633(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	v, dir, ids := vaultReclean1633(t)
 	s.Vault = v
@@ -132,6 +133,7 @@ func TestRouterBackupTextOfOldCopyIsCleanReclean1633(t *testing.T) {
 
 // K: the diff against an old copy never carries the secret.
 func TestRouterBackupDiffOfOldCopyIsCleanReclean1633(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	v, dir, ids := vaultReclean1633(t)
 	s.Vault = v
@@ -148,6 +150,7 @@ func TestRouterBackupDiffOfOldCopyIsCleanReclean1633(t *testing.T) {
 
 // K: downloading an old copy's export never carries the secret.
 func TestRouterBackupDownloadOfOldCopyIsCleanReclean1633(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	v, dir, ids := vaultReclean1633(t)
 	s.Vault = v
@@ -167,6 +170,7 @@ func TestRouterBackupDownloadOfOldCopyIsCleanReclean1633(t *testing.T) {
 
 // Guard: the diff of two clean copies is what it is today.
 func TestRouterBackupDiffOfCleanCopiesUnchangedReclean1633(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	v, _, ids := vaultReclean1633(t)
 	s.Vault = v

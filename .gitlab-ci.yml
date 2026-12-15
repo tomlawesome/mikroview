@@ -1029,7 +1029,11 @@ test:go:
     # #1392: -timeout 20m, not the 10m default. internal/api reached
     # 430-600s under -race on the shared runner before #1392 cut its
     # password-hashing cost; the timeout is here to catch a hang, not to
-    # time the suite.
+    # time the suite. By #1698 it had grown to 830-1,086 s here (387 s
+    # serial on a 20-core workstation) and hit the 20 minutes on a busy
+    # runner; its independent tests now run with t.Parallel() and the
+    # fixture admin's password is hashed once per run, which took it to
+    # 124-250 s on that workstation (186 s with -cpu 4).
     #
     # #1451: MIKROVIEW_COVERDIR makes every test that starts the real
     # program (internal/authe2e's binary, internal/api's `go run` of

@@ -69,6 +69,7 @@ func mustSeedExpectation(t *testing.T, s *Server, id string) {
 //
 // Closes #367.
 func TestDefinitionsCoverageRefusesNoLoggingWhenARouterNeverPushed(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -108,6 +109,7 @@ func TestDefinitionsCoverageRefusesNoLoggingWhenARouterNeverPushed(t *testing.T)
 // evidence base, so CoverageNoLogging survives -- the fix must not turn
 // the feature off, only stop it claiming more than it knows.
 func TestDefinitionsCoverageAnswersNoLoggingWhenEveryFeedingRouterPushed(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -135,6 +137,7 @@ func TestDefinitionsCoverageAnswersNoLoggingWhenEveryFeedingRouterPushed(t *test
 // and each provably excludes this entry" is exactly as unsupportable as
 // "nothing logs" when a router's rules were never read at all.
 func TestDefinitionsCoverageOutOfScopeAlsoNeedsCompleteEvidence(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -163,6 +166,7 @@ func TestDefinitionsCoverageOutOfScopeAlsoNeedsCompleteEvidence(t *testing.T) {
 // demonstrably logging the right traffic, and stays true however many
 // other routers went unread.
 func TestDefinitionsCoverageOKSurvivesIncompleteEvidence(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -194,6 +198,7 @@ func TestDefinitionsCoverageOKSurvivesIncompleteEvidence(t *testing.T) {
 // that has never carried an event is not evidence of a gap, because
 // nothing it could log is arriving to be missed.
 func TestDefinitionsCoverageIgnoresDevicesThatHaveFedNothing(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
