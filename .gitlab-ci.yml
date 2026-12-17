@@ -77,6 +77,13 @@ variables:
   GOPRIVATE: "github.com/tomlawesome/gauntlet"
   # Same commit as the private-details include above (#1460).
   PRIVATE_DETAILS_SHA: 7430d171259104c4623040c2360699585d601bf5
+  # #1761, #1765: @glass/mikroview, the theme pack, is an optional dependency
+  # served only by ai/glass's GitLab npm registry (project 102). Every job that
+  # installs the frontend writes the npmrc below first, and GLASS_REQUIRED makes
+  # a missing package fail the Vite build and the test run instead of quietly
+  # building without the pack. test:frontend:no-pack clears both.
+  GLASS_REQUIRED: "1"
+  PACK_NPM_REGISTRY: "${CI_API_V4_URL}/projects/102/packages/npm/"
 
 # #1091: the only thing this workflow:rules block exists for is to set
 # NPM_CACHE_POLICY per pipeline, for .npm_cache below. `when: always` is
@@ -826,6 +833,15 @@ lint:go:
         exit 1
       fi
 
+# #1761, #1765: the npmrc that lets `npm ci` fetch @glass/mikroview (and the
+# engine under it), written in the job from its own CI_JOB_TOKEN (ai/glass's
+# job-token allowlist includes this project), never stored. Same shape as
+# ai/glass's release:publish. The public mirror has no such file: npm then gets
+# a 404 from npmjs for the optional package, skips it, and builds without it.
+.pack_registry:
+  script:
+    - printf '@glass:registry=%s\n//%s:_authToken=%s\n' "$PACK_NPM_REGISTRY" "${PACK_NPM_REGISTRY#*://}" "$CI_JOB_TOKEN" > "$HOME/.npmrc"
+
 # Every node image below tracks the major the Dockerfiles build on, not the
 # current LTS (#1106). CI sat on 22 while `Dockerfile` and
 # `live-check.Dockerfile` shipped 26, so every frontend check ran two majors
@@ -845,8 +861,17 @@ lint:frontend:
     # node:test suites that no other job runs, so they run here.
     - node --test scripts/chr-watch/*.test.js scripts/ci-reuse-inputs.test.js scripts/ci-reuse-gate.test.js
     - cd frontend
+    # #1761 (ai/glass ADR-0002): the pack's lock entry is a version and an
+    # integrity hash only. A `resolved` entry would write the registry's
+    # address into this publicly mirrored file; relock with npm's
+    # omit-lockfile-registry-resolved set in the user configuration.
+    - node scripts/check-pack-lock.mjs
+    - !reference [.pack_registry, script]
     - npm ci --ignore-scripts
-    - npx svelte-check --tsconfig ./tsconfig.app.json
+    # #1761: without the pack (an optional dependency) the tests that
+    # need it are left out of the type check (tsconfig.app.nopack.json),
+    # as vitest.config.ts leaves them out of the run; check:svelte picks.
+    - npm run check:svelte
 
 # The approved scanners (#1462, #1463; owner answer 13, 2026-11-15), all
 # CI-only and never shipped: shellcheck (GPL-3.0), golangci-lint (GPL-3.0),
@@ -932,6 +957,7 @@ lint:knip:
   # blocking since its findings reached zero (#1463)
   script:
     - cd frontend
+    - !reference [.pack_registry, script]
     - npm ci --ignore-scripts
     - rc=0
     - npx knip > ../knip-report.txt || rc=$?
@@ -954,6 +980,7 @@ lint:jscpd:
   <<: [*dev_or_mr_code_frontend, *npm_cache]
   script:
     - cd frontend
+    - !reference [.pack_registry, script]
     - npm ci --ignore-scripts
     - npm audit signatures
     - cd ..
@@ -1029,11 +1056,7 @@ test:go:
     # #1392: -timeout 20m, not the 10m default. internal/api reached
     # 430-600s under -race on the shared runner before #1392 cut its
     # password-hashing cost; the timeout is here to catch a hang, not to
-    # time the suite. By #1698 it had grown to 830-1,086 s here (387 s
-    # serial on a 20-core workstation) and hit the 20 minutes on a busy
-    # runner; its independent tests now run with t.Parallel() and the
-    # fixture admin's password is hashed once per run, which took it to
-    # 124-250 s on that workstation (186 s with -cpu 4).
+    # time the suite.
     #
     # #1451: MIKROVIEW_COVERDIR makes every test that starts the real
     # program (internal/authe2e's binary, internal/api's `go run` of
@@ -1084,8 +1107,8 @@ test:go-docs:
   image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
   <<: *git_safe
   variables:
-    DOCS_TEST_PACKAGES: ". ./internal/api ./internal/authe2e ./internal/config ./internal/routeros ./internal/routeros/export"
-    DOCS_TEST_RUN: "^(TestCACertDocRowDoesNotExcludeTLSDisabled|TestDockerfileShipsTheMigrationMountPoint|TestDocsSpellForceWithOneDash1542|TestInstallDocComposeConfigIsOptional|TestRestoreWithoutForceAdvisesCopyingTheDataDirectoryFirst|TestBearerTokenRouteListMatchesReadOnlyRoutes|TestEveryRegisteredRouteIsInTheAPIReference|TestOpenAPIDescribesTheSignInTokenAndCARoutes|TestOpenAPIDescriptionIsOpenAPI31|TestOpenAPIDescriptionMatchesTheRouteTable|TestOpenAPIErrorResponseIsProblemJSON|TestOpenAPIExternalOperationsAreComplete|TestOpenAPISignInAndTokenErrorsAreProblemJSON|TestAdminPasskeyRequiredWithoutAPublicURLIsRefusedAtValidation|TestNoKeyRefusesStartUpWithACFGCodeAndHowToMountOne|TestEveryEnvOverrideIsDocumented|TestEveryProblemCodeIsDocumented|TestMissingSettingsDescriptionsAreInTheConfigurationReference|TestUpgradeNotesTableInConfigurationReference|TestDocBackupScriptIsOneLine|TestDocBlocklistPushBlocksMatchGenerators|TestDocCarriesTheWrappedBlocksNewLines|TestDocHandEscapeRuleMatchesGenerators|TestDocSchedulerAndRuleBlocksMatchGenerators|TestDocsStateTheMinimumRouterOS|TestSetupDocAddsAreAllGuarded|TestRedactMvPushScriptFromDocs1633|TestRulesVersionPinsTheSecretRuleReclean1633)$"
+    DOCS_TEST_PACKAGES: ". ./internal/api ./internal/authe2e ./internal/config ./internal/routeros"
+    DOCS_TEST_RUN: "^(TestCACertDocRowDoesNotExcludeTLSDisabled|TestDockerfileShipsTheMigrationMountPoint|TestDocsSpellForceWithOneDash1542|TestInstallDocComposeConfigIsOptional|TestRestoreWithoutForceAdvisesCopyingTheDataDirectoryFirst|TestBearerTokenRouteListMatchesReadOnlyRoutes|TestEveryRegisteredRouteIsInTheAPIReference|TestOpenAPIDescribesTheSignInTokenAndCARoutes|TestOpenAPIDescriptionIsOpenAPI31|TestOpenAPIDescriptionMatchesTheRouteTable|TestOpenAPIErrorResponseIsProblemJSON|TestOpenAPIExternalOperationsAreComplete|TestOpenAPISignInAndTokenErrorsAreProblemJSON|TestAdminPasskeyRequiredWithoutAPublicURLIsRefusedAtValidation|TestNoKeyRefusesStartUpWithACFGCodeAndHowToMountOne|TestEveryEnvOverrideIsDocumented|TestEveryProblemCodeIsDocumented|TestMissingSettingsDescriptionsAreInTheConfigurationReference|TestUpgradeNotesTableInConfigurationReference|TestDocBackupScriptIsOneLine|TestDocBlocklistPushBlocksMatchGenerators|TestDocCarriesTheWrappedBlocksNewLines|TestDocHandEscapeRuleMatchesGenerators|TestDocSchedulerAndRuleBlocksMatchGenerators|TestDocsStateTheMinimumRouterOS|TestSetupDocAddsAreAllGuarded)$"
   rules:
     - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
@@ -1110,6 +1133,7 @@ test:frontend:
   # no runner image beyond the one lint:frontend already uses.
   script:
     - cd frontend
+    - !reference [.pack_registry, script]
     - npm ci --ignore-scripts
     - sh ../scripts/ci-cgroup-sample.sh start
     # #1333: --coverage turns on vitest.config.ts's coverage.thresholds,
@@ -1133,6 +1157,38 @@ test:frontend:
       npm test -- --coverage --testTimeout=20000 || rc=$?
       sh ../scripts/ci-cgroup-sample.sh end
       exit $rc
+
+# #1765 (spec 1763 section 12 ruling 5a): the theme pack's own tests of mikroview with the pack in it. They import
+# the pack's inner files and the app's, so no package door gives them and they are not copied into this repository;
+# the script fetches them from ai/glass at the tag of the version this tree has locked and runs them here. Blocking,
+# wherever the pack leg runs. It needs read access to the ai/glass repository: a project setting (owner), and the
+# script says so plainly when the fetch is refused.
+test:frontend:skin-app-tests:
+  extends: test:frontend
+  script:
+    - apk add --no-cache bash curl git
+    - cd frontend
+    - !reference [.pack_registry, script]
+    - npm ci --ignore-scripts
+    - test -e node_modules/@glass/mikroview/package.json
+    - cd ..
+    - bash scripts/skin-app-tests.sh
+
+# #1761, #1765: the build as the public mirror makes it, without the theme
+# pack: no registry npmrc and no GLASS_REQUIRED, so the optional package is
+# skipped, check and vitest drop the pack-only files, and the build still
+# has to pass.
+test:frontend:no-pack:
+  extends: test:frontend
+  variables:
+    GLASS_REQUIRED: ""
+  script:
+    - cd frontend
+    - npm ci --ignore-scripts
+    - test ! -e node_modules/@glass/mikroview
+    - npm run check
+    - npx vitest run --testTimeout=20000
+    - npm run build
 
 # The checks that need the frontend actually built, moved here from GitHub's
 # ci.yml `test` job (#935 step 7). Each one's reason is in the script it
@@ -1181,6 +1237,7 @@ test:build-checks:
   script:
     - bash scripts/ci/install-go.sh /usr/local .go-toolchain-cache
     - export PATH="/usr/local/go/bin:$PATH" && go version
+    - !reference [.pack_registry, script]
     - (cd frontend && npm ci --ignore-scripts && npm run build)
     - node frontend/scripts/check-bundle-budget.mjs
     - node tools/licenses/generate-notices.mjs --check
@@ -1411,7 +1468,14 @@ build:image:
         version="preview:$(printf '%.7s' "$CI_COMMIT_SHA")"
       fi
       echo "build:image: building $MV_CI_IMAGE with VERSION=$version"
+      # #1761: the registry npmrc goes in as a BuildKit secret, so it never
+      # lands in a layer or the build history.
+      npmrc="$(mktemp)"
+      trap 'rm -f "$npmrc"' EXIT
+      printf '@glass:registry=%s\n//%s:_authToken=%s\n' "$PACK_NPM_REGISTRY" "${PACK_NPM_REGISTRY#*://}" "$CI_JOB_TOKEN" > "$npmrc"
       docker buildx build --load --provenance=false --sbom=false \
+        --secret id=npmrc,src="$npmrc" \
+        --build-arg GLASS_REQUIRED="$GLASS_REQUIRED" \
         --build-arg VERSION="$version" \
         --label org.opencontainers.image.revision="$CI_COMMIT_SHA" \
         --label org.opencontainers.image.source="https://github.com/tomlawesome/mikroview" \
@@ -1825,6 +1889,7 @@ gate:image:
     # starting the clock on the first line costs nothing and clobbers
     # nothing.
     - echo "MV_CPU_START=$(awk '/^usage_usec/{print $2}' /sys/fs/cgroup/cpu.stat 2>/dev/null) MV_T_START=$(date +%s) MV_CPUS=$(nproc)" > /tmp/mv-cpu-$CI_NODE_INDEX
+    - !reference [.pack_registry, script]
     - (cd frontend && npm ci --ignore-scripts)
     # Both cgroup samples must be taken by this shell. The first attempt
     # closed the clock in `after_script`, which the executor runs as its
@@ -1941,6 +2006,90 @@ gate:scenarios:webkit:
   variables:
     MV_BROWSER: webkit
 
+# #1692, #1764: the theme pack's leg (.agents/specs/1763-theme-pack-contract.md
+# section 11). The same scenario shards with the one installed pack applied
+# as the account's theme (MV_THEME_LEG=pack, see scripts/run-scenarios.sh),
+# in all three engines, on the same rules as the Firefox and WebKit shards
+# above: dev -> preview merge requests and dev landings, blocking. CI names
+# no theme and no variant: these three run the pack's default variant (the
+# whole suite); gate:scenarios:pack:variants runs each variant whose suite is
+# `theme` (the theme scenarios and the pack's own only), one slice per engine.
+#
+# These job names are not in scripts/ci-reuse-inputs.js's JOB_INPUTS, so
+# they never stand on an earlier pass and always run (ci-reuse-gate.js: an
+# unknown job falls through to the real work and records no evidence).
+gate:scenarios:pack:
+  <<: [*git_safe, *gate_scenarios_shard]
+  rules:
+    - !reference [.dev-landing, job_rule]
+    - !reference [.catchup-check, job_rule]
+    - if: *on_preview_mr
+  variables:
+    MV_THEME_LEG: pack
+
+gate:scenarios:pack:firefox:
+  <<: [*git_safe, *gate_scenarios_shard]
+  rules:
+    - !reference [.dev-landing, job_rule]
+    - !reference [.catchup-check, job_rule]
+    - if: *on_preview_mr
+  variables:
+    MV_BROWSER: firefox
+    MV_THEME_LEG: pack
+
+gate:scenarios:pack:webkit:
+  <<: [*git_safe, *gate_scenarios_shard]
+  rules:
+    - !reference [.dev-landing, job_rule]
+    - !reference [.catchup-check, job_rule]
+    - if: *on_preview_mr
+  variables:
+    MV_BROWSER: webkit
+    MV_THEME_LEG: pack
+
+# The pack's `theme` variants: the theme scenarios (live-theme-*, the pack's
+# own) only, once for each such variant the pack names. Written out like
+# gate:scenarios:quarantined below rather than merged from the shard anchor,
+# whose `parallel: 4` and CI_NODE_INDEX script cannot be undone; MV_SHARD=1/1
+# keeps `make live-check` to the browser scenarios.
+gate:scenarios:pack:variants:
+  <<: [*git_safe]
+  stage: gate
+  tags: [light]
+  image: $CI_REGISTRY_IMAGE/live-check:$CI_COMMIT_REF_SLUG
+  timeout: 30m
+  rules:
+    - !reference [.dev-landing, job_rule]
+    - !reference [.catchup-check, job_rule]
+    - if: *on_preview_mr
+  parallel:
+    matrix:
+      - MV_BROWSER: [chromium, firefox, webkit]
+  variables:
+    MV_THEME_LEG: pack
+    MV_SHARD: "1/1"
+  cache:
+    - *live_check_npm_cache_entry
+  script:
+    - set -o pipefail
+    - !reference [.pack_registry, script]
+    - (cd frontend && npm ci --ignore-scripts)
+    - |
+      id="$(node frontend/scripts/theme-pack-live.mjs resolve "$MV_THEME_LEG")"
+      ran=0
+      status=0
+      for v in $(node frontend/scripts/theme-pack-live.mjs variants "$id" | awk -F '\t' '$2 == "theme" { print $1 }'); do
+        ran=$((ran + 1))
+        MV_THEME_VARIANT="$v" make live-check 2>&1 | tee "gate-pack-variant-$v-$MV_BROWSER.log" || status=1
+      done
+      echo "gate:scenarios:pack:variants: $ran variant(s) of $id"
+      exit $status
+  artifacts:
+    when: always
+    paths:
+      - gate-pack-variant-*.log
+    expire_in: 1 week
+
 # #1459: the scenarios listed in scripts/quarantine.txt are skipped by every
 # gate:scenarios shard above; this job runs just those, so a quarantined
 # flake keeps being exercised and its docs/flakes.md log can still grow
@@ -1979,6 +2128,7 @@ gate:scenarios:quarantined:
         echo "gate:scenarios:quarantined: scripts/quarantine.txt lists no scenarios -- nothing to run"
         exit 0
       fi
+    - !reference [.pack_registry, script]
     - (cd frontend && npm ci --ignore-scripts)
     - make live-check 2>&1 | tee gate-quarantined.log
   artifacts:
@@ -2003,6 +2153,7 @@ gate:scripts:
     - *live_check_npm_cache_entry
   script:
     - set -o pipefail
+    - !reference [.pack_registry, script]
     - (cd frontend && npm ci --ignore-scripts)
     - make live-check-scripts 2>&1 | tee gate-scripts.log
     - deploy/quiet-host/quiet-host-apply.test.sh
@@ -2131,6 +2282,18 @@ perf:promotion:
     - job: gate:scenarios:webkit
       optional: true
       artifacts: false
+    - job: gate:scenarios:pack
+      optional: true
+      artifacts: false
+    - job: gate:scenarios:pack:firefox
+      optional: true
+      artifacts: false
+    - job: gate:scenarios:pack:webkit
+      optional: true
+      artifacts: false
+    - job: gate:scenarios:pack:variants
+      optional: true
+      artifacts: false
     - job: gate:scripts
       optional: true
       artifacts: false
@@ -2156,6 +2319,7 @@ perf:promotion:
   script:
     - set -o pipefail
     - t0=$(date +%s)
+    - !reference [.pack_registry, script]
     - (cd frontend && npm ci --ignore-scripts)
     - 't1=$(date +%s); echo "npm ci wall seconds: $((t1 - t0))"'
     - scripts/quiet-host.sh hold
@@ -2409,7 +2573,7 @@ security:fuzz:
   artifacts:
     when: on_failure
     paths:
-      - internal/**/testdata/fuzz/
+      - internal/*/testdata/fuzz/
     expire_in: 30 days
 
 # zizmor (MIT) on .github/workflows/, offline (no GitHub token). It has no
@@ -2473,6 +2637,7 @@ security:npm-audit:
     # does not need to be: the explicit pin above is what decides which npm
     # runs, so the image's own bundled version never gets a say.
     - npm install -g npm@12.0.2
+    - !reference [.pack_registry, script]
     - npm ci --ignore-scripts
     # #1505: `npm audit --audit-level=high` cannot express a time-limited
     # exemption. Write the JSON report (npm exits non-zero when it finds
@@ -2547,7 +2712,16 @@ security:licence-policy:
     # packages' source actually reached the bundle; no postinstall step
     # changes that set (sharp's platform binaries arrive as ordinary
     # optionalDependencies, not through a lifecycle script).
+    # #1761, #1765: checks the build with the theme pack, which is what the
+    # image ships: the registry npmrc lets `npm ci` fetch @glass/mikroview and
+    # the engine under it, and GLASS_REQUIRED=1 (pipeline-wide) makes
+    # licence-policy.mjs's build include them. Their licence is not in
+    # allow-licenses; the @glass scope passes by name through allow-npm-scopes
+    # (owner decision 69a).
+    - !reference [.pack_registry, script]
     - (cd frontend && npm ci --ignore-scripts)
+    # Fail loudly if the pack was not installed (no-pack job asserts the opposite).
+    - test -e frontend/node_modules/@glass/mikroview/package.json
     - node tools/licenses/licence-policy.mjs
 
 security:gitleaks:

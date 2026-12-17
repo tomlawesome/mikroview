@@ -143,7 +143,6 @@ func pushingRouter(t *testing.T, s *Server, id, cidr string) {
 }
 
 func TestHandleHealthz(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -180,7 +179,6 @@ func TestHandleHealthz(t *testing.T) {
 // data" apart from "no public traffic yet"; #1352 adds which source is
 // live. TestHandleHealthz above covers the no-source state.
 func TestHandleHealthzGeoIP(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Geo = &fakeGeo{source: "dbip"}
 	ts := httptest.NewServer(s.mux())
@@ -205,7 +203,6 @@ func TestHandleHealthzGeoIP(t *testing.T) {
 }
 
 func TestHandleEventsFiltering(t *testing.T) {
-	t.Parallel()
 	s, st := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -230,7 +227,6 @@ func TestHandleEventsFiltering(t *testing.T) {
 }
 
 func TestHandleEventsScopeFiltering(t *testing.T) {
-	t.Parallel()
 	s, st := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -270,7 +266,6 @@ func TestHandleEventsScopeFiltering(t *testing.T) {
 }
 
 func TestHandleEventsUntilFiltering(t *testing.T) {
-	t.Parallel()
 	s, st := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -298,7 +293,6 @@ func TestHandleEventsUntilFiltering(t *testing.T) {
 // lookback: given a center timestamp and window, the endpoint should
 // return only events within that window, matching the source IP.
 func TestHandleEventsAroundWindow(t *testing.T) {
-	t.Parallel()
 	s, st := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -328,7 +322,6 @@ func TestHandleEventsAroundWindow(t *testing.T) {
 }
 
 func TestHandleDevices(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -356,7 +349,6 @@ func TestHandleDevices(t *testing.T) {
 // "live", and one whose last event is older than DeviceStaleAfter is
 // "stale".
 func TestHandleDevicesReportsStatus(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.DeviceStaleAfter = 10 * time.Minute
 
@@ -410,7 +402,6 @@ func TestHandleDevicesReportsStatus(t *testing.T) {
 // The field is candidates, not a diagnosis: every arriving address is
 // listed, and it is absent from every other device.
 func TestHandleDevicesReportsMultihomedCandidates(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	// newTestServer's "core" device (192.168.1.1) is configured and
 	// silent; two undeclared sources are streaming.
@@ -458,7 +449,6 @@ func TestHandleDevicesReportsMultihomedCandidates(t *testing.T) {
 // register and checked here for both the two- and three-claimant case,
 // so it can never again silently stop generalising past two.
 func TestUnattributedViewsExplainsConflictingClaimantsForAnyCount(t *testing.T) {
-	t.Parallel()
 	infos := []device.Info{
 		{ID: "core", Name: "core"},
 		{ID: "edge", Name: "edge"},
@@ -497,7 +487,6 @@ func TestUnattributedViewsExplainsConflictingClaimantsForAnyCount(t *testing.T) 
 // its own traffic there is no silent declared side, so nothing is paired
 // even though an undeclared device is still streaming.
 func TestHandleDevicesOmitsMultihomedCandidatesOnceDeclaredDeviceSpeaks(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Devices.Resolve("192.168.1.1", time.Now())
 	s.Devices.Resolve("10.0.20.1", time.Now())
@@ -527,7 +516,6 @@ func TestHandleDevicesOmitsMultihomedCandidatesOnceDeclaredDeviceSpeaks(t *testi
 // one, and a Server with no RouterState at all (an older test fixture)
 // must not panic.
 func TestHandleDevicesReportsRouterOSVersion(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Devices.Resolve("203.0.113.9", time.Now())
 	p, err := ingest.DecodePayload(strings.NewReader(
@@ -574,7 +562,6 @@ func TestHandleDevicesReportsRouterOSVersion(t *testing.T) {
 // against a Server built without RouterState at all -- a nil dereference
 // here would take down every other field in the response with it.
 func TestHandleDevicesRouterOSVersionNilRouterState(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.RouterState = nil
 
@@ -596,7 +583,6 @@ func TestHandleDevicesRouterOSVersionNilRouterState(t *testing.T) {
 // covers, and omitted -- not "unknown" -- for a device that never
 // reported one at all.
 func TestHandleDevicesReportsRouterOSStanding(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	p, err := ingest.DecodePayload(strings.NewReader(
 		`{"kind":"arp","page":1,"pages":1,"routerosVersion":"7.23.3 (stable)","records":[{"address":"192.0.2.50","mac":"aa:bb:cc:dd:ee:01"}]}`,
@@ -649,7 +635,6 @@ func TestHandleDevicesReportsRouterOSStanding(t *testing.T) {
 // received a /ca.crt?ros= hint, and a real push always wins once one
 // arrives, even if the hint is newer.
 func TestHandleDevicesFallsBackToVersionHint(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	// "core" is declared with sourceIp 192.168.1.1 in newTestServer.
 	s.RouterState.NoteVersionHint("192.168.1.1", "7.23", time.Now())
@@ -717,7 +702,6 @@ func TestHandleDevicesFallsBackToVersionHint(t *testing.T) {
 // answers an empty list rather than panicking, same as the nil-guarded
 // fields above.
 func TestHandleDeviceMACs(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	reg, err := device.OpenMACRegistry("")
 	if err != nil {
@@ -748,7 +732,6 @@ func TestHandleDeviceMACs(t *testing.T) {
 }
 
 func TestHandleDeviceMACsNilRegistry(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 
 	ts := httptest.NewServer(s.mux())
@@ -776,7 +759,6 @@ func TestHandleDeviceMACsNilRegistry(t *testing.T) {
 // it end to end, this pins the exact boundary/zero-threshold behavior
 // deviceStatus's own doc comment promises.
 func TestDeviceStatus(t *testing.T) {
-	t.Parallel()
 	now := time.Now()
 
 	tests := []struct {
@@ -843,7 +825,6 @@ func TestDeviceStatus(t *testing.T) {
 // actually recorded rather than a fixed seven days it may not have
 // seen.
 func TestHandleRules(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	now := time.Now()
 	s.Rules.Touch("r13", now)
@@ -893,14 +874,12 @@ func TestHandleRules(t *testing.T) {
 // against oldestHeldJSON rather than relying on that store invariant to
 // exercise it.
 func TestHandleRulesRecordingSinceOmittedWhenZero(t *testing.T) {
-	t.Parallel()
 	if got := oldestHeldJSON(time.Time{}); got != nil {
 		t.Errorf("expected oldestHeldJSON(zero time) = nil, got %v", got)
 	}
 }
 
 func TestHandleStats(t *testing.T) {
-	t.Parallel()
 	s, st := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -1021,7 +1000,6 @@ func newTestDefinitionsStore(t *testing.T) *engine.DefinitionsStore {
 // is the question being asked, and a null would make every client write
 // the same two-step check.
 func TestHandleStatsColdStartOmitsRestoredTo(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -1043,7 +1021,6 @@ func TestHandleStatsColdStartOmitsRestoredTo(t *testing.T) {
 }
 
 func TestHandleStatsWarmRestartReportsRestoredTo(t *testing.T) {
-	t.Parallel()
 	s, st := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -1096,7 +1073,6 @@ func (l lagStub) Forget()                        {}
 // Server without one cannot honestly say "caught up, nothing missed",
 // and zeros are exactly that claim.
 func TestHandleStatsReportsEngineLagAndOutrun(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Evaluation = lagStub{behind: 4200, behindSeconds: 3.5, outrun: 12000}
 	ts := httptest.NewServer(s.mux())
@@ -1118,7 +1094,6 @@ func TestHandleStatsReportsEngineLagAndOutrun(t *testing.T) {
 }
 
 func TestHandleStatsOmitsEngineWhenNoneIsWired(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -1152,7 +1127,6 @@ func getStats(t *testing.T, base string) map[string]any {
 // decides, which no label can out-rank -- and the editor reads exactly
 // that distinction before offering a field.
 func TestHandleDevicesServesTheStoredNameWithProvenance(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	pushingRouter(t, s, "lab-crs", "203.0.113.9/24")
 	s.Devices.Resolve("203.0.113.9", time.Now())

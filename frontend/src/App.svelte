@@ -28,6 +28,8 @@
   import PortLookupPopover from './components/PortLookupPopover.svelte'
   import RouterLookupPopover from './components/RouterLookupPopover.svelte'
   import NameEditorPopover from './components/NameEditorPopover.svelte'
+  import ThemeHost from './themes/ThemeHost.svelte'
+  import { packHooks } from './themes/packs'
   // The device dossier card (#410), one instance for the whole app --
   // every surface that opens one calls lib/dossier.svelte.ts.
   import HostDossier from './components/HostDossier.svelte'
@@ -246,6 +248,8 @@
   // Also runs once at startup, independent of the filter params above --
   // strips and surfaces a failed OIDC callback's ?ssoError= (see
   // internal/api/oidc.go's redirectWithSSOError).
+  // #1764: the theme packs hear the address's search once (Glass's ?text=0..100, #1701: its Text for this page)
+  packHooks.search(location.search)
   authState.consumeSSOErrorFromURL()
   authState.consumeProveFromURL()
   authState.consumeSSOLinkedFromURL()
@@ -554,6 +558,7 @@
       </main>
     </div>
   </div>
+  <ThemeHost />
   <IpLookupPopover />
   <PortLookupPopover />
   <RouterLookupPopover />

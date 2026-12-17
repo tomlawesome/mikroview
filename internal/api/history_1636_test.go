@@ -32,7 +32,6 @@ func (f *savedThenFailedHistory) ApplyHistory(enabled bool, days int, maxBytes i
 const smallerLimits1636 = `{"enabled":true,"days":7,"maxBytes":1073741824}`
 
 func TestHistorySaveWhosePruneFailsDoesNotClaimNothingChanged1636(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ctl := &savedThenFailedHistory{fakeHistoryControl: keyedHistory(), failure: errors.New("removing 2026-08-07: device busy"), saves: true}
 	s.HistoryControl = ctl
@@ -61,7 +60,6 @@ func TestHistorySaveWhosePruneFailsDoesNotClaimNothingChanged1636(t *testing.T) 
 
 // Guard: a save that fails before anything is stored keeps today's reply.
 func TestHistorySaveThatFailsBeforeStoringStillSaysNothingChanged1636(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.HistoryControl = &savedThenFailedHistory{fakeHistoryControl: keyedHistory(), failure: errors.New("disk full"), saves: false}
 

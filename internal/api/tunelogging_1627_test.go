@@ -170,7 +170,6 @@ const baseLine1627 = `/ip firewall filter set [find where .id=*9 chain="forward"
 // (here a dynamic row has the comment too), the push agrees, the line is the
 // exact id form.
 func TestRenderByIDWhenAgreeing1627(t *testing.T) {
-	t.Parallel()
 	status, raw := renderPush1627(t, pushJSON1627(dynRow1627(), baseRow1627(nil)), oneRuleExport1627, []int{0})
 	if got := commands1627(t, status, raw); got != baseLine1627 {
 		t.Errorf("Commands:\n got  %s\n want %s", got, baseLine1627)
@@ -179,7 +178,6 @@ func TestRenderByIDWhenAgreeing1627(t *testing.T) {
 
 // TestRenderSharedCommentsEachGetTheirOwnID1627 is behaviour 4.
 func TestRenderSharedCommentsEachGetTheirOwnID1627(t *testing.T) {
-	t.Parallel()
 	text := "# 2026/09/01 10:00:00 by RouterOS 7.24.1\n/ip firewall filter\n" +
 		`add action=drop chain=forward comment=shared log=yes log-prefix="X|a|"` + "\n" +
 		`add action=accept chain=input comment=shared log=yes log-prefix="X|b|"` + "\n"
@@ -197,7 +195,6 @@ func TestRenderSharedCommentsEachGetTheirOwnID1627(t *testing.T) {
 // TestRenderSkipsTheDynamicRow1627 is behaviour 5: fasttrack's dynamic row is
 // first, and export rule 0 gets the first non-dynamic row's id.
 func TestRenderSkipsTheDynamicRow1627(t *testing.T) {
-	t.Parallel()
 	text := "# 2026/09/01 10:00:00 by RouterOS 7.24.1\n/ip firewall filter\n" +
 		`add action=fasttrack-connection chain=forward connection-state=established,related log=yes log-prefix="X|a|"` + "\n"
 	push := pushJSON1627(
@@ -214,7 +211,6 @@ func TestRenderSkipsTheDynamicRow1627(t *testing.T) {
 // 1.2: a pushed action that is null or empty is left out of the matcher and
 // never filled in as accept; an export that says action=accept agrees with it.
 func TestRenderEmptyActionAndChain1627(t *testing.T) {
-	t.Parallel()
 	head := "# 2026/09/01 10:00:00 by RouterOS 7.24.1\n/ip firewall filter\n"
 	dup := head + "%s log=yes log-prefix=\"X|a|\"\n"
 	for _, c := range []struct {
@@ -250,7 +246,6 @@ func TestRenderEmptyActionAndChain1627(t *testing.T) {
 // quote, a backslash, a dollar or a non-ASCII character is written the way a
 // comment is.
 func TestRenderEscapesChainAndAction1627(t *testing.T) {
-	t.Parallel()
 	text := "# 2026/09/01 10:00:00 by RouterOS 7.24.1\n/ip firewall filter\n" +
 		`add action="dr\"o\\p\$" chain="caf\C3\A9" comment=dup log=yes log-prefix="X|a|"` + "\n"
 	over := map[string]any{"chain": "café", "action": `dr"o\p$`, "connectionState": nil, "dstAddress": nil, "dstPort": nil,
@@ -264,7 +259,6 @@ func TestRenderEscapesChainAndAction1627(t *testing.T) {
 
 // TestRenderRefusalR1NoPush1627 is behaviour 11, with the new sentence.
 func TestRenderRefusalR1NoPush1627(t *testing.T) {
-	t.Parallel()
 	// The rule has no comment of its own: a unique comment would render with
 	// no push at all (behaviour 20).
 	noComment := strings.Replace(oneRuleExport1627, "comment=dup ", "", 1)
@@ -276,7 +270,6 @@ func TestRenderRefusalR1NoPush1627(t *testing.T) {
 
 // TestRenderRefusalR2OlderSetupBlock1627 is behaviours 12, 13 and 17.
 func TestRenderRefusalR2OlderSetupBlock1627(t *testing.T) {
-	t.Parallel()
 	two := "# 2026/09/01 10:00:00 by RouterOS 7.24.1\n/ip firewall filter\n" +
 		"add action=drop chain=forward\nadd action=accept chain=input\n"
 	d := map[string]any{"chain": "forward", "action": "drop"}
@@ -307,7 +300,6 @@ func TestRenderRefusalR2OlderSetupBlock1627(t *testing.T) {
 // TestRenderDynamicRowWithoutIDIsNotARefusal1627 is the last line of behaviour
 // 13: a missing id on the dynamic row alone.
 func TestRenderDynamicRowWithoutIDIsNotARefusal1627(t *testing.T) {
-	t.Parallel()
 	dyn := dynRow1627()
 	delete(dyn, "id")
 	status, raw := renderPush1627(t, pushJSON1627(dyn, baseRow1627(nil)), oneRuleExport1627, []int{0})
@@ -319,7 +311,6 @@ func TestRenderDynamicRowWithoutIDIsNotARefusal1627(t *testing.T) {
 // TestRenderRefusalR3RowCount1627 is behaviour 14: fewer rows, and more rows,
 // than the export.
 func TestRenderRefusalR3RowCount1627(t *testing.T) {
-	t.Parallel()
 	want := refusal1627(0, "drop", "dup", whyR3_1627)
 	for name, push := range map[string]string{
 		"fewer rows": pushJSON1627(dynRow1627()),
@@ -338,7 +329,6 @@ func TestRenderRefusalR3RowCount1627(t *testing.T) {
 // the selected row differing in any one compared field, one case per field.
 // The agreeing push is the control, so a refusal is about that field alone.
 func TestRenderRefusalR3EachField1627(t *testing.T) {
-	t.Parallel()
 	status, raw := renderPush1627(t, pushJSON1627(dynRow1627(), baseRow1627(nil)), oneRuleExport1627, []int{0})
 	commands1627(t, status, raw)
 
@@ -368,7 +358,6 @@ func TestRenderRefusalR3EachField1627(t *testing.T) {
 
 // TestRenderIgnoresFieldsThatAreNotCompared1627 is behaviour 25.
 func TestRenderIgnoresFieldsThatAreNotCompared1627(t *testing.T) {
-	t.Parallel()
 	over := map[string]any{"disabled": true, "log": false, "logPrefix": "Z|z|", "packets": 99, "bytes": 12345}
 	status, raw := renderPush1627(t, pushJSON1627(dynRow1627(), baseRow1627(over)), oneRuleExport1627, []int{0})
 	if got := commands1627(t, status, raw); got != baseLine1627 {
@@ -380,7 +369,6 @@ func TestRenderIgnoresFieldsThatAreNotCompared1627(t *testing.T) {
 // that is not selected may differ; one addressable and one unaddressable
 // rule selected together are refused, with no partial commands.
 func TestRenderOnlyTheSelectedRowIsCompared1627(t *testing.T) {
-	t.Parallel()
 	two := "# 2026/09/01 10:00:00 by RouterOS 7.24.1\n/ip firewall filter\n" +
 		`add action=drop chain=forward log=yes log-prefix="X|a|"` + "\n" +
 		`add action=accept chain=input log=yes log-prefix="X|b|"` + "\n"
@@ -400,7 +388,6 @@ func TestRenderOnlyTheSelectedRowIsCompared1627(t *testing.T) {
 // TestRenderUniqueCommentNeedsNoID1627 is behaviour 20: a unique comment is
 // found by comment with no push, an old push, and a push that disagrees.
 func TestRenderUniqueCommentNeedsNoID1627(t *testing.T) {
-	t.Parallel()
 	text := "# 2026/09/01 10:00:00 by RouterOS 7.24.1\n/ip firewall filter\n" +
 		`add action=drop chain=forward comment="lan to wan" log=yes log-prefix="X|a|"` + "\n"
 	want := `/ip firewall filter set [find comment="lan to wan"] log=yes log-prefix="X|a|"`
@@ -421,7 +408,6 @@ func TestRenderUniqueCommentNeedsNoID1627(t *testing.T) {
 // included. Every rule without a unique comment gets its own id command and
 // none is refused. The ids are the router's own.
 func TestRenderChrTwelveRules1627(t *testing.T) {
-	t.Parallel()
 	push, err := os.ReadFile("testdata/chr-push-7.23.3.json")
 	if err != nil {
 		t.Fatal(err)
@@ -458,7 +444,6 @@ func TestRenderChrTwelveRules1627(t *testing.T) {
 // as before, counters and all, with ids or without them (passes today for the
 // push without ids).
 func TestAnalyseHitCountsDoNotNeedIDs1627(t *testing.T) {
-	t.Parallel()
 	raw, err := os.ReadFile("testdata/chr-push-7.23.3.json")
 	if err != nil {
 		t.Fatal(err)

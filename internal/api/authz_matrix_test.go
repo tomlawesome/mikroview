@@ -298,6 +298,14 @@ var authzMatrix = []routeExpectation{
 			"the GET beside it and as /api/auth/password: a viewer changing their own accent colour or column " +
 			"widths is not an operational decision about what mikroview is watching, it is a personal setting " +
 			"following them to whichever browser they sign into"},
+	{http.MethodGet, "/api/me/background", accessViewer,
+		"reads the caller's own account background image (#1684) -- same tier and reasoning as /api/me/preferences: it acts " +
+			"only on the session's own account, there is no id in the path, and even the lowest tier must see its own background"},
+	{http.MethodPut, "/api/me/background", accessViewer,
+		"replaces the caller's own account background image (#1684) -- viewer tier like the preferences PATCH: a personal " +
+			"setting, not an operational decision; the server treats the body as untrusted and re-encodes it"},
+	{http.MethodDelete, "/api/me/background", accessViewer,
+		"removes the caller's own account background image (#1684) -- same tier and reasoning as the PUT beside it"},
 	{http.MethodGet, "/api/third-party-notices", accessViewer,
 		"licence compliance: the copyright/licence texts of everything statically linked into this binary, which MIT/BSD/ISC/Apache-2.0 all require to accompany a binary distribution. Session-gated rather than public only because it is also a precise dependency-and-version inventory -- it withholds nothing, since the same file is in the public repo and the image"},
 	{http.MethodGet, "/api/stats", accessViewer, "core read"},
@@ -529,7 +537,6 @@ var authzMatrix = []routeExpectation{
 // silently describe an ever-smaller fraction of the API as routes get
 // added.
 func TestEveryRouteIsInTheAuthorizationMatrix(t *testing.T) {
-	t.Parallel()
 	declared := make(map[string]bool, len(authzMatrix))
 	for _, r := range authzMatrix {
 		declared[r.method+" "+r.path] = true
@@ -574,7 +581,6 @@ var retiredRoutes = []routeExpectation{
 // in the route table, and an admin -- who passes every tier check --
 // gets 404 from the running server.
 func TestRetiredRoutesAreAbsent(t *testing.T) {
-	t.Parallel()
 	registered := make(map[string]bool)
 	for _, p := range registeredRoutePatterns(t) {
 		registered[p] = true
@@ -611,7 +617,6 @@ func TestRetiredRoutesAreAbsent(t *testing.T) {
 // /api/tokens routes are gauntlet's (#1202) and covered by its own
 // suite, so they have no rows here.
 func TestAuthorizationMatrixIsEnforced(t *testing.T) {
-	t.Parallel()
 	s := newAuthTestServer(t)
 	// The matrix covers the two MV_TEST_HOOKS routes, so the server it is
 	// driven against has to be one that registers them. Turning the flag
@@ -751,7 +756,6 @@ var bearerMuxRoutes = map[string][]string{
 // can only confirm the routes we already thought of -- it cannot notice
 // one that was added. Source is where "a route was added" is visible.
 func TestBearerMuxesServeOnlyTheirDeclaredRoutes(t *testing.T) {
-	t.Parallel()
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "gauntlet.go", nil, 0)
 	if err != nil {
@@ -842,7 +846,6 @@ var resetCodeSessionOpenPaths = map[string]bool{
 // checked on the endpoints somebody remembered would miss the next one
 // added.
 func TestResetCodeSessionReachesNothingButTheChangePasswordRoute(t *testing.T) {
-	t.Parallel()
 	s := newAuthTestServer(t)
 	s.TestHooks = true
 	ts := httptest.NewServer(s.Routes())

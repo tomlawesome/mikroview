@@ -25,7 +25,6 @@ import (
 // typo gets -- rather than 403, which would confirm the endpoint exists
 // and is merely closed today.
 func TestTestHookRoutesAreAbsentWithoutTheFlag(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	if s.TestHooks {
 		t.Fatal("TestHooks defaults to on -- it must be off unless main saw MV_TEST_HOOKS=1")
@@ -59,7 +58,6 @@ func TestTestHookRoutesAreAbsentWithoutTheFlag(t *testing.T) {
 // would sit before that instant and be recorded "not observed", which is
 // the correct behaviour and would prove nothing about the clock.
 func TestTestClockAdvanceMovesTheDefinitionsReadPath(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.TestHooks = true
 	ts := httptest.NewServer(asAdmin(s.mux()))
@@ -118,7 +116,6 @@ func TestTestClockAdvanceMovesTheDefinitionsReadPath(t *testing.T) {
 // that has been un-happened -- a state no deployment can reach and none
 // of this code is written to survive.
 func TestTestClockRefusesToGoBackwards(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.TestHooks = true
 	ts := httptest.NewServer(asAdmin(s.mux()))
@@ -142,7 +139,6 @@ func TestTestClockRefusesToGoBackwards(t *testing.T) {
 // the setup wizard would be useless between scenarios however thoroughly
 // it emptied the ring.
 func TestTestResetClearsWhatItSaysAndKeepsTheRest(t *testing.T) {
-	t.Parallel()
 	s, st := newTestServer(t)
 	s.TestHooks = true
 	s.Reseed = func() error {

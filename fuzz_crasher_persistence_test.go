@@ -17,9 +17,9 @@ import (
 // reaches it with the glob below (#526; the job moved from GitHub's
 // ci.yml under #935).
 //
-// The glob is what these tests exist for. Its `**` reaches any package
-// at any depth under internal/ and nothing else: a fuzz target added at
-// the repository root or outside internal/ would be
+// The glob is what these tests exist for. It has a single `*`, so it
+// reaches internal/<pkg> and nothing else: a fuzz target added at the
+// repository root, or one package deeper at internal/a/b, would be
 // fuzzed by CI and its crasher silently thrown away. Nothing else would
 // report that -- the gate would still be green, and the loss only shows
 // up on the one run that matters, years later, when a real crash is
@@ -28,7 +28,7 @@ import (
 // Same shape as injection_sinks_test.go: a decision recorded as a test,
 // so moving a target or editing the glob forces a conscious argument
 // rather than a silent regression.
-const fuzzCrasherUploadGlob = "internal/**/testdata/fuzz/"
+const fuzzCrasherUploadGlob = "internal/*/testdata/fuzz/"
 
 // Matched at line start so a mention in a comment or a string is not a
 // declaration. Crude on purpose, for the reasons injection_sinks_test.go
@@ -50,13 +50,13 @@ func TestFuzzTargetsSitWhereTheCrasherUploadReaches(t *testing.T) {
 			dir := path.Dir(rel)
 
 			segments := strings.Split(dir, "/")
-			if len(segments) >= 2 && segments[0] == "internal" {
+			if len(segments) == 2 && segments[0] == "internal" {
 				continue
 			}
 
 			t.Errorf("%s declares %s in %q, which %q does not reach.\n"+
 				"CI would fuzz it and discard any crashing input with the runner's workspace.\n\n"+
-				"Either move the target under internal/, or widen the artifact path in "+
+				"Either move the target under internal/<pkg>/, or widen the artifact path in "+
 				".gitlab-ci.yml's security:fuzz job and update fuzzCrasherUploadGlob here to match.",
 				rel, name, dir, fuzzCrasherUploadGlob)
 		}

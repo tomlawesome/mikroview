@@ -69,7 +69,6 @@ func deleteNoBody(t *testing.T, client *http.Client, url string) *http.Response 
 }
 
 func TestDroplistAddListShowsItThenRemoveGone(t *testing.T) {
-	t.Parallel()
 	_, ts, admin := droplistTestServer(t)
 
 	createResp := postJSON(t, admin, ts.URL+"/api/droplist", droplistCreateRequest{CIDR: "203.0.114.0/24", Reason: "scanning our SSH port"})
@@ -129,7 +128,6 @@ func TestDroplistAddListShowsItThenRemoveGone(t *testing.T) {
 }
 
 func TestDroplistAddPrivateRangeRefused(t *testing.T) {
-	t.Parallel()
 	_, ts, admin := droplistTestServer(t)
 	resp := postJSON(t, admin, ts.URL+"/api/droplist", droplistCreateRequest{CIDR: "10.0.0.0/24", Reason: "test"})
 	defer resp.Body.Close()
@@ -143,7 +141,6 @@ func TestDroplistAddPrivateRangeRefused(t *testing.T) {
 }
 
 func TestDroplistAddDuplicateConflict(t *testing.T) {
-	t.Parallel()
 	_, ts, admin := droplistTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/droplist", droplistCreateRequest{CIDR: "203.0.114.0/24", Reason: "first"}).Body.Close()
 
@@ -155,7 +152,6 @@ func TestDroplistAddDuplicateConflict(t *testing.T) {
 }
 
 func TestDroplistAddUnknownFlagRefused(t *testing.T) {
-	t.Parallel()
 	_, ts, admin := droplistTestServer(t)
 	resp := postJSON(t, admin, ts.URL+"/api/droplist", droplistCreateRequest{CIDR: "203.0.114.0/24", Reason: "test", FlagID: "does-not-exist"})
 	defer resp.Body.Close()
@@ -173,7 +169,6 @@ func TestDroplistAddUnknownFlagRefused(t *testing.T) {
 // kept here too since it is the one place a reviewer of this feature
 // alone would look for it.
 func TestDroplistWriteRoutesAreAdminOnly(t *testing.T) {
-	t.Parallel()
 	s, ts, admin := droplistTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/auth/users", createUserRequest{Username: "operator", Password: fixtureUserPassword, Role: "user"}).Body.Close()
 	user := &http.Client{Jar: mustCookieJar(t)}
@@ -220,7 +215,6 @@ func TestDroplistWriteRoutesAreAdminOnly(t *testing.T) {
 // setup), but the 201 must carry a Warning so the operator knows the
 // range was not actually checked against the router's own addresses.
 func TestDroplistAddWarnsWhenOwnRangesUnknown(t *testing.T) {
-	t.Parallel()
 	_, ts, admin := droplistTestServer(t)
 	resp := postJSON(t, admin, ts.URL+"/api/droplist", droplistCreateRequest{CIDR: "203.0.114.0/24", Reason: "test"})
 	defer resp.Body.Close()
@@ -240,7 +234,6 @@ func TestDroplistAddWarnsWhenOwnRangesUnknown(t *testing.T) {
 // router has actually reported in: the 201 for an unrelated range must
 // not carry the warning, since the check genuinely ran.
 func TestDroplistAddNoWarningOnceOwnRangesAreKnown(t *testing.T) {
-	t.Parallel()
 	s, ts, admin := droplistTestServer(t)
 
 	adminUser, ok := s.Auth.ByUsername("admin")
@@ -281,7 +274,6 @@ func TestDroplistAddNoWarningOnceOwnRangesAreKnown(t *testing.T) {
 // directly rather than pushing an address table (that table is still
 // stored and served for display, but Store.Add no longer reads it).
 func TestDroplistAddRefusesRoutersOwnRange(t *testing.T) {
-	t.Parallel()
 	s, ts, admin := droplistTestServer(t)
 	now := time.Now()
 	if _, err := s.Devices.Create("router-1", "router-1", now); err != nil {
@@ -310,7 +302,6 @@ func TestDroplistAddRefusesRoutersOwnRange(t *testing.T) {
 // three refusal directions the design calls out: no header, a session
 // cookie alone, and the wrong token kind.
 func TestDroplistPullKeyServesTheFeed(t *testing.T) {
-	t.Parallel()
 	_, ts, admin := droplistTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/droplist", droplistCreateRequest{CIDR: "203.0.114.0/24", Reason: "scanning"}).Body.Close()
 
@@ -389,7 +380,6 @@ func TestDroplistPullKeyServesTheFeed(t *testing.T) {
 // instead keeps serving whatever it imported last, which is what an
 // operator actually wants here.
 func TestDroplistPullRefusesEmptyFeedWhenNotPersisted(t *testing.T) {
-	t.Parallel()
 	_, ts, admin := droplistTestServer(t)
 
 	mintResp := postJSON(t, admin, ts.URL+"/api/droplist/key", droplistMintBody())
@@ -413,7 +403,6 @@ func TestDroplistPullRefusesEmptyFeedWhenNotPersisted(t *testing.T) {
 // disjoint-mux guarantee TestBearerMuxesServeOnlyTheirDeclaredRoutes
 // checks structurally, exercised here end to end.
 func TestDroplistPullKeyBlastRadiusIsTheFeedAndNothingElse(t *testing.T) {
-	t.Parallel()
 	s, ts, admin := droplistTestServer(t)
 
 	adminUser, ok := s.Auth.ByUsername("admin")
@@ -457,7 +446,6 @@ func TestDroplistPullKeyBlastRadiusIsTheFeedAndNothingElse(t *testing.T) {
 // "leaves backup pushes working" property for the droplist key's own
 // surface.
 func TestDroplistPullKeyRevokeLeavesIngestWorking(t *testing.T) {
-	t.Parallel()
 	s, ts, admin := droplistTestServer(t)
 
 	adminUser, ok := s.Auth.ByUsername("admin")
@@ -506,7 +494,6 @@ func TestDroplistPullKeyRevokeLeavesIngestWorking(t *testing.T) {
 // contract: minting again invalidates the first raw value and leaves
 // exactly one droplist-pull token in the store.
 func TestDroplistPullKeyMintTwiceRotates(t *testing.T) {
-	t.Parallel()
 	s, ts, admin := droplistTestServer(t)
 	// An entry, so the pull below exercises rotation and not the
 	// separate "no persisted entries" refusal (see
@@ -557,7 +544,6 @@ func TestDroplistPullKeyMintTwiceRotates(t *testing.T) {
 // own revoke loop, leaving two live droplist-pull keys where at most one
 // is ever meant to exist.
 func TestDroplistKeyMintConcurrentRequestsLeaveExactlyOneKey(t *testing.T) {
-	t.Parallel()
 	s, ts, admin := droplistTestServer(t)
 
 	const n = 8
@@ -582,7 +568,6 @@ func TestDroplistKeyMintConcurrentRequestsLeaveExactlyOneKey(t *testing.T) {
 // carries no LastUsedAt until the key has actually been used to pull the
 // feed.
 func TestDroplistLastUsedAtAppearsAfterPull(t *testing.T) {
-	t.Parallel()
 	_, ts, admin := droplistTestServer(t)
 
 	mintResp := postJSON(t, admin, ts.URL+"/api/droplist/key", droplistMintBody())
@@ -631,7 +616,6 @@ func TestDroplistLastUsedAtAppearsAfterPull(t *testing.T) {
 // falling back to the request's own Host otherwise -- both cases with
 // the literal key placeholder, since the real key is never shown here.
 func TestDroplistListSetupUsesAddressQueryParamOrHost(t *testing.T) {
-	t.Parallel()
 	_, ts, admin := droplistTestServer(t)
 
 	withParam, err := admin.Get(ts.URL + "/api/droplist?address=mv.example:8443")
@@ -672,7 +656,6 @@ func TestDroplistListSetupUsesAddressQueryParamOrHost(t *testing.T) {
 // through the warning text -- this is the same fact, surfaced directly
 // on the list response for #1225's Settings group.
 func TestDroplistListOwnRangesKnownMirrorsStore(t *testing.T) {
-	t.Parallel()
 	s, ts, admin := droplistTestServer(t)
 
 	before, err := admin.Get(ts.URL + "/api/droplist")
@@ -715,7 +698,6 @@ func TestDroplistListOwnRangesKnownMirrorsStore(t *testing.T) {
 // the first must show up with held=1, the second must not appear at
 // all.
 func TestDroplistListRoutersReportsHeldAgainstPushedSnapshot(t *testing.T) {
-	t.Parallel()
 	s, ts, admin := droplistTestServer(t)
 
 	createResp := postJSON(t, admin, ts.URL+"/api/droplist", droplistCreateRequest{CIDR: "203.0.114.5/32", Reason: "scanning"})
@@ -768,7 +750,6 @@ func TestDroplistListRoutersReportsHeldAgainstPushedSnapshot(t *testing.T) {
 // filled in, and a bodyless mint (every call before #1225 made) still
 // works, falling back to the request's own Host.
 func TestDroplistKeyCreateAcceptsOptionalAddressAndFillsScheduler(t *testing.T) {
-	t.Parallel()
 	_, ts, admin := droplistTestServer(t)
 
 	withAddress := postJSON(t, admin, ts.URL+"/api/droplist/key", map[string]string{"address": "mv.example:8443", "password": fixtureAdminPassword})
@@ -820,7 +801,6 @@ func TestDroplistKeyCreateAcceptsOptionalAddressAndFillsScheduler(t *testing.T) 
 // second command into the paste. Anything else falls back to the Host
 // header.
 func TestDroplistAddressOrRefusesAnythingButAHostPort(t *testing.T) {
-	t.Parallel()
 	cases := map[string]string{
 		"":                             "fallback:1",
 		"mv.example":                   "mv.example",
@@ -846,7 +826,6 @@ func droplistLiveKeyCount(s *Server) int { return len(s.Tokens.ByKind(TokenKindD
 // TestDroplistKeyMintRefusesWithoutAPassword (#1447): an admin session
 // alone must not mint, as with router enrolment.
 func TestDroplistKeyMintRefusesWithoutAPassword(t *testing.T) {
-	t.Parallel()
 	s, ts, admin := droplistTestServer(t)
 	for name, body := range map[string]any{"null body": nil, "empty object": map[string]string{}, "address only": map[string]string{"address": "mv.example:8443"}} {
 		resp := postJSON(t, admin, ts.URL+"/api/droplist/key", body)
@@ -862,7 +841,6 @@ func TestDroplistKeyMintRefusesWithoutAPassword(t *testing.T) {
 
 // TestDroplistKeyMintRefusesAWrongPasswordAndKeepsTheOldKey (#1447).
 func TestDroplistKeyMintRefusesAWrongPasswordAndKeepsTheOldKey(t *testing.T) {
-	t.Parallel()
 	s, ts, admin := droplistTestServer(t)
 	postJSON(t, admin, ts.URL+"/api/droplist", droplistCreateRequest{CIDR: "203.0.114.0/24", Reason: "scanning"}).Body.Close()
 	first := postJSON(t, admin, ts.URL+"/api/droplist/key", droplistMintBody())
@@ -897,7 +875,6 @@ func TestDroplistKeyMintRefusesAWrongPasswordAndKeepsTheOldKey(t *testing.T) {
 // TestDroplistKeyMintWrongPasswordsShareTheEnrolmentBudget (#1447): the
 // guesses are counted in the per-account budget, so they run out.
 func TestDroplistKeyMintWrongPasswordsShareTheEnrolmentBudget(t *testing.T) {
-	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Devices = device.NewRegistry(nil)
 	ds, err := droplist.Open("")
@@ -933,7 +910,6 @@ func TestDroplistKeyMintWrongPasswordsShareTheEnrolmentBudget(t *testing.T) {
 // TestDroplistKeyMintRefusesAnIdentityProviderAccount (#1447): an admin
 // with no local password gets the same 409 enrolment gives.
 func TestDroplistKeyMintRefusesAnIdentityProviderAccount(t *testing.T) {
-	t.Parallel()
 	s, ts, _ := droplistTestServer(t)
 	u, _, err := s.Auth.FindOrCreateOIDCUser("https://idp.example", "subject-placeholder", "frodo", time.Now())
 	if err != nil {

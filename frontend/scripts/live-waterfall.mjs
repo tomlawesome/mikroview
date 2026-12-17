@@ -23,9 +23,29 @@
 // clear of every existing ordering assumption instead of adding a new one
 // nothing else knows to avoid.
 
-import { session, feedSyslog, feedRaw, check, responsive, done, goTo, unfoldStreamFilter, clickSvgText, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
+import { session, feedSyslog, feedRaw, check, responsive, done, goTo, unfoldStreamFilter, clickSvgText, tokenMint, push, api, URL_BASE, REQUESTED_WITH, leg } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session({ landing: 'fall' })
+
+// #1692, the Glass leg: Glass keeps the fall's model and handlers and draws
+// its own rig (themes/glass/GlassRig.svelte, round 76). Every behaviour
+// here -- dark vs observed, per-port carriers, the cap and "+n quieter",
+// the hand-off to Stream, reduced motion -- runs under Glass against
+// GlassRig's equivalents. Checks of Atlas II's own drawing (the spectrum,
+// the dashes, the quiet statement's words) run only under Atlas II, and
+// under Glass a NOTE line says what Glass draws instead and why.
+// #1764: the leg's pack draws the rig (its `fall.rig` layer)
+const G = leg?.traits.layers?.includes('fall.rig') ?? false
+const LABEL = G ? '.band-head .l1' : '.band-label'
+const CAPTION = G ? '.cov' : '.band-caption'
+const note = (what) => console.log(`NOTE ${leg?.id}: ${what}`)
+// Glass's label has no <title> and draws its arrow in a <tspan>, which
+// :text-is does not see across, so it is matched by its whole text;
+// Atlas II's label keeps :text-is (its <title> repeats the name).
+const bandLabelled = (name) =>
+  page.locator('.fall .band').filter({
+    has: G ? page.locator(LABEL, { hasText: new RegExp(`^${name}$`) }) : page.locator(`${LABEL}:text-is("${name}")`),
+  })
 
 feedSyslog(3, 'fall-probe')
 
@@ -152,17 +172,19 @@ feedRaw(
 // element would also pass over a label truncated to nothing, since the
 // title alone would still carry the name.
 await page.waitForFunction(
-  () =>
-    [...document.querySelectorAll('.fall .band .band-label')].some((e) => {
-      const t = e.firstChild?.textContent ?? ''
+  ([label, g]) =>
+    [...document.querySelectorAll(`.fall .band ${label}`)].some((e) => {
+      const t = (g ? e.textContent : e.firstChild?.textContent) ?? ''
       return t.includes('ether1') && t.includes('bridge1')
     }),
-  null,
+  [LABEL, G],
   { timeout: 25000 },
 )
 
-const bandLabels = await page.$$eval('.fall .band .band-label', (els) =>
-  els.map((e) => e.firstChild?.textContent?.trim() ?? ''),
+const bandLabels = await page.$$eval(
+  `.fall .band ${LABEL}`,
+  (els, g) => els.map((e) => ((g ? e.textContent : e.firstChild?.textContent) ?? '').trim()),
+  G,
 )
 check(
   bandLabels.some((l) => l.includes('ether1') && l.includes('bridge1')),
@@ -175,13 +197,15 @@ check(
 
 // Locators scoped to this scenario's own two boundaries, by exact label
 // -- other scenarios' own bands can coexist on this shared instance.
-const observedBand = page.locator('.fall .band').filter({ has: page.locator('.band-label:text-is("ether1 → bridge1")') })
-const darkBand = page.locator('.fall .band').filter({ has: page.locator('.band-label:text-is("ether9 → bridge9")') })
+const observedBand = bandLabelled('ether1 → bridge1')
+const darkBand = bandLabelled('ether9 → bridge9')
 
 // --- Honesty: dark != quiet, and it is never colour alone -----------------
 check(await darkBand.evaluate((el) => el.classList.contains('dark')), 'the unlogged boundary is marked dark')
 check(
-  (await darkBand.locator('.band-caption.bad').count()) > 0,
+  G
+    ? ((await darkBand.locator('.cov').textContent()) ?? '').trim() === 'Dark — no log rule'
+    : (await darkBand.locator('.band-caption.bad').count()) > 0,
   'a dark band carries its own text caption, not colour alone',
 )
 check(
@@ -199,9 +223,9 @@ check(
 // "WATCHED", not round 30's "WATCH HOLDING ✓": the owner retired that
 // wording and its tick in round 36 (#790, #801) -- "watched in green
 // says everything we need".
-const observedCaption = (await observedBand.locator('.band-caption').first().textContent())?.trim() ?? ''
+const observedCaption = (await observedBand.locator(CAPTION).first().textContent())?.trim() ?? ''
 check(
-  /^(WATCHED|✱ )/.test(observedCaption),
+  (G ? /^Watched$/ : /^(WATCHED|✱ )/).test(observedCaption),
   `the observed boundary with real traffic reads as observed -- got "${observedCaption}"`,
 )
 check(
@@ -220,115 +244,175 @@ check(
 // they are collision-culled across the whole rig (Fall.svelte's
 // portLabels) -- so membership in the observed band is a geometry fact:
 // the label's x must land inside that band's own horizontal extent.
-await page.locator('.fall .carrier-label[data-port="443"]').first().waitFor({ timeout: 30000 })
-const labelInObservedBand = await page.evaluate(() => {
-  const band = [...document.querySelectorAll('.fall .band')].find((b) =>
-    b.querySelector('.band-label')?.textContent?.includes('ether1 → bridge1'),
+if (G) {
+  // Glass draws each carrier as a ribbon in its band, named in the band's own gutter (.rl: the port and its service)
+  await observedBand.locator('.ribbon[data-port="443"]').first().waitFor({ state: 'attached', timeout: 30000 })
+  const rl = (await observedBand.locator('.rl').allTextContents()).map((t) => t.replace(/\s+/g, ' ').trim())
+  check(
+    rl.includes(':443 HTTPS'),
+    `a carrier renders for the steady talker on port 443, labelled ":443 HTTPS" in the observed band's gutter (got ${JSON.stringify(rl)})`,
   )
-  if (!band) return 'no observed band'
-  const r = band.getBoundingClientRect()
-  return [...document.querySelectorAll('.fall .carrier-label[data-port="443"]')].some((l) => {
-    const lr = l.getBoundingClientRect()
-    const mid = lr.left + lr.width / 2
-    return l.textContent.trim() === ':443 HTTPS' && mid >= r.left && mid <= r.right
+  check(
+    (await observedBand.locator('.carrier-hit[data-port="443"]').count()) === 1,
+    'the port-443 carrier is its own target in the observed band',
+  )
+  const nowt = ((await page.locator('.fall .nowt').textContent()) ?? '').trim()
+  check(/^NOW \d/.test(nowt), `the NOW line carries its labelled moment -- got ${JSON.stringify(nowt)}`)
+  // the drawn text alone: since #1746 the epithet nests a <title> holding the full comment, as FallRig's does
+  const l2 = await observedBand.locator('.l2').evaluate((e) => e.firstChild?.textContent?.trim() ?? '')
+  check(
+    l2 === 'log the household',
+    `the band's epithet is the pushed rule's own comment, not an invented name (got ${JSON.stringify(l2)})`,
+  )
+  // #1114's promise -- whatever is drawn, the full comment stays reachable. Glass draws the epithet whole (no
+  // truncation, no <title>) inside the label column's clip (GlassRig.svelte:478, :555-560), so it is reachable only if
+  // it is drawn whole: its right edge inside the clip's.
+  const epithetWhole = await observedBand.locator('.l2').evaluate((t) => {
+    const ref = /url\(#([^)]+)\)/.exec(t.closest('g[clip-path]')?.getAttribute('clip-path') ?? '')?.[1]
+    const rect = ref && document.getElementById(ref)?.querySelector('rect')
+    if (!rect) return { error: 'no clip rect' }
+    const b = t.getBBox()
+    const clipRight = rect.x.baseVal.value + rect.width.baseVal.value
+    return { right: b.x + b.width, clipRight, whole: b.x + b.width <= clipRight }
   })
-})
-check(
-  labelInObservedBand === true,
-  `a carrier renders for the steady talker on port 443, labelled ":443 HTTPS" at the observed band's foot (got ${JSON.stringify(labelInObservedBand)})`,
-)
-check(
-  (await observedBand.locator('.spectrum .spec[data-port="443"]').count()) > 0,
-  'the live spectrum strip renders a wave for the port-443 carrier -- "what is arriving this instant"',
-)
-check(
-  ((await page.locator('.fall .now-caption').textContent()) ?? '').includes('NOW ·'),
-  'the NOW line carries its labelled moment -- "the spectrum above is this instant"',
-)
-const epithet = observedBand.locator('.band-epithet')
-const epithetDrawn = await epithet.evaluate((e) => e.firstChild?.textContent?.trim() ?? '')
-check(
-  epithetDrawn === 'log the household',
-  `the band's epithet is the pushed rule's own comment, not an invented name (got ${JSON.stringify(epithetDrawn)})`,
-)
-// The drawn text above is what fits; this is the promise #1114 made when
-// it started shortening labels -- whatever is drawn, the full name stays
-// reachable. Asserting only the drawn text would let a silent truncation
-// through as long as the visible part still matched.
-const epithetTitle = await epithet.evaluate((e) => e.querySelector('title')?.textContent?.trim() ?? '')
-check(
-  epithetTitle === 'log the household',
-  `the epithet's title carries the full comment, whatever was drawn (got ${JSON.stringify(epithetTitle)})`,
-)
-const dashCount = await observedBand.locator('.waterfall .mark[data-port="443"]').count()
-check(dashCount > 0, 'the carrier draws bucketed dash marks below the NOW line, not an aggregate lane bar')
-check(
-  dashCount < 60,
-  `the dashes are gapped, not a solid fill across every bucket -- got ${dashCount} of 60 buckets marked`,
-)
-// Thin, not a fill: each dash is DASH_WIDTH (3) wide in the waterfall's
-// 0-100 coordinate space, a fraction of the ~100-wide band -- nowhere
-// near "spans the column".
-const dashWidth = await observedBand.locator('.waterfall .mark[data-port="443"]').first().getAttribute('width')
-check(Number(dashWidth) <= 4, `a carrier's dash is a thin strip, not a fill -- got width="${dashWidth}"`)
+  check(epithetWhole.whole === true, `the full comment is drawn whole inside the label column's clip -- got ${JSON.stringify(epithetWhole)}`)
+  // #1746: a longer comment would be cut by that clip, so the epithet carries a <title> holding the full comment, as
+  // Atlas II's does (#1114). Fails until GlassRig draws one.
+  const rigEpithetTitle = await observedBand.locator('.l2').evaluate((e) => e.querySelector('title')?.textContent?.trim() ?? '')
+  check(
+    rigEpithetTitle === 'log the household',
+    `the epithet's title carries the full comment, whatever was drawn (#1746) (got ${JSON.stringify(rigEpithetTitle)})`,
+  )
+  note('no live spectrum and no dash marks: round 76 draws each carrier as one continuous ribbon to NOW with its count in the gutter (its rig), and the epithet as its own line')
+} else {
+  await page.locator('.fall .carrier-label[data-port="443"]').first().waitFor({ timeout: 30000 })
+  const labelInObservedBand = await page.evaluate(() => {
+    const band = [...document.querySelectorAll('.fall .band')].find((b) =>
+      b.querySelector('.band-label')?.textContent?.includes('ether1 → bridge1'),
+    )
+    if (!band) return 'no observed band'
+    const r = band.getBoundingClientRect()
+    return [...document.querySelectorAll('.fall .carrier-label[data-port="443"]')].some((l) => {
+      const lr = l.getBoundingClientRect()
+      const mid = lr.left + lr.width / 2
+      return l.textContent.trim() === ':443 HTTPS' && mid >= r.left && mid <= r.right
+    })
+  })
+  check(
+    labelInObservedBand === true,
+    `a carrier renders for the steady talker on port 443, labelled ":443 HTTPS" at the observed band's foot (got ${JSON.stringify(labelInObservedBand)})`,
+  )
+  check(
+    (await observedBand.locator('.spectrum .spec[data-port="443"]').count()) > 0,
+    'the live spectrum strip renders a wave for the port-443 carrier -- "what is arriving this instant"',
+  )
+  check(
+    ((await page.locator('.fall .now-caption').textContent()) ?? '').includes('NOW ·'),
+    'the NOW line carries its labelled moment -- "the spectrum above is this instant"',
+  )
+  const epithet = observedBand.locator('.band-epithet')
+  const epithetDrawn = await epithet.evaluate((e) => e.firstChild?.textContent?.trim() ?? '')
+  check(
+    epithetDrawn === 'log the household',
+    `the band's epithet is the pushed rule's own comment, not an invented name (got ${JSON.stringify(epithetDrawn)})`,
+  )
+  // The drawn text above is what fits; this is the promise #1114 made when
+  // it started shortening labels -- whatever is drawn, the full name stays
+  // reachable. Asserting only the drawn text would let a silent truncation
+  // through as long as the visible part still matched.
+  const epithetTitle = await epithet.evaluate((e) => e.querySelector('title')?.textContent?.trim() ?? '')
+  check(
+    epithetTitle === 'log the household',
+    `the epithet's title carries the full comment, whatever was drawn (got ${JSON.stringify(epithetTitle)})`,
+  )
+  const dashCount = await observedBand.locator('.waterfall .mark[data-port="443"]').count()
+  check(dashCount > 0, 'the carrier draws bucketed dash marks below the NOW line, not an aggregate lane bar')
+  check(
+    dashCount < 60,
+    `the dashes are gapped, not a solid fill across every bucket -- got ${dashCount} of 60 buckets marked`,
+  )
+  // Thin, not a fill: each dash is DASH_WIDTH (3) wide in the waterfall's
+  // 0-100 coordinate space, a fraction of the ~100-wide band -- nowhere
+  // near "spans the column".
+  const dashWidth = await observedBand.locator('.waterfall .mark[data-port="443"]').first().getAttribute('width')
+  check(Number(dashWidth) <= 4, `a carrier's dash is a thin strip, not a fill -- got width="${dashWidth}"`)
+}
 
 // --- Cap + "+n quieter" affordance -----------------------------------------
 // 12 distinct ports landed on the dedicated cap boundary (ether6/
 // bridge6, fed by nothing else in the suite); the cap keeps only the 8
 // most recently active as individual carriers.
-const capBand = page.locator('.fall .band').filter({ has: page.locator('.band-label:text-is("ether6 → bridge6")') })
+const capBand = bandLabelled('ether6 → bridge6')
 await capBand.waitFor({ timeout: 10000 })
-// Carriers arrive with the stream; wait for the eighth before counting
-// (a single count raced the render on Firefox). The check stays "exactly 8".
-await capBand.locator('.carrier-hit').nth(7).waitFor({ timeout: 10000 }).catch(() => {})
+await capBand.locator('.carrier-hit').first().waitFor({ timeout: 10000 })
 const carrierCount = await capBand.locator('.carrier-hit').count()
 check(carrierCount === 8, `at most 8 carriers render per band -- got ${carrierCount}`)
 const quieterText = await capBand.locator('.quieter').textContent()
 check(
-  quieterText?.trim() === '+4 quieter ▸',
+  quieterText?.trim() === (G ? '+4 quieter' : '+4 quieter ▸'),
   `the remaining 4 ports fold into a "+n quieter ▸" affordance -- got "${quieterText}"`,
 )
 // #801: it sits beneath that band's port labels now, not inside the
 // fall -- the drawing puts it below the foot, where it reads as one
 // more of the band's names rather than a mark in its traffic.
-const quieterY = Number(await capBand.locator('.quieter').getAttribute('y'))
-const portLabelY = Number(await page.locator('.fall .carrier-label').first().getAttribute('y'))
-check(
-  quieterY > portLabelY,
-  `"+n quieter ▸" sits below the port labels -- got y=${quieterY} against labels at y=${portLabelY}`,
-)
+if (G) {
+  // Glass puts it at the foot of the band's label column, below the band's own name
+  const qY = Number(await capBand.locator('.quieter .q').getAttribute('y'))
+  const lY = Number(await capBand.locator('.l1').getAttribute('y'))
+  check(qY > lY, `"+n quieter" sits below the band's name, at its foot -- got y=${qY} against the name at y=${lY}`)
+} else {
+  const quieterY = Number(await capBand.locator('.quieter').getAttribute('y'))
+  const portLabelY = Number(await page.locator('.fall .carrier-label').first().getAttribute('y'))
+  check(
+    quieterY > portLabelY,
+    `"+n quieter ▸" sits below the port labels -- got y=${quieterY} against labels at y=${portLabelY}`,
+  )
+}
 
 // --- #801: the empty band's quiet statement, and the window-cap chip ------
 // The distinction the drawing is after: two blank columns side by side,
 // one blank because nothing is logged there and one blank because
 // nothing came. Only the second says "quiet, not dark", and it says it
 // in the quiet ink -- never the dark band's red.
-const quietBand = page.locator('.fall .band').filter({ has: page.locator('.band-label:text-is("ether7 → bridge7")') })
+const quietBand = bandLabelled('ether7 → bridge7')
 await quietBand.waitFor({ timeout: 10000 })
-const quietText = (await quietBand.textContent()) ?? ''
-check(
-  quietText.includes('logged — quiet, not dark'),
-  'a logged boundary that caught nothing states it, rather than drawing a blank column',
-)
-check(
-  quietText.includes('nothing in these 15 m'),
-  'the quiet statement counts the window actually drawn, not a fixed span',
-)
-check(
-  (await quietBand.locator('.quiet-anno').count()) === 2 &&
-    (await quietBand.locator('.quiet-anno.bad-anno').count()) === 0,
-  'the quiet statement is in the quiet ink, never the dark red -- quiet is a fact, not a fault',
-)
-check(
-  (await quietBand.locator('.band-caption').textContent())?.trim() === 'WATCHED',
-  'the quiet-but-logged band still reads WATCHED',
-)
-// ...and the dark band next to it still says the opposite thing, so the
-// two states have not collapsed into one.
-check(
-  !((await darkBand.textContent()) ?? '').includes('quiet, not dark'),
-  'a dark boundary never claims to be merely quiet',
-)
+if (G) {
+  // Glass states quiet as a drawn fact: a quiet line across the row and "0" in the gutter, never the dark row's frost
+  check((await quietBand.locator('.quiet-line').count()) === 1, 'a logged boundary that caught nothing draws its quiet line')
+  check(((await quietBand.locator('.rn').textContent()) ?? '').trim() === '0', 'the quiet row counts 0 in its gutter')
+  check(
+    !(await quietBand.evaluate((el) => el.classList.contains('dark'))) && (await quietBand.locator('.frost, .cov-pill').count()) === 0,
+    'the quiet row is never drawn dark -- quiet is a fact, not a fault',
+  )
+  check(((await quietBand.locator('.cov').textContent()) ?? '').trim() === 'Watched', 'the quiet-but-logged band still reads Watched')
+  check((await darkBand.locator('.quiet-line').count()) === 0, 'a dark boundary never draws the quiet line')
+  note('no "logged — quiet, not dark" words or window count on a quiet row: round 76 draws quiet as a line and "0" (its rig)')
+} else {
+  const quietText = (await quietBand.textContent()) ?? ''
+  check(
+    quietText.includes('logged — quiet, not dark'),
+    'a logged boundary that caught nothing states it, rather than drawing a blank column',
+  )
+  check(
+    quietText.includes('nothing in these 15 m'),
+    'the quiet statement counts the window actually drawn, not a fixed span',
+  )
+  check(
+    (await quietBand.locator('.quiet-anno').count()) === 2 &&
+      (await quietBand.locator('.quiet-anno.bad-anno').count()) === 0,
+    'the quiet statement is in the quiet ink, never the dark red -- quiet is a fact, not a fault',
+  )
+  check(
+    (await quietBand.locator('.band-caption').textContent())?.trim() === 'WATCHED',
+    'the quiet-but-logged band still reads WATCHED',
+  )
+  // ...and the dark band next to it still says the opposite thing, so the
+  // two states have not collapsed into one.
+  check(
+    !((await darkBand.textContent()) ?? '').includes('quiet, not dark'),
+    'a dark boundary never claims to be merely quiet',
+  )
+}
 
 // The window-cap chip states a truncated window. This instance's own
 // window is not truncated -- the fall asks for 5 000 events and the
@@ -343,12 +427,23 @@ check(
 )
 
 // --- Honest captioning on the synthetic "other traffic" band --------------
-const otherBand = page.locator('.fall .band').filter({ has: page.locator('.band-label:text-is("other traffic")') })
+const otherBand = bandLabelled('other traffic')
 if (await otherBand.count()) {
-  check(
-    (await otherBand.locator('.band-caption').textContent())?.trim().length > 0,
-    'the "other traffic" band carries its own honest caption, not a bare label',
-  )
+  if (G) {
+    // Glass draws no caption under "other traffic"; its honest account is the row head's accessible name, which must
+    // carry one of the two reasons (fallModel.svelte.ts:277-283, UNMATCHED_EXPLANATION / UNMATCHED_INTERFACE_EXPLANATION)
+    const said = (await otherBand.locator('.band-head').getAttribute('aria-label')) ?? ''
+    check(
+      said.includes('events whose boundary is not in a pushed rule table yet') ||
+        said.includes('their chain is in a pushed table, but no rule there names these interfaces'),
+      `the "other traffic" band says why it is unmatched, not a bare label -- got ${JSON.stringify(said)}`,
+    )
+  } else {
+    check(
+      (await otherBand.locator('.band-caption').textContent())?.trim().length > 0,
+      'the "other traffic" band carries its own honest caption, not a bare label',
+    )
+  }
 }
 
 // --- Click-through: a boundary or a carrier hands off to Stream, filtered -
@@ -375,11 +470,7 @@ check(chainFilter === 'forward', `clicking the band fills Stream's chain filter 
 // should join the filter set too.
 await goTo(page, 'The fall')
 await page.waitForSelector('.fall .band', { timeout: 10000 })
-await page
-  .locator('.fall .band')
-  .filter({ has: page.locator('.band-label:text-is("ether1 → bridge1")') })
-  .locator('.carrier-hit[data-port="443"]')
-  .click()
+await bandLabelled('ether1 → bridge1').locator('.carrier-hit[data-port="443"]').click()
 await page.waitForSelector('.filterline .fbox', { timeout: 5000 })
 await unfoldStreamFilter(page)
 await page.waitForSelector('input.rule', { timeout: 5000 })
@@ -402,10 +493,7 @@ check(portFilter === '443', `clicking a carrier also fills Stream's port filter 
 // on screen.
 await goTo(page, 'The fall')
 await page.waitForSelector('.fall .band', { timeout: 10000 })
-const quieterLink = page
-  .locator('.fall .band')
-  .filter({ has: page.locator('.band-label:text-is("ether6 → bridge6")') })
-  .locator('.quieter')
+const quieterLink = bandLabelled('ether6 → bridge6').locator(G ? '.quieter .q' : '.quieter')
 await quieterLink.scrollIntoViewIfNeeded()
 await clickSvgText(page, quieterLink)
 await page.waitForSelector('.filterline .fbox', { timeout: 15000 })
@@ -421,8 +509,14 @@ check(
 await page.emulateMedia({ reducedMotion: 'reduce' })
 await goTo(page, 'The fall')
 await page.waitForSelector('.fall .band', { timeout: 10000 })
-const animName = await page.$eval('.now-dot', (el) => getComputedStyle(el).animationName)
-check(animName === 'none', `reduced motion disables the now-line pulse -- got animation-name "${animName}"`)
+if (G) {
+  // Glass's pulse is the carriers' ping and head ring at NOW (GlassRig.svelte:1108-1117)
+  const anims = await page.$$eval('.fall .ping, .fall .head-ring, .fall .head', (els) => els.map((el) => getComputedStyle(el).animationName))
+  check(anims.length > 0 && anims.every((a) => a === 'none'), `reduced motion stills the NOW pulse -- got ${JSON.stringify(anims)}`)
+} else {
+  const animName = await page.$eval('.now-dot', (el) => getComputedStyle(el).animationName)
+  check(animName === 'none', `reduced motion disables the now-line pulse -- got animation-name "${animName}"`)
+}
 
 check(await responsive(page), 'main thread responsive')
 check(consoleErrors.length === 0, `no console errors -- got ${JSON.stringify(consoleErrors)}`)

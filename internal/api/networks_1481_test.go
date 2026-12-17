@@ -27,7 +27,6 @@ func getNetworks(t *testing.T, s *Server) (int, []byte) {
 // Assumed API: Server.HomeNetworks []string, the configured networks.home
 // CIDRs, served verbatim.
 func TestGetNetworksReturnsTheConfiguredHomeRanges(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.HomeNetworks = []string{"198.51.100.0/24", "192.0.2.32/27"}
 	code, body := getNetworks(t, s)
@@ -46,7 +45,6 @@ func TestGetNetworksReturnsTheConfiguredHomeRanges(t *testing.T) {
 }
 
 func TestGetNetworksReturnsAnEmptyArrayNotNullWhenUnset(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	code, body := getNetworks(t, s)
 	if code != http.StatusOK {

@@ -67,7 +67,6 @@ func itoa(n int64) string {
 }
 
 func TestStoreSettingsGrowResizesTheRing(t *testing.T) {
-	t.Parallel()
 	s, st := newTestServer(t)
 	withMemoryControl(t, s, 120<<20, 4<<30)
 
@@ -95,7 +94,6 @@ func TestStoreSettingsGrowResizesTheRing(t *testing.T) {
 }
 
 func TestStoreSettingsShrinkLetsTheOldestGo(t *testing.T) {
-	t.Parallel()
 	s, st := newTestServer(t)
 	// A ring already holding more than the shrink will allow, so the
 	// eviction has something to evict -- an assertion about what falls
@@ -136,7 +134,6 @@ func TestStoreSettingsShrinkLetsTheOldestGo(t *testing.T) {
 }
 
 func TestStoreSettingsRefusesOutOfRange(t *testing.T) {
-	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		bytes int64
@@ -168,7 +165,6 @@ func TestStoreSettingsRefusesOutOfRange(t *testing.T) {
 // The negative half of #796's viewer line, at the handler rather than
 // only in the authz matrix: a non-admin's PUT changes nothing.
 func TestStoreSettingsRefusesNonAdmins(t *testing.T) {
-	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		wrap func(http.Handler) http.Handler
@@ -199,7 +195,6 @@ func TestStoreSettingsRefusesNonAdmins(t *testing.T) {
 // /api/stats, so a viewer can see the trade-off without being able to
 // change it.
 func TestStatsCarriesTheMemoryFigureForAViewer(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	withMemoryControl(t, s, 120<<20, 3584<<20)
 
@@ -238,7 +233,6 @@ func TestStatsCarriesTheMemoryFigureForAViewer(t *testing.T) {
 
 // A change has to be answerable for: who set it, from what to what.
 func TestStoreSettingsIsAudited(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	withMemoryControl(t, s, 120<<20, 4<<30)
 
@@ -271,7 +265,6 @@ func TestStoreSettingsIsAudited(t *testing.T) {
 // A Server with no settings store refuses rather than pretending: the
 // buffer would resize and the figure would vanish at the next restart.
 func TestStoreSettingsRefusesWithoutASettingsStore(t *testing.T) {
-	t.Parallel()
 	s, st := newTestServer(t)
 	s.InitMemory(120<<20, config.MemoryBounds{Min: config.MinMaxMemory, Max: 4 << 30})
 	capacityBefore := st.Capacity()

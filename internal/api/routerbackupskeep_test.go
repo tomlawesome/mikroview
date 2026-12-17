@@ -61,7 +61,6 @@ func decodeRouterRow(t *testing.T, resp *http.Response, want int) routerBackupRo
 }
 
 func TestKeepControlsAreAdminOnly(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, gen := vaultLockFixture(t)
 	postJSON(t, admin, ts.URL+"/api/auth/users", createUserRequest{Username: "operator", Password: fixtureUserPassword, Role: "user"}).Body.Close()
 
@@ -109,7 +108,6 @@ func keptRow(t *testing.T, client *http.Client, ts *httptest.Server) routerBacku
 }
 
 func TestKeepingABackupMovesItIntoTheKeptPool(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, gen := vaultLockFixture(t)
 
 	row := decodeRouterRow(t, postJSON(t, admin, keepURL(ts, gen), routerBackupKeepRequest{Comment: "before the 7.16 upgrade"}), http.StatusOK)
@@ -162,7 +160,6 @@ func TestKeepingABackupMovesItIntoTheKeptPool(t *testing.T) {
 }
 
 func TestKeepRefusesAMissingOrOverlongComment(t *testing.T) {
-	t.Parallel()
 	_, ts, admin, gen := vaultLockFixture(t)
 	for name, comment := range map[string]string{
 		"missing":      "",
@@ -181,7 +178,6 @@ func TestKeepRefusesAMissingOrOverlongComment(t *testing.T) {
 }
 
 func TestKeepOnSomethingTheVaultDoesNotHoldIs404(t *testing.T) {
-	t.Parallel()
 	_, ts, admin, gen := vaultLockFixture(t)
 	body := routerBackupKeepRequest{Comment: "why"}
 
@@ -210,7 +206,6 @@ func TestKeepOnSomethingTheVaultDoesNotHoldIs404(t *testing.T) {
 }
 
 func TestKeepingTheSameBackupTwiceIsAConflict(t *testing.T) {
-	t.Parallel()
 	_, ts, admin, gen := vaultLockFixture(t)
 	first := postJSON(t, admin, keepURL(ts, gen), routerBackupKeepRequest{Comment: "before the upgrade"})
 	first.Body.Close()
@@ -225,7 +220,6 @@ func TestKeepingTheSameBackupTwiceIsAConflict(t *testing.T) {
 }
 
 func TestReleasingPutsItBackIntoTheCyclingSet(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, gen := vaultLockFixture(t)
 	postJSON(t, admin, keepURL(ts, gen), routerBackupKeepRequest{Comment: "before the upgrade"}).Body.Close()
 
@@ -246,7 +240,6 @@ func TestReleasingPutsItBackIntoTheCyclingSet(t *testing.T) {
 }
 
 func TestChangingAKeptBackupsComment(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, gen := vaultLockFixture(t)
 	postJSON(t, admin, keepURL(ts, gen), routerBackupKeepRequest{Comment: "before the upgrade"}).Body.Close()
 

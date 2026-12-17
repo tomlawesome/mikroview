@@ -40,7 +40,7 @@
    transition, so a stutter is a stutter. */
 .ride .wm .l { transition: none; }
 .ride .wm .l.lit { color: var(--ink); text-shadow: 0 0 5px var(--ink), 0 0 14px var(--ink); }
-.ride .wm .l.dark { color: rgba(233, 238, 251, 0.12); text-shadow: none; }
+.ride .wm .l.dark { color: var(--wordmark-unlit); text-shadow: none; }
 .ride.landed { transition: opacity 300ms ease; opacity: 0; }
 
 /* the wizard arrives in groups: bar, strip, steps one by one, the

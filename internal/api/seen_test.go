@@ -37,7 +37,6 @@ func getSeenValues(t *testing.T, h http.Handler) (int, seenResponse) {
 }
 
 func TestHandleSeenValues(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	now := time.Now()
 	s.SeenValues.Observe("tcp", "ether1", "bridge-lan", now)
@@ -70,7 +69,6 @@ func TestHandleSeenValues(t *testing.T) {
 // A viewer needs this list to set a filter at all -- refusing it would
 // leave them with the free-text box #1226 exists to replace.
 func TestHandleSeenValuesIsOpenToAViewer(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.SeenValues.Observe("icmp", "", "", time.Now())
 
@@ -86,7 +84,6 @@ func TestHandleSeenValuesIsOpenToAViewer(t *testing.T) {
 // Every field is present whether or not anything has been seen, so the
 // frontend never has to tell "no values yet" apart from "no such field".
 func TestHandleSeenValuesAlwaysCarriesEveryField(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 
 	status, body := getSeenValues(t, asAdmin(s.mux()))
@@ -109,7 +106,6 @@ func TestHandleSeenValuesAlwaysCarriesEveryField(t *testing.T) {
 // shape, so it stays off the bearer-token mux for the same reason
 // GET /api/hosts does.
 func TestSeenValuesIsNotReachableWithAReadOnlyToken(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	rr := httptest.NewRecorder()
 	s.readOnlyRoutes().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/seen-values", nil))

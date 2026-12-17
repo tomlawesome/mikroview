@@ -17,7 +17,6 @@ import (
 )
 
 func TestHandleHostsList(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	now := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
 	s.Hosts.Observe("bridge-lan", "10.0.10.5", "printer", now)
@@ -56,7 +55,6 @@ func TestHandleHostsList(t *testing.T) {
 }
 
 func TestHandleHostMarkPutRecordsAndAudits(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Hosts.Observe("bridge-lan", "10.0.10.5", "nas", time.Now())
 
@@ -95,7 +93,6 @@ func TestHandleHostMarkPutRecordsAndAudits(t *testing.T) {
 }
 
 func TestHandleHostMarkPutDismiss(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Hosts.Observe("bridge-lan", "10.0.10.5", "", time.Now())
 
@@ -116,7 +113,6 @@ func TestHandleHostMarkPutDismiss(t *testing.T) {
 }
 
 func TestHandleHostMarkPutRejectsBadRequests(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Hosts.Observe("bridge-lan", "10.0.10.5", "", time.Now())
 	key := "bridge-lan|10.0.10.5"
@@ -158,7 +154,6 @@ func TestHandleHostMarkPutRejectsBadRequests(t *testing.T) {
 }
 
 func TestHandleHostMarkRefusesBelowUserTier(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Hosts.Observe("bridge-lan", "10.0.10.5", "", time.Now())
 	if _, err := s.Hosts.Mark("bridge-lan|10.0.10.5", hosts.MarkIntended, "on purpose", "admin"); err != nil {
@@ -187,7 +182,6 @@ func TestHandleHostMarkRefusesBelowUserTier(t *testing.T) {
 }
 
 func TestHandleHostMarkDelete(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Hosts.Observe("bridge-lan", "10.0.10.5", "", time.Now())
 	if _, err := s.Hosts.Mark("bridge-lan|10.0.10.5", hosts.MarkIntended, "on purpose", "admin"); err != nil {
@@ -211,7 +205,6 @@ func TestHandleHostMarkDelete(t *testing.T) {
 }
 
 func TestHandleHostMarkDeleteUnmarkedIs404(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Hosts.Observe("bridge-lan", "10.0.10.5", "", time.Now())
 
@@ -237,7 +230,6 @@ func TestHandleHostMarkDeleteUnmarkedIs404(t *testing.T) {
 // further event clears a dismissal (issue #1016's "if it reappears in
 // the feed it comes back by itself").
 func TestHostMarkEndpointsRoundTripThroughTheRegister(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	now := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
 	s.Hosts.Observe("bridge-lan", "10.0.10.5", "", now)

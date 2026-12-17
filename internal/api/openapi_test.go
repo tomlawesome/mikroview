@@ -97,7 +97,6 @@ func loadOpenAPI(t *testing.T) (openAPIDoc, map[string]openAPIOperation) {
 
 // TestOpenAPIDescriptionIsOpenAPI31 checks the document declares 3.1.
 func TestOpenAPIDescriptionIsOpenAPI31(t *testing.T) {
-	t.Parallel()
 	doc, _ := loadOpenAPI(t)
 	if !strings.HasPrefix(doc.OpenAPI, "3.1") {
 		t.Errorf("%s declares openapi %q, want a 3.1.x version", openAPIPath, doc.OpenAPI)
@@ -108,7 +107,6 @@ func TestOpenAPIDescriptionIsOpenAPI31(t *testing.T) {
 // route is in the description with its method and path, and the description
 // names no route the server does not register.
 func TestOpenAPIDescriptionMatchesTheRouteTable(t *testing.T) {
-	t.Parallel()
 	registered := registeredOperations(t)
 	_, documented := loadOpenAPI(t)
 	if len(documented) == 0 {
@@ -148,7 +146,6 @@ func TestOpenAPIDescriptionMatchesTheRouteTable(t *testing.T) {
 // requestBody where the handler reads one. Routes are named from server.go
 // (coreRoutes, droplist block) and gauntlet.go (the three bearer muxes).
 func TestOpenAPIExternalOperationsAreComplete(t *testing.T) {
-	t.Parallel()
 	_, documented := loadOpenAPI(t)
 
 	type external struct {

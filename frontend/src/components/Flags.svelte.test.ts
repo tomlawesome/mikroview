@@ -131,12 +131,12 @@ describe('the ratified flags table (#688, round 29)', () => {
     // six hexes) -- the ink rides as --ft, which the CSS turns into the
     // left stripe and the mark's colour on both row and drawer.
     const row = document.querySelector('tr.frow') as HTMLElement
-    expect(row.getAttribute('style')).toContain('#ff9e64')
+    expect(row.getAttribute('style')).toContain('var(--flag-scan)')
     expect(row.querySelector('.fmark')?.textContent?.trim().startsWith('✱')).toBe(true)
 
     await fireEvent.click(screen.getByRole('button', { name: /the drawer for this flag/ }))
     flushSync()
-    expect((document.querySelector('tr.drawer') as HTMLElement).getAttribute('style')).toContain('#ff9e64')
+    expect((document.querySelector('tr.drawer') as HTMLElement).getAttribute('style')).toContain('var(--flag-scan)')
   })
 
   it('opens a drawer as the very next row beneath its own row, not a panel inside a card', async () => {
@@ -1702,7 +1702,7 @@ describe('campaigns, the confidence rating and the by-type strip (#988 round 47,
   it('wears the worst flag’s ink, the port scan’s, not the repeated drop’s', () => {
     render(Flags)
     flushSync()
-    expect(campaign().getAttribute('style')).toContain('#ff9e64')
+    expect(campaign().getAttribute('style')).toContain('var(--flag-scan)')
   })
 
   it('opens on a click to its members, one step in, under the rule line naming the flag that kept its own row', async () => {

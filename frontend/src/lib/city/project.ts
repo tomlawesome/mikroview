@@ -155,6 +155,31 @@ export function flatFit(bounds: GroundRect, W: number, H: number, pad = 40): Cam
   }
 }
 
+/** Space kept clear inside a box, per side. */
+export interface Insets {
+  top: number
+  right: number
+  bottom: number
+  left: number
+}
+
+/**
+ * fitIntoBox (#1748): flatFit into a w×h box less its insets -- the
+ * largest even scale at which the bounds fit [left, w−right] ×
+ * [top, h−bottom], centred in that free area. Glass fits the zones plan
+ * into its pane with it; the camera is for FX/FY, like flatFit's.
+ */
+export function fitIntoBox(bounds: GroundRect, w: number, h: number, insets: Insets): Cam {
+  const fw = Math.max(1, w - insets.left - insets.right)
+  const fh = Math.max(1, h - insets.top - insets.bottom)
+  const s = Math.min(fw / (bounds.u1 - bounds.u0 || 1), fh / (bounds.v1 - bounds.v0 || 1))
+  return {
+    S: s,
+    ox: insets.left + fw / 2 - ((bounds.u0 + bounds.u1) / 2) * s,
+    oy: insets.top + fh / 2 - ((bounds.v0 + bounds.v1) / 2) * s,
+  }
+}
+
 export const FX = (c: Cam, u: number): number => c.ox + u * c.S
 export const FY = (c: Cam, v: number): number => c.oy + v * c.S
 

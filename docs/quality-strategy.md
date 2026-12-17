@@ -84,6 +84,14 @@ is matched by `scripts/ci-reuse-gate.js`'s exact job-name lookup
 never stand in for a Chromium or WebKit shard, or vice versa -- the engine
 is part of the job name, not a separate field this file has to track.
 
+The pack leg (#1692, #1764) adds `gate:scenarios:pack`, `gate:scenarios:pack:firefox`
+and `gate:scenarios:pack:webkit` (four shards each, the whole suite under the one
+installed theme pack, at its default variant) and `gate:scenarios:pack:variants`
+(one job per engine, the theme scenarios under each variant the pack marks
+`theme`), on the same `dev` -> `preview` merge requests. The jobs set
+`MV_THEME_LEG: pack` and name no theme. They have no `JOB_INPUTS` entry, so they never reuse
+an earlier pass.
+
 On a hash mismatch, if the evidence being compared against names a
 `commit` (added by #1350), the gate prints `git diff --name-only <that
 commit> HEAD` filtered to the job's own inputs, so the job log says what

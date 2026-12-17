@@ -41,7 +41,6 @@ func seedCandidate(t *testing.T, s *Server, c suggest.Candidate) {
 }
 
 func TestHandleSuggestionsListFiltersByStatus(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -70,7 +69,6 @@ func TestHandleSuggestionsListFiltersByStatus(t *testing.T) {
 }
 
 func TestHandleSuggestionsAcceptDeviceCreatesInvertedEntry(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -104,7 +102,6 @@ func TestHandleSuggestionsAcceptDeviceCreatesInvertedEntry(t *testing.T) {
 }
 
 func TestHandleSuggestionsAcceptPortCreatesNonInvertedEntry(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -131,7 +128,6 @@ func TestHandleSuggestionsAcceptPortCreatesNonInvertedEntry(t *testing.T) {
 }
 
 func TestHandleSuggestionsAcceptRejectsNonOff(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -153,7 +149,6 @@ func TestHandleSuggestionsAcceptRejectsNonOff(t *testing.T) {
 }
 
 func TestHandleSuggestionsAcceptUnknownID(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -166,7 +161,6 @@ func TestHandleSuggestionsAcceptUnknownID(t *testing.T) {
 }
 
 func TestHandleSuggestionsHideAndUnhide(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -195,7 +189,6 @@ func TestHandleSuggestionsHideAndUnhide(t *testing.T) {
 }
 
 func TestHandleSuggestionsHideUnknownID(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -208,7 +201,6 @@ func TestHandleSuggestionsHideUnknownID(t *testing.T) {
 }
 
 func TestHandleSuggestionsResetRequiresConfirm(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -228,7 +220,6 @@ func TestHandleSuggestionsResetRequiresConfirm(t *testing.T) {
 }
 
 func TestHandleSuggestionsResetWipesWatchlistAndRegeneratesCandidates(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -277,7 +268,6 @@ func TestHandleSuggestionsResetWipesWatchlistAndRegeneratesCandidates(t *testing
 }
 
 func TestHandleDefinitionsDeleteHidesOriginatingSuggestion(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()

@@ -75,7 +75,6 @@ func realisticBackup(n int) []byte {
 }
 
 func TestBackupArrivesOverTheIngestChannelInSlices(t *testing.T) {
-	t.Parallel()
 	ts, s, token := backupIngestServer(t, "rb5009")
 	file := realisticBackup(6000) // ~78KB, so several slices
 	const sliceSize = 32768
@@ -154,7 +153,6 @@ func auditDetail(s *Server, action string) (string, bool) {
 }
 
 func TestBackupSliceNeedsAnIngestToken(t *testing.T) {
-	t.Parallel()
 	ts, _, _ := backupIngestServer(t, "rb5009")
 	resp := postBackupSlice(t, ts, "", map[string]any{"op": "begin", "kind": backupvault.KindBackup, "totalBytes": 100, "totalSlices": 1})
 	resp.Body.Close()
@@ -172,7 +170,6 @@ func TestBackupSliceNeedsAnIngestToken(t *testing.T) {
 // so a second router's token must not be able to feed bytes into the
 // first router's backup.
 func TestOneDeviceCannotContinueAnothersTransfer(t *testing.T) {
-	t.Parallel()
 	ts, s, token := backupIngestServer(t, "rb5009")
 
 	admin, ok := s.Auth.ByUsername("admin")
@@ -203,7 +200,6 @@ func TestOneDeviceCannotContinueAnothersTransfer(t *testing.T) {
 }
 
 func TestBackupSliceRefusalsAreReportedAsBadRequests(t *testing.T) {
-	t.Parallel()
 	ts, s, token := backupIngestServer(t, "rb5009")
 
 	cases := []struct {
@@ -239,7 +235,6 @@ func TestBackupSliceRefusalsAreReportedAsBadRequests(t *testing.T) {
 }
 
 func TestSlicesOutOfOrderAbortTheTransfer(t *testing.T) {
-	t.Parallel()
 	ts, s, token := backupIngestServer(t, "rb5009")
 	file := realisticBackup(4000)
 	const sliceSize = 32768
@@ -267,7 +262,6 @@ func TestSlicesOutOfOrderAbortTheTransfer(t *testing.T) {
 }
 
 func TestBackupIngestRefusedWithNoVault(t *testing.T) {
-	t.Parallel()
 	ts, s, token := backupIngestServer(t, "rb5009")
 	s.Vault = nil
 	s.BackupSlices = nil
@@ -293,7 +287,6 @@ func (f failingBackupSink) Store(device, kind string, data []byte, now time.Time
 // answered with the vault's own error text -- absolute paths included --
 // as a 400, and audited as that device's refusal.
 func TestAVaultFailureIsAServerFaultNotTheDevicesFault(t *testing.T) {
-	t.Parallel()
 	ts, s, token := backupIngestServer(t, "rb5009")
 	const diskFull = "backupvault: writing /var/lib/mikroview/router-backups/9f2a/3.backup.enc: no space left on device"
 	s.BackupSlices = backupslice.New(failingBackupSink{err: errors.New(diskFull)})
@@ -357,7 +350,6 @@ func TestAVaultFailureIsAServerFaultNotTheDevicesFault(t *testing.T) {
 // file needing more than that -- about 3.8MB -- was refused around slice
 // 118 and could never be delivered at all.
 func TestABackupOverAHundredAndTwentySlicesLands(t *testing.T) {
-	t.Parallel()
 	ts, s, token := backupIngestServer(t, "rb5009")
 	const sliceSize = 32768
 	// 121 slices: one more than the whole per-window allowance.
@@ -415,7 +407,6 @@ func TestABackupOverAHundredAndTwentySlicesLands(t *testing.T) {
 // a begin that is refused, with a fixed message that tells the router
 // nothing about mikroview's occupancy (#1122).
 func TestASpentIngestAllowanceRefusesTheTransferNotTheSlice(t *testing.T) {
-	t.Parallel()
 	ts, _, token := backupIngestServer(t, "rb5009")
 	body := map[string]any{"op": "begin", "kind": backupvault.KindRsc, "totalBytes": 64, "totalSlices": 1}
 
@@ -495,7 +486,6 @@ func pushWholeFile(t *testing.T, ts *httptest.Server, token, kind string, file [
 // same night was silently dropped from the trail the comment and the
 // documentation both promise a line in.
 func TestEveryArrivalIsAuditedNotJustTheFirstOfTheDay(t *testing.T) {
-	t.Parallel()
 	ts, s, token := backupIngestServer(t, "rb5009")
 
 	backup := realisticBackup(10)
@@ -520,7 +510,6 @@ func TestEveryArrivalIsAuditedNotJustTheFirstOfTheDay(t *testing.T) {
 // was free, and a device token could POST them for ever, each one a body
 // decode and a sweep.
 func TestASliceForATransferThatIsNotInFlightCostsARequest(t *testing.T) {
-	t.Parallel()
 	ts, _, token := backupIngestServer(t, "rb5009")
 	body := map[string]any{
 		"op": "slice", "transferId": "0123456789abcdef0123456789abcdef", "index": 0,

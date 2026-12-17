@@ -64,7 +64,6 @@ func postSetupCommands(t *testing.T, base string, req setupCommandsRequest) setu
 // with the "no-address" key, RuleTagging (which needs no address at all)
 // renders regardless, and the request itself still succeeds.
 func TestHandleSetupCommandsBlanksEveryAddressDependentBlockWithNoAddress(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.SetupInstance.BackupPort = func() string { return "47022" }
 	key := testRetentionKey(t)
@@ -110,7 +109,6 @@ func TestHandleSetupCommandsBlanksEveryAddressDependentBlockWithNoAddress(t *tes
 // a non-empty value still has to be a plausible address, since it is
 // about to sit bare inside a RouterOS command.
 func TestHandleSetupCommandsRejectsAMalformedAddress(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -130,7 +128,6 @@ func TestHandleSetupCommandsRejectsAMalformedAddress(t *testing.T) {
 // and that the table/steps still render against the single existing
 // dialect with nothing chosen.
 func TestHandleSetupCommandsNoVersionPicked(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -170,7 +167,6 @@ func TestHandleSetupCommandsNoVersionPicked(t *testing.T) {
 // 7.24.0 specifically -- the row's note surfacing on the ruleTagging
 // step.
 func TestHandleSetupCommandsPickedVersion(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -193,7 +189,6 @@ func TestHandleSetupCommandsPickedVersion(t *testing.T) {
 // which must still resolve to a standing and a (fallback) dialect, never
 // an error: the design record says this never blocks.
 func TestHandleSetupCommandsPickedVersionOutsideEveryRow(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -213,7 +208,6 @@ func TestHandleSetupCommandsPickedVersionOutsideEveryRow(t *testing.T) {
 // "routers" list: only routers whose version is known appear at all, and
 // each carries its own standing and row note.
 func TestHandleSetupCommandsListsRoutersWithKnownVersions(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	p, err := ingest.DecodePayload(strings.NewReader(
 		`{"kind":"arp","page":1,"pages":1,"routerosVersion":"7.24","records":[{"address":"192.0.2.50","mac":"aa:bb:cc:dd:ee:01"}]}`,
@@ -243,7 +237,6 @@ func TestHandleSetupCommandsListsRoutersWithKnownVersions(t *testing.T) {
 // and the operator's own pick carry only the IDs that apply to their
 // version, always as a present-but-possibly-empty slice.
 func TestHandleSetupCommandsUpgradeWarnings(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -316,7 +309,6 @@ func TestHandleSetupCommandsUpgradeWarnings(t *testing.T) {
 // contract's rule that push commands are empty when no token/kinds are
 // given: both must be present for a push script to render at all.
 func TestHandleSetupCommandsPushRendersOnlyWithTokenAndKinds(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -361,7 +353,6 @@ func TestHandleSetupCommandsPushRendersOnlyWithTokenAndKinds(t *testing.T) {
 // enrolment line once the caller's echoed EnrolToken actually matches
 // the named device's current pending token.
 func TestHandleSetupCommandsRendersTheEnrolLineWithAVerifiedToken(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -390,7 +381,6 @@ func TestHandleSetupCommandsRendersTheEnrolLineWithAVerifiedToken(t *testing.T) 
 // with nothing pending at all. Every case must render step 2 exactly as
 // it did before #1281 -- no enrolment line, nothing else changed.
 func TestHandleSetupCommandsOmitsTheEnrolLineWithoutAVerifiedToken(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -437,7 +427,6 @@ func TestHandleSetupCommandsOmitsTheEnrolLineWithoutAVerifiedToken(t *testing.T)
 // any one missing leaves it blank, which is what the wizard reads as
 // its "no key" state.
 func TestHandleSetupCommandsBackupRendersOnlyWhenReady(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.SetupInstance.BackupPort = func() string { return "47022" }
 	ts := httptest.NewServer(s.mux())
@@ -490,7 +479,6 @@ func TestHandleSetupCommandsBackupRendersOnlyWhenReady(t *testing.T) {
 // stays out of Go entirely -- these keys are exactly what the frontend
 // switches on.
 func TestHandleSetupCommandsBackupBlockedKeys(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -554,7 +542,6 @@ func TestHandleSetupCommandsBackupBlockedKeys(t *testing.T) {
 // and following it (minting a fresh key) strands every backup already
 // encrypted under the old one.
 func TestHandleSetupCommandsBackupBlockedRetentionKeyUnreadable(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.SetupInstance.BackupPort = func() string { return "47022" }
 	s.SetupInstance.BackupKeyUnreadable = true
@@ -580,7 +567,6 @@ func TestHandleSetupCommandsBackupBlockedRetentionKeyUnreadable(t *testing.T) {
 // ingest channel that is already open. Its only precondition beyond the
 // address is the token, the same one step 4 has.
 func TestHandleSetupCommandsHTTPSTransport(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Setup = setup.New()
 	ts := httptest.NewServer(s.mux())
@@ -634,7 +620,6 @@ func TestHandleSetupCommandsHTTPSTransport(t *testing.T) {
 // else answered -- and Backup's follows the stored transport the same
 // way the forward pair does (TestHandleSetupCommandsHTTPSTransport).
 func TestHandleSetupCommandsUndoRendersRegardlessOfAddressAndFollowsTransport(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Setup = setup.New()
 	ts := httptest.NewServer(s.mux())
@@ -681,7 +666,6 @@ func slicesEqual(a, b []string) bool {
 // operator pastes verbatim -- a '"', '\', ';', space or newline in
 // device or address, and a syslogPort outside 1..65535.
 func TestHandleSetupCommandsRejectsUnsafeInput(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -743,7 +727,6 @@ func TestHandleSetupCommandsRejectsUnsafeInput(t *testing.T) {
 // TestHandleSetupCommandsRejectsUnsafeInput: ordinary values in every
 // validated field must still render normally.
 func TestHandleSetupCommandsAcceptsSafeInput(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -819,7 +802,6 @@ func TestHandleSetupCommandsAcceptsSafeInput(t *testing.T) {
 // constant directly -- it would catch either one changing without the
 // other the moment they next needed to differ.
 func TestValidSetupDeviceLengthMatchesTokenStore(t *testing.T) {
-	t.Parallel()
 	atLimit := strings.Repeat("a", gauntlet.MaxDeviceIDLen)
 	if !validSetupDevice(atLimit) {
 		t.Errorf("a device name of exactly gauntlet.MaxDeviceIDLen (%d) characters was refused", gauntlet.MaxDeviceIDLen)
@@ -838,7 +820,6 @@ func TestValidSetupDeviceLengthMatchesTokenStore(t *testing.T) {
 // backups-off check and the BackupScript call), so the script gets the later
 // value and the read count is 2.
 func TestHandleSetupCommandsReadsTheDropBoxPortOnce(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	reads := 0
 	s.SetupInstance.BackupPort = func() string {

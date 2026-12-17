@@ -65,7 +65,6 @@ func tokenStillExists(tokens *gauntlet.TokenStore, id string) bool {
 // ingest token was minted, and never re-added -- exactly what #1385
 // would have revoked on the spot had it existed at deletion time.
 func TestRevokeOrphanedIngestTokensRevokesAnOrphan(t *testing.T) {
-	t.Parallel()
 	devices, tokens, auditStore := newOrphanSweepFixtures(t)
 	tok := mustCreateIngestToken(t, tokens, "router-1", time.Now().Add(-time.Hour))
 	auditStore.Record("admin", "device.removed", "router-1", "its token, its enrolment and its record")
@@ -93,7 +92,6 @@ func TestRevokeOrphanedIngestTokensRevokesAnOrphan(t *testing.T) {
 // place (a Settings-minted token for a router that has not pushed yet
 // has no registry entry either, and must not be swept).
 func TestRevokeOrphanedIngestTokensSkipsWithNoRemovalEntry(t *testing.T) {
-	t.Parallel()
 	devices, tokens, auditStore := newOrphanSweepFixtures(t)
 	tok := mustCreateIngestToken(t, tokens, "router-1", time.Now().Add(-time.Hour))
 
@@ -109,7 +107,6 @@ func TestRevokeOrphanedIngestTokensSkipsWithNoRemovalEntry(t *testing.T) {
 // router that did not exist yet at removal time -- not one the removal
 // orphaned.
 func TestRevokeOrphanedIngestTokensSkipsATokenCreatedAfterRemoval(t *testing.T) {
-	t.Parallel()
 	devices, tokens, auditStore := newOrphanSweepFixtures(t)
 	auditStore.Record("admin", "device.removed", "router-1", "")
 	tok := mustCreateIngestToken(t, tokens, "router-1", time.Now().Add(time.Hour))
@@ -126,7 +123,6 @@ func TestRevokeOrphanedIngestTokensSkipsATokenCreatedAfterRemoval(t *testing.T) 
 // again and re-Ensure'd) -- its current token is live again, not an
 // orphan.
 func TestRevokeOrphanedIngestTokensSkipsADeviceBackInTheRegistry(t *testing.T) {
-	t.Parallel()
 	devices, tokens, auditStore := newOrphanSweepFixtures(t)
 	tok := mustCreateIngestToken(t, tokens, "router-1", time.Now().Add(-time.Hour))
 	auditStore.Record("admin", "device.removed", "router-1", "")
@@ -149,7 +145,6 @@ func TestRevokeOrphanedIngestTokensSkipsADeviceBackInTheRegistry(t *testing.T) {
 // the only way to ask the question, and also the defensive case: an old
 // store file predating that rule must not be trusted to have obeyed it.
 func TestIsRevocationCandidateSkipsANonIngestToken(t *testing.T) {
-	t.Parallel()
 	devices, _, _ := newOrphanSweepFixtures(t)
 	tok := gauntlet.Token{ID: "t1", Kind: gauntlet.TokenKindAPI, Device: "router-1", CreatedAt: time.Now()}
 
@@ -164,7 +159,6 @@ func TestIsRevocationCandidateSkipsANonIngestToken(t *testing.T) {
 // Device as "matches every removal." Same hand-built-Token approach as
 // the non-ingest case above, for the same reason.
 func TestIsRevocationCandidateSkipsATokenWithNoDevice(t *testing.T) {
-	t.Parallel()
 	devices, _, _ := newOrphanSweepFixtures(t)
 	tok := gauntlet.Token{ID: "t1", Kind: gauntlet.TokenKindIngest, Device: "", CreatedAt: time.Now()}
 

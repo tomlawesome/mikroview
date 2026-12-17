@@ -47,7 +47,6 @@ func (f *fakeRetainedDays) ReplayDay(day string, cutoff time.Time, visit func(st
 // test fails if the wrapper is ever dropped from that construction
 // site.
 func TestReplayRestampsNamesOnEventsReadBackFromDisk(t *testing.T) {
-	t.Parallel()
 	s := newAuthTestServer(t)
 	// The same wiring main.go uses: one entities store behind both the
 	// handler and the resolver.
@@ -114,7 +113,6 @@ func TestReplayRestampsNamesOnEventsReadBackFromDisk(t *testing.T) {
 // would for an event arriving now, so the raw address shows again
 // rather than the label the file was written with.
 func TestReplayRestampBlanksANameNothingSuppliesAnyMore(t *testing.T) {
-	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Naming = naming.Resolver{Entities: s.Entities}
 

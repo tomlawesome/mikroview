@@ -4,14 +4,13 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/tomlawesome/mikroview/internal/engine"
 	"github.com/tomlawesome/mikroview/internal/flags"
-	"github.com/tomlawesome/mikroview/internal/persist"
 )
 
 // handleFlagsList serves every known flag, active and cleared -- the
@@ -174,53 +173,40 @@ func (s *Server) handleFlagsVerdict(w http.ResponseWriter, r *http.Request) {
 	// land inside the other's withdrawal. Held for the whole in-memory
 	// change, not per store call, because it is the compound operation
 	// that has to be atomic -- the same reasoning definitionsEnabledScopeMu records for
-	// its own pair of calls. Held through the durable save as well
-	// (#1705, superseding #1637 A7-R1's release before it): each store
-	// saves a whole snapshot, so a save that ran after the lock was
-	// dropped could write another verdict's half-done change, out of that
-	// verdict's order. A stalled disk now holds up every verdict for up
-	// to the save deadline; that is the price of the order.
-	//
-	// hold is the holds on both stores (verdictHold); done, deferred,
-	// lets them go on every path out of this handler, error or panic,
-	// unless a failed first save has handed the second's on (#1705).
-	var hold *verdictHold
-	f, ok := func() (flags.Flag, bool) {
+	// its own pair of calls. Released before the durable save below
+	// (#1637 A7-R1), so a stalled disk holds up this request only, not
+	// every other verdict. That changes when the save runs, not what it
+	// saves: each store hands its writer a whole snapshot at every
+	// mutation, and the writer saves the newest, so a flush that a later
+	// verdict overtakes saves that verdict's state too, never an older one.
+	var withdrawing bool
+	f, touchedDefinitions, ok := func() (flags.Flag, bool, bool) {
 		s.verdictWatchlistMu.Lock()
 		defer s.verdictWatchlistMu.Unlock()
-		// Deferred after the Unlock, so it runs first: no other verdict
-		// takes the lock while this one's hold is still on (#1705).
-		defer func() { hold.done() }()
 
 		prior, known := s.Flags.Get(id)
 		if !known {
 			writeProblem(w, http.StatusNotFound, "flag not found")
-			return flags.Flag{}, false
-		}
-		touchedDefinitions := prior.Verdict == flags.VerdictExpected || req.Verdict == flags.VerdictExpected
-		withdrawing := prior.Verdict == flags.VerdictExpected && req.Verdict != flags.VerdictExpected
-		if touchedDefinitions {
-			if !s.verdictOrderClear(w, r, withdrawing) {
-				return flags.Flag{}, false
-			}
-			hold = s.holdVerdictStores(withdrawing)
+			return flags.Flag{}, false, false
 		}
 		// Changing one's mind away from expected takes back the destinations
 		// that verdict permitted, exactly as undoing it would -- the
 		// watchlist counterpart of the expectation withdrawal SetVerdict
 		// already does. Before the verdict changes, since the record lives on
 		// the expectation the change may delete.
-		if withdrawing {
+		if prior.Verdict == flags.VerdictExpected && req.Verdict != flags.VerdictExpected {
 			if !s.withdrawPermittedFor(w, id, actor) {
-				return flags.Flag{}, false
+				return flags.Flag{}, false, false
 			}
 		}
 
+		touchedDefinitions := prior.Verdict == flags.VerdictExpected || req.Verdict == flags.VerdictExpected
+		withdrawing = prior.Verdict == flags.VerdictExpected && req.Verdict != flags.VerdictExpected
 		now := time.Now()
 		f, ok := s.Flags.SetVerdict(id, req.Verdict, actor, req.Note, now)
 		if !ok {
 			writeProblem(w, http.StatusNotFound, "flag not found")
-			return flags.Flag{}, false
+			return flags.Flag{}, false, false
 		}
 		if req.Verdict == flags.VerdictExpected {
 			rec, wrote, err := s.permitFlagEvidence(f, actor, now)
@@ -233,14 +219,13 @@ func (s *Server) handleFlagsVerdict(w http.ResponseWriter, r *http.Request) {
 				// which half.
 				s.Flags.UndoVerdict(id)
 				writeProblem(w, http.StatusInternalServerError, "recording this flag's destinations on the watchlist failed, so the verdict was not kept: "+err.Error())
-				return flags.Flag{}, false
+				return flags.Flag{}, false, false
 			}
 			if wrote {
 				s.Flags.RecordPermitted(id, rec)
 			}
 		}
-		flushAdminWrite(r, "flag.verdict", s.verdictStoresFlush(touchedDefinitions, withdrawing, hold))
-		return f, true
+		return f, touchedDefinitions, true
 	}()
 	if !ok {
 		return
@@ -249,6 +234,7 @@ func (s *Server) handleFlagsVerdict(w http.ResponseWriter, r *http.Request) {
 	if req.Note != "" {
 		detail += ", with note"
 	}
+	flushAdminWrite(r, "flag.verdict", s.verdictStoresFlush(touchedDefinitions, withdrawing))
 	s.Audit.Record(actor, "flag.verdict", id, detail)
 	writeJSON(w, http.StatusOK, f)
 }
@@ -265,122 +251,16 @@ func (s *Server) handleFlagsVerdict(w http.ResponseWriter, r *http.Request) {
 // back saves the definitions first, so the disk never holds permitted
 // destinations whose flag no longer records them: nothing could then
 // take them back (withdrawPermittedFor treats no record as done).
-//
-// Ordered writes (#1705). The handler runs this under
-// verdictWatchlistMu, so no other verdict changes either store between
-// the two saves, and it held both stores with holdVerdictStores before
-// changing either, so neither background writer saves a change half
-// made, nor the second store early. This lets the first store go and
-// saves it, and only then lets the second go and saves it. If the first save fails, the second store
-// stays held until the first store's writer has retried it successfully
-// (verdictHold.afterSaveOf), and is not flushed here: the request
-// answers as before, with the warning flushAdminWrite logs.
-func (s *Server) verdictStoresFlush(definitions, withdrawing bool, hold *verdictHold) func(context.Context) error {
+func (s *Server) verdictStoresFlush(definitions, withdrawing bool) func(context.Context) error {
 	return func(ctx context.Context) error {
 		if !definitions {
 			return s.Flags.Flush(ctx)
 		}
-		hold.releaseFirst()
 		if withdrawing {
-			if err := s.Definitions.Flush(ctx); err != nil {
-				hold.afterSaveOf(s.Definitions.AfterNextSave)
-				return err
-			}
-			hold.done()
-			return s.Flags.Flush(ctx)
+			return errors.Join(s.Definitions.Flush(ctx), s.Flags.Flush(ctx))
 		}
-		if err := s.Flags.Flush(ctx); err != nil {
-			hold.afterSaveOf(s.Flags.AfterNextSave)
-			return err
-		}
-		hold.done()
-		return s.Definitions.Flush(ctx)
+		return errors.Join(s.Flags.Flush(ctx), s.Definitions.Flush(ctx))
 	}
-}
-
-// verdictHold is one verdict's holds on both stores. The store that
-// must reach disk second stays held until the first has saved. The first
-// is held only while the verdict changes it, so its writer cannot save a
-// change made in more than one step half-done: an expected verdict sets
-// the verdict and expectation, then records what it permitted once the
-// watchlist entry exists (pipeline of !1421, job 89925). A nil
-// *verdictHold (a verdict touching one store) is a no-op.
-type verdictHold struct {
-	first     func() // each releases once, however often called
-	release   func()
-	handedOff bool
-}
-
-// holdVerdictStores holds both stores for a verdict that touches
-// both (see verdictStoresFlush); the second is flags when withdrawing,
-// definitions when permitting. Called under
-// verdictWatchlistMu before either store changes. Holds are counted, so
-// one left by an earlier verdict whose first save failed composes with
-// this one.
-func (s *Server) holdVerdictStores(withdrawing bool) *verdictHold {
-	s.Flags.HoldSaves()
-	s.Definitions.HoldSaves()
-	flagsGo := sync.OnceFunc(s.Flags.ReleaseSaves)
-	definitionsGo := sync.OnceFunc(s.Definitions.ReleaseSaves)
-	if withdrawing {
-		return &verdictHold{first: definitionsGo, release: flagsGo}
-	}
-	return &verdictHold{first: flagsGo, release: definitionsGo}
-}
-
-// releaseFirst lets the first store save: its change is complete.
-func (h *verdictHold) releaseFirst() {
-	if h != nil {
-		h.first()
-	}
-}
-
-// done releases both holds now, the second unless afterSaveOf has
-// handed it on.
-func (h *verdictHold) done() {
-	if h == nil {
-		return
-	}
-	h.first()
-	if !h.handedOff {
-		h.release()
-	}
-}
-
-// afterSaveOf hands the release to the first store's next successful
-// save (its AfterNextSave), so the second store stays held until then.
-func (h *verdictHold) afterSaveOf(afterNextSave func(func())) {
-	if h == nil || h.handedOff {
-		return
-	}
-	h.handedOff = true
-	afterNextSave(h.release)
-}
-
-// verdictOrderClear checks, before a verdict that touches both stores
-// changes either, that its first store is not still held by an earlier
-// verdict whose own first save failed. That earlier verdict's first store
-// is this one's second: holding it now and waiting on the other would
-// leave each store held until the other saved, so neither ever would. So
-// it tries to save that store first, which releases the earlier hold; if
-// that fails too, it answers 503 and the verdict changes nothing. Only
-// reachable while saves are failing.
-func (s *Server) verdictOrderClear(w http.ResponseWriter, r *http.Request, withdrawing bool) bool {
-	firstHeld, flushOther := s.Flags.SavesHeld, s.Definitions.Flush
-	if withdrawing {
-		firstHeld, flushOther = s.Definitions.SavesHeld, s.Flags.Flush
-	}
-	if !firstHeld() {
-		return true
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), persist.SaveTimeout)
-	defer cancel()
-	_ = flushOther(ctx)
-	if !firstHeld() {
-		return true
-	}
-	writeProblem(w, http.StatusServiceUnavailable, "an earlier verdict is not yet saved to disk, so this one was not applied; try again shortly")
-	return false
 }
 
 // handleFlagNote replaces the note on an already-judged flag (#1232's
@@ -462,28 +342,16 @@ func (s *Server) handleFlagsVerdictUndo(w http.ResponseWriter, r *http.Request) 
 	id := r.PathValue("id")
 	actor := auditActor(r)
 
-	// Same lock, same reason, as handleFlagsVerdict above, held through
-	// the durable save for the same reason too. Likewise the hold on the
-	// flags store and its deferred release (#1705).
-	var hold *verdictHold
-	f, ok := func() (flags.Flag, bool) {
+	// Same lock, same reason, as handleFlagsVerdict above, and released
+	// before the durable save for the same reason too.
+	f, touchedDefinitions, ok := func() (flags.Flag, bool, bool) {
 		s.verdictWatchlistMu.Lock()
 		defer s.verdictWatchlistMu.Unlock()
-		// Deferred after the Unlock, so it runs first: no other verdict
-		// takes the lock while this one's hold is still on (#1705).
-		defer func() { hold.done() }()
 
 		prior, known := s.Flags.Get(id)
 		if !known {
 			writeProblem(w, http.StatusNotFound, "flag not found")
-			return flags.Flag{}, false
-		}
-		touchedDefinitions := prior.Verdict == flags.VerdictExpected
-		if touchedDefinitions {
-			if !s.verdictOrderClear(w, r, true) {
-				return flags.Flag{}, false
-			}
-			hold = s.holdVerdictStores(true)
+			return flags.Flag{}, false, false
 		}
 		// Undoing an expected verdict takes back the destinations it
 		// permitted as well as the expectation it recorded (#641). An undo
@@ -492,21 +360,22 @@ func (s *Server) handleFlagsVerdictUndo(w http.ResponseWriter, r *http.Request) 
 		// comment rules out.
 		if prior.Verdict == flags.VerdictExpected {
 			if !s.withdrawPermittedFor(w, id, actor) {
-				return flags.Flag{}, false
+				return flags.Flag{}, false, false
 			}
 		}
 
+		touchedDefinitions := prior.Verdict == flags.VerdictExpected
 		f, ok := s.Flags.UndoVerdict(id)
 		if !ok {
 			writeProblem(w, http.StatusNotFound, "flag not found")
-			return flags.Flag{}, false
+			return flags.Flag{}, false, false
 		}
-		flushAdminWrite(r, "flag.verdict_undo", s.verdictStoresFlush(touchedDefinitions, true, hold))
-		return f, true
+		return f, touchedDefinitions, true
 	}()
 	if !ok {
 		return
 	}
+	flushAdminWrite(r, "flag.verdict_undo", s.verdictStoresFlush(touchedDefinitions, true))
 	s.Audit.Record(actor, "flag.verdict_undo", id, "")
 	writeJSON(w, http.StatusOK, f)
 }

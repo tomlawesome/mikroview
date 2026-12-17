@@ -50,7 +50,6 @@ func setDeviceFirstSeen(s *Server, ago time.Duration) {
 // 5: before a full day of observation, analyse says how long mikroview
 // has been watching and derives nothing -- ready:false, rules:[].
 func TestTuneLoggingAnalyseUnder24HoursReturnsNoRules(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	setDeviceFirstSeen(s, 3*time.Hour)
 	ts := httptest.NewServer(asUser(s.mux()))
@@ -87,7 +86,6 @@ func TestTuneLoggingAnalyseUnder24HoursReturnsNoRules(t *testing.T) {
 // case: which rules cross the caller's dark boundary, and how their
 // packet/byte counters are (or are not) matched to the latest push.
 func TestTuneLoggingAnalyseCrossesDarkAndCounters(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	setDeviceFirstSeen(s, 25*time.Hour)
 
@@ -158,7 +156,6 @@ func TestTuneLoggingAnalyseCrossesDarkAndCounters(t *testing.T) {
 // on one side is read as crossing every dark boundary that shares its
 // named side, not just an exact string match on the whole pair.
 func TestTuneLoggingAnalyseWildcardBoundaryMatching(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	setDeviceFirstSeen(s, 48*time.Hour)
 	ts := httptest.NewServer(asUser(s.mux()))
@@ -198,7 +195,6 @@ func TestTuneLoggingAnalyseWildcardBoundaryMatching(t *testing.T) {
 // already ticked. everyPacket is what the page uses to warn and to
 // leave it alone.
 func TestTuneLoggingAnalyseFlagsEveryPacketRules(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	setDeviceFirstSeen(s, 48*time.Hour)
 	ts := httptest.NewServer(asUser(s.mux()))
@@ -237,7 +233,6 @@ func TestTuneLoggingAnalyseFlagsEveryPacketRules(t *testing.T) {
 // hide-sensitive output is refused with 400, and the reason names the
 // offending key.
 func TestTuneLoggingAnalyseRejectsSecrets(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asUser(s.mux()))
 	defer ts.Close()
@@ -263,7 +258,6 @@ func TestTuneLoggingAnalyseRejectsSecrets(t *testing.T) {
 // TestTuneLoggingRenderRejectsSecrets is the same gate on the render
 // endpoint, which parses its own uploaded export independently.
 func TestTuneLoggingRenderRejectsSecrets(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asUser(s.mux()))
 	defer ts.Close()
@@ -281,7 +275,6 @@ func TestTuneLoggingRenderRejectsSecrets(t *testing.T) {
 // cap (#435's contract: 2 MiB, its own constant beside the shared
 // 64 KiB JSON cap -- too small for a whole router config).
 func TestTuneLoggingBodyOver2MiBIsRefused(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asUser(s.mux()))
 	defer ts.Close()
@@ -300,7 +293,6 @@ func TestTuneLoggingBodyOver2MiBIsRefused(t *testing.T) {
 // command per selected rule, using a comment-based matcher (rule 0's
 // comment is unique) and confirming logging actually landed.
 func TestTuneLoggingRenderProducesAnnotatedAndCommands(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asUser(s.mux()))
 	defer ts.Close()
@@ -343,7 +335,6 @@ func TestTuneLoggingRenderProducesAnnotatedAndCommands(t *testing.T) {
 // and the rule's index. With a prefix of its own it is rendered and
 // that prefix is kept.
 func TestTuneLoggingRenderRefusesRuleWithNoPrefixCode(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asUser(s.mux()))
 	defer ts.Close()
@@ -400,7 +391,6 @@ func TestTuneLoggingRenderRefusesRuleWithNoPrefixCode(t *testing.T) {
 // without action= is an accept rule: it renders with the accept prefix
 // rather than being refused or left untagged.
 func TestTuneLoggingRenderNoActionIsAccept(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asUser(s.mux()))
 	defer ts.Close()
@@ -435,7 +425,6 @@ func TestTuneLoggingRenderNoActionIsAccept(t *testing.T) {
 // containing one must come back with its `$` escaped, never as a raw
 // `$[` that would run as a command the moment it's pasted.
 func TestTuneLoggingRenderEscapesDollarInComment(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asUser(s.mux()))
 	defer ts.Close()
@@ -471,7 +460,6 @@ func TestTuneLoggingRenderEscapesDollarInComment(t *testing.T) {
 // so the render endpoint must answer 400 with no raw 0x0D anywhere in
 // the response body.
 func TestTuneLoggingRenderRejectsControlCharInComment(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asUser(s.mux()))
 	defer ts.Close()
@@ -506,7 +494,6 @@ const duplicateCommentExport = "# 2026/09/01 10:00:00 by RouterOS 7.24.1\n" +
 // id is unknown, so render refuses (R1) rather than guess (#1602 A3-F1, B1;
 // #1627 replaced the position with the id).
 func TestTuneLoggingRenderNoPushRefusesAnUnaddressableRule(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asUser(s.mux()))
 	defer ts.Close()
@@ -534,7 +521,6 @@ func TestTuneLoggingRenderNoPushRefusesAnUnaddressableRule(t *testing.T) {
 // a push that marks dynamic rows and sends ids: the rule is addressed by its
 // own pushed id, with its chain and action (#1627).
 func TestTuneLoggingRenderMatcherFallsBackToNumbersWithPush(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
 		`{"ordinal":0,"id":"*9","chain":"forward","action":"drop","comment":"duplicate","dynamic":false},` +
@@ -632,7 +618,6 @@ func TestTuneLoggingRenderLoggingOnlyEnforcementBites(t *testing.T) {
 // authz_matrix_test.go's job); mux() has no session at all here, which
 // callerIsUser must read as not-a-user.
 func TestTuneLoggingHandlersRequireUserRole(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -674,7 +659,6 @@ add action=drop chain=input comment=last
 // (ft) is pushed ordinal 1, so its counters are 700/70000, not the
 // dummy's; likewise rule 1 is ordinal 2 and rule 2 is ordinal 3.
 func TestTuneLoggingAnalyseCountersSkipDynamicRow1577(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	setDeviceFirstSeen(s, 25*time.Hour)
 	if err := s.RouterState.Apply("core", mustPayload(t, dynDummyPush1577), time.Now()); err != nil {
@@ -709,7 +693,6 @@ func TestTuneLoggingAnalyseCountersSkipDynamicRow1577(t *testing.T) {
 // i-th non-dynamic row: the dynamic row's id is never used. The export's
 // rule 1 is the second non-dynamic row and rule 2 the third.
 func TestTuneLoggingRenderNumbersCountDynamicRow1577(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
 		`{"ordinal":0,"id":"*9","chain":"forward","action":"passthrough","comment":"special dummy rule to show fasttrack counters","dynamic":true},` +
@@ -758,7 +741,6 @@ func TestTuneLoggingRenderNumbersCountDynamicRow1577(t *testing.T) {
 // prefix the export path gives them, and a real rule whose comment slugs
 // to the dummy's label is not pushed to "-2" by a row /export never lists.
 func TestRulesEndpointDynamicRuleGetsNoPrefix1577(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
 		`{"ordinal":0,"chain":"forward","action":"passthrough","comment":"special dummy rule to show fasttrack counters","dynamic":true,"log":true,"logPrefix":"A|special|"},` +
@@ -835,7 +817,6 @@ func renderA3F1(t *testing.T, push string, selected []int) (int, []byte) {
 // refusal telling the operator to paste the router's setup again (#1627: the
 // "or numbers=2" answer is gone).
 func TestTuneLoggingRenderOldScriptPushNeverAddressesWrongRule_A3F1(t *testing.T) {
-	t.Parallel()
 	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
 		`{"ordinal":0,"chain":"forward","action":"passthrough","comment":"special dummy rule to show fasttrack counters"},` +
 		`{"ordinal":1,"chain":"forward","action":"fasttrack-connection"},` +
@@ -851,7 +832,6 @@ func TestTuneLoggingRenderOldScriptPushNeverAddressesWrongRule_A3F1(t *testing.T
 // third non-dynamic rows (#1627), and the same push without ids is refused
 // as an older setup block (R2).
 func TestTuneLoggingRenderCurrentScriptKeepsNumbers_A3F1(t *testing.T) {
-	t.Parallel()
 	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
 		`{"ordinal":0,"id":"*9","chain":"forward","action":"passthrough","comment":"special dummy rule to show fasttrack counters","dynamic":true},` +
 		`{"ordinal":1,"id":"*B","chain":"forward","action":"fasttrack-connection","connectionState":["established","related"],"dynamic":false},` +
@@ -907,7 +887,6 @@ func rejectReasonA3F1(t *testing.T, status int, raw []byte, want string) {
 // TestTuneLoggingRenderKeylessPushRefuses_A3F1: a push with no "dynamic"
 // key and a comment-less rule selected is refused with the paste-again cause.
 func TestTuneLoggingRenderKeylessPushRefuses_A3F1(t *testing.T) {
-	t.Parallel()
 	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
 		`{"ordinal":0,"chain":"forward","action":"fasttrack-connection"},` +
 		`{"ordinal":1,"chain":"forward","action":"accept"},` +
@@ -920,7 +899,6 @@ func TestTuneLoggingRenderKeylessPushRefuses_A3F1(t *testing.T) {
 // TestTuneLoggingRenderMixedKeyPushRefuses_A3F1: one row without the key
 // among rows with it is refused the same way.
 func TestTuneLoggingRenderMixedKeyPushRefuses_A3F1(t *testing.T) {
-	t.Parallel()
 	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
 		`{"ordinal":0,"chain":"forward","action":"passthrough","comment":"special dummy rule to show fasttrack counters"},` +
 		`{"ordinal":1,"chain":"forward","action":"fasttrack-connection","dynamic":false},` +
@@ -934,7 +912,6 @@ func TestTuneLoggingRenderMixedKeyPushRefuses_A3F1(t *testing.T) {
 // TestTuneLoggingRenderKeylessPushUniqueCommentRenders_A3F1: a rule with a
 // unique comment still renders on a keyless push, by comment.
 func TestTuneLoggingRenderKeylessPushUniqueCommentRenders_A3F1(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
 		`{"ordinal":0,"chain":"forward","action":"accept","comment":"lan to wan"}` +
@@ -962,7 +939,6 @@ func TestTuneLoggingRenderKeylessPushUniqueCommentRenders_A3F1(t *testing.T) {
 // TestTuneLoggingRenderShortPushRefuses_A3F1: a keyed push of two rows
 // cannot place the export's third rule.
 func TestTuneLoggingRenderShortPushRefuses_A3F1(t *testing.T) {
-	t.Parallel()
 	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +
 		`{"ordinal":0,"id":"*1","chain":"forward","action":"fasttrack-connection","dynamic":false},` +
 		`{"ordinal":1,"id":"*2","chain":"forward","action":"accept","dynamic":false}` +
@@ -974,7 +950,6 @@ func TestTuneLoggingRenderShortPushRefuses_A3F1(t *testing.T) {
 // TestTuneLoggingAnalyseKeylessPushNoCounters_A3F1: a push without the
 // "dynamic" key gives no rule a hit count.
 func TestTuneLoggingAnalyseKeylessPushNoCounters_A3F1(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	setDeviceFirstSeen(s, 25*time.Hour)
 	push := `{"kind":"filter-rule","page":1,"pages":1,"records":[` +

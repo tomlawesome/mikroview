@@ -43,7 +43,6 @@ func rule1632(comment string) string {
 
 // An altered comment, unique in the export, is addressed by id.
 func TestAlteredCommentIsAddressedByID1632(t *testing.T) {
-	t.Parallel()
 	status, raw := renderPush1627(t, pushJSON1627(dropRow1632(0, "*9", "a\nb")), head1632+rule1632(cleaned1632), []int{0})
 	want := `/ip firewall filter set [find where .id=*9 chain="forward" action="drop"] log=yes log-prefix="X|a|"`
 	got := commands1627(t, status, raw)
@@ -59,7 +58,6 @@ func TestAlteredCommentIsAddressedByID1632(t *testing.T) {
 // An altered comment with no id to fall back on gives the refusal a rule with
 // no usable matcher gets today (an older setup block's push: no ids).
 func TestAlteredCommentWithoutIDIsRefused1632(t *testing.T) {
-	t.Parallel()
 	push := pushJSON1627(dropRow1632(0, "", "a\nb"))
 	status, raw := renderPush1627(t, push, head1632+rule1632(cleaned1632), []int{0})
 	if got := reason1627(t, status, raw); !strings.Contains(got, whyR2_1627) {
@@ -70,7 +68,6 @@ func TestAlteredCommentWithoutIDIsRefused1632(t *testing.T) {
 // A clean rule whose comment equals an altered rule's cleaned text is still
 // found by its comment: the altered rule does not count against it.
 func TestAlteredCommentDoesNotBreakAnotherRulesUniqueness1632(t *testing.T) {
-	t.Parallel()
 	text := head1632 + rule1632(cleaned1632) + rule1632(cleaned1632)
 	push := pushJSON1627(dropRow1632(0, "*1", "a\nb"), dropRow1632(1, "*2", cleaned1632))
 	status, raw := renderPush1627(t, push, text, []int{0, 1})
@@ -83,7 +80,6 @@ func TestAlteredCommentDoesNotBreakAnotherRulesUniqueness1632(t *testing.T) {
 
 // Control: two clean rules sharing a comment still go by id (today's rule).
 func TestCleanSharedCommentStillGoesByID1632(t *testing.T) {
-	t.Parallel()
 	text := head1632 + rule1632("dup") + rule1632("dup")
 	push := pushJSON1627(dropRow1632(0, "*1", "dup"), dropRow1632(1, "*2", "dup"))
 	status, raw := renderPush1627(t, push, text, []int{0, 1})
@@ -97,7 +93,6 @@ func TestCleanSharedCommentStillGoesByID1632(t *testing.T) {
 // Spec point 3 at the API level: the rules the browser gets carry the cleaned
 // comment and commentAltered true for the changed rule only.
 func TestAlteredCommentReachesTheBrowserMarked1632(t *testing.T) {
-	t.Parallel()
 	ts, _, raw := ingestTestServer(t, "router-7")
 	resp := postIngest(t, ts, raw, `{"kind":"filter-rule","page":1,"pages":1,"records":[`+
 		`{"ordinal":0,"comment":"a\nb","chain":"input","action":"accept","dynamic":false},`+

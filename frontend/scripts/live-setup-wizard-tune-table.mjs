@@ -107,12 +107,7 @@ const overflowY = await page.evaluate(() => getComputedStyle(document.querySelec
 check(overflowY === 'auto' || overflowY === 'scroll', `the wizard body is a scroll container (overflow-y ${overflowY})`)
 const box = await wizard.locator('.body').boundingBox()
 await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-// Firefox scrolls at most one page per wheel event, so wheel in page-sized
-// steps until the whole overflow has been asked for.
-const step = Math.max(1, m.bodyClient - 40)
-for (let asked = 0; asked < m.bodyScroll; asked += step) {
-  await page.mouse.wheel(0, Math.min(step, m.bodyScroll - asked))
-}
+await page.mouse.wheel(0, m.bodyScroll)
 const reached = await page
   .waitForFunction(
     () => {

@@ -250,10 +250,10 @@ func TestParseRejectsSecrets(t *testing.T) {
 		}
 	})
 
-	t.Run("public-key is public: neither refused nor blanked (#1633)", func(t *testing.T) {
+	t.Run("public-key is not the secret key key", func(t *testing.T) {
 		text := "/interface wireguard\nadd public-key=\"abc123\"\n"
 		if _, err := Parse(text); err != nil {
-			t.Errorf("Parse with public-key= failed: %v, want success", err)
+			t.Errorf("Parse with public-key= failed: %v, want success (exact-key match only, not substring)", err)
 		}
 	})
 

@@ -6,16 +6,17 @@ symptom`. The third sighting under a heading gets an issue, linked from
 the heading; fixing the cause deletes the heading. Rule and format:
 testing-and-ci skill (owner, 2026-09-08).
 
+
+## City.pan1625 test fails under a loaded host
+
+- 2026-12-13 · 5a48aca9e · local `npm test`, load average about 43 · both fail; each passes alone.
+
 ## live-preferences-roam: a 401 on `/api/events` during sign-out counts as a console error (#1640)
 
 - 2026-12-09 · 923c0ed68 merged with batch-a (fix/1627-rule-id) · local `scripts/gate-local.sh --shards 4`, shard 3 · the same 401 on `GET /api/events?rule=mv1283-scan&limit=500`. Fourth sighting: #1640 (events request in flight at sign-out).
 - 2026-12-09 · c626c566e (fix/1547-keys-restore-accounts) · local `scripts/gate-local.sh --shards 4`, shard 3 · `FAIL no console errors -- got ["... status of 401 ... GET /api/events?rule=mv1283-scan&limit=500"]`: an events request still on its way when the tab signed out. The shard passed on a re-run on the same code.
 - 2026-12-04 · ea2a6ed5 (batch-a into dev MR !1363) · pipeline 6419, `gate:scenarios 3/4` (job 77384), **chromium** · `FAIL no console errors -- got ["…401 (Unauthorized) [GET …/api/events?rule=mv1283-scan&limit=500]"]`. The retry on the same commit (job 77484) passed it. Second sighting; not WebKit-only.
 - 2026-10-02 · 8759b3ac (dev, v0.7.0 audit head) · local `scripts/gate-local.sh --browser webkit --shards 4`, first full run, shard 3/4 · `FAIL no console errors -- got ["Failed to load resource: the server responded with a status of 401 (Unauthorized)"]`; the rest of the scenario passed. The second WebKit run of the same commit passed it.
-
-## Deck.svelte.test.ts "ghost rows while the map chunk is in flight" (vitest)
-
-- 2026-12-13 · aeaa949df (fix/batch-a-fullsuite-v08x) · local `npx vitest related --run src/lib/fleet.ts --maxWorkers=3` · the one failure of 234; it failed again once alone, then passed on the same code and on the base. Nothing in the change reaches Deck.
 
 ## TestObserveAndPermittedSurviveRestart: Flush hits its context deadline (internal/engine)
 
@@ -57,6 +58,11 @@ testing-and-ci skill (owner, 2026-09-08).
 ## TestDispatcherBatchesWithinWindow: times out waiting for its batch (internal/notify)
 
 - 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70421) · `dispatcher_test.go:60: timed out waiting for 1 batch(es), got 1`. The retry passed on the same commit.
+
+## internal/api: the package hits the 20 minute go test timeout
+
+- 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70501) · `FAIL github.com/tomlawesome/mikroview/internal/api 1202.994s`, a test timeout dump of goroutines (httptest server in `Accept`), with `internal/authe2e` also taking 1171 s in the same run. The retry (job 70547) passed every test on the same commit; it failed only on the coverage ratchet, a real failure fixed in !1314.
+- 2026-12-11 · 81232c9ac (batch-b into dev MR !1394) · pipeline 7190, `test:go` (job 85269) · `panic: test timed out after 20m0s`, `FAIL github.com/tomlawesome/mikroview/internal/api 1204.547s`; no test was stuck (the one running had been going 0 s), and `internal/authe2e` took 1188 s in the same run. The package takes 830 to 880 s on a quieter runner. The retry (job 85336) passed on the same commit.
 
 ## live-connection-states: goTo("Metrics") times out (10 s) under Firefox
 
@@ -165,7 +171,6 @@ testing-and-ci skill (owner, 2026-09-08).
 - 2026-09-18 · f036645d (fix/v060-audit, !1069) · pipeline 1253, `gate:scenarios 1/4` · `Escape restores the exact pan position (14.3 -> 20.8)` -- same check, same shape as the 2026-09-16 sighting: the viewport read 20.8 after the settle instead of the 14.3 it started at, every other check in the scenario passed. The commit changes two unrelated scenario scripts (live-fleet-setup-standing, live-setup-wizard) and nothing that pans the map; shard 1 passed on the parent commit in pipeline 1252.
 
 - 2026-12-08 · cb1023fe (chore/1525-live-helpers) · local `scripts/gate-local.sh --shards 4`, Chromium, shard 1/4 · `Escape restores the exact pan position (10.1 -> 9.7)`, every other check in the scenario passed. The host's load average was about 38 near the end of the run. The next full run, at e0a1a00b, passed; the only change between them is the group list in `live-engine-room.mjs`.
-- 2026-12-13 · dae290f15 (batch-a into dev MR !1413) · pipeline 7437, `gate:scenarios:quarantined` (job 88647, allowed to fail) · `FAIL Escape restores the exact pan position (36.2 -> 33.6)`.
 
 ## live-topography-trace-list: a keyboard re-trace lands on no row
 
@@ -256,7 +261,6 @@ own rather than swelling that entry's count.
 
 - 2026-10-01 · e46f7cf5 base, local lockfile-only change · chore/deps-2026-10-01, local `npm test -- --coverage`, jsdom bumped to 30.1.1 in frontend/package-lock.json, no source change · three failures in one run: `scripts/perf-compare.test.mjs`'s shared `@testing-library/svelte` `beforeEach` hook hit its 10s timeout, and two `City: brightness by baseline` tests (`throbs the arrived-at building's own outline...`, `writes \`expected\` through the register...`) hit the 20s test timeout. `npx vitest run src/components/City.svelte.test.ts scripts/perf-compare.test.mjs` alone passed all 115 immediately after, and a full second `npm test -- --coverage` run passed all 3558 tests clean. The commit touches only frontend/package-lock.json and THIRD-PARTY-NOTICES.md, neither of which City.svelte, perf-compare.ts or testing-library's setup read. First sighting.
 
-- 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `test:frontend` (job 88343) · `City.svelte.test.ts` "works from any city stop, not just one" hit the 20 s test timeout, alone this time (perf-compare passed); `CityReachCompose.test.ts` "is byte-identical for the same blocked strand" hit the 10 s hook timeout in the same run. The runner host's load was about 37 on 32 cores. The retry (job 88357) passed on the same commit.
 ## live-city-declared: the zones stop does not redraw the declared lane
 
 - 2026-10-03 · b6427ac1 (dev) · local `scripts/gate-local.sh --browser firefox --shards 4`, shard 1/4 · `FAIL the zones stop still draws a card for the declared lane (null)` and `declared quiet, the zones card is no longer drawn dark (null)`; every other check passed. A rerun of shard 1/4 alone under Firefox on the same commit passed this scenario. First sighting.
@@ -315,6 +319,10 @@ own rather than swelling that entry's count.
 - 2026-11-27 · 5149fcdc (fix/v080-grammars, #1509, #1518, #1519 combined) · local `go test -count=1 ./internal/authe2e/` on a loaded host (load average about 80) · `review1202_test.go:161: binary started, but was expected to refuse`, while the test's own log showed the refusal error. It passed when run alone on the same tree.
 - 2026-12-08 · c14c36453 (feat/1445-account-holds, #1445, #1446) · local `go test -race ./internal/authe2e` on a loaded host · the same failure. It passed alone with `-race` on the same tree. Second sighting.
 
+## LiveTable.svelte.test.ts #728: row-render cost ratio over its bound under load
+
+- 2026-11-27 · 24c271d31 (fix/1517-time-format, #1517) · local vitest on a loaded host (load average about 38) · the #728 row-render cost check measured an 8x ratio of 29.3 against a bound of 24. It passed when run alone on the same tree, and the change touches no table code.
+
 ## live-sign-in-motion.mjs: the 300 ms sign-out canvas check
 
 - 2026-12-01 · de6c3ea1d (fix/1602-audit-tests, #1602 test fixes) · local live run · the 300 ms canvas check after sign-out failed on the first run and passed on the rerun of the same tree, before the script was changed.
@@ -327,51 +335,11 @@ own rather than swelling that entry's count.
 
 - 2026-12-04 · ea2a6ed5 (batch-a into dev MR !1363) · pipeline 6419, `gate:scenarios 3/4` retry (job 77484), chromium · `live-journey.mjs:99 locator.waitFor: Timeout 30000ms exceeded … waiting for locator('.page.wiz') to be detached`; the page stayed as `.page.wiz.live`. The first run on the same commit (job 77384) passed it. First sighting.
 
+## live-roll-rail-fit: the rail and the deck are still moving when they are measured
+
+- 2026-12-08 · cb1023fe (chore/1525-live-helpers) · local `scripts/gate-local.sh --shards 4`, Chromium, shard 3/4 · `560+banner: the current name (Log every rule) is fully in view -- name [431.5, 561.5], rail [32.0, 560.0]`, then `focusing "<name>" does not roll the deck -- 1 -> 0` for all eight names. Both are a pixel or so short of the resting place, after the scenario's fixed 600 ms settle; that the roll had not finished is a guess. Passed in the next full run, at e0a1a00b, which changes only `live-engine-room.mjs`.
+
 ## live-waterfall: the cap band has no carriers on first read
 
 - 2026-12-08 · cb1023fe (chore/1525-live-helpers) · local `scripts/gate-local.sh --shards 4`, Chromium, shard 4/4 · `at most 8 carriers render per band -- got 0`. `live-waterfall.mjs` waits for the `ether6 → bridge6` band and then counts its `.carrier-hit` marks once, with no wait for the marks themselves. Passed in the next full run, at e0a1a00b, which changes only `live-engine-room.mjs`.
-- 2026-12-15 · c776d882 (dev, v0.8.0 promotion !1424) · pipeline of !1424, job 90235 · the same count taken once with no wait for the marks, now on Firefox. Second sighting; fixed on fix/v080-engine-scenarios (#1735).
 
-## CityHosts.test.ts: "dismisses a host through the register, with no reason needed" times out (20 s)
-
-- 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `test:frontend` (job 88187) · `Test timed out in 20000ms` (CityHosts.test.ts:435); 1 of 5,559 failed, the run took 1,004 s on a host at load about 37 on 32 cores. Both retries (jobs 88343 and 88357) passed it on the same commit. First sighting.
-
-## security:gitleaks: the scan runs past the job's 5 minute cap
-
-- 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `security:gitleaks` (jobs 88201 and its retry 88344) · `execution took longer than 5m0s` after `no leaks found`: the scan took 3m38s, twice pipeline 7400's 1m48s on more history, plus about 2 minutes of job setup. The runner host's load was about 37 on 32 cores. The second retry (job 88358) passed in 115 s. First sighting.
-
-## TestARevokedSessionStillClosesItsSocket: close status -1, want 1008 (internal/authe2e)
-
-- 2026-12-13 · aeaa949df (batch-a into dev MR !1413) · pipeline 7400, `test:go` (job 88032) · close status -1 want 1008, then `EOF`, after 60.6 s. Passed in pipeline 7408 (jobs 88186, 88342, 88356) on 52a315f2f, which changes only a CI glob, a UI string and their guard tests. First sighting.
-
-## TestAStartRefusedByAPlaintextMatchLogLeavesOldFormatFilesAsTheyWere: POST /api/auth/totp/confirm times out (internal/authe2e)
-
-- 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `test:go` (job 88342) · `context deadline exceeded (Client.Timeout exceeded while awaiting headers)` at harness_test.go:795 after 77.5 s, on a host at load about 37 on 32 cores. The retry (job 88356) passed on the same commit. First sighting.
-
-## TestForgetRendezvousesWithARunningEngine: timed out waiting for evaluation to be underway (internal/engine)
-
-- 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `test:go` (job 88342) · `engine_test.go:300: timed out waiting for evaluation to be underway` after 5.5 s, on a host at load about 37 on 32 cores. The retry (job 88356) passed on the same commit. First sighting.
-
-## live-smoke: the live table does not refill (5 s) after the rule filter is cleared
-
-- 2026-12-13 · dae290f15 (batch-a into dev MR !1413) · pipeline 7437, `gate:scenarios 3/4` (job 88645) · `page.waitForFunction: Timeout 5000ms exceeded` at live-smoke.mjs:34, waiting for the row count to return after `input.rule` is emptied; the shard took 1,264 s. The retry (job 88664) passed on the same commit. First sighting.
-
-## live_stop_matching ignores-TERM child: dead within limit + 2 s (scripts, lint:script-tests)
-
-- 2026-12-14 · 3c29b2831 (batch-b catch-up MR !1419) · pipeline 7506, `lint:script-tests` (job 89281) · `FAIL live_stop_matching ignores-TERM child: dead within limit + 2 s (4062 ms)`; every other check passed. The retry (job 89343) passed on the same commit. First sighting.
-
-## TestExpectedVerdictWithEvidenceIsOneSaveWithBothHalves: 2 saves, want one (internal/api)
-
-- 2026-12-14 · b15f01807 (batch-b into dev MR !1421) · pipeline 7534, `test:go` (job 89925) · `durable_admin_1393_test.go:303: saves during the request = 2, want exactly one flush` after 1.55 s. Not a flake: the flags store's writer saved between the verdict and its permitted record once its 1 s interval had passed (#1705 follow-up); fixed on fix/v080-ci-flakes.
-
-## LiveTable.svelte.test.ts "does not cost dramatically more than linearly per row" times out (vitest, #1708)
-
-- 2026-12-14 · b15f01807 (batch-b into dev MR !1421) · pipeline 7534, `test:frontend` (job 89926) · `Test timed out in 60000ms` after 108 s: ten mounts of 100 and 800 rows (215e0b4b8's minimum of five) on a loaded runner. Sizes halved and sampling time-bounded on fix/v080-ci-flakes.
-
-## live-roll-rail-fit: "rolling back, the current name is fully in view" reads a scroll still moving (WebKit)
-
-- 2026-12-15 · c776d882 (dev, v0.8.0 promotion !1424) · pipeline of !1424, jobs 90238 and 90291, WebKit · `560+banner: rolling back, the current name (The fall) is fully in view` failed on the first run and passed on retry: the settle check can stop on a scroll that is still moving. Fixed on fix/v080-engine-scenarios (#1735).
-
-## TestBackupRuntimeStopRefusesAnUploadOnALoggedInConnection: SSH handshake times out
-
-- 2026-12-15 · c776d882 (dev, v0.8.0 promotion !1424) · job 90208 / test:go · `backups_serve_test.go:311: login: ssh: handshake failed: ... i/o timeout` in TestBackupRuntimeStopRefusesAnUploadOnALoggedInConnection. First sighting; the SSH handshake timed out on a loaded runner during the promotion pipeline. Retried as job 90259.

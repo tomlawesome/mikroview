@@ -94,7 +94,6 @@ func auditActions(s *Server) []string {
 }
 
 func TestConfigEditorOpenNeedsThePassword(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 
 	resp := f.open(t, "not-the-password")
@@ -133,7 +132,6 @@ func TestConfigEditorOpenNeedsThePassword(t *testing.T) {
 }
 
 func TestConfigEditorDownloadRevealAndReauth(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	var opened editorOpenResponse
 	decodeInto(t, f.open(t, fixtureAdminPassword), &opened)
@@ -244,7 +242,6 @@ func TestConfigEditorDownloadRevealAndReauth(t *testing.T) {
 }
 
 func TestConfigEditorDownloadRefusesAnUnresolvedSecret(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	f.open(t, fixtureAdminPassword).Body.Close()
 	text := "oidc:\n  clientSecret: " + config.SecretPlaceholder("oidc.clientSecret") + "\n"
@@ -256,7 +253,6 @@ func TestConfigEditorDownloadRefusesAnUnresolvedSecret(t *testing.T) {
 }
 
 func TestConfigSnapshotsUnavailableWithoutAStore(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	f.s.ConfigEditor.Snapshots = nil
 	f.s.ConfigEditor.SnapshotsUnavailable = "no retention key"
@@ -273,7 +269,6 @@ func TestConfigSnapshotsUnavailableWithoutAStore(t *testing.T) {
 }
 
 func TestSetupOnlyServesOnlyItsRoutes(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	ts := httptest.NewServer(f.s.SetupOnlyRoutes())
 	defer ts.Close()
@@ -329,7 +324,6 @@ func TestSetupOnlyServesOnlyItsRoutes(t *testing.T) {
 // routes must enforce what authzMatrix says for the same pattern -- a
 // route here with no row would be a gap the matrix never looked at.
 func TestSetupOnlyRoutesAreInTheAuthorizationMatrix(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	declared := map[string]bool{}
 	for _, r := range authzMatrix {
@@ -343,7 +337,6 @@ func TestSetupOnlyRoutesAreInTheAuthorizationMatrix(t *testing.T) {
 }
 
 func TestConfigEditorSummaryNeedsNoUnlock(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	postJSON(t, f.admin, f.ts.URL+"/api/config/snapshots", snapshotCreateRequest{Text: "listen: {}\n"}).Body.Close()
 
@@ -384,7 +377,6 @@ func TestConfigEditorSummaryNeedsNoUnlock(t *testing.T) {
 // only at its own setting, so a placeholder in a comment or in a
 // non-secret value stays a placeholder in what comes back.
 func TestConfigCarryForwardNeverReturnsASecretValue(t *testing.T) {
-	t.Parallel()
 	const secret = "editor-secret-1347"
 	f := newEditorFixture(t)
 	// A real placeholder, as the open response carries it: with the old bare

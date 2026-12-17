@@ -169,6 +169,7 @@ func TestLiveScriptsUseTheSharedStoreBlock(t *testing.T) {
 func TestEveryLiveCheckIsRun(t *testing.T) {
 	excluded := map[string]string{
 		"frontend/scripts/live-browser.mjs":          "the shared helper every scenario imports, not a scenario",
+		"frontend/scripts/live-kit.mjs":              "the kit re-exporting the shared helpers to a pack's scenarios (MV_LIVE_KIT), not a scenario",
 		"frontend/scripts/live-routeros-real.mjs":    "needs a real CHR booted; run by make live-routeros-container",
 		"frontend/scripts/live-freshness-reload.mjs": "restarts the server mid-run (#1363); needs its own instance, not the shared one -- run standalone by scripts/live-freshness-reload.sh",
 		"frontend/scripts/live-setup-code.mjs":       "needs an instance with no account yet (#1415); the shared one holds its admin -- run standalone by scripts/live-setup-code.sh",

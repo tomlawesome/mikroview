@@ -22,7 +22,6 @@ import (
 // counted-at-insert buckets -- which is what #996 assumed was already
 // the case -- cannot reintroduce the stale key unnoticed.
 func TestHourTopsFollowsAHostRenameThroughTheRing(t *testing.T) {
-	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Naming = naming.Resolver{Entities: s.Entities}
 

@@ -253,7 +253,6 @@ func TestDroplistKeyRetryAfterBothRevokesFailedLeavesExactlyOneKey(t *testing.T)
 // A process killed between create and revoke leaves a second token no
 // response ever named: the next mint and DELETE both clear it.
 func TestDroplistKeyLeftoversFromAnInterruptedRotationAreCleared(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, _ := droplistWindowServer(t)
 
 	_, oldKey, _ := mintDroplistKey(t, ts, admin)
@@ -325,7 +324,6 @@ func (b *loadHookBackend) Load(ctx context.Context) (persist.Snapshot, error) {
 // Another process revoking the old key mid-rotation is not a failure: the
 // key is gone, which is what the rotation wanted.
 func TestDroplistKeyRotationWhoseOldKeyIsAlreadyGoneSucceeds(t *testing.T) {
-	t.Parallel()
 	b := &loadHookBackend{}
 	s, ts, admin := droplistServerOn(t, b)
 	_, oldKey, _ := mintDroplistKey(t, ts, admin)
@@ -370,7 +368,6 @@ func TestDroplistKeyRotationWhoseOldKeyIsAlreadyGoneSucceeds(t *testing.T) {
 // Guards: behaviour that must not change.
 
 func TestDroplistKeyMintAuditDetailFirstMintAndRotation(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, _ := droplistWindowServer(t)
 
 	if status, _, _ := mintDroplistKey(t, ts, admin); status != http.StatusCreated {
@@ -417,7 +414,6 @@ func TestDroplistKeyMintWhoseCreateFailsKeepsTheOldKey(t *testing.T) {
 }
 
 func TestDroplistKeyMintOnAnUnpersistedTokenStoreAnswers503(t *testing.T) {
-	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Devices = device.NewRegistry(nil)
 	ds, err := droplist.Open("")

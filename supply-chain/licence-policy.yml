@@ -46,6 +46,10 @@ allow-licenses:
 # exceptions.
 allow-dependencies-licenses: []
 
+# npm scopes let through by name, any version (owner decision 69a, #1761).
+allow-npm-scopes:
+  - @glass
+
 # Reviewed bundled content inside what ships (#1432), read by
 # checkBundledContent() in tools/licenses/licence-policy.mjs. A package's
 # declared licence covers its own code, not everything it carries: images,

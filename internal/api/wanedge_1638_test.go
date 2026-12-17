@@ -32,7 +32,6 @@ func doors1638(t *testing.T, state ingest.RouterOSList) wanDeviceDoors {
 // #1638: judged like the same rule without a connection-state when the
 // states admit new connections; left out when they cannot.
 func TestWANDoors1638ConnectionStateAdmittingNewIsJudgedLikeNoState(t *testing.T) {
-	t.Parallel()
 	base := doors1638(t, nil)
 	if len(base.Doors) != 1 {
 		t.Fatalf("baseline rule without connection-state should be one door, got doors %+v unjudged %+v", base.Doors, base.Unjudged)
@@ -71,7 +70,6 @@ func TestWANDoors1638ConnectionStateAdmittingNewIsJudgedLikeNoState(t *testing.T
 }
 
 func TestWANDoors1638ConnectionStateNotAdmittingNewStaysLeftOut(t *testing.T) {
-	t.Parallel()
 	cases := []struct {
 		name  string
 		state ingest.RouterOSList

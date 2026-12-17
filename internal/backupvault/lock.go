@@ -645,9 +645,6 @@ func (v *Vault) Unlock(passphrase string) error {
 	}
 	st.priv = priv
 	v.lockMu.Unlock()
-	// Copies a locked start could not read are cleaned now (#1633),
-	// before Unlock returns.
-	v.recleanAtUnlock(st)
 	return nil
 }
 

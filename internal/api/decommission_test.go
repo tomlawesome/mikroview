@@ -129,7 +129,6 @@ func deleteDecommission(t *testing.T, ts *httptest.Server, id string, reason str
 }
 
 func TestDecommissionServesTheOfferWithItsReceiptAndTheWatchesBeside(t *testing.T) {
-	t.Parallel()
 	// One call for the whole surface: what is being offered, and what is
 	// already being watched. The offer's receipt is the persuasive half
 	// -- "would have caught 3" plus which device it means.
@@ -199,7 +198,6 @@ func TestDecommissionServesTheOfferWithItsReceiptAndTheWatchesBeside(t *testing.
 }
 
 func TestARetiredWatchCarriesItsUndoDeadline(t *testing.T) {
-	t.Parallel()
 	// Retirement is silent, so the deadline is how a surface knows
 	// whether the undo is still on offer -- without restating the hour
 	// the store owns.
@@ -228,7 +226,6 @@ func TestARetiredWatchCarriesItsUndoDeadline(t *testing.T) {
 }
 
 func TestUndoTakesTheRetirementBack(t *testing.T) {
-	t.Parallel()
 	s, _ := decommissionServer(t)
 	// Created six and a half hours ago on a six-hour window, so the
 	// retirement is stamped half an hour ago -- inside the offer.
@@ -275,7 +272,6 @@ func TestUndoTakesTheRetirementBack(t *testing.T) {
 }
 
 func TestUndoRefusesWhatItCannotTakeBack(t *testing.T) {
-	t.Parallel()
 	tests := []struct {
 		name string
 		// setup returns the id to ask about, having put the store into
@@ -337,7 +333,6 @@ func TestUndoRefusesWhatItCannotTakeBack(t *testing.T) {
 }
 
 func TestUndoIsUserTier(t *testing.T) {
-	t.Parallel()
 	s, _ := decommissionServer(t)
 	watch := addWatch(t, s, "192.0.2.0/24", time.Now().Add(-7*time.Hour))
 	s.Decommissions.Sweep(time.Now())
@@ -355,7 +350,6 @@ func TestUndoIsUserTier(t *testing.T) {
 }
 
 func TestTheLastStragglersDetailReachesTheWire(t *testing.T) {
-	t.Parallel()
 	// The callout and the card #485 draws: which address in the dead
 	// range is still talking, to whom, on what, through which rule --
 	// not merely that something did.
@@ -411,7 +405,6 @@ func TestTheLastStragglersDetailReachesTheWire(t *testing.T) {
 // warning means by "can only be forgotten from there" -- it ends a watch
 // outright, and (like force-remove) records why.
 func TestDeleteRecordsTheReasonTheWatchlistGives(t *testing.T) {
-	t.Parallel()
 	s, _ := decommissionServer(t)
 	watch := addWatch(t, s, "192.0.2.0/24", time.Now())
 
@@ -444,7 +437,6 @@ func TestDeleteRecordsTheReasonTheWatchlistGives(t *testing.T) {
 // A DELETE with no body is the shape this route took before #1069 --
 // still has to work, since Reason is optional on the wire.
 func TestDeleteWithNoReasonStillWorks(t *testing.T) {
-	t.Parallel()
 	s, _ := decommissionServer(t)
 	watch := addWatch(t, s, "192.0.2.0/24", time.Now())
 

@@ -40,7 +40,6 @@ func normaliseRoute(method, path string) string {
 // gauntlet.go. Pattern-only registrations (the gauntlet-owned /api/auth/
 // and /api/tokens mounts) are gauntlet's and are not required.
 func TestEveryRegisteredRouteIsInTheAPIReference(t *testing.T) {
-	t.Parallel()
 	registered := map[string]string{} // normalised -> as written in source
 	for _, file := range []string{"server.go", "configeditor.go", "setuponly.go"} {
 		src, err := os.ReadFile(file)

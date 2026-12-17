@@ -113,6 +113,7 @@ export function loadPolicy(policyPath) {
   const raw = readFileSync(policyPath, "utf8");
   const allowLicences = new Set();
   const allowExactExceptions = new Set();
+  const allowNpmScopes = new Set();
   const assetReviews = [];
   let currentKey = null;
   const lines = raw.split(/\r?\n/u);
@@ -141,6 +142,9 @@ export function loadPolicy(policyPath) {
         throw new Error(`unrecognised line in licence policy ${policyPath}: ${rawLine}`);
       } else if (currentKey === "allow-licenses") {
         allowLicences.add(item);
+      } else if (currentKey === "allow-npm-scopes") {
+        if (!/^@[^/\s]+$/u.test(item)) throw new Error(`allow-npm-scopes entry must look like "@scope": ${rawLine}`);
+        allowNpmScopes.add(item);
       } else if (currentKey === "allow-dependencies-licenses") {
         const { name, version } = parsePurlException(item);
         allowExactExceptions.add(`${name}@${version}`);
@@ -161,7 +165,7 @@ export function loadPolicy(policyPath) {
       );
     }
   }
-  return { allowLicences, allowExactExceptions, assetReviews };
+  return { allowLicences, allowExactExceptions, allowNpmScopes, assetReviews };
 }
 
 // --- SPDX expression parsing and evaluation -----------------------------
@@ -301,11 +305,18 @@ export function licenceExpressionFromDeclared(declared) {
  * total checked and the offending packages (empty when everything is
  * allowed).
  */
+/** True for an npm package whose name is in an allowed scope (`@scope/`, case-sensitive). */
+function inAllowedScope(name, policy) {
+  const slash = name.indexOf("/");
+  return slash > 0 && policy.allowNpmScopes.has(name.slice(0, slash));
+}
+
 export function checkShippedPackages({ packages, policyPath }) {
   const policy = loadPolicy(policyPath);
   const offending = [];
   for (const pkg of packages) {
     const licence = licenceExpressionFromDeclared(pkg.license);
+    if (inAllowedScope(pkg.name, policy)) continue;
     if (policy.allowExactExceptions.has(`${pkg.name}@${pkg.version}`)) continue;
     if (!isLicenceAllowed(licence, policy.allowLicences)) {
       offending.push({ name: pkg.name, version: pkg.version, licence });
@@ -523,6 +534,7 @@ function npmVendored(pkg, policy) {
     if (!inner.name || !inner.version) continue;
     const licence = licenceExpressionFromDeclared(inner.license ?? inner.licenses);
     checked.push(`${inner.name}@${inner.version}`);
+    if (inAllowedScope(inner.name, policy)) continue;
     if (policy.allowExactExceptions.has(`${inner.name}@${inner.version}`)) continue;
     if (!isLicenceAllowed(licence, policy.allowLicences)) {
       offending.push({ name: inner.name, version: inner.version, licence, vendoredIn: `${pkg.name}@${pkg.version}` });
@@ -621,7 +633,10 @@ export function checkBundledContent({ npm = [], go = [], policyPath }) {
     const vendored = npmVendored(pkg, policy);
     vendoredChecked.push(...vendored.checked);
     vendoredOffending.push(...vendored.offending);
-    findings.push(...npmFindings(pkg, vendored.bundles));
+    // An allowed-scope carrier skips only its own asset and banner findings;
+    // what is vendored inside it (under node_modules/) is still reviewed.
+    const own = npmFindings(pkg, vendored.bundles);
+    findings.push(...(inAllowedScope(pkg.name, policy) ? own.filter((f) => f.path.startsWith("node_modules/")) : own));
   }
   const goResult = goFindings(go);
   findings.push(...goResult.findings);

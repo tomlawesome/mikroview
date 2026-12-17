@@ -23,7 +23,7 @@
 // it is asserted as the browser draws it: points sampled along the
 // highlighted path, none of which may fall inside the card.
 
-import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, hoverShape, REQUESTED_WITH } from './live-browser.mjs'
+import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, hoverShape, REQUESTED_WITH, dockOut } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session({ cityView: true })
 
@@ -155,7 +155,7 @@ const READ_SURFACE = ({ cardSel, titleSel, surface }) => {
   const subjects = []
   let searched
   if (surface === 'flat') {
-    const groups = Array.from(document.querySelectorAll('[data-card="topography"] g.zone[aria-label], [data-card="topography"] g.gf-card[aria-label]'))
+    const groups = Array.from(document.querySelectorAll('.card[data-card="topography"] g.zone[aria-label], .card[data-card="topography"] g.gf-card[aria-label]'))
     searched = groups.map((g) => g.getAttribute('class') + ' :: ' + g.getAttribute('aria-label'))
     for (const name of names) {
       for (const g of groups.filter((el) => el.getAttribute('aria-label') === name + ' — open its reach')) {
@@ -168,7 +168,7 @@ const READ_SURFACE = ({ cardSel, titleSel, surface }) => {
       }
     }
   } else {
-    const plates = Array.from(document.querySelectorAll('[data-card="topography"] .city g.plate'))
+    const plates = Array.from(document.querySelectorAll('.card[data-card="topography"] .city g.plate'))
     const titleOf = (p) => (p.querySelector('title') ? p.querySelector('title').textContent : '')
     searched = plates.map(titleOf)
     for (const name of names) {
@@ -189,7 +189,7 @@ const READ_SURFACE = ({ cardSel, titleSel, surface }) => {
   // holds the open boundary's rib on the 2D map, `g.wall-hot.on` the
   // open wall in the city.
   const lineSel = surface === 'flat' ? 'g.cov-g.on path.cedge' : 'g.wall-hot.on path'
-  const lineEls = Array.from(document.querySelectorAll('[data-card="topography"] ' + lineSel))
+  const lineEls = Array.from(document.querySelectorAll('.card[data-card="topography"] ' + lineSel))
   const line = { what: lineSel, found: lineEls.length > 0, visible: false, points: [] }
   for (const el of lineEls) {
     if (hiddenReason(el) !== null) continue
@@ -268,10 +268,11 @@ function assertClear(surface, m) {
 
 /* ---------------- the 2D map ---------------- */
 
+await dockOut(page)
 await page.click('.rail-name >> text=Topography')
-await page.waitForSelector('[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
+await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
 
-const FLAT_CARD = '[data-card="topography"] .card[role="dialog"]'
+const FLAT_CARD = '.card[data-card="topography"] .card[role="dialog"]'
 
 /**
  * Open every dark boundary's card at one 2D stop, pin each so the declare
@@ -288,10 +289,10 @@ async function flatAt(altitude, what) {
   // Let go of anything still pinned, so the next stop starts clean.
   const held = page.locator(`${FLAT_CARD} .pin`)
   if ((await held.count()) > 0) await held.first().click().catch(() => {})
-  await page.locator('[data-card="topography"] .altitude input[type="range"]').fill(String(altitude))
+  await page.locator('.card[data-card="topography"] .altitude input[type="range"]').fill(String(altitude))
   // Round 49 draws the coverage material under everything, on every lens
   // -- there is no lens to pick any more.
-  await page.waitForSelector('[data-card="topography"] .cedge.dark', { timeout: 15000 })
+  await page.waitForSelector('.card[data-card="topography"] .cedge.dark', { timeout: 15000 })
   // The camera transition is 0.35s, and a plate measured mid-flight is
   // not where it comes to rest.
   await new Promise((r) => setTimeout(r, 900))
@@ -300,7 +301,7 @@ async function flatAt(altitude, what) {
   // on where the estate's own layout puts the plates, so opening one and
   // calling the rule proven is how a placement bug hides: at 1280x720
   // the pair that collides is not the first pair drawn.
-  const darkEdges = page.locator('[data-card="topography"] .cov-g:has(.cedge.dark)')
+  const darkEdges = page.locator('.card[data-card="topography"] .cov-g:has(.cedge.dark)')
   const edgeCount = await darkEdges.count()
   check(edgeCount >= 1, `${what}: the map draws a dark boundary to open (${edgeCount})`)
 
@@ -344,9 +345,19 @@ async function flatAt(altitude, what) {
   check(measured >= 1, `${what}: at least one boundary card was opened and measured (${measured} of ${edgeCount})`)
 }
 
-// Zones first: that is the stop the defect was photographed at, where the
-// ground plan is what a reader can actually see.
-await flatAt(2, 'the 2D map at zones')
+// #1748 ruling: at zones the boundary halves (.cov-g) are hidden and take no pointer, in both themes, and nothing else
+// opens a boundary card there (the zones plan's own cards descend into a zone instead). So no boundary card can be
+// opened at zones any more and its placement is measured at services, the stop that still draws the halves. What is
+// asserted at zones is that closed door: no half is visible or hit-testable.
+await page.locator('.card[data-card="topography"] .altitude input[type="range"]').fill('2')
+await new Promise((r) => setTimeout(r, 900))
+const zonesHalves = await page.evaluate(() =>
+  [...document.querySelectorAll('.card[data-card="topography"] .cov-g')].map((el) => {
+    const cs = getComputedStyle(el)
+    return { opacity: Number(cs.opacity), pe: cs.pointerEvents }
+  }),
+)
+check(zonesHalves.every((h) => h.opacity === 0 && h.pe === 'none'), `the 2D map at zones: no boundary half can be opened (${zonesHalves.length} drawn, ${[...new Set(zonesHalves.map((h) => `${h.opacity}/${h.pe}`))].join(',') || 'none'})`)
 await flatAt(1, 'the 2D map at services')
 
 // Let the card go and take the pointer off the map, so the city arrives
@@ -360,7 +371,7 @@ await page.waitForSelector(FLAT_CARD, { state: 'detached', timeout: 5000 }).catc
 
 // The same rule, on the other surface, so it is proven on both rather
 // than fixed on one.
-const CITY_CARD = '[data-card="topography"] .bcard[role="dialog"]:not(.hcard)'
+const CITY_CARD = '.card[data-card="topography"] .bcard[role="dialog"]:not(.hcard)'
 
 // Which city stop shows a wall with a boundary behind it depends on the
 // estate -- a wall face whose district has no gate on that side has no
@@ -373,15 +384,15 @@ let cityOpened = false
 let wallsSeen = 0
 for (const stop of [3, 4, 5, 6]) {
   if (cityOpened) break
-  await page.locator('[data-card="topography"] .altitude input[type="range"]').fill(String(stop))
-  await page.waitForSelector('[data-card="topography"] .city g.plate', { timeout: 15000 }).catch(() => {})
+  await page.locator('.card[data-card="topography"] .altitude input[type="range"]').fill(String(stop))
+  await page.waitForSelector('.card[data-card="topography"] .city g.plate', { timeout: 15000 }).catch(() => {})
   // Same reasoning as flatAt above: the camera's own 0.35s transform
   // transition plus its child layers' 0.55s opacity fades (Topography.svelte's
   // .camera rules) have to finish before a wall's real resting position
   // can be measured or reliably hovered.
   await new Promise((r) => setTimeout(r, 900))
 
-  const walls = page.locator('[data-card="topography"] g.wall-hot')
+  const walls = page.locator('.card[data-card="topography"] g.wall-hot')
   const wallCount = await walls.count()
   wallsSeen += wallCount
   for (let i = 0; i < wallCount && !cityOpened; i++) {

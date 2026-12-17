@@ -17,7 +17,7 @@
 // (walls, gates, the river) is live-city-stops.mjs's and live-city-
 // walls.mjs's job, not this one's.
 
-import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session({ cityView: true })
 
@@ -87,15 +87,16 @@ await page.setViewportSize({ width: 1600, height: 900 })
 // (session() lands on Stream), so the mount effect that refetches
 // zones/policy/coverage already runs on this one mount -- there is
 // nothing pushed earlier for a reload to pick up.
+await dockOut(page)
 await page.click('.rail-name >> text=Topography')
-await page.waitForSelector('[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
+await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
 
-const slider = page.locator('[data-card="topography"] .altitude input[type="range"]')
+const slider = page.locator('.card[data-card="topography"] .altitude input[type="range"]')
 check((await slider.getAttribute('max')) === '6', 'seven stops on one axis (max 6, #869)')
 
 const measure = () =>
   page.evaluate(() => {
-    const card = document.querySelector('[data-card="topography"]')
+    const card = document.querySelector('.card[data-card="topography"]')
     const range = card.querySelector('.altitude input[type="range"]')
     const stage = card.querySelector('.stage')
     const city = card.querySelector('.city')

@@ -69,6 +69,35 @@ not as a blanket rule either way. Migrated through the same embedded-SQL
 runner §3 already commits to, reviewed under the same injection-sink
 process §7 already commits to. Nothing about those decisions changes.
 
+## 1b. Keyed collections: many `store_blob` rows under one prefix
+
+Added 2026-12-13 for #1684's Glass background images, one per account.
+§1's stores are small and bounded; per-account blobs are neither. One
+document for every account made write cost, lock time, the row's 1 GB
+cap and the reach of one bad byte all grow with the number of accounts.
+
+So a keyed collection (`persist.Collection`) keeps one row per key, named
+`<store>/<key>` (`glass_backgrounds/<account id>`; renamed `account_backgrounds` in #1765): an unconditional
+replace (`INSERT ... ON CONFLICT (name) DO UPDATE`, raising `version`),
+listed with `starts_with(name, $1)` -- not `LIKE`, where `_` is a
+wildcard -- and loaded with `octet_length(payload)` checked in the same
+statement. Keys match `^[A-Za-z0-9_-]{1,64}$`, checked before any
+statement. On files the same collection is a directory of sealed
+`<key>.json` files, each bound to `<store>/<key>`, under one lock file. A
+listing reads at most `MaxCollectionKeys` (1,000,000) entries or rows,
+far above any sane account count; over it, it logs and stops.
+
+Why not a dedicated table with a `bytea` column: cleaner bytes, but it
+needs a schema migration, which stamps the database so the previous
+release refuses to open it -- a downgrade barrier for a decorative
+feature -- and a new file-to-Postgres adoption path. Rows in
+`store_blob` need neither: each file is adopted into its row by the
+existing one-time adoption, key by key. A key that fails to move is
+logged and left on disk; it does not hold back the adoption marker or
+the schema stamp, since a damaged file stays damaged and would
+otherwise have every later start re-adopt any missing row (#294). Like §1a, this is decided for
+stores that are not like §1's, and changes nothing §1 covers.
+
 ## 2. Concurrency: compare-and-swap, which is better than today
 
 `version` is not decoration. The current file backend has a real

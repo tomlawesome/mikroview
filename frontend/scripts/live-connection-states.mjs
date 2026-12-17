@@ -21,7 +21,7 @@
 // sever an already-established loopback WebSocket in Chromium. See this
 // file's history for the long version.
 
-import { session, feedSyslog, check, responsive, goTo, done, waitForStreamRows } from './live-browser.mjs'
+import { session, STATUS, feedSyslog, check, responsive, goTo, done, waitForStreamRows, leg } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session({ mocksApi: true })
 feedSyslog(40, 'connection-states')
@@ -65,7 +65,8 @@ await goTo(page, 'Stream')
 
 // The active card's own indicator -- the deck mounts the neighbouring
 // cards too, each scene bar with a .conn of its own.
-const CONN = '.card[aria-hidden="false"] .conn'
+// Under a top dock (Glass, #1747) it is the dock's, in [data-dock-status].
+const CONN = `${STATUS} .conn`
 await page.waitForSelector(`${CONN}.conn-open`, { timeout: 15000 })
 
 // --- Baseline: connected, quiet indicator, no banner ----------------------
@@ -74,7 +75,11 @@ check(
   // #683 (round 29) ratified 'LIVE' (uppercase), with a rate suffix everywhere except the Stream card's own bar --
   // SceneBar.svelte:107 passes `showRate={view !== 'live'}`, so on Stream (what goTo('Stream') above landed on)
   // ConnectionIndicator.svelte renders bare 'LIVE' with no ` · N/s` (ConnectionIndicator.svelte:19,30-32).
-  (await page.$eval(CONN, (el) => el.textContent.trim())) === 'LIVE',
+  // Under a top dock (#1747) the indicator is the dock's, which always carries the rate ("Live · 0.0/s").
+  (await (async () => {
+    const text = await page.$eval(CONN, (el) => el.textContent.trim())
+    return (await page.locator('[data-dock-status]').count()) > 0 ? /^Live\s*·\s*[\d.,]+[kM]?\/s$/i.test(text) : text === 'LIVE'
+  })()),
   'the scene bar says LIVE while connected',
 )
 
@@ -171,14 +176,20 @@ check((await page.$$('.roll-rail .rail-name')).length > 0, 'the roll rail is sti
 // still scrollable from focus) to show it; WebKit then kept that offset
 // after the banner cleared, leaving every scene 12 px too high. #app is
 // the shell, not a scroller: focus must not move it.
-await page.focus('.roll-rail .rail-name:nth-last-child(2)')
+// Atlas II ends the rail on "Log every rule"; Glass adds its own "Glass"
+// place after it (Deck.svelte's dock-place, a rail name too), and the
+// rail's last child under Glass is the lozenge, not a name -- so the
+// second-to-last name is found among the names, not by :nth-last-child.
+const lastRailName = leg?.traits.dock?.place ?? 'Log every rule'
+const railNames = page.locator('.roll-rail .rail-name')
+await railNames.nth((await railNames.count()) - 2).focus()
 await page.keyboard.press('Tab')
 const railFocus = await page.evaluate(() => ({
   name: document.activeElement?.textContent?.trim(),
   appScrollTop: document.querySelector('#app').scrollTop,
 }))
 check(
-  railFocus.name === 'Log every rule' && railFocus.appScrollTop === 0,
+  railFocus.name === lastRailName && railFocus.appScrollTop === 0,
   `tabbing onto the last rail name does not scroll the shell -- focused "${railFocus.name}", #app.scrollTop ${railFocus.appScrollTop}`,
 )
 

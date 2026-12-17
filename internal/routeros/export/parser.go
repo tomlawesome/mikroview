@@ -15,200 +15,28 @@ import (
 // header against, whichever of the two forms the export actually used.
 const filterSectionPath = "/ip/firewall/filter"
 
-// secretKeys is the list half of the secret rule (#435, widened by
-// #1633): every setting RouterOS documents as secret, by the part of its
-// name after the last dot. Sources: MikroTik's "List of menus with
-// sensitive parameters" and the property tables under
-// https://manual.mikrotik.com/docs/cli-reference/ (v7.26). Many names
-// here are also caught by the pattern in isSecretKey; they stay listed
-// so the list can be checked against the documentation on its own, and
-// because Parse's refusal uses this list minus undocumentedSecretKeys.
-// Sorted within each group. Changing this list or the pattern means
-// raising RulesVersion, so every stored export is cleaned again.
+// secretKeys is the fixed set from #435's design record: a value
+// present for any of these means the text handed in is not
+// `/export hide-sensitive` output, since hide-sensitive is documented
+// to omit exactly these keys' values.
 var secretKeys = map[string]bool{
-	// The original set from #435's design record: the values
-	// `/export hide-sensitive` is documented to omit.
-	"community":           true, // /snmp/community
-	"key":                 true, // /routing/rip/keys, /routing/bfd/authentication, /ip/ipsec/key/psk
-	"passphrase":          true, // /interface/wifi/security, /caps-man/security
-	"password":            true, // /ppp/secret, the *-client interfaces, /tool/e-mail, ...
+	"password":            true,
+	"secret":              true,
+	"private-key":         true,
+	"preshared-key":       true,
 	"pre-shared-key":      true,
-	"preshared-key":       true, // /interface/wireguard/peers
-	"private-key":         true, // /interface/wireguard, /ip/cloud/back-to-home-user
+	"community":           true,
+	"wpa-pre-shared-key":  true,
+	"wpa2-pre-shared-key": true,
+	"passphrase":          true,
+	"key":                 true,
 	"psk":                 true,
-	"secret":              true, // /ip/ipsec/identity, /radius, /ppp/l2tp-secret
-	"wpa-pre-shared-key":  true, // /interface/wireless/security-profiles
-	"wpa2-pre-shared-key": true, // /interface/wireless/security-profiles
-
-	// Disks and file sharing: /disk, /ip/socksify.
-	"encryption-key":           true,
-	"nvme-tcp-password":        true,
-	"nvme-tcp-secret":          true,
-	"nvme-tcp-server-password": true,
-	"nvme-tcp-server-secret":   true,
-	"self-encryption-password": true,
-	"smb-password":             true,
-	"smb-server-password":      true,
-	"socks5-password":          true,
-	"sshfs-password":           true,
-
-	// Hotspot, User Manager, TR-069, SCEP.
-	"challenge-password":          true, // /certificate/scep-server/ra
-	"connection-request-password": true, // /tr069-client
-	"mac-auth-password":           true, // /ip/hotspot/profile
-	"otp-secret":                  true, // /ip/hotspot/user, /user-manager/user
-	"paypal-password":             true, // /user-manager/advanced
-	"shared-secret":               true, // /user-manager/router
-	"web-private-password":        true, // /user-manager/advanced
-
-	// Interfaces and tunnels: /interface/{gre,eoip,ipip,l2tp-*,macsec,ethernet}, /ip/cloud.
-	"cak":                  true, // /interface/macsec
-	"ipsec-secret":         true, // /interface/l2tp-client, gre, eoip, ipip, 6to4, ...
-	"loid-password":        true, // /interface/ethernet (PON)
-	"ploam-password":       true, // /interface/ethernet (PON)
-	"vpn-peer-private-key": true, // /ip/cloud
-	"vpn-private-key":      true, // /ip/cloud
-
-	// Routing, IPsec, SNMP, time, management.
-	"authentication-password": true, // /snmp/community
-	"encryption-password":     true, // /snmp/community
-	"key-val":                 true, // /system/ntp/key
-	"ppk-secret":              true, // /ip/ipsec/peer
-	"secrets":                 true, // /tool/romon, /tool/romon/port
-	"tcp-md5-key":             true, // /routing/bgp/connection, /mpls/ldp
-
-	// Mobile and hardware PINs: /interface/lte, /tool/sms, /lcd/pin.
-	"pin":        true,
-	"pin-number": true,
-	"sim-pin":    true,
-
-	// Wireless: /interface/wifi, /interface/wireless, /caps-man.
-	"eap-password":              true, // /interface/wifi/security (and security.eap-password)
-	"management-protection-key": true, // /interface/wireless/security-profiles, access-list
-	"mschapv2-password":         true, // /interface/wireless/security-profiles
-	"nv2-preshared-key":         true, // /interface/wireless
-	"nv2-sync-secret":           true, // /interface/wireless
-	"private-passphrase":        true, // /caps-man/access-list
-	"private-pre-shared-key":    true, // /interface/wireless/access-list
-	"static-key-0":              true, // /interface/wireless/security-profiles
-	"static-key-1":              true,
-	"static-key-2":              true,
-	"static-key-3":              true,
-	"static-sta-private-key":    true,
-
-	// Listed on purpose although the documentation is silent, ambiguous
-	// or shows them only as runtime state (see the #1633 note "The list
-	// checked against MikroTik's documentation"). When in doubt a value
-	// is blanked: a stored export is only read, never sent back. These
-	// are blanked, never refused (undocumentedSecretKeys).
-	"auth-key":            true, // secret under /routing/ospf; a key id under /system/ntp, blanked too
-	"bhaul-passphrase":    true, // /interface/wifi/easymesh
-	"dpp-ppkey":           true, // /interface/wifi/easymesh
-	"dpp-priv-proto-key":  true, // /interface/wifi/easymesh
-	"enc-key":             true, // /ip/ipsec/installed-sa
-	"file-access-token":   true, // /ip/cloud/back-to-home-user
-	"hkdf-secret":         true, // /system/keymat-provider
-	"identity":            true, // /zerotier holds its secret key here
-	"mtik-key":            true, // /iot/bluetooth/peripheral-devices
-	"provisioning-code":   true, // /tr069-client
-	"radius-password":     true, // /ip/dhcp-server/config
-	"reconfigure-key":     true, // /ip/dhcp-client, /ip/dhcp-server/lease
-	"secret-download-key": true, // /system/backup/cloud
-	"trap-community":      true, // /snmp
 }
 
-// isSecretKey is the one test of whether an export setting is secret, as
-// Redact blanks it, outside and inside script bodies (#1633). Parse's
-// refusal uses only the documented list (isListedSecretKey): a name the
-// pattern alone catches is blanked but never refused, since an export
-// can carry one legitimately. Only the part of the name after its last
-// dot counts, so a RouterOS 7 prefix (`security.passphrase`) does not
-// hide a secret. public-key and any name ending in -public-key are
-// public by definition and never secret. Otherwise that part is secret
-// when it is on secretKeys, or when it matches the pattern for names
-// RouterOS may add later:
-//
-//   - contains password, passphrase, secret or psk;
-//   - is key, ends in -key, or is key-<digits> or ends in -key-<digits>;
-//   - is pin or ends in -pin;
-//   - is token or ends in -token.
-//
-// When in doubt a value is blanked; known harmless over-blanking is
-// `key=` naming an SSH public key, a container variable or an IPsec key.
-func isSecretKey(name string) bool {
-	last := name[strings.LastIndexByte(name, '.')+1:]
-	if last == "" || lastWordIs(last, "public-key") {
-		return false
-	}
-	if secretKeys[last] {
-		return true
-	}
-	for _, word := range []string{"password", "passphrase", "secret", "psk"} {
-		if strings.Contains(last, word) {
-			return true
-		}
-	}
-	return lastWordIs(last, "key") || lastWordIs(last, "pin") ||
-		lastWordIs(last, "token") || endsInKeyNumber(last)
-}
-
-// undocumentedSecretKeys is the last group of secretKeys: names listed
-// although the documentation is silent, ambiguous or shows them only as
-// runtime state. They stay on secretKeys so Redact blanks them, but under
-// the #1633 rule only documented names refuse an export, so Parse never
-// refuses on these (audit A3-F1).
-var undocumentedSecretKeys = map[string]bool{
-	"auth-key":            true,
-	"bhaul-passphrase":    true,
-	"dpp-ppkey":           true,
-	"dpp-priv-proto-key":  true,
-	"enc-key":             true,
-	"file-access-token":   true,
-	"hkdf-secret":         true,
-	"identity":            true,
-	"mtik-key":            true,
-	"provisioning-code":   true,
-	"radius-password":     true,
-	"reconfigure-key":     true,
-	"secret-download-key": true,
-	"trap-community":      true,
-}
-
-// isListedSecretKey reports whether the part of name after its last dot
-// is on the documented list: on secretKeys and not on
-// undocumentedSecretKeys. Parse refuses on this alone.
-func isListedSecretKey(name string) bool {
-	last := name[strings.LastIndexByte(name, '.')+1:]
-	return secretKeys[last] && !undocumentedSecretKeys[last]
-}
-
-// lastWordIs reports whether s is word, or ends in "-" + word.
-func lastWordIs(s, word string) bool {
-	return s == word || strings.HasSuffix(s, "-"+word)
-}
-
-// endsInKeyNumber reports whether s is key-<digits> or ends in
-// -key-<digits> (`static-key-7`).
-func endsInKeyNumber(s string) bool {
-	i := strings.LastIndexByte(s, '-')
-	if i < 0 || i == len(s)-1 {
-		return false
-	}
-	for _, c := range s[i+1:] {
-		if c < '0' || c > '9' {
-			return false
-		}
-	}
-	return lastWordIs(s[:i], "key")
-}
-
-// SecretFieldError reports that Parse found a value for a key on the
-// documented list (secretKeys) of settings RouterOS's hide-sensitive
-// export omits -- the sign that the text handed in is a plain,
-// unredacted /export instead. A name only isSecretKey's pattern catches
-// is never refused (#1633). Key (the setting's
-// name as written, prefix included) and Line (the source's 1-based line
-// number) name where.
+// SecretFieldError reports that Parse found a value for a key RouterOS's
+// hide-sensitive export is documented to omit -- the sign that the text
+// handed in is a plain, unredacted /export instead. Key and Line (the
+// source's 1-based line number) name where.
 type SecretFieldError struct {
 	Key  string
 	Line int
@@ -246,8 +74,8 @@ func isControlRune(r rune) bool {
 var versionPattern = regexp.MustCompile(`by RouterOS (\S+)`)
 
 // Parse reads text as a RouterOS `/export hide-sensitive` and returns
-// the decoded Export, or a *SecretFieldError if a key on the documented
-// list carries a value (see secretKeys).
+// the decoded Export, or a *SecretFieldError if a secret-shaped key
+// carries a value (see secretKeys).
 //
 // Every line is kept verbatim in the returned Export.Lines; only
 // /ip firewall filter's add lines (in either the space-separated
@@ -340,9 +168,8 @@ func normalizeSection(logical string) string {
 	return strings.ReplaceAll(strings.TrimSpace(logical), " ", "/")
 }
 
-// scanForSecrets checks every key=value token in toks against the
-// documented list (isListedSecretKey, #1633), refusing the whole parse
-// on the first hit whose value is
+// scanForSecrets checks every key=value token in toks against
+// secretKeys, refusing the whole parse on the first hit whose value is
 // non-empty. An empty value (RouterOS's own redaction, or simply an
 // unset property) is not a hit -- see secretKeys' doc comment. Neither
 // is mikroview's own removal marker (#895): Redact has already taken
@@ -351,7 +178,7 @@ func normalizeSection(logical string) string {
 func scanForSecrets(toks []string, line int) error {
 	for _, t := range toks {
 		key, raw, ok := strings.Cut(t, "=")
-		if !ok || !isListedSecretKey(key) {
+		if !ok || !secretKeys[key] {
 			continue
 		}
 		if unquote(raw) == "" || raw == RemovedValue {

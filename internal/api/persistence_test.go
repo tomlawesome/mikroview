@@ -14,7 +14,6 @@ import (
 // persistence row: the response must carry whatever backend main.go
 // actually resolved at boot, not a guess.
 func TestPersistenceServesAnAdminTheLiveBackend(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Persistence = PersistenceInfo{Backend: "file", Dir: "/var/lib/mikroview"}
 	ts := httptest.NewServer(asAdmin(s.mux()))
@@ -41,7 +40,6 @@ func TestPersistenceServesAnAdminTheLiveBackend(t *testing.T) {
 // filesystem path, and Dir must stay empty rather than carrying a stale
 // or misleading file-backend value.
 func TestPersistenceReportsPostgresWithNoDir(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Persistence = PersistenceInfo{Backend: "postgres"}
 	ts := httptest.NewServer(asAdmin(s.mux()))
@@ -66,7 +64,6 @@ func TestPersistenceReportsPostgresWithNoDir(t *testing.T) {
 // /api/config/problems already is (see handlePersistence's own doc
 // comment), so an anonymous caller must not see it.
 func TestPersistenceRefusesACallerWithNoSession(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Persistence = PersistenceInfo{Backend: "file", Dir: "/var/lib/mikroview"}
 	ts := httptest.NewServer(s.mux()) // no admin injected
@@ -88,7 +85,6 @@ func TestPersistenceRefusesACallerWithNoSession(t *testing.T) {
 // detail), not Settings' usual viewer-tier reads, so a signed-in
 // non-admin must be refused too, not just an anonymous caller.
 func TestPersistenceRefusesANonAdminSession(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Persistence = PersistenceInfo{Backend: "file", Dir: "/var/lib/mikroview"}
 	ts := httptest.NewServer(asViewer(s.mux()))

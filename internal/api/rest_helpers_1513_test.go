@@ -16,7 +16,6 @@ import (
 
 // Tests for #1513: the shared refusal and parsing helpers in rest.go.
 func TestRestHelpers1513(t *testing.T) {
-	t.Parallel()
 	withRole := func(role gauntlet.Role) func(*http.Request) *http.Request {
 		return func(r *http.Request) *http.Request {
 			u := &gauntlet.User{ID: "u", Username: "u", Role: role}

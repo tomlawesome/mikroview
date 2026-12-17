@@ -83,7 +83,6 @@ func newTestAuthStores(t *testing.T) (*gauntlet.Store, *gauntlet.TokenStore) {
 		t.Fatal(err)
 	}
 	testSetupCodes.Store(st, box)
-	testAccountBackends.Store(st, accounts)
 	tokens, err := gauntlet.OpenTokenStore(gpersist.NewMemory(), gauntlet.TokenOptions{Kinds: TokenKinds})
 	if err != nil {
 		t.Fatal(err)
@@ -189,72 +188,12 @@ type userSummary struct {
 func registerAdmin(t *testing.T, s *Server, ts *httptest.Server) *http.Client {
 	t.Helper()
 	if _, ok := s.Auth.ByUsername(fixtureAdminUsername); !ok {
-		seedFixtureAdmin(t, s)
-	}
-	if _, ok := s.Auth.ByUsername(fixtureAdminUsername); !ok {
 		if _, err := s.Auth.Register(fixtureAdminUsername, fixtureAdminPassword, time.Now()); err != nil {
 			t.Fatalf("registering the fixture admin: %v", err)
 		}
 	}
 	seedFactor(t, s, ts, fixtureAdminUsername)
 	return sessionClient(t, s, ts, fixtureAdminUsername)
-}
-
-// testAccountBackends is the persisted backend under each accounts store
-// newTestAuthStores opened, keyed by the store, for seedFixtureAdmin.
-var testAccountBackends sync.Map // *gauntlet.Store -> gpersist.Backend
-
-// fixtureAdminDocument is an accounts document holding only the fixture
-// admin, written once per test binary by a real Register (one real
-// Argon2id hash) and then copied into each fixture's empty store.
-var fixtureAdminDocument = sync.OnceValues(func() ([]byte, error) {
-	b := gpersist.NewMemory()
-	st, err := gauntlet.OpenStore(b, gauntlet.Options{
-		ProductName:  ProductName,
-		OnSetupCode:  gauntlet.SetupCodeFunc(func(string) {}),
-		OnUnlockCode: gauntlet.UnlockCodeFunc(func(string, string) {}),
-	})
-	if err != nil {
-		return nil, err
-	}
-	if _, err := st.Register(fixtureAdminUsername, fixtureAdminPassword, time.Now()); err != nil {
-		return nil, err
-	}
-	snap, err := b.Load(context.Background())
-	if err != nil {
-		return nil, err
-	}
-	return snap.Payload, nil
-})
-
-// seedFixtureAdmin gives an empty store from newTestAuthStores the
-// fixture admin without hashing its password again: the document a real
-// Register wrote once (fixtureAdminDocument) is saved into the store's
-// backend, and the store adopts it as it adopts a write from another
-// process. Every fixture admin used to cost a full Argon2id hash, and
-// gauntlet runs at most four at once, which capped how far this
-// package's parallel tests could go (#1698). The password is still
-// checked on the real path wherever a test signs in or re-enters it.
-// Anything else -- a store opened elsewhere, one that already holds an
-// account or has saved before -- is left alone, and registerAdmin falls
-// back to Register.
-func seedFixtureAdmin(t *testing.T, s *Server) {
-	t.Helper()
-	v, ok := testAccountBackends.Load(s.Auth)
-	if !ok || s.Auth.Count() != 0 {
-		return
-	}
-	doc, err := fixtureAdminDocument()
-	if err != nil {
-		t.Fatalf("building the fixture admin document: %v", err)
-	}
-	backend := v.(gpersist.Backend)
-	ctx := context.Background()
-	snap, err := backend.Load(ctx)
-	if err != nil || snap.Exists {
-		return
-	}
-	_, _ = backend.Save(ctx, doc, 0)
 }
 
 // setUpAdmin is registerAdmin, under the name the token and definitions

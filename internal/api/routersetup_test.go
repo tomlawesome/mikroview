@@ -104,7 +104,6 @@ func devicesSetup(t *testing.T, s *Server) map[string]deviceSetupReport {
 // #1241's "done when": one router on the current wizard, one a version
 // behind, one that has never sent the page at all.
 func TestHandleDevicesReportsRouterSetupStanding(t *testing.T) {
-	t.Parallel()
 	s := setupReportServer(t)
 	pushingRouter(t, s, "lab-crs", "203.0.113.9/24")
 	pushingRouter(t, s, "old-hex", "198.51.100.1/24")
@@ -139,7 +138,6 @@ func TestHandleDevicesReportsRouterSetupStanding(t *testing.T) {
 // Same wizard version, different rule topics: still behind, because the
 // operator's remedy is the same paste.
 func TestHandleDevicesReportsTopicsDriftAsBehind(t *testing.T) {
-	t.Parallel()
 	s := setupReportServer(t)
 	noteReport(t, s, "core", routeros.WizardVersion, "firewall")
 
@@ -151,7 +149,6 @@ func TestHandleDevicesReportsTopicsDriftAsBehind(t *testing.T) {
 // The whole path: a real push on the ingest endpoint, with a real ingest
 // token, lands in the ledger the device API reads.
 func TestIngestLoggingPageRecordsTheRouterSetup(t *testing.T) {
-	t.Parallel()
 	ts, s, raw := ingestTestServer(t, "router-1")
 	ledger, err := setup.Open("")
 	if err != nil {
@@ -210,7 +207,6 @@ func deviceLeftovers(t *testing.T, s *Server) map[string][]setup.LoggingLeftover
 // built-in "memory" and "remote" actions repointed at mikroview from an
 // earlier setup, both still sending from 192.168.254.1.
 func TestHandleDevicesReportsTheOwnersLoggingLeftovers(t *testing.T) {
-	t.Parallel()
 	s := setupReportServer(t)
 	body := `{"kind":"logging","page":1,"pages":1,"routerosVersion":"7.16.1","wizardVersion":3,
  "records":[

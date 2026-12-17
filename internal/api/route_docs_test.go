@@ -29,7 +29,6 @@ import (
 // readOnlyRoutes' own comment -- pinning that too is a bigger harness
 // than this defect warrants (#382 records the reasoning).
 func TestBearerTokenRouteListMatchesReadOnlyRoutes(t *testing.T) {
-	t.Parallel()
 	source, err := os.ReadFile("gauntlet.go")
 	if err != nil {
 		t.Fatalf("reading gauntlet.go: %v", err)
@@ -92,7 +91,6 @@ func TestBearerTokenRouteListMatchesReadOnlyRoutes(t *testing.T) {
 // sitting above a field seven routes actually use, sends them looking
 // for work that is already done.
 func TestDroplistFieldCommentMatchesReality(t *testing.T) {
-	t.Parallel()
 	source, err := os.ReadFile("server.go")
 	if err != nil {
 		t.Fatalf("reading server.go: %v", err)

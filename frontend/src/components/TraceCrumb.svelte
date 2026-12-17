@@ -7,6 +7,7 @@
   // that count. Lifted out of Topography.svelte so the same markup can
   // be mounted on the city too (round 56's own rule: "the same HTML on
   // both surfaces"); nothing here reaches for anything Topography-only.
+  import { tick } from 'svelte'
   import { mapTraceState } from '../lib/mapTrace.svelte'
   import { appState } from '../lib/state.svelte'
   import { formatHM } from '../lib/format'
@@ -39,10 +40,20 @@
     traced: boolean
   }
 
-  const tracedId = $derived(mapTraceState.event?.id ?? null)
+  // The list reads the last answer that landed, so a re-trace's loading
+  // gap (result is null) does not unmount it and strand keyboard focus
+  // (#1754). The crumb above still reads mapTraceState directly.
+  let lastAns = $state<typeof mapTraceState.result>(null)
+  $effect(() => {
+    if (mapTraceState.result) lastAns = mapTraceState.result
+    else if (!mapTraceState.active) lastAns = null
+  })
+  const listAns = $derived(mapTraceState.result ?? lastAns)
+
+  const tracedId = $derived(listAns?.event?.id ?? null)
 
   const lineRows = $derived.by((): RowVM[] =>
-    mapTraceState.sameLine.map((e) => ({
+    (listAns?.sameLine ?? []).map((e) => ({
       key: `line-${e.id}`,
       ev: e,
       time: formatHM(e.time),
@@ -54,7 +65,7 @@
   )
 
   const minuteRows = $derived.by((): RowVM[] =>
-    mapTraceState.sameMinute.map((e) => {
+    (listAns?.sameMinute ?? []).map((e) => {
       const dst = e.dstHostName || e.dstIp || 'unknown'
       const proto = (e.protocol ?? '?').toLowerCase()
       return {
@@ -72,7 +83,7 @@
   /** The column headers' own sub-lines: what SAME LINE and SAME MINUTE
    * are lines like, in the crumb's own wording. */
   const lineSub = $derived.by(() => {
-    const e = mapTraceState.event
+    const e = listAns?.event
     if (!e) return ''
     const src = e.srcHostName || e.srcIp || 'unknown'
     const dst = e.dstHostName || e.dstIp || 'unknown'
@@ -80,7 +91,7 @@
     return e.dstPort ? `${src} → ${dst} · ${e.dstPort}/${proto}` : `${src} → ${dst}`
   })
   const minuteSub = $derived.by(() => {
-    const e = mapTraceState.event
+    const e = listAns?.event
     if (!e) return ''
     return `${e.srcHostName || e.srcIp || 'unknown'} · ${formatHM(e.time)}`
   })
@@ -88,13 +99,13 @@
   // What each footer says: the exact overflow past the eight shown, or
   // the plain link where there is none -- the same "+N more" grammar the
   // mockup's own footer uses.
-  const lineMoreCount = $derived(Math.max(0, mapTraceState.like + 1 - lineRows.length))
-  const minuteMoreCount = $derived(Math.max(0, mapTraceState.sameMinuteTotal - minuteRows.length))
+  const lineMoreCount = $derived(Math.max(0, (listAns?.like ?? 0) + 1 - lineRows.length))
+  const minuteMoreCount = $derived(Math.max(0, (listAns?.sameMinuteTotal ?? 0) - minuteRows.length))
 
   /** The same filter the crumb's own "and N more like it" has always
    * set: source, destination and port, into the stream. */
   function openStreamForLine() {
-    const e = mapTraceState.event
+    const e = listAns?.event
     if (!e) return
     appState.resetFilters()
     if (e.srcIp) appState.setFilter('srcQuery', e.srcIp)
@@ -109,7 +120,7 @@
    * leaves the rest of round 56's A1 wording unmet -- see the build's own
    * report for this gap rather than inventing a new filter field here. */
   function openStreamForMinute() {
-    const e = mapTraceState.event
+    const e = listAns?.event
     if (!e) return
     appState.resetFilters()
     if (e.srcIp) appState.setFilter('srcQuery', e.srcIp)
@@ -117,6 +128,7 @@
   }
 
   function openRow(e: FirewallEvent) {
+    refocusTraced = true
     void mapTraceState.open({ event: e.id })
   }
 
@@ -155,6 +167,17 @@
       rows[next]?.focus()
     }
   }
+
+  // After a re-trace from a row, focus follows to the chosen row once
+  // its answer lands.
+  let refocusTraced = false
+  $effect(() => {
+    if (refocusTraced && !mapTraceState.loading && mapTraceState.result && mapTraceState.listOpen) {
+      refocusTraced = false
+      void listAns
+      tick().then(() => rowEls.find((el) => el?.classList.contains('on'))?.focus())
+    }
+  })
 
   // Moves focus into the list exactly once, on the open transition --
   // the same guard Topography's own dial panel uses, so a live update to
@@ -226,7 +249,7 @@
         <button class="crumb-link esc" onclick={() => mapTraceState.clear()}>Esc ▸</button>
       </div>
     </div>
-    {#if mapTraceState.listOpen && mapTraceState.event}
+    {#if mapTraceState.listOpen && listAns?.event}
       <div
         id="{uid}-picker"
         class="picker"
@@ -236,7 +259,7 @@
         onkeydown={onListKeydown}
       >
         <div class="col">
-          <h5>SAME LINE <b>{mapTraceState.like}</b><small>{lineSub}</small></h5>
+          <h5>SAME LINE <b>{listAns?.like ?? 0}</b><small>{lineSub}</small></h5>
           {#each lineRows as row, i (row.key)}
             <button
               type="button"
@@ -257,7 +280,7 @@
           </button>
         </div>
         <div class="col">
-          <h5>SAME MINUTE <b>{mapTraceState.sameMinuteTotal}</b><small>{minuteSub}</small></h5>
+          <h5>SAME MINUTE <b>{listAns?.sameMinuteTotal ?? 0}</b><small>{minuteSub}</small></h5>
           {#each minuteRows as row, i (row.key)}
             <button
               type="button"
@@ -403,10 +426,10 @@
     flex-wrap: wrap;
     gap: 0;
     padding: 0;
-    background: rgba(15, 20, 34, 0.985);
+    background: var(--trace-crumb-bg);
     border: 1px solid var(--hair-2);
     border-radius: 10px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 10px 30px var(--shadow-card);
     font: 10.5px var(--font-mono);
     color: var(--fg-muted);
     backdrop-filter: blur(7px);
@@ -423,7 +446,7 @@
     right: 118px;
     width: 10px;
     height: 10px;
-    background: rgba(15, 20, 34, 0.96);
+    background: var(--trace-crumb-bg-dim);
     border-left: 1px solid var(--hair-2);
     border-top: 1px solid var(--hair-2);
     transform: rotate(45deg);
@@ -497,11 +520,11 @@
   }
 
   .picker .row:hover {
-    background: rgba(157, 184, 232, 0.08);
+    background: var(--trace-crumb-row-hover);
   }
 
   .picker .row.on {
-    background: rgba(157, 184, 232, 0.14);
+    background: var(--trace-crumb-row-on);
     color: var(--fg);
   }
 

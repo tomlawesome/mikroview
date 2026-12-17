@@ -13,7 +13,6 @@ import (
 )
 
 func TestHandleServingAnswersHostsSeenAnswering(t *testing.T) {
-	t.Parallel()
 	s, st := newTestServer(t)
 	// alex-desktop reaches out to nas on 445: nas answered, alex-desktop
 	// did not -- reaching out is never serving.
@@ -54,7 +53,6 @@ func TestHandleServingAnswersHostsSeenAnswering(t *testing.T) {
 }
 
 func TestHandleServingEmptyWindow(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	t.Cleanup(ts.Close)
@@ -74,7 +72,6 @@ func TestHandleServingEmptyWindow(t *testing.T) {
 }
 
 func TestHandleServingDeviceFilter(t *testing.T) {
-	t.Parallel()
 	s, st := newTestServer(t)
 	st.Insert(store.Event{DeviceID: "core", Action: store.ActionAccept, Protocol: "tcp", Time: time.Now(),
 		SrcIP: "10.0.10.21", DstIP: "10.0.20.5", DstPort: 445})

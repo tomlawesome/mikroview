@@ -114,12 +114,6 @@ type WriteBehind struct {
 	// routes through the single writer goroutine instead of attempting
 	// independently.
 	forceNow bool
-	// holds counts Hold calls not yet matched by Release; while it is
-	// above zero nothing saves, Close included. See Hold.
-	holds int
-	// onSaved are AfterNextSave callbacks, each waiting for a successful
-	// save of a generation at least gen.
-	onSaved []savedHook
 
 	wake  chan struct{}
 	stopc chan struct{}
@@ -310,98 +304,8 @@ func (w *WriteBehind) Flush(ctx context.Context) error {
 	}
 }
 
-// Hold pauses this store's saves without dropping changes: until a
-// matching Release, MarkDirty still records every change, but neither
-// the writer goroutine nor Flush saves it; a Flush waits for the release
-// or its ctx. Counted -- each Hold needs its
-// own Release, and the store saves again only once the last one lands.
-//
-// This is the second half of the ordered-write pattern (#1705): a caller
-// changing two stores whose saves must reach disk in a fixed order holds
-// the second before changing either, saves the first, and only then
-// releases the second. Without it the second store's writer goroutine
-// can save on its own, as soon as its MinInterval has passed, before the
-// first store's save has completed.
-//
-// If the first store's save fails, pass Release to that store's
-// AfterNextSave rather than calling it, so the second store stays held
-// until the first has saved. Close does not save a store still held; it
-// reports the changes left unsaved instead (finalSave). A nil receiver
-// is a no-op.
-func (w *WriteBehind) Hold() {
-	if w == nil {
-		return
-	}
-	w.mu.Lock()
-	w.holds++
-	w.mu.Unlock()
-}
-
-// Release undoes one Hold. When it is the last, anything changed while
-// held is saved under the usual rules: after MinInterval since the last
-// attempt, or at once if a Flush has been waiting. A Release with nothing
-// dirty saves nothing, and one with no Hold outstanding is a no-op. A nil
-// receiver is a no-op.
-func (w *WriteBehind) Release() {
-	if w == nil {
-		return
-	}
-	w.mu.Lock()
-	if w.holds > 0 {
-		w.holds--
-	}
-	w.mu.Unlock()
-	select {
-	case w.wake <- struct{}{}:
-	default:
-	}
-}
-
-// Held reports whether a Hold is outstanding. A nil receiver is never
-// held.
-func (w *WriteBehind) Held() bool {
-	if w == nil {
-		return false
-	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.holds > 0
-}
-
-type savedHook struct {
-	gen uint64
-	fn  func()
-}
-
-// AfterNextSave calls fn once everything marked dirty so far has been
-// saved successfully: at once if nothing is dirty, otherwise on the
-// writer goroutine after the first successful save that includes the
-// latest change -- whether that save came from Flush, the background
-// retry or Close. A failed save does not call it. This is how an ordered
-// pair whose first save failed keeps the second store held until the
-// first store's retry succeeds (#1705): pass the second store's Release.
-// Not called if the store never saves again. A nil receiver calls fn at
-// once ("persistence not configured" has nothing to wait for).
-//
-// fn runs without w.mu held, and before a waiting Flush returns.
-func (w *WriteBehind) AfterNextSave(fn func()) {
-	if w == nil {
-		fn()
-		return
-	}
-	w.mu.Lock()
-	if !w.dirty {
-		w.mu.Unlock()
-		fn()
-		return
-	}
-	w.onSaved = append(w.onSaved, savedHook{gen: w.generation, fn: fn})
-	w.mu.Unlock()
-}
-
 // Close stops the writer goroutine, performs one final attempt if
-// anything is still dirty (ignoring MinInterval, the same as Flush) and
-// no Hold is outstanding (see finalSave), and
+// anything is still dirty (ignoring MinInterval, the same as Flush), and
 // waits for that to finish or ctx to expire before returning -- the join
 // primitive main's shutdown uses so a change made right before shutdown
 // is not silently dropped the way an ordinary MinInterval-debounced
@@ -429,10 +333,10 @@ func (w *WriteBehind) Close(ctx context.Context) error {
 }
 
 // run is the single writer goroutine: attempts a save whenever something
-// is dirty and no Hold is outstanding, spaced by at least w.interval between attempt completions
+// is dirty, spaced by at least w.interval between attempt completions
 // (see this type's own doc comment for why that's stamped after, not
 // before), and exits once stopc is closed -- performing one last attempt
-// on the way out if anything is still dirty and not held (finalSave).
+// on the way out if anything is still dirty.
 func (w *WriteBehind) run() {
 	defer close(w.donec)
 
@@ -440,17 +344,13 @@ func (w *WriteBehind) run() {
 	for {
 		w.mu.Lock()
 		dirty := w.dirty
-		held := w.heldLocked()
 		w.mu.Unlock()
 
-		if !dirty || held {
-			// Nothing to save, or held (see Hold): wait for a change, a
-			// Release or a Flush to look again.
+		if !dirty {
 			select {
 			case <-w.wake:
 				continue
 			case <-w.stopc:
-				w.finalSave()
 				return
 			}
 		}
@@ -465,10 +365,6 @@ func (w *WriteBehind) run() {
 				timer := w.clock.NewTimer(wait)
 				select {
 				case <-timer.C():
-					// Look again rather than attempt straight away: a Hold
-					// may have landed during the wait. The next pass finds
-					// no wait left and attempts unless held.
-					continue
 				case <-w.wake:
 					// A Flush call armed forceNow and nudged wake to cut
 					// this wait short -- loop back around to pick up
@@ -478,50 +374,15 @@ func (w *WriteBehind) run() {
 					continue
 				case <-w.stopc:
 					timer.Stop()
-					w.finalSave()
+					w.attempt(context.Background())
 					return
 				}
 			}
 		}
 
-		if !w.attempt(context.Background()) {
-			// A Hold landed since the check above. Keep a Flush's
-			// request for after the release.
-			if force {
-				w.mu.Lock()
-				w.forceNow = true
-				w.mu.Unlock()
-			}
-			continue
-		}
+		w.attempt(context.Background())
 		lastAttempt = w.clock.Now()
 	}
-}
-
-// finalSave is the save on the way out of run, once stopc is closed: of
-// whatever is dirty now (read afresh, since a change can land just before
-// the stop), unless a Hold is outstanding. A held store is not saved at
-// shutdown (#1705): the hold means another store must reach disk first,
-// and Close cannot know it has, so saving would risk the very order the
-// hold protects. Losing the unsaved in-memory change is the safe
-// direction; onSaveError says so, once.
-func (w *WriteBehind) finalSave() {
-	w.mu.Lock()
-	dirty := w.dirty
-	w.mu.Unlock()
-	if !dirty || w.attempt(context.Background()) {
-		return
-	}
-	if w.onSaveError != nil {
-		w.onSaveError(fmt.Sprintf(
-			"not writing %s to %s at shutdown: its saves were held for another store to reach disk first, so its latest changes since the hold were not saved",
-			w.name, w.backend.Describe()))
-	}
-}
-
-// heldLocked reports whether a Hold stops a save now. w.mu must be held.
-func (w *WriteBehind) heldLocked() bool {
-	return w.holds > 0
 }
 
 // attempt performs one SaveWithRetry against whatever payload was
@@ -530,18 +391,8 @@ func (w *WriteBehind) heldLocked() bool {
 // dirty while this attempt was in flight -- so a MarkDirty that lands
 // mid-attempt is never lost, even though its bytes arrived too late for
 // this particular Save.
-//
-// It checks for a Hold in the same critical section that takes the
-// payload, and reports false without saving if
-// one stops it -- so a Hold followed by a change can never have that
-// change saved by an attempt that had already decided to go. Otherwise it
-// reports true, whether the save succeeded or not.
-func (w *WriteBehind) attempt(parent context.Context) bool {
+func (w *WriteBehind) attempt(parent context.Context) {
 	w.mu.Lock()
-	if w.heldLocked() {
-		w.mu.Unlock()
-		return false
-	}
 	payload := w.payload
 	expect := w.version
 	gen := w.generation
@@ -556,7 +407,7 @@ func (w *WriteBehind) attempt(parent context.Context) bool {
 				"writing %s to %s failed: %v -- this change exists only in memory and will be lost on restart",
 				w.name, w.backend.Describe(), err))
 		}
-		return true
+		return
 	}
 	if conflicted && w.onConflict != nil {
 		w.onConflict(fmt.Sprintf(
@@ -564,27 +415,8 @@ func (w *WriteBehind) attempt(parent context.Context) bool {
 			w.name, w.backend.Describe()))
 	}
 
-	// AfterNextSave callbacks this save satisfies run before dirty clears,
-	// so a Flush that sees it clear also sees what they did (a Release).
-	// Outside w.mu: a callback may take another store's lock.
 	w.mu.Lock()
 	w.version = version
-	var due []func()
-	kept := w.onSaved[:0]
-	for _, h := range w.onSaved {
-		if h.gen <= gen {
-			due = append(due, h.fn)
-		} else {
-			kept = append(kept, h)
-		}
-	}
-	w.onSaved = kept
-	w.mu.Unlock()
-	for _, fn := range due {
-		fn()
-	}
-
-	w.mu.Lock()
 	if w.generation == gen {
 		w.dirty = false
 		// A Flush that arrived while this attempt was in flight is
@@ -595,5 +427,4 @@ func (w *WriteBehind) attempt(parent context.Context) bool {
 		w.forceNow = false
 	}
 	w.mu.Unlock()
-	return true
 }

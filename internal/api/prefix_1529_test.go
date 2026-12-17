@@ -54,7 +54,6 @@ var perRuleTaggable1529 = []int{0, 1, 2, 3, 4, 6}
 // `prefix` all say the same prefix for the same rule; an operator's own
 // prefix survives; the rule wearing the class prefix is the only rename.
 func TestPerRulePrefixAgreesAcrossPaths1529(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	setDeviceFirstSeen(s, 25*time.Hour)
 	if err := s.RouterState.Apply("core", mustPayload(t, perRulePush1529), time.Now()); err != nil {
@@ -161,7 +160,6 @@ func TestPerRulePrefixAgreesAcrossPaths1529(t *testing.T) {
 // TestRulesEndpointHasNoPrefixesWithoutAPushedTable1529: no pushed table,
 // nothing to assign from, so neither key is in the response.
 func TestRulesEndpointHasNoPrefixesWithoutAPushedTable1529(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asUser(s.mux()))
 	defer ts.Close()

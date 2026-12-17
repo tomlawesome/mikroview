@@ -25,7 +25,6 @@ import (
 // WebSocket-style streams, and empty 204s. Those are not JSON data and
 // some (downloads) have their own cache rules.
 func TestEveryAPIJSONReplySaysNoStore(t *testing.T) {
-	t.Parallel()
 	s := newAuthTestServer(t)
 	s.TestHooks = true
 	ts := httptest.NewServer(s.Routes())

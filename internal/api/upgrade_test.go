@@ -57,7 +57,6 @@ func getUpgrade(t *testing.T, c *http.Client, base string) upgradeResponse {
 // The issue's "done when", first half: an instance whose marker said
 // v0.4.0 serves the notice with that version.
 func TestUpgradeServesTheCrossing(t *testing.T) {
-	t.Parallel()
 	s := upgradeServer(t)
 	noticed := time.Now()
 	if !s.Setup.NoteUpgrade("v0.4.0", "v0.5.0", noticed) {
@@ -81,7 +80,6 @@ func TestUpgradeServesTheCrossing(t *testing.T) {
 // The other half: a fresh data directory has nothing to say, and the
 // empty previous version is how the notice knows to stay quiet.
 func TestUpgradeIsSilentOnAFreshInstall(t *testing.T) {
-	t.Parallel()
 	s := upgradeServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -103,7 +101,6 @@ func TestUpgradeIsSilentOnAFreshInstall(t *testing.T) {
 // has never sent the page is too -- "never said" is not evidence of
 // being up to date.
 func TestUpgradeRouterCountReflectsTheSetupLedger(t *testing.T) {
-	t.Parallel()
 	s := upgradeServer(t)
 	s.Setup.NoteUpgrade("v0.4.0", "v0.5.0", time.Now())
 	// Two routers known only from their own pushes (#1170: a syslog
@@ -144,7 +141,6 @@ func TestUpgradeRouterCountReflectsTheSetupLedger(t *testing.T) {
 // wizard's own setup and still carry a leftover an even earlier one
 // left running.
 func TestUpgradeRouterCountReflectsLoggingLeftovers(t *testing.T) {
-	t.Parallel()
 	s := upgradeServer(t)
 	s.Setup.NoteUpgrade("v0.4.0", "v0.5.0", time.Now())
 	s.Devices.Ensure("core", time.Now())
@@ -173,7 +169,6 @@ func TestUpgradeRouterCountReflectsLoggingLeftovers(t *testing.T) {
 // `done` is an instance-wide statement, so it is written down and
 // audited with the admin's name.
 func TestUpgradeAcknowledgePersistsAndAudits(t *testing.T) {
-	t.Parallel()
 	s := upgradeServer(t)
 	s.Setup.NoteUpgrade("v0.4.0", "v0.5.0", time.Now())
 	ts := httptest.NewServer(s.Routes())
@@ -214,7 +209,6 @@ func TestUpgradeAcknowledgePersistsAndAudits(t *testing.T) {
 // returns -- see handleUpgradeAcknowledge's own doc comment for why
 // that is deliberate -- and no audit entry for a click against nothing.
 func TestUpgradeAcknowledgeWithNothingToAcknowledgeIsAConflict(t *testing.T) {
-	t.Parallel()
 	s := upgradeServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -245,7 +239,6 @@ func TestUpgradeAcknowledgeWithNothingToAcknowledgeIsAConflict(t *testing.T) {
 // alike (see upgrade.svelte.ts's acknowledge) -- so the comment was the
 // defect, not the status code.
 func TestUpgradeAcknowledgeCommentMatchesTheConflictItReturns(t *testing.T) {
-	t.Parallel()
 	source, err := os.ReadFile("upgrade.go")
 	if err != nil {
 		t.Fatalf("reading upgrade.go: %v", err)
@@ -259,7 +252,6 @@ func TestUpgradeAcknowledgeCommentMatchesTheConflictItReturns(t *testing.T) {
 // may settle it. (The tier itself is on the record in authzMatrix; this
 // pins the pair reading the same server.)
 func TestUpgradeReadableByViewerWritableByAdminOnly(t *testing.T) {
-	t.Parallel()
 	s := upgradeServer(t)
 	s.Setup.NoteUpgrade("v0.4.0", "v0.5.0", time.Now())
 	ts := httptest.NewServer(s.Routes())

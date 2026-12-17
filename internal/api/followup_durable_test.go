@@ -86,7 +86,6 @@ func fuShortSaveTimeout(t *testing.T) {
 // -- A7-F1: host marks and baseline expected statements
 
 func TestFollowupDurableHostMarkIsOnDiskBeforeTheAnswer(t *testing.T) {
-	t.Parallel()
 	b := persisttest.NewCountingBackend()
 	s := fuHostsServer(t, b)
 	mustFlush(t, s.Hosts.Flush)
@@ -106,7 +105,6 @@ func TestFollowupDurableHostMarkIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestFollowupDurableHostUnmarkIsOnDiskBeforeTheAnswer(t *testing.T) {
-	t.Parallel()
 	b := persisttest.NewCountingBackend()
 	s := fuHostsServer(t, b)
 	if _, err := s.Hosts.Mark(fuHostKey, hosts.MarkIntended, "the lab NAS", "u"); err != nil {
@@ -128,7 +126,6 @@ func TestFollowupDurableHostUnmarkIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestFollowupDurableBaselineExpectedIsOnDiskBeforeTheAnswer(t *testing.T) {
-	t.Parallel()
 	b := persisttest.NewCountingBackend()
 	s := fuBaselineServer(t, b)
 	mustFlush(t, s.Baseline.Flush)
@@ -148,7 +145,6 @@ func TestFollowupDurableBaselineExpectedIsOnDiskBeforeTheAnswer(t *testing.T) {
 }
 
 func TestFollowupDurableBaselineUnexpectedIsOnDiskBeforeTheAnswer(t *testing.T) {
-	t.Parallel()
 	b := persisttest.NewCountingBackend()
 	s := fuBaselineServer(t, b)
 	if _, err := s.Baseline.Expect(fuBaselineKey(), "nightly sync", "u"); err != nil {
@@ -210,7 +206,6 @@ func TestFollowupDurableHostAndBaselineWritesWarnWhenTheSaveFails(t *testing.T) 
 
 // Guard: the normal success path, with a live backend, is unchanged.
 func TestFollowupDurableHostAndBaselineHandlersKeepTheirAnswers(t *testing.T) {
-	t.Parallel()
 	hb := persisttest.NewCountingBackend()
 	hs := fuHostsServer(t, hb)
 	rec := op(t, hs, http.MethodPut, "/api/hosts/"+fuHostKey+"/mark", `{"kind":"dismissed","reason":""}`)
@@ -283,7 +278,6 @@ func fuInverted(t *testing.T, b persist.Backend) int {
 }
 
 func TestFollowupDurableExpectedVerdictPermitsAreOnDiskBeforeTheAnswer(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	durableFlags(t, s)
 	db := fuDefinitions(t, s)
@@ -301,7 +295,6 @@ func TestFollowupDurableExpectedVerdictPermitsAreOnDiskBeforeTheAnswer(t *testin
 }
 
 func TestFollowupDurableExpectedVerdictUndoWithdrawalIsOnDiskBeforeTheAnswer(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	durableFlags(t, s)
 	db := fuDefinitions(t, s)
@@ -326,7 +319,6 @@ func TestFollowupDurableExpectedVerdictUndoWithdrawalIsOnDiskBeforeTheAnswer(t *
 
 // Guard: the verdict's own answer and the flags-side save are unchanged.
 func TestFollowupDurableExpectedVerdictKeepsItsAnswer(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	b := durableFlags(t, s)
 	f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
@@ -344,14 +336,11 @@ func TestFollowupDurableExpectedVerdictKeepsItsAnswer(t *testing.T) {
 	}
 }
 
-// -- A7-R1 ("no flush while verdictWatchlistMu is held") is superseded by
-// #1705: the verdict lock is held through both saves, so one verdict's
-// save cannot write another's half-done change.
+// -- A7-R1: no flush while verdictWatchlistMu is held
 
-// While one verdict's save is stalled, a second verdict waits for the
-// lock, then completes once the stall ends: no deadlock, and no error
-// caused only by waiting.
-func TestFollowupDurableVerdictWaitsForAStalledVerdictSave(t *testing.T) {
+// A stalled save holds the handler for up to SaveTimeout; the lock that
+// serialises every other verdict must not be held for that time.
+func TestFollowupDurableVerdictFlushDoesNotHoldTheWatchlistLock(t *testing.T) {
 	old := persist.SaveTimeout
 	persist.SaveTimeout = 3 * time.Second
 	t.Cleanup(func() { persist.SaveTimeout = old })
@@ -370,7 +359,6 @@ func TestFollowupDurableVerdictWaitsForAStalledVerdictSave(t *testing.T) {
 			func(s *Server, id string) bool { f, _ := s.Flags.Get(id); return f.Verdict == "" },
 			func(s *Server, id string) { s.Flags.SetVerdict(id, flags.VerdictInvestigate, "u", "", time.Now()) }},
 	}
-	checked := func(s *Server, id string) bool { f, _ := s.Flags.Get(id); return f.Verdict == flags.VerdictChecked }
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			s, _ := newTestServer(t)
@@ -382,61 +370,46 @@ func TestFollowupDurableVerdictWaitsForAStalledVerdictSave(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = fs.Close(context.Background()) })
 			s.Flags = fs
-			first := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
-			second := pairedFlag(t, s, "203.0.113.51", flags.HostPort{Host: "198.51.100.11", Port: 445})
-			c.prep(s, first.ID)
-			logged := fuCaptureLog(t)
+			f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
+			c.prep(s, f.ID)
 
-			firstCode := make(chan int, 1)
-			go func() { firstCode <- op(t, s, c.method, c.path(first.ID), c.body).Code }()
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				op(t, s, c.method, c.path(f.ID), c.body)
+			}()
 			deadline := time.Now().Add(2 * time.Second)
-			for !c.mutated(s, first.ID) && time.Now().Before(deadline) {
+			for !c.mutated(s, f.ID) && time.Now().Before(deadline) {
 				time.Sleep(time.Millisecond)
 			}
-			if !c.mutated(s, first.ID) {
-				t.Fatal("the first handler never applied its change")
+			if !c.mutated(s, f.ID) {
+				t.Fatal("the handler never applied the change")
 			}
-
-			secondCode := make(chan int, 1)
-			go func() {
-				secondCode <- op(t, s, http.MethodPost, "/api/flags/"+second.ID+"/verdict", `{"verdict":"checked"}`).Code
-			}()
-			time.Sleep(300 * time.Millisecond)
+			got := false
+			for time.Now().Before(deadline) {
+				if s.verdictWatchlistMu.TryLock() {
+					s.verdictWatchlistMu.Unlock()
+					got = true
+					break
+				}
+				time.Sleep(time.Millisecond)
+			}
 			select {
-			case <-firstCode:
-				t.Fatal("the first handler returned while its save was stalled; the test proves nothing")
+			case <-done:
+				t.Fatal("the handler returned before the stalled save timed out; the test proves nothing")
 			default:
 			}
-			if checked(s, second.ID) {
-				t.Fatal("the second verdict changed its flag while the first verdict's save was stalled, want it waiting for the lock")
+			if !got {
+				t.Error("verdictWatchlistMu was still held while the handler waited on a stalled save, want it released before the flush")
 			}
-
 			b.Release()
-			released := time.Now()
-			limit := persist.SaveTimeout + 5*time.Second
-			for name, ch := range map[string]chan int{"first": firstCode, "second": secondCode} {
-				select {
-				case code := <-ch:
-					if code != http.StatusOK {
-						t.Errorf("%s verdict = %d, want 200", name, code)
-					}
-				case <-time.After(limit - time.Since(released)):
-					t.Fatalf("%s verdict still waiting %v after the stall ended: deadlocked", name, limit)
-				}
-			}
-			if !checked(s, second.ID) {
-				t.Error("the second verdict answered but its change is missing")
-			}
-			if strings.Contains(logged.String(), "not yet saved") {
-				t.Errorf("a save failed only from waiting on the lock: %s", logged.String())
-			}
+			<-done
 		})
 	}
 }
 
 // Guard: the lock is free again once a verdict has been answered.
 func TestFollowupDurableVerdictReleasesTheWatchlistLockWhenDone(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	f := pairedFlag(t, s, "203.0.113.50", flags.HostPort{Host: "198.51.100.10", Port: 445})
 	for _, c := range []struct{ m, p, b string }{

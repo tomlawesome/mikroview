@@ -66,7 +66,6 @@ func lockStatus(t *testing.T, client *http.Client, ts *httptest.Server) vaultLoc
 }
 
 func TestVaultLockControlsAreAdminOnly(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, _ := vaultLockFixture(t)
 	postJSON(t, admin, ts.URL+"/api/auth/users", createUserRequest{Username: "operator", Password: fixtureUserPassword, Role: "user"}).Body.Close()
 
@@ -97,7 +96,6 @@ func TestVaultLockControlsAreAdminOnly(t *testing.T) {
 }
 
 func TestSetPassphraseThenLockRefusesTheDownloadUntilUnlocked(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, gen := vaultLockFixture(t)
 
 	if got := downloadStatus(t, admin, ts, gen); got != http.StatusOK {
@@ -142,7 +140,6 @@ func TestSetPassphraseThenLockRefusesTheDownloadUntilUnlocked(t *testing.T) {
 }
 
 func TestAnotherSessionOfTheSameAdminStillSeesALockedVault(t *testing.T) {
-	t.Parallel()
 	_, ts, admin, gen := vaultLockFixture(t)
 
 	// "Another admin" here is another sign-in by the same admin -- a
@@ -191,7 +188,6 @@ func TestAnotherSessionOfTheSameAdminStillSeesALockedVault(t *testing.T) {
 }
 
 func TestSigningOutDropsTheVaultKey(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, _ := vaultLockFixture(t)
 	setPassphrase(t, admin, ts, testVaultPassphrase).Body.Close()
 	if s.Vault.Locked() {
@@ -205,7 +201,6 @@ func TestSigningOutDropsTheVaultKey(t *testing.T) {
 }
 
 func TestAnIdleUnlockExpires(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, gen := vaultLockFixture(t)
 	setPassphrase(t, admin, ts, testVaultPassphrase).Body.Close()
 
@@ -226,7 +221,6 @@ func TestAnIdleUnlockExpires(t *testing.T) {
 }
 
 func TestPassphraseTooShortIsRefusedBeforeAnythingChanges(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, gen := vaultLockFixture(t)
 	resp := setPassphrase(t, admin, ts, "short")
 	resp.Body.Close()
@@ -242,7 +236,6 @@ func TestPassphraseTooShortIsRefusedBeforeAnythingChanges(t *testing.T) {
 }
 
 func TestSecondSetPassphraseIsRefused(t *testing.T) {
-	t.Parallel()
 	_, ts, admin, _ := vaultLockFixture(t)
 	setPassphrase(t, admin, ts, testVaultPassphrase).Body.Close()
 	resp := setPassphrase(t, admin, ts, "another passphrase entirely")
@@ -253,7 +246,6 @@ func TestSecondSetPassphraseIsRefused(t *testing.T) {
 }
 
 func TestRemovePassphraseNeedsTheCurrentOne(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, gen := vaultLockFixture(t)
 	setPassphrase(t, admin, ts, testVaultPassphrase).Body.Close()
 
@@ -285,7 +277,6 @@ func TestRemovePassphraseNeedsTheCurrentOne(t *testing.T) {
 // swaps which passphrase opens the vault without disturbing what is
 // stored.
 func TestChangePassphraseNeedsTheCurrentOne(t *testing.T) {
-	t.Parallel()
 	const newPassphrase = "a different passphrase entirely"
 	s, ts, admin, gen := vaultLockFixture(t)
 	setPassphrase(t, admin, ts, testVaultPassphrase).Body.Close()
@@ -340,7 +331,6 @@ func TestChangePassphraseNeedsTheCurrentOne(t *testing.T) {
 // it exists only while an admin holds a live unlock.
 
 func TestSigningOutEverywhereDropsTheVaultKey(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, _ := vaultLockFixture(t)
 	setPassphrase(t, admin, ts, testVaultPassphrase).Body.Close()
 
@@ -360,7 +350,6 @@ func TestSigningOutEverywhereDropsTheVaultKey(t *testing.T) {
 // deletion took an unrelated admin's unlock away as a side effect of
 // removing somebody else's account (#1124).
 func TestDeletingTheAccountHoldingTheVaultUnlockDropsTheKey(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, _ := vaultLockFixture(t)
 	postJSON(t, admin, ts.URL+"/api/auth/users", createUserRequest{Username: "viewer", Password: fixtureUserPassword, Role: "user"}).Body.Close()
 	list, err := admin.Get(ts.URL + "/api/auth/users")
@@ -430,7 +419,6 @@ func TestDeletingTheAccountHoldingTheVaultUnlockDropsTheKey(t *testing.T) {
 }
 
 func TestChangingAPasswordDropsAnotherSessionsVaultKey(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, _ := vaultLockFixture(t)
 	setPassphrase(t, admin, ts, testVaultPassphrase).Body.Close()
 
@@ -453,7 +441,6 @@ func TestChangingAPasswordDropsAnotherSessionsVaultKey(t *testing.T) {
 }
 
 func TestAStatusPollDoesNotRenewTheUnlock(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, _ := vaultLockFixture(t)
 	setPassphrase(t, admin, ts, testVaultPassphrase).Body.Close()
 
@@ -478,7 +465,6 @@ func TestAStatusPollDoesNotRenewTheUnlock(t *testing.T) {
 }
 
 func TestAnIdleUnlockExpiresWithNoTraffic(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, _ := vaultLockFixture(t)
 	// The sweeper reads Server.Now, so the fifteen minutes pass without
 	// the test waiting for them.
@@ -502,7 +488,6 @@ func TestAnIdleUnlockExpiresWithNoTraffic(t *testing.T) {
 }
 
 func TestAnUnlockNobodyHoldsIsDropped(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, _ := vaultLockFixture(t)
 	setPassphrase(t, admin, ts, testVaultPassphrase).Body.Close()
 
@@ -524,7 +509,6 @@ func TestAnUnlockNobodyHoldsIsDropped(t *testing.T) {
 // acting on it -- and a vault unlocked again by a different session
 // fits in that gap as easily as anything else does.
 func TestLockVaultIfHolderNeverDropsADifferentSessionsClaim(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, _ := vaultLockFixture(t)
 	setPassphrase(t, admin, ts, testVaultPassphrase).Body.Close()
 
@@ -550,7 +534,6 @@ func TestLockVaultIfHolderNeverDropsADifferentSessionsClaim(t *testing.T) {
 }
 
 func TestUnlockingAVaultWithNoPassphraseIsNotAuditedAsAGuess(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, _ := vaultLockFixture(t)
 	resp := postJSON(t, admin, ts.URL+"/api/router-backups/unlock", vaultPassphraseRequest{Passphrase: testVaultPassphrase})
 	resp.Body.Close()
@@ -581,7 +564,6 @@ func TestUnlockingAVaultWithNoPassphraseIsNotAuditedAsAGuess(t *testing.T) {
 // may take an admin's unlock away.
 
 func TestAUserRoleAccountCannotDropTheAdminsVaultUnlock(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, gen := vaultLockFixture(t)
 	postJSON(t, admin, ts.URL+"/api/auth/users", createUserRequest{Username: "operator", Password: fixtureUserPassword, Role: "user"}).Body.Close()
 	setPassphrase(t, admin, ts, testVaultPassphrase).Body.Close()
@@ -618,7 +600,6 @@ func TestAUserRoleAccountCannotDropTheAdminsVaultUnlock(t *testing.T) {
 // -- and takes every other goroutine with it (internal/logging.Recover's
 // doc comment), so an idle unlock would then never expire.
 func TestTheUnlockSweepSurvivesAPanicInOneTick(t *testing.T) {
-	t.Parallel()
 	s, ts, admin, _ := vaultLockFixture(t)
 	setPassphrase(t, admin, ts, testVaultPassphrase).Body.Close()
 	if s.Vault.Locked() {
@@ -650,7 +631,6 @@ func TestTheUnlockSweepSurvivesAPanicInOneTick(t *testing.T) {
 // front end stops carrying the number. Read as raw JSON so the test pins
 // the wire name, and compared with the number the vault enforces.
 func TestLockStatusCarriesTheCommentCeiling(t *testing.T) {
-	t.Parallel()
 	_, ts, admin, _ := vaultLockFixture(t)
 	resp, err := admin.Get(ts.URL + "/api/router-backups")
 	if err != nil {

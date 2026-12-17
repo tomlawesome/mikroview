@@ -223,7 +223,6 @@ func oldSmtpFile(host, password string) string {
 // --- Fix 1: each text brings back its own secrets -------------------------
 
 func TestEditorEachTextDownloadsItsOwnSecret(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	fileA, fileB := smtpFile("mail-a.example.com", "FAKE-A"), smtpFile("mail-b.example.com", "FAKE-B")
 	f.writeConfig(t, fileA)
@@ -243,7 +242,6 @@ func TestEditorEachTextDownloadsItsOwnSecret(t *testing.T) {
 }
 
 func TestEditorSnapshotTextSurvivesALapseAndAnotherOpen(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	fileA, fileB := smtpFile("mail-a.example.com", "FAKE-A"), smtpFile("mail-b.example.com", "FAKE-B")
 	f.writeConfig(t, fileA)
@@ -263,7 +261,6 @@ func TestEditorSnapshotTextSurvivesALapseAndAnotherOpen(t *testing.T) {
 }
 
 func TestEditorOpenAfterTheFileChangedOnDiskKeepsTheEarlierText(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	fileA, fileC := smtpFile("mail.example.com", "FAKE-A"), smtpFile("mail.example.com", "FAKE-C")
 	f.writeConfig(t, fileA)
@@ -279,7 +276,6 @@ func TestEditorOpenAfterTheFileChangedOnDiskKeepsTheEarlierText(t *testing.T) {
 }
 
 func TestEditorTypedSecretOverAPlaceholder(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	fileA := smtpFile("mail.example.com", "FAKE-A")
 	f.writeConfig(t, fileA)
@@ -297,7 +293,6 @@ func TestEditorTypedSecretOverAPlaceholder(t *testing.T) {
 }
 
 func TestEditorSnapshotCreateKeepsTheTextsOwnSecret(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	fileA, fileB := smtpFile("mail-a.example.com", "FAKE-A"), smtpFile("mail-b.example.com", "FAKE-B")
 	f.writeConfig(t, fileA)
@@ -327,7 +322,6 @@ func TestEditorSnapshotCreateKeepsTheTextsOwnSecret(t *testing.T) {
 }
 
 func TestEditorCarryForwardOnASnapshotTextKeepsItsOwnSecret(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	fileA, fileB := oldSmtpFile("mail-a.example.com", "FAKE-A"), oldSmtpFile("mail-b.example.com", "FAKE-B")
 	f.writeConfig(t, fileA)
@@ -383,7 +377,6 @@ func TestEditorCarryForwardOnASnapshotTextKeepsItsOwnSecret(t *testing.T) {
 }
 
 func TestEditorPlaceholderCopiedFromASnapshotBringsItsValue(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	fileA, fileB := smtpFile("mail-a.example.com", "FAKE-A"), smtpFile("mail-b.example.com", "FAKE-B")
 	f.writeConfig(t, fileA)
@@ -396,7 +389,6 @@ func TestEditorPlaceholderCopiedFromASnapshotBringsItsValue(t *testing.T) {
 }
 
 func TestEditorDuplicateHeaderValuesEachComeBackAsTheirOwn(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	file := "notify:\n  webhook:\n    url: https://hooks.example.com/x\n    headers:\n      X-Dup: FAKE-1\n      X-Dup: FAKE-2\n"
 	f.writeConfig(t, file)
@@ -413,7 +405,6 @@ func TestEditorDuplicateHeaderValuesEachComeBackAsTheirOwn(t *testing.T) {
 }
 
 func TestEditorUnheldReferenceIsRefused(t *testing.T) {
-	t.Parallel()
 	other := newEditorFixture(t) // another session's, or one from before a restart
 	other.writeConfig(t, smtpFile("mail.example.com", "FAKE-X"))
 	foreign := other.openText(t)
@@ -464,7 +455,6 @@ func TestEditorUnheldReferenceIsRefused(t *testing.T) {
 }
 
 func TestEditorReferenceThatDoesNotStandAloneStaysLiteral(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	f.writeConfig(t, smtpFile("mail.example.com", "FAKE-A"))
 	open := f.openText(t)
@@ -485,7 +475,6 @@ func TestEditorReferenceThatDoesNotStandAloneStaysLiteral(t *testing.T) {
 }
 
 func TestEditorAfterTheUnlockLapses(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	fileA := oldSmtpFile("mail.example.com", "FAKE-A")
 	f.writeConfig(t, fileA)
@@ -508,7 +497,6 @@ func TestEditorAfterTheUnlockLapses(t *testing.T) {
 }
 
 func TestEditorKeepsTheMostRecentlyUsedSixtyFourTexts(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	file := smtpFile("mail.example.com", "FAKE-A")
 	f.writeConfig(t, file)
@@ -538,7 +526,6 @@ func TestEditorKeepsTheMostRecentlyUsedSixtyFourTexts(t *testing.T) {
 // --- Fix 3: header names, damaged and literal placeholders ----------------
 
 func TestEditorHeaderNamesRoundTrip(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	file := "notify:\n  webhook:\n    url: https://hooks.example.com/x\n    headers:\n" +
 		"      X+Auth: FAKE-H\n      Authorization: FAKE-I\n      X#y: FAKE-J\n      X!y: FAKE-K\n" +
@@ -556,7 +543,6 @@ func TestEditorHeaderNamesRoundTrip(t *testing.T) {
 }
 
 func TestEditorDamagedAndUnusablePlaceholdersAreRefused(t *testing.T) {
-	t.Parallel()
 	cases := []struct{ name, value, key string }{
 		{"missing the closing bracket", "<<secret:notify.smtp.password@1a2b3c4d>", "notify.smtp.password"},
 		{"missing the ID", "<<secret:notify.smtp.password>>", "notify.smtp.password"},
@@ -595,7 +581,6 @@ func TestEditorDamagedAndUnusablePlaceholdersAreRefused(t *testing.T) {
 }
 
 func TestEditorFileWithALiteralMaskAsASecretOpensAndMustBeTypedOver(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	file := smtpFile("mail.example.com", "<<secret:notify.smtp.password@1a2b3c4d>>")
 	f.writeConfig(t, file)
@@ -644,7 +629,6 @@ func wantNoPartOfASecret(t *testing.T, what, body string) {
 }
 
 func TestEditorHidesEverySecretFormFromTheBrowser(t *testing.T) {
-	t.Parallel()
 	for _, c := range apiForms {
 		t.Run(c.name, func(t *testing.T) {
 			f := newEditorFixture(t)
@@ -670,7 +654,6 @@ func TestEditorHidesEverySecretFormFromTheBrowser(t *testing.T) {
 }
 
 func TestEditorHidesEachDuplicateKeyUnderItsOwnReference(t *testing.T) {
-	t.Parallel()
 	cases := map[string]string{
 		"same key":     "notify:\n  smtp:\n    password: FAKEPW-1\n    password: FAKEPW-2\n",
 		"parent":       "notify:\n  smtp:\n    password: FAKEPW-1\n  smtp:\n    password: FAKEPW-2\n",
@@ -694,7 +677,6 @@ func TestEditorHidesEachDuplicateKeyUnderItsOwnReference(t *testing.T) {
 }
 
 func TestEditorLeavesAloneWhatIsNotASecret(t *testing.T) {
-	t.Parallel()
 	cases := map[string]string{
 		"empty file":         "",
 		"only comments":      "# FAKEPW1 is not a setting\n# password: FAKEPW1\n",
@@ -738,7 +720,6 @@ var hiddenFiles = []struct{ name, text string }{
 var fileOnlyRe = regexp.MustCompile(`^<<secret:file@[0-9a-f]{8}>>$`)
 
 func TestEditorHidesAWholeFileItCannotHideByValue(t *testing.T) {
-	t.Parallel()
 	for _, c := range hiddenFiles {
 		t.Run(c.name, func(t *testing.T) {
 			f := newEditorFixture(t)
@@ -803,7 +784,6 @@ func TestEditorHidesAWholeFileItCannotHideByValue(t *testing.T) {
 }
 
 func TestEditorFilePlaceholderWithAnythingAroundItIsLiteral(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	f.writeConfig(t, "notify:\n  smtp:\n    password: FAKEPW-1\n  bad: [\n")
 	open := f.openText(t)
@@ -829,7 +809,6 @@ func lineOf(text, part string) int {
 }
 
 func TestEditorProblemsSitOnLinesOfTheTextTheBrowserHas(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	file := "notify:\n  smtp:\n    password: |\n      FAKEPW-1\n      FAKEPW-2\n      FAKEPW-3\nlisten: {syslogUdp: \":1514\", http: \":8080\"}\n"
 	f.writeConfig(t, file)
@@ -861,7 +840,6 @@ func findTextProblem(problems []config.TextProblem, key string) *config.TextProb
 }
 
 func TestEditorProblemInsideAMaskedValueSitsOnItsPlaceholderLine(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	file := "notify:\n  smtp:\n    password: |\n      FAKEPW-1\n      FAKEPW-2\n  pushover:\n    token: !!int FAKEPW-badvalue-long\n"
 	f.writeConfig(t, file)
@@ -884,7 +862,6 @@ func TestEditorProblemInsideAMaskedValueSitsOnItsPlaceholderLine(t *testing.T) {
 }
 
 func TestEditorProblemsNeverQuoteAHeldValue(t *testing.T) {
-	t.Parallel()
 	cases := map[string]string{
 		"unknown anchor":        "notify:\n  smtp:\n    password: *FAKEPWanchor\n",
 		"bad number, one value": "notify:\n  smtp:\n    host: mail.example.com\n    password: !!int FAKEPW-badvalue-long\n",
@@ -906,7 +883,6 @@ func TestEditorProblemsNeverQuoteAHeldValue(t *testing.T) {
 }
 
 func TestEditorCarryForwardNeverPutsAHeldValueIntoTheTextItReturns(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	f.writeConfig(t, oldSmtpFile("mail.example.com", "FAKE-A"))
 	open := f.openText(t)
@@ -938,7 +914,6 @@ func TestEditorCarryForwardNeverPutsAHeldValueIntoTheTextItReturns(t *testing.T)
 }
 
 func TestEditorPlaceholderFromAnotherSessionHasNoValue(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	f.writeConfig(t, smtpFile("mail.example.com", "FAKE-A"))
 	first := f.openText(t)
@@ -958,7 +933,6 @@ func TestEditorPlaceholderFromAnotherSessionHasNoValue(t *testing.T) {
 }
 
 func TestEditorProblemNamesTheSettingInPlaceOfItsValue(t *testing.T) {
-	t.Parallel()
 	f := newEditorFixture(t)
 	f.writeConfig(t, "notify:\n  smtp:\n    password: !!int FAKEPW\n")
 	problems, body := f.validate(t, f.openText(t))

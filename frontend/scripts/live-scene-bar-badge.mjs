@@ -21,7 +21,7 @@
 // Everything here asserts badge-agrees-with-server rather than a literal
 // number: the feed raises whatever the detectors decide it raises.
 
-import { session, feedSyslog, feedPortScan, check, waitForFlag, done, waitForStreamRows } from './live-browser.mjs'
+import { leg, session, feedSyslog, feedPortScan, check, waitForFlag, done, waitForStreamRows, dockOut } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 feedSyslog(40, 'scene-badge')
@@ -31,7 +31,13 @@ await waitForStreamRows(page, 20)
 // neighbouring cards, each with a bar of its own. Renamed from
 // .flag-badge to .fmk by #683 (AlarmCluster.svelte:22), ported
 // field-for-field from the mockup's own class name.
-const BADGE = '.card[aria-hidden="false"] .scene-bar .fmk'
+//
+// Under a top dock (Glass, #1747) there is no scene bar at desktop width and
+// the dock's alarm cluster draws no flag count (`flags={false}`): the one
+// count is the docket place's `[data-dock-badge]` in the dock, drawn only
+// while a flag is open (#1694), so its absence reads as zero there.
+const TOP_DOCK = (await page.locator('[data-dock-status]').count()) > 0
+const BADGE = TOP_DOCK ? 'nav.roll-rail [data-dock-badge]' : '.card[aria-hidden="false"] .scene-bar .fmk'
 
 /**
  * Polls the badge and /api/flags together until they agree, so the feed
@@ -56,7 +62,7 @@ async function settledCount(timeoutMs = 15000) {
     // badge is never a legitimate zero any more; it just has not agreed
     // with the server yet. Pull the digits out of "⚑ N" rather than
     // Number()-ing the whole string, which would be NaN against the glyph.
-    const shown = last.badge === null ? null : Number((last.badge.match(/\d+/) ?? [])[0])
+    const shown = last.badge === null ? (TOP_DOCK ? 0 : null) : Number((last.badge.match(/\d+/) ?? [])[0])
     if (last.open >= 0 && shown === last.open) return last.open
     await new Promise((r) => setTimeout(r, 250))
   }
@@ -87,17 +93,22 @@ if (raised.ok) {
 
     // It travels with the chrome: the neighbouring cards' bars carry the
     // same count, so no scene is blind to the alarm. Read as "⚑ N", same
-    // as the active card's own badge above.
-    const metricsBadgeText = await page
-      .$eval('.card[data-card="metrics"] .scene-bar .fmk', (el) => el.textContent.trim())
-      .catch(() => null)
-    const metricsBadge = metricsBadgeText === null ? null : Number((metricsBadgeText.match(/\d+/) ?? [])[0])
-    check(
-      metricsBadge === open,
-      `the Metrics card's bar carries the same count -- got ${JSON.stringify(metricsBadgeText)}`,
-    )
+    // as the active card's own badge above. Under a top dock there is one
+    // badge in the dock for every scene, which the check above already
+    // covers, so the per-card read has no meaning there.
+    if (!TOP_DOCK) {
+      const metricsBadgeText = await page
+        .$eval('.card[data-card="metrics"] .scene-bar .fmk', (el) => el.textContent.trim())
+        .catch(() => null)
+      const metricsBadge = metricsBadgeText === null ? null : Number((metricsBadgeText.match(/\d+/) ?? [])[0])
+      check(
+        metricsBadge === open,
+        `the Metrics card's bar carries the same count -- got ${JSON.stringify(metricsBadgeText)}`,
+      )
+    }
 
     // --- Clicking the badge lands on the Flags card ----------------------
+    await dockOut(page)
     await page.click(BADGE)
     await page.waitForFunction(
       () => {
@@ -112,7 +123,14 @@ if (raised.ok) {
     // safe: waitForFunction above throws on timeout
     check(true, 'clicking the badge rolls the docket to centre, on its flags tab')
     check(
-      (await page.$eval('.roll-rail .rail-name.on', (el) => el.textContent.trim())) === 'The docket',
+      // Glass draws the open-flag count inside the docket's dock button
+      // (aria-hidden `[data-dock-badge]`, its name in aria-label), so its text
+      // reads "The docket3": the count is dropped, the name kept.
+      (await page.$eval('.roll-rail .rail-name.on', (el, packDock) => {
+        const clone = el.cloneNode(true)
+        if (packDock) clone.querySelectorAll('[data-dock-badge]').forEach((b) => b.remove())
+        return clone.textContent.trim()
+      }, !!leg?.traits.dock)) === 'The docket',
       'and the roll rail agrees the docket is where we are',
     )
     await page.waitForSelector('.flags-page', { timeout: 10000 })

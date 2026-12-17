@@ -113,7 +113,6 @@ func putRouterBackupSwitch(t *testing.T, c *http.Client, ts *httptest.Server, op
 }
 
 func TestRouterBackupSwitchRequiresAdmin(t *testing.T) {
-	t.Parallel()
 	sw := &fakeRouterBackupSwitch{}
 	s, _, ts, adminClient := routerBackupSwitchServer(t, sw)
 
@@ -142,7 +141,6 @@ func TestRouterBackupSwitchRequiresAdmin(t *testing.T) {
 }
 
 func TestRouterBackupSwitchUnavailableWithoutWiring(t *testing.T) {
-	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	t.Cleanup(ts.Close)
@@ -155,7 +153,6 @@ func TestRouterBackupSwitchUnavailableWithoutWiring(t *testing.T) {
 }
 
 func TestRouterBackupSwitchOpenRequiresTheCorrectPassword(t *testing.T) {
-	t.Parallel()
 	sw := &fakeRouterBackupSwitch{}
 	_, notifier, ts, admin := routerBackupSwitchServer(t, sw)
 
@@ -175,7 +172,6 @@ func TestRouterBackupSwitchOpenRequiresTheCorrectPassword(t *testing.T) {
 }
 
 func TestRouterBackupSwitchOpenStartsTheListenerAndStoresThePosition(t *testing.T) {
-	t.Parallel()
 	sw := &fakeRouterBackupSwitch{port: "47022"}
 	s, notifier, ts, admin := routerBackupSwitchServer(t, sw)
 
@@ -229,7 +225,6 @@ func TestRouterBackupSwitchOpenStartsTheListenerAndStoresThePosition(t *testing.
 // no stored position, no audit line, no email. The design's own
 // "bind-then-store" ordering (routerbackupswitch.go's doc comment).
 func TestRouterBackupSwitchOpenPortInUseStoresNothing(t *testing.T) {
-	t.Parallel()
 	sw := &fakeRouterBackupSwitch{startErr: fmt.Errorf("listen tcp :47022: address already in use")}
 	s, notifier, ts, admin := routerBackupSwitchServer(t, sw)
 
@@ -249,7 +244,6 @@ func TestRouterBackupSwitchOpenPortInUseStoresNothing(t *testing.T) {
 }
 
 func TestRouterBackupSwitchCloseNeedsNoPassword(t *testing.T) {
-	t.Parallel()
 	sw := &fakeRouterBackupSwitch{open: true, port: "47022"}
 	s, notifier, ts, admin := routerBackupSwitchServer(t, sw)
 
@@ -282,7 +276,6 @@ func TestRouterBackupSwitchCloseNeedsNoPassword(t *testing.T) {
 // password re-check is (TestHistoryFilesDeleteIsRateLimited's own
 // reasoning).
 func TestRouterBackupSwitchOpenIsRateLimited(t *testing.T) {
-	t.Parallel()
 	sw := &fakeRouterBackupSwitch{}
 	_, _, ts, admin := routerBackupSwitchServer(t, sw)
 
@@ -305,7 +298,6 @@ func TestRouterBackupSwitchOpenIsRateLimited(t *testing.T) {
 // --- the 7-day admin banner (#1361, owner's 4a) -----------------------
 
 func TestRouterBackupSwitchChangedBannerNothingStored(t *testing.T) {
-	t.Parallel()
 	s := newAuthTestServer(t)
 	set, err := settings.Open(filepath.Join(t.TempDir(), "settings.json"))
 	if err != nil {
@@ -319,7 +311,6 @@ func TestRouterBackupSwitchChangedBannerNothingStored(t *testing.T) {
 }
 
 func TestRouterBackupSwitchChangedBannerShowsARecentChange(t *testing.T) {
-	t.Parallel()
 	s := newAuthTestServer(t)
 	set, err := settings.Open(filepath.Join(t.TempDir(), "settings.json"))
 	if err != nil {
@@ -345,7 +336,6 @@ func TestRouterBackupSwitchChangedBannerShowsARecentChange(t *testing.T) {
 // The owner's ruling on question 4a: the banner clears seven days after
 // each change, not never and not on a per-admin read.
 func TestRouterBackupSwitchChangedBannerClearsAfterSevenDays(t *testing.T) {
-	t.Parallel()
 	// Probe either side of the seven-day edge, not just "now" and a
 	// clearly-old change, so a shortened or lengthened window is caught.
 	cases := []struct {
@@ -382,7 +372,6 @@ func TestRouterBackupSwitchChangedBannerClearsAfterSevenDays(t *testing.T) {
 }
 
 func TestRouterBackupSwitchChangedBannerAppearsInConfigProblems(t *testing.T) {
-	t.Parallel()
 	sw := &fakeRouterBackupSwitch{port: "47022"}
 	s, _, ts, admin := routerBackupSwitchServer(t, sw)
 

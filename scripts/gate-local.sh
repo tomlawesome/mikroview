@@ -46,6 +46,10 @@ SHARDS="${MV_SHARDS:-}"
 # four-shard run on 2026-09-22 produced a WebKit internal error on
 # page.reload that a single slice did not. Mutually exclusive with --shards.
 SHARD="${MV_SHARD:-}"
+# --theme-leg <id>|pack / MV_THEME_LEG, --theme-variant <name> / MV_THEME_VARIANT:
+# a theme pack's leg (#1692, #1764), checked by scripts/run-scenarios.sh --leg below.
+THEME_LEG="${MV_THEME_LEG:-}"
+THEME_VARIANT="${MV_THEME_VARIANT:-}"
 KEEP=0
 SRC="$(git rev-parse --show-toplevel)"
 REF="$(git rev-parse --abbrev-ref HEAD)"
@@ -56,9 +60,11 @@ while [ $# -gt 0 ]; do
     --browser) BROWSER="$2"; shift 2 ;;
     --shards)  SHARDS="$2"; shift 2 ;;
     --shard)   SHARD="$2"; shift 2 ;;
+    --theme-leg)     THEME_LEG="$2"; shift 2 ;;
+    --theme-variant) THEME_VARIANT="$2"; shift 2 ;;
     --keep)    KEEP=1; shift ;;
     -h|--help)
-      echo "usage: scripts/gate-local.sh [--browser chromium|firefox|webkit] [--shards N | --shard i/N] [--keep]"
+      echo "usage: scripts/gate-local.sh [--browser chromium|firefox|webkit] [--shards N | --shard i/N] [--theme-leg <id>|pack [--theme-variant <name>]] [--keep]"
       exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -85,6 +91,11 @@ if [ -n "$SHARDS" ] && [ -n "$SHARD" ]; then
   echo "--shards runs every slice at once and --shard runs one; pick one" >&2
   exit 2
 fi
+LEG_ENV=""
+if [ -n "$THEME_LEG" ]; then
+  MV_THEME_LEG="$THEME_LEG" MV_THEME_VARIANT="$THEME_VARIANT" "$SRC/scripts/run-scenarios.sh" --leg >/dev/null || exit 2
+  LEG_ENV="MV_THEME_LEG=$THEME_LEG${THEME_VARIANT:+ MV_THEME_VARIANT=$THEME_VARIANT}"
+fi
 if [ -n "$SHARDS" ]; then
   GATE_TARGET="MV_SHARDS=$SHARDS live-check-sharded"
 elif [ -n "$SHARD" ]; then
@@ -95,7 +106,7 @@ else
   GATE_TARGET="live-check"
 fi
 
-echo "==> gate on this machine, engine $BROWSER${SHARDS:+, $SHARDS shards}${SHARD:+, slice $SHARD alone}, from $REF (${SHA:0:12})"
+echo "==> gate on this machine, engine $BROWSER${SHARDS:+, $SHARDS shards}${SHARD:+, slice $SHARD alone}${LEG_ENV:+, $LEG_ENV}, from $REF (${SHA:0:12})"
 
 # A dirty tree would run code that is not what this checkout holds, and the
 # run would claim to have tested a commit it did not. Refuse rather than
@@ -168,7 +179,7 @@ docker run --rm --name mv-gate-run --user 0 --shm-size=1g -v "$WORK:/work" -w /w
   useradd -m -u 10001 ci-gate
   chown -R ci-gate:ci-gate /work
   su ci-gate -c "cd /work/frontend && HOME=/home/ci-gate npm ci"
-  su ci-gate -c "cd /work && HOME=/home/ci-gate MV_BROWSER='"$BROWSER"' make '"$GATE_TARGET"'"
+  su ci-gate -c "cd /work && HOME=/home/ci-gate MV_BROWSER='"$BROWSER"' '"$LEG_ENV"' make '"$GATE_TARGET"'"
 ' 2>&1 | tee gate-run.log
 gate_status=${PIPESTATUS[0]}
 set -e

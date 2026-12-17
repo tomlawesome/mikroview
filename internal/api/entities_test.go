@@ -44,7 +44,6 @@ func deleteJSON(t *testing.T, client *http.Client, url string, body any) *http.R
 // since an anonymous caller is never an admin (same as
 // POST /api/auth/users, which this package's admin check is shared with).
 func TestEntitiesRequireAdminWithoutASession(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -60,7 +59,6 @@ func TestEntitiesRequireAdminWithoutASession(t *testing.T) {
 }
 
 func TestAdminCanListCreateAndDeleteEntities(t *testing.T) {
-	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -141,7 +139,6 @@ func TestAdminCanListCreateAndDeleteEntities(t *testing.T) {
 // (type, key) replaces rather than duplicates, mirroring
 // entities.Store's own TestUpsertReplacesInPlace at the HTTP layer.
 func TestPostEntitiesUpsertsInPlace(t *testing.T) {
-	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -179,7 +176,6 @@ func TestPostEntitiesUpsertsInPlace(t *testing.T) {
 }
 
 func TestPostEntitiesRejectsMissingKey(t *testing.T) {
-	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -193,7 +189,6 @@ func TestPostEntitiesRejectsMissingKey(t *testing.T) {
 }
 
 func TestDeleteEntitiesUnknownReturnsNotFound(t *testing.T) {
-	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -212,7 +207,6 @@ func TestDeleteEntitiesUnknownReturnsNotFound(t *testing.T) {
 // a plain user -- the "watchers" bench the owner's ruling granted full
 // access here -- succeeds at all three.
 func TestNonAdminCannotManageEntities(t *testing.T) {
-	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -282,7 +276,6 @@ func TestNonAdminCannotManageEntities(t *testing.T) {
 // precedence because the resolution is re-run rather than the label
 // pasted in.
 func TestEntityUpsertAndDeleteRestampBufferedEventNames(t *testing.T) {
-	t.Parallel()
 	s := newAuthTestServer(t)
 	// The same wiring main.go uses: one entities store behind both the
 	// handler and the resolver.

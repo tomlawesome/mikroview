@@ -65,7 +65,6 @@ func seedDossierHost(t *testing.T, s *Server, st *store.Store) {
 }
 
 func TestHandleHostDossier(t *testing.T) {
-	t.Parallel()
 	s, st := newTestServer(t)
 	seedDossierHost(t, s, st)
 	ts := httptest.NewServer(asViewer(s.mux()))
@@ -139,7 +138,6 @@ func TestHandleHostDossier(t *testing.T) {
 // endpoints are keyed `<iface>|<ip>`, so a caller holding that key gets
 // the dossier rather than a 400.
 func TestHandleHostDossierAcceptsAHostRegisterKey(t *testing.T) {
-	t.Parallel()
 	s, st := newTestServer(t)
 	seedDossierHost(t, s, st)
 	ts := httptest.NewServer(asViewer(s.mux()))
@@ -158,7 +156,6 @@ func TestHandleHostDossierAcceptsAHostRegisterKey(t *testing.T) {
 // the endpoint: 200 with an honest empty card, because "never seen" is
 // an answer to the question and not a missing resource.
 func TestHandleHostDossierForAnUnknownAddress(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asViewer(s.mux()))
 	defer ts.Close()
@@ -179,7 +176,6 @@ func TestHandleHostDossierForAnUnknownAddress(t *testing.T) {
 }
 
 func TestHandleHostDossierRefusesSomethingThatIsNotAnAddress(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asViewer(s.mux()))
 	defer ts.Close()
@@ -198,7 +194,6 @@ func TestHandleHostDossierRefusesSomethingThatIsNotAnAddress(t *testing.T) {
 // MAC has no vendor by construction, and the card says so in words
 // rather than leaving a blank vendor field.
 func TestHandleHostDossierReportsTheLocallyAdministeredBit(t *testing.T) {
-	t.Parallel()
 	s, st := newTestServer(t)
 	now := time.Now()
 	st.Insert(store.Event{
@@ -234,7 +229,6 @@ func TestHandleHostDossierReportsTheLocallyAdministeredBit(t *testing.T) {
 // TestHandleHostDossierSaysWhenNoDHCPTableWasPushed is the enrichment
 // rule: a router push only answers for what it actually covered.
 func TestHandleHostDossierSaysWhenNoDHCPTableWasPushed(t *testing.T) {
-	t.Parallel()
 	s, st := newTestServer(t)
 	now := time.Now()
 	st.Insert(store.Event{
@@ -271,7 +265,6 @@ func TestHandleHostDossierSaysWhenNoDHCPTableWasPushed(t *testing.T) {
 // TestHandleHostDossierForAnAddressWithAZone: the card is still served with
 // 200, but it suggests no probe, because the line would not be a plain address.
 func TestHandleHostDossierForAnAddressWithAZone(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asViewer(s.mux()))
 	defer ts.Close()
@@ -288,7 +281,6 @@ func TestHandleHostDossierForAnAddressWithAZone(t *testing.T) {
 // TestHandleHostDossierWithoutAZoneKeepsItsProbe: a plain address still gets
 // the printed command and URL.
 func TestHandleHostDossierWithoutAZoneKeepsItsProbe(t *testing.T) {
-	t.Parallel()
 	s, st := newTestServer(t)
 	seedDossierHost(t, s, st)
 	ts := httptest.NewServer(asViewer(s.mux()))

@@ -77,7 +77,6 @@ func undoVerdict(t *testing.T, url string) *http.Response {
 // flag's pairs -- and it is observing, because nothing may fire from a
 // step the operator never asked for.
 func TestVerdictExpectedCreatesAnObservingEntryAndPermitsThePairs(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	f := pairedFlag(t, s, "192.168.1.50",
 		flags.HostPort{Host: "192.168.1.10", Port: 445},
@@ -144,7 +143,6 @@ func TestVerdictExpectedCreatesAnObservingEntryAndPermitsThePairs(t *testing.T) 
 // branch: a device that already has an inverted entry gets its pairs
 // promoted onto that one, and no second entry appears alongside it.
 func TestVerdictExpectedPermitsOnTheDeviceExistingEntry(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	existing := watchlist.Entry{
 		ID:        "entry-existing",
@@ -186,7 +184,6 @@ func TestVerdictExpectedPermitsOnTheDeviceExistingEntry(t *testing.T) {
 // destinations back, and the entry that existed only to hold them goes
 // with them.
 func TestVerdictUndoWithdrawsThePermissionAndTheEntryItCreated(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	f := pairedFlag(t, s, "192.168.1.50", flags.HostPort{Host: "192.168.1.10", Port: 445})
 
@@ -214,7 +211,6 @@ func TestVerdictUndoWithdrawsThePermissionAndTheEntryItCreated(t *testing.T) {
 // the same reversal: an entry the verdict did not create keeps
 // everything that was not this verdict's doing.
 func TestVerdictUndoKeepsAnEntryTheOperatorAlreadyHad(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	existing := watchlist.Entry{
 		ID:        "entry-existing",
@@ -247,7 +243,6 @@ func TestVerdictUndoKeepsAnEntryTheOperatorAlreadyHad(t *testing.T) {
 // rule for the expectation itself: changing one's mind is an undo, not a
 // second judgement stacked on the first, so the permission goes too.
 func TestRejudgingAwayFromExpectedWithdrawsThePermission(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	f := pairedFlag(t, s, "192.168.1.50", flags.HostPort{Host: "192.168.1.10", Port: 445})
 
@@ -268,7 +263,6 @@ func TestRejudgingAwayFromExpectedWithdrawsThePermission(t *testing.T) {
 // additions -- exactly as #640's undo restores the expectation to the
 // size the first verdict left it at, not to nothing.
 func TestASecondExpectedVerdictIsUndoneOnItsOwn(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	f := pairedFlag(t, s, "192.168.1.50", flags.HostPort{Host: "192.168.1.10", Port: 445})
 
@@ -311,7 +305,6 @@ func TestASecondExpectedVerdictIsUndoneOnItsOwn(t *testing.T) {
 // device never made -- the fabrication Evidence.Pairs exists to rule out
 // (#654), so the absence of pairs is a refusal, not a fallback.
 func TestVerdictExpectedWithoutPairsWritesNothingToTheWatchlist(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Flags.AddWithDetail(flags.TypePortScan, "192.168.1.50", "20 distinct ports in 60s", 50,
 		flags.Evidence{Ports: []int{22, 23, 25}, Hosts: []string{"192.168.1.10", "192.168.1.11"}}, "", time.Now())
@@ -343,7 +336,6 @@ func TestVerdictExpectedWithoutPairsWritesNothingToTheWatchlist(t *testing.T) {
 // address does not name one (a rule label, a port, "global"). Nothing is
 // written rather than an entry scoped to a string that can never match.
 func TestVerdictExpectedOnATargetThatIsNoDeviceWritesNothing(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	f := pairedFlag(t, s, "port 445", flags.HostPort{Host: "192.168.1.10", Port: 445})
 
@@ -361,7 +353,6 @@ func TestVerdictExpectedOnATargetThatIsNoDeviceWritesNothing(t *testing.T) {
 // device the moment its DHCP lease changes, which is the whole reason
 // matchlog.Identity is MAC-preferred.
 func TestVerdictExpectedPrefersTheEvidenceMAC(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Flags.AddWithDetail(flags.TypeInternalRecon, "192.168.1.50", "3 distinct internal destinations in 60s", 40,
 		flags.Evidence{

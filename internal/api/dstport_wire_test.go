@@ -53,7 +53,6 @@ func assertWireString1651(t *testing.T, rule map[string]any, field, want string)
 }
 
 func TestPortSpecFieldsReachTheWireAsStrings1651(t *testing.T) {
-	t.Parallel()
 	ts, _, raw := ingestTestServer(t, "router-7")
 	push := func(body string) {
 		t.Helper()

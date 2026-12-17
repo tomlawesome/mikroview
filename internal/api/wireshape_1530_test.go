@@ -47,7 +47,6 @@ func sameJSON(t *testing.T, name string, old map[string]any, now any) {
 }
 
 func TestConfigValidateResponseWireUnchanged(t *testing.T) {
-	t.Parallel()
 	for name, problems := range map[string][]config.TextProblem{
 		"none (nil)": nil,
 		"empty":      {},
@@ -63,7 +62,6 @@ func TestConfigValidateResponseWireUnchanged(t *testing.T) {
 // handleSeenValues built map[string]any{"fields": map[string][]seen.Value}
 // with each key string(field).
 func TestSeenValuesResponseWireUnchanged(t *testing.T) {
-	t.Parallel()
 	at := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 	for name, fields := range map[string]map[seen.Field][]seen.Value{
 		"empty lists": {seen.FieldProto: {}, seen.FieldInterface: {}},
@@ -83,7 +81,6 @@ func TestSeenValuesResponseWireUnchanged(t *testing.T) {
 // handleHealthz and handleSetupOnlyHealthz built maps; the two answers
 // now share healthzCommon.
 func TestHealthzResponsesWireUnchanged(t *testing.T) {
-	t.Parallel()
 	at := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 	common := healthzCommon{Status: "ok", Time: at, Uptime: "1h0m0s", UptimeSeconds: 3600, Version: "dev"}
 	dbip := "dbip"
@@ -100,7 +97,6 @@ func TestHealthzResponsesWireUnchanged(t *testing.T) {
 
 // handleFlagsList set baselinesWarming only when it could say.
 func TestFlagsResponseWireUnchanged(t *testing.T) {
-	t.Parallel()
 	at := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 	series := []flags.FlagTimeBucket{{Time: at, ByType: map[flags.Type]uint64{}}}
 	list := []flags.Flag{}
@@ -117,7 +113,6 @@ func TestFlagsResponseWireUnchanged(t *testing.T) {
 // handleStats set engine only with an engine wired and restoredTo only
 // after a warm restart; oldestHeld is null on an empty buffer.
 func TestStatsResponseWireUnchanged(t *testing.T) {
-	t.Parallel()
 	at := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 	byAction := map[store.Action]uint64{store.Action("drop"): 4}
 	tops := []store.RuleCount{{Rule: "drop-wan", Count: 4}}

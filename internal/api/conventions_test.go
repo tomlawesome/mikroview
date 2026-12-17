@@ -47,7 +47,6 @@ func goSources(t *testing.T, dirs ...string) map[string]string {
 // C14: the config editor's refusals are problem documents like every
 // other route (#1502); the reauth signal is a header, not the body.
 func TestC14WriteReauthIsAProblem(t *testing.T) {
-	t.Parallel()
 	rec := httptest.NewRecorder()
 	writeReauth(rec)
 	if rec.Code != http.StatusUnauthorized {
@@ -62,7 +61,6 @@ func TestC14WriteReauthIsAProblem(t *testing.T) {
 }
 
 func TestC14WriteEditorErrorIsAProblem(t *testing.T) {
-	t.Parallel()
 	rec := httptest.NewRecorder()
 	writeEditorError(rec, http.StatusNotFound, "no such snapshot")
 	if rec.Code != http.StatusNotFound {
@@ -77,7 +75,6 @@ func TestC14WriteEditorErrorIsAProblem(t *testing.T) {
 // is mechanical), so pin the source: no {"error": ...} JSON body in the
 // api package except setup-only mode, which the ADR exempts.
 func TestC14NoErrorJSONBodiesOutsideSetup(t *testing.T) {
-	t.Parallel()
 	re := regexp.MustCompile(`map\[string\](string|any)\{\s*"error"`)
 	for f, src := range goSources(t, ".") {
 		if b := filepath.Base(f); b == "setup.go" || b == "setuponly.go" {
@@ -91,7 +88,6 @@ func TestC14NoErrorJSONBodiesOutsideSetup(t *testing.T) {
 
 // C15: one wording for a role gate and one for a bad body.
 func TestC15NoStrayRefusalWording(t *testing.T) {
-	t.Parallel()
 	banned := regexp.MustCompile(`http\.Error\(w, "(forbidden|bad request|invalid JSON body)"`)
 	for f, src := range goSources(t, ".") {
 		for _, m := range banned.FindAllString(src, -1) {
@@ -102,7 +98,6 @@ func TestC15NoStrayRefusalWording(t *testing.T) {
 
 // C16: a DELETE with nothing to say answers 204 and no body.
 func TestC16DefinitionDeleteIs204(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -122,7 +117,6 @@ func TestC16DefinitionDeleteIs204(t *testing.T) {
 }
 
 func TestC16EntityDeleteIs204(t *testing.T) {
-	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -138,7 +132,6 @@ func TestC16EntityDeleteIs204(t *testing.T) {
 
 // C17: slog attribute key for an error is "err", never "error".
 func TestC17LogErrorAttrIsErr(t *testing.T) {
-	t.Parallel()
 	re := regexp.MustCompile(`(?i)log\.(Error|Warn|Info|Debug)\([^\n]*"error",`)
 	for f, src := range goSources(t, "../decommission", "../api") {
 		for _, m := range re.FindAllString(src, -1) {
@@ -149,7 +142,6 @@ func TestC17LogErrorAttrIsErr(t *testing.T) {
 
 // A missing path value is a path error, not a body error (#1538 review).
 func TestKeepRequestEmptyPathSaysInvalidPath(t *testing.T) {
-	t.Parallel()
 	s, _ := newTestServer(t)
 	rec := httptest.NewRecorder()
 	asAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
