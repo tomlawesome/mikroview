@@ -18,11 +18,12 @@ import { nameEditorState } from './nameEditor.svelte'
 import { appState } from './state.svelte'
 import { toastState } from './toast.svelte'
 import type { ClientEvent, NameProvenance } from './types'
+import { clientEvent } from './testing/fixtures'
 
 // A buffered event, as appState holds one -- `receivedAt` is the client
 // stamp appendLive adds, so a bare FirewallEvent is not one.
 function buffered(overrides: Partial<ClientEvent> = {}): ClientEvent {
-  return {
+  return clientEvent({
     id: 1,
     time: '2026-01-01T00:00:00Z',
     receivedAt: 0,
@@ -33,7 +34,7 @@ function buffered(overrides: Partial<ClientEvent> = {}): ClientEvent {
     chain: 'forward',
     raw: '',
     ...overrides,
-  }
+  })
 }
 
 const RECT = { left: 10, bottom: 20 } as DOMRect
@@ -291,6 +292,8 @@ describe('the device token (#600)', () => {
         firstSeen: '2026-01-01T00:00:00Z',
         lastSeen: '2026-01-01T00:00:00Z',
         eventCount: 3,
+        acceptedIp: '',
+        enrolment: { pending: false },
         status: 'live',
         nameSource: 'none',
       },
@@ -326,6 +329,8 @@ describe('the device token (#600)', () => {
         firstSeen: '2026-01-01T00:00:00Z',
         lastSeen: '2026-01-01T00:00:00Z',
         eventCount: 3,
+        acceptedIp: '',
+        enrolment: { pending: false },
         status: 'live',
         nameSource: 'entity',
       },
@@ -341,12 +346,13 @@ describe('the device token (#600)', () => {
   })
 })
 
-// The Go side owns the list of naming sources (naming.Source*); this pins
+// The Go side owns the list of naming sources (naming.Source*, generated
+// into api.gen.ts); this pins
 // that the editor has a sentence for each member of the NameSource union,
 // so a source added to the type cannot fall through to "no name yet".
 describe('identityLine covers every NameSource', () => {
-  const typesSrc = readFileSync(resolve(process.cwd(), 'src/lib/types.ts'), 'utf8')
-  const block = /(?:export )?type NameSource =([\s\S]*?)\n\nexport /.exec(typesSrc)?.[1] ?? ''
+  const typesSrc = readFileSync(resolve(process.cwd(), 'src/lib/api.gen.ts'), 'utf8')
+  const block = /export type NameSource =([^;]*);/.exec(typesSrc)?.[1] ?? ''
   const sources = [...block.matchAll(/'([a-z-]+)'/g)].map((m) => m[1])
 
   it('finds the union members', () => {

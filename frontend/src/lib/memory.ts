@@ -11,7 +11,7 @@
 // internal/api.StoreSettings uses, so nothing has to remember which side
 // of a call it is on.
 
-const MIB = 1024 * 1024
+export const MIB = 1024 * 1024
 const GIB = 1024 * MIB
 
 // The track's own coordinates, straight off the drawing

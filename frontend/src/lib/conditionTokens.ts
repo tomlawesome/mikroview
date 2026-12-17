@@ -22,11 +22,15 @@
 
 import type { DefinitionCondition } from './types'
 
+// The engine's own vocabularies (internal/engine.Field and Operator, generated).
+type Field = DefinitionCondition['field']
+type Operator = DefinitionCondition['operator']
+
 // A verb as the bar shows it. Round 8: the verbs drop their `is` where
 // the word stands alone -- `within`, `between`, `one of`, `classed as` --
 // while `is` and `is not` keep it, because those two words are the verb.
 interface Verb {
-  operator: string
+  operator: Operator
   label: string
   // What this verb takes, in the dim words the list shows after it.
   hint: string
@@ -63,7 +67,7 @@ export type ValueInk = string
 
 export interface FieldSpec {
   // The engine's own field name -- what goes on the wire.
-  field: string
+  field: Field
   // The columns' short noun, which is what the bar shows (round 8).
   label: string
   // The dim phrase after the label in the field list, saying what the
@@ -246,7 +250,7 @@ const FIELDS: FieldSpec[] = [
   },
 ]
 
-const BY_FIELD = new Map(FIELDS.map((f) => [f.field, f]))
+const BY_FIELD = new Map<string, FieldSpec>(FIELDS.map((f) => [f.field, f]))
 
 export function fieldSpec(field: string): FieldSpec | undefined {
   return BY_FIELD.get(field)
@@ -278,7 +282,7 @@ const PAIR_FIELDS = new Set(['addressListMembership'])
 const RANGE = /^\s*(\S.*?)\s*[-–]\s*(\S.*?)\s*$/
 
 export interface ParsedValue {
-  operator: string
+  operator: Operator
   values: string[]
 }
 
@@ -319,7 +323,7 @@ export function parseValue(field: string, typed: string): ParsedValue | { error:
   }
   if (text === '') return { error: 'nothing to match on yet' }
 
-  const wanted = (op: string): ParsedValue | { error: string } => {
+  const wanted = (op: Operator): ParsedValue | { error: string } => {
     if (!negated) {
       return allowed.has(op) ? { operator: op, values: [] } : { error: refuse(spec, op) }
     }
@@ -386,7 +390,7 @@ export function parseValue(field: string, typed: string): ParsedValue | { error:
   return 'error' in op ? op : { operator: op.operator, values: [text] }
 }
 
-const NEGATIVE_OF: Record<string, string> = {
+const NEGATIVE_OF: Partial<Record<Operator, Operator>> = {
   equals: 'notEquals',
   inSet: 'notInSet',
 }
@@ -513,13 +517,13 @@ export function conditionFrom(
 ): DefinitionCondition | { error: string } {
   const parsed = parseValue(field, typed)
   if ('error' in parsed) return parsed
+  // parseValue succeeded, so the field is one of FIELDS.
+  const spec = BY_FIELD.get(field) as FieldSpec
   if (pinned && parsed.operator === 'equals' && pinned !== 'equals') {
-    const spec = BY_FIELD.get(field)
-    if (spec?.verbs.some((v) => v.operator === pinned)) {
-      return { field, operator: pinned, values: parsed.values }
-    }
+    const verb = spec.verbs.find((v) => v.operator === pinned)
+    if (verb) return { field: spec.field, operator: verb.operator, values: parsed.values }
   }
-  return { field, operator: parsed.operator, values: parsed.values }
+  return { field: spec.field, operator: parsed.operator, values: parsed.values }
 }
 
 // verbFor is the verb the unfinished token shows while it is being

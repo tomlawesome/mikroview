@@ -31,9 +31,7 @@
 // port_scan/critical_port scenario: nothing else in the suite reads
 // these targets, so there is nothing to clean up.
 
-import { session, feedRaw, check, done, goTo } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, feedRaw, check, done, goTo, URL_BASE } from './live-browser.mjs'
 
 // --- critical_port: real pairs, not a cross-product -----------------------
 

@@ -205,7 +205,7 @@ func (s *Server) requireVaultUnlocked(w http.ResponseWriter, r *http.Request, ve
 	if s.vaultUnlock.holder() != "" {
 		msg = fmt.Sprintf("another session holds the vault unlock -- unlock it in this session to %s", verb)
 	}
-	http.Error(w, msg, http.StatusForbidden)
+	writeProblem(w, http.StatusForbidden, msg)
 	return false
 }
 
@@ -385,13 +385,12 @@ func vaultUnlockLimiterKey(r *http.Request) string {
 
 // handleRouterBackupUnlock opens the vault for the calling session.
 func (s *Server) handleRouterBackupUnlock(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req vaultPassphraseRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	sessionID := s.requestSessionID(r)
@@ -403,7 +402,7 @@ func (s *Server) handleRouterBackupUnlock(w http.ResponseWriter, r *http.Request
 	now := time.Now()
 	key := vaultUnlockLimiterKey(r)
 	if !s.LoginLimiter.Reserve(key, now) {
-		http.Error(w, "too many attempts -- wait a little and try again", http.StatusTooManyRequests)
+		tooManyAttempts(w)
 		return
 	}
 
@@ -432,8 +431,7 @@ func (s *Server) handleRouterBackupUnlock(w http.ResponseWriter, r *http.Request
 // is never something to be refused on the grounds that somebody else
 // opened it.
 func (s *Server) handleRouterBackupLock(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	if !s.Vault.PassphraseSet() {
@@ -453,13 +451,12 @@ func (s *Server) handleRouterBackupLock(w http.ResponseWriter, r *http.Request) 
 
 // handleRouterBackupSetPassphrase turns the lock on.
 func (s *Server) handleRouterBackupSetPassphrase(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req vaultPassphraseRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	sessionID := s.requestSessionID(r)
@@ -479,7 +476,7 @@ func (s *Server) handleRouterBackupSetPassphrase(w http.ResponseWriter, r *http.
 			s.vaultUnlock.claim(sessionID, callerUserID(r), now)
 			s.Audit.Record(auditActor(r), "router_backup.passphrase_set", "vault",
 				"not every stored backup was re-sealed -- the vault holds a mix of both schemes")
-			http.Error(w, "the vault passphrase is set and every stored backup is still readable, but not all of them were re-sealed -- the server log names the file that stopped it", http.StatusInternalServerError)
+			writeProblem(w, http.StatusInternalServerError, "the vault passphrase is set and every stored backup is still readable, but not all of them were re-sealed -- the server log names the file that stopped it")
 			return
 		}
 		writeVaultLockError(w, err)
@@ -497,20 +494,19 @@ func (s *Server) handleRouterBackupSetPassphrase(w http.ResponseWriter, r *http.
 // handleRouterBackupRemovePassphrase turns the lock off, which needs the
 // passphrase currently on it.
 func (s *Server) handleRouterBackupRemovePassphrase(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req vaultPassphraseRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 
 	now := time.Now()
 	key := vaultUnlockLimiterKey(r)
 	if !s.LoginLimiter.Reserve(key, now) {
-		http.Error(w, "too many attempts -- wait a little and try again", http.StatusTooManyRequests)
+		tooManyAttempts(w)
 		return
 	}
 	if err := s.Vault.RemovePassphrase(req.Passphrase); err != nil {
@@ -526,7 +522,7 @@ func (s *Server) handleRouterBackupRemovePassphrase(w http.ResponseWriter, r *ht
 			s.expireVaultUnlock(now)
 			s.Audit.Record(auditActor(r), "router_backup.passphrase_remove_failed", "vault",
 				"not every stored backup could be re-sealed; the passphrase is still set and the vault is "+vaultStateWord(s.Vault.Locked()))
-			http.Error(w, "the vault passphrase was not removed -- not every stored backup could be re-sealed, so it is still needed to read them", http.StatusInternalServerError)
+			writeProblem(w, http.StatusInternalServerError, "the vault passphrase was not removed -- not every stored backup could be re-sealed, so it is still needed to read them")
 			return
 		}
 		writeVaultLockError(w, err)
@@ -550,20 +546,19 @@ type vaultPassphraseChangeRequest struct {
 // change, so s.vaultUnlock is left exactly as it is -- an admin who was
 // unlocked stays unlocked, and one who was not stays that way too.
 func (s *Server) handleRouterBackupChangePassphrase(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req vaultPassphraseChangeRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 
 	now := time.Now()
 	key := vaultUnlockLimiterKey(r)
 	if !s.LoginLimiter.Reserve(key, now) {
-		http.Error(w, "too many attempts -- wait a little and try again", http.StatusTooManyRequests)
+		tooManyAttempts(w)
 		return
 	}
 	if err := s.Vault.ChangePassphrase(req.Current, req.Passphrase); err != nil {
@@ -581,6 +576,8 @@ func (s *Server) handleRouterBackupChangePassphrase(w http.ResponseWriter, r *ht
 
 // vaultLockStatusResponse is what every control above returns, so the
 // frontend never has to infer the new state from which call it made.
+//
+//apitype:export VaultLock
 type vaultLockStatusResponse struct {
 	PassphraseSet bool `json:"passphraseSet"`
 	// Locked is the vault's own state: no private key held.
@@ -592,7 +589,10 @@ type vaultLockStatusResponse struct {
 	// MinPassphraseLength lets the form refuse early rather than making
 	// the server say no to something it could have said first.
 	MinPassphraseLength int `json:"minPassphraseLength"`
-	IdleTimeoutSeconds  int `json:"idleTimeoutSeconds"`
+	// MaxCommentLength is backupvault.MaxCommentRunes, served for the
+	// same reason, so the front end does not carry its own copy (#1510).
+	MaxCommentLength   int `json:"maxCommentLength"`
+	IdleTimeoutSeconds int `json:"idleTimeoutSeconds"`
 }
 
 func (s *Server) vaultLockStatus(r *http.Request, now time.Time) vaultLockStatusResponse {
@@ -602,6 +602,7 @@ func (s *Server) vaultLockStatus(r *http.Request, now time.Time) vaultLockStatus
 		Locked:              s.Vault.Locked(),
 		UnlockedForYou:      set && s.vaultUnlock.isLive(s.requestSessionID(r), now),
 		MinPassphraseLength: backupvault.MinPassphraseRunes,
+		MaxCommentLength:    backupvault.MaxCommentRunes,
 		IdleTimeoutSeconds:  int(vaultUnlockIdle.Seconds()),
 	}
 }
@@ -612,19 +613,19 @@ func (s *Server) vaultLockStatus(r *http.Request, now time.Time) vaultLockStatus
 func writeVaultLockError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, backupvault.ErrWrongPassphrase):
-		http.Error(w, "that passphrase does not open the vault", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "that passphrase does not open the vault")
 	case errors.Is(err, backupvault.ErrPassphraseTooShort):
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, backupvault.ErrPassphraseSet):
-		http.Error(w, "a vault passphrase is already set", http.StatusConflict)
+		writeProblem(w, http.StatusConflict, "a vault passphrase is already set")
 	case errors.Is(err, backupvault.ErrNoPassphrase):
-		http.Error(w, "no vault passphrase is set", http.StatusConflict)
+		writeProblem(w, http.StatusConflict, "no vault passphrase is set")
 	case errors.Is(err, backupvault.ErrPassphraseBusy):
-		http.Error(w, "another vault passphrase change is in progress -- try again when it has finished", http.StatusConflict)
+		writeProblem(w, http.StatusConflict, "another vault passphrase change is in progress -- try again when it has finished")
 	case errors.Is(err, backupvault.ErrDisabled):
-		http.Error(w, "the router-backup vault is not enabled", http.StatusConflict)
+		writeProblem(w, http.StatusConflict, "the router-backup vault is not enabled")
 	default:
-		http.Error(w, "the vault refused that", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "the vault refused that")
 	}
 }
 

@@ -2,10 +2,7 @@
 
 package suggest
 
-import (
-	"strconv"
-	"strings"
-)
+import "github.com/tomlawesome/mikroview/internal/portspec"
 
 // maxPortsPerRule bounds how many individual ports one rule's dst-port
 // expands into. A rule scoping a genuinely broad range (e.g. an
@@ -19,41 +16,31 @@ const maxPortsPerRule = 32
 
 // parsePortSpec expands RouterOS's own dst-port syntax -- a single port
 // ("22"), a comma-separated list ("22,23,3389"), a range ("1000-2000"),
-// or a mix of those ("22,1000-2000") -- into individual port numbers.
-// Returns nil for an empty spec (a rule with no dst-port set, matching
-// every port -- not something this feature can turn into a specific
-// port suggestion) or one that would expand past maxPortsPerRule.
+// or a mix of those ("22,1000-2000") -- into individual port numbers,
+// read by portspec (#1509). Returns nil for an empty spec (a rule with
+// no dst-port set, matching every port -- not something this feature
+// can turn into a specific port suggestion), for one portspec cannot
+// read whole (malformed or out-of-range -- refuse the whole rule rather
+// than guess), or for one that would expand past maxPortsPerRule.
 func parsePortSpec(spec string) []int {
 	if spec == "" {
 		return nil
 	}
-	var ports []int
-	for _, segment := range strings.Split(spec, ",") {
-		segment = strings.TrimSpace(segment)
-		if segment == "" {
-			continue
-		}
-		if lo, hi, ok := strings.Cut(segment, "-"); ok {
-			loN, err1 := strconv.Atoi(strings.TrimSpace(lo))
-			hiN, err2 := strconv.Atoi(strings.TrimSpace(hi))
-			if err1 != nil || err2 != nil || loN < 0 || hiN < loN || hiN > 65535 {
-				return nil // malformed or out-of-range -- refuse the whole rule rather than guess
-			}
-			for p := loN; p <= hiN; p++ {
-				ports = append(ports, p)
-				if len(ports) > maxPortsPerRule {
-					return nil
-				}
-			}
-			continue
-		}
-		n, err := strconv.Atoi(segment)
-		if err != nil || n < 0 || n > 65535 {
+	ranges, err := portspec.Parse(spec)
+	if err != nil {
+		return nil
+	}
+	total := 0
+	for _, r := range ranges {
+		total += r.Hi - r.Lo + 1
+		if total > maxPortsPerRule {
 			return nil
 		}
-		ports = append(ports, n)
-		if len(ports) > maxPortsPerRule {
-			return nil
+	}
+	ports := make([]int, 0, total)
+	for _, r := range ranges {
+		for p := r.Lo; p <= r.Hi; p++ {
+			ports = append(ports, p)
 		}
 	}
 	return ports

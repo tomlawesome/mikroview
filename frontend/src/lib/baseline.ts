@@ -26,27 +26,10 @@
 // reasoned about without a component tree. Same split as reach.ts and
 // its own state module.
 
-/** One line the server judged off-baseline today. */
-export interface OffBaselineLine {
-  key: string
-  srcIp: string
-  dstIp: string
-  /** null when the event carried no destination port -- 0 is not a port. */
-  port: number | null
-  proto: string
-  /** How many events on this line today, not all time. */
-  count: number
-  /** Epoch ms of the first event on this line today. */
-  firstSeenToday: number
-  /** The worst verdict this line drew today. */
-  outcome: 'accept' | 'drop'
-}
+import type { OffBaselineLine, OffBaselineResponse } from './api.gen'
 
-/** The threshold the server applied: seen on `days` of the last `of`. */
-interface BaselineConfig {
-  days: number
-  of: number
-}
+/** One line the server judged off-baseline today. */
+export type { OffBaselineLine }
 
 /**
  * The whole off-baseline answer.
@@ -55,10 +38,7 @@ interface BaselineConfig {
  * days" using the numbers the server actually used, rather than a
  * hard-coded pair that could drift out of step with the deployment.
  */
-export interface OffBaseline {
-  config: BaselineConfig
-  generatedAt: number
-  count: number
+export interface OffBaseline extends Omit<OffBaselineResponse, 'hostQuietAfterMs' | 'lines'> {
   lines: readonly OffBaselineLine[]
 }
 

@@ -29,8 +29,8 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
+
+	"github.com/tomlawesome/mikroview/internal/textcheck"
 )
 
 // MaxCommentRunes is how long a kept backup's comment may be. Counted
@@ -40,7 +40,8 @@ const MaxCommentRunes = 120
 
 var (
 	// ErrBadComment is a refusal reason: a kept backup's comment is
-	// missing, too long, or carries control characters. Saying why is
+	// missing, too long, or carries a character internal/textcheck
+	// refuses. Saying why is
 	// the point of keeping one, so an empty comment is refused rather
 	// than stored (#1126).
 	ErrBadComment = fmt.Errorf("backupvault: a kept backup needs a comment of 1 to %d characters saying why", MaxCommentRunes)
@@ -49,20 +50,16 @@ var (
 	ErrAlreadyProtected = errors.New("backupvault: that generation is already kept")
 )
 
-// checkComment validates and normalises one comment.
+// checkComment validates and normalises one comment: trimmed, then held
+// to internal/textcheck's rule (#1510). Unsafe characters are refused
+// rather than stripped: this line is rendered as a single line beside
+// the date and size and lands in the audit trail, and a newline, an
+// escape sequence, a bidi override or a line separator in it is either
+// a mistake or an attempt at one.
 func checkComment(comment string) (string, error) {
 	comment = strings.TrimSpace(comment)
-	if comment == "" || utf8.RuneCountInString(comment) > MaxCommentRunes {
+	if !textcheck.Safe(comment, MaxCommentRunes, false) {
 		return "", ErrBadComment
-	}
-	for _, r := range comment {
-		// Control characters are refused rather than stripped: this
-		// line is rendered as a single line beside the date and size,
-		// and a newline or an escape sequence in it is either a
-		// mistake or an attempt at one.
-		if unicode.IsControl(r) {
-			return "", ErrBadComment
-		}
 	}
 	return comment, nil
 }

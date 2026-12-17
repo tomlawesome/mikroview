@@ -19,18 +19,7 @@
 // learn (item 4) -> permit one place, then fence the rest -> edit its
 // name (item 5) -> remove it (item 5, round 28's arm/confirm gesture).
 
-import { session, feedRaw, feedPortScan, check, done, goTo, waitForFlag, tokenMint } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
-
-async function api(page, method, path, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  return { status: res.status(), body: res.status() < 400 ? await res.json() : null }
-}
+import { session, feedRaw, feedPortScan, check, done, goTo, waitForFlag, tokenMint, api, URL_BASE } from './live-browser.mjs'
 
 // A source unused by every other scenario in this directory (#590's
 // collision reasoning), so a stray match from an unrelated flag can
@@ -55,9 +44,9 @@ feedPortScan(20, SCAN_IP)
 // before item 4 ever gets a chance to show it. Push one logging rule
 // first so this scenario does not depend on what an earlier one left
 // behind, rather than assuming a clean slate.
-const device = (await api(page, 'GET', '/api/devices')).body?.devices?.[0]?.id
+const device = (await api(page.request, 'GET', '/api/devices')).body?.devices?.[0]?.id
 check(!!device, `the instance reports a device (${device})`)
-const coverageToken = await api(page, 'POST', '/api/tokens', tokenMint({ name: 'manage-coverage', kind: 'ingest', device }))
+const coverageToken = await api(page.request, 'POST', '/api/tokens', tokenMint({ name: 'manage-coverage', kind: 'ingest', device }))
 check(coverageToken.status === 201, `an ingest token is issued (${coverageToken.status})`)
 const pushedCoverage = await fetch(`${URL_BASE}/api/ingest/routeros`, {
   method: 'POST',
@@ -138,7 +127,7 @@ await rowFor(NAME).waitFor({ timeout: 10000 })
 // safe: waitFor above throws on timeout
 check(true, 'start watching creates a real entry and the draft closes')
 
-const created = await api(page, 'GET', '/api/definitions')
+const created = await api(page.request, 'GET', '/api/definitions')
 const entry = (created.body?.definitions ?? []).find((d) => d.expectation?.source?.mac?.toLowerCase() === MAC)
 check(!!entry, 'the created definition is a real, fenced (inverted) expectation')
 check(entry?.expectation?.observing === true, 'a new fenced watch starts observing, per #243 -- it learns before it fires')
@@ -162,7 +151,7 @@ feedRaw(line2)
 let observedCount = 0
 for (let i = 0; i < 80 && observedCount < 2; i++) {
   await page.waitForTimeout(250)
-  const got = await api(page, 'GET', '/api/definitions')
+  const got = await api(page.request, 'GET', '/api/definitions')
   const d = (got.body?.definitions ?? []).find((x) => x.id === entry?.id)
   observedCount = d?.expectation?.observed?.length ?? 0
 }
@@ -263,7 +252,8 @@ await rowFor(RENAMED).waitFor({ state: 'detached', timeout: 10000 })
 // safe: waitFor above throws on timeout
 check(true, 'the second click actually removes the watch')
 
-const afterDelete = await api(page, 'GET', '/api/definitions')
+const afterDelete = await api(page.request, 'GET', '/api/definitions')
+check(afterDelete.status === 200, `the definitions list is readable after the delete (${afterDelete.status})`)
 check(
   !(afterDelete.body?.definitions ?? []).some((d) => d.id === entry?.id),
   'the entry is really gone server-side, not just hidden client-side',

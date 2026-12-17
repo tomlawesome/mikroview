@@ -238,19 +238,12 @@ func (d *globalSpikeDefinition) Learning(now time.Time) (LearningState, bool) {
 // one clump but is timestamped across a minute reads differently to each,
 // and the corpus's timestamps are the more truthful of the two.
 func (d *globalSpikeDefinition) Replay(corpus Corpus, candidate Params) (Result, error) {
-	multiplier, minEPS := d.multiplier, d.minEPS
-	if len(candidate) > 0 {
-		validated, err := ValidateParams(globalSpikeReplaySchema, candidate)
-		if err != nil {
-			return Result{}, fmt.Errorf("engine: definition %q: replay candidate params: %w", d.def.ID, err)
-		}
-		if raw, ok := validated["multiplier"]; ok {
-			multiplier = toFloat(raw)
-		}
-		if raw, ok := validated["minEPS"]; ok {
-			minEPS = toFloat(raw)
-		}
+	overrides, err := applyReplayParams(d.def.ID, globalSpikeReplaySchema, candidate)
+	if err != nil {
+		return Result{}, err
 	}
+	multiplier := overrides.Float("multiplier", d.multiplier)
+	minEPS := overrides.Float("minEPS", d.minEPS)
 
 	// One CountRing over the EPS window reproduces
 	// eventsPerSecondLocked's "events in the last N seconds" exactly,

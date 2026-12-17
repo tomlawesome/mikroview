@@ -136,7 +136,7 @@ func newLegacyInstall(t *testing.T) *legacyInstall {
 
 // newLegacyInstallSealed writes the same documents as the previous release
 // sealed them under the key: mikroview's encrypted file backend, bound to
-// the file's path.
+// the store name (the current binding, not the pre-#1450 path binding).
 func newLegacyInstallSealed(t *testing.T) *legacyInstall {
 	t.Helper()
 	l := buildLegacy(t)

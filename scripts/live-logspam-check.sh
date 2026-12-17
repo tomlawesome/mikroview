@@ -20,13 +20,9 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO"
 . "$REPO/scripts/live-stores.sh"
 . "$REPO/scripts/live-slot.sh"
-. "$REPO/scripts/live-web-dist.sh"
+. "$REPO/scripts/lib/live-standalone.sh"
 
 DIR="$(mktemp -d)"
-cleanup() {
-  [ -n "${PID:-}" ] && kill "$PID" 2>/dev/null || true
-  rm -rf "$DIR"
-}
 trap cleanup EXIT
 
 # Ports come from the shared standalone allocator (live-slot.sh), not a
@@ -50,30 +46,11 @@ $(mv_history_key_block "$DIR")
 devices: [{id: live-router, name: Live Router, sourceIp: 127.0.0.1}]
 EOF
 
-# The embedded frontend only needs to exist for the build; rebuild it
-# only when it's genuinely missing, since this check is about the
-# listener, not the UI.
-if [ ! -f web/dist/index.html ]; then
-  ( cd frontend && npm run build >/dev/null 2>&1 )
-  mv_rebuild_web_dist
-fi
-# -buildvcs=false: throwaway binary, nothing reads its VCS stamp, and
-# stamping fails outright in a linked git worktree (#357).
-go build -buildvcs=false -o "$DIR/mikroview" .
+build_once
 
-MIKROVIEW_CONFIG="$DIR/cfg.yaml" "$DIR/mikroview" > "$DIR/server.log" 2>&1 &
-PID=$!
+start_server
 
-up=0
-for _ in $(seq 1 40); do
-  if curl -fsS -k "https://127.0.0.1:$HTTP_PORT/api/healthz" >/dev/null 2>&1; then up=1; break; fi
-  sleep 0.25
-done
-if [ "$up" -ne 1 ]; then
-  echo "FAIL: server never came up"
-  tail -20 "$DIR/server.log"
-  exit 1
-fi
+wait_healthz_or_fail "$HTTP_PORT"
 
 # 20 sockets from one source against a per-source limit of 8: the first
 # 8 hold slots (no TLS handshake needed -- slots are counted at accept),
@@ -99,7 +76,6 @@ for s in held:
 PY
 
 fail=0
-say() { printf '  %-5s %s\n' "$1" "$2"; }
 
 lines=$(grep -c "per-source connection limit" "$DIR/server.log" || true)
 rejected=$((ATTEMPTS - 8))

@@ -79,6 +79,7 @@
   // that omits it is not the rule table. It stays unnameable: the row
   // is plain dim text with no rename affordance, for every tier.
   import { onMount } from 'svelte'
+  import { operatorRules } from '../lib/dynamicRule'
   import GhostRows from './GhostRows.svelte'
   import FailureLine from './FailureLine.svelte'
   import { couldNot } from '../lib/plainWords'
@@ -86,7 +87,7 @@
   import { appState } from '../lib/state.svelte'
   import { authState } from '../lib/auth.svelte'
   import { dossierState } from '../lib/dossier.svelte'
-  import { flagsState } from '../lib/flags.svelte'
+  import { flagsState, targetParts } from '../lib/flags.svelte'
   import { watchlistState } from '../lib/watchlist.svelte'
   import { zonesState } from '../lib/zones.svelte'
   import { familyOf } from '../lib/flagPalette'
@@ -106,6 +107,7 @@
   import { formatLastHeard, formatSpacedAge, formatHM } from '../lib/format'
   import {
     deleteContract,
+    deleteHalfSucceeded,
     deviceState,
     loggingLeftovers,
     multihomedEcho,
@@ -193,25 +195,30 @@
   // the routers, because this is the screen an admin's deck actually
   // draws for the fleet view (deckCards.ts, #785) and GET
   // /api/devices/refused is admin-only -- the strip Fleet.svelte
-  // originally carried could be reached by nobody. Read on the fleet's
-  // own signature like the unattributed sources above; a failed read
-  // leaves the list empty, since these cards explain a silence rather
-  // than being one.
+  // originally carried could be reached by nobody. Read again on every 5s
+  // poll (#1630), not on deviceSignature: a newly refused address changes
+  // no router. The poll replaces appState.devices each time, which is what
+  // reruns this. A failed read leaves the cards as they are, and an answer
+  // older than the one shown is dropped.
   const isAdmin = $derived(authState.isAdmin)
   let refused = $state<RefusedSender[]>([])
+  let refusedAsked = 0
+  let refusedShown = 0
   $effect(() => {
-    void deviceSignature
+    void appState.devices
+    const ask = ++refusedAsked
     if (!isAdmin) {
+      refusedShown = ask
       refused = []
       return
     }
     fetchRefusedSenders()
       .then((list) => {
+        if (ask < refusedShown) return
+        refusedShown = ask
         refused = list
       })
-      .catch(() => {
-        refused = []
-      })
+      .catch(() => {})
   })
 
   // Re-enrol… opens the router ledger at Send logs for one router with
@@ -234,10 +241,16 @@
   let deletingId = $state<string | null>(null)
   let deleteError = $state<string | null>(null)
   let deleteBusy = $state(false)
+  // A delete that half-succeeded (#1547 A3-F5): the router is gone, so
+  // its card and the confirm step with it, but its key still works. The
+  // warning has to outlive the card, so it sits above the router row,
+  // naming the router whose key is still live, until it is dismissed.
+  let removedWarning = $state<string | null>(null)
 
   function startDelete(deviceId: string) {
     deletingId = deviceId
     deleteError = null
+    removedWarning = null
   }
 
   function cancelDelete() {
@@ -250,9 +263,13 @@
     deleteError = null
     try {
       const err = await deleteDevice(deviceId)
-      if (err) {
+      if (err && !deleteHalfSucceeded(err)) {
         deleteError = couldNot('remove', 'this router', err)
         return
+      }
+      if (err) {
+        const d = appState.devices.find((x) => x.id === deviceId)
+        removedWarning = `${d?.name || d?.sourceIp || deviceId}: ${err}`
       }
       deletingId = null
       await appState.refreshDevicesAndStats().catch(() => {})
@@ -308,7 +325,7 @@
       fetchRouterAddresses(deviceId).catch(() => null),
     ])
     routerDetail[deviceId] = {
-      ruleCount: rules?.available ? rules.rules.length : null,
+      ruleCount: rules?.available ? operatorRules(rules.rules).length : null,
       zoneCount: addrs?.available ? new Set(addrs.rules.map((a) => a.interface)).size : null,
       lastPush: rules?.updatedAt ?? addrs?.updatedAt ?? null,
     }
@@ -417,7 +434,7 @@
         continue
       }
       if (familyOf(f.type).mark !== '✱') continue
-      const addr = f.target.replace(/ -> port \d+$/, '')
+      const addr = targetParts(f).source
       alarmsByAddress.set(addr, (alarmsByAddress.get(addr) ?? 0) + 1)
     }
     // One watch can be reached by three keys -- its destination IP, its
@@ -807,6 +824,10 @@
   <div class="opwrap"><div class="opanel">
     <div class="og">
       <h3>routers — every one that pushes here</h3>
+        {#if removedWarning}
+          <FailureLine text={removedWarning} />
+          <button type="button" class="row-action" onclick={() => (removedWarning = null)}>dismiss</button>
+        {/if}
         <div class="fcards">
           {#each registeredRouters as d (d.id)}
             {@const st = deviceState(d, appState.now)}

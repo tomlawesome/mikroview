@@ -35,23 +35,27 @@ CODE_KEY = ".code_paths"
 
 
 def glob_re(pat):
-    out, i = "", 0
-    while i < len(pat):
-        if pat.startswith("**/", i):
-            out += "(?:[^/]+/)*"
-            i += 3
-        elif pat.startswith("**", i):
-            out += ".*"
-            i += 2
-        elif pat[i] == "*":
-            out += "[^/]*"
-            i += 1
-        elif pat[i] == "?":
-            out += "[^/]"
-            i += 1
-        else:
-            out += re.escape(pat[i])
-            i += 1
+    """One glob as an anchored regex, segment by segment, the same rule as
+    globToRegExp in scripts/ci-reuse-inputs.js (cases: scripts/glob-cases.json).
+    A segment that is exactly `**` is whole path segments (one or more at the
+    end, zero or more before another segment); `**` inside a longer segment is
+    two `*`s; nothing but `**` crosses a `/`."""
+    segs = pat.split("/")
+    out = ""
+    for i, seg in enumerate(segs):
+        last = i == len(segs) - 1
+        if seg == "**":
+            out += "(?:[^/]+/)*[^/]+" if last else "(?:[^/]+/)*"
+            continue
+        for ch in seg:
+            if ch == "*":
+                out += "[^/]*"
+            elif ch == "?":
+                out += "[^/]"
+            else:
+                out += re.escape(ch)
+        if not last:
+            out += "/"
     return re.compile("^" + out + "$")
 
 

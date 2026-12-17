@@ -9,9 +9,7 @@
 // request came back 401" is exercised only by running it -- and this
 // project's history is that those layers are where the defects live.
 
-import { session, check, done, tokenMint } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, check, done, tokenMint, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
 const { page } = await session()
 
@@ -19,7 +17,7 @@ const { page } = await session()
 // CSRF header included, rather than reaching into the store.
 async function createToken(body) {
   const res = await page.request.post(`${URL_BASE}/api/tokens`, {
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+    headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
     data: tokenMint(body),
   })
   return { status: res.status(), body: res.status() < 400 ? await res.json() : null }
@@ -51,7 +49,7 @@ check(!ingest.body?.expiresAt, 'an ingest token sent expiresAt "never" reports n
 // next successful mint releases it.
 {
   const res = await page.request.post(`${URL_BASE}/api/tokens`, {
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+    headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
     data: { name: 'live-no-password', kind: 'api' },
   })
   check(res.status() === 401 || res.status() === 400, `a token request with no password is refused (${res.status()})`)
@@ -98,7 +96,7 @@ check(
 // Revocation is what an operator reaches for when a router is
 // compromised, so it has to work on the new kind too.
 const revoked = await page.request.delete(`${URL_BASE}/api/tokens/${ingest.body.id}`, {
-  headers: { 'X-Requested-With': 'mikroview' },
+  headers: { ...REQUESTED_WITH },
 })
 check(revoked.status() === 200, `an ingest token can be revoked (${revoked.status()})`)
 

@@ -60,7 +60,7 @@ jobs in pipeline order, so a preview push also checks that its commit is still
 `preview`'s head (`git ls-remote`) and fails, publishing nothing, when a newer
 push has superseded it. That is how an older pipeline is kept from rolling
 `:preview` back. Tags skip the check: a tag names one commit for good.
-`latest` is not a GitLab registry tag: it stays GHCR's, moved by GitHub on the highest
+`latest` is not a GitLab registry tag: it stays GHCR's, moved by GitLab's `publish:ghcr` job on the highest
 release tag (below).
 
 To check an image in the GitLab registry by hand (registry login needed):
@@ -115,9 +115,8 @@ the GHCR digest, adds the keyless signature there and verifies it.
 `preview` and `latest` never name a digest that is not signed and attested on
 GHCR: a copy, signature or attestation that fails stops `publish:ghcr` before
 step 4, so they keep their previous digest. Re-run the job, then the GitHub
-workflow. `docker.yml` is `workflow_dispatch` only and
-is deleted once two preview publishes and one release have gone through this
-path.
+workflow. The old `docker.yml` was deleted (#1482) after two preview
+publishes and one release went through this path.
 
 Owner steps, none of which an assistant can do:
 
@@ -161,25 +160,56 @@ So **no Docker socket is mounted into the signing job, and none should be.**
 The signing runner is the better-protected half of the pair; handing it
 daemon access to earn a digest lookup would be a poor trade.
 
+## The signing tools image (#1613)
+
+`sign:release-digest` and `publish:ghcr` hold the cosign key and the GHCR
+token, so they install nothing while they run. Their tools (bash,
+coreutils, curl, git, python3) are baked into
+`ci-tools-signing.Dockerfile`, built from the same digest-pinned docker
+CLI base the jobs used before, by `build:ci-tools-signing` into
+`registry.tomlawson.io/ai/mikroview/ci-tools-signing`. The image is this
+project's own and is not shared. The jobs name it by a digest committed in
+`.gitlab-ci.yml`, never by a tag or by the pipeline that built it.
+
+`build:ci-tools-signing` runs on `dev` when the Dockerfile changes, or by
+hand (play button on a `dev` pipeline). It pushes `df-<sha of the
+Dockerfile>` and prints the digest in its last lines.
+
+To adopt a build (the first time, and after any Dockerfile or base bump):
+
+1. Run the build job and copy the printed `sha256:` digest.
+2. In `.gitlab-ci.yml`, set `image:` of both `sign:release-digest` and
+   `publish:ghcr` to `registry.tomlawson.io/ai/mikroview/ci-tools-signing@sha256:<digest>`.
+3. Delete the `apk add` line in each job. Both jobs read the image from
+   this project's registry, so the signing runner must be able to pull it
+   (the job token reads it; the owner confirms on the first run).
+
+The first build was adopted on 2026-12-04 (#1613).
+
+Renovate moves the `FROM` digest in the Dockerfile (its `dockerfile`
+manager matches `*.Dockerfile`) but cannot move the digest in the two
+`image:` lines, since it has no credentials for this registry: a base bump
+means repeating the steps above.
+
 ## Owner-only setup on the runner host
 
 Assistants cannot do any of this: it needs `sudo` on `gitlab-runners`.
 
-The host's Docker is **rootless**, run by `gitlab-runner` (uid 988). Root
-inside the job container is uid 988 on the host, so root-owned key material
+The signing runner's Docker is **rootless**, run by `gitlab-signer` (uid 1002). Root
+inside the job container is uid 1002 on the host, so root-owned key material
 is unreadable there — it reads as `nobody`. The key must be owned by
-`gitlab-runner`, not by root.
+`gitlab-signer`, not by root.
 
 ```sh
-install -d -m 0700 -o gitlab-runner -g gitlab-runner /etc/mikroview-signing
-install -m 0600 -o gitlab-runner -g gitlab-runner /path/to/cosign.key \
+install -d -m 0700 -o gitlab-signer -g gitlab-signer /etc/mikroview-signing
+install -m 0600 -o gitlab-signer -g gitlab-signer /path/to/cosign.key \
   /etc/mikroview-signing/cosign.key
 ( umask 077 && IFS= read -r -s -p 'key password: ' p && \
   printf '%s' "$p" > /etc/mikroview-signing/password ); echo
-chown gitlab-runner:gitlab-runner /etc/mikroview-signing/password
+chown gitlab-signer:gitlab-signer /etc/mikroview-signing/password
 ( umask 077 && IFS= read -r -s -p 'GHCR token: ' t && \
   printf '%s' "$t" > /etc/mikroview-signing/ghcr-token ); echo
-chown gitlab-runner:gitlab-runner /etc/mikroview-signing/ghcr-token
+chown gitlab-signer:gitlab-signer /etc/mikroview-signing/ghcr-token
 ```
 
 `read -s` keeps the password and the token off the command line and out of shell history.
@@ -193,8 +223,8 @@ After creating the directory, restart that user's Docker once. It kills any
 job then running on the host.
 
 ```sh
-sudo -u gitlab-runner XDG_RUNTIME_DIR=/run/user/988 \
-  DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/988/bus \
+sudo -u gitlab-signer XDG_RUNTIME_DIR=/run/user/1002 \
+  DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1002/bus \
   systemctl --user restart docker
 ```
 
@@ -208,7 +238,7 @@ not exist:
 
 ```toml
 [runners.docker]
-  host = "unix:///run/user/988/docker.sock"
+  host = "unix:///run/user/1002/docker.sock"
   volumes = ["/etc/mikroview-signing:/etc/mikroview-signing:ro", "/cache"]
 ```
 
@@ -230,7 +260,7 @@ sudo sh -c 'cd /etc/mikroview-signing || { echo "DIR MISSING"; exit 1; }; \
     && echo "PAIRING OK" || echo "PAIRING FAIL - got: ${h:-nothing}"'
 ```
 
-All three files should be owned by `gitlab-runner`, and the pairing should pass.
+All three files should be owned by `gitlab-signer`, and the pairing should pass.
 If cosign is not installed on that host the file checks still stand, and the
 job does the real pairing check the first time it runs.
 
@@ -238,53 +268,14 @@ Until the key material is in place, `sign:release-digest` fails at its
 preflight naming the path it could not find, before it touches the registry.
 `publish:channel` then never runs, so no image is published unsigned.
 
-## Exercising the signing job without cutting a release
+## Running the signing job again
 
-A `v*` tag on this project **is** a release: the tag pipeline publishes it, and
-the mirror job pushes it to GitHub. So there is no throwaway tag that
-exercises signing without also cutting a release.
-
-Instead `sign:release-digest` can be started by hand against an
-already-published tag in this project's registry
-(`registry.tomlawson.io/ai/mikroview:<tag>`, since #1472), and attests no SBOM.
-
-**Since #1472 it signs only the digest this pipeline's own `publish:image`
-tested and recorded.** A tag is never signed on its own say-so, because any job
-token can move a tag in that registry. It refuses without that evidence
-("publish:image must run and pass first") and refuses a tag that resolves to
-any other digest ("not the recorded …"). A hand-started `SIGN_TAG` pipeline
-runs no `publish:image`, so in practice the exercise now always refuses, and
-no longer proves anything beyond the key mount and the refusal itself. To
-re-sign an image, run a fresh publishing pipeline. `SIGN_TAG` is on the same `never` lists as
-`CHR_EXERCISE` and `CHR_WATCH`, so triggering it does not re-run all of dev
-(#951).
-
-**`SIGN_TAG` is the only variable.** Naming a tag by hand is already
-unambiguous intent, so an extra on/off switch beside it was one more name to
-spell correctly and nothing else -- and it was misspelled on the first attempt
-(pipeline 1483, 2026-09-22), which quietly ran the whole of dev and signed
-nothing. If the job does not appear in a manual run, the variable name is the
-first thing to check.
-
-Owner decision, 2026-09-22: exercise it by **signing v0.6.0's digest for
-real**, rather than dry-running, so the GHCR write and the signature push are
-proved as well as the key mount and the digest lookup. Signing an
-already-published release adds a valid second signature to it and changes
-nothing about what that release contains.
-
-Run it from the GitLab web UI, on a **protected** branch -- the signing runner
-refuses unprotected refs, so `dev` works and a feature branch does not -- with:
-
-| Variable | Value |
-| --- | --- |
-| `SIGN_TAG` | the published tag to sign, e.g. `v0.6.0` |
-
-Only `sign:release-digest` should run. If other jobs appear, `SIGN_TAG` did not
-reach the pipeline.
-
-On a publishing pipeline there is no `SIGN_TAG` and the job signs the digest
-`publish:image` recorded; without that evidence the script refuses rather than
-sign something it guessed.
+There is no by-hand start. The `SIGN_TAG` exercise pipeline (#1309) is gone
+(#1615): it let whoever started a web or API pipeline run the job that holds
+the signing key, and since #1472 it signed nothing a publishing pipeline would
+not. `sign:release-digest` runs only in a publishing pipeline, and the script
+reads its `MV_*` test overrides only outside CI. To re-sign an image, run a
+fresh publishing pipeline.
 
 A retry is a no-op, not a second signature: before signing, the script asks
 `cosign verify --key cosign.pub` about the digest and skips with `already

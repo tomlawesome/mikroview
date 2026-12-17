@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tomlawesome/mikroview/internal/ingest"
+	"github.com/tomlawesome/mikroview/internal/portspec"
 	"github.com/tomlawesome/mikroview/internal/store"
 )
 
@@ -47,6 +48,8 @@ const maxSelectedPorts = 64
 // interface conditions, which is what decides where the door is drawn:
 // a rule that drops stops the packet on the way in, a rule that accepts
 // opens the way out, and the map places the two accordingly.
+//
+//apitype:export PortDoor
 type portDoor struct {
 	Device string `json:"device"`
 	// Label is the rule as an operator would name it in RouterOS --
@@ -79,6 +82,7 @@ type portSelection struct {
 	Label string `json:"label"`
 }
 
+//apitype:export PortsResponse
 type portsResponse struct {
 	GeneratedAt int64 `json:"generatedAt"`
 	// WindowSeconds is the event buffer's own window -- the "in the
@@ -169,6 +173,8 @@ func (s *Server) handlePorts(w http.ResponseWriter, r *http.Request) {
 // actually answer, and what. Traffic only, the same seen/policy split
 // portsResponse keeps -- there is no door here, because the lens makes
 // no claim about what a pushed rule permits, only about what was seen.
+//
+//apitype:export ServingResponse
 type servingResponse struct {
 	GeneratedAt int64 `json:"generatedAt"`
 	// WindowSeconds is the same "in the window" the pill and the port
@@ -217,34 +223,24 @@ func parsePortSelection(w http.ResponseWriter, spec string) ([]int, bool) {
 		out = append(out, p)
 		return len(out) <= maxSelectedPorts
 	}
-	for _, part := range strings.Split(spec, ",") {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
+	const grammar = "ports and ranges between 1 and 65535, comma separated"
+	ranges, err := portspec.Parse(spec)
+	if err != nil {
+		badQueryParam(w, "port", grammar)
+		return nil, false
+	}
+	for _, r := range ranges {
+		// A typed port starts at 1: 0 is RouterOS grammar, not a port
+		// anyone can select here.
+		if r.Lo < 1 {
+			badQueryParam(w, "port", grammar)
+			return nil, false
 		}
-		if lo, hi, isRange := strings.Cut(part, "-"); isRange {
-			loN, err1 := strconv.Atoi(strings.TrimSpace(lo))
-			hiN, err2 := strconv.Atoi(strings.TrimSpace(hi))
-			if err1 != nil || err2 != nil || loN < 1 || hiN < loN || hiN > 65535 {
-				badQueryParam(w, "port", "ports and ranges between 1 and 65535, comma separated")
+		for p := r.Lo; p <= r.Hi; p++ {
+			if !add(p) {
+				badQueryParam(w, "port", "at most "+strconv.Itoa(maxSelectedPorts)+" ports")
 				return nil, false
 			}
-			for p := loN; p <= hiN; p++ {
-				if !add(p) {
-					badQueryParam(w, "port", "at most "+strconv.Itoa(maxSelectedPorts)+" ports")
-					return nil, false
-				}
-			}
-			continue
-		}
-		n, err := strconv.Atoi(part)
-		if err != nil || n < 1 || n > 65535 {
-			badQueryParam(w, "port", "ports and ranges between 1 and 65535, comma separated")
-			return nil, false
-		}
-		if !add(n) {
-			badQueryParam(w, "port", "at most "+strconv.Itoa(maxSelectedPorts)+" ports")
-			return nil, false
 		}
 	}
 	sort.Ints(out)
@@ -301,12 +297,11 @@ func (s *Server) namedPorts(device string) map[int]bool {
 				continue
 			}
 			for _, part := range strings.Split(string(rule.DstPort), ",") {
-				part = strings.TrimSpace(part)
-				if part == "" || strings.Contains(part, "-") {
+				if strings.Contains(part, "-") {
 					continue
 				}
-				if n, err := strconv.Atoi(part); err == nil && n >= 1 && n <= 65535 {
-					out[n] = true
+				if r, err := portspec.Parse(part); err == nil && r[0].Lo >= 1 {
+					out[r[0].Lo] = true
 				}
 			}
 		}
@@ -399,14 +394,16 @@ func (s *Server) routerDevices(device string) []string {
 // Found is false when nothing in the window matches what was asked for
 // -- an honest miss the map says in words, rather than an empty trace
 // drawn as though the line had gone nowhere.
+//
+//apitype:export TraceResponse
 type traceResponse struct {
 	Found bool `json:"found"`
 	// Verdict is "accepted" for a line the router let through and
 	// "refused" for one it stopped. Anything else the parser could not
 	// classify as either travels as "" and the map draws no verdict
 	// colour rather than picking one.
-	Verdict string       `json:"verdict,omitempty"`
-	Event   *store.Event `json:"event,omitempty"`
+	Verdict traceVerdictWord `json:"verdict,omitempty"`
+	Event   *store.Event     `json:"event,omitempty"`
 	// Like is how many more events in the window are on the same line --
 	// the crumb's "and 13 more like it", already the count *minus this
 	// one*, so nothing has to subtract on the far side.
@@ -462,7 +459,7 @@ func (s *Server) handleTrace(w http.ResponseWriter, r *http.Request) {
 	}
 	if v := qs.Get("port"); v != "" {
 		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 || n > 65535 {
+		if err != nil || n < 1 || !portspec.Valid(n) {
 			badQueryParam(w, "port", "a port between 1 and 65535")
 			return
 		}
@@ -477,7 +474,7 @@ func (s *Server) handleTrace(w http.ResponseWriter, r *http.Request) {
 		q.Since = t
 	}
 	if q.ID == 0 && q.In == "" && q.Out == "" && q.Port == 0 && q.SrcIP == "" && q.DstIP == "" && !q.NoOut {
-		http.Error(w, "trace needs an event id, or a pair to look one up by", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "trace needs an event id, or a pair to look one up by")
 		return
 	}
 
@@ -506,12 +503,20 @@ func (s *Server) handleTrace(w http.ResponseWriter, r *http.Request) {
 // has ink for. A log, mark or NAT line is neither: it says what kind of
 // rule logged the packet, not whether the packet passed, so it travels
 // as no verdict at all rather than being coloured as one.
-func traceVerdict(a store.Action) string {
+// traceVerdictWord is traceResponse.Verdict's vocabulary.
+type traceVerdictWord string
+
+const (
+	traceAccepted traceVerdictWord = "accepted"
+	traceRefused  traceVerdictWord = "refused"
+)
+
+func traceVerdict(a store.Action) traceVerdictWord {
 	switch a {
 	case store.ActionAccept:
-		return "accepted"
+		return traceAccepted
 	case store.ActionDrop, store.ActionReject:
-		return "refused"
+		return traceRefused
 	default:
 		return ""
 	}

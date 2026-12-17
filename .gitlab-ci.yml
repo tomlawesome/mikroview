@@ -110,7 +110,7 @@ workflow:
     - !reference [.catchup-check, job_rule]
     - if: $CI_PIPELINE_SOURCE == "schedule"
       when: never
-    - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && ($CHR_EXERCISE == "true" || $CHR_WATCH == "true" || $RENOVATE == "true" || $SIGN_TAG != "")
+    - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && ($CHR_EXERCISE == "true" || $CHR_WATCH == "true" || $RENOVATE == "true")
       when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == "dev"
@@ -216,6 +216,7 @@ workflow:
   - "**/*.yaml"
   - "**/*.toml"
   - ".shellcheckrc"
+  - ".gitattributes"
   - "**/*.sh"
   - "**/*.bash"
   - "**/*.py"
@@ -277,7 +278,7 @@ workflow:
     - !reference [.catchup-check, job_rule]
     - if: $CI_PIPELINE_SOURCE == "schedule"
       when: never
-    - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && ($CHR_EXERCISE == "true" || $CHR_WATCH == "true" || $RENOVATE == "true" || $SIGN_TAG != "")
+    - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && ($CHR_EXERCISE == "true" || $CHR_WATCH == "true" || $RENOVATE == "true")
       when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       changes: *code_paths
@@ -302,7 +303,7 @@ workflow:
     - !reference [.catchup-check, job_rule]
     - if: $CI_PIPELINE_SOURCE == "schedule"
       when: never
-    - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && ($CHR_EXERCISE == "true" || $CHR_WATCH == "true" || $RENOVATE == "true" || $SIGN_TAG != "")
+    - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && ($CHR_EXERCISE == "true" || $CHR_WATCH == "true" || $RENOVATE == "true")
       when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       exists: ["frontend/package.json"]
@@ -353,6 +354,10 @@ workflow:
   rules:
     - !reference [.batch-intake, job_rule]
     - !reference [.dev_or_mr_code_frontend, rules]
+
+# A merge request into preview: the one rule most test and gate jobs add beside
+# their .dev_or_mr* ones. A scalar anchor, because some uses add `changes:`.
+.on_preview_mr: &on_preview_mr '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview"'
 
 # #1472: the two pipelines that publish the product image -- a push to
 # preview (a dev -> preview promotion landing) and a push of a v* release
@@ -446,7 +451,7 @@ workflow:
 # fetches; a fixed key (not lockfile- or go.mod-keyed) because nothing in
 # the repo names which fixture versions exist -- the registry does, and
 # the script itself decides what is missing. Both jobs run as root in an
-# unmodified golang:1.27.4 container, so there is no cross-uid risk here.
+# unmodified golang:1.27.5 container, so there is no cross-uid risk here.
 .upgrade_fixtures_cache_entry: &upgrade_fixtures_cache_entry
   key: upgrade-fixtures
   paths:
@@ -478,6 +483,24 @@ workflow:
     exit 0
   fi
 
+# The two lines every Alpine docker job opens with before it may skip: Node
+# (the gate needs it; the image has none) and the gate itself. Used by the
+# jobs that never run on a publishing ref. test:container is the one that
+# does, so it keeps its own copy with the publish-ref skip (#1472) -- see
+# the comment there; the other two (test:install-line, gate:image) have no
+# .publish_ref rule, so the skip would never fire and is absent on purpose.
+.reuse_prelude:
+  script:
+    - apk add --no-cache nodejs >/dev/null
+    - *reuse_gate
+
+# The registry login the publishing and pulling jobs share. The two jobs that
+# log in differently (publish:ghcr pipes printf, not echo; the upgrade
+# fixture job chains the pull onto the login's exit status) keep their own.
+.registry_login:
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+
 # The other half: the proof the next pipeline reads back. The LAST line of
 # a candidate job's `script:`, so it is reached only when everything
 # before it passed -- never in `after_script`, which runs whatever the job
@@ -502,19 +525,21 @@ workflow:
   python3 scripts/merge-coverprofiles.py coverage.out coverage-unit.out coverage-program.out
 
 # ---------------------------------------------------------------------------
-# RELEASE READINESS (#1504). Runs first on a promotion merge request, dev ->
-# preview and preview -> main, and every other job in that pipeline waits
-# for it: by stage order where a job has no needs:, by an optional need where
+# RELEASE READINESS (#1504). Runs first on a dev -> preview merge request,
+# and every other job in that pipeline waits for it: by stage order where a job has no needs:, by an optional need where
 # it has `needs: []` (optional, so pipelines without this job still start
 # those jobs at once). Spec: docs/releases/readiness-checks.md. The checks
 # read the source commit; GIT_DEPTH 0 gives them the history. CI_COMMIT_SHA
 # is the source tip while merged-results pipelines are off; if they are ever
 # turned on, check out $CI_MERGE_REQUEST_SOURCE_BRANCH_SHA instead.
+# A preview -> main merge request never gets a pipeline (its author, a
+# Developer, may not run pipelines on protected preview), so that leg runs
+# as release_readiness:main in preview's push pipeline (#1581).
 # ---------------------------------------------------------------------------
 release_readiness:
   stage: readiness
   tags: [light]
-  image: alpine:3.24
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs: []
   interruptible: false
   timeout: 10m
@@ -523,14 +548,43 @@ release_readiness:
   rules:
     - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && (($CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "dev" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview") || ($CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "preview" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"))'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "dev" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview"'
   before_script:
     - apk add --no-cache git python3 >/dev/null
-    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - !reference [.git_safe, before_script]
   script:
     - git fetch --quiet --tags origin "+refs/heads/$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" "+refs/heads/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
     - git checkout --quiet --detach "$CI_COMMIT_SHA"
     - python3 scripts/release-readiness.py --target "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" --remote origin
+
+# #1581: the main leg's checks, in preview's push pipeline. needs: [] so it
+# starts at once and does not hold up publish:* or sign:release-digest; a red
+# job here turns the pipeline red, which blocks the preview -> main merge.
+# --in-source-pipeline skips check 10 (this is that pipeline). Retried once on
+# a script failure: only the owner may retry a job on protected preview.
+release_readiness:main:
+  stage: sync
+  tags: [light]
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+  needs: []
+  interruptible: false
+  timeout: 10m
+  retry:
+    max: 1
+    when: [script_failure]
+  variables:
+    GIT_DEPTH: 0
+  rules:
+    - !reference [.dev-landing, job_rule]
+    - !reference [.catchup-check, job_rule]
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "preview"'
+  before_script:
+    - apk add --no-cache git python3 >/dev/null
+    - !reference [.git_safe, before_script]
+  script:
+    - git fetch --quiet --tags origin "+refs/heads/preview:refs/remotes/origin/preview" "+refs/heads/main:refs/remotes/origin/main"
+    - git checkout --quiet --detach "$CI_COMMIT_SHA"
+    - python3 scripts/release-readiness.py --target main --remote origin --in-source-pipeline
 
 # ---------------------------------------------------------------------------
 # POLICY — the three-lane promotion order, dev -> preview -> main, with no
@@ -544,7 +598,7 @@ policy:promotion-hop:
   stage: lint
   # Light lane (#949): a shell script, no build.
   tags: [light]
-  image: alpine:3.24
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:
     - {job: release_readiness, optional: true}
   # #952: a gate for the dev -> preview -> main hop; a cancelled-mid-run
@@ -583,7 +637,7 @@ policy:promotion-hop:
 policy:release-surfaces:
   stage: lint
   tags: [light]
-  image: alpine:3.24
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:
     - {job: release_readiness, optional: true}
   interruptible: false
@@ -625,7 +679,7 @@ policy:release-surfaces:
 lint:changed-paths-guard:
   stage: lint
   tags: [light]
-  image: alpine:3.24
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:
     - {job: release_readiness, optional: true}
   <<: *dev_or_mr
@@ -633,7 +687,7 @@ lint:changed-paths-guard:
     GIT_DEPTH: 0
   script:
     - apk add --no-cache git python3 py3-yaml >/dev/null
-    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - !reference [.git_safe, before_script]
     - python3 scripts/ci-changed-paths-guard.py --git
 
 # #1459: reads docs/flakes.md and goes red on a malformed sighting or a
@@ -648,7 +702,7 @@ lint:changed-paths-guard:
 lint:flake-check:
   stage: lint
   tags: [light]
-  image: alpine:3.24
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:
     - {job: release_readiness, optional: true}
   <<: *dev_or_mr
@@ -657,7 +711,7 @@ lint:flake-check:
     # #1456: no tracked text file may spell the owner's name (sha256 only).
     # Reads docs too, so it lives in this docs-inclusive job.
     - apk add --no-cache git nodejs >/dev/null
-    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - !reference [.git_safe, before_script]
     - node --test scripts/names-guard.test.mjs
 
 # The shared check for personal details (ai/agent-infra#32, #1460): one set of
@@ -706,21 +760,35 @@ private-details:
 lint:script-tests:
   stage: lint
   tags: [light]
-  image: alpine:3.24
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:
     - {job: release_readiness, optional: true}
   <<: *dev_or_mr_code
   script:
-    - apk add --no-cache bash git python3 py3-yaml nodejs coreutils >/dev/null
-    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - apk add --no-cache bash git python3 py3-yaml nodejs coreutils openssl jq >/dev/null
+    - !reference [.git_safe, before_script]
     - bash scripts/ci-changed-paths-guard.test.sh
+    # #1645: the test:go-docs package list and -run pattern against the Go tests
+    # that read docs.
+    - bash scripts/ci-docs-tests-guard.test.sh
     - bash scripts/ci-reuse-gate.test.sh
     - bash scripts/gate-remote.test.sh
     - bash scripts/coverage-floor.test.sh
+    - bash scripts/ci-cgroup-sample.test.sh
     - bash scripts/release-readiness.test.sh
     - bash scripts/ci-batch-intake.test.sh
     - bash scripts/merge-coverprofiles.test.sh
     - bash scripts/routeros-chr-open-mr.test.sh
+    - bash scripts/chr-image.test.sh
+    - bash scripts/ci/install-go.test.sh
+    - bash scripts/ci/renovate-notices-commit.test.sh
+    - bash scripts/ci/renovate-branch-guard.test.sh
+    - bash scripts/live-cleanup-wait.test.sh
+    - bash scripts/live-stop.test.sh
+    - bash scripts/live-feed.test.sh
+    - bash scripts/routeros-chr-paste.test.sh
+    - bash scripts/ci-key-jobs-install-nothing.test.sh
+    - bash scripts/ci-trivy-db-download.test.sh
     # #1550: the allow file in the shape the private-details hook accepts,
     # checked by the hook's own allow-shape.awk (fetched from ai/agent-config
     # at a pinned commit) against the mounted rules' ids.
@@ -732,11 +800,14 @@ lint:go:
   needs:
     - {job: release_readiness, optional: true}
   tags: [light]
-  image: golang:1.27.4
+  image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
   <<: [*dev_or_mr_code, *git_safe]
   script:
     - go build ./...
     - go vet ./...
+    # #1530: frontend/src/lib/api.gen.ts must be what the Go API types
+    # generate; on a difference it prints the command that regenerates it.
+    - go run ./scripts/apitypes -check
     - |
       # Count the files first. A broken git makes `git ls-files` print nothing,
       # gofmt then reads stdin instead of a file list, and the check passes
@@ -767,14 +838,14 @@ lint:frontend:
     - {job: release_readiness, optional: true}
   # Light lane (#949): svelte-check and a few node:test files fit in 2 GB.
   tags: [light]
-  image: node:26-alpine
+  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
   <<: [*dev_or_mr_code_frontend, *npm_cache]
   script:
     # The CHR watch suites (scripts/chr-watch) and #1066's reuse gate have
     # node:test suites that no other job runs, so they run here.
     - node --test scripts/chr-watch/*.test.js scripts/ci-reuse-inputs.test.js scripts/ci-reuse-gate.test.js
     - cd frontend
-    - npm ci
+    - npm ci --ignore-scripts
     - npx svelte-check --tsconfig ./tsconfig.app.json
 
 # The approved scanners (#1462, #1463; owner answer 13, 2026-11-15), all
@@ -787,17 +858,27 @@ lint:frontend:
 # package by exact version in frontend/package-lock.json. Renovate reads the
 # image: lines and the package.json pins; see docs/ci-scanners.md.
 
+# The shape the report-first scanners share (#1462, #1463): lint stage, light
+# lane, start at once, cut when superseded, and the report kept as an artifact
+# even when the job fails. Each job adds its own image, rules, script and the
+# artifact paths.
+.lint_report:
+  stage: lint
+  tags: [light]
+  needs:
+    - {job: release_readiness, optional: true}
+  interruptible: true
+  artifacts:
+    when: always
+    expire_in: 30 days
+
 # shellcheck on every *.sh, warning and up. koalaman/shellcheck-alpine has no
 # entrypoint, so the script runs as in any other job; find stands in for
 # git ls-files because the checkout is all there is and the image has no git.
 lint:shellcheck:
-  stage: lint
-  tags: [light]
+  extends: .lint_report
   image: ${CI_IMAGE_CACHE_DOCKERHUB}/koalaman/shellcheck-alpine:v0.11.0@sha256:9955be09ea7f0dbf7ae942ac1f2094355bb30d96fffba0ec09f5432207544002
-  needs:
-    - {job: release_readiness, optional: true}
   <<: *dev_or_mr_code
-  interruptible: true
   # blocking since its findings reached zero (#1462)
   script:
     - rc=0
@@ -805,22 +886,16 @@ lint:shellcheck:
     - cat shellcheck-report.txt
     - exit $rc
   artifacts:
-    when: always
     paths:
       - shellcheck-report.txt
-    expire_in: 30 days
 
 # golangci-lint v2 with .golangci.yml (the standard set plus dupl; gosec is
 # off because security:gosec runs it). GOPRIVATE comes from the global
 # variables, as for lint:go.
 lint:golangci:
-  stage: lint
-  tags: [light]
+  extends: .lint_report
   image: ${CI_IMAGE_CACHE_DOCKERHUB}/golangci/golangci-lint:v2.15.0@sha256:fbfcfd12a6f8d7f1b97b3362ca80fc2a244d46863148c73cb88e7793af96c481
-  needs:
-    - {job: release_readiness, optional: true}
   <<: [*dev_or_mr_code, *git_safe]
-  interruptible: true
   # blocking since its findings reached zero (#1462)
   script:
     - rc=0
@@ -828,22 +903,16 @@ lint:golangci:
     - cat golangci-report.txt
     - exit $rc
   artifacts:
-    when: always
     paths:
       - golangci-report.txt
-    expire_in: 30 days
 
 # ruff with ruff.toml: the defaults plus the S (security) rules, on the
 # checkout's *.py files (ruff skips what .gitignore ignores). The -alpine image
 # has a shell; its default command is ruff, which the script replaces.
 lint:ruff:
-  stage: lint
-  tags: [light]
+  extends: .lint_report
   image: ${CI_IMAGE_CACHE_GHCR}/astral-sh/ruff:0.17.4-alpine@sha256:7a717be3a7cfbef698a9b99e1555add93ec6b195242fe273997683e49b051f51
-  needs:
-    - {job: release_readiness, optional: true}
   <<: *dev_or_mr_code
-  interruptible: true
   # blocking since its findings reached zero (#1462)
   script:
     - rc=0
@@ -851,34 +920,26 @@ lint:ruff:
     - cat ruff-report.txt
     - exit $rc
   artifacts:
-    when: always
     paths:
       - ruff-report.txt
-    expire_in: 30 days
 
 # knip on frontend/ (unused files, exports and dependencies), configured by
 # frontend/knip.jsonc; an exact-version devDependency, installed with npm ci.
 lint:knip:
-  stage: lint
-  tags: [light]
-  image: node:26-alpine
-  needs:
-    - {job: release_readiness, optional: true}
+  extends: .lint_report
+  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
   <<: [*dev_or_mr_code_frontend, *npm_cache]
-  interruptible: true
   # blocking since its findings reached zero (#1463)
   script:
     - cd frontend
-    - npm ci
+    - npm ci --ignore-scripts
     - rc=0
     - npx knip > ../knip-report.txt || rc=$?
     - cat ../knip-report.txt
     - exit $rc
   artifacts:
-    when: always
     paths:
       - knip-report.txt
-    expire_in: 30 days
 
 # jscpd on frontend/src (.jscpd.json). Blocking on new findings (#1463):
 # jscpd runs with exit code 0 and scripts/jscpd-baseline.mjs compares its
@@ -888,25 +949,19 @@ lint:knip:
 # every installed package's registry signature and provenance attestation and
 # fails the job if one is invalid.
 lint:jscpd:
-  stage: lint
-  tags: [light]
-  image: node:26-alpine
-  needs:
-    - {job: release_readiness, optional: true}
+  extends: .lint_report
+  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
   <<: [*dev_or_mr_code_frontend, *npm_cache]
-  interruptible: true
   script:
     - cd frontend
-    - npm ci
+    - npm ci --ignore-scripts
     - npm audit signatures
     - cd ..
     - frontend/node_modules/.bin/jscpd --exit-code 0
     - node scripts/jscpd-baseline.mjs jscpd-report/jscpd-report.json frontend/.jscpd-baseline.txt
   artifacts:
-    when: always
     paths:
       - jscpd-report/
-    expire_in: 30 days
 
 lint:supply-chain-pins:
   stage: lint
@@ -915,7 +970,7 @@ lint:supply-chain-pins:
     - {job: release_readiness, optional: true}
   # Light lane (#949): reads files and a policy; installs only bash and git.
   tags: [light]
-  image: node:26-alpine
+  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
   <<: *dev_or_mr_code
   script:
     # #711: every action SHA and image tag CI uses must be in
@@ -934,7 +989,7 @@ lint:supply-chain-pins:
 test:go:
   stage: test
   # Stays on big: peaks at ~7.2 GB, over the light lane's 6 GB cap.
-  image: golang:1.27.4
+  image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
   # Not gated by #1038, and must not be: five tests read
   # docs/configuration.md and assert on its contents (ca_docs_test.go,
   # migrate_cli_test.go, internal/api/route_docs_test.go,
@@ -974,7 +1029,11 @@ test:go:
     # #1392: -timeout 20m, not the 10m default. internal/api reached
     # 430-600s under -race on the shared runner before #1392 cut its
     # password-hashing cost; the timeout is here to catch a hang, not to
-    # time the suite.
+    # time the suite. By #1698 it had grown to 830-1,086 s here (387 s
+    # serial on a 20-core workstation) and hit the 20 minutes on a busy
+    # runner; its independent tests now run with t.Parallel() and the
+    # fixture admin's password is hashed once per run, which took it to
+    # 124-250 s on that workstation (186 s with -cpu 4).
     #
     # #1451: MIKROVIEW_COVERDIR makes every test that starts the real
     # program (internal/authe2e's binary, internal/api's `go run` of
@@ -1002,10 +1061,48 @@ test:go:
       - coverage-program.out
     expire_in: 1 week
 
+test:go-docs:
+  stage: test
+  # #1645: a merge request into batch-a or batch-b skips test:go (batch
+  # intake: the heavy jobs run once, on the batch-to-dev merge request), so
+  # a README or docs/ edit could break a Go test that asserts on that text
+  # and nobody saw it until the batch merged (!1385 and TestDocsState-
+  # TheMinimumRouterOS). This job runs just those tests, and only there:
+  # everywhere else test:go already runs them. It starts when a file such a
+  # test reads has changed. light, no `-race` and no coverage: it is a few
+  # packages compiled once, not the suite.
+  #
+  # The package list and the -run pattern are variables so that
+  # scripts/ci-docs-tests-guard.py (run by lint:script-tests) can read them:
+  # it goes red when a Go test starts reading a doc file and is not listed
+  # here, when a listed name stops being such a test, or when a file a test
+  # names is not in the changes: list below. Regenerate by running the guard.
+  # #1537: uses no other job's output, so it starts at once.
+  needs:
+    - {job: release_readiness, optional: true}
+  tags: [light]
+  image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
+  <<: *git_safe
+  variables:
+    DOCS_TEST_PACKAGES: ". ./internal/api ./internal/authe2e ./internal/config ./internal/routeros ./internal/routeros/export"
+    DOCS_TEST_RUN: "^(TestCACertDocRowDoesNotExcludeTLSDisabled|TestDockerfileShipsTheMigrationMountPoint|TestDocsSpellForceWithOneDash1542|TestInstallDocComposeConfigIsOptional|TestRestoreWithoutForceAdvisesCopyingTheDataDirectoryFirst|TestBearerTokenRouteListMatchesReadOnlyRoutes|TestEveryRegisteredRouteIsInTheAPIReference|TestOpenAPIDescribesTheSignInTokenAndCARoutes|TestOpenAPIDescriptionIsOpenAPI31|TestOpenAPIDescriptionMatchesTheRouteTable|TestOpenAPIErrorResponseIsProblemJSON|TestOpenAPIExternalOperationsAreComplete|TestOpenAPISignInAndTokenErrorsAreProblemJSON|TestAdminPasskeyRequiredWithoutAPublicURLIsRefusedAtValidation|TestNoKeyRefusesStartUpWithACFGCodeAndHowToMountOne|TestEveryEnvOverrideIsDocumented|TestEveryProblemCodeIsDocumented|TestMissingSettingsDescriptionsAreInTheConfigurationReference|TestUpgradeNotesTableInConfigurationReference|TestDocBackupScriptIsOneLine|TestDocBlocklistPushBlocksMatchGenerators|TestDocCarriesTheWrappedBlocksNewLines|TestDocHandEscapeRuleMatchesGenerators|TestDocSchedulerAndRuleBlocksMatchGenerators|TestDocsStateTheMinimumRouterOS|TestSetupDocAddsAreAllGuarded|TestRedactMvPushScriptFromDocs1633|TestRulesVersionPinsTheSecretRuleReclean1633)$"
+  rules:
+    - !reference [.dev-landing, job_rule]
+    - !reference [.catchup-check, job_rule]
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $BATCH_INTAKE == "true"
+      changes:
+        - "README.md"
+        - "SECURITY.md"
+        - "docs/**/*.md"
+        - "docs/api/openapi.yaml"
+        - "site/index.html"
+  script:
+    - go test -count=1 -timeout 10m -run "$DOCS_TEST_RUN" $DOCS_TEST_PACKAGES
+
 test:frontend:
   stage: test
   tags: [light]
-  image: node:26-alpine
+  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
   <<: [*dev_or_mr_code_frontend_heavy, *npm_cache]
   # The other half of #684. lint:frontend above proves the frontend compiles;
   # nothing here proved it behaves, so this lane had the same hole GitHub did
@@ -1013,14 +1110,29 @@ test:frontend:
   # no runner image beyond the one lint:frontend already uses.
   script:
     - cd frontend
-    - npm ci
+    - npm ci --ignore-scripts
+    - sh ../scripts/ci-cgroup-sample.sh start
     # #1333: --coverage turns on vitest.config.ts's coverage.thresholds,
     # so a regression below the measured ratchet fails this job.
     # #1555: on a busy shared runner this job runs at half speed, and random
     # tests crossed vitest's 5 s hang guard with every assertion passing.
     # 20 s, the value City/CityHosts/DeclareFooter tests already set, keeps
     # it a hang guard; #1555 stays open for why the runner slows.
-    - npm test -- --coverage --testTimeout=20000
+    # The `end` sample sits in the same item as `npm test`, not in
+    # after_script: after_script runs as its own executor step with its own
+    # cgroup, so its counters would not be comparable with `start` (see the
+    # gate:scenarios shard comment). `|| rc=$?` keeps a failing run going
+    # long enough to take it, then the job exits with npm's status.
+    # How to read the two samples (the `end` one prints on failure too): between
+    # `start` and `end`, a rise in throttled_usec means the CPU quota, in
+    # mem_some_usec or pgmajfault memory pressure, in io_some_usec disk. A rise
+    # in cpu_some_usec with throttled_usec flat means the host itself is short
+    # of CPU, not this job's quota.
+    - |
+      rc=0
+      npm test -- --coverage --testTimeout=20000 || rc=$?
+      sh ../scripts/ci-cgroup-sample.sh end
+      exit $rc
 
 # The checks that need the frontend actually built, moved here from GitHub's
 # ci.yml `test` job (#935 step 7). Each one's reason is in the script it
@@ -1039,7 +1151,7 @@ test:build-checks:
   needs:
     - {job: release_readiness, optional: true}
   tags: [light]
-  image: node:26-bookworm
+  image: node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d
   # Not gated by #1038: the last line below is tools/docs/check-anchors.mjs,
   # the markdown link and anchor check, and generate-notices --check reads
   # THIRD-PARTY-NOTICES.md. This job's whole reason to exist includes prose,
@@ -1052,7 +1164,7 @@ test:build-checks:
       when: never
     # Same on-demand skip as .dev_or_mr (#951); repeated because `exists:`
     # keeps these rules inline rather than merged from the anchor.
-    - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && ($CHR_EXERCISE == "true" || $CHR_WATCH == "true" || $RENOVATE == "true" || $SIGN_TAG != "")
+    - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && ($CHR_EXERCISE == "true" || $CHR_WATCH == "true" || $RENOVATE == "true")
       when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       exists: ["frontend/package.json"]
@@ -1067,11 +1179,9 @@ test:build-checks:
     - *npm_cache_entry
     - *go_toolchain_cache_entry
   script:
-    - mkdir -p .go-toolchain-cache
-    - test -f .go-toolchain-cache/go1.27.4.linux-amd64.tar.gz || curl -fsSL https://go.dev/dl/go1.27.4.linux-amd64.tar.gz -o .go-toolchain-cache/go1.27.4.linux-amd64.tar.gz
-    - tar -C /usr/local -xzf .go-toolchain-cache/go1.27.4.linux-amd64.tar.gz
+    - bash scripts/ci/install-go.sh /usr/local .go-toolchain-cache
     - export PATH="/usr/local/go/bin:$PATH" && go version
-    - (cd frontend && npm ci && npm run build)
+    - (cd frontend && npm ci --ignore-scripts && npm run build)
     - node frontend/scripts/check-bundle-budget.mjs
     - node tools/licenses/generate-notices.mjs --check
     - node tools/docs/check-anchors.mjs
@@ -1091,14 +1201,14 @@ test:build-checks:
 test:postgres:
   stage: test
   tags: [light]
-  image: golang:1.27.4
+  image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
   <<: *dev_or_mr_code_heavy
   # #1304 item E8: shared with test:go above -- see
   # upgrade_fixtures_cache_entry and the comment on test:go's cache.
   cache:
     - *upgrade_fixtures_cache_entry
   services:
-    - name: postgres:18-alpine
+    - name: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
       alias: postgres
       entrypoint: ["sh", "-c"]
       command:
@@ -1116,7 +1226,7 @@ test:postgres:
     POSTGRES_DB: mikroview
     MIKROVIEW_TEST_POSTGRES: postgres://postgres:ci@postgres:5432/mikroview?sslmode=require
   before_script:
-    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - !reference [.git_safe, before_script]
     # The runner only waits for the service's port, and Postgres listens
     # briefly during its own init before restarting, so a port check can
     # pass early. Ask the server itself, as ci.yml did. Debian's client
@@ -1271,11 +1381,9 @@ test:postgres:
 #
 # VERSION is stamped into the binary and the frontend bundle (#1363), so a
 # release tag builds with the tag itself and every other pipeline with
-# preview:<short sha>, the same values .github/workflows/docker.yml passes
-# (owner decision #572: a release is built from its own tag, never by
-# retagging preview's bytes). image.source is the public GitHub repository,
-# as docker.yml's metadata-action sets it today, so the GHCR copy keeps
-# the label GHCR links the package by.
+# preview:<short sha> (owner decision #572: a release is built from its own
+# tag, never by retagging preview's bytes). image.source is the public GitHub
+# repository, so the GHCR copy keeps the label GHCR links the package by.
 #
 # No registry layer cache: a cache any developer pipeline could write
 # would feed the release build. One more build of an unchanged tree is the
@@ -1289,7 +1397,7 @@ build:image:
     - !reference [.publish_ref, rules]
     - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview"'
+    - if: *on_preview_mr
     - !reference [.dev_or_mr_code_heavy, rules]
   variables:
     MV_CI_IMAGE: mikroview-ci:$CI_COMMIT_SHA
@@ -1317,8 +1425,8 @@ build:image:
       - image.tar
     expire_in: 1 day
 
-# #1472 job 3: a release tag's own checks, the two .github/workflows/
-# docker.yml makes today before it publishes -- the tag must equal
+# #1472 job 3: a release tag's own checks, the two the retired GitHub
+# docker.yml made before it published -- the tag must equal
 # v<VERSION> at the tagged commit (docs/decisions/release-versioning.md),
 # and the binary build:image stamped must report that same tag. Either
 # one failing means the tag names the wrong commit, or VERSION was not
@@ -1414,6 +1522,7 @@ test:container:
     # to preview or a v* tag tests the bytes it ships, whatever
     # scripts/ci-reuse-gate.js would decide. Same test as .publish_ref's
     # rules; on dev and merge requests the gate runs as *reuse_gate does.
+    # Not .reuse_prelude: that one has no skip, see its comment.
     - |
       publish_ref=false
       if [ "${CI_PIPELINE_SOURCE:-}" = "push" ]; then
@@ -1513,8 +1622,7 @@ test:install-line:
     APP: mikroview-install-$CI_JOB_ID
     IMG: mikroview-ci:$CI_COMMIT_SHA
   script:
-    - apk add --no-cache nodejs >/dev/null
-    - *reuse_gate
+    - !reference [.reuse_prelude, script]
     - docker load -i image.tar
     - |
       HTTPS_PORT=$((20000 + CI_JOB_ID % 20000))
@@ -1630,9 +1738,8 @@ gate:image:
     # apk before the reuse gate (#1066): this image is Alpine and carries
     # neither Node nor curl by default, and scripts/ci-reuse-gate.js needs
     # Node to run at all.
-    - apk add --no-cache nodejs >/dev/null
-    - *reuse_gate
-    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - !reference [.reuse_prelude, script]
+    - !reference [.registry_login, script]
     - |
       TAG="df-$(sha256sum live-check.Dockerfile | cut -c1-12)"
       if docker manifest inspect "$IMAGE:$TAG" >/dev/null 2>&1; then
@@ -1713,12 +1820,12 @@ gate:image:
     # job takes its before_script from .git_safe, and a job-level one
     # replaces an inherited one outright rather than adding to it (the
     # chr-exercise job carries the same warning), so adding one here
-    # would quietly drop the safe.directory setup and break the
+    # would quietly drop the .git_safe setup and break the
     # checkout. `script` runs in the same shell straight after it, so
     # starting the clock on the first line costs nothing and clobbers
     # nothing.
     - echo "MV_CPU_START=$(awk '/^usage_usec/{print $2}' /sys/fs/cgroup/cpu.stat 2>/dev/null) MV_T_START=$(date +%s) MV_CPUS=$(nproc)" > /tmp/mv-cpu-$CI_NODE_INDEX
-    - (cd frontend && npm ci)
+    - (cd frontend && npm ci --ignore-scripts)
     # Both cgroup samples must be taken by this shell. The first attempt
     # closed the clock in `after_script`, which the executor runs as its
     # own step with its own cgroup, so `usage_usec` there started again
@@ -1821,7 +1928,7 @@ gate:scenarios:firefox:
   rules:
     - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview"'
+    - if: *on_preview_mr
   variables:
     MV_BROWSER: firefox
 
@@ -1830,7 +1937,7 @@ gate:scenarios:webkit:
   rules:
     - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview"'
+    - if: *on_preview_mr
   variables:
     MV_BROWSER: webkit
 
@@ -1872,7 +1979,7 @@ gate:scenarios:quarantined:
         echo "gate:scenarios:quarantined: scripts/quarantine.txt lists no scenarios -- nothing to run"
         exit 0
       fi
-    - (cd frontend && npm ci)
+    - (cd frontend && npm ci --ignore-scripts)
     - make live-check 2>&1 | tee gate-quarantined.log
   artifacts:
     when: always
@@ -1896,7 +2003,7 @@ gate:scripts:
     - *live_check_npm_cache_entry
   script:
     - set -o pipefail
-    - (cd frontend && npm ci)
+    - (cd frontend && npm ci --ignore-scripts)
     - make live-check-scripts 2>&1 | tee gate-scripts.log
     - deploy/quiet-host/quiet-host-apply.test.sh
     - scripts/quiet-host.test.sh
@@ -1921,6 +2028,7 @@ gate:scripts:
     - scripts/gate-summary.test.sh
     - scripts/demo-up.test.sh
     - scripts/precheck.test.sh
+    - scripts/live-standalone.test.sh
   artifacts:
     when: always
     paths:
@@ -1997,12 +2105,12 @@ perf:promotion:
   rules:
     - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview"
+    - if: *on_preview_mr
       changes: *code_paths
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview"
+    - if: *on_preview_mr
       changes: *docs_only_paths
       when: never
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview"
+    - if: *on_preview_mr
   resource_group: perf-promotion
   timeout: 90m
   # #1104: the hold stops the runner picking up *new* jobs; it cannot
@@ -2048,7 +2156,7 @@ perf:promotion:
   script:
     - set -o pipefail
     - t0=$(date +%s)
-    - (cd frontend && npm ci)
+    - (cd frontend && npm ci --ignore-scripts)
     - 't1=$(date +%s); echo "npm ci wall seconds: $((t1 - t0))"'
     - scripts/quiet-host.sh hold
     - scripts/wait-quiet-host.sh
@@ -2111,7 +2219,7 @@ security:semgrep:
   needs:
     - {job: release_readiness, optional: true}
   tags: [light]
-  image: semgrep/semgrep:1.184.0
+  image: semgrep/semgrep:1.184.0@sha256:cc1b68266f267878b39739373ea9985b9a78e5d64497dd875c8de100b22695ed
   <<: *dev_or_mr_code
   variables:
     # The whole history, as gitleaks below. On a merge request the scan
@@ -2198,7 +2306,7 @@ security:gosec:
   # rather than as a script to run. That is the failure this job would
   # have hit next, once the pull succeeded.
   image:
-    name: ghcr.io/securego/gosec:2.30.0
+    name: ghcr.io/securego/gosec:2.30.0@sha256:7bcf1edbab3e80d8006a28d53e7031a9c9775be8eec30679e4adc1f51d272121
     entrypoint: [""]
   <<: *dev_or_mr_code
   # The image ships its own Go (1.27.0 in 2.29.0) with GOTOOLCHAIN=local,
@@ -2225,9 +2333,7 @@ security:gosec:
     # the one line the other two jobs' node:26-bookworm image does not
     # need.
     - apk add --no-cache curl
-    - mkdir -p .go-toolchain-cache
-    - test -f .go-toolchain-cache/go1.27.4.linux-amd64.tar.gz || curl -fsSL https://go.dev/dl/go1.27.4.linux-amd64.tar.gz -o .go-toolchain-cache/go1.27.4.linux-amd64.tar.gz
-    - tar -C /usr/local -xzf .go-toolchain-cache/go1.27.4.linux-amd64.tar.gz
+    - bash scripts/ci/install-go.sh /usr/local .go-toolchain-cache
     - export PATH="/usr/local/go/bin:$PATH" && go version
     - gosec -fmt=sarif -out=gosec.sarif -severity=high -confidence=high ./...
   artifacts:
@@ -2256,7 +2362,7 @@ security:govulncheck:
   needs:
     - {job: release_readiness, optional: true}
   tags: [light]
-  image: golang:1.27.4
+  image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
   <<: [*dev_or_mr_code, *git_safe]
   script:
     - go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
@@ -2293,7 +2399,7 @@ security:govulncheck:
 security:fuzz:
   stage: security
   tags: [light]
-  image: golang:1.27.4
+  image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
   <<: [*dev_or_mr_code_heavy, *git_safe]
   timeout: 15m
   script:
@@ -2303,7 +2409,7 @@ security:fuzz:
   artifacts:
     when: on_failure
     paths:
-      - internal/*/testdata/fuzz/
+      - internal/**/testdata/fuzz/
     expire_in: 30 days
 
 # zizmor (MIT) on .github/workflows/, offline (no GitHub token). It has no
@@ -2314,7 +2420,7 @@ security:fuzz:
 security:zizmor:
   stage: security
   tags: [light]
-  image: node:26-bookworm
+  image: node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d
   needs:
     - {job: release_readiness, optional: true}
   <<: *dev_or_mr
@@ -2343,7 +2449,7 @@ security:npm-audit:
   needs:
     - {job: release_readiness, optional: true}
   tags: [light]
-  image: node:26-alpine
+  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
   <<: [*dev_or_mr_code_frontend, *npm_cache]
   script:
     - cd frontend
@@ -2367,7 +2473,7 @@ security:npm-audit:
     # does not need to be: the explicit pin above is what decides which npm
     # runs, so the image's own bundled version never gets a say.
     - npm install -g npm@12.0.2
-    - npm ci
+    - npm ci --ignore-scripts
     # #1505: `npm audit --audit-level=high` cannot express a time-limited
     # exemption. Write the JSON report (npm exits non-zero when it finds
     # anything, which is tolerated here), and let the script decide:
@@ -2418,7 +2524,7 @@ security:licence-policy:
   needs:
     - {job: release_readiness, optional: true}
   tags: [light]
-  image: node:26-bookworm
+  image: node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d
   <<: [*dev_or_mr_code, *git_safe]
   # #1304 item E6: same reasoning as test:build-checks above -- a job
   # cannot merge two `cache:`-defining anchors, so both entries are
@@ -2428,9 +2534,7 @@ security:licence-policy:
     - *go_toolchain_cache_entry
   script:
     - node --test tools/licenses/licence-policy.test.mjs
-    - mkdir -p .go-toolchain-cache
-    - test -f .go-toolchain-cache/go1.27.4.linux-amd64.tar.gz || curl -fsSL https://go.dev/dl/go1.27.4.linux-amd64.tar.gz -o .go-toolchain-cache/go1.27.4.linux-amd64.tar.gz
-    - tar -C /usr/local -xzf .go-toolchain-cache/go1.27.4.linux-amd64.tar.gz
+    - bash scripts/ci/install-go.sh /usr/local .go-toolchain-cache
     - export PATH="/usr/local/go/bin:$PATH" && go version
     # `go install` drops the binary in $(go env GOPATH)/bin, which the node
     # image does not have on PATH; pipeline 287 failed with "command not
@@ -2453,7 +2557,7 @@ security:gitleaks:
     - {job: release_readiness, optional: true}
   tags: [light]
   image:
-    name: ghcr.io/gitleaks/gitleaks:v8.30.1
+    name: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
     entrypoint: [""]
   # Not gated by #1038. A secret pastes into a paragraph as easily as into
   # code -- a token in a README example, a key in a migration guide -- and
@@ -2470,7 +2574,7 @@ security:gitleaks:
     - !reference [.catchup-check, job_rule]
     - if: $CI_PIPELINE_SOURCE == "schedule"
       when: never
-    - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && ($CHR_EXERCISE == "true" || $CHR_WATCH == "true" || $RENOVATE == "true" || $SIGN_TAG != "")
+    - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && ($CHR_EXERCISE == "true" || $CHR_WATCH == "true" || $RENOVATE == "true")
       when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == "dev"
@@ -2522,6 +2626,11 @@ security:gitleaks:
     entrypoint: [""]
   variables:
     TRIVY_CACHE_DIR: "$CI_PROJECT_DIR/.trivy-cache"
+    # #1621: the database is about 144 MiB, and on a slow link the download
+    # alone outran trivy's 5-minute default. If mirror.gcr.io cannot be
+    # reached, trivy tries the next source in this list.
+    TRIVY_TIMEOUT: "15m"
+    TRIVY_DB_REPOSITORY: "mirror.gcr.io/aquasec/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2"
   cache:
     key: trivy-db
     paths:
@@ -2625,6 +2734,11 @@ security:trivy-image:
 # variable is empty on an unprotected branch: preview and main must be
 # protected here before their first promotion.
 #
+# #1614: the variable is also scoped to the `github-mirror` environment
+# (Settings > CI/CD > Variables > Environment scope, set by the owner), and
+# only this job declares that environment, so dependency install scripts in
+# other jobs cannot read the key. Every `npm ci` runs with --ignore-scripts.
+#
 # GitHub's SSH host keys come from api.github.com/meta over TLS rather than
 # ssh-keyscan, so the first connection is verified rather than trusted.
 #
@@ -2638,10 +2752,15 @@ sync:mirror-to-github:
   stage: sync
   # Light lane (#949): a git push, no build.
   tags: [light]
-  # Plain alpine plus git, like policy:promotion-hop. alpine/git's entrypoint
-  # is git itself, so the runner's shell arrives as `git sh` and the job dies
-  # before its script (dev pipeline 193).
-  image: alpine:3.24
+  # #1613: this job holds the GitHub deploy key, so it installs nothing at
+  # run time and its image is pinned by digest. buildpack-deps:trixie-scm
+  # (Docker Official Image, Debian 13) already holds git, ssh and curl; it
+  # has no jq, so the host-key step below reads api.github.com/meta with
+  # grep instead. (alpine/git was rejected earlier: its entrypoint is git
+  # itself, so the runner's shell arrives as `git sh` -- dev pipeline 193 --
+  # and it has no curl either.) Digest is the multi-arch index, from
+  # `docker buildx imagetools inspect`, 2026-12-02; Renovate moves it.
+  image: buildpack-deps:trixie-scm@sha256:23479f0336f9f8dca3bc45bb0d5ad61c47993892cc31248455e08f43117fb682
   # `needs: []`: the mirror reflects the branch, not the pipeline. The merge
   # request already ran lint, test and security before it merged; a flaky
   # test on the post-merge run must not leave GitHub behind, silently.
@@ -2649,6 +2768,14 @@ sync:mirror-to-github:
     - {job: release_readiness, optional: true}
   # #952: pushes to GitHub -- never cut mid-write.
   interruptible: false
+  # #1614: scopes GITHUB_MIRROR_SSH_KEY to this one job. The owner sets the
+  # variable's Environment scope to `github-mirror`; no other job names an
+  # environment, so none of them (npm installs included) can see the key.
+  # `action: access` because the job deploys nothing: it creates no
+  # deployment record and starts no environment lifecycle.
+  environment:
+    name: github-mirror
+    action: access
   # Not gated by #1038: the mirror reflects the branch, not the diff. A
   # docs-only merge is a commit GitHub must receive like any other, and
   # this job's rule keys off `push` rather than .dev_or_mr anyway.
@@ -2662,7 +2789,6 @@ sync:mirror-to-github:
   variables:
     GIT_DEPTH: 0
   script:
-    - apk add --no-cache git openssh-client curl jq >/dev/null
     - test -n "$GITHUB_MIRROR_SSH_KEY" || { echo "GITHUB_MIRROR_SSH_KEY is not set -- is ${CI_COMMIT_TAG:-$CI_COMMIT_BRANCH} protected?"; exit 1; }
     - mkdir -p ~/.ssh && chmod 700 ~/.ssh
     # GitLab's variable editor trims the key's final newline, and OpenSSH
@@ -2673,8 +2799,11 @@ sync:mirror-to-github:
     - '[ -n "$(tail -c1 ~/.ssh/mirror_key)" ] && echo >> ~/.ssh/mirror_key || true'
     - 'head -1 ~/.ssh/mirror_key | grep -q "PRIVATE KEY" || { echo "GITHUB_MIRROR_SSH_KEY does not begin with a PRIVATE KEY header -- was the public half pasted?"; exit 1; }'
     - 'ssh-keygen -y -f ~/.ssh/mirror_key > /dev/null || { echo "GITHUB_MIRROR_SSH_KEY is not a readable private key ($(wc -l < ~/.ssh/mirror_key) lines) -- re-paste the whole file"; exit 1; }'
-    - curl -fsS https://api.github.com/meta | jq -r '.ssh_keys[] | "github.com \(.)"' > ~/.ssh/known_hosts
+    # The ssh_keys entries are the only strings in the response that begin
+    # `ssh-` or `ecdsa-`, so grep picks them out of the (minified) JSON.
+    - curl -fsS https://api.github.com/meta | grep -oE '"(ssh|ecdsa)-[^"]+"' | tr -d '"' | sed 's/^/github.com /' > ~/.ssh/known_hosts
     - test -s ~/.ssh/known_hosts
+    - grep -q '^github.com ssh-ed25519 ' ~/.ssh/known_hosts
     - export GIT_SSH_COMMAND="ssh -i ~/.ssh/mirror_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
     - git remote add github git@github.com:tomlawesome/mikroview.git 2>/dev/null || git remote set-url github git@github.com:tomlawesome/mikroview.git
     # Never --force: if this is refused non-fast-forward, something wrote to
@@ -2684,10 +2813,58 @@ sync:mirror-to-github:
     - git push github "HEAD:$MIRROR_REF"
 
 # ---------------------------------------------------------------------------
+# SIGNING TOOLS IMAGE (#1613). sign:release-digest and publish:ghcr hold the
+# cosign key and the GHCR token, so neither may install packages while it
+# runs. Their tools (bash, coreutils, curl, git, python3) are baked into
+# ci-tools-signing.Dockerfile, built here into this project's own registry
+# (never shared with another project) and consumed by those two jobs by a
+# digest written in this file, never by a tag or by the pipeline that built
+# it.
+#
+# Runs on dev when the Dockerfile changes, or by hand (the play button on any
+# dev pipeline). It pushes the content-addressed tag df-<sha of the
+# Dockerfile> and prints the digest. To adopt a new build, copy that digest
+# into the two `image:` lines (docs/release-signing.md, "The signing tools
+# image"). Until the two jobs name that digest they run as before.
+# ---------------------------------------------------------------------------
+build:ci-tools-signing:
+  extends: .dind
+  stage: sync
+  needs: []
+  # Pushes to the registry -- never cut mid-write (#952).
+  interruptible: false
+  timeout: 15m
+  variables:
+    IMAGE: $CI_REGISTRY_IMAGE/ci-tools-signing
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "dev"'
+      changes:
+        - ci-tools-signing.Dockerfile
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      when: manual
+      allow_failure: true
+  script:
+    - !reference [.registry_login, script]
+    - |
+      set -eu
+      TAG="df-$(sha256sum ci-tools-signing.Dockerfile | cut -c1-12)"
+      if docker manifest inspect "$IMAGE:$TAG" >/dev/null 2>&1; then
+        echo "already built for this Dockerfile: $IMAGE:$TAG"
+      else
+        # A plain single manifest, no attestation index (see gate:image).
+        docker build --provenance=false --sbom=false --tag "$IMAGE:$TAG" -f ci-tools-signing.Dockerfile .
+        docker push "$IMAGE:$TAG"
+      fi
+      digest="$(docker buildx imagetools inspect "$IMAGE:$TAG" --format '{{.Manifest.Digest}}')"
+      case "$digest" in sha256:????????????????????????????????????????????????????????????????) ;; *) echo "no digest for $IMAGE:$TAG: $digest" >&2; exit 1 ;; esac
+      echo "Pin the two signing jobs to:"
+      echo "  image: $IMAGE@$digest"
+
+# ---------------------------------------------------------------------------
 # PUBLISH (#1472) -- GitLab builds, signs and publishes the product image,
 # and since #1563 pushes it, signed, to GHCR too (publish:ghcr); GitHub only
 # verifies and attests it there (.github/workflows/publish-from-gitlab.yml
-# on preview, release-on-tag.yml on a v* tag; docker.yml no longer builds).
+# on preview, release-on-tag.yml on a v* tag).
 #
 # Build once, test the built bytes, promote by digest -- orbit's shape
 # (build_image -> record_image -> sign_evidence -> publish_channel):
@@ -2741,7 +2918,7 @@ publish:image:
   script:
     - apk add --no-cache bash >/dev/null
     - docker load -i image.tar
-    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - !reference [.registry_login, script]
     - |
       set -eu
       tested_id="$(docker image inspect --format '{{.Id}}' "mikroview-ci:$CI_COMMIT_SHA")"
@@ -2801,7 +2978,7 @@ publish:channel:
     # pinned, checksum-verified download; python3 for the evidence and
     # for verify-release-signature.sh's JSON check.
     - apk add --no-cache bash coreutils curl git python3 >/dev/null
-    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - !reference [.registry_login, script]
     - |
       set -eu
       digest="$(python3 -I scripts/gitlab-tested-image.py digest .mv-supply-chain/gitlab-tested-image.json "$CI_REGISTRY_IMAGE")"
@@ -2862,9 +3039,9 @@ publish:channel:
 publish:ghcr:
   stage: sync
   tags: [mikroview-signing]
-  # Same pinned CLI image as sign:release-digest: registry operations
-  # only, no daemon (that job's comment says why none is mounted).
-  image: docker:29.9.2-cli@sha256:5e6baf67325a79f64ed3bed6863954d5e05d0f3d4e57cbdb14809346814bbfdb
+  # Same image as sign:release-digest: registry operations only, no
+  # daemon (that job's comment says why none is mounted).
+  image: registry.tomlawson.io/ai/mikroview/ci-tools-signing@sha256:c2bab9cb85d68ab30c2c1fbe51d176a26c340248e86f48d14504e0630ecadf5e
   # Writes GHCR tags and signatures -- never cut mid-write (#952).
   interruptible: false
   resource_group: publish-ghcr
@@ -2878,9 +3055,8 @@ publish:ghcr:
       artifacts: true
     - job: publish:channel
   script:
-    # bash for the script; curl and coreutils for ensure-cosign.sh (and
-    # coreutils for sort -V); git for ls-remote; python3 for the evidence.
-    - apk add --no-cache bash coreutils curl git python3 >/dev/null
+    # Installs nothing (#1613): bash, coreutils, curl, git and python3
+    # are baked into the ci-tools-signing image above.
     - printf '%s' "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - |
       set -eu
@@ -3034,7 +3210,7 @@ check:upgrade-fixture-recorder:
   rules:
     - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "preview"'
+    - if: *on_preview_mr
   timeout: 20m
   script:
     - apk add --no-cache bash coreutils python3 >/dev/null
@@ -3054,9 +3230,11 @@ check:upgrade-fixture-recorder:
 # GitHub's OIDC issuer alone is not enough to forge both signatures over
 # the same digest.
 # Same runner-is-the-key-fence reasoning as orbit's `sign_evidence`
-# (orbit/docs/releasing.md): this GitLab is CE, which has no protected
-# environments or environment-scoped variables, so a CI/CD variable would
-# be readable by every job in a protected-branch pipeline.
+# (orbit/docs/releasing.md): this GitLab has environment-scoped variables
+# (github-mirror, renovate-bot), but they fence a secret to one job's
+# environment, not to a trusted host. A key here would still be readable
+# by any protected-branch job that names that environment; the runner
+# fence cannot be forged from a pipeline file.
 #
 # Since #1472 it signs the digest publish:image pushed to this project's
 # registry and recorded in its evidence, rather than waiting for GHCR,
@@ -3078,14 +3256,15 @@ sign:release-digest:
   # signing runner is the better-protected half of the pair, and handing
   # it daemon access to earn a digest lookup would be a poor trade.
   #
-  # Pinned by digest (#1472): this job holds the signing key. Plain Docker
-  # Hub, not the image cache the dind jobs use, as before. 29.9.2 is the
-  # newest 29.x CLI at least 3 days old on 2026-11-15 (29.9.3's digest was
-  # two days old); the multi-arch index digest, as Docker Hub lists it.
-  # Change with supply-chain/pins-policy.json.
-  image: docker:29.9.2-cli@sha256:5e6baf67325a79f64ed3bed6863954d5e05d0f3d4e57cbdb14809346814bbfdb
-  # Optional only for the SIGN_TAG exercise pipeline below, which has
-  # neither job; in a publishing pipeline both are present and must pass.
+  # Pinned by digest (#1472): this job holds the signing key. Since #1613
+  # it is this project's own ci-tools-signing image (the docker CLI with
+  # the job's tools baked in, ci-tools-signing.Dockerfile), so the job
+  # installs nothing. To move it, follow docs/release-signing.md, "The
+  # signing tools image", and change supply-chain/pins-policy.json with it.
+  image: registry.tomlawson.io/ai/mikroview/ci-tools-signing@sha256:c2bab9cb85d68ab30c2c1fbe51d176a26c340248e86f48d14504e0630ecadf5e
+  # Kept optional so a missing job is the script's refusal ("publish:image
+  # must run and pass first") rather than a pipeline-creation error; in a
+  # publishing pipeline both are present and must pass.
   needs:
     - job: publish:image
       artifacts: true
@@ -3107,28 +3286,16 @@ sign:release-digest:
     # A publishing pipeline: preview or a v* tag. The script signs the
     # digest in publish:image's evidence.
     - !reference [.publish_ref, rules]
-    # The exercise path (#1309). A v* tag on this project *is* a release,
-    # so there is no throwaway tag that exercises signing without also
-    # cutting a release. Instead the job is started by hand against an
-    # already-published tag in this project's registry, and SIGN_TAG is on
-    # the `never` lists above so triggering it does not re-run all of dev
-    # (#951).
-    #
-    # SIGN_TAG is the only variable: naming a tag by hand is already
-    # unambiguous intent, so a second SIGN_EXERCISE switch was one more name
-    # to spell correctly and nothing else. It was misspelled on the first
-    # attempt (pipeline 1483, 2026-09-22), which silently ran all of dev and
-    # signed nothing.
-    - if: '$SIGN_TAG != "" && ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api")'
+    # No by-hand start (#1615). The SIGN_TAG exercise path (#1309) let
+    # whoever started a web or API pipeline run this job, which holds the
+    # signing key, with variables of their choosing; since #1472 it signed
+    # nothing a publishing pipeline would not, so it is gone. To re-sign an
+    # image, run a fresh publishing pipeline.
   script:
-    # bash because the script is `#!/usr/bin/env bash` and Alpine ships
-    # ash; curl for ensure-cosign.sh's pinned download; coreutils for the
-    # checksum verification inside it; python3 to read the evidence.
-    - apk add --no-cache bash coreutils curl python3 >/dev/null
-    # No argument in a publishing pipeline: the script signs the recorded
-    # digest. SIGN_TAG only when exercising by hand: the script resolves
-    # that tag in $CI_REGISTRY_IMAGE instead.
-    - bash scripts/sign-release-digest.sh ${SIGN_TAG:+"$SIGN_TAG"}
+    # Installs nothing (#1613): bash, coreutils, curl and python3 are
+    # baked into the ci-tools-signing image above.
+    # No argument: the script signs the digest publish:image recorded.
+    - bash scripts/sign-release-digest.sh
 
 # record:upgrade-fixture above is allow_failure (a registry pull failure
 # must not redden a tag already cut -- see its own header), so it
@@ -3142,7 +3309,7 @@ sign:release-digest:
 check:upgrade-fixture-recorded:
   stage: sync
   tags: [light]
-  image: alpine:3.24
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:
     - {job: release_readiness, optional: true}
   # A fast history check (ai/agent-infra#113): runs on the push to dev with
@@ -3189,7 +3356,7 @@ check:upgrade-fixture-recorded:
 
 chr-exercise:run:
   stage: chr-exercise
-  image: golang:1.27.4
+  image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
   # #952: this job pushes chr/last-run.json to the chr-reports branch on
   # every run (scripts/chr-report.sh) and, on a fully clean exercise, also
   # pushes a branch and opens a merge request
@@ -3217,9 +3384,16 @@ chr-exercise:run:
     - if: '$CHR_EXERCISE == "true" && $CI_PIPELINE_SOURCE == "web"'
     - if: '$CHR_EXERCISE == "true" && $CI_PIPELINE_SOURCE == "api"'
   before_script:
-    # Repeated rather than merged from .git_safe: a job-level before_script
-    # replaces an inherited one outright, so this job cannot have both.
-    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    # A job-level before_script replaces an inherited one outright, so the
+    # .git_safe lines are pulled in by reference rather than inherited.
+    - !reference [.git_safe, before_script]
+    # Not version-pinned (#1615): the base image above is pinned by digest,
+    # and apt checks Debian's signed index, but `=version` pins would break
+    # the job the first time Debian replaces a package (superseded versions
+    # leave the mirror), and the real fix, a dated snapshot.debian.org
+    # source, needs `Check-Valid-Until=false` and a refresh with every image
+    # bump. The CHR image itself is checked against a committed sha256 and
+    # ignores MVCHR_BASE_URL here (scripts/lib/chr-image.sh).
     - apt-get update -qq && apt-get install -y -qq qemu-system-x86 qemu-utils python3 unzip curl >/dev/null
     # Quoted whole: a bare "key: value" inside the message makes YAML read
     # this line as a mapping and GitLab reject the file (pipeline 145).
@@ -3248,7 +3422,7 @@ chr-exercise:run:
         result=pass
         summary="$(grep -m1 -E 'already covered|every starting command parsed' chr-exercise.log || true)"
       elif grep -q 'failed after 3 attempts' chr-exercise.log; then
-        # The retry loop in routeros-chr-boot.sh's chr_image() already
+        # The retry loop in scripts/lib/chr-image.sh's chr_image() already
         # gave the download three tries with a pause between (#929: a
         # reset partway through the ~43 MB image, reproduced on two
         # hosts, must not read as an exercise failure). Exhausting all
@@ -3301,7 +3475,7 @@ chr-watch:run:
   stage: chr-exercise
   # Light lane (#949): reads one report and calls the API.
   tags: [light]
-  image: node:26-alpine
+  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
   # #952: opens, comments on or closes a tracking issue via the GitLab API
   # -- never cut mid-write.
   interruptible: false
@@ -3346,14 +3520,142 @@ renovate:run:
   # #952: opens and updates merge requests via the GitLab API -- never cut
   # mid-write.
   interruptible: false
-  rules:
+  # #1408 (#1614 pattern): the owner sets RENOVATE_TOKEN's Environment scope
+  # to `renovate-bot`. Only this job and renovate:notices-commit declare it,
+  # so no other job -- renovate:notices, which runs dependency code, least of
+  # all -- can see the token. `action: access` because nothing is deployed.
+  environment:
+    name: renovate-bot
+    action: access
+  # The three Renovate jobs share these rules, so they select themselves
+  # together.
+  rules: &renovate_rules
     - if: '$RENOVATE == "true" && $CI_PIPELINE_SOURCE == "schedule"'
     - if: '$RENOVATE == "true" && $CI_PIPELINE_SOURCE == "web"'
     - if: '$RENOVATE == "true" && $CI_PIPELINE_SOURCE == "api"'
   variables:
     RENOVATE_GIT_AUTHOR: "mikroview-bot <mikroview-bot@noreply.gitlab.tomlawson.io>"
     RENOVATE_ONBOARDING: "false"
+    # #1408: the only post-upgrade command renovate.json may run, as one
+    # anchored regex. It must match the command in renovate.json's npm
+    # packageRule exactly (renovate-notices.test.mjs checks both). The v44 name
+    # of the option is allowedCommands; older docs say
+    # allowedPostUpgradeCommands. Nothing here runs package code:
+    # --ignore-scripts and --package-lock-only.
+    RENOVATE_ALLOWED_COMMANDS: >-
+      ["^npm --prefix frontend install --package-lock-only --ignore-scripts$"]
     RENOVATE_REQUIRE_CONFIG: "required"
     LOG_LEVEL: info
   script:
     - renovate --platform gitlab --endpoint "$CI_API_V4_URL" "$CI_PROJECT_PATH"
+
+# ---------------------------------------------------------------------------
+# #1408: THIRD-PARTY-NOTICES.md for Renovate's npm branches, in two more jobs
+# -- "build untrusted, publish trusted". The notices come from a vite build,
+# which runs code from the dependency versions the update brings in, so that
+# build must never share a job with the bot token (note 79810 on #1408; the
+# owner chose this split on 2026-12-02).
+#
+#   renovate:run             holds the token; edits files only
+#   renovate:notices         no bot token, no environment, no cache: builds each
+#                            renovate/ npm branch and keeps its notices file
+#   renovate:notices-commit  holds the token; runs only git and shell, in a
+#                            digest-pinned minimal image, and commits that one
+#                            file (scripts/ci/renovate-notices-commit.sh)
+#
+# A bad release can at worst write arbitrary text into the notices file,
+# which shows in the merge request diff.
+# ---------------------------------------------------------------------------
+
+renovate:notices:
+  stage: renovate
+  tags: [light]
+  # node plus Go in one image, as test:build-checks: generate-notices.mjs
+  # runs `go list` and a vite build. Go comes from install-go.sh.
+  image: node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d
+  needs:
+    - {job: renovate:run, artifacts: false}
+  rules: *renovate_rules
+  <<: *git_safe
+  variables:
+    # Branches are compared with dev by merge base, so history is needed.
+    GIT_DEPTH: 0
+  script:
+    - bash scripts/ci/install-go.sh /usr/local .go-toolchain-cache
+    - |
+      set -eu
+      export PATH="/usr/local/go/bin:$PATH"
+      # Read-only: the job's own checkout credentials fetch the branches;
+      # nothing here pushes, and the only output is notices/.
+      git fetch --quiet origin '+refs/heads/dev:refs/remotes/origin/dev'
+      git ls-remote origin 'refs/heads/renovate/*' |
+        awk 'index($2, "refs/heads/renovate/") == 1 { print substr($2, 12) }' >renovate-branches.txt
+      mkdir -p notices
+      failed=0
+      while IFS= read -r branch; do
+        [ -n "$branch" ] || continue
+        git fetch --quiet origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+        tip="$(git rev-parse "refs/remotes/origin/$branch")"
+        # renovate/* is not protected, so a branch is built only when it is
+        # a dependency bump and nothing else (the guard script, from this
+        # trusted checkout, says why when it is not); then the only
+        # branch-controlled code is the dependencies themselves.
+        if ! reason="$(bash scripts/ci/renovate-branch-guard.sh refs/remotes/origin/dev "$tip")"; then
+          echo "$branch: not built: $reason"
+          continue
+        fi
+        echo "== $branch ($tip)"
+        work="$(mktemp -d)"
+        git worktree add --quiet --detach "$work" "$tip"
+        if (cd "$work" && npm --prefix frontend ci --ignore-scripts && node tools/licenses/generate-notices.mjs); then
+          key="$(printf '%s' "$branch" | sed 's|/|__|g')"
+          mkdir -p "notices/$key"
+          cp "$work/THIRD-PARTY-NOTICES.md" "notices/$key/THIRD-PARTY-NOTICES.md"
+          printf '%s\n' "$tip" >"notices/$key/TIP"
+        else
+          echo "$branch: notices could not be built"
+          failed=1
+        fi
+        git worktree remove --force "$work"
+      done <renovate-branches.txt
+      exit "$failed"
+  artifacts:
+    paths:
+      - notices/
+    expire_in: 1 day
+
+renovate:notices-commit:
+  stage: renovate
+  tags: [light]
+  # Holds the token, so it installs nothing and its image is pinned by
+  # digest: the one sync:mirror-to-github uses (git, bash, coreutils, no
+  # package manager run). It runs no npm and no node, and no repository
+  # code but the reviewed shell script on the pipeline's own ref. The
+  # artifact is untrusted input and the script treats it so.
+  image: buildpack-deps:trixie-scm@sha256:23479f0336f9f8dca3bc45bb0d5ad61c47993892cc31248455e08f43117fb682
+  needs:
+    - {job: renovate:notices, artifacts: true}
+  # Pushes to renovate/ branches -- never cut mid-write (#952).
+  interruptible: false
+  environment:
+    name: renovate-bot
+    action: access
+  rules: *renovate_rules
+  variables:
+    # The same author as renovate:run, built from the host so no address
+    # is written out a second time.
+    RENOVATE_GIT_AUTHOR: "mikroview-bot <mikroview-bot@noreply.${CI_SERVER_HOST}>"
+  # Never enable `set -x`, GIT_TRACE or GIT_CURL_VERBOSE in this job: the
+  # Authorization header below is base64 of the token, and GitLab masks only
+  # the token itself, so a trace would print a usable credential.
+  script:
+    - test -n "$RENOVATE_TOKEN" || { echo "RENOVATE_TOKEN is not set -- is it scoped to the renovate-bot environment, and is the ref protected?"; exit 1; }
+    - |
+      set -eu
+      # The token travels as an HTTP header set through git's environment
+      # config, never in a URL or on a command line (as the signing jobs do).
+      GIT_CONFIG_COUNT=1
+      GIT_CONFIG_KEY_0=http.extraHeader
+      GIT_CONFIG_VALUE_0="Authorization: Basic $(printf '%s' "oauth2:${RENOVATE_TOKEN}" | base64 -w0)"
+      export GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+      RENOVATE_REMOTE="${CI_SERVER_URL}/${CI_PROJECT_PATH}.git" bash scripts/ci/renovate-notices-commit.sh

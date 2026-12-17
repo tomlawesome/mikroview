@@ -78,6 +78,33 @@ func TestRouterSetupReadsTopicsDriftAtTheCurrentVersionAsBehind(t *testing.T) {
 	}
 }
 
+// #1593: the wizard now also adds a topics=script rule feeding the same
+// action, so the enrol line leaves the router. That rule is the wizard's
+// own: a router carrying it is current, and it does not stand in for a
+// missing firewall rule.
+func TestRouterSetupTakesTheEnrolRuleAsTheWizardsOwn(t *testing.T) {
+	page := func(rules ...string) ingest.Payload {
+		recs := `{"type":"action","name":"mikroview","target":"remote","remote":"10.0.0.5","remotePort":"6514","remoteProtocol":"tls","remoteLogFormat":"syslog","checkCertificate":"yes"}`
+		for _, topics := range rules {
+			recs += fmt.Sprintf(`,{"type":"rule","topics":%q,"action":"mikroview","disabled":"no"}`, topics)
+		}
+		p, err := ingest.DecodePayload(strings.NewReader(fmt.Sprintf(`{"kind":"logging","page":1,"pages":1,"routerosVersion":"7.16.1","wizardVersion":%d,"records":[%s]}`, routeros.WizardVersion, recs)))
+		if err != nil {
+			t.Fatalf("DecodePayload: %v", err)
+		}
+		return p
+	}
+	s := New()
+	s.NoteLoggingReport("core", page("firewall,info", "script"), time.Now())
+	if got := s.RouterSetup("core", wantFor()).Standing; got != StandingCurrent {
+		t.Errorf("with the enrol rule: standing = %q, want %q", got, StandingCurrent)
+	}
+	s.NoteLoggingReport("edge", page("script"), time.Now())
+	if got := s.RouterSetup("edge", wantFor()).Standing; got != StandingBehind {
+		t.Errorf("enrol rule only, no firewall rule: standing = %q, want %q", got, StandingBehind)
+	}
+}
+
 // Topics are a set, and RouterOS prints them in its own order.
 func TestRouterSetupIgnoresTopicOrder(t *testing.T) {
 	s := New()
@@ -291,5 +318,36 @@ func TestLoggingReportDoesNotDisturbTheLedgersOtherHalves(t *testing.T) {
 	}
 	if marks := reopened.Marks(); len(marks) != 1 || marks[0].Step != 3 {
 		t.Errorf("marks after a restart = %+v, want the one step 3 skip", marks)
+	}
+}
+
+// A leftover action whose name has spaces or symbols is removed with the name
+// quoted, still as two commands, rules first.
+func TestLoggingLeftoversQuotesANonPlainActionName(t *testing.T) {
+	s := New()
+	body := `{"kind":"logging","page":1,"pages":1,"routerosVersion":"7.16.1","wizardVersion":3,
+ "records":[
+  {"type":"action","name":"my syslog","target":"remote","remote":"10.0.0.5","remotePort":"514","srcAddress":"0.0.0.0","remoteProtocol":"udp","remoteLogFormat":"syslog"},
+  {"type":"rule","topics":"firewall","action":"my syslog","disabled":"no"}
+ ]}`
+	p, err := ingest.DecodePayload(strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("DecodePayload: %v", err)
+	}
+	s.NoteLoggingReport("core", p, time.Now())
+
+	got := s.LoggingLeftovers("core", wantFor())
+	if len(got) != 1 {
+		t.Fatalf("leftovers = %+v, want exactly 1", got)
+	}
+	if got[0].Name != "my syslog" {
+		t.Errorf("leftover name = %q, want it unchanged", got[0].Name)
+	}
+	want := []string{
+		`/system logging remove [find action="my syslog"]`,
+		`/system logging action remove [find name="my syslog"]`,
+	}
+	if len(got[0].Commands) != 2 || got[0].Commands[0] != want[0] || got[0].Commands[1] != want[1] {
+		t.Errorf("leftover.Commands = %q, want %q", got[0].Commands, want)
 	}
 }

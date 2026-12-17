@@ -71,6 +71,7 @@ func auditEntries(t *testing.T, s *Server) []audit.Entry {
 // the key existed. Absent this, adding the key would lock out every
 // existing install on upgrade.
 func TestUIAllowEmptyListAdmitsEveryAddress(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	h, reached := uiAllowReached(s)
 
@@ -91,6 +92,7 @@ func TestUIAllowEmptyListAdmitsEveryAddress(t *testing.T) {
 // a plain 403, no login page, no HTML, and one audit entry naming the
 // address that was turned away.
 func TestUIAllowRefusesAnAddressOutsideTheList(t *testing.T) {
+	t.Parallel()
 	s := uiAllowServer(t, []string{"192.168.1.0/24"})
 	h, reached := uiAllowReached(s)
 
@@ -107,8 +109,11 @@ func TestUIAllowRefusesAnAddressOutsideTheList(t *testing.T) {
 	if strings.Contains(strings.ToLower(body), "<html") || strings.Contains(body, "<!DOCTYPE") {
 		t.Errorf("the refusal served HTML, not a plain 403 -- an address that may not see the app must not be offered its login screen: %q", body)
 	}
-	if ct := w.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
-		t.Errorf("Content-Type = %q, want text/plain", ct)
+	if ct := w.Header().Get("Content-Type"); ct != "text/plain; charset=utf-8" {
+		t.Errorf("Content-Type = %q, want %q (only /api/ errors are problem details)", ct, "text/plain; charset=utf-8")
+	}
+	if got := strings.TrimSpace(body); got != "access not allowed" {
+		t.Errorf("body = %q, want %q", got, "access not allowed")
 	}
 
 	entries := auditEntries(t, s)
@@ -123,9 +128,31 @@ func TestUIAllowRefusesAnAddressOutsideTheList(t *testing.T) {
 	}
 }
 
+// TestUIAllowRefusalUnderAPIIsAProblem: a refusal under /api/ is an API
+// error, so it is RFC 9457 problem details (issue 1502).
+func TestUIAllowRefusalUnderAPIIsAProblem(t *testing.T) {
+	t.Parallel()
+	s := uiAllowServer(t, []string{"192.168.1.0/24"})
+	h, reached := uiAllowReached(s)
+
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, uiAllowRequest("/api/events", "203.0.113.9:4001", ""))
+
+	if *reached {
+		t.Error("a request from outside ui.allow reached the handler behind the gate")
+	}
+	if w.Code != http.StatusForbidden {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusForbidden)
+	}
+	if d := problemDetail(t, w.Header().Get("Content-Type"), w.Body.Bytes()); d != "access not allowed" {
+		t.Errorf("detail = %q, want %q", d, "access not allowed")
+	}
+}
+
 // TestUIAllowAdmitsAnAddressInsideTheList is the other half of the
 // previous test: a list that refuses everything proves nothing.
 func TestUIAllowAdmitsAnAddressInsideTheList(t *testing.T) {
+	t.Parallel()
 	s := uiAllowServer(t, []string{"192.168.1.0/24", "10.0.0.7"})
 	h, reached := uiAllowReached(s)
 
@@ -146,6 +173,7 @@ func TestUIAllowAdmitsAnAddressInsideTheList(t *testing.T) {
 // caller chose, so the peer address is judged and a stranger cannot
 // admit themselves by naming an allowed address in a header.
 func TestUIAllowJudgesForwardedAddressesOnlyFromATrustedProxy(t *testing.T) {
+	t.Parallel()
 	t.Run("untrusted peer: the header is ignored", func(t *testing.T) {
 		s := uiAllowServer(t, []string{"192.168.1.0/24"})
 		h, reached := uiAllowReached(s)
@@ -197,6 +225,7 @@ func TestUIAllowJudgesForwardedAddressesOnlyFromATrustedProxy(t *testing.T) {
 // loopback. Each of these paths has its own, narrower gate (or, for
 // healthz, nothing to guard) -- see uiAllowExemptPaths.
 func TestUIAllowExemptPathsStayReachableFromOutsideTheList(t *testing.T) {
+	t.Parallel()
 	s := uiAllowServer(t, []string{"192.168.1.0/24"})
 	h, reached := uiAllowReached(s)
 
@@ -228,6 +257,7 @@ func TestUIAllowExemptPathsStayReachableFromOutsideTheList(t *testing.T) {
 // ingest pushes). Driven through the handler, so the throttle is
 // exercised where it actually runs.
 func TestUIAllowAuditsOncePerAddressPerInterval(t *testing.T) {
+	t.Parallel()
 	s := uiAllowServer(t, []string{"192.168.1.0/24"})
 	h, _ := uiAllowReached(s)
 
@@ -261,6 +291,7 @@ func TestUIAllowAuditsOncePerAddressPerInterval(t *testing.T) {
 // remembered addresses is capped, because behind a trusted proxy the
 // address is caller-chosen text.
 func TestNoteUIRefusalInterval(t *testing.T) {
+	t.Parallel()
 	s := &Server{}
 	now := time.Now()
 
@@ -279,6 +310,7 @@ func TestNoteUIRefusalInterval(t *testing.T) {
 }
 
 func TestNoteUIRefusalCapsRememberedAddresses(t *testing.T) {
+	t.Parallel()
 	s := &Server{}
 	now := time.Now()
 
@@ -312,6 +344,7 @@ func uiAllowCapTestAddr(i int) string {
 // and the symptom would be a router that quietly stopped pushing, not
 // an error anyone reads.
 func TestUIAllowExemptsEveryRouterFacingRoute(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("gauntlet.go")
 	if err != nil {
 		t.Fatalf("reading gauntlet.go: %v", err)
@@ -368,6 +401,7 @@ func escapedPathProbeMux(hit *atomic.Bool) *http.ServeMux {
 }
 
 func TestUIAllowExemptPathsMatchesEscapedPath(t *testing.T) {
+	t.Parallel()
 	// A range that does not include loopback: httptest.NewServer's real
 	// TCP connection makes the caller's own peer address loopback, so
 	// this keeps that caller outside ui.allow without needing a trusted
@@ -399,6 +433,7 @@ func TestUIAllowExemptPathsMatchesEscapedPath(t *testing.T) {
 // TestUIAllowRefusalBodySaysNothingAboutTheApp: the refusal is served
 // to an address that is not allowed to know what is here.
 func TestUIAllowRefusalBodySaysNothingAboutTheApp(t *testing.T) {
+	t.Parallel()
 	s := uiAllowServer(t, []string{"192.168.1.0/24"})
 	h, _ := uiAllowReached(s)
 

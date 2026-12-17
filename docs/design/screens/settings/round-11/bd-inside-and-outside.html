@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Round 11 — Inside and outside (#1486)</title>
+<style>
+  :root {
+    /* app.css, verbatim -- carried from round 10 */
+    --bg: #06080e;
+    --bg-elevated: #0f1422;
+    --bg-hover: rgba(160, 185, 230, 0.08);
+    --border: rgba(160, 185, 230, 0.13);
+    --hair-2: rgba(160, 185, 230, 0.26);
+    --fg: #e9eefb;
+    --fg-muted: #97a4c4;
+    --fg-dim: #55628a;
+    --accent: #9db8e8;
+    --font-sans: -apple-system, 'Segoe UI', system-ui, Roboto, sans-serif;
+    --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 15px;
+    color: var(--fg);
+    background:
+      radial-gradient(1100px 600px at 75% -15%, rgba(80, 115, 205, 0.07), transparent 60%),
+      var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------- sheet chrome (not part of the app), round 10 verbatim ---------- */
+  .concept {
+    position: sticky; top: 0; z-index: 90;
+    display: flex; gap: 14px; align-items: baseline;
+    padding: 8px 22px;
+    background: rgba(6, 8, 14, 0.96);
+    border-bottom: 1px solid var(--border);
+    font-size: 11px; color: var(--fg-dim);
+  }
+  .concept b { color: var(--accent); letter-spacing: 0.14em; font-weight: 650; }
+  .concept a { color: var(--accent); margin-left: auto; }
+  .scene { border-bottom: 1px solid var(--hair-2); padding: 0 0 30px; }
+  .scene-tag {
+    position: sticky; top: 33px; z-index: 80;
+    padding: 7px 22px;
+    background: rgba(6, 8, 14, 0.94);
+    border-bottom: 1px solid var(--border);
+    font-size: 11px; color: var(--fg-muted);
+  }
+  .scene-tag b { color: var(--accent); font-family: var(--font-mono); font-weight: 600; margin-right: 4px; }
+  .sheet { width: min(1180px, 94%); margin: 26px auto 0; }
+  .anno {
+    width: min(1180px, 94%); margin: 16px auto 0;
+    font-size: 11.5px; line-height: 1.55; color: var(--fg-muted);
+    border-left: 2px solid var(--accent); padding: 2px 0 2px 12px;
+  }
+  .anno b { color: var(--fg); font-weight: 600; }
+  .anno code { font-family: var(--font-mono); font-size: 11px; }
+  .cutlab { display: flex; gap: 10px; align-items: baseline; margin-bottom: 10px; }
+
+  /* ---------- round 10 verbatim: the .lab and the phone outline ---------- */
+  .lab {
+    font-family: var(--font-mono); font-size: 9px; font-weight: 600;
+    letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-dim);
+  }
+  .phone {
+    width: 390px; border: 1px solid var(--border); border-radius: 22px;
+    padding: 14px 12px; background: var(--bg);
+  }
+
+  /* ---------- the settings card, EngineRoom.svelte verbatim ---------- */
+  .og {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .og h3 {
+    margin: 0 0 6px;
+    font-size: 10px; font-weight: 650;
+    letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--fg-dim);
+  }
+  .stsection + .stsection {
+    margin-top: 14px; padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+  .stsection.wide { display: grid; grid-template-columns: 560px 1fr; column-gap: 40px; align-items: start; }
+  .stsection.wide > h3 { grid-column: 1 / -1; }
+  .wleft { grid-column: 1; min-width: 0; }
+  .wrows { grid-column: 2; min-width: 0; }
+  /* the groups either side, named and not redrawn */
+  .stub { opacity: 0.55; }
+  .stub p { margin: 0; font-size: 12px; color: var(--fg-dim); }
+
+  /* ---------- the reason: ConfigUpgrade.svelte's .intro, verbatim ---------- */
+  .intro { margin: 0; max-width: 92ch; font-size: 13px; color: var(--fg-muted); line-height: 1.5; }
+  .intro + .intro { margin-top: 8px; }
+  .intro b { color: var(--fg); font-weight: 600; }
+  .intro code { font-family: var(--font-mono); font-size: 12px; color: var(--fg); }
+
+  /* ---------- new this round: the list ---------- */
+  .nrow, .ncols {
+    display: grid; column-gap: 18px; align-items: baseline;
+    grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+    padding: 6px 0; font-size: 12.5px;
+  }
+  .ncols { padding: 3px 0 8px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
+  .ncols .lab i { font-style: normal; color: var(--fg-muted); }
+  .nm { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--fg); overflow-wrap: anywhere; }
+  .wh { color: var(--fg-muted); }
+  .wh code { font-family: var(--font-mono); font-size: 11.5px; color: var(--fg); }
+  .wh.none { color: var(--fg-muted); font-style: italic; }
+  .nnote { margin: 10px 0 0; font-size: 11.5px; color: var(--fg-dim); line-height: 1.5; max-width: 72ch; }
+  .nnote code { font-family: var(--font-mono); font-size: 11px; color: var(--fg-muted); }
+  .nnote + .nnote { margin-top: 6px; }
+
+  /* ---------- 390 px: the built page stacks the two columns below 1100 px ---------- */
+  .vP.stsection.wide { display: block; }
+  .vP .wrows { margin-top: 14px; }
+  .vP .nrow, .vP .ncols { grid-template-columns: minmax(0, 194px) minmax(0, 1fr); column-gap: 10px; }
+  .vP .ncols .lab { white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<div class="concept">
+  <b>ROUND 11 · BD</b>
+  <span>Inside and outside: a group that says what the list of home networks is for, and whether you need it (#1486)</span>
+  <a href="index.html">round 11 index</a>
+</div>
+
+<section class="scene" id="s1">
+  <div class="scene-tag"><b>s1</b> a home with nothing listed, as an admin sees it: the common case</div>
+  <div class="sheet"><div class="og" data-cfg='{"admin":true}'></div></div>
+  <p class="anno"><b>The reason on the left, your own answer on the right.</b> Most homes stop here: nothing is listed, and the sentence says that is right and names the one common exception. No table, no header.</p>
+</section>
+
+<section class="scene" id="s2">
+  <div class="scene-tag"><b>s2</b> four networks listed in config.yaml, one an IPv6 prefix that no router reports</div>
+  <div class="sheet"><div class="og" data-cfg='{"admin":true,"listed":true}'></div></div>
+  <p class="anno"><b>Each listed network beside the router interface that carries it.</b> The IPv6 prefix says “no router reports it” in the same quiet ink as the others, and the line under the list says why that is not a fault.</p>
+</section>
+
+<section class="scene" id="s3">
+  <div class="scene-tag"><b>s3</b> the same four networks, as a viewer sees them</div>
+  <div class="sheet"><div class="og" data-cfg='{"listed":true}'></div></div>
+  <p class="anno"><b>The same facts, without the line about editing the file.</b> A viewer has no config or keys group, so the neighbours are ingest and detection. A viewer may already read both the list and each router's addresses, so “seen on” is the same for everyone.</p>
+</section>
+
+<section class="scene" id="s4">
+  <div class="scene-tag"><b>s4</b> at 390 px, as an admin sees it</div>
+  <div class="sheet">
+    <div class="cutlab"><span class="lab">390 px</span></div>
+    <div class="phone"><div class="og" data-cfg='{"admin":true,"listed":true,"phone":true}'></div></div>
+  </div>
+  <p class="anno"><b>The two columns stack</b>, the way every group on the built page does on a phone: the reason, then the list.</p>
+</section>
+
+<script>
+  // Every scene is the same group mounted with a different starting state,
+  // so the wording cannot drift between scenes.
+  //   data-cfg: { admin: bool, listed: bool, phone: bool }
+  const LISTED = [
+    { n: '198.51.100.0/27', w: ['rb5009', 'bridge1'] },
+    { n: '198.51.100.32/27', w: ['rb5009', 'vlan20'] },
+    { n: '198.51.100.160/27', w: ['hap-ax3', 'bridge1'] },
+    { n: '2001:db8:1::/48', w: null },
+  ];
+  const stub = (name, line) => `<div class="stsection stub"><h3>${name}</h3><p>${line}</p></div>`;
+
+  function mount(root) {
+    const cfg = JSON.parse(root.dataset.cfg);
+    const listed = cfg.listed ? LISTED : [];
+    const edit = cfg.admin
+      ? '<p class="nnote">Set under <code>networks.home</code> in config.yaml; restart MikroView after changing it.</p>' : '';
+    let right;
+    if (listed.length) {
+      const rows = listed.map((r) => `<div class="nrow"><span class="nm">${r.n}</span>
+        <span class="wh${r.w ? '' : ' none'}">${r.w ? `${r.w[0]} · <code>${r.w[1]}</code>` : 'no router reports it'}</span></div>`).join('');
+      const unseen = listed.some((r) => !r.w)
+        ? '<p class="nnote">A network no router reports still counts as yours. Routers tell MikroView their IPv4 addresses only, so an IPv6 network never appears on one.</p>' : '';
+      right = `<div class="ncols"><span class="lab">Listed as yours <i>· config.yaml</i></span><span class="lab">seen on</span></div>${rows}${unseen}${edit}`;
+    } else {
+      right = `<p class="intro"><b>Nothing listed.</b> That is right unless your own devices use public addresses, such as an IPv6 prefix from your provider.</p>${edit}`;
+    }
+    const group = `<div class="stsection wide${cfg.phone ? ' vP' : ''}">
+        <h3>inside and outside</h3>
+        <div class="wleft">
+          <p class="intro">MikroView treats private addresses (192.168.x, 10.x and the like) as your network and everything else as the internet.</p>
+          <p class="intro">If some of your own devices use public addresses, list those networks in config.yaml. Otherwise MikroView shows them as external and looks them up for country and reputation.</p>
+        </div>
+        <div class="wrows">${right}</div>
+      </div>`;
+    const above = cfg.admin ? stub('config', 'config.yaml · open the config editor — the group above, not redrawn')
+      : stub('ingest', 'the group above for a viewer, not redrawn');
+    const below = cfg.admin ? stub('keys', '2 keys — the group below, not redrawn')
+      : stub('detection', 'the group below for a viewer, not redrawn');
+    root.innerHTML = cfg.phone ? group : above + group + below;
+  }
+  document.querySelectorAll('[data-cfg]').forEach(mount);
+</script>
+</body>
+</html>

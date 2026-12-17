@@ -4,8 +4,6 @@ package api
 
 import (
 	"net/http"
-	"strconv"
-	"time"
 
 	"github.com/tomlawesome/mikroview/internal/audit"
 )
@@ -43,8 +41,7 @@ func auditActor(r *http.Request) string {
 // disabled (there's no "admin" concept in that state either -- see
 // callerIsAdmin's own doc comment).
 func (s *Server) handleAuditList(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	q, ok := parseAuditQuery(w, r)
@@ -63,29 +60,15 @@ func (s *Server) handleAuditList(w http.ResponseWriter, r *http.Request) {
 func parseAuditQuery(w http.ResponseWriter, r *http.Request) (audit.Query, bool) {
 	qs := r.URL.Query()
 	var q audit.Query
-	if v := qs.Get("since"); v != "" {
-		t, err := time.Parse(time.RFC3339, v)
-		if err != nil {
-			badQueryParam(w, "since", "RFC 3339")
-			return audit.Query{}, false
-		}
-		q.Since = t
+	var ok bool
+	if q.Since, ok = queryTime(w, qs, "since"); !ok {
+		return audit.Query{}, false
 	}
-	if v := qs.Get("until"); v != "" {
-		t, err := time.Parse(time.RFC3339, v)
-		if err != nil {
-			badQueryParam(w, "until", "RFC 3339")
-			return audit.Query{}, false
-		}
-		q.Until = t
+	if q.Until, ok = queryTime(w, qs, "until"); !ok {
+		return audit.Query{}, false
 	}
-	if v := qs.Get("limit"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil {
-			badQueryParam(w, "limit", "an integer")
-			return audit.Query{}, false
-		}
-		q.Limit = n
+	if q.Limit, ok = queryInt(w, qs, "limit"); !ok {
+		return audit.Query{}, false
 	}
 	return q, true
 }

@@ -28,9 +28,6 @@ vi.mock('../lib/api', async (importOriginal) => {
 // is always shown as text beside it", so the canvas drawing itself is
 // qrcode's problem, not this component's; stubbed here the same way
 // AccountMenu.svelte.test.ts stubs matchMedia for a jsdom gap.
-vi.mock('../lib/qrcode', () => ({
-  qrCode: () => ({ update: () => {}, destroy: () => {} }),
-}))
 
 vi.mock('../lib/clipboard', () => ({
   copyToClipboard: vi.fn(async () => true),
@@ -142,6 +139,7 @@ describe('enrol shows the QR and the secret as text beside it, always (#1249)', 
   it('extracts and shows the secret from the returned otpauth URI', async () => {
     vi.mocked(enrolTOTP).mockResolvedValue({
       uri: 'otpauth://totp/MikroView:alex?secret=JBSWY3DPEHPK3PXP&issuer=MikroView',
+      qr: Array.from({ length: 21 }, (_, r) => Array.from({ length: 21 }, (_, c) => ((r + c) % 2 ? '1' : '0')).join('')),
     })
     render(AuthenticatorOverlay, { open: true })
 
@@ -150,9 +148,9 @@ describe('enrol shows the QR and the secret as text beside it, always (#1249)', 
     await fireEvent.click(screen.getByRole('button', { name: /^continue$/i }))
 
     expect(await screen.findByTestId('totp-secret')).toHaveProperty('textContent', 'JBSWY3DPEHPK3PXP')
-    // The canvas is present too -- the QR is not a substitute for the
-    // text, both are drawn at once.
-    expect(document.querySelector('canvas')).toBeTruthy()
+    // The code is drawn too (#1476: an inline svg) -- the QR is not a
+    // substitute for the text, both are drawn at once.
+    expect(document.querySelector('svg[role="img"]')).toBeTruthy()
     expect(enrolTOTP).toHaveBeenCalledWith('hunter2')
   })
 

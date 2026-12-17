@@ -46,6 +46,9 @@ function device(over: Partial<Device> = {}): Device {
     firstSeen: '2026-08-01T00:00:00Z',
     lastSeen: '2026-09-03T00:00:00Z',
     eventCount: 100,
+    acceptedIp: '',
+    nameSource: 'none',
+    enrolment: { pending: false },
     status: 'live',
     ...over,
   }
@@ -73,6 +76,8 @@ function analyseResponse(over: Partial<TuneLoggingAnalyseResponse> = {}): TuneLo
         everyPacket: false,
         log: false,
         logPrefix: '',
+        prefix: 'A|lan-to-wan|',
+        renames: false,
         packets: 41230,
         bytes: 8817212,
         countersKnown: true,
@@ -92,6 +97,8 @@ function analyseResponse(over: Partial<TuneLoggingAnalyseResponse> = {}): TuneLo
         everyPacket: false,
         log: true,
         logPrefix: 'D|drop|',
+        prefix: 'D|block-guest|',
+        renames: false,
         packets: 0,
         bytes: 0,
         countersKnown: false,
@@ -106,7 +113,7 @@ function analyseResponse(over: Partial<TuneLoggingAnalyseResponse> = {}): TuneLo
 function renderResponse(over: Partial<TuneLoggingRenderResponse> = {}): TuneLoggingRenderResponse {
   return {
     annotated: 'ANNOTATED EXPORT TEXT',
-    commands: '/ip firewall filter set [find comment="lan to wan"] log=yes log-prefix="A|accept|"',
+    commands: '/ip firewall filter set [find comment="lan to wan"] log=yes log-prefix="A|lan-to-wan|"',
     changed: 1,
     routeros: { version: '7.24.1', standing: 'reviewed', dialect: 'a' },
     ...over,

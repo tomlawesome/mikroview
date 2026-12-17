@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"syscall"
@@ -16,6 +17,8 @@ import (
 
 	"github.com/tomlawesome/mikroview/internal/device"
 	"github.com/tomlawesome/mikroview/internal/logging"
+	"github.com/tomlawesome/mikroview/internal/naming"
+	"github.com/tomlawesome/mikroview/internal/persist"
 	"github.com/tomlawesome/mikroview/internal/routeros"
 	"github.com/tomlawesome/mikroview/internal/setup"
 	"github.com/tomlawesome/mikroview/internal/store"
@@ -24,26 +27,53 @@ import (
 
 var apiLog = logging.New("api")
 
+// healthzCommon is what both /api/healthz answers carry: the normal
+// one (healthzResponse) and setup-only mode's (setupOnlyHealthz).
+// version is the build-time-stamped short commit SHA ("dev" for a plain
+// local build) -- the same value `mikroview -version` prints.
+type healthzCommon struct {
+	Status string    `json:"status"`
+	Time   time.Time `json:"time"`
+	Uptime string    `json:"uptime"`
+	// UptimeSeconds duplicates Uptime for the UI's toolbar counter: Go's
+	// duration string ("73h4m2.1s") is for humans reading curl output,
+	// not for a client that wants to keep counting locally.
+	UptimeSeconds int64  `json:"uptimeSeconds"`
+	Version       string `json:"version"`
+}
+
+func (s *Server) healthzCommon() healthzCommon {
+	return healthzCommon{
+		Status:        "ok",
+		Time:          time.Now().UTC(),
+		Uptime:        time.Since(s.StartTime).String(),
+		UptimeSeconds: int64(time.Since(s.StartTime).Seconds()),
+		Version:       s.Version,
+	}
+}
+
+// healthzResponse is GET /api/healthz on a normal start.
+//
+//apitype:export HealthzResponse
+type healthzResponse struct {
+	healthzCommon
+	// GeoIP (#1198): whether country flags are available at all, so the
+	// country filter select and the Settings > ingest card can tell "no
+	// country data" apart from "no public traffic yet" instead of both
+	// just showing no flags.
+	GeoIP bool `json:"geoip"`
+	// GeoSource (#1352): which source is live -- "dbip", "ipinfo",
+	// "maxmind" or null. Public like the rest of healthz because every
+	// signed-in user's stream needs it: DB-IP's credit link shows only
+	// while DB-IP is the source in use.
+	GeoSource *string `json:"geoSource" ts:"GeoSourceName | null"`
+}
+
 func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{
-		"status": "ok",
-		"time":   time.Now().UTC(),
-		"uptime": time.Since(s.StartTime).String(),
-		// uptimeSeconds duplicates uptime for the UI's toolbar counter:
-		// Go's duration string ("73h4m2.1s") is for humans reading curl
-		// output, not for a client that wants to keep counting locally.
-		"uptimeSeconds": int64(time.Since(s.StartTime).Seconds()),
-		"version":       s.Version,
-		// geoip (#1198): whether country flags are available at all, so
-		// the country filter select and the Settings > ingest card can
-		// tell "no country data" apart from "no public traffic yet"
-		// instead of both just showing no flags.
-		"geoip": s.geoAvailable(),
-		// geoSource (#1352): which source is live -- "dbip", "ipinfo",
-		// "maxmind" or null. Public like the rest of healthz because
-		// every signed-in user's stream needs it: DB-IP's credit link
-		// shows only while DB-IP is the source in use.
-		"geoSource": s.geoSource(),
+	writeJSON(w, http.StatusOK, healthzResponse{
+		healthzCommon: s.healthzCommon(),
+		GeoIP:         s.geoAvailable(),
+		GeoSource:     s.geoSource(),
 	})
 }
 
@@ -66,6 +96,8 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 // stored fact and derived judgment. Info is embedded rather than copied
 // field-by-field so its JSON tags are reused as-is and this struct only
 // ever needs to know about the one field it adds.
+//
+//apitype:export Device
 type deviceView struct {
 	device.Info
 	// Status is "live" (an event within DeviceStaleAfter), "stale" (an
@@ -77,7 +109,7 @@ type deviceView struct {
 	// Configured device that *was* active and went quiet, so a
 	// never-contacted device is never flagged even though it's also not
 	// "live" here.
-	Status string `json:"status"`
+	Status deviceStatusValue `json:"status"`
 	// RouterOSVersion is what this device last reported on a routerstate
 	// push (issue #675's router cards -- "RouterOS 7.20.1 ... "), empty
 	// until its first push arrives. Read from RouterState rather than
@@ -93,7 +125,7 @@ type deviceView struct {
 	// to judge, or when what arrived does not parse as one, and the
 	// client must not read a missing field as any of the three real
 	// answers.
-	RouterOSStanding string `json:"routerosStanding,omitempty"`
+	RouterOSStanding routeros.StandingName `json:"routerosStanding,omitempty"`
 	// MultihomedCandidates is set only on a configured device that has
 	// received nothing while undeclared devices are streaming: the
 	// source addresses of those undeclared devices, in id order, from
@@ -112,7 +144,7 @@ type deviceView struct {
 	// "config-device" is a name config.yaml decides and no label can
 	// out-rank; "entity" is a stored rename; "none" means the raw id is
 	// what shows.
-	NameSource string `json:"nameSource"`
+	NameSource naming.Source `json:"nameSource"`
 	// Setup is #1241's router-side drift answer: whether what this
 	// router last reported of the wizard's logging setup is what the
 	// current wizard would leave on it -- "current", "behind" (with the
@@ -166,6 +198,8 @@ func multihomedCandidatesByDevice(reg *device.Registry) map[string][]string {
 // the issue is that mikroview stopped inventing a router named after an
 // address that merely sent it a line. Its lines are kept and are stored
 // under that address, which is what Lines counts.
+//
+//apitype:export UnattributedSource
 type unattributedView struct {
 	Address   string    `json:"address"`
 	Lines     uint64    `json:"lines"`
@@ -265,7 +299,7 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 		if version, ok := s.effectiveRouterOSVersion(info); ok {
 			v.RouterOSVersion = version
 			if standing := routeros.VersionStanding(version); standing != routeros.StandingUnknown {
-				v.RouterOSStanding = standing.String()
+				v.RouterOSStanding = standing.Name()
 			}
 		}
 		views = append(views, v)
@@ -376,43 +410,87 @@ func (s *Server) handleNetworks(w http.ResponseWriter, _ *http.Request) {
 // reports "stale" here -- consistent with DeviceSilenceDetector.Check's
 // own "0 disables the detector" contract, so the API and the actual
 // alert never disagree about whether staleness detection is even on.
-func deviceStatus(info device.Info, staleAfter time.Duration, now time.Time) string {
+func deviceStatus(info device.Info, staleAfter time.Duration, now time.Time) deviceStatusValue {
 	if info.LastSeen.IsZero() {
-		return "never_seen"
+		return deviceNeverSeen
 	}
 	if staleAfter > 0 && now.Sub(info.LastSeen) >= staleAfter {
-		return "stale"
+		return deviceStale
 	}
-	return "live"
+	return deviceLive
 }
+
+// deviceStatusValue is deviceView.Status's vocabulary (issue #98).
+//
+//apitype:export DeviceStatus
+type deviceStatusValue string
+
+const (
+	deviceLive      deviceStatusValue = "live"
+	deviceStale     deviceStatusValue = "stale"
+	deviceNeverSeen deviceStatusValue = "never_seen"
+)
 
 // oldestHeldJSON renders the buffer's reach for the wire: an RFC3339
 // instant, or null when the buffer holds nothing. Marshalling the zero
 // time directly would put "0001-01-01T00:00:00Z" on the wire, which a
 // client can only mistake for a real reach of two thousand years.
-func oldestHeldJSON(t time.Time) any {
+func oldestHeldJSON(t time.Time) *time.Time {
 	if t.IsZero() {
 		return nil
 	}
-	return t.UTC()
+	u := t.UTC()
+	return &u
+}
+
+// statsResponse is GET /api/stats; handleStats says why each field is
+// there.
+//
+//apitype:export Stats
+type statsResponse struct {
+	Total            uint64                  `json:"total"`
+	ByAction         map[store.Action]uint64 `json:"byAction"`
+	TopRules         []store.RuleCount       `json:"topRules"`
+	TimeSeries       []store.TimeBucket      `json:"timeSeries"`
+	EventsPerSecond  float64                 `json:"eventsPerSecond"`
+	Capacity         int                     `json:"capacity"`
+	Count            int                     `json:"count"`
+	WindowSeconds    int                     `json:"windowSeconds"`
+	OldestHeld       *time.Time              `json:"oldestHeld"`
+	Memory           StoreSettings           `json:"memory"`
+	LiveSince        string                  `json:"liveSince"`
+	ConnectedClients int                     `json:"connectedClients"`
+	Syslog           syslog.ListenerStats    `json:"syslog"`
+	// Engine is absent on a server built without an engine.
+	Engine *statsEngine `json:"engine,omitempty"`
+	// RestoredTo is absent on a cold start.
+	RestoredTo string `json:"restoredTo,omitempty"`
+}
+
+// statsEngine is how checking is keeping up, and what it never saw
+// (#1109); see handleStats.
+type statsEngine struct {
+	Behind        uint64  `json:"behind"`
+	BehindSeconds float64 `json:"behindSeconds"`
+	Outrun        uint64  `json:"outrun"`
 }
 
 func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 	stats := s.Store.Stats()
-	body := map[string]any{
-		"total":           stats.Total,
-		"byAction":        stats.ByAction,
-		"topRules":        stats.TopRules,
-		"timeSeries":      stats.TimeSeries,
-		"eventsPerSecond": stats.EventsPerSecond,
-		"capacity":        stats.Capacity,
-		"count":           stats.Count,
-		"windowSeconds":   int(stats.Window.Seconds()),
+	body := statsResponse{
+		Total:           stats.Total,
+		ByAction:        stats.ByAction,
+		TopRules:        stats.TopRules,
+		TimeSeries:      stats.TimeSeries,
+		EventsPerSecond: stats.EventsPerSecond,
+		Capacity:        stats.Capacity,
+		Count:           stats.Count,
+		WindowSeconds:   int(stats.Window.Seconds()),
 		// How far back the buffer actually reaches, as opposed to how far
 		// back it was configured to. Null rather than a zero timestamp
 		// when nothing is held, so the client reads "no reach yet" and
 		// not "reaches back to the year 1" (#703).
-		"oldestHeld": oldestHeldJSON(stats.OldestHeld),
+		OldestHeld: oldestHeldJSON(stats.OldestHeld),
 		// The event buffer's budget, the range it may be moved within,
 		// and what the process is actually costing (#796). Here rather
 		// than behind its own GET because every surface that needs it --
@@ -425,7 +503,7 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 		// second poll), and it lands on the tier a viewer already has,
 		// which is what lets a viewer see the bar and the figure without
 		// a second access decision. See settings.go.
-		"memory": s.storeSettings(),
+		Memory: s.storeSettings(),
 		// When this process started observing (#795). Always present:
 		// "counting since 13:18 -- nothing before" is the honest thing
 		// to say about a cold start, not an absence.
@@ -440,14 +518,14 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 		// RFC3339 in UTC is the contract the UI reads, and marshalling
 		// the value directly would put a nanosecond fraction on the wire
 		// whose precision means nothing here.
-		"liveSince":        stats.LiveSince.UTC().Format(time.RFC3339),
-		"connectedClients": s.Hub.ClientCount(),
+		LiveSince:        stats.LiveSince.UTC().Format(time.RFC3339),
+		ConnectedClients: s.Hub.ClientCount(),
 		// Syslog listener saturation. Included here rather than behind
 		// its own endpoint because the condition it reports -- mikroview
 		// turning away a router the operator declared -- was previously
 		// visible only as a repeated line in the container log, which
 		// means visible to nobody. See internal/syslog.ListenerStats.
-		"syslog": syslog.Stats(),
+		Syslog: syslog.Stats(),
 	}
 	// How checking is keeping up, and what it never saw (#1109). Same
 	// reasoning as the syslog counters above: the condition was
@@ -460,11 +538,7 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 	// "nothing is wrong", so the UI has to be able to tell the two apart.
 	if s.Evaluation != nil {
 		behind, behindSeconds, outrun := s.Evaluation.Lag()
-		body["engine"] = map[string]any{
-			"behind":        behind,
-			"behindSeconds": behindSeconds,
-			"outrun":        outrun,
-		}
+		body.Engine = &statsEngine{Behind: behind, BehindSeconds: behindSeconds, Outrun: outrun}
 	}
 	// When the snapshot these counters came from was taken (#795), and
 	// only then. Absent on a cold start rather than null: the key's
@@ -472,7 +546,7 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 	// restart" -- and a null would make every client write the same
 	// two-step check to answer it.
 	if stats.RestoredTo != nil {
-		body["restoredTo"] = stats.RestoredTo.UTC().Format(time.RFC3339)
+		body.RestoredTo = stats.RestoredTo.UTC().Format(time.RFC3339)
 	}
 	writeJSON(w, http.StatusOK, body)
 }
@@ -517,7 +591,7 @@ func (s *Server) handleStatsTops(w http.ResponseWriter, r *http.Request) {
 // is an enum where unset genuinely means ScopeAny, so there is no
 // "unparseable" state to report.
 func badQueryParam(w http.ResponseWriter, name, want string) {
-	http.Error(w, name+" must be "+want, http.StatusBadRequest)
+	writeProblem(w, http.StatusBadRequest, name+" must be "+want)
 }
 
 // parseQuery returns ok=false once it has written the error response.
@@ -535,29 +609,15 @@ func parseQuery(w http.ResponseWriter, r *http.Request) (store.Query, bool) {
 		Rule:      qs.Get("rule"),
 		RuleRegex: qs.Get("ruleRegex") == "true",
 	}
-	if v := qs.Get("port"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil {
-			badQueryParam(w, "port", "an integer")
-			return store.Query{}, false
-		}
-		q.Port = n
+	var ok bool
+	if q.Port, ok = queryInt(w, qs, "port"); !ok {
+		return store.Query{}, false
 	}
-	if v := qs.Get("since"); v != "" {
-		t, err := time.Parse(time.RFC3339, v)
-		if err != nil {
-			badQueryParam(w, "since", "RFC 3339")
-			return store.Query{}, false
-		}
-		q.Since = t
+	if q.Since, ok = queryTime(w, qs, "since"); !ok {
+		return store.Query{}, false
 	}
-	if v := qs.Get("until"); v != "" {
-		t, err := time.Parse(time.RFC3339, v)
-		if err != nil {
-			badQueryParam(w, "until", "RFC 3339")
-			return store.Query{}, false
-		}
-		q.Until = t
+	if q.Until, ok = queryTime(w, qs, "until"); !ok {
+		return store.Query{}, false
 	}
 	// around+window (issue #29) is sugar for a bounded before/after
 	// lookback centered on a timestamp -- overrides since/until if both
@@ -589,13 +649,8 @@ func parseQuery(w http.ResponseWriter, r *http.Request) (store.Query, bool) {
 		}
 		q.SinceID = n
 	}
-	if v := qs.Get("limit"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil {
-			badQueryParam(w, "limit", "an integer")
-			return store.Query{}, false
-		}
-		q.Limit = n
+	if q.Limit, ok = queryInt(w, qs, "limit"); !ok {
+		return store.Query{}, false
 	}
 	return q, true
 }
@@ -624,7 +679,7 @@ func parseScope(v string) store.Scope {
 // session-gated routes.
 func writeUnauthorized(w http.ResponseWriter, msg string) {
 	w.Header().Set("WWW-Authenticate", `Bearer realm="mikroview"`)
-	http.Error(w, msg, http.StatusUnauthorized)
+	writeProblem(w, http.StatusUnauthorized, msg)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -682,6 +737,78 @@ func decodeJSONBody(w http.ResponseWriter, r *http.Request, v any) error {
 	return strictDecode(r.Body, v)
 }
 
+// decodeJSONBodyMax is decodeJSONBody under the caller's own cap, for
+// the few routes whose body is a whole config text rather than small
+// structured data. On failure it has already answered badBody and
+// reports false, so a caller's only job is to stop.
+func decodeJSONBodyMax(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
+	if err := strictDecode(r.Body, v); err != nil {
+		badBody(w)
+		return false
+	}
+	return true
+}
+
+// The refusals below are the API's one wording for each (#1513): a
+// handler calls these rather than spelling the text itself, so the same
+// refusal never reaches a client in two forms.
+
+// badBody answers 400 for a request body that does not decode or does
+// not validate as the route's shape.
+func badBody(w http.ResponseWriter) {
+	writeProblem(w, http.StatusBadRequest, "invalid request body")
+}
+
+// tooManyAttempts answers 429 for a caller a limiter has refused.
+func tooManyAttempts(w http.ResponseWriter) {
+	writeProblem(w, http.StatusTooManyRequests, "too many attempts, try again later")
+}
+
+// requireAdmin is the admin gate: callerIsAdmin, answering 403 when it
+// fails. It reports whether the caller may go on; on false the refusal
+// is already written and the caller's only job is to stop. Call it
+// first, before anything with a side effect.
+func requireAdmin(w http.ResponseWriter, r *http.Request) bool {
+	if callerIsAdmin(r) {
+		return true
+	}
+	writeProblem(w, http.StatusForbidden, "admin role required")
+	return false
+}
+
+// queryInt reads an optional integer query parameter: absent or empty
+// is 0 and ok; present and unparseable is refused through badQueryParam
+// and reports false.
+func queryInt(w http.ResponseWriter, qs url.Values, name string) (int, bool) {
+	v := qs.Get(name)
+	if v == "" {
+		return 0, true
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		badQueryParam(w, name, "an integer")
+		return 0, false
+	}
+	return n, true
+}
+
+// queryTime reads an optional RFC 3339 query parameter: absent or empty
+// is the zero time and ok; present and unparseable is refused through
+// badQueryParam and reports false.
+func queryTime(w http.ResponseWriter, qs url.Values, name string) (time.Time, bool) {
+	v := qs.Get(name)
+	if v == "" {
+		return time.Time{}, true
+	}
+	t, err := time.Parse(time.RFC3339, v)
+	if err != nil {
+		badQueryParam(w, name, "RFC 3339")
+		return time.Time{}, false
+	}
+	return t, true
+}
+
 // handleThirdPartyNotices serves THIRD-PARTY-NOTICES.md verbatim, as
 // plain text.
 //
@@ -705,10 +832,26 @@ func (s *Server) handleThirdPartyNotices(w http.ResponseWriter, r *http.Request)
 		// Only reachable in a test fixture or a hand-built binary; a
 		// real build always embeds it (notices.go), and CI fails if the
 		// file is stale.
-		http.Error(w, "third-party notices were not embedded in this build", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "third-party notices were not embedded in this build")
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	_, _ = io.WriteString(w, s.ThirdPartyNotices)
+}
+
+// flushAdminWrite makes an operator's change to a write-behind store
+// durable before the handler answers (#1393): a synchronous commit at the
+// acknowledgement boundary, so a 200 means saved. Called once per request,
+// after the last store mutation, never inside a store method or under a
+// store lock. If the save fails or times out the change is still live in
+// memory and audited and the writer keeps retrying, so the handler answers
+// as normal after one warning naming the action.
+func flushAdminWrite(r *http.Request, action string, flush func(context.Context) error) {
+	ctx, cancel := context.WithTimeout(r.Context(), persist.SaveTimeout)
+	defer cancel()
+	if err := flush(ctx); err != nil {
+		apiLog.Warn("operator change is live but not yet saved to disk; the writer will keep retrying",
+			"action", action, "err", err)
+	}
 }

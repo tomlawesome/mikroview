@@ -8,12 +8,11 @@
 // never the real npmPackages(), which shells out to a Vite build. That
 // build is exercised for real by the failing-proof and the real run
 // recorded on the issue, not by this file.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { after, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import {
@@ -24,18 +23,12 @@ import {
   loadPolicy,
   parsePurlException,
 } from "./licence-policy.mjs";
+import { scratchDir as makeScratchDir } from "../supply-chain/test-support.mjs";
 
 // Each test writing a policy file builds its own tree under a fresh temp
 // directory; all of them are removed when this file's run ends.
-const scratchDirs = [];
-function scratchDir() {
-  const dir = mkdtempSync(join(tmpdir(), "mikroview-licence-policy-"));
-  scratchDirs.push(dir);
-  return dir;
-}
-after(() => {
-  for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
-});
+const scratchDir = () => makeScratchDir("mikroview-licence-policy-");
+
 
 function writePolicy(dir, { allowLicenses, allowDependenciesLicenses = [] }) {
   const path = join(dir, "licence-policy.yml");

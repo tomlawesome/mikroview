@@ -17,19 +17,7 @@
 // Flags.svelte:585), Watchlist by #676/#761 (Watchlist.svelte:784), and
 // the audit log was always one (AuditLog.svelte:238).
 
-import { session, check, done, feedPortScan, goTo } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
-
-async function api(page, method, path, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  // A 204 (every DELETE since #1538) carries no body to parse.
-  return { status: res.status(), body: res.status() < 400 && res.status() !== 204 ? await res.json() : null }
-}
+import { session, check, done, feedPortScan, goTo, api } from './live-browser.mjs'
 
 // Two distinct sources, unused by every other scenario in this directory
 // (#590's collision reasoning) -- different scan sizes so the flags also
@@ -128,13 +116,13 @@ await page.fill('input[aria-label="Filter by where"]', '')
 
 // --- Watchlist: the same head group, over the watches table ---
 
-const watchB = await api(page, 'POST', '/api/definitions', {
+const watchB = await api(page.request, 'POST', '/api/definitions', {
   name: 'live sort watch B',
   intent: 'expectation',
   kind: 'declarative',
   expectation: { ports: [22] },
 })
-const watchA = await api(page, 'POST', '/api/definitions', {
+const watchA = await api(page.request, 'POST', '/api/definitions', {
   name: 'live sort watch A',
   intent: 'expectation',
   kind: 'declarative',
@@ -280,7 +268,7 @@ await page.fill('input[aria-label="Filter by what"]', '')
 
 // --- Cleanup ---
 
-await api(page, 'DELETE', `/api/definitions/${watchB.body?.id}`)
-await api(page, 'DELETE', `/api/definitions/${watchA.body?.id}`)
+await api(page.request, 'DELETE', `/api/definitions/${watchB.body?.id}`)
+await api(page.request, 'DELETE', `/api/definitions/${watchA.body?.id}`)
 
 done()

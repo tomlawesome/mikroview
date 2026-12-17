@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { fetchHealthz } from './api'
+import { loadOnce } from './loadOnce.svelte'
 
 // The running server's build version (main.version's short commit SHA,
 // "dev" for a plain local build) -- fetched once and cached, since it
@@ -9,13 +10,18 @@ import { fetchHealthz } from './api'
 // deployment state, so this works identically for every viewer.
 class VersionState {
   version = $state('')
-  private loaded = false
-
-  async ensureLoaded() {
-    if (this.loaded) return
-    this.loaded = true
+  private once = loadOnce(async () => {
     const healthz = await fetchHealthz()
     this.version = healthz.version
+  })
+
+  ensureLoaded() {
+    return this.once.ensureLoaded()
+  }
+
+  reset() {
+    this.version = ''
+    this.once.reset()
   }
 }
 

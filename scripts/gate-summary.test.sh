@@ -9,6 +9,7 @@
 # see it. Both directions have to hold: a clean run must not cry wolf,
 # and a real silent death must still be caught.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/gate-summary.sh"
@@ -17,14 +18,6 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 fails=0
-check() {
-  if [ "$1" = "true" ]; then
-    echo "  ok   $2"
-  else
-    echo "  FAIL $2"
-    fails=$((fails + 1))
-  fi
-}
 
 # A clean run: every scenario that started also reported. Started and
 # reported must come out equal, and the summary must say so without any
@@ -44,11 +37,11 @@ PASS: handshake failures are explained, actionable, and not repeated.
 EOF
 
 clean_out="$(mv_gate_summary "$clean_log")"
-check "$(echo "$clean_out" | grep -q 'started: 4   reported: 4' && echo true || echo false)" \
+check_true "$(echo "$clean_out" | grep -q 'started: 4   reported: 4' && echo true || echo false)" \
   "a clean run counts equal started and reported"
-check "$(echo "$clean_out" | grep -q 'may exceed reported' && echo false || echo true)" \
+check_true "$(echo "$clean_out" | grep -q 'may exceed reported' && echo false || echo true)" \
   "a clean run's summary carries no excuse clause"
-check "$(echo "$clean_out" | grep -q 'died without reporting' && echo false || echo true)" \
+check_true "$(echo "$clean_out" | grep -q 'died without reporting' && echo false || echo true)" \
   "a clean run is not accused of a silent death"
 
 # The nested "-- migrate-data --" line above is deliberately not "== ",
@@ -68,9 +61,9 @@ TypeError: cannot read properties of undefined (reading 'foo')
 EOF
 
 dying_out="$(mv_gate_summary "$dying_log")"
-check "$(echo "$dying_out" | grep -q 'started: 2   reported: 1' && echo true || echo false)" \
+check_true "$(echo "$dying_out" | grep -q 'started: 2   reported: 1' && echo true || echo false)" \
   "a scenario that throws is still counted as started without reporting"
-check "$(echo "$dying_out" | grep -q '^==> 1 scenario(s) died without reporting' && echo true || echo false)" \
+check_true "$(echo "$dying_out" | grep -q '^==> 1 scenario(s) died without reporting' && echo true || echo false)" \
   "the summary names exactly one silent death"
 
 # #1419: a scenario that skips itself (live-passkeys.mjs outside
@@ -87,9 +80,9 @@ RESULT: SKIP (needs Chromium's CDP WebAuthn domain, MV_BROWSER=firefox)
 EOF
 
 skipping_out="$(mv_gate_summary "$skipping_log")"
-check "$(echo "$skipping_out" | grep -q 'started: 2   reported: 2' && echo true || echo false)" \
+check_true "$(echo "$skipping_out" | grep -q 'started: 2   reported: 2' && echo true || echo false)" \
   "a skipped scenario's RESULT line counts as reported"
-check "$(echo "$skipping_out" | grep -q 'died without reporting' && echo false || echo true)" \
+check_true "$(echo "$skipping_out" | grep -q 'died without reporting' && echo false || echo true)" \
   "a skipped scenario is not accused of a silent death"
 
 echo

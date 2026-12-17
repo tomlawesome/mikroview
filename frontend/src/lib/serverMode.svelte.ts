@@ -24,7 +24,7 @@ class ServerModeState {
       this.#loading = (async () => {
         try {
           const healthz = await fetchHealthz()
-          this.setupOnly = healthz.mode === 'setup-only'
+          this.setupOnly = 'mode' in healthz && healthz.mode === 'setup-only'
         } catch {
           this.setupOnly = false
         } finally {

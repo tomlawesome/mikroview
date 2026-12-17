@@ -11,15 +11,13 @@
 # stub go, git, curl and date on PATH. Only the file it writes under
 # docs/routeros-verification-logs/ is inspected.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 fails=0
-check() {
-  if [ "$1" = "true" ]; then echo "  ok   $2"; else echo "  FAIL $2"; fails=$((fails + 1)); fi
-}
 
 mkdir -p "$TMP/bin"
 cat >"$TMP/bin/go" <<'STUB'
@@ -66,14 +64,14 @@ c="$(run_exercise 7.30 2026-12-07)"
 [ -f "$a" ] || { echo "  FAIL transcript not written at $a"; exit 1; }
 
 head_a="$(head -n 5 "$a")"
-check "$(grep -q '7\.30' <<<"$(head -n 5 "$a")" && echo true || echo false)" "header names the RouterOS version"
-check "$(grep -q '2026-11-23' <<<"$head_a" && echo true || echo false)" "header names the run date"
+check_true "$(grep -q '7\.30' <<<"$(head -n 5 "$a")" && echo true || echo false)" "header names the RouterOS version"
+check_true "$(grep -q '2026-11-23' <<<"$head_a" && echo true || echo false)" "header names the run date"
 first_console="$(grep -n 'console-line-one' "$a" | head -n1 | cut -d: -f1 || true)"
 first_ver="$(grep -n '7\.30' "$a" | head -n1 | cut -d: -f1 || true)"
 first_date="$(grep -n '2026-11-23' "$a" | head -n1 | cut -d: -f1 || true)"
-check "$([ -n "$first_ver" ] && [ -n "$first_date" ] && [ "$first_ver" -lt "$first_console" ] && [ "$first_date" -lt "$first_console" ] && echo true || echo false)" "header comes before the console output"
-check "$(cmp -s "$a" "$b" && echo false || echo true)" "different versions give different files"
-check "$(cmp -s "$a" "$c" && echo false || echo true)" "same version on a different date gives a different file"
+check_true "$([ -n "$first_ver" ] && [ -n "$first_date" ] && [ "$first_ver" -lt "$first_console" ] && [ "$first_date" -lt "$first_console" ] && echo true || echo false)" "header comes before the console output"
+check_true "$(cmp -s "$a" "$b" && echo false || echo true)" "different versions give different files"
+check_true "$(cmp -s "$a" "$c" && echo false || echo true)" "same version on a different date gives a different file"
 
 if [ "$fails" -ne 0 ]; then echo "$fails check(s) failed"; exit 1; fi
 echo "all checks passed"

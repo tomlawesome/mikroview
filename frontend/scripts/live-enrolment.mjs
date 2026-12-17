@@ -79,9 +79,7 @@
 // freshly booted instance with no prior traffic, and passes the same
 // way after run-scenarios.sh's 300-line baseline feed.
 
-import { session, feedRawFrom, check, done, goTo, waitForEventsTotal, adminPassword } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, feedRawFrom, check, done, goTo, waitForEventsTotal, adminPassword, api, URL_BASE } from './live-browser.mjs'
 
 const ROUTER_NAME = 'live-enrolment-router'
 // The address the operator types into The router step -- mistyped, in
@@ -103,21 +101,12 @@ const REENROL_IP = '127.0.0.25'
 
 const { page, consoleErrors } = await session()
 
-async function api(method, path, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  return { status: res.status(), body: res.status() < 400 ? await res.json().catch(() => null) : null }
-}
-
 async function devicesList() {
-  return (await api('GET', '/api/devices')).body?.devices ?? []
+  return (await api(page.request, 'GET', '/api/devices')).body?.devices ?? []
 }
 
 async function refusedList() {
-  return (await api('GET', '/api/devices/refused')).body ?? []
+  return (await api(page.request, 'GET', '/api/devices/refused')).body ?? []
 }
 
 const plainLine = (rule, dst = '192.168.1.10') =>
@@ -210,12 +199,29 @@ const block = wiz.locator('pre[aria-label="The block to paste"]')
 await block.waitFor({ timeout: 10000 })
 const blockText = (await block.textContent()) ?? ''
 const blockLines = blockText.trim().split('\n')
-check(blockLines[0] === '# 1 · Trust the certificate', 'the certificate section is numbered first')
-check(blockLines.at(-1) === `/log info "mikroview-enrol ${token}"`, 'and the enrol line, with the minted token, is last')
+const enrolBlockLine = `/log info "mikroview-enrol ${token}"`
+check(blockLines[0] === '{' && blockLines.at(-1) === '}', 'the block is wrapped whole in { ... } (#1589)')
+check(blockLines[1] === '# 1 · Trust the certificate', 'the certificate section is numbered first, inside the braces')
+const enrolAt = blockLines.indexOf(enrolBlockLine)
 check(
-  (await text(body.locator('.hint'))) ===
-    '2 parts, in order — trust the certificate, send logs — and the enrol line last. Into the router’s terminal (WinBox ▸ New Terminal, or ssh), not a script.',
-  'push and backup both No leaves a 2-part block, and it is never called a script',
+  enrolAt > blockLines.findIndex((l) => l.startsWith('# 2 ')) && enrolAt < blockLines.length - 1,
+  'and the enrol line, with the minted token, is in the logs part, inside the braces',
+)
+// The Paste-stage hint (#1585) names both parts, in order, and no longer
+// calls the block a script; the "not a script" line sits beside the block.
+const pasteHint = await waitForCondition(async () => {
+  const t = await text(body.locator('.hint'))
+  return t.includes('2 parts') ? t : null
+}, 5000)
+check(!!pasteHint, 'the Paste-stage hint counts 2 parts when push and backup are both No')
+check(
+  !!pasteHint && pasteHint.indexOf('trust the certificate') >= 0 && pasteHint.indexOf('trust the certificate') < pasteHint.indexOf('send logs'),
+  `the hint names the parts in order: trust the certificate, then send logs (got "${pasteHint}")`,
+)
+check(!!pasteHint && !/script/i.test(pasteHint), 'and the hint never calls the block a script')
+check(
+  /not a script/i.test(await text(body.locator('.instr').first())),
+  'the "not a script" line is beside the block (.instr)',
 )
 
 const tokenLife = wiz.locator('.token-life')
@@ -237,10 +243,10 @@ const [rerolled] = await Promise.all([
 ])
 token = (await rerolled.json()).token
 const rerolledLine = await waitForCondition(async () => {
-  const last = ((await block.textContent()) ?? '').trim().split('\n').at(-1)
-  return last?.includes(token) ? last : null
+  const lines = ((await block.textContent()) ?? '').trim().split('\n')
+  return lines.find((l) => l.includes(token)) ?? null
 }, 10000)
-check(!!rerolledLine, `Reroll changes the token on the page (now ends in "${token}")`)
+check(!!rerolledLine, `Reroll changes the token on the page (the block now carries "${token}")`)
 
 // --- f. Copy: the router's turn begins ---------------------------------
 
@@ -248,8 +254,8 @@ await body.locator('button.primary:text-is("Copy")').click()
 // waitForCondition returns null on timeout rather than throwing, so the
 // result must be checked -- an unconditional pass here would say nothing
 // about whatever heading was actually showing.
-const copyStarted = await waitForCondition(async () => ((await text(body.locator('h3'))) === 'The router’s turn.' ? true : null), 5000)
-check(!!copyStarted, 'Copy starts the router’s turn')
+const copyStarted = await waitForCondition(async () => ((await text(body.locator('h3'))) === 'Now paste it.' ? true : null), 5000)
+check(!!copyStarted, 'Copy changes the heading to "Now paste it."')
 
 // Standing in for the router's own `/tool fetch` of the first section of
 // the block: this harness drives a real browser and a real listener but
@@ -323,7 +329,7 @@ check((await warnbox.count()) === 0, 'the refused-sender box clears once the wal
 
 // --- i. Lines from the new address arrive for real -----------------------
 
-const before = await (async () => (await api('GET', '/api/stats')).body?.total ?? 0)()
+const before = await (async () => (await api(page.request, 'GET', '/api/stats')).body?.total ?? 0)()
 try {
   feedRawFrom(WRONG_IP, enrolLine(token))
 } catch (e) {
@@ -421,28 +427,30 @@ check(
 // --- m. Re-enrol: move the router to a new address -----------------------
 
 // Entities' own Re-enrol… (DESIGN.md, "Adding a router, re-enrolling"):
-// the ledger reopens at Mint the ingest token for this router, with a fresh
+// the ledger reopens for this router (on The router when push or backup has no evidence yet, #1592), with a fresh
 // token -- #1398, fixed by wizardRun.begin() consulting
 // wizardState.reEnrolling before evidence.enrol (see the header
 // comment).
 await page.click(`.fcard button.row-action[aria-label^="Re-enrol ${ROUTER_NAME}"]`)
 await wiz.waitFor({ state: 'visible', timeout: 10000 })
 check((await page.locator('#f-name').count()) === 0, 'Re-enrol… skips The router -- there is nothing left to name')
+// #1592: with no evidence for push or backup yet, Re-enrol… opens on The
+// router (step 1), not on Mint -- those two answers are still to give.
+// Answer both No (as the first walk did), move the router to a new
+// address the way an operator whose router changed address would, and go
+// on to Mint.
+await page.locator('#f-addr').waitFor({ timeout: 5000 })
+check((await page.locator('#f-addr').inputValue()) === WRONG_IP, `Re-enrol… opens on The router, which remembers where it stands (${WRONG_IP})`)
+await page.fill('#f-addr', REENROL_IP)
+const reenrolGroups = wiz.locator('.form .seg[role="radiogroup"]')
+await reenrolGroups.nth(0).locator('button:text-is("No")').click()
+await reenrolGroups.nth(1).locator('button:text-is("No")').click()
+await foot.locator('button.primary:text-is("Next")').click()
+await body.locator('input[type="password"]').waitFor({ timeout: 10000 })
 check(
   (await text(body.locator('h3'))) === `Your password, to mint ${ROUTER_NAME}’s token.`,
-  'and lands straight on Mint the ingest token, not the finished ledger (#1398)',
+  'and Next lands on Mint the ingest token, not the finished ledger (#1398)',
 )
-
-// Back still reaches The router: Mint's own 'ask' stage is not the
-// watch/tune/done a first-time walk reaches once its own paste has
-// landed (railRows' `can`), so the run is still the operator's to
-// change -- move the router to a new address before minting, the way
-// an operator whose router changed address would.
-await foot.locator('button:text-is("Back")').click()
-await page.locator('#f-addr').waitFor({ timeout: 5000 })
-check((await page.locator('#f-addr').inputValue()) === WRONG_IP, `The router remembers where it stands (${WRONG_IP})`)
-await page.fill('#f-addr', REENROL_IP)
-await foot.locator('button.primary:text-is("Next")').click()
 await body.locator('input[type="password"]').waitFor({ timeout: 10000 })
 check((await text(body.locator('.hint'))).includes(REENROL_IP), `Mint now names the new address (${REENROL_IP})`)
 
@@ -480,7 +488,7 @@ check(movedFromRefused, `${WRONG_IP}'s lines are refused now that the router has
 
 // --- n. Clean up: leave the fleet the way every other scenario finds it -
 
-const del = await api('DELETE', `/api/devices/${encodeURIComponent(deviceId)}`)
+const del = await api(page.request, 'DELETE', `/api/devices/${encodeURIComponent(deviceId)}`)
 check(del.status === 204, `the scenario's device is deleted (${del.status})`)
 const remaining = await devicesList()
 check(!remaining.some((d) => d.id === deviceId), 'no trace of it remains for later scenarios')

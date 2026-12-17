@@ -25,31 +25,13 @@
 // creates its own definitions and cleans them up, and never assumes the
 // store is empty.
 
-import { session, check, done, feedPortScan } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, check, done, feedPortScan, api } from './live-browser.mjs'
 
 const { page } = await session()
 
-async function api(method, path_, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path_}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  const text = await res.text()
-  let parsed = null
-  try {
-    parsed = text ? JSON.parse(text) : null
-  } catch {
-    parsed = null
-  }
-  return { status: res.status(), body: parsed, text }
-}
-
 // --- the list, and what an envelope has to carry -----------------------
 
-const list = await api('GET', '/api/definitions')
+const list = await api(page.request, 'GET', '/api/definitions')
 check(list.status === 200, `GET /api/definitions answers 200 (${list.status})`)
 
 const definitions = list.body?.definitions ?? []
@@ -79,7 +61,7 @@ for (const id of ['unexpected_mail_sender', 'stale_rule', 'known_bad_ip', 'netcl
   )
 }
 
-const schema = await api('GET', '/api/definitions/schema')
+const schema = await api(page.request, 'GET', '/api/definitions/schema')
 check(schema.status === 200, `GET /api/definitions/schema answers 200 (${schema.status})`)
 check(
   Array.isArray(schema.body?.schemas?.port_scan),
@@ -95,25 +77,25 @@ for (const [method, path_] of [
   ['POST', '/api/watchlist/entries'],
   ['GET', '/api/watchlist/matches?ip=203.0.113.1'],
 ]) {
-  const gone = await api(method, path_)
+  const gone = await api(page.request, method, path_)
   check(gone.status === 404, `${method} ${path_} is gone, not aliased (${gone.status})`)
 }
 
 // --- param override, validated against the schema ----------------------
 
 const originalThreshold = portScan?.params?.threshold
-const badParams = await api('PUT', '/api/definitions/port_scan', {
+const badParams = await api(page.request, 'PUT', '/api/definitions/port_scan', {
   params: { ...portScan.params, threshold: -5 },
 })
 check(badParams.status === 400, `an out-of-bounds param value is refused (${badParams.status})`)
 
-const afterBad = await api('GET', '/api/definitions/port_scan')
+const afterBad = await api(page.request, 'GET', '/api/definitions/port_scan')
 check(
   afterBad.body?.params?.threshold === originalThreshold,
   `the refused value was never stored (threshold is still ${afterBad.body?.params?.threshold}, was ${originalThreshold})`,
 )
 
-const tuned = await api('PUT', '/api/definitions/port_scan', {
+const tuned = await api(page.request, 'PUT', '/api/definitions/port_scan', {
   params: { ...portScan.params, threshold: 9 },
 })
 check(tuned.status === 200, `a valid param override is accepted (${tuned.status})`)
@@ -134,7 +116,7 @@ feedPortScan(12, '198.51.100.77')
 const flagged = await waitForPortScanFlag('198.51.100.77')
 check(flagged, 'a lowered threshold takes effect on the very next events, with no restart')
 
-const reset = await api('POST', '/api/definitions/port_scan/reset')
+const reset = await api(page.request, 'POST', '/api/definitions/port_scan/reset')
 check(reset.status === 200, `reset answers 200 (${reset.status})`)
 check(
   reset.body?.params?.threshold === originalThreshold,
@@ -147,12 +129,12 @@ check(
 
 // --- the two refusals that are contract, not accident ------------------
 
-const shippedDelete = await api('DELETE', '/api/definitions/port_scan')
+const shippedDelete = await api(page.request, 'DELETE', '/api/definitions/port_scan')
 check(shippedDelete.status === 409, `a shipped definition cannot be deleted (${shippedDelete.status})`)
-const stillThere = await api('GET', '/api/definitions/port_scan')
+const stillThere = await api(page.request, 'GET', '/api/definitions/port_scan')
 check(stillThere.status === 200, 'the refused delete left the shipped definition in place')
 
-const programmatic = await api('POST', '/api/definitions', {
+const programmatic = await api(page.request, 'POST', '/api/definitions', {
   name: 'smuggled logic',
   intent: 'expectation',
   kind: 'programmatic',
@@ -163,7 +145,7 @@ check(
   `a custom programmatic definition cannot be created -- programmatic logic is Go in this binary, not data (${programmatic.status})`,
 )
 
-const shippedClone = await api('POST', '/api/definitions/port_scan/clone', { name: 'port scan copy' })
+const shippedClone = await api(page.request, 'POST', '/api/definitions/port_scan/clone', { name: 'port scan copy' })
 check(
   shippedClone.status === 201,
   `a shipped declarative detector clones into an operator-owned copy (${shippedClone.status})`,
@@ -177,8 +159,8 @@ check(
   (shippedCopy.detection?.conditions?.length ?? 0) > 0,
   'the copy carries the original\'s conditions rather than evaluating nothing',
 )
-if (shippedCopy.id) await api('DELETE', `/api/definitions/${shippedCopy.id}`)
-const codeClone = await api('POST', '/api/definitions/activity_spike/clone', { name: 'spike copy' })
+if (shippedCopy.id) await api(page.request, 'DELETE', `/api/definitions/${shippedCopy.id}`)
+const codeClone = await api(page.request, 'POST', '/api/definitions/activity_spike/clone', { name: 'spike copy' })
 check(
   codeClone.status === 400,
   `a shipped code detector has no conditions to copy, so the clone is refused (${codeClone.status})`,
@@ -186,7 +168,7 @@ check(
 
 // --- custom definitions: create, clone, replay, delete ------------------
 
-const created = await api('POST', '/api/definitions', {
+const created = await api(page.request, 'POST', '/api/definitions', {
   name: 'live-definitions watch',
   intent: 'expectation',
   kind: 'declarative',
@@ -201,7 +183,7 @@ check(
 )
 check(created.body?.expectation?.ports?.[0] === 7411, 'its operator-facing entry comes back with the response')
 
-const cloned = await api('POST', `/api/definitions/${encodeURIComponent(createdID)}/clone`, {})
+const cloned = await api(page.request, 'POST', `/api/definitions/${encodeURIComponent(createdID)}/clone`, {})
 check(cloned.status === 201, `an expectation clones (${cloned.status})`)
 check(cloned.body?.id !== createdID, 'the clone has its own identity, never the original’s id')
 check(
@@ -209,7 +191,7 @@ check(
   `the clone carries the original’s matching data (${JSON.stringify(cloned.body?.expectation?.ports)})`,
 )
 
-const replay = await api('POST', `/api/definitions/${encodeURIComponent(createdID)}/replay`, {})
+const replay = await api(page.request, 'POST', `/api/definitions/${encodeURIComponent(createdID)}/replay`, {})
 check(replay.status === 200, `replay answers over the stored corpus (${replay.status})`)
 const receipt = replay.body?.receipt
 const decline = replay.body?.decline
@@ -232,7 +214,7 @@ if (receipt) {
 // An inverted expectation declines permanently, with its reason: its
 // judgement comes from an observation period measured in days, and the
 // corpus is an in-memory ring measured in minutes.
-const inverted = await api('POST', '/api/definitions', {
+const inverted = await api(page.request, 'POST', '/api/definitions', {
   name: 'live-definitions inverted',
   intent: 'expectation',
   kind: 'declarative',
@@ -247,11 +229,11 @@ check(
 
 for (const id of [createdID, cloned.body?.id, inverted.body?.id]) {
   if (!id) continue
-  const removed = await api('DELETE', `/api/definitions/${encodeURIComponent(id)}`)
+  const removed = await api(page.request, 'DELETE', `/api/definitions/${encodeURIComponent(id)}`)
   check(removed.status === 204, `the custom definition ${id} is deleted (${removed.status})`)
 }
 
-const finalList = await api('GET', '/api/definitions')
+const finalList = await api(page.request, 'GET', '/api/definitions')
 const leftovers = (finalList.body?.definitions ?? []).filter((d) => (d.name ?? '').startsWith('live-definitions'))
 check(leftovers.length === 0, `this scenario left nothing behind (${leftovers.length} leftover(s))`)
 
@@ -265,7 +247,7 @@ done()
 async function waitForPortScanFlag(target, { timeoutMs = 20000 } = {}) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
-    const flags = await api('GET', '/api/flags')
+    const flags = await api(page.request, 'GET', '/api/flags')
     if ((flags.body?.flags ?? []).some((f) => f.type === 'port_scan' && f.target === target)) return true
     await new Promise((r) => setTimeout(r, 250))
   }

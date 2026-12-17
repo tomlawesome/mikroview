@@ -86,8 +86,9 @@ func openStorage(ctx context.Context, cfg config.Config) (*storage, error) {
 	// The server, setup-only mode and the four commands that open the
 	// account stores refuse to go on without a key before they get here
 	// (requireKey, #1202 ruling 2), so the no-key branch below is reached
-	// only by the commands that never touch those stores: -backup,
-	// -restore, -migrate-data.
+	// only by the commands that never touch those stores through it:
+	// -backup, -restore (which has its own refusal to write a store
+	// without a key), -migrate-data.
 	key, keyErr := retention.LoadKey(cfg.History.KeyFile)
 	switch {
 	case keyErr == retention.ErrNoKey:

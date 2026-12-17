@@ -4,12 +4,13 @@ import { describe, expect, it } from 'vitest'
 
 import { RECENCY_HALF_LIFE_MS, hostSubject, portsLine, reachFor, reachLineSummary } from './reach'
 import type { ClientEvent } from './types'
+import { clientEvent } from './testing/fixtures'
 
 const NOW = 1_780_000_000_000
 const HOST = '192.168.1.50'
 
 function event(over: Partial<ClientEvent> = {}): ClientEvent {
-  return {
+  return clientEvent({
     id: 1,
     time: '2026-09-03T12:00:00Z',
     receivedAt: NOW,
@@ -23,7 +24,7 @@ function event(over: Partial<ClientEvent> = {}): ClientEvent {
     dstIp: '10.0.9.9',
     outInterface: 'ether1',
     ...over,
-  }
+  })
 }
 
 /** n events on one pathway, all `agoMs` old. */

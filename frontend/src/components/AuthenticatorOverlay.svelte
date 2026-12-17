@@ -27,7 +27,7 @@
   import { CopyFlash } from '../lib/copyFlash.svelte'
   import { trapFocus } from '../lib/focusTrap'
   import { leaveGuard } from '../lib/leaveGuard.svelte'
-  import { qrCode } from '../lib/qrcode'
+  import QrCode from './QrCode.svelte'
 
   // Bound to the caller's local state (#1332): AccountMenu mounts one
   // copy of this per card on the deck, and reading a shared auth flag
@@ -43,7 +43,7 @@
   type Step = 'status' | 'enrol-password' | 'enrolling' | 'codes' | 'on-done' | 'turning-off' | 'off-done'
 
   let step = $state<Step>('status')
-  let uri = $state('')
+  let qr = $state<unknown>(undefined)
   let secret = $state('')
   let code = $state('')
   let recoveryCodes = $state<string[]>([])
@@ -88,7 +88,7 @@
 
   function resetFields() {
     step = 'status'
-    uri = ''
+    qr = undefined
     secret = ''
     code = ''
     recoveryCodes = []
@@ -161,7 +161,7 @@
         error = result
         return
       }
-      uri = result.uri
+      qr = result.qr
       secret = secretFromUri(result.uri)
       code = ''
       password = ''
@@ -365,8 +365,7 @@
         <div class="body">
           <p>Scan this with your authenticator app, or type the secret in by hand.</p>
           <div class="enrol-row">
-            <canvas use:qrCode={uri} width="176" height="176" aria-label="QR code for the authenticator secret"
-            ></canvas>
+            <div class="qrtile"><QrCode qr={qr} /></div>
             <!-- Shown as text unconditionally, not only when the QR fails --
                  #1249 is explicit that this sits beside the code always. -->
             <div class="secretcol">
@@ -602,11 +601,12 @@
     gap: 14px;
   }
 
-  .enrol-row canvas {
+  .enrol-row .qrtile {
     flex: none;
     width: 88px;
     height: 88px;
     border-radius: 6px;
+    overflow: hidden; /* clip the QR's white square to the tile's rounded corners */
     background: #fff;
     /* A light tile regardless of theme: the QR standard needs real
        contrast against the modules qrcode.js draws in black, which a

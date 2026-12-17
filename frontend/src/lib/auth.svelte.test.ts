@@ -19,8 +19,14 @@ const { getCapturedForcedAuthGateHandler, setCapturedForcedAuthGateHandler } = v
 // auth.svelte.ts talks to the backend exclusively through these
 // lib/api.ts functions -- mock the whole module so tests exercise only
 // AuthState's own state-transition logic, never a real fetch().
+// #1573: logout() now plays the sign-out exit and waits for it before
+// it reloads. The exit itself is tested in lib/signOutFx.test.ts; here it
+// is finished at once, so logout() runs straight through as before.
+vi.mock('./signOutFx', () => ({ playSignOut: () => ({ done: Promise.resolve(), cancel: () => {} }), EXIT_MS: 4000 }))
+
 vi.mock('./api', () => ({
   fetchAuthSession: vi.fn(),
+  fetchConfigProblems: vi.fn(),
   login: vi.fn(),
   logout: vi.fn(),
   // #1362: auth.svelte.ts registers its forced-auth-gate handler at
@@ -46,6 +52,10 @@ vi.mock('./api', () => ({
   // call this file already stubs.
   fetchMyPreferences: vi.fn(),
   saveMyPreferences: vi.fn(),
+  // #1446: the held sign-in answers.
+  SIGN_IN_HELD: 'sign-in held',
+  ESCAPE_EXPIRED: 'escape code expired',
+  submitEscapeCode: vi.fn(),
 }))
 
 // #1250: authState.loginWithPasskey() delegates the actual ceremony to
@@ -59,6 +69,7 @@ vi.mock('./passkeys.svelte', () => ({
 
 import {
   fetchAuthSession,
+  fetchConfigProblems,
   login,
   logout,
   register,
@@ -85,6 +96,7 @@ import { configProblemsState } from './configProblems.svelte'
 import { configUpgradeState } from './configUpgrade.svelte'
 import { preferencesState } from './preferences.svelte'
 import { emptyFilters, type ApiToken, type AuditEntry, type Device, type Flag, type RouterBackupsResponse, type Stats, type UserSummary, type WatchlistEntry } from './types'
+import { flag, statsExtras } from './testing/fixtures'
 
 // #1362: App.svelte is what calls this in real use -- called once here,
 // directly, so the tests further down can drive the handler it
@@ -566,6 +578,27 @@ describe('AuthState.logout', () => {
     expect(authState.justSignedOut).toBe(true)
   })
 
+  // #1610: the polls stop once the request has succeeded, not before and
+  // never on a failed sign-out.
+  it('marks the session ended only once the sign-out request has succeeded', async () => {
+    authState.state = 'authenticated'
+    let seenDuring = true
+    vi.mocked(logout).mockImplementation(async () => {
+      seenDuring = authState.sessionEnded
+      return null
+    })
+    await authState.logout()
+    expect(seenDuring).toBe(false)
+    expect(authState.sessionEnded).toBe(true)
+  })
+
+  it('leaves the session live (polling running) when the sign-out request fails', async () => {
+    authState.state = 'authenticated'
+    vi.mocked(logout).mockResolvedValue('network down')
+    await authState.logout()
+    expect(authState.sessionEnded).toBe(false)
+  })
+
   // #1283: a debounced write still sitting inside its 500ms window must
   // reach the server before the session it depends on is gone --
   // flush() has to run, and it has to run before the server logout
@@ -759,12 +792,16 @@ function fixtureDevice(): Device {
     firstSeen: '2026-01-01T00:00:00Z',
     lastSeen: '2026-01-01T00:00:00Z',
     eventCount: 1,
+    acceptedIp: '',
+    nameSource: 'none',
+    enrolment: { pending: false },
     status: 'live',
   }
 }
 
 function fixtureStats(): Stats {
   return {
+    ...statsExtras(),
     total: 1,
     byAction: {},
     topRules: [],
@@ -779,7 +816,7 @@ function fixtureStats(): Stats {
 }
 
 function fixtureFlag(): Flag {
-  return {
+  return flag({
     id: 'f1',
     type: 'port_scan',
     target: '10.0.0.5',
@@ -788,7 +825,7 @@ function fixtureFlag(): Flag {
     firstSeen: '2026-01-01T00:00:00Z',
     lastSeen: '2026-01-01T00:00:00Z',
     cleared: false,
-  }
+  })
 }
 
 function fixtureWatchlistEntry(): WatchlistEntry {
@@ -1045,15 +1082,11 @@ describe('AuthState.logout clears the previous session state (#1083)', () => {
   // configProblemsState.loaded is private and never reset on its own,
   // so ConfigProblemBanner -- which has no role check of its own --
   // kept showing the previous admin's config diagnostics. Same
-  // "prove the guard cleared" shape as persistenceState above, but
-  // through the raw fetch() this store calls directly rather than
-  // through lib/api.ts.
+  // "prove the guard cleared" shape as persistenceState above, with
+  // lib/api.ts's fetchConfigProblems mocked.
   it('resets configProblemsState and re-fetches on the next ensureLoaded()', async () => {
-    const fetchMock = vi.fn(async () => ({
-      ok: true,
-      json: async () => ({ problems: [{ code: 'clamped', key: 'x', message: 'y' }] }),
-    }))
-    vi.stubGlobal('fetch', fetchMock)
+    const fetchMock = vi.mocked(fetchConfigProblems)
+    fetchMock.mockResolvedValue({ problems: [{ code: 'clamped', key: 'x', message: 'y' }] })
     await configProblemsState.ensureLoaded()
     configProblemsState.dismissed = true
     expect(configProblemsState.problems).toHaveLength(1)
@@ -1067,7 +1100,6 @@ describe('AuthState.logout clears the previous session state (#1083)', () => {
     await configProblemsState.ensureLoaded()
     expect(fetchMock).toHaveBeenCalledTimes(2)
 
-    vi.unstubAllGlobals()
   })
 
   // Quality stage of the same audit, a round later: configUpgradeState

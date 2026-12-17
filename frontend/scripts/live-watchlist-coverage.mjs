@@ -30,29 +30,17 @@
 // re-reads the list and picks the one definition out, rather than
 // indexing a separate map.
 
-import { session, check, done, feedSyslog, goTo, tokenMint } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, check, done, feedSyslog, goTo, tokenMint, api, push } from './live-browser.mjs'
 
 const { page } = await session()
 
-async function api(method, path_, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path_}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  // A 204 (every DELETE since #1538) carries no body to parse.
-  return { status: res.status(), body: res.status() < 400 && res.status() !== 204 ? await res.json() : null }
-}
-
 async function coverageFor(id) {
-  const got = await api('GET', '/api/definitions')
+  const got = await api(page.request, 'GET', '/api/definitions')
   const d = (got.body?.definitions ?? []).find((d) => d.id === id)
   return d?.coverage
 }
 
-const entry = await api('POST', '/api/definitions', {
+const entry = await api(page.request, 'POST', '/api/definitions', {
   name: 'coverage ssh',
   intent: 'expectation',
   kind: 'declarative',
@@ -77,26 +65,19 @@ feedSyslog(3, 'coverage-probe')
 // where these pushes come from). Reading devices[0] meant a scenario
 // that ran earlier and left a router behind silently retargeted this
 // one at a device nothing here can push as.
-const device = ((await api('GET', '/api/devices')).body?.devices ?? []).find((d) => d.id === 'live-router')?.id
+const device = ((await api(page.request, 'GET', '/api/devices')).body?.devices ?? []).find((d) => d.id === 'live-router')?.id
 check(!!device, `the harness's own router is in the registry (${device})`)
 
-const token = await api('POST', '/api/tokens', tokenMint({ name: 'coverage', kind: 'ingest', device }))
+const token = await api(page.request, 'POST', '/api/tokens', tokenMint({ name: 'coverage', kind: 'ingest', device }))
 check(token.status === 201, `an ingest token is issued (${token.status})`)
 
-async function push(records) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token.body.value}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind: 'filter-rule', page: 1, pages: 1, records }),
-  })
-  return res.status
-}
+const pushRecords = (records) => push(token.body.value, { kind: 'filter-rule', page: 1, pages: 1, records })
 
 // A table whose rules carry no `log` field at all, so every rule in it
 // is non-logging -- a fair reproduction of a real deployment whose rules
 // do not log. This scenario pushes it itself rather than reading what a
 // sibling left behind.
-check((await push([{ ordinal: 0, chain: 'forward', action: 'drop' }])) === 200, 'a table with no logging rules is accepted')
+check((await pushRecords([{ ordinal: 0, chain: 'forward', action: 'drop' }])) === 200, 'a table with no logging rules is accepted')
 check(
   (await coverageFor(id)) === 'no-logging',
   'no rule in the pushed table logs, and mikroview says so',
@@ -105,7 +86,7 @@ check(
 // --- Rules that all log, and cover the entry ----------------------------
 
 check(
-  (await push([{ ordinal: 0, chain: 'forward', action: 'drop', log: true, logPrefix: 'D|any|' }])) === 200,
+  (await pushRecords([{ ordinal: 0, chain: 'forward', action: 'drop', log: true, logPrefix: 'D|any|' }])) === 200,
   'a filter table with one logging rule is accepted',
 )
 check(
@@ -116,7 +97,7 @@ check(
 // --- Rules exist, none of them log --------------------------------------
 
 check(
-  (await push([
+  (await pushRecords([
     { ordinal: 0, chain: 'forward', action: 'drop' },
     { ordinal: 1, chain: 'input', action: 'accept' },
   ])) === 200,
@@ -130,7 +111,7 @@ check(
 // --- Rules log, but none covers this entry ------------------------------
 
 check(
-  (await push([
+  (await pushRecords([
     { ordinal: 0, chain: 'forward', action: 'drop', log: true, dstPort: '80' },
     { ordinal: 1, chain: 'forward', action: 'drop', log: true, dstPort: '443' },
   ])) === 200,
@@ -148,7 +129,7 @@ check(
 // unreadable address and no port condition genuinely covers an
 // unscoped entry, which is the right answer and not a silence bug.
 // The first version of this asserted otherwise and was wrong.
-const scoped = await api('POST', '/api/definitions', {
+const scoped = await api(page.request, 'POST', '/api/definitions', {
   name: 'coverage scoped',
   intent: 'expectation',
   kind: 'declarative',
@@ -157,7 +138,7 @@ const scoped = await api('POST', '/api/definitions', {
 check(scoped.status === 201, `a destination-scoped entry is created (${scoped.status})`)
 
 check(
-  (await push([
+  (await pushRecords([
     { ordinal: 0, chain: 'forward', action: 'drop', log: true, dstAddress: '192.168.0.0/16' },
     { ordinal: 1, chain: 'forward', action: 'drop', log: true, dstAddress: 'mgmt' },
   ])) === 200,
@@ -172,7 +153,7 @@ check(
 // answer, so the silence above is attributable to that rule rather than
 // to the check simply never speaking.
 check(
-  (await push([
+  (await pushRecords([
     { ordinal: 0, chain: 'forward', action: 'drop', log: true, dstAddress: '192.168.0.0/16' },
   ])) === 200,
   'the same table without the unreadable rule is accepted',
@@ -181,12 +162,12 @@ check(
   (await coverageFor(scoped.body?.id)) === 'out-of-scope',
   'with only readable rules, the destination-scoped entry gets a definite answer',
 )
-await api('DELETE', `/api/definitions/${scoped.body?.id}`)
+await api(page.request, 'DELETE', `/api/definitions/${scoped.body?.id}`)
 
 // --- The warning is what the operator actually sees ---------------------
 
 check(
-  (await push([
+  (await pushRecords([
     { ordinal: 0, chain: 'forward', action: 'drop' },
   ])) === 200,
   'back to a non-logging table for the UI check',
@@ -227,5 +208,5 @@ check(
   'the warning says what to actually do about it, not just that something is wrong',
 )
 
-await api('DELETE', `/api/definitions/${id}`)
+await api(page.request, 'DELETE', `/api/definitions/${id}`)
 done()

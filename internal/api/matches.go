@@ -7,8 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
-	"strconv"
-	"time"
 
 	"github.com/tomlawesome/mikroview/internal/matchlog"
 )
@@ -70,36 +68,22 @@ func newDefinitionEntryID() string {
 // bound), limit (optional, matchlog clamps it).
 func (s *Server) handleMatchesQuery(w http.ResponseWriter, r *http.Request) {
 	if s.MatchLog == nil {
-		http.Error(w, "the match log is not available", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "the match log is not available")
 		return
 	}
 
 	qs := r.URL.Query()
-	var since, until time.Time
-	if v := qs.Get("since"); v != "" {
-		t, err := time.Parse(time.RFC3339, v)
-		if err != nil {
-			http.Error(w, "since must be RFC 3339", http.StatusBadRequest)
-			return
-		}
-		since = t
+	since, ok := queryTime(w, qs, "since")
+	if !ok {
+		return
 	}
-	if v := qs.Get("until"); v != "" {
-		t, err := time.Parse(time.RFC3339, v)
-		if err != nil {
-			http.Error(w, "until must be RFC 3339", http.StatusBadRequest)
-			return
-		}
-		until = t
+	until, ok := queryTime(w, qs, "until")
+	if !ok {
+		return
 	}
-	var limit int
-	if v := qs.Get("limit"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil {
-			http.Error(w, "limit must be an integer", http.StatusBadRequest)
-			return
-		}
-		limit = n
+	limit, ok := queryInt(w, qs, "limit")
+	if !ok {
+		return
 	}
 
 	mac, ip := qs.Get("mac"), qs.Get("ip")
@@ -118,23 +102,23 @@ func (s *Server) handleMatchesQuery(w http.ResponseWriter, r *http.Request) {
 		}, yield)
 	case "all":
 		if mac != "" || ip != "" {
-			http.Error(w, "entries=all queries every entry, so mac and ip must not be set -- drop entries=all to query one device", http.StatusBadRequest)
+			writeProblem(w, http.StatusBadRequest, "entries=all queries every entry, so mac and ip must not be set -- drop entries=all to query one device")
 			return
 		}
 		err = s.MatchLog.Recent(r.Context(), matchlog.RecentQuery{
 			Since: since, Until: until, Limit: limit,
 		}, yield)
 	default:
-		http.Error(w, `entries must be "all", or absent to query one device by mac/ip`, http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, `entries must be "all", or absent to query one device by mac/ip`)
 		return
 	}
 	if err != nil {
 		if errors.Is(err, matchlog.ErrEmptyIdentity) {
-			http.Error(w, "mac or ip query parameter is required (or entries=all for every entry)", http.StatusBadRequest)
+			writeProblem(w, http.StatusBadRequest, "mac or ip query parameter is required (or entries=all for every entry)")
 			return
 		}
 		apiLog.Warn("match query failed: " + err.Error())
-		http.Error(w, "query failed", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "query failed")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"matches": results})

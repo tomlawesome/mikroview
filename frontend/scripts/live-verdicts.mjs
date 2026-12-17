@@ -16,7 +16,7 @@
 // checked/undo, investigate, and reload paths each run against their own
 // row rather than several assertions racing one.
 
-import { session, check, done, feedPortScan, waitForFlag, goTo, DESKTOP_VIEWPORT } from './live-browser.mjs'
+import { session, check, done, feedPortScan, waitForFlag, goTo, DESKTOP_VIEWPORT, openFlags, flagByTarget } from './live-browser.mjs'
 
 // Unused by every other scenario in this directory (checked against
 // every 198.51.100.* literal already in use here before picking these).
@@ -37,11 +37,6 @@ feedPortScan(20, INVESTIGATE_IP)
 feedPortScan(20, RESOLVED_IP)
 feedPortScan(20, RELOAD_IP)
 
-async function openFlags() {
-  await goTo(page, 'Flags')
-  await page.waitForSelector('table.ftable', { timeout: 10000 })
-}
-
 function rowFor(ip) {
   return page.locator(`tr.frow:has-text("${ip}")`)
 }
@@ -57,12 +52,6 @@ async function badgeCount() {
   return Number(text.replace(/[^\d]/g, ''))
 }
 
-async function flagByTarget(target) {
-  const res = await page.request.get(`${process.env.MV_URL}/api/flags`)
-  const body = await res.json()
-  return (body.flags ?? []).find((f) => f.target === target)
-}
-
 // Polls rather than checking once: even a same-process, awaited POST
 // still has real network latency, and a single immediate check would
 // occasionally read the instant before the response landed rather than
@@ -71,7 +60,7 @@ async function waitForApiVerdict(target, predicate, { timeoutMs = 5000 } = {}) {
   const deadline = Date.now() + timeoutMs
   let last
   while (Date.now() < deadline) {
-    last = await flagByTarget(target)
+    last = await flagByTarget(page.request, target)
     if (last && predicate(last)) return { ok: true, flag: last }
     await page.waitForTimeout(300)
   }
@@ -88,7 +77,7 @@ for (const ip of [CHECKED_IP, INVESTIGATE_IP, RESOLVED_IP, RELOAD_IP]) {
 }
 
 if (raised.every((r) => r.ok)) {
-  await openFlags()
+  await openFlags(page)
 
   // --- A fresh flag offers exactly the three chips -------------------
 
@@ -223,7 +212,7 @@ if (raised.every((r) => r.ok)) {
   // an expected verdict would leave a real expectation on a shared
   // instance for the sake of testing something else.
 
-  await openFlags()
+  await openFlags(page)
   const reloadRow = rowFor(RELOAD_IP)
   await reloadRow.waitFor({ timeout: 15000 })
   await reloadRow.locator('button.v.checked').click()
@@ -245,7 +234,7 @@ if (raised.every((r) => r.ok)) {
   // it, so its absence here is what proves the reload's fresh state
   // agrees with the server rather than the UI just not having noticed
   // yet.
-  await openFlags()
+  await openFlags(page)
   check((await rowFor(RELOAD_IP).count()) === 0, 'the reloaded, unpinned UI no longer shows the judged row as open')
 
   // --- Below 1300px the same trio is in the drawer instead (#1150) ---

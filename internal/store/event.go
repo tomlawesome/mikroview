@@ -4,6 +4,11 @@ package store
 
 import "time"
 
+// Action is what the rule that logged an event did with the packet. The
+// front end keys its per-action tables on it, so a new value here fails
+// svelte-check until every table has it (#437).
+//
+//apitype:export
 type Action string
 
 // The action vocabulary covers RouterOS's log-producing rule kinds, not
@@ -52,6 +57,8 @@ const (
 )
 
 // Event is a single parsed firewall log line from a RouterOS device.
+//
+//apitype:export FirewallEvent
 type Event struct {
 	ID uint64 `json:"id"`
 	// Time is the RouterOS device's own self-reported timestamp: it is not

@@ -23,6 +23,7 @@ import (
 // empty object, not a 404 -- an empty record is a normal state, not an
 // error.
 func TestPreferencesGetWithNoRecordReturnsEmptyPrefs(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -52,6 +53,7 @@ func TestPreferencesGetWithNoRecordReturnsEmptyPrefs(t *testing.T) {
 // contract promises: a PATCH's exact prefs keys come back from the next
 // GET.
 func TestPreferencesPatchThenGetRoundTrips(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -93,6 +95,7 @@ func TestPreferencesPatchThenGetRoundTrips(t *testing.T) {
 // "two tabs" bug a whole-record PUT had -- two saves of different keys,
 // close together, must both survive.
 func TestPreferencesPatchMergesRatherThanReplaces(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -124,6 +127,7 @@ func TestPreferencesPatchMergesRatherThanReplaces(t *testing.T) {
 // tabs" scenario: one save touching a key the other never mentions must
 // not be discarded by it, in either order.
 func TestPreferencesPatchOfDifferentKeysBothSurvive(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -156,6 +160,7 @@ func TestPreferencesPatchOfDifferentKeysBothSurvive(t *testing.T) {
 }
 
 func TestPreferencesPatchRefusesWrongVersion(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -171,6 +176,7 @@ func TestPreferencesPatchRefusesWrongVersion(t *testing.T) {
 }
 
 func TestPreferencesPatchRefusesNonObjectPrefs(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -202,6 +208,7 @@ func TestPreferencesPatchRefusesNonObjectPrefs(t *testing.T) {
 // TestPreferencesPatchRefusesAnOversizedBody pins the shared 64 KiB cap
 // every JSON body on this API is held to (decodeJSONBody).
 func TestPreferencesPatchRefusesAnOversizedBody(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -227,6 +234,7 @@ func TestPreferencesPatchRefusesAnOversizedBody(t *testing.T) {
 // TestPreferencesAreIsolatedPerUser proves user A cannot read user B's
 // record: each session's GET must answer only its own account's PATCH.
 func TestPreferencesAreIsolatedPerUser(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -276,6 +284,7 @@ func TestPreferencesAreIsolatedPerUser(t *testing.T) {
 // account this id names first, so a stale or shared id here would let
 // that migration land on the wrong account.
 func TestPreferencesGetReturnsCallersOwnUserID(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -318,6 +327,7 @@ func TestPreferencesGetReturnsCallersOwnUserID(t *testing.T) {
 // preferences record is cleared when the account is deleted, not left
 // behind under an id nothing will ever sign in as again.
 func TestDeletingUserRemovesPreferences(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -354,6 +364,7 @@ func TestDeletingUserRemovesPreferences(t *testing.T) {
 // prefs.Store.Merge can stop the record growing without limit. Refused
 // with a 413 that names the cap, and the previously stored keys survive.
 func TestPreferencesPatchRefusesGrowingTheRecordPastTheCap(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()

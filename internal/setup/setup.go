@@ -408,6 +408,41 @@ const (
 	MarkWitnessed MarkOutcome = "witnessed"
 )
 
+// The setup steps' record numbers (#1646). Frozen: ledgers hold marks under
+// them, so walking order can change but these cannot. Generated into
+// frontend/src/lib/api.gen.ts, which frontend/src/lib/setupsteps.ts reads;
+// StepBlocklist (8) is declared below with its own story.
+const (
+	// StepCA is record 1: the instance's certificate.
+	//
+	//apitype:const
+	StepCA = 1
+	// StepSyslog is record 2: the first syslog connection.
+	//
+	//apitype:const
+	StepSyslog = 2
+	// StepRules is record 3: the logging rules.
+	//
+	//apitype:const
+	StepRules = 3
+	// StepPush is record 4: the first push.
+	//
+	//apitype:const
+	StepPush = 4
+	// StepName is record 5: naming the router.
+	//
+	//apitype:const
+	StepName = 5
+	// StepBackup is record 6: backing up the router.
+	//
+	//apitype:const
+	StepBackup = 6
+	// StepRegister is record 7: registering the router.
+	//
+	//apitype:const
+	StepRegister = 7
+)
+
 // MaxStep bounds the step numbers a mark may carry. Seven steps --
 // round 45 (#394) added the sixth, "Back up the router", after the
 // original five, and #1291 added the seventh, "Register this router";
@@ -435,9 +470,13 @@ const MaxStep = 8
 // marks it skipped through POST /api/setup/mark; the server witnesses it
 // the first time a push reports a blocklist list holding entries
 // (internal/api's ingest handler). Either one retires the tail.
+//
+//apitype:const
 const StepBlocklist = 8
 
 // Mark is one recorded decision about one step.
+//
+//apitype:export SetupMark
 type Mark struct {
 	Step    int         `json:"step"`
 	Outcome MarkOutcome `json:"outcome"`

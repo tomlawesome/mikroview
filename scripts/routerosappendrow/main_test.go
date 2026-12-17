@@ -27,7 +27,7 @@ type Row struct {
 }
 
 var Rows = []Row{
-	{From: "7.18", To: "7.23.3", Dialect: "a", VerifiedBy: "exercised on CHR 7.23.3", Note: ""},
+	{From: "7.18", To: "7.23.2", Dialect: "a", VerifiedBy: "exercised on CHR 7.23.2", Note: ""},
 	{
 		From: "7.24", To: "7.24", Dialect: "a", VerifiedBy: "release notes read 2026-08-29",
 		Note: "a note that spans nothing in particular",

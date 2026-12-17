@@ -7,11 +7,12 @@ import { zonesState } from './zones.svelte'
 import { tunnelsState, type TunnelInterface } from './tunnels.svelte'
 import type { ClientEvent } from './types'
 import { setHomeNetworks } from './format'
+import { clientEvent } from './testing/fixtures'
 
 // A buffered event, as appState holds one -- receivedAt is the client
 // stamp appendLive adds, so a bare FirewallEvent is not one.
 function event(overrides: Partial<ClientEvent> = {}): ClientEvent {
-  return {
+  return clientEvent({
     id: 1,
     time: '2026-01-01T00:00:00Z',
     receivedAt: 0,
@@ -22,7 +23,7 @@ function event(overrides: Partial<ClientEvent> = {}): ClientEvent {
     chain: 'forward',
     raw: '',
     ...overrides,
-  }
+  })
 }
 
 // A pushed tunnel interface, as tunnelsState holds one per device.

@@ -3,6 +3,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const {
   globToRegExp,
@@ -87,23 +89,27 @@ test('each engine\'s shard at a given index is a distinct JOB_INPUTS key (never 
   }
 });
 
-test('a plain glob matches only its own path', () => {
-  assert.ok(matchesGlob('go.mod', 'go.mod'));
-  assert.ok(!matchesGlob('go.mod', 'internal/go.mod'));
-});
+const globCases = JSON.parse(
+  fs.readFileSync(path.join(__dirname, 'glob-cases.json'), 'utf8'),
+).cases;
 
-test('** in the middle crosses directory boundaries', () => {
-  const re = globToRegExp('frontend/**');
-  assert.ok(re.test('frontend/x'));
-  assert.ok(re.test('frontend/a/b/c.svelte'));
-  assert.ok(!re.test('scripts/frontend/x'));
-});
+function assertGroup(group) {
+  const rows = globCases.filter((row) => row.group === group);
+  assert.ok(rows.length > 0, `no rows for group ${group}`);
+  for (const row of rows) {
+    assert.equal(
+      matchesGlob(row.glob, row.path),
+      row.match,
+      `${row.glob} vs ${JSON.stringify(row.path)}`,
+    );
+  }
+}
 
-test('*.go at any depth needs **/*.go, not *.go alone', () => {
-  assert.ok(!matchesGlob('*.go', 'internal/api/route.go'));
-  assert.ok(matchesGlob('**/*.go', 'internal/api/route.go'));
-  assert.ok(matchesGlob('**/*.go', 'main.go'));
-});
+test('a plain glob matches only its own path', () => assertGroup('plain'));
+
+test('** in the middle crosses directory boundaries', () => assertGroup('doublestar'));
+
+test('*.go at any depth needs **/*.go, not *.go alone', () => assertGroup('star-go'));
 
 test('parseTreeListing keeps only blob and commit entries, by path', () => {
   const listing = [

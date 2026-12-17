@@ -10,10 +10,11 @@ import {
   maxDrawerEvents,
 } from './grouping'
 import type { FirewallEvent, Flag } from './types'
+import { firewallEvent, flag as flagFixture } from './testing/fixtures'
 
 let nextId = 1
 function ev(over: Partial<FirewallEvent> = {}): FirewallEvent {
-  return {
+  return firewallEvent({
     id: nextId++,
     time: '2026-08-13T10:00:00Z',
     deviceId: 'r1',
@@ -26,7 +27,7 @@ function ev(over: Partial<FirewallEvent> = {}): FirewallEvent {
     dstPort: 3389,
     protocol: 'TCP',
     ...over,
-  } as FirewallEvent
+  })
 }
 
 describe('the golden group', () => {
@@ -117,7 +118,7 @@ describe('the drawer', () => {
 })
 
 function flag(over: Partial<Flag> = {}): Flag {
-  return {
+  return flagFixture({
     id: `f${nextId++}`,
     type: 'port_scan',
     target: '192.0.2.4',
@@ -127,7 +128,7 @@ function flag(over: Partial<Flag> = {}): Flag {
     lastSeen: '2026-08-13T10:00:00Z',
     cleared: false,
     ...over,
-  } as Flag
+  })
 }
 
 describe('the flag marker', () => {
@@ -142,5 +143,13 @@ describe('the flag marker', () => {
 
   it('understands a target carrying a port suffix', () => {
     expect(flagsBySource([flag({ target: '192.0.2.4 -> port 22' })]).has('192.0.2.4')).toBe(true)
+  })
+
+  // #1519: a non-IP target is still a key of its own text -- the map
+  // users that key by rule label are right, and must stay so when the
+  // target parser is unified.
+  it('keys a non-IP target by its own text', () => {
+    const bySource = flagsBySource([flag({ type: 'rule_spike', target: 'wan-block-scan' })])
+    expect(bySource.get('wan-block-scan')).toHaveLength(1)
   })
 })

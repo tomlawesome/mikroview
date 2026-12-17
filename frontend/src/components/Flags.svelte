@@ -51,15 +51,15 @@
   // then call it; what you wrote is carried with the verdict you chose
   // and read back in full when the flag returns.
   import { onMount } from 'svelte'
-  import { flagsState, extractSourceIp, buildCampaigns } from '../lib/flags.svelte'
+  import { flagsState, extractSourceIp, buildCampaigns, targetParts } from '../lib/flags.svelte'
   import type { Campaign } from '../lib/flags.svelte'
   import { anyBaselineWarming } from '../lib/learningShelf'
   import { appState } from '../lib/state.svelte'
   import { authState } from '../lib/auth.svelte'
   import { fetchFlagEpisode, fetchExpectations } from '../lib/api'
   import { familyOf, worstFamilyOf } from '../lib/flagPalette'
-  import { FLAG_TYPE_ORDER, FLAG_TYPE_LABELS } from '../lib/metricsSeries'
-  import { countryFlag, formatDayMonth, formatHM, formatTime, isPublicIp } from '../lib/format'
+  import { FLAG_TYPE_ORDER, labelFor } from '../lib/metricsSeries'
+  import { ageParts, countryFlag, formatDayMonth, formatHM, formatTime, isPublicIp } from '../lib/format'
   // #1199: the country flag beside the address and the IP lookup inside
   // the drawer, both already living on the Stream row/sheet
   // (EventRow.svelte, EventDetailSheet.svelte) -- reused rather than
@@ -74,7 +74,7 @@
   import { episodeShapeFor, RECENT_MS } from '../lib/episodeShape'
   import { groupPairsByHost, pairsTruncated, pairsTruncationLabel } from '../lib/evidencePairs'
   import { zonesState } from '../lib/zones.svelte'
-  import { parseCidr, addressInCidr } from '../lib/addressMatch'
+  import { parseCidr, addressInCidr, isMacAddress } from '../lib/addressMatch'
   import { topologyNavState } from '../lib/topologyNav.svelte'
   import { droplistNavState } from '../lib/droplistNav.svelte'
   import { goToSection } from '../lib/sectionLink'
@@ -100,6 +100,17 @@
   // draft's identity with a rule name or a bare port number -- a
   // confident-looking but wrong "who".
   function canWatchSource(f: Flag): boolean {
+    return watchWho(f) !== null
+  }
+
+  // Who "watch this source" fences: the flag's source address, or the
+  // MAC a new_device flag carries as its whole target (the watchlist
+  // takes a MAC). "block…" needs an address, so it asks canBlock.
+  function watchWho(f: Flag): string | null {
+    return extractSourceIp(f.target) ?? (isMacAddress(f.target) ? f.target : null)
+  }
+
+  function canBlock(f: Flag): boolean {
     return extractSourceIp(f.target) !== null
   }
 
@@ -125,10 +136,10 @@
   }
 
   // Both are only ever wired to a button gated on canWatchSource/
-  // canWatchPathway, so the source IP this reads has already been
-  // confirmed to exist -- never falls back to the raw target.
+  // canWatchPathway, so the source this reads has already been
+  // confirmed to exist -- an address, or for watchThisSource a MAC.
   function watchThisSource(f: Flag) {
-    const who = extractSourceIp(f.target)
+    const who = watchWho(f)
     if (!who) return
     topologyNavState.requestWatchDraft({ who, mode: 'fence' })
     appState.view = 'watchlist'
@@ -144,16 +155,16 @@
   // "block…" (#1225, #461): the drawer's own handoff into the drop
   // list group, same shape as watchThisSource/watchThisPathway above but
   // for droplistNavState rather than topologyNavState -- gated on
-  // canWatchSource for the identical reason ("watch this source" is
-  // narrower than isFilterable(): only a flag whose target resolves to a
-  // single source IP names an address worth dropping). Admin-only,
+  // canBlock, narrower than isFilterable() and than canWatchSource:
+  // only a flag whose target resolves to a single source IP names an
+  // address worth dropping (a MAC cannot go on the drop list). Admin-only,
   // since committing an address to the router's own pull list is a step
   // further than judging a flag -- every other drawer action here is
   // user-tier.
   function blockThis(f: Flag) {
     const ip = extractSourceIp(f.target)
     if (!ip) return
-    const label = FLAG_TYPE_LABELS[f.type]?.toLowerCase() ?? f.type
+    const label = labelFor(f.type).toLowerCase()
     droplistNavState.requestDraft({ cidr: ip, reason: `${label} from ${ip}`, flagID: f.id })
     goToSection('engineroom/droplist')
   }
@@ -218,11 +229,19 @@
   // differently each time it opens reads as noise, not evidence.
   let episodes = $state<Record<string, FirewallEvent[] | 'loading' | 'error'>>({})
 
-  // The same target mapping filterToTarget uses, as query params: which
-  // server-side filter this flag's target actually is (see that
-  // function's own comment). Empty for global_spike (the surge is the
-  // whole window) and new_device (a MAC has no server-side match).
-  function episodeParams(f: Flag): { ip?: string; port?: string; rule?: string; device?: string } {
+  // What a flag's target is a filter *on*, per detector type -- the one
+  // switch behind both the episode lookback's query params and the live
+  // view's filter (#1519 folded episodeParams and filterToTarget, which
+  // were this switch twice). The value comes from lib/flags.svelte.ts's
+  // targetParts. Null for global_spike (the surge is the whole window)
+  // and new_device (a MAC has no server-side match). Undefined for a
+  // type this switch has no case for (a custom detection): the episode
+  // is fetched unfiltered and "open in stream" opens the stream as it
+  // is. A rule label or a device id is the whole target, never split.
+  type TargetFilter = { key: 'ip' | 'port' | 'rule' | 'device'; value: string }
+
+  function targetFilter(f: Flag): TargetFilter | null | undefined {
+    const t = targetParts(f)
     switch (f.type) {
       case 'port_scan':
       case 'activity_spike':
@@ -233,20 +252,24 @@
       case 'off_hours_activity':
       case 'unexpected_mail_sender':
       case 'known_bad_ip':
-        return { ip: f.target }
+      case 'repeated_drops':
+        return { key: 'ip', value: t.source }
       case 'distributed_brute_force':
-        return { port: f.target.replace(/^port /, '') }
+        return { key: 'port', value: t.port ?? t.source }
       case 'rule_spike':
       case 'stale_rule':
-        return { rule: f.target }
-      case 'repeated_drops':
-        return { ip: f.target.split(' -> ')[0] }
+        return { key: 'rule', value: f.target }
       case 'device_silence':
-        return { device: f.target }
+        return { key: 'device', value: f.target }
       case 'global_spike':
       case 'new_device':
-        return {}
+        return null
     }
+  }
+
+  function episodeParams(f: Flag): { ip?: string; port?: string; rule?: string; device?: string } {
+    const tf = targetFilter(f)
+    return tf ? { [tf.key]: tf.value } : {}
   }
 
   async function loadEpisode(f: Flag) {
@@ -335,15 +358,14 @@
     return `${formatTime(e.time)} ${e.action}|${e.ruleLabel}| ${e.chain}: ${io}${proto}${flow}`
   }
 
-  // The labels are lib/metricsSeries.ts's FLAG_TYPE_LABELS, already
-  // imported above for the droplist reason text; this file carried a
+  // The labels are lib/metricsSeries.ts's wording record, already
+  // imported above; this file carried a
   // second copy of the same sixteen entries until the v0.6.0 audit. The
   // record sets the flag column in caps; that is done in CSS, so the
   // label a filter matches on stays the label everything else in the
   // app uses.
-  // A custom detection's type is its author's own name for it -- the
-  // honest label, not a key the sixteen-entry table above could know.
-  const labelFor = (t: FlagType) => FLAG_TYPE_LABELS[t] ?? t
+  // labelFor (lib/metricsSeries.ts) gives a custom detection's type back
+  // as its author's own name for it -- the honest label.
 
   // Ids this visit judged, kept in the settled or shelf table -- dimmed,
   // carrying their stamp -- rather than dropped the instant the server
@@ -425,7 +447,9 @@
   const THIN_LEDGER = 5
   const ledgerThin = $derived(expectations !== null && expectations.length < THIN_LEDGER)
 
-  const showShelf = $derived(provisionalActive.length > 0 || warming || ledgerThin)
+  // While the learning notice leads (#1598) the shelf is only its
+  // provisional rows: no rows, no shelf, and no paragraphs of its own.
+  const showShelf = $derived(warming ? provisionalActive.length > 0 : provisionalActive.length > 0 || ledgerThin)
 
   // The verdicts (#640, in #780's row column): offered on every open
   // row, settled or shelf -- the backend takes a verdict on any flag, so
@@ -581,20 +605,15 @@
   // scene (the scene-bar's own `15 m`/`1 h`/`24 h`/`14 d` span picker),
   // so seconds gets the same "N s" shape rather than "just now" or a
   // borrowed "Xs ago" -- sub-minute is still a number, not a phrase.
-  // Local rather than a shared lib/format.ts helper: formatRelative is
-  // the "ago" phrasing other views (Fleet's last-seen) still want.
+  // Local wording (#688: never "now") over the shared lib/format.ts step,
+  // ageParts: formatRelative is the "ago" phrasing other views (Fleet's
+  // last-seen) still want.
   function formatFlagAge(iso: string, nowMs: number): string {
     const t = new Date(iso).getTime()
     if (Number.isNaN(t)) return iso
     const deltaMs = Math.max(0, nowMs - t)
-    const s = Math.floor(deltaMs / 1000)
-    if (s < 60) return `${s} s`
-    const m = Math.floor(s / 60)
-    if (m < 60) return `${m} m`
-    const h = Math.floor(m / 60)
-    if (h < 24) return `${h} h`
-    const d = Math.floor(h / 24)
-    return `${d} d`
+    const { n, unit } = ageParts(deltaMs / 1000)
+    return `${n} ${unit}`
   }
 
   function clearedWhen(iso: string): string {
@@ -933,35 +952,9 @@
   }
 
   function filterToTarget(f: Flag) {
-    switch (f.type) {
-      case 'port_scan':
-      case 'activity_spike':
-      case 'critical_port':
-      case 'outbound_anomaly':
-      case 'internal_recon':
-      case 'low_slow_scan':
-      case 'off_hours_activity':
-      case 'unexpected_mail_sender':
-      case 'known_bad_ip':
-        appState.setFilter('srcQuery', f.target)
-        break
-      case 'distributed_brute_force':
-        appState.setFilter('port', f.target.replace(/^port /, ''))
-        break
-      case 'rule_spike':
-      case 'stale_rule':
-        appState.setFilter('rule', f.target)
-        break
-      case 'repeated_drops':
-        appState.setFilter('srcQuery', f.target.split(' -> ')[0])
-        break
-      case 'device_silence':
-        appState.setFilter('device', f.target)
-        break
-      case 'global_spike':
-      case 'new_device':
-        return
-    }
+    const tf = targetFilter(f)
+    if (tf === null) return
+    if (tf) appState.setFilter(tf.key === 'ip' ? 'srcQuery' : tf.key, tf.value)
     appState.view = 'live'
   }
 
@@ -1016,6 +1009,26 @@
          panel as a bare table under the bar, and the count already
          lives in the bar's own ⚑ mark. The name survives for screen
          readers, where it is not competing for space. -->
+    <!-- The learning notice (#1598, owner verdict 2b): while the server
+         says baselines are warming, one notice leads the panel, ahead
+         of the by-type strip, the table and "Nothing open". Not a flag,
+         so neither alarm nor advisory ink: the shelf's hatch and the
+         neutral rule. No dismiss -- it ends when the server says so. -->
+    {#if warming}
+      <div class="lnote" role="status">
+        <div class="lmain">
+          <b>MikroView is still learning what is normal here.</b>
+          <span>Flags will be noisy until it has. Judge each flag and the inbox settles.</span>
+        </div>
+        {#if provisionalActive.length > 0}
+          <a class="ljump" href="#learning-shelf"
+            ><b>{provisionalActive.length} provisional</b> {provisionalActive.length === 1 ? 'flag' : 'flags'} on the learning shelf
+            <i aria-hidden="true">↓</i></a
+          >
+        {/if}
+      </div>
+    {/if}
+
     <section aria-label="Active flags ({active.length})">
       {#if active.length === 0}
         <!-- The honest cleared state (round 26, drawn as `.caempty` in
@@ -1153,7 +1166,7 @@
          viewer too); absent otherwise, as everywhere else in the app
          (#653). -->
     {#if showShelf}
-      <section class="shelf" aria-label="Learning shelf ({provisionalActive.length} provisional)">
+      <section class="shelf" id="learning-shelf" aria-label="Learning shelf ({provisionalActive.length} provisional)">
         <h2 class="shelf-head">
           learning
           {#if provisionalActive.length > 0}
@@ -1164,7 +1177,7 @@
              the inbox says so, rather than leaving a noisy start
              unexplained until the operator has taught it enough to
              quiet down. -->
-        {#if ledgerThin && expectations}
+        {#if !warming && ledgerThin && expectations}
           <p class="shelf-honest">
             Flags will be noisy until MikroView has learned what is normal here — {expectations.length}
             {expectations.length === 1 ? 'expectation' : 'expectations'} recorded so far. Judge each flag and the inbox
@@ -1192,14 +1205,6 @@
               {/each}
             </tbody>
           </table>
-        {:else if warming}
-          <!-- The warming case with nothing on the shelf yet: the
-               answer to "why is it silent", in words -- the point of
-               the issue, not decoration. -->
-          <p class="shelf-warm">
-            Baselines are still warming. A spike seen now is not thrown away — it appears here as a provisional flag,
-            marked as one MikroView does not yet trust. Nothing has fired during warm-up yet.
-          </p>
         {/if}
       </section>
     {/if}
@@ -1600,7 +1605,7 @@
             {:else if canEdit && canWatchSource(f)}
               <button class="act" onclick={() => watchThisSource(f)}>watch this source</button>
             {/if}
-            {#if isAdminOrOpen && canWatchSource(f)}
+            {#if isAdminOrOpen && canBlock(f)}
               <button class="act" onclick={() => blockThis(f)}>block…</button>
             {/if}
           </div>
@@ -2876,13 +2881,64 @@
     white-space: nowrap;
   }
 
-  .shelf-warm {
-    margin: 8px 0 0;
-    max-width: 62ch;
+  /* The learning notice (#1598): a two-line block on the shelf's
+     hatch, a neutral rule round it, the first line in full ink; the
+     jump is a pill at its right. Not a flag, so no flag ink. */
+  .lnote {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 24px;
+    margin: 0 0 20px;
+    padding: 13px 18px 14px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background-image: var(--shelf-hatch);
+  }
+  .lnote .lmain {
+    flex: 1 1 320px;
+    min-width: 0;
+  }
+  .lnote .lmain b {
+    display: block;
+    font-family: var(--font-sans);
+    font-size: 14.5px;
+    font-weight: 650;
+    line-height: 1.4;
+    color: var(--fg);
+  }
+  .lnote .lmain span {
+    display: block;
+    margin-top: 2px;
     font-family: var(--font-sans);
     font-size: 12.5px;
     line-height: 1.55;
     color: var(--fg-muted);
+  }
+  .lnote .ljump {
+    padding: 4px 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--bg);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--fg-muted);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .lnote .ljump b {
+    color: var(--fg);
+    font-weight: 600;
+  }
+  .lnote .ljump i {
+    margin-left: 3px;
+    font-style: normal;
+  }
+  .lnote .ljump:hover {
+    color: var(--fg);
   }
 
   /* The early-noise honesty line (#640): same shape as .shelf-warm --

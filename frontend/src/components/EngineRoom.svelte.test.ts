@@ -19,8 +19,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, fireEvent, within } from '@testing-library/svelte'
 import { flushSync } from 'svelte'
+import { statsExtras } from '../lib/testing/fixtures'
 
 vi.mock('../lib/api', () => ({
+  fetchNetworks: vi.fn(async () => []),
+  fetchRouterAddresses: vi.fn(async () => ({ available: false, rules: [] })),
   saveSetupBackupTransport: vi.fn(async () => null),
   fetchSetupStatus: vi.fn(async () => ({
     instance: { tlsEnabled: true, hosts: [], syslogPort: ':6514', syslogEnabled: true },
@@ -131,6 +134,9 @@ vi.mock('../lib/api', () => ({
     ssoAvailable: false,
     signedInSince: new Date().toISOString(),
   })),
+  // #1445, #1446
+  unlockUser: vi.fn(),
+  allowNextSignIn: vi.fn(),
 }))
 
 import { appState } from '../lib/state.svelte'
@@ -162,6 +168,7 @@ const fetchGeoSettings = vi.mocked(fetchGeoSettingsReal)
 
 function stats(overrides: Partial<Stats> = {}): Stats {
   return {
+    ...statsExtras(),
     total: 0,
     byAction: {},
     topRules: [],
@@ -184,12 +191,13 @@ function backupsWith(device: string): RouterBackupsResponse {
     keyUnreadable: false,
     transport: 'sftp',
     routers: [
-      { device, generations: [{ id: 'g1', backupArrivedAt: '2026-09-01T00:00:00Z', backupBytes: 1024 }], intervalKnown: false, missed: 0 },
+      { device, generations: [{ id: 'g1', backupArrivedAt: '2026-09-01T00:00:00Z', backupBytes: 1024 }], intervalKnown: false, missed: 0, protected: [] },
     ],
     totalGenerations: 1,
     totalRouters: 1,
     totalBytes: 1024,
-    lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, idleTimeoutSeconds: 900 },
+    lowSpace: false,
+    lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, maxCommentLength: 120, idleTimeoutSeconds: 900 },
   }
 }
 
@@ -217,6 +225,9 @@ function historyWith(days: number): HistorySettings {
     held: { days, oldest: '2026-09-01', newest: '2026-09-01', bytes: 1024 },
     capped: false,
     bytesPerDay: 0,
+    minDays: 1,
+    maxDays: 365,
+    minBytes: 1024 * 1024,
   }
 }
 
@@ -502,6 +513,9 @@ describe('The settings shelf (#633)', () => {
         firstSeen: '2026-08-01T00:00:00Z',
         lastSeen: '2026-09-01T00:00:00Z',
         eventCount: 10,
+        acceptedIp: '',
+        nameSource: 'none',
+        enrolment: { pending: false },
         status: 'live',
         routerosVersion: '',
       },
@@ -549,6 +563,9 @@ describe('The settings shelf (#633)', () => {
         firstSeen: '2026-08-01T00:00:00Z',
         lastSeen: '2026-09-01T00:00:00Z',
         eventCount: 10,
+        acceptedIp: '',
+        nameSource: 'none',
+        enrolment: { pending: false },
         status: 'live',
         routerosVersion: '',
       },
@@ -1036,6 +1053,9 @@ describe('The settings shelf (#633)', () => {
       held: null,
       capped: false,
       bytesPerDay: 0,
+      minDays: 1,
+      maxDays: 365,
+      minBytes: 1024 * 1024,
     })
     render(EngineRoom)
     await settle()
@@ -1051,6 +1071,9 @@ describe('The settings shelf (#633)', () => {
       held: null,
       capped: false,
       bytesPerDay: 0,
+      minDays: 1,
+      maxDays: 365,
+      minBytes: 1024 * 1024,
     })
     render(EngineRoom)
     await settle()
@@ -1145,13 +1168,15 @@ describe('The settings shelf (#633)', () => {
           device: 'rb5009',
           generations: [{ id: 'g1', backupArrivedAt: '2026-09-01T00:00:00Z', backupBytes: 1024 }],
           intervalKnown: false,
+          protected: [],
           missed: 0,
         },
       ],
       totalGenerations: 1,
       totalRouters: 1,
       totalBytes: 1024,
-      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, idleTimeoutSeconds: 900 },
+      lowSpace: false,
+      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, maxCommentLength: 120, idleTimeoutSeconds: 900 },
     })
     render(EngineRoom)
     await settle()
@@ -1269,10 +1294,12 @@ describe('The settings shelf (#633)', () => {
         oversized: 42,
         rejectedConfiguredHosts: [],
         oversizedHost: '192.168.254.1',
+        duplicateSightings: 0,
         loss: {
           dropped: { recent: 0, lastAt: null, active: false },
           rejectedConfigured: { recent: 0, lastAt: null, active: false, hosts: [] },
           rejected: { recent: 0, lastAt: null, active: false },
+          duplicate: { recent: 0, lastAt: null, active: false },
           oversized: {
             recent: 42,
             lastAt: new Date().toISOString(),
@@ -1310,10 +1337,12 @@ describe('The settings shelf (#633)', () => {
         oversized: 3,
         rejectedConfiguredHosts: [],
         oversizedHost: '203.0.113.9',
+        duplicateSightings: 0,
         loss: {
           dropped: { recent: 0, lastAt: null, active: false },
           rejectedConfigured: { recent: 0, lastAt: null, active: false, hosts: [] },
           rejected: { recent: 0, lastAt: null, active: false },
+          duplicate: { recent: 0, lastAt: null, active: false },
           oversized: {
             recent: 3,
             lastAt: new Date().toISOString(),
@@ -1384,10 +1413,12 @@ describe('The settings shelf (#633)', () => {
           oversized: 0,
           rejectedConfiguredHosts: [],
           oversizedHost: '',
+          duplicateSightings: 0,
           loss: {
             dropped: { recent: 0, lastAt: null, active: false },
             rejectedConfigured: { recent: 0, lastAt: null, active: false, hosts: [] },
             rejected: { recent: 0, lastAt: null, active: false },
+            duplicate: { recent: 0, lastAt: null, active: false },
             oversized: { recent: 0, lastAt: null, active: false, declared: false, runs: 0 },
             ...(duplicate
               ? {
@@ -1547,14 +1578,16 @@ describe("EngineRoom's three newest settings groups (#1218 finding 15)", () => {
     authState.role = 'admin'
     fetchConfigUpgrade.mockResolvedValueOnce({
       version: 'v1.3.0',
-      settings: [{ key: 'geoip', block: '# geoip:\n#   dbPath: /etc/mikroview/GeoLite2-Country.mmdb' }],
+      settings: [{ key: 'geoip', name: 'geoip', description: '', default: '', group: '', reference: '', block: '# geoip:\n#   dbPath: /etc/mikroview/GeoLite2-Country.mmdb' }],
     })
     render(EngineRoom)
     await settle()
     await settle()
 
     const group = document.getElementById('engineroom-new-settings') as HTMLElement
-    expect(within(group).getByText(/dbPath: \/etc\/mikroview\/GeoLite2-Country\.mmdb/)).toBeTruthy()
+    // #1587: the server's settings are a list to tick; the YAML block
+    // appears only once something is ticked.
+    expect(within(group).getByLabelText('include geoip')).toBeTruthy()
   })
 
   it('a viewer sees no "new settings" group at all', async () => {
@@ -1575,11 +1608,12 @@ describe("EngineRoom's three newest settings groups (#1218 finding 15)", () => {
       keyUnreadable: false,
       transport: 'sftp',
       port: ':2222',
-      routers: [{ device: 'rb5009', generations: [{ id: 'g1', backupArrivedAt: '2026-09-01T00:00:00Z', backupBytes: 1024 }], intervalKnown: false, missed: 0 }],
+      routers: [{ device: 'rb5009', generations: [{ id: 'g1', backupArrivedAt: '2026-09-01T00:00:00Z', backupBytes: 1024 }], intervalKnown: false, missed: 0, protected: [] }],
       totalGenerations: 1,
       totalRouters: 1,
       totalBytes: 1024,
-      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, idleTimeoutSeconds: 900 },
+      lowSpace: false,
+      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, maxCommentLength: 120, idleTimeoutSeconds: 900 },
     })
     render(EngineRoom)
     await settle()
@@ -1694,7 +1728,8 @@ describe("EngineRoom's three newest settings groups (#1218 finding 15)", () => {
       totalGenerations: 0,
       totalRouters: 0,
       totalBytes: 0,
-      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, idleTimeoutSeconds: 900 },
+      lowSpace: false,
+      lock: { passphraseSet: false, locked: false, unlockedForYou: false, minPassphraseLength: 12, maxCommentLength: 120, idleTimeoutSeconds: 900 },
     })
     await fireEvent.click(within(backups as HTMLElement).getByRole('button', { name: 'ask again' }))
     await settle()
@@ -1936,5 +1971,50 @@ describe('a refused port-scan window save uses the shared failure line (#1540 C4
     const line = screen.getByRole('alert')
     expect(line.textContent?.trim()).toMatch(/^Could not [a-z]+ .+: threshold must be at least 2$/)
     expect(line.classList.contains('failure-line')).toBe(true)
+  })
+})
+
+// #1486: the "inside and outside" group lists networks.home beside what the
+// routers report. It sits between config and keys, for every signed-in
+// person -- a viewer has no config group, so it follows what is there.
+describe('the inside and outside group (#1486)', () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        const url = String(input)
+        if (url === '/api/networks') return new Response(JSON.stringify({ home: [] }), { status: 200 })
+        return new Response('{}', { status: 404 })
+      }),
+    )
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('is there for an admin, between config and keys', async () => {
+    authState.state = 'authenticated'
+    authState.role = 'admin'
+    render(EngineRoom)
+    await settle()
+
+    const group = document.getElementById('engineroom-networks') as HTMLElement
+    expect(group).toBeTruthy()
+    expect(group.querySelector('h3')?.textContent).toBe('inside and outside')
+    expect(group.classList.contains('wide')).toBe(true)
+    expect(group.previousElementSibling?.id).toBe('engineroom-config')
+    expect(group.nextElementSibling?.id).toBe('keys')
+  })
+
+  it('is there for a viewer, who has no config group', async () => {
+    authState.state = 'authenticated'
+    authState.role = 'viewer'
+    render(EngineRoom)
+    await settle()
+
+    expect(document.getElementById('engineroom-config')).toBeNull()
+    const group = document.getElementById('engineroom-networks') as HTMLElement
+    expect(group).toBeTruthy()
+    expect(group.querySelector('h3')?.textContent).toBe('inside and outside')
   })
 })

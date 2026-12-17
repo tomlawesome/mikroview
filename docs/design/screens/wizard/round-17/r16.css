@@ -1,0 +1,114 @@
+/* Round 16: only what the round redraws. Everything else is round 15's
+   shell.css, wizard.css and inks.css, untouched. */
+
+/* ---- the way out (#1586): the bar's far right, past the rate and the count ---- */
+.page .bar button.wclose { display: inline-flex; align-items: center; gap: 8px; margin-left: 8px; padding: 4px 10px 4px 12px; border: 1px solid var(--border); border-radius: 5px; background: transparent; font: 12px var(--font-sans); color: var(--fg-muted); }
+.page .bar button.wclose span { font-size: 13px; line-height: 1; color: var(--fg); }
+.page .bar button.wclose:hover { color: var(--fg); border-color: var(--fg-muted); }
+.page .bar button.wclose:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---- step 1 · the drop box ---- */
+.dbx-say, .dbx-caveat { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--fg-muted); }
+.dbx-say b { color: var(--caution); font-weight: 600; }
+.dbx-act { display: flex; flex-direction: column; gap: 5px; }
+.dbx-act label { font-size: 12px; color: var(--fg-dim); }
+.dbx-row { display: flex; align-items: stretch; gap: 8px; }
+.form .v .dbx-row input { width: auto; flex: 1; min-width: 0; padding: 7px 12px; }
+.form .v .dbx-act.wide .dbx-row input { flex: none; width: 320px; padding: 9px 12px; }
+.dbx-row button { white-space: nowrap; }
+
+/* AO — one box: the caution's own rule and ink, closed all the way round, so
+   whatever unfolds is inside it. Its width is the value column's, its left
+   edge the Yes / No's. */
+.dbx { margin-top: 8px; border: 1px solid color-mix(in srgb, var(--caution) 34%, transparent); border-left: 3px solid var(--caution); border-radius: 6px; background: color-mix(in srgb, var(--caution) 4%, transparent); padding: 10px 14px; display: flex; flex-direction: column; gap: 10px; }
+.dbx.unfolded { padding-bottom: 14px; }
+.dbx.unfolded .dbx-caveat { padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--caution) 18%, transparent); }
+.dbx.open { border-color: color-mix(in srgb, var(--accept) 40%, transparent); border-left-color: var(--accept); background: var(--accept-bg); }
+.dbx.open .dbx-say b, .dbv.open .dbx-say b { color: var(--accept); }
+.dbx.open .dbx-say { color: var(--fg); }
+
+/* AP — a row of the form: no box. The label column names it; the value
+   column holds the words, and the password field is the form's own width. */
+.form .k.dbk { position: relative; }
+.form .k.dbk i { position: absolute; left: -14px; top: 15px; width: 6px; height: 6px; border-radius: 50%; background: var(--caution); }
+.form .k.dbk.open i { background: var(--accept); }
+.form .v.dbv { padding-top: 9px; gap: 10px; max-width: 500px; }
+.form .v.dbv .dbx-say { font-size: 13px; }
+.form .v.dbv.open .dbx-say { color: var(--fg); }
+
+/* today — as built (wizard.css and RouterBackupOpenDialog.svelte, v0.7.1), for comparison */
+.cautionbox.t-dropbox { margin-top: 6px; max-width: 480px; }
+.t-opened { margin: 6px 0 0; max-width: 480px; font-size: 12.5px; line-height: 1.55; color: var(--accept); }
+.t-dbox { align-self: stretch; max-width: 480px; display: flex; flex-direction: column; gap: 10px; }
+.t-caveat { margin: 0; padding: 0 12px; color: var(--fg-muted); font-size: 12.5px; line-height: 1.55; }
+.t-lab { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--fg-dim); }
+.t-acts { display: flex; gap: 8px; }
+
+/* ---- step 3 · block, instruction and track on one page ---- */
+/* stacked, the block and the track share one right edge */
+.body pre.script, .body .copyrow { max-width: 720px; }
+.body .copyrow { flex-wrap: wrap; }
+.copied-at { font-size: 12.5px; color: var(--accept); }
+.copyrow .copied-at + .token-life { margin-left: auto; }
+.instr { font-size: 13px; line-height: 1.5; color: var(--fg-muted); }
+.instr b { color: var(--fg); font-weight: 600; }
+.hint b { color: var(--fg); font-weight: 600; }
+.body .track { align-self: stretch; }
+
+/* the block, folded where it stood */
+.fold { align-self: stretch; max-width: 720px; border: 1px solid var(--border); border-radius: 6px; display: flex; flex-direction: column; }
+.fold-h { display: flex; align-items: center; gap: 12px; padding: 9px 12px; font-size: 13px; color: var(--fg-muted); }
+.fold-h b { color: var(--fg); font-weight: 600; }
+.fold-h .linkish { margin-left: auto; }
+.fold.shown { gap: 0; padding-bottom: 12px; }
+.fold.shown .fold-h { border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+.fold.shown > pre.script, .fold.shown > .copyrow, .fold.shown > .bfoot { margin: 0 12px; align-self: stretch; max-width: none; }
+.fold.shown > pre.script { max-height: calc(9 * 1.6em + 24px); }
+.fold.shown > .copyrow { margin-top: 10px; }
+
+/* AR — the instruction sits with Copy */
+.bcard { align-self: stretch; max-width: 720px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; display: flex; flex-direction: column; flex-shrink: 0; }
+.page .bcard pre.script { border: 0; border-radius: 0; max-width: none; }
+.bfoot { display: flex; align-items: center; gap: 14px; padding: 10px 12px; border-top: 1px solid var(--border); }
+.bfoot .instr { flex: 1; color: var(--fg); }
+.bfoot button { flex: none; white-space: nowrap; }
+.bfoot.now { background: var(--accent-bg); border-top-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.bfoot .tick { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--accept); color: var(--accept); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; }
+.bfoot .instr b { font-weight: 700; }
+.bfoot .c { color: var(--accept); }
+.fold.shown > .bfoot { border: 1px solid var(--border); border-top: 0; border-radius: 0 0 6px 6px; }
+.fold.shown > pre.script:has(+ .bfoot) { border-radius: 6px 6px 0 0; }
+.body .note.under { margin-top: -4px; }
+
+/* the wait (#1594): elapsed on the waiting line; past the usual, what to check */
+.obs.waiting small { margin-left: auto; font-size: 12px; color: var(--fg-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cautionbox.longwait { max-width: 720px; }
+.longwait p { margin: 0; }
+.longwait ol { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
+.longwait ol b { color: var(--fg); }
+.longwait b span { font-variant-numeric: tabular-nums; }
+
+/* Re-enrol… (#1592): what stands, and what was never seen */
+.form .v .fixed { margin: 0; padding: 9px 0; font: 14px var(--font-mono); color: var(--fg); }
+.form .v .stood, .form .v .unknown { margin: 4px 0 0; max-width: 500px; font-size: 12.5px; line-height: 1.55; }
+.form .v .stood { color: var(--accept); }
+.form .v .unknown { color: var(--log); }
+
+/* #1597 — the ink of a finished step. AS draws nothing: round 15's files
+   already wear the one green. `inks` is the built wizard's one ink per
+   thing (frontend wizard.css, rail and ledger); the rules ink is the only
+   thing AT changes. */
+html.inks { --r16-rules: var(--lane-guest); }
+html.inks.rules-blue { --r16-rules: var(--lane-lan); }
+html.inks #steps li:nth-child(2) .step-row.done .step-n, html.inks #steps li:nth-child(2) .step-row.done .step-receipt { border-color: var(--log); color: var(--log); }
+html.inks #steps li:nth-child(4) .step-row.done .step-n, html.inks #steps li:nth-child(4) .step-row.done .step-receipt { border-color: var(--r16-rules); color: var(--r16-rules); }
+html.inks .ledger .row:nth-child(1) .step-n.done, html.inks .ledger .row:nth-child(1) .r.done { border-color: var(--accent); color: var(--accent); }
+html.inks .ledger .row:nth-child(3) .step-n.done, html.inks .ledger .row:nth-child(3) .r.done { border-color: var(--fall-nat); color: var(--fall-nat); }
+html.inks .ledger .row:nth-child(4) .step-n.done, html.inks .ledger .row:nth-child(4) .r.done { border-color: var(--now); color: var(--now); }
+html.inks .ledger .row:nth-child(5) .step-n.done, html.inks .ledger .row:nth-child(5) .r.done { border-color: var(--r16-rules); color: var(--r16-rules); }
+
+/* a short screen: the block's window shortens so the track and the waiting line stay in view */
+@media (max-height: 820px) { .page pre.script { max-height: calc(8 * 1.6em + 24px); } }
+
+/* still scenes hold the pulse so a capture is the same every time */
+.still .obs::before, .still .track .stn .dot, .still .att i { animation: none !important; }

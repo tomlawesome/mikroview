@@ -7,6 +7,8 @@ import (
 	"encoding/binary"
 	"os"
 	"testing"
+
+	"github.com/tomlawesome/mikroview/internal/retention/retentiontest"
 )
 
 // #1470 review: a damaged length in the middle of the file is damage, not
@@ -25,7 +27,7 @@ func TestDamagedMiddleFrameLengthIsRefusedAndNothingIsCut(t *testing.T) {
 		{"over the ceiling and past the end of the file", uint32(Format.MaxFrameBytes + 1), 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			key := testKey(t)
+			key := retentiontest.TestKey(t)
 			path, b := writeN(t, key, 3)
 			raw, err := os.ReadFile(path)
 			if err != nil {

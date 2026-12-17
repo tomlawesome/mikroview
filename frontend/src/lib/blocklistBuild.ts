@@ -10,6 +10,7 @@
 // server (internal/routeros/blocklist.go). Nothing here talks to a
 // router either; MikroView never connects to one (docs/decisions/observe-never-probe.md).
 
+import { counted, formatHM } from './format'
 import type {
   BlocklistBuilder,
   BlocklistCatalogueEntry,
@@ -179,15 +180,11 @@ export function requestLists(b: BlocklistBuilder, c: Choices): BlocklistChoice[]
     })
 }
 
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`
-}
-
 // partsSummary is the Copy button's label: "Copy — 2 lists · 8 parts",
 // and "Copy — no lists chosen" with every list at Not now.
 export function partsSummary(lists: number, parts: number): string {
   if (lists === 0) return 'Copy — no lists chosen'
-  return `Copy — ${plural(lists, 'list', 'lists')} · ${plural(parts, 'part', 'parts')}`
+  return `Copy — ${counted(lists, 'list', 'lists')} · ${counted(parts, 'part', 'parts')}`
 }
 
 // ranges writes ordinals as the drawn note does: "5–7", "1, 5–7".
@@ -230,14 +227,6 @@ export function hm(routerTime: string | undefined): string {
   return t.slice(0, 5)
 }
 
-// hmLocal is an instant as this browser's wall clock ("14:32").
-export function hmLocal(iso: string | undefined): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleTimeString(undefined, { hour12: false, hour: '2-digit', minute: '2-digit' })
-}
-
 export function num(n: number): string {
   return n.toLocaleString('en')
 }
@@ -276,7 +265,7 @@ export function railRows(b: BlocklistBuilder, c: Choices): RailRow[] {
         title: 'Your drop list',
         n: '✓',
         state: 'done',
-        receipt: `${plural(own.held, 'address', 'addresses')} · fetched ${hmLocal(own.fetchedAt)} · from Settings`,
+        receipt: `${counted(own.held, 'address', 'addresses')} · fetched ${formatHM(own.fetchedAt, '')} · from Settings`,
         ink: inkFor('own'),
       }
     : { key: 'own', title: 'Your drop list', n: '–', state: 'off', receipt: 'not on this router · Settings ▸ drop list', ink: inkFor('own') }
@@ -349,7 +338,7 @@ export function blockHead(b: BlocklistBuilder, block: BlocklistCommands): string
       if (!names.includes(short)) names.push(short)
     }
   }
-  return `${plural(block.parts.length, 'part', 'parts')}, in order — ${names.join(', ')}`
+  return `${counted(block.parts.length, 'part', 'parts')}, in order — ${names.join(', ')}`
 }
 
 // versionLine is the drawn "written for RouterOS 7.24.4 — what rb5009
@@ -357,7 +346,7 @@ export function blockHead(b: BlocklistBuilder, block: BlocklistCommands): string
 export function versionLine(b: BlocklistBuilder): { version: string; rest: string } {
   return {
     version: `RouterOS ${b.routerosVersion}`,
-    rest: ` — what ${b.deviceName} reported at ${hmLocal(b.reportedAt)} · the choices below are the ones this version offers · reviewed on ${b.reviewedVersion}`,
+    rest: ` — what ${b.deviceName} reported at ${formatHM(b.reportedAt, '')} · the choices below are the ones this version offers · reviewed on ${b.reviewedVersion}`,
   }
 }
 

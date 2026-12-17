@@ -144,16 +144,18 @@ recorded verbatim on #853 and not reopened here:
   concrete type, because `internal/retention` imports `internal/store`,
   which imports `internal/snapshot` for the `Part` interface -- a direct
   import the other way would be a cycle.
-- `-backup`/`-restore` read and write through their own key-aware backend
-  choice (`backupBackendFor` in `backup_cli.go`), deliberately not
-  `storage.go`'s `backendFor`: a backup's job is fidelity with whatever is
+- `-backup` reads through its own key-aware backend choice
+  (`backupReaderFor` in `backup_cli.go`), deliberately not `storage.go`'s
+  `backendFor`: a backup's job is fidelity with whatever is
   actually on disk (a file predating this amendment, or one from a
   deployment that has since removed its key), which is a different
   question from whether the *live server* persists a store at all with no
   key configured. With a key, the backup envelope stays plain, readable
   JSON -- the tools run with the key available, so there is no reason for
   a backup file to itself be undecipherable without that same key mounted
-  wherever it is opened.
+  wherever it is opened. `-restore` only ever writes a store sealed: with no
+  key configured it refuses before changing anything, `-force` or not
+  (#1547).
 
 ### Not settled by this amendment
 

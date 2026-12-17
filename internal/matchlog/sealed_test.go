@@ -15,6 +15,7 @@ import (
 
 	"github.com/tomlawesome/mikroview/internal/persist"
 	"github.com/tomlawesome/mikroview/internal/retention"
+	"github.com/tomlawesome/mikroview/internal/retention/retentiontest"
 	"github.com/tomlawesome/mikroview/internal/store"
 )
 
@@ -28,15 +29,6 @@ const (
 	sealedMagic = "MVMLG"
 	hdrEnd      = len(sealedMagic) + 1 + 16
 )
-
-func testKey(t *testing.T) *retention.Key {
-	t.Helper()
-	k, err := retention.NewKeyFromMaterial([]byte(strings.Repeat("k", retention.MinKeyBytes)))
-	if err != nil {
-		t.Fatalf("NewKeyFromMaterial: %v", err)
-	}
-	return k
-}
 
 func otherKey(t *testing.T) *retention.Key {
 	t.Helper()
@@ -106,7 +98,7 @@ func allRecords(t *testing.T, s *FileStore) []Record {
 
 func TestKeyedLogOnDiskHoldsNoPlaintext(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "matchlog.jsonl")
-	s, err := Open(path, 100, testKey(t))
+	s, err := Open(path, 100, retentiontest.TestKey(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +141,7 @@ func assertSealed(t *testing.T, path string) {
 }
 
 func TestReopenReadsBackEveryRecord(t *testing.T) {
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	path := filepath.Join(t.TempDir(), "matchlog.jsonl")
 	s, err := Open(path, 100, key)
 	if err != nil {
@@ -206,7 +198,7 @@ func collectAllRecent(t *testing.T, s *FileStore) []Record {
 }
 
 func TestTornLastFrameIsCutBackOnOpenAndTheLogKeepsWorking(t *testing.T) {
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	path, bounds := writeN(t, key, 3)
 	if err := os.Truncate(path, int64(bounds[3]-5)); err != nil {
 		t.Fatal(err)
@@ -252,7 +244,7 @@ func mustRefuse(t *testing.T, what, path string, key *retention.Key) {
 }
 
 func TestReorderedFramesAreDetected(t *testing.T) {
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	path, b := writeN(t, key, 3)
 	raw, _ := os.ReadFile(path)
 	var out []byte
@@ -267,7 +259,7 @@ func TestReorderedFramesAreDetected(t *testing.T) {
 }
 
 func TestDroppedMiddleFrameIsDetected(t *testing.T) {
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	path, b := writeN(t, key, 3)
 	raw, _ := os.ReadFile(path)
 	out := append(append([]byte{}, raw[:b[1]]...), raw[b[2]:]...)
@@ -278,7 +270,7 @@ func TestDroppedMiddleFrameIsDetected(t *testing.T) {
 }
 
 func TestFrameSplicedFromAnotherLogIsDetected(t *testing.T) {
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	path, b := writeN(t, key, 3)
 	other, ob := writeN(t, key, 3) // same key, different salt
 	raw, _ := os.ReadFile(path)
@@ -293,7 +285,7 @@ func TestFrameSplicedFromAnotherLogIsDetected(t *testing.T) {
 }
 
 func TestFlippedBitInAFrameIsDetected(t *testing.T) {
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	path, b := writeN(t, key, 3)
 	raw, _ := os.ReadFile(path)
 	raw[b[1]+(b[2]-b[1])/2] ^= 0x01
@@ -304,12 +296,12 @@ func TestFlippedBitInAFrameIsDetected(t *testing.T) {
 }
 
 func TestWrongKeyIsAnErrorNotAnEmptyLog(t *testing.T) {
-	path, _ := writeN(t, testKey(t), 2)
+	path, _ := writeN(t, retentiontest.TestKey(t), 2)
 	mustRefuse(t, "wrong key", path, otherKey(t))
 }
 
 func TestQueryOnAnOpenStoreFailsOnATamperedFrame(t *testing.T) {
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	path, b := writeN(t, key, 3)
 	s, err := Open(path, 100, key)
 	if err != nil {
@@ -338,7 +330,7 @@ func TestPlaintextLogUnderAKeyIsRefusedAndLeftUntouched(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s, err := Open(path, 100, testKey(t))
+	s, err := Open(path, 100, retentiontest.TestKey(t))
 	if err == nil {
 		s.Close()
 		t.Fatal("Open of a plaintext log under a key succeeded")
@@ -346,7 +338,7 @@ func TestPlaintextLogUnderAKeyIsRefusedAndLeftUntouched(t *testing.T) {
 	if !errors.Is(err, persist.ErrPlaintextDocument) {
 		t.Errorf("Open error = %v, want errors.Is persist.ErrPlaintextDocument", err)
 	}
-	if _, err := ReadLines(path, testKey(t)); !errors.Is(err, persist.ErrPlaintextDocument) {
+	if _, err := ReadLines(path, retentiontest.TestKey(t)); !errors.Is(err, persist.ErrPlaintextDocument) {
 		t.Errorf("ReadLines error = %v, want persist.ErrPlaintextDocument", err)
 	}
 	got, _ := os.ReadFile(path)
@@ -381,7 +373,7 @@ func TestNilKeyIsRefused(t *testing.T) {
 }
 
 func TestReadLinesThenWriteSealedUnderAnotherKeyKeepsTheLog(t *testing.T) {
-	k1, k2 := testKey(t), otherKey(t)
+	k1, k2 := retentiontest.TestKey(t), otherKey(t)
 	path, _ := writeN(t, k1, 3)
 
 	lines, err := ReadLines(path, k1)
@@ -425,7 +417,7 @@ func TestReadLinesThenWriteSealedUnderAnotherKeyKeepsTheLog(t *testing.T) {
 }
 
 func TestReadLinesOfAbsentOrHeaderOnlyLogIsEmpty(t *testing.T) {
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	dir := t.TempDir()
 	if got, err := ReadLines(filepath.Join(dir, "absent.jsonl"), key); err != nil || len(got) != 0 {
 		t.Errorf("absent: %q, %v; want empty, nil", got, err)
@@ -449,7 +441,7 @@ func TestWriteSealedRefusesALineThatIsNotAFileLine(t *testing.T) {
 		t.Fatal("test line is not over the limit")
 	}
 	for _, bad := range []string{`{"kind":"wat","id":"x"}`, good + "\n" + overLimit} {
-		if err := WriteSealed(path, testKey(t), []byte(bad)); err == nil {
+		if err := WriteSealed(path, retentiontest.TestKey(t), []byte(bad)); err == nil {
 			t.Errorf("WriteSealed accepted %.60q", bad)
 		}
 		if _, err := os.Stat(path); err == nil {
@@ -494,7 +486,7 @@ func TestWriteSealedLeavesOutATornLineAsV06Did(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			key := testKey(t)
+			key := retentiontest.TestKey(t)
 			path := filepath.Join(t.TempDir(), "matchlog.jsonl")
 			if err := WriteSealed(path, key, []byte(c.lines)); err != nil {
 				t.Fatalf("WriteSealed refused a torn line v0.6 skipped: %v", err)
@@ -517,7 +509,7 @@ func TestWriteSealedLeavesOutATornLineAsV06Did(t *testing.T) {
 }
 
 func TestCapacityAccountingSurvivesReopen(t *testing.T) {
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	path := filepath.Join(t.TempDir(), "matchlog.jsonl")
 	s, err := Open(path, 2, key)
 	if err != nil {
@@ -555,7 +547,7 @@ func TestZeroFilledTailIsCutBackAsACrashTail(t *testing.T) {
 		"a frame's worth of zeros": 4 + Format.MaxFrameBytes,
 	} {
 		t.Run(name, func(t *testing.T) {
-			key := testKey(t)
+			key := retentiontest.TestKey(t)
 			path, bounds := writeN(t, key, 3)
 			f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
 			if err != nil {
@@ -601,7 +593,7 @@ func TestZeroFilledTailIsCutBackAsACrashTail(t *testing.T) {
 
 	// Guard (passes now): a zero run longer than one frame can be stays damage.
 	t.Run("a zero run longer than a frame can be", func(t *testing.T) {
-		key := testKey(t)
+		key := retentiontest.TestKey(t)
 		path, _ := writeN(t, key, 3)
 		f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
 		if err != nil {
@@ -637,7 +629,7 @@ func TestTornHeaderIsStartedAgainAndTheLogKeepsWorking(t *testing.T) {
 	}
 	for name, torn := range cases {
 		t.Run(name, func(t *testing.T) {
-			key := testKey(t)
+			key := retentiontest.TestKey(t)
 			path := filepath.Join(t.TempDir(), "matchlog.jsonl")
 			if err := os.WriteFile(path, torn, 0o600); err != nil {
 				t.Fatal(err)
@@ -676,7 +668,7 @@ func TestTornHeaderIsStartedAgainAndTheLogKeepsWorking(t *testing.T) {
 // its exact bytes on reopen; a 23-byte zero file and a foreign 22-byte
 // file are refused and left unchanged.
 func TestTornHeaderRuleDoesNotTouchOtherFiles(t *testing.T) {
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	t.Run("genuine header-only log", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "matchlog.jsonl")
 		s, err := Open(path, 100, key)
@@ -716,7 +708,7 @@ func TestTornHeaderRuleDoesNotTouchOtherFiles(t *testing.T) {
 // once are all left out; an all-torn log seals as an empty one; a torn
 // line never excuses a later line that decodes but is not a match log line.
 func TestWriteSealedTornLineEdgeCases(t *testing.T) {
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	nul := strings.Repeat("\x00", 64)
 	ok := map[string]struct {
 		lines   string
@@ -780,7 +772,7 @@ func TestFixReviewZeroTailAndTornHeaderEdges(t *testing.T) {
 	}
 
 	t.Run("a zero tail longer than the read chunk is cut and every real frame kept", func(t *testing.T) {
-		key := testKey(t)
+		key := retentiontest.TestKey(t)
 		path, bounds := writeN(t, key, 3)
 		appendBytes(t, path, make([]byte, 200<<10))
 		if _, err := ReadLines(path, key); err != nil {
@@ -800,7 +792,7 @@ func TestFixReviewZeroTailAndTornHeaderEdges(t *testing.T) {
 	})
 
 	t.Run("one non-zero byte past the first chunk keeps the file refused and untouched", func(t *testing.T) {
-		key := testKey(t)
+		key := retentiontest.TestKey(t)
 		path, _ := writeN(t, key, 3)
 		tail := make([]byte, 100<<10)
 		tail[len(tail)-1] = 1
@@ -819,7 +811,7 @@ func TestFixReviewZeroTailAndTornHeaderEdges(t *testing.T) {
 	})
 
 	t.Run("a genuine header-only file with a mostly-zero salt keeps its bytes", func(t *testing.T) {
-		key := testKey(t)
+		key := retentiontest.TestKey(t)
 		path, _ := writeN(t, key, 0)
 		b, err := os.ReadFile(path)
 		if err != nil {

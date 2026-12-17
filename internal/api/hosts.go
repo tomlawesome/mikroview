@@ -55,7 +55,7 @@ func (s *Server) handleHostsList(w http.ResponseWriter, r *http.Request) {
 // validation, surfaced as a 400.
 func (s *Server) handleHostMarkPut(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 
@@ -64,25 +64,26 @@ func (s *Server) handleHostMarkPut(w http.ResponseWriter, r *http.Request) {
 	// -- not left to the register's own validation further in.
 	key := r.PathValue("key")
 	if err := hosts.ValidateKey(key); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	var req hostMarkRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 
 	h, err := s.Hosts.Mark(key, hosts.MarkKind(req.Kind), req.Reason, auditActor(r))
 	if errors.Is(err, hosts.ErrUnknownHost) {
-		http.Error(w, "not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "not found")
 		return
 	}
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	flushAdminWrite(r, "hosts.mark", s.Hosts.Flush)
 	// The stored kind and reason, not the request's: what went on the
 	// record is what the audit line should say.
 	s.Audit.Record(auditActor(r), "hosts.mark", h.Key, "kind="+string(h.Mark.Kind)+" reason="+h.Mark.Reason)
@@ -102,19 +103,20 @@ func (s *Server) handleHostMarkPut(w http.ResponseWriter, r *http.Request) {
 // swallowing.
 func (s *Server) handleHostMarkDelete(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 
 	key := r.PathValue("key")
 	if err := hosts.ValidateKey(key); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if !s.Hosts.Unmark(key) {
-		http.Error(w, "not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "not found")
 		return
 	}
+	flushAdminWrite(r, "hosts.unmark", s.Hosts.Flush)
 	s.Audit.Record(auditActor(r), "hosts.unmark", key, "")
 	w.WriteHeader(http.StatusNoContent)
 }

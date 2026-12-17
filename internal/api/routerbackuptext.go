@@ -27,6 +27,8 @@ import (
 // Redacted reports whether mikroview's ingest pass had to take anything
 // out, so the screen can say so without re-reading the marker comment
 // out of the text.
+//
+//apitype:export RouterBackupText
 type routerBackupTextResponse struct {
 	Device     string `json:"device"`
 	Generation string `json:"generation"`
@@ -37,6 +39,8 @@ type routerBackupTextResponse struct {
 
 // routerBackupDiffResponse is the comparison of two generations, oldest
 // named by `from`. Lines carries only what the two do not share.
+//
+//apitype:export RouterBackupDiff
 type routerBackupDiffResponse struct {
 	Device string            `json:"device"`
 	From   string            `json:"from"`
@@ -74,15 +78,14 @@ func (s *Server) handleRouterBackupDiff(w http.ResponseWriter, r *http.Request) 
 	// may not be here is told so, rather than being told their query
 	// string was wrong -- which would answer a question they were never
 	// entitled to ask.
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	device := r.PathValue("device")
 	from := r.URL.Query().Get("from")
 	to := r.URL.Query().Get("to")
 	if from == "" || to == "" {
-		http.Error(w, "from and to must both name a generation", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "from and to must both name a generation")
 		return
 	}
 
@@ -115,8 +118,7 @@ func (s *Server) handleRouterBackupDiff(w http.ResponseWriter, r *http.Request) 
 // passphrase, then the read itself. It writes the refusal and reports
 // false, so a caller's only job is to stop.
 func (s *Server) readBackupText(w http.ResponseWriter, r *http.Request, device, generation string) (string, bool) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return "", false
 	}
 	// Same gate handleRouterBackupDownload goes through (#1262:
@@ -132,12 +134,12 @@ func (s *Server) readBackupText(w http.ResponseWriter, r *http.Request, device, 
 		// No such generation, or no `.rsc` half of one that exists --
 		// the download route answers the same way, and for the same
 		// reason: which of the two it is is not the caller's business.
-		http.Error(w, "not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "not found")
 	default:
 		// A seal that will not open names this server's own files.
 		// That belongs in the log, not in a reply.
 		apiLog.Error(fmt.Sprintf("could not open %s's export %s: %v", device, generation, err))
-		http.Error(w, "the stored export could not be opened", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "the stored export could not be opened")
 	}
 	return "", false
 }

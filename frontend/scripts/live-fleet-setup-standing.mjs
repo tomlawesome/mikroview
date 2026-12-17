@@ -30,9 +30,8 @@
 // to the address it was just enrolled at, since a push from anywhere
 // else is exactly what #1281 now refuses.
 
-import { session, check, done, enrolDevice, goTo, launchBrowser, pushFrom, enrolFactorAndSignIn, tokenMint } from './live-browser.mjs'
+import { session, check, done, enrolDevice, goTo, launchBrowser, pushFrom, enrolFactorAndSignIn, tokenMint, api, URL_BASE } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 // PortOf(cfg.Listen.SyslogTLS) is what the instance's own wizard would
 // write into the action's remote-port -- see internal/routeros/commands.go
 // WizardLogging and main.go's SetupInstance.SyslogPort. live-env.sh
@@ -51,18 +50,8 @@ const CURRENT_ADDR = '127.0.0.31'
 
 const { page, consoleErrors } = await session()
 
-async function api(method, path_, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path_}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  // 204 (DELETE) carries no body, so parsing unconditionally threw.
-  return { status: res.status(), body: res.status() < 400 ? await res.json().catch(() => null) : null }
-}
-
 async function issueIngestToken(device, name) {
-  const res = await api('POST', '/api/tokens', tokenMint({ name, kind: 'ingest', device }))
+  const res = await api(page.request, 'POST', '/api/tokens', tokenMint({ name, kind: 'ingest', device }))
   check(res.status === 201, `an ingest token is issued for ${device} (${res.status})`)
   return res.body?.value
 }
@@ -101,7 +90,7 @@ function loggingPayload(wizardVersion) {
 }
 
 async function setupOf(deviceId) {
-  const { body } = await api('GET', '/api/devices')
+  const { body } = await api(page.request, 'GET', '/api/devices')
   return body?.devices?.find((d) => d.id === deviceId)?.setup ?? null
 }
 
@@ -141,7 +130,7 @@ if (neverToken) {
     `an ARP table push (router state, not the logging page), bound to its enrolled address, is accepted (${arpStatus})`,
   )
 
-  const { body: afterArp } = await api('GET', '/api/devices')
+  const { body: afterArp } = await api(page.request, 'GET', '/api/devices')
   check(
     afterArp?.devices?.some((d) => d.id === NEVER_ID),
     `${NEVER_ID} is still in the device registry after the push`,
@@ -170,7 +159,7 @@ if (token) {
   const currentStatus = await push(CURRENT_ADDR, token, loggingPayload(currentVersion))
   check(currentStatus === 200, `a logging page at the current wizard version, bound to its enrolled address, is accepted (${currentStatus})`)
 
-  const { body: afterPush } = await api('GET', '/api/devices')
+  const { body: afterPush } = await api(page.request, 'GET', '/api/devices')
   check(
     afterPush?.devices?.some((d) => d.id === CURRENT_ID),
     `${CURRENT_ID} is still in the device registry after the push`,
@@ -265,7 +254,7 @@ if (token) {
 // that runs after this one (live-watchlist-coverage and
 // live-watchlist-broken-ring both failed on exactly that).
 for (const id of [NEVER_ID, CURRENT_ID]) {
-  const gone = await api('DELETE', `/api/devices/${encodeURIComponent(id)}`)
+  const gone = await api(page.request, 'DELETE', `/api/devices/${encodeURIComponent(id)}`)
   check(gone.status === 204, `${id} is deleted so later scenarios see the fleet as it was (${gone.status})`)
 }
 

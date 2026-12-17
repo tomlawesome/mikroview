@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/tomlawesome/mikroview/internal/retention/retentiontest"
 )
 
 // protectedIDs is ProtectedGenerations' ids, oldest first.
@@ -32,7 +34,7 @@ func fileIsThere(t *testing.T, v *Vault, device, id, kind string) bool {
 }
 
 func TestProtectMovesAGenerationIntoItsOwnPool(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	base := time.Now()
 	for i := 0; i < 3; i++ {
 		mustStore(t, v, "rb5009", 10+i, base.Add(time.Duration(i)*time.Hour))
@@ -67,7 +69,7 @@ func TestProtectMovesAGenerationIntoItsOwnPool(t *testing.T) {
 }
 
 func TestProtectRefusesWhatItShould(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	now := time.Now()
 	mustStore(t, v, "rb5009", 10, now)
 	id := generationIDs(v, "rb5009")[0]
@@ -102,7 +104,7 @@ func TestProtectRefusesWhatItShould(t *testing.T) {
 // promise: ordinary retention never evicts one, and holding one does
 // not cost the router a slot in the cycling set.
 func TestKeptGenerationsDoNotCountTowardsTheTen(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	base := time.Now()
 	mustStore(t, v, "rb5009", 10, base)
 	keptID := generationIDs(v, "rb5009")[0]
@@ -133,7 +135,7 @@ func TestKeptGenerationsDoNotCountTowardsTheTen(t *testing.T) {
 // release control says out loud: it goes back into the ten, and the
 // oldest may go.
 func TestUnprotectPutsItBackWhereTheCapAppliesAgain(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	base := time.Now()
 	// A full cycling set with the newest generation kept out of it, so
 	// what the release costs is somebody else's slot rather than its
@@ -199,7 +201,7 @@ func TestUnprotectPutsItBackWhereTheCapAppliesAgain(t *testing.T) {
 // releasing is supposed to do. Eviction must only ever choose from what
 // was already cycling before this call.
 func TestUnprotectNeverDeletesTheGenerationItReleases(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	base := time.Now()
 	for i := 0; i < MaxGenerations; i++ {
 		mustStore(t, v, "rb5009", 10+i, base.Add(time.Duration(i)*time.Hour))
@@ -236,7 +238,7 @@ func TestUnprotectNeverDeletesTheGenerationItReleases(t *testing.T) {
 // and a kept one is not an ordinary generation.
 func TestLowSpaceCyclingNeverReachesTheKeptPool(t *testing.T) {
 	disk := &fakeDisk{free: testDiskRoomy, total: testDiskTotal}
-	v := openVaultOnDisk(t, t.TempDir(), testKey(t), disk)
+	v := openVaultOnDisk(t, t.TempDir(), retentiontest.TestKey(t), disk)
 	base := time.Now()
 	for i := 0; i < 3; i++ {
 		mustStore(t, v, "rb5009", 10+i, base.Add(time.Duration(i)*time.Hour))
@@ -277,7 +279,7 @@ func TestLowSpaceCyclingNeverReachesTheKeptPool(t *testing.T) {
 // sweep that deletes files nothing refers to leaves them alone.
 func TestKeptPoolSurvivesAReopenAndTheUnreferencedSweep(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	disk := &fakeDisk{free: testDiskRoomy, total: testDiskTotal}
 	v := openVaultOnDisk(t, dir, key, disk)
 	base := time.Now()
@@ -314,7 +316,7 @@ func TestKeptPoolSurvivesAReopenAndTheUnreferencedSweep(t *testing.T) {
 // the screen the moment the cycling set emptied.
 func TestKeptPoolAloneKeepsTheRouterListed(t *testing.T) {
 	dir := t.TempDir()
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	disk := &fakeDisk{free: testDiskRoomy, total: testDiskTotal}
 	v := openVaultOnDisk(t, dir, key, disk)
 	now := time.Now()
@@ -340,7 +342,7 @@ func TestKeptPoolAloneKeepsTheRouterListed(t *testing.T) {
 }
 
 func TestSetCommentRewritesOnlyAKeptGenerationsNote(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	base := time.Now()
 	mustStore(t, v, "rb5009", 10, base)
 	mustStore(t, v, "rb5009", 11, base.Add(time.Hour))
@@ -379,7 +381,7 @@ func TestSetCommentRewritesOnlyAKeptGenerationsNote(t *testing.T) {
 // permanently bare generation instead -- an orphaned `.rsc`, and the
 // protected generation left without its export forever.
 func TestRscAttachesToAGenerationProtectedWhileItWasStillInFlight(t *testing.T) {
-	v := openVault(t, testKey(t))
+	v := openVault(t, retentiontest.TestKey(t))
 	base := time.Now()
 
 	mustStore(t, v, "rb5009", 10, base)
@@ -420,5 +422,27 @@ func TestKeepControlsRefuseWithNoRetentionKey(t *testing.T) {
 	}
 	if err := v.SetComment("rb5009", "g0", "why"); !errors.Is(err, ErrDisabled) {
 		t.Errorf("SetComment with no key = %v, want ErrDisabled", err)
+	}
+}
+
+// #1510: the kept-backup comment renders in the UI and the audit trail,
+// so it is held to the one safe-text rule: a bidi override or a line
+// separator is refused, not just ASCII controls.
+func TestCheckCommentRefusesFormatAndSeparatorCharacters(t *testing.T) {
+	for name, comment := range map[string]string{
+		"a right-to-left override": "before the \u202eupgrade",
+		"a line separator":         "before the\u2028upgrade",
+		"a paragraph separator":    "before the\u2029upgrade",
+		"a zero-width joiner":      "before the\u200dupgrade",
+	} {
+		if got, err := checkComment(comment); !errors.Is(err, ErrBadComment) {
+			t.Errorf("checkComment with %s = (%q, %v), want ErrBadComment", name, got, err)
+		}
+	}
+	if got, err := checkComment("  before the upgrade  "); err != nil || got != "before the upgrade" {
+		t.Errorf("checkComment on plain text = (%q, %v), want it trimmed and accepted", got, err)
+	}
+	if _, err := checkComment("avant la mise à niveau"); err != nil {
+		t.Errorf("checkComment on a non-ASCII comment: %v", err)
 	}
 }

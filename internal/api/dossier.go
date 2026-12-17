@@ -39,7 +39,7 @@ const dossierEventLimit = 2000
 func (s *Server) handleHostDossier(w http.ResponseWriter, r *http.Request) {
 	ip := hostDossierIP(r.PathValue("ip"))
 	if _, err := netip.ParseAddr(ip); err != nil {
-		http.Error(w, "not an IP address", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "not an IP address")
 		return
 	}
 

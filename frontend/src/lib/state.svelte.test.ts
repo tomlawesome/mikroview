@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { flushSync } from 'svelte'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Mocked so loadInitial()/refetchWithFilters() below can be made to
 // reject on demand, the same way a 503 or a dropped connection would --
@@ -10,13 +10,16 @@ vi.mock('./api', () => ({
   fetchEvents: vi.fn(),
   fetchDevices: vi.fn(),
   fetchStats: vi.fn(),
+  fetchNetworks: vi.fn(),
 }))
 
-import { fetchDevices, fetchEvents, fetchStats } from './api'
+import { fetchDevices, fetchEvents, fetchNetworks, fetchStats } from './api'
+import { isPublicIp, setHomeNetworks } from './format'
 import { appState, applyFilters } from './state.svelte'
 import { MAX_CLIENT_EVENTS } from './constants'
 import { matchingIds } from './ruleMatcher'
 import { emptyFilters, type ClientEvent, type FirewallEvent, type Filters, type Stats } from './types'
+import { clientEvent, firewallEvent, statsExtras } from './testing/fixtures'
 
 // Covers applyFilters's rule/ruleRegex branch specifically -- a
 // performance audit found the regex used to be constructed inside the
@@ -26,7 +29,7 @@ import { emptyFilters, type ClientEvent, type FirewallEvent, type Filters, type 
 // unfiltered" case -- these tests would fail under either a matching
 // regression or the invalid-pattern case now differing per-event.
 function evt(overrides: Partial<FirewallEvent> = {}): FirewallEvent {
-  return {
+  return firewallEvent({
     id: 1,
     time: '2026-01-01T00:00:00Z',
     deviceId: 'core',
@@ -36,7 +39,7 @@ function evt(overrides: Partial<FirewallEvent> = {}): FirewallEvent {
     chain: 'forward',
     raw: 'A|lan-wan|forward: ...',
     ...overrides,
-  }
+  })
 }
 
 describe('applyFilters rule/ruleRegex', () => {
@@ -219,6 +222,80 @@ describe('applyFilters rule (ruleName alias, #438)', () => {
   })
 })
 
+// A5-F1: the client's scope filter must agree with the server's scopeMatches
+// (internal/store/query.go): an address that cannot be parsed is neither
+// internal nor external, so a specific scope shows it under neither. With no
+// scope filter it still shows.
+describe('applyFilters scope with an unparsable address (A5-F1)', () => {
+  const BAD = 'not-an-address'
+
+  it.each([
+    ['srcScope', 'internal', 'srcIp'],
+    ['srcScope', 'external', 'srcIp'],
+    ['dstScope', 'internal', 'dstIp'],
+    ['dstScope', 'external', 'dstIp'],
+  ] as const)('%s=%s shows an event whose %s is unparsable under neither scope', (key, scope, field) => {
+    const events = [evt({ id: 1, [field]: BAD }), evt({ id: 2, [field]: scope === 'internal' ? '10.0.0.5' : '203.0.113.9' })]
+    const got = applyFilters(events, { ...emptyFilters(), [key]: scope })
+    expect(got.map((e) => e.id)).toEqual([2])
+  })
+
+  it('still shows the event when no scope filter is set', () => {
+    const events = [evt({ id: 1, srcIp: BAD, dstIp: BAD })]
+    expect(applyFilters(events, emptyFilters()).map((e) => e.id)).toEqual([1])
+  })
+})
+
+// #1534: loadInitial fetches networks.home and installs it before the
+// events are classified. Guards: removing the `if (home) setHomeNetworks(home)`
+// line in AppState.loadInitial (state.svelte.ts), or the fetchNetworks()
+// call feeding it, makes the first assertion below fail.
+describe('AppState.loadInitial installs networks.home (#1534)', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    setHomeNetworks([])
+    appState.filters = emptyFilters()
+    vi.mocked(fetchEvents).mockResolvedValue({
+      events: [],
+      hasMore: false,
+      cursorEvicted: false,
+      windowStart: '2026-01-01T00:00:00Z',
+      serverTime: '2026-01-01T00:00:00Z',
+    })
+    vi.mocked(fetchDevices).mockResolvedValue([])
+    vi.mocked(fetchStats).mockResolvedValue({
+      total: 0,
+      byAction: {},
+      topRules: [],
+      timeline: [],
+    } as unknown as Awaited<ReturnType<typeof fetchStats>>)
+  })
+
+  afterEach(() => {
+    setHomeNetworks([])
+  })
+
+  it('hands the fetched networks to setHomeNetworks, so a listed public block reads as inside', async () => {
+    vi.mocked(fetchNetworks).mockResolvedValue(['198.51.100.0/24'])
+    expect(isPublicIp('198.51.100.7')).toBe(true)
+
+    await appState.loadInitial()
+
+    expect(fetchNetworks).toHaveBeenCalledTimes(1)
+    expect(isPublicIp('198.51.100.7')).toBe(false)
+    expect(isPublicIp('203.0.113.9')).toBe(true)
+  })
+
+  it('keeps the address-only default and still loads when the networks fetch fails', async () => {
+    vi.mocked(fetchNetworks).mockRejectedValue(new Error('503'))
+
+    await appState.loadInitial()
+
+    expect(appState.fetchFailed).toBe(false)
+    expect(isPublicIp('198.51.100.7')).toBe(true)
+  })
+})
+
 // Issue #373: a failed refetch (or initial load) used to be indistinguishable
 // from a genuinely empty result -- handleApiError (App.svelte) only acts on
 // 401s, so the rejection from fetchEvents/fetchDevices/fetchStats was dropped
@@ -255,6 +332,7 @@ describe('AppState surfaces a failed refetch/initial load (issue #373)', () => {
     vi.mocked(fetchEvents).mockResolvedValue({
       events: [],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })
@@ -295,6 +373,7 @@ describe('AppState.initialLoadDone (#549)', () => {
     vi.mocked(fetchEvents).mockResolvedValue({
       events: [],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })
@@ -410,7 +489,7 @@ describe('relabel racing an in-flight refetch (#993)', () => {
       () => new Promise((resolve) => { land = resolve }),
     )
     return (events: FirewallEvent[]) =>
-      land({ events, hasMore: false, windowStart: '2026-01-01T00:00:00Z', serverTime: '2026-01-01T00:00:00Z' })
+      land({ events, hasMore: false, cursorEvicted: false, windowStart: '2026-01-01T00:00:00Z', serverTime: '2026-01-01T00:00:00Z' })
   }
 
   it('a refetch snapshotted before a rename cannot resurface the old name by landing after relabel', async () => {
@@ -446,6 +525,7 @@ describe('relabel racing an in-flight refetch (#993)', () => {
     vi.mocked(fetchEvents).mockResolvedValue({
       events: [evt({ id: 1, srcIp: '10.0.0.9', srcHostName: 'android-dhcp' })],
       hasMore: false,
+      cursorEvicted: false,
       windowStart: '2026-01-01T00:00:00Z',
       serverTime: '2026-01-01T00:00:00Z',
     })
@@ -462,6 +542,7 @@ describe('relabel racing an in-flight refetch (#993)', () => {
 describe('AppState.setStats and the outrun episode (#1109, #1218 finding 10)', () => {
   function stats(overrides: Partial<Stats> = {}): Stats {
     return {
+      ...statsExtras(),
       total: 0,
       byAction: {},
       topRules: [],
@@ -574,7 +655,7 @@ describe('#1304 E2: chain/country option lists stay correct incrementally', () =
   // cost about the same whether the buffer already holds 200 or 20,000.
   it('costs about the same to append a handful of events whether the buffer holds hundreds or tens of thousands', () => {
     function clientEvt(overrides: Partial<FirewallEvent> = {}): ClientEvent {
-      return { ...evt(overrides), receivedAt: Date.now() }
+      return clientEvent({ ...evt(overrides), receivedAt: Date.now() })
     }
     // Measured through applyOptionCountDelta directly, not appendLive or
     // even appendUnseen -- both of those also pay an unrelated O(buffer)

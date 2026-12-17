@@ -28,6 +28,7 @@ import { watchlistState } from '../lib/watchlist.svelte'
 import { topologyNavState } from '../lib/topologyNav.svelte'
 import { wizardState } from '../lib/wizard.svelte'
 import { altitudeStopState } from '../lib/altitudeStop.svelte'
+import { cityViewState } from '../lib/cityView.svelte'
 import { hostsState } from '../lib/hosts.svelte'
 import { baselineState } from '../lib/baseline.svelte'
 import { portFilterState } from '../lib/portFilter.svelte'
@@ -47,6 +48,7 @@ import { CARD_GRACE_MS } from '../lib/cardAnchor'
 // into a file svelte-check type-checks under the browser-only app
 // tsconfig (no `node` types there).
 import componentSource from './Topography.svelte?raw'
+import { clientEvent, flag as flagFixture } from '../lib/testing/fixtures'
 
 // Topography's own $effect only reaches the network (zonesState.refresh
 // etc.) once appState.devices is non-empty (see the component's doc
@@ -81,12 +83,32 @@ const reportResize = (el: Element) => {
   for (const cb of [...(resizeWatchers.get(el) ?? [])]) cb()
 }
 
+// #1521: a request that has not answered yet, so a second firing lands
+// while the first is still in flight.
+function pendingWrite() {
+  let release!: (ok: boolean) => void
+  const promise = new Promise<boolean>((r) => (release = r))
+  return { promise, release }
+}
+
+// Fires an action twice the ways the button's own `disabled` cannot stop:
+// twice in the same tick (before the re-render has set the attribute),
+// then once more with the attribute forced off after the re-render. What
+// is left to refuse the repeat is the handler itself.
+function fireRepeatedly(btn: HTMLButtonElement) {
+  btn.click()
+  btn.click()
+  flushSync()
+  btn.disabled = false
+  btn.click()
+}
+
 let nextEventId = 1
 let nextFlagId = 1
 let nextEntryId = 1
 
 function event(overrides: Partial<ClientEvent> = {}): ClientEvent {
-  return {
+  return clientEvent({
     id: nextEventId++,
     time: '2026-08-08T12:00:00Z',
     deviceId: 'router1',
@@ -97,11 +119,11 @@ function event(overrides: Partial<ClientEvent> = {}): ClientEvent {
     raw: '',
     receivedAt: Date.now(),
     ...overrides,
-  }
+  })
 }
 
 function flag(type: FlagType, target: string, overrides: Partial<Flag> = {}): Flag {
-  return {
+  return flagFixture({
     id: `f${nextFlagId++}`,
     type,
     target,
@@ -111,7 +133,7 @@ function flag(type: FlagType, target: string, overrides: Partial<Flag> = {}): Fl
     lastSeen: '2026-01-01T00:00:00Z',
     cleared: false,
     ...overrides,
-  }
+  })
 }
 
 function address(overrides: Partial<RouterIPAddress> = {}): RouterIPAddress {
@@ -232,6 +254,7 @@ beforeEach(() => {
   // moves the slider would otherwise leak its last stop into whichever
   // test runs next in this file.
   altitudeStopState.stop = 'city'
+  cityViewState.enabled = true // #1623: the city is opt-in
   nextEventId = 1
   nextFlagId = 1
   nextEntryId = 1
@@ -2381,6 +2404,9 @@ describe('#715 item 7 / #701 fact 2: the waist card says what round 30 says', ()
       firstSeen: '2026-01-01T00:00:00Z',
       lastSeen: '2026-09-03T00:00:00Z',
       eventCount: 10,
+      acceptedIp: '',
+      nameSource: 'none',
+      enrolment: { pending: false },
       status: 'live',
       ...over,
     }
@@ -2388,6 +2414,19 @@ describe('#715 item 7 / #701 fact 2: the waist card says what round 30 says', ()
 
   function rule(over: Partial<RouterFilterRule> = {}): RouterFilterRule {
     return {
+      id: '',
+      dstPort: '',
+      protocol: '',
+      dstAddress: '',
+      srcAddress: '',
+      connectionState: [],
+      inInterface: '',
+      inInterfaceList: '',
+      outInterface: '',
+      disabled: false,
+      packets: 0,
+      bytes: 0,
+      dynamic: false,
       ordinal: 0,
       comment: '',
       chain: 'forward',
@@ -3372,7 +3411,7 @@ describe('the boundary card and the declare path (round 49, #1016)', () => {
   it('opens the doors panel from the boundary card\'s own row when the card is the internet edge', () => {
     guestDark()
     wanDoorsState.devices = [
-      { id: 'router1', name: 'router1', wan: 'ether1', doors: [{ label: '#5', ordinal: 5, dstPort: '22' }], services: null },
+      { id: 'router1', name: 'router1', wan: 'ether1', doors: [{ label: '#5', ordinal: 5, dstPort: '22' }], services: null, unjudged: [] },
     ]
     const { container } = render(Topography)
     flushSync()
@@ -3390,7 +3429,7 @@ describe('the boundary card and the declare path (round 49, #1016)', () => {
 
   it('shows "· none" on the boundary card\'s row when nothing is a door', () => {
     guestDark()
-    wanDoorsState.devices = [{ id: 'router1', name: 'router1', wan: 'ether1', doors: [], services: null }]
+    wanDoorsState.devices = [{ id: 'router1', name: 'router1', wan: 'ether1', doors: [], services: null, unjudged: [] }]
     const { container } = render(Topography)
     flushSync()
 
@@ -3420,7 +3459,7 @@ describe('the boundary card and the declare path (round 49, #1016)', () => {
     const card = openInternetCard(container)
     expect(doorsRow(card)!.textContent!.trim()).toBe('Doors from the internet · reading…')
 
-    land({ devices: [{ id: 'router1', name: 'router1', wan: 'ether1', doors: [{ label: '#5', ordinal: 5, dstPort: '22' }], services: null }] })
+    land({ devices: [{ id: 'router1', name: 'router1', wan: 'ether1', doors: [{ label: '#5', ordinal: 5, dstPort: '22' }], services: null, unjudged: [] }] })
     await vi.waitFor(() => expect(wanDoorsState.loading).toBe(false))
     flushSync()
     expect(anchorText(container)).toBe('Doors from the internet · 1')
@@ -3446,7 +3485,7 @@ describe('the boundary card and the declare path (round 49, #1016)', () => {
   })
 
   it('still says "· none" once a read has landed and counted nothing (A5-F1 guard)', async () => {
-    vi.mocked(fetchWanDoors).mockResolvedValue({ devices: [{ id: 'router1', name: 'router1', wan: 'ether1', doors: [], services: null }] })
+    vi.mocked(fetchWanDoors).mockResolvedValue({ devices: [{ id: 'router1', name: 'router1', wan: 'ether1', doors: [], services: null, unjudged: [] }] })
     guestDark()
     wanDoorsState.devices = []
     const { container } = render(Topography)
@@ -3640,6 +3679,66 @@ describe('the boundary card and the declare path (round 49, #1016)', () => {
     await settle()
 
     expect(undeclare.mock.calls.map((c) => c[0])).toEqual(['bridge4|ether1', 'ether1|bridge4'])
+  })
+
+  // #1521: City refuses re-entry (declareBusy) and tries every direction
+  // the card covers, whatever the first answer was. The tests below fire
+  // the action again while the first write is still in flight.
+  function openDeclareForm(container: HTMLElement, reason: string) {
+    openCard(container).querySelector<HTMLButtonElement>('.pin')!.click()
+    flushSync()
+    const why = container.querySelector<HTMLInputElement>('.card .form input:not([type="checkbox"])')!
+    why.value = reason
+    why.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+    return container.querySelector<HTMLButtonElement>('.card .form .go')!
+  }
+
+  it('sends one declaration when Declare is fired again before the first answers (#1521)', async () => {
+    guestDark()
+    const gate = pendingWrite()
+    const declare = vi.spyOn(coverageState, 'declare').mockReturnValue(gate.promise)
+    const { container } = render(Topography)
+    flushSync()
+
+    fireRepeatedly(openDeclareForm(container, 'noise'))
+    await settle()
+
+    expect(declare).toHaveBeenCalledTimes(1)
+    gate.release(true)
+    await settle()
+  })
+
+  it('still tries the other direction when the first is refused, as the city does (#1521)', async () => {
+    guestDark()
+    const declare = vi.spyOn(coverageState, 'declare').mockResolvedValueOnce(false).mockResolvedValue(true)
+    const { container } = render(Topography)
+    flushSync()
+
+    openDeclareForm(container, 'noise').click()
+    await settle()
+
+    expect(declare.mock.calls.map((c) => c[0])).toEqual(['bridge4|ether1', 'ether1|bridge4'])
+  })
+
+  it('sends one undeclare when undeclare is fired again before the first answers (#1521)', async () => {
+    guestDark()
+    coverageState.declarations = [
+      { key: 'bridge4|ether1', reason: 'noise', declaredBy: 'alex', declaredAt: '2026-09-01T14:20:00Z' },
+      { key: 'ether1|bridge4', reason: 'noise', declaredBy: 'alex', declaredAt: '2026-09-01T14:20:00Z' },
+    ]
+    const gate = pendingWrite()
+    const undeclare = vi.spyOn(coverageState, 'undeclare').mockReturnValue(gate.promise)
+    const { container } = render(Topography)
+    flushSync()
+
+    openCard(container)
+    fireRepeatedly(container.querySelector<HTMLButtonElement>('.card .acts button.hot')!)
+    await settle()
+
+    expect(undeclare).toHaveBeenCalledTimes(1)
+    gate.release(true)
+    await settle()
   })
 
   it('offers a viewer the card but no way to declare — absent, never disabled (#490)', () => {
@@ -4327,6 +4426,111 @@ describe('living hosts on the 2D map (#1016)', () => {
       expect(dots(container).length).toBe(1)
     })
 
+    // #1521: City refuses re-entry (markBusy) and a host with no register
+    // key. These fire the action again while the first write is in flight,
+    // in ways the button's `disabled` does not stop, and press an action
+    // on a host whose register record carries no key.
+    const settleHosts = () => new Promise((r) => setTimeout(r, 0))
+
+    function openMarkForm(container: HTMLElement) {
+      act(openCard(container)!, 'mark quiet on purpose ▸')!.click()
+      flushSync()
+      const input = container.querySelector<HTMLInputElement>('.card .form input')!
+      input.value = 'switched off at the wall'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      flushSync()
+      return container.querySelector<HTMLButtonElement>('.card .form .go')!
+    }
+
+    const marked = () =>
+      host({
+        ip: '10.0.1.70',
+        label: 'printer-old',
+        lastSeen: new Date(Date.now() - 40 * HOUR).toISOString(),
+        mark: { kind: 'intended', reason: 'switched off at the wall', by: 'alex', at: new Date().toISOString() },
+      })
+
+    it('sends one mark when Mark is fired again before the first answers (#1521)', async () => {
+      laneOf(quiet())
+      const gate = pendingWrite()
+      const mark = vi.spyOn(hostsState, 'mark').mockReturnValue(gate.promise)
+      const { container } = render(Topography)
+      flushSync()
+
+      fireRepeatedly(openMarkForm(container))
+      await settleHosts()
+
+      expect(mark).toHaveBeenCalledTimes(1)
+      gate.release(true)
+      await settleHosts()
+    })
+
+    it('sends one dismissal when dismiss is fired again before the first answers (#1521)', async () => {
+      laneOf(quiet())
+      const gate = pendingWrite()
+      const mark = vi.spyOn(hostsState, 'mark').mockReturnValue(gate.promise)
+      const { container } = render(Topography)
+      flushSync()
+
+      fireRepeatedly(act(openCard(container)!, 'dismiss ▸')!)
+      await settleHosts()
+
+      expect(mark).toHaveBeenCalledTimes(1)
+      gate.release(true)
+      await settleHosts()
+    })
+
+    it('sends one unmark when unmark is fired again before the first answers (#1521)', async () => {
+      laneOf(marked())
+      const gate = pendingWrite()
+      const unmark = vi.spyOn(hostsState, 'unmark').mockReturnValue(gate.promise)
+      const { container } = render(Topography)
+      flushSync()
+
+      fireRepeatedly(act(openCard(container)!, 'unmark ▸')!)
+      await settleHosts()
+
+      expect(unmark).toHaveBeenCalledTimes(1)
+      gate.release(true)
+      await settleHosts()
+    })
+
+    it('sends no mark for a host whose record has no key (#1521)', async () => {
+      laneOf({ ...quiet(), key: '' })
+      const mark = vi.spyOn(hostsState, 'mark').mockResolvedValue(true)
+      const { container } = render(Topography)
+      flushSync()
+
+      openMarkForm(container).click()
+      await settleHosts()
+
+      expect(mark).not.toHaveBeenCalled()
+    })
+
+    it('sends no dismissal for a host whose record has no key (#1521)', async () => {
+      laneOf({ ...quiet(), key: '' })
+      const mark = vi.spyOn(hostsState, 'mark').mockResolvedValue(true)
+      const { container } = render(Topography)
+      flushSync()
+
+      act(openCard(container)!, 'dismiss ▸')!.click()
+      await settleHosts()
+
+      expect(mark).not.toHaveBeenCalled()
+    })
+
+    it('sends no unmark for a host whose record has no key (#1521)', async () => {
+      laneOf({ ...marked(), key: '' })
+      const unmark = vi.spyOn(hostsState, 'unmark').mockResolvedValue(true)
+      const { container } = render(Topography)
+      flushSync()
+
+      act(openCard(container)!, 'unmark ▸')!.click()
+      await settleHosts()
+
+      expect(unmark).not.toHaveBeenCalled()
+    })
+
     it('offers no marks to a reader, and still reads the facts out', () => {
       authState.role = 'viewer'
       laneOf(quiet())
@@ -4915,6 +5119,32 @@ describe('brightness is the baseline (round 49, #1016)', () => {
         await vi.waitFor(() => expect(baselineState.off.lines).toEqual([]))
         flushSync()
         expect(litRibs(container)).toBe(0)
+      })
+
+      // #1521: City stops at the first refusal, clears its busy state, and
+      // leaves the form open on the refusal (the write is not claimed as
+      // done). Here the refusal comes back with no error text, the case
+      // where the form's closing has to follow the answer, not the error.
+      it('stops at the first refusal, clears busy, and leaves the form open (#1521)', async () => {
+        const lines = three()
+        stubApi(lines)
+        const expected = vi.spyOn(baselineState, 'expected').mockResolvedValue(false)
+        twoLanes()
+        seedOff(lines)
+        const { container } = render(Topography)
+        flushSync()
+
+        bulkAct(openOffCard(container)!)!.click()
+        flushSync()
+        typeReason(offCard(container), 'the whole rib is the new replication link')
+        offCard(container).querySelector<HTMLButtonElement>('.form .go')!.click()
+        await new Promise((r) => setTimeout(r, 0))
+        flushSync()
+
+        expect(expected).toHaveBeenCalledTimes(1)
+        const go = offCard(container).querySelector<HTMLButtonElement>('.form .go')
+        expect(go, 'the form should still be open after a refusal').not.toBeNull()
+        expect(go!.disabled).toBe(false)
       })
 
       it('says which it is: this line only, or all of them with the count', () => {

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/tomlawesome/mikroview/internal/audit"
 )
@@ -27,6 +28,14 @@ type fakeHistoryControl struct {
 	applied []appliedHistory
 	err     error
 	deletes int
+
+	// deleteErr, when set, is what DeleteHistoryFiles returns after it
+	// has set state.Held to leftAfterDelete: a delete that went part way.
+	deleteErr       error
+	leftAfterDelete *HistoryHeld
+	// deleteDelay holds each delete for that long before it acts, so two
+	// requests sent together overlap.
+	deleteDelay time.Duration
 }
 
 type appliedHistory struct {
@@ -59,6 +68,9 @@ func (f *fakeHistoryControl) ApplyHistory(enabled bool, days int, maxBytes int64
 }
 
 func (f *fakeHistoryControl) DeleteHistoryFiles() error {
+	if f.deleteDelay > 0 {
+		time.Sleep(f.deleteDelay)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.state.Enabled {
@@ -66,6 +78,10 @@ func (f *fakeHistoryControl) DeleteHistoryFiles() error {
 	}
 	if f.err != nil {
 		return f.err
+	}
+	if f.deleteErr != nil {
+		f.state.Held = f.leftAfterDelete
+		return f.deleteErr
 	}
 	f.deletes++
 	f.state.Held = nil
@@ -131,6 +147,7 @@ func historyRequest(t *testing.T, method, body string, h http.Handler) (*http.Re
 // renamed or reordered key is a broken screen, and the diff should say
 // so here rather than in a browser.
 func TestHistorySettingsWireShape(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.HistoryControl = keyedHistory()
 
@@ -140,7 +157,7 @@ func TestHistorySettingsWireShape(t *testing.T) {
 	}
 	want := `{"keyed":true,"enabled":true,"days":30,"maxBytes":1073741824,` +
 		`"held":{"days":27,"oldest":"2026-08-07","newest":"2026-09-02","bytes":851443712},` +
-		`"capped":false,"bytesPerDay":31457280}` + "\n"
+		`"capped":false,"bytesPerDay":31457280,"minDays":1,"maxDays":365,"minBytes":1048576}` + "\n"
 	if body != want {
 		t.Errorf("GET /api/settings/history returned\n  %s\nwant\n  %s", body, want)
 	}
@@ -151,6 +168,7 @@ func TestHistorySettingsWireShape(t *testing.T) {
 // "0 days · since —" has stated something about the network that is not
 // true.
 func TestHistorySettingsReportsNothingHeldAsNull(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.HistoryControl = &fakeHistoryControl{state: HistorySettings{
 		Keyed: true, Enabled: false, Days: 30, MaxBytes: 1 << 30,
@@ -166,6 +184,7 @@ func TestHistorySettingsReportsNothingHeldAsNull(t *testing.T) {
 }
 
 func TestHistorySettingsTurnsItOn(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ctl := &fakeHistoryControl{state: HistorySettings{Keyed: true, Days: 30, MaxBytes: 1 << 30}}
 	s.HistoryControl = ctl
@@ -192,6 +211,7 @@ func TestHistorySettingsTurnsItOn(t *testing.T) {
 // still reports the held window, which is what the card offers to
 // delete, and the PUT never reaches the delete.
 func TestHistorySettingsTurnsItOffAndKeepsWhatIsHeld(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ctl := keyedHistory()
 	s.HistoryControl = ctl
@@ -221,6 +241,7 @@ func TestHistorySettingsTurnsItOffAndKeepsWhatIsHeld(t *testing.T) {
 }
 
 func TestHistorySettingsShrinksTheDayCount(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ctl := keyedHistory()
 	s.HistoryControl = ctl
@@ -240,6 +261,7 @@ func TestHistorySettingsShrinksTheDayCount(t *testing.T) {
 // unencrypted mode -- so this is refused with a sentence saying what to
 // go and do, not a bare status.
 func TestHistorySettingsRefusesWithoutAKey(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ctl := &fakeHistoryControl{state: HistorySettings{Keyed: false, Days: 30, MaxBytes: 1 << 30}}
 	s.HistoryControl = ctl
@@ -260,6 +282,7 @@ func TestHistorySettingsRefusesWithoutAKey(t *testing.T) {
 // A keyless instance reports the switch off whatever is stored, because
 // nothing is being written.
 func TestHistorySettingsWithoutAKeyReportsOff(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.HistoryControl = &fakeHistoryControl{state: HistorySettings{Keyed: false, Days: 30, MaxBytes: 1 << 30}}
 
@@ -273,6 +296,7 @@ func TestHistorySettingsWithoutAKeyReportsOff(t *testing.T) {
 }
 
 func TestHistorySettingsRefusesBadCaps(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		body string
@@ -304,6 +328,7 @@ func TestHistorySettingsRefusesBadCaps(t *testing.T) {
 // The same tier the memory slider uses, for a stronger version of the
 // same reason: this one deletes retained evidence.
 func TestHistorySettingsRefusesNonAdmins(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		wrap func(http.Handler) http.Handler
@@ -336,6 +361,7 @@ func TestHistorySettingsRefusesNonAdmins(t *testing.T) {
 // An instance with no control refuses rather than pretending: the
 // alternative is a screen reporting a history nobody is keeping.
 func TestHistorySettingsWithoutAControl(t *testing.T) {
+	t.Parallel()
 	for _, method := range []string{http.MethodGet, http.MethodPut} {
 		s, _ := newTestServer(t)
 		resp, body := historyRequest(t, method, `{"enabled":true,"days":30,"maxBytes":1073741824}`, asAdmin(s.mux()))
@@ -348,6 +374,7 @@ func TestHistorySettingsWithoutAControl(t *testing.T) {
 // A change that deletes a month of retained evidence has to be
 // answerable for: who did it, from what to what.
 func TestHistorySettingsIsAudited(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.HistoryControl = keyedHistory()
 

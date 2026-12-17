@@ -59,7 +59,6 @@
     receiptLine,
     vaultGated,
     MAX_GENERATIONS,
-    MAX_KEEP_COMMENT,
   } from '../lib/backups'
   import { formatDayMonth, formatHM } from '../lib/format'
   import { formatSize } from '../lib/memory'
@@ -433,8 +432,13 @@
       formError = "Say why you are keeping it."
       return
     }
-    if (runeCount(comment) > MAX_KEEP_COMMENT) {
-      formError = `At most ${MAX_KEEP_COMMENT} characters.`
+    // The ceiling is the server's (lock.maxCommentLength), counted in
+    // runes as the server counts it (#1126). No maxlength on the field:
+    // that counts UTF-16 units and would cut a comment short silently
+    // (#1510). The server sends the number on every lock.
+    const maxComment = lock.maxCommentLength
+    if (runeCount(comment) > maxComment) {
+      formError = `At most ${maxComment} characters.`
       return
     }
     submitting = true
@@ -1009,7 +1013,6 @@
           type="text"
           aria-label="why keep this one"
           placeholder="why keep this one"
-          maxlength={MAX_KEEP_COMMENT}
           disabled={submitting}
           bind:value={keepComment}
         />

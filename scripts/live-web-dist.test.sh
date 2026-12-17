@@ -7,6 +7,7 @@
 # tracked file deleted and the tree dirty. The one thing this helper
 # must never regress is that .gitkeep comes back.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/live-web-dist.sh"
@@ -15,14 +16,6 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 fails=0
-check() {
-  if [ "$1" = "true" ]; then
-    echo "  ok   $2"
-  else
-    echo "  FAIL $2"
-    fails=$((fails + 1))
-  fi
-}
 
 web_dist="$TMP/web/dist"
 frontend_dist="$TMP/frontend/dist"
@@ -32,9 +25,9 @@ echo '<!doctype html>' >"$frontend_dist/index.html"
 
 mv_rebuild_web_dist "$web_dist" "$frontend_dist"
 
-check "$([ -f "$web_dist/.gitkeep" ] && echo true || echo false)" \
+check_true "$([ -f "$web_dist/.gitkeep" ] && echo true || echo false)" \
   "web/dist/.gitkeep survives the rebuild"
-check "$([ -f "$web_dist/index.html" ] && echo true || echo false)" \
+check_true "$([ -f "$web_dist/index.html" ] && echo true || echo false)" \
   "frontend/dist's file was copied in"
 
 echo

@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  fetchTuneLoggingAnalyse,
   fetchTuneLoggingRender,
   beginPasskeyLogin,
   beginPasskeyRegistration,
@@ -1200,5 +1201,29 @@ describe('fetchTuneLoggingRender errors (#1546)', () => {
 
   it('falls back to the named error when the body is empty', async () => {
     expect(await failWith(502, '')).toBe('fetchTuneLoggingRender: 502')
+  })
+})
+
+describe('fetchTuneLoggingAnalyse errors (A3-F2, #1637)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  async function failWith(status: number, text: string) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, _init?: RequestInit) => ({ ok: false, status, text: async () => text })),
+    )
+    return fetchTuneLoggingAnalyse({ device: 'core', export: 'x' } as Parameters<typeof fetchTuneLoggingAnalyse>[0])
+  }
+
+  it('shows the reason of a 400 rejected body, not the raw JSON', async () => {
+    expect(await failWith(400, JSON.stringify({ rejected: { reason: 'the export holds a password' } }))).toBe(
+      'the export holds a password',
+    )
+  })
+
+  it('shows a plain-text failure as it is', async () => {
+    expect(await failWith(500, 'analyse failed')).toBe('analyse failed')
   })
 })

@@ -63,9 +63,10 @@ import {
   unfoldStreamFilter,
   enrolDevice,
   completeSecondFactor,
+  api,
+  URL_BASE,
 } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 const USER = process.env.MV_USER
 const PASS = process.env.MV_PASS
 
@@ -87,15 +88,6 @@ const RULE_DECLARED = 'live-device-rename-declared'
 const NEW_NAME = 'lab-crs-renamed'
 
 const { page, consoleErrors } = await session()
-
-async function api(client, method, path, body) {
-  const res = await client.fetch(`${URL_BASE}${path}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  return { status: res.status(), body: res.status() < 400 ? await res.json().catch(() => null) : null }
-}
 
 const line = (rule, dst) =>
   `firewall,info D|${rule}| forward: in:ether1 out:bridge1, connection-state:new, ` +
@@ -128,7 +120,7 @@ check(
 if (!declared) {
   // safe: skip-marker -- the failure was already recorded above
   check(true, 'skipped -- the rename cannot be exercised without the declared-router baseline')
-  done()
+  await done()
 }
 
 // --- The undeclared router arrives by enrolment, not by syslog source -----
@@ -159,7 +151,7 @@ check(
 if (!undeclared) {
   // safe: skip-marker -- the failure was already recorded above
   check(true, 'skipped -- the rename cannot be exercised without a device to rename')
-  done()
+  await done()
 }
 check(
   undeclared.name === UNDECLARED_ID && undeclared.nameSource === 'none',
@@ -184,7 +176,7 @@ check(rowFound, `a row from the undeclared router rendered, showing ${UNDECLARED
 if (!rowFound) {
   // safe: skip-marker -- the failure was already recorded above
   check(true, 'skipped -- the editor cannot be exercised on a row that never rendered')
-  done()
+  await done()
 }
 
 // Located by the rule label, never by the device name: the name in that

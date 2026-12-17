@@ -3,10 +3,12 @@
 package droplist
 
 import (
+	"fmt"
 	"net/netip"
 	"strings"
 
 	"github.com/tomlawesome/mikroview/internal/ingest"
+	"github.com/tomlawesome/mikroview/internal/ipscope"
 )
 
 // Held counts how many of entries a device's pushed address-list
@@ -51,20 +53,16 @@ func Held(entries []Entry, snapshot []ingest.AddressListEntry) int {
 // normalizeAddressListEntry parses one pushed address-list entry's
 // Address field into the same canonical form Entry.CIDR always carries:
 // a bare address (RouterOS's rendering of a /32, e.g. "203.0.113.5")
-// becomes an explicit /32 first, then both forms go through Masked() so
-// a prefix pushed with stray host bits set still compares equal to the
-// same range's canonical CIDR.
+// becomes an explicit /32, and a prefix pushed with stray host bits set
+// is masked so it still compares equal to the same range's canonical
+// CIDR. Both are ipscope.ParsePrefixOrAddr.
+//
+// The one check kept here: a zone may itself hold a '/', so text such as
+// "2001:db8::1%x/64" parses as a zoned bare address. It was never read
+// as an address here, and is still refused.
 func normalizeAddressListEntry(address string) (netip.Prefix, error) {
-	if !strings.Contains(address, "/") {
-		ip, err := netip.ParseAddr(address)
-		if err != nil {
-			return netip.Prefix{}, err
-		}
-		return netip.PrefixFrom(ip, ip.BitLen()).Masked(), nil
+	if strings.Contains(address, "/") && strings.Contains(address, "%") {
+		return netip.Prefix{}, fmt.Errorf("%q is not an address or a CIDR prefix", address)
 	}
-	p, err := netip.ParsePrefix(address)
-	if err != nil {
-		return netip.Prefix{}, err
-	}
-	return p.Masked(), nil
+	return ipscope.ParsePrefixOrAddr(address)
 }

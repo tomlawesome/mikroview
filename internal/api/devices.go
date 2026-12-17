@@ -27,13 +27,12 @@ type deviceCreateRequest struct {
 // POST /api/devices/{id}/enrolment. Admin-only, like every other
 // device-identity write in this file.
 func (s *Server) handleDeviceCreate(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req deviceCreateRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	name := strings.TrimSpace(req.Name)
@@ -44,11 +43,11 @@ func (s *Server) handleDeviceCreate(w http.ResponseWriter, r *http.Request) {
 	// field's values do, so it gets the same charset gate rather than a
 	// second one that could drift from it.
 	if name == "" || !validSetupDevice(name) {
-		http.Error(w, "name must be 1 to 64 characters from letters, digits, '.', '_' and '-'", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "name must be 1 to 64 characters from letters, digits, '.', '_' and '-'")
 		return
 	}
 	if s.Devices == nil {
-		http.Error(w, "the device registry is not available", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "the device registry is not available")
 		return
 	}
 	info, err := s.Devices.Create(name, name, time.Now())
@@ -57,7 +56,7 @@ func (s *Server) handleDeviceCreate(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, device.ErrDeviceExists) {
 			status = http.StatusConflict
 		}
-		http.Error(w, deviceErrorText(err), status)
+		writeProblem(w, status, deviceErrorText(err))
 		return
 	}
 	s.Audit.Record(auditActor(r), "device.created", info.ID, "")
@@ -98,15 +97,21 @@ func deviceErrorText(err error) string {
 // longer has any record of -- Authenticate checks only the token's own
 // kind, hash and revoked flag, never whether its device still exists.
 // So this revokes every ingest token scoped to id as part of the same
-// delete, and the one audit line below names whichever of the three
-// this call actually forgot.
+// delete, and the one device.removed audit line below names whichever
+// of the three this call sets out to forget (a device.remove_incomplete
+// line follows only when a token's revoke fails).
+// deviceRemovedTokenKeptLead opens handleDeviceDelete's 500 for a router
+// forgotten whose token could not be revoked. The front end tells that
+// half-success from a refusal by these words (frontend/src/lib/fleet.ts,
+// deleteHalfSucceeded), and a test holds the two copies together.
+const deviceRemovedTokenKeptLead = "The router is forgotten, but its token could not be revoked"
+
 func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	if s.Devices == nil {
-		http.Error(w, "the device registry is not available", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "the device registry is not available")
 		return
 	}
 	id := r.PathValue("id")
@@ -121,37 +126,48 @@ func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) {
 		// err.Error() is safe to echo in both cases above: it names only
 		// a rule about the requested id (not found, declared in
 		// config.yaml), never anything about other devices.
-		http.Error(w, deviceErrorText(err), status)
+		writeProblem(w, status, deviceErrorText(err))
 		return
 	}
 	// Revoked after the delete, not before: a refused delete (a
 	// config.yaml device, an unknown id) must leave its tokens alone.
-	// A revoke that cannot be saved is said out loud rather than
-	// swallowed -- the token would still open pushes and SFTP backups
-	// for this name, and a 204 would tell the operator it had not.
-	revokedTokens, failedTokens := 0, 0
+	//
+	// The audit line goes in before the revoke loop (#1547 A1-R3): the
+	// orphan-token sweep (orphantokens.go) revokes a dead router's
+	// leftover token only once a device.removed line exists for it, so a
+	// crash part-way through the loop must not leave the router gone
+	// with no line. Its detail is therefore what this removal sets out
+	// to forget, decided before any revoke runs, not an outcome.
+	var ingest []*gauntlet.Token
 	if s.Tokens != nil {
 		for _, tok := range s.Tokens.ByKind(gauntlet.TokenKindIngest) {
-			if tok.Device != id {
-				continue
+			if tok.Device == id {
+				ingest = append(ingest, tok)
 			}
-			if err := s.Tokens.Revoke(tok.ID); err != nil {
-				failedTokens++
-				continue
-			}
-			revokedTokens++
 		}
 	}
-	if failedTokens > 0 {
-		s.Audit.Record(auditActor(r), "device.removed", id, "its enrolment and its record; its token was not revoked")
-		http.Error(w, "The router is forgotten, but its token could not be revoked and still works. Revoke it under Tokens.", http.StatusInternalServerError)
-		return
-	}
 	detail := "its enrolment and its record"
-	if revokedTokens > 0 {
+	if len(ingest) > 0 {
 		detail = "its token, its enrolment and its record"
 	}
 	s.Audit.Record(auditActor(r), "device.removed", id, detail)
+	// A revoke that cannot be saved is said out loud rather than
+	// swallowed -- the token would still open pushes and SFTP backups
+	// for this name, and a 204 would tell the operator it had not. The
+	// line above named the token as something this removal forgets, so
+	// a device.remove_incomplete line corrects it rather than leave that
+	// standing. orphantokens.go's restart sweep retries the revoke.
+	failedTokens := 0
+	for _, tok := range ingest {
+		if err := s.Tokens.Revoke(tok.ID); err != nil {
+			failedTokens++
+		}
+	}
+	if failedTokens > 0 {
+		s.Audit.Record(auditActor(r), "device.remove_incomplete", id, "its token was not revoked and still works")
+		writeProblem(w, http.StatusInternalServerError, deviceRemovedTokenKeptLead+" and still works. Revoke it under Settings, keys.")
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -159,6 +175,8 @@ func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) {
 // body: the raw token, shown exactly once -- the registry keeps only
 // its hash from this point on (device.Registry.MintEnrolment) -- and
 // when it expires.
+//
+//apitype:export EnrolmentToken
 type deviceEnrolmentResponse struct {
 	Token     string    `json:"token"`
 	ExpiresAt time.Time `json:"expiresAt"`
@@ -183,12 +201,11 @@ type deviceEnrolmentRequest struct {
 // to a device, the same tier every other token-issuing endpoint in this
 // API holds to (gauntlet's POST /api/tokens).
 func (s *Server) handleDeviceEnrolmentCreate(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	if s.Devices == nil {
-		http.Error(w, "the device registry is not available", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "the device registry is not available")
 		return
 	}
 	now := time.Now()
@@ -209,7 +226,7 @@ func (s *Server) handleDeviceEnrolmentCreate(w http.ResponseWriter, r *http.Requ
 	}
 	var req deviceEnrolmentRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	// An SSO-only admin has no local password to re-prove with, and
@@ -219,7 +236,7 @@ func (s *Server) handleDeviceEnrolmentCreate(w http.ResponseWriter, r *http.Requ
 	// plainly rather than quietly let through, with the 409 gauntlet's
 	// own password change gives the same situation.
 	if !user.LocalPassword() {
-		http.Error(w, "this account signs in through your identity provider, and minting an ingest token needs a password re-check that does not exist for it yet; declare this router in config.yaml instead", http.StatusConflict)
+		writeProblem(w, http.StatusConflict, "this account signs in through your identity provider, and minting an ingest token needs a password re-check that does not exist for it yet; declare this router in config.yaml instead")
 		return
 	}
 	// Counted in gauntlet's per-account password re-check budget (see
@@ -244,15 +261,12 @@ func (s *Server) handleDeviceEnrolmentCreate(w http.ResponseWriter, r *http.Requ
 		}
 		// Safe to echo: each names only a rule about what the caller
 		// just sent, never anything about another device.
-		http.Error(w, err.Error(), status)
+		writeProblem(w, status, err.Error())
 		return
 	}
 	s.Audit.Record(auditActor(r), "device.enrolment_minted", id, "")
-	// The raw token is shown exactly once, in this response -- no-store
-	// so no cache along the way keeps a copy, same header every other
-	// one-time-secret response on this API sets (e.g. droplist's key
-	// mint).
-	w.Header().Set("Cache-Control", "no-store")
+	// The raw token is shown exactly once, in this response; the /api
+	// wrapper (noStore) keeps every cache from holding a copy.
 	writeJSON(w, http.StatusCreated, deviceEnrolmentResponse{Token: token, ExpiresAt: expiresAt})
 }
 
@@ -278,17 +292,16 @@ type deviceEnrolmentRebindRequest struct {
 // that already reached the listener on its own and nowhere else -- no
 // reach a caller did not already have.
 func (s *Server) handleDeviceEnrolmentRebind(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	if s.Devices == nil {
-		http.Error(w, "the device registry is not available", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "the device registry is not available")
 		return
 	}
 	var req deviceEnrolmentRebindRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	id := r.PathValue("id")
@@ -309,7 +322,7 @@ func (s *Server) handleDeviceEnrolmentRebind(w http.ResponseWriter, r *http.Requ
 		}
 		// Safe to echo: each names only a rule about what the caller
 		// asked for, never anything about another device.
-		http.Error(w, err.Error(), status)
+		writeProblem(w, status, err.Error())
 		return
 	}
 	s.Audit.Record(auditActor(r), "device.enrolment_rebound", id, "address="+strings.TrimSpace(req.Address))
@@ -320,12 +333,11 @@ func (s *Server) handleDeviceEnrolmentRebind(w http.ResponseWriter, r *http.Requ
 // if it has one -- withdrawing an in-flight enrolment before it is
 // redeemed. Admin-only, same tier as minting one.
 func (s *Server) handleDeviceEnrolmentDelete(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	if s.Devices == nil {
-		http.Error(w, "the device registry is not available", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "the device registry is not available")
 		return
 	}
 	id := r.PathValue("id")
@@ -335,7 +347,7 @@ func (s *Server) handleDeviceEnrolmentDelete(w http.ResponseWriter, r *http.Requ
 		case errors.Is(err, device.ErrDeviceNotFound), errors.Is(err, device.ErrNoPendingEnrolment):
 			status = http.StatusNotFound
 		}
-		http.Error(w, err.Error(), status)
+		writeProblem(w, status, err.Error())
 		return
 	}
 	s.Audit.Record(auditActor(r), "device.enrolment_revoked", id, "")
@@ -357,14 +369,15 @@ func (s *Server) handleDeviceEnrolmentDelete(w http.ResponseWriter, r *http.Requ
 // address, still sending logs from a setup MikroView's own wizard has
 // moved past (the owner's own case: a repointed built-in action kept
 // sending from a src-address the wizard never uses).
+//
+//apitype:export RefusedSender
 type refusedView struct {
 	device.Refused
 	Note string `json:"note,omitempty"`
 }
 
 func (s *Server) handleDevicesRefused(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var refused []device.Refused

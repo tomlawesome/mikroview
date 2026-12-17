@@ -13,53 +13,38 @@
 // in one place and tested without rendering: they are the design ruling
 // on the issue, not styling.
 
+import { acknowledgeUpgrade, fetchUpgrade } from './api'
+import { loadOnce } from './loadOnce.svelte'
 import { TITLES } from './setupsteps'
+import type { Upgrade } from './api.gen'
 
-/** How the declared fleet stands against the current wizard (#1241). */
-interface UpgradeRouters {
-  /** Routers not reporting the current setup -- including any that have never reported. */
-  behind: number
-  total: number
-  /** Routers that have sent their setup page at all, whatever it said. */
-  reported: number
-  // staleLogging (#1373) counts routers with at least one leftover --
-  // another action, or a RouterOS built-in repointed here -- still
-  // sending logs from a setup this instance's wizard has moved past.
-  // Independent of `behind`: a router can report the current wizard's
-  // own setup and still carry one.
-  staleLogging: number
-}
-
-export interface Upgrade {
-  /** The build this install came from. Empty on a first install. */
-  previous: string
-  current: string
-  noticedAt?: string
-  /** True once an admin has pressed `done` on this upgrade, server-side, for every session. */
-  acknowledged: boolean
-  routers: UpgradeRouters
-}
+// The wire shape is generated from internal/api's upgradeResponse (#1530).
+export type { Upgrade } from './api.gen'
 
 class UpgradeState {
   upgrade = $state<Upgrade | null>(null)
-  private loaded = false
+  // Through lib/api.ts (#1520), so a session expiry or forced-auth gate
+  // on these routes is not dropped; what it throws is caught here. A
+  // failure is silent and final until reset() (cacheFailure).
+  private once = loadOnce(
+    async () => {
+      try {
+        this.upgrade = await fetchUpgrade()
+      } catch {
+        // A failed fetch must never break the page: the boot log still
+        // says what this build upgraded from.
+      }
+    },
+    { cacheFailure: true },
+  )
 
-  // Its own fetch rather than lib/api.ts's helpers, the same way
-  // configProblems.svelte.ts does: this is one GET and one POST for one
-  // banner, and another module in flight owns that file. The POST
-  // carries the CSRF header every mutating request in this app sends
-  // (internal/api's csrfHeaderName).
-  async ensureLoaded() {
-    if (this.loaded) return
-    this.loaded = true
-    try {
-      const res = await fetch('/api/upgrade')
-      if (!res.ok) return
-      this.upgrade = await res.json()
-    } catch {
-      // A failed fetch must never break the page: the boot log still
-      // says what this build upgraded from.
-    }
+  ensureLoaded() {
+    return this.once.ensureLoaded()
+  }
+
+  reset() {
+    this.upgrade = null
+    this.once.reset()
   }
 
   // acknowledge is the notice's `done`. It replaces the local answer
@@ -68,13 +53,7 @@ class UpgradeState {
   // session and the next reload will read.
   async acknowledge() {
     try {
-      const res = await fetch('/api/upgrade/acknowledge', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-        body: '{}',
-      })
-      if (!res.ok) return
-      this.upgrade = await res.json()
+      this.upgrade = await acknowledgeUpgrade()
     } catch {
       // Same as above -- the line stays up, which is the safe failure:
       // it is still true.

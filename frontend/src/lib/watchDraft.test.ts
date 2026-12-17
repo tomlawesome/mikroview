@@ -3,9 +3,10 @@
 import { describe, expect, it } from 'vitest'
 import { provenanceFor, towardFor, watchDraftForFlag } from './watchDraft'
 import type { Flag, HostPort } from './types'
+import { flag as flagFixture } from './testing/fixtures'
 
 function flag(overrides: Partial<Flag> = {}): Flag {
-  return {
+  return flagFixture({
     id: 'f1',
     type: 'internal_recon',
     target: '192.168.1.50',
@@ -16,7 +17,7 @@ function flag(overrides: Partial<Flag> = {}): Flag {
     cleared: true,
     verdict: 'resolved',
     ...overrides,
-  }
+  })
 }
 
 const pair = (host: string, port: number): HostPort => ({ host, port })

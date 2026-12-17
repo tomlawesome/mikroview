@@ -54,7 +54,7 @@ func appendRow(src []byte, version, dialect, verifiedBy string) ([]byte, error) 
 	inserted := false
 	out := make([]string, 0, len(lines)+1)
 	for _, line := range lines {
-		if !inRows && strings.TrimSpace(line) == "var Rows = []Row{" {
+		if !inRows && strings.HasPrefix(strings.TrimSpace(line), "var Rows = []Row{") {
 			inRows = true
 		}
 		if inRows && !inserted && strings.TrimSpace(line) == "}" {

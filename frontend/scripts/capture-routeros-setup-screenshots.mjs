@@ -80,7 +80,7 @@ const URL_BASE = process.env.MV_URL
 const USER = process.env.MV_USER
 const PASS = process.env.MV_PASS
 if (!URL_BASE || !USER || !PASS) {
-  console.error('MV_URL/MV_USER/MV_PASS unset -- run: eval "$(scripts/live-env.sh up)"')
+  console.error('MV_URL/MV_USER/MV_PASS unset -- run: . "$MV_DIR/capture.env" (scripts/demo-up.sh writes it)')
   process.exit(2)
 }
 
@@ -103,7 +103,18 @@ async function signedInPage() {
   // Every local account needs a second factor since #1253 (#1429).
   await completeSecondFactor(page)
   await page.waitForSelector('#main-content', { timeout: 15000 })
-  await page.waitForTimeout(2000)
+  // Sign-in plays the arrival as classes on <body> (journey, way-in, ak-*)
+  // and clears them when it is over (lib/reloadFx.ts); wait for that, not
+  // a fixed delay, so nothing is captured mid-animation.
+  await page.waitForFunction(
+    () => !/\b(journey|way-in|reload|reload-dark|reload-fade|ak-[a-z]+)\b/.test(document.body.className),
+    null,
+    { timeout: 20000 },
+  )
+  // The class clears a beat before the journey's own state does (the
+  // wizard's rail stays off screen until it ends): its canvas is the
+  // marker that the journey has really finished.
+  await page.locator('canvas.journey-fx').waitFor({ state: 'detached', timeout: 20000 })
   return { context, page }
 }
 

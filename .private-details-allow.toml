@@ -307,6 +307,7 @@ paths = [
     '''^internal/watchlist/invert_test\.go$''',
     '''^internal/watchlist/match_test\.go$''',
     '''^main_test\.go$''',
+    '''^scripts/lib/live-feed\.sh$''',
     '''^scripts/live-blocklist-chr\.sh$''',
     '''^scripts/live-container\.sh$''',
     '''^scripts/live-env\.sh$''',

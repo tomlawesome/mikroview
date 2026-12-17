@@ -1,0 +1,11 @@
+[
+  {"in": "plain text", "out": "plain text"},
+  {"in": "a\\b", "out": "a\\\\b"},
+  {"in": "say \"hi\"", "out": "say \\\"hi\\\""},
+  {"in": "cost $5", "out": "cost \\$5"},
+  {"in": "$[/system reset]", "out": "\\$[/system reset]"},
+  {"in": "$name", "out": "\\$name"},
+  {"in": "a\\b \"c\" $d", "out": "a\\\\b \\\"c\\\" \\$d"},
+  {"in": "", "out": ""},
+  {"in": "héllo wörld ñ", "out": "héllo wörld ñ"}
+]

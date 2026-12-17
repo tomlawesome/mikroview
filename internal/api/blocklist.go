@@ -3,7 +3,6 @@
 package api
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"sort"
@@ -34,29 +33,37 @@ import (
 // into writing syntax the router does not have.
 
 // Standings a device can hold on the builder page.
+type blocklistStanding string
+
 const (
-	blocklistStandingOK         = "ok"
-	blocklistStandingBelowFloor = "below-floor"
-	blocklistStandingNoPush     = "no-push"
+	blocklistStandingOK         blocklistStanding = "ok"
+	blocklistStandingBelowFloor blocklistStanding = "below-floor"
+	blocklistStandingNoPush     blocklistStanding = "no-push"
 )
 
 // Ledger row states the server reports. The page adds "chosen" for a
 // list that is off on the router but switched on in the page.
+type blocklistState string
+
 const (
-	blocklistStateOff        = "off"
-	blocklistStateHeld       = "held"
-	blocklistStateBelowFloor = "below-floor"
+	blocklistStateOff        blocklistState = "off"
+	blocklistStateHeld       blocklistState = "held"
+	blocklistStateBelowFloor blocklistState = "below-floor"
 )
 
 // blocklistRefreshChoice is one refresh a card offers on this router,
 // with the release that brought it where that is worth a tag (the drawn
 // "weekdays 7.24").
+//
+//apitype:export BlocklistRefreshChoice
 type blocklistRefreshChoice struct {
 	Value blcatalogue.Refresh `json:"value"`
 	Since string              `json:"since,omitempty"`
 }
 
 // blocklistCatalogueEntry is one card, as this router's version offers it.
+//
+//apitype:export BlocklistCatalogueEntry
 type blocklistCatalogueEntry struct {
 	Key                string                   `json:"key"`
 	Name               string                   `json:"name"`
@@ -78,9 +85,11 @@ type blocklistCatalogueEntry struct {
 
 // blocklistLedgerRow is what the router holds of one list, from its
 // own push (BUILD.md part 6).
+//
+//apitype:export BlocklistLedgerEntry
 type blocklistLedgerRow struct {
-	Key   string `json:"key"`
-	State string `json:"state"`
+	Key   string         `json:"key"`
+	State blocklistState `json:"state"`
 	// Count and Count6 are the router's mv-bl-<key> and mv-bl-<key>6
 	// entry counts; LoadedAt the first entry's creation-time, in the
 	// router's own clock and wording ("2026-10-01 04:17:02").
@@ -117,6 +126,7 @@ type blocklistDevice struct {
 	Name string `json:"name"`
 }
 
+//apitype:export BlocklistBuilder
 type blocklistBuilderResponse struct {
 	Device          string                    `json:"device"`
 	DeviceName      string                    `json:"deviceName"`
@@ -125,7 +135,7 @@ type blocklistBuilderResponse struct {
 	ReportedAt      time.Time                 `json:"reportedAt,omitzero"`
 	ReviewedVersion string                    `json:"reviewedVersion"`
 	MinimumVersion  string                    `json:"minimumVersion"`
-	Standing        string                    `json:"standing"`
+	Standing        blocklistStanding         `json:"standing"`
 	PushCurrent     bool                      `json:"pushCurrent"`
 	CatalogueDate   string                    `json:"catalogueDate"`
 	Catalogue       []blocklistCatalogueEntry `json:"catalogue"`
@@ -156,13 +166,12 @@ func (s *Server) blocklistVersion(device string) (version string, at time.Time, 
 // handleBlocklistBuilder is GET /api/blocklist/builder?device=: everything
 // the page draws for one router before the operator clicks anything.
 func (s *Server) handleBlocklistBuilder(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	device := r.URL.Query().Get("device")
 	if device == "" || !validSetupDevice(device) {
-		http.Error(w, "device must be 1 to 64 characters from letters, digits, '.', '_' and '-'", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "device must be 1 to 64 characters from letters, digits, '.', '_' and '-'")
 		return
 	}
 
@@ -275,7 +284,7 @@ func (s *Server) blocklistOwnDroplist(device string) blocklistOwnDroplist {
 
 // blocklistLedger is one row per catalogue list: what device holds of
 // it, from its own push.
-func (s *Server) blocklistLedger(device, standing string, now time.Time) []blocklistLedgerRow {
+func (s *Server) blocklistLedger(device string, standing blocklistStanding, now time.Time) []blocklistLedgerRow {
 	var counts []ingest.AddressListCount
 	var rules []ingest.RawRule
 	if s.RouterState != nil {
@@ -327,6 +336,7 @@ type blocklistCommandsRequest struct {
 	Lists   []routeros.BlocklistChoice `json:"lists"`
 }
 
+//apitype:export BlocklistCommands
 type blocklistCommandsResponse struct {
 	Parts    []routeros.Part `json:"parts"`
 	CopyText string          `json:"copyText"`
@@ -369,33 +379,28 @@ func validateBlocklistCommandsRequest(req blocklistCommandsRequest) error {
 // block for the lists the operator switched on, re-rendered on every
 // click.
 func (s *Server) handleBlocklistCommands(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req blocklistCommandsRequest
-	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+	if !decodeJSONBodyMax(w, r, &req, maxJSONBodyBytes) {
 		return
 	}
 	if req.Address == "" && s.Setup != nil {
 		req.Address = s.Setup.Address()
 	}
 	if err := validateBlocklistCommandsRequest(req); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	version, _, pushed := s.blocklistVersion(req.Device)
 	if !pushed {
-		writeJSON(w, http.StatusOK, blocklistCommandsResponse{Parts: []routeros.Part{}, Blocked: []string{blocklistStandingNoPush}})
+		writeJSON(w, http.StatusOK, blocklistCommandsResponse{Parts: []routeros.Part{}, Blocked: []string{string(blocklistStandingNoPush)}})
 		return
 	}
 	if !routeros.AtFloor(version) {
-		writeJSON(w, http.StatusOK, blocklistCommandsResponse{Parts: []routeros.Part{}, Blocked: []string{blocklistStandingBelowFloor}})
+		writeJSON(w, http.StatusOK, blocklistCommandsResponse{Parts: []routeros.Part{}, Blocked: []string{string(blocklistStandingBelowFloor)}})
 		return
 	}
 
@@ -440,7 +445,7 @@ func (s *Server) handleBlocklistCommands(w http.ResponseWriter, r *http.Request)
 		// Every error here is the request's: a choice the list does not
 		// offer on this version, or a list chosen twice. Fixed wording,
 		// so nothing the caller sent is echoed back.
-		http.Error(w, "a choice this list does not offer on this router", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "a choice this list does not offer on this router")
 		return
 	}
 	writeJSON(w, http.StatusOK, blocklistCommandsResponse{Parts: block.Parts, CopyText: block.CopyText(), Blocked: blocked})

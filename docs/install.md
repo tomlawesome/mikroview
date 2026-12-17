@@ -1,6 +1,35 @@
 # Installing and running MikroView
 
-The README's quickstart is the one-line form of this; this page is the full one.
+The one-line install comes first; the rest of the page is the full form.
+
+## The one-line install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tomlawesome/mikroview/main/install.sh | sh
+```
+
+It pulls the image. It starts one container with two named volumes (your
+data, and the app folder) and three ports (syslog, HTTPS and the
+router-backup drop box). It prints the address to open.
+Running it again is the upgrade line: same volumes, latest image. The
+script is short enough to read before you run it --
+[`install.sh`](https://github.com/tomlawesome/mikroview/blob/main/install.sh)
+on GitHub.
+
+Open `https://<docker-host>` and create the admin account. It asks for
+a one-time setup code that MikroView prints to its log, so only someone
+with access to the host can claim the admin role:
+`docker logs mikroview | grep 'setup code'`
+([more](configuration.md#the-setup-code)). Then the setup
+wizard writes every RouterOS command with your values already filled in
+-- syslog over TLS, RouterOS 7.23+. Paste it into the router once and the
+picture builds itself. The browser warns about the self-signed
+certificate on first visit, as any self-hosted admin interface does;
+[docs/configuration.md](configuration.md#tls) covers bringing your
+own.
+
+`latest` is the most recent release. To pin one instead, pass its tag:
+`sh -s -- v<version>`.
 
 ## Prebuilt image
 
@@ -10,7 +39,7 @@ docker pull ghcr.io/tomlawesome/mikroview:latest
 
 ### The no-script form
 
-The README's quickstart (`curl ... | sh`) is
+The one-line install above (`curl ... | sh`) is
 [`install.sh`](https://github.com/tomlawesome/mikroview/blob/main/install.sh)
 running this same `docker run`. After pulling, it prints the exact image
 digest it just pulled (`ghcr.io/tomlawesome/mikroview@sha256:...`) --
@@ -48,7 +77,7 @@ docker run -d --name mikroview --restart unless-stopped \
 ```
 
 This is the one `docker run` `install.sh` shows you before running, but not
-the two throwaway helper-container runs it makes ahead of it to give a fresh
+the throwaway helper-container run it makes ahead of it to give a fresh
 install a key. Running the line above yourself skips that, and **MikroView
 refuses to start without a key** ([CFG-0083](configuration.md#cfg-0083)).
 Make it first, as below.
@@ -67,9 +96,8 @@ named volume the `docker run` line above uses, one command makes it:
 docker run --rm -v mikroview-etc:/etc/mikroview alpine sh -c '
   set -e
   mkdir -p /etc/mikroview/keys
-  head -c 32 /dev/urandom | base64 > /etc/mikroview/keys/history.key
+  (umask 077; set -C; head -c 32 /dev/urandom | base64 > /etc/mikroview/keys/history.key)
   chown 1000:1000 /etc/mikroview/keys/history.key
-  chmod 600 /etc/mikroview/keys/history.key
 '
 ```
 
@@ -83,12 +111,16 @@ understand:
   Doing it in a helper container means the key is created inside the
   volume and never appears on your command line or screen.
 - `mkdir -p .../keys` makes the folder MikroView looks in.
+- `umask 077` makes the key file readable by its owner only, from the
+  moment it exists.
+- `set -C` refuses to write over a file that is already there. If you paste
+  this twice, the second run stops with an error (`File exists`) and your
+  key is left alone. The brackets keep both settings to this one line.
 - `head -c 32 /dev/urandom | base64 > .../history.key` takes 32 random
   bytes from the operating system and writes them out as text. MikroView
   needs at least 32 bytes.
 - `chown 1000:1000` hands the file to the account MikroView runs as. Without
   it MikroView cannot read the file and stops with `permission denied`.
-- `chmod 600` makes the file readable by that account only.
 
 **Keep a copy of the key somewhere safe, apart from your data** (a password
 manager, or an encrypted backup). Without it nothing MikroView sealed can be
@@ -219,22 +251,22 @@ mikroview/
   data/                         MikroView's store; created for you
 ```
 
-The README's quickstart runs on defaults with named volumes and no folder of your own, and `install.sh` makes the key for you, so there is nothing to set up for a first try there. **The Compose form is no different about the config**: neither this example nor `deploy/docker-compose.yml` sets `MIKROVIEW_CONFIG`, so the app folder's own `config.yaml` is what decides, and a folder with no `config.yaml` starts on defaults just as the `docker run` above does. What it cannot start without is the key (next). Copy `deploy/config.example.yaml` in as `config.yaml` when you want to change something -- you do not need it to start. This follows the same shape as [`deploy/docker-compose.yml`](../deploy/docker-compose.yml) -- same ports, hardening and app-folder mount, local `build:` swapped for the prebuilt `image:` -- but leaves out the RouterOS-backup port and the less commonly moved store-path variables; see that file itself for the complete, fully-commented version.
+[The one-line install](#the-one-line-install) runs on defaults with named volumes and no folder of your own, and `install.sh` makes the key for you, so there is nothing to set up for a first try there. **The Compose form is no different about the config**: neither this example nor `deploy/docker-compose.yml` sets `MIKROVIEW_CONFIG`, so the app folder's own `config.yaml` is what decides, and a folder with no `config.yaml` starts on defaults just as the `docker run` above does. What it cannot start without is the key (next). Copy `deploy/config.example.yaml` in as `config.yaml` when you want to change something -- you do not need it to start. This follows the same shape as [`deploy/docker-compose.yml`](../deploy/docker-compose.yml) -- same ports, hardening and app-folder mount, local `build:` swapped for the prebuilt `image:` -- but leaves out the RouterOS-backup port and the less commonly moved store-path variables; see that file itself for the complete, fully-commented version.
 
 **Compose does not run `install.sh`, so nothing mints `keys/history.key` for you here -- and MikroView refuses to start without it** ([CFG-0083](configuration.md#cfg-0083)). It seals the accounts, API tokens, recovery keys and sign-in history under this key (and the on-disk event history, which is on by default). Make it once, before your first `up`, from the folder that holds the compose file:
 
 ```sh
 mkdir -p mikroview/keys
-head -c 32 /dev/urandom | base64 > mikroview/keys/history.key
-sudo chown 1000:1000 mikroview/keys/history.key && chmod 600 mikroview/keys/history.key
+(umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key) &&
+  sudo chown 1000:1000 mikroview/keys/history.key
 ```
 
 Why each line:
 
 - `mkdir -p mikroview/keys` makes the `keys` folder inside the app folder. The compose file mounts the whole `mikroview/` folder at `/etc/mikroview`, and MikroView looks for `keys/history.key` there with nothing else set.
+- `umask 077` makes the key file readable by its owner only, from the moment it exists. `set -C` refuses to write over a key that is already there: pasted twice, the second run stops with an error and your key is left alone. The brackets keep both settings to this one line.
 - `head -c 32 /dev/urandom | base64 > ...` writes 32 random bytes, as text, to the key file. The key stays on this machine; nothing prints it. MikroView needs at least 32 bytes.
-- `sudo chown 1000:1000 ...` hands the file to the account the container runs as (uid `1000`). If you skip it and the file is yours but not uid 1000's, MikroView cannot read it and stops with `permission denied`. If your own account is uid 1000 (the first account on most Linux hosts) it already is, and `sudo` is harmless.
-- `chmod 600 ...` lets only that account read it.
+- `sudo chown 1000:1000 ...` hands the file to the account the container runs as (uid `1000`). If you skip it and the file is yours but not uid 1000's, MikroView cannot read it and stops with `permission denied`. If your own account is uid 1000 (the first account on most Linux hosts) it already is, and `sudo` is harmless. The `&&` before it means it runs only if the key was just made.
 
 **Keep a copy of the key somewhere safe, apart from `mikroview/data`** (a password manager, or an encrypted backup). Without the key the sealed accounts cannot be read, and a lost key cannot be recovered. Do not put it inside `mikroview/data`: a key kept beside the files it protects protects nothing.
 
@@ -302,7 +334,7 @@ own web UIs.
 
 ## Persistent data
 
-The README's bare `docker run` mounts a **named volume** over
+The bare `docker run` in [the no-script form](#the-no-script-form) mounts a **named volume** over
 `/var/lib/mikroview` -- where flags, local accounts, detector on/off
 toggles, the new-device detector's MAC registry, and the self-generated
 TLS certificate all persist. That no-folder default is deliberate: once

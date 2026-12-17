@@ -25,6 +25,7 @@
 // That case is worth surfacing rather than hiding -- the same traffic
 // matching two different rules usually means a rule-ordering surprise.
 
+import { targetParts } from './flags.svelte'
 import type { FirewallEvent, Flag } from './types'
 
 // EventGroup is one collapsed row. `events` holds the members in arrival
@@ -125,7 +126,7 @@ export function flagsBySource(flags: readonly Flag[]): Map<string, Flag[]> {
   const out = new Map<string, Flag[]>()
   for (const f of flags) {
     if (f.cleared) continue
-    const addr = f.target.replace(/ -> port \d+$/, '')
+    const addr = targetParts(f).source
     if (!addr) continue
     const existing = out.get(addr)
     if (existing) existing.push(f)

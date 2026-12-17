@@ -35,7 +35,7 @@
 // is ever raised. There is no API to prune an expectation until #640
 // part C lands the ledger.
 
-import { session, check, done, feedInternalRecon, waitForFlag, goTo, DESKTOP_VIEWPORT } from './live-browser.mjs'
+import { session, check, done, feedInternalRecon, waitForFlag, goTo, DESKTOP_VIEWPORT, openFlags, flagByTarget, api } from './live-browser.mjs'
 
 // Unused by every other scenario here -- checked against the 192.168.1.*
 // literals already in use (the router is .1, the port-scan target .10,
@@ -55,11 +55,6 @@ feedInternalRecon(12, EXPECT_IP, 445)
 feedInternalRecon(12, RESOLVE_IP, 3389)
 feedInternalRecon(12, UNDO_IP, 22)
 
-async function openFlags() {
-  await goTo(page, 'Flags')
-  await page.waitForSelector('table.ftable', { timeout: 10000 })
-}
-
 // #849: feedInternalRecon's 12 drops at one port to 12 distinct
 // destinations clears both internal_recon's own threshold (10 distinct
 // destinations/60s) *and* repeated_drops' (10 attempts/15m,
@@ -72,20 +67,11 @@ async function openFlags() {
 // lone flag row. This scenario is about internal_recon specifically, so
 // reconMemberRow below opens the campaign and scopes to that member; not
 // a product bug, both flags are correctly raised and correctly folded.
-async function api(path) {
-  const res = await page.request.get(`${process.env.MV_URL}${path}`)
-  return res.json()
-}
-
-async function flagByTarget(target) {
-  const body = await api('/api/flags')
-  return (body.flags ?? []).find((f) => f.target === target)
-}
-
 // The watchlist's entries are expectation definitions (#407), which is
 // what the page itself reads too -- see fetchWatchlistEntries.
 async function entriesFor(ip) {
-  const body = await api('/api/definitions')
+  // A body that is not JSON is null, and reading it throws, as it did before.
+  const { body } = await api(page.request, 'GET', '/api/definitions')
   return (body.definitions ?? [])
     .filter((d) => d.intent === 'expectation' && d.expectation)
     .map((d) => d.expectation)
@@ -121,7 +107,7 @@ async function waitFor(fn, { timeoutMs = 8000 } = {}) {
 async function reconMemberRow(ip) {
   await waitFor(
     async () => {
-      const flags = (await api('/api/flags')).flags ?? []
+      const flags = (await api(page.request, 'GET', '/api/flags')).body.flags ?? []
       const types = new Set(flags.filter((f) => f.target === ip || f.target.startsWith(`${ip} `)).map((f) => f.type))
       return types.has('internal_recon') && types.has('repeated_drops') ? true : null
     },
@@ -147,11 +133,11 @@ const undoRaised = await waitForFlag(page, UNDO_IP)
 check(undoRaised.ok, undoRaised.message)
 
 if (raised.ok && resolveRaised.ok && undoRaised.ok) {
-  await openFlags()
+  await openFlags(page)
 
   // --- 1. Expected permits what the device was seen doing -------------
 
-  const before = await flagByTarget(EXPECT_IP)
+  const before = await flagByTarget(page.request, EXPECT_IP)
   const pairs = before?.evidence?.pairs ?? []
   check(
     pairs.length >= 10 && pairs.every((p) => p.port === 445),
@@ -241,7 +227,7 @@ if (raised.ok && resolveRaised.ok && undoRaised.ok) {
     (await entriesFor(RESOLVE_IP)).length === 0,
     'nothing was created by declining, and the flag stays resolved',
   )
-  const stillResolved = await flagByTarget(RESOLVE_IP)
+  const stillResolved = await flagByTarget(page.request, RESOLVE_IP)
   check(
     stillResolved?.verdict === 'resolved' && stillResolved?.cleared === true,
     `the flag is still resolved after declining (got: ${JSON.stringify(stillResolved?.verdict)})`,

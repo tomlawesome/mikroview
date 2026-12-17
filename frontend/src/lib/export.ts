@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { fetchDownload } from './api'
 import type { FirewallEvent } from './types'
 
 // Column order for the exported file. Deliberately not the same list as
@@ -101,14 +102,7 @@ export function eventsToCsv(events: FirewallEvent[]): string {
 // appState.filteredEvents) as a CSV file, entirely client-side.
 export function downloadEventsCsv(events: FirewallEvent[]): void {
   const blob = new Blob([eventsToCsv(events)], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `mikroview-events-${new Date().toISOString().replace(/[:.]/g, '-')}.csv`
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  URL.revokeObjectURL(url)
+  saveBlob(`mikroview-events-${new Date().toISOString().replace(/[:.]/g, '-')}.csv`, blob)
 }
 
 // downloadText (#435) is the same blob-a-link-click idiom above, pulled
@@ -117,14 +111,7 @@ export function downloadEventsCsv(events: FirewallEvent[]): void {
 // a reason to bend eventsToCsv/downloadEventsCsv around a second shape.
 export function downloadText(filename: string, text: string): void {
   const blob = new Blob([text], { type: 'text/plain;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  URL.revokeObjectURL(url)
+  saveBlob(filename, blob)
 }
 
 // downloadFromUrl (#1115) is the same blob-a-link-click idiom above, run
@@ -140,7 +127,7 @@ export function downloadText(filename: string, text: string): void {
 export async function downloadFromUrl(url: string, filename: string): Promise<'ok' | 'forbidden' | 'failed'> {
   let res: Response
   try {
-    res = await fetch(url)
+    res = await fetchDownload(url)
   } catch {
     return 'failed'
   }
@@ -157,14 +144,7 @@ export async function downloadFromUrl(url: string, filename: string): Promise<'o
   } catch {
     return 'failed'
   }
-  const objectUrl = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = objectUrl
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  URL.revokeObjectURL(objectUrl)
+  saveBlob(filename, blob)
   return 'ok'
 }
 

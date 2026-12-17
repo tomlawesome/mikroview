@@ -23,6 +23,9 @@ function device(overrides: Partial<Device> = {}): Device {
     firstSeen: '2026-01-01T00:00:00Z',
     lastSeen: '2026-01-01T00:00:00Z',
     eventCount: 1,
+    acceptedIp: '',
+    nameSource: 'none',
+    enrolment: { pending: false },
     status: 'live',
     ...overrides,
   }

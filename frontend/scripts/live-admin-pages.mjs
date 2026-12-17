@@ -30,9 +30,7 @@
 // The room's own read-only grammar is live-engine-room.mjs's job. This
 // scenario stops at the menu and the group's page-level facts.
 
-import { session, check, done, goTo, openAccountMenu, launchBrowser, enrolFactorAndSignIn, removePerson } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, check, done, goTo, openAccountMenu, launchBrowser, enrolFactorAndSignIn, removePerson, URL_BASE } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session({ mocksApi: true })
 

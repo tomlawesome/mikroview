@@ -6,11 +6,10 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"sync"
 	"testing"
 	"time"
 
-	"github.com/tomlawesome/mikroview/internal/persist"
+	"github.com/tomlawesome/mikroview/internal/persist/persisttest"
 )
 
 // flushForTest waits for s's write-behind writer to persist whatever is
@@ -25,44 +24,6 @@ func flushForTest(t *testing.T, s *Store) {
 	if err := s.Flush(ctx); err != nil {
 		t.Fatalf("flushForTest: %v", err)
 	}
-}
-
-// countingSaveBackend is an in-memory persist.Backend that counts Save
-// calls -- see flags.countingSaveBackend, the twin of this type.
-type countingSaveBackend struct {
-	mu      sync.Mutex
-	payload []byte
-	version int64
-	saves   int
-}
-
-func newCountingSaveBackend() *countingSaveBackend { return &countingSaveBackend{} }
-
-func (b *countingSaveBackend) Load(ctx context.Context) (persist.Snapshot, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return persist.Snapshot{Payload: b.payload, Version: b.version, Exists: b.version != 0}, nil
-}
-
-func (b *countingSaveBackend) Save(ctx context.Context, payload []byte, expect int64) (int64, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if expect != b.version {
-		return 0, persist.ErrConflict
-	}
-	b.saves++
-	b.payload = payload
-	b.version++
-	return b.version, nil
-}
-
-func (b *countingSaveBackend) Close() error     { return nil }
-func (b *countingSaveBackend) Describe() string { return "counting test backend" }
-
-func (b *countingSaveBackend) saveCount() int {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.saves
 }
 
 func TestOpenEmptyPathIsUsable(t *testing.T) {
@@ -245,7 +206,7 @@ func TestPersistenceRoundTrip(t *testing.T) {
 // sleep -- see flags.TestPersistLockedRateLimitsWrites for why that
 // shape is the one this codebase has already been bitten by.
 func TestPersistenceRateLimited(t *testing.T) {
-	b := newCountingSaveBackend()
+	b := persisttest.NewCountingBackend()
 	s, err := OpenWithBackend(b)
 	if err != nil {
 		t.Fatal(err)
@@ -254,7 +215,7 @@ func TestPersistenceRateLimited(t *testing.T) {
 	now := time.Now()
 	s.Touch("r1", now) // first write always attempts immediately (no prior attempt to debounce against)
 	flushForTest(t, s)
-	if got := b.saveCount(); got != 1 {
+	if got := b.Saves(); got != 1 {
 		t.Fatalf("expected the first Touch to persist immediately, got %d saves", got)
 	}
 
@@ -263,7 +224,7 @@ func TestPersistenceRateLimited(t *testing.T) {
 	s.Touch("r1", now.Add(time.Millisecond))
 	s.Touch("r2", now.Add(2*time.Millisecond))
 	flushForTest(t, s)
-	if got := b.saveCount(); got != 2 {
+	if got := b.Saves(); got != 2 {
 		t.Errorf("expected 2 Touches inside one debounce window to coalesce into 1 additional save (2 total), got %d", got)
 	}
 }

@@ -5,7 +5,8 @@
   // 42 draws it directly under the memory group
   // (docs/design/concepts/round-42/disk.html, `#diskg`) as the same two
   // things one storey down: a bar of the days held, one cell a day, and
-  // a track for the days allowed on a doubling scale from 1 d to 365 d,
+  // a track for the days allowed on a doubling scale from the served
+  // minimum to the served maximum (#1512),
   // with the byte cap as a figure in the row that opens a field in place,
   // and off as a link.
   //
@@ -37,8 +38,6 @@
   import { deleteHistoryFiles, setHistorySettings } from '../lib/api'
   import { TRACK_X0, TRACK_X1, formatSize } from '../lib/memory'
   import {
-    DAYS_MAX,
-    DAYS_MIN,
     DAY_TICKS,
     DELETE_FILES_LABEL,
     HOW_TO_MOUNT_URL,
@@ -52,6 +51,7 @@
     heldRow,
     memoryHint,
     mibOf,
+    overCapNote,
     pageStepDays,
     proposeCap,
     proposeDays,
@@ -143,10 +143,27 @@
     if (capEditing) capInput?.focus()
   })
 
+  // The slider's range is the served one (#1512). A days figure above it
+  // that is already in force is kept, never clamped: the slider sits at
+  // its maximum and a note names the figure, but nothing is sent unless
+  // the slider is moved -- the switch and the cap send settings.days as
+  // it is.
+  // The handle's value label is end-anchored from the right-most tenth
+  // of the track (x >= 458 of 520), so four digits stay inside the drawing.
+  const LABEL_EDGE_X = 458
+  const minDays = $derived(settings.minDays)
+  const maxDays = $derived(settings.maxDays)
+  // The figure the card states: a proposal's, or the one in force.
   const shownDays = $derived(proposedDays ?? settings.days)
-  const handleX = $derived(dayX(shownDays))
-  const ghostX = $derived(dayX(settings.days))
-  const mark = $derived(capMark(proposal?.kind === 'dcap' ? proposal.maxBytes : settings.maxBytes, settings.bytesPerDay))
+  // Where the slider stands: the same, drawn no further than its end.
+  const sliderDays = $derived(proposedDays ?? Math.min(settings.days, maxDays))
+  const overCap = $derived(proposedDays === null ? overCapNote(settings.days, maxDays) : null)
+  const ticks = $derived(DAY_TICKS.filter((t) => t > minDays && t < maxDays))
+  const handleX = $derived(dayX(sliderDays, minDays, maxDays))
+  const ghostX = $derived(dayX(settings.days, minDays, maxDays))
+  const mark = $derived(
+    capMark(proposal?.kind === 'dcap' ? proposal.maxBytes : settings.maxBytes, settings.bytesPerDay, maxDays),
+  )
   const row = $derived(heldRow(settings))
   const restLabel = $derived(barLabel(settings))
 
@@ -177,10 +194,18 @@
     if (box.width <= 0) return
     // The viewBox is 520 units wide whatever the element's pixel width
     // is, so the pointer is mapped back into those units first.
-    openDays(daysAtX(((event.clientX - box.left) / box.width) * 520))
+    openDays(daysAtX(((event.clientX - box.left) / box.width) * 520, minDays, maxDays))
   }
 
   function openDays(days: number) {
+    // A figure in force above the maximum is not cut down by a move that
+    // stays at the resting slider's end (#1512): the handle already shows
+    // the maximum, so nothing visible changed. Once a proposal is open the
+    // slider is ordinary again, and moving back to the end proposes the
+    // maximum itself.
+    if (proposedDays === null && days >= maxDays && settings.days > maxDays) {
+      return
+    }
     capEditing = false
     proposedDays = days
     error = null
@@ -208,23 +233,23 @@
     switch (event.key) {
       case 'ArrowLeft':
       case 'ArrowDown':
-        openDays(stepDays(shownDays, -1))
+        openDays(stepDays(sliderDays, -1, minDays, maxDays))
         break
       case 'ArrowRight':
       case 'ArrowUp':
-        openDays(stepDays(shownDays, 1))
+        openDays(stepDays(sliderDays, 1, minDays, maxDays))
         break
       case 'PageUp':
-        openDays(pageStepDays(shownDays, 1))
+        openDays(pageStepDays(sliderDays, 1, minDays, maxDays))
         break
       case 'PageDown':
-        openDays(pageStepDays(shownDays, -1))
+        openDays(pageStepDays(sliderDays, -1, minDays, maxDays))
         break
       case 'Home':
-        openDays(DAYS_MIN)
+        openDays(minDays)
         break
       case 'End':
-        openDays(DAYS_MAX)
+        openDays(maxDays)
         break
       case 'Enter':
         if (proposal) apply()
@@ -358,25 +383,25 @@
 
 {#snippet track()}
   <line x1={TRACK_X0} y1="24" x2={TRACK_X1} y2="24" class="mrail" />
-  {#each DAY_TICKS as tick (tick)}
-    <line x1={dayX(tick)} y1="27" x2={dayX(tick)} y2="31" class="mrail" />
+  {#each ticks as tick (tick)}
+    <line x1={dayX(tick, minDays, maxDays)} y1="27" x2={dayX(tick, minDays, maxDays)} y2="31" class="mrail" />
   {/each}
   <!-- Where the cap runs out at today's rate: a handle right of this
        mark means the cap decides, not the days. -->
   {#if mark}
-    <line x1={dayX(mark.days)} y1="14" x2={dayX(mark.days)} y2="34" class="mcap" />
+    <line x1={dayX(mark.days, minDays, maxDays)} y1="14" x2={dayX(mark.days, minDays, maxDays)} y2="34" class="mcap" />
   {/if}
   <line x1={TRACK_X0} y1="24" x2={handleX} y2="24" class="mfill" />
   {#if proposedDays !== null && proposedDays !== settings.days}
     <circle class="mghost" cx={ghostX} cy="24" r="4.5" />
   {/if}
   <circle class="mh" cx={handleX} cy="24" r="6.5" />
-  <text x={handleX} y="11" text-anchor="middle" class="sp-k">{shownDays} d</text>
-  <text x={TRACK_X0} y="46" class="sp-n">1 d</text>
+  <text x={handleX} y="11" text-anchor={handleX >= LABEL_EDGE_X ? 'end' : 'middle'} class="sp-k">{shownDays} d</text>
+  <text x={TRACK_X0} y="46" class="sp-n">{minDays} d</text>
   {#if mark}
-    <text x={dayX(mark.days)} y="46" text-anchor="middle" class="sp-n quiet">{mark.label}</text>
+    <text x={dayX(mark.days, minDays, maxDays)} y="46" text-anchor="middle" class="sp-n quiet">{mark.label}</text>
   {/if}
-  <text x={TRACK_X1} y="46" text-anchor="end" class="sp-n">365 d</text>
+  <text x={TRACK_X1} y="46" text-anchor="end" class="sp-n">{maxDays} d</text>
 {/snippet}
 
 {#if settings.keyed}
@@ -463,9 +488,9 @@
         role="slider"
         tabindex="0"
         aria-label="Days kept on disk"
-        aria-valuemin={DAYS_MIN}
-        aria-valuemax={DAYS_MAX}
-        aria-valuenow={shownDays}
+        aria-valuemin={minDays}
+        aria-valuemax={maxDays}
+        aria-valuenow={sliderDays}
         aria-valuetext="{shownDays} days, under a {formatSize(settings.maxBytes)} cap"
         onpointerdown={onPointerDown}
         onpointermove={onPointerMove}
@@ -486,6 +511,9 @@
       </svg>
     {/if}
 
+    {#if overCap}
+      <p class="oghint memnote">{overCap}</p>
+    {/if}
     {#if proposal}
       <p class="oghint memnote">
         {proposal.sentence} —

@@ -45,7 +45,12 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOG="${2:-$REPO/docs/routeros-verification-logs/$VERSION-blocklist.log}"
 
 export CHR_VERSION="$VERSION"
-export CHR_DIR="${CHR_DIR:-/tmp/mikroview-chr}"
+# Its own scratch directory: chr-image.sh's default is shared with every other
+# CHR script, whose run-$VERSION.img this run would overwrite and remove.
+CHR_DIR="${CHR_DIR:-/tmp/mikroview-chr-blocklist}"
+# shellcheck source=lib/chr-image.sh
+source "$REPO/scripts/lib/chr-image.sh"
+export CHR_DIR
 export MVCHR_CONTAINER="${MVCHR_CONTAINER:-mikroview-chr-blocklist}"
 export MVCHR_SERIAL_PORT="${MVCHR_SERIAL_PORT:-15921}"
 export MVCHR_INPUT_PORT="${MVCHR_INPUT_PORT:-15922}"

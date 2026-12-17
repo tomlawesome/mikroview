@@ -324,3 +324,13 @@ func exampleValueFor(t *testing.T, s ParamSchema) any {
 		return nil
 	}
 }
+
+// A user-typed port list is 1..65535: 0 is a valid RouterOS port but not
+// one an operator can name here (#1509 keeps this behaviour).
+func TestValidateParamsRejectsPortZero(t *testing.T) {
+	schema := []ParamSchema{{Name: "ports", Type: ParamTypePortList}}
+	_, err := ValidateParams(schema, Params{"ports": []any{float64(0)}})
+	if err == nil {
+		t.Fatal("ValidateParams succeeded on port 0, want a hard failure")
+	}
+}

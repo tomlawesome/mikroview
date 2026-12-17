@@ -34,8 +34,8 @@ import (
 // with :pick and :find, checked with :toip/:toip6, and handed to the
 // add as a value. :deserialize parses Spamhaus's JSON as data.
 //
-// A bad line is skipped with :continue from 7.22, and with an :onerror
-// flag before it (Features.LoopContinue): the two drawn variants.
+// A bad line is skipped with :continue, which every supported release
+// (7.23 and later) has.
 
 // specialV4 and specialV6 are the address space a list may never hold.
 // A raw prerouting drop placed first on any of it would drop the
@@ -64,33 +64,27 @@ const (
 )
 
 // loaderScript is the whole source of a list's loader.
-func loaderScript(l blcatalogue.List, c BlocklistChoice, feat Features) string {
+func loaderScript(l blcatalogue.List, c BlocklistChoice) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# mikroview blocklist: %s -- %s, fetched by this router from its source.\n", l.Key, l.Name)
 	b.WriteString("# MikroView wrote this script and never runs it; the router does the fetching.\n")
-	b.WriteString(loadSection(l, l.URL, "ip", blcatalogue.ListName(l.Key), feat))
+	b.WriteString(loadSection(l, l.URL, "ip", blcatalogue.ListName(l.Key)))
 	if c.IPv6 && l.URL6 != "" {
 		b.WriteString("\n")
-		b.WriteString(loadSection(l, l.URL6, "ipv6", blcatalogue.ListName6(l.Key), feat))
+		b.WriteString(loadSection(l, l.URL6, "ipv6", blcatalogue.ListName6(l.Key)))
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// lineCode builds the per-line body of the read loop. In continue mode
-// each rejection is a :continue; in flag mode it sets $ok false and every
-// later step runs only while $ok holds.
+// lineCode builds the per-line body of the read loop; each rejection is
+// a :continue.
 type lineCode struct {
-	cont  bool
 	steps []string
 }
 
 // step adds a statement that runs only if the line is still wanted.
 func (c *lineCode) step(s string) {
-	if c.cont || len(c.steps) == 0 {
-		c.steps = append(c.steps, s)
-		return
-	}
-	c.steps = append(c.steps, ":if ($ok) do={ "+s+" }")
+	c.steps = append(c.steps, s)
 }
 
 // reject is the statement that drops the current line: quietly for a
@@ -100,10 +94,7 @@ func (c *lineCode) reject(counted bool) string {
 	if counted {
 		count = ":set skipped ($skipped + 1); "
 	}
-	if c.cont {
-		return count + ":continue"
-	}
-	return count + ":set ok false"
+	return count + ":continue"
 }
 
 func (c *lineCode) String() string {
@@ -111,7 +102,7 @@ func (c *lineCode) String() string {
 }
 
 // loadSection fetches one file and loads it into list on family's menu.
-func loadSection(l blcatalogue.List, url, family, list string, feat Features) string {
+func loadSection(l blcatalogue.List, url, family, list string) string {
 	menu := "/ip firewall address-list"
 	if family == "ipv6" {
 		menu = "/ipv6 firewall address-list"
@@ -123,35 +114,19 @@ func loadSection(l blcatalogue.List, url, family, list string, feat Features) st
 	}
 
 	fetch := fmt.Sprintf(`/tool fetch url="%s" dst-path=$blFile`, quote(url))
-	if !feat.FetchFollowsRedirects {
-		fetch += " http-max-redirect-count=2"
-	}
-	if feat.FetchTrustsBuiltinRoots {
-		fetch += " check-certificate=yes"
-	}
-	fetch += " output=file"
+	fetch += " check-certificate=yes output=file"
 
-	code := &lineCode{cont: feat.LoopContinue}
+	code := &lineCode{}
 	parseLine(code, l.Format)
 	validate(code, family)
 	add := fmt.Sprintf("%s add list=$blNext address=$a", menu)
 	if l.Format == blcatalogue.FormatSpamhausJSON {
 		add += " comment=$cmt"
 	}
-	if code.cont {
-		code.step(fmt.Sprintf(":onerror e in={ %s } do={ %s }", add, code.reject(true)))
-		code.step(":set n ($n + 1)")
-	} else {
-		code.step(fmt.Sprintf(":onerror e in={ %s } do={ %s }", add, code.reject(true)))
-		code.steps = append(code.steps, ":if ($ok) do={ :set n ($n + 1) }")
-	}
+	code.step(fmt.Sprintf(":onerror e in={ %s } do={ %s }", add, code.reject(true)))
+	code.step(":set n ($n + 1)")
 
-	var locals string
-	if code.cont {
-		locals = `      :local a ""; :local cmt ""; :local ip; :local len 0; :local bad false`
-	} else {
-		locals = `      :local ok true; :local a ""; :local cmt ""; :local ip; :local len 0; :local bad false`
-	}
+	locals := `      :local a ""; :local cmt ""; :local ip; :local len 0; :local bad false`
 
 	return fmt.Sprintf(`{
 :local blList "%[1]s"

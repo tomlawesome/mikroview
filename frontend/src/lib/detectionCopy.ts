@@ -12,6 +12,8 @@
 // the server does not accept is a sentence refused on save after it has
 // been written, and that is worth a test of its own.
 
+import { parseGoDurationSeconds } from './format'
+
 // What the counting line's second phrase says. Total counts events;
 // distinct counts distinct values of one field, which is the thing the
 // noun has to name -- "8 distinct destination addresses", not "8 events".
@@ -103,16 +105,12 @@ export function saysParts(template: string): SaysPart[] {
 // Go duration strings are what the definitions surface carries windows as
 // ("300s", "5m0s"). The counting line shows seconds with an `s` after the
 // number, the way the drawing does, so this is the one place the two
-// representations meet.
+// representations meet. The reading is parseGoDurationSeconds', fractions
+// kept; zero or unparseable text gives the caller's fallback.
 export function windowSeconds(goDuration: string | undefined, fallback: number): number {
   if (!goDuration) return fallback
-  const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?$/.exec(goDuration.trim())
-  if (!m) return fallback
-  const h = Number(m[1] ?? 0)
-  const min = Number(m[2] ?? 0)
-  const sec = Number(m[3] ?? 0)
-  const total = h * 3600 + min * 60 + sec
-  return total > 0 ? Math.round(total) : fallback
+  const total = parseGoDurationSeconds(goDuration)
+  return total > 0 ? total : fallback
 }
 
 export function goDuration(seconds: number): string {

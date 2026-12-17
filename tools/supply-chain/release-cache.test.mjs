@@ -5,12 +5,11 @@
 // (no YAML library, no git); the line parser is itself tested on fixtures
 // that must be flagged, one per spelling.
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { root } from "./test-support.mjs";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const wfDir = join(root, ".github/workflows");
 
 const clean = (text) =>
@@ -140,7 +139,7 @@ describe("#1479: no signing job in any workflow turns a cache on", () => {
     it(`${f}: can be checked (no YAML anchors, aliases or merge keys)`, () =>
       assert.equal(result[f].anchors, false, `cannot check: anchors in ${f}`));
 
-  for (const f of ["docker.yml", "live-check-image.yml"])
+  for (const f of ["publish-from-gitlab.yml", "release-on-tag.yml", "live-check-image.yml"])
     it(`${f}: has at least one job holding id-token: write`, () =>
       assert.ok(result[f].jobs.some((j) => j.signing), `no id-token: write job found in ${f}`));
 

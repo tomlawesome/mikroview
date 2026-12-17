@@ -26,6 +26,7 @@ import componentSource from './LiveTable.svelte?raw'
 // its own, and its cells share this table's one grid, so the two are
 // read together here (#1150).
 import eventRowSource from './EventRow.svelte?raw'
+import { clientEvent, flag } from '../lib/testing/fixtures'
 
 // The render cap is read through a getter so the two eviction tests below
 // can shrink it (#1543): eviction only needs the cap to be exceeded, and at
@@ -78,7 +79,7 @@ if (typeof ResizeObserver === 'undefined') {
 const { default: LiveTable } = await import('./LiveTable.svelte')
 
 function makeEvent(raw: string, overrides: Partial<ClientEvent> = {}): ClientEvent {
-  return {
+  return clientEvent({
     id: Math.random(),
     time: '2026-08-08T12:00:00Z',
     deviceId: 'router1',
@@ -89,7 +90,7 @@ function makeEvent(raw: string, overrides: Partial<ClientEvent> = {}): ClientEve
     raw,
     receivedAt: Date.now(),
     ...overrides,
-  }
+  })
 }
 
 beforeEach(() => {
@@ -333,15 +334,45 @@ describe('LiveTable row-render cost scales with row count, not worse (#728)', ()
     // below and turn the ratio into warm-up noise rather than signal.
     mountRows(20)
 
-    const small = MAX_RENDERED_ROWS / 8 // 100
-    const large = MAX_RENDERED_ROWS // 800, the real worst case in view
-    const smallCost = mountRows(small)
-    const largeCost = mountRows(large)
+    // 50 and 400 rows, a sixteenth and a half of the cap: the same 8x step,
+    // at half the cost of 100 and 800 (#1708). A runner under load once
+    // took 108 s over the ten mounts at the cap (pipeline 7534) and the
+    // test timed out; the ratio does not need the cap to show the shape.
+    const small = MAX_RENDERED_ROWS / 16 // 50
+    const large = MAX_RENDERED_ROWS / 2 // 400
+    // Minimum of several interleaved mounts of each size (#1708): host load
+    // only ever adds time to a sample, so the fastest of each size is the
+    // closest to its true cost, and interleaving small/large lets a load
+    // burst hit both. A single sample of each at 100/800 measured 28.5-29.3
+    // on loaded hosts against that size's bound of 24, true linear cost
+    // near 8.
+    //
+    // Bounded by a time budget, not a count alone: a quiet host takes all
+    // five pairs in about 11 s; a loaded one stops starting pairs once
+    // BUDGET_MS has passed, after the two it always takes, so its time is
+    // two or three pairs rather than five.
+    const MIN_PAIRS = 2
+    const MAX_PAIRS = 5
+    const BUDGET_MS = 20000
+    const started = performance.now()
+    let smallCost = Infinity
+    let largeCost = Infinity
+    for (let i = 0; i < MAX_PAIRS; i++) {
+      if (i >= MIN_PAIRS && performance.now() - started > BUDGET_MS) break
+      smallCost = Math.min(smallCost, mountRows(small))
+      largeCost = Math.min(largeCost, mountRows(large))
+    }
 
     const rowRatio = large / small // 8
     const costRatio = largeCost / smallCost
-    expect(costRatio).toBeLessThan(rowRatio * 3) // fails past 24x -- linear is ~8x, quadratic ~64x
-  }, 30000) // generous for the same shared-runner reason as the #232 test above; not the property under test
+    // 18, not the 24 the 100/800 version used: a per-row pass over the
+    // whole set weighs less at 400 rows than at 800, so the bound comes
+    // down to keep the same catch. Measured with such a pass added to
+    // EventRow (#1708): one that made 800 rows 6x slower gave 30.3 at
+    // 100/800 and 18.3-22.5 here; one 2.6x slower gave 17.4 and 12.5, caught
+    // by neither. Linear measures 6-10 here, quiet or loaded.
+    expect(costRatio).toBeLessThan(rowRatio * 2.25) // 18; linear is ~8x, quadratic ~64x
+  }, 60000) // at least two pairs plus warm-up; generous for the same shared-runner reason as the #232 test above, not the property under test
 })
 
 describe('a new row does not restripe the rows below it (#1308)', () => {
@@ -1043,13 +1074,17 @@ describe('LiveTable squared columns (#644)', () => {
   // "no match" case that owns its own honest explanation elsewhere (the
   // country filter's disabled row, the ingest settings line) -- a bare
   // row has no country to guess at, so it renders nothing rather than a
-  // placeholder.
-  it('renders no flag at all when the event carries no country code', () => {
+  // placeholder. #1599: it still renders an empty slot of the same size, so
+  // the address stays where it would be with a flag.
+  it('renders an empty flag slot, no flag, when the event carries no country code', () => {
     const e = makeEvent('no-country-row', { srcIp: '10.0.10.2' })
     const { container } = render(LiveTable, { props: { events: [e] } })
     flushSync()
 
-    expect(container.querySelector('.cell.addr .geo')).toBeNull()
+    const slot = container.querySelector('.cell.addr .geo')
+    expect(slot).not.toBeNull()
+    expect(slot?.textContent?.trim()).toBe('')
+    expect(slot?.getAttribute('title') ?? '').toBe('')
   })
 })
 
@@ -1225,7 +1260,7 @@ describe('LiveTable restored columns (#717)', () => {
 // it breaks the left edge the tabular numerals line up on.
 describe('Flagged pathway row wash and mark (#685, #691)', () => {
   function activeFlag(target: string): Flag {
-    return {
+    return flag({
       id: 'f1',
       type: 'port_scan',
       target,
@@ -1234,7 +1269,7 @@ describe('Flagged pathway row wash and mark (#685, #691)', () => {
       firstSeen: '2026-01-01T00:00:00Z',
       lastSeen: '2026-01-01T00:00:00Z',
       cleared: false,
-    }
+    })
   }
 
   it('marks a row whose source carries an active flag, and leaves an ordinary row unmarked', () => {
@@ -1321,7 +1356,7 @@ describe('Flagged pathway row wash and mark (#685, #691)', () => {
 // there is more than one honest choice.
 describe('The ⚑ mark opens the flag it points at (#1201)', () => {
   function openFlag(id: string, target: string, firstSeen = '2026-01-01T00:00:00Z'): Flag {
-    return { id, type: 'port_scan', target, detail: '', count: 1, firstSeen, lastSeen: firstSeen, cleared: false }
+    return flag({ id, type: 'port_scan', target, detail: '', count: 1, firstSeen, lastSeen: firstSeen, cleared: false })
   }
 
   beforeEach(() => {
@@ -1381,7 +1416,7 @@ describe('The ⚑ mark opens the flag it points at (#1201)', () => {
 // a handful of flagged sources cost rows x flags instead of one pass.
 describe("EventRow reuses LiveTable's flag join instead of rescanning (#1269)", () => {
   function activeFlag(target: string): Flag {
-    return {
+    return flag({
       id: 'f1',
       type: 'port_scan',
       target,
@@ -1390,7 +1425,7 @@ describe("EventRow reuses LiveTable's flag join instead of rescanning (#1269)", 
       firstSeen: '2026-01-01T00:00:00Z',
       lastSeen: '2026-01-01T00:00:00Z',
       cleared: false,
-    }
+    })
   }
 
   it('never filters flagsState.list itself, however many flagged rows are drawn', async () => {
@@ -1430,7 +1465,7 @@ describe("EventRow reuses LiveTable's flag join instead of rescanning (#1269)", 
 // needed. These pin that nothing draws it and nothing fetches for it.
 describe('the foot band is gone (round 36/37)', () => {
   function repeatedDrops(): Flag {
-    return {
+    return flag({
       id: 'rd1',
       type: 'repeated_drops',
       target: '10.0.20.11 -> port 445',
@@ -1440,7 +1475,7 @@ describe('the foot band is gone (round 36/37)', () => {
       lastSeen: new Date(Date.now() - 60_000).toISOString(),
       cleared: false,
       evidence: { hosts: ['10.0.40.5'] },
-    }
+    })
   }
 
   it('renders no band, even with every fact it used to draw available', () => {

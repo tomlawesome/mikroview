@@ -21,17 +21,13 @@ func TestFeaturesFor(t *testing.T) {
 		{"empty", "", Features{}, false},
 		{"not a version", "stable", Features{}, false},
 
-		{"the floor", "7.18", Features{}, true},
-		// The exact string a real router sends on a push.
-		{"the floor as a router reports it", "7.18.2 (stable)", Features{}, true},
-		{"last patch before the built-in roots", "7.18.9", Features{}, true},
-		{"the built-in roots arrive", "7.19", Features{FetchTrustsBuiltinRoots: true}, true},
-		{"the drawn older router", "7.19.4", Features{FetchTrustsBuiltinRoots: true}, true},
-		{"last line before :continue and the redirect default", "7.21.3", Features{FetchTrustsBuiltinRoots: true}, true},
+		// #1601: 7.22.2 and everything older refuse the wizard's block.
+		{"the old floor", "7.18.2 (stable)", Features{}, false},
+		{"last release the CHR paste refused", "7.22.2", Features{}, false},
 
-		{":continue and the redirect default arrive", "7.22", Features{LoopContinue: true, FetchFollowsRedirects: true, FetchTrustsBuiltinRoots: true}, true},
-		{"7.22 as a beta is still 7.22", "7.22beta1", Features{LoopContinue: true, FetchFollowsRedirects: true, FetchTrustsBuiltinRoots: true}, true},
-		{"last line before scheduler days", "7.23.3 (stable)", Features{LoopContinue: true, FetchFollowsRedirects: true, FetchTrustsBuiltinRoots: true}, true},
+		{"the floor", "7.23", Features{LoopContinue: true, FetchFollowsRedirects: true, FetchTrustsBuiltinRoots: true}, true},
+		// The exact string a real router sends on a push.
+		{"the floor as a router reports it", "7.23.3 (stable)", Features{LoopContinue: true, FetchFollowsRedirects: true, FetchTrustsBuiltinRoots: true}, true},
 
 		{"scheduler days arrive", "7.24", Features{LoopContinue: true, FetchFollowsRedirects: true, SchedulerDays: true, FetchTrustsBuiltinRoots: true}, true},
 		{"the drawn newer router", "7.24.4", Features{LoopContinue: true, FetchFollowsRedirects: true, SchedulerDays: true, FetchTrustsBuiltinRoots: true}, true},
@@ -57,7 +53,7 @@ func TestFeatureThresholdsParse(t *testing.T) {
 	if !ok {
 		t.Fatalf("MinimumVersion %q does not parse", MinimumVersion)
 	}
-	for _, v := range []string{loopContinueVersion, fetchFollowsRedirectsVersion, schedulerDaysVersion, fetchTrustsBuiltinRootsVersion} {
+	for _, v := range []string{schedulerDaysVersion} {
 		got, ok := parseVersion(v)
 		if !ok {
 			t.Errorf("threshold %q does not parse", v)

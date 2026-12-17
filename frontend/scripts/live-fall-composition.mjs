@@ -19,9 +19,8 @@
 // the end, so nothing downstream inherits this one's push -- the same
 // discipline live-fall-watch-broken.mjs keeps for the same reason.
 
-import { session, feedSyslog, check, responsive, done, goTo, tokenMint } from './live-browser.mjs'
+import { session, feedSyslog, check, responsive, done, goTo, tokenMint, api, push } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 const OUT = process.env.FALL_SHOTS || '/tmp/fall1204'
 
 // The two sizes the ruling's done-when names, and a third that is not
@@ -44,15 +43,6 @@ const { page, consoleErrors } = await session({ landing: 'fall', viewport: SIZES
 
 feedSyslog(3, 'fall-composition-probe')
 
-async function api(method, path_, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path_}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  return { status: res.status(), body: res.status() < 400 ? await res.json() : null }
-}
-
 // The ingest token must be scoped to exactly the device feedSyslog's
 // events carry, or the pushed table attaches to a different device and
 // every boundary below reports 'unknown' instead of 'observed'/'dark'
@@ -60,22 +50,15 @@ async function api(method, path_, body) {
 let device
 for (let i = 0; i < 40 && !device; i++) {
   await new Promise((r) => setTimeout(r, 250))
-  device = (await api('GET', '/api/devices')).body?.devices?.[0]?.id
+  device = (await api(page.request, 'GET', '/api/devices')).body?.devices?.[0]?.id
 }
 check(!!device, `the instance reports the device events arrive from (${device})`)
 
-const tokenRes = await api('POST', '/api/tokens', tokenMint({ name: 'fall-composition', kind: 'ingest', device }))
+const tokenRes = await api(page.request, 'POST', '/api/tokens', tokenMint({ name: 'fall-composition', kind: 'ingest', device }))
 check(tokenRes.status === 201, `an ingest token is issued (${tokenRes.status})`)
 const token = tokenRes.body?.value
 
-async function push(records) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind: 'filter-rule', page: 1, pages: 1, records }),
-  })
-  return res.status
-}
+const pushRecords = (records) => push(token, { kind: 'filter-rule', page: 1, pages: 1, records })
 
 const QUIET_LANES = 7
 const records = Array.from({ length: QUIET_LANES }, (_, i) => ({
@@ -97,7 +80,7 @@ records.push({
   inInterface: 'ether37',
   outInterface: 'bridge37',
 })
-check((await push(records)) === 200, `a ${records.length}-boundary filter table is accepted`)
+check((await pushRecords(records)) === 200, `a ${records.length}-boundary filter table is accepted`)
 
 // ── what "whole, with nothing scrolling" means, measured ──────────────
 // Everything is read in one evaluate so the numbers all describe the
@@ -245,7 +228,7 @@ for (const size of SIZES) {
 }
 
 // --- Cleanup: leave no state a later scenario inherits ---------------------
-check((await push([{ ordinal: 0, chain: 'forward', action: 'drop' }])) === 200, 'the table is reset to non-logging for whatever runs next')
+check((await pushRecords([{ ordinal: 0, chain: 'forward', action: 'drop' }])) === 200, 'the table is reset to non-logging for whatever runs next')
 
 check(await responsive(page), 'main thread responsive')
 check(consoleErrors.length === 0, `no console errors -- got ${JSON.stringify(consoleErrors.slice(0, 3))}`)

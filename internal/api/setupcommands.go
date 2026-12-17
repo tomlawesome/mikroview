@@ -11,6 +11,7 @@ import (
 
 	"github.com/tomlawesome/gauntlet"
 
+	"github.com/tomlawesome/mikroview/internal/portspec"
 	"github.com/tomlawesome/mikroview/internal/routeros"
 	"github.com/tomlawesome/mikroview/internal/setup"
 )
@@ -21,19 +22,21 @@ import (
 // running configuration, Token/Kinds together gate whether a push script
 // is worth rendering at all) or is itself optional input (Version, the
 // operator's pick from the dialect table's rows).
+//
+//apitype:export SetupCommandsRequest
 type setupCommandsRequest struct {
 	Address    string   `json:"address"`
-	SyslogPort string   `json:"syslogPort"`
-	Token      string   `json:"token"`
-	Kinds      []string `json:"kinds"`
-	Version    string   `json:"version"`
+	SyslogPort string   `json:"syslogPort,omitempty"`
+	Token      string   `json:"token,omitempty"`
+	Kinds      []string `json:"kinds,omitempty"`
+	Version    string   `json:"version,omitempty"`
 	// Device names the router step 6's backup script is being rendered
 	// for -- the SFTP username and the destination file stem
 	// (routeros.BackupScript). The push script above needs no such
 	// field: PushBlock's payload carries no destination filename, only
 	// the token. It also names the device step 2's enrolment line is
 	// rendered for -- see EnrolToken.
-	Device string `json:"device"`
+	Device string `json:"device,omitempty"`
 	// EnrolToken is issue #1281's raw enrolment token, echoed back by
 	// the caller exactly the way Token above is: minted once by
 	// POST /api/devices/{id}/enrolment, held client-side, and handed
@@ -44,11 +47,11 @@ type setupCommandsRequest struct {
 	// hash (VerifyPendingToken) rather than trusted outright: a stale or
 	// unrelated value the caller echoes back is silently dropped rather
 	// than rendered into a command.
-	EnrolToken string `json:"enrolToken"`
+	EnrolToken string `json:"enrolToken,omitempty"`
 }
 
 // routerosTable is the dialect table itself, so the wizard can quote its
-// bounds ("commands were written for 7.18 and later ... last checked
+// bounds ("commands were written for 7.23 and later ... last checked
 // against 7.24.1") without hard-coding them a second time.
 type routerosTable struct {
 	Minimum string         `json:"minimum"`
@@ -64,9 +67,9 @@ type routerosTable struct {
 // absence) resolved to: the standing that version holds, and the dialect
 // used to render every step below.
 type pickedVersion struct {
-	Version  string `json:"version"`
-	Standing string `json:"standing"`
-	Dialect  string `json:"dialect"`
+	Version  string                `json:"version"`
+	Standing routeros.StandingName `json:"standing"`
+	Dialect  string                `json:"dialect"`
 	// Upgrades is the IDs from routeros.UpgradesFor(req.Version) that
 	// apply to the picked version (#1344), always non-nil.
 	Upgrades []string `json:"upgrades"`
@@ -75,12 +78,14 @@ type pickedVersion struct {
 // setupCommandsRouter is one router whose version mikroview actually
 // knows -- from a push, or #436 step 3's /ca.crt?ros= hint -- with where
 // it stands and which upgrade warnings (#1344) apply to it.
+//
+//apitype:export RouterosWarningRouter
 type setupCommandsRouter struct {
-	ID              string   `json:"id"`
-	Name            string   `json:"name"`
-	RouterOSVersion string   `json:"routerosVersion"`
-	Standing        string   `json:"standing"`
-	Upgrades        []string `json:"upgrades"`
+	ID              string                `json:"id"`
+	Name            string                `json:"name"`
+	RouterOSVersion string                `json:"routerosVersion"`
+	Standing        routeros.StandingName `json:"standing"`
+	Upgrades        []string              `json:"upgrades"`
 }
 
 // commandStep is one rendered block: the commands themselves, and any
@@ -139,6 +144,7 @@ type setupCommandsUndo struct {
 	Backup   string `json:"backup"`
 }
 
+//apitype:export SetupCommandsResponse
 type setupCommandsResponse struct {
 	RouterOS routerosTable         `json:"routeros"`
 	Picked   *pickedVersion        `json:"picked"`
@@ -159,7 +165,7 @@ type setupCommandsResponse struct {
 func (s *Server) handleSetupCommands(w http.ResponseWriter, r *http.Request) {
 	var req setupCommandsRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	// Address falls back to the operator's own stored answer (#1213) the
@@ -176,7 +182,7 @@ func (s *Server) handleSetupCommands(w http.ResponseWriter, r *http.Request) {
 		req.Address = s.Setup.Address()
 	}
 	if err := validateSetupCommandsRequest(req); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -193,7 +199,7 @@ func (s *Server) handleSetupCommands(w http.ResponseWriter, r *http.Request) {
 		}
 		picked = &pickedVersion{
 			Version:  req.Version,
-			Standing: routeros.VersionStanding(req.Version).String(),
+			Standing: routeros.VersionStanding(req.Version).Name(),
 			Dialect:  d,
 			Upgrades: upgradeIDs(routeros.UpgradesFor(req.Version)),
 		}
@@ -212,7 +218,7 @@ func (s *Server) handleSetupCommands(w http.ResponseWriter, r *http.Request) {
 				ID:              info.ID,
 				Name:            info.Name,
 				RouterOSVersion: version,
-				Standing:        routeros.VersionStanding(version).String(),
+				Standing:        routeros.VersionStanding(version).Name(),
 				Upgrades:        upgrades,
 			})
 		}
@@ -323,8 +329,11 @@ func (s *Server) handleSetupCommands(w http.ResponseWriter, r *http.Request) {
 	// the ingest channel that is already open, so the only thing it
 	// waits on beyond the address is the token -- the same precondition
 	// step 4 has.
+	// Read once: the open/closed decision and the script must agree (A2-R4).
+	backupPort := ""
 	if !httpsTransport {
-		if s.SetupInstance.BackupPortNow() == "" {
+		backupPort = s.SetupInstance.BackupPortNow()
+		if backupPort == "" {
 			backupBlockedKeys = append(backupBlockedKeys, "backups-off")
 		}
 		// #1264 finding 5: Vault.Enabled() alone cannot tell "no key
@@ -363,7 +372,7 @@ func (s *Server) handleSetupCommands(w http.ResponseWriter, r *http.Request) {
 			// req.Address carries -- same reasoning SyslogCommands' Hostname
 			// call gives for stripping the web port off before pairing it
 			// with the syslog port.
-			backupCommands = routeros.BackupScript(routeros.Hostname(req.Address), s.SetupInstance.BackupPortNow(), req.Device, req.Token, dialect)
+			backupCommands = routeros.BackupScript(routeros.Hostname(req.Address), backupPort, req.Device, req.Token, dialect)
 			backupScheduleCommands = routeros.BackupScheduleCommands(dialect)
 		}
 	}
@@ -543,7 +552,7 @@ func validSetupPortNumber(s string) bool {
 		}
 		n = n*10 + int(c-'0')
 	}
-	return n >= 1 && n <= 65535
+	return n >= 1 && portspec.Valid(n)
 }
 
 // validSetupSyslogPort accepts SyslogPort empty (handleSetupCommands

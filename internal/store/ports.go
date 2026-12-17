@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tomlawesome/mikroview/internal/ingest"
+	"github.com/tomlawesome/mikroview/internal/portspec"
 )
 
 // The two reads behind #1018's tools on the living topology: "where is
@@ -68,6 +69,8 @@ type PortQuery struct {
 
 // PortCandidate is one entry in the picker: a destination port the
 // window actually carried, with how many lines named it.
+//
+//apitype:export PortCandidate
 type PortCandidate struct {
 	Port  int    `json:"port"`
 	Proto string `json:"proto"`
@@ -85,6 +88,8 @@ type PortCandidate struct {
 // reached one. That is a fact about the line, not a gap in it, so it
 // travels as the empty string rather than being dropped from the
 // answer -- the map draws that direction dying at the router.
+//
+//apitype:export PortRib
 type PortRib struct {
 	In      string `json:"in"`
 	Out     string `json:"out"`
@@ -103,6 +108,8 @@ type PortRib struct {
 // PortHost is one address seen on the selected port, either end of the
 // line. The map lights the dots it already draws for these addresses;
 // it never invents a dot from one.
+//
+//apitype:export PortHost
 type PortHost struct {
 	IP      string `json:"ip"`
 	Name    string `json:"name,omitempty"`
@@ -128,7 +135,7 @@ type PortSummary struct {
 func (s *Store) Ports(q PortQuery) PortSummary {
 	want := make(map[int]struct{}, len(q.Ports))
 	for _, p := range q.Ports {
-		if p > 0 && p <= 65535 {
+		if p > 0 && portspec.Valid(p) {
 			want[p] = struct{}{}
 		}
 	}
@@ -345,6 +352,8 @@ type ServingQuery struct {
 }
 
 // ServedPort is one port a host was seen answering on, in the window.
+//
+//apitype:export ServedPort
 type ServedPort struct {
 	Port   int    `json:"port"`
 	Proto  string `json:"proto"`
@@ -354,6 +363,8 @@ type ServedPort struct {
 // ServingHost is one address seen serving in the window: what it
 // answered on, busiest first, capped at maxServedPorts with More
 // carrying the rest.
+//
+//apitype:export ServingHost
 type ServingHost struct {
 	IP    string       `json:"ip"`
 	Name  string       `json:"name,omitempty"`

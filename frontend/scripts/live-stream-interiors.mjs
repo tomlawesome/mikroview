@@ -34,7 +34,7 @@
 // clearing restores" is itself part of what #644 asked for -- the
 // cleanup step is also the assertion.
 
-import { session, feedSyslog, check, responsive, done, waitForStreamRows } from './live-browser.mjs'
+import { session, feedSyslog, check, responsive, done, waitForStreamRows, apiUrl } from './live-browser.mjs'
 
 const CARD = '.card[data-card="live"]'
 
@@ -43,11 +43,6 @@ const CARD = '.card[data-card="live"]'
 // (recentBuckets), so the curve always draws exactly this many vertices
 // regardless of how many are actually populated with traffic.
 const WHISPER_WINDOW_MINUTES = 15
-
-/** apiUrl resolves a path against the page's own origin, for page.request. */
-function apiUrl(page, path) {
-  return new URL(path, page.url()).toString()
-}
 
 // Mirrors lib/format.ts's formatHM exactly -- Node and the browser share
 // one OS clock/timezone in this harness, so the two agree on what a

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { formatDayMonth, formatHM } from './format'
+import { formatDayMonth, formatHM, parseGoDurationSeconds } from './format'
 import type {
   DecommissionOffer,
   DecommissionReceipt,
@@ -68,13 +68,19 @@ export function ghostStateOf(watch: DecommissionWatch | null | undefined, nowMs:
   return 'holding'
 }
 
+// The clean window arrives as nanoseconds; the shared Go-duration reader
+// turns it into seconds, so this file does no nanosecond arithmetic of its own.
+function windowSecondsOf(watch: DecommissionWatch): number {
+  return parseGoDurationSeconds(`${watch.cleanWindow}ns`)
+}
+
 // hoursOfWindow renders "4 h of 6 h": how long the range has been quiet
 // against how long it must stay quiet. Both halves are rounded down to
 // whole hours, which is what the design draws and is also the honest
 // direction to round -- claiming the fifth hour before it is finished
 // would overstate how close the watch is to retiring.
 export function hoursOfWindow(watch: DecommissionWatch, nowMs: number): string {
-  const windowH = Math.floor(watch.cleanWindow / 3_600_000_000_000)
+  const windowH = Math.floor(windowSecondsOf(watch) / 3600)
   const since = watch.lastTrafficAt ?? watch.createdAt
   const quietH = Math.max(0, Math.floor((nowMs - Date.parse(since)) / 3_600_000))
   return `${Math.min(quietH, windowH)} h of ${windowH} h`
@@ -84,7 +90,7 @@ export function hoursOfWindow(watch: DecommissionWatch, nowMs: number): string {
 // "retires by itself at 04:11" the ghost's card promises.
 export function retiresAt(watch: DecommissionWatch): string {
   const since = watch.lastTrafficAt ?? watch.createdAt
-  return formatHM(new Date(Date.parse(since) + watch.cleanWindow / 1_000_000).toISOString())
+  return formatHM(new Date(Date.parse(since) + windowSecondsOf(watch) * 1000).toISOString())
 }
 
 // ghostTally is the flat map's lane line -- the short form, shortened at
@@ -277,7 +283,7 @@ export function stragglerCallout(
 // by itself -- round 55's "retirement is silent", which is why it is a
 // note under the map and not a dialogue.
 export function retiredNote(watch: DecommissionWatch): string {
-  const windowH = Math.floor(watch.cleanWindow / 3_600_000_000_000)
+  const windowH = Math.floor(windowSecondsOf(watch) / 3600)
   const at = watch.retiredAt ? formatHM(watch.retiredAt) : ''
   return `${watch.name || watch.interface} · ${watch.cidr} retired at ${at} — quiet for ${windowH} h — the ghost has left the map and the watch is closed`
 }

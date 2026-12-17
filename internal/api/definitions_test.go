@@ -92,6 +92,7 @@ func mustDecodeDefinition(t *testing.T, resp *http.Response) definitionView {
 func boolPtr(b bool) *bool { return &b }
 
 func TestHandleDefinitionsCreateGeneratesAnID(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -129,6 +130,7 @@ func TestHandleDefinitionsCreateGeneratesAnID(t *testing.T) {
 // A new inverted entry must start Observing -- #243 section 5's rule,
 // not an operator-settable request field.
 func TestHandleDefinitionsCreateInvertedStartsObserving(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -152,6 +154,7 @@ func TestHandleDefinitionsCreateInvertedStartsObserving(t *testing.T) {
 }
 
 func TestHandleDefinitionsCreateRejectsInvalidEntry(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -169,6 +172,7 @@ func TestHandleDefinitionsCreateRejectsInvalidEntry(t *testing.T) {
 // mikroview's own Go can supply programmatic logic, so no request shape
 // may express a custom one (#401). See errProgrammaticIsShippedOnly.
 func TestHandleDefinitionsCreateRejectsProgrammaticKind(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -194,6 +198,7 @@ func TestHandleDefinitionsCreateRejectsProgrammaticKind(t *testing.T) {
 // A custom detection is created from its conditions and the aggregation
 // around them, and comes back carrying both -- the whole point of #502.
 func TestHandleDefinitionsCreateCustomDetection(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -276,6 +281,7 @@ func TestHandleDefinitionsCreateCustomDetection(t *testing.T) {
 // alternative -- delete and re-create -- discards the id every flag it
 // already raised points at (#612).
 func TestHandleDefinitionsUpdateRenamesACustomDetection(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -322,6 +328,7 @@ func TestHandleDefinitionsUpdateRenamesACustomDetection(t *testing.T) {
 // A shipped definition still refuses: its name comes from the binary
 // that ships the logic, not from the deployment.
 func TestHandleDefinitionsUpdateStillRefusesToRenameAShippedDefinition(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -339,6 +346,7 @@ func TestHandleDefinitionsUpdateStillRefusesToRenameAShippedDefinition(t *testin
 // but it is consulted on every event, and the definition says so rather
 // than absorbing the cost in silence.
 func TestHandleDefinitionsCreateDetectionDisclosesAlwaysConsulted(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -375,6 +383,7 @@ func TestHandleDefinitionsCreateDetectionDisclosesAlwaysConsulted(t *testing.T) 
 // match conditions, which is the definition-that-evaluates-nothing this
 // feature had to avoid creating.
 func TestHandleDefinitionsCreateDetectionRequiresItsBlock(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -392,6 +401,7 @@ func TestHandleDefinitionsCreateDetectionRequiresItsBlock(t *testing.T) {
 // not at emission time, where the detector would already exist and would
 // fail the moment it should have fired.
 func TestHandleDefinitionsCreateDetectionRejectsUnresolvableTemplate(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -436,6 +446,7 @@ func TestHandleDefinitionsCreateDetectionRejectsUnresolvableTemplate(t *testing.
 }
 
 func TestHandleDefinitionsListReturnsCreatedEntries(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -461,6 +472,7 @@ func TestHandleDefinitionsListReturnsCreatedEntries(t *testing.T) {
 // /api/detectors endpoint exposed -- is enabled out of the box
 // (engine.SeedShippedDefinitions).
 func TestShippedDefinitionsDefaultToEnabled(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -488,6 +500,7 @@ func TestShippedDefinitionsDefaultToEnabled(t *testing.T) {
 // PUT with enabled/scope on a shipped id is the door
 // SetEnabledAndScope opens onto it (#405/#407).
 func TestShippedDefinitionUpdateThenGetReflectsIt(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -546,6 +559,7 @@ func TestShippedDefinitionUpdateThenGetReflectsIt(t *testing.T) {
 // read -- taken only after A's body is fully decoded and its turn to
 // write has come -- observes B's scope rather than the pre-decode one.
 func TestConcurrentEnabledOnlyUpdateDoesNotRevertAConcurrentScopeChange(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	handler := asAdmin(s.mux())
 	const id = "rule_spike"
@@ -620,6 +634,7 @@ func TestConcurrentEnabledOnlyUpdateDoesNotRevertAConcurrentScopeChange(t *testi
 }
 
 func TestShippedDefinitionUpdateUnknownID(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -632,6 +647,7 @@ func TestShippedDefinitionUpdateUnknownID(t *testing.T) {
 }
 
 func TestShippedDefinitionUpdateInvalidScopeMode(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -657,6 +673,7 @@ func TestShippedDefinitionUpdateInvalidScopeMode(t *testing.T) {
 // the zero value back later; this is the boundary that now refuses it
 // outright.
 func TestHandleDefinitionsUpdateParamOverrideOutOfBoundsIsRejected(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -700,6 +717,7 @@ func TestHandleDefinitionsUpdateParamOverrideOutOfBoundsIsRejected(t *testing.T)
 // default" are the same state (engine.Definition.Distance), not two
 // operations that could fall out of sync.
 func TestHandleDefinitionsResetPutsShippedParamsBackToStock(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -741,6 +759,7 @@ func TestHandleDefinitionsResetPutsShippedParamsBackToStock(t *testing.T) {
 }
 
 func TestHandleDefinitionsUpdate(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -790,6 +809,7 @@ func TestHandleDefinitionsUpdate(t *testing.T) {
 // still clears it (full-replace, unchanged), and the frontend's fixed
 // behaviour -- always sending it -- keeps the scope.
 func TestHandleDefinitionsUpdateOmittingSourceListClearsIt(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -831,6 +851,7 @@ func TestHandleDefinitionsUpdateOmittingSourceListClearsIt(t *testing.T) {
 // sourceList -- what the watchlist editor now always sends, reading it
 // back off the entry being edited -- keeps the scope.
 func TestHandleDefinitionsUpdateSourceListSurvivesWhenSent(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -860,6 +881,7 @@ func TestHandleDefinitionsUpdateSourceListSurvivesWhenSent(t *testing.T) {
 }
 
 func TestHandleDefinitionsUpdateUnknownID(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -874,6 +896,7 @@ func TestHandleDefinitionsUpdateUnknownID(t *testing.T) {
 // Switching Invert true->false must clear the observe/promote state --
 // it no longer means anything for a non-inverted entry.
 func TestHandleDefinitionsUpdateClearsStateWhenUninverted(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -901,6 +924,7 @@ func TestHandleDefinitionsUpdateClearsStateWhenUninverted(t *testing.T) {
 // Switching Invert false->true must start Observing, the same rule
 // Create applies -- there is no meaningful permitted set yet.
 func TestHandleDefinitionsUpdateStartsObservingWhenInverted(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -928,6 +952,7 @@ func TestHandleDefinitionsUpdateStartsObservingWhenInverted(t *testing.T) {
 // creation time -- before this, expectationRequest had no Window field at
 // all, so every watch created through the API was silently "always".
 func TestHandleDefinitionsCreateWithWindow(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -958,6 +983,7 @@ func TestHandleDefinitionsCreateWithWindow(t *testing.T) {
 // TestHandleDefinitionsUpdateSetsWindow pins that PUT can set a window on
 // an existing expectation that had none.
 func TestHandleDefinitionsUpdateSetsWindow(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -989,6 +1015,7 @@ func TestHandleDefinitionsUpdateSetsWindow(t *testing.T) {
 // watchlist's own "made-up zone" case (window_test.go's TestWindowValidate)
 // rather than asserting a second, narrower notion of "invalid".
 func TestHandleDefinitionsUpdateRejectsInvalidWindow(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -1017,6 +1044,7 @@ func TestHandleDefinitionsUpdateRejectsInvalidWindow(t *testing.T) {
 // 31) must not reset an existing window to "always" as a side effect of
 // editing something else, here Ports.
 func TestHandleDefinitionsUpdateOmittedWindowLeavesItUnchanged(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -1049,6 +1077,7 @@ func TestHandleDefinitionsUpdateOmittedWindowLeavesItUnchanged(t *testing.T) {
 }
 
 func TestHandleDefinitionsDelete(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -1073,6 +1102,7 @@ func TestHandleDefinitionsDelete(t *testing.T) {
 }
 
 func TestHandleDefinitionsDeleteUnknownID(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -1095,6 +1125,7 @@ func TestHandleDefinitionsDeleteUnknownID(t *testing.T) {
 // and the definition stays exactly as it was -- listed, and enabled
 // unless an operator had already disabled it.
 func TestHandleDefinitionsDeleteRefusesShipped(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -1141,6 +1172,7 @@ func TestHandleDefinitionsDeleteRefusesShipped(t *testing.T) {
 // observations -- the whole reason those fields aren't in the request
 // type.
 func TestHandleDefinitionsUpdateDoesNotClearObservedWhenStayingInverted(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -1169,6 +1201,7 @@ func TestHandleDefinitionsUpdateDoesNotClearObservedWhenStayingInverted(t *testi
 // second, independently editable copy that starts with no observations
 // of its own.
 func TestHandleDefinitionsCloneExpectation(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -1204,6 +1237,7 @@ func TestHandleDefinitionsCloneExpectation(t *testing.T) {
 // to copy: the refusal now says that, and points at the editor, rather
 // than saying no shipped detector can ever be started from.
 func TestHandleDefinitionsCloneRefusesShippedCodeDetector(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -1233,6 +1267,7 @@ func TestHandleDefinitionsCloneRefusesShippedCodeDetector(t *testing.T) {
 // duplicates the original's flags while it is being edited; and a copy
 // that lands as shipped cannot be renamed or edited at all.
 func TestHandleDefinitionsCloneShippedDeclarative(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -1305,6 +1340,7 @@ func TestHandleDefinitionsCloneShippedDeclarative(t *testing.T) {
 // the binary, so it is served under its own name rather than as the
 // `detection` block a PUT can rewrite.
 func TestShippedDeclarativeStructureIsServed(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -1366,6 +1402,7 @@ func mustCreateCustomDetection(t *testing.T, ts *httptest.Server, name string) d
 // edit without touching the original. The copy starts paused -- #787
 // decision C, so a half-edited detector never runs.
 func TestHandleDefinitionsCloneCustomDetection(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -1420,6 +1457,7 @@ func TestHandleDefinitionsCloneCustomDetection(t *testing.T) {
 // render tuning controls without re-listing every definition's knobs in
 // TypeScript (docs/decisions/evaluation-engine.md section 4).
 func TestHandleDefinitionsSchema(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -1461,6 +1499,7 @@ func mustCreateInvertedDefinition(t *testing.T, ts *httptest.Server) definitionV
 }
 
 func TestHandleDefinitionsPromote(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -1485,6 +1524,7 @@ func TestHandleDefinitionsPromote(t *testing.T) {
 }
 
 func TestHandleDefinitionsPromoteUnknownID(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -1497,6 +1537,7 @@ func TestHandleDefinitionsPromoteUnknownID(t *testing.T) {
 }
 
 func TestHandleDefinitionsPromoteNonInverted(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -1512,6 +1553,7 @@ func TestHandleDefinitionsPromoteNonInverted(t *testing.T) {
 }
 
 func TestHandleDefinitionsSetObserving(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -1531,6 +1573,7 @@ func TestHandleDefinitionsSetObserving(t *testing.T) {
 }
 
 func TestHandleDefinitionsSetObservingUnknownID(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -1549,6 +1592,7 @@ func TestHandleDefinitionsSetObservingUnknownID(t *testing.T) {
 // bare list reveals the deployment's whole watchlist scope), the same
 // boundary TestBearerTokenCannotReachWriteEndpoint pins for flags.
 func TestBearerTokenCannotReachDefinitions(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -1569,6 +1613,7 @@ func TestBearerTokenCannotReachDefinitions(t *testing.T) {
 // GET: creating a definition, admin-only until #653, is now open to the
 // user tier and refused only for a viewer.
 func TestDefinitionsListOpenToViewer(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -1704,6 +1749,7 @@ func postReplay(t *testing.T, ts *httptest.Server, id string, params engine.Para
 }
 
 func TestHandleDefinitionsReplayCountsTheLiveParamsBesideTheCandidate(t *testing.T) {
+	t.Parallel()
 	s, st := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -1770,6 +1816,7 @@ func TestHandleDefinitionsReplayCountsTheLiveParamsBesideTheCandidate(t *testing
 }
 
 func TestHandleDefinitionsReplayOmitsCurrentWithoutACandidate(t *testing.T) {
+	t.Parallel()
 	s, st := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -1796,6 +1843,7 @@ func TestHandleDefinitionsReplayOmitsCurrentWithoutACandidate(t *testing.T) {
 // never serves -- which looks exactly like success from the editor until
 // the drawer is reopened and the picker has forgotten.
 func TestCustomDetectionFamilyRoundTrip(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -1857,6 +1905,7 @@ func TestCustomDetectionFamilyRoundTrip(t *testing.T) {
 // is this PUT, and what it must not do is quietly leave the old
 // conditions in place while reporting success.
 func TestUpdateDetectionStructure(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()

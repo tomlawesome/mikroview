@@ -39,9 +39,9 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
   authState.role = 'admin'
   upgradeState.upgrade = null
-  // ensureLoaded only ever fetches once per process, so its private
-  // latch is reset between tests the same way ConfigProblemBanner's is.
-  ;(upgradeState as unknown as { loaded: boolean }).loaded = false
+  // ensureLoaded only ever fetches once per process, so it is reset
+  // between tests (#1520: the store's own reset(), not its private latch).
+  upgradeState.reset()
 })
 
 describe('the upgrade notice', () => {

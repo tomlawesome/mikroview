@@ -4,7 +4,8 @@
 // which hosts get a building at all.
 import { describe, expect, it } from 'vitest'
 import { bufferHost, hostMarksFrom, mergeZoneHosts, presenceNote, quietFor, type CityHost } from './presence'
-import type { Flag, WatchlistEntry } from '../types'
+import type { Flag, FlagType, WatchlistEntry } from '../types'
+import { flag } from '../testing/fixtures'
 
 const H = 3_600_000
 const NOW = Date.parse('2026-09-07T12:00:00Z')
@@ -28,8 +29,8 @@ function reg(ip: string, over: Partial<CityHost> = {}): CityHost {
   }
 }
 
-const openFlag = (type: string, target: string, over: Partial<Flag> = {}): Flag =>
-  ({ id: type + '/' + target, type, target, detail: '', count: 1, firstSeen: '', lastSeen: '', cleared: false, ...over }) as Flag
+const openFlag = (type: FlagType, target: string, over: Partial<Flag> = {}): Flag =>
+  flag({ id: type + '/' + target, type, target, detail: '', count: 1, firstSeen: '', lastSeen: '', cleared: false, ...over })
 
 const watch = (over: Partial<WatchlistEntry>): WatchlistEntry => ({ id: 'w', ...over }) as WatchlistEntry
 

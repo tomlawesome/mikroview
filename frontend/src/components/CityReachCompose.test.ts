@@ -19,9 +19,11 @@ import { authState } from '../lib/auth.svelte'
 import { zonesState } from '../lib/zones.svelte'
 import { policyState } from '../lib/policy.svelte'
 import { topologyNavState } from '../lib/topologyNav.svelte'
+import { cityViewState } from '../lib/cityView.svelte'
 import { emptyFilters, type ClientEvent, type Device } from '../lib/types'
 import Topography from './Topography.svelte'
 import City from './City.svelte'
+import { clientEvent } from '../lib/testing/fixtures'
 
 const HOST_IP = '192.168.1.50'
 const FAR_IP = '10.0.9.9'
@@ -35,6 +37,9 @@ function router(over: Partial<Device> = {}): Device {
     firstSeen: '2026-01-01T00:00:00Z',
     lastSeen: '2026-09-03T00:00:00Z',
     eventCount: 10,
+    acceptedIp: '',
+    nameSource: 'none',
+    enrolment: { pending: false },
     status: 'live',
     ...over,
   }
@@ -42,7 +47,7 @@ function router(over: Partial<Device> = {}): Device {
 
 let nextId = 1
 function event(over: Partial<ClientEvent> = {}): ClientEvent {
-  return {
+  return clientEvent({
     id: nextId++,
     time: '2026-09-03T12:00:00Z',
     receivedAt: Date.now(),
@@ -53,10 +58,11 @@ function event(over: Partial<ClientEvent> = {}): ClientEvent {
     chain: 'forward',
     raw: '',
     ...over,
-  }
+  })
 }
 
 beforeEach(() => {
+  cityViewState.enabled = true
   appState.devices = [router()]
   appState.filters = emptyFilters()
   authState.role = 'admin'

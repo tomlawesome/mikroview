@@ -218,6 +218,11 @@ func driftsFrom(report LoggingReport, want routeros.LoggingSetup) bool {
 				return true
 			}
 		case ingest.LoggingTypeRule:
+			// The enrol-line rule (#1593) feeds the same action; it is the
+			// wizard's own, so it is neither drift nor the firewall rule.
+			if len(want.EnrolTopics) > 0 && sameTopics(rec.Topics, want.EnrolTopics) {
+				continue
+			}
 			rules++
 			if len(want.Topics) > 0 && !sameTopics(rec.Topics, want.Topics) {
 				return true
@@ -234,6 +239,8 @@ func driftsFrom(report LoggingReport, want routeros.LoggingSetup) bool {
 // built-ins (memory, remote, disk, echo) repointed here. Standing above
 // answers "is mikroview's own setup current"; this answers "what else
 // is still sending logs here that an earlier setup left behind".
+//
+//apitype:export
 type LoggingLeftover struct {
 	// Name is the RouterOS action's own name.
 	Name string `json:"name"`

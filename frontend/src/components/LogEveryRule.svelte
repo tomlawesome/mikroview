@@ -343,6 +343,8 @@
     <span class="rule-main">
       <span class="rule-title">
         {r.chain} · {r.action} · {r.inInterface || 'any'} → {r.outInterface || 'any'}{r.comment ? ` — ${r.comment}` : ''}
+        <!-- #1529: the name a render gives the rule, from the server. -->
+        {#if r.prefix}<span class="rule-prefix">{r.prefix}</span>{/if}
       </span>
       <!-- #1230: said beside the rule rather than only in the docs, and
            this rule starts unticked whatever its boundary says. -->
@@ -816,6 +818,13 @@
   .rule-title {
     font-size: 13px;
     color: var(--fg);
+  }
+
+  .rule-prefix {
+    margin-left: 6px;
+    font-size: 11.5px;
+    color: var(--fg-muted);
+    font-family: var(--font-mono);
   }
 
   .rule-counter {

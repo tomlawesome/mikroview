@@ -12,8 +12,11 @@ func TestRowFor(t *testing.T) {
 		wantDialect string
 		wantNote    string
 	}{
-		{"the floor", "7.18", true, "a", ""},
-		{"mid-range", "7.20.1", true, "a", ""},
+		{"the floor", "7.23", true, "a", ""},
+		{"first patch of the floor", "7.23.3", true, "a", ""},
+		{"last release the CHR paste refused (#1601)", "7.22.2", false, "", ""},
+		{"the old floor (#1601)", "7.18", false, "", ""},
+		{"between the old and new floor (#1601)", "7.20.1", false, "", ""},
 		{"the release that renamed a service property", "7.24", true, "a",
 			"7.24.0 was recorded as having a `find` argument-lookup bug fixed in 7.24.1. That was a misreading of #924: the bulk tagging command was missing `where`, which is a syntax error on every release tested, not a 7.24.0 defect. A real CHR 7.24 ran the push on 2026-10-01 (#1411, docs/routeros-verification-logs/7.24-push-ip-service-address.log): it is the release that renamed /ip/service's address restriction to available-from, which the push reads under either name."},
 		{"read but not run", "7.24.1", true, "a", ""},
@@ -48,7 +51,7 @@ func TestRowFor(t *testing.T) {
 // can't drift from what the API promises without a test noticing.
 func TestRowsMatchTheContract(t *testing.T) {
 	want := []Row{
-		{From: "7.18", To: "7.23.3", Dialect: "a", VerifiedBy: "exercised on CHR 7.23.3, 2026-09-04", Note: ""},
+		{From: "7.23", To: "7.23.3", Dialect: "a", VerifiedBy: "exercised on CHR 7.23 and 7.23.3: the wizard paste enrols and lands its first push (scripts/routeros-chr-paste.sh, 2026-12-01, #1601)", Note: ""},
 		{
 			From: "7.24", To: "7.24", Dialect: "a", VerifiedBy: "exercised on CHR 7.24, 2026-10-01",
 			Note: "7.24.0 was recorded as having a `find` argument-lookup bug fixed in 7.24.1. That was a misreading of #924: the bulk tagging command was missing `where`, which is a syntax error on every release tested, not a 7.24.0 defect. A real CHR 7.24 ran the push on 2026-10-01 (#1411, docs/routeros-verification-logs/7.24-push-ip-service-address.log): it is the release that renamed /ip/service's address restriction to available-from, which the push reads under either name.",
@@ -61,6 +64,7 @@ func TestRowsMatchTheContract(t *testing.T) {
 		{From: "7.24.5", To: "7.24.5", Dialect: "a", VerifiedBy: "exercised on CHR 7.24.5, 2026-10-05", Note: ""},
 		{From: "7.25", To: "7.25", Dialect: "a", VerifiedBy: "exercised on CHR 7.25, 2026-10-26", Note: ""},
 		{From: "7.25.1", To: "7.25.1", Dialect: "a", VerifiedBy: "exercised on CHR 7.25.1, 2026-11-09", Note: ""},
+		{From: "7.25.2", To: "7.25.2", Dialect: "a", VerifiedBy: "exercised on CHR 7.25.2, 2026-11-30", Note: ""},
 	}
 	if len(Rows) != len(want) {
 		t.Fatalf("Rows has %d entries, want %d", len(Rows), len(want))
@@ -73,7 +77,7 @@ func TestRowsMatchTheContract(t *testing.T) {
 }
 
 func TestNewestVersion(t *testing.T) {
-	if got := NewestVersion(); got != "7.25.1" {
-		t.Errorf("NewestVersion() = %q, want %q", got, "7.25.1")
+	if got := NewestVersion(); got != "7.25.2" {
+		t.Errorf("NewestVersion() = %q, want %q", got, "7.25.2")
 	}
 }

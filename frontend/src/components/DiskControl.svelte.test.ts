@@ -18,9 +18,9 @@ vi.mock('../lib/api', () => ({
 }))
 
 import DiskControl from './DiskControl.svelte'
+import { MIB } from '../lib/memory'
 import type { HistorySettings, Stats } from '../lib/types'
 
-const MIB = 1024 * 1024
 const GIB = 1024 * MIB
 
 function story(overrides: Partial<HistorySettings> = {}): HistorySettings {
@@ -32,6 +32,9 @@ function story(overrides: Partial<HistorySettings> = {}): HistorySettings {
     held: { days: 27, oldest: '2026-08-07', newest: '2026-09-02', bytes: 812 * MIB },
     capped: false,
     bytesPerDay: 30 * MIB,
+    minDays: 1,
+    maxDays: 365,
+    minBytes: MIB,
     ...overrides,
   }
 }

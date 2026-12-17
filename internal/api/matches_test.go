@@ -20,6 +20,7 @@ import (
 // the tests this migrates; only the path moved.
 
 func TestHandleMatchesQueryRequiresIdentity(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -35,6 +36,7 @@ func TestHandleMatchesQueryRequiresIdentity(t *testing.T) {
 }
 
 func TestHandleMatchesQueryReturnsRecordedMatches(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -64,6 +66,7 @@ func TestHandleMatchesQueryReturnsRecordedMatches(t *testing.T) {
 }
 
 func TestHandleMatchesQueryUnavailableWhenMatchLogNil(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.MatchLog = nil
 	ts := httptest.NewServer(asAdmin(s.mux()))
@@ -80,6 +83,7 @@ func TestHandleMatchesQueryUnavailableWhenMatchLogNil(t *testing.T) {
 }
 
 func TestHandleMatchesQueryInvalidTimeParam(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -100,6 +104,7 @@ func TestHandleMatchesQueryInvalidTimeParam(t *testing.T) {
 // reason it lives on the read-only tier at all (birdcage-style
 // correlation).
 func TestBearerTokenCanQueryMatches(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -167,6 +172,7 @@ func getMatches(t *testing.T, ts *httptest.Server, query string) (int, []matchlo
 
 // The happy path, the bound, and an empty result, over one route.
 func TestHandleMatchesQueryAllEntries(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name      string
 		seed      bool
@@ -246,6 +252,7 @@ func TestHandleMatchesQueryAllEntries(t *testing.T) {
 // accident -- the failure matchlog.RecentQuery's doc comment is built
 // around. None of them may answer 200.
 func TestHandleMatchesQueryAllEntriesRefusals(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		query string
@@ -286,6 +293,7 @@ func TestHandleMatchesQueryAllEntriesRefusals(t *testing.T) {
 }
 
 func TestHandleMatchesQueryAllEntriesUnavailableWhenMatchLogNil(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.MatchLog = nil
 	ts := httptest.NewServer(asAdmin(s.mux()))
@@ -303,6 +311,7 @@ func TestHandleMatchesQueryAllEntriesUnavailableWhenMatchLogNil(t *testing.T) {
 // this pins it for the mode, since "entries=all" is the parameter that
 // widened what the route can return.
 func TestAllEntriesModeIsNotReachableWithoutAuth(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -325,6 +334,7 @@ func TestAllEntriesModeIsNotReachableWithoutAuth(t *testing.T) {
 // mikroview issues, so it should fail loudly if someone narrows or
 // widens it without touching that row.
 func TestBearerTokenCanQueryAllEntries(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -340,6 +350,7 @@ func TestBearerTokenCanQueryAllEntries(t *testing.T) {
 
 // A bogus bearer token reaches nothing, mode or no mode.
 func TestInvalidBearerTokenCannotQueryAllEntries(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()

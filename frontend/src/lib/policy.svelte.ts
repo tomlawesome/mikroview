@@ -14,6 +14,7 @@
 // edges -- and the scene says which push is missing rather than drawing
 // a guess (the same honesty contract zones.svelte.ts documents).
 import { appState } from './state.svelte'
+import { isDynamicRule } from './dynamicRule'
 import { fetchRouterRules, type RouterFilterRule } from './api'
 
 export interface PolicyEdge {
@@ -166,7 +167,7 @@ class PolicyState {
     if (!deviceId) return null
     const rules = this.byDevice[deviceId]
     if (!rules) return null
-    return rules.filter((r) => r.disabled !== true).length
+    return rules.filter((r) => r.disabled !== true && !isDynamicRule(r)).length
   }
 
   edges = $derived.by(() => policyEdgesFromRules(this.pushed))

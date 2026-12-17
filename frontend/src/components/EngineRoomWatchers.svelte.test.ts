@@ -549,7 +549,7 @@ describe('try', () => {
     // outright rather than ignored.
     expect(api.replayDefinition).toHaveBeenCalledWith('port_scan', {
       threshold: 9,
-      window: '60s',
+      window: '1m0s',
     })
     // A trial is not an edit. Nothing about the definition the engine is
     // evaluating may change because someone asked a question about it.

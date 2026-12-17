@@ -4,11 +4,11 @@ package store
 
 import (
 	"net"
-	"net/netip"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/tomlawesome/mikroview/internal/clamp"
 	"github.com/tomlawesome/mikroview/internal/ipscope"
 )
 
@@ -46,22 +46,17 @@ var maxScannedPerQuery = 50_000
 var queryScanHook func()
 
 // clampLimit maps a caller-supplied limit onto [1, maxLimit] -- see
-// internal/audit/query.go's identical helper for why this is written as
-// plain comparisons.
+// clamp.Limit.
 func clampLimit(requested int) int {
-	if requested <= 0 {
-		return defaultLimit
-	}
-	if requested > maxLimit {
-		return maxLimit
-	}
-	return requested
+	return clamp.Limit(requested, defaultLimit, maxLimit)
 }
 
 // Scope restricts a query to only-internal or only-external addresses on
 // one side of a connection. ScopeAny (the zero value) applies no
 // restriction, so an unset Query field behaves exactly as before this was
 // added.
+//
+//apitype:export
 type Scope string
 
 const (
@@ -118,6 +113,8 @@ type Query struct {
 }
 
 // Result is the response to a Query.
+//
+//apitype:export EventsResult
 type Result struct {
 	Events  []Event `json:"events"`
 	HasMore bool    `json:"hasMore"`
@@ -367,15 +364,14 @@ func scopeMatches(home *ipscope.Scope, scope Scope, addr string) bool {
 	if scope == ScopeAny {
 		return true
 	}
-	ip, err := netip.ParseAddr(addr)
 	// A zoned address (2001:db8::1%eth0) matches neither internal nor
 	// external, as it did under net.ParseIP, which refuses the zone.
-	if err != nil || ip.Zone() != "" {
+	class, ok := home.ClassOf(addr)
+	if !ok {
 		return false
 	}
-	public := home.IsPublic(ip)
 	if scope == ScopeInternal {
-		return !public
+		return class == ipscope.Internal
 	}
-	return public // ScopeExternal
+	return class == ipscope.External // ScopeExternal
 }

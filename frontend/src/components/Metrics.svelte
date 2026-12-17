@@ -16,6 +16,7 @@
   // (EventsChart/FlagsChart) and the ranked-count cards are gone, their
   // magnitude answers rehoused in MetricsTotals.svelte -- the ledger,
   // which rounds 36-37 put above the Table's minutes and nowhere else.
+  import { authState } from '../lib/auth.svelte'
   import { appState } from '../lib/state.svelte'
   import { flagsState } from '../lib/flags.svelte'
   import { metricsPref, METRICS_VIEWS } from '../lib/metrics.svelte'
@@ -37,6 +38,8 @@
   let tops = $state<HourTopBucket[]>([])
 
   $effect(() => {
+    // #1610: no polling once sign-out has ended the session.
+    if (authState.sessionEnded) return
     let cancelled = false
     async function refresh() {
       try {

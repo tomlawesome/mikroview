@@ -25,6 +25,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tomlawesome/mikroview/internal/clamp"
 	"github.com/tomlawesome/mikroview/internal/store"
 )
 
@@ -32,6 +33,8 @@ import (
 // fallback, never neither (#243 section 1). A MAC-bound identity
 // survives its device's IP changing under DHCP; an IP-bound one does
 // not -- an accepted limitation, not a silent one (see MatchesSource).
+//
+//apitype:export WatchlistIdentity
 type Identity struct {
 	MAC string `json:"mac,omitempty"`
 	IP  string `json:"ip,omitempty"`
@@ -142,6 +145,8 @@ func (t Tuple) key(entryID string) string {
 // Count > 1 means every occurrence after the first was identical on
 // Tuple, and only its timestamps and count were updated in the log, not
 // a new Record written.
+//
+//apitype:export WatchlistMatch
 type Record struct {
 	ID        string      `json:"id"`
 	EntryID   string      `json:"entryId"`
@@ -231,13 +236,7 @@ const (
 )
 
 func clampLimit(n int) int {
-	if n <= 0 {
-		return DefaultLimit
-	}
-	if n > MaxLimit {
-		return MaxLimit
-	}
-	return n
+	return clamp.Limit(n, DefaultLimit, MaxLimit)
 }
 
 // Stats reports a store's current size, for the "this ceiling is real

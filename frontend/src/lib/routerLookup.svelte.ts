@@ -7,9 +7,12 @@ import {
   type RouterNatRule,
   type RouterTable,
 } from './api'
+import { decodeLogPrefix } from './fall.svelte'
 import { plainWords } from './plainWords'
 import { partitionNatTable, type NatEventFacts, type NatPartition } from './natMatch'
+import { AnchoredPopover } from './anchoredPopover.svelte'
 import { appState } from './state.svelte'
+import { operatorRules } from './dynamicRule'
 
 interface Anchor {
   x: number
@@ -66,8 +69,7 @@ interface NatLookupContext {
 //    could only be a display table; #445 kept the observation and noted
 //    that a filter line does not name its rule either -- the operator's
 //    log-prefix does, and it works identically on a NAT rule.
-class RouterLookupState {
-  anchor = $state<Anchor | null>(null)
+class RouterLookupState extends AnchoredPopover<Anchor> {
   mode = $state<RouterLookupMode>('rule')
   device = $state('')
   // #1195: the same router read "NAT rule — live-router" in the desktop
@@ -116,8 +118,8 @@ class RouterLookupState {
     this.open(rect, async () => {
       const table: RouterTable<RouterFilterRule> = await fetchRouterRules(device)
       this.available = table.available
-      this.tableSize = table.rules.length
-      this.rules = table.rules.filter((r) => prefixMatchesLabel(r.logPrefix, ruleLabel))
+      this.tableSize = operatorRules(table.rules).length
+      this.rules = operatorRules(table.rules).filter((r) => prefixMatchesLabel(r.logPrefix, ruleLabel))
     })
   }
 
@@ -132,7 +134,7 @@ class RouterLookupState {
   // same two modes, same wording -- only the surface differs.
   openNatInSheet(device: string, ctx: NatLookupContext) {
     this.prepareNat(device, ctx)
-    this.anchor = null
+    this.releaseAnchor()
     this.sheetOpen = true
     this.begin(this.loadNat(device, ctx))
   }
@@ -169,13 +171,7 @@ class RouterLookupState {
 
   private open(rect: DOMRect, load: () => Promise<void>) {
     this.sheetOpen = false
-  // Hold the stream while this is open (#413's "the stream holds while
-  // you edit", stated once for every row-anchored surface). Newest-at-top
-  // pushes rows down as events arrive, and a popover anchored to a row
-  // that keeps moving is hostile. Guarded on anchor so re-opening for a
-  // different token does not take a second hold it will never release.
-    if (this.anchor === null) appState.holdStream()
-    this.anchor = { x: rect.left, y: rect.bottom }
+    this.setAnchor({ x: rect.left, y: rect.bottom })
     this.begin(load)
   }
 
@@ -204,10 +200,8 @@ class RouterLookupState {
   }
 
   close() {
-    if (this.anchor === null) return
-    this.anchor = null
+    if (!this.releaseAnchor()) return
     this.sheetOpen = false
-    appState.releaseStream()
   }
 }
 
@@ -232,26 +226,14 @@ export function natChip(natMode: NatMode): string {
 // its prefix followed mikroview's own "<ACTION>|<slug>|" convention
 // (internal/routeros/prefix.go strips it, so ruleLabel is the inner
 // slug while the rule's configured log-prefix is the full "D|slug|"),
-// so that decode is the case that matters -- the verbatim comparison is
-// kept for completeness, not because the parser can currently produce
-// it.
-//
-// The code letters are the full set internal/routeros/prefix.go's
-// actionFromCode accepts, not just the four filter verdicts: M (mangle)
-// and N (NAT) became real codes in #437, and a NAT rule tagged
-// "N|port-fwd|" is exactly what #445's logged mode resolves through. A
-// list that stopped at "ADRL" would have made every logged NAT
-// translation report itself as unresolvable.
+// so that decode (decodeLogPrefix, the same rule as Go's) is the case
+// that matters -- the verbatim comparison is kept for completeness, not
+// because the parser can currently produce it. M (mangle) and N (NAT)
+// are real codes (#437, #445), and decodeLogPrefix knows them.
 function prefixMatchesLabel(logPrefix: string, label: string): boolean {
   if (label === '') return false
   if (logPrefix === label) return true
-  return (
-    logPrefix.length === label.length + 3 &&
-    'ADRLMN'.includes(logPrefix[0]) &&
-    logPrefix[1] === '|' &&
-    logPrefix.endsWith('|') &&
-    logPrefix.slice(2, -1) === label
-  )
+  return decodeLogPrefix(logPrefix)?.label === label
 }
 
 // ruleLabelFromLogPrefix is prefixMatchesLabel's inverse: given a pushed
@@ -266,8 +248,6 @@ function prefixMatchesLabel(logPrefix: string, label: string): boolean {
 // unnameable" reasoning internal/ingest/payload.go's FilterRule doc
 // states for the push side.
 export function ruleLabelFromLogPrefix(logPrefix: string): string | null {
-  if (logPrefix.length < 3 || logPrefix[1] !== '|' || !logPrefix.endsWith('|')) return null
-  if (!'ADRLMN'.includes(logPrefix[0])) return null
-  const slug = logPrefix.slice(2, -1)
-  return slug === '' ? null : slug
+  const label = decodeLogPrefix(logPrefix)?.label
+  return label ? label : null
 }

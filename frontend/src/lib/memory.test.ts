@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  MIB,
   TRACK_X0,
   bufferRow,
   bytesAtX,
@@ -19,7 +20,6 @@ import {
   trackX,
 } from './memory'
 
-const MIB = 1024 * 1024
 const MIN = 32 * MIB
 const MAX = 3584 * MIB // the 3.5 GiB host round 39 draws
 const BYTES_PER_EVENT = 624

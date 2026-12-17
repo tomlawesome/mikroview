@@ -6,16 +6,13 @@
 # `hold` appears and removes it shortly after `hold` goes, the same shape
 # quiet-host-apply.sh gives the real host.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$HERE/quiet-host.sh"
 
 TMP="$(mktemp -d)"
-FAKE_UNIT_PID=""
-cleanup() {
-  [ -n "$FAKE_UNIT_PID" ] && kill "$FAKE_UNIT_PID" 2>/dev/null
-  rm -rf "$TMP"
-}
+BG_PID=""
 trap cleanup EXIT
 
 export QH_MOUNT="$TMP/qh"
@@ -34,17 +31,9 @@ fake_unit() {
   done
 }
 fake_unit &
-FAKE_UNIT_PID=$!
+BG_PID=$!
 
 fail=0
-check() {
-  if [ "$1" = "$2" ]; then
-    echo "ok - $3"
-  else
-    echo "FAIL - $3: expected [$2] got [$1]"
-    fail=1
-  fi
-}
 
 # not mounted
 saved_mount="$QH_MOUNT"
@@ -52,7 +41,7 @@ export QH_MOUNT="$TMP/not-there"
 if "$SCRIPT" hold >/dev/null 2>"$TMP/err"; then
   echo "FAIL - hold should refuse when not mounted"; fail=1
 else
-  check "$?" "2" "not-mounted exits 2" || true
+  check_eq "$?" "2" "not-mounted exits 2" || true
   grep -q "is not mounted" "$TMP/err" && echo "ok - not-mounted message" || { echo "FAIL - not-mounted message"; fail=1; }
 fi
 export QH_MOUNT="$saved_mount"
@@ -69,9 +58,9 @@ grep -q "hold applied" "$TMP/hold.out" && echo "ok - hold applied" || { echo "FA
 if CI_JOB_ID=5678 QH_QUEUE_POLL_S=1 QH_QUEUE_MAX_S=2 "$SCRIPT" hold >"$TMP/hold2.out" 2>&1; then
   echo "FAIL - second hold should not be taken while the first is active"; fail=1
 else
-  check "$?" "3" "second hold gives up at the queue limit with exit 3"
+  check_eq "$?" "3" "second hold gives up at the queue limit with exit 3"
   grep -q "queued" "$TMP/hold2.out" && echo "ok - second hold queued first" || { echo "FAIL - second hold queued: $(cat "$TMP/hold2.out")"; fail=1; }
-  check "$(grep -m1 '^job=' "$QH_MOUNT/hold")" "job=1234" "the first job's hold is untouched"
+  check_eq "$(grep -m1 '^job=' "$QH_MOUNT/hold")" "job=1234" "the first job's hold is untouched"
 fi
 [ -z "$(find "$QH_MOUNT" -name '.hold.*')" ] && echo "ok - no temp flag left behind" || { echo "FAIL - temp flag left behind"; fail=1; }
 
@@ -86,7 +75,7 @@ sleep 1
 kill -TERM "$cancelled"
 wait "$cancelled" 2>/dev/null || true
 [ -z "$(find "$QH_MOUNT" -name '.hold.*')" ] && echo "ok - cancelled mid-queue leaves no temp flag behind" || { echo "FAIL - temp flag left behind after cancellation"; fail=1; }
-check "$(grep -m1 '^job=' "$QH_MOUNT/hold")" "job=1234" "the held job's hold is untouched by the cancellation"
+check_eq "$(grep -m1 '^job=' "$QH_MOUNT/hold")" "job=1234" "the held job's hold is untouched by the cancellation"
 
 # and takes the host once the first hold clears (orbit-base-image's build
 # holding it, say): never alongside it
@@ -94,7 +83,7 @@ check "$(grep -m1 '^job=' "$QH_MOUNT/hold")" "job=1234" "the held job's hold is 
 releaser=$!
 if CI_JOB_ID=5678 QH_QUEUE_POLL_S=1 "$SCRIPT" hold >"$TMP/hold3.out" 2>&1; then
   [ -f "$TMP/first-still-held" ] && echo "ok - second hold waited while the first was held" || { echo "FAIL - second hold did not wait"; fail=1; }
-  check "$(grep -m1 '^job=' "$QH_MOUNT/hold")" "job=5678" "second hold taken once the first cleared"
+  check_eq "$(grep -m1 '^job=' "$QH_MOUNT/hold")" "job=5678" "second hold taken once the first cleared"
 else
   echo "FAIL - second hold after the first cleared: $(cat "$TMP/hold3.out")"; fail=1
 fi
@@ -103,7 +92,7 @@ wait "$releaser"
 # the flag is gone but the host has not confirmed the release yet: still
 # queued, so the new hold cannot inherit the old one's start time
 CI_JOB_ID=5678 "$SCRIPT" release >/dev/null 2>&1
-kill "$FAKE_UNIT_PID"; wait "$FAKE_UNIT_PID" 2>/dev/null || true
+kill "$BG_PID"; wait "$BG_PID" 2>/dev/null || true
 printf 'concurrent=1 at 0 for job=4321\n' >"$QH_MOUNT/applied"
 if CI_JOB_ID=5678 QH_QUEUE_POLL_S=1 QH_QUEUE_MAX_S=2 "$SCRIPT" hold >"$TMP/hold4.out" 2>&1; then
   echo "FAIL - hold taken before the host confirmed the last release"; fail=1
@@ -120,12 +109,12 @@ printf 'job=77\nurl=\nstarted=%s\nexpires=9999999999\n' "$(date +%s)" >"$QH_MOUN
 if CI_JOB_ID=5678 QH_QUEUE_POLL_S=1 QH_QUEUE_MAX_S=2 "$SCRIPT" hold >"$TMP/hold5.out" 2>&1; then
   echo "FAIL - took over a hold the host had not applied yet"; fail=1
 else
-  check "$(grep -m1 '^job=' "$QH_MOUNT/hold")" "job=77" "a fresh, unapplied hold is not overwritten"
+  check_eq "$(grep -m1 '^job=' "$QH_MOUNT/hold")" "job=77" "a fresh, unapplied hold is not overwritten"
 fi
 rm -f "$QH_MOUNT/hold"
 
 fake_unit &
-FAKE_UNIT_PID=$!
+BG_PID=$!
 
 # hand it back to 1234 for the release checks below
 CI_JOB_ID=1234 "$SCRIPT" hold >/dev/null 2>&1
@@ -150,7 +139,7 @@ printf 'systemctl reload gitlab-runner exited 1 for job=9999 at %s\n' "$(date +%
 if CI_JOB_ID=9999 "$SCRIPT" hold >"$TMP/hold-failed.out" 2>&1; then
   echo "FAIL - hold should fail loudly when the host reports FAILED"; fail=1
 else
-  check "$?" "5" "a FAILED marker exits 5"
+  check_eq "$?" "5" "a FAILED marker exits 5"
   grep -q "systemctl reload gitlab-runner exited 1" "$TMP/hold-failed.out" \
     && echo "ok - hold reports the host's failure reason" \
     || { echo "FAIL - hold reports the host's failure reason: $(cat "$TMP/hold-failed.out")"; fail=1; }

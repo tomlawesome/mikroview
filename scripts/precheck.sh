@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
 #
-# The three local checks that CI runs and that are easiest to skip or get
+# The local checks that CI runs and that are easiest to skip or get
 # wrong before pushing. Run from anywhere; also `make precheck`.
 #
 #   1. gofmt -l over every tracked Go file. build, test and vet do NOT
@@ -9,16 +9,18 @@
 #      An empty file list is refused: a broken git makes `git ls-files`
 #      print nothing, gofmt then reads stdin, and the check "passes"
 #      having examined nothing (same guard as .gitlab-ci.yml, #908).
-#   2. go test ./... -- even for a frontend-only change, because
+#   2. go run ./scripts/apitypes -check: frontend/src/lib/api.gen.ts is
+#      what the Go API types generate (#1530).
+#   3. go test ./... -- even for a frontend-only change, because
 #      injection_sinks_test.go scans frontend/src as text.
-#   3. svelte-check against ./tsconfig.app.json, exactly as `make test`
+#   4. svelte-check against ./tsconfig.app.json, exactly as `make test`
 #      runs it. The default tsconfig.json is a solution file with no
 #      "include", so pointing at it reports 0 errors having checked nothing.
 #
 # Usage: scripts/precheck.sh [--dry-run]
 #   --dry-run   print each command prefixed "+ " and run nothing.
 #
-# Healthy result: all three steps pass and the last line is
+# Healthy result: all steps pass and the last line is
 # "precheck: all passed". Any failure exits non-zero at that step.
 set -euo pipefail
 
@@ -51,6 +53,9 @@ if [ "$DRY" != 1 ]; then
     exit 1
   fi
 fi
+
+echo "+ go run ./scripts/apitypes -check"
+[ "$DRY" = 1 ] || go run ./scripts/apitypes -check
 
 echo "+ go test ./..."
 [ "$DRY" = 1 ] || go test ./...

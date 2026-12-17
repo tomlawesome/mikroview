@@ -11,7 +11,8 @@
   // so a banner people can make go away forever is a banner that does
   // nothing.
   import { authState } from '../lib/auth.svelte'
-  import { HISTORY_HELD_WHILE_OFF, configProblemsState } from '../lib/configProblems.svelte'
+  import { HISTORY_HELD_WHILE_OFF_CODE } from '../lib/api.gen'
+  import { configProblemsState } from '../lib/configProblems.svelte'
   import { goToSection } from '../lib/sectionLink'
 
   // #1188: GET /api/config/problems is admin-gated server-side, so every
@@ -58,7 +59,7 @@
           {#if p.remediation}
             <span class="fix">{p.remediation}</span>
           {/if}
-          {#if p.code === HISTORY_HELD_WHILE_OFF}
+          {#if p.code === HISTORY_HELD_WHILE_OFF_CODE}
             <button type="button" class="go" onclick={() => goToSection('engineroom/disk')}>Go to the disk card</button>
           {/if}
         </p>

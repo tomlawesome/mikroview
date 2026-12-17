@@ -34,6 +34,7 @@
   import { deckCards, type DeckCard } from '../lib/deckCards'
   import { deckOrderState } from '../lib/deckOrder.svelte'
   import { deckCardMounted } from '../lib/deckMount'
+  import { LazyPage } from '../lib/lazyPage.svelte'
   import SceneBar from './SceneBar.svelte'
   import Fall from './Fall.svelte'
   import Metrics from './Metrics.svelte'
@@ -43,7 +44,6 @@
   import Docket from './Docket.svelte'
   import GhostRows from './GhostRows.svelte'
   import Entities from './Entities.svelte'
-  import EngineRoom from './EngineRoom.svelte'
   import Fleet from './Fleet.svelte'
   import LogEveryRule from './LogEveryRule.svelte'
 
@@ -82,29 +82,18 @@
   // The fetch is driven by the same mount rule as every other scene
   // above, so the deck's own 25% lookahead margin normally has the chunk
   // in hand before the card reaches the screen.
-  type MapModule = typeof import('./Topography.svelte')
-  let mapModule = $state<MapModule | undefined>(undefined)
-  let mapFailed = $state(false)
-  let mapLoading = false
+  //
+  // #1414: Settings is the next heaviest, and loads the same way.
+  const mapPage = new LazyPage(() => import('./Topography.svelte'))
+  const settingsPage = new LazyPage(() => import('./EngineRoom.svelte'))
 
-  async function loadMap() {
-    if (mapModule || mapLoading) return
-    mapLoading = true
-    mapFailed = false
-    try {
-      mapModule = await import('./Topography.svelte')
-    } catch {
-      // A chunk that never arrives -- offline, or a service worker
-      // holding a precache that no longer matches the deployed build --
-      // must say so and offer another go, not leave the card blank.
-      mapFailed = true
-    } finally {
-      mapLoading = false
-    }
-  }
+  const cardMounted = (key: string) => cards.some((c, i) => c.key === key && mounted(i))
 
   $effect(() => {
-    if (cards.some((c, i) => c.key === 'topography' && mounted(i))) void loadMap()
+    if (cardMounted('topography')) void mapPage.load()
+  })
+  $effect(() => {
+    if (cardMounted('engineroom')) void settingsPage.load()
   })
 
   let deckEl: HTMLElement | undefined
@@ -145,10 +134,25 @@
   // when the deck has actually arrived; the wheel, a finger and the
   // backstop still end it unconditionally.
   let rollTarget = 0
+  // Firefox cancels a roll started while the cards are still mounting: a
+  // scrollend arrives ~40ms later with the deck still at the top, and
+  // nothing started the roll again, so the rail named a card the deck
+  // never reached (#1427). Such a scrollend re-issues the roll toward the
+  // same target, at most this many times per roll.
+  const ROLL_RETRIES = 5
+  let rollRetries = 0
+  let rollBehavior: ScrollBehavior = 'smooth'
 
   function endRoll(ev?: Event) {
     if (!rolling) return
-    if (ev?.type === 'scrollend' && deckEl && Math.abs(deckEl.scrollTop - rollTarget) >= 2) return
+    if (ev?.type === 'scrollend' && deckEl && Math.abs(deckEl.scrollTop - rollTarget) >= 2) {
+      // Still ignored as the roll's end (#1248); only re-issued (#1427).
+      if (rollRetries < ROLL_RETRIES) {
+        rollRetries++
+        deckEl.scrollTo({ top: rollTarget, behavior: rollBehavior })
+      }
+      return
+    }
     clearTimeout(rollTimer)
     rolling = false
     rollEndedAt = performance.now()
@@ -188,9 +192,11 @@
     if (Math.abs(top - deckEl.scrollTop) < 2) return
     rolling = true
     rollTarget = top
+    rollRetries = 0
     clearTimeout(rollTimer)
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-    deckEl.scrollTo({ top, behavior: reduced ? 'auto' : 'smooth' })
+    rollBehavior = reduced ? 'auto' : 'smooth'
+    deckEl.scrollTo({ top, behavior: rollBehavior })
     rollTimer = setTimeout(() => endRoll(), ROLL_BACKSTOP_MS)
   })
 
@@ -244,7 +250,72 @@
     for (const el of Object.values(cardEls)) if (el) observer.observe(el)
     return () => observer.disconnect()
   })
+
+  // #1425: the name rail tightens with the deck's height (CSS), then
+  // rolls itself when even the tightest spacing does not fit. Rolls the
+  // rail's own scrollTop only -- never scrollIntoView, which can scroll
+  // ancestors (#1423) -- by the least that shows a name plus a peek of
+  // its neighbour.
+  const RAIL_PEEK = 44
+  let railEl = $state<HTMLElement>()
+
+  function railFades() {
+    const rail = railEl
+    if (!rail) return
+    const more = rail.scrollHeight > rail.clientHeight + 1
+    rail.classList.toggle('cut-top', more && rail.scrollTop > 2)
+    rail.classList.toggle('cut-bottom', more && rail.scrollTop + rail.clientHeight < rail.scrollHeight - 2)
+  }
+
+  function revealName(b: Element | null | undefined) {
+    const rail = railEl
+    if (!rail || !b) return
+    if (rail.scrollHeight > rail.clientHeight + 1) {
+      const r = rail.getBoundingClientRect()
+      const q = b.getBoundingClientRect()
+      let t = rail.scrollTop
+      if (q.top - RAIL_PEEK < r.top) t += q.top - RAIL_PEEK - r.top
+      else if (q.bottom + RAIL_PEEK > r.bottom) t += q.bottom + RAIL_PEEK - r.bottom
+      t = Math.max(0, Math.min(t, rail.scrollHeight - rail.clientHeight))
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      rail.scrollTo({ top: t, behavior: reduce ? 'auto' : 'smooth' })
+    }
+    railFades()
+  }
+
+  // On a change of current card, and again after the name's 350 ms grow.
+  $effect(() => {
+    void activeIndex
+    void cards
+    const rail = railEl
+    if (!rail) return
+    const reveal = () => revealName(rail.children[activeIndex])
+    reveal()
+    const t = setTimeout(reveal, 400)
+    const ro = new ResizeObserver(() => {
+      reveal()
+    })
+    ro.observe(rail)
+    return () => {
+      clearTimeout(t)
+      ro.disconnect()
+    }
+  })
 </script>
+
+{#snippet lazyCard(page: LazyPage, name: string)}
+  {#if page.component}
+    {@const Page = page.component}
+    <Page />
+  {:else if page.failed}
+    <div class="page-failed">
+      <FailureLine verb="load" thing={name} said="" />
+      <button onclick={page.load}>Try again</button>
+    </div>
+  {:else}
+    <GhostRows label={`Loading ${name}…`} rows={4} />
+  {/if}
+{/snippet}
 
 <!-- The deck and its rail are two columns of one row (#1042): the rail
      used to be `position: fixed`, floating over every scene, which is
@@ -270,17 +341,7 @@
             <SceneBar scene={card.views.includes(appState.view) ? appState.view : card.views[0]} />
             <div class="card-body">
               {#if card.key === 'topography'}
-                {#if mapModule}
-                  {@const Topography = mapModule.default}
-                  <Topography />
-                {:else if mapFailed}
-                  <div class="map-failed">
-                    <FailureLine verb="load" thing="the map" said="" />
-                    <button onclick={loadMap}>Try again</button>
-                  </div>
-                {:else}
-                  <GhostRows label="Loading the map…" rows={4} />
-                {/if}
+                {@render lazyCard(mapPage, 'the map')}
               {:else if card.key === 'metrics'}
                 <Metrics />
               {:else if card.key === 'live'}
@@ -292,7 +353,7 @@
               {:else if card.key === 'entities'}
                 <Entities />
               {:else if card.key === 'engineroom'}
-                <EngineRoom />
+                {@render lazyCard(settingsPage, 'Settings')}
               {:else if card.key === 'fleet'}
                 <Fleet />
               {:else if card.key === 'log-every-rule'}
@@ -311,13 +372,14 @@
        (the build had drawn `vertical-rl` here, rotating the letters the
        opposite way round). The in-view name grows and brightens in the
        same beat as the roll. -->
-  <nav class="roll-rail" aria-label="The deck">
+  <nav class="roll-rail" aria-label="The deck" bind:this={railEl} onscroll={railFades}>
     {#each cards as card, i (card.key)}
       <button
         class="rail-name"
         class:on={i === activeIndex}
         onclick={() => rollTo(card)}
         aria-current={i === activeIndex ? 'page' : undefined}
+        onfocus={(e) => revealName(e.currentTarget)}
       >
         {card.name}
       </button>
@@ -327,6 +389,7 @@
 
 <style>
   .deck-shell {
+    container: deck / size;
     flex: 1;
     display: flex;
     min-height: 0;
@@ -380,10 +443,10 @@
     min-height: 0;
   }
 
-  /* #1033: the map chunk failing to arrive is the one state the deck
+  /* #1033: a page's chunk failing to arrive is the one state the deck
      cannot draw its way out of, so it gets a plain centred message and
      a retry rather than an empty card. */
-  .map-failed {
+  .page-failed {
     flex: 1;
     display: flex;
     flex-direction: column;
@@ -408,11 +471,21 @@
        padding, the widest (in-view) name and the padding again. */
     flex: none;
     align-self: center;
+    /* #1425: never taller than the deck shell, and tightens as the deck
+       gets shorter: the gaps ease from 18px to 10px and the letter spacing
+       from 0.18em to 0.12em between deck heights of 658px (the tightest
+       rail with "Log every rule" current, the tallest name) and 760px
+       (its natural height, 759px, at 18px). Measured in the app's own
+       font; no steps, so nothing jumps when the banner appears. Below
+       658px the rail scrolls itself. */
+    max-height: 100%;
+    overflow-y: auto;
+    scrollbar-width: none;
     width: 30px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 18px;
+    gap: clamp(10px, calc(10px + (100cqh - 658px) * 0.0784), 18px);
     padding: 10px 4px 10px 8px;
     /* Its own stacking context, so the browser hit-tests the rail
        first and stops there. The pointer rests on the rail after every
@@ -426,6 +499,7 @@
   }
 
   .rail-name {
+    flex: none;
     writing-mode: sideways-lr;
     background: transparent;
     border: none;
@@ -433,13 +507,26 @@
     font-family: var(--font-mono);
     font-size: 10px;
     font-weight: 600;
-    letter-spacing: 0.18em;
+    letter-spacing: clamp(0.12em, calc(0.12em + (100cqh - 658px) * 0.00588), 0.18em);
     text-transform: uppercase;
     color: var(--fg-dim);
     cursor: pointer;
     transition:
       font-size 0.35s,
       color 0.35s;
+  }
+
+  .roll-rail::-webkit-scrollbar {
+    display: none;
+  }
+  .roll-rail:global(.cut-top) {
+    mask-image: linear-gradient(to bottom, transparent 0, #000 44px);
+  }
+  .roll-rail:global(.cut-bottom) {
+    mask-image: linear-gradient(to top, transparent 0, #000 44px);
+  }
+  .roll-rail:global(.cut-top.cut-bottom) {
+    mask-image: linear-gradient(to bottom, transparent 0, #000 44px, #000 calc(100% - 44px), transparent 100%);
   }
 
   .rail-name:hover {

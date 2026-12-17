@@ -23,9 +23,7 @@
 //
 // Shares one instance with every other scenario in this directory.
 
-import { session, feedSyslog, check, done, goTo, eventsTotal, waitForEventsTotal } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, feedSyslog, check, done, goTo, eventsTotal, waitForEventsTotal, URL_BASE } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 

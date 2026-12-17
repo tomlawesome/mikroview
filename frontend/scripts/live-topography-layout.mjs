@@ -11,35 +11,9 @@
 // units. Long host names, deliberately too: the reproduction on #699 saw
 // hosts render as bare IPs, which understated how far the row overran.
 
-import { session, check, done, feedRaw, feedPortScan, waitForFlag, tokenMint } from './live-browser.mjs'
+import { session, check, done, feedRaw, feedPortScan, waitForFlag, tokenMint, api, push, URL_BASE, waitForSettle, REQUESTED_WITH } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 const { page, consoleErrors } = await session()
-
-/**
- * Poll a selector's own transform+opacity signature until it stops
- * changing -- the real end of Topography.svelte's camera transitions
- * (`.camera { transition: transform 0.35s ease }`, and 0.55s opacity
- * fades on its child layers), not a guessed margin over them.
- */
-async function waitForSettle(selector, timeoutMs = 2000) {
-  const read = () =>
-    page.evaluate((sel) => {
-      const el = document.querySelector(sel)
-      if (!el) return null
-      const cs = getComputedStyle(el)
-      return cs.transform + '|' + cs.opacity
-    }, selector)
-  let last = await read()
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    await page.waitForTimeout(50)
-    const cur = await read()
-    if (cur === last && cur !== null) return cur
-    last = cur
-  }
-  return last
-}
 
 let DEVICE
 for (let i = 0; i < 40 && !DEVICE; i++) {
@@ -50,19 +24,10 @@ for (let i = 0; i < 40 && !DEVICE; i++) {
 check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`)
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-topo-layout', kind: 'ingest', device: DEVICE }),
 })
 const token = (await tokenRes.json()).value
-
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
 
 const LANES = [
   { iface: 'bridge-lan', cidr: '10.0.10.1/24', comment: 'LAN' },
@@ -73,7 +38,7 @@ const LANES = [
 ]
 
 check(
-  (await push({
+  (await push(token, {
     kind: 'ip-address',
     page: 1,
     pages: 1,
@@ -108,7 +73,7 @@ LANES.forEach((l, li) => {
     })
   })
 })
-check((await push({ kind: 'dhcp-lease', page: 1, pages: 1, records: leases })) === 200, 'the lease table names the hosts')
+check((await push(token, { kind: 'dhcp-lease', page: 1, pages: 1, records: leases })) === 200, 'the lease table names the hosts')
 
 // A rule table too: without one the coverage material stays in its
 // waiting-for-data state and no boundary is ever drawn dark, so the
@@ -116,7 +81,7 @@ check((await push({ kind: 'dhcp-lease', page: 1, pages: 1, records: leases })) =
 // collide. Guest is deliberately left with no outbound log rule, so one
 // lane really is dark.
 check(
-  (await push({
+  (await push(token, {
     kind: 'filter-rule',
     page: 1,
     pages: 1,
@@ -173,27 +138,19 @@ feedPortScan(20, '10.0.20.20')
 feedPortScan(20, '10.0.10.21')
 feedPortScan(20, '203.0.113.77')
 
-async function api(method, path, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  // A 204 (every DELETE since #1538) carries no body to parse.
-  return { status: res.status(), body: res.status() < 400 && res.status() !== 204 ? await res.json() : null }
-}
-const watchLan = await api('POST', '/api/definitions', {
+const watchLan = await api(page.request, 'POST', '/api/definitions', {
   name: 'live layout watch lan',
   intent: 'expectation',
   kind: 'declarative',
   expectation: { source: { ip: '10.0.10.20' }, ports: [22] },
 })
-const watchWan = await api('POST', '/api/definitions', {
+const watchWan = await api(page.request, 'POST', '/api/definitions', {
   name: 'live layout watch wan',
   intent: 'expectation',
   kind: 'declarative',
   expectation: { source: { ip: '203.0.113.9' }, ports: [443] },
 })
+check(watchLan.status === 201 && watchWan.status === 201, `both watches are created (${watchLan.status}, ${watchWan.status})`)
 const watchIds = [watchLan.body?.id, watchWan.body?.id]
 
 // The aggregate bars read live async detection, not just the feed calls
@@ -250,7 +207,7 @@ for (const width of WIDTHS) {
   await page.waitForSelector('[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
   await page.locator('[data-card="topography"] .altitude input[type="range"]').fill('2')
   await page.waitForSelector('[data-card="topography"] .zone .isl', { timeout: 15000 })
-  await waitForSettle('[data-card="topography"] .zone .isl')
+  await waitForSettle(page, '[data-card="topography"] .zone .isl')
   const m = await measure()
   const at = `at ${width} wide`
 
@@ -346,7 +303,7 @@ for (const width of WIDTHS) {
 
   // 6. clients: layers added, nothing clipped off the stage.
   await slider.fill('0')
-  await waitForSettle('[data-card="topography"] .camera')
+  await waitForSettle(page, '[data-card="topography"] .camera')
   const clients = await page.evaluate(() => {
     const card = document.querySelector('[data-card="topography"]')
     const svg = card.querySelector('.stage svg')
@@ -369,7 +326,7 @@ for (const width of WIDTHS) {
   await page.screenshot({ path: `${OUT}/clients-${width}.png` })
 
   await slider.fill('2')
-  await waitForSettle('[data-card="topography"] .camera')
+  await waitForSettle(page, '[data-card="topography"] .camera')
 
   // Round 49 (#1016) deleted the lens row, and `.wlens2` with it. This
   // block used to switch to the coverage lens and repeat the same
@@ -407,7 +364,7 @@ for (const width of WIDTHS) {
 // scenario made would otherwise be inherited by any later scenario that
 // counts them exactly.
 for (const id of watchIds) {
-  if (id) await api('DELETE', `/api/definitions/${id}`)
+  if (id) await api(page.request, 'DELETE', `/api/definitions/${id}`)
 }
 
 check(consoleErrors.length === 0, `no console errors (${consoleErrors.slice(0, 3).join(' | ')})`)

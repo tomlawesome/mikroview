@@ -76,46 +76,36 @@ func golden(t *testing.T, name, got string) {
 	}
 }
 
-// The drawn differences between 7.24.4 and 7.19.4, byte for byte, for
-// Emerging Threats on its own (BUILD.md part 4): http-max-redirect-count
-// and an :onerror flag on 7.19.4, :continue and days= on 7.24.4. The
-// golden files were pasted into real CHRs by scripts/live-blocklist-chr.sh
-// (the 7.22.3 run carries 7.19.4's shape bar :continue and redirects).
+// The drawn differences between 7.24.4 and the 7.23 floor, byte for byte,
+// for Emerging Threats on its own (BUILD.md part 4): days= on 7.24.4 and
+// not on 7.23. The golden files were pasted into real CHRs by
+// scripts/live-blocklist-chr.sh.
 func TestBlocklistBlockExactText(t *testing.T) {
-	for _, tc := range []struct {
-		version string
-		days    bool
-	}{{"7.24.4", true}, {"7.19.4", false}} {
-		b := mustBlock(t, BlocklistRequest{Device: "rb5009", RouterOSVersion: tc.version, Lists: []BlocklistChoice{defaultChoice(t, "et", tc.days)}})
-		golden(t, "blocklist-et-"+tc.version+".rsc", b.CopyText()+"\n")
-	}
+	// Only 7.24.4 has a golden file: a second one would repeat the list's
+	// addresses, and the 7.23 text is pinned by the checks below.
+	b := mustBlock(t, BlocklistRequest{Device: "rb5009", RouterOSVersion: "7.24.4", Lists: []BlocklistChoice{defaultChoice(t, "et", true)}})
+	golden(t, "blocklist-et-7.24.4.rsc", b.CopyText()+"\n")
 
 	new, old := mustBlock(t, BlocklistRequest{RouterOSVersion: "7.24.4", Lists: []BlocklistChoice{defaultChoice(t, "et", true)}}).CopyText(),
-		mustBlock(t, BlocklistRequest{RouterOSVersion: "7.19.4", Lists: []BlocklistChoice{defaultChoice(t, "et", false)}}).CopyText()
+		mustBlock(t, BlocklistRequest{RouterOSVersion: "7.23", Lists: []BlocklistChoice{defaultChoice(t, "et", false)}}).CopyText()
 	for _, c := range []struct {
 		text     string
 		on724    bool
-		on719    bool
+		on723    bool
 		whatItIs string
 	}{
-		{"http-max-redirect-count=2", false, true, "the redirect count, set by hand before 7.22 made 2 the default"},
-		{":continue", true, false, ":continue, new in 7.22"},
-		{":set ok false", false, true, "the :onerror flag that stands in for :continue before 7.22"},
+		{"http-max-redirect-count=2", false, false, "the redirect count, now the default on every supported release"},
+		{":continue", true, true, ":continue, on every supported release"},
+		{":set ok false", false, false, "the :onerror flag that stood in for :continue"},
 		{"days=mon,tue,wed,thu,fri", true, false, "scheduler days, new in 7.24"},
-		{"check-certificate=yes", true, true, "a verified fetch, on every router with built-in roots (7.19)"},
+		{"check-certificate=yes", true, true, "a verified fetch, on every supported release"},
 	} {
 		if strings.Contains(new, c.text) != c.on724 {
 			t.Errorf("7.24.4: %s (%q) present = %v, want %v", c.whatItIs, c.text, !c.on724, c.on724)
 		}
-		if strings.Contains(old, c.text) != c.on719 {
-			t.Errorf("7.19.4: %s (%q) present = %v, want %v", c.whatItIs, c.text, !c.on719, c.on719)
+		if strings.Contains(old, c.text) != c.on723 {
+			t.Errorf("7.23: %s (%q) present = %v, want %v", c.whatItIs, c.text, !c.on723, c.on723)
 		}
-	}
-	// 7.18 has no built-in roots, so a checked fetch would fail every
-	// time; it goes unchecked there rather than never loading.
-	floor := mustBlock(t, BlocklistRequest{RouterOSVersion: "7.18.2", Lists: []BlocklistChoice{defaultChoice(t, "et", false)}}).CopyText()
-	if strings.Contains(floor, "check-certificate") {
-		t.Error("7.18.2 fetches with check-certificate, which fails with no root store to check against")
 	}
 }
 
@@ -250,16 +240,16 @@ func TestBlocklistPushPartPreviewsOneLine(t *testing.T) {
 }
 
 // Every console command in the block is one line: a pasted line break
-// inside quotes is lost before 7.19 (scriptSource).
+// inside quotes is lost on older consoles (scriptSource).
 func TestBlocklistStepsAreOneLineEach(t *testing.T) {
-	b := mustBlock(t, BlocklistRequest{RouterOSVersion: "7.18.2", Lists: allDefaults(t, false), Push: testPush})
+	b := mustBlock(t, BlocklistRequest{RouterOSVersion: "7.23", Lists: allDefaults(t, false), Push: testPush})
 	steps := b.Steps()
 	if strings.Join(steps, "\n") != b.CopyText() {
 		t.Error("the copied block is not its steps joined by line breaks")
 	}
 	for _, s := range steps {
 		if strings.Contains(s, "\n") {
-			t.Errorf("a step spans lines, which 7.18 would join into one:\n%.200s", s)
+			t.Errorf("a step spans lines, which an older console would join into one:\n%.200s", s)
 		}
 	}
 }
@@ -492,10 +482,9 @@ func TestBlocklistLogPrefixesFitAndParse(t *testing.T) {
 
 // The loader's own pitfalls, each met on a real CHR.
 func TestBlocklistLoaderAvoidsTheTrapsMetOnTheRouter(t *testing.T) {
-	for _, v := range []string{"7.18.2", "7.24.4"} {
-		feat, _ := FeaturesFor(v)
+	for _, v := range []string{"7.23", "7.24.4"} {
 		for _, l := range blcatalogue.Lists() {
-			src := loaderScript(l, BlocklistChoice{Key: l.Key, IPv6: l.IPv6}, feat)
+			src := loaderScript(l, BlocklistChoice{Key: l.Key, IPv6: l.IPv6})
 			// Inside [find ...], $list is the item's own list property,
 			// not the script's local: [find list=$list] matched every
 			// entry on the router and the swap removed them all (7.24.4).
@@ -508,13 +497,13 @@ func TestBlocklistLoaderAvoidsTheTrapsMetOnTheRouter(t *testing.T) {
 			if strings.Contains(src, `$line = ""`) {
 				t.Errorf("%s on %s: tests a blank line with = \"\"", l.Key, v)
 			}
-			// 7.18.2 cannot shift an IPv6 value.
+			// 7.18.2 could not shift an IPv6 value; kept out of the loader.
 			if strings.Contains(src, "ffff:ffff") {
 				t.Errorf("%s on %s: shifts an IPv6 mask", l.Key, v)
 			}
-			// :continue is 7.22's; before it the loop must not use it.
-			if strings.Contains(src, ":continue") != feat.LoopContinue {
-				t.Errorf("%s on %s: :continue present = %v", l.Key, v, !feat.LoopContinue)
+			// Every supported release has :continue, and the loop uses it.
+			if !strings.Contains(src, ":continue") || strings.Contains(src, ":set ok false") {
+				t.Errorf("%s on %s: the loop does not skip a bad line with :continue", l.Key, v)
 			}
 			// Nothing a list holds is ever run as script.
 			if strings.Contains(src, ":parse") || strings.Contains(src, ":execute") {
@@ -637,7 +626,7 @@ func parseEntry(a string) (netip.Prefix, error) {
 // The page shows every command with its sources folded; folding must
 // cut nothing else.
 func TestBlocklistShownFoldsOnlySources(t *testing.T) {
-	b := mustBlock(t, BlocklistRequest{RouterOSVersion: "7.19.4", Lists: allDefaults(t, false), Push: testPush})
+	b := mustBlock(t, BlocklistRequest{RouterOSVersion: "7.23", Lists: allDefaults(t, false), Push: testPush})
 	for _, p := range b.Parts {
 		// Part 1 previews its first step alone (TestBlocklistPushPartPreviewsOneLine).
 		if p.Ink != "push" && len(p.Shown) != len(p.Steps) {
@@ -686,15 +675,15 @@ func TestBlocklistShownFoldsOnlySources(t *testing.T) {
 			}
 		}
 	}
-	// The drawn version tokens on 7.19.4: the redirect count and the
-	// :onerror flag in the first loader's fold.
+	// The drawn version tokens on 7.23: the first loader's fold marks only
+	// :deserialize.
 	var marked []string
 	for _, s := range b.Parts[1].Fold {
 		if s.Mark == MarkVersion {
 			marked = append(marked, s.Text)
 		}
 	}
-	if strings.Join(marked, " ") != "http-max-redirect-count=2 :deserialize from=json :onerror" {
+	if strings.Join(marked, " ") != ":deserialize from=json" {
 		t.Errorf("first loader's fold marks %q", marked)
 	}
 }

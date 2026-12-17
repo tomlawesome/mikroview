@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Round 9 — the list beside the block (#1587)</title>
+<style>
+/*SHARED_CSS*/
+
+  /* ---------- AS: the list beside the block ---------- */
+  .vB .split {
+    display: grid; grid-template-columns: minmax(0, 1fr) 576px; column-gap: 36px;
+    align-items: start; margin-top: 14px;
+  }
+  .vB .srow {
+    grid-template-columns: 14px auto minmax(0, 1fr) auto;
+    grid-template-areas: 'cb nm un rf' '. ds ds ds';
+    row-gap: 1px; padding: 7px 10px 8px 13px;
+  }
+  .panel.vB:not(.vP) .un { justify-self: end; white-space: nowrap; }
+  /* Copy is the pill beside the count here, so the block keeps its whole
+     width and the file's 72-column lines do not wrap. */
+  .vB pre.script { border-right: 1px solid var(--border); border-radius: 6px; }
+  /* the block rides beside the list as it scrolls */
+  .vB .side { position: sticky; top: 76px; }
+  .vB .side .tally { margin: 0 0 8px; }
+  .vB .empty { margin: 4px 0 0; max-width: 44ch; font-size: 12.5px; line-height: 1.5; color: var(--fg-dim); }
+  /* phone: the same block rides the bottom edge instead of the right */
+  .phone.view { height: 780px; overflow: hidden; position: relative; padding-bottom: 0; }
+  .phone.view .og { border-bottom: 0; border-radius: 10px 10px 0 0; }
+  .vP.vB .dock {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    background: var(--bg-elevated);
+    border-top: 1px solid var(--hair-2);
+    border-radius: 0 0 21px 21px;
+    padding: 10px 16px 14px;
+    box-shadow: 0 -14px 24px rgba(6, 8, 14, 0.7);
+  }
+  .vP.vB .dockbar { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--fg-muted); }
+  .vP.vB .dockbar b { color: var(--fg); }
+  .vP.vB .dockbar .dot { color: var(--fg-dim); }
+  .vP.vB .dockbar .p { margin-left: auto; }
+  .vP.vB .dock .blockwrap { margin-top: 10px; }
+  .vP.vB .dock pre.script { max-height: 400px; }
+
+</style>
+</head>
+<body>
+
+<div class="concept">
+  <b>ROUND 9 · AS</b>
+  <span>new settings as a tickable list on the left; the block builds beside it and stays in view (#1587)</span>
+  <a href="index.html">round 9 index</a>
+</div>
+
+<section class="scene" id="s1">
+  <div class="scene-tag"><b>s1</b> 29 new settings after 0.6.1 → 0.7.1, none ticked</div>
+  <div class="sheet">
+    <div class="og">
+      <div class="stsection stub"><h3>ingest</h3><p>syslog-tls :6514 · receiving — the group above, not redrawn</p></div>
+      <div class="stsection panel vB" data-cfg='{"v":"B","keys":"all"}'></div>
+      <div class="stsection stub"><h3>config</h3><p>config.yaml · open the config editor — the group below, not redrawn</p></div>
+    </div>
+  </div>
+  <p class="anno"><b>The list on the left, the block on the right.</b> Rows are two lines: the key with its default and reference link, then what it does. With nothing ticked the right side is one sentence saying what will land there. Nothing is drawn that is not there yet, so there is no empty box.</p>
+</section>
+
+<section class="scene" id="s2">
+  <div class="scene-tag"><b>s2</b> three ticked, the block showing — and the file group opened, so all 29 rows are drawn</div>
+  <div class="sheet">
+    <div class="og">
+      <div class="stsection stub"><h3>ingest</h3><p>syslog-tls :6514 · receiving — the group above, not redrawn</p></div>
+      <div class="stsection panel vB" data-cfg='{"v":"B","keys":"all","ticked":["reputation","networks","log"],"open":true}'></div>
+      <div class="stsection stub"><h3>config</h3><p>config.yaml · open the config editor — the group below, not redrawn</p></div>
+    </div>
+  </div>
+  <p class="anno"><b>The block fills as you tick</b>, and stays beside the list while it scrolls, so a tick at row 25 shows its lines without a trip to the foot of the page. Copy sits with the count, directly over the block, and only there. The cost is height: two-line rows make the open list about half as tall again as the other direction's.</p>
+</section>
+
+<section class="scene" id="s3">
+  <div class="scene-tag"><b>s3</b> 2 new settings — nothing ticked, then both</div>
+  <div class="sheet">
+    <div class="og">
+      <div class="stsection stub"><h3>ingest</h3><p>syslog-tls :6514 · receiving — the group above, not redrawn</p></div>
+      <div class="stsection panel vB" data-cfg='{"v":"B","keys":["publicUrl","seen"]}'></div>
+      <div class="stsection stub"><h3>config</h3><p>config.yaml · open the config editor — the group below, not redrawn</p></div>
+    </div>
+    <div class="gapabove"></div>
+    <div class="og">
+      <div class="stsection stub"><h3>ingest</h3><p>syslog-tls :6514 · receiving — the group above, not redrawn</p></div>
+      <div class="stsection panel vB" data-cfg='{"v":"B","keys":["publicUrl","seen"],"ticked":["publicUrl","seen"]}'></div>
+      <div class="stsection stub"><h3>config</h3><p>config.yaml · open the config editor — the group below, not redrawn</p></div>
+    </div>
+  </div>
+  <p class="anno"><b>Two settings</b>: the same two columns, with no groups. The right side is mostly empty until a tick, which is the price of keeping the block's place fixed.</p>
+</section>
+
+<section class="scene" id="s4">
+  <div class="scene-tag"><b>s4</b> at 390 px</div>
+  <div class="sheet">
+    <div class="cuts">
+<div>
+        <div class="cutlab"><span class="lab">390 px · three ticked, the bar</span></div>
+        <div class="phone view"><div class="og"><div class="stsection panel vP vB" data-cfg='{"v":"PB","keys":"all","ticked":["reputation","networks","log"]}'></div></div></div>
+      </div>
+<div>
+        <div class="cutlab"><span class="lab">390 px · the bar opened</span></div>
+        <div class="phone view"><div class="og"><div class="stsection panel vP vB" data-cfg='{"v":"PB","keys":"all","ticked":["reputation","networks","log"],"sheet":true}'></div></div></div>
+      </div>
+<div>
+        <div class="cutlab"><span class="lab">390 px · 2 settings, none ticked</span></div>
+        <div class="phone "><div class="og"><div class="stsection panel vP vB" data-cfg='{"v":"PB","keys":["publicUrl","seen"]}'></div></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="anno"><b>On a phone the block rides the bottom edge instead</b>: a bar with the count and Copy once anything is ticked, which opens to show the block. With nothing ticked there is no bar.</p>
+</section>
+
+<script>
+  const DATA = /*DATA*/;
+/*SHARED_JS*/
+</script>
+</body>
+</html>

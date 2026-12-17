@@ -11,7 +11,7 @@ import {
 } from './natMatch'
 
 function rule(over: Partial<RouterNatRule> = {}): RouterNatRule {
-  return { ordinal: 0, comment: '', chain: 'srcnat', action: 'masquerade', ...over }
+  return { logPrefix: '', toAddresses: '', toPorts: '', dstPort: '', protocol: '', inInterface: '', inInterfaceList: '', outInterface: '', srcAddress: '', dstAddress: '', disabled: false, dynamic: false, ordinal: 0, comment: '', chain: 'srcnat', action: 'masquerade', ...over }
 }
 
 // A srcnat translation, of the shape internal/routeros/parser.go

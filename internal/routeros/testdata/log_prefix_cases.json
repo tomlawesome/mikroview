@@ -1,0 +1,23 @@
+[
+  {"prefix": "D|a|b|", "decodes": true, "action": "drop", "label": "a"},
+  {"prefix": "D|drop|", "decodes": true, "action": "drop", "label": "drop"},
+  {"prefix": "A|accept|", "decodes": true, "action": "accept", "label": "accept"},
+  {"prefix": "R|reject|", "decodes": true, "action": "reject", "label": "reject"},
+  {"prefix": "L|log|", "decodes": true, "action": "log", "label": "log"},
+  {"prefix": "M|mark-conn|", "decodes": true, "action": "marked", "label": "mark-conn"},
+  {"prefix": "N|masq|", "decodes": true, "action": "natted", "label": "masq"},
+  {"prefix": "D||", "decodes": true, "action": "drop", "label": ""},
+  {"prefix": "D|a", "decodes": false},
+  {"prefix": "X|a|", "decodes": false},
+  {"prefix": "", "decodes": false},
+  {"prefix": "D", "decodes": false},
+  {"prefix": "|a|", "decodes": false},
+  {"prefix": "d|a|", "decodes": false},
+  {"prefix": " D|a|", "decodes": false},
+  {"prefix": "D|a b|", "decodes": true, "action": "drop", "label": "a b"},
+  {"prefix": "D|web-443|", "decodes": true, "action": "drop", "label": "web-443"},
+  {"prefix": "A|abcdefghijkl|", "decodes": true, "action": "accept", "label": "abcdefghijkl"},
+  {"prefix": "D|a|b", "decodes": true, "action": "drop", "label": "a"},
+  {"prefix": "D|", "decodes": false},
+  {"prefix": "D|a|b|c|", "decodes": true, "action": "drop", "label": "a"}
+]

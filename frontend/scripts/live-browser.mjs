@@ -23,7 +23,8 @@ import path from 'path'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
-const URL_BASE = process.env.MV_URL
+// Exported so a scenario reads the instance address from one place.
+export const URL_BASE = process.env.MV_URL
 const USER = process.env.MV_USER
 const PASS = process.env.MV_PASS
 
@@ -664,6 +665,10 @@ export async function goTo(page, label, { unfold = true } = {}) {
       // them before its own first assertion (#692, #667).
       await page.click(`.card[data-card="${scene.card}"] [role="tab"]:text-is("${scene.tab}")`)
     }
+    // Settings loads the first time it is opened (#1414), so the card can
+    // be centred with only its placeholder in it. The ingest section is
+    // drawn as soon as the page itself is.
+    if (scene.card === 'engineroom') await page.waitForSelector('#engineroom-ingest', { state: 'attached' })
     // Every arrival at the stream, not just the first. FilterBar's
     // `expanded` is component-local $state(false), so the card comes back
     // folded each time the deck rolls away and back -- it does not
@@ -869,13 +874,13 @@ export async function advanceTestClock(request, advance) {
   return { status: 200, now }
 }
 
-// The read-check-write of COUNTER_FILE runs under a mkdir lock
-// (`totp-last-counter.lock`, #1466), the same scheme as fresh_totp_code in
-// scripts/seed-demo.py, so the two exclude each other. A lock older than
+// A file in $MV_DIR that several processes read and write is used under a
+// mkdir lock (`<file>.lock`, #1466), the same scheme as scripts/seed-demo.py,
+// so the two exclude each other. A lock older than
 // 30 s by its mtime is stale and removed; the value goes in through a temp
 // file and a rename, so a reader never sees half a number.
-async function claimStepLocked(secret) {
-  const lock = `${COUNTER_FILE}.lock`
+async function withLock(file, fn) {
+  const lock = `${file}.lock`
   for (;;) {
     try {
       fs.mkdirSync(lock)
@@ -894,6 +899,20 @@ async function claimStepLocked(secret) {
     }
   }
   try {
+    return fn()
+  } finally {
+    try { fs.rmdirSync(lock) } catch { /* already gone */ }
+  }
+}
+
+function replaceFile(file, text) {
+  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
+  fs.writeFileSync(tmp, text, { mode: 0o600 })
+  fs.renameSync(tmp, file)
+}
+
+function claimStepLocked(secret) {
+  return withLock(COUNTER_FILE, () => {
     const counter = Math.floor(serverNowMs() / 1000 / 30)
     let spent = -1
     try {
@@ -902,16 +921,104 @@ async function claimStepLocked(secret) {
       spent = -1
     }
     if (Number.isFinite(spent) && counter <= spent) return null
-    const tmp = `${COUNTER_FILE}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
-    fs.writeFileSync(tmp, String(counter))
-    fs.renameSync(tmp, COUNTER_FILE)
+    replaceFile(COUNTER_FILE, String(counter))
     return totpCode(secret, counter)
-  } finally {
-    try { fs.rmdirSync(lock) } catch { /* already gone */ }
-  }
+  })
 }
 
-async function freshTotpCode(secret) {
+// --- The admin's known browser (#1446) ------------------------------------
+//
+// A sign-in from a browser the account does not remember is held. Every
+// scenario opens a new browser and signs in as the one admin, so without
+// this each of them would be held. They share one remembered browser
+// instead: the server knows it by the gate_known_browser cookie, which
+// `live-env.sh up` leaves in its curl jar, $MV_DIR/admin.cookies.
+//
+// Each sign-in, and each password change, replaces the cookie's value and
+// forgets the old one, so the new value is written back after a sign-in
+// and again in done(). scripts/seed-demo.py uses the same file and lock.
+// The value lets a password and code through, so it is never printed.
+const KNOWN_BROWSER = 'gate_known_browser'
+const ADMIN_JAR = process.env.MV_DIR ? path.join(process.env.MV_DIR, 'admin.cookies') : null
+
+// The contexts the admin signed in from. A made account's context is not
+// one: its cookie names another account's browser.
+const adminContexts = new Set()
+
+// The jar is curl's Netscape format: seven tab-separated fields, with
+// #HttpOnly_ in front of the host for an HttpOnly cookie.
+function knownBrowserLine(text) {
+  const lines = text.split('\n')
+  const at = lines.findIndex((l) => l.split('\t')[5] === KNOWN_BROWSER)
+  return { lines, at, fields: at < 0 ? null : lines[at].split('\t') }
+}
+
+/**
+ * carryKnownBrowser makes a context the admin's remembered browser, for
+ * the host of `url`. Call it right before the request that completes the
+ * sign-in. Does nothing without a jar or a cookie in it.
+ */
+async function carryKnownBrowser(context, url) {
+  adminContexts.add(context)
+  if (!ADMIN_JAR || !fs.existsSync(ADMIN_JAR)) return
+  const { fields } = await withLock(ADMIN_JAR, () => knownBrowserLine(fs.readFileSync(ADMIN_JAR, 'utf8')))
+  if (!fields) return
+  const { hostname } = new URL(url)
+  // A browser several accounts use carries a token for each, so the ones
+  // this context already has stay, after the admin's.
+  const own = (await context.cookies(new URL('/api/auth', url).href)).find((c) => c.name === KNOWN_BROWSER)
+  const tokens = new Set([...fields[6].trim().split('.'), ...(own ? own.value.split('.') : [])])
+  await context.addCookies([
+    {
+      name: KNOWN_BROWSER,
+      value: [...tokens].slice(0, 4).join('.'),
+      domain: hostname,
+      path: '/api/auth',
+      expires: Number(fields[4]),
+      httpOnly: true,
+      secure: fields[3] === 'TRUE',
+      sameSite: 'Lax',
+    },
+  ])
+}
+
+/**
+ * keepKnownBrowser writes the newest value the admin's contexts hold back
+ * to the jar. The newest is the one that expires last: the server gives
+ * each the same lifetime from the moment it is set.
+ */
+async function keepKnownBrowser() {
+  if (!ADMIN_JAR || !fs.existsSync(ADMIN_JAR)) return
+  const held = []
+  for (const context of adminContexts) {
+    // A context the scenario has closed has no cookies to read; its
+    // sign-in was already written back.
+    const cookies = await context.cookies().catch(() => [])
+    held.push(...cookies.filter((c) => c.name === KNOWN_BROWSER))
+  }
+  const newest = held.sort((a, b) => b.expires - a.expires)[0]
+  if (!newest) return
+  await withLock(ADMIN_JAR, () => {
+    const { lines, at, fields } = knownBrowserLine(fs.readFileSync(ADMIN_JAR, 'utf8'))
+    const expires = Math.floor(newest.expires)
+    // Another process signed in since: its value is the live one.
+    if (fields && Number(fields[4]) > expires) return
+    const line = [
+      fields?.[0] ?? `#HttpOnly_${newest.domain}`,
+      'FALSE',
+      newest.path,
+      newest.secure ? 'TRUE' : 'FALSE',
+      expires,
+      KNOWN_BROWSER,
+      newest.value,
+    ].join('\t')
+    if (at < 0) lines.splice(lines.at(-1) === '' ? -1 : lines.length, 0, line)
+    else lines[at] = line
+    replaceFile(ADMIN_JAR, lines.join('\n'))
+  })
+}
+
+export async function freshTotpCode(secret) {
   for (;;) {
     if (COUNTER_FILE) {
       const code = await claimStepLocked(secret)
@@ -934,19 +1041,23 @@ async function freshTotpCode(secret) {
 // Retries across time steps for the same reason completeSecondFactor
 // does: one code, one sign-in, and a second attempt inside the same
 // 30-second window is refused as a replay.
-export async function completeFactorOverApi(request, urlBase = URL_BASE) {
+export async function completeFactorOverApi(context, urlBase = URL_BASE) {
   if (!TOTP_SECRET) {
     throw new Error('completeFactorOverApi needs MV_TOTP_SECRET -- run `eval "$(scripts/live-env.sh up)"`')
   }
-  const res = await request.fetch(`${urlBase}/api/auth/login/factor`, {
+  const code = await freshTotpCode(TOTP_SECRET)
+  await carryKnownBrowser(context, urlBase)
+  const res = await context.request.fetch(`${urlBase}/api/auth/login/factor`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: { code: await freshTotpCode(TOTP_SECRET) },
+    data: { code },
   })
   // Not retried, for the reason completeSecondFactor gives: the code was
   // already known-unspent, so a refusal is a fault worth surfacing rather
   // than an attempt worth spending.
-  return res.status() === 200
+  if (res.status() !== 200) return false
+  await keepKnownBrowser()
+  return true
 }
 
 // Waits for whichever of the two outcomes the password produced, so a
@@ -980,7 +1091,10 @@ export async function completeSecondFactor(page) {
       () => 'gave-up',
     ),
   ])
-  if (outcome === 'signed-in') return
+  if (outcome === 'signed-in') {
+    if (adminContexts.has(page.context())) await keepKnownBrowser()
+    return
+  }
   if (outcome === 'gave-up') {
     // No code box, but the step may still be here leading with a
     // passkey: an account holding both factors offers whichever suits
@@ -1021,7 +1135,11 @@ export async function completeSecondFactor(page) {
   // reach for -- the only thing that helps is the window turning over.
   // Costs nothing when the window has already moved on, which is the
   // common case for anything but a fast scenario following another.
-  await page.fill(codeBox, await freshTotpCode(TOTP_SECRET))
+  const code = await freshTotpCode(TOTP_SECRET)
+  // After the code, which can take 30 seconds to come: another process may
+  // have signed in, and replaced the cookie, in that time.
+  await carryKnownBrowser(page.context(), page.url())
+  await page.fill(codeBox, code)
   await page.click('button[type="submit"]')
   const signedIn = await page
     .waitForSelector('#main-content', { timeout: 15000 })
@@ -1033,11 +1151,18 @@ export async function completeSecondFactor(page) {
   // five-per-five-minutes allowance on it and turn one broken scenario
   // into every later one failing on a 429.
   if (!signedIn) {
+    if (await page.locator('p.held').count()) {
+      throw new Error(
+        'the admin sign-in was held: the gate_known_browser cookie in $MV_DIR/admin.cookies is not one ' +
+          'the account remembers; re-run `eval "$(scripts/live-env.sh up)"`',
+      )
+    }
     throw new Error(
       'the second-factor step refused a fresh code from MV_TOTP_SECRET -- the exported secret and ' +
         'the enrolled factor have drifted apart; re-run `eval "$(scripts/live-env.sh up)"`',
     )
   }
+  await keepKnownBrowser()
 }
 
 /**
@@ -1067,6 +1192,9 @@ export async function completeSecondFactor(page) {
  * Not retried, for the reason freshTotpCode's own comment gives: a
  * refused code is a spent login attempt against the same five-per-five-
  * minutes budget every other sign-in shares.
+ *
+ * Returns the new factor's secret, for a scenario that signs the same
+ * account in again (freshTotpCode).
  */
 export async function enrolFactorAndSignIn(page, password, urlBase = URL_BASE) {
   const call = (path, data) =>
@@ -1116,6 +1244,16 @@ export async function enrolFactorAndSignIn(page, password, urlBase = URL_BASE) {
   // Svelte app to drive by hand.
   await page.reload({ waitUntil: 'networkidle' })
   await page.waitForSelector('#main-content', { timeout: 15000 })
+  return secret
+}
+
+/**
+ * turnOnCityView saves the signed-in account's choice to see the city
+ * (#1623). The app reads preferences at start-up, so reload afterwards.
+ */
+export async function turnOnCityView(page) {
+  const res = await api(page.request, 'PATCH', '/api/me/preferences', { version: 1, prefs: { cityView: true } })
+  if (res.status !== 204) throw new Error(`turning the city view on answered ${res.status}: ${res.text}`)
 }
 
 /**
@@ -1134,6 +1272,10 @@ export async function enrolFactorAndSignIn(page, password, urlBase = URL_BASE) {
  * what it got (wizardState.refresh() for /api/setup/status is the worked
  * example), so a mock registered after session() returns is too late for
  * that read. Pair it with `mocksApi` so the service worker stays out.
+ *
+ * `cityView: true` turns the city view on for the account first. It is an
+ * opt-in, off for a new account (#1623), and the reset below clears it, so
+ * a scenario that drives a city stop has to ask for it.
  */
 export async function session({
   dismissSetup = true,
@@ -1143,6 +1285,7 @@ export async function session({
   viewport = undefined,
   mocksApi = false,
   routes = [],
+  cityView = false,
 } = {}) {
   browser = await launchBrowser()
   // ignoreHTTPSErrors, because the certificate under test is one
@@ -1185,20 +1328,33 @@ export async function session({
   // four named filters below are the only exceptions, and each is a
   // specific, understood message from the browser engine itself, not
   // from the app.
-  const record = (text) => {
+  // A failed resource load logs "Failed to load resource: ... 401" with no
+  // URL in its text; remember each 4xx/5xx response's method and URL so the
+  // recorded error can name it. Adds the URL only, never hides an error.
+  const failedUrls = new Map()
+  page.on('response', (r) => {
+    if (r.status() >= 400) failedUrls.set(r.url(), `${r.request().method()} ${r.status()} ${r.url()}`)
+  })
+  const record = (text, url) => {
     if (isUntrustedCertServiceWorkerError(text)) return
     if (isNavigationCancelledFetch(text)) return
     if (isScreenshotStyleRefusal(text)) return
     if (isResizeObserverLoopNotice(text)) return
-    consoleErrors.push(text)
+    consoleErrors.push(url ? `${text} [${failedUrls.get(url) ?? url}]` : text)
   }
   page.on('pageerror', (e) => record(String(e)))
   page.on('console', (m) => {
-    if (m.type() === 'error') record(m.text())
+    if (m.type() !== 'error') return
+    // location().url is set for a failed resource load, empty otherwise.
+    const url = /Failed to load resource/.test(m.text()) ? m.location().url : ''
+    record(m.text(), url)
   })
 
   for (const [pattern, handler] of routes) await page.route(pattern, handler)
 
+  // Here as well as in completeSecondFactor: an admin without a second
+  // factor (live-container.sh's) is judged at the password.
+  await carryKnownBrowser(page.context(), URL_BASE)
   await page.goto(URL_BASE, { waitUntil: 'networkidle' })
   await page.fill('input[autocomplete="username"]', USER)
   await page.fill('input[autocomplete="current-password"]', PASS)
@@ -1217,7 +1373,9 @@ export async function session({
   //
   // The shell has already fetched the stream by now, so the page is
   // reloaded after a reset or it goes on showing what was cleared.
-  if (!keep && !sessionOpened && (await resetInstance(page))) {
+  const wasReset = !keep && !sessionOpened && (await resetInstance(page))
+  if (cityView) await turnOnCityView(page)
+  if (wasReset || cityView) {
     await page.reload({ waitUntil: 'networkidle' })
     await page.waitForSelector('#main-content', { timeout: 15000 })
   }
@@ -1425,6 +1583,163 @@ export function pushFrom(base, localAddress, token, payload) {
 }
 
 /**
+ * The header the server's CSRF guard looks for on a state-changing
+ * request. Spread it into a headers object: `{ ...REQUESTED_WITH }`.
+ * A scenario that must prove a request is refused without it builds its
+ * headers without this, on purpose.
+ */
+export const REQUESTED_WITH = { 'X-Requested-With': 'mikroview' }
+
+/**
+ * api calls the instance's JSON API through a Playwright
+ * APIRequestContext (`page.request`) or anything with the same
+ * fetch(url, {method, headers, data}) shape, as the signed-in user.
+ *
+ * Guarded: an empty body (a 204) or one that is not JSON gives
+ * `body: null` and never throws. `text` is the raw body, for a message
+ * on a failed check. The body is parsed for every status, so an error
+ * response's JSON is readable too. A scenario that needs the call to
+ * have succeeded asserts `status` itself.
+ */
+export async function api(client, method, path, body) {
+  const res = await client.fetch(`${URL_BASE}${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
+    data: body,
+  })
+  const text = await res.text()
+  let parsed = null
+  try {
+    parsed = text ? JSON.parse(text) : null
+  } catch {
+    parsed = null
+  }
+  return { status: res.status(), body: parsed, text }
+}
+
+/**
+ * push sends an ingest push as the router whose token this is, from
+ * whatever address the kernel picks (the harness's own `live-router` is
+ * declared at 127.0.0.1). Use pushFrom to bind a particular address.
+ *
+ * Resolves to the status code.
+ */
+export async function push(token, payload) {
+  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  return res.status
+}
+
+/** apiUrl resolves `path` against the page's own origin. */
+export function apiUrl(page, path) {
+  return new URL(path, page.url()).toString()
+}
+
+/** openFlags goes to the Flags page and waits for its table. */
+export async function openFlags(page, timeoutMs = 10000) {
+  await goTo(page, 'Flags')
+  await page.waitForSelector('table.ftable', { timeout: timeoutMs })
+}
+
+/**
+ * flagByTarget reads /api/flags and returns the flag raised on `target`,
+ * or undefined. It throws if the response is not JSON, so a broken
+ * endpoint fails the scenario instead of reading as "no such flag".
+ */
+export async function flagByTarget(client, target) {
+  const res = await api(client, 'GET', '/api/flags')
+  if (res.body === null) throw new Error(`GET /api/flags answered ${res.status} with no JSON body`)
+  return (res.body.flags ?? []).find((f) => f.target === target)
+}
+
+/**
+ * waitForSettle polls the element's computed transform and opacity until
+ * two reads 50ms apart agree (a transition has finished), or `timeoutMs`
+ * runs out. Resolves to the last reading, null if the element is absent.
+ */
+export async function waitForSettle(page, selector, timeoutMs = 2000) {
+  const read = () =>
+    page.evaluate((sel) => {
+      const el = document.querySelector(sel)
+      if (!el) return null
+      const cs = getComputedStyle(el)
+      return cs.transform + '|' + cs.opacity
+    }, selector)
+  let last = await read()
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    await page.waitForTimeout(50)
+    const cur = await read()
+    if (cur === last && cur !== null) return cur
+    last = cur
+  }
+  return last
+}
+
+/**
+ * waitForArrival feeds `line` until an event for `rule` shows in
+ * /api/events, re-feeding every two seconds, for up to `timeoutMs`.
+ */
+export async function waitForArrival(client, rule, line, timeoutMs = 25000) {
+  feedRaw(line)
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const { body } = await api(client, 'GET', `/api/events?rule=${rule}&limit=5`)
+    if ((body?.events?.length ?? 0) > 0) return true
+    await new Promise((r) => setTimeout(r, 2000))
+    feedRaw(line)
+  }
+  return false
+}
+
+/**
+ * waitUntil polls `fn` every `intervalMs` until it returns something
+ * truthy, for up to `timeoutMs`. A throw counts as not yet. Resolves to
+ * the last value.
+ */
+export async function waitUntil(fn, timeoutMs = 8000, intervalMs = 250) {
+  const deadline = Date.now() + timeoutMs
+  let last
+  while (Date.now() < deadline) {
+    last = await fn().catch(() => undefined)
+    if (last) return last
+    await new Promise((r) => setTimeout(r, intervalMs))
+  }
+  return last
+}
+
+/**
+ * hoverShape moves the mouse to a point inside `locator`'s element that
+ * is really the element's own (not covered by something else), because
+ * hovering the bounding-box centre misses a thin SVG shape. Resolves to
+ * the point, or null if the element is absent or fully covered.
+ */
+export async function hoverShape(page, locator) {
+  const handle = await locator.elementHandle()
+  if (!handle) return null
+  const point = await page.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    if (!(r.width > 0) || !(r.height > 0)) return null
+    for (let i = 1; i <= 15; i++) {
+      for (let j = 1; j <= 15; j++) {
+        const x = r.left + (r.width * i) / 16
+        const y = r.top + (r.height * j) / 16
+        const top = document.elementFromPoint(x, y)
+        if (top !== null && (top === el || el.contains(top))) return { x, y }
+      }
+    }
+    return null
+  }, handle)
+  await handle.dispose()
+  if (!point) return null
+  await page.mouse.move(point.x, point.y)
+  return point
+}
+
+/**
  * grantClipboard makes `navigator.clipboard.readText()` answer in a
  * scenario, so a copy control is checked by what it put on the clipboard
  * and not only by its toast.
@@ -1488,7 +1803,17 @@ export async function clickSvgText(page, locator) {
   await page.mouse.click(x, y)
 }
 
-export function done() {
+/**
+ * done prints the verdict and ends the process. Await it when anything
+ * follows the call: it first saves the admin's known-browser cookie, which
+ * a password change or a passkey sign-in in the scenario has replaced.
+ */
+export async function done() {
+  // Bounded, so a browser that no longer answers cannot hold the verdict.
+  await Promise.race([
+    keepKnownBrowser().catch((err) => console.log(`NOTE the known-browser cookie was not saved: ${err.message}`)),
+    new Promise((r) => setTimeout(r, 5000)),
+  ])
   browser?.close()
   console.log(failed ? 'RESULT: FAIL' : 'RESULT: PASS')
   process.exit(failed ? 1 : 0)

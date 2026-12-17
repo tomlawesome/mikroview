@@ -17,6 +17,7 @@ import (
 )
 
 func TestHandleFlagsList(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Flags.Add(flags.TypePortScan, "203.0.113.9", "20 distinct ports in 60s", time.Now())
 
@@ -91,6 +92,7 @@ func postVerdict(t *testing.T, url, verdict string) *http.Response {
 // is the updated flag itself (200 with verdict/verdictBy/verdictAt set)
 // rather than a {"cleared": bool} envelope.
 func TestHandleFlagsVerdictExpectedClearsFlag(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Flags.Add(flags.TypePortScan, "203.0.113.9", "20 distinct ports in 60s", time.Now())
 	id := s.Flags.List()[0].ID
@@ -128,6 +130,7 @@ func TestHandleFlagsVerdictExpectedClearsFlag(t *testing.T) {
 }
 
 func TestHandleFlagsVerdictCheckedClearsFlag(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Flags.Add(flags.TypeActivitySpike, "198.51.100.4", "500 events in 60s", time.Now())
 	id := s.Flags.List()[0].ID
@@ -156,6 +159,7 @@ func TestHandleFlagsVerdictCheckedClearsFlag(t *testing.T) {
 // own half of the same contract: it clears, and deliberately does not
 // suppress, so the same circumstances recurring bring the flag back.
 func TestHandleFlagsVerdictResolvedClearsWithoutSuppressing(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Flags.Add(flags.TypeCriticalPort, "198.51.100.5", "6 attempts on port 22", time.Now())
 	id := s.Flags.List()[0].ID
@@ -193,6 +197,7 @@ func TestHandleFlagsVerdictResolvedClearsWithoutSuppressing(t *testing.T) {
 // layer: investigate is the one verdict that leaves the flag open, so
 // the row can switch to expected/resolved while someone works on it.
 func TestHandleFlagsVerdictInvestigateLeavesFlagOpen(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Flags.Add(flags.TypeCriticalPort, "203.0.113.11", "d", time.Now())
 	id := s.Flags.List()[0].ID
@@ -220,6 +225,7 @@ func TestHandleFlagsVerdictInvestigateLeavesFlagOpen(t *testing.T) {
 // used deliberately -- it was a real verdict before #640 removed it, so
 // this also pins that the removal is wholesale rather than an alias.
 func TestHandleFlagsVerdictInvalidVerdictReturns400(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Flags.Add(flags.TypePortScan, "203.0.113.12", "d", time.Now())
 	id := s.Flags.List()[0].ID
@@ -243,6 +249,7 @@ func TestHandleFlagsVerdictInvalidVerdictReturns400(t *testing.T) {
 // case: an unknown flag id is an error here, not the silent no-op the
 // removed plain clear treated it as.
 func TestHandleFlagsVerdictUnknownIDReturns404(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -275,6 +282,7 @@ func deleteVerdict(t *testing.T, url string) *http.Response {
 // through the HTTP layer: judging an open flag clears it, and undoing
 // re-opens it with the verdict fields reset.
 func TestHandleFlagsVerdictUndoReopensFlag(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Flags.Add(flags.TypePortScan, "203.0.113.20", "d", time.Now())
 	id := s.Flags.List()[0].ID
@@ -316,6 +324,7 @@ func TestHandleFlagsVerdictUndoReopensFlag(t *testing.T) {
 // that was already cleared before the verdict must not let undo re-open
 // it.
 func TestHandleFlagsVerdictUndoLeavesAlreadyClearedFlagCleared(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Flags.Add(flags.TypePortScan, "203.0.113.21", "d", time.Now())
 	id := s.Flags.List()[0].ID
@@ -347,6 +356,7 @@ func TestHandleFlagsVerdictUndoLeavesAlreadyClearedFlagCleared(t *testing.T) {
 // TestHandleFlagsVerdictUndoUnknownIDReturns404 covers the contract's
 // 404 case, same as the POST side.
 func TestHandleFlagsVerdictUndoUnknownIDReturns404(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -363,6 +373,7 @@ func TestHandleFlagsVerdictUndoUnknownIDReturns404(t *testing.T) {
 // alone and not recounted, and the response reports how many were
 // actually cleared.
 func TestHandleFlagsClearAll(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Flags.Add(flags.TypePortScan, "203.0.113.1", "d1", time.Now())
 	s.Flags.Add(flags.TypeActivitySpike, "203.0.113.2", "d2", time.Now())
@@ -405,6 +416,7 @@ func TestHandleFlagsClearAll(t *testing.T) {
 // -- who must not change anything that affects the instance -- may not,
 // even though the action is reversible.
 func TestHandleFlagsClearAllAvailableToUserNotViewer(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Flags.Add(flags.TypePortScan, "203.0.113.9", "port scan", time.Now())
 	ts := httptest.NewServer(s.Routes())
@@ -455,6 +467,7 @@ func TestHandleFlagsClearAllAvailableToUserNotViewer(t *testing.T) {
 // TestHandleFlagsClearAllAvailableToUserNotViewer above covers clear-all
 // with the same shape.
 func TestHandleFlagsWritesRefuseViewer(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Flags.Add(flags.TypePortScan, "203.0.113.9", "port scan", time.Now())
 	flagID := s.Flags.List()[0].ID
@@ -525,6 +538,7 @@ func TestHandleFlagsWritesRefuseViewer(t *testing.T) {
 // the invariant #198 states explicitly, in #640's vocabulary: a bulk
 // clear must never record an expectation -- only a judged flag does.
 func TestHandleFlagsClearAllCreatesNoExpectations(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Flags.Add(flags.TypePortScan, "203.0.113.9", "port scan", time.Now())
 
@@ -546,6 +560,7 @@ func TestHandleFlagsClearAllCreatesNoExpectations(t *testing.T) {
 // whole call, not one per flag" -- handleFlagsClearAll's own doc
 // comment states this is deliberate.
 func TestHandleFlagsClearAllIsAuditLoggedOnce(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Flags.Add(flags.TypePortScan, "203.0.113.1", "d1", time.Now())
 	s.Flags.Add(flags.TypeActivitySpike, "203.0.113.2", "d2", time.Now())
@@ -575,6 +590,7 @@ func TestHandleFlagsClearAllIsAuditLoggedOnce(t *testing.T) {
 // TestHandleFlagsClearAllOnEmptyStoreSkipsAudit: clearing nothing is not
 // a meaningful action, so it is not logged as one.
 func TestHandleFlagsClearAllOnEmptyStoreSkipsAudit(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -598,6 +614,7 @@ func TestHandleFlagsClearAllOnEmptyStoreSkipsAudit(t *testing.T) {
 // flag the operator looked at, and a later firing within tolerance is
 // absorbed rather than raised.
 func TestHandleFlagsVerdictExpectedRecordsASizedExpectation(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	size := 30
 	s.Flags.AddEmission(flags.TypePortScan, "203.0.113.40", "30 distinct ports in 60s", nil, flags.Evidence{}, "", false, &size, time.Now())
@@ -641,6 +658,7 @@ func TestHandleFlagsVerdictExpectedRecordsASizedExpectation(t *testing.T) {
 // the clear -- an undo that reopened the flag but left the expectation
 // standing would silently absorb every later firing of it.
 func TestHandleFlagsVerdictUndoWithdrawsTheExpectation(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	size := 30
 	s.Flags.AddEmission(flags.TypePortScan, "203.0.113.41", "30 distinct ports in 60s", nil, flags.Evidence{}, "", false, &size, time.Now())
@@ -665,6 +683,7 @@ func TestHandleFlagsVerdictUndoWithdrawsTheExpectation(t *testing.T) {
 // exclude-forever it replaces was admin-only. "Who decided this stopped
 // being flagged" therefore has to stay answerable from the audit log.
 func TestHandleFlagsVerdictIsAuditLogged(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Flags.Add(flags.TypePortScan, "203.0.113.42", "20 distinct ports in 60s", time.Now())
 	flagID := s.Flags.List()[0].ID
@@ -720,6 +739,7 @@ func TestHandleFlagsVerdictIsAuditLogged(t *testing.T) {
 // verdict clicked afterwards, in one request, so there is no window in
 // which the judgement is recorded and the reason for it is not.
 func TestHandleFlagsVerdictCarriesTheNote(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Flags.Add(flags.TypePortScan, "203.0.113.50", "20 distinct ports in 60s", time.Now())
 	id := s.Flags.List()[0].ID
@@ -757,6 +777,7 @@ func TestHandleFlagsVerdictCarriesTheNote(t *testing.T) {
 // uses on blur once a verdict has been given, including the empty edit
 // that takes the words back.
 func TestHandleFlagNoteEditsAJudgedFlag(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Flags.Add(flags.TypePortScan, "203.0.113.51", "20 distinct ports in 60s", time.Now())
 	id := s.Flags.List()[0].ID
@@ -796,6 +817,7 @@ func TestHandleFlagNoteEditsAJudgedFlag(t *testing.T) {
 // nothing to be the reason for and nothing to be discarded with, so it
 // is refused rather than stored where nothing would read it back.
 func TestHandleFlagNoteRefusals(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Flags.Add(flags.TypePortScan, "203.0.113.52", "20 distinct ports in 60s", time.Now())
 	id := s.Flags.List()[0].ID
@@ -829,6 +851,7 @@ func TestHandleFlagNoteRefusals(t *testing.T) {
 // one thing -- no audit entry has to be deleted or left pointing at
 // prose that has gone.
 func TestFlagNoteAuditRecordsTheEventNeverTheText(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Flags.Add(flags.TypePortScan, "203.0.113.53", "20 distinct ports in 60s", time.Now())
 	id := s.Flags.List()[0].ID
@@ -875,6 +898,7 @@ func TestFlagNoteAuditRecordsTheEventNeverTheText(t *testing.T) {
 // what mikroview is showing -- the same #653 line the verdict itself
 // sits on (TestHandleFlagsWritesRefuseViewer).
 func TestHandleFlagNoteRefusesViewer(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Flags.Add(flags.TypePortScan, "203.0.113.54", "20 distinct ports in 60s", time.Now())
 	id := s.Flags.List()[0].ID
@@ -907,6 +931,7 @@ func TestHandleFlagNoteRefusesViewer(t *testing.T) {
 // the (Type, Target) pair alone.
 
 func TestHandleExpectationsListServesTheLedger(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	size := 20
 	s.Flags.AddEmission(flags.TypePortScan, "203.0.113.9", "20 distinct ports in 60s", nil, flags.Evidence{}, "", false, &size, time.Now())
@@ -961,6 +986,7 @@ func TestHandleExpectationsListServesTheLedger(t *testing.T) {
 // reads "any size" for one and "up to 0" for the other, which are
 // opposite meanings.
 func TestHandleExpectationsListKeepsASizelessExpectationSizeless(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Flags.Add(flags.TypeGlobalSpike, "all", "spike", time.Now())
 	if _, ok := s.Flags.SetVerdict(s.Flags.List()[0].ID, flags.VerdictExpected, "someone", "", time.Now()); !ok {
@@ -988,6 +1014,7 @@ func TestHandleExpectationsListKeepsASizelessExpectationSizeless(t *testing.T) {
 }
 
 func TestHandleExpectationForgetRemovesItAndRearmsDetection(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Flags.Exclude(flags.TypePortScan, "203.0.113.9")
 	id := s.Flags.ListExclusions()[0].ID
@@ -1020,6 +1047,7 @@ func TestHandleExpectationForgetRemovesItAndRearmsDetection(t *testing.T) {
 // they could see, so a silent success would leave the ledger looking
 // pruned when nothing was.
 func TestHandleExpectationForgetUnknownIDReturns404(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 
 	ts := httptest.NewServer(asAdmin(s.mux()))
@@ -1040,6 +1068,7 @@ func TestHandleExpectationForgetUnknownIDReturns404(t *testing.T) {
 }
 
 func TestHandleExpectationForgetIsAuditLogged(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Flags.Exclude(flags.TypePortScan, "203.0.113.9")
 	id := s.Flags.ListExclusions()[0].ID
@@ -1077,6 +1106,7 @@ func TestHandleExpectationForgetIsAuditLogged(t *testing.T) {
 // expectation explains why a flag it can see is absent -- but only a
 // user may forget one.
 func TestHandleExpectationsViewerReadsButCannotForget(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Flags.Exclude(flags.TypePortScan, "203.0.113.9")
 	id := s.Flags.ListExclusions()[0].ID
@@ -1166,6 +1196,7 @@ func flagsListRaw(t *testing.T, ts *httptest.Server) map[string]any {
 // putting it here rather than leaving it on a surface the shelf has to
 // infer it from.
 func TestHandleFlagsListBaselineWarmingTrue(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Learning = fakeLearningSource{states: map[string]engine.LearningState{
 		"rule_spike": {
@@ -1189,6 +1220,7 @@ func TestHandleFlagsListBaselineWarmingTrue(t *testing.T) {
 // ruling, amendment 2, which this field carries over unchanged. False
 // is a real answer here, so the key is present.
 func TestHandleFlagsListBaselineWarmingFalse(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Learning = fakeLearningSource{states: map[string]engine.LearningState{
 		"rule_spike":     {Keys: 4, Ready: 4},
@@ -1208,6 +1240,7 @@ func TestHandleFlagsListBaselineWarmingFalse(t *testing.T) {
 // detection cannot raise a provisional flag, so however warm its
 // baseline it is not what the shelf is talking about.
 func TestHandleFlagsListBaselineWarmingIgnoresDisabled(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	sd, ok := s.Definitions.Get("rule_spike")
 	if !ok {
@@ -1235,6 +1268,7 @@ func TestHandleFlagsListBaselineWarmingIgnoresDisabled(t *testing.T) {
 // rather than false -- the shelf then makes no claim, which is the
 // "absent, not disabled" grammar (#653), not a wrong answer.
 func TestHandleFlagsListBaselineWarmingOmittedWithNoLiveEngine(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asViewer(s.mux()))
 	defer ts.Close()

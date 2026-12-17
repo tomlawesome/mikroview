@@ -28,9 +28,7 @@
 // and is not disturbed) and leaves nothing behind but its syslog batch
 // and a viewer account it deletes again.
 
-import { session, feedSyslog, check, responsive, done, launchBrowser, enrolFactorAndSignIn, adminPassword } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, feedSyslog, check, responsive, done, launchBrowser, enrolFactorAndSignIn, adminPassword, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
 // landing: 'fall' -- stay on the real landing page so the landing
 // assertion below actually observes it, rather than session()'s own
@@ -173,7 +171,7 @@ await skipBrowser.close()
 const VIEWER_USER = 'live-viewer-rail'
 const VIEWER_PASS = 'live-viewer-rail-password'
 const createRes = await page.request.post(`${URL_BASE}/api/auth/users`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: { username: VIEWER_USER, password: VIEWER_PASS, role: 'viewer' },
 })
 check(createRes.status() === 201, `a viewer account is created (${createRes.status()})`)
@@ -208,7 +206,7 @@ const users = usersRes.status() < 400 ? await usersRes.json() : []
 const viewerAccount = (Array.isArray(users) ? users : []).find((u) => u.username === VIEWER_USER)
 if (viewerAccount) {
   const del = await page.request.delete(`${URL_BASE}/api/auth/users/${encodeURIComponent(viewerAccount.id)}`, {
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+    headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
     // Deleting an account re-checks the calling admin's password (#1202).
     data: { password: adminPassword },
   })

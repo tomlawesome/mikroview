@@ -16,7 +16,7 @@ func header(day int) string {
 func shown(d []DiffLine) []string {
 	out := make([]string, len(d))
 	for i, l := range d {
-		out[i] = l.Op + l.Text
+		out[i] = string(l.Op) + l.Text
 	}
 	return out
 }

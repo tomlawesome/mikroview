@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte'
 import { tick } from 'svelte'
 
@@ -67,6 +67,9 @@ function status(over: Partial<SetupStatus> = {}): SetupStatus {
       syslogEnabled: true,
       address: '192.0.2.15:8080',
       addressCandidates: [],
+      effectiveHosts: [],
+      certificateCoversAddress: true,
+      addressHost: '',
       backupTransport: 'sftp',
     },
     sources: [],
@@ -87,6 +90,9 @@ function device(over: Partial<Device> = {}): Device {
     firstSeen: '2026-09-27T14:03:04Z',
     lastSeen: '2026-09-27T14:05:00Z',
     eventCount: 69,
+    acceptedIp: '',
+    nameSource: 'none',
+    enrolment: { pending: false },
     status: 'live',
     ...over,
   }
@@ -244,7 +250,7 @@ describe('Wizard: the full-screen shell', () => {
     wizardState.devices = [device({ acceptedIp: '192.0.2.1', enrolledAt: '2026-09-27T14:03:04Z' })]
     wizardState.status = status({
       sources: [{ source: '192.0.2.1', caFetchedAt: '2026-09-27T14:02:58Z', syslogFirstSeenAt: '2026-09-27T14:03:04Z' }],
-      devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 69, decodedActions: 12 }],
+      devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 69, decodedActions: 12, acceptedIp: '' }],
     })
     await tick()
     await waitFor(() => expect(document.querySelector('.bar .chips .att.logs')?.textContent).toMatch(/^logs · /))
@@ -262,7 +268,7 @@ describe('Wizard: the full-screen shell', () => {
   it('starts an add-a-router walk at The router whatever else is sending', async () => {
     wizardState.status = status({
       sources: [{ source: '10.9.9.9', caFetchedAt: '2026-09-27T14:02:58Z', syslogFirstSeenAt: '2026-09-27T14:03:04Z' }],
-      devices: [{ device: 'other', configured: true, sourceIp: '10.9.9.9', events: 300, decodedActions: 0 }],
+      devices: [{ device: 'other', configured: true, sourceIp: '10.9.9.9', events: 300, decodedActions: 0, acceptedIp: '' }],
     })
     wizardState.openAddRouter()
     render(Wizard)
@@ -310,8 +316,30 @@ describe('Wizard: the full-screen shell', () => {
     wizardState.devices = [device({ acceptedIp: '192.0.2.1', enrolledAt: '2026-09-27T14:03:04Z' })]
     wizardState.status = status({
       sources: [{ source: '192.0.2.1', caFetchedAt: '2026-09-27T14:02:58Z', syslogFirstSeenAt: '2026-09-27T14:03:04Z' }],
-      devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 69, decodedActions: 12 }],
+      devices: [
+        {
+          device: 'rb5009',
+          configured: true,
+          sourceIp: '192.0.2.1',
+          events: 69,
+          decodedActions: 12,
+          acceptedIp: '',
+          pushedKinds: { 'filter-rule': '2026-09-27T14:03:31Z' },
+        },
+      ],
     })
+    // A push and a backup have both arrived: every choice stands on
+    // evidence, so Re-enrol… goes to Mint (#1592 sends it to step 1
+    // otherwise).
+    wizardState.backups = {
+      enabled: true,
+      keyUnreadable: false,
+      transport: 'sftp',
+      routers: [{ device: 'rb5009', lastArrival: '2026-09-27T14:03:32Z', generations: [] }],
+      totalGenerations: 0,
+      totalRouters: 1,
+      totalBytes: 0,
+    } as unknown as NonNullable<typeof wizardState.backups>
     wizardState.openReEnrol('rb5009')
     render(Wizard)
     await tick()
@@ -412,10 +440,20 @@ describe('Wizard: the full-screen shell', () => {
 
 // #1360's first-run tail (round 2, tail.html; owner, 2a).
 describe('Wizard: the first-run tail', () => {
+  // The builder is a lazy chunk; the first test to open it pays vitest's
+  // transform, which on a busy runner outlasts waitFor's 1 s (#1572). Load it
+  // here, outside any test body, so the test that opens the builder only waits
+  // on rendering and the transform is not charged to its time limit (#1555).
+  // 20 s matches CI's per-test limit: a hook's default is 10 s, and a runner
+  // pause during the load would otherwise fail every test in this block.
+  beforeAll(async () => {
+    await import('../blocklist/lazy')
+  }, 20_000)
+
   const sending = () =>
     status({
       sources: [{ source: '192.0.2.1', caFetchedAt: '2026-09-27T14:02:58Z', syslogFirstSeenAt: '2026-09-27T14:03:04Z' }],
-      devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 69, decodedActions: 0 }],
+      devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 69, decodedActions: 0, acceptedIp: '' }],
     })
 
   function builder(held: boolean): BlocklistBuilder {
@@ -576,5 +614,90 @@ describe('Wizard: the first-run tail', () => {
       expect(screen.queryByRole('button', { name: 'Set it up' })).toBeNull()
       unmount()
     }
+  })
+})
+
+// #1592: the wizard's backups read is only started once it is open, so on
+// the first open in a session wizardState.backups is still null when
+// begin() places a Re-enrol… run. A backup that lands afterwards counts
+// as evidence for a choice nobody has answered yet; an answer already
+// given is never overwritten.
+describe('Wizard: Re-enrol… and backups that land after it opens (#1592)', () => {
+  const landed = {
+    enabled: true,
+    keyUnreadable: false,
+    transport: 'sftp',
+    routers: [{ device: 'rb5009', lastArrival: '2026-09-27T14:03:32Z', generations: [] }],
+    totalGenerations: 0,
+    totalRouters: 1,
+    totalBytes: 0,
+    port: ':2222',
+  } as never
+
+  let land: (r: never) => void = () => {}
+
+  beforeEach(() => {
+    vi.mocked(fetchDevices).mockResolvedValue([])
+    vi.mocked(fetchRefusedSenders).mockResolvedValue([])
+    vi.mocked(fetchRouterRules).mockResolvedValue({ available: false, rules: [] })
+    vi.mocked(fetchRouterBackups).mockReturnValue(new Promise((r) => (land = r as typeof land)))
+    wizardState.reset()
+    wizardRun.reset()
+    // A push has arrived from rb5009; no backups read has landed yet.
+    wizardState.devices = [device({ acceptedIp: '192.0.2.1', enrolledAt: '2026-09-27T14:03:04Z' })]
+    wizardState.status = status({
+      sources: [{ source: '192.0.2.1', syslogFirstSeenAt: '2026-09-27T14:03:04Z' }],
+      devices: [
+        {
+          device: 'rb5009',
+          configured: true,
+          sourceIp: '192.0.2.1',
+          events: 69,
+          decodedActions: 0,
+          acceptedIp: '',
+          pushedKinds: { 'filter-rule': '2026-09-27T14:03:31Z' },
+        },
+      ],
+    })
+    vi.mocked(fetchSetupStatus).mockResolvedValue(wizardState.status)
+    wizardState.backups = null
+    wizardState.openReEnrol('rb5009')
+  })
+
+  afterEach(() => {
+    wizardState.reset()
+    wizardRun.reset()
+    vi.clearAllMocks()
+  })
+
+  function backupChecked(): string[] {
+    return [...document.querySelectorAll('[aria-labelledby="l-backup"] [role="radio"]')]
+      .filter((r) => r.getAttribute('aria-checked') === 'true')
+      .map((r) => r.textContent ?? '')
+  }
+
+  it('turns an unanswered backup choice into Yes with its receipt, and drops the note', async () => {
+    render(Wizard)
+    await tick()
+    expect(wizardRun.backup).toBeNull()
+    expect(document.body.textContent).toMatch(/No backup has arrived from rb5009/)
+    land(landed)
+    await waitFor(() => expect(wizardState.backups?.routers).toHaveLength(1))
+    await waitFor(() => expect(backupChecked()).toEqual(['Yes']))
+    expect(wizardRun.backup).toBe(true)
+    expect(document.body.textContent).not.toMatch(/No backup has arrived from rb5009/)
+  })
+
+  it('leaves a backup choice the operator already answered as it was (may pass now)', async () => {
+    render(Wizard)
+    await tick()
+    await fireEvent.click(screen.getAllByRole('radio', { name: 'No' })[1])
+    await tick()
+    expect(wizardRun.backup).toBe(false)
+    land(landed)
+    await waitFor(() => expect(wizardState.backups?.routers).toHaveLength(1))
+    await tick()
+    expect(wizardRun.backup).toBe(false)
+    expect(backupChecked()).toEqual(['No'])
   })
 })

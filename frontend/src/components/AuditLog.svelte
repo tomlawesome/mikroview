@@ -24,11 +24,11 @@
   import { appState } from '../lib/state.svelte'
   import { watchlistState } from '../lib/watchlist.svelte'
   import { detectorSettingsState } from '../lib/detectorSettings.svelte'
-  import { formatHM } from '../lib/format'
+  import { calendarDaysApart, formatHM } from '../lib/format'
   import { compareText, matchesFilter } from '../lib/sortFilter'
   import type { SortDir } from '../lib/sortFilter'
   import { nextSort, ariaSort as sortAriaSort, sortGlyph } from '../lib/tableSort'
-  import { FLAG_TYPE_LABELS } from '../lib/metricsSeries'
+  import { labelFor } from '../lib/metricsSeries'
   import type { AuditEntry, FlagType } from '../lib/types'
 
   onMount(() => {
@@ -75,15 +75,10 @@
   // "yesterday", not "0d ago". Older than yesterday falls back to a
   // short day count, then a bare date -- the mockup's fixture never
   // reaches either, but the log itself is not bounded to two days.
-  function startOfDay(ms: number): number {
-    const d = new Date(ms)
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-  }
-
   function formatWhen(iso: string, nowMs: number): string {
     const t = new Date(iso).getTime()
     if (Number.isNaN(t)) return iso
-    const dayDiff = Math.round((startOfDay(nowMs) - startOfDay(t)) / 86_400_000)
+    const dayDiff = calendarDaysApart(t, nowMs)
     if (dayDiff <= 0) return formatHM(iso)
     if (dayDiff === 1) return 'yesterday'
     if (dayDiff < 7) return `${dayDiff}d ago`
@@ -94,18 +89,18 @@
   // internal/flags.flagID -- into the mockup's "TYPE · target" reading,
   // e.g. "port_scan:198.51.100.77" -> "PORT SCAN · 198.51.100.77". The
   // docket's own flag-type label (lib/metricsSeries.ts's
-  // FLAG_TYPE_LABELS -- the same map Flags.svelte's badges read, which
-  // CSS then uppercases) is looked up rather than reinvented from the
+  // labelFor -- the same lookup Flags.svelte's badges read, which CSS
+  // then uppercases) is used rather than reinventing the label from the
   // id's words: a second, independent underscore-to-words mapping is
   // exactly how this used to read "DISTRIBUTED BRUTE FORCE" where the
   // docket says "DISTRIBUTED BRUTE-FORCE" (#1161; #1127 names the same
-  // mistake shape elsewhere). A type this map doesn't recognise falls
-  // back to the old plain reading rather than a blank.
+  // mistake shape elsewhere). A type the record doesn't know reads as
+  // its own text, as it does in Flags.svelte (#1519).
   function flagKey(id: string): string {
     const i = id.indexOf(':')
     if (i < 0) return id
     const type = id.slice(0, i)
-    const label = FLAG_TYPE_LABELS[type as FlagType] ?? type.replace(/_/g, ' ')
+    const label = labelFor(type as FlagType)
     return `${label.toUpperCase()} · ${id.slice(i + 1)}`
   }
 
@@ -198,6 +193,9 @@
     // (#1161).
     'token.create': (e) => ({ lead: 'minted key ', key: e.target, tail: tailOf(e.detail) }),
     'token.revoke': (e) => ({ lead: 'revoked key ', key: e.target, tail: '' }),
+    // #1547: the second line of a router removal whose key could not be
+    // revoked; the device.removed row before it says the removal began.
+    'device.remove_incomplete': (e) => ({ lead: 'removed router ', key: e.target, tail: ', key not revoked' }),
     'entity.upsert': (e) => ({ lead: 'updated entity ', key: e.target, tail: tailOf(e.detail) }),
     'entity.delete': (e) => ({ lead: 'deleted entity ', key: e.target, tail: '' }),
     'coverage.declare': (e) => ({ lead: 'declared coverage for ', key: e.target, tail: tailOf(e.detail) }),

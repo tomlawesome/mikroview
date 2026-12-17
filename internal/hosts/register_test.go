@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tomlawesome/mikroview/internal/persist"
+	"github.com/tomlawesome/mikroview/internal/persist/persisttest"
 )
 
 func TestRegistersMirrorsTheMapsOwnRule(t *testing.T) {
@@ -28,7 +28,11 @@ func TestRegistersMirrorsTheMapsOwnRule(t *testing.T) {
 		{"bridge-lan", "172.32.4.4", false, "172.32 is outside the private range, so it is public and not a host"},
 		{"bridge-lan", "127.0.0.1", true, "loopback reads as not-public in the browser rule, so the map counts it and so must this"},
 		{"bridge-lan", "203.0.113.9", false, "a public source is the far side of the boundary, not a host on it"},
-		{"bridge-lan", "999.1.2.3", false, "the browser rule range-checks nothing, so an impossible octet reads as public"},
+		{"bridge-lan", "999.1.2.3", true, "an impossible octet is not an address, so it is not public, as in the browser"},
+		{"bridge-lan", "2001:db8::1", false, "a public IPv6 source is the far side of the boundary, as in the browser (#1486)"},
+		{"bridge-lan", "::ffff:203.0.113.9", false, "a mapped public IPv4 source is public"},
+		{"bridge-lan", "0.1.2.3", true, "this-network 0/8 is not public in the browser"},
+		{"bridge-lan", "fe80::1", true, "link-local IPv6 is not public"},
 		{"", "10.0.10.5", false, "no inbound interface means no boundary for the host to stand on"},
 		{"bridge-lan", "", false, "no source address means no host"},
 		{"bridge-lan", strings.Repeat("a", 200), false, "a key too long to be addressed by the mark endpoints is not worth holding"},
@@ -41,14 +45,13 @@ func TestRegistersMirrorsTheMapsOwnRule(t *testing.T) {
 	}
 }
 
-// TestObserveCountsNonIPv4AsAHost pins the consequence of porting the
-// browser's isPublicIp exactly rather than substituting net.ParseIP:
-// anything that is not a dotted quad counts as a host, because that is
-// what the map does today.
-func TestObserveCountsNonIPv4AsAHost(t *testing.T) {
+// TestObserveCountsPrivateIPv6AsAHost: a private IPv6 source is a host,
+// as the browser's isPublicIp (now IPv6-aware, #1486) draws it. A public
+// IPv6 one is not (see TestRegistersMirrorsTheMapsOwnRule).
+func TestObserveCountsPrivateIPv6AsAHost(t *testing.T) {
 	r := newTestRegister(t)
 	if !r.Observe("bridge-lan", "fd00::5", "", time.Now()) {
-		t.Error("an IPv6 source was not registered -- the browser's isPublicIp reports every non-dotted-quad as not public, and this must match it")
+		t.Error("an IPv6 source was not registered -- fd00::/8 is private, so the browser draws it as a host")
 	}
 }
 
@@ -469,44 +472,6 @@ func testIP(i int) string {
 	return "10." + strconv.Itoa(i/65536%256) + "." + strconv.Itoa(i/256%256) + "." + strconv.Itoa(i%256)
 }
 
-// countingSaveBackend is an in-memory persist.Backend that counts Save
-// calls -- see device.countingSaveBackend, the twin of this type.
-type countingSaveBackend struct {
-	mu      sync.Mutex
-	payload []byte
-	version int64
-	saves   int
-}
-
-func newCountingSaveBackend() *countingSaveBackend { return &countingSaveBackend{} }
-
-func (b *countingSaveBackend) Load(ctx context.Context) (persist.Snapshot, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return persist.Snapshot{Payload: b.payload, Version: b.version, Exists: b.version != 0}, nil
-}
-
-func (b *countingSaveBackend) Save(ctx context.Context, payload []byte, expect int64) (int64, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if expect != b.version {
-		return 0, persist.ErrConflict
-	}
-	b.saves++
-	b.payload = payload
-	b.version++
-	return b.version, nil
-}
-
-func (b *countingSaveBackend) Close() error     { return nil }
-func (b *countingSaveBackend) Describe() string { return "counting test backend" }
-
-func (b *countingSaveBackend) saveCount() int {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.saves
-}
-
 // flushForTest waits for r's write-behind writer to persist whatever is
 // currently dirty -- see device.flushForTest, the twin of this helper.
 func flushForTest(t *testing.T, r *Register) {
@@ -525,7 +490,7 @@ func flushForTest(t *testing.T, r *Register) {
 // ordinary "one busy device" ingest case) must not turn into anywhere
 // near one backend write per call.
 func TestObserveInATightLoopProducesFarFewerWritesThanCalls(t *testing.T) {
-	b := newCountingSaveBackend()
+	b := persisttest.NewCountingBackend()
 	r, err := OpenWithBackend(b)
 	if err != nil {
 		t.Fatal(err)
@@ -543,7 +508,7 @@ func TestObserveInATightLoopProducesFarFewerWritesThanCalls(t *testing.T) {
 	}
 	flushForTest(t, r)
 
-	if got := b.saveCount(); got >= n/10 {
+	if got := b.Saves(); got >= n/10 {
 		t.Errorf("%d Observe calls in a tight loop against the same host produced %d backend writes, want far fewer than %d", n, got, n)
 	}
 
@@ -557,7 +522,7 @@ func TestObserveInATightLoopProducesFarFewerWritesThanCalls(t *testing.T) {
 }
 
 // TestFlushWaitsForInFlightEncode: Flush must not return while
-// runPersistLoop is between clearing r.dirty and handing the bytes to
+// the dirty loop (persist.DirtyLoop) is between clearing its dirty flag and handing the bytes to
 // the writer, or the caller's "it is on disk" is a write that lands
 // later (the device package's MAC registry hit exactly this on dev
 // pipeline 899: a temp dir removed under a late write).
@@ -571,7 +536,7 @@ func TestFlushWaitsForInFlightEncode(t *testing.T) {
 	}
 	defer func() { persistEncodeHookForTest = nil }()
 
-	b := newCountingSaveBackend()
+	b := persisttest.NewCountingBackend()
 	r, err := OpenWithBackend(b)
 	if err != nil {
 		t.Fatal(err)
@@ -585,7 +550,24 @@ func TestFlushWaitsForInFlightEncode(t *testing.T) {
 		close(release)
 	}()
 	flushForTest(t, r)
-	if got := b.saveCount(); got != 1 {
+	if got := b.Saves(); got != 1 {
 		t.Fatalf("Flush returned before the in-flight encode was written: saves = %d, want 1", got)
+	}
+}
+
+// #1510: the one safe-text rule refuses a line or paragraph separator
+// (Zl/Zp) as droplist already does; hosts' copy checked control and
+// format characters only, so these rendered as a line break in a reason.
+func TestMarkRejectsLineAndParagraphSeparators(t *testing.T) {
+	r := newTestRegister(t)
+	r.Observe("bridge-lan", "10.0.10.5", "", time.Now())
+	key := "bridge-lan|10.0.10.5"
+	for name, reason := range map[string]string{
+		"line separator":      "safe wrong",
+		"paragraph separator": "safe wrong",
+	} {
+		if _, err := r.Mark(key, MarkIntended, reason, "admin"); err != ErrInvalidMark {
+			t.Errorf("Mark with a %s in the reason = %v, want ErrInvalidMark", name, err)
+		}
 	}
 }

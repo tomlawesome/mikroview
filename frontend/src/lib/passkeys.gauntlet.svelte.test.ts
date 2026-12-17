@@ -12,6 +12,8 @@ vi.mock('./api', () => ({
   finishPasskeyRegistration: vi.fn(),
   beginPasskeyLogin: vi.fn(),
   submitPasskeyLoginAssertion: vi.fn(),
+  beginPasskeyProve: vi.fn(),
+  submitPasskeyProve: vi.fn(),
 }))
 
 import { beginPasskeyRegistration, finishPasskeyRegistration } from './api'

@@ -80,6 +80,9 @@
   }
 
   async function signOut() {
+    // #1573: the menu closes as the way out starts, as drawn; it must not
+    // hang open under the tiles.
+    open = false
     logoutError = await authState.logout()
   }
 

@@ -141,7 +141,7 @@ const (
 )
 
 // version is stamped at build time via -ldflags "-X main.version=..."
-// (see Dockerfile and .github/workflows/docker.yml).
+// (see Dockerfile and .gitlab-ci.yml's build:image).
 //
 // It carries the lane as well as the commit, because "which build is
 // this" and "how much should I trust it" are the same question:
@@ -693,7 +693,7 @@ func main() {
 				// A file that would not load reports as one error;
 				// the editor's own check counts what is in it.
 				for _, p := range config.ValidateText(string(readRawConfigYAML(configResult.ConfigPath))) {
-					if p.Severity == config.SeverityFatal.String() {
+					if p.Severity == config.TextFatal {
 						problems++
 					}
 				}
@@ -1212,12 +1212,16 @@ func main() {
 		// without a key, so this is unreachable in a running server; it
 		// is kept so the rule is visible here.
 		logging.New("matchlog").Info("no history.keyFile, so no match log: it is sealed under the key and nothing is written in the clear")
-	} else if ml, err := matchlog.Open(cfg.Watchlist.MatchLogPath, cfg.Watchlist.MatchLogCapacity, persistence.key); err != nil {
-		// A plaintext log from an earlier release, or a sealed one with a
-		// frame that does not open, is refused like any other store that
+	} else if ml, err := openMatchLog(cfg.Watchlist.MatchLogPath, cfg.Watchlist.MatchLogCapacity, persistence.key); err != nil {
+		// A plaintext log from an earlier release, a sealed one with a
+		// frame that does not open, or a file that is not a match log at
+		// all (overwritten, #1533) is refused like any other store that
 		// fails to open (#378, #1202 ruling 19): running on would leave
-		// the plaintext on disk, or pass over an altered file.
-		if errors.Is(err, persist.ErrPlaintextDocument) || errors.Is(err, retention.ErrFrameDidNotOpen) {
+		// the plaintext on disk, or pass over an altered file. All three
+		// leave through mustOpenStore (log, os.Exit(1)), the same refusal
+		// as a persist.StartupError (#1478).
+		var se *persist.StartupError
+		if errors.Is(err, persist.ErrPlaintextDocument) || errors.Is(err, retention.ErrFrameDidNotOpen) || errors.As(err, &se) {
 			mustOpenStore(logging.New("matchlog"), err)
 		}
 		logging.New("matchlog").Error(fmt.Sprintf("opening the match log at %s failed: %v -- watchlist entries will not record any matches until this is fixed and MikroView is restarted", cfg.Watchlist.MatchLogPath, err))
@@ -1635,6 +1639,12 @@ func main() {
 		logging.New("storage").Error(err.Error())
 		os.Exit(1)
 	}
+
+	// Preferences left behind by a deleted account. Only once every store
+	// has opened, so a refused start changes nothing, and before the
+	// listener opens, so no request races it.
+	api.SweepOrphanedPreferences(authStore, prefsStore)
+
 	syslog.SetOnConnection(func(host string) { setupStore.NoteSyslogConnection(host, time.Now()) })
 
 	// #1240: the build this data directory last ran, read out of the
@@ -1842,15 +1852,7 @@ func main() {
 		}()
 	}
 
-	// OUI registry refresh (issue #410): same shape as the two sweeps
-	// above, jittered for the same thundering-herd reason netclass
-	// gives -- IEEE serves this file to everyone who asks, and it
-	// should not be asked by every instance at once. The first fetch
-	// runs after the jitter rather than at start, because a cached
-	// registry is already serving lookups by then; a cold start with no
-	// cache reports "no vendor data yet" until it lands, which is the
-	// honest state and not an error.
-	// Country data refresh (#1352): same jitter reasoning as OUI above,
+	// Country data refresh (#1352): same jitter reasoning as the OUI refresh below,
 	// but a cold start (nothing cached) waits at most a minute rather
 	// than an hour -- flags are meant to work with no setup, and an
 	// hour of blank flags on a fresh install reads as broken. The loop
@@ -1864,6 +1866,14 @@ func main() {
 		geo.Run(ctx, jitter)
 	}()
 
+	// OUI registry refresh (issue #410): same shape as the two sweeps
+	// above, jittered for the same thundering-herd reason netclass
+	// gives -- IEEE serves this file to everyone who asks, and it
+	// should not be asked by every instance at once. The first fetch
+	// runs after the jitter rather than at start, because a cached
+	// registry is already serving lookups by then; a cold start with no
+	// cache reports "no vendor data yet" until it lands, which is the
+	// honest state and not an error.
 	if ouiRegistry.Enabled() {
 		go func() {
 			defer logging.Recover(ouiLog)
@@ -2126,7 +2136,7 @@ func main() {
 
 	// The gate (#1202, design record decision 3): gauntlet's HTTP layer
 	// in front of every /api/ route, over the stores opened above.
-	// Unusual sign-ins are flagged, never refused; nobody is mailed;
+	// Unusual sign-ins are held (ruling 22, #1446); nobody is mailed;
 	// passkey-alone sign-in is off (ruling 9). The country comes from
 	// MikroView's own country data (ruling 6), which answers nothing
 	// until a source is loaded.
@@ -3162,6 +3172,13 @@ func runClearSecondFactor(args []string) int {
 		outcome = fmt.Sprintf("%s had no active second factor -- nothing to clear", logging.Printable(user.Username))
 	}
 	fmt.Println(outcome + ".")
+	// Whatever there was to clear: an account that signs in with a
+	// password alone, or through the identity provider alone, is held from
+	// an unknown browser too, and this command is its way back in (#1446).
+	if err := forgetKnownBrowsers(store, user); err != nil {
+		logger.Error(fmt.Sprintf("%s, but %v -- no key was consumed; run this command again", outcome, err))
+		return 1
+	}
 
 	// Past this point the outcome above already stands, cleared or not.
 	// Every remaining failure leaves the previous keys valid and says
@@ -3272,6 +3289,17 @@ func openAuthStoreForCLI(cmd string) (*gauntlet.Store, func(), error) {
 		return nil, nil, err
 	}
 	return store, st.Close, nil
+}
+
+// openMatchLog is the start-up seam for opening the file-backed match log
+// (#1533). A file that is not a match log comes back as a
+// *persist.StartupError wrapping matchlog.ErrNotAMatchLog.
+var openMatchLog = func(path string, capacity int, key *retention.Key) (*matchlog.FileStore, error) {
+	ml, err := matchlog.Open(path, capacity, key)
+	if errors.Is(err, matchlog.ErrNotAMatchLog) {
+		return nil, &persist.StartupError{Store: "the match log", Location: "file " + path, Err: err}
+	}
+	return ml, err
 }
 
 // mustOpenStore is main()'s boot-sequence policy for every persisted
@@ -3408,6 +3436,13 @@ func runRecoverAdminAccount(args []string) int {
 			"no key was consumed; the disable lifts itself %s after it began, or run this command again", err, gauntlet.LoginDisableDuration))
 		return 1
 	}
+	// Nor is the recovered admin held for an unknown browser: with no
+	// usable passkey and another admin on the books there would be no
+	// escape code either (#1446).
+	if err := forgetKnownBrowsers(store, admin); err != nil {
+		logger.Error(fmt.Sprintf("the password was changed, but %v -- no key was consumed; run this command again", err))
+		return 1
+	}
 
 	// Past this point the recovery itself has succeeded. Every remaining
 	// failure leaves the previous keys valid and says so -- rotating
@@ -3426,6 +3461,17 @@ func runRecoverAdminAccount(args []string) int {
 	}
 	logger.Info("admin account recovered, recovery keys rotated")
 	return 0
+}
+
+// forgetKnownBrowsers forgets the browsers and countries user signs in
+// from, with any held sign-in and allowance, so that the next sign-in is
+// not held, and says so on stdout. Both recovery commands end with it.
+func forgetKnownBrowsers(store *gauntlet.Store, user *gauntlet.User) error {
+	if err := store.ClearKnownBrowsers(user.ID); err != nil {
+		return fmt.Errorf("forgetting the remembered browsers failed: %w", err)
+	}
+	fmt.Printf("Remembered browsers for %q forgotten: the next sign-in from any browser is not held.\n", user.Username)
+	return nil
 }
 
 // readPasswordTwice prompts for a password without echoing it to the

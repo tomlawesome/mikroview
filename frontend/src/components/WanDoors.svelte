@@ -22,6 +22,7 @@
   import { trapFocus } from '../lib/focusTrap'
   import FailureLine from './FailureLine.svelte'
   import { wanDoorsState, portUnion } from '../lib/wanDoors.svelte'
+  import { parseAddress } from '../lib/addressMatch'
   import { formatRelative } from '../lib/format'
   import CopyButton from './CopyButton.svelte'
   import GhostRows from './GhostRows.svelte'
@@ -82,10 +83,14 @@
     return `${svc.name} · ${svc.port}/tcp · ${svc.address ? `from ${svc.address}` : 'any address'}`
   }
 
-  function probeCommand(d: WanDeviceDoors): string {
-    const ports = portUnion(d)
+  // The address is the router's own report and the line is pasted into a
+  // shell, so only a plain address is printed; anything else reads as none
+  // pushed (#1547).
+  function probeCommand(d: WanDeviceDoors, proto: 'tcp' | 'udp' = 'tcp'): string {
+    const ports = portUnion(d, proto)
     if (ports.length === 0) return ''
-    return `nmap -Pn -p ${ports.join(',')} ${d.publicAddress || 'your-public-address'}`
+    const address = d.publicAddress && parseAddress(d.publicAddress) ? d.publicAddress : 'your-public-address'
+    return `nmap -Pn${proto === 'udp' ? ' -sU' : ''} -p ${ports.join(',')} ${address}`
   }
 
   function routerDoors(d: WanDeviceDoors): WanDoor[] {
@@ -140,7 +145,7 @@
 
             {#if !hasAnything(d)}
               <p class="from" data-testid="wd-empty-{d.id}">
-                Nothing in the pushed tables lets the internet in, and nothing arrived in the window.
+                Nothing in the pushed tables lets the internet in.
               </p>
             {:else}
               <p class="sub">to the router itself</p>
@@ -200,6 +205,14 @@
                   <code>{probeCommand(d)}</code>
                   <CopyButton value={probeCommand(d)} label="suggested probe command for {d.name || d.id}" />
                 </p>
+              {/if}
+              {#if probeCommand(d, 'udp')}
+                <p class="probe mono" data-testid="wd-probe-udp-{d.id}">
+                  <code>{probeCommand(d, 'udp')}</code>
+                  <CopyButton value={probeCommand(d, 'udp')} label="suggested UDP probe command for {d.name || d.id}" />
+                </p>
+              {/if}
+              {#if probeCommand(d) || probeCommand(d, 'udp')}
                 <p class="from">MikroView never runs this; you would.</p>
               {/if}
             {/if}

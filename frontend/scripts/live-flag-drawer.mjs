@@ -26,7 +26,7 @@
 // drops the caret), so the undo leg has to be the one that judges,
 // undoes, and only then reopens.
 
-import { session, check, done, feedPortScan, waitForFlag, goTo, DESKTOP_VIEWPORT } from './live-browser.mjs'
+import { session, check, done, feedPortScan, waitForFlag, goTo, DESKTOP_VIEWPORT, openFlags, flagByTarget } from './live-browser.mjs'
 
 // Unused by every other scenario here (checked against every
 // 198.51.100.* literal in this directory before picking these).
@@ -47,23 +47,12 @@ const { page, consoleErrors } = await session({ viewport: DESKTOP_VIEWPORT })
 feedPortScan(SCAN_PORTS, RATED_IP)
 feedPortScan(SCAN_PORTS, UNDO_IP)
 
-async function openFlags() {
-  await goTo(page, 'Flags')
-  await page.waitForSelector('table.ftable', { timeout: 10000 })
-}
-
 function rowFor(ip) {
   return page.locator(`tr.frow:has-text("${ip}")`)
 }
 
 function drawerFor(ip) {
   return page.locator(`tr.frow:has-text("${ip}") + tr.drawer`)
-}
-
-async function flagByTarget(target) {
-  const res = await page.request.get(`${process.env.MV_URL}/api/flags`)
-  const body = await res.json()
-  return (body.flags ?? []).find((f) => f.target === target)
 }
 
 // Polls rather than reading once: an awaited click resolves before the
@@ -73,7 +62,7 @@ async function waitForFlagState(target, predicate, { timeoutMs = 5000 } = {}) {
   const deadline = Date.now() + timeoutMs
   let last
   while (Date.now() < deadline) {
-    last = await flagByTarget(target)
+    last = await flagByTarget(page.request, target)
     if (last && predicate(last)) return { ok: true, flag: last }
     await page.waitForTimeout(300)
   }
@@ -107,7 +96,7 @@ for (const ip of [RATED_IP, UNDO_IP]) {
 }
 
 if (raised.every((r) => r.ok)) {
-  await openFlags()
+  await openFlags(page)
   await rowFor(RATED_IP).waitFor({ timeout: 15000 })
 
   // --- #1231: the row carries the type alone ------------------------
@@ -123,7 +112,7 @@ if (raised.every((r) => r.ok)) {
 
   // --- #1231: the rating in the drawer, under the sparkline ---------
 
-  const ratedFlag = await flagByTarget(RATED_IP)
+  const ratedFlag = await flagByTarget(page.request, RATED_IP)
   const score = ratedFlag?.confidence
   if (typeof score === 'number') {
     const drawer = await openDrawer(RATED_IP)

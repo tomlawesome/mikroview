@@ -54,6 +54,7 @@ import {
 } from '../../lib/api'
 import { blocklistState } from '../../lib/blocklist.svelte'
 import Builder from './Builder.svelte'
+import { jsonResponse as json } from '../../lib/testing/fixtures'
 
 function entry(key: string, name: string, over: Partial<BlocklistCatalogueEntry> = {}): BlocklistCatalogueEntry {
   return {
@@ -152,10 +153,6 @@ function problem(status: number, cls: string, detail: string): Response {
     status,
     headers: { 'Content-Type': 'application/problem+json' },
   })
-}
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
 function stubMint(make: () => Response | Promise<Response>) {

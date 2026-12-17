@@ -35,9 +35,10 @@ import {
   responsive,
   waitForStreamRows,
   enrolFactorAndSignIn,
+  URL_BASE,
+  REQUESTED_WITH,
 } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 const MIB = 1024 * 1024
 const BYTES_PER_EVENT = 624
 
@@ -372,14 +373,14 @@ check(
 
 // The gate is real underneath the missing control, not only missing from
 // the page: the endpoint itself refuses.
-const refusal = await reader.evaluate(async () => {
+const refusal = await reader.evaluate(async (requestedWith) => {
   const res = await fetch('/api/settings/store', {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+    headers: { 'Content-Type': 'application/json', ...requestedWith },
     body: JSON.stringify({ maxMemory: 480 * 1024 * 1024 }),
   })
   return res.status
-})
+}, REQUESTED_WITH)
 check(refusal === 403, `PUT /api/settings/store refuses a non-admin outright (got ${refusal})`)
 check(
   (await stats(page)).memory.maxMemory === FLOOR,

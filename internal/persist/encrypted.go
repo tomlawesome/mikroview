@@ -76,6 +76,14 @@ type EncryptedFileBackend struct {
 	// legacy reports that the last read opened only under legacyAAD and
 	// the file has not been re-sealed since.
 	legacy bool
+	// resealedFrom and resealedTo are the file's version just before and
+	// just after this backend's own re-seal (rebind), 0 until one
+	// succeeds (#1583). A store that loaded before a deferred re-seal
+	// still holds resealedFrom; Save forwards that to resealedTo. The
+	// re-seal wrote the same document under the new binding, so the
+	// forwarded save succeeds only over the file the re-seal itself
+	// wrote, and any later write by anyone else still refuses it.
+	resealedFrom, resealedTo int64
 }
 
 // storeBindingPrefix is the domain separation in front of the store
@@ -267,11 +275,20 @@ func (b *EncryptedFileBackend) unseal(snap Snapshot) (out Snapshot, legacy bool,
 // the store's lock (#1468), so a re-seal racing another process's save is
 // refused with ErrConflict rather than writing the older document back
 // over the newer one.
+//
+// The version pair is recorded for Save to forward (#1583): a store that
+// loaded the file before a deferred re-seal holds the old version, and
+// its first save is not another process's conflict.
 func (b *EncryptedFileBackend) rebind(ctx context.Context, snap Snapshot) (Snapshot, error) {
-	version, err := b.Save(ctx, snap.Payload, snap.Version)
+	// Not Save: the re-seal checks against exactly the bytes it read,
+	// never a forwarded version.
+	version, err := b.seal(ctx, snap.Payload, snap.Version)
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("persist: store %q (%s): re-sealing under its store name: %w", b.store, b.inner.path, err)
 	}
+	b.mu.Lock()
+	b.resealedFrom, b.resealedTo = snap.Version, version
+	b.mu.Unlock()
 	rebindLog.Info(fmt.Sprintf("re-sealed %s, store %q, bound to its store name instead of its path, "+
 		"so its data directory can now move (#1450); this happens once per file", b.inner.path, b.store))
 	snap.Version = version
@@ -281,7 +298,26 @@ func (b *EncryptedFileBackend) rebind(ctx context.Context, snap Snapshot) (Snaps
 // Save encrypts payload and writes it through the wrapped FileBackend,
 // which still performs the version check against whatever ciphertext is
 // currently on disk.
+//
+// An expect equal to the version this backend's own re-seal replaced is
+// checked as the version that re-seal wrote instead (#1583: version
+// forwarding). A store opened before a deferred re-seal (Rebind) holds
+// the old version; without this its first save was refused as a
+// conflict and it warned that another process had modified the file.
+// The re-seal wrote the same document, so nothing is lost by saving over
+// it, and a write by anything else after the re-seal still changes the
+// version and is still refused.
 func (b *EncryptedFileBackend) Save(ctx context.Context, payload []byte, expect int64) (int64, error) {
+	b.mu.Lock()
+	if expect != 0 && expect == b.resealedFrom {
+		expect = b.resealedTo
+	}
+	b.mu.Unlock()
+	return b.seal(ctx, payload, expect)
+}
+
+// seal is Save without the re-seal's version forwarding.
+func (b *EncryptedFileBackend) seal(ctx context.Context, payload []byte, expect int64) (int64, error) {
 	// A save made before the start is committed (a seed, a migration
 	// step) must not move a legacy file onto the new binding: a refusal
 	// later in the same start has to leave the file openable by the

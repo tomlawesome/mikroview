@@ -6,27 +6,15 @@
 // with.
 import { freshnessState } from './freshness.svelte'
 import { appState } from './state.svelte'
-import type { FirewallEvent } from './types'
+import type { ServerChange, WSEnvelope } from './api.gen'
 
 const MIN_BACKOFF_MS = 250
 const MAX_BACKOFF_MS = 5000
 
-interface WSEnvelope {
-  type: string
-  events?: FirewallEvent[]
-  dropped?: number
-  change?: ServerChange
-}
-
-/**
- * ServerChange names something on the server that a screen may now be
- * showing a stale answer about (internal/hub's Change).
- *
- * A name and nothing else, deliberately: the listener refetches through
- * the ordinary API, so this socket never becomes a second, partial copy
- * of an endpoint's answer that could drift from it.
- */
-export type ServerChange = 'router-state' | 'definitions'
+// ServerChange (internal/hub's Change) is a name and nothing else: the
+// listener refetches through the ordinary API, so this socket never
+// becomes a second, partial copy of an endpoint's answer.
+export type { ServerChange }
 
 // LiveSocket is the client side of the live-tail feed: connects to
 // /api/ws, applies exponential backoff with jitter on disconnect, and

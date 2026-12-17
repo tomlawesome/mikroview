@@ -12,13 +12,14 @@ package authe2e
 // harness gives no way to shorten the tick itself.
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/gorilla/websocket"
+	"github.com/coder/websocket"
 )
 
 const (
@@ -49,7 +50,9 @@ func dialWS(t *testing.T, a *app, c *client) *wsWatch {
 		t.Fatal("test setup: the client holds no session cookie")
 	}
 	hdr := http.Header{"Cookie": []string{strings.Join(cookies, "; ")}, "Origin": []string{a.base}}
-	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(a.base, "http")+"/api/ws", hdr)
+	dctx, dcancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer dcancel()
+	conn, _, err := websocket.Dial(dctx, "ws"+strings.TrimPrefix(a.base, "http")+"/api/ws", &websocket.DialOptions{HTTPHeader: hdr})
 	if err != nil {
 		t.Fatalf("dialing /api/ws: %v", err)
 	}
@@ -57,12 +60,12 @@ func dialWS(t *testing.T, a *app, c *client) *wsWatch {
 	go func() {
 		defer close(w.done)
 		for {
-			if _, _, w.err = conn.ReadMessage(); w.err != nil {
+			if _, _, w.err = conn.Read(context.Background()); w.err != nil {
 				return
 			}
 		}
 	}()
-	t.Cleanup(func() { _ = conn.Close() })
+	t.Cleanup(func() { _ = conn.CloseNow() })
 	return w
 }
 
@@ -176,5 +179,10 @@ func TestARevokedSessionStillClosesItsSocket(t *testing.T) {
 	case <-watched.done:
 	case <-time.After(wsTickWait + 5*time.Second):
 		t.Error("the socket of a signed-out session was still open after a re-check")
+		return
+	}
+	// The close arrives as a real close frame with the policy-violation code.
+	if got := websocket.CloseStatus(watched.err); got != 1008 {
+		t.Errorf("close status of the revoked socket = %d, want 1008 (policy violation); err: %v", got, watched.err)
 	}
 }

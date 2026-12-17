@@ -24,6 +24,7 @@ function router(over: Partial<RouterBackupRouter> = {}): RouterBackupRouter {
     generations: [],
     intervalKnown: false,
     missed: 0,
+    protected: [],
     ...over,
   }
 }

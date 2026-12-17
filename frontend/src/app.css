@@ -303,3 +303,46 @@ select {
   font-size: 0.85em;
   opacity: 0.8;
 }
+
+/* The way out (#1573, lib/signOutFx.ts): the faulty tiles, ported from
+   docs/design/screens/sign-in-motion/round-8 (way-in.css, and round 2's
+   an.css for the canvas and the riding box). Global because the canvas
+   and the sign are appended to <body>, over whatever screen is showing.
+
+   width/height explicit: a canvas with only inset keeps its bitmap size,
+   and at any device pixel ratio but 1 everything drawn lands off by that
+   ratio. Above every overlay in the app (the highest is 100); the sign
+   sits above the canvas. The canvas takes the pointer, as the mock-up
+   locks its controls: nothing under the tiles can be clicked while the
+   session is being ended. */
+#signout-fx { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 200; }
+/* The sign: the sign-in screen's wordmark box, as AuthScreen.svelte draws
+   it (`.wm-box`, `.wm`, `.wm em`: padding, border, radius, glow and the
+   wordmark's type are copied from its style block), riding as the
+   mock-up's `.ride.sign` does: fixed at the top left, placed and scaled
+   by a transform from lib/signOutFx.ts, on the dark ground so the tiles
+   do not show through it. */
+.signout-sign {
+  position: fixed; left: 0; top: 0; z-index: 201; margin: 0;
+  padding: 12px 30px;
+  border: 1.5px solid var(--now);
+  border-radius: 4px;
+  box-shadow:
+    0 0 14px color-mix(in srgb, var(--now) 22%, transparent),
+    inset 0 0 10px color-mix(in srgb, var(--now) 6%, transparent);
+  background: var(--bg);
+  transform-origin: 50% 50%; will-change: transform; pointer-events: none;
+}
+.signout-sign .wm { font-size: 34px; font-weight: 800; letter-spacing: 0.04em; color: var(--fg); white-space: nowrap; }
+.signout-sign .wm em { color: var(--accent); font-style: normal; }
+/* a lit letter glows in its ink; a dark one is the tube gone out. The
+   script sets these through the CSSOM; no transition, so a stutter is a
+   stutter. */
+.signout-sign .wm .l { transition: none; }
+/* The end of the exit, until the reload: only the dark ground. Nothing
+   eases while it is dark, so nothing is caught half-faded. */
+body.signed-out { background: var(--bg); } /* the sign-in screen's plain ground, without the app's glow, so nothing shifts at the reload */
+body.signed-out #app { visibility: hidden; }
+body.signed-out #app, body.signed-out #app * { transition: none !important; }
+/* Reduced motion: no tiles, no sign; the app fades to the dark ground. */
+body.signing-out-fade #app { opacity: 0; transition: opacity 200ms linear; }

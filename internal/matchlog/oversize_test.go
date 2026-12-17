@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tomlawesome/mikroview/internal/retention"
+	"github.com/tomlawesome/mikroview/internal/retention/retentiontest"
 	"github.com/tomlawesome/mikroview/internal/store"
 )
 
@@ -46,7 +47,7 @@ func TestOversizeRawStillRecordedTruncated(t *testing.T) {
 			name = "AppendProvisional"
 		}
 		t.Run(name, func(t *testing.T) {
-			key := testKey(t)
+			key := retentiontest.TestKey(t)
 			path := filepath.Join(t.TempDir(), "matchlog.jsonl")
 			// 0x01 encodes as \u0001 (6 bytes), so 64 KiB of it is ~384 KiB
 			// on the line, over maxLineBytes.
@@ -94,7 +95,7 @@ func TestOversizeRawStillRecordedTruncated(t *testing.T) {
 }
 
 func TestSmallRawStoredUnchanged(t *testing.T) {
-	key := testKey(t)
+	key := retentiontest.TestKey(t)
 	path := filepath.Join(t.TempDir(), "matchlog.jsonl")
 	s := openOversize(t, path, key)
 	t0 := time.Date(2026, 8, 9, 12, 0, 0, 0, time.UTC)

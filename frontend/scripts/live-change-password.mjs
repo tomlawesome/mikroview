@@ -15,23 +15,13 @@
 // fail. It changes it back at the end regardless, and asserts that it
 // did.
 
-import { session, check, done, openAccountMenu, launchBrowser, completeFactorOverApi } from './live-browser.mjs'
+import { session, check, done, openAccountMenu, launchBrowser, completeFactorOverApi, api, URL_BASE } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 const USER = process.env.MV_USER
 const PASS = process.env.MV_PASS
 const NEW_PASS = PASS + '-rotated'
 
 const { page } = await session()
-
-async function api(client, method, path_, body) {
-  const res = await client.fetch(`${URL_BASE}${path_}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  return { status: res.status(), body: res.status() < 400 ? await res.json().catch(() => null) : null }
-}
 
 // A second signed-in browser, genuinely separate: its own context, its
 // own cookie jar. This is the session that must not survive.
@@ -45,7 +35,7 @@ check(otherLogin.status === 200, `a second browser signs in (${otherLogin.status
 // account holds a second factor now, so this client is at the same
 // pending-factor step a browser would be, and has to finish it before
 // it holds the session the rest of this scenario is about.
-check(await completeFactorOverApi(other.request), 'the second browser completes its second factor')
+check(await completeFactorOverApi(otherCtx), 'the second browser completes its second factor')
 // GET /api/definitions is used below purely as an "is this session still
 // an authenticated admin" probe -- any admin-gated read would do, and
 // this is the one every other scenario in this directory already

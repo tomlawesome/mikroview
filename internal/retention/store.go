@@ -24,9 +24,34 @@ var logger = logging.New("retention")
 // by a deployment logging far more than it should -- which is exactly
 // the case that needs a second bound, because the day count alone would
 // let it fill the disk.
+//
+// These and the bounds below are the history's one set of figures
+// (#1512): internal/config and internal/api reference them rather than
+// typing their own copies.
 const (
 	DefaultDays     = 30
 	DefaultMaxBytes = 1 << 30 // 1 GiB
+)
+
+// The bounds on what an operator may newly ask for.
+//
+// MinDays: fewer than one day would drop the day just written on the
+// next flush, retention that reports itself on and keeps nothing.
+//
+// MinBytes: below about a megabyte the byte cap is smaller than a
+// single day at any realistic rate, so every flush would drop all but
+// the open day and the feature would report itself on while holding
+// hours.
+//
+// MaxDays is the right-hand end of the Settings slider. It bounds a new
+// figure only: a larger one already in force -- written in config.yaml
+// or stored before the cap existed -- is honoured and never clamped, so
+// upgrading deletes no history (owner, 2026-11-27). clamp below does
+// not apply it, by design.
+const (
+	MinDays  = 1
+	MinBytes = 1 << 20 // 1 MiB
+	MaxDays  = 365
 )
 
 // Flush policy. A batch is written when either bound is hit.
@@ -150,19 +175,22 @@ func clamp(days int, maxBytes int64) (int, int64) {
 	return days, maxBytes
 }
 
-// Append hands one event to retention. It never blocks on disk.
+// Append hands one event to retention. It never blocks on disk. It
+// reports whether the store took the event: false when the store is nil
+// or already closed, so a caller can tell a dropped event from a kept
+// one (#1636).
 //
 // Nil-safe, because the caller is the ingest path and retention being
 // off is the default: a nil check here beats a nil check at every call
 // site, and beats an ingest path that panics on the ordinary case.
-func (s *Store) Append(e store.Event) {
+func (s *Store) Append(e store.Event) bool {
 	if s == nil {
-		return
+		return false
 	}
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
-		return
+		return false
 	}
 	s.pending = append(s.pending, record{Event: e, ReceivedAt: e.ReceivedAt})
 	due := len(s.pending) >= s.flushEvents
@@ -173,6 +201,7 @@ func (s *Store) Append(e store.Event) {
 		default: // a flush is already pending; nothing to add by queueing another
 		}
 	}
+	return true
 }
 
 // run is the flusher goroutine.
@@ -567,6 +596,10 @@ func DaysHeld(dir string) ([]DayFile, error) {
 // rather than a second copy of the format string that can drift or be
 // computed in local time.
 func Today() string { return dayOf(time.Now()) }
+
+// DayOf is the day an event received at t is filed under, as DaysHeld
+// names it. Exported for the same reason as Today.
+func DayOf(t time.Time) string { return dayOf(t) }
 
 // ReplayDay visits one of this store's days. See the package-level
 // ReplayDay.
