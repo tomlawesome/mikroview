@@ -190,6 +190,11 @@ workflow:
   # The committed audit summary whose `Audited-through:` marker the
   # merge gate reads (#1426). A record of a review, read by no code.
   - ".agents/reviews/*.md"
+  # The written specification an issue's tests are written from, before any
+  # code exists. Prose, read by a person and by no job. Listed for the same
+  # reason as the reviews beside it: without it these reach rule 3 and the
+  # changed-paths guard fails the pipeline outright (#1766).
+  - ".agents/specs/*.md"
   # The console transcript the weekly CHR exercise commits for the
   # RouterOS version it booted (#894, scripts/routeros-chr-open-mr.sh).
   # Same reasoning as the line above: it is a record of what a router
