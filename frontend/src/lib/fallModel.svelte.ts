@@ -39,10 +39,10 @@ export const SPANS = [
 ] as const
 export type SpanId = (typeof SPANS)[number]['id']
 
-export const POLL_MS = 5000
+const POLL_MS = 5000
 // The review's cap: the 8 most recently active carriers per band render
 // as individual marks; the rest fold into "+n quieter".
-export const MAX_CARRIERS = 8
+const MAX_CARRIERS = 8
 
 // The fall's own event budget, and the number the window-cap chip
 // states. Named rather than written into the fetch below so the chip
@@ -50,7 +50,7 @@ export const MAX_CARRIERS = 8
 export const WINDOW_LIMIT = 5000
 
 export const DASH_W = 2.4 // a carrier dash's width — thin, never a fill
-export const HIT_W = 14 // a carrier's invisible click/focus target width
+const HIT_W = 14 // a carrier's invisible click/focus target width
 
 // ── Band sizing policy (#722): an ideal width, elastic within limits,
 // and pages beyond them ─────────────────────────────────────────────
@@ -90,11 +90,11 @@ export const GUTTER = 10 // the shipped rig's own band-to-band gutter -- unchang
 // the render pass has counted this page's bands and settled on a real
 // pitch; imprecision here only affects a hit-target's width slightly,
 // never anything drawn.
-export const NOMINAL_BAND_W = IDEAL_PITCH - GUTTER
+const NOMINAL_BAND_W = IDEAL_PITCH - GUTTER
 
 export type Lane = 'accept' | 'drop' | 'nat' | 'other'
 
-export function laneOf(action: string): Lane {
+function laneOf(action: string): Lane {
   if (action === 'accept') return 'accept'
   if (action === 'drop' || action === 'reject') return 'drop'
   if (action === 'natted') return 'nat'
@@ -124,7 +124,7 @@ export const ribbonKey = (bandKey: string, port: number) => `${bandKey}|${port}`
  * [from, to]. "Line n of N" counts n from the oldest, so the newest is N. The rig and the scene count with the same
  * list, so the status and the panel's heading agree.
  */
-export function linesByRibbon(
+function linesByRibbon(
   events: ClientEvent[],
   keyOf: (line: ClientEvent) => string,
   from: number,
@@ -238,7 +238,7 @@ export interface BandView extends FallBoundary {
 }
 
 // portX maps carriers onto [10, 90] linearly by port number.
-export function assignX(all: { port: number }[]): number[] {
+function assignX(all: { port: number }[]): number[] {
   if (all.length === 0) return []
   if (all.length === 1) return [50]
   const ports = all.map((c) => c.port)
@@ -248,7 +248,7 @@ export function assignX(all: { port: number }[]): number[] {
   return ports.map((p) => 10 + ((p - lo) / (hi - lo)) * 80)
 }
 
-export function laneTotals(bl: Bucket[]): Bucket {
+function laneTotals(bl: Bucket[]): Bucket {
   const t = emptyBucket()
   for (const b of bl) {
     t.accept += b.accept
@@ -265,7 +265,7 @@ export function laneTotals(bl: Bucket[]): Bucket {
 // the since clause is dropped rather than guessed when the record
 // carries none, and the nightly count comes from nightlySummary's own
 // real tally rather than a made-up streak.
-export function watchBrokenSummary(e: WatchlistEntry): string {
+function watchBrokenSummary(e: WatchlistEntry): string {
   const since = e.ring?.since ? ` since ${formatRelative(e.ring.since, appState.now)}` : ''
   const nights = nightlySummary(e.nights)
   return `watch broken -- ${e.name || 'unnamed watch'}: nothing has matched inside its window${since}${nights ? ` (${nights})` : ''}`
@@ -274,12 +274,12 @@ export function watchBrokenSummary(e: WatchlistEntry): string {
 // #1164: the same sentence the band head's aria description carries,
 // so the caption explains itself to a sighted reader too rather than
 // only to a screen reader.
-export const UNMATCHED_EXPLANATION = 'events whose boundary is not in a pushed rule table yet'
+const UNMATCHED_EXPLANATION = 'events whose boundary is not in a pushed rule table yet'
 // #1196: the narrower reason, when there is one. "Not in a pushed
 // table" is true of both cases but only explains the first; an
 // operator who can see their own forward rules right there needs to
 // be told it is the interfaces that missed, not the chain.
-export const UNMATCHED_INTERFACE_EXPLANATION =
+const UNMATCHED_INTERFACE_EXPLANATION =
   'their chain is in a pushed table, but no rule there names these interfaces'
 
 export function unmatchedExplanation(b: BandView): string {
@@ -799,5 +799,3 @@ export function createFallModel(opts: FallModelOptions) {
     },
   }
 }
-
-export type FallModel = ReturnType<typeof createFallModel>
