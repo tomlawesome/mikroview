@@ -86,6 +86,18 @@ func TestWorstCaseNoiseReencodesWithinMaxStoredBytes(t *testing.T) {
 	if testing.Short() {
 		t.Skip("encodes a 2560 x 2560 picture")
 	}
+	// A minute, not the production three seconds: what this test checks is the
+	// size of what comes back, not how fast the machine is. On this host the
+	// decode of the 19.6 MB noise PNG below takes about 100 ms, so three
+	// seconds is thirty times the headroom it needs -- but CI runs every
+	// package's tests at once on a runner shared with other projects, and
+	// there the decode goroutine can be starved past the budget and answer
+	// ErrTooSlow. That is the budget doing its job, and it failed this test
+	// for a reason this test is not about (#1766). The three-second default is
+	// pinned by TestTheDefaultDecodeBudgetIsThreeSeconds and the over-budget
+	// path by TestOverTheDecodeBudgetIsErrTooSlowAndFreesTheSlot, so nothing
+	// here is left unchecked.
+	withBudget(t, time.Minute)
 	r := rand.New(rand.NewSource(1684))
 	img := image.NewNRGBA(image.Rect(0, 0, MaxDimension, MaxDimension))
 	for i := 0; i < len(img.Pix); i += 4 {
