@@ -25,6 +25,7 @@ import (
 // again. Paired with the ordinary deletion (200) and with the refused
 // deletion keeping them (gauntlet_test.go).
 func TestDeletingAUserRemovesTheirPreferencesWhenTokenRevocationFails(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	// One save is allowed: minting the doomed account's token. Revoking
 	// it during the deletion is the second, which fails.
@@ -64,6 +65,7 @@ func TestDeletingAUserRemovesTheirPreferencesWhenTokenRevocationFails(t *testing
 }
 
 func TestDeletingAUserRemovesTheirPreferencesOnSuccess(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -90,6 +92,7 @@ func TestDeletingAUserRemovesTheirPreferencesOnSuccess(t *testing.T) {
 // refuses (the role is already held; a role that does not exist) drops
 // nothing.
 func TestARoleChangeDropsTheAccountsVaultUnlock(t *testing.T) {
+	t.Parallel()
 	s, ts, admin, _ := vaultLockFixture(t)
 	setPassphrase(t, admin, ts, testVaultPassphrase).Body.Close()
 	holder, err := s.Auth.CreateUser("keyholder", fixtureAdminPassword, gauntlet.RoleAdmin, time.Now())
@@ -123,6 +126,7 @@ func TestARoleChangeDropsTheAccountsVaultUnlock(t *testing.T) {
 // the unlock. Ending a different session of the same account changes
 // nothing; ending the holding session drops the unlock at once.
 func TestEndingOneSessionDropsThatSessionsVaultUnlock(t *testing.T) {
+	t.Parallel()
 	s, ts, first, _ := vaultLockFixture(t)
 	setPassphrase(t, first, ts, testVaultPassphrase).Body.Close()
 	if s.Vault.Locked() {

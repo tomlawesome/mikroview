@@ -84,6 +84,7 @@ func decodeToMap(t *testing.T, raw []byte) map[string]any {
 // absent entirely, not present as null, so a caller cannot mistake
 // silence for an answer.
 func TestDefinitionsAPILearningOmittedWithNoLiveEngine(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -99,6 +100,7 @@ func TestDefinitionsAPILearningOmittedWithNoLiveEngine(t *testing.T) {
 // has no warm-up concept (LearningReporter's own ok=false) -- e.g.
 // known_bad_ip, a blocklist lookup with no baseline anywhere in it.
 func TestDefinitionsAPILearningOmittedForNoWarmupConcept(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Learning = fakeLearningSource{states: map[string]engine.LearningState{}}
 	ts := httptest.NewServer(asAdmin(s.mux()))
@@ -115,6 +117,7 @@ func TestDefinitionsAPILearningOmittedForNoWarmupConcept(t *testing.T) {
 // (not a Go duration string, not nanoseconds), and every value in the
 // mixed state (some keys ready, one furthest-along not-yet-ready key).
 func TestDefinitionsAPILearningJSONMatchesContract(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Learning = fakeLearningSource{states: map[string]engine.LearningState{
 		"rule_spike": {
@@ -172,6 +175,7 @@ func assertJSONNumber(t *testing.T, obj map[string]any, key, want string) {
 // the two nearest-omission cases: every observed key is ready. floor/
 // keys/ready still appear; nearest does not.
 func TestDefinitionsAPILearningNearestOmittedWhenAllReady(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Learning = fakeLearningSource{states: map[string]engine.LearningState{
 		"rule_spike": {
@@ -202,6 +206,7 @@ func TestDefinitionsAPILearningNearestOmittedWhenAllReady(t *testing.T) {
 // ready are sent as literal 0, never omitted, and nearest is absent (no
 // keys observed at all).
 func TestDefinitionsAPILearningFreshInstallHasFloorWithZeroKeys(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Learning = fakeLearningSource{states: map[string]engine.LearningState{
 		"rule_spike": {
@@ -232,6 +237,7 @@ func TestDefinitionsAPILearningFreshInstallHasFloorWithZeroKeys(t *testing.T) {
 // calls, not just the single-definition GET the tests above use for
 // precision.
 func TestDefinitionsAPILearningListedAlongsideEveryDefinition(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Learning = fakeLearningSource{states: map[string]engine.LearningState{
 		"rule_spike": {Floor: engine.BaselineFloor{MinDuration: 60 * time.Second}, Keys: 2, Ready: 1,

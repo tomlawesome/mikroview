@@ -47,7 +47,27 @@ await page.routeWebSocket('**/api/ws', (ws) => {
 await page.reload()
 await page.waitForSelector('.roll-rail .rail-name', { timeout: 15000 })
 
-const settle = () => page.waitForTimeout(600) // past the 0.35s name transition
+// Past the 0.35s name transition, then until the deck and the rail have
+// both stopped moving: a roll eases for a third of a second on an idle
+// machine and far longer on a loaded runner, and a position read
+// mid-roll is not the resting one. Two reads 200 ms apart that agree
+// mean at rest.
+const settle = async () => {
+  await page.waitForTimeout(600)
+  await page.waitForFunction(
+    () =>
+      new Promise((resolve) => {
+        const read = () => [document.querySelector('.deck')?.scrollTop, document.querySelector('.roll-rail')?.scrollTop]
+        const [deck, rail] = read()
+        setTimeout(() => {
+          const [deck2, rail2] = read()
+          resolve(deck === deck2 && rail === rail2)
+        }, 200)
+      }),
+    null,
+    { timeout: 15000 },
+  )
+}
 
 /** One read of everything the cases need, in a single evaluate. */
 const measure = () =>
@@ -202,9 +222,26 @@ check(!!cur && inView(m, cur), `560+banner: the current name (${cur?.text}) is f
 check(m.docScroll === docBefore, `560+banner: rolling the rail leaves the document's scroll alone -- ${docBefore} -> ${m.docScroll}`)
 
 await rollTo('The fall')
+// The settle above can stop on a scroll that is still moving (WebKit): wait
+// for the current name to be in view, then read it; the check still fails
+// if it never gets there.
+await page
+  .waitForFunction(
+    () => {
+      const nav = document.querySelector('.roll-rail').getBoundingClientRect()
+      const shell = document.querySelector('.deck-shell').getBoundingClientRect()
+      const el = document.querySelector('.roll-rail .rail-name.on')
+      if (!el) return false
+      const r = el.getBoundingClientRect()
+      return r.top >= Math.max(nav.top, shell.top) - 0.5 && r.bottom <= Math.min(nav.bottom, shell.bottom) + 0.5
+    },
+    null,
+    { timeout: 5000 },
+  )
+  .catch(() => {})
 m = await measure()
 const first = m.names.find((n) => n.on)
-check(!!first && inView(m, first), `560+banner: rolling back, the current name (${first?.text}) is fully in view`)
+check(!!first && inView(m, first), `560+banner: rolling back, the current name (${first?.text}) is fully in view -- name [${first?.top.toFixed(1)}, ${first?.bottom.toFixed(1)}], rail [${m.nav.top.toFixed(1)}, ${m.nav.bottom.toFixed(1)}], shell [${m.shell.top.toFixed(1)}, ${m.shell.bottom.toFixed(1)}]`)
 
 // --- 5. Keyboard focus rolls the rail, never the app (#1423) ---------------
 await page.evaluate(() => document.querySelector('.roll-rail .rail-name').focus())
@@ -218,7 +255,7 @@ for (let i = 0; i < count; i++) {
     const el = document.activeElement
     return el?.classList.contains('rail-name') ? el.textContent.trim() : null
   })
-  await page.waitForTimeout(150)
+  await settle()
   const s = await measure()
   const n = s.names.find((x) => x.text === focused)
   check(!!n && inView(s, n), `560+banner: focused "${focused}" is fully in view -- name [${n?.top.toFixed(1)}, ${n?.bottom.toFixed(1)}], rail [${s.nav.top.toFixed(1)}, ${s.nav.bottom.toFixed(1)}]`)

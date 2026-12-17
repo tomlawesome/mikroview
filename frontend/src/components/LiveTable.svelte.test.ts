@@ -334,15 +334,45 @@ describe('LiveTable row-render cost scales with row count, not worse (#728)', ()
     // below and turn the ratio into warm-up noise rather than signal.
     mountRows(20)
 
-    const small = MAX_RENDERED_ROWS / 8 // 100
-    const large = MAX_RENDERED_ROWS // 800, the real worst case in view
-    const smallCost = mountRows(small)
-    const largeCost = mountRows(large)
+    // 50 and 400 rows, a sixteenth and a half of the cap: the same 8x step,
+    // at half the cost of 100 and 800 (#1708). A runner under load once
+    // took 108 s over the ten mounts at the cap (pipeline 7534) and the
+    // test timed out; the ratio does not need the cap to show the shape.
+    const small = MAX_RENDERED_ROWS / 16 // 50
+    const large = MAX_RENDERED_ROWS / 2 // 400
+    // Minimum of several interleaved mounts of each size (#1708): host load
+    // only ever adds time to a sample, so the fastest of each size is the
+    // closest to its true cost, and interleaving small/large lets a load
+    // burst hit both. A single sample of each at 100/800 measured 28.5-29.3
+    // on loaded hosts against that size's bound of 24, true linear cost
+    // near 8.
+    //
+    // Bounded by a time budget, not a count alone: a quiet host takes all
+    // five pairs in about 11 s; a loaded one stops starting pairs once
+    // BUDGET_MS has passed, after the two it always takes, so its time is
+    // two or three pairs rather than five.
+    const MIN_PAIRS = 2
+    const MAX_PAIRS = 5
+    const BUDGET_MS = 20000
+    const started = performance.now()
+    let smallCost = Infinity
+    let largeCost = Infinity
+    for (let i = 0; i < MAX_PAIRS; i++) {
+      if (i >= MIN_PAIRS && performance.now() - started > BUDGET_MS) break
+      smallCost = Math.min(smallCost, mountRows(small))
+      largeCost = Math.min(largeCost, mountRows(large))
+    }
 
     const rowRatio = large / small // 8
     const costRatio = largeCost / smallCost
-    expect(costRatio).toBeLessThan(rowRatio * 3) // fails past 24x -- linear is ~8x, quadratic ~64x
-  }, 30000) // generous for the same shared-runner reason as the #232 test above; not the property under test
+    // 18, not the 24 the 100/800 version used: a per-row pass over the
+    // whole set weighs less at 400 rows than at 800, so the bound comes
+    // down to keep the same catch. Measured with such a pass added to
+    // EventRow (#1708): one that made 800 rows 6x slower gave 30.3 at
+    // 100/800 and 18.3-22.5 here; one 2.6x slower gave 17.4 and 12.5, caught
+    // by neither. Linear measures 6-10 here, quiet or loaded.
+    expect(costRatio).toBeLessThan(rowRatio * 2.25) // 18; linear is ~8x, quadratic ~64x
+  }, 60000) // at least two pairs plus warm-up; generous for the same shared-runner reason as the #232 test above, not the property under test
 })
 
 describe('a new row does not restripe the rows below it (#1308)', () => {

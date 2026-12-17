@@ -165,7 +165,7 @@ describe('routerAddress', () => {
 // #1547 A5-S4: Remove… also revokes the router's ingest key, so the
 // confirm sentence has to say so.
 describe('deleteContract (followup A5-S4)', () => {
-  it('says the router’s ingest key is revoked', () => {
+  it('says the router’s ingest token is revoked', () => {
     expect(deleteContract(device())).toMatch(/revokes its ingest token/)
   })
 

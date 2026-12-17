@@ -1074,7 +1074,11 @@ test:go:
     # #1392: -timeout 20m, not the 10m default. internal/api reached
     # 430-600s under -race on the shared runner before #1392 cut its
     # password-hashing cost; the timeout is here to catch a hang, not to
-    # time the suite.
+    # time the suite. By #1698 it had grown to 830-1,086 s here (387 s
+    # serial on a 20-core workstation) and hit the 20 minutes on a busy
+    # runner; its independent tests now run with t.Parallel() and the
+    # fixture admin's password is hashed once per run, which took it to
+    # 124-250 s on that workstation (186 s with -cpu 4).
     #
     # #1451: MIKROVIEW_COVERDIR makes every test that starts the real
     # program (internal/authe2e's binary, internal/api's `go run` of
@@ -1125,8 +1129,8 @@ test:go-docs:
   image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
   <<: *git_safe
   variables:
-    DOCS_TEST_PACKAGES: ". ./internal/api ./internal/authe2e ./internal/config ./internal/routeros"
-    DOCS_TEST_RUN: "^(TestCACertDocRowDoesNotExcludeTLSDisabled|TestDockerfileShipsTheMigrationMountPoint|TestDocsSpellForceWithOneDash1542|TestInstallDocComposeConfigIsOptional|TestRestoreWithoutForceAdvisesCopyingTheDataDirectoryFirst|TestBearerTokenRouteListMatchesReadOnlyRoutes|TestEveryRegisteredRouteIsInTheAPIReference|TestOpenAPIDescribesTheSignInTokenAndCARoutes|TestOpenAPIDescriptionIsOpenAPI31|TestOpenAPIDescriptionMatchesTheRouteTable|TestOpenAPIErrorResponseIsProblemJSON|TestOpenAPIExternalOperationsAreComplete|TestOpenAPISignInAndTokenErrorsAreProblemJSON|TestAdminPasskeyRequiredWithoutAPublicURLIsRefusedAtValidation|TestNoKeyRefusesStartUpWithACFGCodeAndHowToMountOne|TestEveryEnvOverrideIsDocumented|TestEveryProblemCodeIsDocumented|TestMissingSettingsDescriptionsAreInTheConfigurationReference|TestUpgradeNotesTableInConfigurationReference|TestDocBackupScriptIsOneLine|TestDocBlocklistPushBlocksMatchGenerators|TestDocCarriesTheWrappedBlocksNewLines|TestDocHandEscapeRuleMatchesGenerators|TestDocSchedulerAndRuleBlocksMatchGenerators|TestDocsStateTheMinimumRouterOS|TestSetupDocAddsAreAllGuarded)$"
+    DOCS_TEST_PACKAGES: ". ./internal/api ./internal/authe2e ./internal/config ./internal/routeros ./internal/routeros/export"
+    DOCS_TEST_RUN: "^(TestCACertDocRowDoesNotExcludeTLSDisabled|TestDockerfileShipsTheMigrationMountPoint|TestDocsSpellForceWithOneDash1542|TestInstallDocComposeConfigIsOptional|TestRestoreWithoutForceAdvisesCopyingTheDataDirectoryFirst|TestBearerTokenRouteListMatchesReadOnlyRoutes|TestEveryRegisteredRouteIsInTheAPIReference|TestOpenAPIDescribesTheSignInTokenAndCARoutes|TestOpenAPIDescriptionIsOpenAPI31|TestOpenAPIDescriptionMatchesTheRouteTable|TestOpenAPIErrorResponseIsProblemJSON|TestOpenAPIExternalOperationsAreComplete|TestOpenAPISignInAndTokenErrorsAreProblemJSON|TestAdminPasskeyRequiredWithoutAPublicURLIsRefusedAtValidation|TestNoKeyRefusesStartUpWithACFGCodeAndHowToMountOne|TestEveryEnvOverrideIsDocumented|TestEveryProblemCodeIsDocumented|TestMissingSettingsDescriptionsAreInTheConfigurationReference|TestUpgradeNotesTableInConfigurationReference|TestDocBackupScriptIsOneLine|TestDocBlocklistPushBlocksMatchGenerators|TestDocCarriesTheWrappedBlocksNewLines|TestDocHandEscapeRuleMatchesGenerators|TestDocSchedulerAndRuleBlocksMatchGenerators|TestDocsStateTheMinimumRouterOS|TestSetupDocAddsAreAllGuarded|TestRedactMvPushScriptFromDocs1633|TestRulesVersionPinsTheSecretRuleReclean1633)$"
   rules:
     - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
@@ -2600,7 +2604,7 @@ security:fuzz:
   artifacts:
     when: on_failure
     paths:
-      - internal/*/testdata/fuzz/
+      - internal/**/testdata/fuzz/
     expire_in: 30 days
 
 # zizmor (MIT) on .github/workflows/, offline (no GitHub token). It has no

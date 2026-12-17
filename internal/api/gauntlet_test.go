@@ -90,6 +90,7 @@ var readOnlyReads = []string{"/api/events", "/api/flags", "/api/stats", "/api/de
 // table. This is what makes "a token can never reach a write" structural
 // rather than a check somebody has to remember (#101, #186, #1224).
 func TestBearerTokensReachOnlyTheirOwnMux(t *testing.T) {
+	t.Parallel()
 	f := newBearerFixture(t)
 
 	for _, p := range readOnlyReads {
@@ -135,6 +136,7 @@ func TestBearerTokensReachOnlyTheirOwnMux(t *testing.T) {
 // sent alongside it does not rescue the request: a bearer request is
 // never treated as "no token" and passed to the cookie check.
 func TestUnknownOrRevokedBearerTokenIsRefusedEvenWithACookie(t *testing.T) {
+	t.Parallel()
 	f := newBearerFixture(t)
 
 	for _, withCookie := range []bool{false, true} {
@@ -171,6 +173,7 @@ func TestUnknownOrRevokedBearerTokenIsRefusedEvenWithACookie(t *testing.T) {
 // a correctly refused viewer to an enrolment screen instead of showing
 // the refusal.
 func TestOrdinaryForbiddenRefusalCarriesNoAuthGateHeader(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -196,6 +199,7 @@ func TestOrdinaryForbiddenRefusalCarriesNoAuthGateHeader(t *testing.T) {
 // mikroview's to drop (gateRoutes). A request gate refuses drops
 // nothing.
 func TestResettingOrSigningOutAnAccountDropsItsVaultUnlock(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, path      string
 		refused, accept any
@@ -240,6 +244,7 @@ func TestResettingOrSigningOutAnAccountDropsItsVaultUnlock(t *testing.T) {
 // A deletion gate refuses leaves the account's preferences where they
 // are: the follow-up runs only after a 2xx.
 func TestARefusedDeletionKeepsThePreferences(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -266,6 +271,7 @@ func TestARefusedDeletionKeepsThePreferences(t *testing.T) {
 // token reaches: the token routes answer the setup-only 503, and a
 // bearer token is refused rather than dispatched anywhere.
 func TestSetupOnlyServesNoTokenRoutes(t *testing.T) {
+	t.Parallel()
 	// A server whose gate only ever serves setup-only mode, as in the
 	// process: Routes, which registers the bearer muxes, is never called.
 	s := newAuthTestServer(t)

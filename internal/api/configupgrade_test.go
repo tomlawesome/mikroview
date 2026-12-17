@@ -16,6 +16,7 @@ import (
 // for this notice to sit beside, so the route stays admin-only, same as
 // POST /api/setup/mark and /api/setup/address.
 func TestConfigUpgradeAdminOnly(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Version = "v1.2.3"
 	s.ConfigUpgradeSettings = []config.MissingSetting{{Key: "geoip", Block: "# geoip:\n#   cachePath: \"\""}}
@@ -71,6 +72,7 @@ func TestConfigUpgradeAdminOnly(t *testing.T) {
 // reference anchor, served from the one source config.MissingSetting
 // carries.
 func TestConfigUpgradeServesDescriptionDefaultGroupReference(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.ConfigUpgradeSettings = []config.MissingSetting{{
 		Key: "geoip", Block: "# geoip:", Description: "Country flags next to public IPs.",
