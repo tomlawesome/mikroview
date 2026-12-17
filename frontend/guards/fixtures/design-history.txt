@@ -2,8 +2,8 @@
 # mock-ups), and the decision records the guard reports. The no-Glass guard skips them. One path a line.
 # Records are never reworded (section 11a ruling 1): a docs/decisions file stays as it was decided.
 docs/decisions/postgres-backend.md
-# The seam record of #1765's own work: a record is not reworded, and its name is part of it.
-docs/decisions/glass-seams.md
+# The seam record of #1765's own work moved with the theme (ADR-0008 M4), so it is
+# no longer a file here. It is a record of the pack's own repository now.
 # The mock-ups on dev:
 docs/design/concepts/round-10/flags-watchers.html
 docs/design/concepts/round-11/the-deck.html

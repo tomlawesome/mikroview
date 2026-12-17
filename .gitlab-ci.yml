@@ -985,8 +985,16 @@ lint:jscpd:
   <<: [*dev_or_mr_code_frontend, *npm_cache]
   script:
     - cd frontend
-    - !reference [.pack_registry, script]
-    - npm ci --ignore-scripts
+    # No .pack_registry and --omit=optional, so the @glass theme pack is not
+    # installed here (#1766). GitLab's npm registry issues neither a registry
+    # signature nor a provenance attestation, so `npm audit signatures` can
+    # never pass on a package served from it -- and the owner's condition for
+    # using jscpd is that a bad signature fails this job, so weakening the
+    # check is not an option. jscpd is a devDependency and needs nothing from
+    # the pack, so the job installs only what npmjs.com serves and the
+    # signature check keeps its full strength over all of it. It also means
+    # this job no longer holds a job token it has no use for.
+    - npm ci --ignore-scripts --omit=optional
     - npm audit signatures
     - cd ..
     - frontend/node_modules/.bin/jscpd --exit-code 0
