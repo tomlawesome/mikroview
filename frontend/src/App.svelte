@@ -184,8 +184,10 @@
       reloadFx.cancel()
       reloadFx = undefined
     } else if (appState.initialLoadDone) {
+      // Keep the handle: the arrival's timers run on for ~1 s, and the
+      // unmount below must still be able to cancel them (a clear that
+      // fires after the document is gone throws).
       reloadFx.dataIn()
-      reloadFx = undefined
     }
   })
   $effect(() => () => reloadFx?.cancel())
