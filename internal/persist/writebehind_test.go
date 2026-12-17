@@ -263,7 +263,10 @@ func TestWriteBehindBackoffCostsOneAttemptPerWindow(t *testing.T) {
 		t.Fatalf("OpenWriteBehind: %v", err)
 	}
 	defer func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		// Scaled with the window above, not a flat second: Close waits for the
+		// writer to settle, and a timeout shorter than one window ends it on
+		// its deadline instead of its ordinary path.
+		ctx, cancel := context.WithTimeout(context.Background(), 2*interval)
 		defer cancel()
 		wb.Close(ctx)
 	}()
