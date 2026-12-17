@@ -241,7 +241,17 @@ func TestWriteBehindSaveDeadline(t *testing.T) {
 // -- a sustained outage costs one attempt per back-off window.
 func TestWriteBehindBackoffCostsOneAttemptPerWindow(t *testing.T) {
 	b := &failingBackend{}
-	interval := 200 * time.Millisecond
+	// Three seconds, not 200 ms. Every number below is a fraction or multiple
+	// of this one, so the shape the test proves -- a burst inside one window
+	// costs one attempt, and attempts stay at roughly one per window after --
+	// is unchanged by its size. What the size has to clear is the burst
+	// itself: 500 MarkDirty calls take well under a millisecond on a quiet
+	// host, but CI runs every package's tests at once on a runner shared with
+	// other projects, and there the burst took 1.56 s -- past the old window,
+	// so the setup check below failed the test for a reason the test is not
+	// about (#1766). The cost is about ten seconds of sleeping in a package
+	// that already takes six minutes.
+	interval := 3 * time.Second
 
 	var errs int
 	var mu sync.Mutex

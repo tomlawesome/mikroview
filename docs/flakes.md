@@ -7,6 +7,10 @@ the heading; fixing the cause deletes the heading. Rule and format:
 testing-and-ci skill (owner, 2026-09-08).
 
 
+## Wizard.svelte.test.ts: "on the way out, the bar gives up its wordmark until the ride lands"
+
+- 2026-12-17 · 9c8256f4c (feat/1765-m5-land) · pipeline 7725, `test:frontend` (job 91680) · `expected null not to be null`; 1 of 6,269 failed, and `test:frontend:no-pack` on the same commit passed it. The whole file passed locally, 23 of 23, with the theme pack installed. First sighting.
+
 ## City.pan1625 test fails under a loaded host
 
 - 2026-12-13 · 5a48aca9e · local `npm test`, load average about 43 · both fail; each passes alone.

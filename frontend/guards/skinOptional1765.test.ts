@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // @vitest-environment node
 //
-// #1765 (ADR-0008 M4, spec 1763 sections 1, 11 and 11a): the app depends on the skin, @glass/mikroview 0.1.0,
-// optionally and on it alone. With the package absent the build and the app work and no theme pack is offered;
+// #1765 (ADR-0008 M4, spec 1763 sections 1, 11 and 11a): the app depends on the skin, @glass/mikroview,
+// optionally and on it alone. No version number is written below: a literal copy of it only fails on the release
+// that changes it, which is what it did at 0.1.1 (#1766). What is worth checking is the shape -- one exact pinned
+// version, and a lock that agrees with it -- so that is what these read. With the package absent the build and the app work and no theme pack is offered;
 // with it present the guarded import finds its `./vite` door. Written from the issue and the spec alone: the harness
 // copies the one file `themePacks.ts` into a folder of its own and runs it in a plain Node process, with a made-up
 // package in `node_modules/@glass/mikroview`, so nothing here needs the real package installed.
@@ -61,9 +63,11 @@ const virtualSrc = `import('./themePacks.ts').then(async (m) => {
 }, (e) => { console.error(e.message); process.exit(3) })`
 
 describe('the skin is an optional dependency, and the only one (#1765)', () => {
-  it('package.json lists @glass/mikroview 0.1.0 under optionalDependencies and nowhere else', () => {
+  it('package.json lists @glass/mikroview under optionalDependencies, at one exact version, and nowhere else', () => {
     const pkg = JSON.parse(read('package.json'))
-    expect(pkg.optionalDependencies?.[SKIN]).toBe('0.1.0')
+    // An exact version, not a range: the lock's integrity hash is the only
+    // thing tying this to a tarball, so a range would let a different one in.
+    expect(pkg.optionalDependencies?.[SKIN]).toMatch(/^\d+\.\d+\.\d+$/)
     expect(pkg.dependencies?.[SKIN]).toBeUndefined()
     expect(pkg.devDependencies?.[SKIN]).toBeUndefined()
   })
@@ -76,14 +80,15 @@ describe('the skin is an optional dependency, and the only one (#1765)', () => {
   })
 
   it('the lock holds the skin with a version and integrity and no resolved address', () => {
+    const want = JSON.parse(read('package.json')).optionalDependencies?.[SKIN]
     const lock = JSON.parse(read('package-lock.json'))
     const entry = lock.packages?.[`node_modules/${SKIN}`]
     expect(entry, `no lock entry for ${SKIN}`).toBeTruthy()
-    expect(entry.version).toBe('0.1.0')
+    expect(entry.version, 'the lock is at a different version from package.json').toBe(want)
     expect(typeof entry.integrity).toBe('string')
     expect(entry.resolved, 'the registry address must not reach the mirrored lock').toBeUndefined()
     expect(entry.optional).toBe(true)
-    expect(lock.packages?.['']?.optionalDependencies?.[SKIN]).toBe('0.1.0')
+    expect(lock.packages?.['']?.optionalDependencies?.[SKIN]).toBe(want)
   })
 
   it('the type and node checks pick their tsconfig by the skin\'s folder, not the engine\'s', () => {
