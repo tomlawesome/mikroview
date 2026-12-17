@@ -1150,6 +1150,12 @@ test:frontend:
   # and 542 real assertions gated nothing on either. jsdom, so no browser and
   # no runner image beyond the one lint:frontend already uses.
   script:
+    # git, because the no-theme-names guard (frontend/guards/noThemeNames1765.test.ts)
+    # asks git which files are tracked -- it has to, since its whole claim is about
+    # the repository's contents and not the working tree's. This image has no git,
+    # so the guard failed with ENOENT the first time this job ran after M4 rather
+    # than reporting on any file (#1766). The sibling job below already adds it.
+    - apk add --no-cache git
     - cd frontend
     - !reference [.pack_registry, script]
     - npm ci --ignore-scripts
@@ -1201,6 +1207,9 @@ test:frontend:no-pack:
   variables:
     GLASS_REQUIRED: ""
   script:
+    # git for the same reason as the parent job: `script` replaces it rather than
+    # adding to it, so the line has to be here too (#1766).
+    - apk add --no-cache git
     - cd frontend
     - npm ci --ignore-scripts
     - test ! -e node_modules/@glass/mikroview

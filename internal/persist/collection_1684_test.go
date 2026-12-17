@@ -418,7 +418,13 @@ func TestPostgresCollectionUsesOneStoreBlobRowPerKey(t *testing.T) {
 	if err := c.Put(ctx, "abc123", []byte(`{"v":1,"again":true}`)); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := p.Raw().Query(ctx, `SELECT name, version FROM store_blob WHERE name LIKE 'acct\_backgrounds/%' ORDER BY name`)
+	// starts_with, not LIKE, and the store's real name: "_" is a LIKE wildcard
+	// and this name holds two, which is the reason Keys() uses starts_with as
+	// well. The LIKE pattern this used to carry also named a store that is
+	// never created ("acct_backgrounds"), so it matched nothing and the check
+	// below could not pass; test:postgres does not run in the lane this file
+	// arrived on, so nothing said so until now (#1766).
+	rows, err := p.Raw().Query(ctx, `SELECT name, version FROM store_blob WHERE starts_with(name, 'account_backgrounds/') ORDER BY name`)
 	if err != nil {
 		t.Fatal(err)
 	}
