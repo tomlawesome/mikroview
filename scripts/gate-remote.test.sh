@@ -6,6 +6,14 @@
 # checks its shape instead: it parses, and it contains the tidy step
 # #1387 added (both prune commands, the non-fatal guard, the log prefix).
 set -euo pipefail
+#
+# No `grep -q` on the receiving end of a pipe in here (#1770). With pipefail
+# set, `grep ... | grep -q x` can report "no match" when there is one: the -q
+# grep exits the moment it matches, the producer gets SIGPIPE, and pipefail
+# takes the pipeline's status from the producer. Whether the producer has
+# finished writing by then depends on load, so the check fails only sometimes
+# and only on a busy runner. Redirect to /dev/null instead, so the producer
+# always reaches the end of its input.
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -32,7 +40,7 @@ has "docker builder prune -af" "prunes the build cache"
 # in the script (the lock cleanup) must not satisfy this.
 for prune in "docker image prune -f" "docker builder prune -af"; do
   lines="$(grep -E "^[[:space:]]*docker (image|builder) prune" "$SCRIPT" | grep -F -- "$prune" || true)"
-  if [ -n "$lines" ] && ! printf '%s\n' "$lines" | grep -vqE '\|\| true[[:space:]]*$'; then
+  if [ -n "$lines" ] && ! printf '%s\n' "$lines" | grep -vE '\|\| true[[:space:]]*$' >/dev/null; then
     echo "ok - '$prune' is guarded with || true so it cannot fail the gate"
   else
     echo "FAIL - '$prune' must be a command line ending in || true (found: $lines)"
@@ -174,32 +182,32 @@ done
 gate --theme-leg testpack
 check_eq "$rc" "0" "leg with the packages installed locally: the run completes against the fakes"
 for pkg in mikroview engine; do
-  if grep -E '^npm: pack' "$TMP/calls.log" | grep -qF "@glass/$pkg"; then
+  if grep -E '^npm: pack' "$TMP/calls.log" | grep -F "@glass/$pkg" >/dev/null; then
     echo "ok - leg packs the local $pkg (npm pack)"
   else
     echo "FAIL - leg must run npm pack on the locally installed $pkg"
     fail=1
   fi
-  if grep -E '^npm: pack' "$TMP/calls.log" | grep -F "@glass/$pkg" | grep -qF -- '--ignore-scripts'; then
+  if grep -E '^npm: pack' "$TMP/calls.log" | grep -F "@glass/$pkg" | grep -F -- '--ignore-scripts' >/dev/null; then
     echo "ok - the $pkg is packed with --ignore-scripts, so the package's prepack cannot fail the pack"
   else
     echo "FAIL - npm pack of $pkg must carry --ignore-scripts: its prepack reads a path that exists only in the package's own checkout, so on an installed copy it fails and no tarball is written"
     fail=1
   fi
-  if grep -E '^(ssh|scp|rsync):' "$TMP/calls.log" | grep -qF "packed-$pkg-0.1.1.tgz"; then
+  if grep -E '^(ssh|scp|rsync):' "$TMP/calls.log" | grep -F "packed-$pkg-0.1.1.tgz" >/dev/null; then
     echo "ok - the $pkg tarball is shipped to the host"
   else
     echo "FAIL - the packed $pkg tarball must reach the host (ssh/scp/rsync args name no packed-$pkg-0.1.1.tgz)"
     fail=1
   fi
-  if grep -E '^ssh:' "$TMP/calls.log" | grep -qE "npm ci.*npm install --no-save .*packed-$pkg-0.1.1.tgz"; then
+  if grep -E '^ssh:' "$TMP/calls.log" | grep -E "npm ci.*npm install --no-save .*packed-$pkg-0.1.1.tgz" >/dev/null; then
     echo "ok - the $pkg tarball is installed with --no-save after npm ci"
   else
     echo "FAIL - the container must run 'npm install --no-save' on the $pkg tarball after 'npm ci'"
     fail=1
   fi
 done
-if grep -E 'npm install' "$TMP/calls.log" | grep -qvF -- '--no-save'; then
+if grep -E 'npm install' "$TMP/calls.log" | grep -vF -- '--no-save' >/dev/null; then
   echo "FAIL - every npm install must be --no-save so package.json and the lock stay untouched"
   fail=1
 else
