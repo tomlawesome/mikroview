@@ -9,6 +9,7 @@
   // already shows) needs to live here later, without redesigning the
   // card again.
   import { appState } from '../lib/state.svelte'
+  import { NAT_CHAIN_DST, NAT_CHAIN_SRC } from '../lib/api.gen'
   import { formatTime, formatAddr, countryFlag, isPublicIp } from '../lib/format'
   import { lookupPort } from '../lib/commonPorts'
   import type { FirewallEvent } from '../lib/types'
@@ -65,9 +66,9 @@
   // comment for why only the two dedicated NAT chains say which side was
   // translated.
   const natFilterKey = $derived(
-    event.chain?.toLowerCase() === 'srcnat'
+    event.chain?.toLowerCase() === NAT_CHAIN_SRC
       ? 'srcQuery'
-      : event.chain?.toLowerCase() === 'dstnat'
+      : event.chain?.toLowerCase() === NAT_CHAIN_DST
         ? 'dstQuery'
         : null,
   )

@@ -14,6 +14,8 @@ import "net/http"
 // buffer): that package never touches internal/persist at all and is
 // unconditionally memory-only regardless of config, which the frontend
 // states on its own without needing this endpoint.
+//
+//apitype:export
 type PersistenceInfo struct {
 	// Backend is "file", "postgres", or "memory" -- whichever main.go's
 	// storage.backendFor actually resolved to for flags, definitions,
@@ -26,7 +28,7 @@ type PersistenceInfo struct {
 	// Since #1202 a server never starts without a key, so a running one
 	// reports "file" or "postgres"; "memory" remains the honest answer
 	// for a Server built without one (a test).
-	Backend string `json:"backend"`
+	Backend PersistenceBackend `json:"backend"`
 	// Dir is the directory the JSON documents live under, for the file
 	// backend -- one representative store's own configured path (the
 	// accounts store's -- see main.go), directory-only rather than a
@@ -46,9 +48,18 @@ type PersistenceInfo struct {
 // happens to be empty" for the authorization matrix, the same
 // distinction handleConfigProblems' own doc comment explains.
 func (s *Server) handlePersistence(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.Persistence)
 }
+
+// PersistenceBackend is PersistenceInfo.Backend's vocabulary (#853).
+type PersistenceBackend string
+
+// The three places persisted state can live.
+const (
+	PersistenceFile     PersistenceBackend = "file"
+	PersistencePostgres PersistenceBackend = "postgres"
+	PersistenceMemory   PersistenceBackend = "memory"
+)

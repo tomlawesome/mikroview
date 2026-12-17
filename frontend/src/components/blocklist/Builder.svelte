@@ -15,7 +15,8 @@
   import { untrack } from 'svelte'
   import { trapFocus } from '../../lib/focusTrap'
   import { blocklistState } from '../../lib/blocklist.svelte'
-  import { FOOT_HINT, FOOT_HINT_BELOW, FOOT_HINT_NO_PUSH, RAIL_NOTE, hmLocal, inkFor, num, partsSummary, railRows } from '../../lib/blocklistBuild'
+  import { formatHM } from '../../lib/format'
+  import { FOOT_HINT, FOOT_HINT_BELOW, FOOT_HINT_NO_PUSH, RAIL_NOTE, inkFor, num, partsSummary, railRows } from '../../lib/blocklistBuild'
   import { fallState, laneColors } from '../../lib/fall.svelte'
   import { wizardState } from '../../lib/wizard.svelte'
   import BuilderBody from './BuilderBody.svelte'
@@ -100,7 +101,7 @@
           {#if data.standing === 'no-push'}
             <span class="att warn"><i></i>no push yet — version unknown</span>
           {:else if data.routerosVersion}
-            <span class="att push"><i></i>push {hmLocal(data.reportedAt)} · RouterOS {data.routerosVersion}</span>
+            <span class="att push"><i></i>push {formatHM(data.reportedAt, '')} · RouterOS {data.routerosVersion}</span>
           {/if}
           {#if data.ownDroplist.held}
             <span class="att own"><i></i>drop list · {num(data.ownDroplist.held)} held</span>

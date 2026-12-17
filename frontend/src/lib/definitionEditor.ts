@@ -17,6 +17,7 @@
 // remove.
 
 import { parseGoDurationSeconds } from './format'
+import { expandPortList, isPort } from './portMatch'
 import type { DefinitionParamSchema, DetectorScope, ListMode } from './types'
 
 // How a param's control is drawn. Deliberately a smaller set than
@@ -24,8 +25,9 @@ import type { DefinitionParamSchema, DetectorScope, ListMode } from './types'
 // panel should not grow a branch per type name.
 //
 //  - 'number'  -- int and float, a spinner bounded by the schema.
-//  - 'seconds' -- duration, edited as a plain second count and written
-//                 back as the Go duration string the server normalizes to.
+//  - 'seconds' -- duration, edited as a plain second count (fractions kept)
+//                 and written back as the Go duration string the server
+//                 normalizes to.
 //  - 'bool'    -- a checkbox.
 //  - 'enum'    -- a select over the schema's own closed value set.
 //  - 'list'    -- portList/hostList/stringList, edited as chips.
@@ -61,6 +63,12 @@ export interface ParamField {
   min?: number
   max?: number
   value: number | boolean | string | string[]
+  // What paramFields read the field from, so paramsFromFields can tell a
+  // field the operator changed from one they did not: whether the param was
+  // stored at all, its exact wire value, and the field value it produced.
+  stored: boolean
+  wire: unknown
+  initial: number | boolean | string | string[]
 }
 
 const NANOS_PER_SECOND = 1e9
@@ -89,15 +97,27 @@ export function paramFields(
   return (schema ?? []).map((s) => {
     const control = controlFor(s.type)
     const raw = params?.[s.name]
+    const value = valueIn(control, raw, s)
     return {
       schema: s,
       control,
       label: paramLabel(s.name),
       min: boundIn(control, s.min),
       max: boundIn(control, s.max),
-      value: valueIn(control, raw, s),
+      value,
+      stored: params !== undefined && s.name in params,
+      wire: raw,
+      initial: Array.isArray(value) ? [...value] : value,
     }
   })
+}
+
+function unchanged(f: ParamField): boolean {
+  if (Array.isArray(f.value) && Array.isArray(f.initial)) {
+    const initial = f.initial
+    return f.value.length === initial.length && f.value.every((v, i) => v === initial[i])
+  }
+  return f.value === f.initial
 }
 
 function boundIn(control: ParamControl, bound: number | undefined): number | undefined {
@@ -115,7 +135,7 @@ function valueIn(
     case 'number':
       return typeof raw === 'number' ? raw : (s.min ?? 0)
     case 'seconds':
-      return typeof raw === 'string' ? Math.round(parseGoDurationSeconds(raw)) : 0
+      return typeof raw === 'string' ? parseGoDurationSeconds(raw) : 0
     case 'bool':
       return raw === true
     case 'enum':
@@ -126,7 +146,10 @@ function valueIn(
 }
 
 // paramsFromFields writes the edited fields back into the wire shape PUT
-// /api/definitions/{id} takes. A duration goes back as a Go duration
+// /api/definitions/{id} takes. PUT replaces the stored set, so every stored
+// param is sent; a field the operator did not change goes back as the exact
+// wire value it arrived with (a 1m30.5s window stays 1m30.5s), and a param
+// that was not stored and was not changed is left out. A changed duration goes back as a Go duration
 // string and a portList as numbers, because that is what the server's own
 // ValidateParams accepts -- sending the control's editing unit instead
 // would be rejected, and coercing it here rather than in the component is
@@ -134,12 +157,18 @@ function valueIn(
 export function paramsFromFields(fields: ParamField[]): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const f of fields) {
+    if (unchanged(f)) {
+      // Not touched: the exact wire value goes back, and a param that was
+      // never stored stays out.
+      if (f.stored) out[f.schema.name] = f.wire
+      continue
+    }
     switch (f.control) {
       case 'number':
         out[f.schema.name] = Number(f.value)
         break
       case 'seconds':
-        out[f.schema.name] = `${Math.round(Number(f.value))}s`
+        out[f.schema.name] = `${Number(f.value)}s`
         break
       case 'bool':
         out[f.schema.name] = f.value === true
@@ -225,7 +254,7 @@ export function parsePortEntry(text: string): { ports: number[]; error?: string 
   if (range) {
     const lo = Number(range[1])
     const hi = Number(range[2])
-    if (!validPort(lo) || !validPort(hi)) {
+    if (!isPort(lo) || !isPort(hi)) {
       return { ports: [], error: `${raw} is not a port range: ports run from 1 to 65535` }
     }
     if (hi < lo) return { ports: [], error: `${raw} runs backwards: the low port comes first` }
@@ -235,18 +264,14 @@ export function parsePortEntry(text: string): { ports: number[]; error?: string 
         error: `${raw} is ${hi - lo + 1} ports; add at most ${MAX_RANGE_PORTS} at a time`,
       }
     }
-    const ports: number[] = []
-    for (let p = lo; p <= hi; p++) ports.push(p)
-    return { ports }
+    return { ports: expandPortList(raw, MAX_RANGE_PORTS) ?? [] }
   }
 
-  const one = Number(raw)
-  if (!validPort(one)) return { ports: [], error: `${raw} is not a port number` }
-  return { ports: [one] }
-}
-
-function validPort(n: number): boolean {
-  return Number.isInteger(n) && n >= 1 && n <= 65535
+  // One port only: a comma list is not what this box takes, and
+  // expandPortList would otherwise read `22,22` as the single port 22.
+  const one = raw.includes(',') ? null : expandPortList(raw, 1)
+  if (!one) return { ports: [], error: `${raw} is not a port number` }
+  return { ports: one }
 }
 
 // addChip appends value to list unless it is already there -- a scope

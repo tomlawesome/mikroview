@@ -32,9 +32,11 @@ const preferencesSchemaVersion = 1
 // later signs in on it), and needs this id to tell that account apart
 // from any other. A PATCH body never carries one; nothing here reads it
 // back in.
+//
+//apitype:export PreferencesRecord
 type preferencesDocument struct {
 	Version int             `json:"version"`
-	Prefs   json.RawMessage `json:"prefs"`
+	Prefs   json.RawMessage `json:"prefs" ts:"Record<string, unknown>"`
 	UserID  string          `json:"userId,omitempty"`
 }
 
@@ -94,11 +96,11 @@ func (s *Server) handlePreferencesPatch(w http.ResponseWriter, r *http.Request) 
 
 	var req preferencesDocument
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	if req.Version != preferencesSchemaVersion {
-		http.Error(w, "unsupported preferences version", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "unsupported preferences version")
 		return
 	}
 	// json.RawMessage already proved req.Prefs is syntactically valid
@@ -112,17 +114,17 @@ func (s *Server) handlePreferencesPatch(w http.ResponseWriter, r *http.Request) 
 	// alongside it explicitly.
 	var probe map[string]json.RawMessage
 	if err := json.Unmarshal(req.Prefs, &probe); err != nil || probe == nil {
-		http.Error(w, "prefs must be a JSON object", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "prefs must be a JSON object")
 		return
 	}
 
 	if err := s.Prefs.Merge(user.ID, req.Prefs); err != nil {
 		if errors.Is(err, prefs.ErrRecordTooLarge) {
-			http.Error(w, fmt.Sprintf("preferences record would exceed %d KiB; nothing was saved", prefs.MaxRecordBytes/1024), http.StatusRequestEntityTooLarge)
+			writeProblem(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("preferences record would exceed %d KiB; nothing was saved", prefs.MaxRecordBytes/1024))
 			return
 		}
 		apiLog.Error("saving preferences for " + user.ID + ": " + err.Error())
-		http.Error(w, "preferences could not be saved", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "preferences could not be saved")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

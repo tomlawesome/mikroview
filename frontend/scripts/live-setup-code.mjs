@@ -24,9 +24,8 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { launchBrowser, check, done } from './live-browser.mjs'
+import { launchBrowser, check, done, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 const USER = process.env.MV_USER
 const PASS = process.env.MV_PASS
 const SERVER_LOG = path.join(process.env.MV_DIR || '', 'server.log')
@@ -135,7 +134,7 @@ check((await sessionState()).setupRequired === false, 'the server now holds an a
 // Dead once an account exists: the same code cannot make a second one.
 const again = await fetch(`${URL_BASE}/api/auth/register`, {
   method: 'POST',
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   body: JSON.stringify({ username: `${USER}-second`, password: PASS, setupCode: code }),
 })
 check(again.status === 409, `the same code cannot create a second account once one exists (got ${again.status})`)

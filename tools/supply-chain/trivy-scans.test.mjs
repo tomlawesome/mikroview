@@ -4,12 +4,11 @@
 // .gitlab-ci.yml as text, same node:test style as pins-policy.test.mjs.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { root } from "./test-support.mjs";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ci = readFileSync(join(root, ".gitlab-ci.yml"), "utf8");
 const lines = ci.split("\n");
 
@@ -45,7 +44,9 @@ describe("#1462 step 1: Trivy pinned by digest", () => {
   it("every aquasec/trivy image reference carries @sha256:<64 hex>", () => {
     const refs = ci.split("\n")
       .filter((l) => !/^\s*#/.test(l))
-      .flatMap((l) => l.match(/aquasec\/trivy[^\s"']*/g) ?? []);
+      // The trivy image only: `aquasec/trivy-db` (#1621's TRIVY_DB_REPOSITORY)
+      // is the vulnerability database, which trivy fetches fresh by design.
+      .flatMap((l) => l.match(/aquasec\/trivy(?![\w-])[^\s"',]*/g) ?? []);
     assert.ok(refs.length > 0, "no aquasec/trivy reference found");
     for (const r of refs) {
       assert.match(r, /@sha256:[0-9a-f]{64}$/, `${r} is not pinned by digest`);

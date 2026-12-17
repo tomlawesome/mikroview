@@ -261,6 +261,8 @@ func (s *Store) Reset() {
 }
 
 // RuleCount is one entry in Stats.TopRules.
+//
+//apitype:export
 type RuleCount struct {
 	Rule  string `json:"rule"`
 	Count uint64 `json:"count"`
@@ -269,6 +271,8 @@ type RuleCount struct {
 // TimeBucket is one point in Stats.TimeSeries: counts by action for a
 // single one-minute window. ByAction omits actions with a zero count for
 // that minute rather than listing every slot every time.
+//
+//apitype:export
 type TimeBucket struct {
 	Time     time.Time         `json:"time"`
 	ByAction map[Action]uint64 `json:"byAction"`
@@ -434,6 +438,8 @@ func (s *Store) eventsPerSecondLocked() float64 {
 // the client's own capped tail. TimeBucket carries byAction alone for
 // exactly this reason: a busy hour that has partially evicted deserves
 // an honest "don't know," not a plausible-looking undercount.
+//
+//apitype:export HourTopBucket
 type HourTop struct {
 	Time time.Time `json:"time"`
 	// Talker/Port are the winning source (SrcHostName when configured,

@@ -1,8 +1,16 @@
 # Developing MikroView
 
 How to run, feed and test a checkout. Outside contributions are not
-accepted (see the README), so this is for the owner, the agents that
-work here, and anyone maintaining a fork.
+accepted, so this is for the owner, the agents that work here, and
+anyone maintaining a fork.
+
+## Contributions
+
+Not accepted: no pull requests, and there is no public bug tracker —
+development happens on a private GitLab and the GitHub repository is its
+mirror. Security problems are the exception: report them privately, see
+[SECURITY.md](../SECURITY.md#reporting-a-vulnerability). You are free to
+fork under the AGPL.
 
 ## Local development
 

@@ -30,6 +30,7 @@ import (
 
 var persistLog = logging.New("flags")
 
+//apitype:export FlagType
 type Type string
 
 const (
@@ -215,6 +216,8 @@ type Evidence struct {
 // reason NATInfo just below is its own copy rather than
 // internal/engine.NATInfo: the store's persisted shape belongs to this
 // package, not to whichever evaluator happens to produce it today.
+//
+//apitype:export
 type HostPort struct {
 	Host string `json:"host"`
 	Port int    `json:"port"`
@@ -230,6 +233,8 @@ type NATInfo struct {
 }
 
 // Flag is one raised, human-clearable signal.
+//
+//apitype:export
 type Flag struct {
 	ID        string    `json:"id"`
 	Type      Type      `json:"type"`
@@ -406,6 +411,8 @@ type expectationSnapshot struct {
 }
 
 // Verdict is an operator's judgement of a flag -- see Flag.Verdict.
+//
+//apitype:export
 type Verdict string
 
 // The four verdicts (#640). Every flag ends as one of them: either
@@ -467,6 +474,8 @@ func (v Verdict) Remembered() bool {
 // Type every time. Counts episode starts (Add/AddWithConfidence/
 // AddWithDetail's isNew), not every re-fire -- see bumpTimeSeriesLocked's
 // doc comment for why.
+//
+//apitype:export
 type FlagTimeBucket struct {
 	Time   time.Time       `json:"time"`
 	ByType map[Type]uint64 `json:"byType"`
@@ -499,6 +508,8 @@ const ExpectationTolerance = 1.5
 // additive JSON with an omit-when-unset tag, so an exclusion written
 // before this change reads back with Size nil and keeps meaning exactly
 // what it always meant. There is no migration and none is needed.
+//
+//apitype:export
 type Exclusion struct {
 	ID     string `json:"id"`
 	Type   Type   `json:"type"`
@@ -753,12 +764,30 @@ func OpenWithBackend(b persist.Backend) (*Store, error) {
 // that genuinely needs to know a change has reached the backend before
 // proceeding (a test, or a `-backup` CLI invocation racing a change made
 // moments earlier in a separate, still-running process). Not meant for
-// routine use -- persistence off the hot path is the whole point of
-// issue #400; this is the deliberate escape hatch, not a replacement for
-// it. A store with no backend configured (wb == nil) is a safe no-op.
+// routine use on the detection path -- persistence off the hot path is
+// the whole point of issue #400. The API layer calls it once per
+// operator action, before answering (issue #1393); this is the deliberate
+// escape hatch, not a replacement for write-behind. A store with no backend configured (wb == nil) is a safe no-op.
 func (s *Store) Flush(ctx context.Context) error {
 	return s.wb.Flush(ctx)
 }
+
+// HoldSaves pauses this store's saves without dropping changes, until a
+// matching ReleaseSaves. For a caller that
+// must get another store to disk before this one (#1705); see
+// persist.WriteBehind.Hold. A store with no backend configured is a safe
+// no-op.
+func (s *Store) HoldSaves() { s.wb.Hold() }
+
+// ReleaseSaves undoes one HoldSaves; see persist.WriteBehind.Release.
+func (s *Store) ReleaseSaves() { s.wb.Release() }
+
+// SavesHeld reports whether a HoldSaves is outstanding.
+func (s *Store) SavesHeld() bool { return s.wb.Held() }
+
+// AfterNextSave calls fn once everything changed so far has been saved
+// successfully; see persist.WriteBehind.AfterNextSave.
+func (s *Store) AfterNextSave(fn func()) { s.wb.AfterNextSave(fn) }
 
 // Close stops this store's write-behind writer goroutine, flushing
 // whatever is still dirty within persist.SaveTimeout before returning --
@@ -1833,7 +1862,9 @@ func (s *Store) pruneLocked() {
 // hot path. The trade-off: the very latest state is only durably
 // persisted once another persistLocked call arrives after this
 // interval elapses, so a change made right before mikroview crashes or
-// is killed can be lost for up to this long -- an explicit, bounded
+// is killed can be lost for up to this long (except an operator's own
+// action, which the API layer flushes before answering, issue #1393)
+// -- an explicit, bounded
 // version of the same "best-effort, not critical state" trade-off this
 // package's own doc comment already makes for flags persistence in
 // general (in-memory state, which every read goes through, is always

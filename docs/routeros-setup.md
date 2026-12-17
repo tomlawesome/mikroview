@@ -14,11 +14,20 @@
 > Its five steps, in order: **The router**, **Mint the ingest token**, **Paste
 > once**, **Tag firewall rules**, **Where setup stands**. They do not
 > line up with this page's numbered sections. **Paste once** gives you
-> one block with the parts you chose (the certificate, then the push,
-> the backup and the logging action, then the enrol line), and the
-> numbers on that block are the block's own. Where the wizard is named
-> here, it is named by its step or by its part of the block, not by a
-> number.
+> one block with the parts you chose (the certificate, then the logging
+> action ending in the enrol line, then the push and the backup), and
+> the numbers on that block are the block's own. Where the wizard is
+> named here, it is named by its step or by its part of the block, not
+> by a number.
+>
+> That block starts with `{` and ends with `}`. RouterOS reads a braced
+> block to its end before it runs any of it, so the whole paste arrives
+> intact; pasted bare, the lines after a command that prints progress
+> (a `/tool fetch`) are read by that progress display instead and lose
+> their start (#1589). If you paste several of this page's blocks at
+> once, wrap them the same way. Inside braces the first error stops the
+> rest, which is why the certificate fetch below is wrapped to say
+> plainly what failed.
 >
 > This page remains the reference: what the wizard emits, and why. Use it
 > if you prefer working from documentation, if you are scripting a fleet,
@@ -31,8 +40,8 @@ credential. Instead, RouterOS pushes to MikroView: firewall log lines
 over syslog (steps 1–3, required), optionally a copy of its own config
 for host names and rule lookups (step 4), and optionally a nightly
 config backup MikroView keeps encrypted (step 7, issue #394). The
-wizard's logging part adds one line this page's does not — see
-"The wizard's enrol line" there. The optional
+wizard's logging part adds two lines this page's does not — see
+"The wizard's enrol rule and enrol line" there. The optional
 pushes carry an ingest token MikroView mints for that device — a
 MikroView credential on the router, never a router credential in
 MikroView. Either way, the router always initiates; MikroView never
@@ -86,11 +95,11 @@ MikroView, and `<mikroview-host:port>` with its hostname or IP and
 port — the same one shown in your browser's address bar when you open
 MikroView (leave off `:port` only when it is 443).
 
-**Requires RouterOS 7.18 or later.** `remote-protocol=tls` is rejected
-on older releases (verified against booted CHR images: 6.49.18 and
-7.1–7.17 all reject it; 7.18 and later accept it) — this is MikroView's
-only syslog listener, so it's the effective minimum for this whole
-guide, not just this step.
+**Requires RouterOS 7.23 or later.** The setup block this guide pastes
+is refused by every older release (checked on booted CHR images: 7.22.2
+and earlier fail, 7.23 and 7.23.3 enrol and land their first push), and
+`remote-protocol=tls`, MikroView's only syslog listener, needs 7.18 or
+later in any case. Upgrade RouterOS first.
 
 The router is the one *initiating* the connection here, so — unlike a
 browser, where you visit MikroView and get a one-time warning — the
@@ -107,9 +116,13 @@ firewall logs to *anything* claiming to be MikroView is not a router
 you want. Import the certificate once:
 
 ```
-/tool fetch url="https://<mikroview-host:port>/ca.crt" check-certificate=no dst-path=mikroview-ca.crt
+:do { /tool fetch url="https://<mikroview-host:port>/ca.crt" check-certificate=no dst-path=mikroview-ca.crt } on-error={ :error "MikroView setup stopped: this router could not fetch the MikroView certificate from https://<mikroview-host:port>/ca.crt. Check the router can reach <mikroview-host:port>, then paste the block again." }
 /certificate import file-name=mikroview-ca.crt passphrase=""
 ```
+
+The fetch sits in `:do { … } on-error={ :error "…" }` so that, when it
+cannot reach MikroView, the paste stops with that one sentence instead
+of importing nothing and carrying on with a router half set up.
 
 If MikroView runs with `tls.enabled: false` — the reverse-proxy
 deployment, where the proxy terminates TLS for browsers and the syslog
@@ -182,14 +195,24 @@ RouterOS tags firewall rule matches with both the `firewall` category and
 This is also safe to paste again — it only adds the rule when it is not
 already there (#1208).
 
-### The wizard's enrol line
+### The wizard's enrol rule and enrol line
 
-MikroView's own setup wizard prints one more line at the end of this
-block, with a live token already filled in:
+MikroView's own setup wizard prints two more lines at the end of this
+block, the second with a live token already filled in:
 
 ```
+:if ([:len [/system logging find where action=mikroview and regex~"mikroview-enrol"]] = 0) do={ /system logging add topics=script regex="^mikroview-enrol " action=mikroview }
 /log info "mikroview-enrol <token>"
 ```
+
+The first is a rule of its own for the second. RouterOS passes a
+message to a rule only when the message carries every topic the rule
+lists, and a line logged from the terminal is `script,info`, never
+`firewall` — so the firewall rule above never sends it, and without
+this rule the router never enrols (#1593). Its `regex=` narrows it to
+lines starting `mikroview-enrol `, so the router's other `script` lines
+stay on the router. It is guarded like the others, so pasting it again
+adds nothing.
 
 ![The end of the wizard's Paste once block just after minting a token: the logging part, then the enrol line with its token blanked out, and the token's expiry beside Copy and Reroll beneath it](screenshots/setup-wizard-send-logs.png)
 
@@ -261,6 +284,13 @@ for a drop/reject/log-only rule instead, and `M`/`N` for the mangle and
 NAT rules covered below.) Repeat for whichever rules you want to see in
 the live view — your default drop rule and a couple of accept rules is a
 good starting point.
+
+The block the setup page prints for this step is the bootstrap: it tags
+every drop, reject and accept rule at once with its action's own prefix
+(`D|drop|`, `R|reject|`, `A|accept|`), so one label names every rule of
+that action. Log every rule and the setup wizard's tag step then give each
+of those rules its own label, from its comment (else its interfaces, else
+its chain), and leave any prefix you chose yourself alone.
 
 Rules without a `log-prefix` (or without `log=yes` at all) still work —
 they show up with action "unknown" and no rule label, since MikroView has
@@ -403,8 +433,8 @@ scoped to exactly one router.
 
 **Requires RouterOS 7.13 or later** for `:serialize to=json`, which the
 script below uses to build its payload, and does not exist before 7.13
-(`bad command name serialize`) — moot in practice, since step 1's
-`remote-protocol=tls` already requires 7.18 or later for the whole
+(`bad command name serialize`) — moot in practice, since MikroView's
+setup already requires 7.23 or later for the whole
 guide.
 
 ### 4a. Certificate trust
@@ -484,10 +514,18 @@ certificate the machine trusts in front of MikroView — see
 [the TLS section](configuration.md#tls).
 
 ```
+read -rsp 'mikroview password: ' MV_PASS && echo
 curl -k -b <your session cookie> -X POST https://<mikroview-host:port>/api/tokens \
   -H 'Content-Type: application/json' -H 'X-Requested-With: mikroview' \
-  -d '{"name":"office-router","kind":"ingest","device":"office-router"}'
+  --data-binary @- <<JSON
+{"name":"office-router","kind":"ingest","device":"office-router","password":"$MV_PASS","expiresAt":"never"}
+JSON
+unset MV_PASS
 ```
+
+The call asks for your admin password again. `"expiresAt":"never"` keeps
+the router's token from lapsing; leave it out and the token gets the
+default lifetime.
 
 The response's `value` field is the token — shown exactly once, the
 same one-time-display every MikroView token uses. **One token per
@@ -512,7 +550,7 @@ real RouterOS 7.23.3 router before writing this down:
 ```
 :local recs [:toarray ""]
 :foreach i,v in=[/ip/firewall/filter print as-value] do={
-  :local rec {"ordinal"=$i; "comment"=($v->"comment"); "chain"=($v->"chain"); "action"=($v->"action"); "srcAddressList"=($v->"src-address-list"); "logPrefix"=($v->"log-prefix"); "dstPort"=($v->"dst-port"); "protocol"=($v->"protocol"); "log"=($v->"log"); "dstAddress"=($v->"dst-address"); "srcAddress"=($v->"src-address"); "connectionState"=($v->"connection-state"); "inInterface"=($v->"in-interface"); "inInterfaceList"=($v->"in-interface-list"); "outInterface"=($v->"out-interface"); "disabled"=[/ip/firewall/filter get ($v->".id") disabled]; "packets"=[/ip/firewall/filter get ($v->".id") packets]; "bytes"=[/ip/firewall/filter get ($v->".id") bytes]}
+  :local rec {"ordinal"=$i; "id"=($v->".id"); "comment"=($v->"comment"); "chain"=($v->"chain"); "action"=($v->"action"); "srcAddressList"=($v->"src-address-list"); "logPrefix"=($v->"log-prefix"); "dstPort"=($v->"dst-port"); "protocol"=($v->"protocol"); "log"=($v->"log"); "dstAddress"=($v->"dst-address"); "srcAddress"=($v->"src-address"); "connectionState"=($v->"connection-state"); "inInterface"=($v->"in-interface"); "inInterfaceList"=($v->"in-interface-list"); "outInterface"=($v->"out-interface"); "disabled"=[/ip/firewall/filter get ($v->".id") disabled]; "dynamic"=[/ip/firewall/filter get ($v->".id") dynamic]; "packets"=[/ip/firewall/filter get ($v->".id") packets]; "bytes"=[/ip/firewall/filter get ($v->".id") bytes]}
   :set recs ($recs, {$rec})
 }
 :local payload [:serialize to=json value={"kind"="filter-rule"; "page"=1; "pages"=1; "routerosVersion"=[/system/resource get version]; "records"=$recs}]
@@ -546,13 +584,15 @@ the array RouterOS sends or as a comma-joined string, so
 `inInterfaceList` was added for the Doors from the internet panel.
 A rule written `in-interface-list=LAN` with no `in-interface` used to
 look like a door open to the internet, because the push carried only
-`in-interface`. The panel now shows any rule that names an
-interface list under "not judged" with its list name, counted apart on
-the map and never claimed as a door: MikroView is never sent the list's
-members, so it cannot tell `LAN` from `WAN`, and it would rather say it
-could not judge than invent a door. A router still running the older script sends nothing
-for this field, and its list-scoped rules stay listed until the
-script is re-pasted.
+`in-interface`. The push now also sends `interface-list-member`
+(`/interface/list/member`, #1548), so MikroView knows which interfaces each
+list holds: a rule scoped to a list that holds the WAN interface shows as a
+door, and one scoped to a list that does not shows as nothing (a list never
+seen in the pushed members counts as empty). A rule that also names a source
+address or address list, or any list rule on a router whose script has never
+pushed `interface-list-member`, still shows under "not judged" with its
+condition, counted apart on the map and never claimed as a door. Re-paste
+the script to start pushing the members.
 
 `packets` and `bytes` were added for issue #435: RouterOS keeps a
 per-rule hit counter whether or not the rule logs, so the "Log every
@@ -567,6 +607,21 @@ leaves out `disabled` too, so a disabled rule arrives looking enabled.
 `get` answers all three on both
 (`docs/routeros-verification-logs/<version>-push-filter-counters.log`).
 A counter can pass 2^31 on a busy rule; MikroView takes it up to 2^53.
+
+`dynamic` was added for issue #1577 and is read with `get` the same
+way: with fasttrack on, RouterOS keeps a dynamic "special dummy rule to
+show fasttrack counters" first in the table and `print as-value` returns
+it, but `/export` leaves it out. The row is kept and marked so MikroView
+can skip it: it is never labelled or proposed. A push from a setup block
+older than this field cannot say which row that is, so Log every rule
+shows no hit counts for that router until the setup block is pasted again.
+
+`id` was added for issue #1627: it is RouterOS's own id for the rule (its
+`.id`, such as `*1A`), and MikroView uses it to find a rule that has no
+comment of its own
+(`docs/routeros-verification-logs/7.23.3-rule-id.log`). Until the setup
+block is pasted again, a push without it makes Log every rule refuse such
+a rule, and the setup wizard list it with a tick box you cannot use.
 
 `routerosVersion` on the payload (not on a record — it describes the
 router, not a rule) is the router telling MikroView which RouterOS it is
@@ -672,12 +727,13 @@ to cover more than filter rules and DHCP/ARP:
 | `kind` | Source command | Fields |
 |---|---|---|
 | `address-list` | `/ip/firewall/address-list print as-value` | `list`, `address`, `comment`, and `dynamic` read with `get` (7.18.2's `print as-value` leaves it out) |
-| `filter-rule` | `/ip/firewall/filter print as-value` | `ordinal` (loop index), `comment`, `chain`, `action`, `srcAddressList` ← `src-address-list`, `logPrefix` ← `log-prefix`, `dstPort` ← `dst-port`, `protocol`, `log`, `dstAddress` ← `dst-address`, `srcAddress` ← `src-address`, `connectionState` ← `connection-state` (a set — send it as-is), `inInterface` ← `in-interface`, `inInterfaceList` ← `in-interface-list`, `outInterface` ← `out-interface`, and `disabled`, `packets`, `bytes` read with `get` -- see the example above |
+| `filter-rule` | `/ip/firewall/filter print as-value` | `ordinal` (loop index), `comment`, `chain`, `action`, `srcAddressList` ← `src-address-list`, `logPrefix` ← `log-prefix`, `dstPort` ← `dst-port`, `protocol`, `log`, `dstAddress` ← `dst-address`, `srcAddress` ← `src-address`, `connectionState` ← `connection-state` (a set — send it as-is), `inInterface` ← `in-interface`, `inInterfaceList` ← `in-interface-list`, `outInterface` ← `out-interface`, and `disabled`, `dynamic`, `packets`, `bytes` read with `get` -- see the example above |
 | `nat-rule` | `/ip/firewall/nat print as-value` | `ordinal` (loop index), `comment`, `chain`, `action`, `logPrefix` ← `log-prefix`, `toAddresses` ← `to-addresses`, `toPorts` ← `to-ports`, `dstPort` ← `dst-port`, `protocol`, `inInterface` ← `in-interface`, `inInterfaceList` ← `in-interface-list`, `outInterface` ← `out-interface`, `srcAddress` ← `src-address`, `dstAddress` ← `dst-address`, `disabled`, `dynamic` |
 | `dns-static` | `/ip/dns/static print as-value` | `name`, `address` |
 | `dhcp-lease` | `/ip/dhcp-server/lease print as-value` | `hostname` ← `host-name`, `mac` ← `mac-address`, `address` |
 | `arp` | `/ip/arp print as-value` | `address`, `mac` ← `mac-address` |
 | `ip-address` | `/ip/address print as-value` | `address`, `network`, `interface`, `comment` |
+| `interface-list-member` | `/interface/list/member print as-value` | `list`, `interface` -- which interfaces each interface list holds, so a rule scoped by `in-interface-list` can be judged against the WAN interface (#1548) |
 | `ip-service` | `/ip/service print as-value` | `name`, `disabled` (read with `get`: 7.18.2's `print as-value` leaves it out), `port`, `address` (the address restriction — send as-is; empty means no restriction, reachable from anywhere), `availableFrom` ← `available-from` (the same restriction under its 7.24 name: send both, a router fills only one), `certificate` (the certificate *name* only, for `www-ssl`/`api-ssl`; `none` when unset, which MikroView reads as no certificate), `dynamic` |
 | `wireguard-interface` | `/interface/wireguard print as-value` | `name`, `comment`, `publicKey` ← `public-key`, `listenPort` ← `listen-port` |
 | `wireguard-peer` | `/interface/wireguard/peers print as-value` | `publicKey` ← `public-key`, `allowedAddress` ← `allowed-address` (**send the array as-is**), `endpointAddress` ← `endpoint-address`, `comment`, `lastHandshake` ← `last-handshake` (absent if never handshaken), `currentEndpointAddress` ← `current-endpoint-address`, `rx`, `tx`, `disabled`, `interface` ← `interface` (which WireGuard interface this peer belongs to) |
@@ -747,7 +803,7 @@ appear in a `read`-policy script's view at all, only public ones.
 
 MikroView's blocklist page writes address lists named `mv-bl-<list>`
 (`mv-bl-spamhaus6` for IPv6) and drop rules in raw prerouting. The push
-script the wizard renders today (version 6) does three things for them,
+script the wizard renders today (version 8) does three things for them,
 verified against real RouterOS 7.18.2 and 7.24.4 routers
 (`docs/routeros-verification-logs/<version>-push-blocklist.log`):
 
@@ -767,7 +823,7 @@ verified against real RouterOS 7.18.2 and 7.24.4 routers
   :local rec {"family"="ipv6"; "ordinal"=$i; "comment"=($v->"comment"); "chain"=($v->"chain"); "action"=($v->"action"); "srcAddressList"=($v->"src-address-list"); "dstAddressList"=($v->"dst-address-list"); "logPrefix"=($v->"log-prefix"); "log"=($v->"log"); "disabled"=[/ipv6/firewall/raw get ($v->".id") disabled]; "packets"=[/ipv6/firewall/raw get ($v->".id") packets]; "bytes"=[/ipv6/firewall/raw get ($v->".id") bytes]}
   :set rawRecs ($rawRecs, {$rec})
 }
-:local rawPayload [:serialize to=json value={"kind"="raw-rule"; "page"=1; "pages"=1; "routerosVersion"=[/system/resource get version]; "wizardVersion"=6; "records"=$rawRecs}]
+:local rawPayload [:serialize to=json value={"kind"="raw-rule"; "page"=1; "pages"=1; "routerosVersion"=[/system/resource get version]; "wizardVersion"=8; "records"=$rawRecs}]
 /tool fetch url="https://<mikroview-host:port>/api/ingest/routeros" http-method=post http-data=$rawPayload http-header-field=("Content-Type: application/json,Authorization: Bearer <your ingest token>") check-certificate=yes output=none
 ```
 
@@ -795,7 +851,7 @@ verified against real RouterOS 7.18.2 and 7.24.4 routers
   :if ($c6 > 0) do={ :set t6 [/ipv6/firewall/address-list get ([find where list=$n]->0) creation-time] }
   :set blcRecs ($blcRecs, {{"list"=$n; "family"="ipv6"; "count"=$c6; "loadedAt"=$t6}})
 }
-:local blcPayload [:serialize to=json value={"kind"="address-list-count"; "page"=1; "pages"=1; "routerosVersion"=[/system/resource get version]; "wizardVersion"=6; "records"=$blcRecs}]
+:local blcPayload [:serialize to=json value={"kind"="address-list-count"; "page"=1; "pages"=1; "routerosVersion"=[/system/resource get version]; "wizardVersion"=8; "records"=$blcRecs}]
 /tool fetch url="https://<mikroview-host:port>/api/ingest/routeros" http-method=post http-data=$blcPayload http-header-field=("Content-Type: application/json,Authorization: Bearer <your ingest token>") check-certificate=yes output=none
 ```
 
@@ -833,8 +889,17 @@ same run.
 ```
 :if ([:len [/system script find name=mv-push]] = 0) do={ /system script add name=mv-push policy=read,test source="<the blocks from 4c and 4c-ii as one line: first every \ becomes \\, then every " becomes \", every $ becomes \$, and every line break becomes \n>" } else={ /system script set [find name=mv-push] policy=read,test source="<the same one-line source>" }
 :if ([:len [/system scheduler find name=mv-push]] = 0) do={ /system scheduler add name=mv-push interval=20m policy=read,test on-event="/system script run mv-push" } else={ /system scheduler set [find name=mv-push] interval=20m policy=read,test on-event="/system script run mv-push" disabled=no }
-/system script run mv-push
+:execute script=":local done false; :for i from=1 to=12 do={ :if (!\$done) do={ :do { /system script run mv-push; :set done true } on-error={ :delay 15s } } }"
 ```
+
+The last line starts the first push in the background instead of
+waiting 20 minutes for the schedule. It tries up to 12 times, 15
+seconds apart — about three minutes — because MikroView refuses a push
+from a router until its enrol line has arrived (#1591), and it stops at
+the first push that is accepted. If none is, it gives up quietly and
+the schedule takes over. It does not run in the foreground: a push's
+`/tool fetch` progress output would otherwise take the terminal's
+input and swallow the start of whatever you pasted after it (#1589).
 
 The escaping is not optional, and neither is its order: inside
 `source="…"` RouterOS reads `$v` as a variable to substitute, so an
@@ -848,7 +913,7 @@ script RouterOS saves still has one command per line. This is exactly
 what the wizard does to the same blocks.
 
 If you would rather not do it by hand, MikroView's setup wizard (**your account menu ▸ Run setup…**,
-with Push router state answered Yes) prints these three lines as one block with
+with Push router state answered Yes) prints these three lines as one part of its block, with
 your host, your token and the escaping already in it — copy, paste,
 done. WinBox's script dialog
 is the other way out: its **Source** field takes the script body as
@@ -961,7 +1026,7 @@ curl -k https://<mikroview-host:port>/api/devices
 ```
 
 (`-k` skips certificate verification — expected against MikroView's
-self-generated certificate; see the main README's Quickstart.)
+self-generated certificate; see [docs/install.md](install.md#the-one-line-install).)
 
 A router that's sending traffic but isn't yet in `config.yaml` still
 shows up here, labelled by its source IP with `"configured": false` —
@@ -1093,8 +1158,9 @@ MikroView every night — the binary `.backup` that restores it whole on
 a replacement, and the readable `.rsc` export you can open in Settings
 and compare against the night before (#895). The export has its secrets
 taken out twice over: once by RouterOS, as the script writes the file,
-and once by MikroView as it arrives, so the readable copy has never
-held a password.
+and once by MikroView as it arrives and again each time its rules for
+what counts as secret grow, so no password MikroView recognises reaches
+the readable copy.
 **MikroView is the place you turn to when the router is gone**, so this
 is worth setting up before that day, not after. See
 [configuration.md](configuration.md#router-backups-over-sftp-issue-394)
@@ -1127,7 +1193,7 @@ for this router, reuse it; nothing here needs a token of its own kind.
 ```
 :if ([:len [/system script find name=mv-backup]] = 0) do={ /system script add name=mv-backup policy=read,write,test,sensitive source="\n  /system backup save name=mv-backup dont-encrypt=yes\n  /export hide-sensitive file=mv-export\n  /tool fetch mode=sftp upload=yes address=<mikroview-host> port=47022 user=<device> password=\"<token>\" src-path=mv-backup.backup dst-path=<device>.backup\n  /tool fetch mode=sftp upload=yes address=<mikroview-host> port=47022 user=<device> password=\"<token>\" src-path=mv-export.rsc dst-path=<device>.rsc\n  /file remove mv-backup.backup\n  /file remove mv-export.rsc\n" } else={ /system script set [find name=mv-backup] policy=read,write,test,sensitive source="\n  /system backup save name=mv-backup dont-encrypt=yes\n  /export hide-sensitive file=mv-export\n  /tool fetch mode=sftp upload=yes address=<mikroview-host> port=47022 user=<device> password=\"<token>\" src-path=mv-backup.backup dst-path=<device>.backup\n  /tool fetch mode=sftp upload=yes address=<mikroview-host> port=47022 user=<device> password=\"<token>\" src-path=mv-export.rsc dst-path=<device>.rsc\n  /file remove mv-backup.backup\n  /file remove mv-export.rsc\n" }
 :if ([:len [/system scheduler find name=mv-backup]] = 0) do={ /system scheduler add name=mv-backup interval=1d start-time=03:00:00 policy=read,write,test,sensitive on-event="/system script run mv-backup" } else={ /system scheduler set [find name=mv-backup] interval=1d start-time=03:00:00 policy=read,write,test,sensitive on-event="/system script run mv-backup" disabled=no }
-/system script run mv-backup
+:execute script=":local done false; :for i from=1 to=12 do={ :if (!\$done) do={ :do { /system script run mv-backup; :set done true } on-error={ :delay 15s } } }"
 ```
 
 The script's source is one line, its line breaks written as `\n`, on
@@ -1147,12 +1213,41 @@ The export is taken with `hide-sensitive`, which is RouterOS's own pass
 over the text: passwords, pre-shared keys and private keys are left out
 of the file before it goes anywhere. MikroView runs a second pass of
 its own as the file arrives, and replaces anything that got past the
-first with `"<removed>"`, so the copy it stores has never had a secret
-in it. When that second pass finds something, the stored file gets a
-line at the top saying how many values went and on which lines — a
-removal you can see, rather than a silent gap. That readable copy is
-what **read** and **compare with previous** show you in Settings, and
-reading either is written to the audit log with your name.
+first with `"<removed>"`. It blanks:
+
+- every setting MikroTik documents as sensitive;
+- any setting whose name contains `password`, `passphrase`, `secret` or
+  `psk`, or ends in `-key`, `-pin` or `-token` (except `public-key`,
+  which is public).
+
+When in doubt a value is blanked, since the readable copy is never sent
+back to a router. The same goes inside a script's text, where it blanks:
+
+- those settings, such as the `password=` in the `mv-backup` script
+  above;
+- script variables and array keys with such a name, however they are
+  spelt (`apiKey`, `API_KEY`);
+- in the script's own strings, the value of an `Authorization:`,
+  `X-Auth-Key:` or `X-API-Key:` header (the token in the push script),
+  a URL's password, a URL parameter with a secret name and a Telegram
+  bot token.
+
+In each case the value goes and the rest of the script stays. A secret
+kept anywhere else in a script, under a name MikroView does not
+recognise, stays in the readable copy.
+
+When that second pass finds something, the stored file gets a line at
+the top saying how many values went and on which lines — a removal you
+can see, rather than a silent gap.
+
+When a MikroView upgrade changes those rules, every stored export is
+cleaned again the next time MikroView starts (or, with a vault
+passphrase set, the next time the vault is unlocked), and every read is
+cleaned on the way out until then. A MikroView backup archive made
+before the upgrade still holds its exports as they were until it is
+restored. That readable copy is what **read** and **compare with
+previous** show you in Settings, and reading either is written to the
+audit log with your name.
 
 The two files have names of their own on purpose: `mv-backup.backup` is
 the restore copy and `mv-export.rsc` is the readable one, so neither
@@ -1160,8 +1255,9 @@ line has to be read twice to tell which is which. **Push the binary
 first**, as written above: MikroView opens a new stored generation when
 a `.backup` arrives and attaches the `.rsc` to it, so sending them the
 other way round leaves you with two half-generations instead of one
-pair. The last line runs the script once immediately, so the first pair
-does not wait for 03:00.
+pair. The last line starts the script once in the background, so the
+first pair does not wait for 03:00, and retries it for about three
+minutes while it fails, the same way as step 4e's push.
 
 `policy=read,write,test,sensitive` is wider than the push script's
 `read,test` (4e): `write` and `sensitive` are what `/system backup
@@ -1273,7 +1369,7 @@ To paste it by hand instead:
 ```
 :if ([:len [/system script find name=mv-backup-https]] = 0) do={ /system script add name=mv-backup-https policy=read,write,test,sensitive source="<the script above as one line: first every \ becomes \\, then every " becomes \", every $ becomes \$, and every line break becomes \n>" } else={ /system script set [find name=mv-backup-https] policy=read,write,test,sensitive source="<the same one-line source>" }
 :if ([:len [/system scheduler find name=mv-backup-https]] = 0) do={ /system scheduler add name=mv-backup-https interval=1d start-time=03:00:00 policy=read,write,test,sensitive on-event="/system script run mv-backup-https" } else={ /system scheduler set [find name=mv-backup-https] interval=1d start-time=03:00:00 policy=read,write,test,sensitive on-event="/system script run mv-backup-https" disabled=no }
-/system script run mv-backup-https
+:execute script=":local done false; :for i from=1 to=12 do={ :if (!\$done) do={ :do { /system script run mv-backup-https; :set done true } on-error={ :delay 15s } } }"
 ```
 
 Same rule as step 4e, in the same order, and for the same reasons —
@@ -1333,8 +1429,8 @@ the blocks above; it re-sets the push from step 4 with the two kinds in
 [4c-iii](#4c-iii-blocklist-rules-and-counts), so the page can see what
 the router holds. The lists, their terms and the undo are in
 [configuration.md](configuration.md#block-known-bad-addresses-on-the-router-optional-1360).
-It needs RouterOS 7.18 or later; checked end to end on real 7.18.2,
-7.22.3 and 7.24.4 routers
+It needs RouterOS 7.23 or later; checked end to end on real 7.18.2,
+7.22.3 and 7.24.4 routers (before the floor moved to 7.23), and on CHR 7.23 (#1601)
 (`docs/routeros-verification-logs/<version>-blocklist.log`).
 
 ## Adding another router

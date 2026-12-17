@@ -10,15 +10,15 @@
 // which is how #711's policy file was built and checked in the first
 // place.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { after, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import {
   collectRepositoryPins,
+  diffGoToolchainChecksum,
   diffGoVersionPins,
   diffPolicy,
   extractActionPins,
@@ -26,16 +26,10 @@ import {
   extractImagePins,
   loadPolicy,
 } from "./pins-policy.mjs";
+import { scratchDir as makeScratchDir } from "./test-support.mjs";
 
-const scratchDirs = [];
-function scratchDir() {
-  const dir = mkdtempSync(join(tmpdir(), "mikroview-pins-policy-"));
-  scratchDirs.push(dir);
-  return dir;
-}
-after(() => {
-  for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
-});
+const scratchDir = () => makeScratchDir("mikroview-pins-policy-");
+
 
 describe("extractActionPins", () => {
   it("reads a uses: pin's name, commit and version comment", () => {
@@ -144,14 +138,14 @@ describe("extractGoVersionPins", () => {
   it("reads actions/setup-go's go-version from a GitHub workflow (#1356)", () => {
     const pins = extractGoVersionPins({
       workflows: {
-        ".github/workflows/docker.yml": [
+        ".github/workflows/release-on-tag.yml": [
           "      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0",
           "        with:",
           "          go-version: '1.27.1'",
         ].join("\n"),
       },
     });
-    assert.equal(pins.get(".github/workflows/docker.yml:3"), "1.27.1");
+    assert.equal(pins.get(".github/workflows/release-on-tag.yml:3"), "1.27.1");
   });
 });
 
@@ -269,6 +263,20 @@ describe("collectRepositoryPins", () => {
     assert.deepEqual(imagePins.get("node:26-bookworm"), new Set(["live-check.Dockerfile"]));
   });
 
+  it("reads the FROM line of every root *.Dockerfile (#1613)", () => {
+    const dir = scratchDir();
+    const a = "a".repeat(64);
+    const b = "b".repeat(64);
+    const c = "c".repeat(64);
+    writeFileSync(join(dir, "Dockerfile"), `FROM golang:1.27.0-alpine@sha256:${a} AS build\n`, "utf8");
+    writeFileSync(join(dir, "live-check.Dockerfile"), `FROM node:26-bookworm@sha256:${b}\n`, "utf8");
+    writeFileSync(join(dir, "extra-tools.Dockerfile"), `FROM docker:29-cli@sha256:${c}\n`, "utf8");
+    const { imagePins } = collectRepositoryPins(dir);
+    assert.deepEqual(imagePins.get(`golang:1.27.0-alpine@sha256:${a}`), new Set(["Dockerfile"]));
+    assert.deepEqual(imagePins.get(`node:26-bookworm@sha256:${b}`), new Set(["live-check.Dockerfile"]));
+    assert.deepEqual(imagePins.get(`docker:29-cli@sha256:${c}`), new Set(["extra-tools.Dockerfile"]));
+  });
+
   it("fails a deliberately mismatched copy of the four Go pins (#1312)", () => {
     const dir = scratchDir();
     writeFileSync(join(dir, "go.mod"), "module example\n\ngo 1.27.1\n", "utf8");
@@ -290,7 +298,7 @@ describe("collectRepositoryPins", () => {
     mkdirSync(workflowsDir, { recursive: true });
     // Deliberately one patch behind go.mod, the #1356 shape.
     writeFileSync(
-      join(workflowsDir, "docker.yml"),
+      join(workflowsDir, "release-on-tag.yml"),
       [
         "      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0",
         "        with:",
@@ -303,7 +311,7 @@ describe("collectRepositoryPins", () => {
     const problems = diffGoVersionPins(goVersionPins);
     assert.equal(problems.length, 1);
     assert.match(problems[0], /disagree/);
-    assert.match(problems[0], /docker\.yml:3=1\.27\.0/);
+    assert.match(problems[0], /release-on-tag\.yml:3=1\.27\.0/);
   });
 
   it("passes when a copy of the four Go pins agrees", () => {
@@ -315,6 +323,78 @@ describe("collectRepositoryPins", () => {
 
     const { goVersionPins } = collectRepositoryPins(dir);
     assert.deepEqual(diffGoVersionPins(goVersionPins), []);
+  });
+});
+
+// #1526, #1615: the Go tarball is installed by scripts/ci/install-go.sh from
+// go.mod's version and one committed checksum. A version edit without the
+// checksum must fail.
+describe("Go tarball checksum (#1526, #1615)", () => {
+  const SHA = "a".repeat(64);
+  const OTHER = "b".repeat(64);
+  const SCRIPT =
+    '#!/usr/bin/env bash\n# Installs Go 1.1.1 -- comments may name one.\nv=$(sed go.mod)\nawk go-sha256.txt\nsha256sum -c\n';
+  const good = () => ({
+    goMod: { file: "go.mod", text: "module x\n\ngo 1.27.4\n" },
+    sums: { file: "scripts/ci/go-sha256.txt", text: `${SHA}  go1.27.4.linux-amd64.tar.gz\n` },
+    liveCheckDockerfile: { file: "live-check.Dockerfile", text: `ARG GO_VERSION=1.27.4\nARG GO_SHA256=${SHA}\n` },
+    installScript: { file: "scripts/ci/install-go.sh", text: SCRIPT },
+    gitlabCi: { file: ".gitlab-ci.yml", text: "job:\n  script:\n    - bash scripts/ci/install-go.sh /usr/local .go-toolchain-cache\n" },
+  });
+
+  it("passes when go.mod, the checksum file and live-check.Dockerfile agree", () => {
+    assert.deepEqual(diffGoToolchainChecksum(good()), []);
+  });
+
+  it("fails a go.mod version edit that has no checksum line", () => {
+    const inputs = good();
+    inputs.goMod.text = "module x\n\ngo 1.27.5\n";
+    const problems = diffGoToolchainChecksum(inputs);
+    assert.ok(problems.some((p) => /no sha256 line for go1\.27\.5\.linux-amd64\.tar\.gz/.test(p)), problems.join("\n"));
+  });
+
+  it("uses go.mod's toolchain line over its go line", () => {
+    const inputs = good();
+    inputs.goMod.text = "module x\n\ngo 1.27.4\ntoolchain go1.27.9\n";
+    const problems = diffGoToolchainChecksum(inputs);
+    assert.ok(problems.some((p) => p.includes("go1.27.9.linux-amd64.tar.gz")), problems.join("\n"));
+  });
+
+  it("fails when live-check.Dockerfile's GO_SHA256 differs from the checksum file", () => {
+    const inputs = good();
+    inputs.liveCheckDockerfile.text = `ARG GO_VERSION=1.27.4\nARG GO_SHA256=${OTHER}\n`;
+    const problems = diffGoToolchainChecksum(inputs);
+    assert.ok(problems.some((p) => p.includes("GO_SHA256") && p.includes(OTHER)), problems.join("\n"));
+  });
+
+  it("fails when the checksum file is missing", () => {
+    const inputs = good();
+    inputs.sums = undefined;
+    assert.ok(diffGoToolchainChecksum(inputs).some((p) => /is missing/.test(p)));
+  });
+
+  it("fails when install-go.sh names a Go version itself", () => {
+    const inputs = good();
+    inputs.installScript.text = `${SCRIPT}curl https://go.dev/dl/go1.27.4.linux-amd64.tar.gz\n`;
+    assert.ok(diffGoToolchainChecksum(inputs).some((p) => /names a Go version itself/.test(p)));
+  });
+
+  it("fails when install-go.sh does not read go.mod, the checksum file or check the hash", () => {
+    const inputs = good();
+    inputs.installScript.text = "#!/usr/bin/env bash\ntar -xzf x\n";
+    const problems = diffGoToolchainChecksum(inputs);
+    assert.ok(problems.some((p) => /must read the version from go\.mod/.test(p)));
+    assert.ok(problems.some((p) => /does not check the tarball with sha256sum/.test(p)));
+  });
+
+  it("fails when .gitlab-ci.yml downloads a Go tarball inline again", () => {
+    const inputs = good();
+    inputs.gitlabCi.text += "    - curl -fsSL https://go.dev/dl/go1.27.4.linux-amd64.tar.gz -o go.tgz\n";
+    assert.ok(diffGoToolchainChecksum(inputs).some((p) => /downloads a Go tarball inline/.test(p)));
+  });
+
+  it("passes on this repository's real files", () => {
+    assert.deepEqual(diffGoToolchainChecksum(collectRepositoryPins().goChecksumInputs), []);
   });
 });
 

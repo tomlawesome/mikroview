@@ -55,6 +55,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/cookiejar"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -261,6 +262,10 @@ type app struct {
 	offset   time.Duration
 }
 
+// pickPort chooses the port a started instance will listen on. It is a
+// variable so a test can force a collision.
+var pickPort = freePort
+
 func freePort(t *testing.T) int {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -370,7 +375,7 @@ func prepare(t *testing.T, o Opts) (*app, []string) {
 	if !o.NoKey {
 		writeKey(t, a.key)
 	}
-	a.port = freePort(t)
+	a.port = pickPort(t)
 	scheme := "http"
 	if o.TLS {
 		scheme = "https"
@@ -456,9 +461,28 @@ func cli(t *testing.T, o Opts, stdin string, args ...string) (int, string, *app)
 	return code, out, a
 }
 
+// maxPortAttempts bounds how often start retries with a fresh port.
+const maxPortAttempts = 5
+
 // start launches the binary and waits until it answers /api/healthz, or
-// until it exits, in which case the error carries its output.
+// until it exits, in which case the error carries its output. A port is
+// picked and released before the child binds it, so a parallel test can take
+// it in between (#1556); when the child exits with "address already in use"
+// the start is retried with a fresh pick, a bounded number of times.
 func start(t *testing.T, o Opts) (*app, error) {
+	t.Helper()
+	var a *app
+	var err error
+	for i := 0; i < maxPortAttempts; i++ {
+		a, err = startOnce(t, o)
+		if err == nil || !strings.Contains(a.out.String(), "address already in use") {
+			return a, err
+		}
+	}
+	return a, err
+}
+
+func startOnce(t *testing.T, o Opts) (*app, error) {
 	t.Helper()
 	a, env := prepare(t, o)
 	cmd := exec.Command(buildBinary(t))
@@ -610,6 +634,54 @@ type client struct {
 	hc     *http.Client
 	jar    http.CookieJar
 	noCSRF bool
+	// usualOf is the account whose usual browser this is, or nil. Every
+	// known-browser cookie the server hands this client is kept on it.
+	usualOf *acct
+}
+
+// knownBrowserCookie is the cookie a browser an account has signed in from
+// carries. Its value changes whenever the server issues a session.
+const knownBrowserCookie = "gate_known_browser"
+
+// carry puts a known-browser cookie value in c's jar.
+func (c *client) carry(value string) {
+	if value == "" {
+		return
+	}
+	u, err := url.Parse(c.a.base + "/api/auth/login")
+	if err != nil {
+		c.a.t.Fatal(err)
+	}
+	c.jar.SetCookies(u, []*http.Cookie{{Name: knownBrowserCookie, Value: value, Path: "/api/auth"}})
+}
+
+// carried is the known-browser cookie value c's jar holds, or "".
+func (c *client) carried() string {
+	u, err := url.Parse(c.a.base + "/api/auth/login")
+	if err != nil {
+		c.a.t.Fatal(err)
+	}
+	for _, ck := range c.jar.Cookies(u) {
+		if ck.Name == knownBrowserCookie {
+			return ck.Value
+		}
+	}
+	return ""
+}
+
+// isUsualBrowserOf makes c the browser acc signs in from by default.
+func (c *client) isUsualBrowserOf(acc *acct) {
+	c.usualOf = acc
+	acc.keep(c.carried())
+}
+
+// usualBrowser is a signed-out client carrying what acc's usual browser
+// carries: the cookie from its last session, and nothing else.
+func (a *app) usualBrowser(acc *acct) *client {
+	c := a.client()
+	c.carry(acc.kept())
+	c.usualOf = acc
+	return c
 }
 
 func (a *app) client() *client {
@@ -665,6 +737,18 @@ func (r resp) problemClass() string {
 	return p.Type
 }
 
+// problemDetail is a Problem Details body's detail, or "" when the body
+// is not one.
+func (r resp) problemDetail() string {
+	var p struct {
+		Detail string `json:"detail"`
+	}
+	if json.Unmarshal(r.Body, &p) != nil {
+		return ""
+	}
+	return p.Detail
+}
+
 // wantProblem asserts the status and the problem class's type anchor.
 func wantProblem(t *testing.T, what string, r resp, status int, class string) {
 	t.Helper()
@@ -712,7 +796,11 @@ func (c *client) do(method, path string, body any, hdr map[string]string) resp {
 	}
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(res.Body)
-	return resp{Status: res.StatusCode, H: res.Header, Body: raw, Cookies: res.Cookies()}
+	out := resp{Status: res.StatusCode, H: res.Header, Body: raw, Cookies: res.Cookies()}
+	if ck := out.cookie(knownBrowserCookie); ck != nil && c.usualOf != nil {
+		c.usualOf.keep(ck.Value)
+	}
+	return out
 }
 
 func (c *client) get(path string) resp         { return c.do(http.MethodGet, path, nil, nil) }
@@ -775,6 +863,23 @@ type acct struct {
 	secret     string
 	codes      []string
 	used       int
+
+	knownMu sync.Mutex
+	known   string // the known-browser cookie of the account's usual browser
+}
+
+func (a *acct) keep(value string) {
+	a.knownMu.Lock()
+	defer a.knownMu.Unlock()
+	if value != "" {
+		a.known = value
+	}
+}
+
+func (a *acct) kept() string {
+	a.knownMu.Lock()
+	defer a.knownMu.Unlock()
+	return a.known
 }
 
 // code is the authenticator code step steps from the server's now
@@ -879,27 +984,46 @@ func bootstrapOn(t *testing.T, a *app) *world {
 	c, r := register(t, a, "mv-admin", adminPassword)
 	wantStatus(t, "register", r, 201)
 	secret, codes := enrol(t, a, c, adminPassword)
-	return &world{a: a, admin: &acct{name: "mv-admin", pass: adminPassword, secret: secret, codes: codes}, c: c}
+	admin := &acct{name: "mv-admin", pass: adminPassword, secret: secret, codes: codes}
+	c.isUsualBrowserOf(admin)
+	return &world{a: a, admin: admin, c: c}
 }
 
 // signIn runs the sign-in for acc: password, then (if the server asks)
 // one second-factor code. By default the code is an authenticator code
 // one step ahead (the caller says which), or a recovery code.
+//
+// It signs in from the account's usual browser: a new session, carrying the
+// known-browser cookie the account's last one left. signInNewBrowser is the
+// same from a browser the account has never used.
 func (w *world) signIn(t *testing.T, acc *acct, factor string) (*client, resp) {
 	t.Helper()
+	c := w.a.usualBrowser(acc)
+	return c, c.signIn(acc, factor)
+}
+
+// signInNewBrowser is signIn from an empty cookie jar. The account's usual
+// browser stays what it was.
+func (w *world) signInNewBrowser(t *testing.T, acc *acct, factor string) (*client, resp) {
+	t.Helper()
 	c := w.a.client()
+	return c, c.signIn(acc, factor)
+}
+
+// signIn signs acc in with whatever cookies c already holds.
+func (c *client) signIn(acc *acct, factor string) resp {
 	r := c.post("/api/auth/login", map[string]string{"username": acc.name, "password": acc.pass})
 	if r.Status != 200 {
-		return c, r
+		return r
 	}
 	var ch struct {
 		SecondFactor []string `json:"secondFactor"`
 	}
 	_ = json.Unmarshal(r.Body, &ch)
 	if len(ch.SecondFactor) == 0 && factor == "" {
-		return c, r
+		return r
 	}
-	return c, c.post("/api/auth/login/factor", map[string]string{"code": factor})
+	return c.post("/api/auth/login/factor", map[string]string{"code": factor})
 }
 
 // newUser has the admin create an account and returns it.

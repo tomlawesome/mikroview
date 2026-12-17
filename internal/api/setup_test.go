@@ -26,6 +26,7 @@ import (
 // endpoint under /api/setup (POST /api/setup/mark, #487) is admin-only
 // and pinned separately below.
 func TestSetupStatusOpenToViewer(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -63,6 +64,7 @@ func TestSetupStatusOpenToViewer(t *testing.T) {
 // record sends diagnostics to look and where the line stays as history
 // after evidence arrives.
 func TestSetupMarkRecordsLedgerAndAudit(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Setup = setup.New()
 	ts := httptest.NewServer(s.Routes())
@@ -119,6 +121,7 @@ func TestSetupMarkRecordsLedgerAndAudit(t *testing.T) {
 // it has nothing to describe, and must not reach the audit log as
 // though it did.
 func TestSetupMarkRejectsNonsense(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Setup = setup.New()
 	ts := httptest.NewServer(s.Routes())
@@ -171,6 +174,7 @@ func TestSetupMarkRejectsNonsense(t *testing.T) {
 // setup.MaxStep, so nothing else fails if MaxStep is lowered below 8 and
 // the tail's mark gets a 400 while the wizard advances anyway (#1267, #1257).
 func TestSetupMarkAcceptsTheEighthStep(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Setup = setup.New()
 	ts := httptest.NewServer(s.Routes())
@@ -189,6 +193,7 @@ func TestSetupMarkAcceptsTheEighthStep(t *testing.T) {
 // the same off-by-one TestSetupMarkRejectsNonsense's "past the last"
 // case pinned at Step 6 rather than 7.
 func TestSetupMarkAcceptsTheSixthStep(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Setup = setup.New()
 	ts := httptest.NewServer(s.Routes())
@@ -211,6 +216,7 @@ func TestSetupMarkAcceptsTheSixthStep(t *testing.T) {
 // catch a hardcoded literal here going stale again the way it did before
 // #1291 added the seventh step.
 func TestSetupMarkRangeMessageMatchesMaxStep(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Setup = setup.New()
 	ts := httptest.NewServer(s.Routes())
@@ -226,9 +232,9 @@ func TestSetupMarkRangeMessageMatchesMaxStep(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reading response body: %v", err)
 	}
-	want := fmt.Sprintf("step must be 1-%d and outcome one of skipped, forced\n", setup.MaxStep)
-	if got := string(body); got != want {
-		t.Errorf("body = %q, want %q", got, want)
+	want := fmt.Sprintf("step must be 1-%d and outcome one of skipped, forced", setup.MaxStep)
+	if got := problemDetail(t, resp.Header.Get("Content-Type"), body); got != want {
+		t.Errorf("detail = %q, want %q", got, want)
 	}
 }
 
@@ -237,6 +243,7 @@ func TestSetupMarkRangeMessageMatchesMaxStep(t *testing.T) {
 // happened when it did not, so the one write path a client has must
 // keep refusing it exactly as it refuses any other made-up outcome.
 func TestSetupMarkRejectsWitnessedOutcome(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Setup = setup.New()
 	ts := httptest.NewServer(s.Routes())
@@ -262,6 +269,7 @@ func TestSetupMarkRejectsWitnessedOutcome(t *testing.T) {
 // in the sources it just read, it remembers that, without waiting for
 // anyone to ask.
 func TestSetupStatusWitnessesLiveEvidence(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Setup = setup.New()
 	s.Setup.NoteCAFetch("192.0.2.9", time.Now())
@@ -288,6 +296,7 @@ func TestSetupStatusWitnessesLiveEvidence(t *testing.T) {
 // longer witness the step; a device that has actually redeemed an
 // enrolment token (AcceptedIP set) must.
 func TestSetupStatusSyslogWitnessNeedsRealEvidenceNotJustAConnection(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Setup = setup.New()
 	// A connection from an address nothing has enrolled -- the old
@@ -341,6 +350,7 @@ func TestSetupStatusSyslogWitnessNeedsRealEvidenceNotJustAConnection(t *testing.
 // observation, not a rewritten one) while Sources reports the fresh
 // connection on its own.
 func TestSetupStatusWitnessOutlivesTheStoreThatSawIt(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "setup.json")
 
 	before, err := setup.Open(path)
@@ -396,6 +406,7 @@ func TestSetupStatusWitnessOutlivesTheStoreThatSawIt(t *testing.T) {
 // and a viewer has no business changing what every RouterOS command in
 // it is written against.
 func TestSetupAddressAdminOnly(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Setup = setup.New()
 	ts := httptest.NewServer(s.Routes())
@@ -441,6 +452,7 @@ func TestSetupAddressAdminOnly(t *testing.T) {
 // this new field: the value is about to sit bare inside a RouterOS
 // command, so a newline or a space must be refused rather than stored.
 func TestSetupAddressRejectsMalformed(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Setup = setup.New()
 	ts := httptest.NewServer(s.Routes())
@@ -465,6 +477,7 @@ func TestSetupAddressRejectsMalformed(t *testing.T) {
 // not lose it, and GET /api/setup/status and POST /api/setup/commands
 // both read it back afterwards without being told again.
 func TestSetupAddressPersistsAndSurvivesReload(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "setup.json")
 	before, err := setup.Open(path)
 	if err != nil {
@@ -521,6 +534,7 @@ func TestSetupAddressPersistsAndSurvivesReload(t *testing.T) {
 // gate (#955): the same tier as handleSetupAddress beside it, since this
 // decides what every operator is told to paste into their router.
 func TestSetupBackupTransportAdminOnly(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Setup = setup.New()
 	ts := httptest.NewServer(s.Routes())
@@ -584,6 +598,7 @@ func TestSetupBackupTransportAdminOnly(t *testing.T) {
 // POST /api/setup/commands without being told again, and still there
 // after a restart.
 func TestSetupBackupTransportPersistsAndSurvivesReload(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "setup.json")
 	before, err := setup.Open(path)
 	if err != nil {
@@ -682,6 +697,7 @@ func getSetupStatusInstance(t *testing.T, client *http.Client, baseURL string) m
 // instance.effectiveHosts. Names compare case-insensitively, and a bare
 // IPv6 literal is not cut at its last colon.
 func TestSetupStatusServesTheCertificateCoverageVerdict(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name      string
 		hosts     []string
@@ -733,6 +749,7 @@ func TestSetupStatusServesTheCertificateCoverageVerdict(t *testing.T) {
 // the front end's old short-circuit (#374): with neither HTTP TLS nor
 // syslog TLS on there is nothing to cover.
 func TestSetupStatusCoverageVerdictIsTrueWhenNoCertificateIsInPlay(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Setup = setup.New()
 	s.SetupInstance = SetupInstance{TLSEnabled: false, Hosts: []string{"192.0.2.10"}, SyslogPort: ""}
@@ -776,6 +793,7 @@ func getSetupStatusInstanceFor(t *testing.T, client *http.Client, baseURL, typed
 // rather than for the stored address. An invalid typed address is
 // treated like none; with no parameter the stored address is used.
 func TestSetupStatusJudgesTheTypedAddress(t *testing.T) {
+	t.Parallel()
 	const stored = "router.example.net:8443" // covered by tls.hosts below
 	for _, tc := range []struct {
 		name         string
@@ -830,6 +848,7 @@ func TestSetupStatusJudgesTheTypedAddress(t *testing.T) {
 // With nothing stored, a typed uncovered address is still judged: the
 // browser's check used to block before the address was ever saved.
 func TestSetupStatusJudgesATypedAddressWithNothingStored(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Setup = setup.New()
 	s.SetupInstance = SetupInstance{TLSEnabled: true, Hosts: []string{"router.example.net"}, SyslogPort: "6514"}

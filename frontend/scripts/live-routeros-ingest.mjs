@@ -26,9 +26,8 @@
 // make live-routeros rather than requiring one just to be included.
 
 import { fileURLToPath } from 'url'
-import { session, check, done, enrolDevice, feedPortScan, pushFrom, waitForFlag, tokenMint } from './live-browser.mjs'
+import { session, check, done, enrolDevice, feedPortScan, pushFrom, waitForFlag, tokenMint, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 
 // Since #1281 a push is refused unless it arrives from the device's own
 // declared or enrolled address, so every device this scenario pushes as
@@ -48,7 +47,7 @@ const { page } = await session()
 
 async function createToken(body) {
   const res = await page.request.post(`${URL_BASE}/api/tokens`, {
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+    headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
     data: tokenMint(body),
   })
   return { status: res.status(), body: res.status() < 400 ? await res.json().catch(() => null) : null }
@@ -57,7 +56,7 @@ async function createToken(body) {
 // `device` names which enrolled address to push from; an unknown one
 // (the invalid-token case, which never reaches the enrolment check)
 // pushes from the default address like any stranger would.
-function push(token, payload, device = '') {
+function pushBound(token, payload, device = '') {
   return pushFrom(URL_BASE, ADDR[device], token, payload)
 }
 
@@ -88,11 +87,11 @@ const validArp = {
 
 // --- A valid payload is accepted and surfaced through the read side -------
 
-check((await push(tokA.body.value, validArp, 'router-a')) === 200, 'a well-formed push is accepted (200)')
+check((await pushBound(tokA.body.value, validArp, 'router-a')) === 200, 'a well-formed push is accepted (200)')
 
 // --- Device isolation: router-a's push must not appear under router-b -----
 
-check((await push(tokB.body.value, { ...validArp, records: [{ address: '198.51.100.10', mac: '11:22:33:44:55:66' }] }, 'router-b')) === 200,
+check((await pushBound(tokB.body.value, { ...validArp, records: [{ address: '198.51.100.10', mac: '11:22:33:44:55:66' }] }, 'router-b')) === 200,
   'router-b pushes its own arp table')
 
 {
@@ -103,10 +102,10 @@ check((await push(tokB.body.value, { ...validArp, records: [{ address: '198.51.1
 
 // --- Rejection surface ------------------------------------------------------
 
-check((await push(tokA.body.value, { ...validArp, records: [{ address: '198.51.100.9', mac: '', extra: 'field' }] }, 'router-a')) === 400,
+check((await pushBound(tokA.body.value, { ...validArp, records: [{ address: '198.51.100.9', mac: '', extra: 'field' }] }, 'router-a')) === 400,
   'an unknown field in a record is refused (400)')
 
-check((await push(tokA.body.value, { kind: 'not-a-real-kind', page: 1, pages: 1, records: [] }, 'router-a')) === 400,
+check((await pushBound(tokA.body.value, { kind: 'not-a-real-kind', page: 1, pages: 1, records: [] }, 'router-a')) === 400,
   'an unrecognised kind is refused (400)')
 
 {
@@ -118,19 +117,19 @@ check((await push(tokA.body.value, { kind: 'not-a-real-kind', page: 1, pages: 1,
     pages: 1,
     records: [{ address: '198.51.100.9', mac: 'a'.repeat(70 * 1024) }],
   }
-  const status = await push(tokA.body.value, huge, 'router-a')
+  const status = await pushBound(tokA.body.value, huge, 'router-a')
   check(status === 400 || status === 413, `an oversized body is refused (got ${status}, want 400 or 413)`)
 }
 
-check((await push('not-a-real-token', validArp)) === 401, 'an invalid token is refused (401)')
+check((await pushBound('not-a-real-token', validArp)) === 401, 'an invalid token is refused (401)')
 
 {
   const revokeMe = await createToken({ name: 'live-ingest-revoked', kind: 'ingest', device: 'router-revoked' })
   const del = await page.request.delete(`${URL_BASE}/api/tokens/${revokeMe.body.id}`, {
-    headers: { 'X-Requested-With': 'mikroview' },
+    headers: { ...REQUESTED_WITH },
   })
   check(del.status() === 200, 'the soon-to-be-tested token is revoked (200)')
-  check((await push(revokeMe.body.value, validArp, 'router-revoked')) === 401, 'a revoked token is refused (401)')
+  check((await pushBound(revokeMe.body.value, validArp, 'router-revoked')) === 401, 'a revoked token is refused (401)')
 }
 
 // --- Rate limit: real requests, not a lowered test-only threshold ---------
@@ -143,7 +142,7 @@ check((await push('not-a-real-token', validArp)) === 401, 'an invalid token is r
   const burstToken = (await createToken({ name: 'live-ingest-burst', kind: 'ingest', device: 'router-burst' })).body.value
   let lastStatus = 0
   for (let i = 0; i < 121; i++) {
-    lastStatus = await push(burstToken, validArp, 'router-burst')
+    lastStatus = await pushBound(burstToken, validArp, 'router-burst')
     if (lastStatus === 429) break
   }
   check(lastStatus === 429, `a burst past the rate limit is refused (429) -- last status seen: ${lastStatus}`)
@@ -205,7 +204,7 @@ if (scanFlag) {
   }
 
   for (let i = 0; i < 5; i++) {
-    await push(tokA.body.value, {
+    await pushBound(tokA.body.value, {
       kind: 'address-list',
       page: 1,
       pages: 1,
@@ -231,7 +230,7 @@ if (scanFlag) {
 for (const id of Object.keys(ADDR)) {
   const res = await page.request.fetch(`${URL_BASE}/api/devices/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    headers: { 'X-Requested-With': 'mikroview' },
+    headers: { ...REQUESTED_WITH },
   })
   check(res.status() === 204, `${id} is deleted so later scenarios see the fleet as it was (${res.status()})`)
 }

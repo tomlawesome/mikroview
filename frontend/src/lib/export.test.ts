@@ -3,9 +3,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FirewallEvent } from './types'
 import { COLUMNS, downloadFromUrl, eventsToCsv } from './export'
+import { firewallEvent } from './testing/fixtures'
 
 function event(overrides: Partial<FirewallEvent> = {}): FirewallEvent {
-  return {
+  return firewallEvent({
     id: 1,
     time: '2026-08-07T10:00:00Z',
     deviceId: 'router',
@@ -13,7 +14,7 @@ function event(overrides: Partial<FirewallEvent> = {}): FirewallEvent {
     action: 'drop',
     raw: 'a plain line',
     ...overrides,
-  } as FirewallEvent
+  })
 }
 
 function cells(csv: string, row = 1): string[] {

@@ -22,6 +22,8 @@ import (
 // a connection, an event, a push. Nothing here polls a router, because
 // mikroview never connects to one; that constraint is what the whole
 // design works within, not a limitation to route around.
+//
+//apitype:export SetupStatus
 type setupStatus struct {
 	// Instance is what the wizard needs to write correct commands: the
 	// address to put in them and whether the certificate covers it.
@@ -58,6 +60,8 @@ type setupStatus struct {
 // behind it is memory-only -- still reads as done, with a receipt that
 // says plainly it is a memory and not a current reading. See
 // SetupWizard.svelte's witnessReceipt for how the frontend words that.
+//
+//apitype:export SetupWitness
 type setupWitness struct {
 	Step int `json:"step"`
 	// Receipt is the fact observed at the moment this step was first
@@ -116,8 +120,21 @@ type setupInstance struct {
 	// reads as "sftp", the same answer POST /api/setup/commands renders
 	// against, so the wizard draws the pair from one value rather than
 	// keeping a default of its own.
-	BackupTransport string `json:"backupTransport"`
+	BackupTransport BackupTransport `json:"backupTransport"`
 }
+
+// BackupTransport is setupInstance.BackupTransport's vocabulary: the
+// values internal/setup accepts (validBackupTransport), named here so
+// the front end's union is generated from them.
+//
+//apitype:export
+type BackupTransport string
+
+// The two BackupTransport values, as internal/setup spells them.
+const (
+	BackupTransportSFTP  BackupTransport = setup.BackupTransportSFTP
+	BackupTransportHTTPS BackupTransport = setup.BackupTransportHTTPS
+)
 
 type setupDevice struct {
 	Device string `json:"device"`
@@ -207,16 +224,16 @@ func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
 		// belongs there if #1221's gap is ever seen on that step too.
 		now := time.Now()
 		if receipt, ok := caSatisfied(sources); ok {
-			s.Setup.NoteWitnessed(1, receipt, now)
+			s.Setup.NoteWitnessed(setup.StepCA, receipt, now)
 		}
 		if receipt, ok := syslogSatisfied(devices); ok {
-			s.Setup.NoteWitnessed(2, receipt, now)
+			s.Setup.NoteWitnessed(setup.StepSyslog, receipt, now)
 		}
 		if receipt, ok := rulesSatisfied(devices); ok {
-			s.Setup.NoteWitnessed(3, receipt, now)
+			s.Setup.NoteWitnessed(setup.StepRules, receipt, now)
 		}
 		if receipt, ok := pushSatisfied(devices); ok {
-			s.Setup.NoteWitnessed(4, receipt, now)
+			s.Setup.NoteWitnessed(setup.StepPush, receipt, now)
 		}
 
 		marks = s.Setup.Marks()
@@ -226,10 +243,10 @@ func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	address := ""
-	backupTransport := setup.BackupTransportSFTP
+	transport := setup.BackupTransportSFTP
 	if s.Setup != nil {
 		address = s.Setup.Address()
-		backupTransport = s.Setup.BackupTransport()
+		transport = s.Setup.BackupTransport()
 	}
 	// The coverage fields judge the address being typed when the wizard
 	// sends one (?address=), else the stored one. An address
@@ -254,7 +271,7 @@ func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
 			SyslogEnabled:            s.SetupInstance.SyslogPort != "",
 			Address:                  address,
 			AddressCandidates:        nonNilStrings(s.SetupInstance.Candidates),
-			BackupTransport:          backupTransport,
+			BackupTransport:          BackupTransport(transport),
 		},
 		Sources:   sources,
 		Devices:   devices,
@@ -388,23 +405,22 @@ type setupMarkRequest struct {
 // internal/audit prunes to maxEntries, so marks read back out of the
 // log would silently vanish once enough entries accumulated.
 func (s *Server) handleSetupMark(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req setupMarkRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	if s.Setup == nil {
-		http.Error(w, "setup observations are not available", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "setup observations are not available")
 		return
 	}
 	mark, ok, err := s.Setup.NoteMark(req.Step, setup.MarkOutcome(req.Outcome), auditActor(r), req.Note, time.Now())
 	if err != nil {
 		apiLog.Error(fmt.Sprintf("recording a setup mark failed: %v", err))
-		http.Error(w, "the decision could not be stored, so nothing was changed", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "the decision could not be stored, so nothing was changed")
 		return
 	}
 	if !ok {
@@ -412,7 +428,7 @@ func (s *Server) handleSetupMark(w http.ResponseWriter, r *http.Request) {
 		// here, so this message cannot lag the wizard's step count the way
 		// it twice lagged before that constant existed (see MaxStep's own
 		// comment).
-		http.Error(w, fmt.Sprintf("step must be 1-%d and outcome one of skipped, forced", setup.MaxStep), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, fmt.Sprintf("step must be 1-%d and outcome one of skipped, forced", setup.MaxStep))
 		return
 	}
 	// The audit vocabulary is owned by the caller (see internal/audit's
@@ -457,31 +473,30 @@ type setupAddressResponse struct {
 // space here would smuggle a second command into what the operator
 // pastes.
 func (s *Server) handleSetupAddress(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req setupAddressRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	if !validSetupAddress(req.Address) {
-		http.Error(w, "address must be a hostname or IP address, optionally with :port", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "address must be a hostname or IP address, optionally with :port")
 		return
 	}
 	if s.Setup == nil {
-		http.Error(w, "setup observations are not available", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "setup observations are not available")
 		return
 	}
 	ok, err := s.Setup.SetAddress(req.Address)
 	if err != nil {
 		apiLog.Error(fmt.Sprintf("storing the setup address failed: %v", err))
-		http.Error(w, "the address could not be stored, so nothing was changed", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "the address could not be stored, so nothing was changed")
 		return
 	}
 	if !ok {
-		http.Error(w, "address could not be stored", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "address could not be stored")
 		return
 	}
 	s.Audit.Record(auditActor(r), "setup.address_set", req.Address, "")
@@ -521,27 +536,26 @@ type setupBackupTransportResponse struct {
 // handleSetupCommands renders a script from it with no "unrenderable"
 // state to fall back on.
 func (s *Server) handleSetupBackupTransport(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req setupBackupTransportRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	if s.Setup == nil {
-		http.Error(w, "setup observations are not available", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "setup observations are not available")
 		return
 	}
 	ok, err := s.Setup.SetBackupTransport(req.Transport)
 	if err != nil {
 		apiLog.Error(fmt.Sprintf("storing the backup transport failed: %v", err))
-		http.Error(w, "the transport could not be stored, so nothing was changed", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "the transport could not be stored, so nothing was changed")
 		return
 	}
 	if !ok {
-		http.Error(w, "transport must be sftp or https", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "transport must be sftp or https")
 		return
 	}
 	s.Audit.Record(auditActor(r), "setup.backup_transport_set", req.Transport, "")
@@ -616,4 +630,5 @@ var ingestKindNames = []string{
 	string(ingest.KindARP),
 	string(ingest.KindIPAddress),
 	string(ingest.KindIPService),
+	string(ingest.KindInterfaceListMember),
 }

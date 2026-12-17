@@ -25,6 +25,12 @@ vi.mock('../lib/api', () => ({
   // here, same as every other call this file already mocks.
   beginPasskeyLogin: vi.fn(),
   submitPasskeyLoginAssertion: vi.fn(),
+  // #1446: the held sign-in answers.
+  SIGN_IN_HELD: 'sign-in held',
+  ESCAPE_EXPIRED: 'escape code expired',
+  submitEscapeCode: vi.fn(),
+  beginPasskeyProve: vi.fn(),
+  submitPasskeyProve: vi.fn(),
 }))
 
 import {
@@ -311,7 +317,8 @@ describe('AuthLogin at the pending-factor step', () => {
     expect(wizardJourney.holdDoor).toBe(true)
   })
 
-  it('does not start the way in for a viewer who finishes with a second factor', async () => {
+  // #1573: the way in plays on every sign-in, a viewer's included.
+  it('starts the way in for a viewer who finishes with a second factor too', async () => {
     vi.mocked(submitLoginFactor).mockResolvedValue(null)
     vi.mocked(fetchAuthSession).mockResolvedValue({
       setupRequired: false,
@@ -327,7 +334,7 @@ describe('AuthLogin at the pending-factor step', () => {
     await fireEvent.click(screen.getByRole('button', { name: /continue/i }))
 
     await waitFor(() => expect(authState.state).toBe('authenticated'))
-    expect(wizardJourney.pending).toBe(false)
+    expect(wizardJourney.pending).toBe(true)
   })
 
   it('shows the server refusal on a wrong code without opening the app', async () => {

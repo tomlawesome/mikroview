@@ -59,6 +59,7 @@ func getProvenance(t *testing.T, base, entityType, key, device string) (int, nam
 // finds that out before offering a field, and Source/Router are what it
 // needs to say where the real name lives.
 func TestNameProvenanceRefusesAnEditTheRouterWouldShadow(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	if _, err := s.Entities.Upsert(entities.Entity{Type: entities.TypeHost, Key: "192.168.1.20", Label: "nas"}); err != nil {
 		t.Fatal(err)
@@ -98,6 +99,7 @@ func TestNameProvenanceRefusesAnEditTheRouterWouldShadow(t *testing.T) {
 // that actually supplied its name -- an editor that refused everything
 // would satisfy the test above and ship nothing.
 func TestNameProvenanceAllowsEditsThatTakeEffect(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	if _, err := s.Entities.Upsert(entities.Entity{Type: entities.TypePort, Key: "8291", Label: "winbox"}); err != nil {
 		t.Fatal(err)
@@ -120,7 +122,7 @@ func TestNameProvenanceAllowsEditsThatTakeEffect(t *testing.T) {
 		key        string
 		device     string
 		wantName   string
-		wantSource string
+		wantSource naming.Source
 	}{
 		{"host", "192.168.1.99", "core", "", naming.SourceNone},
 		{"rule", "fw-fwd-drop-inv", "", "Forward: drop invalid", naming.SourceConfig},
@@ -148,6 +150,7 @@ func TestNameProvenanceAllowsEditsThatTakeEffect(t *testing.T) {
 // query string, so this is the one place the scoping fixed in
 // #285/#283/#284 could be re-opened by a new entry point.
 func TestNameProvenanceScopesRouterNamesToTheirDevice(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	if err := s.RouterState.Apply("core", mustPayload(t, `{"kind":"dns-static","page":1,"pages":1,`+
 		`"records":[{"name":"trusted-nas","address":"192.168.1.20"}]}`), time.Now()); err != nil {
@@ -166,6 +169,7 @@ func TestNameProvenanceScopesRouterNamesToTheirDevice(t *testing.T) {
 // The endpoint is admin-gated, like the entity store it reads and the
 // editor it serves.
 func TestNameProvenanceIsAdminOnly(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -176,6 +180,7 @@ func TestNameProvenanceIsAdminOnly(t *testing.T) {
 }
 
 func TestNameProvenanceRejectsAnUnusableQuery(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(asAdmin(s.mux()))
 	defer ts.Close()
@@ -201,6 +206,7 @@ func TestNameProvenanceRejectsAnUnusableQuery(t *testing.T) {
 // only the file, so Router stays empty and Source is what says which
 // refusal this is.
 func TestNameProvenanceRefusesADeviceConfigYamlNames(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	if _, err := s.Entities.Upsert(entities.Entity{Type: entities.TypeDevice, Key: "core", Label: "front door"}); err != nil {
 		t.Fatal(err)
@@ -232,6 +238,7 @@ func TestNameProvenanceRefusesADeviceConfigYamlNames(t *testing.T) {
 // is renameable, with the rename served to everyone from the entity
 // store.
 func TestNameProvenanceAllowsRenamingADiscoveredDevice(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Naming = naming.Resolver{Devices: map[string]string{"core": "Core"}, Entities: s.Entities}
 

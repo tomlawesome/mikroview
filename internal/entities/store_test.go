@@ -656,3 +656,19 @@ func TestSeedDoesNotMarkItselfSeededWhenPersistFails(t *testing.T) {
 		t.Error("expected seeded to stay false after a failed persist, so a later Seed can retry")
 	}
 }
+
+// #1510: entity text is held to the one safe-text rule, which refuses a
+// line or paragraph separator (Zl/Zp) as droplist does; this package's
+// copy checked control and format characters only.
+func TestUpsertRejectsLineAndParagraphSeparators(t *testing.T) {
+	s, err := Open("")
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if _, err := s.Upsert(Entity{Type: "host", Key: "10.0.0.1", Label: "front door"}); !errors.Is(err, ErrInvalidEntityText) {
+		t.Errorf("Upsert with a line separator in Label returned %v, want ErrInvalidEntityText", err)
+	}
+	if _, err := s.Upsert(Entity{Type: "host", Key: "10.0.0.2", Label: "front door"}); !errors.Is(err, ErrInvalidEntityText) {
+		t.Errorf("Upsert with a paragraph separator in Label returned %v, want ErrInvalidEntityText", err)
+	}
+}

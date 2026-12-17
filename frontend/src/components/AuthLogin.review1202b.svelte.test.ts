@@ -28,6 +28,12 @@ vi.mock('../lib/api', () => ({
   PASSKEY_STEP_EXPIRED: 'the passkey step ran out, try your passkey again',
   beginPasskeyLogin: vi.fn(),
   submitPasskeyLoginAssertion: vi.fn(),
+  // #1446: the held sign-in answers.
+  SIGN_IN_HELD: 'sign-in held',
+  ESCAPE_EXPIRED: 'escape code expired',
+  submitEscapeCode: vi.fn(),
+  beginPasskeyProve: vi.fn(),
+  submitPasskeyProve: vi.fn(),
 }))
 
 import {

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/tomlawesome/mikroview/internal/logging"
+	"github.com/tomlawesome/mikroview/internal/portspec"
 	"github.com/tomlawesome/mikroview/internal/store"
 )
 
@@ -236,8 +237,20 @@ func inferAction(p Parsed) store.Action {
 // classification that silently stopped working on a firmware that did
 // not is the sort of thing #273 found for src-mac.
 func isNATChain(chain string) bool {
-	return strings.EqualFold(chain, "srcnat") || strings.EqualFold(chain, "dstnat")
+	return strings.EqualFold(chain, NATChainSrc) || strings.EqualFold(chain, NATChainDst)
 }
+
+// The two /ip firewall nat chains, generated into the front end (#1647).
+const (
+	// NATChainSrc is the source-NAT chain.
+	//
+	//apitype:const
+	NATChainSrc = "srcnat"
+	// NATChainDst is the destination-NAT chain.
+	//
+	//apitype:const
+	NATChainDst = "dstnat"
+)
 
 // applyField applies one comma-separated segment of the message body.
 //
@@ -443,7 +456,7 @@ func splitHostPort(s string) (string, int) {
 // what splitHostPort already returns for input it can't parse at all.
 func parsePort(s string) (int, bool) {
 	n, err := strconv.Atoi(s)
-	if err != nil || n < 0 || n > 65535 {
+	if err != nil || !portspec.Valid(n) {
 		return 0, false
 	}
 	return n, true

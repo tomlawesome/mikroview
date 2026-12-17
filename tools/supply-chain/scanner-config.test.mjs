@@ -22,12 +22,11 @@
 // A config file that does not exist yet (.shellcheckrc, frontend/knip.jsonc,
 // .jscpd.json) is a failure, not a skip.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { root } from "./test-support.mjs";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 function must(p) {
   assert.ok(existsSync(join(root, p)), `${p} does not exist`);
   return readFileSync(join(root, p), "utf8");

@@ -68,25 +68,11 @@ var replayParamSchema = []ParamSchema{
 // so distinct-key cardinality here can never exceed a bound this call
 // already enforces for an unrelated reason.
 func (d *DeclarativeDefinition) Replay(corpus Corpus, candidate Params) (Result, error) {
-	window := d.window
-	threshold := d.threshold
-
-	if len(candidate) > 0 {
-		validated, err := ValidateParams(replayParamSchema, candidate)
-		if err != nil {
-			return Result{}, fmt.Errorf("engine: definition %q: replay candidate params: %w", d.def.ID, err)
-		}
-		if raw, ok := validated["window"]; ok {
-			parsed, err := time.ParseDuration(raw.(string))
-			if err != nil {
-				return Result{}, fmt.Errorf("engine: definition %q: replay candidate window: %w", d.def.ID, err)
-			}
-			window = parsed
-		}
-		if raw, ok := validated["threshold"]; ok {
-			threshold = raw.(int)
-		}
+	overrides, err := applyReplayParams(d.def.ID, replayParamSchema, candidate)
+	if err != nil {
+		return Result{}, err
 	}
+	threshold := overrides.Int("threshold", d.threshold)
 	// window/threshold are already validated positive by
 	// replayParamSchema's own Min bounds when candidate supplied them;
 	// re-checked here to cover the "candidate left them unset, and this
@@ -95,8 +81,9 @@ func (d *DeclarativeDefinition) Replay(corpus Corpus, candidate Params) (Result,
 	// requires both positive -- but Replay does not get to assume its
 	// caller only ever hands it a definition built through that
 	// constructor).
-	if window <= 0 {
-		return Result{}, fmt.Errorf("engine: definition %q: replay window must be positive, got %s", d.def.ID, window)
+	window, err := overrides.Window("window", d.window)
+	if err != nil {
+		return Result{}, err
 	}
 	if threshold <= 0 {
 		return Result{}, fmt.Errorf("engine: definition %q: replay threshold must be positive, got %d", d.def.ID, threshold)

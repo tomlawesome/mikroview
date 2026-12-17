@@ -13,6 +13,7 @@
 //
 // Nothing here draws anything yet. The map's own use of this lands with
 // the drawing round.
+import { DEFAULT_HOST_QUIET_AFTER_NS } from './api.gen'
 import {
   deleteHostMark,
   fetchHosts,
@@ -38,7 +39,7 @@ import {
  * takes the window as an argument precisely so a caller can pass that
  * instead of this.
  */
-export const HOST_QUIET_AFTER_MS = 24 * 60 * 60_000
+export const HOST_QUIET_AFTER_MS = DEFAULT_HOST_QUIET_AFTER_NS / 1_000_000
 
 /** What the map should render a host as. */
 export type HostPresence = 'live' | 'quiet' | 'intended' | 'dismissed'

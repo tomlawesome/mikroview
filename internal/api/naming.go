@@ -28,6 +28,8 @@ import (
 // that explanation -- which pushed table holds the winning name, and on
 // which device -- since "change it on the router" is not actionable
 // without both.
+//
+//apitype:export NameProvenance
 type nameProvenanceResponse struct {
 	Type   string `json:"type"`
 	Key    string `json:"key"`
@@ -36,7 +38,7 @@ type nameProvenanceResponse struct {
 	// names it.
 	Name string `json:"name"`
 	// Source is one of internal/naming's Source* values.
-	Source string `json:"source"`
+	Source naming.Source `json:"source"`
 	// Label is the operator's own entity label for this key, reported
 	// even when it lost to a router-pushed name -- the editor says
 	// "your label 'nas' is not what is shown" rather than silently
@@ -68,7 +70,7 @@ type nameProvenanceResponse struct {
 // per the observe-never-probe invariant (docs/decisions/observe-never-probe.md).
 func (s *Server) handleNameProvenance(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 
@@ -78,7 +80,7 @@ func (s *Server) handleNameProvenance(w http.ResponseWriter, r *http.Request) {
 	device := q.Get("device")
 
 	if key == "" {
-		http.Error(w, "key is required", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "key is required")
 		return
 	}
 
@@ -110,7 +112,7 @@ func (s *Server) handleNameProvenance(w http.ResponseWriter, r *http.Request) {
 		}
 		p = s.Naming.PortProvenance(port)
 	default:
-		http.Error(w, "unknown entity type", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "unknown entity type")
 		return
 	}
 

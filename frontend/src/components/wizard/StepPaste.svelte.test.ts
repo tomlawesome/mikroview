@@ -32,9 +32,11 @@ vi.mock('../../lib/api', async (orig) => ({
   fetchSetupCommands: vi.fn(),
   fetchEvents: vi.fn(),
   mintEnrolment: vi.fn(),
+  createToken: vi.fn(),
 }))
 
 import {
+  createToken,
   fetchDevices,
   fetchEvents,
   fetchRefusedSenders,
@@ -45,7 +47,7 @@ import {
 } from '../../lib/api'
 import { wizardState } from '../../lib/wizard.svelte'
 import { wizardRun } from '../../lib/wizardRun.svelte'
-import type { Device, SetupCommandsResponse, SetupStatus } from '../../lib/types'
+import type { Device, SetupCommandsRequest, SetupCommandsResponse, SetupStatus } from '../../lib/types'
 import StepPaste from './StepPaste.svelte'
 import Wizard from './Wizard.svelte'
 
@@ -58,6 +60,9 @@ function status(over: Partial<SetupStatus> = {}): SetupStatus {
       syslogEnabled: true,
       address: '192.0.2.15:8080',
       addressCandidates: [],
+      effectiveHosts: [],
+      certificateCoversAddress: true,
+      addressHost: '',
       backupTransport: 'sftp',
     },
     sources: [],
@@ -78,6 +83,8 @@ function device(over: Partial<Device> = {}): Device {
     firstSeen: '2026-09-27T14:03:04Z',
     lastSeen: '2026-09-27T14:05:00Z',
     eventCount: 0,
+    nameSource: 'none',
+    enrolment: { pending: false },
     status: 'live',
     acceptedIp: '192.0.2.1',
     enrolledAt: '2026-09-27T14:03:04Z',
@@ -104,6 +111,7 @@ function commands(steps: Partial<SetupCommandsResponse['steps']> = {}): SetupCom
       schedule: { commands: '/system script add name=mv-push ...\n/system scheduler add name=mv-push interval=20m ...', note: '', blocked: [] },
       backup: { commands: '/system script add name=mv-backup ...', note: '', blocked: [] },
       backupSchedule: { commands: '/system scheduler add name=mv-backup start-time=03:00:00 ...', note: '', blocked: [] },
+      undo: { caTrust: '', syslog: '', schedule: '', backup: '' },
       ...steps,
     },
   }
@@ -159,7 +167,7 @@ describe('StepPaste: the block and Copy', () => {
       lock: 'open',
     } as never)
     vi.mocked(fetchSetupCommands).mockResolvedValue(commands())
-    vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, windowStart: '', serverTime: '' })
+    vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, cursorEvicted: false, windowStart: '', serverTime: '' })
     wizardState.reset()
     wizardRun.reset()
     wizardState.commands = commands()
@@ -173,19 +181,23 @@ describe('StepPaste: the block and Copy', () => {
     vi.clearAllMocks()
   })
 
-  it('numbers and titles every section, in order, with the enrol line last -- and never calls it a script', async () => {
+  it('numbers and titles every section, in order, with the enrol line ending the logs part -- and never calls it a script', async () => {
     render(StepPaste)
     await tick()
-    expect(norm(screen.getByText(/^4 parts, in order/).textContent)).toBe(
-      '4 parts, in order — trust the certificate, push router state, back up the router, send logs — and the enrol line last. Into the router’s terminal (WinBox ▸ New Terminal, or ssh), not a script.',
+    expect(norm(screen.getByText(/^4 parts — /).textContent)).toBe(
+      '4 parts — trust the certificate, send logs, push router state, back up the router. MikroView takes nothing from a router until its enrol line has arrived, so the router starts its first push and backup in the background and keeps trying them by itself.',
     )
     const text = block()
     const lines = text.split('\n')
-    expect(lines[0]).toBe('# 1 · Trust the certificate')
-    expect(lines.find((l) => l.startsWith('# 2 ·'))).toBe('# 2 · Push router state')
-    expect(lines.find((l) => l.startsWith('# 3 ·'))).toBe('# 3 · Back up the router')
-    expect(lines.find((l) => l.startsWith('# 4 ·'))).toBe('# 4 · Send logs')
-    expect(lines.at(-1)).toBe(ENROL_LINE)
+    expect(lines[1]).toBe('# 1 · Trust the certificate')
+    expect(lines.find((l) => l.startsWith('# 2 ·'))).toBe('# 2 · Send logs')
+    expect(lines.find((l) => l.startsWith('# 3 ·'))).toBe('# 3 · Push router state')
+    expect(lines.find((l) => l.startsWith('# 4 ·'))).toBe('# 4 · Back up the router')
+    // #1589: the whole block is wrapped, so { and } are the outer lines;
+    // the enrol line stays last of the logging section.
+    expect(lines[0]).toBe('{')
+    expect(lines.at(-1)).toBe('}')
+    expect(lines.indexOf(ENROL_LINE)).toBeLessThan(lines.findIndex((l) => l.startsWith('# 3 ·')))
     // "not a script" is the ratified wording (#1368) -- nowhere in the
     // step's own prose (outside the pasted RouterOS commands themselves,
     // which legitimately use RouterOS's own "/system script" feature)
@@ -201,8 +213,8 @@ describe('StepPaste: the block and Copy', () => {
     landOnPaste({ push: false, backup: false })
     render(StepPaste)
     await tick()
-    expect(norm(screen.getByText(/^2 parts, in order/).textContent)).toMatch(
-      /^2 parts, in order — trust the certificate, send logs — and the enrol line last\./,
+    expect(norm(screen.getByText(/^2 parts — /).textContent)).toMatch(
+      /^2 parts — trust the certificate, send logs\. MikroView takes nothing from a router until its enrol line has arrived\.$/,
     )
     expect(block()).not.toContain('Push router state')
     expect(block()).not.toContain('Back up the router')
@@ -222,7 +234,8 @@ describe('StepPaste: the block and Copy', () => {
     expect(wizardRun.copied).toBe(true)
     expect(wizardRun.stage).toBe('watch')
     expect(written).toContain(ENROL_LINE)
-    expect(written.split('\n')[0]).toBe('# 1 · Trust the certificate')
+    expect(written.split('\n')[0]).toBe('{')
+    expect(written.split('\n')[1]).toBe('# 1 · Trust the certificate')
   })
 
   // A2-F1: the drop box is closed, so the server blanks the backup part
@@ -237,8 +250,8 @@ describe('StepPaste: the block and Copy', () => {
     landOnPaste()
     render(StepPaste)
     await tick()
-    expect(norm(screen.getByText(/^3 parts, in order/).textContent)).toMatch(
-      /^3 parts, in order — trust the certificate, push router state, send logs — and the enrol line last\./,
+    expect(norm(screen.getByText(/^3 parts — /).textContent)).toMatch(
+      /^3 parts — trust the certificate, send logs, push router state\. MikroView takes nothing from a router until its enrol line has arrived, so the router starts its first push in the background and keeps trying it by itself\.$/,
     )
     expect(block()).not.toContain('Back up the router')
     expect(norm(document.querySelector('.cautionbox')?.textContent)).toBe(
@@ -327,7 +340,7 @@ describe('StepPaste: the router’s turn -- the track', () => {
       lock: 'open',
     } as never)
     vi.mocked(fetchSetupCommands).mockResolvedValue(commands())
-    vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, windowStart: '', serverTime: '' })
+    vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, cursorEvicted: false, windowStart: '', serverTime: '' })
     wizardState.reset()
     wizardRun.reset()
     wizardState.commands = commands()
@@ -351,7 +364,7 @@ describe('StepPaste: the router’s turn -- the track', () => {
   it('lights each station from the receipts that arrived, and struck the one set aside', async () => {
     wizardState.status = status({
       sources: [{ source: '192.0.2.1', caFetchedAt: '2026-09-27T14:02:58Z', syslogFirstSeenAt: '2026-09-27T14:03:04Z' }],
-      devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 12, decodedActions: 0 }],
+      devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 12, decodedActions: 0, acceptedIp: '' }],
     })
     render(StepPaste)
     await tick()
@@ -379,6 +392,7 @@ describe('StepPaste: the router’s turn -- the track', () => {
           sourceIp: '192.0.2.1',
           events: 12,
           decodedActions: 0,
+          acceptedIp: '',
           pushedKinds: { 'filter-rule': '2026-09-27T14:03:31Z' },
         },
       ],
@@ -399,6 +413,7 @@ describe('StepPaste: the router’s turn -- the track', () => {
           sourceIp: '192.0.2.1',
           events: 12,
           decodedActions: 0,
+          acceptedIp: '',
           pushedKinds: { 'filter-rule': '2026-09-27T14:03:31Z' },
         },
       ],
@@ -433,7 +448,7 @@ describe('StepPaste: the refused-sender recovery', () => {
       lock: 'open',
     } as never)
     vi.mocked(fetchSetupCommands).mockResolvedValue(commands())
-    vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, windowStart: '', serverTime: '' })
+    vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, cursorEvicted: false, windowStart: '', serverTime: '' })
     wizardState.reset()
     wizardRun.reset()
     wizardState.commands = commands()
@@ -525,7 +540,7 @@ describe('StepPaste: the certificate does not cover the address (#1365)', () => 
       lock: 'open',
     } as never)
     vi.mocked(fetchSetupCommands).mockResolvedValue(commands())
-    vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, windowStart: '', serverTime: '' })
+    vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, cursorEvicted: false, windowStart: '', serverTime: '' })
     wizardState.reset()
     wizardRun.reset()
     wizardState.commands = commands()
@@ -591,5 +606,170 @@ describe('StepPaste: the certificate does not cover the address (#1365)', () => 
     wizardState.status = covered()
     await tick()
     expect(document.querySelector('.warnbox')).toBeNull()
+  })
+})
+
+// A2-R3: the block must keep its push and backup parts when the enrol token
+// is replaced. The server blanks those parts when the request has no ingest
+// token, so the mock does the same.
+describe('StepPaste: a new enrol token keeps the push and backup parts (A2-R3)', () => {
+  function serverAnswer(req: SetupCommandsRequest): SetupCommandsResponse {
+    const blank = { commands: '', note: '', blocked: ['no-token'] }
+    const part = (text: string) => (req.token ? { commands: text, note: '', blocked: [] } : blank)
+    return commands({
+      syslog: { commands: `/log info "mikroview-enrol ${req.enrolToken ?? ''}"`, note: '', blocked: [] },
+      schedule: part('/system script add name=mv-push ...'),
+      backup: part('/system script add name=mv-backup ...'),
+      backupSchedule: part('/system scheduler add name=mv-backup ...'),
+    })
+  }
+
+  function requests(): SetupCommandsRequest[] {
+    return vi.mocked(fetchSetupCommands).mock.calls.map((c) => c[0])
+  }
+
+  // The last block request made for one enrol token.
+  function lastFor(enrolToken: string): SetupCommandsRequest | undefined {
+    return requests().filter((r) => r.enrolToken === enrolToken).at(-1)
+  }
+
+  beforeEach(() => {
+    vi.mocked(fetchSetupStatus).mockResolvedValue(status())
+    vi.mocked(fetchDevices).mockResolvedValue([device()])
+    vi.mocked(fetchRefusedSenders).mockResolvedValue([])
+    vi.mocked(fetchRouterBackups).mockResolvedValue({
+      enabled: true,
+      keyUnreadable: false,
+      routers: [],
+      totalGenerations: 0,
+      totalRouters: 0,
+      totalBytes: 0,
+      lock: 'open',
+    } as never)
+    vi.mocked(fetchSetupCommands).mockImplementation(async (req) => serverAnswer(req))
+    vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, cursorEvicted: false, windowStart: '', serverTime: '' })
+    wizardState.reset()
+    wizardRun.reset()
+    wizardState.commands = serverAnswer({ address: '192.0.2.1', token: 'ingest0000ingest0000', enrolToken: 'demo0000demo0000demo' })
+    landOnPaste()
+    wizardState.open = true
+  })
+
+  afterEach(() => {
+    wizardState.reset()
+    wizardRun.reset()
+    vi.clearAllMocks()
+  })
+
+  async function reroll(pw = 'correct horse') {
+    await fireEvent.click(screen.getByRole('button', { name: 'Reroll' }))
+    await tick()
+    const pass = screen.getByLabelText('Your password, to reroll the token') as HTMLInputElement
+    await fireEvent.input(pass, { target: { value: pw } })
+    await fireEvent.keyDown(pass, { key: 'Enter' })
+  }
+
+  it('Reroll sends the standing ingest token with the new enrol token, makes no second one, and the block keeps its parts', async () => {
+    vi.mocked(mintEnrolment).mockResolvedValue({ token: 'reroll00000reroll0000', expiresAt: '2026-09-27T14:32:00Z' })
+    render(StepPaste)
+    await tick()
+    await reroll()
+    await waitFor(() => expect(block()).toContain('mikroview-enrol reroll00000reroll0000'))
+    expect(lastFor('reroll00000reroll0000')).toMatchObject({ device: 'rb5009', token: 'ingest0000ingest0000' })
+    expect(createToken).not.toHaveBeenCalled()
+    expect(block()).toContain('mv-push')
+    expect(block()).toContain('mv-backup')
+    expect(wizardRun.stage).toBe('paste')
+  })
+
+  it('a wrong password on Reroll reads as it did and leaves the block as it was', async () => {
+    vi.mocked(mintEnrolment).mockResolvedValue('password: not accepted')
+    render(StepPaste)
+    await tick()
+    await reroll('wrong')
+    await waitFor(() => expect(screen.getByText('password: not accepted')).toBeTruthy())
+    expect(wizardRun.stage).toBe('paste')
+    expect(block()).toContain('mikroview-enrol demo0000demo0000demo')
+  })
+
+  describe.each([
+    ['the server refuses it', async () => 'render refused' as never, 'render refused'],
+    ['the call throws', async () => { throw new Error('connection lost') }, 'connection lost'],
+  ])('when the new block cannot be built on Reroll: %s', (_label, failing, reason) => {
+    it('goes back to Mint with the reason, since the block on screen holds a cancelled token', async () => {
+      vi.mocked(mintEnrolment).mockResolvedValue({ token: 'reroll00000reroll0000', expiresAt: '2026-09-27T14:32:00Z' })
+      vi.mocked(fetchSetupCommands).mockImplementation(failing as never)
+      render(StepPaste)
+      await tick()
+      await reroll()
+      await waitFor(() => expect(wizardRun.stage).toBe('ask'))
+      expect(wizardRun.q).toBe(4)
+      expect(wizardState.enrolmentError).toContain(`Could not build the block to paste: ${reason}`)
+      expect(wizardState.enrolment).toBeNull()
+      expect(wizardState.enrolmentMintedAt).toBe('')
+    })
+  })
+
+  it('goes back to Mint with the reason when the ingest token cannot be created on Reroll', async () => {
+    wizardState.token = ''
+    wizardState.tokenDevice = ''
+    vi.mocked(mintEnrolment).mockResolvedValue({ token: 'reroll00000reroll0000', expiresAt: '2026-09-27T14:32:00Z' })
+    vi.mocked(createToken).mockResolvedValue('token limit reached')
+    render(StepPaste)
+    await tick()
+    await reroll()
+    await waitFor(() => expect(wizardRun.stage).toBe('ask'))
+    expect(wizardRun.q).toBe(4)
+    expect(wizardState.enrolmentError).toContain('Could not create the ingest token: token limit reached')
+    expect(wizardState.enrolment).toBeNull()
+  })
+
+  describe('"enrol at <other> instead"', () => {
+    beforeEach(() => {
+      vi.mocked(fetchRefusedSenders).mockResolvedValue([
+        { ip: '192.0.2.99', firstSeen: '2026-09-27T14:01:00Z', lastSeen: '2026-09-27T14:01:30Z', lines: 3 },
+      ])
+      landOnPaste()
+      wizardRun.copied = true
+      wizardRun.stage = 'watch'
+    })
+
+    async function enrolAt() {
+      render(Wizard)
+      await tick()
+      await fireEvent.click(await screen.findByRole('button', { name: 'enrol at 192.0.2.99 instead' }))
+      await tick()
+      const pass = screen.getByLabelText('Your password, to enrol at 192.0.2.99 instead') as HTMLInputElement
+      await fireEvent.input(pass, { target: { value: 'correct horse' } })
+      await fireEvent.keyDown(pass, { key: 'Enter' })
+    }
+
+    it('sends the standing ingest token with the new enrol token, and stays on the router’s turn with the parts intact', async () => {
+      vi.mocked(mintEnrolment).mockResolvedValue({ token: 'other000000other00000', expiresAt: '2026-09-27T14:35:00Z' })
+      await enrolAt()
+      await waitFor(() => expect(mintEnrolment).toHaveBeenCalledWith('rb5009', 'correct horse', '192.0.2.99'))
+      await waitFor(() => expect(lastFor('other000000other00000')).toBeDefined())
+      expect(lastFor('other000000other00000')).toMatchObject({ device: 'rb5009', token: 'ingest0000ingest0000' })
+      expect(createToken).not.toHaveBeenCalled()
+      await waitFor(() => expect(wizardState.commands?.steps.schedule.commands).toContain('mv-push'))
+      expect(wizardState.commands?.steps.backup.commands).toContain('mv-backup')
+      expect(wizardRun.stage).toBe('watch')
+    })
+
+    it('keeps the form open with the reason, the refused-sender box, and the earlier mint time when the block cannot be built', async () => {
+      vi.mocked(mintEnrolment).mockResolvedValue({ token: 'other000000other00000', expiresAt: '2026-09-27T14:35:00Z' })
+      vi.mocked(fetchSetupCommands).mockImplementation(async (req) =>
+        req.enrolToken === 'other000000other00000' ? ('render refused' as never) : serverAnswer(req),
+      )
+      await enrolAt()
+      await waitFor(() => expect(screen.getByText('Could not build the block to paste: render refused')).toBeTruthy())
+      expect(screen.getByLabelText('Your password, to enrol at 192.0.2.99 instead')).toBeTruthy()
+      expect(document.querySelector('.warnbox')).not.toBeNull()
+      expect(wizardState.enrolmentMintedAt).toBe('2026-09-27T14:00:00Z')
+      expect(wizardRun.stage).toBe('watch')
+      // The block on screen holds a cancelled token: no life is claimed for it.
+      expect(wizardState.enrolment).toBeNull()
+      expect(document.querySelector('.token-life')?.textContent).not.toContain('good until')
+    })
   })
 })

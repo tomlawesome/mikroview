@@ -11,7 +11,6 @@ import (
 	"math"
 	"net"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -24,6 +23,7 @@ import (
 	"github.com/tomlawesome/mikroview/internal/logging"
 	"github.com/tomlawesome/mikroview/internal/persist"
 	"github.com/tomlawesome/mikroview/internal/retention"
+	"github.com/tomlawesome/mikroview/internal/retention/retentiontest"
 )
 
 // testHostKey builds an ephemeral host key for a test server -- never
@@ -49,15 +49,6 @@ func testTokens(t *testing.T) *gauntlet.TokenStore {
 		t.Fatal(err)
 	}
 	return ts
-}
-
-func testKey(t *testing.T) *retention.Key {
-	t.Helper()
-	k, err := retention.NewKeyFromMaterial([]byte(strings.Repeat("k", retention.MinKeyBytes)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return k
 }
 
 // harness stands up a real Server on a loopback port and returns an
@@ -117,7 +108,7 @@ func (h *harness) dial(t *testing.T, device, password string) (*ssh.Client, erro
 }
 
 func TestLoginRefusedForWrongToken(t *testing.T) {
-	h := newHarness(t, testKey(t))
+	h := newHarness(t, retentiontest.TestKey(t))
 	h.mintIngestToken(t, "rb5009")
 	if _, err := h.dial(t, "rb5009", "definitely-not-the-token"); err == nil {
 		t.Fatal("dial with a wrong password succeeded")
@@ -125,7 +116,7 @@ func TestLoginRefusedForWrongToken(t *testing.T) {
 }
 
 func TestLoginRefusedWhenUsernameDoesNotMatchTokenDevice(t *testing.T) {
-	h := newHarness(t, testKey(t))
+	h := newHarness(t, retentiontest.TestKey(t))
 	tok := h.mintIngestToken(t, "rb5009")
 	// The right token, presented under a different username: #394 requires
 	// a login can only write inside its own folder, which starts with the
@@ -144,7 +135,7 @@ func TestLoginRefusedWithNoRetentionKey(t *testing.T) {
 }
 
 func TestUploadCommitsOnlyOnClose(t *testing.T) {
-	h := newHarness(t, testKey(t))
+	h := newHarness(t, retentiontest.TestKey(t))
 	tok := h.mintIngestToken(t, "rb5009")
 	conn, err := h.dial(t, "rb5009", tok)
 	if err != nil {
@@ -181,7 +172,7 @@ func TestUploadCommitsOnlyOnClose(t *testing.T) {
 // committed only when Close arrives; an interrupted transfer is
 // discarded".
 func TestInterruptedTransferIsDiscarded(t *testing.T) {
-	h := newHarness(t, testKey(t))
+	h := newHarness(t, retentiontest.TestKey(t))
 	tok := h.mintIngestToken(t, "rb5009")
 	conn, err := h.dial(t, "rb5009", tok)
 	if err != nil {
@@ -210,7 +201,7 @@ func TestInterruptedTransferIsDiscarded(t *testing.T) {
 }
 
 func TestWriteOnlyRefusesReadListAndOverwrite(t *testing.T) {
-	h := newHarness(t, testKey(t))
+	h := newHarness(t, retentiontest.TestKey(t))
 	tok := h.mintIngestToken(t, "rb5009")
 	conn, err := h.dial(t, "rb5009", tok)
 	if err != nil {
@@ -246,7 +237,7 @@ func TestWriteOnlyRefusesReadListAndOverwrite(t *testing.T) {
 }
 
 func TestOverCapUploadFails(t *testing.T) {
-	h := newHarness(t, testKey(t))
+	h := newHarness(t, retentiontest.TestKey(t))
 	tok := h.mintIngestToken(t, "rb5009")
 	conn, err := h.dial(t, "rb5009", tok)
 	if err != nil {
@@ -275,7 +266,7 @@ func TestOverCapUploadFails(t *testing.T) {
 }
 
 func TestSubdirectoryDestinationRefused(t *testing.T) {
-	h := newHarness(t, testKey(t))
+	h := newHarness(t, retentiontest.TestKey(t))
 	tok := h.mintIngestToken(t, "rb5009")
 	conn, err := h.dial(t, "rb5009", tok)
 	if err != nil {
@@ -294,7 +285,7 @@ func TestSubdirectoryDestinationRefused(t *testing.T) {
 }
 
 func TestUnrecognisedExtensionRefused(t *testing.T) {
-	h := newHarness(t, testKey(t))
+	h := newHarness(t, retentiontest.TestKey(t))
 	tok := h.mintIngestToken(t, "rb5009")
 	conn, err := h.dial(t, "rb5009", tok)
 	if err != nil {
@@ -364,7 +355,7 @@ func TestConnectionThatNeverFinishesTheHandshakeIsClosedAfterIdleTimeout(t *test
 	idleTimeoutNS.Store(int64(100 * time.Millisecond))
 	t.Cleanup(func() { idleTimeoutNS.Store(old) })
 
-	h := newHarness(t, testKey(t))
+	h := newHarness(t, retentiontest.TestKey(t))
 	conn, err := net.Dial("tcp", h.addr)
 	if err != nil {
 		t.Fatal(err)
@@ -384,7 +375,7 @@ func TestConnectionsBeyondTheGlobalLimitAreRefused(t *testing.T) {
 	maxConnections.Store(1)
 	t.Cleanup(func() { maxConnections.Store(old) })
 
-	h := newHarness(t, testKey(t))
+	h := newHarness(t, retentiontest.TestKey(t))
 	holder, err := net.Dial("tcp", h.addr)
 	if err != nil {
 		t.Fatal(err)
@@ -412,7 +403,7 @@ func TestConnectionsBeyondThePerSourceLimitAreRefused(t *testing.T) {
 	maxConnectionsPerSource.Store(2)
 	t.Cleanup(func() { maxConnectionsPerSource.Store(old) })
 
-	h := newHarness(t, testKey(t))
+	h := newHarness(t, retentiontest.TestKey(t))
 	refused, admitted := 0, 0
 	for i := 0; i < 6; i++ {
 		c, err := net.Dial("tcp", h.addr)
@@ -442,7 +433,7 @@ func TestUploadStillSucceedsWithinTheLimitsAndReleasesItsSlot(t *testing.T) {
 	maxConnectionsPerSource.Store(1)
 	t.Cleanup(func() { maxConnections.Store(oldG); maxConnectionsPerSource.Store(oldS) })
 
-	h := newHarness(t, testKey(t))
+	h := newHarness(t, retentiontest.TestKey(t))
 	tok := h.mintIngestToken(t, "r1")
 	body := append([]byte{0x88, 0xac, 0xa1, 0xb1}, []byte("a real backup")...)
 	for round := 1; round <= 2; round++ {

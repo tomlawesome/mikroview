@@ -18,7 +18,7 @@ import (
 // a migration can change its hash on the same commit. A program cannot
 // meaningfully verify its own integrity against a value it also carries.
 // Verifying what you are about to run is a signing problem, handled at
-// release time; see .github/workflows/docker.yml and SECURITY.md.
+// release time; see .github/workflows/release-on-tag.yml and SECURITY.md.
 //
 // What this catches is a mistake that is easy to make and expensive to
 // find: **editing a migration that has already been applied somewhere.**

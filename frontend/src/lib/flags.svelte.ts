@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { parseAddress } from './addressMatch'
 import { clearAllFlags, deleteFlagVerdict, fetchFlags, setFlagVerdict, updateFlagNote } from './api'
 import type { Flag, FlagTimeBucket, Verdict } from './types'
 
-const IPV4_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/
-
+// One address grammar (#1518, lib/addressMatch.ts): a target is a single
+// IP only if it parses as a whole IPv4 or IPv6 address. Hex digits and
+// colons alone ("dead:beef") are not an address.
 function isIpAddress(value: string): boolean {
-  const m = value.match(IPV4_RE)
-  if (m) return m.slice(1).every((octet) => Number(octet) <= 255)
-  // Loose IPv6 check -- this only needs to decide "does this look like a
-  // single IP" for grouping purposes, not fully validate address syntax
-  // (unlike isPublicIp in format.ts, which is deliberately IPv4-only for
-  // its own narrower purpose).
-  return value.includes(':') && /^[0-9a-fA-F:]+$/.test(value)
+  return parseAddress(value) !== null
 }
 
 // Extracts the leading source IP from a flag's `target` for campaign
@@ -32,8 +28,34 @@ function isIpAddress(value: string): boolean {
 // stripping the repeated_drops suffix) return null so they're excluded
 // from grouping rather than mis-grouped under a bogus shared key.
 export function extractSourceIp(target: string): string | null {
-  const withoutDropsSuffix = target.replace(/ -> port \d+$/, '')
-  return isIpAddress(withoutDropsSuffix) ? withoutDropsSuffix : null
+  const parts = targetParts({ target })
+  return parts.kind === 'address' ? parts.source : null
+}
+
+// What a flag's `target` names, read once (#1519): the other sites that
+// used to strip " -> port N" each their own way (grouping.ts,
+// Entities.svelte, Flags.svelte) read this instead.
+//   source: the target without a " -> port N" suffix. For a target that is
+//     not an address (a rule label, "global", "port 22", a device ID) it
+//     is the raw text -- the map users that key by it are right.
+//   port: the port number as text, from either "<ip> -> port N" or a bare
+//     "port N"; null when the target carries none.
+//   kind: 'address' for an IP (the only kind extractSourceIp answers
+//     for), 'port' for a bare "port N", 'other' for anything else.
+export interface TargetParts {
+  source: string
+  port: string | null
+  kind: 'address' | 'port' | 'other'
+}
+
+export function targetParts(flag: Pick<Flag, 'target'>): TargetParts {
+  const target = flag.target
+  const suffix = target.match(/ -> port (\d+)$/)
+  const source = suffix ? target.slice(0, suffix.index) : target
+  if (isIpAddress(source)) return { source, port: suffix ? suffix[1] : null, kind: 'address' }
+  const bare = target.match(/^port (\d+)$/)
+  if (bare) return { source: target, port: bare[1], kind: 'port' }
+  return { source, port: suffix ? suffix[1] : null, kind: 'other' }
 }
 
 // A campaign (#988, round 47): the flags one source IP raised inside one

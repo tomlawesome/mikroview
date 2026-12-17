@@ -36,6 +36,7 @@ import { fetchAuthSession, fetchPasskeys, logout } from '../lib/api'
 import { registerPasskey } from '../lib/passkeys.svelte'
 import { authState, pageReload } from '../lib/auth.svelte'
 import PasskeysOverlay from './PasskeysOverlay.svelte'
+import { stubNetwork } from '../lib/testing/fixtures'
 
 const ERRORS_MD = 'https://github.com/tomlawesome/gauntlet/blob/main/docs/api/errors.md'
 const CONFIRM_URL = '/api/auth/recovery-codes/confirm'
@@ -59,17 +60,6 @@ function problem(status: number, cls: string, detail: string): Response {
 
 function ok(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
-}
-
-function stubNetwork(routes: Record<string, () => Response | Promise<Response>>) {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (url: string) => {
-      const route = routes[url]
-      if (!route) throw new Error(`unexpected fetch ${url}`)
-      return route()
-    }),
-  )
 }
 
 async function flush() {

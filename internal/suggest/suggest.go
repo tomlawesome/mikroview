@@ -44,17 +44,18 @@ import (
 	"sort"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/tomlawesome/mikroview/internal/logging"
 	"github.com/tomlawesome/mikroview/internal/matchlog"
 	"github.com/tomlawesome/mikroview/internal/persist"
+	"github.com/tomlawesome/mikroview/internal/textcheck"
 )
 
 var persistLog = logging.New("suggest")
 
 // Kind identifies what a Candidate would become if accepted.
+//
+//apitype:export SuggestionKind
 type Kind string
 
 const (
@@ -80,6 +81,8 @@ const (
 
 // Status is where a Candidate sits in the operator's review -- see this
 // package's doc comment for what each value means and how it's reached.
+//
+//apitype:export SuggestionStatus
 type Status string
 
 const (
@@ -90,6 +93,8 @@ const (
 
 // Candidate is one suggested watchlist entry, generated from data
 // RouterOS has pushed, not yet or already acted on.
+//
+//apitype:export Suggestion
 type Candidate struct {
 	// ID is a stable, content-derived identity -- the same candidate
 	// generated again on a later Sync must produce the same ID, so its
@@ -155,23 +160,11 @@ var ErrNotFound = errors.New("suggest: no candidate with that id")
 
 const maxTextLen = 256
 
-// validText mirrors internal/watchlist.validText (itself mirroring
-// internal/entities.validateEntityText) -- same reasoning: this renders
+// validText is internal/textcheck's rule, empty allowed: this renders
 // directly in the UI and lands in a persisted file an admin can read
 // back.
 func validText(s string) bool {
-	if !utf8.ValidString(s) {
-		return false
-	}
-	if utf8.RuneCountInString(s) > maxTextLen {
-		return false
-	}
-	for _, r := range s {
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
-			return false
-		}
-	}
-	return true
+	return textcheck.Safe(s, maxTextLen, true)
 }
 
 // storeFile is the on-disk shape.

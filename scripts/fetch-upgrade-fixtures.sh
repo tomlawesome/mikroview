@@ -49,14 +49,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TESTDATA_DIR="$ROOT/testdata/upgrade"
 FIXTURE_DIR="$ROOT/.upgrade-fixtures"
-GITLAB_PROJECT_ID="${MIKROVIEW_GITLAB_PROJECT_ID:-53}"
-# In CI the job token is scoped to the project the job belongs to, so the
-# id has to be that one rather than the default above -- they are the
-# same project, but a fork or a moved project would not be.
-PROJECT_ID="${GITLAB_PROJECT_ID}"
-[ -z "${CI_JOB_TOKEN:-}" ] || PROJECT_ID="${CI_PROJECT_ID:?fetch-upgrade-fixtures: CI_JOB_TOKEN is set but CI_PROJECT_ID is not}"
 
 log() { echo "fetch-upgrade-fixtures: $*" >&2; }
+
+# api_get, GITLAB_PROJECT_ID and PROJECT_ID (#1527).
+. "$ROOT/scripts/lib/gitlab-api.sh"
 
 mkdir -p "$FIXTURE_DIR"
 
@@ -64,37 +61,6 @@ fetched=0
 skipped=0
 missing=0
 failed=0
-
-# api_get <api-path> <destination> -- GET one thing from this project's
-# API with whichever credential the environment offers. Returns non-zero
-# for anything that is not a 200, without distinguishing why in its exit
-# code: every caller here decides for itself whether a miss is fatal.
-# curl/glab's own error text is logged either way, so a real failure
-# (timeout, DNS, 502) reads as what it was instead of looking identical
-# to an expected 404.
-api_get() {
-  local path="$1" dest="$2" err
-  if [ -n "${CI_JOB_TOKEN:-}" ]; then
-    : "${CI_API_V4_URL:?fetch-upgrade-fixtures: CI_JOB_TOKEN is set but CI_API_V4_URL is not}"
-    # --connect-timeout/--max-time bound a hung connection or a stalled
-    # transfer; --retry covers a registry blip (connection refused, 5xx,
-    # timeout) rather than failing the whole job on the first hiccup.
-    # Without these a dead registry hangs this call for the shell's
-    # default (none), which stalls the job until its own CI timeout.
-    if err="$(curl -fsSL --connect-timeout 10 --max-time 120 --retry 3 --retry-connrefused --retry-delay 2 \
-      -H "JOB-TOKEN: ${CI_JOB_TOKEN}" -o "$dest" "${CI_API_V4_URL}/${path}" 2>&1)"; then
-      return 0
-    fi
-    log "curl: ${err:-curl gave no error output}"
-    return 1
-  else
-    if err="$(glab api "$path" 2>&1 >"$dest")"; then
-      return 0
-    fi
-    log "glab api: ${err:-glab gave no error output}"
-    return 1
-  fi
-}
 
 # package_file <version> <file-name> <destination> <required>
 package_file() {

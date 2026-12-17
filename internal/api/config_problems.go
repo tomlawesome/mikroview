@@ -17,6 +17,8 @@ import (
 // internal packages stay leaves (same reasoning internal/detect gives
 // for duplicating config's thresholds rather than importing it). main.go
 // converts across at wiring time.
+//
+//apitype:export ConfigProblem
 type ConfigProblem struct {
 	Code string `json:"code"`
 	Key  string `json:"key"`
@@ -29,15 +31,25 @@ type ConfigProblem struct {
 	// feature, not just its presentation.
 	Applied     string `json:"applied,omitempty"`
 	Remediation string `json:"remediation,omitempty"`
-	// Severity is "warn" for a live finding that is not a setting being
+	// Severity is "warning" for a live finding that is not a setting being
 	// ignored -- the banner draws those apart from the startup list,
 	// whose heading says "being ignored". Empty for the startup list.
-	Severity string `json:"severity,omitempty"`
+	Severity ConfigProblemSeverity `json:"severity,omitempty"`
 }
+
+// ConfigProblemSeverity is ConfigProblem.Severity's closed set of wire
+// words (#1648).
+type ConfigProblemSeverity string
+
+// ConfigProblemWarning marks a live finding that is not a setting being
+// ignored.
+const ConfigProblemWarning ConfigProblemSeverity = "warning"
 
 // HistoryHeldWhileOffCode is the live entry's code: history is off, but
 // retained day files are still on disk (#1354). The frontend keys the
 // entry's link to the disk card on it.
+//
+//apitype:const
 const HistoryHeldWhileOffCode = "history-held-while-off"
 
 // handleConfigProblems reports configuration problems found at startup,
@@ -63,7 +75,7 @@ const HistoryHeldWhileOffCode = "history-held-while-off"
 // front of it is exactly who needs to know their store path isn't
 // writable.
 func (s *Server) handleConfigProblems(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
+	if !requireAdmin(w, r) {
 		// 403, not 200-with-an-empty-list. The empty-list form was tried
 		// first on the reasoning that "problems exist" is itself
 		// information -- but it makes the route-authorization matrix
@@ -71,7 +83,6 @@ func (s *Server) handleConfigProblems(w http.ResponseWriter, r *http.Request) {
 		// started leaking, since both look like "allowed through". An
 		// unambiguous refusal keeps that guard meaningful, and leaks
 		// nothing a non-admin doesn't already know about their own role.
-		http.Error(w, "admin role required", http.StatusForbidden)
 		return
 	}
 	problems := append([]ConfigProblem{}, s.ConfigProblems...)
@@ -102,7 +113,7 @@ func (s *Server) historyHeldWhileOff() (ConfigProblem, bool) {
 	return ConfigProblem{
 		Code:     HistoryHeldWhileOffCode,
 		Key:      "history.enabled",
-		Severity: "warn",
+		Severity: ConfigProblemWarning,
 		Message: fmt.Sprintf("History is off, but %s (%s → %s, %s) %s still on disk. Nothing new is kept.",
 			days, h.Held.Oldest, h.Held.Newest, config.ByteSize(h.Held.Bytes), are),
 		Remediation: "Turn history on with the same key to use them, or delete them in Settings.",

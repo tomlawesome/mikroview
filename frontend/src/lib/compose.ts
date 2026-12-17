@@ -4,7 +4,11 @@
 // becomes a rule in two clicks -- drafted here, pasted by the operator,
 // per the observes-never-connects invariant. mikroview prints, it never
 // runs: composing text is the whole job of this module.
+import { parseAddress } from './addressMatch'
 import type { PolicyEdge } from './policy.svelte'
+import { isPort } from './portMatch'
+import { escapeScript } from './routerosQuote'
+import { MAX_SLUG, slugLabel } from './slug'
 import type { ReachStrand } from './reach'
 
 export interface ComposeInput {
@@ -28,60 +32,45 @@ export interface ComposeInput {
   placeBefore?: string
 }
 
-// A RouterOS comment/prefix takes no quotes of its own; keep to a safe
-// alphabet rather than escaping (these are drafts for a human to read).
-function slug(s: string): string {
-  return (
-    s
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 24) || 'strand'
-  )
-}
-
 // The log-prefix in MikroView's own convention (docs/routeros-setup.md,
 // "how MikroView reads your rules"): <A|D>|<label>|, the whole thing at
 // most 15 characters, because internal/routeros/prefix.go reads the
 // action off the first letter and the label up to the closing bar, and
 // a prefix in any other shape lands every hit as "unknown" -- the
 // anonymity a named block exists to retire. The label is the host and
-// the port; the comment carries the full names.
-const PREFIX_MAX = 15
+// the port; the comment carries the full names. A RouterOS prefix takes
+// no quotes of its own, so the label keeps to the slug alphabet
+// (lib/slug.ts) rather than escaping; a host that slugs to nothing is
+// named "strand". Not the comment slug the server gives a rule on the
+// router (#1529): this rule exists only in the browser, and the comment
+// cut to twelve would drop the port and collide across one host's ports.
 function logPrefix(action: 'accept' | 'drop', hostName: string, port: number): string {
   const code = action === 'accept' ? 'A' : 'D'
-  const room = PREFIX_MAX - 3 - String(port).length - 1
-  return `${code}|${slug(hostName).slice(0, room).replace(/-+$/, '')}-${port}|`
+  const room = MAX_SLUG - String(port).length - 1
+  const label = slugLabel(hostName, room) || slugLabel('strand', room)
+  return `${code}|${label}-${port}|`
 }
 
-// Mirrors internal/routeros/commands.go's QuoteScriptString exactly: a
-// RouterOS double-quoted string still expands `$name`/`$[cmd]` wherever
-// one appears, so hostName/targetName/placeBefore -- all read from the
-// network (a DHCP lease name a LAN device picks for itself, or a synced
-// policy comment) -- get escaped the same way before landing inside
-// comment="..." or place-before=[find comment="..."].
-function quoteRouterOS(s: string): string {
-  return s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$')
-}
-
-const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/
+// The prefix lengths a CIDR may carry, without a leading zero. Not
+// parseCidr: that one reads "/08" as "/8" for the filter boxes, and
+// nothing ambiguous goes into a pasted line.
 const IPV4_CIDR = /^\/(3[0-2]|[12]?\d)$/
-const IPV6 =
-  /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$/
 const IPV6_CIDR = /^\/(12[0-8]|1[01]\d|[1-9]?\d)$/
 
 // Everything placed in src-address=/dst-address= comes straight off the
 // wire (a syslog line anyone reaching that port can send), unquoted and
 // unquotable in RouterOS's own syntax -- so instead of escaping it, this
 // rejects anything that is not a plain IPv4/IPv6 address or CIDR before
-// it ever reaches the printed line.
+// it ever reaches the printed line. The address is read with the one
+// grammar (parseAddress, #1518); an IPv6 address written with an
+// embedded IPv4 tail ("::ffff:192.0.2.1") is valid there but is not
+// printed, so what reaches a router command does not widen.
 function isRouterOsAddress(s: string): boolean {
   const slash = s.indexOf('/')
-  const addr = slash === -1 ? s : s.slice(0, slash)
+  const addr = parseAddress(slash === -1 ? s : s.slice(0, slash))
   const suffix = slash === -1 ? '' : s.slice(slash)
-  if (IPV4.test(addr)) return suffix === '' || IPV4_CIDR.test(suffix)
-  if (IPV6.test(addr)) return suffix === '' || IPV6_CIDR.test(suffix)
-  return false
+  if (!addr || addr.dottedTail) return false
+  return suffix === '' || (addr.family === 4 ? IPV4_CIDR : IPV6_CIDR).test(suffix)
 }
 
 // protocol= is bare too, and the value is the flow event's own
@@ -116,7 +105,7 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/
 export function composeCommand(c: ComposeInput): string | null {
   if (!isRouterOsAddress(c.hostIp) || !isRouterOsAddress(c.target)) return null
   if (!PROTOCOL.test(c.proto)) return null
-  if (!Number.isInteger(c.port) || c.port < 0 || c.port > 65535) return null
+  if (!isPort(c.port)) return null
   if (CONTROL.test(c.hostName) || CONTROL.test(c.targetName) || CONTROL.test(c.placeBefore ?? '')) return null
   const src = c.direction === 'out' ? c.hostIp : c.target
   const dst = c.direction === 'out' ? c.target : c.hostIp
@@ -126,8 +115,8 @@ export function composeCommand(c: ComposeInput): string | null {
     c.mode === 'allow'
       ? `${c.hostName} → ${c.targetName} :${c.port}`
       : `named block: ${c.hostName} → ${c.targetName} :${c.port}`
-  const quotedComment = quoteRouterOS(comment)
-  const placeBefore = c.mode === 'allow' && c.placeBefore ? ` place-before=[find comment="${quoteRouterOS(c.placeBefore)}"]` : ''
+  const quotedComment = escapeScript(comment)
+  const placeBefore = c.mode === 'allow' && c.placeBefore ? ` place-before=[find comment="${escapeScript(c.placeBefore)}"]` : ''
   const shared = `chain=forward src-address=${src} dst-address=${dst} protocol=${c.proto} dst-port=${c.port} action=${action} log=yes log-prefix="${prefix}"`
   return (
     `:if ([:len [/ip firewall filter find comment="${quotedComment}"]] = 0) do={ ` +
@@ -189,7 +178,7 @@ export function reachComposeInput(strand: ReachStrand, ctx: ReachComposeContext,
 
   const free = Number.parseInt(over.free ?? '', 10)
   const chosenPort =
-    !Number.isNaN(free) && free > 0 && free < 65536
+    isPort(free)
       ? { port: free, proto: 'tcp' }
       : (() => {
           const port = over.port ?? strand.portHits[0]?.port ?? null

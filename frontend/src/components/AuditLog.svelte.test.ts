@@ -13,6 +13,7 @@ vi.mock('../lib/api', () => ({
 
 import { fetchAuditLog } from '../lib/api'
 import { appState } from '../lib/state.svelte'
+import { labelFor } from '../lib/metricsSeries'
 import { watchlistState } from '../lib/watchlist.svelte'
 import { detectorSettingsState } from '../lib/detectorSettings.svelte'
 import type { AuditEntry, DetectorSettings, WatchlistEntry } from '../lib/types'
@@ -103,6 +104,12 @@ describe('AuditLog sort and filter (#649)', () => {
     expect(actorTexts()).toEqual(['alex'])
     expect(document.querySelector('tbody')?.textContent).toContain('revoked key')
     expect(document.querySelector('tbody')?.textContent).not.toContain('updated entity')
+  })
+
+  it('reads a router removal whose key was not revoked in plain words (#1547)', async () => {
+    await renderLog([entry({ id: 1, actor: 'alex', action: 'device.remove_incomplete', target: 'rb5009' })])
+
+    expect(document.querySelector('tbody')?.textContent).toContain('removed router rb5009, key not revoked')
   })
 
   it('says plainly when nothing matches the filters, rather than an empty table', async () => {
@@ -227,6 +234,17 @@ describe('AuditLog composes a three-column, human-readable table (round 30)', ()
     expect(text).toContain('undid the verdict on flag DISTRIBUTED BRUTE-FORCE · port 22')
     expect(text).not.toContain('distributed_brute_force')
     expect(text).not.toContain('BRUTE FORCE')
+  })
+
+  // #1519: an unknown flag type falls back to metricsSeries.ts's one
+  // labelFor, the same text Flags.svelte shows for it (the other half of
+  // this check is in Flags.svelte.test.ts).
+  it('reads an unknown flag type through labelFor, as the flags table does', async () => {
+    await renderLog([
+      entry({ action: 'flag.verdict', target: 'odd_custom_type:203.0.113.9', detail: 'checked' }),
+    ])
+    const text = document.querySelector('tbody')?.textContent ?? ''
+    expect(text).toContain(`flag verdict ${labelFor('odd_custom_type' as never).toUpperCase()} · 203.0.113.9`)
   })
 
   // #1161's fourth mismatch: a watch and a custom detector share the

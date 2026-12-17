@@ -31,10 +31,11 @@ const maxProbePorts = 12
 // unidentified, and a host that ignores ping would otherwise be skipped
 // before a single port was tried.
 func suggestProbe(ip string, fp fingerprint) *Probe {
-	if _, err := netip.ParseAddr(ip); err != nil {
+	if addr, err := netip.ParseAddr(ip); err != nil || addr.Zone() != "" {
 		// Never build a shell command around something that is not an
 		// address. A caller pasting the result would be running
-		// whatever this string was instead.
+		// whatever this string was instead. An IPv6 zone is refused with
+		// it: ParseAddr accepts any text there (#1547).
 		return nil
 	}
 

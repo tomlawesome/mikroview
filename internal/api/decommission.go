@@ -34,6 +34,8 @@ import (
 // "watch the dead range for stragglers?", with "in the last N hours this
 // would have caught 3". A dialogue that asks first and justifies second
 // is a different, weaker interaction.
+//
+//apitype:export DecommissionOffer
 type decommissionOfferView struct {
 	Device     string                     `json:"device"`
 	CIDR       string                     `json:"cidr"`
@@ -52,6 +54,8 @@ type decommissionOfferView struct {
 // Never the count alone: "would have caught 3" means nothing without the
 // period it was counted over, and a receipt that omits its span invites
 // the reader to supply a flattering one.
+//
+//apitype:export DecommissionReceipt
 type decommissionReceiptView struct {
 	EmissionCount int       `json:"emissionCount"`
 	Start         time.Time `json:"start"`
@@ -63,7 +67,7 @@ type decommissionReceiptView struct {
 	// the replay actually caught, most-seen first and capped at
 	// receiptAddressBound. Named because "would have caught 3" is an
 	// abstraction until the operator sees which device it means: #485's
-	// receipt sentence is "3 lines -- all from 10.0.70.14, last named
+	// receipt sentence is "3 lines -- all from 192.0.2.14, last named
 	// garage-cam", and the half after the dash is the persuasive half.
 	//
 	// Derived from the receipt's own bounded sample, which is everything
@@ -148,6 +152,8 @@ type decommissionSuggestionView struct {
 }
 
 // decommissionWatchView is one live watch, painted.
+//
+//apitype:export DecommissionWatch
 type decommissionWatchView struct {
 	decommission.Watch
 	// State is the watch's state at the moment of the request. Derived,
@@ -179,6 +185,8 @@ type decommissionWatchView struct {
 // paint, and because an offer and a ghost are the same object one
 // decision apart -- splitting them would mean two requests that can
 // disagree about a segment mid-answer.
+//
+//apitype:export DecommissionResponse
 type decommissionResponse struct {
 	Offers  []decommissionOfferView `json:"offers"`
 	Watches []decommissionWatchView `json:"watches"`
@@ -303,16 +311,16 @@ type createDecommissionRequest struct {
 // what the instance watches.
 func (s *Server) handleDecommissionCreate(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	if s.Decommissions == nil {
-		http.Error(w, "decommission watches are not available on this deployment", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "decommission watches are not available on this deployment")
 		return
 	}
 	var req createDecommissionRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 
@@ -323,7 +331,7 @@ func (s *Server) handleDecommissionCreate(w http.ResponseWriter, r *http.Request
 	// last-known names to enrich with, and no honest zone to sit in.
 	departure, ok := s.findDeparture(req.Device, req.CIDR)
 	if !ok {
-		http.Error(w, "no segment departure is pending for that range", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "no segment departure is pending for that range")
 		return
 	}
 
@@ -331,7 +339,7 @@ func (s *Server) handleDecommissionCreate(w http.ResponseWriter, r *http.Request
 	if strings.TrimSpace(req.CleanWindow) != "" {
 		parsed, err := time.ParseDuration(req.CleanWindow)
 		if err != nil {
-			http.Error(w, "cleanWindow is not a duration", http.StatusBadRequest)
+			writeProblem(w, http.StatusBadRequest, "cleanWindow is not a duration")
 			return
 		}
 		window = parsed
@@ -367,6 +375,7 @@ func (s *Server) handleDecommissionCreate(w http.ResponseWriter, r *http.Request
 		return
 	}
 	s.RouterState.AckDeparture(departure.Device, departure.CIDR)
+	flushAdminWrite(r, "decommission.watch", s.Decommissions.Flush)
 	s.Audit.Record(auditActor(r), "decommission.watch", stored.ID, stored.CIDR)
 	writeJSON(w, http.StatusCreated, s.watchViewFor(stored, rulesByDevice, time.Now()))
 }
@@ -387,25 +396,25 @@ type dismissDecommissionRequest struct {
 // which is a real second decommission with its own clock.
 func (s *Server) handleDecommissionDismiss(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	if s.RouterState == nil {
-		http.Error(w, "no router state is available", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "no router state is available")
 		return
 	}
 	var req dismissDecommissionRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	cidr, err := decommission.NormaliseCIDR(req.CIDR)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if !s.RouterState.AckDeparture(req.Device, cidr) {
-		http.Error(w, "no segment departure is pending for that range", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "no segment departure is pending for that range")
 		return
 	}
 	s.Audit.Record(auditActor(r), "decommission.dismiss", req.Device, cidr)
@@ -432,20 +441,20 @@ type forceDecommissionRequest struct {
 // and the reason this is not simply a delete.
 func (s *Server) handleDecommissionForce(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	if s.Decommissions == nil {
-		http.Error(w, "decommission watches are not available on this deployment", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "decommission watches are not available on this deployment")
 		return
 	}
 	var req forceDecommissionRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	if strings.TrimSpace(req.Reason) == "" {
-		http.Error(w, "a reason is required: forcing a segment off the map while its traffic persists is a recorded override, and an override with no reason records only that someone clicked through", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "a reason is required: forcing a segment off the map while its traffic persists is a recorded override, and an override with no reason records only that someone clicked through")
 		return
 	}
 	actor := auditActor(r)
@@ -454,6 +463,7 @@ func (s *Server) handleDecommissionForce(w http.ResponseWriter, r *http.Request)
 		writeDecommissionError(w, err)
 		return
 	}
+	flushAdminWrite(r, "decommission.force", s.Decommissions.Flush)
 	s.Audit.Record(actor, "decommission.force", stored.ID, stored.CIDR+": "+stored.ForcedReason)
 	rulesByDevice, _ := s.definitionsCoverage()
 	writeJSON(w, http.StatusOK, s.watchViewFor(stored, rulesByDevice, time.Now()))
@@ -479,11 +489,11 @@ func (s *Server) handleDecommissionForce(w http.ResponseWriter, r *http.Request)
 // the watch's own state is what refused it.
 func (s *Server) handleDecommissionUndo(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	if s.Decommissions == nil {
-		http.Error(w, "decommission watches are not available on this deployment", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "decommission watches are not available on this deployment")
 		return
 	}
 	stored, err := s.Decommissions.Restore(r.PathValue("id"), time.Now())
@@ -491,6 +501,7 @@ func (s *Server) handleDecommissionUndo(w http.ResponseWriter, r *http.Request) 
 		writeDecommissionError(w, err)
 		return
 	}
+	flushAdminWrite(r, "decommission.undo", s.Decommissions.Flush)
 	s.Audit.Record(auditActor(r), "decommission.undo", stored.ID, stored.CIDR)
 	rulesByDevice, _ := s.definitionsCoverage()
 	writeJSON(w, http.StatusOK, s.watchViewFor(stored, rulesByDevice, time.Now()))
@@ -513,17 +524,17 @@ type deleteDecommissionRequest struct {
 // the map.
 func (s *Server) handleDecommissionDelete(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 	if s.Decommissions == nil {
-		http.Error(w, "decommission watches are not available on this deployment", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "decommission watches are not available on this deployment")
 		return
 	}
 	var req deleteDecommissionRequest
 	if r.ContentLength != 0 {
 		if err := decodeJSONBody(w, r, &req); err != nil {
-			http.Error(w, "invalid request body", http.StatusBadRequest)
+			badBody(w)
 			return
 		}
 	}
@@ -532,6 +543,7 @@ func (s *Server) handleDecommissionDelete(w http.ResponseWriter, r *http.Request
 		writeDecommissionError(w, err)
 		return
 	}
+	flushAdminWrite(r, "decommission.delete", s.Decommissions.Flush)
 	s.Audit.Record(auditActor(r), "decommission.delete", id, strings.TrimSpace(req.Reason))
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -623,12 +635,12 @@ func (s *Server) refreshDecommissionCoverage() {
 func writeDecommissionError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, decommission.ErrNoSuchWatch):
-		http.Error(w, err.Error(), http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, decommission.ErrAlreadyEnded),
 		errors.Is(err, decommission.ErrNotRetired),
 		errors.Is(err, decommission.ErrUndoExpired):
-		http.Error(w, err.Error(), http.StatusConflict)
+		writeProblem(w, http.StatusConflict, err.Error())
 	default:
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 	}
 }

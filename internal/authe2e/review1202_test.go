@@ -592,8 +592,11 @@ func TestWrongRecheckPasswordIsAuditedAndTheLimitLogsAWarn(t *testing.T) {
 	}
 	warnsBefore := len(w.a.logWarns())
 
-	// These routes keep the plain-text body the frontend matches on.
-	if r := w.recheck("not-the-password"); r.Status != 401 || strings.TrimSpace(string(r.Body)) != "incorrect password" {
+	// These routes keep the words the frontend shows, now as the detail
+	// of an about:blank problem (#1502).
+	r := w.recheck("not-the-password")
+	wantProblem(t, "a wrong password at "+recheckPath, r, 401, "about:blank")
+	if r.problemDetail() != "incorrect password" {
 		t.Errorf("a wrong password at %s = %s, want 401 incorrect password", recheckPath, r)
 	}
 	entries := loginFailedRecheckEntries(t, w)

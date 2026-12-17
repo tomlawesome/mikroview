@@ -11,6 +11,7 @@ import (
 
 	"github.com/tomlawesome/mikroview/internal/backup"
 	"github.com/tomlawesome/mikroview/internal/hosts"
+	"github.com/tomlawesome/mikroview/internal/persist"
 )
 
 // TestBackupRestoreRoundTripCarriesHosts proves the host presence
@@ -78,12 +79,13 @@ func TestBackupRestoreRoundTripCarriesHosts(t *testing.T) {
 	// restore that never touches the auth store itself.
 	t.Setenv("MIKROVIEW_AUTH_STORE_PATH", filepath.Join(dstDir, "users.json"))
 	t.Setenv("MIKROVIEW_HOSTS_STORE_PATH", newHostsPath)
+	key := mountRestoreKey(t) // after the backup: a keyed backup refuses the plaintext source
 
 	if code := runRestore([]string{backupPath}); code != 0 {
 		t.Fatalf("runRestore = %d, want 0", code)
 	}
 
-	r2, err := hosts.Open(newHostsPath)
+	r2, err := hosts.OpenWithBackend(persist.NewEncryptedFileBackend(newHostsPath, "hosts", key))
 	if err != nil {
 		t.Fatalf("hosts.Open after restore: %v", err)
 	}

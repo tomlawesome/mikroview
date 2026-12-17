@@ -113,6 +113,7 @@ import { ROUTER_STEPS } from '../lib/setupsteps'
 import { wizardState } from '../lib/wizard.svelte'
 import { discoverHosts, discoverPorts } from '../lib/discoveredEntities'
 import Entities from './Entities.svelte'
+import { flag as flagFixture } from '../lib/testing/fixtures'
 
 async function settle() {
   await Promise.resolve()
@@ -152,6 +153,19 @@ beforeEach(() => {
 // this suite, matching ruleLabelFromLogPrefix (lib/routerLookup.svelte.ts).
 function filterRule(over: Partial<RouterFilterRule> = {}): RouterFilterRule {
   return {
+    id: '',
+    dstPort: '',
+    protocol: '',
+    dstAddress: '',
+    srcAddress: '',
+    connectionState: [],
+    inInterface: '',
+    inInterfaceList: '',
+    outInterface: '',
+    disabled: false,
+    packets: 0,
+    bytes: 0,
+    dynamic: false,
     ordinal: 0,
     comment: 'a filter rule',
     chain: 'forward',
@@ -274,26 +288,6 @@ describe('Entities router cards (#675)', () => {
   // longer reports an unfinished Register step nor offers to finish one.
   // configured: false throughout -- the wizard's routers draw on the
   // unregistered cards.
-  it('says nothing of a Register step for an accepted router with no registeredAt', async () => {
-    appState.devices = [
-      {
-        id: 'rb5009',
-        name: 'rb5009',
-        configured: false,
-        status: 'live',
-        lastSeen: new Date().toISOString(),
-        sourceIp: '10.0.0.1',
-        eventCount: 3,
-        acceptedIp: '10.0.0.1',
-      },
-    ] as unknown as (typeof appState)['devices']
-    const { container } = render(Entities)
-    await settle()
-
-    expect(container.querySelector('.fcard.unreg')).not.toBeNull()
-    expect(container.textContent).not.toContain('Register step')
-  })
-
   it('offers no Finish registering control for an accepted router with no registeredAt', async () => {
     appState.devices = [
       {
@@ -333,25 +327,6 @@ describe('Entities router cards (#675)', () => {
     await settle()
 
     expect(queryByText('Finish registering…')).toBeNull()
-  })
-
-  it('says nothing of a Register step for a not-yet-enrolled router', async () => {
-    appState.devices = [
-      {
-        id: 'rb5009',
-        name: 'rb5009',
-        configured: false,
-        status: 'never_seen',
-        lastSeen: new Date().toISOString(),
-        sourceIp: '10.0.0.1',
-        eventCount: 0,
-        registeredAt: new Date().toISOString(),
-      },
-    ] as unknown as (typeof appState)['devices']
-    const { container } = render(Entities)
-    await settle()
-
-    expect(container.textContent).not.toContain('Register step')
   })
 
   it('shows neither unfinished-setup nor waiting-for-token copy once both registered and enrolled', async () => {
@@ -545,6 +520,61 @@ describe('Entities router cards (#675)', () => {
 
       expect(container.textContent).toContain('declared in config.yaml; remove it there instead')
       expect(getByText('Remove it')).toBeTruthy()
+    })
+
+    // #1547 A3-F5: the server answers 500 when the router is already
+    // forgotten but its token could not be revoked. The list must still
+    // refresh (the router is gone) and the warning stays visible.
+    it('refreshes the list and still shows the warning when the delete half-succeeded (followup A3-F5)', async () => {
+      deleteDevice.mockResolvedValue(
+        'The router is forgotten, but its token could not be revoked and still works. Revoke it elsewhere.',
+      )
+      appState.devices = [unregisteredDevice()]
+      const { getByLabelText, getByText, container } = render(Entities)
+      await settle()
+      fetchDevices.mockClear()
+
+      getByLabelText(/Remove rb5009/).click()
+      flushSync()
+      getByText('Remove it').click()
+      await settle()
+
+      expect(fetchDevices).toHaveBeenCalled()
+      expect(container.textContent).toContain('could not be revoked')
+    })
+
+    it('names the removed router in the warning and lets it be dismissed (#1547 A3-F5)', async () => {
+      deleteDevice.mockResolvedValue(
+        'The router is forgotten, but its token could not be revoked and still works. Revoke it under Settings, keys.',
+      )
+      appState.devices = [unregisteredDevice({ id: 'r-7', name: 'hap-attic' })]
+      const { getByLabelText, getByText, queryByRole } = render(Entities)
+      await settle()
+
+      getByLabelText(/Remove hap-attic/).click()
+      flushSync()
+      getByText('Remove it').click()
+      await settle()
+
+      expect(queryByRole('alert')?.textContent).toContain('hap-attic')
+      getByText('dismiss').click()
+      flushSync()
+      expect(queryByRole('alert')).toBeNull()
+    })
+
+    it('does not refresh the list when the delete was refused outright (followup A3-F5 guard)', async () => {
+      deleteDevice.mockResolvedValue('device: this device is declared in config.yaml; remove it there instead')
+      appState.devices = [unregisteredDevice()]
+      const { getByLabelText, getByText } = render(Entities)
+      await settle()
+      fetchDevices.mockClear()
+
+      getByLabelText(/Remove rb5009/).click()
+      flushSync()
+      getByText('Remove it').click()
+      await settle()
+
+      expect(fetchDevices).not.toHaveBeenCalled()
     })
   })
 
@@ -1024,7 +1054,7 @@ describe('Entities named-things table (#675)', () => {
       { type: 'host', key: '10.0.50.3', label: 'printer', tags: [] },
       { type: 'host', key: '10.0.50.4', label: 'desk', tags: [] },
     ])
-    const flag = (id: string, type: FlagType, target: string, cleared = false): Flag => ({
+    const flag = (id: string, type: FlagType, target: string, cleared = false): Flag => (flagFixture({
       id,
       type,
       target,
@@ -1032,7 +1062,7 @@ describe('Entities named-things table (#675)', () => {
       count: 1,
       ...seen,
       cleared,
-    })
+    }))
     flagsState.list = [
       flag('n1', 'new_device', 'aa:bb:cc:00:00:01'),
       flag('a1', 'port_scan', '10.0.50.2 -> port 22'),
@@ -1690,6 +1720,126 @@ describe('Entities refused senders and Re-enrol (#1281, #1284)', () => {
     expect(container.querySelector('.row-action')).toBeNull()
     expect(container.querySelector('.berth-trigger')).toBeNull()
   })
+
+  // #1630 part 2: App.svelte's 5s poll replaces appState.devices with a
+  // new array every tick, equal or not. The refused cards must follow
+  // the server's list across those polls without a remount.
+  describe('across the 5-second poll (#1630)', () => {
+    const device = {
+      id: 'edge-1',
+      name: 'edge-1',
+      configured: true,
+      status: 'live',
+      sourceIp: '10.0.0.1',
+      eventCount: 3,
+    }
+    const poll = () => {
+      // An equal copy: nothing about the fleet changed.
+      appState.devices = [{ ...device }] as unknown as (typeof appState)['devices']
+    }
+    const cards = (c: HTMLElement) =>
+      Array.from(c.querySelectorAll('.fcard.refused .fhead b')).map((b) => b.textContent)
+    const deferred = <T,>() => {
+      let resolve!: (v: T) => void
+      let reject!: (e: unknown) => void
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res
+        reject = rej
+      })
+      return { promise, resolve, reject }
+    }
+
+    beforeEach(() => {
+      appState.devices = [{ ...device }] as unknown as (typeof appState)['devices']
+    })
+
+    it('shows a newly refused address at the next poll, without a remount', async () => {
+      fetchRefusedSenders.mockResolvedValue([])
+      const { container } = render(Entities)
+      await settle()
+      expect(cards(container)).toEqual([])
+
+      fetchRefusedSenders.mockResolvedValue([refused({ ip: '192.0.2.7' })])
+      poll()
+      await settle()
+
+      expect(cards(container)).toEqual(['refused · 192.0.2.7'])
+    })
+
+    it('takes a card away at the next poll once the server stops listing it', async () => {
+      fetchRefusedSenders.mockResolvedValue([refused({ ip: '192.0.2.7' })])
+      const { container } = render(Entities)
+      await settle()
+      expect(cards(container)).toEqual(['refused · 192.0.2.7'])
+
+      fetchRefusedSenders.mockResolvedValue([])
+      poll()
+      await settle()
+
+      expect(cards(container)).toEqual([])
+    })
+
+    it('keeps the newer answer when an older read answers after it', async () => {
+      const older = deferred<RefusedSender[]>()
+      fetchRefusedSenders.mockReturnValueOnce(older.promise)
+      fetchRefusedSenders.mockResolvedValue([refused({ ip: '192.0.2.8' })])
+      const { container } = render(Entities)
+      await settle()
+
+      poll()
+      await settle()
+      expect(cards(container)).toEqual(['refused · 192.0.2.8'])
+
+      older.resolve([refused({ ip: '192.0.2.9' })])
+      await settle()
+
+      expect(cards(container)).toEqual(['refused · 192.0.2.8'])
+    })
+
+    it('keeps the newer answer when an older read fails after it succeeded', async () => {
+      const older = deferred<RefusedSender[]>()
+      fetchRefusedSenders.mockReturnValueOnce(older.promise)
+      fetchRefusedSenders.mockResolvedValue([refused({ ip: '192.0.2.8' })])
+      const { container } = render(Entities)
+      await settle()
+
+      poll()
+      await settle()
+      expect(cards(container)).toEqual(['refused · 192.0.2.8'])
+
+      older.reject(new Error('network down'))
+      await settle()
+
+      expect(cards(container)).toEqual(['refused · 192.0.2.8'])
+    })
+
+    it('leaves the cards in place when a read during a poll fails', async () => {
+      fetchRefusedSenders.mockResolvedValue([refused({ ip: '192.0.2.7' })])
+      const { container } = render(Entities)
+      await settle()
+      expect(cards(container)).toEqual(['refused · 192.0.2.7'])
+
+      fetchRefusedSenders.mockRejectedValue(new Error('network down'))
+      poll()
+      await settle()
+
+      // The poll did ask, and its failure took nothing away.
+      expect(fetchRefusedSenders).toHaveBeenCalledTimes(2)
+      expect(cards(container)).toEqual(['refused · 192.0.2.7'])
+    })
+
+    it('never asks below admin, not even after a poll', async () => {
+      authState.role = 'user'
+      fetchRefusedSenders.mockClear()
+      const { container } = render(Entities)
+      await settle()
+      poll()
+      await settle()
+
+      expect(fetchRefusedSenders).not.toHaveBeenCalled()
+      expect(cards(container)).toEqual([])
+    })
+  })
 })
 
 // #1540 (C4): a refused rename and a refused router removal go through the
@@ -1739,5 +1889,25 @@ describe('rename and delete failures use the shared failure line (#1540 C4)', ()
       /^Could not [a-z]+ .+: device: this device is declared in config.yaml; remove it there instead$/,
     )
     expect(line.classList.contains('failure-line')).toBe(true)
+  })
+})
+
+describe('Entities router rule count skips the fasttrack dummy rule (#1590)', () => {
+  it('counts the operator rules only, with the dummy row first in the table', async () => {
+    appState.devices = [
+      { id: 'rb5009', name: 'rb5009', configured: true, status: 'live', lastSeen: new Date().toISOString(), sourceIp: '10.0.0.1', eventCount: 0 },
+    ] as unknown as (typeof appState)['devices']
+    fetchRouterRules.mockResolvedValue({
+      available: true,
+      rules: [
+        filterRule({ ordinal: 0, action: 'passthrough', comment: 'special dummy rule to show fasttrack counters', logPrefix: '', log: false, dynamic: true }),
+        filterRule({ ordinal: 1, logPrefix: 'A|lan-wan|' }),
+      ],
+    })
+    const { container } = render(Entities)
+    await settle()
+    const card = container.querySelector('.fcard')
+    expect(card?.textContent).toMatch(/· 1 rule(?!s)/)
+    expect(card?.textContent).not.toContain('2 rules')
   })
 })

@@ -5,10 +5,12 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/tomlawesome/mikroview/internal/hub"
 	"github.com/tomlawesome/mikroview/internal/ingest"
+	"github.com/tomlawesome/mikroview/internal/routeros"
 )
 
 // ingestLimiterThreshold/Window bound how often one ingest token may call
@@ -133,7 +135,7 @@ func (s *Server) handleIngestRouterOS(w http.ResponseWriter, r *http.Request) {
 
 	now := time.Now()
 	if !s.IngestLimiter.Reserve(tok.ID, now) {
-		http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
+		writeProblem(w, http.StatusTooManyRequests, "rate limit exceeded")
 		return
 	}
 
@@ -156,7 +158,7 @@ func (s *Server) handleIngestRouterOS(w http.ResponseWriter, r *http.Request) {
 			s.Audit.Record("device:"+tok.Device, "ingest.routeros.refused", tok.Device,
 				fmt.Sprintf("push refused: %s is not %s's enrolled address", s.ClientIP(r), tok.Device))
 		}
-		http.Error(w, "this address is not enrolled for that device", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "this address is not enrolled for that device")
 		return
 	}
 
@@ -176,7 +178,7 @@ func (s *Server) handleIngestRouterOS(w http.ResponseWriter, r *http.Request) {
 			s.Audit.Record("device:"+tok.Device, "ingest.routeros.refused", tok.Device,
 				fmt.Sprintf("payload rejected: %v", err))
 		}
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -188,8 +190,17 @@ func (s *Server) handleIngestRouterOS(w http.ResponseWriter, r *http.Request) {
 			s.Audit.Record("device:"+tok.Device, "ingest.routeros.refused", tok.Device,
 				fmt.Sprintf("kind=%s: %v", payload.Kind, err))
 		}
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
+	}
+
+	// #1632: a comment with an unsafe character was cleaned, not refused.
+	// One line per page, counts only: the comment itself never reaches the
+	// log.
+	if payload.CommentsAltered > 0 {
+		apiLog.Warn("pushed comments had unsafe characters replaced",
+			"device", tok.Device, "kind", string(payload.Kind),
+			"page", payload.Page, "altered", payload.CommentsAltered, "records", payload.RecordCount())
 	}
 
 	// #1170: the push is what puts this router in the one device
@@ -264,10 +275,19 @@ func (s *Server) handleIngestRouterOS(w http.ResponseWriter, r *http.Request) {
 // data pushed yet" rather than an empty table pretending to be real,
 // the same absence-is-not-evidence framing internal/routerstate's own
 // accessors use.
+//
+//apitype:export RouterTableResponse
 type routerTableResponse struct {
 	Available bool       `json:"available"`
 	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
 	Rules     any        `json:"rules"`
+	// Prefixes and Renames are the filter table's only (#1529): the
+	// per-rule log-prefix routeros.AssignLogPrefixes gives each rule,
+	// keyed by ordinal ("" for a rule with no code and no prefix), and the
+	// ordinals of enabled, logging rules still wearing their action's
+	// class prefix, which the wizard's tune step proposes renaming. Absent when nothing is pushed.
+	Prefixes map[string]string `json:"prefixes,omitempty"`
+	Renames  []int             `json:"renames,omitempty"`
 }
 
 // handleRouterOSRules serves device's pushed firewall filter table in
@@ -282,11 +302,48 @@ func (s *Server) handleRouterOSRules(w http.ResponseWriter, r *http.Request) {
 	resp := routerTableResponse{Available: ok, Rules: rules}
 	if ok {
 		resp.UpdatedAt = &updatedAt
+		resp.Prefixes, resp.Renames = pushedRulePrefixes(rules)
 	}
 	if rules == nil {
 		resp.Rules = []ingest.FilterRule{}
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// pushedRulePrefixes is routeros.AssignLogPrefixes over a pushed filter
+// table, in its order: the same rule the Log every rule render reads from
+// an export, so both paths give a rule the same prefix (#1529). A
+// dynamic row (#1577: fasttrack's dummy rule) is not in /export, so it
+// takes no label slot here either: it gets "" and is never a rename.
+func pushedRulePrefixes(all []ingest.FilterRule) (map[string]string, []int) {
+	prefixes := make(map[string]string, len(all))
+	for _, r := range all {
+		if r.Dynamic {
+			prefixes[strconv.Itoa(int(r.Ordinal))] = ""
+		}
+	}
+	rules := nonDynamicFilterRules(all)
+	in := make([]routeros.PrefixRule, len(rules))
+	for i, r := range rules {
+		in[i] = routeros.PrefixRule{
+			Action:       effectiveFilterAction(r.Action),
+			Comment:      r.Comment,
+			Chain:        r.Chain,
+			InInterface:  r.InInterface,
+			OutInterface: r.OutInterface,
+			LogPrefix:    r.LogPrefix,
+		}
+	}
+	assigned := routeros.AssignLogPrefixes(in)
+	var renames []int
+	for i, r := range rules {
+		ord := int(r.Ordinal)
+		prefixes[strconv.Itoa(ord)] = assigned[i]
+		if r.Log && !r.Disabled && routeros.IsClassPrefix(r.LogPrefix, in[i].Action) {
+			renames = append(renames, ord)
+		}
+	}
+	return prefixes, renames
 }
 
 // handleRouterOSNAT is handleRouterOSRules for the NAT table -- the

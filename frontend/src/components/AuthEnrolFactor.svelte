@@ -19,19 +19,20 @@
   //
   // Enrolment logic and copy are AuthenticatorOverlay's and
   // PasskeysOverlay's own, reached through the same lib calls
-  // (enrolTOTP/confirmTOTP/registerPasskey/qrCode/copyToClipboard) --
+  // (enrolTOTP/confirmTOTP/registerPasskey/copyToClipboard) --
   // the overlays themselves are untouched and keep serving the account
   // menu (#1332 is that menu's own open defect; nothing here reaches
   // into it).
   import { couldNot, NO_ANSWER } from '../lib/plainWords'
   import { tick } from 'svelte'
   import { authState } from '../lib/auth.svelte'
-  import { ApiError, STEP_EXPIRED, enrolTOTP, confirmTOTP, confirmRecoveryCodes } from '../lib/api'
+  import { wizardJourney } from '../lib/wizardJourney.svelte'
+  import { ApiError, PASSWORD_REQUIRED, STEP_EXPIRED, enrolTOTP, confirmTOTP, confirmRecoveryCodes } from '../lib/api'
   import { leaveGuard } from '../lib/leaveGuard.svelte'
   import { passkeysSupported, registerPasskey } from '../lib/passkeys.svelte'
   import { copyToClipboard } from '../lib/clipboard'
   import { CopyFlash } from '../lib/copyFlash.svelte'
-  import { qrCode } from '../lib/qrcode'
+  import QrCode from './QrCode.svelte'
   import Fullfall from './Fullfall.svelte'
 
   // The mockup's five scenes fold to four stages: 'first' and
@@ -50,11 +51,17 @@
   type Stage = 'choose' | 'totp-password' | 'totp' | 'passkey' | 'codes'
 
   let stage = $state<Stage>('choose')
-  let uri = $state('')
+  let qr = $state<unknown>(undefined)
   let secret = $state('')
   let code = $state('')
   let name = $state('')
   let password = $state('')
+  // #1582: inside the 5-minute window after sign-in the first factor needs
+  // no password. If the server says the window ran out between choosing and
+  // asking (#password-required), windowGone sends the screen to the
+  // password stage -- not a wrong password, so no error line.
+  let windowGone = $state(false)
+  const askPassword = $derived(!authState.passwordFresh || windowGone)
   let recoveryCodes = $state<string[]>([])
   const flash = new CopyFlash()
   let error = $state<string | null>(null)
@@ -137,7 +144,7 @@
     code = ''
     name = ''
     password = ''
-    uri = ''
+    qr = undefined
     secret = ''
     busy = false
     error = message
@@ -166,8 +173,10 @@
   // The mockup draws the secret in groups of four ("GQ4T MNZV ..."), for
   // reading while typing it in by hand -- display only, the QR carries
   // the raw value.
-  function groupSecret(s: string): string {
-    return s.match(/.{1,4}/g)?.join(' ') ?? s
+  // #1476: groups are spans with a gap, not spaces, so the element's text
+  // stays the raw secret (copying it, and reading it back, give a usable key).
+  function groupSecret(s: string): string[] {
+    return s.match(/.{1,4}/g) ?? [s]
   }
 
   // Reached by clicking the authenticator-app key -- #1418/#1422 needs
@@ -177,6 +186,11 @@
     error = null
     codesLost = false
     password = ''
+    if (!askPassword) {
+      // #1582: fresh sign-in, so go straight to the QR code.
+      void startTotpEnrol()
+      return
+    }
     stage = 'totp-password'
   }
 
@@ -195,12 +209,18 @@
     // back as text instead, the one exception to that -- shown here and
     // the caller stays on this password stage to retry.
     try {
-      const result = await enrolTOTP(password)
+      const result = await enrolTOTP(askPassword ? password : undefined)
+      if (result === PASSWORD_REQUIRED) {
+        windowGone = true
+        password = ''
+        stage = 'totp-password'
+        return
+      }
       if (typeof result === 'string') {
         error = result
         return
       }
-      uri = result.uri
+      qr = result.qr
       secret = secretFromUri(result.uri)
       code = ''
       password = ''
@@ -228,8 +248,22 @@
   // mustEnrolSecondFactor false, and App.svelte plays its ordinary
   // entrance -- the app is simply there, no extra confirmation screen
   // (round 61's own words).
+  //
+  // #1573: wrapped the way AuthLogin's armed() wraps a sign-in step, so
+  // the way in plays once setup is done: the door is taken before the
+  // re-read, the way in is armed only if it ends authenticated, and the
+  // door is released either way. Every exit that goes on into the app
+  // comes through here.
+  const wayIn = $derived(wizardJourney.phase === 'in')
+
   async function enter() {
-    await authState.check()
+    wizardJourney.signingIn()
+    try {
+      await authState.check()
+      if (authState.state === 'authenticated') wizardJourney.signedIn()
+    } finally {
+      wizardJourney.signInSettled()
+    }
   }
 
   async function confirm(e: Event) {
@@ -296,7 +330,13 @@
     // has happened yet, so it just confirms mustEnrolSecondFactor is
     // still true) and the caller stays on this same stage to retry.
     try {
-      const result = await registerPasskey(name.trim(), password)
+      const result = await registerPasskey(name.trim(), askPassword ? password : undefined)
+      if (result === PASSWORD_REQUIRED) {
+        // #1582: the window ran out; ask for the password, name kept.
+        windowGone = true
+        password = ''
+        return
+      }
       if (result === STEP_EXPIRED) {
         // #1202: the ceremony ran out -- not a dead session.
         startAgain(result)
@@ -385,12 +425,15 @@
 
 <!-- data-void, same as AuthScreen: the door is always the void (#645);
      the mockup's :root palette is the void token block. -->
-<main class="door" data-void>
+<!-- #1573: while the way in rides from here, the screen gives way as the
+     sign-in screen does (AuthScreen.svelte): the wordmark is the one riding,
+     so it goes; the rest fades and the stack slides with the flight. -->
+<main class="door" class:in={wayIn} data-void>
   <div class="beat">
     <Fullfall mask="enrol" />
 
-    <div class="stack">
-      <div class="wm">MIKRO<em>VIEW</em></div>
+    <div class="stack" style:transform={wayIn ? `translateY(${-wizardJourney.slideY}px)` : null}>
+      <div class="wm" class:gone={wayIn}>MIKRO<em>VIEW</em></div>
 
       <div class="thread" aria-label="Steps: choose, prove it, keep the codes, enter">
         {#if stage === 'choose'}
@@ -540,11 +583,9 @@
             secret in by hand &mdash; then enter the code it shows.</p>
           <div class="prove">
             <div class="half">
-              <div class="qr" role="img" aria-label="QR code for the authenticator secret">
-                <canvas use:qrCode={uri} width="176" height="176"></canvas>
-              </div>
+              <div class="qr"><QrCode qr={qr} /></div>
               <div class="seclabel">Secret</div>
-              <div class="secret" data-testid="totp-secret">{groupSecret(secret)}</div>
+              <div class="secret" data-testid="totp-secret">{#each groupSecret(secret) as g, i (i)}<span class="grp">{g}</span>{/each}</div>
             </div>
             <div class="divide" aria-hidden="true"></div>
             <form class="half cred" onsubmit={confirm} aria-label="Confirm the authenticator app">
@@ -597,13 +638,15 @@
             <!-- #1418: checked server-side by beginPasskeyRegistration
                  before the browser is ever asked for anything -- same
                  fold as PasskeysOverlay's own 'adding' step. -->
-            <label class="seclabel" for="enrol-passkey-password">Password</label>
-            <input
-              id="enrol-passkey-password"
-              type="password"
-              autocomplete="current-password"
-              bind:value={password}
-            />
+            {#if askPassword}
+              <label class="seclabel" for="enrol-passkey-password">Password</label>
+              <input
+                id="enrol-passkey-password"
+                type="password"
+                autocomplete="current-password"
+                bind:value={password}
+              />
+            {/if}
             <p class="aside">When the setup is finished, this account is signed out
               everywhere else. You&rsquo;ll stay signed in here.</p>
             {#if codesLost}
@@ -619,7 +662,7 @@
             {:else}
               {#if error}<p class="error">{error}</p>{/if}
               <div class="center">
-                <button class="enter" type="submit" disabled={busy || !password}>
+                <button class="enter" type="submit" disabled={busy || (askPassword && !password)}>
                   {busy ? 'Waiting…' : 'Add passkey'}
                 </button>
               </div>
@@ -902,18 +945,17 @@
     margin-bottom: 10px;
   }
 
-  .qr canvas {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-
   .seclabel {
     display: block;
     font-size: 10px;
     color: var(--fg-dim);
     text-transform: uppercase;
     letter-spacing: 0.08em;
+  }
+
+  .grp {
+    display: inline-block;
+    margin-right: 0.5em;
   }
 
   .secret {

@@ -1,0 +1,3 @@
+# sha256 of MikroTik's chr-<CHR_VERSION>.img.zip, from download.mikrotik.com (#1615).
+# One file per version, named chr-<version>.sha256; the value is the hash alone.
+646764fb0a53e9b5a056cb9cf7420eb1629031096c7268c99fb9216c07f8e98c

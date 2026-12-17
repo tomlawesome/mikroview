@@ -14,8 +14,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/svelte'
 import { flushSync } from 'svelte'
+import { statsExtras } from '../lib/testing/fixtures'
 
 vi.mock('../lib/api', () => ({
+  fetchNetworks: vi.fn(async () => []),
+  fetchRouterAddresses: vi.fn(async () => ({ available: false, rules: [] })),
   fetchSetupStatus: vi.fn(async () => ({
     instance: { tlsEnabled: true, hosts: [], syslogPort: ':6514', syslogEnabled: true },
     sources: [],
@@ -123,6 +126,9 @@ vi.mock('../lib/api', () => ({
     ssoAvailable: false,
     signedInSince: new Date().toISOString(),
   })),
+  // #1445, #1446
+  unlockUser: vi.fn(),
+  allowNextSignIn: vi.fn(),
 }))
 
 import { appState } from '../lib/state.svelte'
@@ -140,6 +146,7 @@ import EngineRoom from './EngineRoom.svelte'
 
 function stats(overrides: Partial<Stats> = {}): Stats {
   return {
+    ...statsExtras(),
     total: 0,
     byAction: {},
     topRules: [],

@@ -19,6 +19,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/tomlawesome/mikroview/internal/portspec"
 )
 
 // Kind identifies which RouterOS data source a payload's records came
@@ -72,16 +74,21 @@ const (
 	// instead of the entries, which would not fit a push. See
 	// AddressListCount.
 	KindAddressListCount Kind = "address-list-count"
+	// KindInterfaceListMember is issue #1548's: /interface/list/member, one
+	// row per (list, interface), so an in-interface-list firewall or NAT
+	// rule can be judged against the WAN interface. See InterfaceListMember.
+	KindInterfaceListMember Kind = "interface-list-member"
 )
 
 // AddressListEntry mirrors /ip/firewall/address-list. Dynamic separates
 // operator-authored entries from ones a rule (e.g. a port-scan blocklist
 // action) generated -- see issue #186 step 4b.
 type AddressListEntry struct {
-	List    string `json:"list"`
-	Address string `json:"address"`
-	Comment string `json:"comment"`
-	Dynamic bool   `json:"dynamic"`
+	List           string `json:"list"`
+	Address        string `json:"address"`
+	Comment        string `json:"comment"`
+	CommentAltered bool   `json:"commentAltered,omitempty"` // see FilterRule.CommentAltered
+	Dynamic        bool   `json:"dynamic"`
 }
 
 // FilterRule mirrors one /ip/firewall/filter rule. Ordinal is RouterOS's
@@ -123,8 +130,8 @@ type AddressListEntry struct {
 //
 //   - DstAddress/SrcAddress are always JSON *strings*, unlike DstPort,
 //     in every shape RouterOS accepts: a bare address ("203.0.113.9"),
-//     a CIDR ("10.0.0.0/8"), a range ("10.0.0.1-10.0.0.5") and a negated
-//     form ("!10.0.0.0/8"). A bare IPv4 contains dots, so it cannot
+//     a CIDR ("198.51.100.0/24"), a range ("198.51.100.1-198.51.100.5") and a negated
+//     form ("!198.51.100.0/24"). A bare IPv4 contains dots, so it cannot
 //     serialise as a number the way a single port does. Absent when
 //     unset, which means "any address" -- not "no addresses", and the
 //     difference decides whether a rule covers an entry.
@@ -161,9 +168,21 @@ type AddressListEntry struct {
 //     reading Disabled documents below -- a push from a script that
 //     predates the field leaves it "", and the doors panel then lists
 //     the rule as it did before; re-pasting the script corrects it.
+//
+//apitype:export RouterFilterRule
 type FilterRule struct {
-	Ordinal         RouterOSInt      `json:"ordinal"`
-	Comment         string           `json:"comment"`
+	Ordinal RouterOSInt `json:"ordinal"`
+	// ID is RouterOS's own .id for the rule ("*1A"), kept exactly as sent
+	// (#1627): a rule with no comment of its own is found by it, and it is
+	// printed unquoted in a command, so validate holds it to that shape.
+	// "" means an older setup block that does not send it.
+	ID      string `json:"id"`
+	Comment string `json:"comment"`
+	// CommentAltered is true when ingest replaced an unsafe character in
+	// Comment with U+FFFD (#1632): Comment is then not the router's text,
+	// so no command may find the rule by it. Set only by the decoder; a
+	// pushed value is overwritten.
+	CommentAltered  bool             `json:"commentAltered,omitempty"`
 	Chain           string           `json:"chain"`
 	Action          string           `json:"action"`
 	SrcAddressList  string           `json:"srcAddressList"`
@@ -202,7 +221,53 @@ type FilterRule struct {
 	// refuse that router's whole filter page.
 	Packets RouterOSInt64 `json:"packets"`
 	Bytes   RouterOSInt64 `json:"bytes"`
+	// Dynamic marks a row RouterOS made, not the operator (#1577): with
+	// fasttrack on, a "special dummy rule to show fasttrack counters"
+	// sits first in the table. /export never lists it, so the row is kept
+	// and skipped wherever a rule is labelled, proposed or matched to an
+	// export. A push from an older script omits the key,
+	// which decodes as false; DynamicKnown tells that case apart.
+	Dynamic bool `json:"dynamic"`
+
+	// dynamicKeyAbsent is decode-time bookkeeping for DynamicKnown, set
+	// by UnmarshalJSON only when the pushed JSON carried no "dynamic"
+	// key. A struct literal leaves it false and so reads as known, the
+	// same default IPServiceEntry's dynamicKeyAbsent gives.
+	dynamicKeyAbsent bool
 }
+
+// UnmarshalJSON decodes one /ip/firewall/filter record and records
+// whether it carried a "dynamic" key at all (#1602 A3-F1). Like
+// IPServiceEntry.UnmarshalJSON it delegates to an alias type and keeps
+// its own strict decoder (DisallowUnknownFields), since encoding/json no
+// longer enforces decodeRecords' option once a type has its own
+// UnmarshalJSON.
+func (r *FilterRule) UnmarshalJSON(data []byte) error {
+	type filterRuleAlias FilterRule
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode((*filterRuleAlias)(r)); err != nil {
+		return err
+	}
+	var probe map[string]json.RawMessage
+	if err := json.Unmarshal(data, &probe); err != nil {
+		return err
+	}
+	if _, ok := probe["dynamic"]; !ok {
+		r.dynamicKeyAbsent = true
+	}
+	return nil
+}
+
+// IsDynamic reports a row RouterOS made, not the operator (#1577, #1590):
+// readers that count or group the operator's rules skip it.
+func (r FilterRule) IsDynamic() bool { return r.Dynamic }
+
+// DynamicKnown reports whether r's Dynamic is the router's own answer:
+// false for a record pushed by a setup script older than the "dynamic"
+// field (#1577), whose fasttrack dummy row then reads as an operator
+// rule and puts every later rule one place off (#1602 A3-F1).
+func (r FilterRule) DynamicKnown() bool { return !r.dynamicKeyAbsent }
 
 // NATRule mirrors one /ip/firewall/nat rule.
 //
@@ -234,9 +299,12 @@ type FilterRule struct {
 // names as plain strings (dots and names cannot become numbers), and
 // Disabled/Dynamic as plain bools where an absent key means false the
 // way FilterRule.Log already documents.
+//
+//apitype:export RouterNatRule
 type NATRule struct {
 	Ordinal         RouterOSInt      `json:"ordinal"`
 	Comment         string           `json:"comment"`
+	CommentAltered  bool             `json:"commentAltered,omitempty"` // see FilterRule.CommentAltered
 	Chain           string           `json:"chain"`
 	Action          string           `json:"action"`
 	LogPrefix       string           `json:"logPrefix"`
@@ -276,10 +344,11 @@ type ARPEntry struct {
 
 // WireguardInterface mirrors one /interface/wireguard interface.
 type WireguardInterface struct {
-	Name       string      `json:"name"`
-	Comment    string      `json:"comment"`
-	PublicKey  string      `json:"publicKey"`
-	ListenPort RouterOSInt `json:"listenPort"`
+	Name           string      `json:"name"`
+	Comment        string      `json:"comment"`
+	CommentAltered bool        `json:"commentAltered,omitempty"` // see FilterRule.CommentAltered
+	PublicKey      string      `json:"publicKey"`
+	ListenPort     RouterOSInt `json:"listenPort"`
 }
 
 // WireguardPeer mirrors one /interface/wireguard/peers entry.
@@ -351,6 +420,7 @@ type WireguardPeer struct {
 	AllowedAddress  RouterOSList `json:"allowedAddress"`
 	EndpointAddress string       `json:"endpointAddress"`
 	Comment         string       `json:"comment"`
+	CommentAltered  bool         `json:"commentAltered,omitempty"` // see FilterRule.CommentAltered
 
 	LastHandshake          string        `json:"lastHandshake,omitempty"`
 	CurrentEndpointAddress string        `json:"currentEndpointAddress,omitempty"`
@@ -363,15 +433,18 @@ type WireguardPeer struct {
 // IPAddressEntry mirrors one /ip/address entry -- issue #627: an
 // interface's own configured address, distinct from ARPEntry (what the
 // router has observed answering) and DHCPLease (what it handed out).
-// Address is the CIDR RouterOS shows (e.g. "192.168.1.1/24"); Network is
+// Address is the CIDR RouterOS shows (e.g. "192.0.2.1/24"); Network is
 // the address's own network property, not derived from it here, since
 // this package only decodes what a router says rather than recomputing
 // it.
+//
+//apitype:export RouterIPAddress
 type IPAddressEntry struct {
-	Address   string `json:"address"`
-	Network   string `json:"network"`
-	Interface string `json:"interface"`
-	Comment   string `json:"comment"`
+	Address        string `json:"address"`
+	Network        string `json:"network"`
+	Interface      string `json:"interface"`
+	Comment        string `json:"comment"`
+	CommentAltered bool   `json:"commentAltered,omitempty"` // see FilterRule.CommentAltered
 }
 
 // PPPActiveSession mirrors one /ppp/active row -- issue #874's second
@@ -648,6 +721,7 @@ type RawRule struct {
 	Ordinal        RouterOSInt   `json:"ordinal"`
 	Family         string        `json:"family"`
 	Comment        string        `json:"comment"`
+	CommentAltered bool          `json:"commentAltered,omitempty"` // see FilterRule.CommentAltered
 	Chain          string        `json:"chain"`
 	Action         string        `json:"action"`
 	SrcAddressList string        `json:"srcAddressList"`
@@ -675,7 +749,7 @@ const (
 //
 // LoadedAt is the router's own creation-time for the list's first entry,
 // in the router's local time and RouterOS's own format ("2026-10-01
-// 12:24:44" on 7.18 and later), or "" when the list is empty. Kept as
+// 12:24:44" on 7.23 and later), or "" when the list is empty. Kept as
 // the router wrote it: the router's clock and timezone are its own, and
 // reading it as an instant is the ledger's call, not the schema's.
 type AddressListCount struct {
@@ -683,6 +757,14 @@ type AddressListCount struct {
 	Family   string      `json:"family"`
 	Count    RouterOSInt `json:"count"`
 	LoadedAt string      `json:"loadedAt"`
+}
+
+// InterfaceListMember is one /interface/list/member row (#1548): the
+// interface Interface is in the list List. The doors panel reads these to
+// decide whether an in-interface-list rule covers the WAN interface.
+type InterfaceListMember struct {
+	List      string `json:"list"`
+	Interface string `json:"interface"`
 }
 
 // RouterOSInt decodes an integer that RouterOS's :serialize to=json may
@@ -765,6 +847,8 @@ type RouterOSPortSpec string
 // Absent decodes to nil, which means "unset" -- never "matches nothing".
 // A nil list marshals back as [] rather than null, so a JSON consumer
 // (the rule-table endpoints) always sees an array.
+//
+//apitype:as string[]
 type RouterOSList []string
 
 func (l *RouterOSList) UnmarshalJSON(data []byte) error {
@@ -818,7 +902,7 @@ func (p *RouterOSPortSpec) UnmarshalJSON(data []byte) error {
 	if f != math.Trunc(f) {
 		return fmt.Errorf("ingest: expected a whole port number, got %v", f)
 	}
-	if f < 0 || f > 65535 {
+	if f < 0 || f > portspec.Max {
 		return fmt.Errorf("ingest: port %v out of range", f)
 	}
 	*p = RouterOSPortSpec(strconv.FormatFloat(f, 'f', 0, 64))

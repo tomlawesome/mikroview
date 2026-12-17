@@ -10,58 +10,8 @@ import (
 	"time"
 
 	"github.com/tomlawesome/mikroview/internal/persist"
+	"github.com/tomlawesome/mikroview/internal/persist/persisttest"
 )
-
-// stallingSaveBackend blocks every Save call until released -- see
-// flags.stallingSaveBackend, the twin of this type.
-type stallingSaveBackend struct {
-	mu       sync.Mutex
-	release  chan struct{}
-	version  int64
-	inFlight int
-	maxIn    int
-}
-
-func newStallingSaveBackend() *stallingSaveBackend {
-	return &stallingSaveBackend{release: make(chan struct{})}
-}
-
-func (b *stallingSaveBackend) Load(ctx context.Context) (persist.Snapshot, error) {
-	return persist.Snapshot{}, nil
-}
-
-func (b *stallingSaveBackend) Save(ctx context.Context, payload []byte, expect int64) (int64, error) {
-	b.mu.Lock()
-	b.inFlight++
-	if b.inFlight > b.maxIn {
-		b.maxIn = b.inFlight
-	}
-	b.mu.Unlock()
-
-	select {
-	case <-b.release:
-	case <-ctx.Done():
-		b.mu.Lock()
-		b.inFlight--
-		b.mu.Unlock()
-		return 0, ctx.Err()
-	}
-
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.inFlight--
-	b.version++
-	return b.version, nil
-}
-
-func (b *stallingSaveBackend) Close() error     { return nil }
-func (b *stallingSaveBackend) Describe() string { return "stalling test backend" }
-
-func (b *stallingSaveBackend) maxInFlight() int {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.maxIn
-}
 
 // TestSeenDoesNotBlockOnAStuckBackend is #400's central proof for this
 // store, one of #377's three named copies: Seen used to hold r.mu across
@@ -69,13 +19,13 @@ func (b *stallingSaveBackend) maxInFlight() int {
 // Seen and every read behind it. With persist.WriteBehind, Seen only
 // ever encodes and hands the snapshot to the writer goroutine.
 func TestSeenDoesNotBlockOnAStuckBackend(t *testing.T) {
-	b := newStallingSaveBackend()
+	b := persisttest.NewStallingBackend()
 	r, err := OpenMACRegistryWithBackend(b)
 	if err != nil {
 		t.Fatalf("OpenMACRegistryWithBackend: %v", err)
 	}
 	defer func() {
-		close(b.release)
+		b.Release()
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		r.Close(ctx)
@@ -98,7 +48,7 @@ func TestSeenDoesNotBlockOnAStuckBackend(t *testing.T) {
 		t.Fatal("Seen/List blocked against a stalled backend -- the lock must never be held across a backend call")
 	}
 
-	if got := b.maxInFlight(); got > 1 {
+	if got := b.MaxInFlight(); got > 1 {
 		t.Errorf("%d concurrent Save calls reached the backend, want at most 1", got)
 	}
 }

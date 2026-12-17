@@ -9,13 +9,14 @@ import (
 	"time"
 
 	"github.com/tomlawesome/mikroview/internal/backupvault"
-	"github.com/tomlawesome/mikroview/internal/setup"
 )
 
 // routerBackupGeneration is one kept generation -- the shape round 44's
 // strip and newest-pair line are drawn from. Sizes/header are omitted
 // (via omitempty/omitzero) for whichever half of the pair has not
 // arrived yet, so the frontend can tell "not here" from "zero bytes".
+//
+//apitype:export RouterBackupGeneration
 type routerBackupGeneration struct {
 	ID              string    `json:"id"`
 	BackupArrivedAt time.Time `json:"backupArrivedAt,omitzero"`
@@ -38,6 +39,8 @@ type routerBackupGeneration struct {
 // strip). Missed/MissedIntervalSeconds/LastArrival together carry the
 // owner's 2026-09-05 decision: the interval is learned from arrivals,
 // not the scheduler line, and a router with one push has neither.
+//
+//apitype:export RouterBackupRouter
 type routerBackupRouter struct {
 	Device      string                   `json:"device"`
 	Generations []routerBackupGeneration `json:"generations"` // oldest first
@@ -52,6 +55,7 @@ type routerBackupRouter struct {
 	Missed          int                      `json:"missed"`
 }
 
+//apitype:export RouterBackupsResponse
 type routerBackupsResponse struct {
 	// Enabled reports whether a retention key is open and usable -- #394's
 	// "no key, no backups": with this false the drop box refuses every
@@ -88,7 +92,7 @@ type routerBackupsResponse struct {
 	// Transport is the "deliver by" row (#1494): a live read of the same
 	// store handleSetupCommands renders from, so the group needs no second
 	// fetch.
-	Transport string `json:"transport"`
+	Transport BackupTransport `json:"transport"`
 }
 
 func toRouterBackupGeneration(g backupvault.Generation) routerBackupGeneration {
@@ -143,8 +147,7 @@ func toRouterBackupGenerations(gens []backupvault.Generation) []routerBackupGene
 // like the disk group's own state and key rows beside it -- a viewer
 // never sees this group at all.
 func (s *Server) handleRouterBackupsList(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 
@@ -153,11 +156,11 @@ func (s *Server) handleRouterBackupsList(w http.ResponseWriter, r *http.Request)
 		KeyUnreadable: s.SetupInstance.BackupKeyUnreadable,
 		Routers:       []routerBackupRouter{},
 		Port:          s.SetupInstance.BackupPortNow(),
-		Transport:     setup.BackupTransportSFTP,
+		Transport:     BackupTransportSFTP,
 		LowSpace:      s.Vault.LowSpace(),
 	}
 	if s.Setup != nil {
-		resp.Transport = s.Setup.BackupTransport()
+		resp.Transport = BackupTransport(s.Setup.BackupTransport())
 	}
 	resp.Lock = s.vaultLockStatus(r, time.Now())
 	if !s.Vault.Enabled() {
@@ -184,15 +187,14 @@ func (s *Server) handleRouterBackupsList(w http.ResponseWriter, r *http.Request)
 // "rsc" (routerbackups' own vocabulary, not a file extension the caller
 // gets to invent).
 func (s *Server) handleRouterBackupDownload(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	device := r.PathValue("device")
 	generation := r.PathValue("generation")
 	kind := r.PathValue("kind")
 	if kind != backupvault.KindBackup && kind != backupvault.KindRsc {
-		http.Error(w, "kind must be \"backup\" or \"rsc\"", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "kind must be \"backup\" or \"rsc\"")
 		return
 	}
 
@@ -208,7 +210,7 @@ func (s *Server) handleRouterBackupDownload(w http.ResponseWriter, r *http.Reque
 
 	data, err := s.Vault.Open(device, generation, kind)
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "not found")
 		return
 	}
 
@@ -254,7 +256,7 @@ func (s *Server) handleRouterBackupProtect(w http.ResponseWriter, r *http.Reques
 	}
 	var req routerBackupKeepRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	now := time.Now()
@@ -293,7 +295,7 @@ func (s *Server) handleRouterBackupComment(w http.ResponseWriter, r *http.Reques
 	}
 	var req routerBackupKeepRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	if err := s.Vault.SetComment(device, generation, req.Comment); err != nil {
@@ -306,14 +308,13 @@ func (s *Server) handleRouterBackupComment(w http.ResponseWriter, r *http.Reques
 
 // keepRequest is the gate and the path values the three share.
 func (s *Server) keepRequest(w http.ResponseWriter, r *http.Request) (device, generation string, ok bool) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return "", "", false
 	}
 	device = r.PathValue("device")
 	generation = r.PathValue("generation")
 	if device == "" || generation == "" {
-		http.Error(w, "invalid request path", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "invalid request path")
 		return "", "", false
 	}
 	return device, generation, true
@@ -324,14 +325,14 @@ func (s *Server) keepRequest(w http.ResponseWriter, r *http.Request) (device, ge
 func writeRouterBackupKeepError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, backupvault.ErrBadComment):
-		http.Error(w, fmt.Sprintf("say why you are keeping it -- 1 to %d characters, on one line", backupvault.MaxCommentRunes), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, fmt.Sprintf("say why you are keeping it -- 1 to %d characters, on one line", backupvault.MaxCommentRunes))
 	case errors.Is(err, backupvault.ErrNotFound):
-		http.Error(w, "not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "not found")
 	case errors.Is(err, backupvault.ErrAlreadyProtected):
-		http.Error(w, "that backup is already kept", http.StatusConflict)
+		writeProblem(w, http.StatusConflict, "that backup is already kept")
 	case errors.Is(err, backupvault.ErrDisabled):
-		http.Error(w, "the router-backup vault is not enabled", http.StatusConflict)
+		writeProblem(w, http.StatusConflict, "the router-backup vault is not enabled")
 	default:
-		http.Error(w, "the vault refused that", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "the vault refused that")
 	}
 }

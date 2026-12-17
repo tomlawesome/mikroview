@@ -5,10 +5,15 @@
   // detail"), ported from the prototype's tuneBody. The lead counts what
   // the push read; the rule list (chain · action · rule · why it matters
   // · prefix) proposes the rules that log nothing on a boundary nobody
-  // watches, a checkbox each and every one ticked to start; the tagging
-  // block below it (or "# nothing ticked"); Copy — N rules, "Safe to
-  // paste again; it sets, never adds."; and the observation line: quiet
-  // until Copy, waiting after, counting once the first new prefix lands.
+  // watches and, since #1529, the rules still logging under the setup
+  // guide's one name per action (D|drop|), which it renames; the lead
+  // counts the two apart; a checkbox each and every one ticked to start,
+  // except a rule the push gives no way to find on the router, which is
+  // listed with its checkbox disabled and a hint saying why (#1627);
+  // the tagging block below it (or "# nothing ticked"); Copy — N rules,
+  // "Safe to paste again; it sets, never adds."; and the observation
+  // line: quiet until Copy, waiting after, counting once the first new
+  // prefix lands.
   //
   // The proposal is read from MikroView's own copy of the pushed rule
   // table (fetchRouterRules -- the store, never the router), and the
@@ -23,7 +28,7 @@
   import { CopyFlash } from '../../lib/copyFlash.svelte'
   import { wizardState } from '../../lib/wizard.svelte'
   import { wizardRun } from '../../lib/wizardRun.svelte'
-  import { proposeRules, tagBlock, type TuneRule } from '../../lib/wizardTune'
+  import { matcherFor, proposeRules, tagBlock, type TuneRule } from '../../lib/wizardTune'
 
   // The router this run is about; a walk with no router record yet reads
   // the first device whose push carried a rule table.
@@ -38,7 +43,7 @@
 
   // One read of the rule table per visit to the step; the proposal is
   // fixed from there, and the ticks start all on (the prototype's
-  // chosen set).
+  // chosen set) bar the rules no command can find.
   $effect(() => {
     if (!device) return
     let stale = false
@@ -46,7 +51,11 @@
       .then((t) => {
         if (stale) return
         table = t
-        chosen = new Set(proposeRules(t.rules).rules.map((r) => r.ordinal))
+        chosen = new Set(
+          proposeRules(t.rules, t.prefixes ?? {}, t.renames ?? [])
+            .rules.filter((r) => matcherFor(t.rules, r) !== '')
+            .map((r) => r.ordinal),
+        )
       })
       .catch(() => {
         if (!stale) table = { available: false, rules: [] }
@@ -57,13 +66,15 @@
   })
 
   const ev = $derived(wizardRun.evidence)
-  const proposal = $derived(proposeRules(table?.rules ?? []))
+  const proposal = $derived(proposeRules(table?.rules ?? [], table?.prefixes ?? {}, table?.renames ?? []))
+  const renaming = $derived(proposal.rules.filter((r) => r.renames).length)
+  const dark = $derived(proposal.rules.length - renaming)
+  const unaddressable = $derived(new Set(proposal.rules.filter((r) => matcherFor(table?.rules ?? [], r) === '').map((r) => r.ordinal)))
   const chosenRules = $derived(proposal.rules.filter((r) => chosen.has(r.ordinal)))
   const block = $derived(table ? tagBlock(table.rules, chosenRules) : '')
   const copied = $derived(wizardRun.tuneCopied)
 
   function toggle(r: TuneRule) {
-    if (copied) return
     const next = new Set(chosen)
     if (next.has(r.ordinal)) next.delete(r.ordinal)
     else next.add(r.ordinal)
@@ -78,7 +89,7 @@
   let copying = false
 
   async function copy() {
-    if (copied || copying || chosenRules.length === 0) return
+    if (copying || chosenRules.length === 0) return
     // Snapshot before the await: a rule toggled while the write is pending
     // must not change what was copied or what the count starts from. A
     // double-click during the await copies once.
@@ -104,16 +115,48 @@
 {:else if !table}
   <h3>Tag firewall rules</h3>
 {:else}
-  <h3>{proposal.rules.length} rules log nothing.</h3>
-  <p class="hint">
-    The push read {proposal.total} rules; {proposal.alreadyLog} already log. These {proposal.rules.length} sit on boundaries
-    nobody watches — a rule, but no line. Tick the ones to tag; this is the only second paste.
-  </p>
+  {#if renaming === 0}
+    <h3>{dark} rules log nothing.</h3>
+    <p class="hint">
+      The push read {proposal.total} rules; {proposal.alreadyLog} already log. These {dark} sit on boundaries nobody watches —
+      a rule, but no line. Tick the ones to tag; this is the only second paste.
+    </p>
+  {:else if dark > 0}
+    <h3>{dark} rules log nothing; {renaming} share a name.</h3>
+    <p class="hint">
+      The push read {proposal.total} rules; {proposal.alreadyLog} already log. These {dark} sit on boundaries nobody watches —
+      a rule, but no line. The other {renaming} log under the setup guide's one name per action, so a line cannot say which
+      rule wrote it. Tick the ones to tag; this is the only second paste.
+    </p>
+  {:else}
+    <h3>{renaming} rules share a name.</h3>
+    <p class="hint">
+      The push read {proposal.total} rules; {proposal.alreadyLog} already log, {renaming} of them under the setup guide's one
+      name per action, so a line cannot say which rule wrote it. Tick the ones to rename; this is the only second paste.
+    </p>
+  {/if}
+  {#if unaddressable.size > 0}
+    <p class="hint">
+      Rules that cannot be ticked have no comment of their own, or have a comment shared with another rule.
+      This router is still running an older setup block, so its push does not send each rule's id.
+      Paste the setup block again on the router (Run setup…), wait for its next push (about 20 minutes), then open this
+      step again. Or give the rule a comment no other rule has.
+    </p>
+  {/if}
   <div class="rules">
     <div class="h"><span></span><span>chain</span><span>action</span><span>rule</span><span>why it matters</span><span>prefix</span></div>
     {#each proposal.rules as r (r.ordinal)}
       <label class:lit={ev.tagged && chosen.has(r.ordinal)}>
-        <input type="checkbox" checked={chosen.has(r.ordinal)} disabled={copied} onchange={() => toggle(r)} />
+        <!-- A click sent by a script gets past disabled, so it is cancelled too. -->
+        <input
+          type="checkbox"
+          checked={chosen.has(r.ordinal)}
+          disabled={unaddressable.has(r.ordinal)}
+          onclick={(e) => {
+            if (unaddressable.has(r.ordinal)) e.preventDefault()
+          }}
+          onchange={() => toggle(r)}
+        />
         <span class="mono">{r.chain}</span>
         <span class="act {r.action}">{r.action}</span>
         <span>{r.comment || `rule ${r.ordinal}`}</span>
@@ -124,8 +167,8 @@
   </div>
   <pre class="script tagblock" aria-label="Tagging block">{#if block}{block}{:else}<span class="sec"># nothing ticked</span>{/if}</pre>
   <div class="copyrow">
-    <button type="button" class="primary" disabled={copied || chosenRules.length === 0} onclick={copy}>
-      {flash.label('tune', copied ? 'Copied' : `Copy — ${chosenRules.length} rule${chosenRules.length === 1 ? '' : 's'}`, { copied: 'Copied', failed: 'copy failed' })}
+    <button type="button" class="primary" disabled={chosenRules.length === 0} onclick={copy}>
+      {flash.label('tune', `Copy — ${chosenRules.length} rule${chosenRules.length === 1 ? '' : 's'}`, { copied: 'Copied', failed: 'copy failed' })}
     </button>
     <span class="note">Safe to paste again; it sets, never adds.</span>
   </div>

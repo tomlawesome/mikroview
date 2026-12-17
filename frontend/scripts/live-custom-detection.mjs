@@ -15,9 +15,7 @@
 // Shares one instance with every other scenario here, so it uses its own
 // source address and destination port, and cleans up after itself.
 
-import { session, check, done, feedRaw, waitForFlag } from './live-browser.mjs'
-
-const URL_BASE = process.env.MV_URL
+import { session, check, done, feedRaw, waitForFlag, api } from './live-browser.mjs'
 
 // Unique to this scenario, so nothing another scenario feeds can be
 // mistaken for what this one is watching for.
@@ -27,27 +25,11 @@ const RULE = 'live-custom-detection'
 
 const { page } = await session()
 
-async function api(method, path_, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path_}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  const text = await res.text()
-  let parsed = null
-  try {
-    parsed = text ? JSON.parse(text) : null
-  } catch {
-    parsed = null
-  }
-  return { status: res.status(), body: parsed, text }
-}
-
 const created = []
 
 // --- authoring a detector ----------------------------------------------
 
-const detector = await api('POST', '/api/definitions', {
+const detector = await api(page.request, 'POST', '/api/definitions', {
   name: 'live-custom-detection watch',
   intent: 'detection',
   detection: {
@@ -114,7 +96,7 @@ check(
 // The detail sentence is the operator's template, rendered -- the
 // placeholder set is closed and resolved at create time, so a template
 // that reached this point must render.
-const flagged = await api('GET', '/api/flags')
+const flagged = await api(page.request, 'GET', '/api/flags')
 const detail = (flagged.body?.flags ?? []).find((f) => f.target === SOURCE && f.type === detectorID)?.detail
 check(
   detail === `4 attempts against port ${PORT} from ${SOURCE}`,
@@ -129,7 +111,7 @@ check(
   detector.body?.replay?.known === true && detector.body?.replay?.capable === true,
   `the detector declares itself replayable (${JSON.stringify(detector.body?.replay)})`,
 )
-const replay = await api('POST', `/api/definitions/${encodeURIComponent(detectorID)}/replay`, {})
+const replay = await api(page.request, 'POST', `/api/definitions/${encodeURIComponent(detectorID)}/replay`, {})
 check(replay.status === 200, `replay answers over the stored corpus (${replay.status})`)
 check(
   Boolean(replay.body?.receipt) !== Boolean(replay.body?.decline),
@@ -143,7 +125,7 @@ check(
 // raised points at, which the flag raised above makes concrete here
 // rather than hypothetical (#612).
 const RENAMED = 'live-custom-detection renamed'
-const renamed = await api('PUT', `/api/definitions/${encodeURIComponent(detectorID)}`, { name: RENAMED })
+const renamed = await api(page.request, 'PUT', `/api/definitions/${encodeURIComponent(detectorID)}`, { name: RENAMED })
 check(renamed.status === 200, `a custom detection is renamed (${renamed.status} ${renamed.text.slice(0, 200)})`)
 check(renamed.body?.name === RENAMED, `the new name is what comes back (${JSON.stringify(renamed.body?.name)})`)
 check(renamed.body?.id === detectorID, 'the rename kept its id, so the flag it already raised still resolves')
@@ -153,11 +135,11 @@ check(
   `the rename left the detector itself alone (${JSON.stringify(renamed.body?.detection)} ${JSON.stringify(renamed.body?.params)})`,
 )
 
-const stillThere = await api('GET', `/api/definitions/${encodeURIComponent(detectorID)}`)
+const stillThere = await api(page.request, 'GET', `/api/definitions/${encodeURIComponent(detectorID)}`)
 check(stillThere.body?.name === RENAMED, 'the rename was stored, not just echoed back')
 
 // A shipped definition's name comes from the binary, so it still refuses.
-const shippedRename = await api('PUT', '/api/definitions/port_scan', { name: 'my port scan' })
+const shippedRename = await api(page.request, 'PUT', '/api/definitions/port_scan', { name: 'my port scan' })
 check(shippedRename.status === 400, `a shipped definition still refuses to be renamed (${shippedRename.status})`)
 
 // --- the refusals and the disclosure ------------------------------------
@@ -165,7 +147,7 @@ check(shippedRename.status === 400, `a shipped definition still refuses to be re
 // A template naming a placeholder this detector could never resolve is
 // refused before anything is stored, rather than failing at the moment it
 // should have fired.
-const badTemplate = await api('POST', '/api/definitions', {
+const badTemplate = await api(page.request, 'POST', '/api/definitions', {
   name: 'live-custom-detection bad template',
   intent: 'detection',
   detection: {
@@ -184,7 +166,7 @@ check(
 
 // A detector that cannot be narrowed is accepted -- watching one source
 // is a legitimate question -- but says plainly what it costs.
-const broad = await api('POST', '/api/definitions', {
+const broad = await api(page.request, 'POST', '/api/definitions', {
   name: 'live-custom-detection broad',
   intent: 'detection',
   detection: {
@@ -207,11 +189,11 @@ check(
 // --- cleanup ------------------------------------------------------------
 
 for (const id of created) {
-  const removed = await api('DELETE', `/api/definitions/${encodeURIComponent(id)}`)
+  const removed = await api(page.request, 'DELETE', `/api/definitions/${encodeURIComponent(id)}`)
   check(removed.status === 204, `the custom detection ${id} is deleted (${removed.status})`)
 }
 
-const finalList = await api('GET', '/api/definitions')
+const finalList = await api(page.request, 'GET', '/api/definitions')
 const leftovers = (finalList.body?.definitions ?? []).filter((d) =>
   (d.name ?? '').startsWith('live-custom-detection'),
 )

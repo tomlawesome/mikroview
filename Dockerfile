@@ -16,7 +16,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # --- backend build ----------------------------------------------------------
-FROM golang:1.27.4-alpine AS backend
+FROM golang:1.27.5-alpine AS backend
 WORKDIR /src
 # #1202: fetch gauntlet straight from GitHub, never via the public Go proxy
 # or checksum database (that would publish the version permanently).
@@ -27,7 +27,7 @@ RUN apk add --no-cache git
 RUN go mod download
 COPY . .
 COPY --from=frontend /src/frontend/dist ./web/dist
-# VERSION is passed by .github/workflows/docker.yml as the short commit
+# VERSION is passed by the GitLab publish pipeline as the short commit
 # SHA it's building from -- stamped into the binary so it can identify
 # itself at boot (see main.go's version var and logVersionAndMigration).
 # Left at its default for a plain `docker build` with no --build-arg,

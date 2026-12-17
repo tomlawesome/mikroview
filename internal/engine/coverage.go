@@ -32,6 +32,8 @@ import (
 
 // CoverageState is what can be said about whether any pushed firewall
 // rule could produce an event matching an entry.
+//
+//apitype:export WatchlistCoverage
 type CoverageState string
 
 const (
@@ -119,6 +121,11 @@ func coverageForEntry(entry watchlist.Entry, rulesByDevice map[string][]ingest.F
 			// observed read of a boundary uses (fall.svelte.ts), so the
 			// two agree by construction once an entry names a boundary.
 			if !entry.Boundary.Empty() && !entry.Boundary.Matches(rule.Chain, rule.InInterface, rule.OutInterface) {
+				continue
+			}
+			// The fasttrack dummy row is RouterOS's, not the operator's
+			// (#1590): it is no rule for "rules exist but none log".
+			if rule.IsDynamic() {
 				continue
 			}
 			sawRule = true

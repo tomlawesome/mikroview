@@ -26,6 +26,8 @@ type baselineExpectedRequest struct {
 // register decides, not what the map draws, and shipping them would
 // invite a caller to re-derive establishment in the browser against a
 // threshold the server did not use.
+//
+//apitype:export OffBaselineLine
 type offBaselineLine struct {
 	Key   string `json:"key"`
 	SrcIP string `json:"srcIp"`
@@ -44,7 +46,7 @@ type offBaselineLine struct {
 	// Outcome is "accept" or "drop" -- the worst verdict this line drew
 	// today, since colour is the verdict and a line refused once has been
 	// refused.
-	Outcome string `json:"outcome"`
+	Outcome baseline.Outcome `json:"outcome"`
 }
 
 // offBaselineResponse is the whole answer to GET /api/baseline/off.
@@ -53,6 +55,8 @@ type offBaselineLine struct {
 // the browser can say "3 of the last 14 days" using the numbers the
 // server actually applied, and cannot drift into describing a threshold
 // nobody used.
+//
+//apitype:export OffBaselineResponse
 type offBaselineResponse struct {
 	Config      baseline.Config   `json:"config"`
 	GeneratedAt int64             `json:"generatedAt"`
@@ -110,9 +114,9 @@ func (s *Server) handleBaselineOff(w http.ResponseWriter, r *http.Request) {
 		if first.IsZero() {
 			first = l.LastSeen
 		}
-		outcome := string(l.OutcomeToday)
+		outcome := l.OutcomeToday
 		if outcome == "" {
-			outcome = string(baseline.OutcomeAccept)
+			outcome = baseline.OutcomeAccept
 		}
 		out = append(out, offBaselineLine{
 			Key:            l.Key,
@@ -166,7 +170,7 @@ func (s *Server) handleBaselineOff(w http.ResponseWriter, r *http.Request) {
 // feed has never shown would invent traffic rather than record it.
 func (s *Server) handleBaselineExpectedPut(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 
@@ -174,25 +178,26 @@ func (s *Server) handleBaselineExpectedPut(w http.ResponseWriter, r *http.Reques
 	// audit trail below, so it is checked before it is used for anything.
 	key := r.PathValue("key")
 	if err := baseline.ValidateKey(key); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	var req baselineExpectedRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 
 	l, err := s.Baseline.Expect(key, req.Reason, auditActor(r))
 	if errors.Is(err, baseline.ErrUnknownLine) {
-		http.Error(w, "not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "not found")
 		return
 	}
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	flushAdminWrite(r, "baseline.expected", s.Baseline.Flush)
 	// The stored reason, not the request's: what went on the record is
 	// what the audit line should say.
 	s.Audit.Record(auditActor(r), "baseline.expected", l.Key, "reason="+l.Expected.Reason)
@@ -210,19 +215,20 @@ func (s *Server) handleBaselineExpectedPut(w http.ResponseWriter, r *http.Reques
 // documents.
 func (s *Server) handleBaselineExpectedDelete(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
-		http.Error(w, "user role required", http.StatusForbidden)
+		writeProblem(w, http.StatusForbidden, "user role required")
 		return
 	}
 
 	key := r.PathValue("key")
 	if err := baseline.ValidateKey(key); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if !s.Baseline.Unexpect(key) {
-		http.Error(w, "not found", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "not found")
 		return
 	}
+	flushAdminWrite(r, "baseline.unexpected", s.Baseline.Flush)
 	s.Audit.Record(auditActor(r), "baseline.unexpected", key, "")
 	w.WriteHeader(http.StatusNoContent)
 }

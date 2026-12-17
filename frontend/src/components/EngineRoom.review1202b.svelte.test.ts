@@ -28,8 +28,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/svelte'
 import { flushSync } from 'svelte'
+import { statsExtras } from '../lib/testing/fixtures'
 
 vi.mock('../lib/api', () => ({
+  fetchNetworks: vi.fn(async () => []),
+  fetchRouterAddresses: vi.fn(async () => ({ available: false, rules: [] })),
   INCORRECT_PASSWORD: 'incorrect password',
   USER_DELETED_TOKENS_REMAIN: "kai was deleted, but their tokens were not revoked. Revoke that account's tokens by hand.",
   fetchSetupStatus: vi.fn(async () => ({
@@ -141,6 +144,9 @@ vi.mock('../lib/api', () => ({
     ssoAvailable: false,
     signedInSince: new Date().toISOString(),
   })),
+  // #1445, #1446
+  unlockUser: vi.fn(),
+  allowNextSignIn: vi.fn(),
 }))
 
 import { appState } from '../lib/state.svelte'
@@ -158,6 +164,7 @@ import EngineRoom from './EngineRoom.svelte'
 
 function stats(overrides: Partial<Stats> = {}): Stats {
   return {
+    ...statsExtras(),
     total: 0,
     byAction: {},
     topRules: [],

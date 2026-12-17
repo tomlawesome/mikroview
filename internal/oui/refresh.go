@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/tomlawesome/mikroview/internal/atomicfile"
 )
 
 // Refresh fetches the registry and replaces the table.
@@ -131,12 +133,12 @@ func (r *Registry) loadCache() {
 	r.log.Info(describe(len(cf.Entries), "loaded from the local cache"))
 }
 
-// saveCache writes the current table atomically (temp file in the same
-// directory, 0600, rename) so a crash mid-write cannot leave a
-// half-written cache that the next start would read as a short
-// registry. A write failure is logged and otherwise ignored: the
-// running instance still has its table, and the only cost is a
-// re-download next start.
+// saveCache writes the current table atomically (internal/atomicfile:
+// temp file in the same directory, 0600, fsync, rename) so a crash
+// mid-write cannot leave a half-written cache that the next start
+// would read as a short registry. A write failure is logged and
+// otherwise ignored: the running instance still has its table, and the
+// only cost is a re-download next start.
 func (r *Registry) saveCache() {
 	if r.cachePath == "" {
 		return
@@ -153,34 +155,13 @@ func (r *Registry) saveCache() {
 		r.log.Warn(fmt.Sprintf("IEEE MA-L registry: cannot create %s (%v) -- the registry will be re-downloaded on the next start", dir, err))
 		return
 	}
-	tmp, err := os.CreateTemp(dir, ".oui-cache-*")
+	// Same bytes the json.Encoder wrote before, trailing newline included.
+	data, err := json.Marshal(cf)
 	if err != nil {
-		r.log.Warn(fmt.Sprintf("IEEE MA-L registry: cannot write the cache (%v) -- the registry will be re-downloaded on the next start", err))
-		return
-	}
-	tmpName := tmp.Name()
-	defer func() { _ = os.Remove(tmpName) }() // no-op once the rename below succeeds
-
-	if err := tmp.Chmod(0o600); err != nil {
-		_ = tmp.Close()
-		r.log.Warn(fmt.Sprintf("IEEE MA-L registry: cannot set cache permissions (%v) -- cache not written", err))
-		return
-	}
-	if err := json.NewEncoder(tmp).Encode(cf); err != nil {
-		_ = tmp.Close()
 		r.log.Warn(fmt.Sprintf("IEEE MA-L registry: cannot encode the cache (%v) -- cache not written", err))
 		return
 	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		r.log.Warn(fmt.Sprintf("IEEE MA-L registry: cannot flush the cache (%v) -- cache not written", err))
-		return
-	}
-	if err := tmp.Close(); err != nil {
-		r.log.Warn(fmt.Sprintf("IEEE MA-L registry: cannot close the cache (%v) -- cache not written", err))
-		return
-	}
-	if err := os.Rename(tmpName, r.cachePath); err != nil {
-		r.log.Warn(fmt.Sprintf("IEEE MA-L registry: cannot replace the cache (%v) -- cache not written", err))
+	if err := atomicfile.WriteFile(r.cachePath, append(data, '\n'), 0o600); err != nil {
+		r.log.Warn(fmt.Sprintf("IEEE MA-L registry: cannot write the cache (%v) -- the registry will be re-downloaded on the next start", err))
 	}
 }

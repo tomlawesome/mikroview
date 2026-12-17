@@ -76,6 +76,8 @@ const (
 )
 
 // Direction is which traffic a list's rules drop.
+//
+//apitype:export BlocklistDirection
 type Direction string
 
 const (
@@ -87,6 +89,8 @@ const (
 )
 
 // Refresh is how often the router fetches a list again.
+//
+//apitype:export BlocklistRefresh
 type Refresh string
 
 const (

@@ -65,7 +65,7 @@ func TestSecondFactorStepAcceptsAValidCodeAndRefusesWrongAndExpired(t *testing.T
 	w := bootstrap(t, Opts{})
 	admin := w.admin
 	first := func() (*client, resp) {
-		c := w.a.client()
+		c := w.a.usualBrowser(admin)
 		return c, c.post("/api/auth/login", map[string]string{"username": admin.name, "password": admin.pass})
 	}
 
@@ -280,10 +280,11 @@ func TestPasswordChangeAndLogoutAllEndTheOtherSessions(t *testing.T) {
 	wantProblem(t, "logout-all with a wrong password", caller.post("/api/auth/logout-all", map[string]string{"password": "nope-nope-nope"}), 401, "invalid-credentials")
 }
 
-// #1202 B2.15: sign-in from a new browser succeeds and sets a
-// gate_known_browser cookie; the audit log gains a user.login record whose
-// detail mentions the unusual signal; nothing is refused.
-func TestSignInFromANewBrowserIsFlaggedInTheAuditLogAndNotRefused(t *testing.T) {
+// #1202 B2.15 as #1446 changed it: a first sign-in sets a gate_known_browser
+// cookie; a later one from a browser without it is refused with 403
+// sign-in-refused, and the audit log gains a record whose detail mentions the
+// unusual signal.
+func TestSignInFromANewBrowserIsRefusedAndRecordedInTheAuditLog(t *testing.T) {
 	t.Parallel()
 	w := bootstrap(t, Opts{})
 	u := w.enrolled(t, "traveller", "user")
@@ -296,10 +297,10 @@ func TestSignInFromANewBrowserIsFlaggedInTheAuditLogAndNotRefused(t *testing.T) 
 	_ = c1
 
 	// A second browser: an empty cookie jar.
-	_, r = w.signIn(t, u, u.recovery(t))
-	wantStatus(t, "second, unfamiliar browser (nothing is refused)", r, 200)
-	if r.cookie("gate_known_browser") == nil {
-		t.Error("no gate_known_browser cookie for the new browser")
+	_, r = w.signInNewBrowser(t, u, u.recovery(t))
+	wantHeld(t, "second, unfamiliar browser", r)
+	if r.cookie("gate_known_browser") != nil {
+		t.Error("the refused browser was given a gate_known_browser cookie")
 	}
 
 	a := w.c.get("/api/audit")
@@ -324,7 +325,7 @@ func TestSignInFromANewBrowserIsFlaggedInTheAuditLogAndNotRefused(t *testing.T) 
 				}
 			}
 			joined := strings.Join(text, " | ")
-			if containsAll(joined, "user.login", u.name, "unusual=") {
+			if containsAll(joined, "user.login_refused", u.name, "unusual=") {
 				found = true
 			}
 			for _, f := range x {
@@ -334,6 +335,6 @@ func TestSignInFromANewBrowserIsFlaggedInTheAuditLogAndNotRefused(t *testing.T) 
 	}
 	walk(any_)
 	if !found {
-		t.Errorf("no user.login audit record for %s mentioning the unusual signal (unusual=...):\n%s", u.name, a.Body)
+		t.Errorf("no user.login_refused audit record for %s mentioning the unusual signal (unusual=...):\n%s", u.name, a.Body)
 	}
 }

@@ -32,7 +32,7 @@
 // the navigation that caused it (the trap live-topography-edges.mjs
 // records at length).
 
-import { session, feedSyslog, check, responsive, done, goTo, waitForStreamRows } from './live-browser.mjs'
+import { session, feedSyslog, check, responsive, done, goTo, waitForStreamRows, apiUrl } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 // Enough traffic that the hourline has an hour to talk about at all --
@@ -40,11 +40,6 @@ const { page, consoleErrors } = await session()
 // not the page the design was drawn against.
 feedSyslog(60, 'warm-restart')
 await waitForStreamRows(page, 20)
-
-/** apiUrl resolves a path against the page's own origin, for page.request. */
-function apiUrl(path) {
-  return new URL(path, page.url()).toString()
-}
 
 // Mirrors lib/format.ts's formatHM, the same way live-metrics-views.mjs
 // does: Node and the browser share one OS clock and timezone in this
@@ -57,7 +52,7 @@ function hmLabel(iso) {
 }
 
 // --- What the server actually says about its own start -------------------
-const statsRes = await page.request.get(apiUrl('/api/stats'))
+const statsRes = await page.request.get(apiUrl(page, '/api/stats'))
 check(statsRes.ok(), `GET /api/stats responds -- status ${statsRes.status()}`)
 const stats = await statsRes.json()
 

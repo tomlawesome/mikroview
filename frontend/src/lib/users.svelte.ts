@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import {
+  allowNextSignIn,
   clearUserPasskeys,
   clearUserTOTP,
   createUser,
   deleteUser,
   fetchUsers,
   resetUserPassword,
+  unlockUser,
   USER_DELETED_TOKENS_REMAIN,
 } from './api'
-import type { PasswordResetCode, UserSummary } from './types'
+import type { AllowedSignIn, PasswordResetCode, UserSummary } from './types'
 
 // Admin-only account management (issue #133) -- its own small state
 // module, matching tokens.svelte.ts rather than growing authState, which
@@ -17,8 +19,16 @@ import type { PasswordResetCode, UserSummary } from './types'
 class UsersState {
   list = $state<UserSummary[]>([])
 
+  // Settings re-reads the list every minute (#1445), so a read can still
+  // be out when something here changes the list. Only the newest may
+  // write it: an older answer would put back a lockout just lifted, a
+  // person just removed, or the whole list after a sign-out.
+  private newest = 0
+
   async refresh() {
-    this.list = await fetchUsers()
+    const mine = ++this.newest
+    const list = await fetchUsers()
+    if (mine === this.newest) this.list = list
   }
 
   // role defaults to 'user' so an existing caller creates exactly the
@@ -35,8 +45,8 @@ class UsersState {
     return null
   }
 
-  // The four admin actions on another account (remove, resetPassword,
-  // clearFactor, clearPasskeys) take the calling admin's own password
+  // The admin actions on another account (remove, resetPassword,
+  // clearFactor, clearPasskeys, unlock, allowNextSignIn) take the calling admin's own password
   // (#1202 U8) and pass it straight to api.ts: this module is a
   // long-lived singleton, so none of them keeps a copy.
   //
@@ -78,6 +88,22 @@ class UsersState {
     return null
   }
 
+  // #1445 and #1446. Refreshed for clearFactor's reason: the pills and
+  // lines a row shows are the server's answer.
+  async unlock(id: string, password: string): Promise<string | null> {
+    const err = await unlockUser(id, password)
+    if (err) return err
+    await this.refresh()
+    return null
+  }
+
+  async allowNextSignIn(id: string, password: string): Promise<AllowedSignIn | string> {
+    const result = await allowNextSignIn(id, password)
+    if (typeof result === 'string') return result
+    await this.refresh()
+    return result
+  }
+
   async remove(id: string, password: string): Promise<string | null> {
     const err = await deleteUser(id, password)
     // #1202 U12: the account WAS deleted but its tokens were not revoked.
@@ -92,6 +118,7 @@ class UsersState {
     // result. (The token list can -- deletion revokes that account's
     // tokens -- but TokensOverlay refreshes on open, so it never shows
     // a stale row.)
+    this.newest++
     this.list = this.list.filter((u) => u.id !== id)
     return null
   }
@@ -101,6 +128,7 @@ class UsersState {
   // rendered by EngineRoom with no role guard of its own -- it must not
   // still be sitting there for whoever signs in next on this tab.
   reset() {
+    this.newest++
     this.list = []
   }
 }

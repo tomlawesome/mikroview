@@ -43,6 +43,8 @@ import (
 
 // MaxGenerations is how many generations the vault keeps per router
 // before the oldest is dropped (#394, owner decision 2026-09-05).
+//
+//apitype:const
 const MaxGenerations = 10
 
 // MaxFileBytes is the per-file cap. A loaded router's `.backup` measured
@@ -200,6 +202,11 @@ type generationMeta struct {
 	Comment     string    `json:"comment,omitempty"`
 	ProtectedAt time.Time `json:"protectedAt,omitzero"`
 	ProtectedBy string    `json:"protectedBy,omitempty"`
+	// RulesVersion is the export.RulesVersion that last cleaned this
+	// generation's text export (#1633); absent means 0, a copy stored
+	// before versions were recorded. Store records the version in force;
+	// recleanStored brings older copies up to it.
+	RulesVersion int `json:"rulesVersion,omitempty"`
 }
 
 func (g *generationMeta) toGeneration() Generation {
@@ -364,6 +371,7 @@ func Open(dir string, key *retention.Key, candidates []string) (*Vault, error) {
 			if err := v.rebuildFromDisk(candidates); err != nil {
 				return nil, err
 			}
+			v.recleanAtStart()
 			return v, nil
 		}
 		return nil, fmt.Errorf("backupvault: reading %s: %w", metaFileName, err)
@@ -379,6 +387,7 @@ func Open(dir string, key *retention.Key, candidates []string) (*Vault, error) {
 		v.meta.Routers = map[string]*routerMeta{}
 	}
 	v.reconcile()
+	v.recleanAtStart()
 	return v, nil
 }
 
@@ -1070,7 +1079,7 @@ func (v *Vault) storeLocked(device, kind string, header HeaderLabel, data []byte
 		if g := openGeneration(rm); g != nil {
 			attach = g
 		} else {
-			newGen = &generationMeta{ID: v.nextGenerationID(now)}
+			newGen = &generationMeta{ID: v.nextGenerationID(now), RulesVersion: export.RulesVersion}
 		}
 	}
 	gen := newGen
@@ -1158,6 +1167,8 @@ func (v *Vault) storeLocked(device, kind string, header HeaderLabel, data []byte
 	} else {
 		attach.RscArrivedAt = now
 		attach.RscSize = int64(len(data))
+		// Cleaned by Store with the rules in force, so current (#1633).
+		attach.RulesVersion = export.RulesVersion
 	}
 	v.meta.Routers[device] = rm
 	if reassociatedFrom != "" {
@@ -1201,6 +1212,7 @@ func (v *Vault) storeLocked(device, kind string, header HeaderLabel, data []byte
 		} else if attach != nil {
 			attach.RscArrivedAt = time.Time{}
 			attach.RscSize = 0
+			attach.RulesVersion = 0
 		}
 		rm.Anchor = prevAnchor
 		switch {
@@ -1537,6 +1549,16 @@ func (v *Vault) Open(device, generationID, kind string) ([]byte, error) {
 	plain, err := v.openBody(sealInfoPrefix+device+"/"+generationID+"/"+kind, sealed)
 	if err != nil {
 		return nil, fmt.Errorf("backupvault: opening %s: %w", path, err)
+	}
+	if kind == KindRsc {
+		// Every read of a text export is cleaned on the way out (#1633),
+		// so a copy the start-up or unlock pass has not reached yet --
+		// locked then, unreadable then, or planted since -- never shows
+		// a secret. Read only: the file is not written here. A clean
+		// copy comes back byte-identical.
+		if cleaned, red := export.Reclean(string(plain)); red.Count > 0 {
+			plain = []byte(cleaned)
+		}
 	}
 	return plain, nil
 }

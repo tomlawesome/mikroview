@@ -28,6 +28,8 @@ import (
 var persistLog = logging.New("audit")
 
 // Entry is one recorded admin mutation.
+//
+//apitype:export AuditEntry
 type Entry struct {
 	// ID is a monotonically increasing sequence number, assigned in
 	// Record's insertion order -- what Query's SinceID-less pagination

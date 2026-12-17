@@ -308,7 +308,10 @@ func TestInboundTrafficNamesTheTalkers(t *testing.T) {
 // The sources are the naming package's own constants, so this exercises
 // the same tokens naming.Provenance hands the dossier.
 func TestAssembleNamesASourceForConfigDeviceAndRouterNames(t *testing.T) {
-	for _, c := range []struct{ label, source string }{
+	for _, c := range []struct {
+		label  string
+		source naming.Source
+	}{
 		{"config-device", naming.SourceConfigDevice},
 		{"router", naming.SourceRouterUnknown},
 	} {

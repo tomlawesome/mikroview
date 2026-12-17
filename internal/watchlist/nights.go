@@ -48,6 +48,8 @@ const (
 // reconstruct later -- matchlog keeps 48 hours, so by the time a size
 // judgement or a "widen the window to what actually happens" offer wants
 // them, the events they came from are long gone.
+//
+//apitype:export WatchNight
 type Night struct {
 	Opened time.Time  `json:"opened"`
 	State  NightState `json:"state"`

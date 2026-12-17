@@ -21,11 +21,13 @@ import {
   type RouterTable,
 } from './api'
 import { blocklistState } from './blocklist.svelte'
-import { hm as routerHm, hmLocal, num } from './blocklistBuild'
+import { hm as routerHm, num } from './blocklistBuild'
+import { formatHM } from './format'
 import { appState } from './state.svelte'
 import { fallState, laneColors } from './fall.svelte'
 import { RECORD_NUMBERS, SETUP_STEPS, TITLES, caStep, type StepStatus } from './setupsteps'
-import { wizardState } from './wizard.svelte'
+import { couldNot } from './plainWords'
+import { wizardState, type MintOutcome } from './wizard.svelte'
 import { wizardJourney } from './wizardJourney.svelte'
 import { tourState } from './tour.svelte'
 import {
@@ -62,14 +64,6 @@ interface BlockSection {
   commands: string
 }
 
-// The token's expiry as the paste step's line shows it (14:17).
-function hm(iso: string): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleTimeString(undefined, { hour12: false, hour: '2-digit', minute: '2-digit' })
-}
-
 // BLOCK_RECORD is the first-run tail's record (setupsteps.ts's
 // RECORD_NUMBERS.block, internal/setup.StepBlocklist).
 const BLOCK_RECORD = RECORD_NUMBERS.block
@@ -86,6 +80,9 @@ class WizardRun {
   pass = $state('')
   push = $state<boolean | null>(null)
   backup = $state<boolean | null>(null)
+  // Re-enrol… (#1592): set by begin() when the door was a router's
+  // Re-enrol…; step 1 then names the router and fixes the name.
+  reEnrol = $state(false)
   // true once Copy carried a block with no backup part although Back up
   // nightly was Yes (the drop box was closed, #1361): set by markCopied.
   backupLeftOut = $state(false)
@@ -100,7 +97,9 @@ class WizardRun {
   tunedAt = $state('')
   // The rules the tagging block was copied for (#1384): what the rail's
   // receipt counts, and what the ledger's Undo for tagged rules lists.
-  tuneChosen = $state<TuneRule[]>([])
+  // Neither reads which kind of row it was, so the store does not keep
+  // TuneRule.renames (#1529).
+  tuneChosen = $state<Omit<TuneRule, 'renames'>[]>([])
   // The router's pushed rule table, read when the walk begins (A2-F7): the
   // push's own witness of tagged rules, for a ledger reopened after the run
   // that tagged them has forgotten its Copy. pushedFor is the router it was
@@ -142,6 +141,7 @@ class WizardRun {
       tuneSkipped: this.tuneSkipped,
       chosenCount: this.chosenCount,
       tunedAt: this.tunedAt,
+      reEnrol: this.reEnrol,
     }
   }
 
@@ -188,6 +188,16 @@ class WizardRun {
         from = seen.source
       }
     }
+    // Re-enrol… (#1592): the device keeps its old enrolment, and the server
+    // its old fetches, until a new line arrives, so only what is at or after
+    // this walk's mint counts as this paste's. Every reader of the evidence
+    // (the bar, the fold, the track, arrivedAll) sees the same answer.
+    const mintedAt = wizardState.walkMintedAt ? Date.parse(wizardState.walkMintedAt) : NaN
+    const sinceMint = (t: string): boolean => !this.reEnrol || Number.isNaN(mintedAt) || Date.parse(t) >= mintedAt
+    if (enrol && !sinceMint(enrol)) {
+      enrol = ''
+      from = ''
+    }
     const sources = st?.sources ?? []
     // The certificate is fetched over plain HTTPS, so its source is
     // whatever address the router's route to MikroView leaves from --
@@ -197,9 +207,8 @@ class WizardRun {
     // only pasted after that, so an older fetch is another router's
     // (#1397) and a newer one is this paste's (#1400). The walk's first
     // mint, not its latest: a re-mint does not re-fetch (#1401).
-    const mintedAt = wizardState.walkMintedAt ? Date.parse(wizardState.walkMintedAt) : NaN
     const certSrc =
-      sources.find((s) => s.caFetchedAt && (s.source === from || s.source === this.addr)) ??
+      sources.find((s) => s.caFetchedAt && sinceMint(s.caFetchedAt) && (s.source === from || s.source === this.addr)) ??
       (fleetWide
         ? sources.find((s) => s.caFetchedAt)
         : Number.isNaN(mintedAt)
@@ -222,6 +231,7 @@ class WizardRun {
     const lanes = laneColors(fallState.boundaries)
     return {
       cert: certSrc?.caFetchedAt ?? '',
+      certFrom: certSrc?.source ?? '',
       enrol,
       push,
       backup,
@@ -233,7 +243,7 @@ class WizardRun {
       tagged: this.tuneCopied && this.decoded > this.decodedAtCopy,
       taggedRules: taggedInPush(this.pushed?.rules ?? []).length,
       taggedAt: this.pushed?.updatedAt ?? '',
-      tokenUntil: hm(wizardState.enrolment?.expiresAt ?? ''),
+      tokenUntil: formatHM(wizardState.enrolment?.expiresAt, ''),
       tail: this.tail,
       boundaries: fallState.boundaries.map((b) => ({
         lane: lanes.get(b.key) ?? '',
@@ -301,7 +311,7 @@ class WizardRun {
       const fired = held.reduce((n, l) => n + (l.firedToday ?? 0), 0)
       const names = held.map((l) => `${mine.catalogue.find((e) => e.key === l.key)?.short ?? l.key} ${num(l.count)} held`)
       const n = held.length
-      const confirmed = hmLocal(mine.reportedAt)
+      const confirmed = formatHM(mine.reportedAt, '')
       return {
         state: 'done',
         lists: n,
@@ -318,19 +328,22 @@ class WizardRun {
   }
 
   // blockSections is the paste-once block (DESIGN.md, "3 · Paste
-  // once"): the certificate, the push and the backup where they were
-  // said yes to, and the logging step last -- last because its own
-  // commands (SyslogCommands, internal/routeros/commands.go) are the
-  // ones ending in the enrol line, so keeping it last is what makes
-  // "the enrol line last" true without slicing the server's own text
-  // apart. push's section is the schedule step's commands, not push's
-  // own -- schedule has carried the whole hand-over (script, scheduler,
-  // one run now) as a single block since #1131; push stays the bare
-  // script body for the Engine Room's re-key affordance, which nothing
-  // here needs. backup's section joins backup and backupSchedule, the
-  // one place this build concatenates two of the server's blocks
-  // itself -- both are rendered text already, so this is not writing
-  // RouterOS, only laying two blocks under one heading.
+  // once"): the certificate, the logging step, then the push and the
+  // backup where they were said yes to (#1589, #1591). Logging comes
+  // second because its own commands (SyslogCommands,
+  // internal/routeros/commands.go) end in the enrol line, and the push
+  // and backup post to MikroView, which refuses them until the router
+  // is enrolled -- so the enrol line goes before anything that posts,
+  // and their first runs start in the background and retry for about
+  // three minutes (firstRunInBackground) rather than running at once.
+  // push's section is the schedule step's commands, not push's own --
+  // schedule has carried the whole hand-over (script, scheduler, first
+  // run) as a single block since #1131; push stays the bare script body
+  // for the Engine Room's re-key affordance, which nothing here needs.
+  // backup's section joins backup and backupSchedule, the one place
+  // this build concatenates two of the server's blocks itself -- both
+  // are rendered text already, so this is not writing RouterOS, only
+  // laying two blocks under one heading.
   //
   // A section with no commands yet (still loading, or its own
   // precondition unmet) is left out rather than shown half-formed,
@@ -338,13 +351,15 @@ class WizardRun {
   get blockSections(): BlockSection[] {
     const steps = wizardState.commands?.steps
     if (!steps) return []
-    const sections: BlockSection[] = [{ id: 'ca', title: TITLES.ca, commands: steps.caTrust.commands }]
+    const sections: BlockSection[] = [
+      { id: 'ca', title: TITLES.ca, commands: steps.caTrust.commands },
+      { id: 'syslog', title: TITLES.syslog, commands: steps.syslog.commands },
+    ]
     if (this.push === true) sections.push({ id: 'push', title: TITLES.push, commands: steps.schedule.commands })
     if (this.backup === true) {
       const commands = [steps.backup.commands, steps.backupSchedule.commands].filter(Boolean).join('\n')
       sections.push({ id: 'backup', title: TITLES.backup, commands })
     }
-    sections.push({ id: 'syslog', title: TITLES.syslog, commands: steps.syslog.commands })
     return sections.filter((s) => s.commands)
   }
 
@@ -361,9 +376,15 @@ class WizardRun {
   }
 
   // blockText is what Copy puts on the clipboard and the folded `pre`
-  // shows: every section numbered and titled, in order.
+  // shows: every section numbered and titled, in order, wrapped whole in
+  // `{` ... `}` (#1589). RouterOS reads a braced block to its end before
+  // running any of it; unwrapped, the lines pasted after a command that
+  // prints progress (a /tool fetch) were read by that output's pager
+  // instead and lost their start. '' while there is nothing to paste.
   get blockText(): string {
-    return this.blockSections.map((s, i) => `# ${i + 1} · ${s.title}\n${s.commands}`).join('\n')
+    const sections = this.blockSections
+    if (sections.length === 0) return ''
+    return ['{', ...sections.map((s, i) => `# ${i + 1} · ${s.title}\n${s.commands}`), '}'].join('\n')
   }
 
   get trackStations(): TrackStation[] {
@@ -398,10 +419,10 @@ class WizardRun {
   // router"), sourced from POST /api/setup/commands' own Undo builders
   // (internal/routeros/commands.go's Undo* functions) -- never
   // hand-written here (docs/decisions/observe-never-probe.md). 'tune' is not answered from here: its
-  // lines depend on which rules this walk actually tagged, which needs
-  // the pushed rule table StepStand reads for itself the same way
-  // StepTune does (wizardTune.undoBlock), so that one row's text is
-  // built in the component and passed straight through by StepStand.
+  // lines depend on which tags this walk set, or on a reopened ledger on
+  // the tags in the pushed rule table StepStand reads for itself
+  // (wizardTune.undoBlock), so that one row's text is built in the
+  // component.
   undoTextFor(id: Exclude<LedgerRowId, 'tune'>): string {
     // The tail's row: everything the blocklist block made, the builder's
     // own "undo everything" (internal/routeros.BlocklistUndoAll).
@@ -495,7 +516,8 @@ class WizardRun {
   // router already sending lands on the router's turn, or on the
   // ledger once everything that stands has arrived -- unless the door
   // was Re-enrol… (wizardState.reEnrolling), which lands on Mint the
-  // token instead (DESIGN.md, "Adding a router, re-enrolling"): that
+  // token instead (DESIGN.md, "Adding a router, re-enrolling") -- or on
+  // step 1 while a choice has no evidence to stand on (#1592): that
   // door exists precisely to mint a fresh token for a router whose logs
   // already stand as evidence, so reading ev.enrol first would send it
   // straight back to the ledger it was asked to leave.
@@ -529,10 +551,13 @@ class WizardRun {
       wizardState.reEnrolling = false
       // What stood before still stands until a fresh paste says
       // otherwise -- Re-enrol… only replaces the token, not the
-      // router's other answers.
-      this.push = !!ev.push
-      this.backup = !!ev.backup
-      this.q = 4
+      // router's other answers. A choice with no evidence from the
+      // router is not known: it stays unanswered (null), never No
+      // (#1592), and the walk opens on step 1 until it is answered.
+      this.reEnrol = true
+      this.push = ev.push ? true : null
+      this.backup = ev.backup ? true : null
+      this.q = this.routerDone ? 4 : 0
       return
     }
     if (ev.enrol) {
@@ -558,6 +583,17 @@ class WizardRun {
     if (this.routerDone) this.q = 4
   }
 
+  // adoptEvidence is Re-enrol…'s late read (#1592): begin() places the run
+  // before the backups read (or a push) has landed, so a choice left
+  // unanswered for want of evidence takes it when it arrives. An answer
+  // the operator already gave is never touched.
+  adoptEvidence() {
+    if (!this.reEnrol) return
+    const ev = this.evidence
+    if (this.push === null && ev.push) this.push = true
+    if (this.backup === null && ev.backup) this.backup = true
+  }
+
   // ---- the footer's acts, as wizard.js's click handler has them ----
 
   routerNext() {
@@ -578,9 +614,11 @@ class WizardRun {
   // the answer (#1291: minting is what opens the port, so it asks
   // every time). A token is minted for a named router, so a walk that
   // has no router record yet makes one here first (POST /api/devices,
-  // as the retired modal's name step did); a walk opened for a router
+  // as the retired modal's name step did), or takes up the one an earlier
+  // try left unfinished (createRouter); a walk opened for a router
   // that exists (Re-enrol…) already has one. The record's refusal
-  // reads where the mint's would.
+  // reads where the mint's would, and so does a failure after it: the
+  // walk only leaves Mint with a block to paste.
   private minting = false
   async mint() {
     if (!this.pass || this.minting) return
@@ -594,21 +632,35 @@ class WizardRun {
           return
         }
       }
-      wizardState.enrolExpectedAddress = this.addr
-      wizardState.enrolPassword = this.pass
-      // Kept for the ingest token below: wizardState clears its own copy
-      // once the enrolment call is made, and POST /api/tokens re-checks
-      // the same password (#1202).
       const password = this.pass
       this.pass = ''
-      await wizardState.mintEnrolmentToken()
-      if (wizardState.enrolment) {
-        await this.ensureIngestToken(password)
-        this.stage = 'paste'
-      }
+      if ((await this.mintAt(this.addr, password)) === 'minted') this.stage = 'paste'
     } finally {
       this.minting = false
     }
+  }
+
+  // mintAt is the act Mint, Reroll and "enrol at <other> instead" share:
+  // an enrolment token for the address, the ingest token if one is needed,
+  // then the block with both. The password is passed on for the ingest
+  // token because wizardState clears its own copy once the enrolment call
+  // is made, and POST /api/tokens re-checks the same one (#1202). On
+  // 'failed' the enrolment is forgotten here: no step may claim a live
+  // token the operator has no block for. The commands go too: the new
+  // enrolment has already replaced the one the old block carries, so
+  // that block is dead and must not be left to show or copy (#1636).
+  private async mintAt(address: string, password: string): Promise<MintOutcome> {
+    const walkMintedAt = wizardState.walkMintedAt
+    wizardState.enrolExpectedAddress = address
+    wizardState.enrolPassword = password
+    const outcome = await wizardState.mintEnrolmentToken(() => this.ensureIngestToken(password))
+    if (outcome === 'failed') {
+      wizardState.enrolment = null
+      wizardState.commands = null
+      wizardState.enrolmentMintedAt = ''
+      wizardState.walkMintedAt = walkMintedAt
+    }
+    return outcome
   }
 
   // ensureIngestToken mints the persistent ingest token
@@ -618,8 +670,7 @@ class WizardRun {
   // posts -- see routeros.PushScript/BackupScript, embedded in
   // steps.schedule/steps.backup by POST /api/setup/commands.
   //
-  // Called only from inside Mint and Reroll -- the password-checked
-  // act -- never from a form toggle on The router: an API credential
+  // Called only from inside mintAt -- the password-checked act -- never from a form toggle on The router: an API credential
   // must not be created by ticking Yes before the password step even
   // runs. If push and backup were both No at the moment of minting and
   // the operator later goes Back and answers one Yes, the rail lets
@@ -628,23 +679,26 @@ class WizardRun {
   // needed for that case, only that Back-and-forward keep landing on
   // Mint rather than skipping it (StepMint's own Enter/click always
   // call mint() afresh, whatever wizardState.enrolment already holds).
-  // A no-op once a token already stands for this device; POST
-  // /api/tokens writes its own audit line, so nothing else is recorded
-  // here. Best-effort: a failure here leaves the push/backup sections
-  // blank rather than failing the mint that already succeeded.
-  private async ensureIngestToken(password: string): Promise<void> {
-    if (this.push !== true && this.backup !== true) return
+  // A token that already stands for this device is reused; the block is
+  // rendered after this with whichever token stands. POST /api/tokens
+  // writes its own audit line, so nothing else is recorded here. Returns
+  // what the operator reads when the token could not be made, or null.
+  private async ensureIngestToken(password: string): Promise<string | null> {
+    if (this.push !== true && this.backup !== true) return null
     const device = wizardState.ledgerDevice
-    if (!device) return
-    if (wizardState.token && wizardState.tokenDevice === device) return
+    if (wizardState.token && wizardState.tokenDevice === device) return null
     try {
       const result = await createToken(`setup-${device}`, 'ingest', device, password)
-      if (typeof result === 'string' || !result.value) return
-      wizardState.token = result.value
-      wizardState.tokenDevice = device
-      await wizardState.refreshCommands({ device, token: result.value })
-    } catch {
-      // See the doc comment above: best-effort.
+      if (typeof result === 'string') return couldNot('create', 'the ingest token', result)
+      if (!result.value) return couldNot('create', 'the ingest token', 'the server did not send one')
+      // The walk may be another router's by now: this token is not its.
+      if (wizardState.ledgerDevice === device) {
+        wizardState.token = result.value
+        wizardState.tokenDevice = device
+      }
+      return null
+    } catch (err) {
+      return couldNot('create', 'the ingest token', err)
     }
   }
 
@@ -661,15 +715,14 @@ class WizardRun {
   // Reroll is Mint again for the same router and address (#1291: it
   // asks for the password every time, because minting is what opens
   // the port). Only reachable before Copy -- the paste step's own
-  // copyrow is what offers it -- so this never touches `stage`. Also
-  // ensures the ingest token, the same as Mint: a first attempt that
-  // failed or was skipped (push/backup answered after the fact is not
-  // reachable here, but a transient failure is) gets another chance.
+  // copyrow is what offers it. A wrong password changes nothing. A failure
+  // after the mint goes back to Mint with the reason: the block on screen
+  // holds a token the new mint has just cancelled.
   async reroll(password: string): Promise<void> {
-    wizardState.enrolExpectedAddress = this.addr
-    wizardState.enrolPassword = password
-    await wizardState.mintEnrolmentToken()
-    if (wizardState.enrolment) await this.ensureIngestToken(password)
+    if ((await this.mintAt(this.addr, password)) === 'failed') {
+      this.stage = 'ask'
+      this.q = 4
+    }
   }
 
   // "enrol at <other> instead" (DESIGN.md, "Refused sender"; #1370,
@@ -681,13 +734,13 @@ class WizardRun {
   // presents the fresh token it mints here. Once it succeeds,
   // evidence.refused reads empty on its own: refusedSince keeps only
   // addresses first seen after enrolmentMintedAt, which this call just
-  // moved to now.
+  // moved to now. A failure after the mint puts that time back, so the
+  // refused-sender box stays with the reason in its form.
   async enrolAtOther(password: string): Promise<void> {
     const other = this.evidence.refused
     if (!other) return
-    wizardState.enrolExpectedAddress = other
-    wizardState.enrolPassword = password
-    await wizardState.mintEnrolmentToken()
+    const mintedAt = wizardState.enrolmentMintedAt
+    if ((await this.mintAt(other, password)) === 'failed') wizardState.enrolmentMintedAt = mintedAt
   }
 
   // ---- the first-run tail (#1360) ----
@@ -717,8 +770,13 @@ class WizardRun {
     await blocklistState.copy()
   }
 
+  // Two ways in (#1608): Paste once's Next, and the ledger's Tag them on a
+  // rules row left dark. A fresh walk of the step forgets an earlier Skip.
   toTune() {
-    if (this.arrivedAll) this.stage = 'tune'
+    if (this.stage !== 'done' && this.stage !== 'watch') return
+    if (!this.arrivedAll) return
+    this.tuneSkipped = false
+    this.stage = 'tune'
   }
 
   // Copy on the rules step: the count starts from here.

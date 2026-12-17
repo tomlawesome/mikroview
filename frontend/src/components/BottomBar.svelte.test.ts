@@ -21,9 +21,10 @@ import { watchlistState } from '../lib/watchlist.svelte'
 import { navGroups, type NavItem } from '../lib/navGroups'
 import type { Flag, WatchlistEntry } from '../lib/types'
 import BottomBar from './BottomBar.svelte'
+import { flag as flagFixture } from '../lib/testing/fixtures'
 
 function flag(id: string, cleared: boolean): Flag {
-  return {
+  return flagFixture({
     id,
     type: 'port_scan',
     target: `198.51.100.${id}`,
@@ -32,7 +33,7 @@ function flag(id: string, cleared: boolean): Flag {
     firstSeen: '2026-08-23T20:00:00Z',
     lastSeen: '2026-08-23T20:00:00Z',
     cleared,
-  }
+  })
 }
 
 let nextEntryId = 1

@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"net/netip"
 	"strings"
+
+	"github.com/tomlawesome/mikroview/internal/ipscope"
 )
 
 // maxNoticeLines bounds how much of a feed's leading comment block is
@@ -100,11 +102,17 @@ func parseEmergingThreatsCompromised(body []byte) ([]netip.Prefix, string, error
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		addr, err := netip.ParseAddr(line)
+		// This feed is bare addresses only: a line that is a CIDR is
+		// skipped, as it always was, before the shared parser (which
+		// would take one) sees it.
+		if _, err := netip.ParsePrefix(line); err == nil {
+			continue
+		}
+		p, err := ipscope.ParsePrefixOrAddr(line)
 		if err != nil {
 			continue
 		}
-		out = append(out, netip.PrefixFrom(addr, addr.BitLen()))
+		out = append(out, p)
 	}
 	return out, leadingNotice(body, "#"), scanner.Err()
 }

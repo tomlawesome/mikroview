@@ -214,8 +214,10 @@ func TestDecodePayloadRejectsControlCharacterInField(t *testing.T) {
 	// accepts it and hands validateFieldText a real control rune to
 	// catch -- unlike a literal unescaped control byte in the JSON
 	// source, which the decoder itself would already refuse per the
-	// JSON spec before validateFieldText ever runs.
-	decodeErr(t, `{"kind":"filter-rule","page":1,"pages":1,"records":[{"ordinal":0,"comment":"evil\u0007bell","chain":"","action":"","srcAddressList":"","logPrefix":""}]}`)
+	// JSON spec before validateFieldText ever runs. The field is
+	// logPrefix, not comment: since #1632 a comment's unsafe character is
+	// replaced instead (decode_1632_test.go).
+	decodeErr(t, `{"kind":"filter-rule","page":1,"pages":1,"records":[{"ordinal":0,"comment":"","chain":"","action":"","srcAddressList":"","logPrefix":"evil\u0007bell"}]}`)
 }
 
 func TestDecodePayloadRejectsFormatCharacterInField(t *testing.T) {
@@ -588,8 +590,9 @@ func TestIPAddressRejectsControlAndFormatCharacters(t *testing.T) {
 	// validateFieldText's doc comment -- written as JSON escapes so the
 	// decoder accepts them and validateFieldText gets a real rune to
 	// refuse, same as TestDecodePayloadRejectsControlCharacterInField and
-	// TestDecodePayloadRejectsFormatCharacterInField.
-	decodeErr(t, `{"kind":"ip-address","page":1,"pages":1,"records":[{"address":"192.168.1.1/24","network":"","interface":"","comment":"evil\u0007bell"}]}`)
+	// TestDecodePayloadRejectsFormatCharacterInField. In interface, not
+	// comment: since #1632 a comment's is replaced instead.
+	decodeErr(t, `{"kind":"ip-address","page":1,"pages":1,"records":[{"address":"192.168.1.1/24","network":"","interface":"evil\u0007bell","comment":""}]}`)
 	decodeErr(t, `{"kind":"ip-address","page":1,"pages":1,"records":[{"address":"192.168.1.1/24\u202e","network":"","interface":"","comment":""}]}`)
 }
 
@@ -941,6 +944,28 @@ func TestDecodeRealFilterRulePush(t *testing.T) {
 	// log feeds mikroview nothing, whatever else it matches.
 	if p.FilterRules[5].Log {
 		t.Error("a rule with log=no decoded as logging -- every coverage answer built on this would be wrong")
+	}
+}
+
+// TestFilterRuleDynamicDecodes1577: the dynamic row RouterOS keeps first
+// in the filter table when fasttrack is on (checked on a 7.23.3 CHR) comes
+// through as a dynamic rule; real rules carry dynamic=false, and a push
+// from before the field existed omits it, which is false.
+func TestFilterRuleDynamicDecodes1577(t *testing.T) {
+	const body = `{"kind":"filter-rule","page":1,"pages":1,"records":[
+	  {"ordinal":0,"chain":"forward","action":"passthrough","comment":"special dummy rule to show fasttrack counters","dynamic":true,"disabled":false},
+	  {"ordinal":1,"chain":"forward","action":"fasttrack-connection","comment":"ft","dynamic":false,"disabled":false},
+	  {"ordinal":2,"chain":"forward","action":"accept","comment":"after-ft","disabled":false},
+	  {"ordinal":3,"chain":"input","action":"drop","comment":"last","dynamic":null}
+	]}`
+	p := decodeOK(t, body)
+	if len(p.FilterRules) != 4 {
+		t.Fatalf("decoded %d rules, want 4", len(p.FilterRules))
+	}
+	for i, want := range []bool{true, false, false, false} {
+		if got := p.FilterRules[i].Dynamic; got != want {
+			t.Errorf("rule %d: Dynamic = %v, want %v", i, got, want)
+		}
 	}
 }
 
@@ -1372,8 +1397,10 @@ func TestRawRuleAndCountRejectAnUnknownFamily(t *testing.T) {
 	decodeErr(t, `{"kind":"address-list-count","page":1,"pages":1,"records":[{"list":"mv-bl-et","family":"IP","count":1,"loadedAt":""}]}`)
 }
 
+// In logPrefix, not comment: since #1632 a comment's unsafe character is
+// replaced instead (decode_1632_test.go).
 func TestRawRuleRejectsControlAndFormatCharacters(t *testing.T) {
-	decodeErr(t, `{"kind":"raw-rule","page":1,"pages":1,"records":[{"ordinal":0,"family":"ip","comment":"evil\u0007bell","chain":"prerouting","action":"drop"}]}`)
+	decodeErr(t, `{"kind":"raw-rule","page":1,"pages":1,"records":[{"ordinal":0,"family":"ip","logPrefix":"evil\u0007bell","chain":"prerouting","action":"drop"}]}`)
 	decodeErr(t, `{"kind":"raw-rule","page":1,"pages":1,"records":[{"ordinal":0,"family":"ip","chain":"prerouting","action":"drop","dstAddressList":"list\u202e"}]}`)
 }
 
@@ -1410,4 +1437,60 @@ func TestFilterAndNATRuleRoundTripInInterfaceList(t *testing.T) {
 	// Screened like every other text field.
 	decodeErr(t, `{"kind":"filter-rule","page":1,"pages":1,"records":[{"ordinal":0,"chain":"input","action":"accept","inInterfaceList":"LAN\u0007"}]}`)
 	decodeErr(t, `{"kind":"nat-rule","page":1,"pages":1,"records":[{"ordinal":0,"chain":"dstnat","action":"dst-nat","toAddresses":"192.0.2.10","inInterfaceList":"LAN\u0007"}]}`)
+}
+
+// #1510: router-pushed text is held to the one safe-text rule, which
+// refuses a line or paragraph separator (Zl/Zp) as droplist does; this
+// package's copy checked control and format characters only. Written as
+// JSON escapes so the decoder accepts them and validateFieldText gets a
+// real rune to refuse. In interface, not comment: since #1632 a comment's
+// is replaced instead (decode_1632_test.go).
+func TestIPAddressRejectsLineAndParagraphSeparators(t *testing.T) {
+	decodeErr(t, `{"kind":"ip-address","page":1,"pages":1,"records":[{"address":"192.168.1.1/24","network":"","interface":"a b","comment":""}]}`)
+	decodeErr(t, `{"kind":"ip-address","page":1,"pages":1,"records":[{"address":"192.168.1.1/24","network":"","interface":"a b","comment":""}]}`)
+}
+
+// TestFilterRuleDynamicKnown_A3F1 (#1602 A3-F1): a record without the
+// "dynamic" key reads as unknown, one with it as known, and the record's
+// own UnmarshalJSON still refuses an unknown field.
+func TestFilterRuleDynamicKnown_A3F1(t *testing.T) {
+	p := decodeOK(t, `{"kind":"filter-rule","page":1,"pages":1,"records":[{"ordinal":0,"chain":"forward","action":"accept"},{"ordinal":1,"chain":"forward","action":"accept","dynamic":false}]}`)
+	if len(p.FilterRules) != 2 {
+		t.Fatalf("decoded %d rules, want 2", len(p.FilterRules))
+	}
+	if p.FilterRules[0].DynamicKnown() {
+		t.Error("record without dynamic: DynamicKnown() = true, want false")
+	}
+	if !p.FilterRules[1].DynamicKnown() {
+		t.Error(`record with "dynamic":false: DynamicKnown() = false, want true`)
+	}
+	if !(FilterRule{}).DynamicKnown() {
+		t.Error("struct literal: DynamicKnown() = false, want true")
+	}
+	if err := decodeErr(t, `{"kind":"filter-rule","page":1,"pages":1,"records":[{"ordinal":0,"chain":"forward","action":"accept","dynamic":false,"bogus":1}]}`); err == nil {
+		t.Error("unknown field in a filter-rule record was accepted, want refused")
+	}
+}
+
+// #1548: /interface/list/member, one row per (list, interface) pair.
+func TestDecodeInterfaceListMember(t *testing.T) {
+	p := decodeOK(t, `{"kind":"interface-list-member","page":1,"pages":1,"records":[{"list":"WAN","interface":"uplink0"},{"list":"LAN","interface":"bridge-home"}]}`)
+	if p.Kind != KindInterfaceListMember || p.RecordCount() != 2 {
+		t.Fatalf("kind %q with %d records, want interface-list-member with 2", p.Kind, p.RecordCount())
+	}
+	want := []InterfaceListMember{{List: "WAN", Interface: "uplink0"}, {List: "LAN", Interface: "bridge-home"}}
+	for i, w := range want {
+		if got := p.InterfaceListMembers[i]; got != w {
+			t.Errorf("InterfaceListMembers[%d] = %+v, want %+v", i, got, w)
+		}
+	}
+}
+
+func TestDecodeInterfaceListMemberRejectsMalformedRows(t *testing.T) {
+	const pre = `{"kind":"interface-list-member","page":1,"pages":1,"records":[`
+	decodeErr(t, pre+`{"list":"WAN","interface":"uplink0","extra":"x"}]}`)
+	decodeErr(t, pre+`{"list":"WAN","interface":"`+strings.Repeat("a", maxFieldLen+1)+`"}]}`)
+	decodeErr(t, pre+`{"list":"W\u202eAN","interface":"uplink0"}]}`)
+	decodeErr(t, pre+`{"list":"WAN","interface":"up\u0007link0"}]}`)
+	decodeErr(t, pre+`{"list":1,"interface":"uplink0"}]}`)
 }

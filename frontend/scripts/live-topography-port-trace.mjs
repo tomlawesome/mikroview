@@ -17,10 +17,9 @@
 // The data story is round 49's, which round 53 filters: 445/tcp
 // accepted from LAN to Servers, refused from IoT, and 3389/tcp seen
 // nowhere with one rule naming it.
-import { session, check, done, feedRaw, goTo, eventsTotal, waitForEventsTotal, DESKTOP_VIEWPORT, clickSvgText, tokenMint } from './live-browser.mjs'
+import { session, check, done, feedRaw, goTo, eventsTotal, waitForEventsTotal, DESKTOP_VIEWPORT, clickSvgText, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH } from './live-browser.mjs'
 import { mkdirSync } from 'node:fs'
 
-const URL_BASE = process.env.MV_URL
 const OUT = process.env.PORT_TRACE_SHOTS || '/tmp/1018-shots'
 mkdirSync(OUT, { recursive: true })
 
@@ -34,31 +33,6 @@ const { page, consoleErrors } = await session()
 // values. Read on its own rather than folded into the two big reads
 // below, so the same measurement serves both without either of them
 // needing a helper shipped into the page.
-/**
- * Poll a selector's own transform+opacity signature until it stops
- * changing -- the real end of Topography.svelte's camera transitions
- * (`.camera { transition: transform 0.35s ease }`, and 0.55s opacity
- * fades on its child layers), not a guessed margin over them.
- */
-async function waitForSettle(page, selector, timeoutMs = 2000) {
-  const read = () =>
-    page.evaluate((sel) => {
-      const el = document.querySelector(sel)
-      if (!el) return null
-      const cs = getComputedStyle(el)
-      return cs.transform + '|' + cs.opacity
-    }, selector)
-  let last = await read()
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    await page.waitForTimeout(50)
-    const cur = await read()
-    if (cur === last && cur !== null) return cur
-    last = cur
-  }
-  return last
-}
-
 /** Two real paints -- Svelte 5 applies state to the DOM in a microtask,
  * so a value read in the same tick as the click that changed it is the
  * value about to be replaced. No CSS transition backs these particular
@@ -94,25 +68,16 @@ for (let i = 0; i < 40 && !DEVICE; i++) {
 check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`)
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-port-trace', kind: 'ingest', device: DEVICE }),
 })
 check(tokenRes.status() === 201, `an ingest token is issued (${tokenRes.status()})`)
 const token = (await tokenRes.json()).value
 
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
-
 // The lanes, so the map has cards to dim rather than boundary-derived
 // names -- the same push every other topography scenario makes.
 check(
-  (await push({
+  (await push(token, {
     kind: 'ip-address',
     page: 1,
     pages: 1,
@@ -137,7 +102,7 @@ check(
 // and it names the same host this scenario traces by raw IP. Pushing
 // an empty lease table makes the answer this scenario's own, not
 // whatever a sibling happened to leave named.
-check((await push({ kind: 'dhcp-lease', page: 1, pages: 1, records: [] })) === 200, 'this device\'s lease table is cleared, not inherited')
+check((await push(token, { kind: 'dhcp-lease', page: 1, pages: 1, records: [] })) === 200, 'this device\'s lease table is cleared, not inherited')
 
 // This scenario shares one live instance with whatever sorted ahead of
 // it in the slice (scripts/run-scenarios.sh: filename order, leftovers
@@ -242,7 +207,7 @@ const printLines = beatCount + 5
 // rule with no dst-port covers every port and so says nothing about
 // any one of them.
 check(
-  (await push({
+  (await push(token, {
     kind: 'filter-rule',
     page: 1,
     pages: 1,

@@ -48,6 +48,8 @@ func (s *Server) InitMemory(current config.ByteSize, bounds config.MemoryBounds)
 // StoreSettings is the memory group's whole state on the wire: what the
 // buffer is set to, what it may be set to, and what the process is
 // actually costing the host right now.
+//
+//apitype:export StoreMemory
 type StoreSettings struct {
 	// MaxMemory is store.maxMemory in effect, in bytes.
 	MaxMemory int64 `json:"maxMemory"`
@@ -117,18 +119,17 @@ type storeSettingsRequest struct {
 // settings that change what the instance *is* rather than what it is
 // watching.
 func (s *Server) handleStoreSettingsUpdate(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	if s.Settings == nil || s.Store == nil {
-		http.Error(w, "the event buffer is not adjustable on this instance", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "the event buffer is not adjustable on this instance")
 		return
 	}
 
 	var req storeSettingsRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 
@@ -138,7 +139,7 @@ func (s *Server) handleStoreSettingsUpdate(w http.ResponseWriter, r *http.Reques
 		// an out-of-range figure, so anything arriving here came from a
 		// script or a stale page and deserves to be told which end it
 		// hit rather than a bare 400.
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -148,7 +149,7 @@ func (s *Server) handleStoreSettingsUpdate(w http.ResponseWriter, r *http.Reques
 	previous := config.ByteSize(s.memory.current.Load())
 	if err := s.Settings.SetMaxMemory(int64(proposed)); err != nil {
 		settingsLog.Error(fmt.Sprintf("storing the event-buffer budget failed: %v -- the buffer was left at %s", err, previous))
-		http.Error(w, "the new event-buffer size could not be stored, so nothing was changed", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "the new event-buffer size could not be stored, so nothing was changed")
 		return
 	}
 

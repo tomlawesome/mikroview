@@ -6,16 +6,16 @@ name: live-check image
 # The gate itself uses the image .gitlab-ci.yml's gate:image job builds
 # from live-check.Dockerfile; this GHCR build is the public mirror copy.
 #
-# Separate from docker.yml on purpose. That workflow publishes the
-# product -- distroless, nonroot, signed, promoted by digest through
-# preview to main. This one publishes a toolchain: Go, Node and
-# Playwright's Chromium, which exist so a gate run does not spend its
+# Separate from the product image on purpose. That one is published from
+# GitLab (publish-from-gitlab.yml, release-on-tag.yml): distroless,
+# nonroot, signed, promoted by digest through preview to main. This one publishes a toolchain: Go, Node
+# and Playwright's Chromium, which exist so a gate run does not spend its
 # first ten minutes installing them. The two have different lifecycles
 # (this changes when a pinned toolchain moves, not when the app does)
 # and different audiences, so mixing them would tie a tooling rebuild to
 # the release lane for no reason.
 #
-# Publishing from dev, which docker.yml deliberately does not do, is the
+# Publishing from dev, which the product lane deliberately does not do, is the
 # same reasoning read the other way: a moving-target *product* image is
 # not worth shipping, but a gate that cannot run until something reaches
 # preview is a gate nobody uses.
@@ -36,7 +36,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-      # Keyless signing, exactly as docker.yml does it: the workflow's
+      # Keyless signing, exactly as the product image is signed: the workflow's
       # OIDC identity is exchanged for a short-lived certificate, so
       # there is no long-lived key to store. This image is not shipped
       # to anyone, but it does execute the project's own code on a

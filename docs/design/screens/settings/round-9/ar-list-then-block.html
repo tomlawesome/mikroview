@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Round 9 — the list, then the block (#1587)</title>
+<style>
+  :root {
+    /* app.css, verbatim -- carried from round 8 */
+    --bg: #06080e;
+    --bg-elevated: #0f1422;
+    --bg-hover: rgba(160, 185, 230, 0.08);
+    --border: rgba(160, 185, 230, 0.13);
+    --hair-2: rgba(160, 185, 230, 0.26);
+    --fg: #e9eefb;
+    --fg-muted: #97a4c4;
+    --fg-dim: #55628a;
+    --accent: #9db8e8;
+    --alarm: #ff5470;
+    --now: #e8b05a;
+    --accept: #3ecf7e;
+    --font-sans: -apple-system, 'Segoe UI', system-ui, Roboto, sans-serif;
+    --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 15px;
+    color: var(--fg);
+    background:
+      radial-gradient(1100px 600px at 75% -15%, rgba(80, 115, 205, 0.07), transparent 60%),
+      var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------- sheet chrome (not part of the app), round 8 verbatim ---------- */
+  .concept {
+    position: sticky; top: 0; z-index: 90;
+    display: flex; gap: 14px; align-items: baseline;
+    padding: 8px 22px;
+    background: rgba(6, 8, 14, 0.96);
+    border-bottom: 1px solid var(--border);
+    font-size: 11px; color: var(--fg-dim);
+  }
+  .concept b { color: var(--accent); letter-spacing: 0.14em; font-weight: 650; }
+  .concept a { color: var(--accent); margin-left: auto; }
+  .scene { border-bottom: 1px solid var(--hair-2); padding: 0 0 30px; }
+  .scene-tag {
+    position: sticky; top: 33px; z-index: 80;
+    padding: 7px 22px;
+    background: rgba(6, 8, 14, 0.94);
+    border-bottom: 1px solid var(--border);
+    font-size: 11px; color: var(--fg-muted);
+  }
+  .scene-tag b { color: var(--accent); font-family: var(--font-mono); font-weight: 600; margin-right: 4px; }
+  .sheet { width: min(1180px, 94%); margin: 26px auto 0; }
+  .anno {
+    width: min(1180px, 94%); margin: 16px auto 0;
+    font-size: 11.5px; line-height: 1.55; color: var(--fg-muted);
+    border-left: 2px solid var(--accent); padding: 2px 0 2px 12px;
+  }
+  .anno b { color: var(--fg); font-weight: 600; }
+  .cuts { display: flex; gap: 40px; align-items: flex-start; flex-wrap: wrap; }
+  .cutlab { display: flex; gap: 10px; align-items: baseline; margin-bottom: 10px; }
+  .gapabove { margin-top: 30px; }
+
+  /* ---------- round 8 verbatim: the .lab, the text action, the pill ---------- */
+  .lab {
+    font-family: var(--font-mono); font-size: 9px; font-weight: 600;
+    letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-dim);
+  }
+  .olink {
+    background: none; border: none; padding: 0;
+    font-size: inherit; font-family: inherit;
+    color: var(--accent); cursor: pointer;
+    text-decoration: underline; text-decoration-color: transparent;
+  }
+  .olink:hover { text-decoration-color: currentColor; }
+  .olink.quiet { color: var(--fg-dim); }
+  .olink.quiet:hover { color: var(--accent); }
+  .p {
+    font-family: var(--font-mono); font-size: 10.5px;
+    color: var(--fg-muted); background: transparent;
+    border: 1px solid var(--border); border-radius: 999px;
+    padding: 2px 11px 2px 9px; cursor: pointer; line-height: 16px;
+  }
+  .p i { font-style: normal; color: var(--accent); margin-right: 6px; font-weight: 700; }
+  .p:hover { color: var(--fg); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .p.live { color: var(--fg); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+  /* device outline only -- a phone, not a panel */
+  .phone {
+    width: 390px; border: 1px solid var(--border); border-radius: 22px;
+    padding: 14px 12px; background: var(--bg);
+  }
+
+  /* ---------- the settings card, EngineRoom.svelte verbatim ---------- */
+  .og {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .og h3 {
+    margin: 0 0 6px;
+    font-size: 10px; font-weight: 650;
+    letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--fg-dim);
+  }
+  .stsection + .stsection {
+    margin-top: 14px; padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+  /* the groups either side, named and not redrawn */
+  .stub { opacity: 0.55; }
+  .stub p { margin: 0; font-size: 12px; color: var(--fg-dim); }
+
+  /* ---------- the panel's head, ConfigUpgrade.svelte verbatim ---------- */
+  .head { display: flex; align-items: flex-start; gap: 12px; padding-top: 2px; }
+  .intro { margin: 0; max-width: 92ch; font-size: 13px; color: var(--fg-muted); line-height: 1.5; }
+  .intro b { color: var(--fg); font-weight: 600; }
+  .intro code { font-family: var(--font-mono); font-size: 12px; color: var(--fg); }
+  .close {
+    flex-shrink: 0; margin-left: auto;
+    border-radius: 5px; padding: 2px 8px; line-height: 1; font-size: 16px;
+    background: transparent; border: 1px solid var(--border); color: var(--fg-muted);
+    cursor: pointer;
+  }
+  .close:hover { color: var(--fg); border-color: var(--fg-muted); }
+
+  /* ---------- new this round: the tally ---------- */
+  .tally {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    min-height: 24px;
+    font-size: 12px; color: var(--fg-muted);
+  }
+  .tally b { color: var(--fg); font-weight: 600; }
+  .tally .dot { color: var(--fg-dim); }
+
+  /* ---------- new this round: the list ---------- */
+  .grp + .grp { margin-top: 16px; }
+  .grphead {
+    display: flex; align-items: baseline; gap: 10px;
+    padding: 0 10px 5px 13px;
+  }
+  .grphead .n { color: var(--fg-muted); }
+  .grphead .cap { font-size: 11.5px; color: var(--fg-dim); }
+  .grphead .olink { font-size: 11.5px; }
+
+  /* A row is round 8's bench line: the tick, the name, then facts. The
+     accent stripe and the wash arrive with the tick -- accent is the
+     admin's own ink, and a ticked row is the admin's choice. */
+  .srow {
+    display: grid; column-gap: 14px; align-items: baseline;
+    padding: 6px 10px 6px 13px;
+    font-size: 12.5px; cursor: pointer;
+    border-radius: 0 4px 4px 0;
+  }
+  .srow:hover { background: color-mix(in srgb, var(--bg-hover) 55%, transparent); }
+  .srow.on { background: var(--bg-hover); box-shadow: inset 3px 0 0 var(--accent); }
+  .srow > * { min-width: 0; }
+  .cbx {
+    grid-area: cb; align-self: center;
+    appearance: none; -webkit-appearance: none;
+    width: 14px; height: 14px; margin: 0;
+    border: 1px solid var(--hair-2); border-radius: 3px;
+    background: transparent; cursor: pointer;
+    display: grid; place-content: center;
+  }
+  .cbx:checked { background: var(--accent); border-color: var(--accent); }
+  .cbx:checked::after {
+    content: ''; width: 8px; height: 4px; margin-top: -2px;
+    border-left: 2px solid var(--bg); border-bottom: 2px solid var(--bg);
+    transform: rotate(-45deg);
+  }
+  .cbx:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .nm {
+    grid-area: nm;
+    font-family: var(--font-mono); font-size: 12px; font-weight: 700;
+    color: var(--fg); white-space: nowrap;
+  }
+  .ds { grid-area: ds; color: var(--fg-muted); line-height: 1.45; }
+  .srow.on .ds { color: var(--fg); }
+  .un { grid-area: un; font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-muted); }
+  .un .pre { color: var(--fg-dim); }
+  .rf { grid-area: rf; font-size: 11px; white-space: nowrap; justify-self: end; }
+
+  /* ---------- the block: the wizard's paste idiom, as built ---------- */
+  .blockhead { display: flex; align-items: baseline; gap: 10px; margin-bottom: 7px; }
+  .paste { display: flex; align-items: stretch; }
+  pre.script {
+    flex: 1; min-width: 0; margin: 0; padding: 12px;
+    background: var(--bg);
+    border: 1px solid var(--border); border-right: none;
+    border-radius: 6px 0 0 6px;
+    font-family: var(--font-mono); font-size: 12px; line-height: 1.5;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+    color: var(--fg);
+    max-height: calc(26 * 1.5em + 24px); overflow-y: auto;
+  }
+  pre.script .c { color: var(--fg-muted); }
+  pre.script .y { color: var(--fg); }
+  pre.script .fresh { animation: land 0.9s ease-out; }
+  @keyframes land {
+    from { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+    to { background: transparent; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    pre.script .fresh { animation: none; }
+  }
+  button.copy {
+    border-radius: 0 5px 5px 0; padding: 7px 13px; font-size: 13px;
+    background: transparent; border: 1px solid var(--border);
+    color: var(--fg-muted); cursor: pointer; align-self: stretch;
+    font-family: var(--font-sans);
+  }
+  button.copy:hover { color: var(--fg); border-color: var(--fg-muted); }
+
+  /* ---------- phone rows: three short lines, both directions ---------- */
+  .panel.vP .srow {
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+    grid-template-areas: 'cb nm rf' '. ds ds' '. un un';
+    row-gap: 2px; column-gap: 10px;
+    padding: 8px 6px 8px 9px;
+  }
+  .panel.vP .grphead { padding-left: 9px; flex-wrap: wrap; }
+  .panel.vP .intro { font-size: 12.5px; }
+  .vP pre.script { font-size: 11px; padding: 10px; }
+  .panel.vP .tally { margin: 10px 0 8px; }
+  .panel.vP .blockwrap { margin-top: 16px; }
+
+
+  /* ---------- AR: the list, then the block ---------- */
+  .vA .tally { margin: 12px 0 10px; }
+  .vA .srow, .vA .colhead {
+    grid-template-columns: 14px 176px minmax(0, 1fr) 190px 62px;
+    grid-template-areas: 'cb nm ds un rf';
+  }
+  .vA .colhead {
+    display: grid; column-gap: 14px; align-items: baseline;
+    padding: 0 10px 8px 13px; margin-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .vA .under { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+  .vP.vA .under { margin-top: 14px; }
+
+</style>
+</head>
+<body>
+
+<div class="concept">
+  <b>ROUND 9 · AR</b>
+  <span>new settings as a tickable list, one line a setting; the block follows underneath (#1587)</span>
+  <a href="index.html">round 9 index</a>
+</div>
+
+<section class="scene" id="s1">
+  <div class="scene-tag"><b>s1</b> 29 new settings after 0.6.1 → 0.7.1, none ticked</div>
+  <div class="sheet">
+    <div class="og">
+      <div class="stsection stub"><h3>ingest</h3><p>syslog-tls :6514 · receiving — the group above, not redrawn</p></div>
+      <div class="stsection panel vA" data-cfg='{"v":"A","keys":"all"}'></div>
+      <div class="stsection stub"><h3>config</h3><p>config.yaml · open the config editor — the group below, not redrawn</p></div>
+    </div>
+  </div>
+  <p class="anno"><b>One line a setting.</b> The tick, the key as the file spells it, what it does, what MikroView does while it is left out, and a link to its entry in the configuration reference. Grouped by what you would be trying to do. The ten that only move a file are one folded line: most people never want them. With nothing ticked there is no block and no Copy, only the list.</p>
+</section>
+
+<section class="scene" id="s2">
+  <div class="scene-tag"><b>s2</b> three ticked, the block showing — and the file group opened, so all 29 rows are drawn</div>
+  <div class="sheet">
+    <div class="og">
+      <div class="stsection stub"><h3>ingest</h3><p>syslog-tls :6514 · receiving — the group above, not redrawn</p></div>
+      <div class="stsection panel vA" data-cfg='{"v":"A","keys":"all","ticked":["reputation","networks","log"],"open":true}'></div>
+      <div class="stsection stub"><h3>config</h3><p>config.yaml · open the config editor — the group below, not redrawn</p></div>
+    </div>
+  </div>
+  <p class="anno"><b>The block appears under the list</b> the moment something is ticked, holding only the ticked settings with their own comments, in the file's order, whatever order they were ticked in. Explanation is muted and the lines you would edit are bright. The tally at the head carries the count and a second Copy, because with all 29 rows open the block is a long way down.</p>
+</section>
+
+<section class="scene" id="s3">
+  <div class="scene-tag"><b>s3</b> 2 new settings — nothing ticked, then both</div>
+  <div class="sheet">
+    <div class="og">
+      <div class="stsection stub"><h3>ingest</h3><p>syslog-tls :6514 · receiving — the group above, not redrawn</p></div>
+      <div class="stsection panel vA" data-cfg='{"v":"A","keys":["publicUrl","seen"]}'></div>
+      <div class="stsection stub"><h3>config</h3><p>config.yaml · open the config editor — the group below, not redrawn</p></div>
+    </div>
+    <div class="gapabove"></div>
+    <div class="og">
+      <div class="stsection stub"><h3>ingest</h3><p>syslog-tls :6514 · receiving — the group above, not redrawn</p></div>
+      <div class="stsection panel vA" data-cfg='{"v":"A","keys":["publicUrl","seen"],"ticked":["publicUrl","seen"]}'></div>
+      <div class="stsection stub"><h3>config</h3><p>config.yaml · open the config editor — the group below, not redrawn</p></div>
+    </div>
+  </div>
+  <p class="anno"><b>Two settings need no groups and no “tick all”</b>: the same rows, straight under the head. The column labels stay so the row reads the same at 2 as at 29.</p>
+</section>
+
+<section class="scene" id="s4">
+  <div class="scene-tag"><b>s4</b> at 390 px</div>
+  <div class="sheet">
+    <div class="cuts">
+<div>
+        <div class="cutlab"><span class="lab">390 px · three ticked, whole page</span></div>
+        <div class="phone "><div class="og"><div class="stsection panel vP vA" data-cfg='{"v":"PA","keys":"all","ticked":["reputation","networks","log"]}'></div></div></div>
+      </div>
+<div>
+        <div class="cutlab"><span class="lab">390 px · 2 settings, none ticked</span></div>
+        <div class="phone "><div class="og"><div class="stsection panel vP vA" data-cfg='{"v":"PA","keys":["publicUrl","seen"]}'></div></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="anno"><b>On a phone each row is three short lines</b>: the key and its reference link, what it does, the default. The tally and Copy stay at the head; the block is at the foot of the list.</p>
+</section>
+
+<script>
+  const DATA = [{"name": "Access and sign-in", "cap": "", "rows": [{"k": "ui", "n": "ui", "d": "Limit which addresses may open the web UI.", "u": "every address may", "r": "Limiting which addresses can reach the web UI", "b": [["c", "# Which addresses may reach the web UI (issue #1287). Leave it out and"], ["c", "# every address may, which is what every deployment before this key"], ["c", "# existed has -- so upgrading changes nothing."], ["c", "#"], ["c", "# Bare IPs or CIDRs. There is no \"private\" shorthand here, unlike"], ["c", "# trustedProxies below: this says who may administer MikroView, and the"], ["c", "# whole LAN plus CGNAT plus link-local is not what anyone means by that."], ["c", "#"], ["c", "# Behind a reverse proxy, set listen.trustedProxies as well -- otherwise"], ["c", "# every request carries the proxy's own address and this list admits"], ["c", "# everybody or nobody."], ["c", "#"], ["c", "# Routers are exempt: /ca.crt, the two push endpoints and the drop-list"], ["c", "# feed still answer, since a router cannot be listed in a file it never"], ["c", "# reads and each already has a tighter gate of its own."], ["c", "#"], ["c", "# THIS IS A FILE-ONLY SETTING. It is deliberately not editable from"], ["c", "# inside the app -- one slip on the screen the list governs would lock"], ["c", "# you out of it. If that happens anyway, edit this file on the"], ["c", "# mikroview-etc volume and restart; docs/configuration.md and"], ["c", "# SECURITY.md show the exact command for a container with no shell."], ["y", "# ui:"], ["y", "#   allow: [\"192.0.2.20\", \"203.0.113.0/24\"]"]]}, {"k": "publicUrl", "n": "publicUrl", "d": "The address people reach MikroView on. Passkeys need it.", "u": "no passkeys", "r": "Public URL", "b": [["c", "# Optional, and needed only for passkeys (issue #1250): the address"], ["c", "# people actually reach MikroView on. WebAuthn refuses to bind a passkey"], ["c", "# to a bare IP address, so an install with no hostname -- the default --"], ["c", "# keeps working exactly as it does today, it just can't offer passkeys."], ["c", "# Never falls back to oidc.publicBaseUrl below even when the two would"], ["c", "# match -- see docs/configuration.md's \"Public URL\" section."], ["y", "# publicUrl: \"https://mikroview.example.com:8443\""]]}, {"k": "oidc", "n": "oidc", "d": "Sign in through your own identity provider (SSO).", "u": "local accounts only", "r": "Single sign-on (OIDC/SSO)", "b": [["c", "# Optional: sign in with your own identity provider instead of (or"], ["c", "# alongside) MikroView's local account. See docs/configuration.md's"], ["c", "# \"Single sign-on (OIDC)\" section -- publicBaseUrl is the one field"], ["c", "# people get wrong, and it must match the redirect URI registered with"], ["c", "# the provider exactly."], ["y", "# oidc:"], ["y", "#   issuerUrl: \"https://id.example.com\""], ["y", "#   clientId: \"\""], ["y", "#   clientSecret: \"\""], ["y", "#   publicBaseUrl: \"https://mikroview.example.com\""], ["y", "#   scopes: [\"openid\", \"profile\", \"email\"]"], ["c", "#   # Everything below is an access policy. With none of it set, anyone"], ["c", "#   # your provider will authenticate can sign in -- which is only what"], ["c", "#   # you want on a provider that exists solely for this."], ["y", "#   allowedGroups: []"], ["y", "#   groupsClaim: \"groups\"        # Azure commonly needs \"roles\""], ["y", "#   allowedEmails: []"], ["y", "#   allowedEmailDomains: []"], ["y", "#   requiredClaims: {}"]]}, {"k": "auth", "n": "auth", "d": "Session length, the secure cookie and the passkey rule for admins.", "u": "1h sessions, 24h at most", "r": "Authentication", "b": [["c", "# Local authentication. storePath already defaults to"], ["c", "# /var/lib/mikroview/users.json (see deploy/docker-compose.yml for the"], ["c", "# matching volume mount if you want it to survive container recreation,"], ["c", "# not just restarts)."], ["c", "#"], ["c", "# Uncomment this block to move that path, change sessionTTL, or set"], ["c", "# secureCookie. secureCookie is the one people come looking for: leaving"], ["c", "# it false while tls.enabled is true stops MikroView starting (CFG-0021),"], ["c", "# because the session cookie would go out without the Secure flag."], ["c", "#"], ["c", "# The first time MikroView loads it asks you to create the admin"], ["c", "# account. That is the only option -- see SECURITY.md and"], ["c", "# docs/configuration.md's \"Authentication\" section."], ["y", "# auth:"], ["y", "#   storePath: /var/lib/mikroview/users.json"], ["y", "#   secureCookie: true"], ["y", "#   sessionTTL: 1h            # at most 1h; a longer value is cut down to it"], ["c", "#   # The ceiling sessionTTL does not have: the longest a session can"], ["c", "#   # live from when you signed in, however often you use it. At most"], ["c", "#   # 24h; a longer value is cut down to it."], ["y", "#   sessionMaxLifetime: 24h"], ["y", "#   tokensStorePath: /var/lib/mikroview/tokens.json"], ["c", "#   # Every sign-in attempt, sealed under history.keyFile like the"], ["c", "#   # accounts."], ["y", "#   signInsStorePath: /var/lib/mikroview/signins.json"], ["c", "#   # required: every admin must hold a passkey; optional: any second"], ["c", "#   # factor. Unset, it is required when publicUrl is https on a domain"], ["c", "#   # name and optional otherwise."], ["y", "#   adminPasskey: required"], ["c", "#   # Where the one-time recovery keys and the pepper that hashes them"], ["c", "#   # live. Both default under the data volume, which is fine -- move"], ["c", "#   # recoveryPepperPath only if you want the pepper off that volume"], ["c", "#   # entirely, so a stolen backup of the volume does not carry the one"], ["c", "#   # value the recovery-key hashes are useless without."], ["y", "#   recoveryKeysPath: /var/lib/mikroview/recovery-keys.json"], ["y", "#   recoveryPepperPath: /var/lib/mikroview/recovery-pepper.key"]]}, {"k": "tls", "n": "tls", "d": "Use your own certificate instead of the one MikroView makes.", "u": "its own certificate", "r": "TLS", "b": [["c", "# TLS is on by default and needs no configuration to work -- MikroView"], ["c", "# generates its own local CA + certificate on first start, already"], ["c", "# persisted to /var/lib/mikroview/tls by default. Only uncomment this"], ["c", "# block to move that path, or point certFile/keyFile at your own cert"], ["c", "# instead of generating one. Both of those are files you mount in, so"], ["c", "# both must be readable by the container's user (uid 1000):"], ["c", "#   sudo chown 1000:1000 tls.crt tls.key"], ["c", "#   chmod 644 tls.crt && chmod 600 tls.key"], ["c", "# See SECURITY.md and docs/configuration.md's"], ["c", "# \"TLS\" section, including the one documented reason to set"], ["c", "# enabled: false."], ["y", "# tls:"], ["y", "#   enabled: true"], ["y", "#   certFile: \"\""], ["y", "#   keyFile: \"\""], ["y", "#   hosts: []"], ["y", "#   storePath: /var/lib/mikroview/tls"]]}]}, {"name": "Lookups and names", "cap": "", "rows": [{"k": "reputation", "n": "reputation", "d": "Add AbuseIPDB's abuse score to the IP lookup. Needs a free key.", "u": "Shodan InternetDB only", "r": "IP reputation lookup", "b": [["c", "# Optional: enables AbuseIPDB in the \"investigate this IP\" popover"], ["c", "# (Shodan InternetDB is always used, no key needed). Free tier: 1000"], ["c", "# lookups/day. AbuseIPDB's abuse score also feeds the confidence floor"], ["c", "# of behavioral flags raised against the same source IP -- see"], ["c", "# docs/configuration.md's \"IP reputation lookup\" section."], ["y", "# reputation:"], ["y", "#   abuseIPDBKey: your-abuseipdb-api-key"]]}, {"k": "blocklist", "n": "blocklist", "d": "Which known-bad address feeds raise a flag on a match.", "u": "both feeds on", "r": "Local IP/CIDR blocklist matching", "b": [["c", "# Local IP/CIDR blocklist matching (issue #113 Part B): raises a"], ["c", "# known_bad_ip flag directly when a source IP falls inside a CIDR range"], ["c", "# from one of the vetted feeds below -- independent of any behavioral"], ["c", "# threshold, and also reinforces the confidence floor of any other"], ["c", "# active flag for that same source IP. On by default with both feeds on"], ["c", "# the menu: Spamhaus's DROP list (small, free, no registration, curated"], ["c", "# to only include netblocks Spamhaus is confident are entirely"], ["c", "# malicious-controlled) and Emerging Threats' compromised-IPs list"], ["c", "# (larger, faster-changing, individual-IP; on by default since #1359)."], ["c", "# This is a fixed, vetted menu, not an arbitrary URL field -- see"], ["c", "# internal/blocklist's doc comment and docs/configuration.md for the"], ["c", "# full menu, why, and how the refresh cadence/entry-count cap were"], ["c", "# decided. Refresh is a fixed daily cycle, not configurable. Set sources"], ["c", "# to an empty list to disable this feature entirely, or list just one"], ["c", "# feed to drop the other."], ["y", "# blocklist:"], ["y", "#   sources:"], ["y", "#     - spamhaus_drop"], ["y", "#     - emerging_threats_compromised"]]}, {"k": "netClass", "n": "netClass", "d": "Label an address as Tor, VPN, cloud or privacy relay.", "u": "Tor, Private Relay, VPN", "r": "Network attribution", "b": [["c", "# Optional (on by default): local IP attribution for the manual IP-lookup"], ["c", "# popover -- labels an address as a Tor exit, commercial VPN,"], ["c", "# cloud/datacenter, or privacy relay. Never raises a flag by itself for"], ["c", "# any category; a Tor or VPN match on an *inbound* source additionally"], ["c", "# reinforces an already-raised flag's confidence (direction-aware --"], ["c", "# your own outbound traffic through a VPN or Private Relay never"], ["c", "# contributes). Datacenter/privacy-relay stay display-only always. A"], ["c", "# fixed, vetted menu fetched at runtime (no range data ships in the"], ["c", "# image), refreshed daily. Default is the high-precision lists only: the"], ["c", "# broad datacenter/cloud feeds cover >10% of routable IPv4, so they"], ["c", "# attach a label to ordinary traffic and are opt-in. Set sources to an"], ["c", "# empty list to disable attribution (and the reinforcement) entirely."], ["c", "# See docs/configuration.md for the full menu and the per-source"], ["c", "# trade-offs."], ["y", "# netClass:"], ["y", "#   sources:"], ["y", "#     - tor                  # Tor Project's own exit list -- tiny, first-party"], ["y", "#     - apple_private_relay  # Apple's own egress list -- keeps Private Relay traffic out of the VPN category below"], ["y", "#     - x4b_vpn              # X4BNet commercial-VPN list (MIT) -- high precision"], ["c", "#     # - x4b_datacenter  # opt-in: broad, ~10% of IPv4, noisy as a signal"], ["c", "#     # - aws             # opt-in: official AWS ranges, with region detail"], ["c", "#     # - gcp             # opt-in: official Google Cloud ranges"]]}, {"k": "oui", "n": "oui", "d": "Name a device's maker from its hardware address.", "u": "on", "r": "MAC vendor lookups", "b": [["c", "# Optional (on by default): MAC vendor lookups, from IEEE's own MA-L"], ["c", "# registry. It turns the first three octets of a hardware address into"], ["c", "# the organisation that registered them, for the device dossier"], ["c", "# (issue #410) -- and, just as usefully, says when there is no vendor to"], ["c", "# find at all, because the address is locally administered (a VM,"], ["c", "# container, or a phone randomising its Wi-Fi MAC)."], ["c", "#"], ["c", "# The registry is fetched at runtime from IEEE and cached under the data"], ["c", "# directory: no vendor data ships in the image. IEEE publishes the file"], ["c", "# for direct download at no charge with no licence or usage conditions"], ["c", "# attached; there is no permission to redistribute it, which is why your"], ["c", "# instance fetches its own copy rather than receiving one from us. Until"], ["c", "# the first fetch completes, the dossier says vendor data is not"], ["c", "# available yet rather than guessing. Refresh is a fixed daily"], ["c", "# conditional request, not configurable."], ["c", "#"], ["c", "# There is no source setting: IEEE is the only publisher of this"], ["c", "# registry, the same way the two feeds above take a vetted menu rather"], ["c", "# than an arbitrary URL."], ["y", "# oui:"], ["y", "#   enabled: true"], ["y", "#   cachePath: /var/lib/mikroview/oui-registry.json"]]}, {"k": "networks", "n": "networks", "d": "Public ranges that are inside your network.", "u": "private ranges only", "r": "Home networks", "b": [["c", "# Optional: inside networks the address alone does not reveal -- a routed"], ["c", "# public block on your LAN, an IPv6 global prefix. Private, loopback and"], ["c", "# link-local addresses are always inside; list only what is inside on top"], ["c", "# of that. Each entry is a CIDR prefix; a /0 is refused. Addresses here"], ["c", "# are never geolocated or sent to reputation lookups. See"], ["c", "# docs/configuration.md."], ["y", "# networks:"], ["y", "#   home:"], ["y", "#     - 198.51.100.0/24"], ["y", "#     - 2001:db8:1::/48"]]}, {"k": "ruleNames", "n": "ruleNames · hostNames", "d": "Friendly names in place of rule labels and host addresses.", "u": "raw labels and addresses", "r": "Friendly names", "b": [["c", "# Optional: friendly display names shown in place of a raw RouterOS rule"], ["c", "# label (e.g. \"r13\") or a raw host IP, everywhere they appear in the UI"], ["c", "# and CSV export. Filtering/grouping still uses the raw value -- these"], ["c", "# are display-only. See docs/configuration.md."], ["y", "# ruleNames:"], ["y", "#   r13: \"Block known scanners\""], ["y", "# hostNames:"], ["y", "#   192.0.2.50: \"Living room NAS\""]]}]}, {"name": "Detection", "cap": "", "rows": [{"k": "flags", "n": "flags", "d": "Thresholds and time windows for every detector.", "u": "shipped thresholds", "r": "Behavioral flags", "b": [["c", "# Behavioral flags (port scans, activity spikes, critical-port attempts,"], ["c", "# volume spikes) are always on with sensible defaults -- nothing below is"], ["c", "# required. storePath already defaults to /var/lib/mikroview/flags.json,"], ["c", "# which deploy/docker-compose.yml already persists in a named volume by"], ["c", "# default -- only uncomment this block to move that path or change a"], ["c", "# threshold. See docs/configuration.md for what each threshold means."], ["y", "# flags:"], ["y", "#   storePath: /var/lib/mikroview/flags.json"], ["y", "#   portScanThreshold: 15"], ["y", "#   portScanWindow: 60s"], ["y", "#   activitySpikeThreshold: 200"], ["y", "#   activitySpikeWindow: 60s"], ["y", "#   criticalPorts: [21, 22, 23, 445, 3389, 5900, 8291, 8728, 8729]"], ["y", "#   criticalPortThreshold: 5"], ["y", "#   criticalPortWindow: 5m"], ["y", "#   globalSpikeMultiplier: 4"], ["y", "#   globalSpikeMinEPS: 5"], ["y", "#   globalSpikeWarmupSamples: 20"], ["y", "#   distributedBruteForceThreshold: 10"], ["y", "#   distributedBruteForceWindow: 5m"], ["y", "#   outboundAnomalyThreshold: 25"], ["y", "#   outboundAnomalyWindow: 5m"], ["y", "#   internalReconThreshold: 10"], ["y", "#   internalReconWindow: 60s"], ["y", "#   ruleSpikeMultiplier: 5"], ["y", "#   ruleSpikeMinRate: 0.2"], ["y", "#   ruleSpikeWindow: 60s"], ["y", "#   ruleSpikeWarmupSamples: 20"], ["y", "#   repeatedDropsThreshold: 10"], ["y", "#   repeatedDropsWindow: 15m"], ["y", "#   hostActivityMultiplier: 3"], ["y", "#   hostActivityWarmupSamples: 20"], ["c", "#"], ["c", "#   # low_slow_scan: the scan that stays under portScanThreshold by"], ["c", "#   # spreading itself over hours instead of seconds. Two thresholds and"], ["c", "#   # a drop ratio rather than one count -- see docs/configuration.md for"], ["c", "#   # why \"distinct ports per hour\" alone was rejected as too noisy"], ["c", "#   # against container orchestration, health checks and browsers."], ["y", "#   lowSlowScanWindow: 3h"], ["y", "#   lowSlowScanPortThreshold: 8"], ["y", "#   lowSlowScanHostThreshold: 5"], ["y", "#   lowSlowScanMinObservation: 45m"], ["y", "#   lowSlowScanDropRatio: 0.8"], ["y", "#   lowSlowScanBaselineMultiplier: 3"], ["c", "#"], ["c", "#   # off_hours: traffic from a host that is normally quiet at this time"], ["c", "#   # of day. The window is fixed rather than learned per host -- 23:00"], ["c", "#   # to 06:00 is a conservative default for a home or small office."], ["y", "#   offHoursStartHour: 23"], ["y", "#   offHoursEndHour: 6"], ["y", "#   offHoursMinSampleDays: 14"], ["y", "#   offHoursMinCount: 5"], ["c", "#"], ["c", "#   # stale_rule: a firewall rule that has not matched anything in this"], ["c", "#   # many days, so you can retire rules that no longer do anything. The"], ["c", "#   # store is what makes that survive a restart."], ["y", "#   ruleUsageStorePath: /var/lib/mikroview/rule-usage.json"], ["y", "#   staleRuleDays: 30"], ["y", "#   staleRuleCheckInterval: 1h"], ["c", "#"], ["c", "#   # Optional (issue #105): interface-name patterns (glob syntax --"], ["c", "#   # exact \"wireguard1\" or prefix-style \"wireguard*\") identifying which"], ["c", "#   # of RouterOS's InInterface values correspond to a configured VPN"], ["c", "#   # tunnel. When a port-scan/activity-spike/outbound-anomaly/internal-"], ["c", "#   # recon anomaly's triggering event arrived via a matching interface,"], ["c", "#   # its confidence score is boosted by vpnConfidenceMultiplier"], ["c", "#   # (clamped to 100) -- an already-authenticated remote peer behaving"], ["c", "#   # anomalously is a stronger signal than an ordinary LAN device doing"], ["c", "#   # the same. Left empty (the default), this is a complete no-op --"], ["c", "#   # every confidence score is unaffected. See docs/configuration.md's"], ["c", "#   # \"VPN interface confidence boost\" section."], ["y", "#   vpnInterfaces: []"], ["c", "#   # vpnInterfaces:"], ["c", "#   #   - wireguard1"], ["y", "#   vpnConfidenceMultiplier: 1.5"], ["c", "#"], ["c", "#   # How long a *configured* device's last-seen time may go without"], ["c", "#   # updating before it's reported \"stale\" (GET /api/devices, feeds the"], ["c", "#   # Fleet view) and raises a device_silence flag -- a router that's"], ["c", "#   # crashed, rebooted, lost network, or had its syslog config wiped."], ["c", "#   # Needs to sit comfortably above normal syslog gaps; 0 disables this"], ["c", "#   # detector entirely. See docs/configuration.md."], ["y", "#   deviceStaleAfter: 15m"], ["c", "#"], ["c", "#   # Per-detector on/off + scope restrictions -- every detector defaults"], ["c", "#   # to enabled and unscoped; a live admin-only UI toggle can override"], ["c", "#   # these at runtime without a restart (persisted onto the definition"], ["c", "#   # itself, seeded from these values for a definition the definitions"], ["c", "#   # store does not already hold). See docs/configuration.md's"], ["c", "#   # \"Per-detector toggles\" section for the full per-detector field"], ["c", "#   # table (not every detector consults every scope field) and the"], ["c", "#   # allow/deny + AND-combination rules."], ["y", "#   detectors:"], ["y", "#     critical_port:"], ["y", "#       enabled: true"], ["y", "#       scope:"], ["y", "#         hosts: []"], ["y", "#         hostsMode: \"\""], ["y", "#         ports: []"], ["y", "#         portsMode: \"\""], ["y", "#         classification: \"\""], ["y", "#         rules: []"], ["y", "#         rulesMode: \"\""]]}, {"k": "watchlist", "n": "watchlist", "d": "Where watchlist matches are logged, and how many are kept.", "u": "200,000 matches", "r": "Watchlist", "b": [["c", "# Watchlist (issue #243) -- an admin-managed set of entries watching"], ["c", "# specific ports/sources, or a device's egress (\"this should only ever"], ["c", "# reach X\"), plus suggested entries generated from what RouterOS has"], ["c", "# already pushed (DHCP leases, ARP, blocked ports). Uncomment only to"], ["c", "# move where any of this persists or to change the match log's capacity;"], ["c", "# the defaults are already sensible. See docs/configuration.md's"], ["c", "# \"Watchlist\" section."], ["y", "# watchlist:"], ["c", "#   # Sealed under history.keyFile, one encrypted frame per match; the"], ["c", "#   # .jsonl name is kept for compatibility, not because it holds JSON."], ["y", "#   matchLogPath: /var/lib/mikroview/matchlog.jsonl"], ["y", "#   matchLogCapacity: 200000    # file backend only -- no ceiling on Postgres"], ["y", "#   matchLogRetention: 168h     # 7 days -- Postgres backend only"], ["y", "#   suggestionsStorePath: /var/lib/mikroview/suggestions.json"]]}, {"k": "baseline", "n": "baseline", "d": "How many days make a line on the map count as established.", "u": "3 days of 14", "r": "Baseline line register", "b": [["c", "# Optional: the baseline line register (#1016) -- which source/"], ["c", "# destination/port/protocol lines the feed has shown, and on how many of"], ["c", "# the last few days, so the map can draw a line off its established"], ["c", "# pattern brightly and let every settled one recede. storePath already"], ["c", "# defaults to /var/lib/mikroview/baseline.json, but unlike the stores"], ["c", "# above, leaving it unset is genuinely lossy: recurrence is counted in"], ["c", "# days, so a register rebuilt from the feed after a restart sees every"], ["c", "# line as first seen today. days/of are the establishment threshold (a"], ["c", "# line seen on `days` distinct days out of the last `of` counts as"], ["c", "# established); of is capped at 32, the width of the per-line recurrence"], ["c", "# bitmap. hostQuietAfter is how long a host may go silent before the map"], ["c", "# draws it as quiet. Bounded at 50,000 lines. See docs/configuration.md's"], ["c", "# \"Baseline line register\" section."], ["y", "# baseline:"], ["y", "#   storePath: /var/lib/mikroview/baseline.json"], ["y", "#   days: 3"], ["y", "#   of: 14"], ["y", "#   hostQuietAfter: 24h"]]}, {"k": "engine", "n": "engine", "d": "Detector state files, and how long a retired range must stay silent.", "u": "6h silent", "r": "Network segment decommissioning", "b": [["c", "# internal/engine's evaluation chassis (docs/decisions/evaluation-engine.md):"], ["c", "# storePath persists per-definition, per-key baseline state, so a"], ["c", "# statistical baseline resumes warm across a restart instead of losing"], ["c", "# its whole warm-up. definitionsStorePath (issue #404) persists the"], ["c", "# definitions store -- shipped detectors, migrated watchlist"], ["c", "# expectations, and eventually builder-authored custom definitions, all"], ["c", "# in one document. decommissionStorePath (issue #460) persists the"], ["c", "# decommission watches -- each retiring network segment, its clean-window"], ["c", "# clock, and the names the router last knew inside that range; left"], ["c", "# unset, watches still work, they just do not survive a restart. All"], ["c", "# three already default under /var/lib/mikroview (see"], ["c", "# deploy/docker-compose.yml for the matching volume mount) -- only"], ["c", "# uncomment this block to move a path. decommissionCleanWindow is how"], ["c", "# long a retired range must stay completely silent before it leaves the"], ["c", "# map; any traffic to or from the range restarts the clock. It only sets"], ["c", "# the default offered when a watch is created -- a watch already under"], ["c", "# way keeps the window it started with. Must be between 1h and 48h (see"], ["c", "# docs/configuration.md's CFG-0093): a router only pushes its address"], ["c", "# table every 15-30 minutes, so anything shorter risks declaring a range"], ["c", "# clean before a straggler could have spoken, and anything longer stops"], ["c", "# being a matter of hours. See docs/configuration.md's \"Network segment"], ["c", "# decommissioning\" section."], ["y", "# engine:"], ["y", "#   storePath: /var/lib/mikroview/engine-state.json"], ["y", "#   definitionsStorePath: /var/lib/mikroview/definitions.json"], ["y", "#   decommissionStorePath: /var/lib/mikroview/decommission.json"], ["y", "#   decommissionCleanWindow: 6h"]]}]}, {"name": "Keeping and recovery", "cap": "", "rows": [{"k": "backup", "n": "backup", "d": "Address and folder of the drop box routers push backups to.", "u": "port 47022", "r": "Router backups over SFTP", "b": [["c", "# RouterOS config backups over SFTP (issue #394, optional): a small"], ["c", "# write-only SFTP drop box a router's own scheduled script pushes its"], ["c", "# `/system backup save` and `/export` into. The switch is in Settings ->"], ["c", "# router backups now (#1361), not here -- opening it re-checks the"], ["c", "# admin's password, closing does not. A fresh install starts closed."], ["c", "# The port below is always published by docker-compose.yml regardless"], ["c", "# (a container's port mapping can't follow the switch at runtime), so"], ["c", "# nothing here is needed just to publish it -- only to change the"], ["c", "# address or the vault's directory from their defaults. Login is the"], ["c", "# device name and that device's ingest token (no separate credential to"], ["c", "# invent); a login can only write into its own folder and cannot list,"], ["c", "# read, delete, rename or overwrite anything. Every pair is encrypted"], ["c", "# under history.keyFile above (MikroView does not start without that"], ["c", "# key), so nothing is ever kept unencrypted. 10 generations kept per router, 16 MiB"], ["c", "# per file, oldest dropped first. Port 47022 is a fixed, deliberately"], ["c", "# unconventional default (not 22 or 2222, which draw scanner traffic)."], ["c", "# The setup wizard's backup step prints the exact router-side script"], ["c", "# once the drop box is open. See"], ["c", "# docs/configuration.md's \"Router backups\" section and SECURITY.md for"], ["c", "# the on-path caveat: RouterOS never verifies this server's host key."], ["y", "# backup:"], ["y", "#   listen: \":47022\""], ["y", "#   vaultDir: /var/lib/mikroview/router-backups   # default: beside the data directory"]]}, {"k": "snapshot", "n": "snapshot", "d": "How often the warm-restart snapshot is written, and how many are kept.", "u": "every 5m, 6 kept", "r": "Warm restart", "b": [["c", "# Warm restart (issue #795): every few minutes MikroView writes a small"], ["c", "# JSON file holding the counters, rolling windows and device first/last"], ["c", "# seen it has built up, and puts them back on the next boot -- so a"], ["c", "# restart resumes from a few minutes ago instead of resetting the"], ["c", "# hourline and every device's first-seen date to now. Never the events"], ["c", "# themselves; see docs/configuration.md's \"Warm restart\" section and"], ["c", "# SECURITY.md for exactly what a snapshot holds. On by default, with"], ["c", "# these values -- only uncomment this block to change them."], ["y", "# snapshot:"], ["y", "#   interval: 5m                       # how often one is written; 30s minimum"], ["y", "#   keep: 6                            # generations kept, oldest deleted first"], ["y", "#   dir: /var/lib/mikroview/snapshots   # default: beside the data directory"]]}, {"k": "postgres", "n": "postgres", "d": "Keep accounts, flags and tokens in Postgres, off this host. One-way.", "u": "JSON files on this host", "r": "Postgres", "b": [["c", "# Optional: keep accounts, flags, tokens and the rest in Postgres rather"], ["c", "# than in JSON files on this host. The only reason to do this is to get"], ["c", "# the data OFF this machine -- read docs/configuration.md's \"Postgres\""], ["c", "# section first, because MOVING TO POSTGRES IS A ONE-WAY CHOICE."], ["c", "#"], ["c", "# There is no `dsn` field, deliberately: a connection string carries a"], ["c", "# password, so it is read from a file you control the permissions of."], ["c", "# The file must be readable by uid 1000 (the container's user -- the"], ["c", "# first account on most Linux hosts, so probably you already):"], ["c", "#   sudo chown 1000:1000 postgres-dsn && chmod 600 postgres-dsn"], ["y", "# postgres:"], ["y", "#   dsnFile: /run/secrets/mikroview-postgres-dsn"]]}, {"k": "log", "n": "log", "d": "How much the server log says: debug, info, warn or error.", "u": "info", "r": "Logging", "b": [["c", "# Leveled, colorized server log output (see docs/configuration.md's"], ["c", "# \"Logging\" section) -- level defaults to info already, uncomment only"], ["c", "# to change it. One of debug/info/warn/error."], ["y", "# log:"], ["y", "#   level: info"]]}]}, {"name": "Where files are kept", "cap": "each only moves one file out of /var/lib/mikroview", "rows": [{"k": "deviceMac", "n": "deviceMac", "d": "The register of every device MikroView has seen.", "u": "mac-registry.json", "r": "New-device detection", "b": [["c", "# New-device detection: raises a flag the first time MikroView ever sees"], ["c", "# a given LAN client MAC address -- deterministic, no threshold to tune."], ["c", "# storePath already defaults to /var/lib/mikroview/mac-registry.json"], ["c", "# (see deploy/docker-compose.yml for the matching volume mount) -- only"], ["c", "# uncomment this block to move that path. See docs/configuration.md's"], ["c", "# \"New-device detection\" section, including the WAN-side-only-ruleset"], ["c", "# coverage caveat."], ["y", "# deviceMac:"], ["y", "#   storePath: /var/lib/mikroview/mac-registry.json"]]}, {"k": "deviceRegistry", "n": "deviceRegistry", "d": "Enrolled routers, and devices declared through the API.", "u": "device-registry.json", "r": "", "b": [["c", "# The device registry's own enrolments (issue #1281): an enrolled"], ["c", "# device's acceptedIp/enrolledAt, and the identity of any device declared"], ["c", "# through the API rather than above under devices:, survive a restart"], ["c", "# through this file. storePath already defaults to"], ["c", "# /var/lib/mikroview/device-registry.json -- only uncomment this block to"], ["c", "# move that path."], ["y", "# deviceRegistry:"], ["y", "#   storePath: /var/lib/mikroview/device-registry.json"]]}, {"k": "droplist", "n": "droplist", "d": "The ranges you have chosen to block.", "u": "droplist.json", "r": "Drop list", "b": [["c", "# The drop list (issue #1223/#1224/#1225, the design ratified on #461):"], ["c", "# operator-authored ranges to block, typed in directly or raised from a"], ["c", "# flag's drawer -- unrelated to the fetched blocklist feeds above."], ["c", "# storePath already defaults to /var/lib/mikroview/droplist.json; only"], ["c", "# uncomment this block to move that path. Manage entries and fetch the"], ["c", "# router setup commands from Settings > Engine room's drop list group,"], ["c", "# or the /api/droplist routes directly -- see docs/configuration.md's"], ["c", "# \"Drop list\" section."], ["y", "# droplist:"], ["y", "#   storePath: /var/lib/mikroview/droplist.json"]]}, {"k": "prefs", "n": "prefs", "d": "Each person's presets, widgets and layout.", "u": "preferences.json", "r": "Preferences", "b": [["c", "# Per-user preferences (issue #1283): presets, widgets and layout, held"], ["c", "# on the server per account instead of in the browser's localStorage, so"], ["c", "# they follow a user to any browser and a shared machine shows the next"], ["c", "# operator nothing of the last one. storePath already defaults to"], ["c", "# /var/lib/mikroview/preferences.json; only uncomment this block to move"], ["c", "# that path. Managed through GET/PUT /api/me/preferences -- see"], ["c", "# docs/configuration.md's \"Preferences\" section."], ["y", "# prefs:"], ["y", "#   storePath: /var/lib/mikroview/preferences.json"]]}, {"k": "entities", "n": "entities", "d": "Labels and tags set under Admin, Entities.", "u": "entities.json", "r": "Entities", "b": [["c", "# Optional: the live, UI-managed counterpart to ruleNames/hostNames"], ["c", "# above (Admin -> Entities, admin-only) -- a label/tags record per"], ["c", "# (type, key), editable with no restart, taking precedence over"], ["c", "# ruleNames/hostNames for any key it has a label for. storePath already"], ["c", "# defaults to /var/lib/mikroview/entities.json; only uncomment this"], ["c", "# block to move that path. The first time MikroView boots against an"], ["c", "# empty entities store, it imports any existing ruleNames/hostNames as"], ["c", "# entities automatically -- see docs/configuration.md's \"Entities\""], ["c", "# section."], ["y", "# entities:"], ["y", "#   storePath: /var/lib/mikroview/entities.json"]]}, {"k": "coverage", "n": "coverage", "d": "Boundaries you have declared quiet on purpose.", "u": "coverage.json", "r": "Coverage-gap declarations", "b": [["c", "# Optional: coverage-gap declarations (#630/#392) -- an admin's on-record"], ["c", "# statement that a given boundary-direction pair (e.g. ether1 to"], ["c", "# bridge1) is intentionally, not accidentally, quiet. storePath already"], ["c", "# defaults to /var/lib/mikroview/coverage.json; only uncomment this"], ["c", "# block to move that path. See docs/configuration.md's \"Coverage-gap"], ["c", "# declarations\" section."], ["y", "# coverage:"], ["y", "#   storePath: /var/lib/mikroview/coverage.json"]]}, {"k": "hosts", "n": "hosts", "d": "Every host seen, and your marks on the quiet ones.", "u": "hosts.json", "r": "Host presence register", "b": [["c", "# Optional: the host presence register (#1016) -- every host the syslog"], ["c", "# feed has shown, so a host that stops talking goes quiet on the map"], ["c", "# instead of disappearing, plus your own marks on the quiet ones"], ["c", "# (intended, or dismissed). Rebuilt from the feed on every restart if"], ["c", "# unset; only the marks genuinely need persisting. Bounded at 10,000"], ["c", "# hosts. storePath already defaults to /var/lib/mikroview/hosts.json;"], ["c", "# only uncomment this block to move that path. See"], ["c", "# docs/configuration.md's \"Host presence register\" section."], ["y", "# hosts:"], ["y", "#   storePath: /var/lib/mikroview/hosts.json"]]}, {"k": "seen", "n": "seen", "d": "Protocols and interfaces seen, for the filter menus.", "u": "seen-values.json", "r": "Seen filter values", "b": [["c", "# Optional: the seen filter values register (#1226) -- the protocols and"], ["c", "# interface names this instance has actually observed, so the live view's"], ["c", "# Proto and Interface filters are pickers over a real list instead of"], ["c", "# free-text boxes you guess into. Typing a value that is not in the list"], ["c", "# still works, which is what lets you set a filter up before the traffic"], ["c", "# appears. Rebuilt from the feed on every restart if unset, so the menus"], ["c", "# just start empty and refill. A value is kept while it has been seen in"], ["c", "# the last 90 days, at most 200 per field, least-recently-seen evicted"], ["c", "# first -- fixed in MikroView, not settings. storePath already defaults"], ["c", "# to /var/lib/mikroview/seen-values.json; only uncomment this block to"], ["c", "# move that path. See docs/configuration.md's \"Seen filter values\""], ["c", "# section."], ["y", "# seen:"], ["y", "#   storePath: /var/lib/mikroview/seen-values.json"]]}, {"k": "audit", "n": "audit", "d": "The log of who changed what, and when.", "u": "audit.json", "r": "Audit log", "b": [["c", "# Optional: the persisted, admin-only accountability log of every admin-"], ["c", "# privileged mutation (user create, entity upsert/delete, token create/"], ["c", "# revoke, detector setting change, flag exclusion removal) -- who did it"], ["c", "# and when (Investigate -> Audit log, admin-only). storePath already defaults to"], ["c", "# /var/lib/mikroview/audit.json; only uncomment this block to move that"], ["c", "# path. See docs/configuration.md's \"Audit log\" section, including which"], ["c", "# flag actions are deliberately NOT logged here."], ["y", "# audit:"], ["y", "#   storePath: /var/lib/mikroview/audit.json"]]}, {"k": "setup", "n": "setup", "d": "Which setup steps were skipped or forced past.", "u": "setup.json", "r": "Setup wizard ledger", "b": [["c", "# The setup wizard's ledger (#487): which setup steps were skipped or"], ["c", "# forced past, and by whom. Persisted because a forced-past decision is"], ["c", "# what explains a silence elsewhere in the interface -- an empty stream"], ["c", "# says which step accounts for it -- and that explanation has to survive"], ["c", "# the restart an upgrade brings. storePath already defaults to"], ["c", "# /var/lib/mikroview/setup.json; only uncomment this block to move that"], ["c", "# path. See docs/configuration.md's \"Setup wizard ledger\" section."], ["y", "# setup:"], ["y", "#   storePath: /var/lib/mikroview/setup.json"]]}]}];
+  // Every scene is the same panel mounted with a different starting
+  // state, so every scene is live: tick, fold, copy.
+  //   data-cfg: { v: 'A'|'B'|'PA'|'PB', keys: 'all'|[..], ticked: [..],
+  //               open: bool (the file group), sheet: bool (PB only) }
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const FOLD = 'Where files are kept';
+
+  function mount(root) {
+    const cfg = JSON.parse(root.dataset.cfg);
+    const phone = cfg.v[0] === 'P';
+    const dir = phone ? cfg.v[1] : cfg.v;
+    const groups = DATA.map((g) => ({
+      ...g,
+      rows: g.rows.filter((r) => cfg.keys === 'all' || cfg.keys.includes(r.k)),
+    })).filter((g) => g.rows.length);
+    const all = groups.flatMap((g) => g.rows);
+    const flat = all.length <= 5;
+    const st = { ticked: new Set(cfg.ticked || []), open: !!cfg.open, sheet: !!cfg.sheet, copied: false, fresh: null };
+
+    const picked = () => all.filter((r) => st.ticked.has(r.k));
+    const lines = () => picked().reduce((n, r) => n + r.b.length, 0) + Math.max(0, picked().length - 1);
+
+    function row(r) {
+      const on = st.ticked.has(r.k);
+      const pre = dir === 'A' && !phone ? '' : '<span class="pre">default: </span>';
+      const ref = r.r
+        ? `<a class="olink quiet rf" href="#" title="Configuration reference: ${esc(r.r)}">reference</a>`
+        : '';
+      return `<label class="srow${on ? ' on' : ''}">
+        <input class="cbx" type="checkbox" data-k="${r.k}"${on ? ' checked' : ''} aria-label="include ${esc(r.n)}">
+        <span class="nm">${esc(r.n)}</span>
+        <span class="ds">${esc(r.d)}</span>
+        <span class="un">${pre}${esc(r.u)}</span>
+        ${ref}
+      </label>`;
+    }
+
+    function list() {
+      if (flat) return `<div class="grp">${all.map(row).join('')}</div>`;
+      return groups.map((g) => {
+        const folds = g.name === FOLD;
+        const held = g.rows.some((r) => st.ticked.has(r.k));
+        const shut = folds && !st.open && !held;
+        const toggle = folds && !held
+          ? `<button class="olink" data-act="fold">${shut ? 'show' : 'hide'}</button>` : '';
+        return `<div class="grp">
+          <div class="grphead">
+            <span class="lab">${esc(g.name)} <span class="n">· ${g.rows.length}</span></span>
+            ${g.cap ? `<span class="cap">${esc(g.cap)}</span>` : ''}
+            ${toggle}
+          </div>
+          ${shut ? '' : g.rows.map(row).join('')}
+        </div>`;
+      }).join('');
+    }
+
+    function pre() {
+      return picked().map((r) => {
+        const cls = st.fresh === r.k ? ' class="fresh"' : '';
+        return `<span${cls}>${r.b.map(([k, t]) => `<span class="${k}">${esc(t)}</span>`).join('\n')}</span>`;
+      }).join('\n\n');
+    }
+
+    function tally(withCopy) {
+      const n = picked().length;
+      if (!n) {
+        return `<span>none ticked</span>${all.length > 5
+          ? `<span class="dot">·</span><button class="olink" data-act="all">tick all ${all.length}</button>` : ''}`;
+      }
+      return `<span><b>${n} of ${all.length}</b> ticked <span class="dot">·</span> ${lines()} lines</span>
+        ${withCopy ? `<button class="p live" data-act="copy"><i>⧉</i>${st.copied ? 'copied' : 'copy block'}</button>` : ''}
+        <button class="olink quiet" data-act="clear">clear</button>`;
+    }
+
+    function block(head, bare) {
+      return `<div class="blockwrap">
+        ${head ? `<div class="blockhead"><span class="lab">your block</span><span class="lab">· in the file's own order</span></div>` : ''}
+        <div class="paste">
+          <pre class="script" tabindex="0" aria-label="the block to paste into config.yaml">${pre()}</pre>
+          ${bare ? '' : `<button class="copy" data-act="copy">${st.copied ? 'copied' : 'copy'}</button>`}
+        </div>
+      </div>`;
+    }
+
+    function head() {
+      const n = all.length;
+      return `<h3>new settings</h3>
+        <div class="head">
+          <p class="intro"><b>${n} setting${n === 1 ? '' : 's'}</b> this version understands
+            ${n === 1 ? "isn't" : "aren't"} set in your config.yaml yet. Tick the ones you want and copy one
+            block to paste into <code>config.yaml</code>, at the top level. Each arrives commented out, so
+            pasting changes nothing until you take the <code>#</code> off a line; then restart MikroView.</p>
+          <button class="close" aria-label="close">×</button>
+        </div>`;
+    }
+
+    function html() {
+      const any = picked().length > 0;
+      if (phone && dir === 'B') {
+        return `${head()}
+          <div class="tally">${tally(false)}</div>
+          <div class="list">${list()}</div>
+          ${any ? `<div class="dock${st.sheet ? ' up' : ''}">
+            <div class="dockbar">
+              <span><b>${picked().length}</b> ticked <span class="dot">·</span> ${lines()} lines</span>
+              <button class="olink" data-act="sheet">${st.sheet ? 'hide block' : 'show block'}</button>
+              <button class="p live" data-act="copy"><i>⧉</i>${st.copied ? 'copied' : 'copy block'}</button>
+            </div>
+            ${st.sheet ? block(false, true) : ''}
+          </div>` : ''}`;
+      }
+      if (dir === 'B') {
+        return `${head()}
+          <div class="split">
+            <div class="list">${list()}</div>
+            <div class="side">
+              <div class="blockhead"><span class="lab">your block</span></div>
+              <div class="tally">${tally(true)}</div>
+              ${any ? block(false, true) : `<p class="empty">Tick a setting and its lines land here, in the file's own order, ready to copy.</p>`}
+            </div>
+          </div>`;
+      }
+      const cols = `<div class="colhead">
+          <span></span><span class="lab">setting</span><span class="lab">what it does</span>
+          <span class="lab">default</span><span></span></div>`;
+      return `${head()}
+        <div class="tally">${tally(true)}</div>
+        ${phone ? '' : cols}
+        <div class="list">${list()}</div>
+        ${any ? `<div class="under">${block(true)}</div>` : ''}`;
+    }
+
+    function draw() {
+      root.innerHTML = html();
+      st.fresh = null;
+    }
+
+    root.addEventListener('change', (e) => {
+      const k = e.target.dataset.k;
+      if (!k) return;
+      if (e.target.checked) { st.ticked.add(k); st.fresh = k; } else st.ticked.delete(k);
+      st.copied = false;
+      draw();
+    });
+    root.addEventListener('click', (e) => {
+      if (e.target.closest('a.rf')) { e.preventDefault(); return; }
+      const b = e.target.closest('[data-act]');
+      if (!b) return;
+      const act = b.dataset.act;
+      if (act === 'fold') st.open = !st.open;
+      if (act === 'clear') { st.ticked.clear(); st.sheet = false; }
+      if (act === 'all') { all.forEach((r) => st.ticked.add(r.k)); }
+      if (act === 'sheet') st.sheet = !st.sheet;
+      if (act === 'copy') {
+        const text = picked().map((r) => r.b.map((l) => l[1]).join('\n')).join('\n\n') + '\n';
+        if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+        st.copied = true;
+        setTimeout(() => { st.copied = false; draw(); }, 1600);
+      } else {
+        st.copied = false;
+      }
+      draw();
+    });
+    draw();
+  }
+
+  document.querySelectorAll('[data-cfg]').forEach(mount);
+
+</script>
+</body>
+</html>

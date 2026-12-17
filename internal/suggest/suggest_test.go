@@ -278,3 +278,18 @@ func must(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
+
+func TestValidTextRejectsLineAndParagraphSeparators(t *testing.T) {
+	for name, sep := range map[string]string{
+		"line separator":      " ",
+		"paragraph separator": " ",
+	} {
+		if validText("safe" + sep + "wrong") {
+			t.Errorf("validText accepted a %s", name)
+		}
+		s := mustOpen(t)
+		if err := s.Sync([]Candidate{{ID: "c1", Kind: KindPort, Name: "safe" + sep + "wrong"}}); err == nil {
+			t.Errorf("Sync accepted a Name with a %s", name)
+		}
+	}
+}

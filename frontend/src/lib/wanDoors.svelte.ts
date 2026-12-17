@@ -3,6 +3,7 @@
 import { fetchWanDoors, type WanDeviceDoors } from './api'
 import { zonesState } from './zones.svelte'
 import { appState } from './state.svelte'
+import { expandPortList, isPort } from './portMatch'
 
 // portUnion is every concrete port a device's doors and pushed services
 // together name, ascending -- the printed nmap check's own port list
@@ -10,18 +11,23 @@ import { appState } from './state.svelte'
 // Ranges are skipped, the same "a rule table is bounded, traffic is not"
 // reading api/ports.go's namedPorts gives the same field: a range names
 // many ports and none of them is a single figure worth printing.
-export function portUnion(d: WanDeviceDoors): number[] {
+//
+// A door keeps its protocol (A4-F2): "udp" doors go on the UDP list and
+// every other door on the TCP one. The pushed services are TCP by
+// definition: wanService (internal/api/wanedge.go) carries no protocol,
+// and /ip service names TCP listeners only. The printed check asks for one protocol at a time, so a UDP
+// port is never offered to a TCP scan.
+export function portUnion(d: WanDeviceDoors, proto: 'tcp' | 'udp' = 'tcp'): number[] {
   const ports = new Set<number>()
   const add = (spec: string) => {
     for (const part of spec.split(',')) {
-      const t = part.trim()
-      if (t === '' || t.includes('-')) continue
-      const n = Number(t)
-      if (Number.isInteger(n) && n >= 1 && n <= 65535) ports.add(n)
+      if (part.includes('-')) continue
+      const one = expandPortList(part, 1)
+      if (one) ports.add(one[0])
     }
   }
-  for (const door of d.doors) add(door.dstPort)
-  for (const svc of d.services ?? []) if (svc.port >= 1 && svc.port <= 65535) ports.add(svc.port)
+  for (const door of d.doors) if ((door.proto?.toLowerCase() === 'udp') === (proto === 'udp')) add(door.dstPort)
+  if (proto === 'tcp') for (const svc of d.services ?? []) if (isPort(svc.port)) ports.add(svc.port)
   return [...ports].sort((a, b) => a - b)
 }
 

@@ -60,26 +60,32 @@ describe('ConfigUpgrade (#1218)', () => {
     expect(screen.queryByText(/Nothing new/)).toBeNull()
   })
 
-  it('renders each missing setting as its own paste block, verbatim', async () => {
+  // #1587 replaced one paste block per setting with one block built from
+  // the ticked settings, each verbatim, in the file's order.
+  it('renders the ticked settings as one paste block, each verbatim', async () => {
     await renderPanel(
       response({
         settings: [
-          { key: 'geoip', block: '# geoip:\n#   dbPath: /etc/mikroview/GeoLite2-Country.mmdb' },
-          { key: 'backup', block: '# backup:\n#   enabled: false' },
+          { key: 'geoip', name: 'geoip', description: '', default: '', group: '', reference: '', block: '# geoip:\n#   dbPath: /etc/mikroview/GeoLite2-Country.mmdb' },
+          { key: 'backup', name: 'backup', description: '', default: '', group: '', reference: '', block: '# backup:\n#   enabled: false' },
         ],
       }),
     )
+    await fireEvent.click(screen.getByLabelText('include backup'))
+    await fireEvent.click(screen.getByLabelText('include geoip'))
+    flushSync()
     const blocks = Array.from(document.querySelectorAll('pre.script')).map((el) => el.textContent)
     expect(blocks).toEqual([
-      '# geoip:\n#   dbPath: /etc/mikroview/GeoLite2-Country.mmdb',
-      '# backup:\n#   enabled: false',
+      '# geoip:\n#   dbPath: /etc/mikroview/GeoLite2-Country.mmdb\n\n# backup:\n#   enabled: false',
     ])
   })
 
   it('copies the exact block text and shows copied on the button that was clicked', async () => {
     await renderPanel(
-      response({ settings: [{ key: 'geoip', block: '# geoip:\n#   dbPath: x' }] }),
+      response({ settings: [{ key: 'geoip', name: 'geoip', description: '', default: '', group: '', reference: '', block: '# geoip:\n#   dbPath: x' }] }),
     )
+    await fireEvent.click(screen.getByLabelText('include geoip'))
+    flushSync()
     const button = screen.getByRole('button', { name: 'copy' })
     await fireEvent.click(button)
     flushSync()
@@ -94,12 +100,12 @@ describe('ConfigUpgrade (#1218)', () => {
   // not remembered past this visit (a fresh mount, e.g. Settings
   // scrolled back to, shows the panel again).
   it('shows a close control alongside the settings', async () => {
-    await renderPanel(response({ settings: [{ key: 'geoip', block: '# geoip:' }] }))
+    await renderPanel(response({ settings: [{ key: 'geoip', name: 'geoip', description: '', default: '', group: '', reference: '', block: '# geoip:' }] }))
     expect(screen.getByRole('button', { name: 'close' })).toBeTruthy()
   })
 
   it('closing hides the panel without calling the API', async () => {
-    await renderPanel(response({ settings: [{ key: 'geoip', block: '# geoip:' }] }))
+    await renderPanel(response({ settings: [{ key: 'geoip', name: 'geoip', description: '', default: '', group: '', reference: '', block: '# geoip:' }] }))
 
     await fireEvent.click(screen.getByRole('button', { name: 'close' }))
     flushSync()

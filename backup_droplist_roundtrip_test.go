@@ -9,6 +9,7 @@ import (
 
 	"github.com/tomlawesome/mikroview/internal/backup"
 	"github.com/tomlawesome/mikroview/internal/droplist"
+	"github.com/tomlawesome/mikroview/internal/persist"
 )
 
 // TestBackupRestoreRoundTripCarriesDroplist is issue #1223's version of
@@ -72,12 +73,13 @@ func TestBackupRestoreRoundTripCarriesDroplist(t *testing.T) {
 	// restore that never touches the auth store itself.
 	t.Setenv("MIKROVIEW_AUTH_STORE_PATH", filepath.Join(dstDir, "users.json"))
 	t.Setenv("MIKROVIEW_DROPLIST_STORE_PATH", newDroplistPath)
+	key := mountRestoreKey(t) // after the backup: a keyed backup refuses the plaintext source
 
 	if code := runRestore([]string{backupPath}); code != 0 {
 		t.Fatalf("runRestore = %d, want 0", code)
 	}
 
-	bs2, err := droplist.Open(newDroplistPath)
+	bs2, err := droplist.OpenWithBackend(persist.NewEncryptedFileBackend(newDroplistPath, "droplist", key))
 	if err != nil {
 		t.Fatalf("droplist.Open after restore: %v", err)
 	}

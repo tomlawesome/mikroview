@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { STEP_BACKUP, STEP_BLOCKLIST, STEP_CA, STEP_NAME, STEP_PUSH, STEP_REGISTER, STEP_RULES, STEP_SYSLOG } from './api.gen'
+
 // The rules for deciding whether each of the setup wizard's steps has
 // landed (#320), plus the small address-handling helpers the wizard and
 // a few other surfaces still need on the client.
@@ -14,7 +16,7 @@
 // wasn't" would be worse than no wizard at all.
 
 import { formatSize } from './memory'
-import { listenPort } from './format'
+import { formatDayMonth, formatHM, formatTime, listenPort } from './format'
 import type {
   BackupTransport,
   Device,
@@ -118,7 +120,7 @@ export function syslogStep(
     }
   }
   // Enrolment (#1281) is this step's own arrival once the ledger is
-  // about one router: the enrol line at the end of the block names the
+  // about one router: the enrol line at the end of the logs part names the
   // address, and that address is the only one this router's logs are
   // accepted from afterwards. Read ahead of the fleet-wide sources
   // below, because it is a reading of the router in front of the
@@ -145,7 +147,7 @@ export function syslogStep(
     if (accepted) {
       return { state: 'waiting', detail: `Enrolled at ${accepted} · waiting for the new line` }
     }
-    return { state: 'waiting', detail: 'Waiting for the enrol line at the end of the block.' }
+    return { state: 'waiting', detail: 'Waiting for the enrol line at the end of the logs part.' }
   }
   // The source-address split (#442) reads as partial, in the voice step
   // 3 uses when events arrive without an action: evidence has arrived,
@@ -487,16 +489,16 @@ export const SETUP_STEPS: readonly StepKey[] = [
 // StepBlocklist) without joining SETUP_STEPS: an offer after the steps,
 // not one of them.
 export const RECORD_NUMBERS: Readonly<Record<StepKey | 'block', number>> = {
-  ca: 1,
-  syslog: 2,
-  rules: 3,
-  push: 4,
-  name: 5,
-  backup: 6,
+  ca: STEP_CA,
+  syslog: STEP_SYSLOG,
+  rules: STEP_RULES,
+  push: STEP_PUSH,
+  name: STEP_NAME,
+  backup: STEP_BACKUP,
   // 7 is new with #1291 and has no history to preserve; it is last
   // because nothing was ever recorded under it before.
-  register: 7,
-  block: 8,
+  register: STEP_REGISTER,
+  block: STEP_BLOCKLIST,
 }
 
 // ROUTER_STEPS is the router ledger (#1284): the same six router-side
@@ -612,7 +614,7 @@ function when(iso: string): string {
     d.getFullYear() === today.getFullYear() &&
     d.getMonth() === today.getMonth() &&
     d.getDate() === today.getDate()
-  const time = d.toLocaleTimeString(undefined, { hour12: false })
+  const time = formatTime(iso)
   return sameDay ? time : `${d.toLocaleDateString()} ${time}`
 }
 
@@ -824,9 +826,21 @@ const CHECKED: Record<StepKey, boolean> = {
   register: false,
 }
 
-// stepMarks indexes marks by step, so building the ledger stays one pass.
-function markFor(marks: SetupMark[], step: number): SetupMark | undefined {
-  return marks.find((m) => m.step === step)
+// An operator's own decision about a step. Go's MarkOutcome also has
+// 'witnessed', but the server routes a witnessed mark into witnesses,
+// never into marks (internal/setup's load switch), so the ledger reads
+// only the two decisions from marks.
+type DecisionMark = SetupMark & { outcome: 'skipped' | 'forced' }
+
+function isDecision(m: SetupMark): m is DecisionMark {
+  return m.outcome === 'skipped' || m.outcome === 'forced'
+}
+
+// markFor finds the operator's decision for a step. A witnessed mark in
+// marks is ignored rather than read as a decision: it would otherwise
+// render as "forced past by" an empty actor.
+function markFor(marks: SetupMark[], step: number): DecisionMark | undefined {
+  return marks.find((m): m is DecisionMark => m.step === step && isDecision(m))
 }
 
 // witnessFor is markFor's own twin for the server's witnesses (#1221).
@@ -841,11 +855,8 @@ function witnessFor(witnesses: SetupWitness[], step: number): SetupWitness | und
 // now" is never true of it, and the date has to say so rather than
 // leaving a bare time that reads as today's.
 function witnessedWhen(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  const day = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
-  const time = d.toLocaleTimeString(undefined, { hour12: false, hour: '2-digit', minute: '2-digit' })
-  return `${day} at ${time}`
+  if (Number.isNaN(new Date(iso).getTime())) return iso
+  return `${formatDayMonth(iso)} at ${formatHM(iso)}`
 }
 
 // witnessReceipt words a step read back from the server's own witness:
@@ -859,7 +870,7 @@ function witnessReceipt(witness: SetupWitness): string {
 // decisionReceipt words a recorded decision for the step list. Skip is
 // quiet and force is loud, and the two must stay tellable apart at a
 // glance, so they are worded as differently as they are coloured.
-function decisionReceipt(mark: SetupMark): string {
+function decisionReceipt(mark: DecisionMark): string {
   if (mark.outcome === 'skipped') return `skipped by ${mark.actor} · ${when(mark.at)}`
   return `forced past by ${mark.actor} · ${when(mark.at)}`
 }

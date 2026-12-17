@@ -1,0 +1,692 @@
+# Can a firewall filter rule be addressed by its .id, and how long does that
+# id stay good, on a real CHR 7.23.3 (the pinned default), 2026-12-08 (#1627).
+# Emulated under QEMU TCG, fresh image, serial console only. No other RouterOS
+# version was run. One router, in order:
+#   Q1 set [find where .id=*N]: no comment, shared comment, fasttrack's dummy
+#      row first, after a rule was added above, after a move, after a delete
+#   Q3 the id as the push script sends it (first run is early, others later)
+#   Q4 the id narrowed by chain and action, quoted values, an unset action
+#   Q2 ids over deletes and two reboots
+#   Then a second, varied table, its export on the console and to a file, and
+#   the push of the same table, for comparing an export with a push.
+# The push script is the generated filter-rule block with "id"=($v->".id")
+# added, saved by the generated script line. Its one substitution is
+# ":put $rulePayload" where the real block has "/tool fetch": nothing was sent.
+# Each "==" line is the command as typed; the console's echo follows, wrapped
+# where the console wrapped it. Output is copied as printed, except that the
+# "# system id" line of each of the three exports is left out, and the login
+# and boot messages around the two reboots were not captured.
+
+== :put [/system resource get version]
+:put [/system resource get version]
+7.23.3 (stable)
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=fasttrack-connection connection-state=established,related comment=ft
+/ip firewall filter add chain=forward action=fasttrack-connection connection-state=established,related comment=ft
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=drop
+/ip firewall filter add chain=forward action=drop
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=accept comment="shared"
+/ip firewall filter add chain=forward action=accept comment="shared"
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=drop comment="shared"
+/ip firewall filter add chain=forward action=drop comment="shared"
+[admin@CHR] >
+== /ip firewall filter add chain=input action=drop
+/ip firewall filter add chain=input action=drop
+[admin@CHR] >
+== /ip firewall filter print detail
+/ip firewall filter print detail
+Flags: X - DISABLED, I - INVALID; D - DYNAMIC 
+ 0  D ;;; special dummy rule to show fasttrack counters
+      chain=forward action=passthrough 
+
+ 1    ;;; ft
+      chain=forward action=fasttrack-connection connection-state=established,related 
+
+ 2    chain=forward action=drop 
+
+ 3    ;;; shared
+      chain=forward action=accept 
+
+ 4    ;;; shared
+      chain=forward action=drop 
+
+ 5    chain=input action=drop 
+[admin@CHR] >
+== :foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip firewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+:foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip f
+irewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+*2 forward passthrough comment=[special dummy rule to show fasttrack counters] log= prefix=[]
+*1 forward fasttrack-connection comment=[ft] log= prefix=[]
+*3 forward drop comment=[] log= prefix=[]
+*4 forward accept comment=[shared] log= prefix=[]
+*5 forward drop comment=[shared] log= prefix=[]
+*6 input drop comment=[] log= prefix=[]
+[admin@CHR] >
+== :put [/ip firewall filter find]
+:put [/ip firewall filter find]
+*2;*1;*3;*4;*5;*6
+[admin@CHR] >
+== :if ([:len [/system script find name=mv-push]] = 0) do={ /system script add name=mv-push policy=read,test source=":local ruleRecs [:toarray \"\"]\n:foreach i,v in=[/ip/firewall/filter print as-value] do={\n  :local rec {\"ordinal\"=\$i; \"id\"=(\$v->\".id\"); \"comment\"=(\$v->\"comment\"); \"chain\"=(\$v->\"chain\"); \"action\"=(\$v->\"action\"); \"srcAddressList\"=(\$v->\"src-address-list\"); \"logPrefix\"=(\$v->\"log-prefix\"); \"dstPort\"=(\$v->\"dst-port\"); \"protocol\"=(\$v->\"protocol\"); \"log\"=(\$v->\"log\"); \"dstAddress\"=(\$v->\"dst-address\"); \"srcAddress\"=(\$v->\"src-address\"); \"connectionState\"=(\$v->\"connection-state\"); \"inInterface\"=(\$v->\"in-interface\"); \"inInterfaceList\"=(\$v->\"in-interface-list\"); \"outInterface\"=(\$v->\"out-interface\"); \"disabled\"=[/ip/firewall/filter get (\$v->\".id\") disabled]; \"dynamic\"=[/ip/firewall/filter get (\$v->\".id\") dynamic]; \"packets\"=[/ip/firewall/filter get (\$v->\".id\") packets]; \"bytes\"=[/ip/firewall/filter get (\$v->\".id\") bytes]}\n  :set ruleRecs (\$ruleRecs, {\$rec})\n}\n:local rulePayload [:serialize to=json value={\"kind\"=\"filter-rule\"; \"page\"=1; \"pages\"=1; \"routerosVersion\"=[/system/resource get version]; \"wizardVersion\"=8; \"records\"=\$ruleRecs}]\n:put \$rulePayload" } else={ /system script set [find name=mv-push] policy=read,test source=":local ruleRecs [:toarray \"\"]\n:foreach i,v in=[/ip/firewall/filter print as-value] do={\n  :local rec {\"ordinal\"=\$i; \"id\"=(\$v->\".id\"); \"comment\"=(\$v->\"comment\"); \"chain\"=(\$v->\"chain\"); \"action\"=(\$v->\"action\"); \"srcAddressList\"=(\$v->\"src-address-list\"); \"logPrefix\"=(\$v->\"log-prefix\"); \"dstPort\"=(\$v->\"dst-port\"); \"protocol\"=(\$v->\"protocol\"); \"log\"=(\$v->\"log\"); \"dstAddress\"=(\$v->\"dst-address\"); \"srcAddress\"=(\$v->\"src-address\"); \"connectionState\"=(\$v->\"connection-state\"); \"inInterface\"=(\$v->\"in-interface\"); \"inInterfaceList\"=(\$v->\"in-interface-list\"); \"outInterface\"=(\$v->\"out-interface\"); \"disabled\"=[/ip/firewall/filter get (\$v->\".id\") disabled]; \"dynamic\"=[/ip/firewall/filter get (\$v->\".id\") dynamic]; \"packets\"=[/ip/firewall/filter get (\$v->\".id\") packets]; \"bytes\"=[/ip/firewall/filter get (\$v->\".id\") bytes]}\n  :set ruleRecs (\$ruleRecs, {\$rec})\n}\n:local rulePayload [:serialize to=json value={\"kind\"=\"filter-rule\"; \"page\"=1; \"pages\"=1; \"routerosVersion\"=[/system/resource get version]; \"wizardVersion\"=8; \"records\"=\$ruleRecs}]\n:put \$rulePayload" }
+:if ([:len [/system script find name=mv-push]] = 0) do={ /system script add name=mv-push policy=read,test source=":local ruleRecs [:toarray \"\"]\n:foreach i,v in=[/ip/firewall/filter pr
+int as-value] do={\n  :local rec {\"ordinal\"=\$i; \"id\"=(\$v->\".id\"); \"comment\"=(\$v->\"comment\"); \"chain\"=(\$v->\"chain\"); \"action\"=(\$v->\"action\"); \"srcAddressList\"=(\$v->\"src-addre
+ss-list\"); \"logPrefix\"=(\$v->\"log-prefix\"); \"dstPort\"=(\$v->\"dst-port\"); \"protocol\"=(\$v->\"protocol\"); \"log\"=(\$v->\"log\"); \"dstAddress\"=(\$v->\"dst-address\"); \"srcAddress\"=(\$v->
+\"src-address\"); \"connectionState\"=(\$v->\"connection-state\"); \"inInterface\"=(\$v->\"in-interface\"); \"inInterfaceList\"=(\$v->\"in-interface-list\"); \"outInterface\"=(\$v->\"out-interface\");
+ \"disabled\"=[/ip/firewall/filter get (\$v->\".id\") disabled]; \"dynamic\"=[/ip/firewall/filter get (\$v->\".id\") dynamic]; \"packets\"=[/ip/firewall/filter get (\$v->\".id\") packets]; \"bytes\"=[
+/ip/firewall/filter get (\$v->\".id\") bytes]}\n  :set ruleRecs (\$ruleRecs, {\$rec})\n}\n:local rulePayload [:serialize to=json value={\"kind\"=\"filter-rule\"; \"page\"=1; \"pages\"=1; \"routerosVer
+sion\"=[/system/resource get version]; \"wizardVersion\"=8; \"records\"=\$ruleRecs}]\n:put \$rulePayload" } else={ /system script set [find name=mv-push] policy=read,test source=":local ruleRecs [:toa
+rray \"\"]\n:foreach i,v in=[/ip/firewall/filter print as-value] do={\n  :local rec {\"ordinal\"=\$i; \"id\"=(\$v->\".id\"); \"comment\"=(\$v->\"comment\"); \"chain\"=(\$v->\"chain\"); \"action\"=(\$v
+->\"action\"); \"srcAddressList\"=(\$v->\"src-address-list\"); \"logPrefix\"=(\$v->\"log-prefix\"); \"dstPort\"=(\$v->\"dst-port\"); \"protocol\"=(\$v->\"protocol\"); \"log\"=(\$v->\"log\"); \"dstAddr
+ess\"=(\$v->\"dst-address\"); \"srcAddress\"=(\$v->\"src-address\"); \"connectionState\"=(\$v->\"connection-state\"); \"inInterface\"=(\$v->\"in-interface\"); \"inInterfaceList\"=(\$v->\"in-interface-
+list\"); \"outInterface\"=(\$v->\"out-interface\"); \"disabled\"=[/ip/firewall/filter get (\$v->\".id\") disabled]; \"dynamic\"=[/ip/firewall/filter get (\$v->\".id\") dynamic]; \"packets\"=[/ip/firew
+all/filter get (\$v->\".id\") packets]; \"bytes\"=[/ip/firewall/filter get (\$v->\".id\") bytes]}\n  :set ruleRecs (\$ruleRecs, {\$rec})\n}\n:local rulePayload [:serialize to=json value={\"kind\"=\"fi
+lter-rule\"; \"page\"=1; \"pages\"=1; \"routerosVersion\"=[/system/resource get version]; \"wizardVersion\"=8; \"records\"=\$ruleRecs}]\n:put \$rulePayload" }
+[admin@CHR] >
+== /system script run mv-push
+/system script run mv-push
+{"kind":"filter-rule","page":1,"pages":1,"records":[{"action":"passthrough","bytes":0,"chain":"forward","comment":"special dummy rule to show fasttrack counters","connectionState":null,"disabled":false,"dstAddress":null,"dstPort":null,"dynamic":true,"id":"*2","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":0,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":"fasttrack-connection","bytes":0,"chain":"forward","comment":"ft","connectionState":"established,related","disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*1","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":1,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":"drop","bytes":0,"chain":"forward","comment":null,"connectionState":null,"disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*3","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":2,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":"accept","bytes":0,"chain":"forward","comment":"shared","connectionState":null,"disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*4","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":3,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":"drop","bytes":0,"chain":"forward","comment":"shared","connectionState":null,"disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*5","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":4,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":"drop","bytes":0,"chain":"input","comment":null,"connectionState":null,"disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*6","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":5,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null}],"routerosVersion":"7.23.3 (stable)","wizardVersion":8}
+[admin@CHR] >
+== :put [:typeof ([/ip/firewall/filter print as-value]->2->".id")]
+:put [:typeof ([/ip/firewall/filter print as-value]->2->".id")]
+id
+[admin@CHR] >
+== /ip firewall filter set [find where .id=*3] log=yes log-prefix="D|fwd-drop|"
+/ip firewall filter set [find where .id=*3] log=yes log-prefix="D|fwd-drop|"
+[admin@CHR] >
+== :foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip firewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+:foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip f
+irewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+*2 forward passthrough comment=[special dummy rule to show fasttrack counters] log= prefix=[]
+*1 forward fasttrack-connection comment=[ft] log= prefix=[]
+*3 forward drop comment=[] log=true prefix=[D|fwd-drop|]
+*4 forward accept comment=[shared] log= prefix=[]
+*5 forward drop comment=[shared] log= prefix=[]
+*6 input drop comment=[] log= prefix=[]
+[admin@CHR] >
+== /ip firewall filter set [find where .id=*5] log=yes log-prefix="D|shared|"
+/ip firewall filter set [find where .id=*5] log=yes log-prefix="D|shared|"
+[admin@CHR] >
+== :foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip firewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+:foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip f
+irewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+*2 forward passthrough comment=[special dummy rule to show fasttrack counters] log= prefix=[]
+*1 forward fasttrack-connection comment=[ft] log= prefix=[]
+*3 forward drop comment=[] log=true prefix=[D|fwd-drop|]
+*4 forward accept comment=[shared] log= prefix=[]
+*5 forward drop comment=[shared] log=true prefix=[D|shared|]
+*6 input drop comment=[] log= prefix=[]
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=accept comment=added-above place-before=0
+/ip firewall filter add chain=forward action=accept comment=added-above place-before=0
+[admin@CHR] >
+== /ip firewall filter set [find where .id=*6] log=yes log-prefix="D|in-drop|"
+/ip firewall filter set [find where .id=*6] log=yes log-prefix="D|in-drop|"
+[admin@CHR] >
+== :foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip firewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+:foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip f
+irewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+*7 forward accept comment=[added-above] log= prefix=[]
+*2 forward passthrough comment=[special dummy rule to show fasttrack counters] log= prefix=[]
+*1 forward fasttrack-connection comment=[ft] log= prefix=[]
+*3 forward drop comment=[] log=true prefix=[D|fwd-drop|]
+*4 forward accept comment=[shared] log= prefix=[]
+*5 forward drop comment=[shared] log=true prefix=[D|shared|]
+*6 input drop comment=[] log=true prefix=[D|in-drop|]
+[admin@CHR] >
+== /ip firewall filter move [find where .id=*4] destination=[find where .id=*1]
+/ip firewall filter move [find where .id=*4] destination=[find where .id=*1]
+[admin@CHR] >
+== :foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip firewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+:foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip f
+irewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+*7 forward accept comment=[added-above] log= prefix=[]
+*2 forward passthrough comment=[special dummy rule to show fasttrack counters] log= prefix=[]
+*4 forward accept comment=[shared] log= prefix=[]
+*1 forward fasttrack-connection comment=[ft] log= prefix=[]
+*3 forward drop comment=[] log=true prefix=[D|fwd-drop|]
+*5 forward drop comment=[shared] log=true prefix=[D|shared|]
+*6 input drop comment=[] log=true prefix=[D|in-drop|]
+[admin@CHR] >
+== /ip firewall filter set [find where .id=*4] log=yes log-prefix="A|shared|"
+/ip firewall filter set [find where .id=*4] log=yes log-prefix="A|shared|"
+[admin@CHR] >
+== :foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip firewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+:foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip f
+irewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+*7 forward accept comment=[added-above] log= prefix=[]
+*2 forward passthrough comment=[special dummy rule to show fasttrack counters] log= prefix=[]
+*4 forward accept comment=[shared] log=true prefix=[A|shared|]
+*1 forward fasttrack-connection comment=[ft] log= prefix=[]
+*3 forward drop comment=[] log=true prefix=[D|fwd-drop|]
+*5 forward drop comment=[shared] log=true prefix=[D|shared|]
+*6 input drop comment=[] log=true prefix=[D|in-drop|]
+[admin@CHR] >
+== :put [/ip firewall filter find where .id=*6 chain=forward action=drop]
+:put [/ip firewall filter find where .id=*6 chain=forward action=drop]
+
+[admin@CHR] >
+== :put [/ip firewall filter find where .id=*6 chain=input action=drop]
+:put [/ip firewall filter find where .id=*6 chain=input action=drop]
+*6
+[admin@CHR] >
+== /ip firewall filter set [find where .id=*6 chain=forward action=drop] log=yes log-prefix="SHOULD-NOT-CHANGE"
+/ip firewall filter set [find where .id=*6 chain=forward action=drop] log=yes log-prefix="SHOULD-NOT-CHANGE"
+[admin@CHR] >
+== :foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip firewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+:foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip f
+irewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+*7 forward accept comment=[added-above] log= prefix=[]
+*2 forward passthrough comment=[special dummy rule to show fasttrack counters] log= prefix=[]
+*4 forward accept comment=[shared] log=true prefix=[A|shared|]
+*1 forward fasttrack-connection comment=[ft] log= prefix=[]
+*3 forward drop comment=[] log=true prefix=[D|fwd-drop|]
+*5 forward drop comment=[shared] log=true prefix=[D|shared|]
+*6 input drop comment=[] log=true prefix=[D|in-drop|]
+[admin@CHR] >
+== /ip firewall filter set [find where .id=*6 chain="input" action="drop"] log=yes log-prefix="D|narrowed|"
+/ip firewall filter set [find where .id=*6 chain="input" action="drop"] log=yes log-prefix="D|narrowed|"
+[admin@CHR] >
+== :foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip firewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+:foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip f
+irewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+*7 forward accept comment=[added-above] log= prefix=[]
+*2 forward passthrough comment=[special dummy rule to show fasttrack counters] log= prefix=[]
+*4 forward accept comment=[shared] log=true prefix=[A|shared|]
+*1 forward fasttrack-connection comment=[ft] log= prefix=[]
+*3 forward drop comment=[] log=true prefix=[D|fwd-drop|]
+*5 forward drop comment=[shared] log=true prefix=[D|shared|]
+*6 input drop comment=[] log=true prefix=[D|narrowed|]
+[admin@CHR] >
+== /ip firewall filter set [find where .id=*6 chain=input action=drop !dynamic] log-prefix="D|narrowed-2|"
+/ip firewall filter set [find where .id=*6 chain=input action=drop !dynamic] log-prefix="D|narrowed-2|"
+[admin@CHR] >
+== :foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip firewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+:foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip f
+irewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+*7 forward accept comment=[added-above] log= prefix=[]
+*2 forward passthrough comment=[special dummy rule to show fasttrack counters] log= prefix=[]
+*4 forward accept comment=[shared] log=true prefix=[A|shared|]
+*1 forward fasttrack-connection comment=[ft] log= prefix=[]
+*3 forward drop comment=[] log=true prefix=[D|fwd-drop|]
+*5 forward drop comment=[shared] log=true prefix=[D|shared|]
+*6 input drop comment=[] log=true prefix=[D|narrowed-2|]
+[admin@CHR] >
+== /ip firewall filter remove [find where .id=*6]
+/ip firewall filter remove [find where .id=*6]
+[admin@CHR] >
+== /ip firewall filter set [find where .id=*6] log=yes log-prefix="SHOULD-NOT-CHANGE"
+/ip firewall filter set [find where .id=*6] log=yes log-prefix="SHOULD-NOT-CHANGE"
+[admin@CHR] >
+== /ip firewall filter set [find where .id=*6 chain=input action=drop] log=yes log-prefix="SHOULD-NOT-CHANGE"
+/ip firewall filter set [find where .id=*6 chain=input action=drop] log=yes log-prefix="SHOULD-NOT-CHANGE"
+[admin@CHR] >
+== :put "after-empty-find"
+:put "after-empty-find"
+after-empty-find
+[admin@CHR] >
+== :foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip firewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+:foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip f
+irewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+*7 forward accept comment=[added-above] log= prefix=[]
+*2 forward passthrough comment=[special dummy rule to show fasttrack counters] log= prefix=[]
+*4 forward accept comment=[shared] log=true prefix=[A|shared|]
+*1 forward fasttrack-connection comment=[ft] log= prefix=[]
+*3 forward drop comment=[] log=true prefix=[D|fwd-drop|]
+*5 forward drop comment=[shared] log=true prefix=[D|shared|]
+[admin@CHR] >
+== /ip firewall filter remove [find where .id=*7]
+/ip firewall filter remove [find where .id=*7]
+[admin@CHR] >
+== /ip firewall filter add chain=input action=drop comment=new-after-delete
+/ip firewall filter add chain=input action=drop comment=new-after-delete
+[admin@CHR] >
+== /ip firewall filter add chain=output
+/ip firewall filter add chain=output
+[admin@CHR] >
+== /ip firewall filter add chain="my chain" action=drop
+/ip firewall filter add chain="my chain" action=drop
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=drop
+/ip firewall filter add chain=forward action=drop
+[admin@CHR] >
+== :foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip firewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+:foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip f
+irewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+*2 forward passthrough comment=[special dummy rule to show fasttrack counters] log= prefix=[]
+*4 forward accept comment=[shared] log=true prefix=[A|shared|]
+*1 forward fasttrack-connection comment=[ft] log= prefix=[]
+*3 forward drop comment=[] log=true prefix=[D|fwd-drop|]
+*5 forward drop comment=[shared] log=true prefix=[D|shared|]
+*8 input drop comment=[new-after-delete] log= prefix=[]
+*9 output  comment=[] log= prefix=[]
+*A my chain drop comment=[] log= prefix=[]
+*B forward drop comment=[] log= prefix=[]
+[admin@CHR] >
+== :put [/ip firewall filter find where .id=*9 chain=output action=accept]
+:put [/ip firewall filter find where .id=*9 chain=output action=accept]
+
+[admin@CHR] >
+== :put [/ip firewall filter find where .id=*9 chain="output" action="accept"]
+:put [/ip firewall filter find where .id=*9 chain="output" action="accept"]
+
+[admin@CHR] >
+== :put [/ip firewall filter find where .id=*A chain="my chain" action="drop"]
+:put [/ip firewall filter find where .id=*A chain="my chain" action="drop"]
+*A
+[admin@CHR] >
+== :put [/ip firewall filter find where .id=*a]
+:put [/ip firewall filter find where .id=*a]
+*A
+[admin@CHR] >
+== :put [/ip firewall filter find where .id=*0A]
+:put [/ip firewall filter find where .id=*0A]
+*A
+[admin@CHR] >
+== :put [/ip firewall filter find where .id=*FFFFFFFF]
+:put [/ip firewall filter find where .id=*FFFFFFFF]
+
+[admin@CHR] >
+== :put [/ip firewall filter find where .id=*123456789]
+:put [/ip firewall filter find where .id=*123456789]
+
+[admin@CHR] >
+== :put [/ip firewall filter find where .id=*5 comment="shared"]
+:put [/ip firewall filter find where .id=*5 comment="shared"]
+*5
+[admin@CHR] >
+== :put [/ip firewall filter find where .id=*3 comment=""]
+:put [/ip firewall filter find where .id=*3 comment=""]
+
+[admin@CHR] >
+== :put [/ip firewall filter find where .id=*5 comment=""]
+:put [/ip firewall filter find where .id=*5 comment=""]
+
+[admin@CHR] >
+== /ip firewall filter set [find where .id=*9 chain="output" action="accept"] log=yes log-prefix="A|out|"
+/ip firewall filter set [find where .id=*9 chain="output" action="accept"] log=yes log-prefix="A|out|"
+[admin@CHR] >
+== /ip firewall filter set [find where .id=*A chain="my chain" action="drop"] log=yes log-prefix="D|mine|"
+/ip firewall filter set [find where .id=*A chain="my chain" action="drop"] log=yes log-prefix="D|mine|"
+[admin@CHR] >
+== :foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip firewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+:foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip f
+irewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+*2 forward passthrough comment=[special dummy rule to show fasttrack counters] log= prefix=[]
+*4 forward accept comment=[shared] log=true prefix=[A|shared|]
+*1 forward fasttrack-connection comment=[ft] log= prefix=[]
+*3 forward drop comment=[] log=true prefix=[D|fwd-drop|]
+*5 forward drop comment=[shared] log=true prefix=[D|shared|]
+*8 input drop comment=[new-after-delete] log= prefix=[]
+*9 output  comment=[] log= prefix=[]
+*A my chain drop comment=[] log=true prefix=[D|mine|]
+*B forward drop comment=[] log= prefix=[]
+[admin@CHR] >
+== /ip firewall filter remove [find where .id=*B]
+/ip firewall filter remove [find where .id=*B]
+[admin@CHR] >
+== /system script run mv-push
+/system script run mv-push
+{"kind":"filter-rule","page":1,"pages":1,"records":[{"action":"passthrough","bytes":0,"chain":"forward","comment":"special dummy rule to show fasttrack counters","connectionState":null,"disabled":false,"dstAddress":null,"dstPort":null,"dynamic":true,"id":"*2","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":0,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":"accept","bytes":0,"chain":"forward","comment":"shared","connectionState":null,"disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*4","inInterface":null,"inInterfaceList":null,"log":true,"logPrefix":"A|shared|","ordinal":1,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":"fasttrack-connection","bytes":0,"chain":"forward","comment":"ft","connectionState":"established,related","disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*1","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":2,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":"drop","bytes":0,"chain":"forward","comment":null,"connectionState":null,"disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*3","inInterface":null,"inInterfaceList":null,"log":true,"logPrefix":"D|fwd-drop|","ordinal":3,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":"drop","bytes":0,"chain":"forward","comment":"shared","connectionState":null,"disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*5","inInterface":null,"inInterfaceList":null,"log":true,"logPrefix":"D|shared|","ordinal":4,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":"drop","bytes":0,"chain":"input","comment":"new-after-delete","connectionState":null,"disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*8","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":5,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":null,"bytes":0,"chain":"output","comment":null,"connectionState":null,"disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*9","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":6,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":"drop","bytes":0,"chain":"my chain","comment":null,"connectionState":null,"disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*A","inInterface":null,"inInterfaceList":null,"log":true,"logPrefix":"D|mine|","ordinal":7,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null}],"routerosVersion":"7.23.3 (stable)","wizardVersion":8}
+[admin@CHR] >
+== :foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip firewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+:foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip f
+irewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+*2 forward passthrough comment=[special dummy rule to show fasttrack counters] log= prefix=[]
+*4 forward accept comment=[shared] log=true prefix=[A|shared|]
+*1 forward fasttrack-connection comment=[ft] log= prefix=[]
+*3 forward drop comment=[] log=true prefix=[D|fwd-drop|]
+*5 forward drop comment=[shared] log=true prefix=[D|shared|]
+*8 input drop comment=[new-after-delete] log= prefix=[]
+*9 output  comment=[] log= prefix=[]
+*A my chain drop comment=[] log=true prefix=[D|mine|]
+[admin@CHR] >
+== :execute script="/system reboot"
+:execute script="/system reboot"
+[admin@CHR] >
+== :put [/system resource get uptime]
+:put [/system resource get uptime]
+00:00:37
+[admin@CHR] >
+== :foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip firewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+:foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip f
+irewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+*B forward passthrough comment=[special dummy rule to show fasttrack counters] log= prefix=[]
+*4 forward accept comment=[shared] log=true prefix=[A|shared|]
+*1 forward fasttrack-connection comment=[ft] log= prefix=[]
+*3 forward drop comment=[] log=true prefix=[D|fwd-drop|]
+*5 forward drop comment=[shared] log=true prefix=[D|shared|]
+*8 input drop comment=[new-after-delete] log= prefix=[]
+*9 output  comment=[] log= prefix=[]
+*A my chain drop comment=[] log=true prefix=[D|mine|]
+[admin@CHR] >
+== /ip firewall filter set [find where .id=*B] log=yes log-prefix="D|fwd|"
+/ip firewall filter set [find where .id=*B] log=yes log-prefix="D|fwd|"
+failure: cannot change builtin (/ip/firewall/filter/set *0)
+[admin@CHR] >
+== /ip firewall filter set [find where .id=*B chain=forward action=drop] log=yes log-prefix="D|fwd|"
+/ip firewall filter set [find where .id=*B chain=forward action=drop] log=yes log-prefix="D|fwd|"
+[admin@CHR] >
+== /ip firewall filter set [find where !dynamic .id=*B] log=yes log-prefix="D|fwd|"
+/ip firewall filter set [find where !dynamic .id=*B] log=yes log-prefix="D|fwd|"
+missing value for where (line 1 column 50)
+[admin@CHR] >
+== /ip firewall filter add chain=input action=accept comment=before-second-reboot
+/ip firewall filter add chain=input action=accept comment=before-second-reboot
+[admin@CHR] >
+== :foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip firewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+:foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip f
+irewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+*B forward passthrough comment=[special dummy rule to show fasttrack counters] log= prefix=[]
+*4 forward accept comment=[shared] log=true prefix=[A|shared|]
+*1 forward fasttrack-connection comment=[ft] log= prefix=[]
+*3 forward drop comment=[] log=true prefix=[D|fwd-drop|]
+*5 forward drop comment=[shared] log=true prefix=[D|shared|]
+*8 input drop comment=[new-after-delete] log= prefix=[]
+*9 output  comment=[] log= prefix=[]
+*A my chain drop comment=[] log=true prefix=[D|mine|]
+*C input accept comment=[before-second-reboot] log= prefix=[]
+[admin@CHR] >
+== /ip firewall filter remove [find where .id=*C]
+/ip firewall filter remove [find where .id=*C]
+[admin@CHR] >
+== /ip firewall filter remove [find where .id=*A]
+/ip firewall filter remove [find where .id=*A]
+[admin@CHR] >
+== /ip firewall filter remove [find where .id=*9]
+/ip firewall filter remove [find where .id=*9]
+[admin@CHR] >
+== :execute script="/system reboot"
+:execute script="/system reboot"
+[admin@CHR] >
+== :put [/system resource get uptime]
+:put [/system resource get uptime]
+00:00:32
+[admin@CHR] >
+== :foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip firewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+:foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip f
+irewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+*9 forward passthrough comment=[special dummy rule to show fasttrack counters] log= prefix=[]
+*4 forward accept comment=[shared] log=true prefix=[A|shared|]
+*1 forward fasttrack-connection comment=[ft] log= prefix=[]
+*3 forward drop comment=[] log=true prefix=[D|fwd-drop|]
+*5 forward drop comment=[shared] log=true prefix=[D|shared|]
+*8 input drop comment=[new-after-delete] log= prefix=[]
+[admin@CHR] >
+== /ip firewall filter add chain=input action=drop comment=new-after-reboot
+/ip firewall filter add chain=input action=drop comment=new-after-reboot
+[admin@CHR] >
+== /ip firewall filter add chain=input action=drop comment=new-after-reboot-2
+/ip firewall filter add chain=input action=drop comment=new-after-reboot-2
+[admin@CHR] >
+== :foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip firewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+:foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip f
+irewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+*9 forward passthrough comment=[special dummy rule to show fasttrack counters] log= prefix=[]
+*4 forward accept comment=[shared] log=true prefix=[A|shared|]
+*1 forward fasttrack-connection comment=[ft] log= prefix=[]
+*3 forward drop comment=[] log=true prefix=[D|fwd-drop|]
+*5 forward drop comment=[shared] log=true prefix=[D|shared|]
+*8 input drop comment=[new-after-delete] log= prefix=[]
+*A input drop comment=[new-after-reboot] log= prefix=[]
+*B input drop comment=[new-after-reboot-2] log= prefix=[]
+[admin@CHR] >
+== /ip firewall filter set [find where .id=*A chain="my chain" action="drop"] log=yes log-prefix="D|mine|"
+/ip firewall filter set [find where .id=*A chain="my chain" action="drop"] log=yes log-prefix="D|mine|"
+[admin@CHR] >
+== :foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip firewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+:foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip f
+irewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+*9 forward passthrough comment=[special dummy rule to show fasttrack counters] log= prefix=[]
+*4 forward accept comment=[shared] log=true prefix=[A|shared|]
+*1 forward fasttrack-connection comment=[ft] log= prefix=[]
+*3 forward drop comment=[] log=true prefix=[D|fwd-drop|]
+*5 forward drop comment=[shared] log=true prefix=[D|shared|]
+*8 input drop comment=[new-after-delete] log= prefix=[]
+*A input drop comment=[new-after-reboot] log= prefix=[]
+*B input drop comment=[new-after-reboot-2] log= prefix=[]
+[admin@CHR] >
+== /ip firewall filter set [find where .id=*A] log=yes log-prefix="D|mine|"
+/ip firewall filter set [find where .id=*A] log=yes log-prefix="D|mine|"
+[admin@CHR] >
+== :foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip firewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+:foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip f
+irewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+*9 forward passthrough comment=[special dummy rule to show fasttrack counters] log= prefix=[]
+*4 forward accept comment=[shared] log=true prefix=[A|shared|]
+*1 forward fasttrack-connection comment=[ft] log= prefix=[]
+*3 forward drop comment=[] log=true prefix=[D|fwd-drop|]
+*5 forward drop comment=[shared] log=true prefix=[D|shared|]
+*8 input drop comment=[new-after-delete] log= prefix=[]
+*A input drop comment=[new-after-reboot] log=true prefix=[D|mine|]
+*B input drop comment=[new-after-reboot-2] log= prefix=[]
+[admin@CHR] >
+== :put [/ip firewall filter find where .id=*4 chain="forward" action="accept"]
+:put [/ip firewall filter find where .id=*4 chain="forward" action="accept"]
+*4
+[admin@CHR] >
+== :put [/ip firewall filter find where .id=*1 chain="forward" action="fasttrack-connection"]
+:put [/ip firewall filter find where .id=*1 chain="forward" action="fasttrack-connection"]
+*1
+[admin@CHR] >
+== :put [/ip firewall filter find where .id=*4 chain="forward" action="nonsense"]
+:put [/ip firewall filter find where .id=*4 chain="forward" action="nonsense"]
+
+[admin@CHR] >
+== /ip firewall filter add chain="a\"b\$c" action=drop
+/ip firewall filter add chain="a\"b\$c" action=drop
+[admin@CHR] >
+== :put [/ip firewall filter find where .id=*C chain="a\"b\$c" action="drop"]
+:put [/ip firewall filter find where .id=*C chain="a\"b\$c" action="drop"]
+*C
+[admin@CHR] >
+== /ip firewall filter set [find where .id=*4] action=drop
+/ip firewall filter set [find where .id=*4] action=drop
+[admin@CHR] >
+== /ip firewall filter set [find where .id=*4 chain="forward" action="accept"] log=yes log-prefix="SHOULD-NOT-CHANGE"
+/ip firewall filter set [find where .id=*4 chain="forward" action="accept"] log=yes log-prefix="SHOULD-NOT-CHANGE"
+[admin@CHR] >
+== :foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip firewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+:foreach r in=[/ip firewall filter find] do={:put "$r $[/ip firewall filter get $r chain] $[/ip firewall filter get $r action] comment=[$[/ip firewall filter get $r comment]] log=$[/ip f
+irewall filter get $r log] prefix=[$[/ip firewall filter get $r log-prefix]]"}
+*9 forward passthrough comment=[special dummy rule to show fasttrack counters] log= prefix=[]
+*4 forward drop comment=[shared] log=true prefix=[A|shared|]
+*1 forward fasttrack-connection comment=[ft] log= prefix=[]
+*3 forward drop comment=[] log=true prefix=[D|fwd-drop|]
+*5 forward drop comment=[shared] log=true prefix=[D|shared|]
+*8 input drop comment=[new-after-delete] log= prefix=[]
+*A input drop comment=[new-after-reboot] log=true prefix=[D|mine|]
+*B input drop comment=[new-after-reboot-2] log= prefix=[]
+*C a"b$c drop comment=[] log= prefix=[]
+[admin@CHR] >
+== :put [/system resource get version]
+:put [/system resource get version]
+7.23.3 (stable)
+[admin@CHR] >
+== /ip firewall filter remove [find where !dynamic]
+/ip firewall filter remove [find where !dynamic]
+[admin@CHR] >
+== /interface list add name=LAN
+/interface list add name=LAN
+[admin@CHR] >
+== /interface bridge add name="br lan"
+/interface bridge add name="br lan"
+[admin@CHR] >
+== /ip firewall filter add chain=input action=accept connection-state=established,related,untracked comment="est"
+/ip firewall filter add chain=input action=accept connection-state=established,related,untracked comment="est"
+[admin@CHR] >
+== /ip firewall filter add chain=input
+/ip firewall filter add chain=input
+[admin@CHR] >
+== /ip firewall filter add chain=input action=accept protocol=icmp
+/ip firewall filter add chain=input action=accept protocol=icmp
+[admin@CHR] >
+== /ip firewall filter add chain=input action=accept protocol=tcp dst-port=22 src-address=192.0.2.0/24 in-interface="br lan"
+/ip firewall filter add chain=input action=accept protocol=tcp dst-port=22 src-address=192.0.2.0/24 in-interface="br lan"
+[admin@CHR] >
+== /ip firewall filter add chain=input action=accept protocol=udp dst-port=53,123 src-address=!198.51.100.7 in-interface-list=!LAN
+/ip firewall filter add chain=input action=accept protocol=udp dst-port=53,123 src-address=!198.51.100.7 in-interface-list=!LAN
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=drop src-address-list=bad dst-address=203.0.113.1-203.0.113.9 out-interface=ether1 disabled=yes
+/ip firewall filter add chain=forward action=drop src-address-list=bad dst-address=203.0.113.1-203.0.113.9 out-interface=ether1 disabled=yes
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=drop comment="say \"hi\" \$x \\ caf\C3\A9"
+/ip firewall filter add chain=forward action=drop comment="say \"hi\" \$x \\ caf\C3\A9"
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=drop connection-nat-state=!dstnat connection-state=new in-interface-list=LAN src-address=192.0.2.7
+/ip firewall filter add chain=forward action=drop connection-nat-state=!dstnat connection-state=new in-interface-list=LAN src-address=192.0.2.7
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=fasttrack-connection connection-state=established,related
+/ip firewall filter add chain=forward action=fasttrack-connection connection-state=established,related
+[admin@CHR] >
+== /ip firewall filter add chain="my chain" action=jump jump-target=input protocol=47 src-address=0.0.0.0/0
+/ip firewall filter add chain="my chain" action=jump jump-target=input protocol=47 src-address=0.0.0.0/0
+failure: jumps to builtin chains not allowed
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=reject protocol=tcp dst-port=1000-2000 reject-with=tcp-reset
+/ip firewall filter add chain=forward action=reject protocol=tcp dst-port=1000-2000 reject-with=tcp-reset
+[admin@CHR] >
+== /export hide-sensitive
+/export hide-sensitive
+# 2026-12-08 21:53:03 by RouterOS 7.23.3
+#
+/interface bridge
+add name="br lan"
+/interface ethernet
+set [ find default-name=ether1 ] disable-running-check=no
+/interface list
+add name=LAN
+/system script
+add dont-require-permissions=no name=mv-push owner=admin policy=read,test source=":local ruleRecs [:toarray \"\"]\
+    \n:foreach i,v in=[/ip/firewall/filter print as-value] do={\
+    \n  :local rec {\"ordinal\"=\$i; \"id\"=(\$v->\".id\"); \"comment\"=(\$v->\"comment\"); \"chain\"=(\$v->\"chain\"); \"action\"=(\$v->\"action\"); \"srcAddressList\"=(\$v->\"src-address-list\"); \
+    \"logPrefix\"=(\$v->\"log-prefix\"); \"dstPort\"=(\$v->\"dst-port\"); \"protocol\"=(\$v->\"protocol\"); \"log\"=(\$v->\"log\"); \"dstAddress\"=(\$v->\"dst-address\"); \"srcAddress\"=(\$v->\"src-\
+    address\"); \"connectionState\"=(\$v->\"connection-state\"); \"inInterface\"=(\$v->\"in-interface\"); \"inInterfaceList\"=(\$v->\"in-interface-list\"); \"outInterface\"=(\$v->\"out-interface\");\
+    \_\"disabled\"=[/ip/firewall/filter get (\$v->\".id\") disabled]; \"dynamic\"=[/ip/firewall/filter get (\$v->\".id\") dynamic]; \"packets\"=[/ip/firewall/filter get (\$v->\".id\") packets]; \"by\
+    tes\"=[/ip/firewall/filter get (\$v->\".id\") bytes]}\
+    \n  :set ruleRecs (\$ruleRecs, {\$rec})\
+    \n}\
+    \n:local rulePayload [:serialize to=json value={\"kind\"=\"filter-rule\"; \"page\"=1; \"pages\"=1; \"routerosVersion\"=[/system/resource get version]; \"wizardVersion\"=8; \"records\"=\$ruleRecs\
+    }]\
+    \n:put \$rulePayload"
+/ip dhcp-client
+add interface=ether1 name=client1
+/ip firewall filter
+add action=accept chain=input comment=est connection-state=established,related,untracked
+add chain=input
+add action=accept chain=input protocol=icmp
+add action=accept chain=input dst-port=22 in-interface="br lan" protocol=tcp src-address=192.0.2.0/24
+add action=accept chain=input dst-port=53,123 in-interface-list=!LAN protocol=udp src-address=!198.51.100.7
+add action=drop chain=forward disabled=yes dst-address=203.0.113.1-203.0.113.9 out-interface=ether1 src-address-list=bad
+add action=drop chain=forward comment="say \"hi\" \$x \\ caf\C3\A9"
+add action=drop chain=forward connection-nat-state=!dstnat connection-state=new in-interface-list=LAN src-address=192.0.2.7
+add action=fasttrack-connection chain=forward connection-state=established,related
+add action=reject chain=forward dst-port=1000-2000 protocol=tcp reject-with=tcp-reset
+[admin@CHR] >
+== /system script run mv-push
+/system script run mv-push
+{"kind":"filter-rule","page":1,"pages":1,"records":[{"action":"passthrough","bytes":0,"chain":"forward","comment":"special dummy rule to show fasttrack counters","connectionState":null,"disabled":false,"dstAddress":null,"dstPort":null,"dynamic":true,"id":"*9","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":0,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":"accept","bytes":0,"chain":"input","comment":"est","connectionState":"established,related,untracked","disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*D","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":1,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":null,"bytes":0,"chain":"input","comment":null,"connectionState":null,"disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*E","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":2,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":"accept","bytes":0,"chain":"input","comment":null,"connectionState":null,"disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*F","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":3,"outInterface":null,"packets":0,"protocol":"icmp","srcAddress":null,"srcAddressList":null},{"action":"accept","bytes":0,"chain":"input","comment":null,"connectionState":null,"disabled":false,"dstAddress":null,"dstPort":22.000000,"dynamic":false,"id":"*10","inInterface":"br lan","inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":4,"outInterface":null,"packets":0,"protocol":"tcp","srcAddress":"192.0.2.0/24","srcAddressList":null},{"action":"accept","bytes":0,"chain":"input","comment":null,"connectionState":null,"disabled":false,"dstAddress":null,"dstPort":"53,123","dynamic":false,"id":"*11","inInterface":null,"inInterfaceList":"!LAN","log":null,"logPrefix":null,"ordinal":5,"outInterface":null,"packets":0,"protocol":"udp","srcAddress":"!198.51.100.7","srcAddressList":null},{"action":"drop","bytes":0,"chain":"forward","comment":null,"connectionState":null,"disabled":true,"dstAddress":"203.0.113.1-203.0.113.9","dstPort":null,"dynamic":false,"id":"*12","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":6,"outInterface":"ether1","packets":0,"protocol":null,"srcAddress":null,"srcAddressList":"bad"},{"action":"drop","bytes":0,"chain":"forward","comment":"say \"hi\" $x \\ café","connectionState":null,"disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*13","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":7,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":"drop","bytes":0,"chain":"forward","comment":null,"connectionState":"new","disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*14","inInterface":null,"inInterfaceList":"LAN","log":null,"logPrefix":null,"ordinal":8,"outInterface":null,"packets":0,"protocol":null,"srcAddress":"192.0.2.7","srcAddressList":null},{"action":"fasttrack-connection","bytes":0,"chain":"forward","comment":null,"connectionState":"established,related","disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*15","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":9,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":"reject","bytes":0,"chain":"forward","comment":null,"connectionState":null,"disabled":false,"dstAddress":null,"dstPort":"1000-2000","dynamic":false,"id":"*17","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":10,"outInterface":null,"packets":0,"protocol":"tcp","srcAddress":null,"srcAddressList":null}],"routerosVersion":"7.23.3 (stable)","wizardVersion":8}
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=accept comment="defconf: accept established,related, untracked" connection-state=established,related,untracked
+/ip firewall filter add chain=forward action=accept comment="defconf: accept established,related, untracked" connection-state=established,related,untracked
+[admin@CHR] >
+== /ip firewall filter add chain=forward action=drop comment="a long comment that runs on past the width of one exported line so that it has to be broken somewhere in the middle" in-interface="br lan"
+/ip firewall filter add chain=forward action=drop comment="a long comment that runs on past the width of one exported line so that it has to be broken somewhere in the middle" in-interfa
+ce="br lan"
+[admin@CHR] >
+== /export hide-sensitive file=exp
+/export hide-sensitive file=exp
+[admin@CHR] >
+== :delay 2s
+:delay 2s
+[admin@CHR] >
+== /ip firewall filter export terse
+/ip firewall filter export terse
+# 2026-12-08 21:53:50 by RouterOS 7.23.3
+#
+/ip firewall filter add action=accept chain=input comment=est connection-state=established,related,untracked
+/ip firewall filter add chain=input
+/ip firewall filter add action=accept chain=input protocol=icmp
+/ip firewall filter add action=accept chain=input dst-port=22 in-interface="br lan" protocol=tcp src-address=192.0.2.0/24
+/ip firewall filter add action=accept chain=input dst-port=53,123 in-interface-list=!LAN protocol=udp src-address=!198.51.100.7
+/ip firewall filter add action=drop chain=forward disabled=yes dst-address=203.0.113.1-203.0.113.9 out-interface=ether1 src-address-list=bad
+/ip firewall filter add action=drop chain=forward comment="say \"hi\" \$x \\ caf\C3\A9"
+/ip firewall filter add action=drop chain=forward connection-nat-state=!dstnat connection-state=new in-interface-list=LAN src-address=192.0.2.7
+/ip firewall filter add action=fasttrack-connection chain=forward connection-state=established,related
+/ip firewall filter add action=reject chain=forward dst-port=1000-2000 protocol=tcp reject-with=tcp-reset
+/ip firewall filter add action=accept chain=forward comment="defconf: accept established,related, untracked" connection-state=established,related,untracked
+/ip firewall filter add action=drop chain=forward comment="a long comment that runs on past the width of one exported line so that it has to be broken somewhere in the middle" in-interface="br lan"
+[admin@CHR] >
+== :put [/file get exp.rsc contents]
+:put [/file get exp.rsc contents]
+# 2026-12-08 21:53:38 by RouterOS 7.23.3
+#
+/interface bridge
+add name="br lan"
+/interface ethernet
+set [ find default-name=ether1 ] disable-running-check=no
+/interface list
+add name=LAN
+/system script
+add dont-require-permissions=no name=mv-push owner=admin policy=read,test \
+    source=":local ruleRecs [:toarray \"\"]\
+    \n:foreach i,v in=[/ip/firewall/filter print as-value] do={\
+    \n  :local rec {\"ordinal\"=\$i; \"id\"=(\$v->\".id\"); \"comment\"=(\$v->\
+    \"comment\"); \"chain\"=(\$v->\"chain\"); \"action\"=(\$v->\"action\"); \"\
+    srcAddressList\"=(\$v->\"src-address-list\"); \"logPrefix\"=(\$v->\"log-pr\
+    efix\"); \"dstPort\"=(\$v->\"dst-port\"); \"protocol\"=(\$v->\"protocol\")\
+    ; \"log\"=(\$v->\"log\"); \"dstAddress\"=(\$v->\"dst-address\"); \"srcAddr\
+    ess\"=(\$v->\"src-address\"); \"connectionState\"=(\$v->\"connection-state\
+    \"); \"inInterface\"=(\$v->\"in-interface\"); \"inInterfaceList\"=(\$v->\"\
+    in-interface-list\"); \"outInterface\"=(\$v->\"out-interface\"); \"disable\
+    d\"=[/ip/firewall/filter get (\$v->\".id\") disabled]; \"dynamic\"=[/ip/fi\
+    rewall/filter get (\$v->\".id\") dynamic]; \"packets\"=[/ip/firewall/filte\
+    r get (\$v->\".id\") packets]; \"bytes\"=[/ip/firewall/filter get (\$v->\"\
+    .id\") bytes]}\
+    \n  :set ruleRecs (\$ruleRecs, {\$rec})\
+    \n}\
+    \n:local rulePayload [:serialize to=json value={\"kind\"=\"filter-rule\"; \
+    \"page\"=1; \"pages\"=1; \"routerosVersion\"=[/system/resource get version\
+    ]; \"wizardVersion\"=8; \"records\"=\$ruleRecs}]\
+    \n:put \$rulePayload"
+/ip dhcp-client
+add interface=ether1 name=client1
+/ip firewall filter
+add action=accept chain=input comment=est connection-state=\
+    established,related,untracked
+add chain=input
+add action=accept chain=input protocol=icmp
+add action=accept chain=input dst-port=22 in-interface="br lan" protocol=tcp \
+    src-address=192.0.2.0/24
+add action=accept chain=input dst-port=53,123 in-interface-list=!LAN \
+    protocol=udp src-address=!198.51.100.7
+add action=drop chain=forward disabled=yes dst-address=\
+    203.0.113.1-203.0.113.9 out-interface=ether1 src-address-list=bad
+add action=drop chain=forward comment="say \"hi\" \$x \\ caf\C3\A9"
+add action=drop chain=forward connection-nat-state=!dstnat connection-state=\
+    new in-interface-list=LAN src-address=192.0.2.7
+add action=fasttrack-connection chain=forward connection-state=\
+    established,related
+add action=reject chain=forward dst-port=1000-2000 protocol=tcp reject-with=\
+    tcp-reset
+add action=accept chain=forward comment=\
+    "defconf: accept established,related, untracked" connection-state=\
+    established,related,untracked
+add action=drop chain=forward comment="a long comment that runs on past the wi\
+    dth of one exported line so that it has to be broken somewhere in the midd\
+    le" in-interface="br lan"
+
+[admin@CHR] >
+== :put [:len [/ip firewall filter find comment="say \"hi\" \$x \\ caf\C3\A9"]]
+:put [:len [/ip firewall filter find comment="say \"hi\" \$x \\ caf\C3\A9"]]
+1
+[admin@CHR] >
+== :put [:len [/ip firewall filter find comment="say \"hi\" \$x \\ cafC3A9"]]
+:put [:len [/ip firewall filter find comment="say \"hi\" \$x \\ cafC3A9"]]
+0
+[admin@CHR] >
+== /system script run mv-push
+/system script run mv-push
+{"kind":"filter-rule","page":1,"pages":1,"records":[{"action":"passthrough","bytes":0,"chain":"forward","comment":"special dummy rule to show fasttrack counters","connectionState":null,"disabled":false,"dstAddress":null,"dstPort":null,"dynamic":true,"id":"*9","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":0,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":"accept","bytes":0,"chain":"input","comment":"est","connectionState":"established,related,untracked","disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*D","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":1,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":null,"bytes":0,"chain":"input","comment":null,"connectionState":null,"disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*E","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":2,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":"accept","bytes":0,"chain":"input","comment":null,"connectionState":null,"disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*F","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":3,"outInterface":null,"packets":0,"protocol":"icmp","srcAddress":null,"srcAddressList":null},{"action":"accept","bytes":0,"chain":"input","comment":null,"connectionState":null,"disabled":false,"dstAddress":null,"dstPort":22.000000,"dynamic":false,"id":"*10","inInterface":"br lan","inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":4,"outInterface":null,"packets":0,"protocol":"tcp","srcAddress":"192.0.2.0/24","srcAddressList":null},{"action":"accept","bytes":0,"chain":"input","comment":null,"connectionState":null,"disabled":false,"dstAddress":null,"dstPort":"53,123","dynamic":false,"id":"*11","inInterface":null,"inInterfaceList":"!LAN","log":null,"logPrefix":null,"ordinal":5,"outInterface":null,"packets":0,"protocol":"udp","srcAddress":"!198.51.100.7","srcAddressList":null},{"action":"drop","bytes":0,"chain":"forward","comment":null,"connectionState":null,"disabled":true,"dstAddress":"203.0.113.1-203.0.113.9","dstPort":null,"dynamic":false,"id":"*12","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":6,"outInterface":"ether1","packets":0,"protocol":null,"srcAddress":null,"srcAddressList":"bad"},{"action":"drop","bytes":0,"chain":"forward","comment":"say \"hi\" $x \\ café","connectionState":null,"disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*13","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":7,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":"drop","bytes":0,"chain":"forward","comment":null,"connectionState":"new","disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*14","inInterface":null,"inInterfaceList":"LAN","log":null,"logPrefix":null,"ordinal":8,"outInterface":null,"packets":0,"protocol":null,"srcAddress":"192.0.2.7","srcAddressList":null},{"action":"fasttrack-connection","bytes":0,"chain":"forward","comment":null,"connectionState":"established,related","disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*15","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":9,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":"reject","bytes":0,"chain":"forward","comment":null,"connectionState":null,"disabled":false,"dstAddress":null,"dstPort":"1000-2000","dynamic":false,"id":"*17","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":10,"outInterface":null,"packets":0,"protocol":"tcp","srcAddress":null,"srcAddressList":null},{"action":"accept","bytes":0,"chain":"forward","comment":"defconf: accept established,related, untracked","connectionState":"established,related,untracked","disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*18","inInterface":null,"inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":11,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null},{"action":"drop","bytes":0,"chain":"forward","comment":"a long comment that runs on past the width of one exported line so that it has to be broken somewhere in the middle","connectionState":null,"disabled":false,"dstAddress":null,"dstPort":null,"dynamic":false,"id":"*19","inInterface":"br lan","inInterfaceList":null,"log":null,"logPrefix":null,"ordinal":12,"outInterface":null,"packets":0,"protocol":null,"srcAddress":null,"srcAddressList":null}],"routerosVersion":"7.23.3 (stable)","wizardVersion":8}
+[admin@CHR] >

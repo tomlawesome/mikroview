@@ -16,6 +16,7 @@ import (
 // for this notice to sit beside, so the route stays admin-only, same as
 // POST /api/setup/mark and /api/setup/address.
 func TestConfigUpgradeAdminOnly(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Version = "v1.2.3"
 	s.ConfigUpgradeSettings = []config.MissingSetting{{Key: "geoip", Block: "# geoip:\n#   cachePath: \"\""}}
@@ -64,5 +65,39 @@ func TestConfigUpgradeAdminOnly(t *testing.T) {
 	}
 	if len(got.Settings) != 1 || got.Settings[0].Key != "geoip" {
 		t.Errorf("Settings = %+v, want one entry for geoip", got.Settings)
+	}
+}
+
+// #1587: the list needs each setting's description, default, group and
+// reference anchor, served from the one source config.MissingSetting
+// carries.
+func TestConfigUpgradeServesDescriptionDefaultGroupReference(t *testing.T) {
+	t.Parallel()
+	s := newAuthTestServer(t)
+	s.ConfigUpgradeSettings = []config.MissingSetting{{
+		Key: "geoip", Block: "# geoip:", Description: "Country flags next to public IPs.",
+		Default: "on", Group: "Lookups and names", Reference: "geoip-country-flags-optional",
+	}}
+	raw, err := json.Marshal(s.configUpgradeResponse())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Settings []map[string]string `json:"settings"`
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"key": "geoip", "block": "# geoip:", "description": "Country flags next to public IPs.",
+		"default": "on", "group": "Lookups and names", "reference": "geoip-country-flags-optional",
+	}
+	if len(got.Settings) != 1 {
+		t.Fatalf("settings = %v", got.Settings)
+	}
+	for k, v := range want {
+		if got.Settings[0][k] != v {
+			t.Errorf("settings[0][%q] = %q, want %q", k, got.Settings[0][k], v)
+		}
 	}
 }

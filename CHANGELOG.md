@@ -16,6 +16,529 @@ rewritten.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-14
+
+### Breaking changes
+
+- **The accounts file changes format, and cannot be rolled back to 0.7.x**
+  (#1565, #1582). The first time this version saves the accounts, earlier
+  releases can no longer read them. Take a backup of the accounts before you
+  upgrade. Going back means restoring that backup.
+
+- **RouterOS 7.23 is now the minimum** (#1601). Upgrade RouterOS on each
+  router first.
+
+- **Paste the new setup block again on each router** (#1589, #1577). Every
+  router must have the new block pasted in again in this release.
+
+- **API errors are now JSON** (#1502). Every error body from `/api/` is
+  RFC 9457 problem details, not plain text. If a script reads the body as
+  text, change it to read `detail` from the JSON.
+
+- **Unlocking another account needs the admin's password** (#1445). Scripts
+  that call `POST /api/auth/users/{id}/unlock` must send the calling admin's
+  own `password` in the body, or they get 401.
+
+### Added
+
+- **Firewall and port-forward rules scoped by `in-interface-list` are now judged
+  by the doors panel** (#1548). The push carries `/interface/list/member`
+  (re-paste the script to send it). A rule whose list holds the WAN interface
+  (the interface facing the internet) shows in the doors panel as a door. A
+  rule whose list does not is left out of the doors panel. A router that has
+  never pushed the list members keeps showing such rules as "not judged".
+- **Settings shows which networks count as inside** (#1486). A new group,
+  "inside and outside", says what `networks.home` is for and whether you need
+  it, and lists each network in it beside the router interfaces that carry it.
+  It only shows the list; change it in `config.yaml` as before.
+- **An OpenAPI 3.1 description of the API** (#1501). `docs/api/openapi.yaml`
+  lists every route in the server's route table. The routes outside callers use
+  (read-only API token reads, the ingest pushes and the drop-list routes) carry
+  full request and response shapes; the other session routes carry a summary
+  and are filled in over time. A test checks the file against the route table,
+  so it cannot fall behind. Sign-in (`/api/auth/*`), token management
+  (`/api/tokens`) and `/ca.crt` are served by the sign-in layer, outside that
+  table. They are described there too (#1616, under Fixed).
+- **Unlock an account from Settings** (#1445). A person who is locked out, or
+  whose sign-in is disabled after too many failures, now says so on their row
+  under people, with an **unlock** button that asks for your own password. They
+  then sign in with the password and second step they already have.
+
+### Changed
+
+- **The authenticator-app QR code is now drawn from the code the server sends**
+  (#1476), not by a QR library in the browser. It looks the same. If the code
+  is missing or malformed, a short note appears and the secret stays shown as
+  text.
+- **A sign-in from a new browser or country is now held** (#1446), where it
+  used to be only noted. The person proves it is them with a passkey, or an
+  admin presses **allow next sign-in** on their row in Settings and they sign in
+  again within ten minutes. After updating, sign in from a browser you already
+  use for MikroView. A lone admin who is held finds a one-time escape code in
+  MikroView's log. See
+  [Sign-ins from a new browser or country](docs/configuration.md#sign-ins-from-a-new-browser-or-country).
+- **Unlocking another account over the API needs your password** (#1445).
+  `POST /api/auth/users/{id}/unlock` now takes the calling admin's own
+  `password` in the body and answers 401 without it. Scripts that call it must
+  send it.
+- **The recovery commands also forget remembered browsers** (#1446).
+  After `-recover-admin-account` or `-clear-second-factor`, that account's next
+  sign-in is not held.
+- **The city view is now in alpha and off by default** (#1623). It is not
+  finished, so Topography shows only the 2D map, with three stops on its
+  slider (clients, services and zones), until you turn on "city view" in
+  Settings → account. Each person
+  chooses for themselves, and anyone who used the city before has to turn it
+  on once. Viewers cannot open Settings, so they see the 2D map.
+- **The app starts with less to download** (#1414). Settings now loads the
+  first time it is opened, as the map does, which brings the JavaScript
+  fetched at start-up down to about 239KB compressed.
+- **API errors are now JSON problem details** (#1502). Every error from
+  `/api/` now has one shape: RFC 9457 problem details, with
+  `Content-Type: application/problem+json`. MikroView's own routes used to
+  answer one line of plain text. Their status codes do not change, and the
+  old message is now the `detail` field, word for word. `type` is
+  `about:blank` and `title` is the status phrase. If a script reads the
+  error body as text, read `detail` from the JSON instead. The web UI
+  shows the same words as before.
+- **First-time second-step setup skips the password just after sign-in**
+  (#1582). Setting up the first authenticator app or passkey no longer asks
+  for the password again within 5 minutes of typing it at sign-in; after
+  that, and when adding a factor from Settings, it still asks.
+- **Sign-in library moves to gauntlet v0.4.8, and the accounts cannot be
+  rolled back** (#1565, #1582). The first time this version saves the
+  accounts -- a sign-in or any account change can -- it writes them in a
+  newer accounts file format that earlier MikroView releases cannot read.
+  Once this version has run, going back to an earlier one means restoring the
+  accounts from a backup taken before the upgrade, losing any account
+  changes made since. Take that backup before upgrading.
+- **New settings are a list you tick** (#1587). Settings ▸ Upgrade lists
+  each setting this version understands that your config.yaml does not
+  set, with one line on what it does and what MikroView does without it.
+  Tick the ones you want and copy one block built from them, ready to
+  paste into config.yaml.
+- **RouterOS below 7.23 is no longer supported** (#1601). The setup block
+  the wizard pastes fails on 7.18, 7.18.2 and every release up to 7.22.2,
+  so the minimum is now 7.23. Upgrade RouterOS first, then paste the
+  block.
+- **The fasttrack dummy rule no longer counts as a rule** (#1590). The
+  Fall's bands, the Topography, Entities and router-lookup rule counts and
+  a watchlist entry's coverage skip the dynamic row RouterOS adds when
+  fasttrack is on, so it no longer sets a band's subtitle or makes "no
+  rule" read as "rules exist but none log".
+- **The setup wizard's drop box is a row of the router form** (#1584). The
+  "drop box is closed" caution is no longer a separate box under Back up
+  nightly: it is a labelled fifth row, with the password field, Open and
+  Cancel in that row at the form's own width.
+- **The learning notice leads on a fresh setup** (#1598). While baselines
+  are still warming, one notice at the top of the Flags panel says so and
+  links to the provisional flags below, instead of explaining it on the shelf.
+- **API refusals use one wording each** (#1513). A bad request body
+  answers `invalid request body`, a missing admin role `admin role
+  required`, and too many attempts `too many attempts, try again later`.
+  The status codes are unchanged; a script that matched the old body text
+  (`invalid JSON body`, `bad request`, `forbidden`, or the backup vault's
+  `too many attempts -- wait a little and try again`) needs the new text.
+- **Repeating the drop box's current position does nothing** (#1547). Asking
+  to open a router-backup drop box that is already open, or to close one that
+  is already closed, no longer adds a second audit entry or sends a second
+  email. Opening still asks for your password.
+
+### Removed
+
+- **The retired GitHub `docker.yml` workflow is removed** (#1482). Publishing
+  has run through GitLab, with the two GitHub attest workflows
+  (`publish-from-gitlab.yml` and `release-on-tag.yml`), since v0.7.1.
+
+### Fixed
+
+- **A failed load now says so and offers "Try again"** (#1547). The home
+  networks list, the blocklist builder and the setup wizard's last step each
+  showed nothing, or a stuck message, when they could not load. Each now
+  shows a message and a button that tries again.
+- **The doors panel no longer says nothing arrived, and checks UDP too**
+  (#1637). A router with no doors no longer claims no traffic arrived. The
+  suggested nmap check lists TCP ports only, and a second line with `-sU`
+  lists the UDP ports when there are any.
+- **Small fixes to scope, keys and sign-out** (#1637). An event with an
+  unreadable address no longer shows under Internal or External. After a failed
+  GeoIP key save the panel shows what the server really holds, and it reads
+  the GeoIP state again each time Settings opens. A session that has really
+  expired now signs you out even while the "new version" banner is up. The
+  hint over rules that cannot be ticked names both causes.
+- **Config editor follow-ups** (#1637, #1547). Log every rule's analyse step
+  now shows why an export was refused instead of raw JSON. Carry forward says
+  which text each line number refers to ("line 7 before" is not a jump). The
+  snapshot list shows why snapshots cannot be kept instead of "None yet". The
+  setup commands read the drop-box port once per request.
+- **Signing out no longer leaves a failed-request line in the browser
+  console** (#1640). A request for events still in flight when you sign out
+  is now cancelled instead of coming back refused.
+- **The wrong-name hint no longer offers the client's address as a host**
+  (#1547). The log line now says to add the name you typed to `tls.hosts`.
+- **The recovery-key error speaks of recovery keys** (#1547). Without a
+  store path it no longer says "create a user".
+- **Stale country-data download files are cleaned up** (#1547). Leftovers
+  from a killed download, older than a day, are removed at startup.
+- **Nested address ranges show the most specific detail** (#1547). A feed
+  whose ranges nest (AWS) now gives the inner range's region.
+- **Backup notices name config snapshots** (#1547). The success notice and
+  the world-readable refusal now list them among what the file holds.
+- **Removing a router says it revokes the router's ingest key** (#1547). The
+  confirm step now says so.
+- **A router removed without its key being revoked leaves the list** (#1547).
+  The router list refreshes, and the warning that its key still works stays
+  on the page, naming the router, until dismissed.
+- **That warning names Settings, keys** (#1547), where ingest keys are listed
+  and revoked, instead of a "Tokens" page that does not exist.
+- **Removing a router is written to the audit log before its key is revoked**
+  (#1547), so a crash part-way still leaves the record. A key that could not
+  be revoked gets a second line, "removed router …, key not revoked".
+- **Router exports lose prefixed secrets too** (#1633). A secret setting
+  written with a prefix, such as `security.passphrase` in the Wi-Fi section,
+  kept its value in the stored export when the router sent it; it is now
+  removed like `passphrase` alone, and the Log every rule check refuses it the
+  same way. Cleaning an already cleaned export changes nothing.
+
+  More secret settings are blanked: every one MikroTik's documentation lists
+  as sensitive (`ipsec-secret`, `tcp-md5-key`, `eap-password`, `sim-pin` and
+  many more), and any setting whose name contains `password`, `passphrase`,
+  `secret` or `psk`, or ends in `-key`, `-pin` or `-token`. A harmless value
+  with such a name is blanked too, except `public-key` (a WireGuard peer's
+  public key), which is kept. Only a setting MikroTik documents as sensitive
+  makes the Log every rule check refuse an export; one caught by the name
+  alone is blanked but never refused, so a WireGuard router's export is
+  accepted.
+
+  Secrets inside scripts are blanked as well, in a script's `source=`, a
+  scheduler's `on-event=`, a netwatch script or any other quoted value such as
+  a comment. What is blanked:
+
+  - the value of a secret setting (the drop-box password in the `mv-backup`
+    script);
+  - a variable or array key with a secret name, however it is spelt
+    (`:local apiKey`, `API_KEY`, `botToken`, `pass`, `pwd`, `{"password"=...}`);
+  - in the script's own text, the value of an `Authorization:`, `X-Auth-Key:`
+    or `X-API-Key:` header (the ingest token in the push script);
+  - a URL's password (`user:pass@`);
+  - a URL parameter with a secret name (`token=`, `api_key=`, `password=`,
+    `pass=`, `pwd=`);
+  - a Telegram bot token.
+
+  Where a secret's end inside a string is unclear, everything to the end of
+  that string goes. The rest of the script is kept as it was. A firewall layer7
+  `regexp=` pattern is not searched, since it only describes text to match. A
+  secret held anywhere else in a script, such as in a message text or under a
+  name like `x`, is not recognised and stays.
+
+  Every stored text export is cleaned again with these rules when mikroview
+  starts, and whenever the rules change. A vault locked with a passphrase is
+  cleaned when it is unlocked. Viewing, comparing or downloading an export
+  cleans it on the way out as well.
+
+  Limit: a mikroview backup archive made before this version and kept
+  elsewhere still holds its exports as they were. They are cleaned when that
+  archive is restored.
+
+- **Carry forward no longer crashes on unusual line-break characters**
+  (#1629). A config file holding U+0085, U+2028, U+2029 or a carriage return
+  on its own could crash Carry forward in the config editor, or come out with
+  settings missing or moved. Such a file is now left unchanged, with a message
+  that names the character and its line and says to delete or retype it.
+- **Carry forward keeps blank lines inside multi-line values** (#1626). Runs
+  of blank lines inside a `|` or `>` value were reduced to one. They now stay
+  as written. Runs of blank lines between settings are still reduced to one.
+- **Carry forward removes all of an old setting's value** (#1658). Removing a
+  setting whose value ran over several lines left the rest of the value behind,
+  where it became part of the setting above. The whole value now goes. A `|+`
+  or `>+` value next to a removed setting, or a `|` or `>` value on the last
+  line of a file with no final line break, no longer gains a line break.
+- **Carry forward handles a byte-order mark** (#1659). A config file starting
+  with the invisible byte-order mark some Windows editors add came out broken,
+  with the mark moved below the header. The mark is now dropped and the file
+  is rewritten as it would be without it.
+- **The doors panel shows rules that accept new connections** (#1638). An
+  input accept rule with `connection-state=new`, or with a negated state such
+  as `!invalid`, lets new connections in from the internet and now shows as a
+  door. Before, every rule that named a connection state was left out. Rules
+  that only accept `established`, `related` or `untracked` are still left out.
+- **Panning the city view during a zoom keeps the zoom's height** (#1625). A
+  pan, drag, mini-map click or keyboard focus move made while the camera was
+  still zooming used to leave it at the half-way height; it now carries on to
+  the stop's own height, and Escape returns to that height too.
+- **A rule comment with a line break no longer stops the router's other rules
+  arriving**. MikroView used to refuse the whole page of rules. Now each such
+  character in a comment shows as �, and the wizard and Log every rule find
+  that rule by its id instead of by its comment (#1632).
+- **Smaller history limits whose clean-up fails no longer claim nothing
+  changed.** The new limits are saved and in force; the reply now says so,
+  and that old history could not be removed yet, with the reason (#1636).
+- **An event that arrives as history is being turned off is no longer counted
+  as kept**, so turning history back on writes it instead of skipping it
+  (#1636).
+- **A re-enrol in setup whose token request fails no longer leaves the old
+  block on screen.** That block's enrolment had already been replaced, so
+  there is now nothing to show or copy; the failure message stays (#1636).
+- **The doors panel counts rules written for "any interface except"**
+  (#1634). A rule allowed in on any interface except a list (`!LAN`) or except
+  one interface (`!ether2`) now shows as a door when the internet side is not
+  in that list or is not that interface, instead of being left out. Rules on
+  the built-in lists are counted too: `all` is a door, `none` is not, and
+  `dynamic` or `static` shows as may be a door.
+- **An admin action now survives a power cut right after the click** (#1393).
+  Forcing a segment off the map, judging a flag and the other decommission and
+  flag actions are saved before the page is told they worked. A busy range of
+  unknown senders also no longer pushes out a router that keeps retrying.
+- **Marking a host, a baseline verdict, and an "expected" verdict or its undo
+  now survive a power cut right after the click** (#1637).
+- **The browser reads IPv6 addresses as the server does** (#1486). A public
+  IPv6 address now gets the investigate button and counts as outside, a
+  private or link-local one counts as inside, and `networks.home` IPv6 prefixes
+  apply. The host register follows: a public IPv6 source is no longer
+  registered as a host, a private one still is.
+- **Clicking a rail name right after load could leave the deck on the first
+  card in Firefox** (#1427). The deck now rolls again when Firefox cancels the
+  roll.
+- **The API description now covers sign-in, tokens and the CA download**
+  (#1616). `docs/api/openapi.yaml` lists every `/api/auth/*` route,
+  `GET`, `POST` and `DELETE` on `/api/tokens`, and `GET /ca.crt`, each with
+  its method, a summary and its error responses; a test keeps them in step
+  with the sign-in library's route table.
+- **The deck's name rail tightens, then rolls, in a short window** (#1425).
+  The rail no longer runs past the deck: its gaps ease from 18 px to 10 px and
+  its letter spacing from 0.18em to 0.12em as the deck gets shorter, so every
+  name fits at 1280×720 with the connection banner up. Below that the rail
+  scrolls itself to keep the current or focused name in view, with a fade at
+  a cut end.
+- **The paste instructions stay on screen after Copy** (#1585, #1594). The
+  block and Copy stay until the router answers, so a lost clipboard is one
+  press away. A bar shows the wait for the router's first message, which
+  can take up to 3 minutes.
+- **Log every rule reads long firewall rules whole** (#1628). RouterOS
+  breaks a long line of an export in two, and MikroView misread the break:
+  the annotated file it gave back could have conditions emptied, such as
+  `connection-state` or `dst-address`, so importing it would make a rule
+  match more than it did. **Do not import an annotated file made by an
+  earlier version from a router with long rules.** Export again, render
+  again, and use the new file. Comments with accented letters or line breaks
+  are now found by the commands too. Removing secrets from stored router
+  exports reads long lines the same way.
+- **Tagging a rule that has no comment of its own now works** (#1627). In
+  the setup wizard and in Log every rule, the command for such a rule did
+  nothing before. It now finds the rule by the id RouterOS gives it.
+  **Paste the setup block again on each router first**, so its push sends
+  those ids; until then the wizard lists such a rule with a tick box you
+  cannot use.
+- **Log every rule no longer hands you a command that does nothing**
+  (#1602). The `[find numbers=N]` commands it gave matched no rule, so
+  pasting them did nothing. A rule without a comment of its own is now found
+  by its RouterOS id (#1627), which needs the setup block pasted again;
+  until then Log every rule refuses and says why. It also refuses before a
+  router's first push after a MikroView restart. Rules with a comment no
+  other rule has still render as before, and hit counts are no longer shown
+  for a router whose setup block predates v0.8.0.
+- **The (i) info box stays on screen and follows its row** (#1600). Near
+  the bottom of the screen it now opens above the (i) instead of running
+  off the edge, and if it fits neither way it scrolls inside itself. It
+  moves with the list when you scroll, and closes when its (i) scrolls out
+  of view.
+- **The setup block no longer loses lines on the router** (#1589). Pasted
+  whole, the old block lost the start of every line that arrived while a
+  `/tool fetch` was printing its progress, so the push and backup scripts
+  were never saved. The block is now wrapped in `{` … `}`, so the router
+  reads all of it before running any of it. Pasting the new block once also
+  enrols a router set up with v0.7.1 or earlier that never enrolled.
+- **The setup block's parts run in a safer order** (#1591). They run
+  certificate, logs, push, backup: the enrol line now comes before anything
+  that posts to MikroView. The first push and backup start in the
+  background and retry for about three minutes until MikroView accepts
+  them, instead of running at once and being refused. A certificate fetch
+  that fails stops the paste with one sentence saying so.
+- **A new logging rule sends the enrol line** (#1593). The firewall rule
+  never forwarded a line logged from the terminal, so the router never
+  enrolled. The new rule matches the enrol line alone, so none of the
+  router's other script lines are sent.
+- **The setup wizard has a way out again** (#1586). A **Close ✕** button
+  sits last in the top bar, and Esc does the same from anywhere in the
+  wizard; with the drop box's password open, the first Esc folds it and the
+  second closes, and an armed Forget is disarmed the same way. Nothing is
+  undone, focus returns to the control that opened the wizard, and Run
+  setup… reopens it at the first step still waiting.
+- **Finished wizard steps are green** (#1597). Every finished step in the
+  setup wizard's rail and in "Where setup stands" is drawn in the one green,
+  so the finished rules step no longer reads as a failure.
+- **Re-enrol… opens on the router step when a choice has no evidence** (#1592).
+  A push or backup the router never sent is left unanswered, with a note
+  saying why, instead of shown as No; the heading names the router, its name
+  is fixed, and Next waits until the choice is answered.
+- **Country flags line up in the live view** (#1599). The flag no longer
+  moves with the length of the address or host name and no longer sits
+  against its last character. It now has its own slot at the right edge
+  of the Source and Destination columns, with a clear gap; a long name is
+  cut short with an ellipsis before it. Rows with no flag keep the same
+  empty slot, so addresses line up too.
+- **The wizard names the address that fetched the certificate** (#1588).
+  It no longer reads "Certificate fetched by ''" before the enrol line
+  arrives; with no known address it just says "Certificate fetched".
+- **With fasttrack on, a suggested logging change names the right rule**
+  (#1577). RouterOS keeps a hidden fasttrack counter rule at the top of the
+  filter table: Log every rule worked out the wrong place for a rule and
+  could show its neighbour's hit count, and the setup wizard could offer to tag
+  the counter rule itself. The push script changed for this, so a router
+  still running the older one is now flagged "setup behind" and needs the
+  block pasted again before the fix applies to it.
+- **The rules table on the wizard's Tag firewall rules step no longer collapses** (#1595).
+  The table keeps its full height instead of shrinking to a sliver.
+- **Copy and the tick boxes on the Tag firewall rules step work after a copy** (#1596).
+  Copy flashes "Copied", returns to "Copy — N rules", and each copy re-records the chosen rules.
+- **The first start after upgrading from 0.6.1 no longer warns that another process changed settings, setup and suggestions** (#1583).
+  The warnings came from MikroView's own one-time re-seal of those files; no data was lost. A change made by a real second process still warns.
+- **A history longer than 365 days is kept, and Settings says so** (#1512).
+  `history.days` above 365, the most the Settings slider sets, is now
+  warned about ([CFG-0084](docs/configuration.md#cfg-0084)) and kept as
+  written; nothing is clamped, so upgrading deletes no history. The disk
+  card draws the slider at its end with a note naming the figure, and
+  changing the byte cap or the switch sends it back unchanged.
+  `PUT /api/settings/history` refuses a new `days` above 365 with a 400,
+  but accepts the figure already in force; `GET` now carries `minDays`,
+  `maxDays` and `minBytes`.
+- **A sub-second window shows and saves correctly, and untouched settings are
+  no longer rewritten** (#1517). A `500ms` detector window read as 60 in the
+  counting line and the clone draft and as 1 in the tuning field; all three
+  now say 0.5 s. Saving a detector with one field edited used to rewrite every
+  duration to whole seconds (`1m30.5s` became `91s`); a setting you did not
+  change now goes back exactly as it was stored, and a changed duration is
+  saved as entered.
+- **The setup wizard's live log no longer shows "Invalid Date"** (#1517). A
+  firewall event whose time could not be read printed the words "Invalid Date"
+  on the paste step's stream; it now shows the time text as received, like
+  every other clock in the app.
+- **Every rule is named by its own comment** (#1529). Log every rule used to
+  give each rule it tagged its action's name (`D|drop|`), so every drop rule
+  shared one label; it now names each rule from its comment (else its
+  interfaces, else its chain), the same name the setup wizard's tag step
+  gives it, and shows that name beside the rule. A rule still wearing the
+  setup page's `D|drop|`-style prefix starts ticked so it gets its own name;
+  a prefix you chose yourself is never changed.
+- **A rule label with a bar in it is read the same way everywhere** (#1529).
+  The screens that name a rule from its log-prefix (the rules popover,
+  the entities rules tab, the fall) used to read `D|a|b|` as the label
+  `a|b`, while the server reads `a`; they now follow the server's rule,
+  so a rule is matched to the events it fired.
+- **A deleted account's preferences are always cleared** (#1547). If saving
+  that part of the deletion failed or was cut short, the record stayed in the
+  preferences file. Each start now removes the preferences of accounts that no
+  longer exist. It removes nothing when there are no accounts at all, such as
+  when the accounts file has been moved aside.
+- **The router-backup drop box keeps running through a network error**
+  (#1547). An error while taking a new connection, such as the host running
+  out of file descriptors, used to stop the drop box while Settings still
+  showed it as open. It now waits a moment and tries again. If its port does
+  stop listening, Settings shows it as closed and you can open it again.
+- **A revoked router token stops working on a connection already open**
+  (#1547). The token is checked again when a file is opened and before it is
+  stored. If it was revoked or expired after the router logged in, the upload
+  fails, nothing is stored and the connection is closed. Closing the drop box
+  also cuts an upload under way, and nothing from it is kept; the 0.7.0 notes
+  said such an upload would finish.
+- **A setting that cannot be saved is not changed** (#1547). If opening or
+  closing the drop box cannot be saved, MikroView now says so and leaves
+  everything as it was. It used to report the change as done, and the next
+  restart undid it. While the settings cannot be saved, for example because
+  the disk is full, the drop box cannot be closed from the browser: free the
+  disk or stop MikroView. A refused change to the event buffer size or the
+  event history is also no longer written to disk by the next setting you
+  save.
+- **Turning event history on writes back the days missing from disk**
+  (#1547). If you turned history off, deleted its files and changed the days
+  or the size limit before turning it on again, the events still in memory
+  were not written. The same happened to days removed by a delete that failed
+  part way. They are now written, each event once. If turning history on
+  fails, the saved setting stays off.
+- **A history delete that only half worked is in the audit log** (#1547). The
+  `history.delete` entry says what was held and what is still on disk. Two
+  deletes sent at once no longer both claim the same days.
+- **The setup block keeps its push and backup parts** (#1547). Reroll, going
+  back and minting again, "enrol at … instead" and adding a second router in
+  the same session could leave those parts out. If the ingest token or the
+  block cannot be made, the wizard now says why under the password field and
+  stays there to try again, instead of waiting for a push the router was never
+  told to send.
+- **A router left half set up can be picked up again** (#1547). Closing the
+  wizard after a wrong password left the router's name taken. Typing the same
+  name now carries on with that router. A name that belongs to a router
+  already in use is still refused.
+- **Undo for tagged firewall rules finds each rule by its tag** (#1547). It
+  used the rule's comment or its place in the table, which could name another
+  rule once the table had changed. If several rules carry the same tag, Undo
+  clears them all, disabled ones included.
+- **The setup wizard always closes after Finish** (#1631). On a slow machine,
+  or if you switched tabs while it was closing, it could stay on screen.
+- **A newly refused address shows on Entities without a reload** (#1630). Its
+  card now appears within a few seconds while the page is open.
+
+### Security
+
+- **The live feed (`/api/ws`) now runs on `github.com/coder/websocket`
+  v1.8.16 instead of `github.com/gorilla/websocket`** (#1559). gorilla has
+  had no tagged release since June 2024, so its fix for GO-2026-6278 never
+  shipped and the advisory was recorded as not affected (#1558). That record
+  is gone. The feed behaves as before: same keep-alive, message size limit,
+  close codes and same-origin rule. The check of the Go dependencies against
+  known vulnerabilities now also fails when its output is empty or cut short, instead of reading
+  it as "nothing found".
+- **A huge rule export no longer ties up a CPU** (#1602). Working out
+  each rule's log-prefix, and which rules a render can pick out by
+  comment, took time that grew with the square of the rule count, so one
+  2 MiB export to Tune logging, sent by any signed-in account, kept a core
+  busy for minutes. Both now grow in step with the rule count; every
+  label handed out is the same as before.
+- **The release jobs that hold keys install nothing while they run**
+  (#1613). Signing, publishing to GHCR and mirroring to GitHub used to
+  fetch packages next to the signing key, the GHCR token or the deploy
+  key. They now run on images pinned by digest with their tools already
+  inside, so a changed upstream package cannot run beside a key.
+- **Replacing the drop-list key says so when the old key could not be
+  revoked** (#1547). The request now fails, shows no new key and tells you the
+  old one may still work, so you can try again. Before, it reported success.
+- **`-restore` needs the history key** (#1547). Without one it stops and
+  changes nothing, with or without `-force`; before, it wrote accounts,
+  tokens, settings and saved config files unencrypted. Mount the key and run
+  the same command again. A backup holding only the router-backup vault still
+  restores without it.
+  **If you have already restored without a key**, run
+  `mikroview -restore <backup> -force` again with the key mounted: it replaces
+  the unencrypted files with encrypted ones. The stores go back to what the backup holds, so copy
+  the data directory first if you have used MikroView since. Do this even if MikroView starts,
+  because an unencrypted `config-snapshots.json` does not stop it: it only
+  turns config snapshots off. MikroView never deletes or encrypts that file by
+  itself.
+- **The installer's history key is private from the moment it exists**
+  (#1547). `install.sh` puts the key in place only once it is complete,
+  readable by MikroView's account alone and owned by it. If a step fails, no
+  key is left behind and running the installer again makes one. Where the
+  volume does not let the installer change a file's owner, a fresh install now
+  has no key, and MikroView says so and does not start. A key you already have
+  is never changed. If MikroView warns at start that others can read yours,
+  make sure it belongs to the account MikroView runs as (uid 1000 in the
+  container), then set it to mode 600. The commands in the docs for making a key by hand are
+  private from the start too, and refuse to replace a key.
+- **Commands you copy no longer carry unchecked text from a router** (#1547).
+  The commands that remove an old logging action now quote its name. The
+  `nmap` line in the doors panel prints only a plain IP address and otherwise
+  shows `your-public-address`. The suggested check for a host is left out when
+  its address carries an IPv6 zone.
+- **The config editor keeps each file's secrets apart, and hides all of
+  them** (#1547). Every hidden value now has a placeholder of its own, such
+  as `<<secret:oidc.clientSecret@1a2b3c4d>>`, so downloading or loading a
+  snapshot no longer changes which password the text in the editor stands
+  for. Secrets are hidden however the file writes them, over several lines
+  included. When MikroView cannot tell where they are, for example because
+  the file does not parse, it hides the whole file until you press Show
+  secrets. Problem messages and Carry forward no longer repeat any part of
+  a hidden value. Placeholders copied out of the editor before this upgrade
+  have no value any more: open the file again.
+
 ## [0.7.1] - 2026-11-26
 
 ### Security
@@ -37,7 +560,7 @@ rewritten.
   `cosign verify --key cosign.pub ghcr.io/tomlawesome/mikroview@sha256:...`
   ([SECURITY.md](SECURITY.md)).
 
-## [0.7.0] - 2026-11-21
+## [0.7.0] - 2026-11-25
 
 ### Breaking changes
 

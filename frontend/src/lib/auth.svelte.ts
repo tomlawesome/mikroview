@@ -8,10 +8,12 @@ import {
   PENDING_LOGIN_EXPIRED,
   register,
   setNewPasswordAfterReset,
+  SIGN_IN_HELD,
   signOutEverywhere,
+  submitEscapeCode,
   submitLoginFactor,
 } from "./api";
-import { loginWithPasskey as runPasskeyLogin } from "./passkeys.svelte";
+import { loginWithPasskey as runPasskeyLogin, proveWithPasskey as runPasskeyProve } from "./passkeys.svelte";
 import { appState } from "./state.svelte";
 import { flagsState } from "./flags.svelte";
 import { watchlistState } from "./watchlist.svelte";
@@ -29,6 +31,7 @@ import { configEditorState } from "./configEditor.svelte";
 import { serverModeState } from "./serverMode.svelte";
 import { preferencesState } from "./preferences.svelte";
 import { tourState } from "./tour.svelte";
+import { playSignOut } from "./signOutFx";
 import type { AuthSession } from "./types";
 
 // 2a of the v0.6.0 audit's #1083 follow-up: after a sign-out or a 401
@@ -168,6 +171,12 @@ function clearSessionState() {
 // from the session's mustEnrolPasskey, and AuthEnrolFactor draws it with
 // passkey-only wording. Order of the doors: password change, then this
 // one, then the any-factor door.
+// 'pending-prove' (#1446) is 'pending-factor' one step on: every
+// credential was right, but MikroView does not recognise the browser or
+// country, and a passkey must settle it. Like 'pending-factor' there is no
+// session and a reload falls back to the plain door; `prove` below holds
+// what it needs. After SSO it starts from the address bar instead of from
+// an answer, so apply() is what moves there once the session check is in.
 type AuthViewState =
   | "loading"
   | "setup-required"
@@ -176,6 +185,7 @@ type AuthViewState =
   | "must-enrol-passkey"
   | "must-enrol-factor"
   | "pending-factor"
+  | "pending-prove"
   | "authenticated";
 
 class AuthState {
@@ -254,6 +264,15 @@ class AuthState {
   // already gone; AuthScreen reads this the same way it reads ssoError,
   // as a banner on the password form this falls back to.
   signInTimedOut = $state(false);
+  // What timed out: after SSO there was no password to enter again (#1446).
+  signInTimedOutVia = $state<"password" | "sso">("password");
+  // #1446: how the sign-in that was just held was made, or '' for none.
+  // The door shows its held block, over the ordinary password form, while
+  // this is set. Kept in memory only, like `prove`: a reload is a plain door.
+  held = $state<"" | "password" | "sso">("");
+  // Set while a passkey must settle a held sign-in ('pending-prove').
+  // origin is where this account's passkeys work, absent after SSO.
+  prove = $state<{ via: "password" | "sso"; origin?: string } | null>(null);
   // Mirrors sessionResponse.mustChangePassword. Kept beside `state`
   // rather than replacing it so the rest of the app can keep asking the
   // one question it asks today ("are we signed in?") without learning
@@ -262,6 +281,10 @@ class AuthState {
   // Mirrors sessionResponse.mustEnrolSecondFactor (#1336), kept beside
   // `state` for the same reason mustChangePassword above is.
   mustEnrolSecondFactor = $state(false);
+  // Mirrors sessionResponse.passwordFresh (#1582): the first factor may be
+  // set up without the password again. Only ever true while
+  // mustEnrolSecondFactor is.
+  passwordFresh = $state(false);
   // Mirrors sessionResponse.mustEnrolPasskey (#1202), kept beside `state`
   // for the same reason.
   mustEnrolPasskey = $state(false);
@@ -276,6 +299,14 @@ class AuthState {
   // (handleUnauthorized() deliberately leaves this alone: that is a
   // forced session expiry, not the door's way-out beat).
   justSignedOut = $state(false);
+
+  // #1610: true from the moment the sign-out request has succeeded, i.e.
+  // the server session is gone, until the reload. The polling effects
+  // read it and tear down through their ordinary cleanup, so nothing
+  // asks the server a question it can only answer with a 401 while the
+  // exit animation plays. `state` stays 'authenticated' meanwhile (see
+  // logout()), which is why this is a separate flag.
+  sessionEnded = $state(false);
 
   // Reads and strips a ?ssoError=<code> query param left by a failed
   // OIDC callback redirect -- called once on App.svelte's mount. Uses
@@ -297,7 +328,10 @@ class AuthState {
     // identity, the other needs the person to still be signed in as
     // themselves.
     const code = params.get("ssoError");
-    if (code === "not_permitted") {
+    if (code === "refused") {
+      // #1446: the sign-in was held, which is not an error.
+      this.held = "sso";
+    } else if (code === "not_permitted") {
       this.ssoError =
         "Your account signed in successfully but is not permitted to use this MikroView. Contact whoever administers it.";
     } else if (code === "link_identity_taken") {
@@ -312,6 +346,18 @@ class AuthState {
       this.ssoError = "SSO sign-in failed — try again, or sign in with your password below.";
     }
     params.delete("ssoError");
+    const qs = params.toString();
+    history.replaceState(null, "", location.pathname + (qs ? `?${qs}` : ""));
+  }
+
+  // And for a held SSO sign-in that a passkey can settle (#1446): the
+  // callback redirects with ?prove=1. Only noted here -- the session check
+  // that follows decides whether the door is needed at all.
+  consumeProveFromURL() {
+    const params = new URLSearchParams(location.search);
+    if (!params.has("prove")) return;
+    this.prove = { via: "sso" };
+    params.delete("prove");
     const qs = params.toString();
     history.replaceState(null, "", location.pathname + (qs ? `?${qs}` : ""));
   }
@@ -354,7 +400,7 @@ class AuthState {
       // Can't reach the API at all -- treat as unauthenticated rather
       // than stalling on 'loading' forever; the live view's own
       // connection handling already surfaces a disconnected backend.
-      this.state = "unauthenticated";
+      this.state = this.prove ? "pending-prove" : "unauthenticated";
     }
   }
 
@@ -366,11 +412,16 @@ class AuthState {
   // the matching door without waiting for the next poll or a reload.
   apply(session: AuthSession) {
     this.ssoAvailable = session.ssoAvailable;
+    if (session.setupRequired || session.authenticated) {
+      this.held = "";
+      this.prove = null;
+    }
     if (session.setupRequired) {
       this.state = "setup-required";
     } else if (session.authenticated) {
       this.mustChangePassword = session.mustChangePassword ?? false;
       this.mustEnrolSecondFactor = session.mustEnrolSecondFactor ?? false;
+      this.passwordFresh = this.mustEnrolSecondFactor && (session.passwordFresh ?? false);
       this.mustEnrolPasskey = session.mustEnrolPasskey ?? false;
       // The password change comes first when several are owed, matching
       // requireAuth's gate order (see AuthViewState's own comment); the
@@ -410,13 +461,14 @@ class AuthState {
       // of the routes answering 503 until the config is fixed.
       if (this.state === "authenticated" && !serverModeState.setupOnly) void preferencesState.ensureLoaded();
     } else {
-      this.state = "unauthenticated";
+      this.state = this.prove ? "pending-prove" : "unauthenticated";
       this.username = "";
       this.role = "";
       this.hasLocalPassword = true;
       this.ssoConnected = false;
       this.mustChangePassword = false;
       this.mustEnrolSecondFactor = false;
+      this.passwordFresh = false;
       this.mustEnrolPasskey = false;
       this.signedInSince = "";
       this.hasTOTP = false;
@@ -447,8 +499,10 @@ class AuthState {
   async login(username: string, password: string): Promise<string | null> {
     this.signInTimedOut = false;
     const result = await login(username, password);
+    if (result === SIGN_IN_HELD) return this.signInHeld();
     if (typeof result === "string") return result;
     if (result) {
+      this.held = "";
       this.pendingSecondFactor = result.secondFactor;
       this.pendingPasskeyOrigin = result.passkeyOrigin;
       this.state = "pending-factor";
@@ -464,8 +518,60 @@ class AuthState {
   // apart, not this call. Success re-checks the session the same way
   // login() does, since this is what actually signs the caller in.
   async submitFactor(code: string): Promise<string | null> {
-    const err = await submitLoginFactor(code);
-    if (err) return this.pendingFactorFailed(err);
+    const result = await submitLoginFactor(code);
+    if (typeof result === "string") return this.pendingFactorFailed(result);
+    if (result) {
+      this.leavePendingFactor();
+      this.held = "";
+      this.prove = { via: "password", origin: result.passkeyOrigin };
+      this.state = "pending-prove";
+      return null;
+    }
+    await this.check();
+    return null;
+  }
+
+  // Every credential was right and the sign-in was held (#1446): back to
+  // the password form with the held block over it. Null, as for
+  // 'pending-factor': nothing is wrong, and nobody is signed in.
+  private signInHeld(): null {
+    this.leavePendingFactor();
+    this.signInTimedOut = false;
+    this.ssoError = null;
+    this.held = "password";
+    this.state = "unauthenticated";
+    return null;
+  }
+
+  private leavePendingFactor() {
+    this.pendingSecondFactor = [];
+    this.pendingPasskeyOrigin = undefined;
+  }
+
+  // proveWithPasskey settles a held sign-in (#1446), wired the way
+  // loginWithPasskey below is. The held sign-in itself running out leads
+  // back to the password form, with the word for it.
+  async proveWithPasskey(): Promise<string | null> {
+    const err = await runPasskeyProve();
+    if (err === PENDING_LOGIN_EXPIRED) {
+      this.signInTimedOutVia = this.prove?.via ?? "password";
+      this.signInTimedOut = true;
+      this.prove = null;
+      this.held = "";
+      this.state = "unauthenticated";
+      return null;
+    }
+    if (err) return err;
+    await this.check();
+    return null;
+  }
+
+  // submitEscape finishes a held sign-in with the one-time code from
+  // MikroView's log (#1446), from the held door or the prove door. A
+  // refusal of any kind leaves the screen where it is.
+  async submitEscape(code: string): Promise<string | null> {
+    const err = await submitEscapeCode(code);
+    if (err) return err;
     await this.check();
     return null;
   }
@@ -492,11 +598,12 @@ class AuthState {
   // the caller (submitFactor/loginWithPasskey) should itself return, so
   // each stays a one-line `if (err) return ...`.
   private pendingFactorFailed(err: string): string | null {
+    if (err === SIGN_IN_HELD) return this.signInHeld();
     // Trimmed: the server's http.Error ends the text with a newline.
     if (err.trim() !== PENDING_LOGIN_EXPIRED) return err;
     this.state = "unauthenticated";
-    this.pendingSecondFactor = [];
-    this.pendingPasskeyOrigin = undefined;
+    this.leavePendingFactor();
+    this.signInTimedOutVia = "password";
     this.signInTimedOut = true;
     return null;
   }
@@ -513,32 +620,77 @@ class AuthState {
     return null;
   }
 
-  // The local session is cleared either way, deliberately: a user who
-  // pressed Sign out must not be left looking signed in because the
-  // request failed. The error is returned so the caller can say the
+  // #1573: Sign out plays the way out (lib/signOutFx.ts) from the click,
+  // with the preference flush and the sign-out request alongside it, and
+  // reloads once, when the request has succeeded and the exit is done.
+  //
+  // While the exit plays, the app under its tiles must look undisturbed:
+  // nothing here sets state to 'unauthenticated' or clears the session
+  // stores until it has finished, or the sign-in screen would mount under
+  // the canvas and the app would empty out through the gaps between
+  // tiles. For the same reason handleUnauthorized() does nothing while
+  // `signingOut` is set: once the request has ended the server session,
+  // the polls still running answer 401, and the sign-out owns the one
+  // reload.
+  //
+  // A second call while one runs starts nothing new: it gets the first
+  // one's result.
+  //
+  // On a failed request the exit is cancelled first (the app shows again)
+  // and the local session is then cleared all the same, deliberately: a
+  // user who pressed Sign out must not be left looking signed in because
+  // the request failed. The error is returned so the caller can say the
   // server-side session may still be live, which is the part that
   // actually matters to them -- and that is also why the reload only
   // happens on success: with the cookie still valid, a reload would
   // check() straight back into the account the user just tried to
   // leave.
-  async logout(): Promise<string | null> {
+  private signingOut: Promise<string | null> | null = null;
+
+  logout(): Promise<string | null> {
+    if (this.signingOut) return this.signingOut;
+    const run = this.runLogout().finally(() => {
+      this.signingOut = null;
+    });
+    this.signingOut = run;
+    return run;
+  }
+
+  // The local half of signing out, shared by runLogout and
+  // signOutAfterFactorRemoved: forget who was signed in and everything owed.
+  private dropLocalSession(): void {
+    this.state = "unauthenticated";
+    this.username = "";
+    this.role = "";
+    this.mustChangePassword = false;
+    this.mustEnrolSecondFactor = false;
+    this.passwordFresh = false;
+    this.mustEnrolPasskey = false;
+    this.pendingSecondFactor = [];
+    this.pendingPasskeyOrigin = undefined;
+    this.justSignedOut = true;
+    clearSessionState();
+  }
+
+  private async runLogout(): Promise<string | null> {
+    const exit = playSignOut();
     // #1283: send any preference change still sitting inside its 500ms
     // debounce window before the server call below ends the session --
     // clearSessionState() further down drops the in-memory record
     // (preferencesState.reset()) but does not itself flush, since by
     // then the session may already be gone.
     await preferencesState.flush();
+    this.sessionEnded = false;
+    // #1640: cancel an events request still in flight, so it does not
+    // come back 401 once the server has ended the session.
+    appState.abortEventsFetches();
     const err = await logout();
-    this.state = "unauthenticated";
-    this.username = "";
-    this.role = "";
-    this.mustChangePassword = false;
-    this.mustEnrolSecondFactor = false;
-    this.mustEnrolPasskey = false;
-    this.pendingSecondFactor = [];
-    this.pendingPasskeyOrigin = undefined;
-    this.justSignedOut = true;
-    clearSessionState();
+    if (err) exit.cancel();
+    else {
+      this.sessionEnded = true;
+      await exit.done;
+    }
+    this.dropLocalSession();
     if (err) return err;
     sessionStorage.setItem(JUST_SIGNED_OUT_KEY, "1");
     pageReload.now();
@@ -554,16 +706,7 @@ class AuthState {
   // removal itself is the action being confirmed here, not a second one.
   async signOutAfterFactorRemoved(): Promise<void> {
     await preferencesState.flush();
-    this.state = "unauthenticated";
-    this.username = "";
-    this.role = "";
-    this.mustChangePassword = false;
-    this.mustEnrolSecondFactor = false;
-    this.mustEnrolPasskey = false;
-    this.pendingSecondFactor = [];
-    this.pendingPasskeyOrigin = undefined;
-    this.justSignedOut = true;
-    clearSessionState();
+    this.dropLocalSession();
     sessionStorage.setItem(JUST_SIGNED_OUT_KEY, "1");
     pageReload.now();
   }
@@ -591,6 +734,8 @@ class AuthState {
   // burst of 401s from several in-flight polls reloading more than
   // once.
   handleUnauthorized() {
+    // #1573: a sign-out in progress owns the one reload (see logout()).
+    if (this.signingOut) return;
     if (!this.inSession()) return;
     if (!unauthorizedClaim) {
       this.bounceUnauthorized();
@@ -616,12 +761,16 @@ class AuthState {
   }
 
   private bounceUnauthorized() {
+    // #1573: a claim that started before the sign-out may answer during
+    // it; the sign-out still owns the one reload (see logout()).
+    if (this.signingOut) return;
     if (this.inSession()) {
       this.state = "unauthenticated";
       this.username = "";
       this.role = "";
       this.mustChangePassword = false;
       this.mustEnrolSecondFactor = false;
+      this.passwordFresh = false;
       this.mustEnrolPasskey = false;
       clearSessionState();
       pageReload.now();

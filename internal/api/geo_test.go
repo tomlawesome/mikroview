@@ -46,7 +46,7 @@ func (f *fakeGeo) Status() geoip.Status {
 	defer f.mu.Unlock()
 	var st geoip.Status
 	if f.source != "" {
-		src := f.source
+		src := geoip.SourceID(f.source)
 		st.Source = &src
 	}
 	st.Sources.IPinfo.KeySet = f.token != ""
@@ -107,6 +107,7 @@ func geoRequest(t *testing.T, h http.Handler, method, path, body string) (int, s
 }
 
 func TestGeoLookupFiltersAddresses(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	fg := &fakeGeo{source: "ipinfo"}
 	s.Geo = fg
@@ -145,6 +146,7 @@ func TestGeoLookupFiltersAddresses(t *testing.T) {
 }
 
 func TestGeoSettingsKeysAreWriteOnly(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	fg := &fakeGeo{source: "dbip"}
 	s.Geo = fg
@@ -219,6 +221,7 @@ func TestGeoSettingsKeysAreWriteOnly(t *testing.T) {
 }
 
 func TestGeoSettingsErrorMapping(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name string
 		err  error
@@ -255,6 +258,7 @@ func TestGeoSettingsErrorMapping(t *testing.T) {
 }
 
 func TestGeoSettingsRefusesNonAdmins(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	s.Geo = &fakeGeo{}
 	for _, c := range []struct{ method, path, body string }{

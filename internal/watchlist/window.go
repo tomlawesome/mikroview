@@ -28,7 +28,10 @@ import (
 // Clock is a time of day, in minutes since local midnight. 0 is 00:00 and
 // 1439 is 23:59; MinutesPerDay itself is not a valid Clock, because a
 // window ending "at midnight" ends at 00:00 on the following date, which
-// is what End <= Start already expresses (see Window).
+// is what End <= Start already expresses (see Window). On the wire it
+// is "HH:MM" (MarshalJSON).
+//
+//apitype:as string
 type Clock int
 
 // MinutesPerDay bounds Clock.
@@ -88,6 +91,8 @@ func ParseClock(s string) (Clock, error) {
 //
 // Zone empty means UTC. See this file's own comment for why an IANA name
 // and not an offset.
+//
+//apitype:export WatchWindow
 type Window struct {
 	Start Clock          `json:"start,omitzero"`
 	End   Clock          `json:"end,omitzero"`

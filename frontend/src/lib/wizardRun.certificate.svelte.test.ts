@@ -76,3 +76,24 @@ describe('wizardRun.certificateProblem', () => {
     expect(wizardRun.certificateProblem).toBeNull()
   })
 })
+
+describe('wizardRun.evidence certFrom (#1588)', () => {
+  beforeEach(() => {
+    wizardState.reset()
+    wizardRun.reset()
+  })
+
+  it('reads the fetching address from the cert source, before any enrol line', () => {
+    wizardState.status = {
+      ...statusWith({}),
+      sources: [{ source: '192.0.2.9', caFetchedAt: '2026-09-27T14:02:58Z' }],
+    } as unknown as SetupStatus
+    expect(wizardRun.evidence.certFrom).toBe('192.0.2.9')
+    expect(wizardRun.evidence.from).toBe('')
+  })
+
+  it('is empty when no source fetched the certificate', () => {
+    wizardState.status = statusWith({})
+    expect(wizardRun.evidence.certFrom).toBe('')
+  })
+})

@@ -4,44 +4,33 @@
 // They read the real .gitlab-ci.yml as text, same node:test style as
 // trivy-scans.test.mjs. No git and no Python: CI's node image has neither.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { ciBlocks, read, root } from "./test-support.mjs";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const read = (p) => readFileSync(join(root, p), "utf8");
 const ci = read(".gitlab-ci.yml");
+const { job: rawJob, section } = ciBlocks(ci);
 
-// Text of a top-level key, from `name:` to the next top-level key. With
-// comments=false the comment lines are dropped.
-function block(name, comments = false) {
-  const lines = ci.split("\n");
-  const start = lines.findIndex((l) => l.startsWith(`${name}:`));
-  if (start < 0) return null;
-  let end = lines.length;
-  for (let i = start + 1; i < lines.length; i++) {
-    if (/^[^\s#-][^\n]*:/.test(lines[i])) { end = i; break; }
-  }
-  const body = lines.slice(start, end);
-  return (comments ? body : body.filter((l) => !/^\s*#/.test(l))).join("\n");
-}
+// A job that `extends: .lint_report` (#1528) gets that base's keys by
+// GitLab's merge; the checks below read job text, so fold the base in: its
+// plain keys are appended, and its artifacts children go under the job's own
+// `artifacts:` line.
 function job(name, comments = false) {
-  const b = block(name, comments);
-  assert.ok(b, `no job ${name} in .gitlab-ci.yml`);
-  return b;
+  const t = rawJob(name, comments);
+  if (!/^ {2}extends: \.lint_report\s*$/m.test(t)) return t;
+  const base = rawJob(".lint_report").split("\n").slice(1).join("\n");
+  const baseArt = section(base, "artifacts");
+  const baseRest = base.replace(baseArt, "").trimEnd();
+  const kids = baseArt.split("\n").slice(1);
+  const lines = t.split("\n");
+  const at = lines.findIndex((l) => /^ {2}artifacts:/.test(l));
+  assert.ok(at >= 0, `${name} has no artifacts entry`);
+  lines.splice(at + 1, 0, ...kids);
+  return `${lines.join("\n")}\n${baseRest}`;
 }
-// The lines of a job's second-level key (`  artifacts:` and its children).
-function section(text, key) {
-  const lines = text.split("\n");
-  const at = lines.findIndex((l) => new RegExp(`^ {2}${key}:`).test(l));
-  if (at < 0) return "";
-  let end = lines.length;
-  for (let i = at + 1; i < lines.length; i++) {
-    if (/^ {2}\S/.test(lines[i])) { end = i; break; }
-  }
-  return lines.slice(at, end).join("\n");
-}
+
 
 const jobs = [
   { name: "lint:shellcheck", stage: "lint", kind: "binary", tool: "shellcheck" },

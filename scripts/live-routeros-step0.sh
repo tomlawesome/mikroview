@@ -21,6 +21,8 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/chr-image.sh
+source "$REPO/scripts/lib/chr-image.sh"
 MV_URL="${MV_URL:?run scripts/live-env.sh up first, with MV_BIND set to the host address}"
 # These two used to default to 19899 and 19822. 19822 is slot 22's HTTP
 # port, so this fixture claimed a port live-env.sh hands out -- the same
@@ -138,7 +140,7 @@ sink_start
 
 echo "# RouterOS Step 0 transcript"
 echo
-echo "Router: CHR ${CHR_VERSION:-7.23.3}, QEMU. mikroview: $MV_URL. Sink: $SINK_URL"
+echo "Router: CHR $CHR_VERSION, QEMU. mikroview: $MV_URL. Sink: $SINK_URL"
 
 section "0. Version and licence tier"
 ros ':put [/system resource get version]' ':put [/system license get level]'

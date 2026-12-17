@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from 'vitest'
-import { leftoverFixCommands, loggingLeftovers, RECENT_WINDOW_MS, recentCount, routerAddress, setupEcho } from './fleet'
+import { deleteContract, leftoverFixCommands, loggingLeftovers, RECENT_WINDOW_MS, recentCount, routerAddress, setupEcho } from './fleet'
 import type { ClientEvent, Device, LoggingLeftover } from './types'
+import { clientEvent } from './testing/fixtures'
 
 function device(setup?: Device['setup']): Device {
   return {
@@ -12,6 +13,9 @@ function device(setup?: Device['setup']): Device {
     firstSeen: '2026-09-15T10:00:00Z',
     lastSeen: '2026-09-15T10:05:00Z',
     eventCount: 12,
+    acceptedIp: '',
+    nameSource: 'none',
+    enrolment: { pending: false },
     status: 'live',
     setup,
   }
@@ -76,7 +80,7 @@ describe('loggingLeftovers and leftoverFixCommands', () => {
 })
 
 function clientEvt(overrides: Partial<ClientEvent> = {}): ClientEvent {
-  return {
+  return clientEvent({
     id: 1,
     time: '2026-01-01T00:00:00Z',
     deviceId: 'core',
@@ -87,7 +91,7 @@ function clientEvt(overrides: Partial<ClientEvent> = {}): ClientEvent {
     raw: 'A|lan-wan|forward: ...',
     receivedAt: 0,
     ...overrides,
-  }
+  })
 }
 
 describe('recentCount', () => {
@@ -148,12 +152,29 @@ describe('routerAddress', () => {
   })
 
   it('falls back to sourceIp when nothing has enrolled', () => {
-    const d = { ...device(), sourceIp: '192.168.1.1', acceptedIp: undefined }
+    const d = { ...device(), sourceIp: '192.168.1.1', acceptedIp: '' }
     expect(routerAddress(d)).toBe('192.168.1.1')
   })
 
   it('says "no address yet" when neither is known', () => {
-    const d = { ...device(), sourceIp: '', acceptedIp: undefined }
+    const d = { ...device(), sourceIp: '', acceptedIp: '' }
     expect(routerAddress(d)).toBe('no address yet')
+  })
+})
+
+// #1547 A5-S4: Remove… also revokes the router's ingest key, so the
+// confirm sentence has to say so.
+describe('deleteContract (followup A5-S4)', () => {
+  it('says the router’s ingest token is revoked', () => {
+    expect(deleteContract(device())).toMatch(/revokes its ingest token/)
+  })
+
+  it('still names what goes and what stays', () => {
+    const d = { ...device(), acceptedIp: '192.0.2.7', enrolment: { pending: true } }
+    const s = deleteContract(d)
+    expect(s).toContain('Core')
+    expect(s).toContain('its enrolled address 192.0.2.7')
+    expect(s).toContain('its pending enrolment')
+    expect(s).toContain('Its events stay.')
   })
 })

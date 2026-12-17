@@ -38,7 +38,7 @@
 // arriving -- see waitForRowText's doc comment below for why that step
 // waits for the settled size rather than the first sighting.
 
-import { session, check, done, feedPortScan, waitForFlag, goTo, DESKTOP_VIEWPORT } from './live-browser.mjs'
+import { session, check, done, feedPortScan, waitForFlag, goTo, DESKTOP_VIEWPORT, openFlags, flagByTarget } from './live-browser.mjs'
 
 // Unused by every other scenario in this directory -- checked against
 // every 198.51.100.* literal already in use here before picking these.
@@ -55,26 +55,15 @@ const { page, consoleErrors } = await session({ viewport: DESKTOP_VIEWPORT })
 feedPortScan(20, EXPECT_IP)
 feedPortScan(20, RESOLVE_IP)
 
-async function openFlags() {
-  await goTo(page, 'Flags')
-  await page.waitForSelector('table.ftable', { timeout: 10000 })
-}
-
 function rowFor(ip) {
   return page.locator(`tr.frow:has-text("${ip}")`)
-}
-
-async function flagByTarget(target) {
-  const res = await page.request.get(`${process.env.MV_URL}/api/flags`)
-  const body = await res.json()
-  return (body.flags ?? []).find((f) => f.target === target)
 }
 
 async function waitForApiFlag(target, predicate, { timeoutMs = 8000 } = {}) {
   const deadline = Date.now() + timeoutMs
   let last
   while (Date.now() < deadline) {
-    last = await flagByTarget(target)
+    last = await flagByTarget(page.request, target)
     if (last && predicate(last)) return { ok: true, flag: last }
     await page.waitForTimeout(250)
   }
@@ -116,7 +105,7 @@ const resolveRaised = await waitForFlag(page, RESOLVE_IP)
 check(resolveRaised.ok, resolveRaised.message)
 
 if (first.ok && resolveRaised.ok) {
-  await openFlags()
+  await openFlags(page)
 
   // --- 1. Expected records what this host was doing ------------------
 
@@ -142,13 +131,13 @@ if (first.ok && resolveRaised.ok) {
   // for something *not* to happen, so it has to outlast the raise path
   // rather than race it.
   await page.waitForTimeout(6000)
-  const absorbed = await flagByTarget(EXPECT_IP)
+  const absorbed = await flagByTarget(page.request, EXPECT_IP)
   check(
     absorbed?.cleared === true,
     `a 25-port scan is inside 1.5x the recorded ${recorded} and must be absorbed silently (got: ${JSON.stringify(absorbed)})`,
   )
 
-  await openFlags()
+  await openFlags(page)
   // The absorbed firing must not put the row back in play. It does not
   // have to remove the row: #780 pins a just-judged row exactly where it
   // was, struck through, so it does not vanish under the reader who
@@ -185,7 +174,7 @@ if (first.ok && resolveRaised.ok) {
     const settled = await waitForApiFlag(EXPECT_IP, (f) => !f.cleared && f.size === 40, { timeoutMs: 20000 })
     check(settled.ok, `the 40-port scan's full count reached the server (got: ${JSON.stringify(settled.flag)})`)
 
-    await openFlags()
+    await openFlags(page)
     const returnedRow = rowFor(EXPECT_IP)
     await returnedRow.waitFor({ timeout: 15000 })
     const expectedNote = `expected up to ${settled.flag.expectedSize}, saw ${settled.flag.size}`
@@ -199,7 +188,7 @@ if (first.ok && resolveRaised.ok) {
 
   // --- 4. Resolved is not a suppression ------------------------------
 
-  await openFlags()
+  await openFlags(page)
   const resolveRow = rowFor(RESOLVE_IP)
   await resolveRow.waitFor({ timeout: 15000 })
   await resolveRow.locator('button.v.investigate').click()
@@ -222,7 +211,7 @@ if (first.ok && resolveRaised.ok) {
       recurred.flag.priorVerdict === 'resolved',
       `the returning flag remembers it was resolved (got ${recurred.flag.priorVerdict})`,
     )
-    await openFlags()
+    await openFlags(page)
     const recurredRow = rowFor(RESOLVE_IP)
     await recurredRow.waitFor({ timeout: 15000 })
     const note = (await recurredRow.locator('.returned').textContent())?.trim() ?? ''

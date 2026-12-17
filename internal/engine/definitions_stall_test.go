@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tomlawesome/mikroview/internal/persist"
+	"github.com/tomlawesome/mikroview/internal/persist/persisttest"
 	"github.com/tomlawesome/mikroview/internal/watchlist"
 )
 
@@ -90,13 +91,13 @@ func TestUpsertExpectationDoesNotBlockOnAStuckBackend(t *testing.T) {
 	definitionsPersistMinInterval = time.Millisecond
 	defer func() { definitionsPersistMinInterval = orig }()
 
-	b := newStallingSaveBackend()
+	b := persisttest.NewStallingBackend()
 	s, err := OpenDefinitionsStoreWithBackend(b)
 	if err != nil {
 		t.Fatalf("OpenDefinitionsStoreWithBackend: %v", err)
 	}
 	defer func() {
-		close(b.release)
+		b.Release()
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		s.Close(ctx)
@@ -126,7 +127,7 @@ func TestUpsertExpectationDoesNotBlockOnAStuckBackend(t *testing.T) {
 		t.Fatal("UpsertExpectation/ListExpectations blocked against a stalled backend -- the lock must never be held across a backend call")
 	}
 
-	if maxIn := b.maxInFlight(); maxIn > 1 {
+	if maxIn := b.MaxInFlight(); maxIn > 1 {
 		t.Errorf("%d concurrent Save calls reached the backend, want at most 1", maxIn)
 	}
 }

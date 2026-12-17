@@ -12,32 +12,7 @@
 // "exactly" (the same reasoning live-topography-reality.mjs gives for
 // its own alarm-count check).
 
-import { session, check, done, feedRaw, feedPortScan, waitForFlag, goTo, clickSvgText, tokenMint } from './live-browser.mjs'
-
-/**
- * Poll a selector's own transform+opacity signature until it stops
- * changing -- the real end of Topography.svelte's camera transitions
- * (`.camera { transition: transform 0.35s ease }`, and 0.55s opacity
- * fades on its child layers), not a guessed margin over them.
- */
-async function waitForSettle(page, selector, timeoutMs = 2000) {
-  const read = () =>
-    page.evaluate((sel) => {
-      const el = document.querySelector(sel)
-      if (!el) return null
-      const cs = getComputedStyle(el)
-      return cs.transform + '|' + cs.opacity
-    }, selector)
-  let last = await read()
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    await page.waitForTimeout(50)
-    const cur = await read()
-    if (cur === last && cur !== null) return cur
-    last = cur
-  }
-  return last
-}
+import { session, check, done, feedRaw, feedPortScan, waitForFlag, goTo, clickSvgText, tokenMint, api, push, URL_BASE, waitForSettle, REQUESTED_WITH } from './live-browser.mjs'
 
 // #869: the city is the axis's centre and its default, so a scenario about
 // the 2D map's furniture must say which side it means. `zones` is the
@@ -66,9 +41,7 @@ async function toZonesStop(page) {
 }
 
 
-const URL_BASE = process.env.MV_URL
-
-const { page, consoleErrors } = await session()
+const { page, consoleErrors } = await session({ cityView: true })
 
 let DEVICE
 for (let i = 0; i < 40 && !DEVICE; i++) {
@@ -79,36 +52,17 @@ for (let i = 0; i < 40 && !DEVICE; i++) {
 check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`)
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-topo-furniture', kind: 'ingest', device: DEVICE }),
 })
 check(tokenRes.status() === 201, `an ingest token is issued (${tokenRes.status()})`)
 const token = (await tokenRes.json()).value
 
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
-
-async function api(method, path, body) {
-  const res = await page.request.fetch(`${URL_BASE}${path}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
-    data: body,
-  })
-  // A 204 (every DELETE since #1538) carries no body to parse.
-  return { status: res.status(), body: res.status() < 400 && res.status() !== 204 ? await res.json() : null }
-}
-
 // The LAN's own pushed range: the aggregate bar and the node card's
 // address/lane both correlate against this CIDR (lib/addressMatch.ts's
 // addressInCidr), so it has to be a real pushed table, not a guess.
 check(
-  (await push({
+  (await push(token, {
     kind: 'ip-address',
     page: 1,
     pages: 1,
@@ -129,7 +83,7 @@ feedPortScan(20, '192.168.1.60')
 
 // A real watchlist entry (#407: an expectation definition) scoped to
 // the same host, so its node card shows both a warning and a watch.
-const entry = await api('POST', '/api/definitions', {
+const entry = await api(page.request, 'POST', '/api/definitions', {
   name: 'live furniture watch',
   intent: 'expectation',
   kind: 'declarative',
@@ -306,7 +260,7 @@ check(true, 'the open-in-stream action filters the live view to this address')
 
 // #972: leave the shared instance as found -- later scenarios that count
 // watch entries exactly should not inherit this one.
-await api('DELETE', `/api/definitions/${entryId}`)
+await api(page.request, 'DELETE', `/api/definitions/${entryId}`)
 
 check(consoleErrors.length === 0, `no console errors (${consoleErrors.join(' | ')})`)
 done()

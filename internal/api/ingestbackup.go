@@ -15,7 +15,6 @@ package api
 // in the way.
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -94,7 +93,7 @@ func (s *Server) handleIngestRouterBackup(w http.ResponseWriter, r *http.Request
 	if s.BackupSlices == nil || !s.Vault.Enabled() {
 		// #394's "no key, no backups": the drop box is closed, and
 		// saying so is better than accepting 460KB and discarding it.
-		http.Error(w, "the router-backup vault is not enabled", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "the router-backup vault is not enabled")
 		return
 	}
 
@@ -108,12 +107,9 @@ func (s *Server) handleIngestRouterBackup(w http.ResponseWriter, r *http.Request
 	// the next tick.
 	s.BackupSlices.Sweep(now)
 
-	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
 	var req backupSliceRequest
-	if err := dec.Decode(&req); err != nil {
-		http.Error(w, "the request body is not a router-backup slice", http.StatusBadRequest)
+	if err := decodeJSONBody(w, r, &req); err != nil {
+		writeProblem(w, http.StatusBadRequest, "the request body is not a router-backup slice")
 		return
 	}
 
@@ -203,7 +199,7 @@ func (s *Server) handleIngestRouterBackup(w http.ResponseWriter, r *http.Request
 		}
 		writeJSON(w, http.StatusOK, backupSliceResponse{Accepted: true, Done: res.Done})
 	default:
-		http.Error(w, `op must be "begin" or "slice"`, http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, `op must be "begin" or "slice"`)
 	}
 }
 
@@ -227,11 +223,11 @@ func (s *Server) refuseBackupSlice(w http.ResponseWriter, device string, err err
 		// Capacity, not a fault in the request: the router's next
 		// scheduled run starts over, which is what it does after any
 		// refusal anyway.
-		http.Error(w, backupBusyMessage, http.StatusTooManyRequests)
+		writeProblem(w, http.StatusTooManyRequests, backupBusyMessage)
 	case errors.Is(err, backupslice.ErrNotFound):
-		http.Error(w, err.Error(), http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, err.Error())
 	default:
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, err.Error())
 	}
 }
 
@@ -249,5 +245,5 @@ func (s *Server) failBackupSlice(w http.ResponseWriter, device string, err error
 		s.Audit.Record(auditActorServer, "ingest.router_backup.failed", device,
 			"the vault could not store a backup that arrived over the ingest channel; see the server log")
 	}
-	http.Error(w, backupSinkFailedMessage, http.StatusServiceUnavailable)
+	writeProblem(w, http.StatusServiceUnavailable, backupSinkFailedMessage)
 }

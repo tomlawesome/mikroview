@@ -28,7 +28,7 @@ for script in scripts/live-*.sh; do
     # scenarios both use. live-slot.sh is sourced, never run -- executed
     # as a check it defines its variables in a subshell, exits 0 and
     # reports nothing, which reads as a check that passed.
-    scripts/live-env.sh|scripts/live-container.sh|scripts/live-stores.sh|scripts/live-slot.sh) continue ;;
+    scripts/live-env.sh|scripts/live-container.sh|scripts/live-stores.sh|scripts/live-slot.sh|scripts/live-stop.sh) continue ;;
     # Same reason: live-web-dist.sh is sourced by the checks below and by
     # its own live-web-dist.test.sh, never run standalone -- executed here
     # it defines a function and exits 0 having done nothing, which is the
@@ -37,6 +37,9 @@ for script in scripts/live-*.sh; do
     # (Makefile:129), so it runs in gate:scripts alongside the other
     # *.test.sh files instead of here.
     scripts/live-web-dist.sh|scripts/live-web-dist.test.sh) continue ;;
+    # live-stop.sh is sourced by the checks, never run (#1562); its two
+    # tests are plain bash tests of fake processes, run in gate:scripts.
+    scripts/live-stop.test.sh|scripts/live-cleanup-wait.test.sh) continue ;;
     # Needs a real RouterOS CHR booted alongside the instance. Run by
     # `make live-routeros-container`.
     scripts/live-routeros.sh) continue ;;

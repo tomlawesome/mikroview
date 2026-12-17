@@ -16,19 +16,24 @@ package export
 
 import "strings"
 
+// DiffOp is DiffLine.Op's vocabulary.
+type DiffOp string
+
 // Diff op values. Two, because the answer is two-coloured: a line the
 // older export had and the newer does not, and a line the newer has
 // and the older did not. A line both share is not in the result at all.
 const (
-	DiffRemoved = "-"
-	DiffAdded   = "+"
+	DiffRemoved DiffOp = "-"
+	DiffAdded   DiffOp = "+"
 )
 
 // DiffLine is one line the two exports do not share. Line is 1-based,
 // counted in whichever side the line belongs to -- the older one for a
 // removal, the newer for an addition.
+//
+//apitype:export RouterBackupDiffLine
 type DiffLine struct {
-	Op   string `json:"op"`
+	Op   DiffOp `json:"op"`
 	Line int    `json:"line"`
 	Text string `json:"text"`
 }

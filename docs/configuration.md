@@ -122,7 +122,7 @@ devices:
   — you minted it an ingest token (the setup wizard's **Mint the ingest token**
   step, or **Re-enrol…** on its card) and the token's line arrived from
   that address (#1281; see
-  [routeros-setup.md](routeros-setup.md#the-wizards-enrol-line)). There
+  [routeros-setup.md](routeros-setup.md#the-wizards-enrol-rule-and-enrol-line)). There
   is no (c): an address that is neither is refused at the syslog port,
   its lines are not stored, and it is listed as a refused sender beside
   your routers on the Entities screen. A router's own pushed
@@ -363,9 +363,10 @@ without one, so the wizard is never reached keyless.
   admin sees a notice in the banner at the top of the app and a
   **Delete history files** action on the disk card in Settings. Click
   it once to arm it, again to confirm, then enter your password. The
-  deletion is recorded in the audit log as `history.delete`. The notice
-  stays until the files are deleted or history is turned back on. No
-  config setting deletes history.
+  deletion is recorded in the audit log as `history.delete`. One that
+  could not remove everything is recorded too, with what is still on
+  disk. The notice stays until the files are deleted or history is turned
+  back on. No config setting deletes history.
 - `history.keyFile` — path to a master key file that you generate.
   **Required from v0.7.0:** without a usable key MikroView does not
   start ([CFG-0083](#cfg-0083)). It seals the event history, the state
@@ -375,12 +376,17 @@ without one, so the wizard is never reached keyless.
 
   ```
   mkdir -p mikroview/keys
-  head -c 32 /dev/urandom | base64 > mikroview/keys/history.key
+  (umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key)
   ```
 
-  `install.sh` does exactly this for you on a fresh install, in a
-  throwaway helper container so the key never touches its own command
-  line or output — see [docs/install.md](install.md). Installing with
+  The second line makes the file readable by you alone from the start
+  (`umask 077`) and refuses to replace a key that is already there
+  (`set -C`).
+
+  `install.sh` makes a key for you on a fresh install, in a throwaway
+  helper container so the key never touches its own command line or
+  output, and never replaces one that is already there — see
+  [docs/install.md](install.md). Installing with
   Compose, or with install.md's bare `docker run` line, skips that step;
   run the two lines above yourself into `mikroview/keys/` first, or
   MikroView will refuse to start.
@@ -418,7 +424,9 @@ without one, so the wizard is never reached keyless.
 - `history.days` — how many days of files to keep, initially. Below 1 the
   30-day default is applied (see [CFG-0081](#cfg-0081)): zero would drop
   the day just written on the very next flush, leaving history "on" and
-  holding nothing. Lowering it from Settings drops the surplus days
+  holding nothing. Settings sets at most 365; a larger figure here is
+  kept as written, with a warning ([CFG-0084](#cfg-0084)), so upgrading
+  deletes no history. Lowering it from Settings drops the surplus days
   straight away, not at the next flush.
 - `history.maxBytes` — a second cap, applied alongside `days` — whichever
   is hit first drops the oldest day. Below 1 MiB the 1 GiB default is
@@ -516,7 +524,9 @@ folder, and cannot list, read, delete, rename or overwrite anything —
 the vault (`internal/backupvault`) commits a generation only when the
 SFTP client's own transfer finishes; an interrupted push commits
 nothing and the router's script sees a failure, exactly as with any
-other push.
+other push. A token that is revoked or expires is refused at the next
+file, and again before a file is stored, even on a connection already
+open.
 
 **What arrives is checked, not merely stored.** The first bytes of a
 `.backup` upload are checked against RouterOS's own header: `88 ac a1
@@ -698,8 +708,9 @@ same way a corrupt document is — not silently treated as a fresh install.
 
 **`-backup`/`-restore` still work.** Both run with the key available, so
 the backup file itself carries plain, readable JSON either way; `-restore`
-writes each store back encrypted when the deployment it restores into has
-a key configured. Neither the key nor the retained event history travels
+writes each store back encrypted under the key of the deployment it
+restores into, and refuses, changing nothing, when that has no key.
+Neither the key nor the retained event history travels
 inside a backup — see the note under `history.keyFile` above.
 
 **Postgres keeps the rest in the clear, and seals the four auth stores.**
@@ -903,7 +914,7 @@ does `deploy/config.example.yaml`:
 ```
 # MikroView configuration -- keep these four lines; MikroView reads them.
 # schema: 8            (which settings this file should have; goes up when keys change)
-# written-by: mikroview v0.7.0
+# written-by: mikroview v0.8.0
 # layout: 1            (the order and banners below)
 ```
 
@@ -926,7 +937,7 @@ shows you that guess.
 
 ### The config editor
 
-**Engine Room ▸ Config** opens your running `config.yaml` in a full-screen
+**Settings ▸ Engine room ▸ Config** opens your running `config.yaml` in a full-screen
 editor, with the same checks `-validate-config` runs shown beside it as
 you type, each on its line. It is for admins only, and opening it asks
 for your password again. That unlocks it for **15 minutes**; showing the
@@ -950,12 +961,24 @@ that file.
   itself -- `reputation.abuseIPDBKey`, `notify.smtp.password`,
   `notify.pushover.token`, `notify.pushover.user`, every
   `notify.webhook.headers` value and `oidc.clientSecret` -- show as
-  `<<secret:oidc.clientSecret>>`. Leave a placeholder as it is and the
-  download carries the real value; type over it and the download carries
-  what you typed. **Show** reveals them, within the unlock. The five that
+  `<<secret:oidc.clientSecret@1a2b3c4d>>`. Leave a placeholder as it is
+  and the download carries the real value; type over it and the download
+  carries what you typed. The part after the `@` is different for every
+  value, so a placeholder always means the value from the file or snapshot
+  it came from, even when you copy it into another text. MikroView keeps
+  the values of the last 64 texts you used while you are signed in; a
+  placeholder older than that is refused at download, by name. **Show
+  secrets** reveals them, within the unlock. The five that
   hold a *path* to a secret file (`postgres.dsnFile`, `tls.keyFile`,
   `history.keyFile`, `auth.recoveryPepperPath`,
   `auth.recoveryKeysPath`) are not masked: a path is not the secret.
+- **Sometimes the whole file is hidden.** When MikroView cannot tell for
+  certain where the secrets are -- the file does not parse, or holds more
+  than one document, for instance -- the editor shows a single
+  `<<secret:file@1a2b3c4d>>` in place of the text, and a warning that says
+  so. Press **Show secrets** to see the file and fix it. Once you have
+  changed it, **Carry forward** hides the secrets one by one again as soon
+  as the file reads cleanly.
 - **Carry forward** rewrites the text for this release: settings a
   release removed are dropped (each with the reason, as the start-up
   refusal gives it), renamed ones get their new name, every section moves
@@ -995,7 +1018,8 @@ ingested, no syslog or backup listener starts, nothing runs in the
 background, and every other API route answers `503` with
 `MikroView is in setup-only mode: fix the config and restart`. After you
 sign in the UI goes straight to the editor, with a banner saying why.
-Fix the file, put it on the host, and restart.
+A file that does not parse opens hidden as a whole: press **Show secrets**
+to see it. Fix the file, put it on the host, and restart.
 
 - **Signing in**: local accounts always work. Single sign-on stays on
   when the `oidc` block itself is fine, and is off only when the problem
@@ -1437,10 +1461,11 @@ mode, and not `-recover-admin-account`, `-transfer-admin`,
 `-clear-second-factor` or `-generate-recovery-keys`. Nothing is written
 before it stops.
 
-**If the message says the key `is set to … but could not be used`, a key file already exists. Do not run the command below: it writes a new key over the old one, and everything sealed under the old key — accounts, API tokens, recovery keys and retained history — is lost for good.** Make the existing file readable by the account MikroView runs as instead (uid 1000 in the container: `sudo chown 1000:1000 mikroview/keys/history.key && chmod 600 mikroview/keys/history.key` on the host, as in [the install guide](install.md#the-key-make-it-once-before-the-first-start)), or point `history.keyFile` or `MIKROVIEW_HISTORY_KEY_FILE` at the right file. A file holding fewer than 32 bytes never sealed anything and can be replaced. Only when no key exists yet, make one once and keep a copy somewhere safe:
+**If the message says the key `is set to … but could not be used`, a key file already exists. Do not make a new one in its place: everything sealed under the old key — accounts, API tokens, recovery keys and retained history — would be lost for good.** Make the existing file readable by the account MikroView runs as instead (uid 1000 in the container: `sudo chown 1000:1000 mikroview/keys/history.key && chmod 600 mikroview/keys/history.key` on the host, as in [the install guide](install.md#the-key-make-it-once-before-the-first-start)), or point `history.keyFile` or `MIKROVIEW_HISTORY_KEY_FILE` at the right file. A file holding fewer than 32 bytes never sealed anything: delete it, then make a key. Only when no key exists yet, make one once and keep a copy somewhere safe (the command refuses to replace a file that is already there):
 
 ```sh
-head -c 32 /dev/urandom | base64 > mikroview/keys/history.key
+mkdir -p mikroview/keys
+(umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key)
 ```
 
 MikroView finds it there (the app folder's `keys/history.key`, read from
@@ -1460,6 +1485,21 @@ sealed copy or move them aside and start fresh; see
 store](#the-state-store-sealed-under-the-key-853-1202). Keep a copy of
 the key somewhere safe, apart from the data: without it nothing sealed
 can be read, so a lost key means the accounts are gone.
+
+#### CFG-0084
+
+`history.days` is more than 365, the most the Settings slider can set.
+It is kept as written — nothing is clamped and no history is deleted —
+and Settings shows the figure in a note beside the slider, which sits at
+its right-hand end. Saving the byte cap or the on/off switch from
+Settings keeps it; moving the slider sets a new figure of 365 or fewer.
+Leave it if you mean to keep that many days, or set 365 or fewer to
+manage it from Settings.
+
+```yaml
+history:
+  days: 365   # the most Settings can set; a larger figure is kept as written
+```
 
 #### CFG-0090
 
@@ -1937,7 +1977,9 @@ one route, `GET /api/droplist.rsc`, the same structural, separate-mux
 guarantee the read-only and ingest tokens carry (see [API
 tokens](#api-tokens-read-only)). Minting again **replaces** the existing
 key rather than adding a second one -- every router that fetches the drop
-list uses the same key, so there is only ever one to rotate.
+list uses the same key, so there is only ever one to rotate. If the old key
+cannot be revoked, the request fails and shows no new key: the old one may
+still work, so try again, or delete the key.
 
 ## Block known-bad addresses on the router (optional, #1360)
 
@@ -1982,7 +2024,7 @@ list standing. It never runs anything a list contains as a command,
 and it refuses a line that is not an address or prefix, anything wider
 than /8 (IPv6 /16), and anything overlapping private, loopback,
 link-local, CGNAT or multicast space: dropped first in raw, such an
-entry would cut you off your own router. From RouterOS 7.19 it fetches
+entry would cut you off your own router. It fetches
 with `check-certificate=yes` against the router's built-in root store.
 
 The lists, with what each source says about using it:
@@ -2018,8 +2060,8 @@ drop list's own rule. To stop dropping without removing anything,
 disable the rules, IPv4 and IPv6: `/ip firewall raw disable [find comment~"^mikroview blocklist"]; /ipv6 firewall raw disable [find comment~"^mikroview blocklist"]`;
 pasting the block again turns them back on.
 
-**RouterOS 7.18 and later only.** Below it the page refuses and shows the
-upgrade instead -- the router cannot read a list file in pieces there.
+**RouterOS 7.23 and later only.** Below it the page refuses and shows the
+upgrade instead -- older releases refuse the setup block.
 The page writes for the version the router's push reported, so the
 choices shown (and the block) follow that version.
 
@@ -2032,7 +2074,12 @@ account on the server, read on sign-in and written on change. Signing
 out and signing in as someone else on the same browser shows that
 person's own settings, not the last one's, and a user's settings follow
 them to any browser they sign into. The record is cleared when the
-account itself is deleted. See `GET`/`PATCH /api/me/preferences` in the
+account itself is deleted; if that write fails or is cut short, the next
+start clears it. Each start removes every record whose account no longer
+exists, unless there are no accounts at all (a first run, or an accounts
+file that was moved aside). So if you swap the accounts file for a
+different one that does hold accounts, the records of accounts not in it
+are removed, as their API tokens are. See `GET`/`PATCH /api/me/preferences` in the
 [API reference](#api-reference); this package never interprets what is
 inside a record, so the frontend modules that own each key are the
 source of truth for its shape.
@@ -2099,7 +2146,7 @@ ones, so the feature is quiet the day you enable it.
 | Source | What it covers | Notes |
 |---|---|---|
 | `tor` | Tor exit nodes | The Tor Project's own list — tiny, first-party, highest precision |
-| `apple_private_relay` | Apple iCloud Private Relay egress ranges | Official `egress-ip-ranges.csv`, fetched from Apple directly. On by default alongside `x4b_vpn` — not a separate opt-in — because `x4b_vpn`'s own upstream data includes these same ranges, so disabling this one would leave ordinary iPhone/iPad/Mac traffic misclassified as a VPN exit |
+| `apple_private_relay` | Apple iCloud Private Relay egress ranges | Official `egress-ip-ranges.csv`, fetched from Apple directly. On by default alongside `x4b_vpn` — not a separate opt-in — because `x4b_vpn`'s own upstream data includes these same ranges, so an address that both lists carry is labelled a VPN exit (VPN is checked first) |
 | `x4b_vpn` | Commercial VPN exits | [X4BNet](https://github.com/X4BNet/lists_vpn) (MIT); ~0.08% of IPv4, precise |
 | `x4b_datacenter` | Cloud / hosting / datacenter | Broad — ~10% of IPv4. Useful as a label, noisy as a signal. Opt-in |
 | `aws` | AWS ranges, with region | Official `ip-ranges.json`. Opt-in |
@@ -2144,8 +2191,14 @@ are not). The list only ever adds inside networks: it cannot make a
 private address outside, and it never widens which addresses MikroView
 itself connects to. Each entry must be a CIDR prefix; a `/0` is refused
 ([CFG-0105](#cfg-0105)). Empty, the default, changes nothing. Read at
-start-up; restart after changing it. Not yet editable in Settings, and
-the browser applies IPv4 entries only for now.
+start-up; restart after changing it. The browser applies the same list,
+IPv4 and IPv6 entries alike.
+
+Settings ▸ inside and outside shows the list, each network beside the
+router interfaces that carry it, as far as the routers have pushed their
+addresses. Routers push IPv4 addresses only, so an IPv6 entry always
+reads "no router reports it"; it still counts as inside. The list is not
+editable there: change it in `config.yaml`.
 
 ## MAC vendor lookups (optional, on by default)
 
@@ -2771,9 +2824,15 @@ file), MikroView checks which settings this build understands that your
 5 new setting(s) are available -- see Settings ▸ Upgrade to review and copy them in
 ```
 
-**Settings ▸ Upgrade** shows the actual YAML for each one -- comment and
-all, in the same order and style as `deploy/config.example.yaml` --
-ready to paste under your own `devices:` line. It never rewrites
+**Settings ▸ Upgrade** lists them, one line each: the key, what it
+does, what MikroView does while it is left out, and a link to its entry
+here (#1587). Tick the ones you want and it builds one block from them --
+each setting's own YAML from `deploy/config.example.yaml`, comments and
+all, in the file's order -- ready to paste into `config.yaml` at the top
+level. The block arrives commented out, so pasting it changes nothing
+until you take the `#` off a line. With more than five new settings the
+list is grouped, and the settings that only move a file out of
+`/var/lib/mikroview` are folded behind **show**. It never rewrites
 `config.yaml` itself: the compose file mounts it read-only, and even
 writably, reordering an operator's keys and dropping their own comments
 was rejected as worse than leaving the file alone (see the issue's
@@ -2795,6 +2854,72 @@ MikroView comes up in
 [setup-only mode](#setup-only-mode-when-the-config-is-refused) instead,
 where the config editor's Carry forward drops or renames those keys for
 you.
+
+### New settings at a glance
+
+The one-line descriptions Settings ▸ Upgrade shows. "Left out" is what
+MikroView does while the setting is not in `config.yaml`.
+
+<!-- BEGIN upgrade notes: generated from internal/config/upgradenotes.go -->
+
+**Access and sign-in**
+
+| Setting | What it does | Left out |
+|---|---|---|
+| [`ui`](#limiting-which-addresses-can-reach-the-web-ui) | Limit which addresses may open the web UI. | every address may |
+| [`publicUrl`](#public-url-publicurl-optional-for-passkeys) | The address people reach MikroView on. Passkeys need it. | no passkeys |
+| [`oidc`](#single-sign-on-oidcsso) | Sign in through your own identity provider (SSO). | local accounts only |
+| [`auth`](#authentication) | Session length, the secure cookie and the passkey rule for admins. | 1h sessions, 24h at most |
+| [`tls`](#tls) | Use your own certificate instead of the one MikroView makes. | its own certificate |
+
+**Lookups and names**
+
+| Setting | What it does | Left out |
+|---|---|---|
+| [`geoip`](#geoip-country-flags-optional) | Where the country-flag databases are cached between restarts. | flags on, cached in the data directory |
+| [`reputation`](#ip-reputation-lookup-optional) | Add AbuseIPDB's abuse score to the IP lookup. Needs a free key. | Shodan InternetDB only |
+| [`blocklist`](#local-ipcidr-blocklist-matching-optional-on-by-default) | Which known-bad address feeds raise a flag on a match. | both feeds on |
+| [`netClass`](#network-attribution-optional-on-by-default) | Label an address as Tor, VPN, cloud or privacy relay. | Tor, Private Relay, VPN |
+| [`networks`](#home-networks-optional) | Public ranges that are inside your network. | private ranges only |
+| [`oui`](#mac-vendor-lookups-optional-on-by-default) | Name a device's maker from its hardware address. | on |
+| [`ruleNames`](#friendly-names-optional) | Friendly names in place of rule labels and host addresses. | raw labels and addresses |
+
+**Detection**
+
+| Setting | What it does | Left out |
+|---|---|---|
+| [`notify`](#notifications-optional) | Send new flags by email, Pushover or webhook. | no alerts sent |
+| [`watchlist`](#watchlist-optional) | Where watchlist matches are logged, and how many are kept. | 200,000 matches |
+| [`flags`](#behavioral-flags-optional-on-by-default) | Thresholds and time windows for every detector. | shipped thresholds |
+| [`engine`](#network-segment-decommissioning-issue-460-optional) | Detector state files, and how long a retired range must stay silent. | 6h silent |
+| [`baseline`](#baseline-line-register-issue-1016-optional) | How many days make a line on the map count as established. | 3 days of 14 |
+
+**Keeping and recovery**
+
+| Setting | What it does | Left out |
+|---|---|---|
+| [`history`](#on-disk-event-history-on-by-default) | How long events are kept on disk, how much, and the key they are sealed with. | on, 30 days, 1 GiB |
+| [`backup`](#router-backups-over-sftp-issue-394) | Address and folder of the drop box routers push backups to. | port 47022 |
+| [`postgres`](#postgres-optional) | Keep accounts, flags and tokens in Postgres, off this host. One-way. | JSON files on this host |
+| [`log`](#logging) | How much the server log says: debug, info, warn or error. | info |
+| [`snapshot`](#warm-restart-what-survives-a-restart) | How often the warm-restart snapshot is written, and how many are kept. | every 5m, 6 kept |
+
+**Where files are kept**
+
+| Setting | What it does | Left out |
+|---|---|---|
+| [`deviceMac`](#new-device-detection-optional-on-by-default) | The register of every device MikroView has seen. | mac-registry.json |
+| `deviceRegistry` | Enrolled routers, and devices declared through the API. | device-registry.json |
+| [`droplist`](#drop-list-operator-authored-ranges-to-block-optional-12231224) | The ranges you have chosen to block. | droplist.json |
+| [`prefs`](#preferences-settings-live-on-the-server-per-user-1283) | Each person's presets, widgets and layout. | preferences.json |
+| [`entities`](#entities-ui-managed-hostruleport-labels-and-tags-optional) | Labels and tags set under Admin, Entities. | entities.json |
+| [`coverage`](#coverage-gap-declarations-issue-630392-optional) | Boundaries you have declared quiet on purpose. | coverage.json |
+| [`hosts`](#host-presence-register-issue-1016-optional) | Every host seen, and your marks on the quiet ones. | hosts.json |
+| [`seen`](#seen-filter-values-issue-1226-optional) | Protocols and interfaces seen, for the filter menus. | seen-values.json |
+| [`audit`](#audit-log-admin-action-accountability-optional) | The log of who changed what, and when. | audit.json |
+| [`setup`](#setup-wizard-ledger-optional) | Which setup steps were skipped or forced past. | setup.json |
+
+<!-- END upgrade notes -->
 
 ### The config editor (issue #1347)
 
@@ -3986,7 +4111,9 @@ and wrong second-factor codes alike.
   someone who got that far knew the password.
 - **50 failed attempts in a row, with no successful sign-in between,
   disable the account's sign-in for 24 hours.** It lifts itself after
-  that, or another admin can lift it sooner. Choosing a new password does
+  that, or another admin can lift it sooner: in Settings, under people,
+  press **unlock** on that person's row and enter your own password. The
+  same button ends a lockout early. Choosing a new password does
   not lift it; an admin resetting the password does, and so does
   `mikroview -recover-admin-account` for the admin.
 - **100 failed attempts from one address within 24 hours ban that
@@ -4025,6 +4152,80 @@ curl -X POST https://mikroview.example.com/api/auth/unlock \
 - **Wrong guesses count** against the sign-in limit for the address they
   come from, as for the setup code. Every refusal looks the same.
 - Like the setup code, it needs `log.level` at `warn` or below.
+
+### Sign-ins from a new browser or country
+
+When someone signs in from a browser or a country their account has not
+used before, MikroView **holds** the sign-in, even if the password and the
+code were right. A stolen password is then not enough on its own. There is
+no setting to turn this off.
+
+MikroView remembers the last three browsers each account signed in from,
+each for 45 days after its last sign-in, and the last three countries, each
+for 90 days. A browser is recognised by a cookie, so these count as new:
+
+- a private window, or a browser whose cookies were cleared;
+- the same browser on a different address for MikroView, such as its IP
+  address instead of its name;
+- a browser not used to sign in for 45 days, or pushed out by three newer
+  ones.
+
+The country comes from [MikroView's country data](#geoip-country-flags-optional).
+Addresses on your own network have none, so there only the browser counts.
+
+**An account with nothing remembered is not held.** That is a new account,
+or one whose password an admin has just reset, or one that has just signed
+out everywhere.
+
+#### Getting past it
+
+- **A passkey.** Signing in with a passkey as the second step is never held.
+  If you used an authenticator code and also have a passkey, MikroView asks
+  for the passkey and then lets you in.
+- **An admin.** In Settings, under people, the person's row says **sign-in
+  held**, with the time, the browser and the country if it is known. Check
+  with the person that it was them. Then press **allow next sign-in** and
+  enter your own password. The person signs in again within ten minutes,
+  from any browser or place. It works once.
+- **A browser you have used before.** Sign in from there as usual.
+- **An escape code, if you are the only admin who could act.** MikroView
+  writes a one-time code to its log when it holds you, as a warning line
+  from the `gate` component:
+
+  ```
+  18:51:20 WARN  gate        │ sign-in for the admin account "alice" from 192.0.2.10 was stopped by the unusual-sign-in policy (refused, or held for a code or passkey), and no other admin can act -- let that attempt through with escape code ABCD-EFGH-JKLM-NPQR (valid 15 minutes, in the browser that was refused; it then signs in with the password and second factor it already proved)
+  ```
+
+  Find it with `grep 'escape code'`, then choose **Have an escape code from
+  MikroView's log?** on the sign-in screen you were held at. The code works
+  once, for 15 minutes, and only in that browser. Restarting MikroView ends
+  it. Wrong codes count as failed second steps. Like the setup code, it
+  needs `log.level` at `warn` or below.
+
+#### With single sign-on
+
+Sign-ins through your identity provider are held in the same way, and a
+passkey or an admin lets them through. MikroView never writes an escape code
+for one: an admin who also has a MikroView password should sign in with that
+instead, and gets a code if that is held too.
+
+#### The first sign-in after updating
+
+Updating restarts MikroView, so everyone signs in again. Use a browser you
+already use for MikroView and nothing changes: versions from v0.7.0 on have
+been remembering them. Coming straight from v0.6 or older, nothing is
+remembered yet, so the first sign-in is not held.
+
+#### If no one can let you in
+
+Two commands make MikroView forget the browsers and countries it remembers
+for an account, so its next sign-in is not held. Both need access to the
+machine MikroView runs on and a [recovery key](#recovery-keys):
+
+- `mikroview -recover-admin-account`, which also sets a new admin password;
+- `mikroview -clear-second-factor <username>`, which also removes the
+  account's second step. Use this one for an admin who signs in through SSO
+  only.
 
 ### Choosing a password: what is refused, and the password-list fetch
 
@@ -4098,6 +4299,12 @@ a crash under v0.6 is left out and reported in the log, as v0.6 itself
 skipped it. Both `-backup` of an
 install with a match log and `-restore` of a backup carrying one need
 `history.keyFile`, and stop with nothing changed without it.
+
+`-restore` needs the key for every other store too: they are only ever
+written sealed. Without `history.keyFile` it stops with nothing changed,
+`-force` or not; mount the key and run the same command again. Only a
+backup holding nothing but the router-backup vault (already encrypted) or
+the schema number restores without one.
 
 Three things are deliberately left out:
 
@@ -4310,6 +4517,21 @@ Clearing one kind leaves the other standing. See
 every way to recover from a lost phone, including the console command
 for an admin locked out of their own.
 
+When someone cannot sign in, their row says why and has the button that
+lets them back in. Each button asks for your own password:
+
+| Tag | What happened | Button |
+|---|---|---|
+| **locked** | too many failed sign-ins; lifts itself at the time shown | **unlock** |
+| **sign-in disabled** | 50 failed sign-ins in a row; lifts itself after 24 hours | **unlock** |
+| **sign-in held** | everything entered was right, but the browser or country is new | **allow next sign-in** |
+| **allowed until** 14:47 | you allowed their next sign-in, and they have not used it yet | none needed |
+
+Unlocking does not allow a held sign-in, and allowing one does not unlock.
+Your own row shows its tags but has neither button. See
+[Too many wrong guesses](#too-many-wrong-guesses-lockout-address-bans-and-the-unlock-code)
+and [Sign-ins from a new browser or country](#sign-ins-from-a-new-browser-or-country).
+
 ### Connecting your account to SSO
 
 If your deployment has SSO set up, you can switch your own account over
@@ -4508,6 +4730,10 @@ Changing the password signs out that account everywhere immediately,
 including on an already-running server. You don't need to restart
 MikroView.
 
+The command also forgets the browsers and countries MikroView remembers
+for the admin, so the sign-in that follows is not
+[held as a new browser](#sign-ins-from-a-new-browser-or-country).
+
 Two things this command deliberately won't do:
 
 - **It only recovers the admin account.** Other people's accounts are
@@ -4515,7 +4741,9 @@ Two things this command deliberately won't do:
 - **It can't help if the admin signs in through SSO only.** There's no
   password for MikroView to reset -- reset it at your identity
   provider, or use `-transfer-admin` to move the admin role to an
-  account that does have a MikroView password.
+  account that does have a MikroView password. If it is MikroView that
+  holds their sign-in, `mikroview -clear-second-factor <username>` forgets
+  the remembered browsers.
 
 If you have no recovery keys yet (your deployment predates them), run
 `mikroview -generate-recovery-keys` once, on a terminal, and store what
@@ -5548,6 +5776,8 @@ starting the server. `mikroview -h` lists them too. See
 
 ## API reference
 
+The routes are also described as OpenAPI 3.1 in [api/openapi.yaml](api/openapi.yaml), which a test keeps in step with the route table (#1501).
+
 **Versioning.** The web interface and the server ship in one binary, so they always match and the API carries no version number. A change to the API (a route added, removed or reshaped) is recorded in the release notes of [CHANGELOG.md](../CHANGELOG.md), under that release; read it before upgrading a script that calls the API.
 
 A JSON request body may carry only the fields its route reads. A field the
@@ -5576,7 +5806,7 @@ route keeps as-is, such as the preferences document, accept any keys.
 | `GET /api/ws` | live-tail WebSocket feed |
 | `GET /api/lookup/ip/{ip}` | on-demand reputation/threat-intel lookup for one public IP (see [IP reputation lookup](#ip-reputation-lookup-optional)) |
 | `GET /api/geo/lookup` | open to any signed-in user (#1352): the country and network owner (ASN and name) for one public address, `?ip=`, read on demand for the IP popover and host dossier and never attached to every event. A field is `null` when unknown (see [GeoIP country flags](#geoip-country-flags-optional)) |
-| `GET /api/routeros/{device}/rules` | the pushed firewall filter table for one router, in RouterOS's own display order (#186) -- read from MikroView's own stored state, never a live call to the router |
+| `GET /api/routeros/{device}/rules` | the pushed firewall filter table for one router, in RouterOS's own display order (#186) -- read from MikroView's own stored state, never a live call to the router. Each rule carries `id`, RouterOS's own id for it, `""` from a setup block that does not send it (#1627). When a table has been pushed the response also carries `prefixes` (ordinal, as a string key, to the per-rule log-prefix MikroView would give that rule -- the same one Log every rule writes; `""` for a rule it cannot tag, such as tarpit) and `renames` (the ordinals of enabled, logging rules still wearing the setup guide's one name per action, such as `D|drop|`), which the wizard's tune step reads (#1529); both are absent when `available` is false |
 | `GET /api/routeros/{device}/nat` | the pushed NAT table for one router, same shape and tier as the rules table above |
 | `GET /api/routeros/{device}/addresses` | the pushed `/ip/address` table for one router (#627) -- an interface's own configured address, distinct from the ARP/DHCP tables' observed-elsewhere addresses |
 | `GET /api/routeros/{device}/wireguard` | the pushed WireGuard interface and peer tables for one router, with per-tunnel up/down state derived from each peer's last handshake (issue #874) -- same tier and read-only shape as the three routeros routes above |
@@ -5634,7 +5864,9 @@ route keeps as-is, such as the preferences document, accept any keys.
 | `POST /api/suggestions/reset` | user tier, destructive: wipes the entire watchlist and regenerates suggestions from scratch -- requires `{"confirm": true}` in the request body. Widened from admin by #653; the confirm body, not the role gate, is the safeguard against an accidental call |
 | `GET /api/auth/session` | current auth state (setup-required / authenticated / not) -- always 200, never gated |
 | `POST /api/auth/register` | create the first (admin) account -- only while zero accounts exist. Body `{username, password, setupCode}`; `setupCode` is the one-time code from the server's log ([The setup code](#the-setup-code)). 401 for a wrong or missing code, 429 once the address has spent the sign-in limit, 409 once an account exists |
-| `POST /api/auth/login` | sign in, sets the session cookie. An account with a second factor gets `200 {"secondFactor": [...]}` and a short-lived pending cookie instead; `POST /api/auth/login/factor` finishes it |
+| `POST /api/auth/login` | sign in, sets the session cookie. An account with a second factor gets `200 {"secondFactor": [...]}` and a short-lived pending cookie instead; `POST /api/auth/login/factor` finishes it. Either route can answer `403` with a problem type ending `#sign-in-refused`: everything was right, but the browser or country is new to the account ([Sign-ins from a new browser or country](#sign-ins-from-a-new-browser-or-country)) |
+| `POST /api/auth/login/prove/begin`, `POST /api/auth/login/prove` | not session-gated: finish a held sign-in with a passkey. Offered when `POST /api/auth/login/factor` answers `200 {"prove": "passkey"}`, or SSO returns to `/?prove=1`. `begin` takes no body; `prove` takes `{"assertion": ...}`. The cookie set when the sign-in was held says which one it is |
+| `POST /api/auth/login/escape` | not session-gated: finish a held sign-in with the one-time escape code from the log, body `{"code"}`. Works only from the browser that was held, for 15 minutes |
 | `POST /api/auth/logout` | sign out, clears the session cookie |
 | `POST /api/auth/password` | open to any signed-in user, not admin-gated: changes the caller's own password and ends every other session on the account, issuing a fresh one for this browser. After an admin reset it takes only `newPassword` -- there is no current one -- and it is the only route that session can reach until it does |
 | `POST /api/auth/logout-all` | open to any signed-in user, not admin-gated: ends every session the caller holds everywhere, then re-establishes this one -- the settings page's "sign out everywhere" |
@@ -5642,12 +5874,14 @@ route keeps as-is, such as the preferences document, accept any keys.
 | `GET /api/third-party-notices` | open to any signed-in user: the licence/copyright texts of everything statically linked into this binary -- session-gated rather than public so an unauthenticated caller can't use it as a precise dependency-and-version inventory, though the same file already ships in the public repo and image |
 | `GET /api/me/preferences` | open to any signed-in user, not admin-gated: the caller's own preferences record (#1283), as `{"version": 1, "prefs": {...}}`. A user with no stored record yet gets `{"version": 1, "prefs": {}}`, not a 404 -- see [Preferences](#preferences-settings-live-on-the-server-per-user-1283) |
 | `PATCH /api/me/preferences` | open to any signed-in user, not admin-gated: merges the given `{"version": 1, "prefs": {...}}` into the caller's stored record -- only the keys present in `prefs` are changed, everything else stored is left alone; a key is cleared by sending it as `null`, which is stored as-is rather than removed. 204 on success. 400 for a wrong `version`, a `prefs` that isn't a JSON object, malformed JSON, or a body over the shared 64 KiB cap; 413 if the merged record would exceed 256 KiB per user, in which case nothing is saved (a record already over that size, from an older install, still loads and still reads back -- only growth is refused) |
-| `GET /api/auth/users` | admin-only: list accounts. Each row carries `heldForPasskey` (the admin passkey rule is holding that account at the enrolment screen) |
+| `GET /api/auth/users` | admin-only: list accounts. Each row carries `heldForPasskey` (the admin passkey rule is holding that account at the enrolment screen), and, only while they hold, `lockedUntil`, `disabledUntil`, `allowedUntil` and `heldSignIn` (`{at, outcome, userAgent?, country?}`) |
 | `POST /api/auth/users` | admin-only: create an additional account. Body `{username, password, role}`; a `role` of `admin` also needs the caller's password and a current second factor, and the web interface does not offer it |
 | `DELETE /api/auth/users/{id}` | admin-only: remove an account. Takes the calling admin's own `password` in the body |
 | `POST /api/auth/users/{id}/reset-password` | admin-only: issue a one-time code for somebody who has lost their password -- returns the code once, kills that account's old password and every session it holds, and forces a new password at their next sign-in. Takes the calling admin's own `password` in the body. Refused (409) on your own account and on an SSO-only one. See [Resetting someone's password](#resetting-someones-password) |
 | `PUT /api/auth/users/{id}/role` | admin-only: change an account's role, `{"role": "..."}`. Making someone an admin also needs the caller's password and a current second factor. A downgrade ends that account's sessions |
 | `POST /api/auth/users/{id}/logout-all` | admin-only: end every session an account holds, with an optional `{"reason": "..."}` of at most 200 plain characters. Answers how many ended |
+| `POST /api/auth/users/{id}/unlock` | admin-only: lift a lockout or a disabled sign-in on an account. Takes the calling admin's own `password` in the body; your own account also needs a current second factor (`code` or `assertion`). Answers `{username, wasDisabled, wasLockedOut}`. Leaves a held sign-in held |
+| `POST /api/auth/users/{id}/allow-sign-in` | admin-only: let an account's next sign-in through from any browser or country, once, within ten minutes. Takes the same body as `unlock`. Answers `{username, allowedUntil}`. Lifts no lockout |
 | `POST /api/auth/unlock` | not session-gated: lifts a disabled sign-in with the one-time unlock code from the log, body `{username, unlockCode}` -- see [Too many wrong guesses](#too-many-wrong-guesses-lockout-address-bans-and-the-unlock-code) |
 | `POST /api/auth/recovery-codes/confirm` | open to the account's own session: says the person has saved the ten recovery codes shown when they added their first second factor. Until it is called that factor is not live (the enrol response carries `pendingConfirmation: true`), and an enrolment not confirmed within ten minutes is dropped |
 | `POST /api/tokens` | admin-only: create an API or ingest token (see [API tokens](#api-tokens-read-only)) -- returns the raw value once, starting `gnt_`. Takes the calling admin's own `password` in the body, and an optional `expiresAt` |
@@ -5662,23 +5896,23 @@ route keeps as-is, such as the preferences document, accept any keys.
 | `POST /api/setup/address` | admin-only (#1213): the address your routers reach this instance on, as typed into the setup ledger's header field; persisted beside the ledger's own marks and rendered into every router command the ledger shows |
 | `PUT /api/setup/backup-transport` | admin-only (#955): how the backup part of the wizard's Paste once script delivers its backup, set from Settings → router backups' deliver by row (#1494) -- `{"transport":"sftp"}` for the drop box in [7c](routeros-setup.md#7c-the-script), `{"transport":"https"}` for the slice push an HTTPS-only deployment needs. Stored beside the wizard's address answer, so it is the deployment's choice rather than one browser's, and `POST /api/setup/commands` renders whichever is stored. Writes one audit entry (`setup.backup_transport_set`) |
 | `POST /api/tune-logging/analyse` | user tier: reads an uploaded RouterOS `/export hide-sensitive`, refuses it if it carries a secret-shaped value (not truly hide-sensitive output), and -- once the device has been observed for 24 hours -- lists the filter rules that cross a dark boundary, with their packet/byte counters from the latest push where they can be matched (#435; the page is "Log every rule" since #1134, the endpoint path is not). Body capped at 2 MiB, its own limit above the shared 64 KiB JSON cap. Nothing about the upload is logged, persisted, or stored |
-| `POST /api/tune-logging/render` | user tier: switches logging on for the selected rules from an uploaded export and returns the edited file plus one `set` command per rule. The output is mechanically checked to differ from the input only in logging attributes before it is ever returned; a check failure answers 500 rather than an edited file (#435). A selected rule with no log-prefix of its own whose action has no code MikroView can read back (tarpit) answers 400 `{"rejected":{"reason":...}}` naming the rule (#1546). Same body cap as analyse above, and the same never-stored guarantee |
+| `POST /api/tune-logging/render` | user tier: switches logging on for the selected rules from an uploaded export and returns the edited file plus one `set` command per rule. The output is mechanically checked to differ from the input only in logging attributes before it is ever returned; a check failure answers 500 rather than an edited file (#435). A selected rule with no log-prefix of its own whose action has no code MikroView can read back (tarpit) answers 400 `{"rejected":{"reason":...}}` naming the rule (#1546). So does a selected rule that has no comment of its own when MikroView cannot be certain of its id on the router: no filter-rule push held, a push without `dynamic` or `id` (an older setup block), or a push that does not match the export (#1602, #1627) -- nothing is rendered then. Same body cap as analyse above, and the same never-stored guarantee |
 | `GET /api/persistence` | admin-only: which backend this deployment's persisted state actually uses -- `file` (with its directory), `postgres`, or `memory` (#853: no `history.keyFile` configured, so the JSON-file state store refuses to persist at all -- a state MikroView no longer starts in, since v0.7.0 needs a key) -- gated the same as `GET /api/config/problems` below, since a filesystem path is the same infrastructure-map disclosure |
 | `GET /api/config/problems` | admin-only: the same configuration warnings `-validate-config` reports, as the UI shows them -- see [Problem codes](#problem-codes) |
 | `GET /api/config/upgrade` | admin-only (#1218): the "N new settings are available" notice and its ready-to-paste YAML (see [Upgrade notice](#upgrade-notice-issue-1218-optional)) |
 | `GET /api/upgrade` | open to any signed-in user (#1240): the version this data directory last ran, the running one, whether an admin has said `done`, and how many declared routers are still on the old setup. Two version strings and a count, so a tier below `GET /api/config/upgrade` |
 | `POST /api/upgrade/acknowledge` | admin-only (#1240): the upgrade notice's `done` -- an instance-wide, persisted statement that the routers have been dealt with. Audit-logged |
-| `POST /api/config/editor/open` | admin-only (#1347): given `{"password": "..."}`, re-checks it and unlocks the config editor for this session for 15 minutes. Returns `{text, path, changedSinceStart, header, schemaGuess, runningVersion, runningSchema}` -- `text` is the running config file as it is on disk now, with secret values masked as `<<secret:<key>>>` (a placeholder is put back only as the whole value of the setting it names; moved anywhere else -- a comment, another setting -- it stays as that literal text); `header` is `{schema, writtenBy, layout}` or `null`. 400 for a missing body, 401 for a wrong password, 429 after repeated wrong ones. Audited as `config.editor.open` |
+| `POST /api/config/editor/open` | admin-only (#1347): given `{"password": "..."}`, re-checks it and unlocks the config editor for this session for 15 minutes. Returns `{text, path, changedSinceStart, header, schemaGuess, runningVersion, runningSchema}` -- `text` is the running config file as it is on disk now, with each secret value masked as `<<secret:<key>@<id>>>`, or the whole text as one `<<secret:file@<id>>>` when the secrets cannot be told apart (`<id>` is eight hex digits, new for every value; a placeholder is put back only as the whole value of the setting it names; moved anywhere else -- a comment, another setting -- it stays as that literal text); `header` is `{schema, writtenBy, layout}` or `null`. 400 for a missing body, 401 for a wrong password, 429 after repeated wrong ones. Audited as `config.editor.open` |
 | `GET /api/config/editor/summary` | admin-only, no password or unlock (nothing secret in it): `{path, header, schemaGuess, runningVersion, runningSchema, snapshotCount, changedSinceStart}` for the Engine Room's Config card -- facts about the running config file, never its text |
-| `GET /api/config/editor/reveal` | admin-only, within the unlock: `{"secrets": {"<key>": "<value>"}}`, each value exactly as written in the file, quotes included, so it can replace its placeholder. 401 with an `X-Config-Reauth` header (plain-text body) once the unlock has lapsed |
+| `GET /api/config/editor/reveal` | admin-only, within the unlock: `{"secrets": {"<key>@<id>": "<value>"}}`, one for every placeholder this session still holds a value for (those of the last 64 texts used), each value exactly as written in the file, quotes included, so it can replace its placeholder. 401 with an `X-Config-Reauth` header (plain-text body) once the unlock has lapsed |
 | `POST /api/config/validate` | admin-only: given `{"text": "..."}`, the same checks start-up runs -- `{"problems": [{line, key, severity, message}]}`, `severity` `fatal` or `warning`, `line` 0 when a problem is not about one line |
 | `POST /api/config/carry-forward` | admin-only: given `{"text": "..."}`, rewrites it for this release -- `{text, changes: [{kind, key, to, line, note}], problems}`. `kind` is `header`, `removed`, `renamed`, `moved` or `snapshot` (the snapshot taken of the text before the rewrite, or why none could be) |
 | `POST /api/config/download` | admin-only, within the unlock: given `{"text": "..."}`, returns the file with secrets put back and the header written, as an attachment named `config.v<release>.yaml`. 400 when a placeholder has no value to put back; 401 with an `X-Config-Reauth` header (plain-text body) once the unlock has lapsed. Audited as `config.download` |
 | `GET /api/config/snapshots` | admin-only: `{available, reason, keep, snapshots: [{id, when, by, schema, version, why, note}]}`, newest first, `why` `manual` or `before-carry-forward`, `note` null when there is none; `available` is false with no retention key, and `reason` (otherwise null) says why |
 | `POST /api/config/snapshots` | admin-only: given `{"text": "...", "note": "..."}`, keeps a snapshot (secrets put back) and returns its metadata (the list's shape), 201. 503 with no retention key. Audited as `config.snapshot` |
-| `GET /api/config/snapshots/{id}` | admin-only, within the unlock: one snapshot in the list's shape plus its `text`, secrets masked (their values become the ones this session's placeholders stand for). 404 for an unknown id; 401 with an `X-Config-Reauth` header (plain-text body) once the unlock has lapsed |
+| `GET /api/config/snapshots/{id}` | admin-only, within the unlock: one snapshot in the list's shape plus its `text`, secrets masked behind placeholders of their own, so texts already in the editor keep the values theirs stand for. 404 for an unknown id; 401 with an `X-Config-Reauth` header (plain-text body) once the unlock has lapsed |
 | `DELETE /api/config/snapshots/{id}` | admin-only: deletes one snapshot, 204. Audited as `config.snapshot.delete` |
-| `GET /api/router-backups` | admin-only: Settings' router-backups group -- every router's held generations (arrival times, sizes, `.backup` header), a `protected` array of the ones kept by hand (id, arrival times, sizes, comment, `protectedAt`, `protectedBy`), the SFTP drop box's own port, a missed-push count derived from the learned interval, `lowSpace` -- true when the disk is nearly full and the vault is replacing the oldest generation with each new arrival rather than adding one, never refusing a backup -- and `lock`, the optional vault passphrase's status (`passphraseSet`, `locked`, `unlockedForYou`, `minPassphraseLength`, `idleTimeoutSeconds`), always present even when no passphrase is set (see [Router backups over SFTP](#router-backups-over-sftp-issue-394)) |
+| `GET /api/router-backups` | admin-only: Settings' router-backups group -- every router's held generations (arrival times, sizes, `.backup` header), a `protected` array of the ones kept by hand (id, arrival times, sizes, comment, `protectedAt`, `protectedBy`), the SFTP drop box's own port, a missed-push count derived from the learned interval, `lowSpace` -- true when the disk is nearly full and the vault is replacing the oldest generation with each new arrival rather than adding one, never refusing a backup -- and `lock`, the optional vault passphrase's status (`passphraseSet`, `locked`, `unlockedForYou`, `minPassphraseLength`, `maxCommentLength` (the longest kept-backup comment, in characters), `idleTimeoutSeconds`), always present even when no passphrase is set (see [Router backups over SFTP](#router-backups-over-sftp-issue-394)) |
 | `GET /api/router-backups/{device}/{generation}/{kind}` | admin-only: streams one generation's file back decrypted -- `kind` is `backup` or `rsc`. Audit-logged with who, which router, which generation and which half of the pair, since a router's whole configuration (credentials included) is never an unaccountable download |
 | `GET /api/router-backups/{device}/{generation}/text` | admin-only (#895): read one generation's redacted text export on screen. Same tier and the same vault passphrase gate as the download above (see [Router backups over SFTP](#router-backups-over-sftp-issue-394)) |
 | `GET /api/router-backups/{device}/diff` | admin-only (#895): compare two of a router's stored exports, `?from=&to=` naming the two generations. Opens both, so it is gated like the read above; one audit entry names the pair |
@@ -5690,11 +5924,11 @@ route keeps as-is, such as the preferences document, accept any keys.
 | `POST /api/router-backups/passphrase` | admin-only: turns the lock on, given `{"passphrase": "..."}` (at least 12 characters) -- generates an X25519 key pair, re-seals every stored backup to the public half, and leaves the vault open for the session that set it. Audited as `router_backup.passphrase_set`; a 500 if a file could not be re-sealed, which is still audited and named in the response |
 | `DELETE /api/router-backups/passphrase` | admin-only: turns the lock off, given the current `{"passphrase": "..."}` -- re-seals every backup back to the retention key MikroView holds itself. Rate-limited like unlock. A wrong passphrase is a 403 audited as `router_backup.unlock_failed`; success as `router_backup.passphrase_removed`; a partial re-seal failure as `router_backup.passphrase_remove_failed` |
 | `PUT /api/router-backups/passphrase` | admin-only: changes the passphrase, given `{"current": "...", "passphrase": "..."}` -- re-wraps the vault's existing key pair under the new passphrase and a fresh salt in one atomic write; no stored backup is touched, so this cannot be interrupted half-way. Rate-limited like unlock. A wrong current passphrase is a 403 audited as `router_backup.unlock_failed`; success as `router_backup.passphrase_changed` |
-| `PUT /api/settings/router-backups` | admin-only (#1361): open or close the router-backup SFTP drop box, `{"open": true\|false}`. Opening re-checks the caller's `password` in the body; closing needs none (see [Router backups over SFTP](#router-backups-over-sftp-issue-394)) |
+| `PUT /api/settings/router-backups` | admin-only (#1361): open or close the router-backup SFTP drop box, `{"open": true\|false}`. Opening re-checks the caller's `password` in the body; closing needs none. A change that cannot be saved is refused with a 500 and nothing changes; asking for the position it is already in does nothing (see [Router backups over SFTP](#router-backups-over-sftp-issue-394)) |
 | `GET /api/droplist` | admin-only: every drop-list entry (`cidr`, `addedBy`, `addedAt`, `reason`, `flagID` if raised from a flag) plus the pull key's own status (`key.present`, and when present `createdAt`/`createdBy`/`lastUsedAt`); `ownRangesKnown` (#1224); and, for #1225, `routers` (one `{device, held, total, confirmedAt}` per device that has ever pushed an address-list snapshot, `held` being how many of the drop list's entries that snapshot actually holds) plus `setup` (the four RouterOS commands rendered for the `address` query parameter, falling back to the request's own Host, with the key placeholder `<DROP-LIST-KEY>`) (see [Drop list](#drop-list-operator-authored-ranges-to-block-optional-12231224)) |
 | `POST /api/droplist` | admin-only: add an entry, given `{"cidr": "...", "reason": "...", "flagID": "..."}` (`flagID` optional). 201 with the stored entry, plus a `warning` string when no router has ever reported its own addresses yet -- the range still could not be checked against the router's own ranges, so the entry is stored anyway (refusing would break first-time setup) but the operator is told the check did not actually run. 400 for a range `internal/droplist.Validate` refuses (too broad, not public, or the router's own range), naming the specific rule in the response body; 400 if `flagID` names no flag; 409 for a duplicate of an existing entry |
 | `DELETE /api/droplist/{cidr}` | admin-only: remove the entry for `cidr` (e.g. `DELETE /api/droplist/203.0.113.0/24`). 204 on success, 404 if no entry matches |
-| `POST /api/droplist/key` | admin-only, and re-checks your password (#1447): mint the droplist-pull key a router's scheduled fetch presents at `GET /api/droplist.rsc`. Body `{"password": "...", "address": "..."}`: `password` is your own, checked in the same per-account re-check budget as `POST /api/devices/{id}/enrolment` -- missing or wrong is 401 (429 once the budget is spent) and leaves any existing key working; an account that signs in only through an identity provider gets 409. `address` is optional, same fallback to Host as `GET /api/droplist`'s `address` parameter, and sets what the returned `scheduler` command fetches from. Returns `{"key": "...", "createdAt": ..., "scheduler": "..."}`, the raw key and the filled-in scheduler command both shown exactly once (#1225). Minting again **replaces** any existing key rather than adding a second one, since every router fetches the same feed with the same credential; audited as `droplist.key_minted` |
+| `POST /api/droplist/key` | admin-only, and re-checks your password (#1447): mint the droplist-pull key a router's scheduled fetch presents at `GET /api/droplist.rsc`. Body `{"password": "...", "address": "..."}`: `password` is your own, checked in the same per-account re-check budget as `POST /api/devices/{id}/enrolment` -- missing or wrong is 401 (429 once the budget is spent) and leaves any existing key working; an account that signs in only through an identity provider gets 409. `address` is optional, same fallback to Host as `GET /api/droplist`'s `address` parameter, and sets what the returned `scheduler` command fetches from. Returns `{"key": "...", "createdAt": ..., "scheduler": "..."}`, the raw key and the filled-in scheduler command both shown exactly once (#1225). Minting again **replaces** any existing key rather than adding a second one, since every router fetches the same feed with the same credential; audited as `droplist.key_minted`. If the previous key cannot be revoked, it is a 500 with no new key issued, and the previous one may still work: try again |
 | `DELETE /api/droplist/key` | admin-only: revoke the droplist-pull key. 204 on success, 404 if none exists. Audited as `droplist.key_revoked` |
 | `GET /api/blocklist/builder` | admin-only (#1360): what the blocklist builder page draws for one router, `?device=` -- the catalogue of known-bad lists, the router's version and what it already holds of each |
 | `POST /api/blocklist/builder/commands` | admin-only (#1360): render the RouterOS block for the lists switched on. It re-sets the router's push script with an ingest token and adds raw drop rules, so it is a setup task at the drop list key's tier |
@@ -5702,9 +5936,9 @@ route keeps as-is, such as the preferences document, accept any keys.
 | `POST /api/ingest/routeros` | ingest-token-only, not session-gated (#186): the router's scheduled push of its own state, one kind per payload -- firewall filter, NAT and raw rules, address lists and their sizes, IP addresses, DNS static entries, DHCP leases, ARP, WireGuard interfaces and peers, active PPP sessions, logging rules and `/ip/service` rows. Accepted only from the address that device enrolled from, rate-limited per token, body capped at 64KiB; unknown fields are refused. No other token kind reaches it |
 | `POST /api/ingest/router-backup` | ingest-token-only, not session-gated -- the sliced HTTPS alternative to the SFTP drop box (see [Router backups over SFTP](#router-backups-over-sftp-issue-394) and [routeros-setup.md](routeros-setup.md#7c-ii-https-only-alternative-for-a-deployment-with-no-open-sftp-port)). `{"op":"begin",...}` declares a transfer's kind, total size and slice count; `{"op":"slice",...}` posts each piece, up to 32KiB, up to the vault's 16MiB-per-file cap, one transfer per device at a time. One ingest-limiter reservation is spent per whole transfer (at `begin`), not per slice. Refused with 400 (a malformed or out-of-spec request), 404 (an unrecognised transfer id, or another device's), 429 (too many devices already in flight, or this device's ingest allowance spent), or 503 (the vault is not enabled, or MikroView itself could not store the finished file). A completed transfer is audited as `ingest.router_backup`; a refusal as `ingest.router_backup.refused`; a storage fault as `ingest.router_backup.failed` |
 | `PUT /api/settings/store` | admin-only: set `store.maxMemory` on the running instance -- stores the figure and resizes the event ring to match, growing keeps everything held, shrinking drops the oldest events first. Body `{"maxMemory": <bytes>}`. Refused with 400 if outside the allowed range, rather than clamped (see [How events are stored](#how-events-are-stored)). Audit-logged as `settings.store_max_memory` |
-| `GET /api/settings/history` | admin-only: the on-disk event history's state -- `keyed` (a usable key file is mounted), `enabled`, the two caps, `held` (the window actually on disk: days, oldest, newest, bytes -- `null` when nothing is), `capped` (the byte cap rather than the day count is what last dropped a day) and `bytesPerDay` (the newest complete day's file size, 0 if there isn't one). Admin for the read as well as the write, unlike the memory group: it names how much custody data this deployment keeps and how far back it reaches |
-| `PUT /api/settings/history` | admin-only: turn the on-disk event history on or off and set its two caps. Body `{"enabled": <bool>, "days": <int>, "maxBytes": <bytes>}`, answering with the same shape `GET` returns. Turning it on takes what the event buffer already holds and everything after; turning it off stops writing and keeps every retained file (#1354) -- deleting them is the route below. `days` below 1 or `maxBytes` below 1 MiB is refused with a 400; a request to turn it on with no key file mounted is refused with a 409. Audit-logged as `settings.history` |
-| `DELETE /api/settings/history/files` | admin-only: delete every retained history file while history is off (#1354) -- the only way retained history is deleted wholesale. Body `{"password": "<your password>"}`, re-checked like the other password prompts and rate-limited with them: a wrong one is a 401 (`incorrect password`). Refused with a 409 while history is on. Answers with the same shape `GET` returns. Audit-logged as `history.delete`, with the days, bytes and date range deleted |
+| `GET /api/settings/history` | admin-only: the on-disk event history's state -- `keyed` (a usable key file is mounted), `enabled`, the two caps, `held` (the window actually on disk: days, oldest, newest, bytes -- `null` when nothing is), `capped` (the byte cap rather than the day count is what last dropped a day), `bytesPerDay` (the newest complete day's file size, 0 if there isn't one), and the bounds a new figure must sit within: `minDays` (1), `maxDays` (365) and `minBytes` (1 MiB). `days` can be above `maxDays` when a larger figure was already in force; it is kept, never clamped. Admin for the read as well as the write, unlike the memory group: it names how much custody data this deployment keeps and how far back it reaches |
+| `PUT /api/settings/history` | admin-only: turn the on-disk event history on or off and set its two caps. Body `{"enabled": <bool>, "days": <int>, "maxBytes": <bytes>}`, answering with the same shape `GET` returns. Turning it on takes what the event buffer already holds and everything after; turning it off stops writing and keeps every retained file (#1354) -- deleting them is the route below. `days` below 1 or `maxBytes` below 1 MiB is refused with a 400, and so is `days` above 365 unless it is the figure already in force (so an install that kept more can still change the byte cap or the switch); a request to turn it on with no key file mounted is refused with a 409. Audit-logged as `settings.history` |
+| `DELETE /api/settings/history/files` | admin-only: delete every retained history file while history is off (#1354) -- the only way retained history is deleted wholesale. Body `{"password": "<your password>"}`, re-checked like the other password prompts and rate-limited with them: a wrong one is a 401 (`incorrect password`). Refused with a 409 while history is on. Answers with the same shape `GET` returns. Audit-logged as `history.delete`, with the days, bytes and date range deleted. If not everything could be removed the answer is a 500, and the entry also says what is still on disk |
 | `GET /api/settings/geo` | admin-only (#1352): the Engine Room's "Country and network owner" card -- which country source is live, each source's fetch state, and whether an IPinfo or MaxMind key is set and by whom. Never the key itself (see [GeoIP country flags](#geoip-country-flags-optional)) |
 | `PUT /api/settings/geo/ipinfo` | admin-only (#1352): store an IPinfo Lite token, `{"token": "..."}`, sealed under the history key. Needs a mounted `history.keyFile` |
 | `DELETE /api/settings/geo/ipinfo` | admin-only (#1352): remove the stored IPinfo token |
@@ -5717,25 +5951,34 @@ Every route above `/api/auth/session`/`/register`/`/login`/`/logout` and
 `/devices`, and `/matches` additionally accept a valid `Authorization:
 Bearer <token>` header instead of a session (see [API tokens](#api-tokens-read-only));
 no other route accepts one.
-Every mutating (`POST`/`PUT`/`DELETE`) request also requires an
+Every mutating (`POST`/`PUT`/`PATCH`/`DELETE`) request also requires an
 `X-Requested-With: mikroview` header once an account exists (a CSRF
 mitigation, see SECURITY.md); without it the answer is a 403.
 
-**Errors from `/api/auth/*` and `/api/tokens` are Problem Details**
-(RFC 9457, v0.7.0). The body is JSON with `Content-Type:
-application/problem+json` and the fields `type`, `title`, `status` and
-`detail`; `type` is a link ending in a fixed name such as
-`#invalid-credentials`, `#rate-limited` or `#sign-in-required`, and a
-script should branch on that rather than on `detail`, which is wording
-that may change. These routes refuse a request body with a field they do
-not know. A 401 carries `WWW-Authenticate: Bearer realm="gate"`. **Any
+**Every API error is Problem Details** (RFC 9457): JSON with
+`Content-Type: application/problem+json` and the fields `type`, `title`,
+`status` and `detail`. Refusals by the authentication layer have been this
+shape since v0.7.0; MikroView's own handlers answer it too since #1502. On
+every route, before any handler runs, a 401 (no or invalid credentials) or a
+403 (a missing CSRF header, or a sign-in step still owed) comes from the
+authentication layer, and its `type` is a link ending in a fixed name such as
+`#invalid-credentials`, `#rate-limited`, `#csrf-required` or
+`#sign-in-required`, and a script should branch on that rather than on
+`detail`, which is wording that may change. The errors from `/api/auth/*` and
+`/api/tokens` use these link-style types too, including the refusal of a
+request body with a field they do not know. That 401 carries `WWW-Authenticate: Bearer realm="gate"`. **Any
 request, to any route, with an `Authorization` header that is not
 `Bearer` is refused** -- a reverse proxy that adds basic auth in front of
 MikroView will break sign-in unless it keeps that header to itself. The header that tells
 the browser a sign-in step is owed is `X-Auth-Gate` (it was
 `X-Mikroview-Auth-Gate`), with the values `must-change-password`,
-`must-enrol-factor` and `must-enrol-passkey`. MikroView's own routes keep
-their plain-text errors.
+`must-enrol-factor` and `must-enrol-passkey`. **Errors from MikroView's own
+handlers** (a role too low, a bad parameter, a refused body) have `type`
+`about:blank`, the status phrase as `title` (such as `Bad Request`), and the
+message as `detail`, the same words they used to send as plain text. A 401 a
+handler itself answers also carries `WWW-Authenticate: Bearer
+realm="mikroview"`. Branch on the status code, and on `type` where it is a
+link, not on `detail`.
 
 `/api/events` query parameters: `device`, `action` (`accept`/`drop`/
 `reject`/`log`/`marked`/`natted`/`unknown` -- see

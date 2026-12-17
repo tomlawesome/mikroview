@@ -8,11 +8,39 @@
 // printed line, and Escape landing back on the exact camera standing
 // started from.
 
-import { session, check, done, feedAndSettle, tokenMint } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
+const { page, consoleErrors } = await session({ cityView: true })
 
-const { page, consoleErrors } = await session()
+// Wait for the camera to stop, from real state rather than a sleep (#1624).
+// Settled means the mini-map viewport rect's x (what this scenario compares)
+// and the main view's group transform are both unchanged across two reads
+// 200 ms apart. The first 100 ms is a fixed wait so a move that has not
+// started yet (the key press or Escape not yet handled) is not mistaken for
+// one that has finished.
+const MINI_VIEWPORT = '[data-card="topography"] .mini rect.viewport'
+const MINI_PLATE = '[data-card="topography"] .mini svg > rect:first-child'
+const CITY_GROUP = '[data-card="topography"] .city svg > g[transform]'
+const settleCamera = async () => {
+  await new Promise((r) => setTimeout(r, 100))
+  await page.waitForFunction(
+    ([vp, grp]) => {
+      const read = () => `${document.querySelector(vp)?.getAttribute('x')}|${document.querySelector(grp)?.getAttribute('transform')}`
+      const a = read()
+      return new Promise((resolve) => setTimeout(() => resolve(a === read()), 200))
+    },
+    [MINI_VIEWPORT, CITY_GROUP],
+    { timeout: 15000, polling: 'raf' },
+  )
+}
+// Everything needed to tell a camera that has not arrived from a map whose
+// bounds (and so scale) changed: the group transform, the viewport x twice
+// 300 ms apart, and the plate's extents.
+const plateRect = () =>
+  page.evaluate((sel) => {
+    const el = document.querySelector(sel)
+    return el ? { x: el.getAttribute('x'), y: el.getAttribute('y'), width: el.getAttribute('width'), height: el.getAttribute('height') } : null
+  }, MINI_PLATE)
 
 let DEVICE
 for (let i = 0; i < 40 && !DEVICE; i++) {
@@ -23,19 +51,10 @@ for (let i = 0; i < 40 && !DEVICE; i++) {
 check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`)
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-city-reach', kind: 'ingest', device: DEVICE }),
 })
 const token = (await tokenRes.json()).value
-
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
 
 const LAN1 = '10.0.10.21'
 const SRV1 = '10.0.40.10'
@@ -47,7 +66,7 @@ const IOT_HOST = '10.0.20.31'
 const WSH_HOST = '10.0.50.10'
 
 check(
-  (await push({
+  (await push(token, {
     kind: 'ip-address',
     page: 1,
     pages: 1,
@@ -63,7 +82,7 @@ check(
 )
 
 check(
-  (await push({
+  (await push(token, {
     kind: 'filter-rule',
     page: 1,
     pages: 1,
@@ -152,8 +171,9 @@ check(stoodOnLan1, 'the keyboard walk reaches LAN1 among the four districts')
 // restores that later point rather than the one this scenario compared
 // against. Settle before reading, same wait this file already uses after
 // every other camera-moving step below.
-await new Promise((r) => setTimeout(r, 900))
-const viewportBefore = await page.locator('[data-card="topography"] .mini rect.viewport').getAttribute('x')
+await settleCamera()
+const viewportBefore = await page.locator(MINI_VIEWPORT).getAttribute('x')
+const plateBefore = await plateRect()
 await page.keyboard.press('Enter')
 await page.waitForFunction(() => document.querySelector('[data-card="topography"] .city')?.getAttribute('data-stop') === 'street', { timeout: 10000 })
 
@@ -239,9 +259,18 @@ await page.keyboard.press('Escape')
 // Escape's surface is the same 620ms camera tween as the walk above, and
 // viewportAfter below reads the mini's raw geometry, so this has to
 // settle rather than being polled for.
-await new Promise((r) => setTimeout(r, 900))
+await settleCamera()
 check((await cityRoot.getAttribute('data-stop')) === 'district', 'Escape surfaces back to the district stop')
 const viewportAfter = await page.locator('[data-card="topography"] .mini rect.viewport').getAttribute('x')
+if (viewportAfter !== viewportBefore) {
+  const sample1 = await page.locator(MINI_VIEWPORT).getAttribute('x')
+  await new Promise((r) => setTimeout(r, 300))
+  const sample2 = await page.locator(MINI_VIEWPORT).getAttribute('x')
+  console.log(`  diag .city group transform: ${await page.locator(CITY_GROUP).getAttribute('transform')}`)
+  console.log(`  diag viewport x, 300 ms apart: ${sample1} then ${sample2}`)
+  console.log(`  diag mini-map plate before Enter: ${JSON.stringify(plateBefore)}`)
+  console.log(`  diag mini-map plate after Escape: ${JSON.stringify(await plateRect())}`)
+}
 check(viewportAfter === viewportBefore, `Escape restores the exact pan position (${viewportBefore} -> ${viewportAfter})`)
 
 check(consoleErrors.length === 0, `no console errors (${consoleErrors.join(' | ')})`)

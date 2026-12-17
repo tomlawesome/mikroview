@@ -22,6 +22,7 @@ import (
 // directly, rather than through the router, has no user attached to its
 // context -- the same shape this fallback exists to guard against.
 func TestAuditActorInvariantViolationValue(t *testing.T) {
+	t.Parallel()
 	r := httptest.NewRequest(http.MethodGet, "/api/whatever", nil)
 	got := auditActor(r)
 	if got != auditActorInvariantViolation {
@@ -56,6 +57,7 @@ func fetchAudit(t *testing.T, client *http.Client, ts *httptest.Server) audit.Re
 // same strict callerIsAdmin gate, so it stays forbidden to an anonymous
 // caller even once the request has reached the handler.
 func TestAuditRequiresAdminWithoutASession(t *testing.T) {
+	t.Parallel()
 	s, _ := newTestServer(t)
 	ts := httptest.NewServer(s.mux())
 	defer ts.Close()
@@ -71,6 +73,7 @@ func TestAuditRequiresAdminWithoutASession(t *testing.T) {
 }
 
 func TestAuditRequiresAdminNotJustAnyUser(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -96,6 +99,7 @@ func TestAuditRequiresAdminNotJustAnyUser(t *testing.T) {
 // callerIsAdmin -- actually calls s.Audit.Record, not just that the
 // handler still creates the user.
 func TestCreateUserRecordsAuditEntry(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -126,6 +130,7 @@ func TestCreateUserRecordsAuditEntry(t *testing.T) {
 // TestEntityUpsertAndDeleteRecordAuditEntries covers both
 // handleEntitiesUpsert and handleEntitiesDelete.
 func TestEntityUpsertAndDeleteRecordAuditEntries(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -180,6 +185,7 @@ func TestEntityUpsertAndDeleteRecordAuditEntries(t *testing.T) {
 // TestTokenCreateAndRevokeRecordAuditEntries covers handleTokensCreate
 // and handleTokensRevoke.
 func TestTokenCreateAndRevokeRecordAuditEntries(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()
@@ -227,6 +233,7 @@ func TestTokenCreateAndRevokeRecordAuditEntries(t *testing.T) {
 // bulk clear writes one flag.clear_all entry for the whole call -- never
 // one per flag.
 func TestClearAllDoesNotRecordAPerFlagAuditEntry(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	s.Flags.Add("port_scan", "192.0.2.4", "d1", time.Now())
 	s.Flags.Add("port_scan", "192.0.2.5", "d2", time.Now())
@@ -258,6 +265,7 @@ func TestClearAllDoesNotRecordAPerFlagAuditEntry(t *testing.T) {
 // one action, "definition.update", whichever kind of definition it
 // touches (see definitionAuditDetail).
 func TestShippedDefinitionUpdateRecordsAuditEntry(t *testing.T) {
+	t.Parallel()
 	s := newAuthTestServer(t)
 	ts := httptest.NewServer(s.Routes())
 	defer ts.Close()

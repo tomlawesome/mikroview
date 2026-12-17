@@ -21,6 +21,8 @@ const TokenKindDroplistPull gauntlet.TokenKind = "droplist-pull"
 // droplistEntryResponse is what one entry looks like over the wire --
 // the CIDR rendered as its canonical string, never the netip.Prefix
 // struct itself.
+//
+//apitype:export DroplistEntry
 type droplistEntryResponse struct {
 	CIDR    string    `json:"cidr"`
 	AddedBy string    `json:"addedBy"`
@@ -43,8 +45,9 @@ func toDroplistEntryResponse(e droplist.Entry) droplistEntryResponse {
 // GET /api/droplist rather than a separate endpoint -- the settings
 // group this backs shows the list and the key's state together. At most
 // one droplist-pull token is ever meant to exist (see
-// handleDroplistKeyCreate); Present is false and every other field is
-// its zero value when none does.
+// handleDroplistKeyCreate; a rotation that failed or was cut short can
+// leave a second until the next mint or delete); Present is false and
+// every other field is its zero value when none does.
 type droplistKeyStatus struct {
 	Present    bool      `json:"present"`
 	CreatedAt  time.Time `json:"createdAt,omitzero"`
@@ -85,6 +88,7 @@ type droplistRouterStatus struct {
 	ConfirmedAt time.Time `json:"confirmedAt"`
 }
 
+//apitype:export DroplistResponse
 type droplistListResponse struct {
 	ListName string                  `json:"listName"`
 	Entries  []droplistEntryResponse `json:"entries"`
@@ -151,8 +155,7 @@ func droplistAddressOr(supplied, fallback string) string {
 // router's drift against the list, whether the router's own ranges are
 // known at all, and the setup commands to paste onto a router.
 func (s *Server) handleDroplistList(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	entries := s.Droplist.List()
@@ -217,18 +220,17 @@ type droplistCreateResponse struct {
 // enforcement list, and #461 settled that a droplist entry is always
 // operator-authored, never automatic.
 func (s *Server) handleDroplistCreate(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	var req droplistCreateRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	if req.FlagID != "" {
 		if _, ok := s.Flags.Get(req.FlagID); !ok {
-			http.Error(w, "no flag with that id", http.StatusBadRequest)
+			writeProblem(w, http.StatusBadRequest, "no flag with that id")
 			return
 		}
 	}
@@ -242,19 +244,19 @@ func (s *Server) handleDroplistCreate(w http.ResponseWriter, r *http.Request) {
 			// range/reason (too broad, not public, overlaps the router's
 			// own address, a duplicate), never anything about other
 			// operators' entries.
-			http.Error(w, err.Error(), http.StatusConflict)
+			writeProblem(w, http.StatusConflict, err.Error())
 		case errors.Is(err, droplist.ErrInvalidCIDR),
 			errors.Is(err, droplist.ErrNotIPv4),
 			errors.Is(err, droplist.ErrTooBroad),
 			errors.Is(err, droplist.ErrNotPublic),
 			errors.Is(err, droplist.ErrRouterOwn),
 			errors.Is(err, droplist.ErrBadText):
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			writeProblem(w, http.StatusBadRequest, err.Error())
 		default:
 			// Anything else reaching here is a failed write (Store.Add's
 			// tryPersistLocked branch), whose text can carry the backend's
 			// own path or detail and has no business leaving this process.
-			http.Error(w, "unable to add that entry", http.StatusInternalServerError)
+			writeProblem(w, http.StatusInternalServerError, "unable to add that entry")
 		}
 		return
 	}
@@ -281,16 +283,15 @@ func (s *Server) handleDroplistCreate(w http.ResponseWriter, r *http.Request) {
 // and one adding a body for it. The bodied route reached no caller and
 // is gone. Do not re-add it without a caller that needs it.
 func (s *Server) handleDroplistDelete(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	if err := s.Droplist.Remove(auditActor(r), r.PathValue("cidr")); err != nil {
 		if errors.Is(err, droplist.ErrNotFound) {
-			http.Error(w, "no entry for that range", http.StatusNotFound)
+			writeProblem(w, http.StatusNotFound, "no entry for that range")
 			return
 		}
-		http.Error(w, "unable to remove that entry", http.StatusInternalServerError)
+		writeProblem(w, http.StatusInternalServerError, "unable to remove that entry")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -324,11 +325,13 @@ type droplistKeyCreateResponse struct {
 // handleDroplistKeyCreate mints the droplist-pull key, rotating rather
 // than accumulating: at most one is ever meant to exist, since every
 // router fetches the same feed with the same credential, so minting
-// again revokes whatever was there first in the same call. Admin-only,
-// like every other token-issuing endpoint (gauntlet's POST /api/tokens).
+// again revokes whatever was there first in the same call. If an older
+// key cannot be revoked, the new one is revoked again and the request
+// fails: a rotation is only reported once the old key is dead.
+// Admin-only, like every other token-issuing endpoint (gauntlet's
+// POST /api/tokens).
 func (s *Server) handleDroplistKeyCreate(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	// Holding an admin session is not enough to mint this key (issue
@@ -348,7 +351,7 @@ func (s *Server) handleDroplistKeyCreate(w http.ResponseWriter, r *http.Request)
 	}
 	var req droplistKeyCreateRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		badBody(w)
 		return
 	}
 	// An SSO-only admin has no local password to re-prove with, and
@@ -358,7 +361,7 @@ func (s *Server) handleDroplistKeyCreate(w http.ResponseWriter, r *http.Request)
 	// plainly rather than quietly let through, with the 409 gauntlet's
 	// own password change gives the same situation.
 	if !user.LocalPassword() {
-		http.Error(w, "this account signs in through your identity provider, and minting a drop-list key needs a password re-check that does not exist for it yet; ask an admin with a local password to mint it", http.StatusConflict)
+		writeProblem(w, http.StatusConflict, "this account signs in through your identity provider, and minting a drop-list key needs a password re-check that does not exist for it yet; ask an admin with a local password to mint it")
 		return
 	}
 	// Counted in gauntlet's per-account password re-check budget (see
@@ -396,7 +399,7 @@ func (s *Server) handleDroplistKeyCreate(w http.ResponseWriter, r *http.Request)
 			status = http.StatusServiceUnavailable
 		}
 		authLog.Warn(err.Error())
-		http.Error(w, "unable to create the droplist pull key", status)
+		writeProblem(w, status, "unable to create the droplist pull key")
 		return
 	}
 	replaced := false
@@ -404,19 +407,28 @@ func (s *Server) handleDroplistKeyCreate(w http.ResponseWriter, r *http.Request)
 		if t.ID == tok.ID {
 			continue
 		}
-		if err := s.Tokens.Revoke(t.ID); err == nil {
-			replaced = true
+		err := s.Tokens.Revoke(t.ID)
+		if errors.Is(err, gauntlet.ErrTokenNotFound) {
+			continue // already gone, which is all a revoke is for
 		}
+		if err != nil {
+			authLog.Error("revoking the previous droplist pull key " + t.ID + ": " + err.Error())
+			// Undo the create: nobody has seen the new key's value.
+			if err := s.Tokens.Revoke(tok.ID); err != nil && !errors.Is(err, gauntlet.ErrTokenNotFound) {
+				authLog.Error("revoking the new droplist pull key " + tok.ID + " failed too, so it is left behind, its value never shown; the next mint or delete removes it: " + err.Error())
+			}
+			writeProblem(w, http.StatusInternalServerError, "the previous droplist pull key could not be revoked and may still work; no new key was issued -- try again")
+			return
+		}
+		replaced = true
 	}
 	detail := ""
 	if replaced {
 		detail = "replaced the previous key"
 	}
 	s.Audit.Record(auditActor(r), "droplist.key_minted", tok.Name, detail)
-	// The raw key is shown exactly once, in this response -- no-store so
-	// no cache along the way keeps a copy of it, the same header the pull
-	// handler below already sets on the feed itself.
-	w.Header().Set("Cache-Control", "no-store")
+	// The raw key is shown exactly once, in this response; the /api
+	// wrapper (noStore) keeps every cache from holding a copy.
 	writeJSON(w, http.StatusCreated, droplistKeyCreateResponse{
 		Key:       raw,
 		CreatedAt: tok.CreatedAt,
@@ -429,18 +441,17 @@ func (s *Server) handleDroplistKeyCreate(w http.ResponseWriter, r *http.Request)
 // keeps serving whatever it imported last (see docs/configuration.md's
 // "How the router fetches it").
 func (s *Server) handleDroplistKeyDelete(w http.ResponseWriter, r *http.Request) {
-	if !callerIsAdmin(r) {
-		http.Error(w, "admin role required", http.StatusForbidden)
+	if !requireAdmin(w, r) {
 		return
 	}
 	toks := s.Tokens.ByKind(TokenKindDroplistPull)
 	if len(toks) == 0 {
-		http.Error(w, "no droplist pull key exists", http.StatusNotFound)
+		writeProblem(w, http.StatusNotFound, "no droplist pull key exists")
 		return
 	}
 	for _, t := range toks {
 		if err := s.Tokens.Revoke(t.ID); err != nil {
-			http.Error(w, "unable to revoke the droplist pull key", http.StatusInternalServerError)
+			writeProblem(w, http.StatusInternalServerError, "unable to revoke the droplist pull key")
 			return
 		}
 	}
@@ -472,7 +483,7 @@ func (s *Server) handleDroplistPull(w http.ResponseWriter, r *http.Request) {
 
 	now := time.Now()
 	if !s.IngestLimiter.Reserve(tok.ID, now) {
-		http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
+		writeProblem(w, http.StatusTooManyRequests, "rate limit exceeded")
 		return
 	}
 
@@ -486,12 +497,11 @@ func (s *Server) handleDroplistPull(w http.ResponseWriter, r *http.Request) {
 		// it imported last (see this handler's own doc comment above).
 		// A genuinely empty, *persisted* list still serves normally:
 		// that is an operator's own deliberate state, not data loss.
-		http.Error(w, "droplist has no persisted entries to serve", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "droplist has no persisted entries to serve")
 		return
 	}
 
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(droplist.Script(entries, now))
 }

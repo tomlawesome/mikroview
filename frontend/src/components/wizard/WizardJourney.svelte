@@ -2,10 +2,12 @@
   // SPDX-License-Identifier: AGPL-3.0-only
   //
   // The way in, and the way out (#1386): the canvas the journey draws
-  // on, the riding wordmark box, and the two choreographies -- wayIn
-  // from the sign-in door into the wizard, wayOut from Finish onto the
-  // fall. Ported from round-15's an.js (wayIn, wayOut); the six beats
-  // themselves are lib/wizardJourney.ts's journey().
+  // on, the riding wordmark box, and the choreographies -- wayIn from
+  // the sign-in door into the wizard, wayInApp from the sign-in door onto
+  // the app (#1573), wayOut from Finish onto the fall. Ported from
+  // round-15's an.js (wayIn, wayOut) and sign-in-motion round 8's
+  // way-in.js (enter); the six beats themselves are lib/wizardJourney.ts's
+  // journey().
   //
   // Mounted once in App.svelte beside the wizard. The door is the real
   // AuthScreen, held over the shell (App.svelte's .door-hold) while the
@@ -32,14 +34,31 @@
   // The way in decides once the shell has loaded under the held door:
   // the ledger (wizardState.status, read on sign-in by Wizard.svelte) and
   // the device list (appState.initialLoadDone) are what "would the
-  // wizard auto-launch" needs.
+  // wizard auto-launch" needs. Only an admin's answer waits on the
+  // ledger, and not past its failing (wizardState.error): the wizard is
+  // not launched for anyone else. initialLoadDone settles on a failed
+  // load too, so a server that stops answering after the sign-in still
+  // lets the door go, onto the app's own failure line. A load that never
+  // answers (no request times out) would hold the door for good, with
+  // no way on and no way to sign out: past LOAD_WAIT_MS it decides on
+  // what it has, onto the shell's own loading states.
+  const LOAD_WAIT_MS = 4000
+  let waitOver = $state(false)
+  $effect(() => {
+    if (!wizardJourney.pending) return
+    waitOver = false
+    const id = setTimeout(() => (waitOver = true), LOAD_WAIT_MS)
+    return () => clearTimeout(id)
+  })
   $effect(() => {
     if (!wizardJourney.pending) return
     if (authState.state !== 'authenticated') return
-    if (!appState.initialLoadDone) return
-    if (!wizardState.status) return
+    if (!waitOver && !appState.initialLoadDone) return
+    if (!waitOver && authState.isAdmin && !wizardState.status && !wizardState.error) return
     untrack(() => {
-      if (wizardJourney.decide() === 'play') wayIn()
+      const how = wizardJourney.decide()
+      if (how === 'play') wayIn()
+      else if (how === 'app') wayInApp()
     })
   })
 
@@ -50,7 +69,10 @@
     // The wizard has just been launched (decide()); it mounts under the
     // door this frame. Two frames on, both rects can be read.
     raf(() => {
-      const src = document.querySelector<HTMLElement>('.door-hold .wm-box .wm')
+      const src = (
+        document.querySelector<HTMLElement>('.door-hold .wm-box .wm') ??
+        document.querySelector<HTMLElement>('.door-hold .wm')
+      )
       const bar = document.querySelector<HTMLElement>('.wiz .bar .wm')
       if (!src || !bar || !canvas || !ride) {
         wizardJourney.end()
@@ -60,7 +82,8 @@
       const to = bar.getBoundingClientRect()
       wizardJourney.begin('in')
       body().classList.add('journey', 'am')
-      src.closest('.wm-box')?.classList.add('gone')
+      // The sign-in screen's wordmark sits in a box; the setup screen's has none.
+      ;(src.closest('.wm-box') ?? src).classList.add('gone')
       const ok = journey({
         canvas,
         ride,
@@ -114,6 +137,83 @@
     })
   }
 
+  // The length Finish plays the journey at (owner's "6b"): about 5 s.
+  // Sign-in's way in onto the app plays at the same length (#1573).
+  const FINISH_LENGTH = 0.78
+
+  // Everything the way in onto the app put on <body> and the groups.
+  const APP_CLASSES = ['journey', 'am', 'way-in', 'ak-bar', 'ak-strip', 'ak-fb', 'ak-landed']
+  function settleApp() {
+    body().classList.remove(...APP_CLASSES)
+    document.querySelectorAll('.strike').forEach((el) => el.classList.remove('strike'))
+  }
+
+  // The way in onto the app (#1573): round 8's enter(), the journey from
+  // the door's box to the first screen's bar, at Finish's length and on
+  // its groups' clock. journey.css (`way-in`) holds the beats: the bar's
+  // wordmark waits for the box, the rest of the bar fades on (ak-bar),
+  // then on the fall the strip (ak-strip, at the swap), the columns
+  // strike and the body arrives (ak-fb). Any other first screen (the
+  // owner's "13a") has its bar fade on the same way and its own body
+  // fade in over 300 ms where the fall's body would arrive.
+  function wayInApp() {
+    raf(() => {
+      const src = (
+        document.querySelector<HTMLElement>('.door-hold .wm-box .wm') ??
+        document.querySelector<HTMLElement>('.door-hold .wm')
+      )
+      // The first screen: the deck's card in view, or the page outside
+      // the deck.
+      const screen =
+        document.querySelector<HTMLElement>('.deck .card:not([aria-hidden="true"])') ??
+        document.querySelector<HTMLElement>('#main-content')
+      const bar = screen?.querySelector<HTMLElement>('.fall > .bar > .wm, .scene-bar > .wm')
+      if (!src || !screen || !bar || !canvas || !ride) {
+        wizardJourney.end()
+        return
+      }
+      const from = src.getBoundingClientRect()
+      const to = bar.getBoundingClientRect()
+      wizardJourney.begin('in')
+      body().classList.add('journey', 'am', 'way-in')
+      const ok = journey({
+        canvas,
+        ride,
+        from,
+        to,
+        D: window.innerHeight * 3.2,
+        scale: FINISH_LENGTH,
+        slide: (y) => {
+          wizardJourney.slideY = y
+        },
+        swap: () => {
+          // Under the cover: the door goes, the app stands, its strip on.
+          wizardJourney.dropDoor()
+          body().classList.add('ak-strip')
+        },
+        groups: [
+          [4350, () => body().classList.add('ak-bar')],
+          [4450, () => strike([...screen.querySelectorAll<HTMLElement>('.fall .rig g.band')], 90)],
+          [4800, () => body().classList.add('ak-fb')],
+          [5300, settleApp],
+        ],
+        landed: () => {
+          wizardJourney.landed = true
+          body().classList.add('ak-landed')
+        },
+        done: () => {
+          settleApp()
+          wizardJourney.end()
+        },
+      })
+      if (!ok) {
+        // No canvas context (jsdom): the reduced path.
+        settleApp()
+        wizardJourney.end()
+      }
+    })
+  }
+
   // The way out: Finish plays the same journey at three-quarters speed.
   // `swap` is what finish() used to do outright -- show the fall and
   // close the wizard -- now done under the cover. `after` runs once the
@@ -151,7 +251,7 @@
         from,
         to: from,
         D: window.innerHeight,
-        scale: 0.78,
+        scale: FINISH_LENGTH,
         slide: (y) => {
           wizardJourney.slideY = y
         },

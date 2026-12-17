@@ -26,35 +26,9 @@
 // plausible in isolation, and the same interface drawn twice in one
 // scene is the fault this guards.
 
-import { session, check, done, feedSyslog as syslog, tokenMint } from './live-browser.mjs'
+import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 const { page, consoleErrors } = await session()
-
-/**
- * Poll a selector's own transform+opacity signature until it stops
- * changing -- the real end of Topography.svelte's camera transitions
- * (`.camera { transition: transform 0.35s ease }`, and 0.55s opacity
- * fades on its child layers), not a guessed margin over them.
- */
-async function waitForSettle(selector, timeoutMs = 2000) {
-  const read = () =>
-    page.evaluate((sel) => {
-      const el = document.querySelector(sel)
-      if (!el) return null
-      const cs = getComputedStyle(el)
-      return cs.transform + '|' + cs.opacity
-    }, selector)
-  let last = await read()
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    await page.waitForTimeout(50)
-    const cur = await read()
-    if (cur === last && cur !== null) return cur
-    last = cur
-  }
-  return last
-}
 
 syslog(2, 'topo-tunnel-probe')
 let DEVICE
@@ -71,26 +45,17 @@ check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`
 syslog(30, 'topo-tunnel-traffic')
 
 const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
-  headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'mikroview' },
+  headers: { 'Content-Type': 'application/json', ...REQUESTED_WITH },
   data: tokenMint({ name: 'live-topo-tunnel', kind: 'ingest', device: DEVICE }),
 })
 check(tokenRes.status() === 201, `an ingest token is issued (${tokenRes.status()})`)
 const token = (await tokenRes.json()).value
 
-async function push(payload) {
-  const res = await fetch(`${URL_BASE}/api/ingest/routeros`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  return res.status
-}
-
 // wg0's own range is what the card's subnet line reads, exactly as the
 // WAN card reads ether1's -- `network` plus the prefix, so the drawn
 // `10.99.0.0/24` needs no arithmetic and no guess.
 check(
-  (await push({
+  (await push(token, {
     kind: 'ip-address',
     page: 1,
     pages: 1,
@@ -104,7 +69,7 @@ check(
 )
 
 check(
-  (await push({
+  (await push(token, {
     kind: 'wireguard-interface',
     page: 1,
     pages: 1,
@@ -118,7 +83,7 @@ check(
 // classifies the peer from the reported elapsed time itself, so this
 // needs no clock agreement between here and there.
 check(
-  (await push({
+  (await push(token, {
     kind: 'wireguard-peer',
     page: 1,
     pages: 1,
@@ -164,7 +129,7 @@ await page.click('.rail-name >> text=Topography')
 // it, and they mount with the map's own furniture, so waiting on them
 // is the same "the map is up" signal the lens row used to give.
 await page.waitForSelector('[data-card="topography"] [aria-label="Map overlays"]', { timeout: 10000 })
-await waitForSettle('[data-card="topography"] .camera')
+await waitForSettle(page, '[data-card="topography"] .camera')
 await waitForTunnelNode()
 
 const node = await page.evaluate(() => {
@@ -224,7 +189,7 @@ check(
 // word has to come back. Without this the silence check would pass on a
 // card that had simply stopped speaking altogether.
 check(
-  (await push({
+  (await push(token, {
     kind: 'wireguard-peer',
     page: 1,
     pages: 1,
@@ -249,7 +214,7 @@ check(
 await page.reload()
 await page.click('.rail-name >> text=Topography')
 await page.waitForSelector('[data-card="topography"] [aria-label="Map overlays"]', { timeout: 10000 })
-await waitForSettle('[data-card="topography"] .camera')
+await waitForSettle(page, '[data-card="topography"] .camera')
 await waitForTunnelNode()
 
 const down = await page.evaluate(() => {

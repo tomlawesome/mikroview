@@ -1,0 +1,29 @@
+{
+  "_comment": "Shared glob-matching cases (#1526). Read by scripts/ci-reuse-inputs.test.js (globToRegExp in scripts/ci-reuse-inputs.js) and scripts/ci-changed-paths-guard.test.sh (glob_re in scripts/ci-changed-paths-guard.py). Rule both matchers implement: a glob is split on '/'; a segment that is exactly '**' matches one or more whole path segments (zero when followed by more segments); '**' inside a longer segment (a**b) is just two '*'; '*' and '?' never cross '/'; a trailing 'dir/**' needs at least one segment after 'dir/'.",
+  "cases": [
+    {"group": "plain", "glob": "go.mod", "path": "go.mod", "match": true},
+    {"group": "plain", "glob": "go.mod", "path": "internal/go.mod", "match": false},
+    {"group": "plain", "glob": "a?c", "path": "abc", "match": true},
+    {"group": "plain", "glob": "a?c", "path": "a/c", "match": false},
+
+    {"group": "doublestar", "glob": "frontend/**", "path": "frontend/x", "match": true},
+    {"group": "doublestar", "glob": "frontend/**", "path": "frontend/a/b/c.svelte", "match": true},
+    {"group": "doublestar", "glob": "frontend/**", "path": "scripts/frontend/x", "match": false},
+    {"group": "doublestar", "glob": "dir/**", "path": "dir/", "match": false},
+    {"group": "doublestar", "glob": "dir/**", "path": "dir", "match": false},
+    {"group": "doublestar", "glob": "**", "path": "a", "match": true},
+    {"group": "doublestar", "glob": "**", "path": "a/b", "match": true},
+    {"group": "doublestar", "glob": "**", "path": "", "match": false},
+    {"group": "doublestar", "glob": "**/x", "path": "x", "match": true},
+    {"group": "doublestar", "glob": "**/x", "path": "a/b/x", "match": true},
+    {"group": "doublestar", "glob": "a**b", "path": "ab", "match": true},
+    {"group": "doublestar", "glob": "a**b", "path": "axb", "match": true},
+    {"group": "doublestar", "glob": "a**b", "path": "a/b", "match": false},
+    {"group": "doublestar", "glob": "a**b", "path": "a/x/b", "match": false},
+
+    {"group": "star-go", "glob": "*.go", "path": "internal/api/route.go", "match": false},
+    {"group": "star-go", "glob": "*.go", "path": "main.go", "match": true},
+    {"group": "star-go", "glob": "**/*.go", "path": "internal/api/route.go", "match": true},
+    {"group": "star-go", "glob": "**/*.go", "path": "main.go", "match": true}
+  ]
+}

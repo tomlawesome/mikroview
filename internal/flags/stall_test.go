@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tomlawesome/mikroview/internal/persist"
+	"github.com/tomlawesome/mikroview/internal/persist/persisttest"
 )
 
 // fakeClock is a persist.Clock a test drives by hand -- no sleeps, so
@@ -107,60 +108,6 @@ func (t *fakeTimer) Stop() bool {
 	return !already
 }
 
-// stallingSaveBackend blocks every Save call until released -- the same
-// "stall until armed/released" shape internal/auth's own stallingBackend
-// uses (internal/auth/stall_test.go), kept as its own small copy per
-// this codebase's "each package keeps its own small private copy"
-// convention rather than shared across packages.
-type stallingSaveBackend struct {
-	mu       sync.Mutex
-	release  chan struct{}
-	version  int64
-	inFlight int
-	maxIn    int
-}
-
-func newStallingSaveBackend() *stallingSaveBackend {
-	return &stallingSaveBackend{release: make(chan struct{})}
-}
-
-func (b *stallingSaveBackend) Load(ctx context.Context) (persist.Snapshot, error) {
-	return persist.Snapshot{}, nil
-}
-
-func (b *stallingSaveBackend) Save(ctx context.Context, payload []byte, expect int64) (int64, error) {
-	b.mu.Lock()
-	b.inFlight++
-	if b.inFlight > b.maxIn {
-		b.maxIn = b.inFlight
-	}
-	b.mu.Unlock()
-
-	select {
-	case <-b.release:
-	case <-ctx.Done():
-		b.mu.Lock()
-		b.inFlight--
-		b.mu.Unlock()
-		return 0, ctx.Err()
-	}
-
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.inFlight--
-	b.version++
-	return b.version, nil
-}
-
-func (b *stallingSaveBackend) Close() error     { return nil }
-func (b *stallingSaveBackend) Describe() string { return "stalling test backend" }
-
-func (b *stallingSaveBackend) maxInFlight() int {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.maxIn
-}
-
 // TestAddDoesNotBlockOnAStuckBackend is #400's central proof for this
 // store, one of #377's three named copies: Add used to hold s.mu across
 // persistLocked's own backend call, so a stalled backend blocked every
@@ -170,13 +117,13 @@ func (b *stallingSaveBackend) maxInFlight() int {
 // only ever encodes and hands the snapshot to the writer goroutine; the
 // backend call happens entirely off this path.
 func TestAddDoesNotBlockOnAStuckBackend(t *testing.T) {
-	b := newStallingSaveBackend()
+	b := persisttest.NewStallingBackend()
 	s, err := OpenWithBackend(b)
 	if err != nil {
 		t.Fatalf("OpenWithBackend: %v", err)
 	}
 	defer func() {
-		close(b.release)
+		b.Release()
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		s.Close(ctx)
@@ -202,7 +149,7 @@ func TestAddDoesNotBlockOnAStuckBackend(t *testing.T) {
 		t.Fatal("Add/List blocked against a stalled backend -- the lock must never be held across a backend call")
 	}
 
-	if got := b.maxInFlight(); got > 1 {
+	if got := b.MaxInFlight(); got > 1 {
 		t.Errorf("%d concurrent Save calls reached the backend, want at most 1 -- the writer goroutine must serialise its own backend I/O", got)
 	}
 }

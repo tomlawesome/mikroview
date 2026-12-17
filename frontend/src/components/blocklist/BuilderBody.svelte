@@ -17,10 +17,10 @@
 
   import type { BlocklistCatalogueEntry, BlocklistPart } from '../../lib/api'
   import { blocklistState } from '../../lib/blocklist.svelte'
+  import { formatHM } from '../../lib/format'
   import {
     blockHead,
     hintsFor,
-    hmLocal,
     inkFor,
     ledgerView,
     marked,
@@ -53,7 +53,7 @@
   const nextPush = $derived.by(() => {
     if (!data?.reportedAt) return ''
     const at = Date.parse(data.reportedAt) + 20 * 60 * 1000
-    return at > Date.now() ? hmLocal(new Date(at).toISOString()) : ''
+    return at > Date.now() ? formatHM(new Date(at).toISOString(), '') : ''
   })
 
   // The foot's undo for everything opens under the ledger, below the

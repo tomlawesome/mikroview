@@ -86,6 +86,7 @@ What changed:
   the tag's GitLab pipeline built, tested and signed to GHCR as `vX.Y.Z`,
   and moves `latest` to it only when that tag is the highest `vX.Y.Z` in the
   repository. `docker.yml`, which used to do both, is disabled.
+  2026-12-05: deleted (#1482), after two preview publishes and the v0.7.1 release went through the new path.
 - Since #1472 (2026-11-15) GitLab makes the same check first, in
   `release:check-version`, and also requires the built binary to report
   the tag, before the tag pipeline publishes anything to its own registry.

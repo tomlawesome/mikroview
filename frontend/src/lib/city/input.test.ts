@@ -4,12 +4,13 @@ import type { Device, FirewallEvent, Action } from '../types'
 import type { RealityEdge } from '../reality'
 import type { ZoneInfo } from '../zones.svelte'
 import type { PolicyEdge } from '../policy.svelte'
+import { firewallEvent } from '../testing/fixtures'
 
 const device = (id: string, sourceIp: string): Device =>
   ({ id, name: id, sourceIp, configured: true, firstSeen: '', lastSeen: '', eventCount: 0, status: 'live' }) as Device
 
 const event = (deviceId: string, inInterface?: string, outInterface?: string, action: Action = 'accept', ruleLabel = ''): FirewallEvent =>
-  ({ id: 1, time: '', deviceId, sourceIp: '', action, ruleLabel, chain: 'forward', inInterface, outInterface }) as FirewallEvent
+  firewallEvent({ id: 1, time: '', deviceId, sourceIp: '', action, ruleLabel, chain: 'forward', inInterface, outInterface })
 
 const realityEdge = (key: string, from: string, to: string, refusedBy?: string): RealityEdge =>
   ({ key, from, to, events: 0, accepts: 0, drops: 0, topPorts: [], topAsked: [], refusedBy, verdict: 'unplanned' }) as RealityEdge

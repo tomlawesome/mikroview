@@ -59,6 +59,7 @@
   // deciding or playing, the door itself is held over the shell below.
   import WizardJourney from './components/wizard/WizardJourney.svelte'
   import { wizardJourney } from './lib/wizardJourney.svelte'
+  import { beginReload, type ReloadFx } from './lib/reloadFx'
   // The config editor (#1347) is a full-screen document over the shell,
   // mounted here like the wizard and opened from Settings' Config card
   // through configEditorState. In setup-only mode (a refused config) it
@@ -73,9 +74,18 @@
   // The blocklist builder's page (#1360) loads on first open.
   type BuilderModule = typeof import('./components/blocklist/lazy')
   let builderModule = $state<BuilderModule | undefined>(undefined)
+  let builderFailed = $state(false)
   $effect(() => {
-    if (!blocklistState.open || builderModule) return
-    import('./components/blocklist/lazy').then((m) => (builderModule = m)).catch(() => {})
+    // Closing the builder forgets a failure, so opening it again tries afresh.
+    if (!blocklistState.open) {
+      builderFailed = false
+      return
+    }
+    if (builderModule || builderFailed) return
+    import('./components/blocklist/lazy').then(
+      (m) => (builderModule = m),
+      () => (builderFailed = true),
+    )
   })
 
   // The deck's scenes (#633). Entities and Settings joined the deck in
@@ -108,6 +118,75 @@
     'tune-logging',
   ])
   const inDeck = $derived(DECK_VIEWS.has(appState.view))
+
+  // The sign-in screen (#1573): one AuthLogin across its steps and on
+  // into the way in, held over the loading shell (journey.css's
+  // .door-hold) until the journey's swap or the crossfade takes it down.
+  // Rendered in one place, above the state switch, so the screen the
+  // account signed in on is the one held: a second copy in the shell's
+  // branch remounted with its entrance replaying and a fresh password
+  // form on it.
+  const atDoor = $derived(
+    authState.state === 'unauthenticated' ||
+      authState.state === 'must-change-password' ||
+      authState.state === 'pending-factor' ||
+      authState.state === 'pending-prove',
+  )
+  const atEnrol = $derived(
+    authState.state === 'must-enrol-factor' || authState.state === 'must-enrol-passkey',
+  )
+  // Which door the sign-in left from, so the one held is that one: set
+  // while at either door and left alone once authenticated.
+  let doorFrom = $state<'login' | 'enrol'>('login')
+  $effect.pre(() => {
+    if (atDoor) doorFrom = 'login'
+    else if (atEnrol) doorFrom = 'enrol'
+  })
+  const doorHeld = $derived(
+    wizardJourney.holdDoor &&
+      authState.state === 'authenticated' &&
+      serverModeState.loaded &&
+      !serverModeState.setupOnly,
+  )
+
+  // A reload while signed in (#1573, contract part 4): decided once, the
+  // first time the session check has landed and healthz is known. A
+  // restored session is 'authenticated' with no way in armed; a sign-in
+  // takes the door (wizardJourney.signingIn) before its state flips, and
+  // starts from 'unauthenticated' besides, so it is never decided here.
+  // Only the ordinary app shell: setup-only, enrolment and the other
+  // states never begin it, and the wizard opening over it ends it.
+  // Dark with only the bar's wordmark until appState.initialLoadDone,
+  // which loadInitial() sets on failure too (its `finally`) -- a request
+  // that never answers would hold it, as it holds the shell's own
+  // "still loading" state.
+  let reloadFx = $state.raw<ReloadFx | undefined>(undefined)
+  let reloadDecided = false
+  $effect.pre(() => {
+    if (reloadDecided || authState.state === 'loading' || !serverModeState.loaded) return
+    reloadDecided = true
+    if (
+      authState.state === 'authenticated' &&
+      !serverModeState.setupOnly &&
+      !wizardJourney.holdDoor &&
+      !wizardJourney.pending &&
+      !wizardJourney.active &&
+      !appState.initialLoadDone
+    ) {
+      reloadFx = beginReload()
+    }
+  })
+  $effect(() => {
+    if (!reloadFx) return
+    if (authState.state !== 'authenticated' || wizardState.open || wizardJourney.active) {
+      reloadFx.cancel()
+      reloadFx = undefined
+    } else if (appState.initialLoadDone) {
+      reloadFx.dataIn()
+      reloadFx = undefined
+    }
+  })
+  $effect(() => () => reloadFx?.cancel())
 
   // Any polling call that fails with a 401 (an expired or reset-
   // invalidated session -- see internal/api's sessionUser) bounces to
@@ -168,6 +247,7 @@
   // strips and surfaces a failed OIDC callback's ?ssoError= (see
   // internal/api/oidc.go's redirectWithSSOError).
   authState.consumeSSOErrorFromURL()
+  authState.consumeProveFromURL()
   authState.consumeSSOLinkedFromURL()
   // #1362: registers the handler that routes a mid-app 403 (a session
   // that lost its second factor, or was forced to change its password)
@@ -213,6 +293,9 @@
     // 401 bouncing back to the login view) -- same fine-grained
     // reactivity the filter-sync effect below relies on.
     if (authState.state !== 'authenticated') return
+    // #1610: the sign-out request has ended the session; the exit still
+    // plays, but nothing more is polled (cleanup below stops it all).
+    if (authState.sessionEnded) return
     // #1347: in setup-only mode every one of these routes answers 503
     // until the config is fixed and MikroView restarted, so none of them
     // start -- no polls, no socket, no stale-numbers banner. Reading
@@ -351,6 +434,9 @@
 
   $effect(() => {
     if (authState.state !== 'authenticated') return
+    // Logout ends the server session before the local one is dropped
+    // (the exit animation sits between); a refetch in that window 401s (#1610).
+    if (authState.sessionEnded) return
     if (!serverModeState.loaded || serverModeState.setupOnly) return
 
     // Reading every field off appState.filters here is what makes this
@@ -371,23 +457,40 @@
       return
     }
     const timer = setTimeout(() => {
+      if (authState.sessionEnded) return
       appState.refetchWithFilters().catch(handleApiError)
     }, FILTER_DEBOUNCE_MS)
     return () => clearTimeout(timer)
   })
 </script>
 
+{#if atDoor || (doorHeld && doorFrom === 'login')}
+  <!-- At rest the wrapper is display: contents, so the screen lays out
+       in #app exactly as when it stood alone. Held, it is fixed over the
+       shell and inert: a picture of the step just completed, not a form
+       to send again. -->
+  <div class={doorHeld ? 'door-hold' : 'door-rest'} inert={doorHeld}>
+    <AuthLogin />
+  </div>
+{/if}
+{#if atEnrol || (doorHeld && doorFrom === 'enrol')}
+  <!-- The forced authenticator setup (#1202, #1336, #1573): one instance,
+       rendered here like AuthLogin, so when its setup arms the way in the
+       same screen is held, never remounted. -->
+  <div class={doorHeld ? 'door-hold' : 'door-rest'} inert={doorHeld}>
+    <AuthEnrolFactor />
+  </div>
+{/if}
 {#if authState.state === 'loading'}
   <!-- Deliberately blank rather than a spinner -- this resolves within
        one fetch round-trip on the same origin, not worth the flash. -->
 {:else if authState.state === 'setup-required'}
   <AuthSetup />
-{:else if authState.state === 'unauthenticated' || authState.state === 'must-change-password' || authState.state === 'pending-factor'}
-  <!-- 'must-change-password' draws the same door with one field swapped
-       (#1251), and 'pending-factor' the same again with a code box
-       (#1249) -- both are sessions that can reach one route and nothing
-       else, so every scene below would be a wall of 403s. -->
-  <AuthLogin />
+{:else if atDoor}
+  <!-- The door, above. 'must-change-password' draws the same door with
+       one field swapped (#1251), and 'pending-factor' the same again with
+       a code box (#1249) -- both are sessions that can reach one route
+       and nothing else, so every scene below would be a wall of 403s. -->
 {:else if authState.state === 'must-enrol-factor' || authState.state === 'must-enrol-passkey'}
   <!-- #1202: 'must-enrol-passkey' is the same door for an admin, with
        passkey-only wording (AuthEnrolFactor reads authState.state). -->
@@ -396,8 +499,7 @@
        (only the four enrolment routes answer), but its own component
        rather than another AuthLogin field swap: the ratified design is
        the door opened out into a short staged walk, not a field
-       change. -->
-  <AuthEnrolFactor />
+       change. Rendered above the switch (#1573), so it can be held. -->
 {:else if !serverModeState.loaded}
   <!-- Blank for the one healthz round-trip, like 'loading' above: the
        shell must not mount before it is known whether the server is in
@@ -408,14 +510,9 @@
   <ConfigEditor setupOnly />
   <Toast />
 {:else}
-  {#if wizardJourney.holdDoor}
-    <!-- The door, held over the shell for the way in (#1386): the real
-         AuthScreen, so the journey's box leaves the real wordmark. It
-         comes down at the swap, or at once if no wizard is launching. -->
-    <div class="door-hold">
-      <AuthLogin />
-    </div>
-  {/if}
+  <!-- The door is held over the shell for the way in (#1386, #1573) by
+       the block above the switch: the real AuthScreen, so the journey's
+       box leaves the real wordmark. It comes down at the swap. -->
   <!-- First in tab order: rendered ahead of BottomBar and every scene's
        own bar, so a keyboard user reaches it before any navigation
        chrome rather than having to tab past it. -->
@@ -471,6 +568,12 @@
   {#if builderModule}
     {@const Builder = builderModule.Builder}
     <Builder />
+  {:else if builderFailed && blocklistState.open}
+    <div class="chunk-failed" role="alert">
+      <p>Could not load the blocklist builder.</p>
+      <button type="button" onclick={() => (builderFailed = false)}>Try again</button>
+      <button type="button" onclick={() => (blocklistState.open = false)}>Close</button>
+    </div>
   {/if}
   <WizardJourney />
   {#if configEditorState.visible}
@@ -491,6 +594,27 @@
 {/if}
 
 <style>
+  .chunk-failed {
+    position: fixed;
+    inset: auto 16px 16px auto;
+    z-index: 100;
+    padding: 10px 14px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--fg);
+    font-size: 13px;
+  }
+
+  .chunk-failed p {
+    margin: 0 0 8px;
+    color: var(--reject);
+  }
+
+  .door-rest {
+    display: contents;
+  }
+
   .skip-link {
     position: absolute;
     left: -9999px;

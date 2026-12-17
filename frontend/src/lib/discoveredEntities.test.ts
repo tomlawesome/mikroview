@@ -3,9 +3,10 @@
 import { describe, expect, it } from 'vitest'
 import { discoverHosts, discoverPorts, discoverRules } from './discoveredEntities'
 import type { ClientEvent, Entity, RuleUsage } from './types'
+import { clientEvent } from './testing/fixtures'
 
 function ev(overrides: Partial<ClientEvent>): ClientEvent {
-  return {
+  return clientEvent({
     id: 1,
     time: '2026-01-01T00:00:00.000Z',
     deviceId: 'core',
@@ -16,7 +17,7 @@ function ev(overrides: Partial<ClientEvent>): ClientEvent {
     raw: '',
     receivedAt: 0,
     ...overrides,
-  }
+  })
 }
 
 describe('discoverHosts', () => {

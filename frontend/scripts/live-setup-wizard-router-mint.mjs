@@ -26,9 +26,8 @@
 // follows -- the record, the mint, the enrol line, the receipts -- is
 // the real server's doing; /api/devices is never touched.
 
-import { session, check, done, goTo, adminPassword, feedRawFrom } from './live-browser.mjs'
+import { session, check, done, goTo, adminPassword, feedRawFrom, URL_BASE } from './live-browser.mjs'
 
-const URL_BASE = process.env.MV_URL
 // A loopback address of its own, so the enrol line arrives from the
 // address the form was given and nowhere else (#1291: the window opens
 // for that address alone), and a name no sibling scenario declares.
@@ -133,7 +132,7 @@ await page.locator(`${row(2)}[aria-current="step"]`).waitFor({ state: 'visible' 
 check((await text('.wiz .body h3')) === `Your password, to mint ${ROUTER_NAME}’s token.`, 'the lead names the router')
 check(
   (await text('.wiz .body .hint')) ===
-    `Minting opens the log port for ${ROUTER_ADDR}, for 15 minutes, so it asks for your password at that moment. The token goes at the end of the block.`,
+    `Minting opens the log port for ${ROUTER_ADDR}, for 15 minutes, so it asks for your password at that moment. The token goes at the end of the logs part.`,
   'and says why it asks',
 )
 check((await page.locator(row(1)).isDisabled()) === false, 'The router is a real button again: the run is still yours to change')

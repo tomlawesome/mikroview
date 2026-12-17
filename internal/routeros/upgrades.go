@@ -17,6 +17,8 @@ package routeros
 // reported version is at or past From. Separate from Rows: a row is a
 // dialect range, an upgrade is a change that persists from a release
 // onward, whatever row that release falls in.
+//
+//apitype:export RouterosUpgrade
 type Upgrade struct {
 	// ID is the stable key the frontend groups on and tests name.
 	// Lower-case, hyphenated, never reused once shipped.

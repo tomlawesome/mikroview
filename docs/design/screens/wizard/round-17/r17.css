@@ -1,0 +1,40 @@
+/* Round 17: the track first, the instruction and the block below it, and
+   the timer. Round 16's r16.css is carried as drawn; only step 3's new
+   pieces are here. */
+.pastebox { align-self: stretch; max-width: 720px; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+.pastebox .instr { margin: 0; }
+.pastebox .copyrow .token-life { margin-left: auto; }
+pre.script.r17 .brace { color: var(--log); font-weight: 700; }
+pre.script.r17 .c { color: var(--fg-dim); }
+
+/* ---- the timer ---- */
+.tm { align-self: stretch; max-width: 720px; box-sizing: border-box; border: 1px solid color-mix(in oklab, var(--ink) 45%, transparent); border-radius: 8px; background: color-mix(in oklab, var(--ink) 6%, transparent); transition: border-color 600ms, background-color 600ms; flex-shrink: 0; }
+.tm-say { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tm-say b { font-size: 14px; font-weight: 600; color: var(--fg); }
+.tm-say span { font-size: 12.5px; line-height: 1.5; color: var(--fg-muted); }
+.tm [data-tm] { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink); }
+
+/* AU — the dial */
+.tm.dial { display: flex; align-items: center; gap: 20px; padding: 14px 18px; }
+.tm-ring { position: relative; width: 92px; height: 92px; flex: none; }
+.tm-ring svg { width: 100%; height: 100%; display: block; }
+.tm-ring circle { fill: none; stroke-width: 6; }
+.tm-ring .bg { stroke: var(--hair-2); opacity: 0.5; }
+.tm-ring .fg { stroke: var(--ink); stroke-linecap: round; filter: drop-shadow(0 0 5px color-mix(in oklab, var(--ink) 60%, transparent)); transition: stroke 600ms; }
+.tm-num { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.tm-num b { font-size: 20px; font-weight: 600; line-height: 1; }
+.tm-num small { font: 10px var(--font-mono); color: var(--fg-dim); letter-spacing: 0.04em; }
+
+/* AV — the bar: the whole journey is painted on the rail, blue to amber to
+   orange, and the fill uncovers it; minutes are marked under it. */
+.tm.long { display: flex; flex-direction: column; gap: 30px; padding: 14px 18px 30px; }
+.tm-rail { position: relative; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--hair-2) 50%, transparent); }
+.tm-fill { position: absolute; inset: 0; border-radius: 4px; background: linear-gradient(90deg, var(--log), var(--now) 50%, var(--warn)); clip-path: inset(0 calc((1 - var(--f)) * 100%) 0 0 round 4px); box-shadow: 0 0 10px color-mix(in oklab, var(--ink) 50%, transparent); }
+.tm.long.landed .tm-fill { background: var(--accept); }
+.tm-head { position: absolute; left: calc(var(--f) * 100%); top: -5px; width: 2px; height: 18px; background: var(--ink); border-radius: 1px; }
+.tm-head b { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.tm-head.end b { left: auto; right: 0; transform: none; } .tm-head.start b { left: 0; transform: none; }
+.tm-rail i { position: absolute; top: 12px; width: 1px; height: 5px; background: var(--fg-dim); }
+.tm-rail i em { position: absolute; top: 7px; left: 50%; transform: translateX(-50%); font: normal 10px var(--font-mono); color: var(--fg-dim); }
+.tm-rail i:first-of-type em { transform: none; left: 0; } .tm-rail i:last-of-type em { transform: none; left: auto; right: 0; }
+@media (prefers-reduced-motion: reduce) { .tm, .tm-ring .fg { transition: none; } }

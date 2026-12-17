@@ -9,6 +9,7 @@ import { journey, mix, patterns, reducedMotion, rgb, strike } from "./wizardJour
 import { CROSSFADE_MS, wizardJourney } from "./wizardJourney.svelte";
 import { wizardState } from "./wizard.svelte";
 import { appState } from "./state.svelte";
+import { authState } from "./auth.svelte";
 import type { SetupStatus } from "./types";
 
 function status(): SetupStatus {
@@ -100,6 +101,9 @@ describe("the way in decides once the shell has loaded", () => {
     wizardState.close();
     wizardState.reset();
     appState.devices = [];
+    // The wizard is an admin's: decide() launches it for no one else
+    // (#1573 moved that gate here from signedIn()).
+    authState.role = "admin";
     window.matchMedia = vi
       .fn()
       .mockReturnValue({
@@ -113,14 +117,16 @@ describe("the way in decides once the shell has loaded", () => {
     expect(wizardState.open).toBe(false);
   });
 
-  it("lets the door down when the wizard would not launch (a router already sends)", () => {
+  // #1573: the way in plays on every sign-in. Where the wizard is not
+  // due it plays onto the app, so the door stays held until its swap.
+  it("plays onto the app when the wizard would not launch (a router already sends)", () => {
     wizardJourney.enter();
     expect(wizardJourney.holdDoor).toBe(true);
     appState.devices = [{ id: "rb", name: "rb" } as never];
     wizardState.status = status();
-    expect(wizardJourney.decide()).toBe("release");
-    expect(wizardJourney.holdDoor).toBe(false);
-    expect(wizardJourney.active).toBe(false);
+    expect(wizardJourney.decide()).toBe("app");
+    expect(wizardJourney.holdDoor).toBe(true);
+    expect(wizardJourney.phase).toBe("in");
     expect(wizardState.open).toBe(false);
   });
 
@@ -336,6 +342,88 @@ describe("the six beats run on one clock", { timeout: 30000 }, () => {
     expect(when.landed).toBeGreaterThanOrEqual(4800 * 0.75);
     expect(when.landed).toBeLessThan(4800);
     expect(when.done).toBeDefined();
+  });
+
+  // #1631: a browser may draw no frame for seconds (a busy machine, a
+  // hidden tab). requestAnimationFrame is driven by hand here, because
+  // the fake timers cannot skip a gap: between two frames the callback
+  // is simply not called, and then it is called with the later clock.
+  describe("a stalled browser still swaps exactly once, under the cover (#1631)", () => {
+    let queue: FrameRequestCallback[] = [];
+    let now = 0;
+
+    beforeEach(() => {
+      queue = [];
+      now = performance.now();
+      const raf = (cb: FrameRequestCallback) => {
+        queue.push(cb);
+        return queue.length;
+      };
+      vi.stubGlobal("requestAnimationFrame", raf);
+      window.requestAnimationFrame = raf;
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    // One drawn frame at `to` ms after the start: the clock moves, then
+    // every callback waiting for a frame is called with that clock.
+    function frame(origin: number, to: number) {
+      vi.advanceTimersByTime(origin + to - performance.now());
+      const due = queue;
+      queue = [];
+      for (const cb of due) cb(performance.now());
+    }
+
+    // Frames every 16 ms up to `stopAt`, none until `resumeAt`, then
+    // every 16 ms again until well after the animation is over.
+    function runWithStall(scale: number, stopAt: number, resumeAt: number) {
+      const origin = now;
+      const run = play(scale);
+      expect(run.started).toBe(true);
+      const t = (ms: number) => ms * scale;
+      let at = 16;
+      for (; t(at) <= t(stopAt); at += 16) frame(origin, t(at));
+      frame(origin, t(resumeAt));
+      for (let k = 1; k <= 1500; k++) frame(origin, t(resumeAt) + k * 16);
+      return { ...run, origin };
+    }
+
+    const order = (log: [string, number][]) => log.map(([n]) => n);
+
+    for (const scale of [1, 0.75]) {
+      for (const resumeAt of [4000, 5000, 20000]) {
+        it(`at scale ${scale}, frames stopping at 1500 ms and resuming at ${resumeAt} ms: one swap, before landed and done`, () => {
+          const { log } = runWithStall(scale, 1500, resumeAt);
+          const names = order(log);
+          expect(names.filter((n) => n === "swap")).toHaveLength(1);
+          expect(names.filter((n) => n === "landed")).toHaveLength(1);
+          expect(names.filter((n) => n === "done")).toHaveLength(1);
+          expect(names.indexOf("swap")).toBeLessThan(names.indexOf("landed"));
+          expect(names.indexOf("swap")).toBeLessThan(names.indexOf("done"));
+        });
+      }
+
+      it(`at scale ${scale}, a stall that ended before the swap moment does not bring the swap forward`, () => {
+        const { log, origin } = runWithStall(scale, 1000, 2000);
+        const swaps = log.filter(([n]) => n === "swap");
+        expect(swaps).toHaveLength(1);
+        expect(swaps[0][1] - origin).toBeGreaterThanOrEqual(2200 * scale);
+        expect(order(log).indexOf("swap")).toBeLessThan(order(log).indexOf("landed"));
+      });
+
+      it(`at scale ${scale}, frames at the normal rate swap between 2200 and 2600 ms (scaled)`, () => {
+        const origin = now;
+        const { log } = play(scale);
+        for (let ms = 16; ms <= 12000; ms += 16) frame(origin, ms);
+        const swaps = log.filter(([n]) => n === "swap");
+        expect(swaps).toHaveLength(1);
+        const at = swaps[0][1] - origin;
+        expect(at).toBeGreaterThanOrEqual(2200 * scale);
+        expect(at).toBeLessThanOrEqual(2600 * scale);
+      });
+    }
   });
 
   it("reports it cannot play where there is no 2D context", () => {

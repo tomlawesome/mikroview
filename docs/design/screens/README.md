@@ -19,6 +19,7 @@ here (or in its issue body), never from the concept mockups.
 | The stream | #1191 | `stream/` |
 | Blocklist builder, and the wizard's first-run tail | #1360 | `blocklist/` |
 | First run with a setup code | #1415 | `setup-code/` |
+| Sign-in motion | #1573 | `sign-in-motion/` |
 
 `log-every-rule/`, `stream/` and `setup-code/` are the exceptions to
 the one-directory-per-round shape: each holds rulings on a page that

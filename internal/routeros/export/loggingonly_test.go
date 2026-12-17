@@ -82,7 +82,7 @@ add action=drop chain=forward comment="wan to lan" in-interface=ether1 out-inter
 
 func TestRenderPassesLoggingOnlyDiff(t *testing.T) {
 	before := mustParse(t, loggingOnlyBase)
-	annotated, changed := before.Render([]int{0, 1}, func(string) string { return "X|x|" })
+	annotated, changed := before.Render([]int{0, 1}, func(Rule) string { return "X|x|" })
 	if changed != 2 {
 		t.Fatalf("changed = %d, want 2", changed)
 	}

@@ -19,11 +19,14 @@ import ConfigUpgrade from './ConfigUpgrade.svelte'
 async function clickCopy(): Promise<HTMLElement> {
   vi.mocked(fetchConfigUpgrade).mockResolvedValue({
     version: 'v1.2.3',
-    settings: [{ key: 'geoip', block: '# geoip:' }],
+    settings: [{ key: 'geoip', name: 'geoip', description: '', default: '', group: '', reference: '', block: '# geoip:' }],
   })
   render(ConfigUpgrade)
   await Promise.resolve()
   await Promise.resolve()
+  flushSync()
+  // #1587: Copy is there only once something is ticked.
+  await fireEvent.click(screen.getByLabelText('include geoip'))
   flushSync()
   const btn = screen.getByRole('button', { name: 'copy' })
   await fireEvent.click(btn)

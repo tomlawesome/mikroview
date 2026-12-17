@@ -4,6 +4,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,31 +27,23 @@ import (
 	"github.com/tomlawesome/mikroview/internal/store"
 )
 
-// backupBackendFor is the backend runBackup reads a store through and
-// runRestore writes one back through -- deliberately not
-// storage.backendFor's own policy, which also decides whether the *live
-// server* persists a store at all with no key configured (#853). A
-// backup's job is fidelity with whatever is actually on this disk: with a
-// key, every store round-trips through the same encryption the server
-// would apply to it; with none, every store is read and written as plain
-// JSON, exactly as every mikroview release before #853 did -- including a
-// file that predates the key, or one from a deployment that has since
-// removed it.
+// backupReaderFor is the backend runBackup reads a store through --
+// deliberately not storage.backendFor's own policy, which also decides
+// whether the *live server* persists a store at all with no key
+// configured (#853). A backup's job is fidelity with whatever is actually
+// on this disk: with a key, every store is read through the encryption
+// the server applies to it; with none, every store is read as plain JSON
+// -- a file that predates the key, or one from a deployment that has
+// since removed it. Reading only: runRestore writes a store sealed or not
+// at all.
 //
 // name is the store's name in backedUpStores, which is the name the
 // server opens it under, so a sealed file is opened bound to the same
 // store name the server sealed it with (#1450).
-func backupBackendFor(path, name string, key *retention.Key) persist.Backend {
-	if key == nil {
-		return persist.NewFileBackend(path)
-	}
-	return persist.NewEncryptedFileBackend(path, name, key)
-}
-
-// backupReaderFor is backupBackendFor for runBackup's reads, which never
-// write to the data directory (#1450 S2): a file still sealed under its
-// pre-#1450 path binding is read as it is, not re-sealed -- the server
-// does that at its next start.
+//
+// It never writes to the data directory (#1450 S2): a file still sealed
+// under its pre-#1450 path binding is read as it is, not re-sealed -- the
+// server does that at its next start.
 func backupReaderFor(path, name string, key *retention.Key) persist.Backend {
 	if key == nil {
 		return persist.NewFileBackend(path)
@@ -614,35 +608,44 @@ func runBackup(args []string) int {
 		return 1
 	}
 	logger.Info(fmt.Sprintf("wrote %d store(s) to %s", len(stores), dest))
-	fmt.Println("This file contains your accounts, API tokens and recovery-key digests.")
+	fmt.Println("This file contains your accounts, API tokens, recovery-key digests and config snapshots.")
 	fmt.Println("Treat it exactly as you would the data directory itself.")
 	return 0
 }
 
-// writeBackup creates the file with O_EXCL and mode 0600.
+// writeBackup writes the backup with mode 0600.
 //
-// O_EXCL matters beyond refusing to clobber: opening an existing file
-// ignores perm entirely, so a backup written over a world-readable
-// placeholder would silently inherit it.
+// Without -force the file is created with O_EXCL. O_EXCL matters beyond
+// refusing to clobber: opening an existing file ignores perm entirely, so
+// a backup written over a world-readable placeholder would silently
+// inherit it.
+//
+// With -force the backup is a crash-safe replace (#1488), the same
+// pattern as persist.WriteFileAtomic: a temp file created with O_EXCL in
+// dest's own directory is written, fsynced and closed, then renamed over
+// dest, and the directory is fsynced. The earlier backup is untouched
+// until the new one is complete, so a failure or a kill part-way leaves
+// it byte-for-byte as it was. WriteFileAtomic itself is not reused: it
+// takes the whole payload as []byte and opens its own file, where this
+// streams the gzip envelope through the openBackupFile seam.
 func writeBackup(dest string, force bool, stores map[string][]byte) error {
 	if dir := filepath.Dir(dest); dir != "" && !force {
 		// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
 		if fi, err := os.Stat(dir); err == nil && fi.Mode().Perm()&0o007 != 0 {
 			return fmt.Errorf("refusing to write a backup into %s, which is world-readable -- "+
-				"this file carries your accounts and recovery-key digests. Choose a private "+
+				"this file carries your accounts, recovery-key digests and config snapshots. Choose a private "+
 				"directory, or pass -force if you are certain", dir)
 		}
 	}
 
-	// O_EXCL is tried first even under -force, so created says exactly
-	// whether this run made the file: only then may a failure remove it.
-	created := true
-	// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
-	f, err := openBackupFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil && os.IsExist(err) && force {
-		created = false
+	target := dest
+	var f backupFile
+	var err error
+	if force {
+		target, f, err = createBackupTemp(dest)
+	} else {
 		// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
-		f, err = openBackupFile(dest, os.O_WRONLY|os.O_TRUNC, 0o600)
+		f, err = openBackupFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	}
 	if err != nil {
 		if os.IsExist(err) {
@@ -652,9 +655,10 @@ func writeBackup(dest string, force bool, stores map[string][]byte) error {
 		return err
 	}
 	// Durable write (#1483): write, fsync, close, each error checked, so
-	// success is only reported for a backup known to be on disk.
+	// success is only reported for a backup known to be on disk. The
+	// chmod pins 0600 against a umask that would narrow it further.
 	// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
-	err = os.Chmod(dest, 0o600)
+	err = os.Chmod(target, 0o600)
 	if err == nil {
 		err = backup.Write(f, version, stores)
 	}
@@ -664,17 +668,61 @@ func writeBackup(dest string, force bool, stores map[string][]byte) error {
 	if closeErr := f.Close(); err == nil {
 		err = closeErr
 	}
+	if err == nil && force {
+		// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
+		err = os.Rename(target, dest)
+	}
 	if err != nil {
-		if created {
-			// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
-			if rmErr := os.Remove(dest); rmErr != nil {
-				return fmt.Errorf("the backup is incomplete and could not be removed (%v); delete %s and do not use it: %w", rmErr, dest, err)
-			}
-			return fmt.Errorf("the backup is incomplete and has been removed: %w", err)
+		// target is always a file this run created: dest itself without
+		// -force, the temp file with it.
+		// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
+		if rmErr := os.Remove(target); rmErr != nil && !os.IsNotExist(rmErr) {
+			return fmt.Errorf("the backup is incomplete and could not be removed (%v); delete %s and do not use it: %w", rmErr, target, err)
 		}
-		return fmt.Errorf("the backup is incomplete -- do not use %s: %w", dest, err)
+		if force {
+			return fmt.Errorf("the backup is incomplete and has been removed; any earlier %s is unchanged: %w", dest, err)
+		}
+		return fmt.Errorf("the backup is incomplete and has been removed: %w", err)
+	}
+	if force {
+		syncDir(filepath.Dir(dest))
 	}
 	return nil
+}
+
+// createBackupTemp creates, with O_EXCL and mode 0600, a temp file next
+// to dest whose name marks it as temporary. It goes through
+// openBackupFile so tests can inject write, sync and close failures.
+func createBackupTemp(dest string) (string, backupFile, error) {
+	var lastErr error
+	for i := 0; i < 10; i++ {
+		var rnd [8]byte
+		if _, err := rand.Read(rnd[:]); err != nil {
+			return "", nil, err
+		}
+		name := filepath.Join(filepath.Dir(dest), "."+filepath.Base(dest)+".tmp-"+hex.EncodeToString(rnd[:]))
+		// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
+		f, err := openBackupFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err == nil {
+			return name, f, nil
+		}
+		if !os.IsExist(err) {
+			return "", nil, err
+		}
+		lastErr = err
+	}
+	return "", nil, fmt.Errorf("could not create a temporary file beside %s: %w", dest, lastErr)
+}
+
+// syncDir fsyncs dir so a rename into it survives a crash. Best effort,
+// as in persist.WriteFileAtomic: some filesystems refuse to sync a
+// directory, which costs durability of the rename, not the bytes.
+func syncDir(dir string) {
+	// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
 }
 
 // backupFile is what writeBackup writes through; an *os.File, or a test
@@ -707,10 +755,11 @@ func runRestore(args []string) int {
 		return 1
 	}
 
-	// #853: the same key runBackup would have decrypted under, so a store
-	// gets written back encrypted exactly when the deployment restoring
-	// it has a key configured -- matching what the running server would
-	// then expect to find there.
+	// #853: the key every store is sealed under as it is written back,
+	// matching what the running server expects to find there. Having none
+	// is settled in the validation pass below, once it is known what the
+	// backup carries: only the router-backup vault (its files are already
+	// sealed) and the schema document are written without one.
 	ctx := context.Background()
 	ourKey, keyErr := retention.LoadKey(cfg.History.KeyFile)
 	if keyErr != nil && keyErr != retention.ErrNoKey {
@@ -847,6 +896,14 @@ func runRestore(args []string) int {
 		}
 		decoded[name] = data
 	}
+	// One check for every store written as a document, -force or not: the
+	// server only ever opens them sealed, so writing them in the clear
+	// would expose them and still not give a working install.
+	if ourKey == nil && len(decoded) > 0 {
+		logger.Error("this backup carries stores that are only ever written sealed, but no history.keyFile is " +
+			"configured on this deployment -- mount the key and run the restore again. Nothing has been changed")
+		return 1
+	}
 
 	vaultDir := backupVaultDirectory(cfg)
 	const forceAdvice = "Re-run with -force once you are sure -- copy the data directory " +
@@ -966,8 +1023,9 @@ func runRestore(args []string) int {
 	}
 
 	// Write every store through its backend -- persist.Backend.Save
-	// already does the atomic temp-file/fsync/rename dance, encrypting on
-	// the way when the store is one #853 covers. This never goes through
+	// already does the atomic temp-file/fsync/rename dance, sealing on the
+	// way: ourKey is non-nil whenever decoded holds anything, checked in
+	// the validation pass above. This never goes through
 	// OpenWithBackend/persist.Open (issue #378's read-and-decode path):
 	// Save only ever writes the bytes it is given, so a document that
 	// would make a normal boot refuse to start (an unreadable accounts
@@ -980,29 +1038,18 @@ func runRestore(args []string) int {
 		}
 		if name == jsonLinesStore {
 			// Sealed again under this deployment's key, whatever key
-			// (or, from v0.6, none) the backup was taken under. ourKey
-			// is non-nil here: checked in the validation pass above.
+			// (or, from v0.6, none) the backup was taken under.
 			if err := matchlog.WriteSealed(path, ourKey, data); err != nil {
 				rollback(fmt.Sprintf("writing %s (store %q): %v", path, name, err))
 				return 1
 			}
 			continue
 		}
-		backend := backupBackendFor(path, name, ourKey)
+		backend := persist.NewEncryptedFileBackend(path, name, ourKey)
 		// The version to overwrite with, read without needing the
 		// existing document to actually decrypt -- see
-		// persist.EncryptedFileBackend.Version's doc comment. Backends
-		// that do not implement VersionReader (plain FileBackend) fall
-		// back to Load, which never fails on an undecryptable document
-		// either, since it never attempts to decrypt anything.
-		var expect int64
-		if vr, ok := backend.(persist.VersionReader); ok {
-			expect, _, err = vr.Version(ctx)
-		} else {
-			var snap persist.Snapshot
-			snap, err = backend.Load(ctx)
-			expect = snap.Version
-		}
+		// persist.EncryptedFileBackend.Version's doc comment.
+		expect, _, err := backend.Version(ctx)
 		if err != nil {
 			rollback(fmt.Sprintf("reading the current version of %s (store %q): %v", path, name, err))
 			return 1

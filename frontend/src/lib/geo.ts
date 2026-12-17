@@ -3,6 +3,7 @@
 // Wording shared by the surfaces that show #1352's country sources and
 // network owners: the Engine Room card, the IP popover, the dossier and
 // the stream's flag tooltip. Kept here so the four say it the same way.
+import { ageParts } from './format'
 import type { GeoLookup, GeoSourceName } from './types'
 
 /** Each source's name as the card and its top line write it. */
@@ -58,10 +59,6 @@ export function formatUntil(iso: string, nowMs: number): string {
   if (Number.isNaN(t)) return iso
   const s = Math.floor((t - nowMs) / 1000)
   if (s <= 0) return 'due'
-  if (s < 60) return `in ${s}s`
-  const m = Math.floor(s / 60)
-  if (m < 60) return `in ${m}m`
-  const h = Math.floor(m / 60)
-  if (h < 24) return `in ${h}h`
-  return `in ${Math.floor(h / 24)}d`
+  const { n, unit } = ageParts(s)
+  return `in ${n}${unit}`
 }

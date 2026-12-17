@@ -281,16 +281,11 @@ func (d *destSpreadDefinition) pairsFor(src string, now time.Time) ([]HostPort, 
 // the corpus would have to contain, which the Decline below reports on
 // instead).
 func (d *destSpreadDefinition) Replay(corpus Corpus, candidate Params) (Result, error) {
-	threshold := d.threshold
-	if len(candidate) > 0 {
-		validated, err := ValidateParams(destSpreadReplaySchema, candidate)
-		if err != nil {
-			return Result{}, fmt.Errorf("engine: definition %q: replay candidate params: %w", d.def.ID, err)
-		}
-		if raw, ok := validated["threshold"]; ok {
-			threshold = raw.(int)
-		}
+	overrides, err := applyReplayParams(d.def.ID, destSpreadReplaySchema, candidate)
+	if err != nil {
+		return Result{}, err
 	}
+	threshold := overrides.Int("threshold", d.threshold)
 
 	rings := map[string]*DistinctRing[string]{}
 	var (

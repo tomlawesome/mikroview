@@ -22,10 +22,11 @@ import { appState } from '../lib/state.svelte'
 import type { ClientEvent } from '../lib/types'
 import WanDoors from './WanDoors.svelte'
 import { expectTabWraps, focusedTrigger } from './dialogKit'
+import { clientEvent } from '../lib/testing/fixtures'
 
 let nextId = 1
 function event(overrides: Partial<ClientEvent>): ClientEvent {
-  return {
+  return clientEvent({
     id: nextId++,
     time: '2026-09-29T12:00:00Z',
     receivedAt: Date.now(),
@@ -36,7 +37,7 @@ function event(overrides: Partial<ClientEvent>): ClientEvent {
     chain: 'forward',
     raw: '',
     ...overrides,
-  }
+  })
 }
 
 // Gives zonesState.deviceWans exactly one entry per device, the same
@@ -85,12 +86,13 @@ describe('WanDoors', () => {
                 { label: '#12', ordinal: 12, dstPort: '443', proto: 'tcp', comment: 'web', to: { ip: '192.168.1.5', name: 'plex' }, lastSeen: undefined },
               ],
               services: null,
+              unjudged: [],
             },
           ],
         } satisfies WanDoorsResponse
       }
       return {
-        devices: [{ id: 'shed', name: '', wan, doors: [], services: [] }],
+        devices: [{ id: 'shed', name: '', wan, doors: [], services: [], unjudged: [] }],
       } satisfies WanDoorsResponse
     })
     await open()
@@ -106,7 +108,7 @@ describe('WanDoors', () => {
     // which is the case the absent line is about.
     const hostDoor = { label: '#12', ordinal: 12, dstPort: '443', proto: 'tcp', to: { ip: '192.168.1.5' } }
     vi.mocked(fetchWanDoors).mockImplementation(async (device, wan) => ({
-      devices: [{ id: device, name: 'rb5009', wan, doors: [hostDoor], services: null }],
+      devices: [{ id: device, name: 'rb5009', wan, doors: [hostDoor], services: null, unjudged: [] }],
     }))
     await open()
     expect(screen.getByTestId('wd-absent-core').textContent).toContain(
@@ -121,6 +123,7 @@ describe('WanDoors', () => {
           wan,
           doors: [hostDoor],
           services: [{ name: 'winbox', port: 8291, address: '' }],
+          unjudged: [],
         },
       ],
     }))
@@ -153,6 +156,7 @@ describe('WanDoors', () => {
             },
           ],
           services: null,
+          unjudged: [],
         },
       ],
     }))
@@ -175,6 +179,7 @@ describe('WanDoors', () => {
           wan,
           doors: [{ label: '#1', ordinal: 1, dstPort: '' }],
           services: null,
+          unjudged: [],
         },
       ],
     }))
@@ -197,6 +202,7 @@ describe('WanDoors', () => {
             { label: '#12', ordinal: 12, dstPort: '443', proto: 'tcp', to: { ip: '192.168.1.5' } },
           ],
           services: [{ name: 'winbox', port: 8291, address: '' }],
+          unjudged: [],
         },
       ],
     }))
@@ -208,23 +214,81 @@ describe('WanDoors', () => {
   it('falls back to the literal placeholder address when none is pushed', async () => {
     withDeviceWans([{ id: 'core', iface: 'ether1' }])
     vi.mocked(fetchWanDoors).mockImplementation(async (device, wan) => ({
-      devices: [{ id: device, name: 'rb5009', wan, doors: [{ label: '#5', ordinal: 5, dstPort: '22' }], services: null }],
+      devices: [{ id: device, name: 'rb5009', wan, doors: [{ label: '#5', ordinal: 5, dstPort: '22' }], services: null, unjudged: [] }],
     }))
     await open()
 
     expect(screen.getByText('nmap -Pn -p 22 your-public-address')).toBeTruthy()
   })
 
+  it('prints a pushed IPv6 address in the check as it is', async () => {
+    withDeviceWans([{ id: 'core', iface: 'ether1' }])
+    vi.mocked(fetchWanDoors).mockImplementation(async (device, wan) => ({
+      devices: [
+        {
+          id: device,
+          name: 'rb5009',
+          wan,
+          publicAddress: '2001:db8::9',
+          doors: [{ label: '#5', ordinal: 5, dstPort: '22', proto: 'tcp' }],
+          services: null,
+          unjudged: [],
+        },
+      ],
+    }))
+    await open()
+
+    expect(screen.getByTestId('wd-probe-core').textContent).toMatch(/^nmap -Pn -p 22 2001:db8::9(\s*\S)?$/)
+  })
+
+  it.each([
+    '203.0.113.9;id',
+    '$(id)',
+    '203.0.113.9 -oN x',
+    '-iL',
+    '2001:db8::1%;id',
+    'router.example.net',
+  ])('shows the placeholder, not the text, when the pushed address is %s', async (bad) => {
+    withDeviceWans([{ id: 'core', iface: 'ether1' }])
+    vi.mocked(fetchWanDoors).mockImplementation(async (device, wan) => ({
+      devices: [
+        {
+          id: device,
+          name: 'rb5009',
+          wan,
+          publicAddress: bad,
+          doors: [{ label: '#5', ordinal: 5, dstPort: '22', proto: 'tcp' }],
+          services: null,
+          unjudged: [],
+        },
+      ],
+    }))
+    await open()
+
+    expect(screen.getByTestId('wd-probe-core').textContent).toMatch(/^nmap -Pn -p 22 your-public-address(\s*\S)?$/)
+    expect(document.body.textContent).not.toContain(bad)
+  })
+
+  it('prints no check line at all when the device has no ports', async () => {
+    withDeviceWans([{ id: 'core', iface: 'ether1' }])
+    vi.mocked(fetchWanDoors).mockImplementation(async (device, wan) => ({
+      devices: [{ id: device, name: 'rb5009', wan, publicAddress: '203.0.113.9', doors: [], services: [], unjudged: [] }],
+    }))
+    await open()
+
+    expect(screen.queryByTestId('wd-probe-core')).toBeNull()
+  })
+
   it('shows the fixed caveat and the empty-device line honestly', async () => {
     withDeviceWans([{ id: 'core', iface: 'ether1' }])
     vi.mocked(fetchWanDoors).mockImplementation(async (device, wan) => ({
-      devices: [{ id: device, name: 'rb5009', wan, doors: [], services: [] }],
+      devices: [{ id: device, name: 'rb5009', wan, doors: [], services: [], unjudged: [] }],
     }))
     await open()
 
     expect(
       screen.getByText(
-        'Nothing in the pushed tables lets the internet in, and nothing arrived in the window.',
+        'Nothing in the pushed tables lets the internet in.',
       ),
     ).toBeTruthy()
     expect(
@@ -235,7 +299,7 @@ describe('WanDoors', () => {
   it('is one dialog spoken as a region, and Esc closes it', async () => {
     withDeviceWans([{ id: 'core', iface: 'ether1' }])
     vi.mocked(fetchWanDoors).mockImplementation(async (device, wan) => ({
-      devices: [{ id: device, name: 'rb5009', wan, doors: [], services: null }],
+      devices: [{ id: device, name: 'rb5009', wan, doors: [], services: null, unjudged: [] }],
     }))
     await open()
 
@@ -279,7 +343,7 @@ describe('WanDoors unjudged rules (A4-C1)', () => {
     await open()
 
     expect(screen.getByTestId('wd-empty-core').textContent).toContain(
-      'Nothing in the pushed tables lets the internet in, and nothing arrived in the window.',
+      'Nothing in the pushed tables lets the internet in.',
     )
     expect(screen.queryByTestId('wd-unjudged-core')).toBeNull()
     expect(screen.queryByText('not judged')).toBeNull()
@@ -345,7 +409,7 @@ describe('the doors sheet traps focus (#1539 C3)', () => {
   it('moves focus inside and wraps Tab and Shift+Tab at its ends', async () => {
     withDeviceWans([{ id: 'core', iface: 'ether1' }])
     vi.mocked(fetchWanDoors).mockImplementation(async (device, wan) => ({
-      devices: [{ id: device, name: 'rb5009', wan, doors: [{ label: '#12', ordinal: 12, dstPort: '443', proto: 'tcp', to: { ip: '192.0.2.5' } }], services: null }],
+      devices: [{ id: device, name: 'rb5009', wan, doors: [{ label: '#12', ordinal: 12, dstPort: '443', proto: 'tcp', to: { ip: '192.0.2.5' } }], services: null, unjudged: [] }],
     }))
     const trigger = focusedTrigger()
     render(WanDoors)

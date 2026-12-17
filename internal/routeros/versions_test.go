@@ -13,8 +13,12 @@ func TestVersionStanding(t *testing.T) {
 		// The exact string a real router sends -- live-routeros-real
 		// reads it off CHR 7.23.3.
 		{"the version the commands were verified against", "7.23.3 (stable)", StandingReviewed},
-		{"the stated floor", "7.18", StandingReviewed},
-		{"between floor and reviewed", "7.20.1", StandingReviewed},
+		{"the stated floor", "7.23", StandingReviewed},
+		{"between floor and reviewed", "7.24.1", StandingReviewed},
+		// #1601: the paste is refused by every release below 7.23.
+		{"the old floor", "7.18", StandingBelowMinimum},
+		{"old floor as a router reports it", "7.18.2 (stable)", StandingBelowMinimum},
+		{"last release the CHR paste refused", "7.22.2", StandingBelowMinimum},
 		{"older than the floor", "7.12.1", StandingBelowMinimum},
 		{"much older", "6.49.10", StandingBelowMinimum},
 		// Newer is not an error: it means nobody has read that release
@@ -26,8 +30,8 @@ func TestVersionStanding(t *testing.T) {
 		{"newer than reviewed", "9.99.99", StandingAheadOfReview},
 		{"newer major", "99.0", StandingAheadOfReview},
 		// A pre-release drops its marker rather than being ordered
-		// against one -- 7.19beta2 is treated as 7.19.
-		{"beta inside the range", "7.19beta2", StandingReviewed},
+		// against one -- 7.23beta2 is treated as 7.23.
+		{"beta inside the range", "7.23beta2", StandingReviewed},
 		// Unknown is its own answer, never a guess.
 		{"empty", "", StandingUnknown},
 		{"not a version", "stable", StandingUnknown},
@@ -78,6 +82,14 @@ func TestCompareToReviewed(t *testing.T) {
 
 // The two markers must themselves be readable and in the right order,
 // or every answer above is derived from nonsense.
+// #1601: 7.22.2 refuses the wizard's block and 7.23 enrols and pushes
+// (CHR paste check, 2026-12-01), so the floor is 7.23.
+func TestMinimumVersionIsTheFirstReleaseThatRunsTheBlock(t *testing.T) {
+	if MinimumVersion != "7.23" {
+		t.Errorf("MinimumVersion = %q, want %q", MinimumVersion, "7.23")
+	}
+}
+
 func TestVersionMarkersAreSane(t *testing.T) {
 	min, ok := parseVersion(MinimumVersion)
 	if !ok {

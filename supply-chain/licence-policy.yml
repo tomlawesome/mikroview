@@ -64,18 +64,14 @@ allow-dependencies-licenses: []
 # inheriting this review. An entry matching no shipped file fails the job
 # as stale -- delete it.
 bundled-assets:
-  - pkg:npm/qrcode@1.5.4 lib/core/qrcode.js MIT
-  # Inlined from Kazuhiko Arase's "QRCode for JavaScript" (d-project.com),
-  # modified by Ryan Day, qrcode's own author. The file's header comment
-  # (lib/core/qrcode.js, lines 15-39) states it for both: "Copyright (c)
-  # 2009 Kazuhiko Arase ... Licensed under the MIT license". The same
-  # comment notes "QR Code" is a registered trademark of DENSO WAVE -- a
-  # trademark notice, not a licence term.
   # gauntlet's common-password list (its ADR 0007): SHA-1 hashes of the
   # 10,000 most common passwords, built by gauntlet's own monthly pipeline
   # from the Have I Been Pwned Pwned Passwords range API, which places no
   # licence terms on its data (attribution voluntary; the file's header
   # gives it). The compiled file ships under gauntlet's own Apache-2.0
   # LICENSE. The .sig and the public key that checks it are gauntlet's own.
-  - pkg:golang/github.com/tomlawesome/gauntlet@v0.4.3 blocklist/embedded/top10k.txt Apache-2.0
-  - pkg:golang/github.com/tomlawesome/gauntlet@v0.4.3 blocklist/keys/pwlist-2026.pub Apache-2.0
+  # Re-read at v0.4.8: the same two embedded files (top10k.txt and its .sig)
+  # and the same key, header and LICENSE as v0.4.3; only the list was rebuilt
+  # (its "built:" line, 2026-10-03 to 2026-11-02).
+  - pkg:golang/github.com/tomlawesome/gauntlet@v0.4.8 blocklist/embedded/top10k.txt Apache-2.0
+  - pkg:golang/github.com/tomlawesome/gauntlet@v0.4.8 blocklist/keys/pwlist-2026.pub Apache-2.0

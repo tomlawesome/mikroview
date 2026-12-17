@@ -47,6 +47,7 @@ import { auditState } from '../lib/audit.svelte'
 import { appState } from '../lib/state.svelte'
 import { formatHM } from '../lib/format'
 import type { Flag, Stats } from '../lib/types'
+import { flag, statsExtras } from '../lib/testing/fixtures'
 
 // jsdom has no window.matchMedia -- the default pane is always Flags
 // (see the vi.mock comment above), which pulls in lib/viewport.svelte.ts
@@ -70,7 +71,7 @@ if (!window.matchMedia) {
 const { default: Docket } = await import('./Docket.svelte')
 
 function testFlag(overrides: Partial<Flag> = {}): Flag {
-  return {
+  return flag({
     id: 'f1',
     type: 'port_scan',
     target: '203.0.113.9',
@@ -80,7 +81,7 @@ function testFlag(overrides: Partial<Flag> = {}): Flag {
     lastSeen: '2026-01-01T00:00:00Z',
     cleared: false,
     ...overrides,
-  }
+  })
 }
 
 // #653's three tiers, as they land on the docket's own tab row: the
@@ -183,6 +184,7 @@ describe('the restart statement (#795)', () => {
 
   function statsWith(extra: Partial<Stats>): Stats {
     return {
+      ...statsExtras(),
       total: 0,
       byAction: {},
       topRules: [],
@@ -277,7 +279,10 @@ describe('the restart statement (#795)', () => {
   })
 
   it('says nothing at all when the server sends no liveSince', async () => {
-    appState.stats = statsWith({})
+    // statsExtras() sets a liveSince; an older server sends none at all.
+    const older: Partial<Stats> = statsWith({})
+    delete older.liveSince
+    appState.stats = older as Stats
     const { container } = await draw()
     expect(chip(container)).toBeNull()
   })

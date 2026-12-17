@@ -63,6 +63,7 @@
     WatchlistPermittedDest,
   } from '../lib/types'
   import type { WatchlistEntryRequest } from '../lib/api'
+  import { isMacAddress } from '../lib/addressMatch'
 
   onMount(() => {
     watchlistState.refresh().catch(() => {})
@@ -584,8 +585,6 @@
   // reach this through the shared handoff in topologyNav.svelte.ts,
   // since neither lives inside this component.
 
-  const MAC_RE = /^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$/
-
   // Best-effort "who" resolution against hosts mikroview has actually
   // observed (zonesState, #485/#627): a MAC is used as typed, a name
   // matching an observed host's label resolves to that host's IP, and
@@ -598,7 +597,7 @@
   function resolveIdentity(raw: string): WatchlistIdentity | undefined {
     const v = raw.trim()
     if (!v) return undefined
-    if (MAC_RE.test(v)) return { mac: v }
+    if (isMacAddress(v)) return { mac: v }
     const known = zonesState.zones.flatMap((z) => z.hosts).find((h) => h.label.toLowerCase() === v.toLowerCase())
     return { ip: known ? known.ip : v }
   }

@@ -45,6 +45,8 @@ function rule(over: Partial<TuneLoggingRule> = {}): TuneLoggingRule {
     everyPacket: false,
     log: false,
     logPrefix: '',
+    prefix: '',
+    renames: false,
     packets: 41230,
     bytes: 8817212,
     countersKnown: true,
@@ -95,6 +97,17 @@ describe('initialSelection', () => {
       rule({ id: 2, crossesDark: true, everyPacket: false }),
     ]
     expect(initialSelection(rules)).toEqual(new Set([2]))
+  })
+
+  // #1529 part 2: a rule still wearing the setup guide's class prefix
+  // (D|drop|) is ticked so Log every rule gives it its own name; one that
+  // is neither on a dark boundary nor in need of that is not.
+  it('ticks a rule the server says to rename, though it crosses nothing dark', () => {
+    const rules = [
+      rule({ id: 1, renames: true, crossesDark: false, everyPacket: false }),
+      rule({ id: 2, renames: false, crossesDark: false }),
+    ]
+    expect(initialSelection(rules)).toEqual(new Set([1]))
   })
 })
 

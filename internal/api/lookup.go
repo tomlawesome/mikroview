@@ -15,6 +15,8 @@ import (
 // folded into the reputation score: a datacenter label covers >10% of
 // IPv4, so turning it into suspicion belongs behind direction and
 // weighting decided elsewhere, not here.
+//
+//apitype:export ReputationResult
 type lookupResponse struct {
 	reputation.Result
 	NetClass *netClassView `json:"netClass,omitempty"`
@@ -43,17 +45,17 @@ func (s *Server) handleIPLookup(w http.ResponseWriter, r *http.Request) {
 	// down enforces exactly that while this did not (#267, Uncertain).
 	// An invariant asserted only in a comment is one nobody has to keep.
 	if s.Reputation == nil {
-		http.Error(w, "reputation lookup is not configured", http.StatusServiceUnavailable)
+		writeProblem(w, http.StatusServiceUnavailable, "reputation lookup is not configured")
 		return
 	}
 
 	result, err := s.Reputation.Lookup(r.Context(), ip)
 	if errors.Is(err, reputation.ErrNotPublic) {
-		http.Error(w, "not a public IP address", http.StatusBadRequest)
+		writeProblem(w, http.StatusBadRequest, "not a public IP address")
 		return
 	}
 	if err != nil {
-		http.Error(w, "lookup failed", http.StatusBadGateway)
+		writeProblem(w, http.StatusBadGateway, "lookup failed")
 		return
 	}
 

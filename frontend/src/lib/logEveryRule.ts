@@ -43,8 +43,12 @@ export function waitingMessage(hours: number): string {
 // into log lines -- the same flood the setup wizard's bulk block caused,
 // arrived at one rule at a time. It can still be ticked by hand, beside
 // the row's own warning.
+//
+// #1529: a rule the server says to rename -- it still wears the setup
+// guide's class prefix, D|drop|, which names every drop rule at once --
+// starts ticked too, so a render gives it its own name.
 export function initialSelection(rules: readonly TuneLoggingRule[]): Set<number> {
-  return new Set(rules.filter((r) => r.crossesDark && !r.everyPacket).map((r) => r.id))
+  return new Set(rules.filter((r) => (r.crossesDark || r.renames) && !r.everyPacket).map((r) => r.id))
 }
 
 // everyPacketNote is the warning drawn beside a rule the server flagged

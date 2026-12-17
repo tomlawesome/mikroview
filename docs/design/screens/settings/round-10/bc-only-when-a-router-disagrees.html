@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Round 10 — Only when a router disagrees (#1486)</title>
+<style>
+  :root {
+    /* app.css, verbatim -- carried from round 9 */
+    --bg: #06080e;
+    --bg-elevated: #0f1422;
+    --bg-hover: rgba(160, 185, 230, 0.08);
+    --border: rgba(160, 185, 230, 0.13);
+    --hair-2: rgba(160, 185, 230, 0.26);
+    --fg: #e9eefb;
+    --fg-muted: #97a4c4;
+    --fg-dim: #55628a;
+    --accent: #9db8e8;
+    --alarm: #ff5470;
+    --now: #e8b05a;
+    --accept: #3ecf7e;
+    --caution: #e8e04d;
+    --font-sans: -apple-system, 'Segoe UI', system-ui, Roboto, sans-serif;
+    --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 15px;
+    color: var(--fg);
+    background:
+      radial-gradient(1100px 600px at 75% -15%, rgba(80, 115, 205, 0.07), transparent 60%),
+      var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------- sheet chrome (not part of the app), round 8 verbatim ---------- */
+  .concept {
+    position: sticky; top: 0; z-index: 90;
+    display: flex; gap: 14px; align-items: baseline;
+    padding: 8px 22px;
+    background: rgba(6, 8, 14, 0.96);
+    border-bottom: 1px solid var(--border);
+    font-size: 11px; color: var(--fg-dim);
+  }
+  .concept b { color: var(--accent); letter-spacing: 0.14em; font-weight: 650; }
+  .concept a { color: var(--accent); margin-left: auto; }
+  .scene { border-bottom: 1px solid var(--hair-2); padding: 0 0 30px; }
+  .scene-tag {
+    position: sticky; top: 33px; z-index: 80;
+    padding: 7px 22px;
+    background: rgba(6, 8, 14, 0.94);
+    border-bottom: 1px solid var(--border);
+    font-size: 11px; color: var(--fg-muted);
+  }
+  .scene-tag b { color: var(--accent); font-family: var(--font-mono); font-weight: 600; margin-right: 4px; }
+  .sheet { width: min(1180px, 94%); margin: 26px auto 0; }
+  .anno {
+    width: min(1180px, 94%); margin: 16px auto 0;
+    font-size: 11.5px; line-height: 1.55; color: var(--fg-muted);
+    border-left: 2px solid var(--accent); padding: 2px 0 2px 12px;
+  }
+  .anno b { color: var(--fg); font-weight: 600; }
+  .cuts { display: flex; gap: 40px; align-items: flex-start; flex-wrap: wrap; }
+  .cutlab { display: flex; gap: 10px; align-items: baseline; margin-bottom: 10px; }
+  .gapabove { margin-top: 30px; }
+
+  /* ---------- round 8 verbatim: the .lab, the text action, the pill ---------- */
+  .lab {
+    font-family: var(--font-mono); font-size: 9px; font-weight: 600;
+    letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-dim);
+  }
+  .olink {
+    background: none; border: none; padding: 0;
+    font-size: inherit; font-family: inherit;
+    color: var(--accent); cursor: pointer;
+    text-decoration: underline; text-decoration-color: transparent;
+  }
+  .olink:hover { text-decoration-color: currentColor; }
+  .olink.quiet { color: var(--fg-dim); }
+  .olink.quiet:hover { color: var(--accent); }
+  .p {
+    font-family: var(--font-mono); font-size: 10.5px;
+    color: var(--fg-muted); background: transparent;
+    border: 1px solid var(--border); border-radius: 999px;
+    padding: 2px 11px 2px 9px; cursor: pointer; line-height: 16px;
+  }
+  .p i { font-style: normal; color: var(--accent); margin-right: 6px; font-weight: 700; }
+  .p:hover { color: var(--fg); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .p.live { color: var(--fg); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+  /* device outline only -- a phone, not a panel */
+  .phone {
+    width: 390px; border: 1px solid var(--border); border-radius: 22px;
+    padding: 14px 12px; background: var(--bg);
+  }
+
+  /* ---------- the settings card, EngineRoom.svelte verbatim ---------- */
+  .og {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .og h3 {
+    margin: 0 0 6px;
+    font-size: 10px; font-weight: 650;
+    letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--fg-dim);
+  }
+  .stsection + .stsection {
+    margin-top: 14px; padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+  /* the groups either side, named and not redrawn */
+  .stub { opacity: 0.55; }
+  .stub p { margin: 0; font-size: 12px; color: var(--fg-dim); }
+
+  /* ---------- the panel's head, ConfigUpgrade.svelte verbatim ---------- */
+  .head { display: flex; align-items: flex-start; gap: 12px; padding-top: 2px; }
+  .intro { margin: 0; max-width: 92ch; font-size: 13px; color: var(--fg-muted); line-height: 1.5; }
+  .intro b { color: var(--fg); font-weight: 600; }
+  .intro code { font-family: var(--font-mono); font-size: 12px; color: var(--fg); }
+  .close {
+    flex-shrink: 0; margin-left: auto;
+    border-radius: 5px; padding: 2px 8px; line-height: 1; font-size: 16px;
+    background: transparent; border: 1px solid var(--border); color: var(--fg-muted);
+    cursor: pointer;
+  }
+  .close:hover { color: var(--fg); border-color: var(--fg-muted); }
+
+  /* ---------- the block: the wizard's paste idiom, as built ---------- */
+  .blockhead { display: flex; align-items: baseline; gap: 10px; margin-bottom: 7px; }
+  .paste { display: flex; align-items: stretch; }
+  pre.script {
+    flex: 1; min-width: 0; margin: 0; padding: 12px;
+    background: var(--bg);
+    border: 1px solid var(--border); border-right: none;
+    border-radius: 6px 0 0 6px;
+    font-family: var(--font-mono); font-size: 12px; line-height: 1.5;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+    color: var(--fg);
+    max-height: calc(26 * 1.5em + 24px); overflow-y: auto;
+  }
+  pre.script .c { color: var(--fg-muted); }
+  pre.script .y { color: var(--fg); }
+  pre.script .fresh { animation: land 0.9s ease-out; }
+  @keyframes land {
+    from { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+    to { background: transparent; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    pre.script .fresh { animation: none; }
+  }
+  button.copy {
+    border-radius: 0 5px 5px 0; padding: 7px 13px; font-size: 13px;
+    background: transparent; border: 1px solid var(--border);
+    color: var(--fg-muted); cursor: pointer; align-self: stretch;
+    font-family: var(--font-sans);
+  }
+  button.copy:hover { color: var(--fg); border-color: var(--fg-muted); }
+
+
+  /* ---------- the config group, ConfigCard.svelte and EngineRoom.svelte verbatim ---------- */
+  .stsection.wide { display: grid; grid-template-columns: 560px 1fr; column-gap: 40px; align-items: start; }
+  .stsection.wide > h3 { grid-column: 1 / -1; }
+  .wleft { grid-column: 1; min-width: 0; }
+  .wrows { grid-column: 2; min-width: 0; }
+  .oghint { margin: 2px 0 0; font-size: 11.5px; font-style: italic; color: var(--fg-dim); line-height: 1.5; }
+  .orow { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 7px 0; font-size: 12px; }
+  .orow + .orow { margin-top: 3px; }
+  .orow > span:first-child { color: var(--fg-dim); flex: none; }
+  .orow .ov { color: var(--fg-muted); text-align: right; overflow-wrap: anywhere; }
+  .orow .ov b { color: var(--fg); font-weight: 600; }
+  .orow .ov .olink { margin-left: 10px; }
+  .full { grid-column: 1 / -1; min-width: 0; }
+
+  /* ---------- new this round: the inside list ---------- */
+  .inlist { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .own .inlist { border-top: none; padding-top: 0; }
+  .nrow, .ncols {
+    display: grid; column-gap: 14px; align-items: baseline;
+    grid-template-columns: 14px 190px minmax(0, 1fr) 210px;
+    grid-template-areas: 'cb nm wh st';
+    padding: 6px 10px 6px 13px; font-size: 12.5px;
+  }
+  .ncols { padding-bottom: 8px; margin-bottom: 6px; border-bottom: 1px solid var(--border); }
+  .ncols .lab:nth-child(1) { grid-area: nm; }
+  .ncols .lab:nth-child(2) { grid-area: wh; }
+  .ncols .lab:nth-child(3) { grid-area: st; justify-self: end; }
+  .nrow { border-radius: 0 4px 4px 0; }
+  label.nrow { cursor: pointer; }
+  label.nrow:hover { background: color-mix(in srgb, var(--bg-hover) 55%, transparent); }
+  .nrow.on { background: var(--bg-hover); box-shadow: inset 3px 0 0 var(--accent); }
+  .nrow > * { min-width: 0; }
+  .cbx {
+    grid-area: cb; align-self: center; appearance: none; -webkit-appearance: none;
+    width: 14px; height: 14px; margin: 0; border: 1px solid var(--hair-2); border-radius: 3px;
+    background: transparent; cursor: pointer; display: grid; place-content: center;
+  }
+  .cbx:checked { background: var(--accent); border-color: var(--accent); }
+  .cbx:checked::after {
+    content: ''; width: 8px; height: 4px; margin-top: -2px;
+    border-left: 2px solid var(--bg); border-bottom: 2px solid var(--bg); transform: rotate(-45deg);
+  }
+  .cbx:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .nm { grid-area: nm; font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--fg); white-space: nowrap; }
+  .nm.words { font-family: var(--font-sans); font-weight: 400; color: var(--fg-muted); }
+  .nm.words { white-space: normal; }
+  .nrow.builtin .nm { grid-column: nm-start / wh-end; }
+  .wh { grid-area: wh; color: var(--fg-muted); }
+  .wh.none { color: var(--fg-dim); }
+  .wh code { font-family: var(--font-mono); font-size: 11.5px; color: var(--fg); }
+  .st { grid-area: st; justify-self: end; font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-muted); white-space: nowrap; }
+  .st.out { color: var(--fg); }
+  .nhead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 0 10px 5px 13px; margin-top: 16px; }
+  .nhead .n { color: var(--fg-muted); }
+  .nhead .cap { font-size: 11.5px; color: var(--fg-dim); }
+  .nnote { margin: 8px 0 0; padding: 0 10px 0 13px; font-size: 11.5px; color: var(--fg-dim); line-height: 1.5; max-width: 96ch; }
+  .nnote code { font-family: var(--font-mono); font-size: 11px; color: var(--fg-muted); }
+  .blockwrap { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+  .blockhead { font-size: 12px; color: var(--fg-muted); flex-wrap: wrap; }
+  .blockhead code { font-family: var(--font-mono); font-size: 11.5px; color: var(--fg); }
+
+  /* ---------- BC only: the notice, in the setup-drift line's caution ink ---------- */
+  .notice { margin-top: 10px; padding: 10px 12px 10px 13px; border: 1px solid var(--border); border-radius: 6px; box-shadow: inset 3px 0 0 var(--caution); }
+  .notice p { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--fg-muted); max-width: 104ch; }
+  .notice p b { color: var(--caution); font-weight: 600; }
+  .notice code { font-family: var(--font-mono); font-size: 11.5px; color: var(--fg); }
+  .notice .acts { display: flex; gap: 18px; margin-top: 8px; font-size: 12px; flex-wrap: wrap; }
+  .notice .blockwrap { margin-top: 12px; padding-top: 12px; }
+
+  /* ---------- 390 px ---------- */
+  .vP.stsection.wide { display: block; }
+  .vP .wrows { margin-top: 8px; }
+  .vP .nrow { grid-template-columns: 14px minmax(0, 1fr) auto; grid-template-areas: 'cb nm st' '. wh wh'; row-gap: 2px; column-gap: 10px; padding: 8px 6px 8px 9px; }
+  .vP .ncols { display: none; }
+  .vP .nhead, .vP .nnote { padding-left: 9px; padding-right: 6px; }
+  .vP pre.script { font-size: 10.5px; padding: 10px; }
+  .vP button.copy { padding: 7px 9px; }
+  .vP .nrow.builtin .nm { grid-column: nm; }
+  .vP .orow { flex-wrap: wrap; }
+  .vP .notice pre.script { font-size: 10px; padding: 8px; }
+  .vP .notice { padding: 10px 10px 10px 12px; }
+
+</style>
+</head>
+<body>
+
+<div class="concept">
+  <b>ROUND 10 · BC</b>
+  <span>Only when a router disagrees: Settings says nothing about inside networks until a router carries one the file does not list; then one notice (#1486)</span>
+  <a href="index.html">round 10 index</a>
+</div>
+
+<section class="scene" id="s1">
+  <div class="scene-tag"><b>s1</b> a home with only private networks: nothing listed, nothing to suggest</div>
+  <div class="sheet"><div class="og"><div class="stsection stub"><h3>new settings</h3><p>Nothing new — the group above, not redrawn</p></div><div class="stsection panel" data-cfg='{"v": "C"}'></div><div class="stsection stub"><h3>keys</h3><p>2 keys — the group below, not redrawn</p></div></div></div>
+  <p class="anno"><b>Nothing is added.</b> The config group is as built. What counts as inside stays in the file and the configuration reference.</p>
+</section>
+
+<section class="scene" id="s2">
+  <div class="scene-tag"><b>s2</b> four networks listed in config.yaml; rb5009 carries two more that are not</div>
+  <div class="sheet"><div class="og"><div class="stsection stub"><h3>new settings</h3><p>Nothing new — the group above, not redrawn</p></div><div class="stsection panel" data-cfg='{"listed": true, "more": true, "v": "C"}'></div><div class="stsection stub"><h3>keys</h3><p>2 keys — the group below, not redrawn</p></div></div></div>
+  <p class="anno"><b>One notice, only when a router and the file disagree.</b> It names the networks and what follows from leaving them out. Because it is a warning, it needs a way to say “leave me alone”, and MikroView has to remember that answer.</p>
+</section>
+
+<section class="scene" id="s3">
+  <div class="scene-tag"><b>s3</b> one suggestion ticked, and a router that sends no WAN list</div>
+  <div class="sheet"><div class="cutlab"><span class="lab">the lines to add</span></div><div class="og"><div class="stsection stub"><h3>new settings</h3><p>Nothing new — the group above, not redrawn</p></div><div class="stsection panel" data-cfg='{"listed": true, "more": true, "open": true, "ticked": ["198.51.100.96/27"], "v": "C"}'></div><div class="stsection stub"><h3>keys</h3><p>2 keys — the group below, not redrawn</p></div></div><div class="gapabove"></div><div class="cutlab"><span class="lab">rb5009 sends no WAN list</span></div><div class="og"><div class="stsection stub"><h3>new settings</h3><p>Nothing new — the group above, not redrawn</p></div><div class="stsection panel" data-cfg='{"listed": true, "more": true, "nowan": true, "open": true, "v": "C"}'></div><div class="stsection stub"><h3>keys</h3><p>2 keys — the group below, not redrawn</p></div></div></div>
+  <p class="anno"><b>The lines to add open inside the notice</b>, all of them at once. Second card: a router with no <code>WAN</code> list shows nothing at all, so the operator cannot tell “nothing to suggest” from “cannot tell”.</p>
+</section>
+
+<section class="scene" id="s4">
+  <div class="scene-tag"><b>s4</b> at 390 px</div>
+  <div class="sheet"><div class="cuts"><div><div class="cutlab"><span class="lab">390 px</span></div><div class="phone"><div class="og"><div class="stsection panel" data-cfg='{"listed": true, "more": true, "open": true, "phone": true, "ticked": [], "v": "C"}'></div></div></div></div></div></div>
+  <p class="anno"><b>At 390 px</b> the notice is the group's last block.</p>
+</section>
+
+<script>
+  // Every scene is the same panel mounted with a different starting
+  // state, so every scene is live: show, hide, tick, copy.
+  //   data-cfg: { v: 'A'|'B'|'C', phone: bool,
+  //               listed: bool   (config.yaml lists home networks),
+  //               more: bool     (routers carry unlisted non-WAN networks),
+  //               nowan: bool    (rb5009 sends no WAN interface list),
+  //               ticked: [..], open: bool }
+  const LISTED = [
+    { n: '198.51.100.0/27', w: ['rb5009', 'bridge1'] },
+    { n: '198.51.100.32/27', w: ['rb5009', 'vlan20'] },
+    { n: '198.51.100.160/27', w: ['hap-ax3', 'bridge1'] },
+    { n: '2001:db8:1::/48', w: null },
+  ];
+  const MORE = [
+    { n: '198.51.100.96/27', w: ['rb5009', 'vlan30'] },
+    { n: '198.51.100.128/27', w: ['rb5009', 'wg0'] },
+  ];
+  const WAN = { n: '192.0.2.0/29', w: ['rb5009', 'ether1'] };
+
+  function mount(root) {
+    const cfg = JSON.parse(root.dataset.cfg);
+    const listed = cfg.listed ? LISTED : [];
+    const more = cfg.more && !cfg.nowan ? MORE : [];
+    const st = { ticked: new Set(cfg.ticked || []), open: !!cfg.open, copied: false, gone: false };
+    const where = (w) => (w ? `${w[0]} · <code>${w[1]}</code>` : 'no router reports it');
+
+    function rows() {
+      const builtin = `<div class="nrow builtin"><span class="nm words">private, loopback and link-local addresses, built in</span>
+        <span class="st">always inside</span></div>`;
+      const mine = listed.map((r) => `<div class="nrow"><span class="nm">${r.n}</span>
+        <span class="wh${r.w ? '' : ' none'}">${where(r.w)}</span><span class="st">inside · config.yaml</span></div>`).join('');
+      let sug = '';
+      if (more.length) {
+        sug = `<div class="nhead"><span class="lab">on your routers, not listed <span class="n">· ${more.length}</span></span>
+          <span class="cap">not private, and not on a WAN interface. MikroView counts them as outside until you list them.</span></div>`
+          + more.map((r) => {
+            const on = st.ticked.has(r.n);
+            return `<label class="nrow${on ? ' on' : ''}"><input class="cbx" type="checkbox" data-n="${r.n}"${on ? ' checked' : ''} aria-label="add ${r.n}">
+              <span class="nm">${r.n}</span><span class="wh">${where(r.w)}</span>
+              <span class="st out">${on ? 'in the block below' : 'outside today'}</span></label>`;
+          }).join('')
+          + `<p class="nnote">Left out: <code>${WAN.n}</code> on ${WAN.w[0]} <code>${WAN.w[1]}</code>, which is in that router's <code>WAN</code> interface list. A suggestion is only ever a line to copy: nothing here changes how addresses are sorted.</p>`;
+      } else if (cfg.nowan) {
+        sug = `<p class="nnote">rb5009 has no interface list named <code>WAN</code>, so MikroView cannot tell which of its networks face the internet. Nothing is suggested from it.</p>`;
+      } else if (cfg.v === 'B') {
+        sug = `<p class="nnote">${listed.length ? 'Every other network on your routers is private or on a WAN interface.' : 'Every network on your routers is private or on a WAN interface, so there is nothing to list.'}</p>`;
+      }
+      return `<div class="ncols"><span class="lab">network</span><span class="lab">where your routers have it</span><span class="lab">counts as</span></div>`
+        + builtin + mine + sug;
+    }
+
+    function block() {
+      const picked = more.filter((r) => st.ticked.has(r.n));
+      if (!picked.length) return '';
+      const lines = ['<span class="c">networks:</span>', '<span class="c">  home:</span>']
+        .concat(listed.map((r) => `<span class="c">    - ${r.n}</span>`))
+        .concat(picked.map((r) => `<span class="y">    - ${r.n}  # ${r.w[0]} ${r.w[1]}</span>`));
+      return `<div class="blockwrap"><div class="blockhead">
+          <span>${listed.length ? 'Replace <code>networks:</code> in <code>config.yaml</code> with this' : 'Add this to <code>config.yaml</code>, at the top level'}, in the file or in the config editor, then restart MikroView.</span>
+        </div>
+        <div class="paste"><pre class="script" tabindex="0" aria-label="networks.home with the ticked networks added">${lines.join('\n')}</pre>
+          <button type="button" class="copy" data-act="copy">${st.copied ? 'Copied' : 'Copy'}</button></div></div>`;
+    }
+
+    function configRows(extra) {
+      return `<h3>config</h3>
+        <div class="wleft"><p class="oghint">Check and update config.yaml here. MikroView checks it as you type and gives you the result as a download; it never changes the file on disk itself.</p></div>
+        <div class="wrows">
+          <div class="orow"><span>file</span><span class="ov">/etc/mikroview/config.yaml</span></div>
+          <div class="orow"><span>written by</span><span class="ov">MikroView 0.7.1</span></div>
+          <div class="orow"><span>schema</span><span class="ov">8 · this version reads 8</span></div>
+          <div class="orow"><span>snapshots</span><span class="ov">3 kept (the last 10 are kept)</span></div>
+          ${extra || ''}
+          <div class="orow"><span>editor</span><span class="ov"><button type="button" class="olink">Open the editor</button></span></div>
+        </div>`;
+    }
+
+    function render() {
+      root.classList.toggle('vP', !!cfg.phone);
+      if (cfg.v === 'A') {
+        root.classList.add('wide');
+        const can = listed.length || more.length || cfg.nowan;
+        let v = listed.length ? `private ranges and ${listed.length} listed` : 'private ranges only';
+        if (more.length) v += ` · <b>${more.length} more on your routers</b>`;
+        const line = `<div class="orow"><span>inside networks</span><span class="ov">${v}${can
+          ? `<button type="button" class="olink" data-act="open" aria-expanded="${st.open}">${st.open ? 'hide' : 'show'}</button>` : ''}</span></div>`;
+        root.innerHTML = configRows(line) + (st.open && can ? `<div class="full inlist">${rows()}${block()}</div>` : '');
+      } else if (cfg.v === 'B') {
+        root.classList.add('own');
+        root.innerHTML = `<h3>inside and outside</h3>
+          <p class="oghint">Which addresses count as inside your network. Filters, detections and each router's WAN follow this, and only outside addresses are looked up for country and reputation. The list is set in config.yaml.</p>
+          <div class="inlist" style="margin-top:12px">${rows()}${block()}</div>`;
+      } else {
+        root.classList.add('wide');
+        let n = '';
+        if (more.length && !st.gone) {
+          const names = more.map((r) => `<code>${r.n}</code> (${r.w[1]})`).join(' and ');
+          n = `<div class="full notice"><p><b>${more.length} networks on rb5009 count as outside.</b> ${names} are not private and not on its WAN interface, and <code>networks.home</code> does not list them. Their devices are sorted as outside and looked up for country and reputation.</p>
+            <div class="acts"><button type="button" class="olink" data-act="open" aria-expanded="${st.open}">${st.open ? 'hide the lines' : 'show the lines to add'}</button>
+            <button type="button" class="olink quiet" data-act="gone">they are outside, stop telling me</button></div>${st.open ? block() : ''}</div>`;
+        }
+        root.innerHTML = configRows('') + n;
+      }
+    }
+
+    root.addEventListener('click', (e) => {
+      const act = e.target.dataset && e.target.dataset.act;
+      if (act === 'open') { st.open = !st.open; if (cfg.v === 'C') more.forEach((r) => st.ticked.add(r.n)); render(); }
+      if (act === 'gone') { st.gone = true; render(); }
+      if (act === 'copy') {
+        const pre = root.querySelector('pre.script');
+        if (navigator.clipboard) navigator.clipboard.writeText(pre.textContent).catch(() => {});
+        st.copied = true; render();
+      }
+    });
+    root.addEventListener('change', (e) => {
+      const n = e.target.dataset && e.target.dataset.n;
+      if (!n) return;
+      if (e.target.checked) st.ticked.add(n); else st.ticked.delete(n);
+      st.copied = false; render();
+    });
+    if (cfg.v === 'C' && st.open) more.forEach((r) => st.ticked.add(r.n));
+    render();
+  }
+  document.querySelectorAll('[data-cfg]').forEach(mount);
+
+</script>
+</body>
+</html>

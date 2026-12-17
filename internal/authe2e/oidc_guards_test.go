@@ -111,7 +111,8 @@ func TestSSOLinkSessionChangedMidFlowLinksNeitherAccount(t *testing.T) {
 	wantStatus(t, "sign-in as a", r, 200)
 	loc := linkURL(t, c, a.pass, "")
 
-	// The same browser signs in as b.
+	// The same browser, which b uses too, signs in as b.
+	c.carry(c.carried() + "." + b.kept())
 	r = c.post("/api/auth/login", map[string]string{"username": b.name, "password": b.pass})
 	wantStatus(t, "sign-in as b in the same browser", r, 200)
 	r = c.post("/api/auth/login/factor", map[string]string{"code": b.recovery(t)})

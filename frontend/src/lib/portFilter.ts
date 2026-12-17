@@ -11,6 +11,7 @@
 // width; every other rib is one thin grey line. A door is drawn from
 // policy and is never counted as traffic.
 import type { PortCandidate, PortDoor, PortRib } from './api'
+import { expandPortList } from './portMatch'
 
 /** The selection the pill carries. `proto` empty means either. */
 export interface PortSelection {
@@ -20,7 +21,9 @@ export interface PortSelection {
 
 /**
  * parsePortList reads the picker's text field: a comma-separated list of
- * ports and ranges, the same grammar RouterOS takes in a dst-port.
+ * ports and ranges, the same grammar RouterOS takes in a dst-port, read
+ * by lib/portMatch.ts's expandPortList (#1509). An empty field is no
+ * selection rather than an error.
  *
  * Returns null for anything it cannot read whole. Refusing the list
  * rather than taking the parseable half is the point: a map filtered to
@@ -28,44 +31,13 @@ export interface PortSelection {
  * the operator's own words.
  */
 export function parsePortList(text: string): number[] | null {
-  const trimmed = text.trim()
-  if (trimmed === '') return []
-  const out: number[] = []
-  const seen = new Set<number>()
-  for (const raw of trimmed.split(',')) {
-    const part = raw.trim()
-    if (part === '') continue
-    const dash = part.indexOf('-')
-    if (dash > 0) {
-      const lo = Number(part.slice(0, dash).trim())
-      const hi = Number(part.slice(dash + 1).trim())
-      if (!isPort(lo) || !isPort(hi) || hi < lo || hi - lo > MAX_PORTS) return null
-      for (let p = lo; p <= hi; p++) {
-        if (!seen.has(p)) {
-          seen.add(p)
-          out.push(p)
-        }
-      }
-      continue
-    }
-    const n = Number(part)
-    if (!isPort(n)) return null
-    if (!seen.has(n)) {
-      seen.add(n)
-      out.push(n)
-    }
-  }
-  if (out.length > MAX_PORTS) return null
-  return out.sort((a, b) => a - b)
+  if (text.trim() === '') return []
+  return expandPortList(text, MAX_PORTS)
 }
 
 // Mirrors internal/api's maxSelectedPorts. The server refuses past it
 // too; this one is here so the field can say no without a round trip.
 const MAX_PORTS = 64
-
-function isPort(n: number): boolean {
-  return Number.isInteger(n) && n >= 1 && n <= 65535
-}
 
 /**
  * portLabel is what the pill reads -- `445/tcp`. Several ports read as

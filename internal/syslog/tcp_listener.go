@@ -8,13 +8,13 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net"
-	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/tomlawesome/mikroview/internal/ipscope"
 	"github.com/tomlawesome/mikroview/internal/logging"
 )
 
@@ -518,6 +518,8 @@ func activeRejectedConfiguredHostsSnapshot(window time.Duration, now time.Time) 
 }
 
 // ListenerStats is a snapshot of syslog listener saturation.
+//
+//apitype:export SyslogListenerStats
 type ListenerStats struct {
 	InUse                 int    `json:"inUse"`
 	Capacity              int    `json:"capacity"`
@@ -572,6 +574,8 @@ type ListenerStats struct {
 
 // LossCounterStats is one counter's entry in LossStats -- see LossStats
 // and lossCounterStats.
+//
+//apitype:export IngestLossCounter
 type LossCounterStats struct {
 	// Recent is the current episode's count -- how many times this
 	// counter has moved since it last went quiet for longer than its
@@ -620,6 +624,8 @@ type LossCounterStats struct {
 
 // LossStats is ListenerStats.Loss's shape -- issue #1015 (plus
 // Duplicate, added by #1234).
+//
+//apitype:export SyslogIngestLoss
 type LossStats struct {
 	Dropped            LossCounterStats `json:"dropped"`
 	RejectedConfigured LossCounterStats `json:"rejectedConfigured"`
@@ -972,13 +978,12 @@ func remoteHost(conn net.Conn) string {
 // normaliseHost puts an address into the one form the configured-source
 // set is keyed on, so "::ffff:192.0.2.1" from a dual-stack listener and
 // "192.0.2.1" from config.yaml are the same device -- the same
-// normalisation device.Registry already applies to its own source keys.
+// normalisation device.Registry applies to its own source keys
+// (ipscope.Canonical). The trim in front is this listener's own: a host
+// that is not an address still loses its padding here, where Canonical
+// would return it as given.
 func normaliseHost(host string) string {
-	host = strings.TrimSpace(host)
-	if addr, err := netip.ParseAddr(host); err == nil {
-		return addr.Unmap().String()
-	}
-	return host
+	return ipscope.Canonical(strings.TrimSpace(host))
 }
 
 // rfc3164HeaderLen reports how many bytes at the start of data form a
@@ -1089,6 +1094,17 @@ func looksLikeBSDTimestamp(data []byte) bool {
 		isDigit(data[13]) && isDigit(data[14])
 }
 
+// headerScanWorkCounting and headerScanWorkCount let a test measure the
+// PRI '>' scan's work (bytes examined) instead of its wall-clock time --
+// nil-cost in production: one atomic load per rfc3164HeaderLen call,
+// false unless a test turns counting on. See the ratio test in
+// tcp_listener_test.go, which does the O(n) vs O(n^2) regression check
+// this way so a busy host can't make it flake on scheduling noise.
+var (
+	headerScanWorkCounting atomic.Bool
+	headerScanWorkCount    atomic.Int64
+)
+
 // nextHeaderStart returns the offset of the next valid RFC3164 header
 // in data at or after from, or -1 if none is found. Linear in
 // len(data)-from: rfc3164HeaderLen's cheap first-byte reject only skips
@@ -1101,17 +1117,6 @@ func looksLikeBSDTimestamp(data []byte) bool {
 // rescanning pending's already-checked prefix each time (see
 // headerScanned in its own read loop), so a large message built from
 // many small reads is scanned once in total, not once per read.
-// headerScanWorkCounting and headerScanWorkCount let a test measure the
-// PRI '>' scan's work (bytes examined) instead of its wall-clock time --
-// nil-cost in production: one atomic load per rfc3164HeaderLen call,
-// false unless a test turns counting on. See the ratio test in
-// tcp_listener_test.go, which does the O(n) vs O(n^2) regression check
-// this way so a busy host can't make it flake on scheduling noise.
-var (
-	headerScanWorkCounting atomic.Bool
-	headerScanWorkCount    atomic.Int64
-)
-
 func nextHeaderStart(data []byte, from int) int {
 	for i := from; i < len(data); i++ {
 		if rfc3164HeaderLen(data[i:]) >= 0 {

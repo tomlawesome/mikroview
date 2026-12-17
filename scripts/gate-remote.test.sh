@@ -6,19 +6,12 @@
 # checks its shape instead: it parses, and it contains the tidy step
 # #1387 added (both prune commands, the non-fatal guard, the log prefix).
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$HERE/gate-remote.sh"
 
 fail=0
-check() {
-  if [ "$1" = "$2" ]; then
-    echo "ok - $3"
-  else
-    echo "FAIL - $3: expected [$2] got [$1]"
-    fail=1
-  fi
-}
 has() {  # has <pattern> <label>
   if grep -qF -- "$1" "$SCRIPT"; then
     echo "ok - $2"
@@ -30,7 +23,7 @@ has() {  # has <pattern> <label>
 
 set +e
 bash -n "$SCRIPT"
-check "$?" "0" "gate-remote.sh parses (bash -n)"
+check_eq "$?" "0" "gate-remote.sh parses (bash -n)"
 set -e
 
 has "docker image prune -f" "prunes dangling images (no -a, so the tagged image stays)"
@@ -73,19 +66,19 @@ has "[--shards N | --shard i/N]" "the usage string mentions --shard"
 set +e
 out="$("$SCRIPT" --shard 9/2 2>&1)"; rc=$?
 set -e
-check "$rc" "2" "--shard with i>8 exits 2"
+check_eq "$rc" "2" "--shard with i>8 exits 2"
 grep -qF "must be i/N with 1 <= i <= N <= 8" <<< "$out" && echo "ok - out-of-range --shard names the rule" || { echo "FAIL - out-of-range --shard names the rule: $out"; fail=1; }
 
 set +e
 out="$("$SCRIPT" --shard 2/1 2>&1)"; rc=$?
 set -e
-check "$rc" "2" "--shard with index > count exits 2"
+check_eq "$rc" "2" "--shard with index > count exits 2"
 grep -qF "exceeds the shard count" <<< "$out" && echo "ok - --shard 2/1 is refused as index-exceeds-count" || { echo "FAIL - --shard 2/1 is refused as index-exceeds-count: $out"; fail=1; }
 
 set +e
 out="$("$SCRIPT" --shards 2 --shard 1/2 2>&1)"; rc=$?
 set -e
-check "$rc" "2" "--shards and --shard together exits 2"
+check_eq "$rc" "2" "--shards and --shard together exits 2"
 grep -qF "pick one" <<< "$out" && echo "ok - --shards and --shard together is refused" || { echo "FAIL - --shards and --shard together is refused: $out"; fail=1; }
 
 exit "$fail"

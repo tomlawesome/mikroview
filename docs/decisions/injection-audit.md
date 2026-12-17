@@ -18,7 +18,7 @@ classic injection classes inapplicable rather than mitigated:
 | Class | Status |
 |---|---|
 | SQL injection | No SQL. The event store is an in-memory ring; `Query` is struct-field comparison, not a query language. Postgres (#131) will need this revisited. |
-| Command injection | No `os/exec` anywhere in the module. |
+| Command injection | No `os/exec` in the shipped binary. The one use is the build-time generator `scripts/apitypes` (see "scripts/apitypes, 2026-12-10" below). |
 | XSS | No `{@html}`, `innerHTML`, `eval`, or `new Function`. Svelte escapes interpolated text by default, so untrusted event data renders as text. |
 | Path traversal | Static assets are served by `http.FileServer(http.FS(embed.FS))`; net/http cleans and rejects traversal before the FS sees a path. |
 | Open redirect / header injection | The only user-influenced redirect is `?ssoError=<code>`, and `code` is one of eight compile-time constants. |
@@ -234,3 +234,39 @@ last-writer-wins as data loss), while a different half of the same area
 -- a shared temp filename -- turned out to be real and was fixed. The
 retraction was written up rather than the finding quietly disappearing,
 which is the only reason the real defect was still findable.
+
+## scripts/apitypes, 2026-12-10 (#1530)
+
+The front-end type generator is the first `os/exec` in the module's non-test code, and
+`injection_sinks_test.go` exempts exactly `scripts/apitypes/load.go`
+from it. It is a developer and CI tool (`go run ./scripts/apitypes`,
+run by `lint:go` and `scripts/precheck.sh`), never built into the
+shipped binary, and takes no network or request input. It runs one
+command: the program `go` with constant flags (`list -e -export -deps
+-json=...`) and, after `--`, the package patterns given on its own
+command line, defaulting to `./...`. No shell parses anything, so there
+is no control plane for a value to reach; whoever can choose the
+patterns can already run `go` directly. The generator writes only the
+file named by `-o`.
+
+## Pushed comments are sanitised, not refused, 2026-12-11 (#1632)
+
+Since #1510 an unsafe character (`textcheck.UnsafeRune`: control,
+format, line or paragraph separator) in any pushed field refused the
+whole page, so one rule comment with a line break hid every rule that
+router pushed. The `comment` field alone is now relaxed: the decoder
+(`internal/ingest`, `commentCleaner`) replaces each such character with
+one U+FFFD before `validate` runs, and marks the record
+`commentAltered`. Every other field keeps the refusal: its shape is
+fixed, so an unsafe character there is a broken or hostile sender.
+
+The protections of #1510 still hold. The replacement happens at
+decode, so no unsafe character reaches RouterState, the browser, an
+export or the audit trail. The log gets one line per page with counts,
+never the comment. No command finds a rule by a cleaned comment, since
+it is not the router's text: `matcherFor` in `internal/api/tunelogging.go`
+and `frontend/src/lib/wizardTune.ts` use the rule's id or refuse, and a
+cleaned comment takes no part in another rule's uniqueness test. The
+rune set is the one `textcheck` refuses, which `logging.Printable`
+also replaces (along with invalid bytes); there is no second list. A router cannot set the marker
+itself: the decoder overwrites whatever arrives in it.
