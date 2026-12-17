@@ -174,10 +174,14 @@ func TestSealedDirDeleteBranches(t *testing.T) {
 		t.Error("Delete of an unremovable entry succeeded")
 	}
 
-	// No lock file can be made in a read-only directory.
-	if err := SealedDirCollection(readOnlyDir(t), "s", key).Delete(ctx, "k"); err == nil {
-		t.Error("Delete in a read-only directory succeeded")
-	}
+	// No lock file can be made in a read-only directory. In its own subtest
+	// because readOnlyDir skips when permission bits are not enforced, and a
+	// skip in the body of the test would take every check after it with it.
+	t.Run("read-only directory", func(t *testing.T) {
+		if err := SealedDirCollection(readOnlyDir(t), "s", key).Delete(ctx, "k"); err == nil {
+			t.Error("Delete in a read-only directory succeeded")
+		}
+	})
 	// The directory is a file: lock cannot be opened.
 	if err := SealedDirCollection(notADir(t), "s", key).Delete(ctx, "k"); err == nil {
 		t.Error("Delete with a file as directory succeeded")
@@ -194,11 +198,13 @@ func TestSealedDirRemoveStaleTempsBranches(t *testing.T) {
 	if _, err := SealedDirCollection(notADir(t), "s", key).RemoveStaleTemps(0); err == nil {
 		t.Error("file as directory succeeded")
 	}
-	// Listing works but the lock cannot be created.
-	ro := readOnlyDir(t)
-	if _, err := SealedDirCollection(ro, "s", key).RemoveStaleTemps(0); err == nil {
-		t.Error("read-only directory without a lock file succeeded")
-	}
+	// Listing works but the lock cannot be created. Subtest, so readOnlyDir's
+	// skip cannot swallow the stale-temp checks below it.
+	t.Run("read-only directory", func(t *testing.T) {
+		if _, err := SealedDirCollection(readOnlyDir(t), "s", key).RemoveStaleTemps(0); err == nil {
+			t.Error("read-only directory without a lock file succeeded")
+		}
+	})
 
 	dir := filepath.Join(t.TempDir(), "records")
 	c := SealedDirCollection(dir, "s", key)
@@ -313,10 +319,14 @@ func TestFileBackendSaveErrorBranches(t *testing.T) {
 	if _, err := NewFileBackend(filepath.Join(notADir(t), "sub", "s.json")).Save(ctx, []byte("x"), 0); err == nil {
 		t.Error("Save under a file succeeded")
 	}
-	// Read-only directory: no lock file.
-	if _, err := NewFileBackend(filepath.Join(readOnlyDir(t), "s.json")).Save(ctx, []byte("x"), 0); err == nil {
-		t.Error("Save into a read-only directory succeeded")
-	}
+	// Read-only directory: no lock file. Subtest, so readOnlyDir's skip cannot
+	// take the directory-store and conflict checks below it with it -- those
+	// are the contract this test exists for.
+	t.Run("read-only directory", func(t *testing.T) {
+		if _, err := NewFileBackend(filepath.Join(readOnlyDir(t), "s.json")).Save(ctx, []byte("x"), 0); err == nil {
+			t.Error("Save into a read-only directory succeeded")
+		}
+	})
 	// The store path is a directory: reading it is a real error, not a conflict.
 	dpath := filepath.Join(t.TempDir(), "s.json")
 	if err := os.Mkdir(dpath, 0o700); err != nil {
@@ -332,24 +342,61 @@ func TestFileBackendSaveErrorBranches(t *testing.T) {
 		t.Errorf("expect set but no file: %v", err)
 	}
 	v, err := b.Save(ctx, []byte("one"), 0)
-	if err != nil || v != contentVersion([]byte("one")) {
-		t.Fatalf("first save: v=%d err=%v", v, err)
+	if err != nil {
+		t.Fatalf("first save: %v", err)
 	}
-	if _, err := b.Save(ctx, []byte("two"), 0); !errors.Is(err, ErrConflict) {
-		t.Errorf("create over existing: %v", err)
+	// Against what Load reports, not against contentVersion's current output:
+	// the contract is that the version Save hands back is the one a later
+	// Load sees, so a change of hash function should not fail this.
+	snap, err := b.Load(ctx)
+	if err != nil || snap.Version != v || string(snap.Payload) != "one" {
+		t.Fatalf("after first save: v=%d snap=%+v err=%v", v, snap, err)
 	}
-	if _, err := b.Save(ctx, []byte("two"), v+1); !errors.Is(err, ErrConflict) {
-		t.Errorf("stale version: %v", err)
+
+	// Each conflict must also leave the stored bytes alone. A Save that wrote
+	// and then reported a conflict would otherwise pass every check here.
+	for _, tc := range []struct {
+		name   string
+		expect int64
+	}{
+		{"create over existing", 0},
+		{"stale version", v + 1},
+	} {
+		if _, err := b.Save(ctx, []byte("two"), tc.expect); !errors.Is(err, ErrConflict) {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+		if snap, err := b.Load(ctx); err != nil || string(snap.Payload) != "one" || snap.Version != v {
+			t.Errorf("%s changed the store: snap=%+v err=%v", tc.name, snap, err)
+		}
 	}
-	if _, err := b.Save(ctx, []byte("two"), v); err != nil {
+
+	v2, err := b.Save(ctx, []byte("two"), v)
+	if err != nil {
 		t.Errorf("matching version: %v", err)
+	}
+	if snap, err := b.Load(ctx); err != nil || string(snap.Payload) != "two" || snap.Version != v2 {
+		t.Errorf("after matching save: snap=%+v err=%v", snap, err)
 	}
 }
 
-func TestContentVersionIsNeverZero(t *testing.T) {
-	for _, d := range [][]byte{nil, []byte("a"), []byte("b")} {
-		if contentVersion(d) <= 0 {
-			t.Errorf("contentVersion(%q) <= 0", d)
+// contentVersion's own guarantee is that equal bytes give equal versions,
+// different bytes give different ones, and none of them is zero -- zero is
+// what Save reads as "no file yet". The `v == 0` guard inside it cannot be
+// reached from a test (it needs an FNV hash whose low 63 bits are all zero),
+// so this does not claim to cover it.
+func TestContentVersionIsStableDistinctAndNonZero(t *testing.T) {
+	seen := map[int64][]byte{}
+	for _, d := range [][]byte{nil, {}, []byte("a"), []byte("b"), []byte("one"), []byte("two")} {
+		got := contentVersion(d)
+		if got <= 0 {
+			t.Errorf("contentVersion(%q) = %d, want positive", d, got)
 		}
+		if again := contentVersion(d); again != got {
+			t.Errorf("contentVersion(%q) is not stable: %d then %d", d, got, again)
+		}
+		if prev, dup := seen[got]; dup && string(prev) != string(d) {
+			t.Errorf("contentVersion(%q) collides with contentVersion(%q)", d, prev)
+		}
+		seen[got] = d
 	}
 }
