@@ -486,3 +486,10 @@ paths = [
     '''^docs/configuration\.md$''',
     '''^frontend/package-lock\.json$''',
 ]
+
+[[allowlists]]
+description = "the Glass licence's own copyright line, reproduced in the generated notices because the theme pack ships under it: a licence must name its copyright holder, and a notices file must carry the licence verbatim (#1765)"
+targetRules = ["private-surname"]
+paths = [
+    '''^THIRD-PARTY-NOTICES\.md$''',
+]
