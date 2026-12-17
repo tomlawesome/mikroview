@@ -47,7 +47,7 @@ func readDirCapped(dir string) ([]os.DirEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // read-only handle: a close error loses nothing
 	entries, err := f.ReadDir(collectionListCap + 1)
 	if err != nil && len(entries) == 0 && !errors.Is(err, io.EOF) {
 		return nil, err
@@ -255,7 +255,7 @@ func (c *SealedDir) Load(ctx context.Context, key string, maxBytes int64) ([]byt
 		}
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // read-only handle: a close error loses nothing
 	fi, err := f.Stat()
 	if err != nil {
 		return nil, err
@@ -378,13 +378,19 @@ func (c *SealedDir) RemoveStaleTemps(olderThan time.Duration) (int, error) {
 	return removed, firstErr
 }
 
-func syncDir(dir string) error {
+func syncDir(dir string) (err error) {
 	// #nosec G304 -- the configured directory.
 	d, err := os.Open(dir)
 	if err != nil {
 		return err
 	}
-	defer d.Close()
+	defer func() {
+		// A failed close after a good sync is still reported, but never
+		// replaces the sync's own error.
+		if cerr := d.Close(); err == nil {
+			err = cerr
+		}
+	}()
 	if err := d.Sync(); err != nil && !errors.Is(err, syscall.EINVAL) {
 		return err
 	}

@@ -473,7 +473,7 @@ func TestAPutForAnAccountRemovedMidUploadIs401AndStoresNothing(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the PUT never answered")
 	}
-	if keys, _ := f.spy.Collection.Keys(context.Background()); len(keys) != 0 {
+	if keys, _ := f.spy.Keys(context.Background()); len(keys) != 0 {
 		t.Errorf("an image was stored for an account that no longer exists: %v", keys)
 	}
 }
@@ -533,7 +533,7 @@ func TestAPutRacingTheAdminsAccountDeleteLeavesNoRecord(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the account delete never answered")
 	}
-	if keys, _ := f.spy.Collection.Keys(context.Background()); len(keys) != 0 {
+	if keys, _ := f.spy.Keys(context.Background()); len(keys) != 0 {
 		t.Errorf("an image survived the account's deletion: %v", keys)
 	}
 	if _, err := f.gs.Get(context.Background(), u.ID); !errors.Is(err, persist.ErrNotFound) {

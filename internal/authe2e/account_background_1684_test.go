@@ -34,6 +34,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -507,19 +508,7 @@ func acctHold(t *testing.T, c *client, declared int) net.Conn {
 }
 
 func itoa(n int) string {
-	return strings.TrimSpace(strings.Replace(string(rune('0')), "0", "", 0) + intStr(n))
-}
-
-func intStr(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var b []byte
-	for n > 0 {
-		b = append([]byte{byte('0' + n%10)}, b...)
-		n /= 10
-	}
-	return string(b)
+	return strconv.Itoa(n)
 }
 
 // Admission: two uploads admitted (one decoding, one waiting); a third

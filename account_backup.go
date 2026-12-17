@@ -114,7 +114,7 @@ func accountDirHasRecords(dir string) bool {
 	if err != nil {
 		return false
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // read-only directory handle: a close error loses nothing
 	for {
 		entries, err := f.ReadDir(16)
 		for _, e := range entries {
