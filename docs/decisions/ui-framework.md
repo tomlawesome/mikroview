@@ -88,11 +88,6 @@ it presupposes exactly this floor; nothing about it is prejudged here.
 
 ## The bundle budget moves with this decision
 
-Superseded 2026-12-18: there is no bundle budget. The owner removed the
-gate and its script -- it blocked merges over the README quoting a stale
-size, which is not a material bug. The rest of this section is the record
-of what it used to be.
-
 The 92,000-byte gzip gate was set on #462 as ~15% headroom over the
 pre-reshape bundle. The owner's ruling (2026-08-23): it is a tripwire
 against drift, not a design ceiling. This change resets

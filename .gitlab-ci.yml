@@ -43,6 +43,31 @@ include:
     ref: 7430d171259104c4623040c2360699585d601bf5  # private-details/v4
     file: scripts/private-details/ci-template.yml
 
+# What blocks a merge is what would be genuinely bad to release, and the test
+# for each is harm rather than tidiness: secrets and personal data, because the
+# GitHub mirror is public and the only remedy is a rotation; a licence we cannot
+# ship, because that cannot be patched out afterwards; a known vulnerability
+# reachable in the binary or fixable in the image we publish; code that does not
+# build, run or install; behaviour broken for a user; and a wrong version on a
+# release. Everything else runs on every pipeline and reports as allow_failure,
+# so a red advisory job stays visible without stopping a release (owner,
+# 2026-12-18: "Running some tests as non-blocking in the background is fine.
+# It's good to test but block more selectively on what is actually genuinely bad
+# to release.").
+#
+# Paperwork does not block, however well-intentioned: a stale notices file, a
+# broken docs anchor, an unrecorded CI image pin, duplicate code, unused
+# exports, lint, the flake log's bookkeeping. Nor do static-analysis advisories
+# with false positives (semgrep, gosec, npm-audit, trivy over the filesystem and
+# config) -- govulncheck and trivy over the published image are the two that
+# fire only on a real, fixable hole in what ships, and those two block.
+#
+# Two blocking jobs here are genuinely borderline and are kept deliberately:
+# gate:scripts mixes live-app checks with unit tests of this repo's own
+# tooling, and the gate:scenarios shards cost about 97 core-minutes and flake
+# under runner load. The scenarios stay because they are the only thing that
+# has ever caught the UI defects this project actually shipped; the answer to a
+# flaking scenario is scripts/quarantine.txt, not unblocking the gate.
 stages:
   - readiness
   - lint
@@ -690,6 +715,7 @@ policy:release-surfaces:
 # unreachable base passes with a note rather than guarding nothing.
 lint:changed-paths-guard:
   stage: lint
+  allow_failure: true
   tags: [light]
   image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:
@@ -788,6 +814,7 @@ private-details:
 # git at all.
 lint:script-tests:
   stage: lint
+  allow_failure: true
   tags: [light]
   image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:
@@ -825,6 +852,7 @@ lint:script-tests:
 
 lint:go:
   stage: lint
+  allow_failure: true
   # #1537: uses no other job's output, so it starts at once.
   needs:
     - {job: release_readiness, optional: true}
@@ -871,6 +899,7 @@ lint:go:
 # are meant to be testing. Move all of them together, or the split reopens.
 lint:frontend:
   stage: lint
+  allow_failure: true
   # #1537: uses no other job's output, so it starts at once.
   needs:
     - {job: release_readiness, optional: true}
@@ -923,6 +952,7 @@ lint:frontend:
 # entrypoint, so the script runs as in any other job; find stands in for
 # git ls-files because the checkout is all there is and the image has no git.
 lint:shellcheck:
+  allow_failure: true
   extends: .lint_report
   image: ${CI_IMAGE_CACHE_DOCKERHUB}/koalaman/shellcheck-alpine:v0.11.0@sha256:9955be09ea7f0dbf7ae942ac1f2094355bb30d96fffba0ec09f5432207544002
   <<: *dev_or_mr_code
@@ -940,6 +970,7 @@ lint:shellcheck:
 # off because security:gosec runs it). GOPRIVATE comes from the global
 # variables, as for lint:go.
 lint:golangci:
+  allow_failure: true
   extends: .lint_report
   image: ${CI_IMAGE_CACHE_DOCKERHUB}/golangci/golangci-lint:v2.15.0@sha256:fbfcfd12a6f8d7f1b97b3362ca80fc2a244d46863148c73cb88e7793af96c481
   <<: [*dev_or_mr_code, *git_safe]
@@ -957,6 +988,7 @@ lint:golangci:
 # checkout's *.py files (ruff skips what .gitignore ignores). The -alpine image
 # has a shell; its default command is ruff, which the script replaces.
 lint:ruff:
+  allow_failure: true
   extends: .lint_report
   image: ${CI_IMAGE_CACHE_GHCR}/astral-sh/ruff:0.17.4-alpine@sha256:7a717be3a7cfbef698a9b99e1555add93ec6b195242fe273997683e49b051f51
   <<: *dev_or_mr_code
@@ -973,6 +1005,7 @@ lint:ruff:
 # knip on frontend/ (unused files, exports and dependencies), configured by
 # frontend/knip.jsonc; an exact-version devDependency, installed with npm ci.
 lint:knip:
+  allow_failure: true
   extends: .lint_report
   image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
   <<: [*dev_or_mr_code_frontend, *npm_cache]
@@ -997,6 +1030,7 @@ lint:knip:
 # every installed package's registry signature and provenance attestation and
 # fails the job if one is invalid.
 lint:jscpd:
+  allow_failure: true
   extends: .lint_report
   image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
   <<: [*dev_or_mr_code_frontend, *npm_cache]
@@ -1027,6 +1061,11 @@ lint:jscpd:
 
 lint:supply-chain-pins:
   stage: lint
+  # Non-blocking (owner, 2026-12-18). The control against a hijacked CI image
+  # is the SHA in the image reference, which is already there; this file is the
+  # review log for those SHAs. It also fails on a recorded pin CI no longer
+  # uses, which is pure bookkeeping. Neither is a reason to stop a release.
+  allow_failure: true
   # #1537: uses no other job's output, so it starts at once.
   needs:
     - {job: release_readiness, optional: true}
@@ -1125,6 +1164,7 @@ test:go:
 
 test:go-docs:
   stage: test
+  allow_failure: true
   # #1645: a merge request into batch-a or batch-b skips test:go (batch
   # intake: the heavy jobs run once, on the batch-to-dev merge request), so
   # a README or docs/ edit could break a Go test that asserts on that text
@@ -1245,15 +1285,19 @@ test:frontend:no-pack:
 # (tools/docs/check-anchors.mjs) rides along because it is a node one-liner
 # with nowhere better to live.
 #
-# The JS bundle budget (#462) was here and is gone, script and all (owner,
-# 2026-12-18): it blocked a merge over the README quoting a stale size,
-# which is not a material bug. Nothing checks the bundle's size now.
+# Non-blocking (owner, 2026-12-18). All three checks here are paperwork:
+# THIRD-PARTY-NOTICES.md being one entry stale, a broken docs anchor, and the
+# bundle's gzip size drifting from the figure README quotes. None of them harm
+# a user and all three are fixable in a patch. The licence risk that would be
+# genuinely bad to release -- taking on a dependency whose terms we cannot
+# ship -- is security:licence-policy's, and that one blocks.
 #
 # node plus Go in one image: the notices generator needs both. The Go
 # toolchain is the official tarball, pinned to go.mod's version; Debian's
 # packaged Go is too old to read this module.
 test:build-checks:
   stage: test
+  allow_failure: true
   # #1537: uses no other job's output, so it starts at once.
   needs:
     - {job: release_readiness, optional: true}
@@ -1292,6 +1336,7 @@ test:build-checks:
     - (cd frontend && npm ci --ignore-scripts && npm run build)
     - node tools/licenses/generate-notices.mjs --check
     - node tools/docs/check-anchors.mjs
+    - node frontend/scripts/check-bundle-budget.mjs
 
 # Postgres integration (#131), ported from GitHub's ci.yml (#942). Same
 # image and the same TLS-only shape: internal/persist refuses any
@@ -2064,6 +2109,7 @@ gate:scenarios:pack:
 gate:scenarios:pack:variants:
   <<: [*git_safe]
   stage: gate
+  allow_failure: true
   tags: [light]
   image: $CI_REGISTRY_IMAGE/live-check:$CI_COMMIT_REF_SLUG
   timeout: 30m
@@ -2254,6 +2300,7 @@ gate:scripts:
 # its usual few minutes; the limit only matters when it does.
 perf:promotion:
   stage: gate
+  allow_failure: true
   tags: [big]
   image: $CI_REGISTRY_IMAGE/live-check:$CI_COMMIT_REF_SLUG
   <<: *git_safe
@@ -2376,6 +2423,7 @@ perf:promotion:
 
 security:semgrep:
   stage: security
+  allow_failure: true
   # #1537: uses no other job's output, so it starts at once.
   needs:
     - {job: release_readiness, optional: true}
@@ -2449,6 +2497,7 @@ security:semgrep:
 
 security:gosec:
   stage: security
+  allow_failure: true
   # #1537: uses no other job's output, so it starts at once.
   needs:
     - {job: release_readiness, optional: true}
@@ -2559,6 +2608,7 @@ security:govulncheck:
 # replays it forever.
 security:fuzz:
   stage: security
+  allow_failure: true
   tags: [light]
   image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
   <<: [*dev_or_mr_code_heavy, *git_safe]
@@ -2580,6 +2630,7 @@ security:fuzz:
 # checked against a download.
 security:zizmor:
   stage: security
+  allow_failure: true
   tags: [light]
   image: node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d
   needs:
@@ -2606,6 +2657,7 @@ security:zizmor:
 
 security:npm-audit:
   stage: security
+  allow_failure: true
   # #1537: uses no other job's output, so it starts at once.
   needs:
     - {job: release_readiness, optional: true}
@@ -2813,6 +2865,7 @@ security:gitleaks:
     when: [runner_system_failure, api_failure]
 
 security:trivy-fs:
+  allow_failure: true
   extends: .trivy
   # #1537: uses no other job's output, so it starts at once.
   needs:
@@ -2851,6 +2904,7 @@ security:trivy-fs:
 # which, unlike .trivyignore, can scope an ignore to one file, so a check
 # waived for a workstation fixture still runs on the shipped Dockerfile.
 security:trivy-config:
+  allow_failure: true
   extends: .trivy
   # #1537: uses no other job's output, so it starts at once.
   needs:
@@ -3375,6 +3429,7 @@ record:upgrade-fixture:
 check:upgrade-fixture-recorder:
   extends: .dind
   stage: test
+  allow_failure: true
   needs:
     - job: build:image
       artifacts: true
@@ -3479,6 +3534,7 @@ sign:release-digest:
 # GitLab's shallow default.
 check:upgrade-fixture-recorded:
   stage: sync
+  allow_failure: true
   tags: [light]
   image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:
