@@ -143,11 +143,22 @@ Both legs run all twelve. Where a check reads differently per leg it says so.
 - Passes: it exits 0.
 - Fails: it exits non-zero. Each of its `FAIL:` lines is repeated in this
   check's message, in order, so the summary carries them.
+- Since 2026-12-18 the script has two levels, and only `FAIL:` is one of them.
+  Documentation drift -- a stale screenshot, a broken relative link, an uncut
+  changelog heading, a missing review record -- prints as `DRIFT:` and does
+  not fail the script, so it does not reach this check's message either. Read
+  the job's own log for those. Two checks still print `FAIL:` and still stop a
+  release: a pending-disclosure marker from an earlier version's review
+  record, and hardening settings that differ between `install.sh` and
+  `deploy/docker-compose.yml`.
 - Message: `FAIL: release-surfaces: {n} surface check(s) failed: {each FAIL line, joined with '; '} -- fix each as it says, on the batch; make release-surfaces runs it alone`
 - Past failure: v0.6.0, pipeline 1349 on !1071: `policy:release-surfaces`
   found `docs/screenshots/stream-dark.png` stale. That job already ran early;
   what changes is that nothing else starts while it is red.
-  `policy:release-surfaces` stays as it is.
+  `policy:release-surfaces` stays as it is. That particular failure would not
+  stop a release now -- a stale screenshot is drift (owner, 2026-12-18: "why
+  would screenshots block a release?") -- but it is still detected and still
+  named, so the next release can clear it.
 
 ### 7. `release-audit`
 

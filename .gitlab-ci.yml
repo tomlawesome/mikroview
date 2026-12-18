@@ -719,7 +719,12 @@ policy:release-surfaces:
 # unreachable base passes with a note rather than guarding nothing.
 lint:changed-paths-guard:
   stage: lint
-  allow_failure: true
+  # Blocking, unlike the other bookkeeping checks: this one decides whether
+  # the blocking jobs run at all. It fails when a code path is in neither
+  # rules list, and a change touching only such a path -- paired with a README
+  # edit, say -- would skip every code job and merge with nothing having
+  # tested it. Report-only here means the gap ships quietly, which is the one
+  # failure this check exists to prevent.
   tags: [light]
   image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:
@@ -906,6 +911,23 @@ lint:go:
 # `live-check.Dockerfile` shipped 26, so every frontend check ran two majors
 # behind the runtime the image actually uses -- which is the thing the checks
 # are meant to be testing. Move all of them together, or the split reopens.
+# Blocking, and one of the few things that genuinely must be: a `resolved`
+# entry for the theme pack writes the pack registry's address into
+# frontend/package-lock.json, which is mirrored publicly, and no later patch
+# un-publishes an address. It ran inside lint:frontend until 2026-12-18, when
+# that job became report-only and took this with it. Nothing else runs this
+# script. It needs no install -- it reads package.json and the lock file.
+lint:pack-lock:
+  stage: lint
+  tags: [light]
+  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+  needs:
+    - {job: release_readiness, optional: true}
+  <<: *dev_or_mr_code_frontend
+  script:
+    - cd frontend
+    - node scripts/check-pack-lock.mjs
+
 lint:frontend:
   stage: lint
   allow_failure: true
@@ -921,11 +943,10 @@ lint:frontend:
     # node:test suites that no other job runs, so they run here.
     - node --test scripts/chr-watch/*.test.js scripts/ci-reuse-inputs.test.js scripts/ci-reuse-gate.test.js
     - cd frontend
-    # #1761 (ai/glass ADR-0002): the pack's lock entry is a version and an
-    # integrity hash only. A `resolved` entry would write the registry's
-    # address into this publicly mirrored file; relock with npm's
-    # omit-lockfile-registry-resolved set in the user configuration.
-    - node scripts/check-pack-lock.mjs
+    # check-pack-lock.mjs used to run here. It moved to lint:pack-lock when
+    # this job became report-only: it is the only thing standing between the
+    # pack registry's address and a publicly mirrored lock file, and a
+    # published address cannot be taken back.
     - !reference [.pack_registry, script]
     - npm ci --ignore-scripts
     # #1761: without the pack (an optional dependency) the tests that
