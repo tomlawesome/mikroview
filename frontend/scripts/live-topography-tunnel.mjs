@@ -26,7 +26,7 @@
 // plausible in isolation, and the same interface drawn twice in one
 // scene is the fault this guards.
 
-import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH } from './live-browser.mjs'
+import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH, dockOut } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -109,7 +109,7 @@ async function waitForTunnelNode() {
   await page
     .waitForFunction(
       () =>
-        [...document.querySelectorAll('[data-card="topography"] .n-name')].some(
+        [...document.querySelectorAll('.card[data-card="topography"] .n-name')].some(
           (n) => n.textContent?.trim() === 'WireGuard',
         ),
       null,
@@ -124,16 +124,17 @@ async function waitForTunnelNode() {
 // (zonesState/tunnelsState/etc, gated on appState.devices) fires fresh
 // on this first navigation -- no reload needed to see the tables pushed
 // above.
+await dockOut(page)
 await page.click('.rail-name >> text=Topography')
 // Round 49 deleted the lens row; the overlay pills are what is left of
 // it, and they mount with the map's own furniture, so waiting on them
 // is the same "the map is up" signal the lens row used to give.
-await page.waitForSelector('[data-card="topography"] [aria-label="Map overlays"]', { timeout: 10000 })
-await waitForSettle(page, '[data-card="topography"] .camera')
+await page.waitForSelector('.card[data-card="topography"] [aria-label="Map overlays"]', { timeout: 10000 })
+await waitForSettle(page, '.card[data-card="topography"] .camera')
 await waitForTunnelNode()
 
 const node = await page.evaluate(() => {
-  const card = document.querySelector('[data-card="topography"]')
+  const card = document.querySelector('.card[data-card="topography"]')
   if (!card) return null
   const name = [...card.querySelectorAll('.n-name')].find((n) => n.textContent?.trim() === 'WireGuard')
   const g = name?.parentElement
@@ -212,13 +213,14 @@ check(
 // (the visit above), so unlike the first visit this one genuinely needs
 // a reload to see the router's changed answer.
 await page.reload()
+await dockOut(page)
 await page.click('.rail-name >> text=Topography')
-await page.waitForSelector('[data-card="topography"] [aria-label="Map overlays"]', { timeout: 10000 })
-await waitForSettle(page, '[data-card="topography"] .camera')
+await page.waitForSelector('.card[data-card="topography"] [aria-label="Map overlays"]', { timeout: 10000 })
+await waitForSettle(page, '.card[data-card="topography"] .camera')
 await waitForTunnelNode()
 
 const down = await page.evaluate(() => {
-  const card = document.querySelector('[data-card="topography"]')
+  const card = document.querySelector('.card[data-card="topography"]')
   const name = [...card.querySelectorAll('.n-name')].find((n) => n.textContent?.trim() === 'WireGuard')
   const g = name?.parentElement
   return {

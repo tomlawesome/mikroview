@@ -28,6 +28,8 @@ const SECTION_TARGETS = {
   // #1354: the banner's "history is off but files are on disk" entry
   // lands on the disk group, whose section already carries this id.
   'engineroom/disk': { view: 'engineroom', anchor: 'diskg' },
+  // #1686: the Glass pane's "in Settings" link lands on the theme section.
+  'engineroom/theme': { view: 'engineroom', anchor: 'engineroom-theme' },
 } as const satisfies Record<string, { view: View; anchor: string }>
 
 export type SectionId = keyof typeof SECTION_TARGETS

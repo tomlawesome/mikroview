@@ -15,7 +15,7 @@
 // claimed, does what it did, and is absent from the scenes it does not
 // belong to. Only the claimed place changed.
 
-import { session, feedSyslog, check, goTo, done, waitForStreamRows } from './live-browser.mjs'
+import { session, feedSyslog, check, goTo, done, waitForStreamRows, dockOut, STATUS } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 // Events in the buffer, so the controls have something to act on and
@@ -93,9 +93,11 @@ check(
   (await page.$$(`${CARD} .scene-bar .hand-btn`)).length === 0,
   'no stream toggle rode back onto the scene bar',
 )
+// The chrome is the scene bar's, or under the top dock (#1747) the dock's.
+await dockOut(page)
 check(
-  await page.isVisible(`${CARD} .scene-bar .account button.chip`),
-  'the account chip is still on the bar -- the chrome stays where it was',
+  await page.locator(`${STATUS} .account button.chip`).first().isVisible(),
+  'the account chip is still in the chrome -- the chrome stays where it was',
 )
 
 // --- Metrics carries a bare bar and no hand at all ------------------------
@@ -105,8 +107,9 @@ check(
   (await page.$$(`${CARD} .whisper`)).length === 0,
   'and so is the whisper it rides on',
 )
+await dockOut(page)
 check(
-  await page.isVisible(`${CARD} .scene-bar .account button.chip`),
+  await page.locator(`${STATUS} .account button.chip`).first().isVisible(),
   'while the account chip is still there -- the chrome travels, the controls do not',
 )
 

@@ -23,7 +23,7 @@
 // pair the city-wide wall escalates, the same wording and the same code
 // path either way.
 
-import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
 
 // The one host that sends the unplanned, no-rule-label traffic below --
 // its own IP, not shared with any of the accepted-traffic hosts, so
@@ -50,9 +50,10 @@ check(!!DEVICE, `the instance reports the device events arrive from (${DEVICE})`
 async function toDistrictStop() {
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.reload()
+  await dockOut(page)
   await page.click('.rail-name >> text=Topography')
-  await page.waitForSelector('[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
-  const slider = page.locator('[data-card="topography"] .altitude input[type="range"]')
+  await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
+  const slider = page.locator('.card[data-card="topography"] .altitude input[type="range"]')
   await slider.fill('5') // the district stop; the seven-stop axis is clients 0 .. street 6 (#869)
   await new Promise((r) => setTimeout(r, 900)) // the stop change is a 620ms camera tween
 }
@@ -89,13 +90,13 @@ if (!prePushed) {
   // Round 49 (#1016) took the shouted LOGGED / DARK / NO RULES PUSHED
   // off the plaque; `no rule table pushed` stayed, dim and lower case,
   // because it is a different fact from dark (City.svelte ~2237).
-  const preText = await page.locator('[data-card="topography"] .city').textContent()
+  const preText = await page.locator('.card[data-card="topography"] .city').textContent()
   check(preText.includes('no rule table pushed'), 'before any push, a district plaque says plainly that no rule table has been pushed yet')
 
-  const plate = page.locator('[data-card="topography"] .city .plate').first()
+  const plate = page.locator('.card[data-card="topography"] .city .plate').first()
   check((await plate.getAttribute('aria-label'))?.includes('no rule table has been pushed yet') ?? false, 'the district itself says why, not just the plaque')
 
-  const preGates = await page.locator('[data-card="topography"] .city [data-gate]').count()
+  const preGates = await page.locator('.card[data-card="topography"] .city [data-gate]').count()
   check(preGates === 0, `before any push the walls stand with no gates (${preGates} gate posts)`)
 } else {
   // safe: real state branch (an earlier scenario already pushed), not a swallowed failure
@@ -184,7 +185,7 @@ await toDistrictStop()
 // And with a table pushed, the one accept rule on it opens a gate the
 // city actually draws -- the other half of the count above, so neither
 // reading can go quiet without the other going red.
-const gatePosts = await page.locator('[data-card="topography"] .city [data-gate]').count()
+const gatePosts = await page.locator('.card[data-card="topography"] .city [data-gate]').count()
 check(gatePosts > 0, `the pushed accept rule opens a gate the city draws (${gatePosts} gate posts)`)
 
 // --- The no-rule-label pair, read off its own host (#969) ------------------
@@ -194,7 +195,7 @@ check(gatePosts > 0, `the pushed accept rule opens a gate the city draws (${gate
 // building, so every one of them is tried in turn rather than assuming
 // the first is the right one.
 async function standOn(cid) {
-  const firstDistrict = page.locator('[data-card="topography"] .city .plate[tabindex="0"]')
+  const firstDistrict = page.locator('.card[data-card="topography"] .city .plate[tabindex="0"]')
   await firstDistrict.focus()
   let found = false
   for (let d = 0; d < 6 && !found; d++) {
@@ -214,8 +215,8 @@ async function standOn(cid) {
   // Standing sets City.svelte's `stand` state synchronously, and
   // `data-stop` is derived straight from it, so waiting for the
   // attribute is exact rather than a guess at how long standing takes.
-  await page.waitForSelector('[data-card="topography"] .city[data-stop="street"]', { timeout: 10000 })
-  return page.locator('[data-card="topography"] .city')
+  await page.waitForSelector('.card[data-card="topography"] .city[data-stop="street"]', { timeout: 10000 })
+  return page.locator('.card[data-card="topography"] .city')
 }
 
 // The composer names the rule, and #1035 put its door on the standing
@@ -225,12 +226,12 @@ async function standOn(cid) {
 // building opens its card whether or not the keyboard walk left the
 // focus on it.
 async function draftFrom(cid) {
-  await page.locator(`[data-card="topography"] .city [data-cid="${cid}"]`).first().hover()
-  const draft = page.locator('[data-card="topography"] .city .bcard.hcard [data-draft-rule]')
+  await page.locator(`.card[data-card="topography"] .city [data-cid="${cid}"]`).first().hover()
+  const draft = page.locator('.card[data-card="topography"] .city .bcard.hcard [data-draft-rule]')
   await draft.first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => {})
   if ((await draft.count()) === 0) return null
   await draft.first().click()
-  const composer = page.locator('[data-card="topography"] .city .composer')
+  const composer = page.locator('.card[data-card="topography"] .city .composer')
   await composer.first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => {})
   if ((await composer.count()) === 0) return null
   return (await composer.first().textContent()) ?? ''
@@ -284,13 +285,13 @@ check(
 await page.keyboard.press('Escape')
 // composerOpen flips synchronously (City.svelte), so waiting for the
 // card to detach is exact rather than a guess at the closing tween.
-await page.waitForSelector('[data-card="topography"] .city .composer', { state: 'detached', timeout: 5000 })
+await page.waitForSelector('.card[data-card="topography"] .city .composer', { state: 'detached', timeout: 5000 })
 
 // And the road itself says only the plain word: the rule's name is the
 // card's to carry, not the drawing's (#991, #1036).
-await page.locator('[data-card="topography"] .altitude input[type="range"]').fill('3') // the city stop
+await page.locator('.card[data-card="topography"] .altitude input[type="range"]').fill('3') // the city stop
 await new Promise((r) => setTimeout(r, 900)) // the stop change is a 620ms camera tween
-const cityText = (await page.locator('[data-card="topography"] .city').textContent()) ?? ''
+const cityText = (await page.locator('.card[data-card="topography"] .city').textContent()) ?? ''
 check(cityText.includes('dropped'), 'at the city stop the refused road carries the plain mark')
 check(
   !cityText.includes('caught by'),

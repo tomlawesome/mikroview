@@ -44,7 +44,7 @@
 //     banner instead and wait for a click, never reloading on its own
 //     (7a), and the click must be the thing that finally moves it on.
 
-import { session, check, done, upgradeServer, completeSecondFactor, goTo } from './live-browser.mjs'
+import { session, check, done, upgradeServer, completeSecondFactor, goTo, dockAway } from './live-browser.mjs'
 
 const { page } = await session()
 
@@ -245,6 +245,8 @@ check(!busyTabReloaded, '7a: a busy tab never reloads on its own')
 const busyFieldValue = await page.inputValue('input.rule', { timeout: 5000 }).catch(() => null)
 check(busyFieldValue === 'freshness-busy', `the busy field it would have lost still holds its text (${JSON.stringify(busyFieldValue)})`)
 
+// The dock the last navigation left open lies over the banner: move off it, as a person does.
+await dockAway(page)
 await page.getByRole('button', { name: 'reload' }).click()
 
 check(await waitForReload(), "the banner's own reload button is what finally moves the tab on")

@@ -154,7 +154,7 @@
 
   const LANE_INKS = ['var(--lane-lan)', 'var(--lane-srv)', 'var(--lane-iot)', 'var(--lane-guest)', 'var(--lane-5)']
   const VERDICT: Record<RoadKind, string> = { a: 'var(--accept)', d: 'var(--drop)', x: 'var(--alarm)', q: 'var(--fg-dim)' }
-  const VOID = '#080d18'
+  const VOID = 'var(--city-ground)'
   const MOVE_MS = 620
 
   // Round 49's three treatments (#1016), named once so the wall, the
@@ -2401,7 +2401,7 @@
       // anything. Dashed means nobody has.
       const dashed = pres === 'quiet' || (dim && pres === 'live')
       const paints: Paint[] = [
-        { d: pin(0), fill: '#0a0f1c', fo: dim || pres !== 'live' ? 0.7 : 0.94 },
+        { d: pin(0), fill: 'var(--city-chip-fill)', fo: dim || pres !== 'live' ? 0.7 : 0.94 },
         {
           d: pin(0),
           fill: ink,
@@ -2573,7 +2573,7 @@
       const x = R2(X(c, b.mid[0]) + c.S * 2.2)
       const y = R2(Y(c, b.mid[1]) + Math.max(20, c.S * 3.2))
       if (!claim(x, y - 9, w, 18)) continue
-      const stroke = b.state === 'up' ? 'rgba(232,176,90,0.45)' : b.state === 'down' ? 'rgba(255,84,112,0.4)' : 'var(--hair-2)'
+      const stroke = b.state === 'up' ? 'var(--city-bridge-up)' : b.state === 'down' ? 'var(--city-bridge-down)' : 'var(--hair-2)'
       bridgeChips.push({ x, y, w: R2(w), t, stroke })
     }
 
@@ -3888,7 +3888,7 @@
                  ghost's own ink. Its dot is a ring rather than a disc,
                  the same hollowing the lane dot takes. -->
             {#if compact}
-              <rect x={R2(-p.w / 2)} y="0" width={p.w} height="20" rx="10" fill="#0a0f1c" fill-opacity="0.9" stroke="var(--border)" />
+              <rect x={R2(-p.w / 2)} y="0" width={p.w} height="20" rx="10" fill="var(--city-chip-fill)" fill-opacity="0.9" stroke="var(--border)" />
               {#if gs}
                 <circle cx={R2(-p.w / 2 + 11)} cy="10" r="3.2" fill="none" stroke={GHOST_INK[gs]} stroke-width="1.2" />
                 <text x={R2(-p.w / 2 + 19)} y="14" class="p-name small gname">{p.d.name} · ghost</text>
@@ -3897,7 +3897,7 @@
                 <text x={R2(-p.w / 2 + 19)} y="14" class="p-name small">{p.d.name}</text>
               {/if}
             {:else}
-              <rect x={R2(-p.w / 2)} y="0" width={p.w} height={gs || !p.d.rulesPushed ? 40 : 28} rx="8" fill="#0a0f1c" fill-opacity="0.93" stroke="var(--border)" />
+              <rect x={R2(-p.w / 2)} y="0" width={p.w} height={gs || !p.d.rulesPushed ? 40 : 28} rx="8" fill="var(--city-chip-fill)" fill-opacity="0.93" stroke="var(--border)" />
               {#if gs}
                 <circle cx={R2(-p.w / 2 + 13)} cy="14" r="3.4" fill="none" stroke={GHOST_INK[gs]} stroke-width="1.2" />
               {:else}
@@ -3917,7 +3917,7 @@
         {/each}
         {#each scene.portTallies as ch (ch.id)}
           <g transform="translate({ch.x} {ch.y})">
-            <rect x={R2(-ch.w / 2)} y="-9" width={ch.w} height="18" rx="9" fill="#080c16" fill-opacity="0.9" stroke="var(--hair)" />
+            <rect x={R2(-ch.w / 2)} y="-9" width={ch.w} height="18" rx="9" fill="var(--city-label-fill)" fill-opacity="0.9" stroke="var(--hair)" />
             <text x="0" y="3.5" text-anchor="middle" class="chip-t">{ch.t}</text>
           </g>
         {/each}
@@ -3958,7 +3958,7 @@
               }
             }}
           >
-            <rect x={cx - 167} y={cy} width="334" height="46" rx="10" fill="#170a12" stroke="var(--alarm)" stroke-opacity="0.85" />
+            <rect x={cx - 167} y={cy} width="334" height="46" rx="10" fill="var(--alarm-card-fill)" stroke="var(--alarm)" stroke-opacity="0.85" />
             <circle cx={cx - 152} cy={cy + 17} r="3.4" fill="var(--alarm)" />
             <text x={cx - 141} y={cy + 20} class="alarm-t">{call.head}</text>
             <text x={cx - 141} y={cy + 35} class="chip-t">{call.detail} · open ▸</text>
@@ -3969,7 +3969,7 @@
         {/each}
         {#each scene.bridgeChips as ch (ch.t)}
           <g transform="translate({ch.x} {ch.y})">
-            <rect x={R2(-ch.w / 2)} y="-9" width={ch.w} height="18" rx="9" fill="#080c16" fill-opacity="0.9" stroke={ch.stroke} />
+            <rect x={R2(-ch.w / 2)} y="-9" width={ch.w} height="18" rx="9" fill="var(--city-label-fill)" fill-opacity="0.9" stroke={ch.stroke} />
             <text x="0" y="3.5" text-anchor="middle" class="chip-t">{ch.t}</text>
           </g>
         {/each}
@@ -4044,7 +4044,7 @@
               width={R2(traceDrawing.chip.w)}
               height="40"
               rx="9"
-              fill={traceDrawing.chip.refused ? '#170a12' : '#0a1712'}
+              fill={traceDrawing.chip.refused ? 'var(--alarm-card-fill)' : 'var(--accept-card-fill)'}
               stroke={traceDrawing.chip.refused ? 'var(--alarm)' : 'var(--accept)'}
               stroke-opacity="0.8"
             />
@@ -4765,8 +4765,8 @@
     <h4>ESTATE MAP</h4>
     <button type="button" class="look" aria-label="Look there: click a place on the estate map to centre on it" onclick={onMinimapClick}>
       <svg width={MINI_W} height={MINI_H} viewBox="0 0 {MINI_W} {MINI_H}" aria-hidden="true">
-      <rect x="0" y="0" width={MINI_W} height={MINI_H} rx="4" fill="#070b14" />
-      {#if mini.river}<path d={mini.river} fill="#0b1830" />{/if}
+      <rect x="0" y="0" width={MINI_W} height={MINI_H} rx="4" fill="var(--city-minimap-ground)" />
+      {#if mini.river}<path d={mini.river} fill="var(--city-minimap-river)" />{/if}
       {#each mini.plates as p, i (i)}
         <path d={p.d} fill={p.ink} fill-opacity={p.fo} />
       {/each}
@@ -4776,7 +4776,7 @@
       {#each mini.nodes as n, i (i)}
         <circle cx={n.x} cy={n.y} r="2" fill="var(--accent)" />
       {/each}
-      <rect class="viewport" x={miniView.x} y={miniView.y} width={miniView.w} height={miniView.h} fill="rgba(157,184,232,0.1)" stroke="var(--accent)" stroke-opacity="0.8" stroke-width="1.2" />
+      <rect class="viewport" x={miniView.x} y={miniView.y} width={miniView.w} height={miniView.h} fill="var(--city-minimap-viewport)" stroke="var(--accent)" stroke-opacity="0.8" stroke-width="1.2" />
       </svg>
     </button>
     <div class="mk"><span>viewport ≈ {viewShare}%</span><span>drag · arrows to walk</span></div>
@@ -4990,10 +4990,10 @@
     bottom: 32px;
     width: 288px;
     padding: 9px 12px;
-    background: rgba(15, 20, 34, 0.95);
+    background: var(--city-popover-bg);
     border: 1px solid var(--hair-2);
     border-radius: 10px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 10px 30px var(--shadow-card);
     font: 10.5px var(--font-mono);
     color: var(--fg-muted);
     /* A card is as tall as what it has to say, up to the stage (#1138):
@@ -5019,7 +5019,7 @@
   }
 
   .bcard.pinned {
-    border-color: rgba(157, 184, 232, 0.5);
+    border-color: var(--city-pinned-border);
   }
 
   .bc-t {
@@ -5139,7 +5139,7 @@
 
   .bcard .sw.nb {
     background: var(--accept);
-    box-shadow: 0 0 0 2px rgb(62 207 126 / 30%);
+    box-shadow: 0 0 0 2px var(--accept-ring);
   }
 
   .bcard .s.est {
@@ -5562,7 +5562,7 @@
     top: 58px;
     width: 282px;
     padding: 8px 9px 7px;
-    background: var(--glass);
+    background: var(--bg-veil);
     border: 1px solid var(--hair-2);
     border-radius: 9px;
     backdrop-filter: blur(7px);
@@ -5634,7 +5634,7 @@
     gap: 11px;
     align-items: center;
     padding: 6px 14px;
-    background: var(--glass);
+    background: var(--bg-veil);
     border: 1px solid var(--hair-2);
     border-radius: 999px;
     backdrop-filter: blur(7px);
@@ -5680,10 +5680,10 @@
     bottom: 32px;
     width: 300px;
     padding: 10px 13px 9px;
-    background: rgba(23, 10, 18, 0.95);
-    border: 1px solid rgba(255, 84, 112, 0.6);
+    background: var(--alarm-card-bg);
+    border: 1px solid var(--alarm-card-border);
     border-radius: 11px;
-    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 14px 34px var(--shadow-lift);
   }
 
   .composer .cm-h {
@@ -5711,7 +5711,7 @@
   .composer .cm-code {
     font: 10px/1.55 var(--font-mono);
     color: var(--accept);
-    background: #080c16;
+    background: var(--city-label-fill);
     border: 1px solid var(--hair);
     border-radius: 7px;
     padding: 7px 9px;

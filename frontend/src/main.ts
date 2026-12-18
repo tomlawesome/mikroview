@@ -8,6 +8,7 @@ import { onFreshnessSignal } from './lib/api'
 import { onUnauthorizedClaim } from './lib/auth.svelte'
 import { freshnessState } from './lib/freshness.svelte'
 import { registerServiceWorker } from './lib/serviceWorker'
+import { installPacks } from './themes/packs'
 
 // Before anything can fetch: #1298's one place where a poll cut off by
 // leaving the page is dropped instead of being printed as an error.
@@ -33,6 +34,9 @@ onUnauthorizedClaim(() => freshnessState.claimUnauthorized())
 if (import.meta.env.PROD) {
   void registerServiceWorker().then((registration) => freshnessState.setRegistration(registration))
 }
+
+// #1764: the composition root installs the theme packs, each with its host, before the app mounts.
+installPacks()
 
 const app = mount(App, {
   target: document.getElementById('app')!,

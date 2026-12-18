@@ -23,8 +23,12 @@
   import { authState } from '../lib/auth.svelte'
   import { flagsState } from '../lib/flags.svelte'
   import { watchlistState } from '../lib/watchlist.svelte'
+
+  // #1747: the Glass dock carries the watch count but not the flag count, which is its docket place's badge
+  let { flags = true }: { flags?: boolean } = $props()
 </script>
 
+{#if flags}
 <button
   type="button"
   class="fmk"
@@ -34,6 +38,7 @@
 >
   ⚑ {flagsState.activeCount}
 </button>
+{/if}
 {#if authState.canEdit}
   <button
     type="button"

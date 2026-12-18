@@ -23,12 +23,12 @@
 // opens one overlay, feeds nothing, and deletes the viewer account it
 // creates, so nothing downstream inherits anything from it.
 
-import { session, check, responsive, openAccountMenu, done, launchBrowser, enrolFactorAndSignIn, adminPassword, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
+import { session, check, responsive, openAccountMenu, STATUS, done, launchBrowser, enrolFactorAndSignIn, adminPassword, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
 // --- The chip names the account, and opens the menu -----------------------
-const chip = page.locator('.card[aria-hidden="false"] .account button.chip')
+const chip = page.locator(`${STATUS} .account button.chip`).first()
 const chipText = (await chip.textContent())?.trim()
 check(
   chipText?.startsWith(process.env.MV_USER ?? '') && chipText?.includes('(admin)'),
@@ -57,6 +57,21 @@ for (const retired of ['Settings', 'Fleet', 'Entities', 'Audit log']) {
 // hours only -- "a ticking second is a clock, not a fact" -- so this
 // asserts the shape rather than watching it advance, and cross-checks
 // the two units against the server's own number below.
+// The version and uptime are fetched when the menu opens (AccountMenu.svelte,
+// versionState.ensureLoaded), so on a loaded host the foot reads only
+// "AGPL-3.0" for a moment: wait until something stands before the licence
+// and the uptime has arrived, then judge what the line says. A foot that
+// never fills still fails the checks below.
+await page
+  .waitForFunction(
+    () => {
+      const t = document.querySelector('.account .menu .ver')?.textContent?.trim() ?? ''
+      return !t.startsWith('AGPL') && /up \d/.test(t)
+    },
+    null,
+    { timeout: 10000 },
+  )
+  .catch(() => {})
 const verText = (await page.locator('.account .menu .ver').textContent())?.trim()
 check(/AGPL-3\.0/.test(verText ?? ''), `the foot names the licence -- got ${JSON.stringify(verText)}`)
 // The whole line, spaced as drawn: "<version> · AGPL-3.0 · up N d N h".
@@ -110,7 +125,11 @@ await openAccountMenu(page)
 // third ever ran -- including every assertion about a viewer's session.
 // The RESULT line it never printed is why the run recorded a silent
 // death rather than a failed check.
-await page.click('.card[aria-hidden="false"] .scene-bar .wm')
+// Under the top dock (#1747) the scene bar, and its wordmark, is not drawn at
+// desktop width: click the same inert thing, the card's own empty corner.
+const wordmark = page.locator('.card[aria-hidden="false"] .scene-bar .wm')
+if (await wordmark.count()) await wordmark.click()
+else await page.locator('.card[aria-hidden="false"]').click({ position: { x: 2, y: 2 } })
 await page.waitForSelector('.account .menu', { state: 'detached', timeout: 5000 })
 // safe: waitForSelector above throws on timeout
 check(true, 'clicking away closes the menu')
@@ -158,7 +177,7 @@ await enrolFactorAndSignIn(viewerPage, VIEWER_PASS)
 // place read-only is said -- with a real viewer session rather than a
 // mocked role, which is the whole reason this runs in a browser.
 const viewerChip = (
-  await viewerPage.locator('.card[aria-hidden="false"] .account button.chip').textContent()
+  await viewerPage.locator(`${STATUS} .account button.chip`).first().textContent()
 )?.replace(/\s+/g, ' ').trim()
 check(
   viewerChip === `${VIEWER_USER} (viewer) · read-only`,

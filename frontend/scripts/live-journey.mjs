@@ -40,7 +40,7 @@
 //
 // MV_SHOT=<path> saves a screenshot of the offer over the fall, for
 // looking at it against the fall's design.
-import { session, check, done, goTo, feedSyslog, openAccountMenu, URL_BASE } from './live-browser.mjs'
+import { session, check, done, goTo, dockOut, feedSyslog, openAccountMenu, URL_BASE } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session({ dismissSetup: false, landing: 'fall' })
 
@@ -136,32 +136,63 @@ check((await offer.count()) === 0, '"not now" takes the offer down')
 // The axis and the body fade over 600ms and the NOW line pulses, so
 // each state is read after its transition has run, and "on" is read
 // off the axis labels (the NOW line's pulse never sits at exactly 1).
+// The rig is the theme's (Fall.svelte's fall.rig layer): Atlas II's
+// FallRig draws the axis times as .tlab and the NOW line with a .now-dot
+// straight under the svg; Glass's GlassRig draws the times as .mt and the
+// NOW line with its .nowt time cap inside a group (g.over), so journey.css's
+// `svg > :not(.band)` fades the group, not the mark. What is read is
+// therefore what shows: each mark's opacity times its ancestors' up to
+// the svg, either rig.
+// Under Glass the rail is also the dock, which goes away on its own
+// (glass/dock.css, opacity 0 while away); it is brought out the way a
+// person does (dockOut, a no-op under Atlas II) and held out before every
+// read, and each read carries the dock's state: a rail read 0 counts only
+// with the dock out (or no dock), so what is judged is the journey's hold
+// on it, not the dock's own hiding.
 const readFall = () =>
   page.evaluate(() => {
     const op = (sel) => {
       const el = document.querySelector(sel)
-      return el ? getComputedStyle(el).opacity : 'missing'
+      if (!el) return 'missing'
+      let o = 1
+      for (let e = el; e && e.tagName.toLowerCase() !== 'svg'; e = e.parentElement) o *= Number(getComputedStyle(e).opacity)
+      return String(Math.round(o * 1000) / 1000)
     }
-    return { axis: op('.fall .rig svg .tlab'), now: op('.fall .rig svg .nowline'), dot: op('.fall .rig svg .now-dot'), rail: op('.deck-shell .roll-rail') }
+    const rail = document.querySelector('.deck-shell .roll-rail')
+    return {
+      axis: op('.fall .rig svg .tlab, .fall .rig svg .mt'),
+      now: op('.fall .rig svg .nowline'),
+      dot: op('.fall .rig svg .now-dot, .fall .rig svg .nowt'),
+      rail: rail ? getComputedStyle(rail).opacity : 'missing',
+      dock: document.documentElement.getAttribute('data-dock-state') ?? 'none',
+    }
   })
 const bodyClasses = (add, remove) => page.evaluate(([a, r]) => { document.body.classList.add(...a); document.body.classList.remove(...r) }, [add, remove])
+await dockOut(page)
 const still = await readFall()
 await bodyClasses(['journey', 'am'], [])
 await page.waitForTimeout(800)
+await dockOut(page)
 const underTheSwell = await readFall()
 await bodyClasses(['ak-fb'], [])
 await page.waitForTimeout(800)
+await dockOut(page)
 const bodyBeat = await readFall()
 await bodyClasses([], ['journey', 'am', 'ak-fb'])
 await page.waitForTimeout(800)
+await dockOut(page)
 const after = await readFall()
 check(still.axis === '1' && still.rail === '1', `the fall stands before the check -- got ${JSON.stringify(still)}`)
 check(
   underTheSwell.axis === '0' && underTheSwell.now === '0' && underTheSwell.dot === '0',
   `the fall's axis and NOW line stand bare under the swell -- got ${JSON.stringify(underTheSwell)}`,
 )
-check(underTheSwell.rail === '0', `the deck's roll rail waits for the last beat -- got ${underTheSwell.rail}`)
-check(bodyBeat.axis === '1' && bodyBeat.rail === '0', `the body's beat brings the axis but not the rail -- got ${JSON.stringify(bodyBeat)}`)
+const dockHeld = (r) => r.dock !== 'away'
+check(
+  underTheSwell.rail === '0' && dockHeld(underTheSwell),
+  `the deck's roll rail waits for the last beat -- got rail ${underTheSwell.rail}, dock ${underTheSwell.dock}`,
+)
+check(bodyBeat.axis === '1' && bodyBeat.rail === '0' && dockHeld(bodyBeat), `the body's beat brings the axis but not the rail -- got ${JSON.stringify(bodyBeat)}`)
 check(after.axis === '1' && after.rail === '1', `the fall and the rail stand once the journey is off -- got ${JSON.stringify(after)}`)
 
 // --- Once: a second Finish lands on the fall with no offer ---------------

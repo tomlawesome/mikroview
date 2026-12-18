@@ -17,7 +17,7 @@
 import type { PendingWatchDraft } from './topologyNav.svelte'
 import { extractSourceIp } from './flags.svelte'
 import { pairsTruncated } from './evidencePairs'
-import type { Flag, HostPort } from './types'
+import type { FirewallEvent, Flag, HostPort } from './types'
 
 // watchDraftForFlag builds the prefilled draft for f, or null where the
 // flag gives nothing honest to prefill: no evidence pairs to watch, or a
@@ -43,6 +43,31 @@ export function watchDraftForFlag(f: Flag): PendingWatchDraft | null {
     mode: 'expect',
     provenance: provenanceFor(f, pairs, Boolean(mac)),
     returnTo: 'flags',
+  }
+}
+
+// watchDraftForLine is the draft Line detail's "watch source" hands over
+// (#1697 13c): the line's own source toward its own destination and port,
+// in towardFor's "host · :port" form. The server refuses an `expect`
+// watch with no port (internal/watchlist ErrNoPorts), so a line that
+// names no destination port still opens the draft but says, in its
+// provenance line, what the operator has to fill in before saving.
+export function watchDraftForLine(e: Pick<FirewallEvent, 'srcIp' | 'dstIp' | 'dstPort'>): PendingWatchDraft | null {
+  if (!e.srcIp) return null
+  const identity = 'IP-bound, so it stops matching if this device gets a new address'
+  if (e.dstPort) {
+    return {
+      who: e.srcIp,
+      toward: `${e.dstIp ? `${e.dstIp} ` : ''}· :${e.dstPort}`,
+      mode: 'expect',
+      provenance: `From one line in Stream — ${identity}.`,
+    }
+  }
+  return {
+    who: e.srcIp,
+    toward: e.dstIp || undefined,
+    mode: 'expect',
+    provenance: `From one line in Stream, which names no destination port: fill in the port to watch toward before saving — ${identity}.`,
   }
 }
 

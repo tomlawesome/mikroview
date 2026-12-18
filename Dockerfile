@@ -10,8 +10,13 @@ WORKDIR /src/frontend
 # baseline to compare against /api/healthz.
 ARG VERSION=dev:local
 ENV VERSION=${VERSION}
+# #1761: @glass/engine (optional) comes from ai/glass's GitLab registry.
+# CI passes that npmrc as the `npmrc` BuildKit secret; a build without
+# it (the public mirror, a local `docker build`) skips the package and
+# builds without Glass. GLASS_REQUIRED=1 makes a missing package fail.
+ARG GLASS_REQUIRED=
 COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci
+RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=false npm ci
 COPY frontend/ ./
 RUN npm run build
 

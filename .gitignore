@@ -62,3 +62,8 @@
 /.coverdata/
 jscpd-report/
 __pycache__/
+
+# #1765 (spec 1763 section 12 ruling 5a): scripts/skin-app-tests.sh copies the
+# theme pack's own source in to run its tests of the app, and removes it again.
+/frontend/src/themes/pack-source/
+/frontend/.skin-app-tests.config.ts

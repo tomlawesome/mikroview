@@ -96,7 +96,10 @@ check(
 // --- Clicking a row opens the detail sheet ------------------------------
 const firstRow = page.locator('.grid .row').first()
 await firstRow.locator('.time-btn').click()
-const sheet = page.locator('.sheet[role="dialog"]')
+// Atlas II's modal sheet, or, under a theme that asks for it (Glass), the
+// side panel beside the table (#1697 13c, LineDetail.svelte's `aside`):
+// the same rows, and Escape inside either closes it.
+const sheet = page.locator(':is(.sheet[role="dialog"], aside.line-detail)')
 await sheet.waitFor({ state: 'visible', timeout: 5000 })
 check(await sheet.isVisible(), 'clicking a row\'s time cell opens the detail sheet')
 // Chain is on the row again, and the sheet still carries it: the sheet

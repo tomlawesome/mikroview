@@ -56,8 +56,11 @@ await page.setViewportSize({ width: 1280, height: 720 })
 // itself is unchanged -- only how a row is found and named moves.
 await goTo(page, 'Entities')
 await page.waitForSelector('.etable tbody tr')
+// The scroller: under one-scene (#1747) the Entities card scrolls as a whole
+// (`.card[data-scene-scroll]`, Deck.svelte); otherwise `.page` does.
+const SCROLLER = (await page.locator('.card[data-scene-scroll]').count()) ? '.card[data-scene-scroll]' : '.page'
 
-const entities = await page.$eval('.page', (el) => ({
+const entities = await page.$eval(SCROLLER, (el) => ({
   scrollHeight: el.scrollHeight,
   clientHeight: el.clientHeight,
 }))
@@ -67,20 +70,20 @@ check(
 )
 
 // Partway down, not at the top -- at the top the defect is invisible.
-await page.$eval('.page', (el) => el.scrollTo(0, Math.floor(el.scrollHeight * 0.6)))
+await page.$eval(SCROLLER, (el) => el.scrollTo(0, Math.floor(el.scrollHeight * 0.6)))
 // .page has no scroll-behavior: smooth and no scroll listener of its own,
 // so scrollTop is already set synchronously -- this only waits for the
 // browser to have painted it, deterministically, rather than guessing.
 await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
-const before = await page.$eval('.page', (el) => el.scrollTop)
+const before = await page.$eval(SCROLLER, (el) => el.scrollTop)
 check(before > entities.clientHeight * 2, `the view is scrolled well down before the add (scrollTop ${before})`)
 
 // Pick a row that is actually on screen at this position, so the click
 // itself cannot be what moves the viewport. The address is column 3
 // (name · lane · address · mac · first seen · last seen · marks) and is
 // stable across the rename, unlike the name cell this is about to change.
-const target = await page.evaluate(() => {
-  const pageEl = document.querySelector('.page')
+const target = await page.evaluate((sel) => {
+  const pageEl = document.querySelector(sel)
   const pr = pageEl.getBoundingClientRect()
   for (const row of document.querySelectorAll('.etable tbody tr')) {
     const btn = row.querySelector('.rename-btn')
@@ -89,7 +92,7 @@ const target = await page.evaluate(() => {
     if (r.top > pr.top + 60 && r.bottom < pr.bottom - 60) return row.querySelector('td:nth-child(3)')?.textContent ?? null
   }
   return null
-})
+}, SCROLLER)
 check(target !== null, 'a discovered row is on screen at this scroll position to name')
 
 // The row, found by its address cell. Not `td:nth-child(3):text-is(...)`
@@ -102,7 +105,9 @@ const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const targetRow = page
   .locator('.etable tbody tr')
   .filter({ has: page.locator('td:nth-child(3)', { hasText: new RegExp(`^${escaped}$`) }) })
-await targetRow.locator('.rename-btn').click()
+// A raw click at the button's centre: Playwright's .click() retries with a forced scrollIntoView (end, then center) (#1759).
+const renameBox = await targetRow.locator('.rename-btn').boundingBox()
+await page.mouse.click(renameBox.x + renameBox.width / 2, renameBox.y + renameBox.height / 2)
 await targetRow.locator('.rename-input').fill('live-scroll-check')
 
 // Saved with Enter, not by clicking Save: Playwright scrolls a click
@@ -126,7 +131,7 @@ await page.waitForFunction(
   { timeout: 15000 },
 )
 
-const after = await page.$eval('.page', (el) => el.scrollTop)
+const after = await page.$eval(SCROLLER, (el) => el.scrollTop)
 // The table re-sorts by the new label (Entities.svelte:305-318), which
 // can move the row far from where it was -- but scrollTop is a raw
 // pixel offset into the same scroll container, unaffected by content

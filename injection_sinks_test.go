@@ -57,6 +57,13 @@ var allowed = map[string][]string{
 	// see docs/decisions/postgres-backend.md §7 and
 	// docs/decisions/injection-audit.md.
 	"internal/persist/postgres.go": {`jackc/pgx`},
+	// The keyed collection's Postgres half (#1684, postgres-backend.md
+	// §1b): store_blob rows named <store>/<key>. Same standard: four
+	// constant statements, the row name and the payload bound as $n
+	// parameters; the listing uses starts_with($1), not LIKE, so no
+	// pattern is built from the store name; keys are checked against
+	// ^[A-Za-z0-9_-]{1,64}$ before any statement runs.
+	"internal/persist/collection.go": {`jackc/pgx`},
 	// internal/matchlog is the one deliberate exception (#243 slice 6):
 	// its data doesn't fit the blob-table shape (see postgres-backend.md
 	// §1a), so it gets its own table and its own direct pgx sink rather

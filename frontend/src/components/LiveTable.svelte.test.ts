@@ -753,7 +753,9 @@ describe('LiveTable distinguishes a failed fetch from a confirmed empty result (
     expect(empty?.textContent?.toLowerCase()).toMatch(/could not load|failed|error/)
   })
 
-  it('still shows the genuine "no matches" message once the buffer is real and the fetch is not flagged as failed', () => {
+  // #1697 step 13b: the one-line "No events match the current filters." became a heading, a sentence and a button
+  // (streamEmpty13b.svelte.test.ts has the words); this test keeps the reading apart from a failure.
+  it('still shows the genuine "no matches" reading once the buffer is real and the fetch is not flagged as failed', () => {
     appState.fetchFailed = false
     appState.events = [makeEvent('present')]
     appState.filters = { ...emptyFilters(), rule: 'no-such-rule-anywhere' }
@@ -762,7 +764,9 @@ describe('LiveTable distinguishes a failed fetch from a confirmed empty result (
     flushSync()
 
     const empty = container.querySelector('.empty')
-    expect(empty?.textContent).toContain('No events match the current filters.')
+    expect(empty?.textContent).toContain('No lines match')
+    expect(empty?.textContent).not.toContain('No events match the current filters.')
+    expect(container.querySelector('.failure-line')).toBeNull()
   })
 })
 

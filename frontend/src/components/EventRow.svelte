@@ -5,6 +5,7 @@
   import { geoLookup } from '../lib/api'
   import { countryName, ownerLabel } from '../lib/geo'
   import { appState, natSide } from '../lib/state.svelte'
+  import { laneNameFor } from '../lib/fall.svelte'
   // #1200: both dropped from the row by #644's rewrite, restored here.
   // IpInvestigateButton is the same component EventDetailSheet.svelte
   // already mounts for its Source/Destination rows -- reused, not
@@ -21,15 +22,13 @@
   // topologyNavState is #724's own dial-to-docket handoff, reused
   // unchanged for the one-flag case.
   import { topologyNavState } from '../lib/topologyNav.svelte'
-  // #729: LiveTable and this component share one flat CSS Grid (`.row` is
-  // `display: contents`, so these cells become direct grid items, not
-  // children of a row element the grid can reason about on its own) --
-  // the header renders columnState.visibleColumns, so every optional cell
-  // below is gated on the same columnState.isColumnVisible(key) call. A
-  // column left out here but still counted in the header (or vice versa)
-  // would not just look wrong on that one row -- it would shift every
-  // subsequent cell in the grid by one track, since the grid has no other
-  // way to tell where one row's cells end and the next one's begin.
+  // #729: LiveTable and this component share one column template (since
+  // #1722 `.row` is its own grid on that template, spanning LiveTable's
+  // grid, so it can skip rendering off screen) -- the header renders
+  // columnState.visibleColumns, so every optional cell below is gated on
+  // the same columnState.isColumnVisible(key) call. A column left out
+  // here but still counted in the header (or vice versa) would put every
+  // later cell of the row under the wrong heading.
   import { columnState } from '../lib/columns.svelte'
   import ActionBadge from './ActionBadge.svelte'
   import RouterRuleButton from './RouterRuleButton.svelte'
@@ -86,6 +85,7 @@
     // order (a CSS nth-child can't see it: rows share their grid with
     // header cells and drawer notes, and grouping shifts the parity).
     banded = false,
+    selected = false,
     // Opens the row's detail surface (EventDetailSheet) -- the raw line,
     // NAT lookup and MAC lookup live there, and every row must be able
     // to reach it, not just the mobile cards that always could. Device,
@@ -94,6 +94,9 @@
     // columns.svelte.ts), but the sheet stays the one place for the
     // rest of a row's detail.
     onOpen,
+    // #1697 13c: the id of the open Line detail side panel when this row is the chosen one; the time cell is then its
+    // disclosure (aria-expanded, aria-controls). Absent on every other row, and always under the sheet.
+    detailId,
   }: {
     event: FirewallEvent
     deviceName?: string
@@ -105,8 +108,13 @@
     member?: boolean
     dimmed?: boolean
     banded?: boolean
+    selected?: boolean
     onOpen?: () => void
+    detailId?: string
   } = $props()
+
+  // #1697: the lane of the observed boundary this line crossed, '' when none (the dot is then left out)
+  const lane = $derived(laneNameFor(event))
 
   // Read once per row rather than at each of the row's own pencils
   // (device, source, destination, rule): nameEditorState.available is a
@@ -312,6 +320,7 @@
   class:dimmed
   class:banded
   class:flagged
+  class:selected
   data-chain={event.chain}
   title={rawTooltip(event.raw, event.rawTruncated)}
 >
@@ -332,6 +341,8 @@
         role="button"
         tabindex="0"
         title="Show this event's details"
+        aria-expanded={detailId ? 'true' : undefined}
+        aria-controls={detailId || undefined}
         use:activate={() => onOpen?.()}
       >{formatTimeMs(event.time)}</span>{#if flagged}<button
           type="button"
@@ -364,6 +375,7 @@
          it. The editor refuses the edit on a device config.yaml names,
          which is most of them -- it asks before it offers a field. -->
     <span class="cell device">
+      {#if lane}<span class="lane-dot" data-lane={lane} aria-hidden="true"></span>{/if}
       <span
         class="cell-btn device-btn"
         role="button"
@@ -635,6 +647,7 @@
          actually turned a column off; keep the two copies of each cell in
          step by hand if either changes. -->
     <span class="cell device">
+      {#if lane}<span class="lane-dot" data-lane={lane} aria-hidden="true"></span>{/if}
       <span
         class="cell-btn device-btn"
         role="button"
@@ -868,10 +881,29 @@
 </div>
 
 <style>
+  /* #1722: a real box, so the browser can skip rendering a row that is
+     off screen (content-visibility: auto) -- with `display: contents`
+     (#729) the row generated no box and skipping had nothing to act on,
+     so every paint walked every cell and every sticky Time/Rule cell was
+     a layer of its own. Not a subgrid: content-visibility's layout
+     containment turns a subgrid back into an ordinary grid. Instead the
+     row spans every column of LiveTable's grid and lays its cells out
+     on the same template (--row-cols, set beside grid-template-columns
+     there); the tracks are fixed widths plus at most one flexible one,
+     and the row is exactly the grid's width, so its columns land where
+     the header's do. Every row stays in the DOM (no windowing: Ctrl+F
+     and the scrollbar are unchanged).
+     contain-intrinsic-size is the row's drawn height (9px + 9px padding,
+     14px * 1.4 line, 1px rule = 38.6px); the `auto` form keeps a row's
+     measured height once it has been seen, so the scrollbar does not
+     jump. A theme with another row height states its own. */
   .row {
-    display: contents;
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: var(--row-cols);
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 38.6px;
   }
-
   /* A grouped collapsed row: the count takes the time column, big
      enough to scan down the left edge. A singleton keeps its timestamp
      instead -- a large "1" on every unrepeated row would be noise in a
@@ -1131,6 +1163,11 @@
     display: flex;
     align-items: center;
     gap: 4px;
+  }
+
+  /* #1697: a theme may show it; here it takes no room */
+  .lane-dot {
+    display: none;
   }
 
   .device-btn {

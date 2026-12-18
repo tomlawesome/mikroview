@@ -51,8 +51,9 @@ stops the run and never passes. Output, one line per check, then a summary:
 release-readiness: target preview, source dev at <sha12>, version <X.Y.Z>
 ok: <id>: <what passed>
 FAIL: <id>: <what is wrong> -- <what to do>
+WAIVED: <id>: <why it was set aside>
 ...
-release-readiness: Ready (12 of 12 checks passed)
+release-readiness: Ready (10 of 12 checks passed, waived: <id>, <id>)
 ```
 
 or, when any check failed, the failures again in one block so the list is
@@ -64,8 +65,14 @@ release-readiness: 2 of 12 checks failed:
   FAIL: <id>: ...
 ```
 
-Exit 0 when every check passed, 1 when any failed, 2 for a usage error (no
-or bad `--target`, not inside a git work tree), with no checks run.
+Exit 0 when every check passed or was waived, 1 when any failed, 2 for a
+usage error (no or bad `--target`, not inside a git work tree), with no
+checks run.
+
+A `WAIVED:` check neither passed nor failed: the owner set it aside for one
+named version, so it did not run. It is left out of the passed count and
+named in the closing line, so nobody reads a waived release as a clean one.
+Only checks 7 and 8 can be waived; see check 7 for how.
 
 `<version>` below is `VERSION` at the source commit, trimmed; when it is not
 `X.Y.Z` (check 3 fails), checks that need it fail with
@@ -143,11 +150,22 @@ Both legs run all twelve. Where a check reads differently per leg it says so.
 - Passes: it exits 0.
 - Fails: it exits non-zero. Each of its `FAIL:` lines is repeated in this
   check's message, in order, so the summary carries them.
+- Since 2026-12-18 the script has two levels, and only `FAIL:` is one of them.
+  Documentation drift -- a stale screenshot, a broken relative link, an uncut
+  changelog heading, a missing review record -- prints as `DRIFT:` and does
+  not fail the script, so it does not reach this check's message either. Read
+  the job's own log for those. Two checks still print `FAIL:` and still stop a
+  release: a pending-disclosure marker from an earlier version's review
+  record, and hardening settings that differ between `install.sh` and
+  `deploy/docker-compose.yml`.
 - Message: `FAIL: release-surfaces: {n} surface check(s) failed: {each FAIL line, joined with '; '} -- fix each as it says, on the batch; make release-surfaces runs it alone`
 - Past failure: v0.6.0, pipeline 1349 on !1071: `policy:release-surfaces`
   found `docs/screenshots/stream-dark.png` stale. That job already ran early;
   what changes is that nothing else starts while it is red.
-  `policy:release-surfaces` stays as it is.
+  `policy:release-surfaces` stays as it is. That particular failure would not
+  stop a release now -- a stale screenshot is drift (owner, 2026-12-18: "why
+  would screenshots block a release?") -- but it is still detected and still
+  named, so the next release can clear it.
 
 ### 7. `release-audit`
 
@@ -158,8 +176,17 @@ Both legs run all twelve. Where a check reads differently per leg it says so.
 - Fails: no file, more than one, no marker, or the marker is not in the
   source branch's history.
 - Message: `FAIL: release-audit: {problem} -- the pre-release audit for v{version} must land on dev with its record before promoting (docs/releasing.md step 3)`
+- Waived: if the release record carries a line `audit-waived-for: v<version>`
+  naming this exact version, checks 7 and 8 report `WAIVED:` instead of
+  running, and the closing line names them. A waiver is the owner's decision
+  to release without the pre-release audit and audit afterwards; the record's
+  step 3 line says so and the promote issue carries it in full. It is scoped
+  to one version on purpose -- the next release writes its own record, so
+  nothing is inherited by leaving a line alone.
 - Past failure: none in a promotion pipeline. v0.7.0's promotion (#1355) is
   held until its audit (#1426) is done; this makes that a check.
+- Waived once: v0.9.0, the owner's decision on 2026-12-18 (#1774) -- release
+  that night and audit the roughly 28,000 unaudited lines afterwards.
 
 ### 8. `review-issue`
 
@@ -170,6 +197,8 @@ Both legs run all twelve. Where a check reads differently per leg it says so.
 - Fails: no issue number on the first line, the issue is open, or no token.
 - Message: `FAIL: review-issue: {problem} -- close the review issue #{n} with its evidence before promoting (docs/releasing.md step 3)`; with no
   token: `FAIL: review-issue: could not run: no GitLab token -- set GITLAB_TOKEN to a read_api token (CI: CI_REUSE_TOKEN)`
+- Waived: with check 7, by the same `audit-waived-for:` line -- with no audit
+  there is no review issue to close.
 - Past failure: none seen. It is #1355's step 2 ("its own review issue closed
   with evidence").
 
@@ -260,7 +289,7 @@ release pipelines after them:
 | v0.5.0 | !1021: `perf:promotion` | none |
 | v0.6.0 | !1071 pipeline 1349: stale screenshot | 6 `release-surfaces` (already caught early by `policy:release-surfaces`) |
 | v0.6.0, v0.6.1 | tag pipelines 1364 and 1671: `record:upgrade-fixture` | none at promotion; `check:upgrade-fixture-recorder` on the `preview` merge request has covered it since 2026-09-27 |
-| v0.6.1 | !1096: `gate:scenarios:firefox 4/4`, `perf:promotion` timeout | none |
+| v0.6.1 | !1096: `gate:scenarios:firefox 4/4` (a job since removed, 2026-12-18), `perf:promotion` timeout | none |
 | v0.7.0 | go1.27.3 with GO-2026-6859 on `main` (#1355) | 11 `go-toolchain` |
 
 Most past promotion failures were tests and scans on the build itself, which

@@ -59,7 +59,7 @@
 // nothing but this binary's shipped catalogue and the count below starts
 // from zero by construction rather than by cleanup.
 
-import { session, feedSyslog, check, done, goTo, tokenMint, api, push } from './live-browser.mjs'
+import { leg, session, feedSyslog, check, done, goTo, tokenMint, api, push, dockOut, STATUS, unfoldStreamFilter } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -114,7 +114,10 @@ const id = entry.body?.id
 // cards too, each with a bar (and, while broken, a marker) of its own.
 // AlarmCluster's watch button (.wmk) always renders; its <b>○N</b> is
 // the part that appears only while something is broken (#871).
-const WMK = '.card[aria-hidden="false"] .scene-bar .wmk'
+//
+// Under a top dock (Glass, #1747) the one watch button is in the dock's
+// status cluster, and there is no scene bar at desktop width.
+const WMK = `${STATUS} .wmk`
 const RING = `${WMK} b`
 const ring = page.locator(RING)
 
@@ -183,14 +186,19 @@ check(
 
 // Chrome, not page content: the neighbouring Metrics card's bar carries
 // the same marker at the same moment, so no scene is blind to the alarm.
-check(
-  (await page.locator('.card[data-card="metrics"] .scene-bar .wmk b').count()) === 1,
-  "the Metrics card's bar rings too -- the alarm travels with the chrome",
-)
+// Under a top dock there is one marker, in the dock, for every scene, and
+// the check above already covers it: no per-card bar to ask.
+if ((await page.locator('[data-dock-status]').count()) === 0) {
+  check(
+    (await page.locator('.card[data-card="metrics"] .scene-bar .wmk b').count()) === 1,
+    "the Metrics card's bar rings too -- the alarm travels with the chrome",
+  )
+}
 
 // The ring's claim is resolved by the next tap: clicking the marker's
 // own button rolls the Watchlist card -- the page that carries the
 // break -- to centre.
+await dockOut(page)
 await page.click(WMK)
 await page.waitForFunction(
   () => {
@@ -267,9 +275,16 @@ check(
   boxes.icon.width + 2 * RING_EXTENT < boxes.btn.width,
   `the ring goes round the icon alone, not icon + label -- icon ${Math.round(boxes.icon.width)}px inside a ${Math.round(boxes.btn.width)}px button`,
 )
+// Glass hides the bar's labels under 480 px (icons alone, each named in its
+// aria-label; src/themes/glass/dock.css), so there is no label to be wider
+// than the icon: the ring wraps the icon alone because the label is not drawn.
 check(
-  boxes.icon.width < boxes.label.width,
-  `the label is wider than what the ring wraps, so the ring is demonstrably not around both -- icon ${Math.round(boxes.icon.width)}px vs label ${Math.round(boxes.label.width)}px`,
+  leg?.traits.dock
+    ? boxes.label.width === 0
+    : boxes.icon.width < boxes.label.width,
+  leg?.traits.dock
+    ? `the ${leg.id} dock draws no label at 390px, so the ring cannot be around it -- label ${Math.round(boxes.label.width)}px`
+    : `the label is wider than what the ring wraps, so the ring is demonstrably not around both -- icon ${Math.round(boxes.icon.width)}px vs label ${Math.round(boxes.label.width)}px`,
 )
 check(
   boxes.icon.left - RING_EXTENT >= boxes.btn.left && boxes.icon.right + RING_EXTENT <= boxes.btn.right,
@@ -297,6 +312,7 @@ check(
 // The deferral is honest only because the next tap resolves it. Expect
 // holds one page today, so the tap lands straight on Watchlist -- the
 // third and narrowest reading of the same sentence, the entry itself.
+await dockOut(page)
 await expectGroup.click()
 check(
   await page
@@ -317,7 +333,8 @@ check(
 // BottomBar's own single-page shortcut (group-btn aria-current="page")
 // no longer applies to it -- tapping "Live" now raises a half-sheet,
 // same as any other multi-page group, and Stream is picked from inside it.
-await page.click('.bottom-bar .group-btn .label:text-is("Live")')
+await dockOut(page)
+await page.locator('.bottom-bar').getByRole('button', { name: /^Live( —|$)/ }).click()
 // The sheet (.sheet/.sheet-item) renders as a sibling of <nav
 // class="bottom-bar">, not nested inside it -- see BottomBar.svelte.
 await page.click('.sheet-item .label:text-is("Stream")')
@@ -326,7 +343,8 @@ await page.click('.sheet-item .label:text-is("Stream")')
 // ({#if !viewportState.isMobile || drawerOpen}), so the selector can
 // never appear until the viewport is desktop again.
 await page.setViewportSize({ width: 1280, height: 720 })
-await page.waitForSelector('input.rule', { timeout: 5000 })
+// unfolds the strip if it is folded (under Glass it comes back folded) and waits for the field
+await unfoldStreamFilter(page)
 await ring.waitFor({ timeout: 5000 })
 
 // --- Driven back out: covered, and the ring clears with no acknowledge ---
@@ -350,8 +368,9 @@ check(
   (await page.$$('.bottom-bar .icon-slot.broken')).length === 0,
   'the bar drops its ring the moment coverage recovers, just as the scene bars do',
 )
+// Under Glass the hidden label's name is always in aria-label, ring or not.
 check(
-  (await expectGroup.getAttribute('aria-label')) === null,
+  (await expectGroup.getAttribute('aria-label')) === (leg?.traits.dock ? 'Expect' : null),
   'and the group goes back to speaking its plain name',
 )
 await page.setViewportSize({ width: 1280, height: 720 })

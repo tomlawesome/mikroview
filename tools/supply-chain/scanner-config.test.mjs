@@ -380,10 +380,26 @@ function stripAll(text) { return text.split("\n").map(stripComment).join("\n"); 
 
 // ---- #1462: blocking scanner jobs --------------------------------------------
 // A job is blocking when neither it nor any `extends:` template or `<<: *anchor`
-// merge it pulls in carries `allow_failure`. Extend BLOCKING_JOBS as each
-// report-only scanner (lint:ruff, lint:knip, lint:jscpd) is
-// promoted.
-const BLOCKING_JOBS = ["lint:shellcheck", "lint:golangci", "lint:ruff", "lint:knip", "lint:jscpd", "security:zizmor"];
+// merge it pulls in carries `allow_failure`.
+//
+// This list was all six scanners until 2026-12-18. The owner's rule that day:
+// "be highly selective about blocking a release. Have real justifiable
+// technical reasons for doing so, that are grounded in pragmatism not some
+// over embellished sense of code purity." Reaching zero findings, which is
+// what #1462 promoted them for, is not such a reason on its own.
+//
+// security:zizmor stays, and is the only one. It audits the GitHub workflows
+// that publish the release, so a finding there is a hole in the artifact a
+// user installs, which no later patch undoes. lint:shellcheck, lint:golangci,
+// lint:ruff and lint:knip report instead: a shell warning, a Go lint, a Python
+// lint and an unused export harm nobody if they ship. lint:jscpd is not here
+// because it is not blanket-blocking either way -- it tolerates exit 3 only,
+// so a bad registry signature still fails it (scanner-jobs.test.mjs).
+//
+// lint:go is also blocking but is not a scanner and so is not listed here;
+// scripts/apitypes/apitypes_test.go asserts it, because it runs the generated
+// API type check.
+const BLOCKING_JOBS = ["security:zizmor"];
 
 // Text of a top-level key of .gitlab-ci.yml without comment lines, or null.
 function ciBlock(text, name) {

@@ -43,6 +43,31 @@ include:
     ref: 7430d171259104c4623040c2360699585d601bf5  # private-details/v4
     file: scripts/private-details/ci-template.yml
 
+# What blocks a merge is what would be genuinely bad to release, and the test
+# for each is harm rather than tidiness: secrets and personal data, because the
+# GitHub mirror is public and the only remedy is a rotation; a licence we cannot
+# ship, because that cannot be patched out afterwards; a known vulnerability
+# reachable in the binary or fixable in the image we publish; code that does not
+# build, run or install; behaviour broken for a user; and a wrong version on a
+# release. Everything else runs on every pipeline and reports as allow_failure,
+# so a red advisory job stays visible without stopping a release (owner,
+# 2026-12-18: "Running some tests as non-blocking in the background is fine.
+# It's good to test but block more selectively on what is actually genuinely bad
+# to release.").
+#
+# Paperwork does not block, however well-intentioned: a stale notices file, a
+# broken docs anchor, an unrecorded CI image pin, duplicate code, unused
+# exports, lint, the flake log's bookkeeping. Nor do static-analysis advisories
+# with false positives (semgrep, gosec, npm-audit, trivy over the filesystem and
+# config) -- govulncheck and trivy over the published image are the two that
+# fire only on a real, fixable hole in what ships, and those two block.
+#
+# Two blocking jobs here are genuinely borderline and are kept deliberately:
+# gate:scripts mixes live-app checks with unit tests of this repo's own
+# tooling, and the gate:scenarios shards cost about 97 core-minutes and flake
+# under runner load. The scenarios stay because they are the only thing that
+# has ever caught the UI defects this project actually shipped; the answer to a
+# flaking scenario is scripts/quarantine.txt, not unblocking the gate.
 stages:
   - readiness
   - lint
@@ -77,6 +102,13 @@ variables:
   GOPRIVATE: "github.com/tomlawesome/gauntlet"
   # Same commit as the private-details include above (#1460).
   PRIVATE_DETAILS_SHA: 7430d171259104c4623040c2360699585d601bf5
+  # #1761, #1765: @glass/mikroview, the theme pack, is an optional dependency
+  # served only by ai/glass's GitLab npm registry (project 102). Every job that
+  # installs the frontend writes the npmrc below first, and GLASS_REQUIRED makes
+  # a missing package fail the Vite build and the test run instead of quietly
+  # building without the pack. test:frontend:no-pack clears both.
+  GLASS_REQUIRED: "1"
+  PACK_NPM_REGISTRY: "${CI_API_V4_URL}/projects/102/packages/npm/"
 
 # #1091: the only thing this workflow:rules block exists for is to set
 # NPM_CACHE_POLICY per pipeline, for .npm_cache below. `when: always` is
@@ -183,6 +215,11 @@ workflow:
   # The committed audit summary whose `Audited-through:` marker the
   # merge gate reads (#1426). A record of a review, read by no code.
   - ".agents/reviews/*.md"
+  # The written specification an issue's tests are written from, before any
+  # code exists. Prose, read by a person and by no job. Listed for the same
+  # reason as the reviews beside it: without it these reach rule 3 and the
+  # changed-paths guard fails the pipeline outright (#1766).
+  - ".agents/specs/*.md"
   # The console transcript the weekly CHR exercise commits for the
   # RouterOS version it booted (#894, scripts/routeros-chr-open-mr.sh).
   # Same reasoning as the line above: it is a record of what a router
@@ -657,8 +694,12 @@ policy:release-surfaces:
 
 # ---------------------------------------------------------------------------
 # LINT — mirrors what ci.yml already does on GitHub (build+vet+gofmt, svelte-check),
-# plus the scanners added by #1462/#1463: shellcheck, golangci-lint and
-# zizmor (security stage) block; ruff, knip and jscpd are report-only.
+# plus the scanners added by #1462/#1463. Of those, only zizmor (security
+# stage) blocks, because it audits the workflows that publish the release;
+# shellcheck, golangci-lint, ruff and knip report, and jscpd reports its
+# duplication findings while still failing on anything else, such as a bad
+# registry signature (owner, 2026-12-18). lint:go blocks, but as the generated
+# API type check rather than as a linter.
 # ---------------------------------------------------------------------------
 
 # Short scanners run on the light lane (2 CPU / 2 GB, three at a time) so
@@ -678,6 +719,12 @@ policy:release-surfaces:
 # unreachable base passes with a note rather than guarding nothing.
 lint:changed-paths-guard:
   stage: lint
+  # Blocking, unlike the other bookkeeping checks: this one decides whether
+  # the blocking jobs run at all. It fails when a code path is in neither
+  # rules list, and a change touching only such a path -- paired with a README
+  # edit, say -- would skip every code job and merge with nothing having
+  # tested it. Report-only here means the gap ships quietly, which is the one
+  # failure this check exists to prevent.
   tags: [light]
   image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:
@@ -699,8 +746,14 @@ lint:changed-paths-guard:
 # cannot drift. The "Scenarios exit 1 without a result" heading (#1458) is
 # tagged (host) in the log: a whole-job host flake no scenario skip can
 # quarantine, so the check wants an agent-infra issue link there instead.
+#
+# Non-blocking (owner, 2026-12-18): a missing issue link or an unquarantined
+# heading in the flake log is bookkeeping, not a material bug, and it was
+# stopping merges. The job still runs and still goes red, so the log's state
+# is visible; it just does not block.
 lint:flake-check:
   stage: lint
+  allow_failure: true
   tags: [light]
   image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:
@@ -708,8 +761,19 @@ lint:flake-check:
   <<: *dev_or_mr
   script:
     - sh scripts/ci/flake-check.sh --quarantined scripts/quarantine.txt docs/flakes.md
-    # #1456: no tracked text file may spell the owner's name (sha256 only).
-    # Reads docs too, so it lives in this docs-inclusive job.
+
+# #1456: no tracked text file may spell the owner's name (sha256 only). It rode
+# in lint:flake-check until 2026-12-18; that job is allow_failure now, and this
+# check is not negotiable -- a name in a tracked file is real personal data, and
+# the two must not share a verdict. Its own blocking job, same image and lane.
+lint:names-guard:
+  stage: lint
+  tags: [light]
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+  needs:
+    - {job: release_readiness, optional: true}
+  <<: *dev_or_mr
+  script:
     - apk add --no-cache git nodejs >/dev/null
     - !reference [.git_safe, before_script]
     - node --test scripts/names-guard.test.mjs
@@ -759,6 +823,7 @@ private-details:
 # git at all.
 lint:script-tests:
   stage: lint
+  allow_failure: true
   tags: [light]
   image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:
@@ -796,6 +861,12 @@ lint:script-tests:
 
 lint:go:
   stage: lint
+  # Blocking, unlike the other linters. This job is not only a linter: it runs
+  # the apitypes -check, which fails when the generated API types no longer
+  # match the handlers. Shipping that means the server and the types we publish
+  # disagree about the API, which is a product defect a reader of either cannot
+  # see. scripts/apitypes/apitypes_test.go asserts this job has no
+  # allow_failure, and it is right to.
   # #1537: uses no other job's output, so it starts at once.
   needs:
     - {job: release_readiness, optional: true}
@@ -826,13 +897,40 @@ lint:go:
         exit 1
       fi
 
+# #1761, #1765: the npmrc that lets `npm ci` fetch @glass/mikroview (and the
+# engine under it), written in the job from its own CI_JOB_TOKEN (ai/glass's
+# job-token allowlist includes this project), never stored. Same shape as
+# ai/glass's release:publish. The public mirror has no such file: npm then gets
+# a 404 from npmjs for the optional package, skips it, and builds without it.
+.pack_registry:
+  script:
+    - printf '@glass:registry=%s\n//%s:_authToken=%s\n' "$PACK_NPM_REGISTRY" "${PACK_NPM_REGISTRY#*://}" "$CI_JOB_TOKEN" > "$HOME/.npmrc"
+
 # Every node image below tracks the major the Dockerfiles build on, not the
 # current LTS (#1106). CI sat on 22 while `Dockerfile` and
 # `live-check.Dockerfile` shipped 26, so every frontend check ran two majors
 # behind the runtime the image actually uses -- which is the thing the checks
 # are meant to be testing. Move all of them together, or the split reopens.
+# Blocking, and one of the few things that genuinely must be: a `resolved`
+# entry for the theme pack writes the pack registry's address into
+# frontend/package-lock.json, which is mirrored publicly, and no later patch
+# un-publishes an address. It ran inside lint:frontend until 2026-12-18, when
+# that job became report-only and took this with it. Nothing else runs this
+# script. It needs no install -- it reads package.json and the lock file.
+lint:pack-lock:
+  stage: lint
+  tags: [light]
+  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+  needs:
+    - {job: release_readiness, optional: true}
+  <<: *dev_or_mr_code_frontend
+  script:
+    - cd frontend
+    - node scripts/check-pack-lock.mjs
+
 lint:frontend:
   stage: lint
+  allow_failure: true
   # #1537: uses no other job's output, so it starts at once.
   needs:
     - {job: release_readiness, optional: true}
@@ -845,8 +943,16 @@ lint:frontend:
     # node:test suites that no other job runs, so they run here.
     - node --test scripts/chr-watch/*.test.js scripts/ci-reuse-inputs.test.js scripts/ci-reuse-gate.test.js
     - cd frontend
+    # check-pack-lock.mjs used to run here. It moved to lint:pack-lock when
+    # this job became report-only: it is the only thing standing between the
+    # pack registry's address and a publicly mirrored lock file, and a
+    # published address cannot be taken back.
+    - !reference [.pack_registry, script]
     - npm ci --ignore-scripts
-    - npx svelte-check --tsconfig ./tsconfig.app.json
+    # #1761: without the pack (an optional dependency) the tests that
+    # need it are left out of the type check (tsconfig.app.nopack.json),
+    # as vitest.config.ts leaves them out of the run; check:svelte picks.
+    - npm run check:svelte
 
 # The approved scanners (#1462, #1463; owner answer 13, 2026-11-15), all
 # CI-only and never shipped: shellcheck (GPL-3.0), golangci-lint (GPL-3.0),
@@ -876,6 +982,8 @@ lint:frontend:
 # entrypoint, so the script runs as in any other job; find stands in for
 # git ls-files because the checkout is all there is and the image has no git.
 lint:shellcheck:
+  # report-only: findings here are not worth blocking a release (owner, 2026-12-18)
+  allow_failure: true
   extends: .lint_report
   image: ${CI_IMAGE_CACHE_DOCKERHUB}/koalaman/shellcheck-alpine:v0.11.0@sha256:9955be09ea7f0dbf7ae942ac1f2094355bb30d96fffba0ec09f5432207544002
   <<: *dev_or_mr_code
@@ -893,6 +1001,8 @@ lint:shellcheck:
 # off because security:gosec runs it). GOPRIVATE comes from the global
 # variables, as for lint:go.
 lint:golangci:
+  # report-only: findings here are not worth blocking a release (owner, 2026-12-18)
+  allow_failure: true
   extends: .lint_report
   image: ${CI_IMAGE_CACHE_DOCKERHUB}/golangci/golangci-lint:v2.15.0@sha256:fbfcfd12a6f8d7f1b97b3362ca80fc2a244d46863148c73cb88e7793af96c481
   <<: [*dev_or_mr_code, *git_safe]
@@ -910,6 +1020,8 @@ lint:golangci:
 # checkout's *.py files (ruff skips what .gitignore ignores). The -alpine image
 # has a shell; its default command is ruff, which the script replaces.
 lint:ruff:
+  # report-only: findings here are not worth blocking a release (owner, 2026-12-18)
+  allow_failure: true
   extends: .lint_report
   image: ${CI_IMAGE_CACHE_GHCR}/astral-sh/ruff:0.17.4-alpine@sha256:7a717be3a7cfbef698a9b99e1555add93ec6b195242fe273997683e49b051f51
   <<: *dev_or_mr_code
@@ -926,12 +1038,15 @@ lint:ruff:
 # knip on frontend/ (unused files, exports and dependencies), configured by
 # frontend/knip.jsonc; an exact-version devDependency, installed with npm ci.
 lint:knip:
+  # report-only: findings here are not worth blocking a release (owner, 2026-12-18)
+  allow_failure: true
   extends: .lint_report
   image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
   <<: [*dev_or_mr_code_frontend, *npm_cache]
   # blocking since its findings reached zero (#1463)
   script:
     - cd frontend
+    - !reference [.pack_registry, script]
     - npm ci --ignore-scripts
     - rc=0
     - npx knip > ../knip-report.txt || rc=$?
@@ -949,11 +1064,33 @@ lint:knip:
 # every installed package's registry signature and provenance attestation and
 # fails the job if one is invalid.
 lint:jscpd:
+  # report-only: findings here are not worth blocking a release (owner, 2026-12-18)
+  # Duplication findings (exit 3) do not block -- the owner named this one
+  # directly on 2026-12-18. Any other non-zero exit still does, because this
+  # job verifies the registry signature of what it installs and a bad signature
+  # must not pass as "just duplication". Plain `allow_failure: true` would have
+  # hidden it.
+  allow_failure:
+    exit_codes: [3]
   extends: .lint_report
   image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
   <<: [*dev_or_mr_code_frontend, *npm_cache]
   script:
     - cd frontend
+    # No .pack_registry here (#1766), so the @glass theme pack is not installed:
+    # it is an optionalDependency with no registry configured for its scope, so
+    # npm cannot resolve it and skips it, which is what an optional dependency
+    # is for. That matters because GitLab's npm registry issues neither a
+    # registry signature nor a provenance attestation, so `npm audit signatures`
+    # can never pass on a package served from it -- and the owner's condition for
+    # using jscpd is that a bad signature fails this job, so weakening the check
+    # is not an option. jscpd needs nothing from the pack, so the job installs
+    # only what npmjs.com serves and the signature check keeps its full strength
+    # over all of it. It also means this job holds no job token it has no use for.
+    #
+    # Not --omit=optional: that would also drop jscpd's own platform binary
+    # (jscpd-linux-x64-musl), which is an optional dependency too, and jscpd
+    # then refuses to run.
     - npm ci --ignore-scripts
     - npm audit signatures
     - cd ..
@@ -965,6 +1102,11 @@ lint:jscpd:
 
 lint:supply-chain-pins:
   stage: lint
+  # Non-blocking (owner, 2026-12-18). The control against a hijacked CI image
+  # is the SHA in the image reference, which is already there; this file is the
+  # review log for those SHAs. It also fails on a recorded pin CI no longer
+  # uses, which is pure bookkeeping. Neither is a reason to stop a release.
+  allow_failure: true
   # #1537: uses no other job's output, so it starts at once.
   needs:
     - {job: release_readiness, optional: true}
@@ -1063,6 +1205,7 @@ test:go:
 
 test:go-docs:
   stage: test
+  allow_failure: true
   # #1645: a merge request into batch-a or batch-b skips test:go (batch
   # intake: the heavy jobs run once, on the batch-to-dev merge request), so
   # a README or docs/ edit could break a Go test that asserts on that text
@@ -1109,7 +1252,14 @@ test:frontend:
   # and 542 real assertions gated nothing on either. jsdom, so no browser and
   # no runner image beyond the one lint:frontend already uses.
   script:
+    # git, because the no-theme-names guard (frontend/guards/noThemeNames1765.test.ts)
+    # asks git which files are tracked -- it has to, since its whole claim is about
+    # the repository's contents and not the working tree's. This image has no git,
+    # so the guard failed with ENOENT the first time this job ran after M4 rather
+    # than reporting on any file (#1766). The sibling job below already adds it.
+    - apk add --no-cache git
     - cd frontend
+    - !reference [.pack_registry, script]
     - npm ci --ignore-scripts
     - sh ../scripts/ci-cgroup-sample.sh start
     # #1333: --coverage turns on vitest.config.ts's coverage.thresholds,
@@ -1134,19 +1284,61 @@ test:frontend:
       sh ../scripts/ci-cgroup-sample.sh end
       exit $rc
 
+# #1765 (spec 1763 section 12 ruling 5a): the theme pack's own tests of mikroview with the pack in it. They import
+# the pack's inner files and the app's, so no package door gives them and they are not copied into this repository;
+# the script fetches them from ai/glass at the tag of the version this tree has locked and runs them here. Blocking,
+# wherever the pack leg runs. It needs read access to the ai/glass repository: a project setting (owner), and the
+# script says so plainly when the fetch is refused.
+test:frontend:skin-app-tests:
+  extends: test:frontend
+  script:
+    - apk add --no-cache bash curl git
+    - cd frontend
+    - !reference [.pack_registry, script]
+    - npm ci --ignore-scripts
+    - test -e node_modules/@glass/mikroview/package.json
+    - cd ..
+    - bash scripts/skin-app-tests.sh
+
+# #1761, #1765: the build as the public mirror makes it, without the theme
+# pack: no registry npmrc and no GLASS_REQUIRED, so the optional package is
+# skipped, check and vitest drop the pack-only files, and the build still
+# has to pass.
+test:frontend:no-pack:
+  extends: test:frontend
+  variables:
+    GLASS_REQUIRED: ""
+  script:
+    # git for the same reason as the parent job: `script` replaces it rather than
+    # adding to it, so the line has to be here too (#1766).
+    - apk add --no-cache git
+    - cd frontend
+    - npm ci --ignore-scripts
+    - test ! -e node_modules/@glass/mikroview
+    - npm run check
+    - npx vitest run --testTimeout=20000
+    - npm run build
+
 # The checks that need the frontend actually built, moved here from GitHub's
 # ci.yml `test` job (#935 step 7). Each one's reason is in the script it
-# runs: the bundle budget (frontend/scripts/check-bundle-budget.mjs, #462)
-# measures the real dist/, THIRD-PARTY-NOTICES.md is generated from what
-# that build bundled plus `go list` over the binary's modules, and the docs
-# link check (tools/docs/check-anchors.mjs) rides along because it is a
-# node one-liner with nowhere better to live.
+# runs: THIRD-PARTY-NOTICES.md is generated from what that build bundled
+# plus `go list` over the binary's modules, and the docs link check
+# (tools/docs/check-anchors.mjs) rides along because it is a node one-liner
+# with nowhere better to live.
+#
+# Non-blocking (owner, 2026-12-18). All three checks here are paperwork:
+# THIRD-PARTY-NOTICES.md being one entry stale, a broken docs anchor, and the
+# bundle's gzip size drifting from the figure README quotes. None of them harm
+# a user and all three are fixable in a patch. The licence risk that would be
+# genuinely bad to release -- taking on a dependency whose terms we cannot
+# ship -- is security:licence-policy's, and that one blocks.
 #
 # node plus Go in one image: the notices generator needs both. The Go
 # toolchain is the official tarball, pinned to go.mod's version; Debian's
 # packaged Go is too old to read this module.
 test:build-checks:
   stage: test
+  allow_failure: true
   # #1537: uses no other job's output, so it starts at once.
   needs:
     - {job: release_readiness, optional: true}
@@ -1181,10 +1373,11 @@ test:build-checks:
   script:
     - bash scripts/ci/install-go.sh /usr/local .go-toolchain-cache
     - export PATH="/usr/local/go/bin:$PATH" && go version
+    - !reference [.pack_registry, script]
     - (cd frontend && npm ci --ignore-scripts && npm run build)
-    - node frontend/scripts/check-bundle-budget.mjs
     - node tools/licenses/generate-notices.mjs --check
     - node tools/docs/check-anchors.mjs
+    - node frontend/scripts/check-bundle-budget.mjs
 
 # Postgres integration (#131), ported from GitHub's ci.yml (#942). Same
 # image and the same TLS-only shape: internal/persist refuses any
@@ -1411,7 +1604,14 @@ build:image:
         version="preview:$(printf '%.7s' "$CI_COMMIT_SHA")"
       fi
       echo "build:image: building $MV_CI_IMAGE with VERSION=$version"
+      # #1761: the registry npmrc goes in as a BuildKit secret, so it never
+      # lands in a layer or the build history.
+      npmrc="$(mktemp)"
+      trap 'rm -f "$npmrc"' EXIT
+      printf '@glass:registry=%s\n//%s:_authToken=%s\n' "$PACK_NPM_REGISTRY" "${PACK_NPM_REGISTRY#*://}" "$CI_JOB_TOKEN" > "$npmrc"
       docker buildx build --load --provenance=false --sbom=false \
+        --secret id=npmrc,src="$npmrc" \
+        --build-arg GLASS_REQUIRED="$GLASS_REQUIRED" \
         --build-arg VERSION="$version" \
         --label org.opencontainers.image.revision="$CI_COMMIT_SHA" \
         --label org.opencontainers.image.source="https://github.com/tomlawesome/mikroview" \
@@ -1729,8 +1929,24 @@ gate:image:
   <<: *dev_or_mr_heavy
   needs:
     - {job: release_readiness, optional: true}
-  # #952: pushes to the registry -- never cut mid-write.
-  interruptible: false
+  # #952 set interruptible: false here because the job pushes to the registry
+  # and should not be cut mid-write. That was costing far more than it saved.
+  # GitLab auto-cancels a superseded pipeline only while every job that has
+  # started is interruptible, so this flag -- on a job that runs early in every
+  # merge-request pipeline -- disarmed auto-cancel for the whole pipeline. A
+  # push would leave the previous pipeline's gate:scenarios shards running to
+  # completion: about 90 core-minutes, on a shared runner, testing a commit
+  # nobody was waiting on any more. Pipeline 7751 on 2026-12-18 is the worked
+  # example; it had to be cancelled by hand.
+  #
+  # Interruptible now. What #952 was guarding is thin on a branch: the tag is
+  # the disposable per-branch live-check:$CI_COMMIT_REF_SLUG, a registry writes
+  # the manifest last so a cut push leaves the old tag standing rather than a
+  # broken one, and the pipeline that replaced this one rebuilds the tag before
+  # anything reads it, because gate:scenarios needs this job. The real
+  # mid-write risk is on a publish ref, and publish:image, publish:channel,
+  # publish:ghcr and sign:release-digest are all still interruptible: false.
+  interruptible: true
   timeout: 45m
   variables:
     IMAGE: $CI_REGISTRY_IMAGE/live-check
@@ -1793,7 +2009,16 @@ gate:image:
   tags: [light]
   image: $CI_REGISTRY_IMAGE/live-check:$CI_COMMIT_REF_SLUG
   parallel: 4
-  timeout: 30m
+  # 30m until 2026-12-18, when shard 2 stopped fitting in it. Shards are cut
+  # between scenario families only, a family is the word after `live-`, and
+  # every one of the theme pack's two dozen scenarios is family "glass" -- so
+  # the whole theme leg is one unsplittable block that lands in a single
+  # shard, and raising `parallel` cannot divide it. The block runs about 25
+  # minutes of real browser work on a shared runner, which left no margin:
+  # pipelines 7760 and 7761 both ended with the shard killed at the limit and
+  # a scenario unstarted. Splitting the leg means renaming scenarios in the
+  # pack, which is the pack's call, not this file's.
+  timeout: 50m
   # #1304 item E7: node_modules for this image's own `node` user, keyed
   # separately from .npm_cache so it never crosses paths with the
   # root-owned cache (see live_check_npm_cache_entry above). All four
@@ -1825,6 +2050,7 @@ gate:image:
     # starting the clock on the first line costs nothing and clobbers
     # nothing.
     - echo "MV_CPU_START=$(awk '/^usage_usec/{print $2}' /sys/fs/cgroup/cpu.stat 2>/dev/null) MV_T_START=$(date +%s) MV_CPUS=$(nproc)" > /tmp/mv-cpu-$CI_NODE_INDEX
+    - !reference [.pack_registry, script]
     - (cd frontend && npm ci --ignore-scripts)
     # Both cgroup samples must be taken by this shell. The first attempt
     # closed the clock in `after_script`, which the executor runs as its
@@ -1908,38 +2134,83 @@ gate:image:
 gate:scenarios:
   <<: [*dev_or_mr_code_heavy, *git_safe, *gate_scenarios_shard]
 
-# #1306: dev -> preview also runs the scenario suite under Firefox and
-# WebKit, not only Chromium -- owner ruling 2026-09-20. The live-check
-# image already carries all three engines (docs/runner-host.md, "Browser
-# engines"); #659 shipped a static `style` attribute Chromium
-# tolerates and Firefox refuses under this app's CSP, past a
-# Chromium-only gate, found only by the owner opening the app -- these
-# two engines are part of the dev -> preview promotion specifically so
-# that class of defect is caught here instead. A branch-tip push and an
-# ordinary merge request into `dev` stay Chromium-only: nothing here
-# changes gate:scenarios above.
+# #1306 (owner ruling 2026-09-20) had dev -> preview run the whole scenario
+# suite under Firefox and WebKit as well, because #659 shipped a static
+# `style` attribute Chromium tolerates and Firefox refuses under this app's
+# CSP, past a Chromium-only gate, and the owner found it by opening the app.
+# That ruling is superseded: Firefox and WebKit are not checked at all
+# (owner, 2026-12-18, verbatim: "NO FIREFOX AND WEBKIT CHECKS").
+# gate:scenarios:firefox, gate:scenarios:webkit,
+# gate:scenarios:pack:firefox and gate:scenarios:pack:webkit were four
+# blocking 30-minute jobs and are gone. MV_BROWSER still selects an engine for
+# anyone running the gate by hand (scripts/live-env.sh), which is where #659's
+# Firefox-only CSP refusal would be found again; CI drives Chromium only.
 #
-# Rule shape copied from policy:promotion-hop (not the #1038 docs-only
-# ladder gate:scenarios uses): this blocks the merge exactly like the
-# Chromium shards -- same `gate` stage, no `allow_failure` -- on every
-# dev -> preview merge request, docs-only diff or not.
-gate:scenarios:firefox:
+# #1692, #1764: the theme pack's leg
+# (.agents/specs/1763-theme-pack-contract.md section 11). The scenario shards
+# with the one installed pack applied as the account's theme
+# (MV_THEME_LEG=pack, see scripts/run-scenarios.sh), on dev -> preview merge
+# requests and dev landings, blocking. CI names no theme and no variant: this
+# runs the pack's default variant (the whole suite);
+# gate:scenarios:pack:variants runs each variant whose suite is `theme` (the
+# theme scenarios and the pack's own only).
+#
+# This job name is not in scripts/ci-reuse-inputs.js's JOB_INPUTS, so it
+# never stands on an earlier pass and always runs (ci-reuse-gate.js: an
+# unknown job falls through to the real work and records no evidence).
+gate:scenarios:pack:
   <<: [*git_safe, *gate_scenarios_shard]
   rules:
     - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
     - if: *on_preview_mr
   variables:
-    MV_BROWSER: firefox
+    MV_THEME_LEG: pack
 
-gate:scenarios:webkit:
-  <<: [*git_safe, *gate_scenarios_shard]
+# The pack's `theme` variants: the theme scenarios (live-theme-*, the pack's
+# own) only, once for each such variant the pack names. Written out like
+# gate:scenarios:quarantined below rather than merged from the shard anchor,
+# whose `parallel: 4` and CI_NODE_INDEX script cannot be undone; MV_SHARD=1/1
+# keeps `make live-check` to the browser scenarios.
+gate:scenarios:pack:variants:
+  <<: [*git_safe]
+  stage: gate
+  allow_failure: true
+  tags: [light]
+  image: $CI_REGISTRY_IMAGE/live-check:$CI_COMMIT_REF_SLUG
+  timeout: 30m
   rules:
     - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
     - if: *on_preview_mr
+  parallel:
+    matrix:
+      # Chromium only (owner, 2026-12-18): no Firefox and no WebKit checks.
+      - MV_BROWSER: [chromium]
   variables:
-    MV_BROWSER: webkit
+    MV_THEME_LEG: pack
+    MV_SHARD: "1/1"
+  cache:
+    - *live_check_npm_cache_entry
+  script:
+    - set -o pipefail
+    - !reference [.pack_registry, script]
+    - (cd frontend && npm ci --ignore-scripts)
+    - |
+      id="$(node frontend/scripts/theme-pack-live.mjs resolve "$MV_THEME_LEG")"
+      ran=0
+      status=0
+      for v in $(node frontend/scripts/theme-pack-live.mjs variants "$id" | awk -F '\t' '$2 == "theme" { print $1 }'); do
+        ran=$((ran + 1))
+        MV_THEME_VARIANT="$v" make live-check 2>&1 | tee "gate-pack-variant-$v-$MV_BROWSER.log" || status=1
+      done
+      echo "gate:scenarios:pack:variants: $ran variant(s) of $id"
+      exit $status
+  artifacts:
+    when: always
+    paths:
+      - gate-pack-variant-*.log
+    expire_in: 1 week
 
 # #1459: the scenarios listed in scripts/quarantine.txt are skipped by every
 # gate:scenarios shard above; this job runs just those, so a quarantined
@@ -1963,13 +2234,12 @@ gate:scenarios:quarantined:
   variables:
     MV_QUARANTINE: only
     MV_SHARD: "1/1"
-    # #1426 (D-F3): every scenario in scripts/quarantine.txt is a
-    # Firefox-only flake (docs/flakes.md: live-sw-navigation's worker
-    # fetch error only Firefox surfaces, live-viewer-surfaces' sightings
-    # all under Firefox), so under the default Chromium this job could
-    # never see them fail or grow a sighting. Quarantining a flake seen
-    # under another engine means revisiting this line.
-    MV_BROWSER: firefox
+    # #1426 (D-F3) set this to firefox, the entries then being Firefox-only
+    # flakes Chromium could never see fail. Firefox and WebKit are no longer
+    # checked at all (owner, 2026-12-18), so this runs Chromium like every
+    # other job. A flake only another engine surfaces therefore cannot grow a
+    # sighting here; it would have to be reproduced by hand.
+    MV_BROWSER: chromium
   cache:
     - *live_check_npm_cache_entry
   script:
@@ -1979,6 +2249,7 @@ gate:scenarios:quarantined:
         echo "gate:scenarios:quarantined: scripts/quarantine.txt lists no scenarios -- nothing to run"
         exit 0
       fi
+    - !reference [.pack_registry, script]
     - (cd frontend && npm ci --ignore-scripts)
     - make live-check 2>&1 | tee gate-quarantined.log
   artifacts:
@@ -2003,6 +2274,7 @@ gate:scripts:
     - *live_check_npm_cache_entry
   script:
     - set -o pipefail
+    - !reference [.pack_registry, script]
     - (cd frontend && npm ci --ignore-scripts)
     - make live-check-scripts 2>&1 | tee gate-scripts.log
     - deploy/quiet-host/quiet-host-apply.test.sh
@@ -2094,6 +2366,7 @@ gate:scripts:
 # its usual few minutes; the limit only matters when it does.
 perf:promotion:
   stage: gate
+  allow_failure: true
   tags: [big]
   image: $CI_REGISTRY_IMAGE/live-check:$CI_COMMIT_REF_SLUG
   <<: *git_safe
@@ -2125,10 +2398,10 @@ perf:promotion:
     - job: gate:scenarios
       optional: true
       artifacts: false
-    - job: gate:scenarios:firefox
+    - job: gate:scenarios:pack
       optional: true
       artifacts: false
-    - job: gate:scenarios:webkit
+    - job: gate:scenarios:pack:variants
       optional: true
       artifacts: false
     - job: gate:scripts
@@ -2156,6 +2429,7 @@ perf:promotion:
   script:
     - set -o pipefail
     - t0=$(date +%s)
+    - !reference [.pack_registry, script]
     - (cd frontend && npm ci --ignore-scripts)
     - 't1=$(date +%s); echo "npm ci wall seconds: $((t1 - t0))"'
     - scripts/quiet-host.sh hold
@@ -2215,6 +2489,7 @@ perf:promotion:
 
 security:semgrep:
   stage: security
+  allow_failure: true
   # #1537: uses no other job's output, so it starts at once.
   needs:
     - {job: release_readiness, optional: true}
@@ -2288,6 +2563,7 @@ security:semgrep:
 
 security:gosec:
   stage: security
+  allow_failure: true
   # #1537: uses no other job's output, so it starts at once.
   needs:
     - {job: release_readiness, optional: true}
@@ -2398,6 +2674,7 @@ security:govulncheck:
 # replays it forever.
 security:fuzz:
   stage: security
+  allow_failure: true
   tags: [light]
   image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
   <<: [*dev_or_mr_code_heavy, *git_safe]
@@ -2419,6 +2696,11 @@ security:fuzz:
 # checked against a download.
 security:zizmor:
   stage: security
+  # Blocking. It audits the GitHub workflows for injection and over-broad
+  # permissions, and those workflows publish the release: a hole there poisons
+  # the artifact a user installs, which is not something a later patch undoes.
+  # Promoted to blocking on #1462 once it reached zero findings; that decision
+  # stands under the 2026-12-18 rule rather than against it.
   tags: [light]
   image: node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d
   needs:
@@ -2445,6 +2727,7 @@ security:zizmor:
 
 security:npm-audit:
   stage: security
+  allow_failure: true
   # #1537: uses no other job's output, so it starts at once.
   needs:
     - {job: release_readiness, optional: true}
@@ -2473,6 +2756,7 @@ security:npm-audit:
     # does not need to be: the explicit pin above is what decides which npm
     # runs, so the image's own bundled version never gets a say.
     - npm install -g npm@12.0.2
+    - !reference [.pack_registry, script]
     - npm ci --ignore-scripts
     # #1505: `npm audit --audit-level=high` cannot express a time-limited
     # exemption. Write the JSON report (npm exits non-zero when it finds
@@ -2547,7 +2831,16 @@ security:licence-policy:
     # packages' source actually reached the bundle; no postinstall step
     # changes that set (sharp's platform binaries arrive as ordinary
     # optionalDependencies, not through a lifecycle script).
+    # #1761, #1765: checks the build with the theme pack, which is what the
+    # image ships: the registry npmrc lets `npm ci` fetch @glass/mikroview and
+    # the engine under it, and GLASS_REQUIRED=1 (pipeline-wide) makes
+    # licence-policy.mjs's build include them. Their licence is not in
+    # allow-licenses; the @glass scope passes by name through allow-npm-scopes
+    # (owner decision 69a).
+    - !reference [.pack_registry, script]
     - (cd frontend && npm ci --ignore-scripts)
+    # Fail loudly if the pack was not installed (no-pack job asserts the opposite).
+    - test -e frontend/node_modules/@glass/mikroview/package.json
     - node tools/licenses/licence-policy.mjs
 
 security:gitleaks:
@@ -2642,6 +2935,7 @@ security:gitleaks:
     when: [runner_system_failure, api_failure]
 
 security:trivy-fs:
+  allow_failure: true
   extends: .trivy
   # #1537: uses no other job's output, so it starts at once.
   needs:
@@ -2680,6 +2974,7 @@ security:trivy-fs:
 # which, unlike .trivyignore, can scope an ignore to one file, so a check
 # waived for a workstation fixture still runs on the shipped Dockerfile.
 security:trivy-config:
+  allow_failure: true
   extends: .trivy
   # #1537: uses no other job's output, so it starts at once.
   needs:
@@ -3204,6 +3499,7 @@ record:upgrade-fixture:
 check:upgrade-fixture-recorder:
   extends: .dind
   stage: test
+  allow_failure: true
   needs:
     - job: build:image
       artifacts: true
@@ -3308,6 +3604,7 @@ sign:release-digest:
 # GitLab's shallow default.
 check:upgrade-fixture-recorded:
   stage: sync
+  allow_failure: true
   tags: [light]
   image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:

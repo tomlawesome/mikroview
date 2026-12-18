@@ -18,7 +18,7 @@
 // Everything is pushed through the real ingest endpoint, so the state on
 // each card is a router's answer rather than a fixture's.
 
-import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH } from './live-browser.mjs'
+import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH, dockOut } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -114,16 +114,17 @@ async function pushTunnels(n) {
  * layer nobody can see. */
 async function openTheMap() {
   await page.reload()
+  await dockOut(page)
   await page.click('.rail-name >> text=Topography')
-  await page.waitForSelector('[data-card="topography"] [aria-label="Map overlays"]', { timeout: 10000 })
-  await page.waitForSelector('[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
-  await page.locator('[data-card="topography"] .altitude input[type="range"]').fill('1')
-  await waitForSettle(page, '[data-card="topography"] .camera')
+  await page.waitForSelector('.card[data-card="topography"] [aria-label="Map overlays"]', { timeout: 10000 })
+  await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
+  await page.locator('.card[data-card="topography"] .altitude input[type="range"]').fill('1')
+  await waitForSettle(page, '.card[data-card="topography"] .camera')
 }
 
 /** Everything this scenario judges, read off the rendered map. */
 function readMap() {
-  const card = document.querySelector('[data-card="topography"]')
+  const card = document.querySelector('.card[data-card="topography"]')
   const svg = card?.querySelector('.stage > svg')
   const groups = [...(card?.querySelectorAll('g[data-tunnel]') ?? [])]
   const box = (g) => {
@@ -224,7 +225,7 @@ for (const n of [2, 3, 5]) {
 //
 // The pan and the fit chip are one control between them: a map that can
 // be dragged away with no way home is worse than one that cannot move.
-const svgSel = '[data-card="topography"] .stage > svg'
+const svgSel = '.card[data-card="topography"] .stage > svg'
 
 /**
  * Poll the SVG's own viewBox attribute until it stops changing. Pan and
@@ -271,7 +272,7 @@ await page.mouse.up()
 const panned = await waitForViewBoxSettle()
 check(panned !== before, `dragging the map pans it (${before} -> ${panned})`)
 
-const chipSel = '[data-card="topography"] .fitchip'
+const chipSel = '.card[data-card="topography"] .fitchip'
 check((await page.getAttribute(chipSel, 'class'))?.includes('hand'), 'the fit chip marks a view moved by hand')
 await page.click(chipSel)
 const backToFit1 = await waitForViewBoxSettle()
