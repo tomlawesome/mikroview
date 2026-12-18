@@ -16,9 +16,9 @@ live-preferences-roam
 # reload" check passes. ai/glass #32; fixed there on fix/32-asset-names, and
 # these two lines come out with the pack release that carries it.
 #
-# gate:scenarios:quarantined runs Firefox, and the theme leg is Chromium only,
-# so these two prove nothing there either. That is accepted rather than worked
-# around: the job blocks nothing, and switching its engine would change what
-# the two entries above get exercised under.
+# gate:scenarios:quarantined runs Chromium like every CI job (owner,
+# 2026-12-18: no Firefox or WebKit checks), but the theme leg is not on it, so
+# these two prove nothing there. That is accepted rather than worked around:
+# the job blocks nothing.
 live-glass-ready
 live-glass-themechoice

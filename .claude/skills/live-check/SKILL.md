@@ -109,7 +109,7 @@ other value refuses to start. The log's first line names the leg and
 variant (`leg: <pack id> <the variant's label> engine=chromium`); unset
 prints nothing and is the normal pass. Combine with `MV_BROWSER` and
 `MV_SHARDS` as usual; `make live-check-remote` passes both on. CI runs
-it where it runs the Firefox and WebKit shards (`gate:scenarios:pack*`).
+it on dev -> preview merge requests and dev landings (`gate:scenarios:pack*`), Chromium only.
 Spec: `.agents/specs/1763-theme-pack-contract.md` section 11.
 
 ```sh

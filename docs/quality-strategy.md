@@ -56,7 +56,6 @@ not stop at the first red job.
 | Job(s)                                              | Stands on a match of |
 |------------------------------------------------------|-----------------------|
 | `gate:scenarios 1/4` … `4/4`                         | the Go tree, `frontend/`, `scripts/`, `.gitlab-ci.yml`, `Makefile`, `live-check.Dockerfile`, `deploy/`, `internal/`, `THIRD-PARTY-NOTICES.md` (#1391) -- own shard's scripts content-hashed, other listed scenarios by name only (#1350) |
-| `gate:scenarios:firefox 1/4` … `4/4`, `gate:scenarios:webkit 1/4` … `4/4` | the same as `gate:scenarios`, kept as a separate entry per engine (#1350) |
 | `gate:image`, `test:container`, `test:postgres`      | the above, plus `Dockerfile` |
 | `test:install-line`                                  | the above, plus `install.sh` (#1242 -- root-level, so none of the other lists' globs see it) |
 | `test:go`, `test:frontend`                           | not covered -- already cheap enough (#1066) |
@@ -67,7 +66,7 @@ shard's own scripts (`MV_SHARD=i/N scripts/run-scenarios.sh --list`)
 content-hashed, and every other listed scenario hashed by *name only*.
 Safe because `plan()` is a pure function of the sorted name list: if no
 name changed, no script moved shard either, so editing one shard's script
-reruns only that shard, on every engine; adding, removing or renaming a
+reruns only that shard; adding, removing or renaming a
 scenario changes the name set and reruns all four. `scripts/run-scenarios.sh
 --list` (with or without `MV_SHARD`) is shelled out to rather than
 reimplemented, so this file never drifts from `plan()`. The lister is
@@ -75,22 +74,22 @@ injected (`jobInputHash`'s third argument); a lister failure, or a listed
 path absent from the tree, throws -- the job then runs for real and
 writes no evidence.
 
-`gate:scenarios:firefox` and `gate:scenarios:webkit` (#1306) run the
-identical shard script under a different `MV_BROWSER`, on `dev` ->
-`preview` merge requests only. Each engine's four shards get their own
-`JOB_INPUTS` entry and the same shard-aware hash. Reuse across pipelines
-is matched by `scripts/ci-reuse-gate.js`'s exact job-name lookup
-(`CI_JOB_NAME`, e.g. `gate:scenarios:firefox 2/4`), so a Firefox pass can
-never stand in for a Chromium or WebKit shard, or vice versa -- the engine
-is part of the job name, not a separate field this file has to track.
+Firefox and WebKit shards (`gate:scenarios:firefox`, `gate:scenarios:webkit`,
+#1306, #1350) used to be separate entries here. The owner removed those jobs
+on 2026-12-18 ("NO FIREFOX AND WEBKIT CHECKS"), so only the Chromium shards are
+keyed. CI therefore no longer catches a defect only Firefox or WebKit shows,
+the class #659 was (a static `style` attribute Chromium tolerates and Firefox
+refuses under the CSP); `MV_BROWSER` still picks an engine for a run by hand.
+Reuse across pipelines is matched by `scripts/ci-reuse-gate.js`'s exact
+job-name lookup (`CI_JOB_NAME`, e.g. `gate:scenarios 2/4`).
 
-The pack leg (#1692, #1764) adds `gate:scenarios:pack`, `gate:scenarios:pack:firefox`
-and `gate:scenarios:pack:webkit` (four shards each, the whole suite under the one
-installed theme pack, at its default variant) and `gate:scenarios:pack:variants`
-(one job per engine, the theme scenarios under each variant the pack marks
-`theme`), on the same `dev` -> `preview` merge requests. The jobs set
-`MV_THEME_LEG: pack` and name no theme. They have no `JOB_INPUTS` entry, so they never reuse
-an earlier pass.
+The pack leg (#1692, #1764) adds `gate:scenarios:pack` (four shards, the whole
+suite under the one installed theme pack, at its default variant) and
+`gate:scenarios:pack:variants` (the theme scenarios under each variant the pack
+marks `theme`), Chromium only, on `dev` -> `preview` merge requests and `dev`
+landings. Its Firefox and WebKit copies went with the 2026-12-18 ruling. The
+jobs set `MV_THEME_LEG: pack` and name no theme. They have no `JOB_INPUTS`
+entry, so they never reuse an earlier pass.
 
 On a hash mismatch, if the evidence being compared against names a
 `commit` (added by #1350), the gate prints `git diff --name-only <that

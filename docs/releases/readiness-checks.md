@@ -260,7 +260,7 @@ release pipelines after them:
 | v0.5.0 | !1021: `perf:promotion` | none |
 | v0.6.0 | !1071 pipeline 1349: stale screenshot | 6 `release-surfaces` (already caught early by `policy:release-surfaces`) |
 | v0.6.0, v0.6.1 | tag pipelines 1364 and 1671: `record:upgrade-fixture` | none at promotion; `check:upgrade-fixture-recorder` on the `preview` merge request has covered it since 2026-09-27 |
-| v0.6.1 | !1096: `gate:scenarios:firefox 4/4`, `perf:promotion` timeout | none |
+| v0.6.1 | !1096: `gate:scenarios:firefox 4/4` (a job since removed, 2026-12-18), `perf:promotion` timeout | none |
 | v0.7.0 | go1.27.3 with GO-2026-6859 on `main` (#1355) | 11 `go-toolchain` |
 
 Most past promotion failures were tests and scans on the build itself, which

@@ -262,9 +262,12 @@ the guard's report is empty outside the MOVES and RENAME lists; that commit is t
    top and the inset the plan inside it; each test holds the other value fixed. Both need the map svg and `.topo` to measure non-zero.
 ## 11. Chunk 5 rulings (tests, live, CI, the guard)
 **Names**
-1. **CI jobs:** `gate:scenarios:pack`, `gate:scenarios:pack:firefox`, `gate:scenarios:pack:webkit`, and `gate:scenarios:pack:variants` (was
+1. **CI jobs:** `gate:scenarios:pack` and `gate:scenarios:pack:variants` (was
    `glass-terrazzo`). CI names no theme and no variant: the jobs set `MV_THEME_LEG: pack`, which means the one installed pack (exit 2 with none
-   or several); the first three leave the variant unset (the pack's `default`); the fourth runs once for each variant whose `suite` is `theme`.
+   or several); the first leaves the variant unset (the pack's `default`); the second runs once for each variant whose `suite` is `theme`.
+   Both run Chromium only. This ruling originally also had `gate:scenarios:pack:firefox` and `gate:scenarios:pack:webkit` and ran the variants
+   under all three engines; the owner dropped Firefox and WebKit from CI on 2026-12-18 ("NO FIREFOX AND WEBKIT CHECKS"). A theme defect only
+   Firefox or WebKit shows is therefore no longer caught by CI; `MV_BROWSER` still picks an engine for a run by hand.
 2. **`MV_THEME_VARIANT`** (was `MV_GLASS_SHADE`) and the flag **`--theme-variant <name>`** (was `--glass-shade`). Unset is the pack's `default`.
 3. **`run-scenarios.sh` exports `MV_LIVE_KIT`**, always, as the absolute path of `frontend/scripts/live-kit.mjs`; it starts every script, so
    the pack's get it from their environment. `live-browser.mjs` does not set it.

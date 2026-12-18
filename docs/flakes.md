@@ -6,6 +6,13 @@ symptom`. The third sighting under a heading gets an issue, linked from
 the heading; fixing the cause deletes the heading. Rule and format:
 testing-and-ci skill (owner, 2026-09-08).
 
+CI stopped running Firefox and WebKit on 2026-12-18 (owner: "NO FIREFOX AND
+WEBKIT CHECKS"); `gate:scenarios:quarantined` runs Chromium. Headings and
+sightings below that name Firefox, WebKit or `gate:scenarios:firefox` are
+from before that and are kept as recorded. No CI job now exercises those
+scenarios under that engine: a new sighting there can only come from a run
+by hand (`MV_BROWSER`, `scripts/gate-local.sh --browser`).
+
 
 ## internal/api: a timing-bound test times out on a loaded runner
 
