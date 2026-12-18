@@ -5,8 +5,9 @@
 // file's name, and no tracked file's text outside comments, names the theme pack (`glass`, `data-glass`, `--gx-`, any
 // case), outside a short allowlist. Excepted words, anywhere: `break-glass`, `GLASS_REQUIRED`, a package under the
 // scope (`@glass/<name>`, `@glass:registry`) -- the package name is allowed by word, not by file. Allowlisted files,
-// all of them named here: the two the scope-policy list names (owner decision 69a), the README's one note, and the
-// theme record's note (ADR-0008, "the package name, themePacks.ts, the licence list, one docs note"). Skipped: `.agents/`
+// all of them named here: the two the scope-policy list names (owner decision 69a), the README's one note, the
+// theme record's note (ADR-0008, "the package name, themePacks.ts, the licence list, one docs note"), and the gate's
+// skip list, which must spell the pack's own scenario filenames to skip them. Skipped: `.agents/`
 // (the specs and inventory), this file, and the files design-history.txt names (history that stays as written, spec
 // 1763 section 11a rule 1; a mock-up not on it is a pack's drawing and moves). Nothing else: until-m4.txt is gone at M4
 // ("M4 deletes the list") and the inventory's whole-file MOVES entries are gone with their files, so none is exempt.
@@ -25,6 +26,15 @@ const WORD = 'gl' + 'ass'
 const PATTERN = new RegExp(`(?<!break-)${WORD}|--gx-`, 'i')
 const EXCEPTED = new RegExp(`break-${WORD}|${WORD.toUpperCase()}_REQUIRED|@${WORD}[/:][\\w.-]*`, 'gi')
 const ALLOWED_DOCS = ['README.md', 'docs/decisions/themes.md']
+// The blocking gate's skip list. It has to spell the scenario file names it
+// skips, and those files belong to the pack, so the names come with them:
+// scripts/run-scenarios.sh matches a line against the scenario's own filename,
+// and there is nothing for mikroview to rename. Prose about the pack is
+// already allowed in a comment, and this file's `#` lines are read as comments
+// by both readers -- it is the two bare name lines that need the exemption.
+// Carries no Glass code, only names, so the rule this guard exists for
+// ("no Glass code is left in mikroview") still holds.
+const ALLOWED_SKIP_LIST = ['scripts/quarantine.txt']
 const BINARY = /\.(png|jpe?g|gif|webp|ico|woff2?|ttf|otf|pdf|zip|gz|wasm|mp4|webm|avif|bmp)$/i
 
 const named = (s: string) => PATTERN.test(s.replace(EXCEPTED, ''))
@@ -48,7 +58,8 @@ function list(path: string): string[] {
 }
 
 const history = () => new Set([HISTORY, ...list(HISTORY)])
-const allowed = () => new Set([SELF, SCOPE_POLICY, ...list(SCOPE_POLICY), ...ALLOWED_DOCS])
+const allowed = () =>
+  new Set([SELF, SCOPE_POLICY, ...list(SCOPE_POLICY), ...ALLOWED_DOCS, ...ALLOWED_SKIP_LIST])
 
 function offenders(): string[] {
   const ok = allowed()

@@ -28,9 +28,9 @@ the heading is the pattern -- a loaded runner -- not any one test.
 
 - 2026-12-18 · a10b76b34 (feat/1765-m5-land) · pipeline 7736, `test:frontend:skin-app-tests` (job 91885) · `Test timed out in 5000ms` on `metricsScene.svelte.test.ts:157`, the table-view case checking the number of canvases does not grow with the minutes drawn; 1 file of 62, 1 test of 1,039. Passed on retry (job 91912) on the same commit. Same message as the dock-hide heading below and the same 5 s limit, but a different file and case, so it is logged separately until something ties them together. The test lives in the pack, so its limit cannot be raised from here. First sighting.
 
-## live-glass-stream: the Chromium tab crashes while measuring scroll
+## The theme leg's stream-scroll scenario: the Chromium tab crashes while measuring
 
-- 2026-12-18 · a10b76b34 (feat/1765-m5-land) · pipeline 7736, `gate:scenarios 2/4` (job 91905) · `page.evaluate: Target crashed` at `live-glass-stream.mjs:267`, in `measureFreshPage`. No assertion failed: the tab died, and the harness recorded `RESULT: FAIL (exited 1 without printing a result)`. The scenario had run 169 s, on a job that went on to hit its own 30-minute limit, so one later scenario never started at all. A crashed renderer under that much pressure reads as resource exhaustion rather than a defect, but nothing in the log says so outright. First sighting.
+- 2026-12-18 · a10b76b34 (feat/1765-m5-land) · pipeline 7736, `gate:scenarios 2/4` (job 91905) · `page.evaluate: Target crashed` at line 267 of the theme leg's stream-scroll scenario, in `measureFreshPage` (the file is not named here: it names the pack, which the #1765 guard refuses in a tracked file). No assertion failed: the tab died, and the harness recorded `RESULT: FAIL (exited 1 without printing a result)`. The scenario had run 169 s, on a job that went on to hit its own 30-minute limit, so one later scenario never started at all. A crashed renderer under that much pressure reads as resource exhaustion rather than a defect, but nothing in the log says so outright. First sighting.
 
 ## skin-app-tests: the pack's dockHide test times out (5 s)
 
