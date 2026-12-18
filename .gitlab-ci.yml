@@ -711,8 +711,14 @@ lint:changed-paths-guard:
 # cannot drift. The "Scenarios exit 1 without a result" heading (#1458) is
 # tagged (host) in the log: a whole-job host flake no scenario skip can
 # quarantine, so the check wants an agent-infra issue link there instead.
+#
+# Non-blocking (owner, 2026-12-18): a missing issue link or an unquarantined
+# heading in the flake log is bookkeeping, not a material bug, and it was
+# stopping merges. The job still runs and still goes red, so the log's state
+# is visible; it just does not block.
 lint:flake-check:
   stage: lint
+  allow_failure: true
   tags: [light]
   image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:
@@ -720,8 +726,19 @@ lint:flake-check:
   <<: *dev_or_mr
   script:
     - sh scripts/ci/flake-check.sh --quarantined scripts/quarantine.txt docs/flakes.md
-    # #1456: no tracked text file may spell the owner's name (sha256 only).
-    # Reads docs too, so it lives in this docs-inclusive job.
+
+# #1456: no tracked text file may spell the owner's name (sha256 only). It rode
+# in lint:flake-check until 2026-12-18; that job is allow_failure now, and this
+# check is not negotiable -- a name in a tracked file is real personal data, and
+# the two must not share a verdict. Its own blocking job, same image and lane.
+lint:names-guard:
+  stage: lint
+  tags: [light]
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+  needs:
+    - {job: release_readiness, optional: true}
+  <<: *dev_or_mr
+  script:
     - apk add --no-cache git nodejs >/dev/null
     - !reference [.git_safe, before_script]
     - node --test scripts/names-guard.test.mjs
@@ -1223,11 +1240,14 @@ test:frontend:no-pack:
 
 # The checks that need the frontend actually built, moved here from GitHub's
 # ci.yml `test` job (#935 step 7). Each one's reason is in the script it
-# runs: the bundle budget (frontend/scripts/check-bundle-budget.mjs, #462)
-# measures the real dist/, THIRD-PARTY-NOTICES.md is generated from what
-# that build bundled plus `go list` over the binary's modules, and the docs
-# link check (tools/docs/check-anchors.mjs) rides along because it is a
-# node one-liner with nowhere better to live.
+# runs: THIRD-PARTY-NOTICES.md is generated from what that build bundled
+# plus `go list` over the binary's modules, and the docs link check
+# (tools/docs/check-anchors.mjs) rides along because it is a node one-liner
+# with nowhere better to live.
+#
+# The JS bundle budget (#462) was here and is gone, script and all (owner,
+# 2026-12-18): it blocked a merge over the README quoting a stale size,
+# which is not a material bug. Nothing checks the bundle's size now.
 #
 # node plus Go in one image: the notices generator needs both. The Go
 # toolchain is the official tarball, pinned to go.mod's version; Debian's
@@ -1270,7 +1290,6 @@ test:build-checks:
     - export PATH="/usr/local/go/bin:$PATH" && go version
     - !reference [.pack_registry, script]
     - (cd frontend && npm ci --ignore-scripts && npm run build)
-    - node frontend/scripts/check-bundle-budget.mjs
     - node tools/licenses/generate-notices.mjs --check
     - node tools/docs/check-anchors.mjs
 
