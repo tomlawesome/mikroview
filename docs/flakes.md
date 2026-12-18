@@ -7,6 +7,24 @@ the heading; fixing the cause deletes the heading. Rule and format:
 testing-and-ci skill (owner, 2026-09-08).
 
 
+## internal/api: a timing-bound test times out on a loaded runner
+
+Not one test: three different tests in this package timed out on consecutive
+pipelines of the same branch, each passing on retry on the same commit. The
+package took 392 s, then 606 s, for the same code. Logged together because
+the heading is the pattern -- a loaded runner -- not any one test.
+
+- 2026-12-17 · 997508897 (release/v0.8.0, `dev` plus one docs line) · pipeline 7735, `test:go` (job 91866) · `TestFollowupDurableVerdictWaitsForAStalledVerdictSave/undo`: `a save failed only from waiting on the lock: ... context deadline exceeded` at `followup_durable_test.go:431`; package 392 s. Passed on retry (job 91910) on the same commit. First sighting.
+- 2026-12-18 · a10b76b34 (feat/1765-m5-land) · pipeline 7736, `test:go` (job 91883) · `TestHandleWSFragmentedOversizeIsCutOff`: `failed to get reader: context deadline exceeded` at `ws_readlimit_test.go:82`; package 606 s. Passed on retry (job 91911) on the same commit. The runner's load average was 26 over five minutes and 37 over fifteen at the time. Second sighting.
+
+## skin-app-tests: the pack's metrics canvas-count test times out (5 s)
+
+- 2026-12-18 · a10b76b34 (feat/1765-m5-land) · pipeline 7736, `test:frontend:skin-app-tests` (job 91885) · `Test timed out in 5000ms` on `metricsScene.svelte.test.ts:157`, the table-view case checking the number of canvases does not grow with the minutes drawn; 1 file of 62, 1 test of 1,039. Passed on retry (job 91912) on the same commit. Same message as the dock-hide heading below and the same 5 s limit, but a different file and case, so it is logged separately until something ties them together. The test lives in the pack, so its limit cannot be raised from here. First sighting.
+
+## live-glass-stream: the Chromium tab crashes while measuring scroll
+
+- 2026-12-18 · a10b76b34 (feat/1765-m5-land) · pipeline 7736, `gate:scenarios 2/4` (job 91905) · `page.evaluate: Target crashed` at `live-glass-stream.mjs:267`, in `measureFreshPage`. No assertion failed: the tab died, and the harness recorded `RESULT: FAIL (exited 1 without printing a result)`. The scenario had run 169 s, on a job that went on to hit its own 30-minute limit, so one later scenario never started at all. A crashed renderer under that much pressure reads as resource exhaustion rather than a defect, but nothing in the log says so outright. First sighting.
+
 ## skin-app-tests: the pack's dockHide test times out (5 s)
 
 - 2026-12-17 · 60ca693a7 (feat/1765-m5-land) · pipeline 7730, `test:frontend:skin-app-tests` (job 91781) · `Test timed out in 5000ms` on the pack's dock-hide case, the one checking there is no round button and where the skin sits in the dock; 1 file of 62. The same job passed on the commit before (pipeline 7727, job 91746). The test lives in the pack, fetched at its tag, so its limit cannot be raised from here without a pack release. First sighting. The test's own name is not quoted here: it names the skin, which the #1765 guard refuses in a tracked file.

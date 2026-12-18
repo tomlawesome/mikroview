@@ -5,3 +5,20 @@
 # issue; MV_QUARANTINE=only runs just these.
 live-city-reach
 live-preferences-roam
+
+# Not flakes: these two fail every run, and are here because they cannot be
+# fixed from this repository. Both belong to the theme pack and are fetched at
+# its locked tag. Each checks that choosing the theme fetched its files by
+# matching request paths against a chunk-name prefix (`/assets/theme-glass-`
+# and friends) that the M4/M5 move stopped emitting -- the theme is now
+# bundled out of node_modules, so the names come from a different path. The
+# theme itself loads and applies: live-glass-ready's own "applied it without a
+# reload" check passes. ai/glass #32; fixed there on fix/32-asset-names, and
+# these two lines come out with the pack release that carries it.
+#
+# gate:scenarios:quarantined runs Firefox, and the theme leg is Chromium only,
+# so these two prove nothing there either. That is accepted rather than worked
+# around: the job blocks nothing, and switching its engine would change what
+# the two entries above get exercised under.
+live-glass-ready
+live-glass-themechoice
