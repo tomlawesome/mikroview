@@ -1888,8 +1888,24 @@ gate:image:
   <<: *dev_or_mr_heavy
   needs:
     - {job: release_readiness, optional: true}
-  # #952: pushes to the registry -- never cut mid-write.
-  interruptible: false
+  # #952 set interruptible: false here because the job pushes to the registry
+  # and should not be cut mid-write. That was costing far more than it saved.
+  # GitLab auto-cancels a superseded pipeline only while every job that has
+  # started is interruptible, so this flag -- on a job that runs early in every
+  # merge-request pipeline -- disarmed auto-cancel for the whole pipeline. A
+  # push would leave the previous pipeline's gate:scenarios shards running to
+  # completion: about 90 core-minutes, on a shared runner, testing a commit
+  # nobody was waiting on any more. Pipeline 7751 on 2026-12-18 is the worked
+  # example; it had to be cancelled by hand.
+  #
+  # Interruptible now. What #952 was guarding is thin on a branch: the tag is
+  # the disposable per-branch live-check:$CI_COMMIT_REF_SLUG, a registry writes
+  # the manifest last so a cut push leaves the old tag standing rather than a
+  # broken one, and the pipeline that replaced this one rebuilds the tag before
+  # anything reads it, because gate:scenarios needs this job. The real
+  # mid-write risk is on a publish ref, and publish:image, publish:channel,
+  # publish:ghcr and sign:release-digest are all still interruptible: false.
+  interruptible: true
   timeout: 45m
   variables:
     IMAGE: $CI_REGISTRY_IMAGE/live-check
