@@ -14,6 +14,14 @@ scenarios under that engine: a new sighting there can only come from a run
 by hand (`MV_BROWSER`, `scripts/gate-local.sh --browser`).
 
 
+## The theme leg's controls scenario: "the drawn ground changed"
+
+- 2026-12-18 · 6325992d5 (feat/1765-m5-land) · pipeline 7766, `gate:scenarios 2/4` (job 92542) · the drawn background was judged to have changed when it should not have. The same job passed this scenario earlier the same day (pipeline 7763) and passed it again on the retry of this very job on the same commit (job 92548), so it is load, not the code. First sighting. The file is not named here: it names the pack, which the #1765 guard refuses in a tracked file.
+
+## The theme leg's ribbons scenario: frames run while the page sits still
+
+- 2026-12-18 · 6325992d5 (feat/1765-m5-land) · pipeline 7766, `gate:scenarios 2/4` (job 92542) · `shade 10: over 10 s at rest no animation-frame callback runs -- 2 ran`: two animation frames during ten seconds of rest, where the check allows none. Passed in pipeline 7763 and again on the retry of the same job on the same commit (job 92548). Two stray frames in ten seconds on a busy host is what a shared runner looks like; a check that permits exactly zero cannot tell that from a theme that never settles. First sighting.
+
 ## internal/api: a timing-bound test times out on a loaded runner
 
 Not one test: three different tests in this package timed out on consecutive
