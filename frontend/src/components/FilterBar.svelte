@@ -43,6 +43,7 @@
   import FilterPresetsMenu from './FilterPresetsMenu.svelte'
   import ColumnToggles from './ColumnToggles.svelte'
   import { onMount } from 'svelte'
+  import { quietFocus } from '../lib/filterFocus'
 
   // #1198: country flags go blank with no GeoIP database configured, and
   // a blank was previously indistinguishable from "no public traffic
@@ -267,6 +268,7 @@
   }
 
   function onBoxFocus() {
+    if (quietFocus.on) return
     if (menuOpen || menuSuppressed) return
     openMenu()
   }
@@ -458,7 +460,7 @@
         <span class="fchips">
           {#each filterChips as chip (chip.key)}
             <span class="chip"
-              >{chip.label}:<em>{chip.value}</em><button
+              ><span class="chip-key"><span class="chip-label">{chip.label}</span><span class="chip-colon">:</span></span><em>{chip.value}</em><button
                 type="button"
                 class="chip-x"
                 onclick={(e) => {
@@ -1048,7 +1050,7 @@
     border-radius: 10px;
     padding: 6px 0;
     z-index: 40;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 10px 30px var(--shadow-menu);
     cursor: default;
     animation: tm-in 0.16s ease-out;
   }
@@ -1263,7 +1265,7 @@
   .scrim {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.55);
+    background: var(--scrim-dialog);
     z-index: 30;
   }
 
@@ -1300,7 +1302,7 @@
     border-radius: 16px 16px 0 0;
     border-bottom: none;
     padding: 10px 18px calc(18px + env(safe-area-inset-bottom));
-    box-shadow: 0 -20px 50px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 -20px 50px var(--shadow-popover);
   }
 
   /* The thin bar (#644, round 8's correction of round 7's rejected fat
@@ -1567,8 +1569,8 @@
      budget (see lib/ruleMatcher.ts). The filter is inactive rather than
      silently matching nothing, so say so. */
   .regex-toggle.refused {
-    border-color: var(--danger, #c0392b);
-    color: var(--danger, #c0392b);
+    border-color: var(--danger);
+    color: var(--danger);
   }
 
   /* No flex-basis here: .fb-field is a column flex container (its own
@@ -1629,7 +1631,7 @@
   }
 
   .thin .regex-toggle.refused {
-    border-bottom-color: var(--danger, #c0392b);
+    border-bottom-color: var(--danger);
   }
 
   .clear {

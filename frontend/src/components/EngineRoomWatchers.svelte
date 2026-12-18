@@ -1887,7 +1887,7 @@
   }
 
   .id {
-    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-family: var(--font-mono-system);
     font-size: 10.5px;
     color: var(--fg-dim);
   }
@@ -2224,7 +2224,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 4px 10px;
-    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-family: var(--font-mono-system);
     font-size: 11px;
     color: var(--fg-dim);
   }

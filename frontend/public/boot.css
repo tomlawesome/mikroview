@@ -5,3 +5,10 @@
 html {
   background: #06080e;
 }
+
+/* #1678, #1764: a themed page's first frame: the ground's flat colour a
+   theme pack's first-paint function set from its local copy, the void when
+   there is none. */
+html[data-theme] {
+  background: var(--boot-ground, #06080e);
+}

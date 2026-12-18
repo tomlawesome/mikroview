@@ -16,7 +16,7 @@
 openapi: 3.1.0
 info:
   title: MikroView API
-  version: 0.8.0-dev
+  version: 0.9.0-dev
   summary: HTTP API of the MikroView firewall-log interrogation helper.
   description: |-
     The web interface and the server ship in one binary, so the API carries no
@@ -3337,6 +3337,101 @@ paths:
           description: The match log is not available.
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
+  /api/me/background:
+    get:
+      tags: [Account]
+      operationId: getApiMeBackground
+      summary: 'The caller''s own background image'
+      description: 'Open to any signed-in user; always the caller''s own image, there is no id (#1684). Served with Cache-Control private, no-cache, an ETag and Cross-Origin-Resource-Policy same-origin; a matching If-None-Match answers 304.'
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: The stored image, re-encoded by the server.
+          content:
+            image/jpeg: {schema: {type: string, format: binary}}
+        '304':
+          description: Not modified; the If-None-Match tag is the current one.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: No image, or the stored one is damaged and is not served.
+          content:
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
+        '503':
+          description: The image cannot be read right now (Retry-After 5), or this server could not open its image store at start, which lasts until a restart (Retry-After 60).
+          content:
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
+        default:
+          $ref: '#/components/responses/ErrorText'
+    put:
+      tags: [Account]
+      operationId: putApiMeBackground
+      summary: 'Replace the caller''s own background image'
+      description: 'Open to any signed-in user (#1684). The body is the image itself, at most 4 MiB, JPEG or PNG by its first bytes whatever Content-Type says, 16 to 2560 pixels on each side, at most 32 scans in a JPEG, decoded within 3 seconds. The server decodes it and stores a new baseline JPEG at quality 85, transparent areas filled with one fixed near-black colour (#06080e), the same in every theme; nothing of the uploaded bytes is kept. Two uploads are taken in at once across the server.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody:
+        required: true
+        content:
+          image/jpeg: {schema: {type: string, format: binary}}
+          image/png: {schema: {type: string, format: binary}}
+      responses:
+        '204':
+          description: Stored. The answer has no body.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/ErrorText'
+        '415':
+          $ref: '#/components/responses/ErrorText'
+        '400':
+          description: The request body could not be read.
+          content:
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
+        '422':
+          description: The image is refused. Its width or height is outside 16 to 2560, it does not decode, it took more than 3 seconds to read, or the re-encoded image is too large to store. The stored image is left as it was.
+          content:
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
+        '429':
+          description: This account already has an upload in progress; Retry-After is 1.
+          content:
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
+        '500':
+          description: The image could not be processed or could not be saved.
+          content:
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
+        '503':
+          description: The server is busy with other images (Retry-After 5), or could not open its image store at start, which lasts until a restart (Retry-After 60). The body was not read.
+          content:
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
+        default:
+          $ref: '#/components/responses/ErrorText'
+    delete:
+      tags: [Account]
+      operationId: deleteApiMeBackground
+      summary: 'Remove the caller''s own background image'
+      description: 'Open to any signed-in user (#1684). 204 whether or not there was one.'
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '204':
+          description: Done. The answer has no body.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          description: The image could not be removed.
+          content:
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
+        '503':
+          description: This server could not open its image store at start, which lasts until a restart; Retry-After is 60.
+          content:
+            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
+        default:
+          $ref: '#/components/responses/ErrorText'
   /api/me/preferences:
     get:
       tags: [Account]

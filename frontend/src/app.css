@@ -17,7 +17,7 @@
   --bg-hover: rgba(160, 185, 230, 0.08);
   --border: rgba(160, 185, 230, 0.13);
   --hair-2: rgba(160, 185, 230, 0.26);
-  --glass: rgba(15, 20, 34, 0.66);
+  --bg-veil: rgba(15, 20, 34, 0.66);
   --fg: #e9eefb;
   --fg-muted: #97a4c4;
   --fg-dim: #55628a;
@@ -226,6 +226,84 @@
      dev and CI then measure text against the same font. */
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
 
+  /* #1661: the colours and fonts components used to hard-code, now
+     tokens, each holding the value it replaced (Atlas II is unchanged).
+     Named for the role, not the value. */
+
+  /* The flag families' inks (flagPalette.ts): fixed data colours. */
+  --flag-hostile: #ff5470;
+  --flag-scan: #ff9e64;
+  --flag-outbound: #f072c8;
+  --flag-repeat: #e0765a;
+  --flag-surge: #e8b05a;
+  --flag-presence: #b8c56a;
+  --flag-custom: #9db8e8;
+  /* The Docket's confidence ink (low, moderate, high); not --drop or --alarm. */
+  --confidence-low: #7f93bd;
+  --confidence-moderate: #f5a623;
+  --confidence-high: #ff5470;
+
+  /* The QR code is black on white in every theme: the scanner needs it. */
+  --qr-paper: #fff;
+  --qr-ink: #000;
+  --qr-note-ink: #333;
+
+  /* Backdrops behind a side panel and behind a dialog or sheet. */
+  --scrim-panel: rgba(0, 0, 0, 0.5);
+  --scrim-dialog: rgba(0, 0, 0, 0.55);
+  /* Shadow ink under a menu or toast, a popover or sheet, a tour card,
+     a card, and a lifted card. */
+  --shadow-menu: rgba(0, 0, 0, 0.35);
+  --shadow-popover: rgba(0, 0, 0, 0.4);
+  --shadow-tour: rgba(0, 0, 0, 0.45);
+  --shadow-card: rgba(0, 0, 0, 0.5);
+  --shadow-lift: rgba(0, 0, 0, 0.55);
+  /* The faint blue glow high off the top-right of the void. */
+  --ambience-glow: rgba(80, 115, 205, 0.07);
+  /* The opaque stop of an edge fade mask (only its alpha counts). */
+  --mask-opaque: #000;
+
+  /* The city: grounds and fills of its solid shapes, and its minimap. */
+  --city-ground: #080d18;
+  --city-river-fill: #0a1526;
+  --city-chip-fill: #0a0f1c;
+  --city-label-fill: #080c16;
+  --city-minimap-ground: #070b14;
+  --city-minimap-river: #0b1830;
+  --city-minimap-viewport: rgba(157, 184, 232, 0.1);
+  --city-popover-bg: rgba(15, 20, 34, 0.95);
+  --city-pinned-border: rgba(157, 184, 232, 0.5);
+  --city-bridge-up: rgba(232, 176, 90, 0.45);
+  --city-bridge-down: rgba(255, 84, 112, 0.4);
+  --city-screen-lit: #cfe0ff;
+  /* A card for something unplanned (alarm) and for an accepted trace. */
+  --alarm-card-fill: #170a12;
+  --alarm-card-bg: rgba(23, 10, 18, 0.95);
+  --alarm-card-border: rgba(255, 84, 112, 0.6);
+  --accept-card-fill: #0a1712;
+  --alarm-wash: rgba(255, 84, 112, 0.04);
+  --alarm-glow-soft: rgba(255, 84, 112, 0.35);
+  --alarm-glow: rgba(255, 84, 112, 0.4);
+  --alarm-glow-strong: rgba(255, 84, 112, 0.45);
+  /* The ring round an accept-coloured swatch. */
+  --accept-ring: rgba(62, 207, 126, 0.3);
+  /* The trace crumb's panel, its dimmer state, and a picker row hovered / chosen. */
+  --trace-crumb-bg: rgba(15, 20, 34, 0.985);
+  --trace-crumb-bg-dim: rgba(15, 20, 34, 0.96);
+  --trace-crumb-row-hover: rgba(157, 184, 232, 0.08);
+  --trace-crumb-row-on: rgba(157, 184, 232, 0.14);
+
+  /* A warning box's wash; an invalid field's ink. */
+  --warn-wash: rgba(242, 138, 30, 0.08);
+  --danger: #c0392b;
+  /* A wordmark letter whose tube is unlit; the hot core of a spark. */
+  --wordmark-unlit: rgba(233, 238, 251, 0.12);
+  --spark-core: #fff7e6;
+
+  /* A system monospace stack with no pinned font; the Fall's caption face. */
+  --font-mono-system: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --font-serif-caption: Georgia, serif;
+
   color-scheme: dark;
   color: var(--fg);
   background: var(--bg);
@@ -256,7 +334,7 @@ body {
   /* Atlas ambience: the faint blue glow high off the top-right of the
      void, from the identity's own body background. */
   background:
-    radial-gradient(1100px 600px at 75% -15%, rgba(80, 115, 205, 0.07), transparent 60%),
+    radial-gradient(1100px 600px at 75% -15%, var(--ambience-glow), transparent 60%),
     var(--bg);
 }
 

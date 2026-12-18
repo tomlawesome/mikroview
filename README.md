@@ -95,6 +95,7 @@ covers the manual install.
 - [Everything it does](docs/features.md)
 - [Settings reference](docs/configuration.md)
 - [Second step at sign-in](docs/authenticator-app.md)
+- [The Glass theme](docs/glass-theme.md)
 - Security: [how it is built](docs/security-by-design.md) and
   [how to report a problem](SECURITY.md)
 - [Work on the code](docs/development.md). Pull requests aren't

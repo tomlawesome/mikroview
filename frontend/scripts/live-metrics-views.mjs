@@ -35,7 +35,7 @@
 // means. Do not "fix" a hidden line by widening the timeout: it will
 // never become visible.
 
-import { session, feedSyslog, feedPortScan, waitForFlag, check, responsive, done, goTo, waitForStreamRows, apiUrl } from './live-browser.mjs'
+import { session, feedSyslog, feedPortScan, waitForFlag, check, responsive, done, goTo, waitForStreamRows, apiUrl, leg } from './live-browser.mjs'
 
 // Enough traffic for several minutes of the hour to carry a rate, and a
 // scan so at least one flag type has an episode to draw a tick for.
@@ -52,7 +52,25 @@ await waitForFlag(page, '203.0.113.44')
 // 'register', 'table', lowercase throughout.
 const VIEW_SWITCH = '.switch[aria-label="Metrics view"]'
 const VIEW_BUTTON = (name) => `${VIEW_SWITCH} button.sw:text-is("${name}")`
-const SEISMOGRAPH = '.drum svg'
+// #1749: under Glass the seismograph is the theme's own layer (themes/glass/GlassSeismograph.svelte, round 76):
+// smoothed lines in one `.seis` pane, a scrub line for the cursor and a capsule reading its minute, with the hour's
+// figures beside it in place of the hourline. The drum-specific claims below branch on SEIS_LAYER; the shared ones
+// (real-pixel sizing, the cursor surviving a switch, the minute it reads) hold for both.
+// #1764: the leg's pack draws the seismograph (its `metrics.seismograph` layer)
+const SEIS_LAYER = leg?.traits.layers?.includes('metrics.seismograph') ?? false
+const SEISMOGRAPH = SEIS_LAYER ? '.seis svg' : '.drum svg'
+// The drawn cursor on the seismograph: the drum's line.cursor (waited on by its band), Glass's chosen scrub line.
+const SEIS_CURSOR = SEIS_LAYER ? 'line.scrub.chosen' : 'line.cursor'
+// The minute the seismograph's cursor reads: the drum's cursor label, Glass's capsule (HH:MM, "the brink · " first
+// when the cursor is the newest minute).
+const seisMinute = async (page) => {
+  const raw = (await page.locator(SEIS_LAYER ? `${SEISMOGRAPH} text.call-a` : `${SEISMOGRAPH} text.cursor-label`).textContent()).trim()
+  return raw.replace(/^the brink · /, '')
+}
+const waitForSeisCursor = (page, timeout) =>
+  SEIS_LAYER
+    ? page.waitForFunction((sel) => document.querySelector(sel) !== null, `${SEISMOGRAPH} ${SEIS_CURSOR}`, { timeout })
+    : page.locator(cursorBand(SEISMOGRAPH)).waitFor({ state: 'visible', timeout })
 const REGISTER = '.register .paper svg'
 const TABLE = '.table-view table'
 // The cursor's band is the part with a real box; the line beside it is
@@ -64,8 +82,8 @@ const cursorBand = (root) => `${root} rect.cursor-band`
  * Reads the drawn cursor: is it there, is it a real line across the
  * paper, and is it wearing the time colour rather than a series ink.
  */
-async function cursorLine(page, root) {
-  const loc = page.locator(`${root} line.cursor`)
+async function cursorLine(page, root, line = 'line.cursor') {
+  const loc = page.locator(`${root} ${line}`)
   if ((await loc.count()) === 0) return null
   return loc.evaluate((el) => {
     const resolveToken = (name) => {
@@ -192,7 +210,7 @@ check(
 // a path -- it collected nothing and reported an empty list as a failure.
 // The amber time marks (midline, brink, cursor) are deliberately out of
 // scope: amber is time, not a series ink.
-const inks = await page.$$eval('.drum svg line.stroke', (els) =>
+const inks = await page.$$eval(SEIS_LAYER ? '.seis svg path.trace' : '.drum svg line.stroke', (els) =>
   [...new Set(els.map((e) => getComputedStyle(e).stroke))].sort(),
 )
 check(inks.length > 0 && inks.length <= 2, `two chart inks only -- got ${JSON.stringify(inks)}`)
@@ -223,54 +241,77 @@ const minuteKey = (iso) => Math.floor(new Date(iso).getTime() / 60000)
 const since = statsForAxis.liveSince ? minuteKey(statsForAxis.liveSince) : null
 const countedLen = since === null ? axisLen : axis.filter((b) => minuteKey(b.time) >= since).length
 
-// The page polls stats every five seconds, so its drum can be one poll
-// behind the axis just fetched -- and when a minute boundary falls in
-// that gap the server counts one minute more than the page has drawn
-// (pipeline 1146 twice: "outer 1, counted 2"). Give the page its next
-// poll before reading, rather than comparing two different moments.
-await page
-  .waitForFunction(
-    ([sel, want]) => document.querySelectorAll(`${sel} line.stroke.outer`).length === want,
-    [SEISMOGRAPH, countedLen],
-    { timeout: 10_000 },
+if (SEIS_LAYER) {
+  // Glass draws each series as one smoothed line over the whole axis, and frosts the minutes before counting began
+  // (#1749 ruling (c); seismographGeometry.ts countingSpan) rather than leaving them blank: the frost is drawn
+  // exactly when minutes the process cannot answer for sit before the first it can.
+  const traces = await page.locator(`${SEISMOGRAPH} path.trace`).count()
+  check(traces === 2, `one traffic line and one refused line -- got ${traces} traces`)
+  const frost = await page.locator(`${SEISMOGRAPH} [data-part="before-counting"]`).count()
+  const blanksBefore = countedLen > 0 && countedLen < axisLen
+  check(
+    blanksBefore ? frost === 1 : frost === 0,
+    `the before-counting frost is drawn exactly when uncounted minutes precede the counted -- frost ${frost}, counted ${countedLen} of ${axisLen}`,
   )
-  .catch(() => {})
-const outerCount = await page.locator(`${SEISMOGRAPH} line.stroke.outer`).count()
-const innerCount = await page.locator(`${SEISMOGRAPH} line.stroke.inner`).count()
-check(
-  outerCount === countedLen && innerCount === countedLen,
-  `one outer+inner stroke pair per counted minute -- outer ${outerCount}, inner ${innerCount}, counted ${countedLen} of ${axisLen} on the axis`,
-)
+  // Every point of both lines stays inside the plot: the monotone smoothing never dips below 0 or overshoots.
+  const inside = await page.$eval(SEISMOGRAPH, (svg) => {
+    const h = Number(svg.getAttribute('height'))
+    return [...svg.querySelectorAll('path.trace')].every((p) => {
+      const ys = (p.getAttribute('d').match(/-?\d+(\.\d+)?/g) ?? []).map(Number).filter((_, i) => i % 2 === 1)
+      return ys.every((y) => y >= 0 && y <= h)
+    })
+  })
+  check(inside, 'both lines stay inside the plot, never below 0 or past the top')
+} else {
+  // The page polls stats every five seconds, so its drum can be one poll
+  // behind the axis just fetched -- and when a minute boundary falls in
+  // that gap the server counts one minute more than the page has drawn
+  // (pipeline 1146 twice: "outer 1, counted 2"). Give the page its next
+  // poll before reading, rather than comparing two different moments.
+  await page
+    .waitForFunction(
+      ([sel, want]) => document.querySelectorAll(`${sel} line.stroke.outer`).length === want,
+      [SEISMOGRAPH, countedLen],
+      { timeout: 10_000 },
+    )
+    .catch(() => {})
+  const outerCount = await page.locator(`${SEISMOGRAPH} line.stroke.outer`).count()
+  const innerCount = await page.locator(`${SEISMOGRAPH} line.stroke.inner`).count()
+  check(
+    outerCount === countedLen && innerCount === countedLen,
+    `one outer+inner stroke pair per counted minute -- outer ${outerCount}, inner ${innerCount}, counted ${countedLen} of ${axisLen} on the axis`,
+  )
 
-// The other half of that ruling: blank paper says nothing on its own, so
-// the note says why it is blank. Drawn exactly when minutes the process
-// cannot answer for sit to the left of the first one it can.
-const blanksBefore = countedLen > 0 && countedLen < axisLen
-const noteText = ((await page.locator(`${SEISMOGRAPH} text.note`).first().textContent().catch(() => null)) ?? '').trim()
-check(
-  blanksBefore ? noteText.startsWith('counting since') : noteText === '',
-  blanksBefore
-    ? `the blank minutes carry the counting-since note -- got ${JSON.stringify(noteText)}`
-    : `an hour counted throughout carries no such note -- got ${JSON.stringify(noteText)}`,
-)
+  // The other half of that ruling: blank paper says nothing on its own, so
+  // the note says why it is blank. Drawn exactly when minutes the process
+  // cannot answer for sit to the left of the first one it can.
+  const blanksBefore = countedLen > 0 && countedLen < axisLen
+  const noteText = ((await page.locator(`${SEISMOGRAPH} text.note`).first().textContent().catch(() => null)) ?? '').trim()
+  check(
+    blanksBefore ? noteText.startsWith('counting since') : noteText === '',
+    blanksBefore
+      ? `the blank minutes carry the counting-since note -- got ${JSON.stringify(noteText)}`
+      : `an hour counted throughout carries no such note -- got ${JSON.stringify(noteText)}`,
+  )
 
-// Geometry, not visibility -- see this file's own header note on SVG
-// <line> visibility. Each minute's refused (inner) half must never reach
-// further from the midline than its own total (outer) half, and the two
-// halves of one pair must share the same x.
-const strokeGeometry = await page.$eval(SEISMOGRAPH, (svg) => {
-  const read = (sel) =>
-    [...svg.querySelectorAll(sel)].map((l) => ({
-      x: Number(l.getAttribute('x1')),
-      half: Math.abs(Number(l.getAttribute('y2')) - Number(l.getAttribute('y1'))) / 2,
-    }))
-  return { outers: read('line.stroke.outer'), inners: read('line.stroke.inner') }
-})
-const geometryHolds = strokeGeometry.outers.every((o, i) => {
-  const inner = strokeGeometry.inners[i]
-  return inner !== undefined && inner.x === o.x && inner.half <= o.half + 0.01
-})
-check(geometryHolds, "every minute's refused half never exceeds its own total half, at the same x")
+  // Geometry, not visibility -- see this file's own header note on SVG
+  // <line> visibility. Each minute's refused (inner) half must never reach
+  // further from the midline than its own total (outer) half, and the two
+  // halves of one pair must share the same x.
+  const strokeGeometry = await page.$eval(SEISMOGRAPH, (svg) => {
+    const read = (sel) =>
+      [...svg.querySelectorAll(sel)].map((l) => ({
+        x: Number(l.getAttribute('x1')),
+        half: Math.abs(Number(l.getAttribute('y2')) - Number(l.getAttribute('y1'))) / 2,
+      }))
+    return { outers: read('line.stroke.outer'), inners: read('line.stroke.inner') }
+  })
+  const geometryHolds = strokeGeometry.outers.every((o, i) => {
+    const inner = strokeGeometry.inners[i]
+    return inner !== undefined && inner.x === o.x && inner.half <= o.half + 0.01
+  })
+  check(geometryHolds, "every minute's refused half never exceeds its own total half, at the same x")
+}
 
 // A direct pointer click on the paper itself selects a minute -- distinct
 // from the cursor-survives-a-view-switch test below, which only ever
@@ -279,20 +320,27 @@ const drumBox = await page.locator(SEISMOGRAPH).boundingBox()
 await page
   .locator(SEISMOGRAPH)
   .click({ position: { x: Math.round(drumBox.width * 0.4), y: Math.round(drumBox.height * 0.3) } })
-await page.locator(cursorBand(SEISMOGRAPH)).waitFor({ state: 'visible', timeout: 5000 })
-const pointerMinute = (await page.locator(`${SEISMOGRAPH} text.cursor-label`).textContent()).trim()
+await waitForSeisCursor(page, 5000)
+const pointerMinute = await seisMinute(page)
 check(/^\d\d:\d\d$/.test(pointerMinute), `clicking the drum's paper selects a minute -- got "${pointerMinute}"`)
-// .hourline holds two .big spans (Metrics.svelte:146-167): the reading's own time
-// (formatHM(reading.time), a zero-padded HH:MM -- Metrics.svelte:148) and the rate
-// summary's events/s-now figure (formatEps(...), no colon -- Metrics.svelte:156,
-// lib/format.ts:56-65). This assertion is about the minute the drum's click landed
-// on, so it means the first one -- selected here by what it renders (a clock-shaped
-// string), not by DOM position, which is not what distinguishes the two.
-const hourlineBig = (await page.locator('.metrics .hourline .big', { hasText: /^\d\d:\d\d/ }).textContent()).trim()
-check(
-  hourlineBig.startsWith(pointerMinute),
-  `the hourline reflects the minute clicked on the drum -- got "${hourlineBig}" for "${pointerMinute}"`,
-)
+// Under Glass the seismograph has no hourline: the capsule above is its reading of the minute, and the
+// cursor-survives-a-switch check below proves the table and the capsule read the same one.
+if (!SEIS_LAYER) {
+  // .hourline holds two .big spans (Metrics.svelte:146-167): the reading's own time
+  // (formatHM(reading.time), a zero-padded HH:MM -- Metrics.svelte:148) and the rate
+  // summary's events/s-now figure (formatEps(...), no colon -- Metrics.svelte:156,
+  // lib/format.ts:56-65). This assertion is about the minute the drum's click landed
+  // on, so it means the first one -- selected here by what it renders (a clock-shaped
+  // string), not by DOM position, which is not what distinguishes the two.
+  // Under Glass the seismograph draws the hour line's facts as the first row
+  // of the drum's own card instead of a line above it (#1727 round 2,
+  // Metrics.svelte's figuresBeside): the same hourFacts, so the same .big.
+  const hourlineBig = (await page.locator('.metrics :is(.hourline, .drum > header) .big', { hasText: /^\d\d:\d\d/ }).textContent()).trim()
+  check(
+    hourlineBig.startsWith(pointerMinute),
+    `the hourline reflects the minute clicked on the drum -- got "${hourlineBig}" for "${pointerMinute}"`,
+  )
+}
 
 // --- The old surfaces are gone, not hidden -------------------------------
 for (const gone of ['Event volume — last hour', 'Flags raised — last hour']) {
@@ -381,13 +429,13 @@ check(
 )
 
 await page.click(VIEW_BUTTON('seismograph'))
-await page.locator(cursorBand(SEISMOGRAPH)).waitFor({ state: 'visible', timeout: 10000 })
-const drumCursor = await cursorLine(page, SEISMOGRAPH)
+await waitForSeisCursor(page, 10000)
+const drumCursor = await cursorLine(page, SEISMOGRAPH, SEIS_CURSOR)
 check(
   drumCursor !== null && drumCursor.vertical && drumCursor.length > 100 && drumCursor.painted > 100,
   `the drum's cursor is a real vertical line down the paper -- got ${JSON.stringify(drumCursor)}`,
 )
-const drumMinute = (await page.locator('.drum svg text.cursor-label').textContent()).trim()
+const drumMinute = await seisMinute(page)
 check(drumMinute === chosenMinute, `the drum's cursor is on the same minute -- got "${drumMinute}" for "${chosenMinute}"`)
 
 await page.click(VIEW_BUTTON('register'))

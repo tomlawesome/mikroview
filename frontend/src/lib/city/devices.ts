@@ -62,16 +62,16 @@ const LZ = ZK * SREF
  * coloured glass over the town behind it, so each face is painted on an
  * opaque backing first.
  */
-const VOID = 'var(--bg, #06080e)'
+const VOID = 'var(--bg)'
 
 /** The resting signal ink, used when a stamp does not name one. */
-export const SIG_REST = 'var(--accept, #3ecf7e)'
+export const SIG_REST = 'var(--accept)'
 
 /** The ink a flagged device's light or lens glows in. */
-export const SIG_ALARM = 'var(--alarm, #ff5470)'
+export const SIG_ALARM = 'var(--alarm)'
 
 /** The pale ink a lit screen falls back to when no --sig is set. */
-const SCREEN = 'var(--sig, #cfe0ff)'
+const SCREEN = 'var(--sig, var(--city-screen-lit))'
 
 /** One drawn piece of a symbol. Rendered by CityDeviceDefs.svelte. */
 interface DevicePart {
@@ -237,7 +237,7 @@ function lSlits(b: LBox, n: number, rad: number): DevicePart[] {
       shape: 'path',
       d: `M${pt(0.16)}L${pt(0.84)}`,
       fill: 'none',
-      stroke: '#06080e',
+      stroke: 'var(--bg)',
       strokeOpacity: 0.55,
       strokeWidth: rad,
     })
@@ -449,7 +449,7 @@ function buildLibrary(): Record<DeviceKind, DeviceSymbol> {
   const screen = quadInset(face, 0.8)
   dev('laptop', (zTop + lidH) * LZ + 5, [
     ...lfaces(base, { t: 0.88, r: 0.58, l: 0.34 }),
-    { shape: 'path', d: topPatch(base, 0.72), fill: '#06080e', fillOpacity: 0.5 },
+    { shape: 'path', d: topPatch(base, 0.72), fill: 'var(--bg)', fillOpacity: 0.5 },
     // the lid's far end and its top edge, behind the screen face
     ...quad([face[0], face[3], backOf(face[3]), backOf(face[0])], 'currentColor', 0.34, 0.5),
     ...quad([face[3], face[2], backOf(face[2]), backOf(face[3])], 'currentColor', 0.9, 0.7),
@@ -512,7 +512,7 @@ function buildLibrary(): Record<DeviceKind, DeviceSymbol> {
     ...camBase,
     { shape: 'path', d: dome, fill: 'currentColor', fillOpacity: 0.55, stroke: 'currentColor', strokeOpacity: 0.9, strokeWidth: 0.5 },
     { shape: 'path', d: smoked, fill: VOID, fillOpacity: 0.55 },
-    { shape: 'path', d: hi, fill: 'none', stroke: 'var(--fg, #e9eefb)', strokeOpacity: 0.55, strokeWidth: 0.6, strokeLinecap: 'round' },
+    { shape: 'path', d: hi, fill: 'none', stroke: 'var(--fg)', strokeOpacity: 0.55, strokeWidth: 0.6, strokeLinecap: 'round' },
     { shape: 'circle', cx: 0, cy: lensY, r: 2.2, fill: VOID, stroke: 'currentColor', strokeOpacity: 0.7, strokeWidth: 0.4 },
     { shape: 'circle', cx: 0, cy: lensY, r: 0.9, fill: SCREEN, fillOpacity: 0.9 },
   ])
@@ -529,14 +529,14 @@ function buildLibrary(): Record<DeviceKind, DeviceSymbol> {
   dev('post', 1.35 * LZ + 6, [
     ...lfaces(bol, { t: 0.8, r: 0.62, l: 0.4 }),
     ...lfaces(cap, { t: 0.85, r: 0.6, l: 0.38 }),
-    { shape: 'circle', cx: 0, cy: py(0, 1.28), r: 4, fill: 'var(--sig, #9db8e8)', fillOpacity: 0.95 },
+    { shape: 'circle', cx: 0, cy: py(0, 1.28), r: 4, fill: 'var(--sig, var(--accent))', fillOpacity: 0.95 },
     {
       shape: 'circle',
       cx: 0,
       cy: py(0, 1.28),
       r: 7.5,
       fill: 'none',
-      stroke: 'var(--sig, #9db8e8)',
+      stroke: 'var(--sig, var(--accent))',
       strokeOpacity: 0.3,
       strokeWidth: 1,
     },

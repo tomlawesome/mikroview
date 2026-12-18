@@ -13,6 +13,20 @@
     "scripts/**/*.mjs",
     "tests/**"
   ],
+  "ignore": [
+    // the stand-in a theme pack's own tests render the deck against; the
+    // consumer is @glass/mikroview's test suite, in another repository, so
+    // knip cannot see the import (#1766)
+    "src/lib/testing/deckBrowserStubs.ts",
+    // the Settings Theme group stand-in, imported by the same external suite
+    "src/lib/testing/SettingsThemeStub.svelte",
+    // the drift check a pack runs against this app's contract; called by the
+    // pack, not by any file here
+    "src/themes/packDrift.ts",
+    // the controls a pack's staged-settings test mounts, from the same
+    // external suite
+    "src/themes/testTheme/TestPackControls.svelte"
+  ],
   "ignoreBinaries": [],
   "ignoreDependencies": [
     // jscpd runs from CI's shell, so no file imports it
@@ -27,6 +41,13 @@
     // its three alias exports are names real callers import
     "src/lib/ingestLossBanners.ts": [
       "duplicates"
+    ],
+    // the props this app hands a theme pack for the fall's head and Metrics'
+    // seismograph. They are the published contract: the only consumer is
+    // @glass/mikroview's own contract.ts, in another repository, so knip
+    // sees a type nothing here imports (#1766)
+    "src/themes/parts.ts": [
+      "types"
     ]
   }
 }

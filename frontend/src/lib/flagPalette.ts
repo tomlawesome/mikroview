@@ -10,16 +10,17 @@
 import type { DetectorFamily, FlagType } from './types'
 
 export interface FlagFamily {
+  id: string
   ink: string
   mark: '✱' | '▲'
 }
 
-const hostile: FlagFamily = { ink: '#ff5470', mark: '✱' }
-const scan: FlagFamily = { ink: '#ff9e64', mark: '✱' }
-const outbound: FlagFamily = { ink: '#f072c8', mark: '✱' }
-const repeat: FlagFamily = { ink: '#e0765a', mark: '✱' }
-const surge: FlagFamily = { ink: '#e8b05a', mark: '▲' }
-const presence: FlagFamily = { ink: '#b8c56a', mark: '▲' }
+const hostile: FlagFamily = { id: 'hostile', ink: 'var(--flag-hostile)', mark: '✱' }
+const scan: FlagFamily = { id: 'scan', ink: 'var(--flag-scan)', mark: '✱' }
+const outbound: FlagFamily = { id: 'outbound', ink: 'var(--flag-outbound)', mark: '✱' }
+const repeat: FlagFamily = { id: 'repeat', ink: 'var(--flag-repeat)', mark: '✱' }
+const surge: FlagFamily = { id: 'surge', ink: 'var(--flag-surge)', mark: '▲' }
+const presence: FlagFamily = { id: 'presence', ink: 'var(--flag-presence)', mark: '▲' }
 
 // Sixteen real detectors into the six ratified families, by what the
 // flag is *about*: hostility toward something specific (red), a scan's
@@ -35,7 +36,7 @@ const presence: FlagFamily = { ink: '#b8c56a', mark: '▲' }
 // indexing FLAG_FAMILIES directly crashes the render the moment a
 // custom detector raises its first flag, and the deck mounts every
 // card, so that one flag took down every scene at once.
-const custom: FlagFamily = { ink: '#9db8e8', mark: '▲' }
+const custom: FlagFamily = { id: 'custom', ink: 'var(--flag-custom)', mark: '▲' }
 
 // What their authors filed the operator-authored detectors under (#829),
 // keyed by the same string a flag carries as its type -- a custom

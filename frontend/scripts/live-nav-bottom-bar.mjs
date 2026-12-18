@@ -26,7 +26,7 @@
 // -- jsdom's back()/forward() are documented no-ops, which is why
 // BottomBar.svelte.test.ts stubs them out rather than asserting on them.
 
-import { session, feedSyslog, feedPortScan, check, waitForFlag, responsive, done, waitForStreamRows } from './live-browser.mjs'
+import { leg, session, feedSyslog, feedPortScan, check, waitForFlag, responsive, done, waitForStreamRows, dockOut } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 feedSyslog(60, 'nav-bottom-bar')
@@ -45,8 +45,8 @@ check((await page.$$('.handle')).length === 0, 'the docked handle does not rende
 
 const groupNames = await page.$$eval('.bottom-bar .group-btn .label', (els) => els.map((e) => e.textContent.trim()))
 check(
-  JSON.stringify(groupNames) === JSON.stringify(['Live', 'Investigate', 'Detect', 'Expect', 'Admin']),
-  `bottom bar carries the five groups in the ratified order -- got ${JSON.stringify(groupNames)}`,
+  JSON.stringify(groupNames) === JSON.stringify(['Live', 'Investigate', 'Detect', 'Expect', 'Admin', ...(leg?.traits.dock?.place ? [leg.traits.dock.place] : [])]),
+  `bottom bar carries the five groups in the ratified order (then the pack's own place under a pack leg) -- got ${JSON.stringify(groupNames)}`,
 )
 
 // --- Dock and density are pointer-width-only, per the record --------------
@@ -65,7 +65,8 @@ for (const [group, landsOn] of [
   ['Expect', '.watchlist-page'],
   ['Detect', '.flags-page'],
 ]) {
-  await page.click(`.bottom-bar .group-btn .label:text-is("${group}")`)
+  await dockOut(page)
+  await page.locator('.bottom-bar').getByRole('button', { name: new RegExp(`^${group}( —|$)`) }).click()
   await page.waitForFunction(
     (want) =>
       document.querySelector('.bottom-bar .group-btn[aria-current="page"] .label')?.textContent.trim() === want,
@@ -86,7 +87,8 @@ for (const [group, landsOn] of [
 }
 
 // --- Multi-page group: raises the half-sheet -------------------------------
-await page.click('.bottom-bar .group-btn .label:text-is("Investigate")')
+await dockOut(page)
+await page.locator('.bottom-bar').getByRole('button', { name: /^Investigate( —|$)/ }).click()
 await page.waitForSelector('[role="dialog"]', { timeout: 5000 })
 const sheetItems = await page.$$eval('.sheet .sheet-item .label', (els) => els.map((e) => e.textContent.trim()))
 check(
@@ -119,7 +121,8 @@ check(true, 'Esc closes the half-sheet')
 check(await page.isVisible('.bottom-bar'), 'closing via Esc leaves the bar itself in place')
 
 // --- The browser Back button also closes it -----------------------------
-await page.click('.bottom-bar .group-btn .label:text-is("Investigate")')
+await dockOut(page)
+await page.locator('.bottom-bar').getByRole('button', { name: /^Investigate( —|$)/ }).click()
 await page.waitForSelector('[role="dialog"]', { timeout: 5000 })
 await page.goBack()
 await page.waitForFunction(() => document.querySelector('[role="dialog"]') === null, null, { timeout: 5000 })
@@ -131,7 +134,8 @@ check(await page.isVisible('.bottom-bar'), 'closing via back leaves the app in p
 // Investigate, not Detect: Detect stopped being a multi-page group when
 // #490 moved Detectors into the engine room, so it no longer raises a
 // sheet to select anything from.
-await page.click('.bottom-bar .group-btn .label:text-is("Investigate")')
+await dockOut(page)
+await page.locator('.bottom-bar').getByRole('button', { name: /^Investigate( —|$)/ }).click()
 await page.waitForSelector('[role="dialog"]', { timeout: 5000 })
 await page.click('.sheet .sheet-item .label:text-is("Metrics")')
 await page.waitForFunction(() => document.querySelector('[role="dialog"]') === null, null, { timeout: 5000 })

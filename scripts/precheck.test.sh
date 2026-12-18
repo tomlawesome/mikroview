@@ -52,7 +52,9 @@ gt_line="$(grep -E -m1 -- 'go test' "$TMP/out" || true)"
 check_true "$([[ "$gt_line" == *"go test ./..."* ]] && echo true || echo false)" "go test line is 'go test ./...'"
 
 sv_line="$(grep -E -m1 -- 'svelte-check' "$TMP/out" || true)"
-check_true "$([[ "$sv_line" == *"tsconfig.app.json"* ]] && echo true || echo false)" "svelte-check line names tsconfig.app.json"
+want_config=tsconfig.app.json
+[ -d "$(dirname "$0")/../frontend/node_modules/@glass/engine" ] || want_config=tsconfig.app.nopack.json
+check_true "$([[ "$sv_line" == *"./$want_config"* ]] && echo true || echo false)" "svelte-check line names $want_config (the theme pack installed or not, #1761)"
 check_true "$([[ -n "$sv_line" && "$sv_line" != *" ./tsconfig.json"* && "$sv_line" != *"tsconfig.json"* ]] && echo true || echo false)" "svelte-check line does not use tsconfig.json"
 
 prefixed=false

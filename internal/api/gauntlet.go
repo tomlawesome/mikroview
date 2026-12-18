@@ -443,9 +443,9 @@ func (s *Server) gateRoutes(routes http.Handler) http.Handler {
 	mux.Handle("POST /api/auth/password", s.afterSuccess(routes, ownAccount))
 	mux.Handle("POST /api/auth/logout-all", s.afterSuccess(routes, ownAccount))
 	// An admin resetting an account, ending its sessions or deleting it
-	// ends that account's unlock; a deleted account's preferences go too
-	// (#1283's ruling: not left behind for an id nothing will ever sign
-	// in as again).
+	// ends that account's unlock; a deleted account's preferences and
+	// account background image go too (#1283's ruling, which #1684 extends:
+	// not left behind for an id nothing will ever sign in as again).
 	target := func(r *http.Request) { s.lockVaultForUser(r.PathValue("id")) }
 	mux.Handle("POST /api/auth/users/{id}/reset-password", s.afterSuccess(routes, target))
 	mux.Handle("POST /api/auth/users/{id}/logout-all", s.afterSuccess(routes, target))
@@ -471,7 +471,7 @@ func (s *Server) gateRoutes(routes http.Handler) http.Handler {
 			}
 		}
 	}))
-	// A deleted account's preferences and unlock go with it. That
+	// A deleted account's preferences, background image and unlock go with it. That
 	// includes gauntlet's 500 partially-completed, where the account
 	// was deleted and only revoking its tokens failed (#1202 review R7):
 	// the account is gone either way, so the request is judged by
@@ -490,6 +490,13 @@ func (s *Server) gateRoutes(routes http.Handler) http.Handler {
 				// loud rather than reported as done (R6). The next
 				// start's SweepOrphanedPreferences removes the record.
 				authLog.Error("deleting preferences for deleted user " + id + " failed; the record is removed at the next start: " + err.Error())
+			}
+			if s.AccountBackgrounds != nil {
+				if err := s.AccountBackgrounds.Delete(id); err != nil {
+					// The same as the preferences above: the next start's
+					// sweep removes it (#1684).
+					authLog.Error("deleting the account background image for deleted user " + id + " failed; it is removed at the next start: " + err.Error())
+				}
 			}
 		}
 	}))

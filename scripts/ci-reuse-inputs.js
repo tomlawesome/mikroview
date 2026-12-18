@@ -33,17 +33,11 @@ const { execFileSync } = require('node:child_process');
 // itself is unchanged. See #1350's build notes for why this shells out
 // to run-scenarios.sh rather than reimplementing plan() here.
 //
-// #1306/#1350: the same shard script also runs under Firefox and WebKit
-// (`gate:scenarios:firefox N/4`, `gate:scenarios:webkit N/4`), on
-// dev -> preview merge requests. Each engine gets its own JOB_INPUTS
-// entry, keyed by its own job name alongside gate:scenarios' Chromium
-// entries -- the same SCENARIOS_PATHS, since a code change can move any
-// engine's result the same way. Reuse across pipelines is matched by
-// this exact job-name string (scripts/ci-reuse-gate.js's
-// `entry?.name !== job` in newestSuccess), so a Firefox job can only
-// ever stand on a Firefox pass and never on a Chromium or WebKit one --
-// distinct keys are what makes that true, not anything in the hash
-// itself.
+// #1306/#1350 once registered Firefox and WebKit shards here too. Those
+// jobs are gone (owner, 2026-12-18: "NO FIREFOX AND WEBKIT CHECKS"), so only
+// gate:scenarios' Chromium shards are keyed. Reuse across pipelines is
+// matched by the exact job-name string (scripts/ci-reuse-gate.js's
+// `entry?.name !== job` in newestSuccess).
 //
 // gate:image, test:container and test:postgres share one group too: the
 // first builds live-check.Dockerfile, the second builds the product
@@ -104,14 +98,6 @@ const JOB_INPUTS = {
   'gate:scenarios 2/4': SCENARIOS_PATHS,
   'gate:scenarios 3/4': SCENARIOS_PATHS,
   'gate:scenarios 4/4': SCENARIOS_PATHS,
-  'gate:scenarios:firefox 1/4': SCENARIOS_PATHS,
-  'gate:scenarios:firefox 2/4': SCENARIOS_PATHS,
-  'gate:scenarios:firefox 3/4': SCENARIOS_PATHS,
-  'gate:scenarios:firefox 4/4': SCENARIOS_PATHS,
-  'gate:scenarios:webkit 1/4': SCENARIOS_PATHS,
-  'gate:scenarios:webkit 2/4': SCENARIOS_PATHS,
-  'gate:scenarios:webkit 3/4': SCENARIOS_PATHS,
-  'gate:scenarios:webkit 4/4': SCENARIOS_PATHS,
   'gate:image': IMAGE_PATHS,
   'test:container': IMAGE_PATHS,
   'test:postgres': IMAGE_PATHS,

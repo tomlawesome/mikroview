@@ -52,6 +52,7 @@
   // never found the picker at all; FilterBar carries no second copy any
   // more (see the comment on its mobile-only column list, which the
   // ruling left alone).
+  import { ringHolds as ringHoldsOf } from '../lib/ringHolds'
   import { appState } from '../lib/state.svelte'
   import { whisperState } from '../lib/whisper.svelte'
   import { groupModeState } from '../lib/groupMode.svelte'
@@ -128,6 +129,14 @@
   const points = $derived(
     buckets.map((b, i) => `${xForIndex(i)},${30 - (bucketTotal(b) / maxTotal) * 28}`).join(' '),
   )
+
+  // #1697: every bucket empty (a theme draws the line dotted), and the newest point (a theme may mark it)
+  const flat = $derived(buckets.every((b) => bucketTotal(b) === 0))
+  const endPoint = $derived.by(() => {
+    const last = points.split(' ').pop() ?? ''
+    const [x, y] = last.split(',')
+    return { x, y }
+  })
 
   let svgEl = $state<SVGSVGElement | undefined>()
 
@@ -405,15 +414,7 @@
   // below, same as "no drops recorded yet") under two events: a single
   // line has no reach to name, and "0 m" would read as a hold that just
   // ended rather than one that never started.
-  const ringHolds = $derived.by((): string | null => {
-    const events = appState.events
-    if (events.length < 2) return null
-    const spanMs = events[events.length - 1].receivedAt - events[0].receivedAt
-    const totalMinutes = Math.round(spanMs / 60_000)
-    if (totalMinutes < 1) return null
-    if (totalMinutes < 60) return `${totalMinutes} m`
-    return `${Math.floor(totalMinutes / 60)} h ${totalMinutes % 60} m`
-  })
+  const ringHolds = $derived(ringHoldsOf(appState.events))
 
   function toggleFollow() {
     if (appState.autoscroll) whisperState.stopFollowing()
@@ -440,6 +441,7 @@
       viewBox="0 0 1000 30"
       preserveAspectRatio="none"
       class="wsvg"
+      class:flat
       role="slider"
       tabindex="0"
       aria-label="Event rate curve — click to seek, drag to fence a range; arrow keys move the cursor, Enter marks a fence edge, Escape clears the fence"
@@ -456,6 +458,7 @@
       onkeydown={onKeyDown}
     >
       <polyline class="wline" fill="none" points={points} />
+      {#if buckets.length > 0}<circle class="wend" cx={endPoint.x} cy={endPoint.y} r="0.01"></circle>{/if}
       {#if fenceBand}
         <rect class="wband" x={fenceBand.x} y="0" width={fenceBand.width} height="30"></rect>
       {/if}
@@ -676,6 +679,11 @@
     opacity: 0.75;
   }
 
+  .wend,
+  .wsvg.flat .wend {
+    display: none;
+  }
+
   .wband {
     fill: color-mix(in srgb, var(--now) 13%, transparent);
     stroke: color-mix(in srgb, var(--now) 50%, transparent);
@@ -826,7 +834,7 @@
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: 10px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 10px 30px var(--shadow-menu);
     cursor: default;
   }
 

@@ -28,7 +28,7 @@
 // (internal/watchlist's nights.go tests) and left as a follow-up here if
 // a live proof is ever wanted.
 
-import { session, feedSyslog, check, done, tokenMint, advanceTestClock, api, push } from './live-browser.mjs'
+import { session, feedSyslog, check, done, tokenMint, advanceTestClock, api, push, leg } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session({ landing: 'fall' })
 
@@ -140,35 +140,65 @@ check(settled?.coverage === 'covered', `the entry's own boundary is covered by t
 
 // --- The fall itself: WATCH BROKEN on the scoped boundary, WATCHED on
 // the plain one ------------------------------------------------------------
+// Each theme draws its own rig. Atlas II's band carries its label in
+// .band-label and its caption in .band-caption, in capitals (FallRig.svelte);
+// Glass's row carries them as .band-head .l1 and .cov, in sentence case
+// (themes/packRig/GlassRig.svelte: "Watched", "Dark — no log rule"). The claim
+// is the same under both: the broken watch is said in words, in the alarm
+// ink, and the plain boundary beside it still reads watched.
+// #1764: the leg's pack draws the rig (its `fall.rig` layer)
+const packRig = leg?.traits.layers?.includes('fall.rig') ?? false
+const LABEL = packRig ? '.band-head .l1' : '.band-label'
+const CAPTION = packRig ? '.cov' : '.band-caption'
+const WATCH_BROKEN = packRig ? 'Watch broken' : 'WATCH BROKEN'
+const WATCHED = packRig ? 'Watched' : 'WATCHED'
 await page.waitForFunction(
-  () =>
+  ([label, packRig]) =>
     // The drawn text node alone, not textContent: #1114 nests a <title>
     // holding the full name inside the label's own <text>, so textContent
     // returns the name twice and would match even a label truncated away
-    // to nothing.
-    [...document.querySelectorAll('.fall .band .band-label')].some((e) => {
-      const t = e.firstChild?.textContent ?? ''
+    // to nothing. Glass's label has no <title>; its arrow is a <tspan>, so
+    // its whole text is what is drawn.
+    [...document.querySelectorAll(`.fall .band ${label}`)].some((e) => {
+      const t = (packRig ? e.textContent : e.firstChild?.textContent) ?? ''
       return t.includes('ether20') && t.includes('bridge20')
     }),
-  null,
+  [LABEL, packRig],
   { timeout: 25000 },
 )
 
-const brokenBand = page.locator('.fall .band').filter({ has: page.locator('.band-label:text-is("ether20 → bridge20")') })
-const healthyBand = page.locator('.fall .band').filter({ has: page.locator('.band-label:text-is("ether21 → bridge21")') })
+// Glass draws the arrow in its own <tspan>, which :text-is does not see across, so its label is matched by its whole
+// text instead; Atlas II's label carries a <title> repeating the name, so it keeps :text-is.
+const bandLabelled = (name) =>
+  page.locator('.fall .band').filter({
+    has: packRig ? page.locator(LABEL, { hasText: new RegExp(`^${name}$`) }) : page.locator(`${LABEL}:text-is("${name}")`),
+  })
+const brokenBand = bandLabelled('ether20 → bridge20')
+const healthyBand = bandLabelled('ether21 → bridge21')
 await healthyBand.waitFor({ timeout: 10000 })
 
+const brokenCaption = (await brokenBand.locator(CAPTION).first().textContent())?.trim()
 check(
-  (await brokenBand.locator('.band-caption').first().textContent())?.trim() === 'WATCH BROKEN',
-  'the boundary carrying the broken watch reads WATCH BROKEN',
+  brokenCaption === WATCH_BROKEN,
+  `the boundary carrying the broken watch reads ${WATCH_BROKEN} -- got ${JSON.stringify(brokenCaption)}`,
 )
+// The alarm ink: Atlas II's .bad class; Glass's one saturated alarm colour,
+// the --alarm token (themes/packRig/stream.css), as the caption's own fill.
+const inAlarmInk = packRig
+  ? await brokenBand.locator(CAPTION).first().evaluate((el) => {
+      const probe = document.createElement('i')
+      probe.style.color = 'var(--alarm)'
+      document.body.appendChild(probe)
+      const alarm = getComputedStyle(probe).color
+      probe.remove()
+      return getComputedStyle(el).fill === alarm
+    })
+  : (await brokenBand.locator('.band-caption.bad').count()) > 0
+check(inAlarmInk, `${WATCH_BROKEN} renders in the alarm ink, not colour alone`)
+const healthyCaption = (await healthyBand.locator(CAPTION).first().textContent())?.trim()
 check(
-  (await brokenBand.locator('.band-caption.bad').count()) > 0,
-  'WATCH BROKEN renders in the alarm ink, not colour alone',
-)
-check(
-  (await healthyBand.locator('.band-caption').first().textContent())?.trim() === 'WATCHED',
-  'the plain logged boundary next to it still reads WATCHED',
+  healthyCaption === WATCHED,
+  `the plain logged boundary next to it still reads ${WATCHED} -- got ${JSON.stringify(healthyCaption)}`,
 )
 check(
   !(await brokenBand.evaluate((el) => el.classList.contains('dark'))),

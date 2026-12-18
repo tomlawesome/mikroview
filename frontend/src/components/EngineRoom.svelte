@@ -102,6 +102,37 @@
     AllowedSignIn,
     GeoSettings,
   } from '../lib/types'
+  import ThemeSettings from './ThemeSettings.svelte'
+  import { themeLoader } from '../themes/loader.svelte'
+  // #1727 item 5, #1764: with the applied theme's `surfaces: 'separate'`,
+  // Theme and Ingest are stacked in a narrow left column at the top of the
+  // page, the theme's own settings a pane of their own on the right (round
+  // 76's Settings scene); without it they stand among the stacked sections.
+  const paneColumns = $derived(themeLoader.parts?.surfaces === 'separate')
+  // #1744 (#1704): the theme section is drawn once, in its place among the
+  // stacked sections, and under Glass the same element is moved into the left
+  // column (and back), so the focused radio is never destroyed. A move that
+  // blurs (no moveBefore) gets focus put back on the same node.
+  let themeEl = $state<HTMLElement | undefined>()
+  let themeHome = $state<HTMLElement | undefined>()
+  let sideCol = $state<HTMLElement | undefined>()
+  function relocate(parent: HTMLElement, before: Node | null): void {
+    const el = themeEl
+    if (!el || el.parentNode === parent) return
+    const had = document.activeElement
+    const keep = had && el.contains(had) ? (had as HTMLElement) : null
+    const mv = (parent as unknown as { moveBefore?: (n: Node, r: Node | null) => void }).moveBefore
+    if (mv) mv.call(parent, el, before)
+    else parent.insertBefore(el, before)
+    if (keep && document.activeElement !== keep) keep.focus()
+  }
+  // back home before Glass's column is torn down with the section inside it
+  $effect.pre(() => {
+    if (!paneColumns && themeHome) relocate(themeHome, null)
+  })
+  $effect(() => {
+    if (paneColumns && sideCol) relocate(sideCol, sideCol.firstChild)
+  })
   import EngineRoomWatchers from './EngineRoomWatchers.svelte'
 
   const isAdmin = $derived(authState.state === 'authenticated' && authState.role === 'admin')
@@ -1049,136 +1080,7 @@
 
 <svelte:window onclick={disarmAll} />
 
-<div class="page scrollbar">
-  <!-- No page heading (#697/#700), which took the READ-ONLY chip off
-       this page with it: the chip lived in the header, and round 30
-       drew no replacement anywhere. That left #548's grammar --
-       read-only declared once, in words, never by disabling every
-       control -- with nowhere to be said, recorded here as a gap.
-       Rounds 37-38 close it (#804): the sentence is now on the account
-       chip, "anna (viewer) · read-only" (AccountMenu.svelte), which is
-       the one place every screen already says who you are, so it is
-       said once for the whole app rather than once per page. Nothing is
-       owed here. keys and people stay gated on isAdmin either way. -->
-
-  <div class="setlay">
-    <div class="og deckcol">
-      <h3>your deck</h3>
-      <div class="stshelf">
-        {#each cards as card, i (card.key)}
-          <span
-            class="stcard"
-            class:first={i === 0}
-            class:dragging={dragKey === card.key}
-            draggable="true"
-            role="button"
-            tabindex="0"
-            aria-label="{card.name}, position {i + 1} of {cards.length} — arrow keys reorder"
-            ondragstart={() => (dragKey = card.key)}
-            ondragend={() => (dragKey = null)}
-            ondragover={(e) => e.preventDefault()}
-            ondrop={() => onDrop(card.key)}
-            onkeydown={(e) => onCardKey(e, card.key)}
-          >
-            <i aria-hidden="true">⠿</i>
-            {#if card.key === 'fall'}
-              <svg viewBox="0 0 76 40" aria-hidden="true">
-                <line x1="16" y1="6" x2="16" y2="22" stroke="var(--fall-accept)" stroke-width="2" opacity="0.55" />
-                <line x1="30" y1="12" x2="30" y2="24" stroke="var(--fall-drop)" stroke-width="2" opacity="0.4" />
-                <line x1="44" y1="4" x2="44" y2="16" stroke="var(--fall-accept)" stroke-width="2" opacity="0.3" />
-                <line x1="58" y1="10" x2="58" y2="28" stroke="var(--fall-accept)" stroke-width="2" opacity="0.5" />
-                <line x1="8" y1="34" x2="68" y2="34" stroke="var(--now)" stroke-width="1.4" opacity="0.6" />
-              </svg>
-            {:else if card.key === 'topography'}
-              <svg viewBox="0 0 76 40" aria-hidden="true">
-                <circle cx="38" cy="10" r="5" fill="none" stroke="var(--accent)" stroke-width="1.3" />
-                <circle cx="38" cy="10" r="1.4" fill="var(--accent)" />
-                <path d="M35 14 C 26 22, 20 24, 16 30" fill="none" stroke="var(--lane-lan)" stroke-width="1.3" />
-                <path d="M38 15 V 30" fill="none" stroke="var(--lane-srv)" stroke-width="1.3" />
-                <path d="M41 14 C 50 22, 56 24, 60 30" fill="none" stroke="var(--lane-iot)" stroke-width="1.3" />
-                <circle cx="16" cy="32" r="2.6" fill="var(--lane-lan)" />
-                <circle cx="38" cy="32" r="2.6" fill="var(--lane-srv)" />
-                <circle cx="60" cy="32" r="2.6" fill="var(--lane-iot)" />
-              </svg>
-            {:else if card.key === 'metrics'}
-              <svg viewBox="0 0 76 40" aria-hidden="true">
-                <polyline
-                  points="6,26 16,22 24,28 32,12 40,24 48,18 56,27 70,20"
-                  fill="none"
-                  stroke="var(--accent)"
-                  stroke-width="1.4"
-                  opacity="0.8"
-                />
-                <line x1="6" y1="33" x2="70" y2="33" stroke="var(--border)" stroke-width="1" />
-              </svg>
-            {:else if card.key === 'live'}
-              <svg viewBox="0 0 76 40" aria-hidden="true">
-                <line x1="8" y1="9" x2="68" y2="9" stroke="var(--fg-dim)" stroke-width="1.2" opacity="0.7" />
-                <line x1="8" y1="17" x2="56" y2="17" stroke="var(--fg-dim)" stroke-width="1.2" opacity="0.5" />
-                <line x1="8" y1="25" x2="64" y2="25" stroke="var(--alarm)" stroke-width="1.2" opacity="0.6" />
-                <line x1="8" y1="33" x2="50" y2="33" stroke="var(--fg-dim)" stroke-width="1.2" opacity="0.4" />
-              </svg>
-            {:else if card.key === 'docket'}
-              <svg viewBox="0 0 76 40" aria-hidden="true">
-                <rect x="8" y="6" width="3" height="8" fill="#ff5470" />
-                <line x1="16" y1="10" x2="66" y2="10" stroke="var(--fg-dim)" stroke-width="1.2" opacity="0.6" />
-                <rect x="8" y="18" width="3" height="8" fill="#ff9e64" />
-                <line x1="16" y1="22" x2="58" y2="22" stroke="var(--fg-dim)" stroke-width="1.2" opacity="0.5" />
-                <rect x="8" y="30" width="3" height="8" fill="var(--marked)" />
-                <line x1="16" y1="34" x2="62" y2="34" stroke="var(--fg-dim)" stroke-width="1.2" opacity="0.5" />
-              </svg>
-            {:else if card.key === 'entities'}
-              <svg viewBox="0 0 76 40" aria-hidden="true">
-                <circle cx="14" cy="10" r="3.4" fill="none" stroke="var(--accent)" stroke-width="1.2" />
-                <circle cx="14" cy="10" r="1" fill="var(--accent)" />
-                <line x1="24" y1="10" x2="66" y2="10" stroke="var(--border)" stroke-width="1" />
-                <circle cx="14" cy="22" r="2.4" fill="var(--lane-lan)" />
-                <line x1="24" y1="22" x2="58" y2="22" stroke="var(--border)" stroke-width="1" />
-                <circle cx="14" cy="33" r="2.4" fill="var(--lane-iot)" />
-                <line x1="24" y1="33" x2="62" y2="33" stroke="var(--border)" stroke-width="1" />
-              </svg>
-            {:else}
-              <svg viewBox="0 0 76 40" aria-hidden="true">
-                <line x1="10" y1="10" x2="66" y2="10" stroke="var(--border)" stroke-width="1.2" />
-                <circle cx="46" cy="10" r="3" fill="var(--accent)" />
-                <line x1="10" y1="21" x2="66" y2="21" stroke="var(--border)" stroke-width="1.2" />
-                <circle cx="24" cy="21" r="3" fill="var(--fg-dim)" />
-                <line x1="10" y1="32" x2="66" y2="32" stroke="var(--border)" stroke-width="1.2" />
-                <circle cx="56" cy="32" r="3" fill="var(--fg-dim)" />
-              </svg>
-            {/if}
-            <span class="nm">{card.name}</span>
-            {#if card.key === 'fall' && epsText}
-              <span class="lv">{epsText} events/s now</span>
-            {:else if card.key === 'docket'}
-              <!-- #1156: the same two counts the scene bar is already
-                   carrying two inches above this card, so the flag
-                   count is the bar's alone now -- printing "⚑ 67" here
-                   as well said the same thing twice on one screen. The
-                   watch count is the bar's own reading too:
-                   `heldCount`, watchers enabled and not ring-broken,
-                   partitioned against `brokenCount` beside it. It used
-                   to be `entries.length`, which counted the broken and
-                   the switched-off ones as well and so read one or two
-                   higher than the eye in the bar. -->
-              <span class="lv">
-                {#if isAdmin && (watchlistState.heldCount > 0 || watchlistState.brokenCount > 0)}
-                  <b class="wct">◉ {watchlistState.heldCount}</b>
-                  {#if watchlistState.brokenCount > 0}<b class="ct">○{watchlistState.brokenCount}</b>{/if}
-                {/if}
-              </span>
-            {/if}
-            {#if i === 0}<b class="lands">SIGN-IN LANDS HERE</b>{/if}
-          </span>
-        {/each}
-      </div>
-    </div>
-
-    <div class="og stgrid">
-      <!-- id: where the ingest-loss banners' `details` link lands
-           (#1001). The name is registered in lib/sectionLink.ts's
-           SECTION_TARGETS as 'engineroom/ingest'; change one and the
-           other stops working. -->
+{#snippet ingestSection()}
       <div class="stsection wide" id="engineroom-ingest">
         <h3>ingest</h3>
         <div class="wleft">
@@ -1341,6 +1243,156 @@
           {/if}
         </div>
       </div>
+{/snippet}
+
+{#snippet themeSection(choiceOnly = false)}
+      <div class="stsection" id="engineroom-theme" bind:this={themeEl}>
+        <h3>theme</h3>
+        <ThemeSettings card={!choiceOnly} />
+      </div>
+{/snippet}
+
+<div class="page scrollbar">
+  <!-- No page heading (#697/#700), which took the READ-ONLY chip off
+       this page with it: the chip lived in the header, and round 30
+       drew no replacement anywhere. That left #548's grammar --
+       read-only declared once, in words, never by disabling every
+       control -- with nowhere to be said, recorded here as a gap.
+       Rounds 37-38 close it (#804): the sentence is now on the account
+       chip, "anna (viewer) · read-only" (AccountMenu.svelte), which is
+       the one place every screen already says who you are, so it is
+       said once for the whole app rather than once per page. Nothing is
+       owed here. keys and people stay gated on isAdmin either way. -->
+
+  <div class="setlay">
+    <!-- #1727 round 2: under Glass the deck is a section pane like the
+         others (.stsection), its title styled as theirs -->
+    <div class="og deckcol" class:stsection={paneColumns}>
+      <h3>your deck</h3>
+      <div class="stshelf">
+        {#each cards as card, i (card.key)}
+          <span
+            class="stcard"
+            class:first={i === 0}
+            class:dragging={dragKey === card.key}
+            draggable="true"
+            role="button"
+            tabindex="0"
+            aria-label="{card.name}, position {i + 1} of {cards.length} — arrow keys reorder"
+            ondragstart={() => (dragKey = card.key)}
+            ondragend={() => (dragKey = null)}
+            ondragover={(e) => e.preventDefault()}
+            ondrop={() => onDrop(card.key)}
+            onkeydown={(e) => onCardKey(e, card.key)}
+          >
+            <i aria-hidden="true">⠿</i>
+            {#if card.key === 'fall'}
+              <svg viewBox="0 0 76 40" aria-hidden="true">
+                <line x1="16" y1="6" x2="16" y2="22" stroke="var(--fall-accept)" stroke-width="2" opacity="0.55" />
+                <line x1="30" y1="12" x2="30" y2="24" stroke="var(--fall-drop)" stroke-width="2" opacity="0.4" />
+                <line x1="44" y1="4" x2="44" y2="16" stroke="var(--fall-accept)" stroke-width="2" opacity="0.3" />
+                <line x1="58" y1="10" x2="58" y2="28" stroke="var(--fall-accept)" stroke-width="2" opacity="0.5" />
+                <line x1="8" y1="34" x2="68" y2="34" stroke="var(--now)" stroke-width="1.4" opacity="0.6" />
+              </svg>
+            {:else if card.key === 'topography'}
+              <svg viewBox="0 0 76 40" aria-hidden="true">
+                <circle cx="38" cy="10" r="5" fill="none" stroke="var(--accent)" stroke-width="1.3" />
+                <circle cx="38" cy="10" r="1.4" fill="var(--accent)" />
+                <path d="M35 14 C 26 22, 20 24, 16 30" fill="none" stroke="var(--lane-lan)" stroke-width="1.3" />
+                <path d="M38 15 V 30" fill="none" stroke="var(--lane-srv)" stroke-width="1.3" />
+                <path d="M41 14 C 50 22, 56 24, 60 30" fill="none" stroke="var(--lane-iot)" stroke-width="1.3" />
+                <circle cx="16" cy="32" r="2.6" fill="var(--lane-lan)" />
+                <circle cx="38" cy="32" r="2.6" fill="var(--lane-srv)" />
+                <circle cx="60" cy="32" r="2.6" fill="var(--lane-iot)" />
+              </svg>
+            {:else if card.key === 'metrics'}
+              <svg viewBox="0 0 76 40" aria-hidden="true">
+                <polyline
+                  points="6,26 16,22 24,28 32,12 40,24 48,18 56,27 70,20"
+                  fill="none"
+                  stroke="var(--accent)"
+                  stroke-width="1.4"
+                  opacity="0.8"
+                />
+                <line x1="6" y1="33" x2="70" y2="33" stroke="var(--border)" stroke-width="1" />
+              </svg>
+            {:else if card.key === 'live'}
+              <svg viewBox="0 0 76 40" aria-hidden="true">
+                <line x1="8" y1="9" x2="68" y2="9" stroke="var(--fg-dim)" stroke-width="1.2" opacity="0.7" />
+                <line x1="8" y1="17" x2="56" y2="17" stroke="var(--fg-dim)" stroke-width="1.2" opacity="0.5" />
+                <line x1="8" y1="25" x2="64" y2="25" stroke="var(--alarm)" stroke-width="1.2" opacity="0.6" />
+                <line x1="8" y1="33" x2="50" y2="33" stroke="var(--fg-dim)" stroke-width="1.2" opacity="0.4" />
+              </svg>
+            {:else if card.key === 'docket'}
+              <svg viewBox="0 0 76 40" aria-hidden="true">
+                <rect x="8" y="6" width="3" height="8" fill="var(--flag-hostile)" />
+                <line x1="16" y1="10" x2="66" y2="10" stroke="var(--fg-dim)" stroke-width="1.2" opacity="0.6" />
+                <rect x="8" y="18" width="3" height="8" fill="var(--flag-scan)" />
+                <line x1="16" y1="22" x2="58" y2="22" stroke="var(--fg-dim)" stroke-width="1.2" opacity="0.5" />
+                <rect x="8" y="30" width="3" height="8" fill="var(--marked)" />
+                <line x1="16" y1="34" x2="62" y2="34" stroke="var(--fg-dim)" stroke-width="1.2" opacity="0.5" />
+              </svg>
+            {:else if card.key === 'entities'}
+              <svg viewBox="0 0 76 40" aria-hidden="true">
+                <circle cx="14" cy="10" r="3.4" fill="none" stroke="var(--accent)" stroke-width="1.2" />
+                <circle cx="14" cy="10" r="1" fill="var(--accent)" />
+                <line x1="24" y1="10" x2="66" y2="10" stroke="var(--border)" stroke-width="1" />
+                <circle cx="14" cy="22" r="2.4" fill="var(--lane-lan)" />
+                <line x1="24" y1="22" x2="58" y2="22" stroke="var(--border)" stroke-width="1" />
+                <circle cx="14" cy="33" r="2.4" fill="var(--lane-iot)" />
+                <line x1="24" y1="33" x2="62" y2="33" stroke="var(--border)" stroke-width="1" />
+              </svg>
+            {:else}
+              <svg viewBox="0 0 76 40" aria-hidden="true">
+                <line x1="10" y1="10" x2="66" y2="10" stroke="var(--border)" stroke-width="1.2" />
+                <circle cx="46" cy="10" r="3" fill="var(--accent)" />
+                <line x1="10" y1="21" x2="66" y2="21" stroke="var(--border)" stroke-width="1.2" />
+                <circle cx="24" cy="21" r="3" fill="var(--fg-dim)" />
+                <line x1="10" y1="32" x2="66" y2="32" stroke="var(--border)" stroke-width="1.2" />
+                <circle cx="56" cy="32" r="3" fill="var(--fg-dim)" />
+              </svg>
+            {/if}
+            <span class="nm">{card.name}</span>
+            {#if card.key === 'fall' && epsText}
+              <span class="lv">{epsText} events/s now</span>
+            {:else if card.key === 'docket'}
+              <!-- #1156: the same two counts the scene bar is already
+                   carrying two inches above this card, so the flag
+                   count is the bar's alone now -- printing "⚑ 67" here
+                   as well said the same thing twice on one screen. The
+                   watch count is the bar's own reading too:
+                   `heldCount`, watchers enabled and not ring-broken,
+                   partitioned against `brokenCount` beside it. It used
+                   to be `entries.length`, which counted the broken and
+                   the switched-off ones as well and so read one or two
+                   higher than the eye in the bar. -->
+              <span class="lv">
+                {#if isAdmin && (watchlistState.heldCount > 0 || watchlistState.brokenCount > 0)}
+                  <b class="wct">◉ {watchlistState.heldCount}</b>
+                  {#if watchlistState.brokenCount > 0}<b class="ct">○{watchlistState.brokenCount}</b>{/if}
+                {/if}
+              </span>
+            {/if}
+            {#if i === 0}<b class="lands">SIGN-IN LANDS HERE</b>{/if}
+          </span>
+        {/each}
+      </div>
+    </div>
+
+    <div class="og stgrid">
+      {#if paneColumns}
+        <div class="gset">
+          <div class="gcol" bind:this={sideCol}>
+            {@render ingestSection()}
+          </div>
+          <ThemeSettings choice={false} />
+        </div>
+      {/if}
+      <!-- id: where the ingest-loss banners' `details` link lands
+           (#1001). The name is registered in lib/sectionLink.ts's
+           SECTION_TARGETS as 'engineroom/ingest'; change one and the
+           other stops working. -->
+      {#if !paneColumns}{@render ingestSection()}{/if}
 
       <!-- #1218: the settings this version understands that the running
            config.yaml does not set, as YAML ready to paste. Mounted
@@ -1830,6 +1882,8 @@
         {/if}
       {/if}
 
+      <div class="themehome" bind:this={themeHome}>{@render themeSection(paneColumns)}</div>
+
       <div class="stsection">
         <h3>account</h3>
         <div class="orow">
@@ -2262,6 +2316,10 @@
     display: flex;
     flex-direction: column;
     gap: 22px;
+  }
+
+  .themehome {
+    display: contents;
   }
 
   .stgrid {

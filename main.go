@@ -46,6 +46,7 @@ import (
 	"github.com/tomlawesome/gauntlet"
 	goidc "github.com/tomlawesome/gauntlet/oidc"
 
+	"github.com/tomlawesome/mikroview/internal/acctimage"
 	"github.com/tomlawesome/mikroview/internal/api"
 	"github.com/tomlawesome/mikroview/internal/audit"
 	"github.com/tomlawesome/mikroview/internal/backupslice"
@@ -1146,6 +1147,20 @@ func main() {
 	prefsStore, err := prefs.OpenWithBackend(prefsBackend)
 	mustOpenStore(prefsLog, err)
 
+	// Each account's account background image (#1684): one record per
+	// account (accountBackgroundsCollection), beside the preferences file or in
+	// store_blob rows. Start-up reads no record, and a store that cannot
+	// even be listed is logged once and left out -- the image routes then
+	// answer 503 -- rather than stopping the server over a decoration
+	// (the #1684 ruling, section 2). Not mustOpenStore, deliberately.
+	backgroundLog := logging.New("acctimage")
+	backgroundStore, err := acctimage.Open(persistence.accountBackgroundsCollection(bootCtx, cfg))
+	if err != nil {
+		backgroundLog.Error(fmt.Sprintf("the account background images could not be listed (%v); "+
+			"they are unavailable until the next start, and everything else runs as normal", err))
+		backgroundStore = nil
+	}
+
 	// The watchlist's match log has no in-memory-only mode (durability
 	// is the entire point of it, see internal/matchlog's package doc
 	// comment), so a failure here is handled differently from every
@@ -1640,10 +1655,11 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Preferences left behind by a deleted account. Only once every store
-	// has opened, so a refused start changes nothing, and before the
-	// listener opens, so no request races it.
-	api.SweepOrphanedPreferences(authStore, prefsStore)
+	// Preferences and account background images left behind by a deleted
+	// account. Only once every store has opened, so a refused start
+	// changes nothing, and before the listener opens, so no request races
+	// it.
+	api.SweepOrphanedAccountData(authStore, prefsStore, backgroundStore)
 
 	syslog.SetOnConnection(func(host string) { setupStore.NoteSyslogConnection(host, time.Now()) })
 
@@ -2072,6 +2088,7 @@ func main() {
 		Audit:                   auditStore,
 		Droplist:                droplistStore,
 		Prefs:                   prefsStore,
+		AccountBackgrounds:      backgroundStore,
 		Suggest:                 suggestStore,
 		DefaultWatchPorts:       cfg.Flags.CriticalPorts,
 		MatchLog:                matchLog,

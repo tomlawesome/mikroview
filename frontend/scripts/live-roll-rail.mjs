@@ -28,7 +28,7 @@
 // and is not disturbed) and leaves nothing behind but its syslog batch
 // and a viewer account it deletes again.
 
-import { session, feedSyslog, check, responsive, done, launchBrowser, enrolFactorAndSignIn, adminPassword, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
+import { leg, session, feedSyslog, check, responsive, done, launchBrowser, enrolFactorAndSignIn, adminPassword, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
 
 // landing: 'fall' -- stay on the real landing page so the landing
 // assertion below actually observes it, rather than session()'s own
@@ -52,8 +52,11 @@ check(
       // #1134 gave Log every rule a card of its own, pushed last in
       // deckCards.ts, so the rail carries eight now.
       'Log every rule',
+      // Glass draws a ninth place of its own after the deck's eight: the
+      // `.dock-place` "Glass" button (#1692; src/themes/glass).
+      ...(leg?.traits.dock?.place ? [leg.traits.dock.place] : []),
     ]),
-  `an admin's roll rail carries the eight cards in deck order -- got ${JSON.stringify(names)}`,
+  `an admin's roll rail carries the eight cards in deck order (and the pack's own place under a pack leg) -- got ${JSON.stringify(names)}`,
 )
 
 // Absent, never disabled -- a disabled name would satisfy a presence
@@ -80,6 +83,7 @@ check(
 )
 
 // --- Clicking a name rolls its card to centre and moves the state ---------
+await dockOut(page)
 await page.click('.roll-rail .rail-name:text-is("Stream")')
 await page.waitForFunction(
   () => document.querySelector('.roll-rail .rail-name[aria-current="page"]')?.textContent.trim() === 'Stream',
@@ -106,6 +110,7 @@ await page.waitForFunction(() => document.querySelectorAll('.grid .row').length 
 // safe: waitForFunction above throws on timeout
 check(true, 'with the live table rendering real events')
 
+await dockOut(page)
 await page.click('.roll-rail .rail-name:text-is("Metrics")')
 await page.waitForFunction(
   () => document.querySelector('.roll-rail .rail-name[aria-current="page"]')?.textContent.trim() === 'Metrics',
@@ -122,6 +127,7 @@ check(
   'the .on class and aria-current="page" agree on which name is active',
 )
 
+await dockOut(page)
 await page.click('.roll-rail .rail-name:text-is("Stream")')
 await page.waitForFunction(
   () => document.querySelector('.roll-rail .rail-name[aria-current="page"]')?.textContent.trim() === 'Stream',

@@ -68,7 +68,18 @@ quarantine_names() {
 }
 scenarios() {
   quarantined=$(quarantine_names)
-  for scenario in frontend/scripts/live-*.mjs; do
+  # The app's scenarios and every installed pack's (theme-pack-live.mjs
+  # `scripts`, absolute, written here relative to this tree), in file-name
+  # order together, so a pack's sit among the app's as they always have.
+  {
+    for scenario in frontend/scripts/live-*.mjs; do
+      printf '%s\n' "$scenario"
+    done
+    for id in $pack_ids; do
+      node frontend/scripts/theme-pack-live.mjs scripts "$id" | sed "s#^$PWD/##"
+    done
+  } | awk '{ n = $0; sub(/^.*\//, "", n); print n "\t" $0 }' | LC_ALL=C sort | cut -f 2 |
+  while IFS= read -r scenario; do
     name=${scenario##*/}
     name=${name%.mjs}
     if printf '%s\n' "$quarantined" | grep -qxF -- "$name"; then
@@ -79,6 +90,8 @@ scenarios() {
     case "$scenario" in
       # The shared helper every scenario imports, not a scenario itself.
       *live-browser.mjs) continue ;;
+      # #1764: the helpers a pack's scenarios import (MV_LIVE_KIT), not a scenario.
+      *live-kit.mjs) continue ;;
       # Needs a real RouterOS CHR booted alongside the instance, which the
       # plain targets do not stand up. Run by `make live-routeros-container`.
       *live-routeros-real.mjs) continue ;;
@@ -97,9 +110,77 @@ scenarios() {
       # scripts/live-setup-code.sh, its own instance, the same way.
       *live-setup-code.mjs) continue ;;
     esac
+    # #1692, #1764: a variant whose suite is `theme` checks the theme
+    # scenarios and the pack's own only, not the whole suite.
+    if [ "$leg_suite" = theme ]; then
+      case "$scenario" in
+        frontend/scripts/live-theme-*) ;;
+        frontend/scripts/*) continue ;;
+      esac
+    fi
     echo "$scenario"
   done
 }
+
+# The theme pack's leg (#1692, #1764; .agents/specs/1763-theme-pack-contract.md
+# sections 4 and 11). MV_THEME_LEG names an installed pack (its id, or `pack`
+# for the one installed: CI names no theme) and runs the same scenarios with
+# that pack's theme as the signed-in account's; session() in
+# frontend/scripts/live-browser.mjs applies it, once, centrally, and calls
+# the pack's live/setup.mjs. MV_THEME_VARIANT picks one of the pack's
+# variants (its live/legs.json; unset is its default): a variant whose suite
+# is `all` runs the whole suite, `theme` the theme scenarios and the pack's
+# own only. Unset is the normal Atlas II pass, unchanged. Any other value
+# refuses to start, for the same reason MV_BROWSER does: a run that reports
+# PASS believing it exercised a theme is worse than no run.
+#
+# Validated here, at top level, like MV_SHARD below: scenarios() runs in a
+# command substitution, where an exit would only empty the list.
+#
+# MV_LIVE_KIT (spec 1763 section 11 rule 3), always: the helpers a pack's
+# scenarios import, by absolute path, from their environment.
+MV_LIVE_KIT="$PWD/frontend/scripts/live-kit.mjs"
+export MV_LIVE_KIT
+pack_live() {
+  [ -f frontend/scripts/theme-pack-live.mjs ] || return 0
+  node frontend/scripts/theme-pack-live.mjs "$@"
+}
+pack_ids=$(pack_live ids)
+leg_suite=""
+leg_label=""
+if [ -n "${MV_THEME_LEG:-}" ]; then
+  MV_THEME_LEG=$(pack_live resolve "$MV_THEME_LEG" 2>&1) || {
+    echo "run-scenarios: $MV_THEME_LEG" >&2
+    exit 2
+  }
+  [ -n "$MV_THEME_LEG" ] || {
+    echo "run-scenarios: MV_THEME_LEG names a theme pack, but this tree has no theme-pack-live.mjs" >&2
+    exit 2
+  }
+  variants=$(pack_live variants "$MV_THEME_LEG")
+  MV_THEME_VARIANT="${MV_THEME_VARIANT:-$(printf '%s\n' "$variants" | head -n 1 | cut -f 1)}"
+  row=$(printf '%s\n' "$variants" | awk -F '\t' -v v="$MV_THEME_VARIANT" '$1 == v')
+  if [ -z "$row" ]; then
+    echo "run-scenarios: MV_THEME_VARIANT must be one of $(printf '%s\n' "$variants" | cut -f 1 | tr '\n' ' ')for $MV_THEME_LEG, got '$MV_THEME_VARIANT'" >&2
+    exit 2
+  fi
+  leg_suite=$(printf '%s\n' "$row" | cut -f 2)
+  leg_label=$(printf '%s\n' "$row" | cut -f 3)
+  export MV_THEME_LEG MV_THEME_VARIANT
+fi
+# The leg's name, as the first line of a run's log, so a log for the wrong
+# leg cannot be taken for the right one. Nothing for the normal pass.
+leg_line() {
+  [ -z "$leg_suite" ] || \
+    echo "leg: $MV_THEME_LEG $leg_label engine=${MV_BROWSER:-chromium}"
+}
+# --leg validates and prints that line, and runs nothing: `make live-check`
+# calls it before building, so a bad value fails at once and the line is
+# the log's first. It then sets MV_LEG_SHOWN so the line is not repeated.
+if [ "${1:-}" = "--leg" ]; then
+  leg_line
+  exit 0
+fi
 
 # Sharding (#1004). MV_SHARD=i/N runs the i-th of N contiguous slices of
 # the list above against this instance, so N instances can take the suite
@@ -144,7 +225,7 @@ plan() {
   scenarios | awk -v i="${MV_SHARD%/*}" -v n="${MV_SHARD#*/}" '
     {
       family = $0
-      sub(/^frontend\/scripts\/live-/, "", family)
+      sub(/^.*\/live-/, "", family)
       sub(/[-.].*$/, "", family)
       fam[NR] = family; file[NR] = $0
     }
@@ -178,6 +259,7 @@ fi
 # alike -- the same generator every scenario's own feed uses, under a
 # label none of them filters on, so the first slice sees the same floor as
 # the last and an unsharded run differs from before only by these rows.
+[ -n "${MV_LEG_SHOWN:-}" ] || leg_line
 env_script="${MV_ENV_SCRIPT:-scripts/live-env.sh}"
 "$env_script" syslog 300 live-baseline >/dev/null 2>&1 || {
   echo "run-scenarios: could not feed the baseline through $env_script" >&2
@@ -202,7 +284,9 @@ for scenario in $(plan); do
   # So: capture node's output to a file rather than only streaming it,
   # to tell "failed and said so" from "died without saying anything".
   log="$(mktemp)"
-  ( cd frontend && exec node "../$scenario" ) >"$log" 2>&1 &
+  # A pack's scenario outside this tree is listed by its absolute path.
+  case "$scenario" in /*) script="$scenario" ;; *) script="../$scenario" ;; esac
+  ( cd frontend && exec node "$script" ) >"$log" 2>&1 &
   child=$!
   # Still streamed live -- a silent forty minutes is its own problem --
   # but from the file rather than through node's own stdout, so this

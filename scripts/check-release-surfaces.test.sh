@@ -132,6 +132,12 @@ run_surfaces "$good"
 check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "an all-good fixture passes (rc=$rc)"
 
 # --- check 1: changelog heading ------------------------------------------
+#
+# Checks 1-7 and 9 below: reported, not blocking, since 2026-12-18 (owner: a release is blocked only by
+# harm that cannot be undone once shipped; docs drift is fixed in the next one).
+# Detection is unchanged -- only the verdict moved from FAIL to DRIFT.
+# Only the pending-disclosure marker (check 7) and install/compose hardening
+# parity (check 8) still block; those assertions are unchanged.
 c1="$TMP/case1-changelog"
 cp -r "$good" "$c1"
 cat >"$c1/CHANGELOG.md" <<'EOF'
@@ -142,8 +148,8 @@ cat >"$c1/CHANGELOG.md" <<'EOF'
 Wrong version heading.
 EOF
 run_surfaces "$c1"
-check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "changelog with no heading for VERSION fails (rc=$rc)"
-check_true "$(case "$out" in *"FAIL: CHANGELOG.md has no '## [0.1.0] - ' heading"*) echo true;; *) echo false;; esac)" \
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "a changelog with no heading for VERSION is reported, not blocking (rc=$rc)"
+check_true "$(case "$out" in *"DRIFT: CHANGELOG.md has no '## [0.1.0] - ' heading"*) echo true;; *) echo false;; esac)" \
   "and names the missing heading"
 
 # --- check 2: dead tracker ------------------------------------------------
@@ -151,8 +157,8 @@ c2="$TMP/case2-tracker"
 cp -r "$good" "$c2"
 printf '\nSee https://github.com/tomlawesome/mikroview/issues/5 for background.\n' >>"$c2/README.md"
 run_surfaces "$c2"
-check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "a dead GitHub Issues link fails (rc=$rc)"
-check_true "$(case "$out" in *"FAIL: README.md:"*"dead GitHub Issues link"*) echo true;; *) echo false;; esac)" \
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "a dead GitHub Issues link is reported, not blocking (rc=$rc)"
+check_true "$(case "$out" in *"DRIFT: README.md:"*"dead GitHub Issues link"*) echo true;; *) echo false;; esac)" \
   "and names the file and line"
 
 # --- check 3: relative links resolve --------------------------------------
@@ -160,8 +166,8 @@ c3="$TMP/case3-link"
 cp -r "$good" "$c3"
 printf '\nSee [missing](docs/missing.md) for more.\n' >>"$c3/README.md"
 run_surfaces "$c3"
-check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "a broken relative link fails (rc=$rc)"
-check_true "$(case "$out" in *"FAIL: README.md:"*"docs/missing.md"*) echo true;; *) echo false;; esac)" \
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "a broken relative link is reported, not blocking (rc=$rc)"
+check_true "$(case "$out" in *"DRIFT: README.md:"*"docs/missing.md"*) echo true;; *) echo false;; esac)" \
   "and names the missing target"
 
 # --- check 4: docs listed --------------------------------------------------
@@ -173,8 +179,8 @@ cat >"$c4/docs/orphan.md" <<'EOF'
 Not linked from anywhere.
 EOF
 run_surfaces "$c4"
-check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "an unreferenced docs page fails (rc=$rc)"
-check_true "$(case "$out" in *"FAIL: docs/orphan.md -- not referenced"*) echo true;; *) echo false;; esac)" \
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "an unreferenced docs page is reported, not blocking (rc=$rc)"
+check_true "$(case "$out" in *"DRIFT: docs/orphan.md -- not referenced"*) echo true;; *) echo false;; esac)" \
   "and names the orphaned doc"
 
 # --- check 5: Go version ----------------------------------------------------
@@ -186,8 +192,8 @@ cat >"$c5/docs/development.md" <<'EOF'
 Requires Go 1.20+.
 EOF
 run_surfaces "$c5"
-check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "a stale Go version claim fails (rc=$rc)"
-check_true "$(case "$out" in *"FAIL: docs/development.md says Go 1.20+ but go.mod requires 1.21"*) echo true;; *) echo false;; esac)" \
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "a stale Go version claim is reported, not blocking (rc=$rc)"
+check_true "$(case "$out" in *"DRIFT: docs/development.md says Go 1.20+ but go.mod requires 1.21"*) echo true;; *) echo false;; esac)" \
   "and names both versions"
 
 # --- check 6: screenshots checked against their own mapped source files ---
@@ -209,13 +215,20 @@ check_true "$(case "$out" in *"ok: screenshot fresh: docs/screenshots/fall-dark.
 check_true "$(case "$out" in *"FAIL:"*"fall-dark.png"*) echo false;; *) echo true;; esac)" \
   "and no FAIL line names it"
 
-# one of the two mapped sources changes after the screenshot -> FAIL,
-# naming that source specifically (not just "something in frontend/src")
+# one of the two mapped sources changes after the screenshot -> DRIFT,
+# naming that source specifically (not just "something in frontend/src").
+# DRIFT rather than FAIL since 2026-12-18 (owner: "why would screenshots block
+# a release?"): the staleness is still detected and still named, it just does
+# not stop a release. The naming matters as much as before -- a reader has to
+# know which image to recapture -- so that part is asserted unchanged.
 printf 'export const Fall = 2;\n' >"$shots/frontend/src/components/Fall.svelte"
 commit "$shots" "2026-01-02T00:00:00" "change Fall.svelte"
 run_surfaces "$shots"
-check_true "$(case "$out" in *"FAIL: docs/screenshots/fall-dark.png -- frontend/src/components/Fall.svelte changed at"*) echo true;; *) echo false;; esac)" \
-  "a screenshot whose mapped source moved after capture fails, naming the specific source file"
+check_true "$(case "$out" in *"DRIFT: docs/screenshots/fall-dark.png -- frontend/src/components/Fall.svelte changed at"*) echo true;; *) echo false;; esac)" \
+  "a screenshot whose mapped source moved after capture is reported, naming the specific source file"
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "and a stale screenshot alone does not fail the check (rc=$rc)"
+check_true "$(case "$out" in *"-- reported, not blocking"*) echo true;; *) echo false;; esac)" \
+  "and the summary says the drift is reported rather than blocking"
 
 # an unrelated component changing does NOT flag this screenshot (the old
 # blanket frontend/src diff would have) -- based on $good, not $shots,
@@ -249,7 +262,9 @@ cp -r "$good" "$c6d"
 printf 'changed\n' >>"$c6d/frontend/src/components/Fall.svelte"
 commit "$c6d" "2026-01-03T00:00:00" "move the component the crop does not show"
 run_surfaces "$c6d"
-check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "before the record, the identical recapture still fails (rc=$rc)"
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "before the record, the identical recapture is still reported, not blocking (rc=$rc)"
+check_true "$(case "$out" in *"DRIFT: docs/screenshots/fall-dark.png"*) echo true;; *) echo false;; esac)" \
+  "and a DRIFT line names the image to recapture"
 printf 'recaptured at this commit, output identical\n' >"$c6d/docs/screenshots/fall-dark.png.checked"
 commit "$c6d" "2026-01-04T00:00:00" "record the identical recapture"
 run_surfaces "$c6d"
@@ -258,11 +273,13 @@ check_true "$(case "$out" in *"ok: screenshot fresh: docs/screenshots/fall-dark.
   "and the screenshot reads as fresh"
 
 # the record does not silence later drift: the source moving again after
-# it fails exactly as an unrecaptured screenshot does
+# it is reported exactly as an unrecaptured screenshot is
 printf 'changed again\n' >>"$c6d/frontend/src/components/Fall.svelte"
 commit "$c6d" "2026-01-05T00:00:00" "move the component again"
 run_surfaces "$c6d"
-check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "drift after the record fails again (rc=$rc)"
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "drift after the record is reported again, not blocking (rc=$rc)"
+check_true "$(case "$out" in *"DRIFT: docs/screenshots/fall-dark.png"*) echo true;; *) echo false;; esac)" \
+  "and a DRIFT line names the image again"
 
 # a screenshot with no entry in screenshot_sources() fails loudly, naming
 # itself, rather than silently passing or guessing
@@ -272,8 +289,8 @@ printf '\n![other](docs/screenshots/unmapped.png)\n' >>"$c6c/README.md"
 printf 'png\n' >"$c6c/docs/screenshots/unmapped.png"
 commit "$c6c" "2026-01-04T00:00:00" "add an unmapped screenshot"
 run_surfaces "$c6c"
-check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "a screenshot with no screenshot_sources() entry fails (rc=$rc)"
-check_true "$(case "$out" in *"FAIL: docs/screenshots/unmapped.png -- no entry in check-release-surfaces.sh's screenshot_sources()"*) echo true;; *) echo false;; esac)" \
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "a screenshot with no screenshot_sources() entry is reported, not blocking (rc=$rc)"
+check_true "$(case "$out" in *"DRIFT: docs/screenshots/unmapped.png -- no entry in check-release-surfaces.sh's screenshot_sources()"*) echo true;; *) echo false;; esac)" \
   "and names it as unmapped rather than guessing"
 
 # a screenshot referenced but never committed fails as untracked
@@ -282,8 +299,8 @@ cp -r "$shots" "$c6d"
 printf '\n![other](docs/screenshots/stream-dark.png)\n' >>"$c6d/README.md"
 # deliberately not committed -- README references it, nothing ever added it
 run_surfaces "$c6d"
-check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "a screenshot referenced but never committed fails (rc=$rc)"
-check_true "$(case "$out" in *"FAIL: docs/screenshots/stream-dark.png -- untracked (never committed)"*) echo true;; *) echo false;; esac)" \
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "a screenshot referenced but never committed is reported, not blocking (rc=$rc)"
+check_true "$(case "$out" in *"DRIFT: docs/screenshots/stream-dark.png -- untracked (never committed)"*) echo true;; *) echo false;; esac)" \
   "and names it as untracked"
 
 # a screenshot used only by site/index.html (as img/<name>.png, which
@@ -304,8 +321,8 @@ check_true "$(case "$out" in *"ok: screenshot fresh: docs/screenshots/stream-dar
 printf 'export const v = 2;\n' >"$c6e/frontend/src/components/EventRow.svelte"
 commit "$c6e" "2026-01-06T00:00:00" "move a component the site screenshot shows"
 run_surfaces "$c6e"
-check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "a site-only screenshot whose source moved after capture fails (rc=$rc)"
-check_true "$(case "$out" in *"FAIL: docs/screenshots/stream-dark.png -- frontend/src/components/EventRow.svelte changed at"*) echo true;; *) echo false;; esac)" \
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "a site-only screenshot whose source moved after capture is reported, not blocking (rc=$rc)"
+check_true "$(case "$out" in *"DRIFT: docs/screenshots/stream-dark.png -- frontend/src/components/EventRow.svelte changed at"*) echo true;; *) echo false;; esac)" \
   "and names the site-only screenshot and the moved source"
 
 # --- check 7: review records -----------------------------------------------
@@ -315,8 +332,8 @@ c7a="$TMP/case7a-missing-review"
 cp -r "$good" "$c7a"
 rm "$c7a/docs/reviews/2026-01-01-v0.1.0.md"
 run_surfaces "$c7a"
-check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "a missing review record for VERSION fails (rc=$rc)"
-check_true "$(case "$out" in *"FAIL: docs/reviews has no record for v0.1.0 (docs/quality-strategy.md: every release gets one)"*) echo true;; *) echo false;; esac)" \
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "a missing review record for VERSION is reported, not blocking (rc=$rc)"
+check_true "$(case "$out" in *"DRIFT: docs/reviews has no record for v0.1.0 (docs/quality-strategy.md: every release gets one)"*) echo true;; *) echo false;; esac)" \
   "and names the missing version"
 
 # an older record still carrying the pending-disclosure marker -> FAIL, names the file
@@ -448,8 +465,8 @@ cp -r "$good" "$c9a"
 printf '\n<!-- shot: the widget in its collapsed state -->\n' >>"$c9a/docs/x.md"
 commit "$c9a" "2026-01-02T00:00:00" "add an unrealized shot marker"
 run_surfaces "$c9a"
-check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "an unrealized shot marker fails (rc=$rc)"
-check_true "$(case "$out" in *"FAIL: docs/x.md:"*"shot marker 'the widget in its collapsed state' has no screenshot yet"*) echo true;; *) echo false;; esac)" \
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "an unrealized shot marker is reported, not blocking (rc=$rc)"
+check_true "$(case "$out" in *"DRIFT: docs/x.md:"*"shot marker 'the widget in its collapsed state' has no screenshot yet"*) echo true;; *) echo false;; esac)" \
   "and names the file, the line, and the marker's own text"
 
 # a fixture with no shot markers at all passes that check specifically
@@ -465,7 +482,7 @@ cp -r "$good" "$c9b"
 printf '\n<!-- shot: the widget collapsed --><!-- shot: the widget expanded -->\n' >>"$c9b/docs/x.md"
 commit "$c9b" "2026-01-02T00:00:00" "add two unrealized shot markers on one line"
 run_surfaces "$c9b"
-check_true "$([ "$rc" -ne 0 ] && echo true || echo false)" "two shot markers on one line fails (rc=$rc)"
+check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "two shot markers on one line are reported, not blocking (rc=$rc)"
 check_true "$(case "$out" in *"shot marker 'the widget collapsed' has no screenshot yet"*) echo true;; *) echo false;; esac)" \
   "and names the first marker's own text"
 check_true "$(case "$out" in *"shot marker 'the widget expanded' has no screenshot yet"*) echo true;; *) echo false;; esac)" \

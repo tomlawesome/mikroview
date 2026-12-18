@@ -38,7 +38,7 @@
 // the five-row ordering in isolation, and the screenshots attached to
 // #1015 show it rendered.
 
-import { session, feedRaw, check, done, goTo, launchBrowser, enrolFactorAndSignIn, removePerson, URL_BASE } from './live-browser.mjs'
+import { session, feedRaw, check, done, goTo, launchBrowser, enrolFactorAndSignIn, removePerson, URL_BASE, dockAway } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -118,6 +118,7 @@ async function waitForLanding(page) {
 }
 
 // From the stream, where session() left us.
+await dockAway(page)
 await page.click(DETAIL)
 await waitForLanding(page)
 // safe: waitForLanding's waitForFunction throws on timeout
@@ -129,6 +130,7 @@ check(true, 'clicking `details` from the stream lands on the ingest section')
 // scrolls its own body, so arriving from it exercises both halves --
 // the view change and the scroll.
 await goTo(page, 'Flags')
+await dockAway(page)
 await page.click(DETAIL)
 await waitForLanding(page)
 // safe: waitForLanding's waitForFunction throws on timeout

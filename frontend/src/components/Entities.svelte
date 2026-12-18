@@ -85,6 +85,7 @@
   import { couldNot } from '../lib/plainWords'
   import { entitiesState } from '../lib/entities.svelte'
   import { appState } from '../lib/state.svelte'
+  import { themeLoader } from '../themes/loader.svelte'
   import { authState } from '../lib/auth.svelte'
   import { dossierState } from '../lib/dossier.svelte'
   import { flagsState, targetParts } from '../lib/flags.svelte'
@@ -474,7 +475,11 @@
     }
   }
 
-  const NEW_TALKER_INK = familyOf('new_device').ink
+  // #1730, #1764: with the applied theme's `surfaces: 'separate'` the router cards are panes of their own and the views
+  // a segmented control over a table pane; without it, Atlas II's markup. `device.rate` is the theme's own drawing of a
+  // router card's rate at its edge (its own slot, apart from `surfaces`).
+  const surfaces = $derived(themeLoader.parts?.surfaces === 'separate')
+  const RateLayer = $derived(themeLoader.layer('device.rate'))
 
   interface Row {
     key: string
@@ -767,6 +772,13 @@
   }
 </script>
 
+<!-- The rate in events a second for a live card (registered or not), null for any other. -->
+{#snippet strip(d: Device, live: boolean)}
+  {#if RateLayer}
+    <RateLayer rate={live ? Number(ratePerSecond(appState.events, d.id, appState.now)) : null} />
+  {/if}
+{/snippet}
+
 {#snippet reEnrolButton(deviceId: string, label: string)}
   <!-- Re-enrol… (#1284): the ledger at Send logs with a fresh token,
        for a router that has been replaced or has moved address. Absent
@@ -821,18 +833,18 @@
 {/snippet}
 
 <div class="page scrollbar op-page">
-  <div class="opwrap"><div class="opanel">
+  <div class="opwrap"><div class:opanel={!surfaces} class:ostage={surfaces}>
     <div class="og">
       <h3>routers — every one that pushes here</h3>
         {#if removedWarning}
           <FailureLine text={removedWarning} />
           <button type="button" class="row-action" onclick={() => (removedWarning = null)}>dismiss</button>
         {/if}
-        <div class="fcards">
+        <div class="fcards ecards">
           {#each registeredRouters as d (d.id)}
             {@const st = deviceState(d, appState.now)}
             {@const detail = routerDetail[d.id]}
-            <div class="fcard" class:live={d.status === 'live'}>
+            <div class="fcard" class:panel={surfaces} class:live={d.status === 'live'}>
               <div class="fhead"><b>{d.name}</b><span class="fstate {st.cls}">{st.mark} {st.text}</span></div>
               <!-- #1372: the address under the name, same fallback chain
                    Fleet.svelte's card reads (lib/fleet.ts's
@@ -881,11 +893,12 @@
                      of a button that could only ever fail. -->
                 <div class="frow dim">declared in config.yaml — remove it there</div>
               {/if}
+              {@render strip(d, d.status === 'live')}
             </div>
           {/each}
           {#each unregisteredRouters as d (d.id)}
             {@const detail = routerDetail[d.id]}
-            <div class="fcard unreg">
+            <div class="fcard unreg" class:panel={surfaces}>
               <div class="fhead">
                 <b>{d.name || d.sourceIp}</b><!-- The chip follows registeredAt: set means the wizard enrolled it. -->
                 <span class="fstate warn">● PUSHING · {d.registeredAt ? 'ENROLLED' : 'UNDECLARED'}</span>
@@ -926,6 +939,7 @@
                   {@render removeButton(d)}
                 {/if}
               {/if}
+              {@render strip(d, d.status === 'live')}
             </div>
           {/each}
           {#each unattributed as s (s.address)}
@@ -933,7 +947,7 @@
                  quiet vocabulary -- deliberately not .unreg, which means
                  a router that pushes without being registered. Nothing
                  here may count it as a router. -->
-            <div class="fcard unattr" role="group" aria-label={unattributedLabel(s)}>
+            <div class="fcard unattr" class:panel={surfaces} role="group" aria-label={unattributedLabel(s)}>
               <div class="fhead">
                 <b>unattributed · {s.address}</b><span class="fstate quiet">◌ NOT A ROUTER</span>
               </div>
@@ -960,6 +974,7 @@
                  berth's + add a router. -->
             <div
               class="fcard unattr refused"
+              class:panel={surfaces}
               role="group"
               aria-label="refused · {r.ip} — syslog from an address no router is enrolled at"
             >
@@ -985,7 +1000,7 @@
                anyone else, and #657's grammar is absent rather than
                disabled, so a user tier does not meet a berth that would
                only fail at the end of the walk. -->
-          <div class="fcard berth">
+          <div class="fcard berth" class:panel={surfaces}>
             <!-- #1168: the resting state says what it is. #718 asked for
                  no words at all, on the reading that an empty shape in a
                  row of full cards is affordance enough -- with no routers
@@ -1004,7 +1019,7 @@
 
     <!-- The three views: names with their counts, one underlined, over
          one table. No descriptor line under them (round 38). -->
-    <div class="eviews" id="eviews" role="group" aria-label="Which names: hosts, rules or ports">
+    <div class="eviews" class:seg={surfaces} id="eviews" role="group" aria-label="Which names: hosts, rules or ports">
       <button
         class="ev"
         class:on={activeView === 'hosts'}
@@ -1029,6 +1044,8 @@
     {#if entitiesState.loadError !== null}
       <FailureLine verb="load" thing="the names" said={entitiesState.loadError} />
     {/if}
+    <!-- #1730: with surfaces the table is one pane (the Stream table's class), never one per row -->
+    <div class:table-wrap={surfaces}>
     {#if !entitiesState.loaded}
       <GhostRows label="Reading the names…" rows={5} />
     {:else if entitiesState.loadError !== null && !entitiesState.hasLoaded}
@@ -1101,7 +1118,7 @@
               <td class="dim">{firstSeenOf(row)}</td>
               <td>{lastSeenOf(row)}</td>
               <td>
-                {#if row.marks.newTalker}<span class="mk" style="color:{NEW_TALKER_INK}">▲ new talker</span>{/if}
+                {#if row.marks.newTalker}<span class="mk mk-new">▲ new talker</span>{/if}
                 {#if row.marks.watched}<span class="mk mk-watched"
                   >◉ watched{row.marks.ringBroken ? ' · ○ ring broken' : ''}</span
                 >{/if}
@@ -1212,6 +1229,7 @@
         </tbody>
       </table>
     {/if}
+    </div>
   </div></div>
 </div>
 
@@ -1228,7 +1246,8 @@
     justify-content: center;
   }
 
-  .op-page .opanel {
+  .op-page .opanel,
+  .op-page .ostage {
     width: 100%;
     max-width: 1500px;
   }
@@ -1303,7 +1322,7 @@
   }
 
   .fcard {
-    background: var(--glass);
+    background: var(--bg-veil);
     border: 1px solid var(--border);
     border-radius: 12px;
     padding: 16px 20px;
@@ -1498,7 +1517,7 @@
   }
 
   .etable tr.warn td {
-    background: rgba(255, 84, 112, 0.04);
+    background: var(--alarm-wash);
   }
 
   .etable td.k {
@@ -1582,6 +1601,11 @@
 
   .mk:last-child {
     margin-right: 0;
+  }
+
+  /* the new-talker mark's family ink (lib/flagPalette.ts), once an inline colour (#659); Glass gives it the accent */
+  .mk-new {
+    color: var(--flag-presence);
   }
 
   .mk-watched {

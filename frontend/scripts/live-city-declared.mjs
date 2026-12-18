@@ -26,7 +26,7 @@
 // order, and a lane an earlier scenario also pushed rules for would
 // make this scenario's reading depend on run order.
 
-import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
 
 // The lane declared quiet, and a control lane that logs -- so a district
 // that never says "nothing logs here" proves the surface is actually
@@ -99,11 +99,12 @@ await feedAndSettle(page, ...declaredLines)
 async function toTopography() {
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.reload()
+  await dockOut(page)
   await page.click('.rail-name >> text=Topography')
-  await page.waitForSelector('[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
+  await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
 }
 
-const slider = () => page.locator('[data-card="topography"] .altitude input[type="range"]')
+const slider = () => page.locator('.card[data-card="topography"] .altitude input[type="range"]')
 
 // The 2D zones card, on the card whose accessible name is the lane's
 // (Topography.svelte's flatCards). The caption is "N hosts" alone now --
@@ -111,9 +112,9 @@ const slider = () => page.locator('[data-card="topography"] .altitude input[type
 // the card's own `dark` class, which is the material.
 async function zonesCard(name) {
   await slider().fill('2') // the zones stop, the 2D stage
-  await page.waitForSelector('[data-card="topography"] .gf-card', { timeout: 10000 })
+  await page.waitForSelector('.card[data-card="topography"] .gf-card', { timeout: 10000 })
   return page.evaluate((n) => {
-    const card = [...document.querySelectorAll('[data-card="topography"] .gf-card')].find((c) => (c.getAttribute('aria-label') || '').startsWith(n + ' '))
+    const card = [...document.querySelectorAll('.card[data-card="topography"] .gf-card')].find((c) => (c.getAttribute('aria-label') || '').startsWith(n + ' '))
     if (!card) return null
     return { count: card.querySelector('.gf-count')?.textContent ?? '', dim: card.classList.contains('dark') }
   }, name)
@@ -135,9 +136,9 @@ async function zonesCard(name) {
 // rather than the city stop where the whole estate is compressed.
 async function cityDistrict(name) {
   await slider().fill('4') // the borough stop
-  await page.waitForSelector('[data-card="topography"] .city .plate', { timeout: 10000 })
+  await page.waitForSelector('.card[data-card="topography"] .city .plate', { timeout: 10000 })
   return page.evaluate((n) => {
-    const plate = [...document.querySelectorAll('[data-card="topography"] .city .plate')].find((p) => (p.getAttribute('aria-label') || '').startsWith(n + ' district'))
+    const plate = [...document.querySelectorAll('.card[data-card="topography"] .city .plate')].find((p) => (p.getAttribute('aria-label') || '').startsWith(n + ' district'))
     return { aria: plate ? (plate.getAttribute('aria-label') ?? '') : null }
   }, name)
 }

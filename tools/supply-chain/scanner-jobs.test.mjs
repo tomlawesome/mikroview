@@ -79,9 +79,15 @@ describe("#1462 steps 4-7: each scanner is pinned, never a bare tag", () => {
   }
 });
 
-// Jobs that reached zero findings and became blocking; scanner-config.test.mjs
-// checks they carry no allow_failure. They still keep their report.
-const blocking = new Set(["lint:shellcheck", "lint:golangci", "lint:ruff", "lint:knip", "lint:jscpd", "security:zizmor"]);
+// Jobs that block; scanner-config.test.mjs checks they carry no
+// allow_failure. They still keep their report.
+//
+// All six were here until 2026-12-18, when the owner ruled that reaching zero
+// findings is not by itself a reason to block a release. Only zizmor's subject
+// -- the workflows that publish the release -- is harm that survives shipping.
+// lint:jscpd is deliberately absent: it is not blocking, but it is not
+// `allow_failure: true` either, so it falls to its own branch below.
+const blocking = new Set(["security:zizmor"]);
 
 describe("#1462 steps 4-7: report-only jobs keep a report as an artifact", () => {
   for (const j of jobs) {
@@ -98,7 +104,11 @@ describe("#1462 steps 4-7: report-only jobs keep a report as an artifact", () =>
         assert.match(t, /^ {2}allow_failure: true\s*$/m, `${j.name} lacks allow_failure: true`);
       }
       if (!blocking.has(j.name)) {
-        assert.match(t, /# report-only until one pipeline's noise is triaged \(#1462\)/, `${j.name} lacks the report-only comment`);
+        // Was "# report-only until one pipeline's noise is triaged (#1462)",
+        // which described a temporary state on the way to blocking. These jobs
+        // are report-only for good now (owner, 2026-12-18), so the marker says
+        // why rather than what it is waiting for.
+        assert.match(t, /# report-only: findings here are not worth blocking a release \(owner, 2026-12-18\)/, `${j.name} lacks the report-only comment`);
       }
       const a = section(job(j.name), "artifacts");
       assert.ok(a, `${j.name} has no artifacts entry`);
