@@ -2004,50 +2004,29 @@ gate:image:
 gate:scenarios:
   <<: [*dev_or_mr_code_heavy, *git_safe, *gate_scenarios_shard]
 
-# #1306: dev -> preview also runs the scenario suite under Firefox and
-# WebKit, not only Chromium -- owner ruling 2026-09-20. The live-check
-# image already carries all three engines (docs/runner-host.md, "Browser
-# engines"); #659 shipped a static `style` attribute Chromium
-# tolerates and Firefox refuses under this app's CSP, past a
-# Chromium-only gate, found only by the owner opening the app -- these
-# two engines are part of the dev -> preview promotion specifically so
-# that class of defect is caught here instead. A branch-tip push and an
-# ordinary merge request into `dev` stay Chromium-only: nothing here
-# changes gate:scenarios above.
+# #1306 (owner ruling 2026-09-20) had dev -> preview run the whole scenario
+# suite under Firefox and WebKit as well, because #659 shipped a static
+# `style` attribute Chromium tolerates and Firefox refuses under this app's
+# CSP, past a Chromium-only gate, and the owner found it by opening the app.
+# That ruling is superseded: Firefox and WebKit are not checked at all
+# (owner, 2026-12-18, verbatim: "NO FIREFOX AND WEBKIT CHECKS").
+# gate:scenarios:firefox, gate:scenarios:webkit,
+# gate:scenarios:pack:firefox and gate:scenarios:pack:webkit were four
+# blocking 30-minute jobs and are gone. MV_BROWSER still selects an engine for
+# anyone running the gate by hand (scripts/live-env.sh), which is where #659's
+# Firefox-only CSP refusal would be found again; CI drives Chromium only.
 #
-# Rule shape copied from policy:promotion-hop (not the #1038 docs-only
-# ladder gate:scenarios uses): this blocks the merge exactly like the
-# Chromium shards -- same `gate` stage, no `allow_failure` -- on every
-# dev -> preview merge request, docs-only diff or not.
-gate:scenarios:firefox:
-  <<: [*git_safe, *gate_scenarios_shard]
-  rules:
-    - !reference [.dev-landing, job_rule]
-    - !reference [.catchup-check, job_rule]
-    - if: *on_preview_mr
-  variables:
-    MV_BROWSER: firefox
-
-gate:scenarios:webkit:
-  <<: [*git_safe, *gate_scenarios_shard]
-  rules:
-    - !reference [.dev-landing, job_rule]
-    - !reference [.catchup-check, job_rule]
-    - if: *on_preview_mr
-  variables:
-    MV_BROWSER: webkit
-
-# #1692, #1764: the theme pack's leg (.agents/specs/1763-theme-pack-contract.md
-# section 11). The same scenario shards with the one installed pack applied
-# as the account's theme (MV_THEME_LEG=pack, see scripts/run-scenarios.sh),
-# in all three engines, on the same rules as the Firefox and WebKit shards
-# above: dev -> preview merge requests and dev landings, blocking. CI names
-# no theme and no variant: these three run the pack's default variant (the
-# whole suite); gate:scenarios:pack:variants runs each variant whose suite is
-# `theme` (the theme scenarios and the pack's own only), one slice per engine.
+# #1692, #1764: the theme pack's leg
+# (.agents/specs/1763-theme-pack-contract.md section 11). The scenario shards
+# with the one installed pack applied as the account's theme
+# (MV_THEME_LEG=pack, see scripts/run-scenarios.sh), on dev -> preview merge
+# requests and dev landings, blocking. CI names no theme and no variant: this
+# runs the pack's default variant (the whole suite);
+# gate:scenarios:pack:variants runs each variant whose suite is `theme` (the
+# theme scenarios and the pack's own only).
 #
-# These job names are not in scripts/ci-reuse-inputs.js's JOB_INPUTS, so
-# they never stand on an earlier pass and always run (ci-reuse-gate.js: an
+# This job name is not in scripts/ci-reuse-inputs.js's JOB_INPUTS, so it
+# never stands on an earlier pass and always runs (ci-reuse-gate.js: an
 # unknown job falls through to the real work and records no evidence).
 gate:scenarios:pack:
   <<: [*git_safe, *gate_scenarios_shard]
@@ -2056,26 +2035,6 @@ gate:scenarios:pack:
     - !reference [.catchup-check, job_rule]
     - if: *on_preview_mr
   variables:
-    MV_THEME_LEG: pack
-
-gate:scenarios:pack:firefox:
-  <<: [*git_safe, *gate_scenarios_shard]
-  rules:
-    - !reference [.dev-landing, job_rule]
-    - !reference [.catchup-check, job_rule]
-    - if: *on_preview_mr
-  variables:
-    MV_BROWSER: firefox
-    MV_THEME_LEG: pack
-
-gate:scenarios:pack:webkit:
-  <<: [*git_safe, *gate_scenarios_shard]
-  rules:
-    - !reference [.dev-landing, job_rule]
-    - !reference [.catchup-check, job_rule]
-    - if: *on_preview_mr
-  variables:
-    MV_BROWSER: webkit
     MV_THEME_LEG: pack
 
 # The pack's `theme` variants: the theme scenarios (live-theme-*, the pack's
@@ -2095,7 +2054,8 @@ gate:scenarios:pack:variants:
     - if: *on_preview_mr
   parallel:
     matrix:
-      - MV_BROWSER: [chromium, firefox, webkit]
+      # Chromium only (owner, 2026-12-18): no Firefox and no WebKit checks.
+      - MV_BROWSER: [chromium]
   variables:
     MV_THEME_LEG: pack
     MV_SHARD: "1/1"
@@ -2143,13 +2103,12 @@ gate:scenarios:quarantined:
   variables:
     MV_QUARANTINE: only
     MV_SHARD: "1/1"
-    # #1426 (D-F3): every scenario in scripts/quarantine.txt is a
-    # Firefox-only flake (docs/flakes.md: live-sw-navigation's worker
-    # fetch error only Firefox surfaces, live-viewer-surfaces' sightings
-    # all under Firefox), so under the default Chromium this job could
-    # never see them fail or grow a sighting. Quarantining a flake seen
-    # under another engine means revisiting this line.
-    MV_BROWSER: firefox
+    # #1426 (D-F3) set this to firefox, the entries then being Firefox-only
+    # flakes Chromium could never see fail. Firefox and WebKit are no longer
+    # checked at all (owner, 2026-12-18), so this runs Chromium like every
+    # other job. A flake only another engine surfaces therefore cannot grow a
+    # sighting here; it would have to be reproduced by hand.
+    MV_BROWSER: chromium
   cache:
     - *live_check_npm_cache_entry
   script:
@@ -2307,19 +2266,7 @@ perf:promotion:
     - job: gate:scenarios
       optional: true
       artifacts: false
-    - job: gate:scenarios:firefox
-      optional: true
-      artifacts: false
-    - job: gate:scenarios:webkit
-      optional: true
-      artifacts: false
     - job: gate:scenarios:pack
-      optional: true
-      artifacts: false
-    - job: gate:scenarios:pack:firefox
-      optional: true
-      artifacts: false
-    - job: gate:scenarios:pack:webkit
       optional: true
       artifacts: false
     - job: gate:scenarios:pack:variants
