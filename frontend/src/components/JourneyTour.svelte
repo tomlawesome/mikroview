@@ -243,7 +243,7 @@
     background: var(--bg-elevated);
     border: 1px solid var(--hair-2, var(--border));
     border-radius: 14px;
-    box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 12px 32px -8px var(--shadow-tour);
   }
 
   /* One line per ring, each led by a dot in the ring's own cyan so the

@@ -17,13 +17,13 @@
 // The data story is round 49's, which round 53 filters: 445/tcp
 // accepted from LAN to Servers, refused from IoT, and 3389/tcp seen
 // nowhere with one rule naming it.
-import { session, check, done, feedRaw, goTo, eventsTotal, waitForEventsTotal, DESKTOP_VIEWPORT, clickSvgText, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH } from './live-browser.mjs'
+import { session, check, done, feedRaw, goTo, eventsTotal, waitForEventsTotal, DESKTOP_VIEWPORT, clickSvgText, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH, dockOut } from './live-browser.mjs'
 import { mkdirSync } from 'node:fs'
 
 const OUT = process.env.PORT_TRACE_SHOTS || '/tmp/1018-shots'
 mkdirSync(OUT, { recursive: true })
 
-const CARD = '[data-card="topography"]'
+const CARD = '.card[data-card="topography"]'
 
 const { page, consoleErrors } = await session()
 
@@ -282,6 +282,7 @@ await page.setViewportSize(DESKTOP_VIEWPORT)
 // ingest API -- the lane row, the doors and the escalated callout below
 // all need a reload to see this estate and traffic together.
 await page.reload()
+await dockOut(page)
 await page.click('.rail-name >> text=Topography')
 // The altitude defaults to the city (#869); these two tools are the
 // flat map's, so the scenario has to come left of centre first.
@@ -303,6 +304,8 @@ check((await idle.textContent())?.trim() === '⌕ port', 'the port pill sits idl
 
 await idle.click()
 await page.waitForSelector(`${CARD} .pill.p.edit`, { timeout: 10000 })
+// the chips arrive with /api/ports, after the editor mounts
+await page.waitForSelector(`${CARD} .pill.p.edit .ports .chip`, { timeout: 10000 })
 
 const picker = await page.evaluate((sel) => {
   const bar = document.querySelector(`${sel} .pill.p.edit`)

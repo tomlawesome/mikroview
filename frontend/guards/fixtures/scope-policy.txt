@@ -1,0 +1,4 @@
+# Files that name the @glass scope for good: owner decision 69a lets the scope pass the licence check by name,
+# and the test checks lookalikes (@glassy, a bare glass).
+supply-chain/licence-policy.yml
+tools/licenses/licence-policy.test.mjs

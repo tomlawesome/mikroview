@@ -493,7 +493,7 @@
   .backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.55);
+    background: var(--scrim-dialog);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -509,7 +509,7 @@
     border-radius: 10px;
     display: flex;
     flex-direction: column;
-    box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 24px 60px -12px var(--shadow-card);
     overflow: hidden;
   }
 
@@ -607,7 +607,7 @@
     height: 88px;
     border-radius: 6px;
     overflow: hidden; /* clip the QR's white square to the tile's rounded corners */
-    background: #fff;
+    background: var(--qr-paper);
     /* A light tile regardless of theme: the QR standard needs real
        contrast against the modules qrcode.js draws in black, which a
        dark theme's own background would not give it. */

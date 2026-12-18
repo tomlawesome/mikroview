@@ -202,7 +202,7 @@
     border-radius: 10px;
     padding: 2px 0;
     z-index: 40;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 10px 30px var(--shadow-menu);
     cursor: default;
   }
 

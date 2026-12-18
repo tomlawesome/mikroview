@@ -44,10 +44,11 @@
 // none of them log -- otherwise 'unknown', which the UI renders as
 // silence rather than a guess.
 
+import { untrack } from 'svelte'
 import { fetchDevices, fetchRouterNat, fetchRouterRules, fetchWatchlistEntries, type RouterFilterRule, type RouterNatRule } from './api'
 import { appState } from './state.svelte'
 import { operatorRules } from './dynamicRule'
-import type { WatchlistBoundary, WatchlistEntry } from './types'
+import type { ClientEvent, WatchlistBoundary, WatchlistEntry } from './types'
 
 type BoundaryCoverage = 'unknown' | 'dark' | 'observed'
 
@@ -340,12 +341,12 @@ export function boundariesFromRules(allRules: BoundaryRule[], anyRulesPushed: bo
 // the round's colour for it; other observed boundaries take lanes in
 // adjacency order. Shared by the fall's band headers and the atlas
 // overlay's zones so one boundary wears one colour everywhere.
-const FALL_LANES = ['#3987e5', '#199e70', '#d76a9e', '#c98500']
+const FALL_LANES = ['var(--lane-lan)', 'var(--lane-srv)', 'var(--lane-guest)', 'var(--lane-iot)']
 const FALL_LANE_BY_NAME: Record<string, string> = {
-  lan: '#3987e5',
-  srv: '#199e70',
-  guest: '#d76a9e',
-  iot: '#c98500',
+  lan: 'var(--lane-lan)',
+  srv: 'var(--lane-srv)',
+  guest: 'var(--lane-guest)',
+  iot: 'var(--lane-iot)',
 }
 
 /** laneColors maps boundary key → lane colour ('' for dark/unknown). */
@@ -357,6 +358,33 @@ export function laneColors(boundaries: FallBoundary[]): Map<string, string> {
     else m.set(b.key, '')
   }
   return m
+}
+
+// #1697: the lane a live event belongs to, for the Stream row's dot. The fall's own matcher and laneColors decide it
+// (no second matcher); the answer is remembered per distinct four-field key until the boundaries are replaced.
+let laneMemoFor: FallBoundary[] | null = null
+let laneMemoMatch: FallMatcher | null = null
+let laneMemoColors: Map<string, string> = new Map()
+const laneMemo = new Map<string, string>()
+
+/** laneNameFor: 'lan' | 'srv' | 'guest' | 'iot' for an event that crosses an observed boundary, '' for none. */
+export function laneNameFor(e: MatchableEvent): string {
+  const bs = fallState.boundaries
+  if (bs !== laneMemoFor) {
+    laneMemoFor = bs
+    laneMemoMatch = boundaryMatcher(bs)
+    laneMemoColors = laneColors(bs)
+    laneMemo.clear()
+  }
+  const k = `${e.chain}|${e.inInterface ?? ''}|${e.outInterface ?? ''}|${e.ruleLabel ?? ''}`
+  let v = laneMemo.get(k)
+  if (v === undefined) {
+    const key = laneMemoMatch!.keyFor(e)
+    const colour = key ? (laneMemoColors.get(key) ?? '') : ''
+    v = /^var\(--lane-([a-z]+)\)$/.exec(colour)?.[1] ?? ''
+    laneMemo.set(k, v)
+  }
+  return v
 }
 
 /**
@@ -413,6 +441,26 @@ class FallState {
   entries = $state<WatchlistEntry[]>([])
   loading = $state(true)
   error = $state<string | null>(null)
+  // #1697 step 12d: a line Stream's Line detail asked to see on the fall ("show on the fall"). The fall takes it when it
+  // mounts, opens at 15 m and chooses it.
+  lineToShow = $state<ClientEvent | null>(null)
+
+  constructor() {
+    // a handed line the fall did not take (the view moved on before it mounted) is dropped, so a later mount does not
+    // open on a stale line
+    $effect.root(() => {
+      $effect(() => {
+        if (appState.view !== 'fall' && untrack(() => this.lineToShow)) this.lineToShow = null
+      })
+    })
+  }
+
+  /** The line Stream handed over, once: reading it clears it. */
+  takeLineToShow(): ClientEvent | null {
+    const l = this.lineToShow
+    this.lineToShow = null
+    return l
+  }
 
   async refresh() {
     try {

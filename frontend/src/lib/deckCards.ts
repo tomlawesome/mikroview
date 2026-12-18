@@ -4,12 +4,15 @@
 // renders the cards) and the Settings shelf (which shows them in the
 // order you keep them). One table so the two can never disagree about
 // what the deck holds.
+import type { IconName } from '../components/RailIcon.svelte'
 import type { View } from './state.svelte'
 
 export interface DeckCard {
   key: string
   name: string
   views: View[]
+  /** the glyph the dock draws over the name (#1683); Atlas II hides it */
+  icon: IconName
 }
 
 // The ratified default order. A card can answer for several views: the
@@ -36,11 +39,11 @@ export function deckCards(isAdmin: boolean, canEdit: boolean = isAdmin): DeckCar
   if (canEdit) docketViews.push('watchlist')
   if (isAdmin) docketViews.push('audit')
   const cards: DeckCard[] = [
-    { key: 'fall', name: 'The fall', views: ['fall'] },
-    { key: 'topography', name: 'Topography', views: ['topography'] },
-    { key: 'metrics', name: 'Metrics', views: ['metrics'] },
-    { key: 'live', name: 'Stream', views: ['live'] },
-    { key: 'docket', name: 'The docket', views: docketViews },
+    { key: 'fall', name: 'The fall', views: ['fall'], icon: 'fall' },
+    { key: 'topography', name: 'Topography', views: ['topography'], icon: 'map' },
+    { key: 'metrics', name: 'Metrics', views: ['metrics'], icon: 'metrics' },
+    { key: 'live', name: 'Stream', views: ['live'], icon: 'stream' },
+    { key: 'docket', name: 'The docket', views: docketViews, icon: 'flags' },
   ]
   if (canEdit) {
     // Entities answers for the `fleet` view too. #647 folded Fleet's
@@ -52,15 +55,15 @@ export function deckCards(isAdmin: boolean, canEdit: boolean = isAdmin): DeckCar
     // all -- see #785. A viewer is unaffected: they get the standalone
     // `fleet` card below instead. views[0] stays 'entities', so the
     // LANDING_BY_CARD contract is unchanged.
-    cards.push({ key: 'entities', name: 'Entities', views: ['entities', 'fleet'] })
-    cards.push({ key: 'engineroom', name: 'Settings', views: ['engineroom'] })
+    cards.push({ key: 'entities', name: 'Entities', views: ['entities', 'fleet'], icon: 'entities' })
+    cards.push({ key: 'engineroom', name: 'Settings', views: ['engineroom'], icon: 'engineroom' })
     // Log every rule (#1134). Same `edit` gate the nav row and the two
     // /api/tune-logging endpoints already carry, so a viewer neither
     // sees the card nor could use it. The view key is still
     // 'tune-logging': #1134 renamed the page, not the endpoints.
-    cards.push({ key: 'log-every-rule', name: 'Log every rule', views: ['tune-logging'] })
+    cards.push({ key: 'log-every-rule', name: 'Log every rule', views: ['tune-logging'], icon: 'setup' })
   } else {
-    cards.push({ key: 'fleet', name: 'Fleet', views: ['fleet'] })
+    cards.push({ key: 'fleet', name: 'Fleet', views: ['fleet'], icon: 'fleet' })
   }
   return cards
 }

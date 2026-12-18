@@ -23,6 +23,7 @@
   import { buildHour, minuteIndexOf, readMinute } from '../lib/metricsSeries'
   import { fetchStatsTops } from '../lib/api'
   import { formatEps, formatHM } from '../lib/format'
+  import { themeLoader } from '../themes/loader.svelte'
   import { startStatement } from '../lib/provenance'
   import MetricsSeismograph from './MetricsSeismograph.svelte'
   import MetricsRegister from './MetricsRegister.svelte'
@@ -66,6 +67,14 @@
   const reading = $derived(readMinute(hour, cursor))
 
   const perMinuteNow = $derived(hour.traffic.reduce((a, s) => a + s.now, 0))
+
+  // #1749: the seismograph is a drawn layer (decision 7.2), as the fall's
+  // rig is (Fall.svelte): a theme's 'metrics.seismograph' when the applied
+  // theme supplies one, else the app's own drum. A theme's layer draws the
+  // whole pane, the hour's facts included, so the hour line above it goes;
+  // the slider, its announcement and the keyboard stay here either way.
+  const Layer = $derived(themeLoader.layer('metrics.seismograph'))
+  const ownLine = $derived(!(Layer && metricsPref.view === 'seismograph'))
 
   // null rather than 0 when stats have not arrived, so the hour line says
   // nothing instead of claiming "0 events/s now" -- a fetch that has not
@@ -155,6 +164,54 @@
   }
 </script>
 
+{#snippet hourFacts()}
+  <!-- the hour's facts, on their own line above the view -->
+  {#if reading}
+    <span class="big">{formatHM(reading.time)}<span class="unit">the minute under the cursor</span></span>
+    <!-- One fact per series, in the hour's own order, refused in the
+         refused ink: the whole minute read in one line rather than a
+         ratio ("9 refused of 61 events") that named two series and hid
+         the rest. -->
+    {#each reading.traffic as row (row.key)}
+      <span class="sep">·</span>
+      <span class="fact" class:ref={row.ink === 'refused'}><b>{row.value}</b> {row.label}</span>
+    {/each}
+    <span class="sep">·</span>
+    <span class="fact"
+      ><b>{reading.episodeTotal}</b> flag episode{reading.episodeTotal === 1 ? '' : 's'}{episodeNames
+        ? ` — ${episodeNames}`
+        : ''}</span
+    >
+  {/if}
+  <span class="rate">
+    {#if epsText}
+      <span class="big">{epsText}<span class="unit">events/s now</span></span>
+      <span class="sep">·</span>
+    {/if}
+    <span class="fact"><b>{perMinuteNow}</b>/min</span>
+    <span class="sep">·</span>
+    <span class="fact"><b>{hour.eventsInHour}</b> events in the hour</span>
+    {#if hour.brink}
+      <span class="sep">·</span>
+      <!-- #1167: what "the brink" means, for a reader meeting the word
+           for the first time. -->
+      <span class="brinkmark" title="The brink is the newest minute on this hour's axis"
+        >the brink · {formatHM(hour.brink)}</span
+      >
+    {/if}
+    <!-- The last fact on the line (#795, round 41 #s4): what the hour
+         is an account of, after a restart. A fact, not a control --
+         there is nowhere for it to lead, so it is a `.fact` among the
+         facts, dimmed one step, exactly as the drawing writes it. Its
+         separator sits inside the `{#if}` so an absent statement takes
+         its `·` with it, the same way the events/s reading does. -->
+    {#if provenance}
+      <span class="sep">·</span>
+      <span class="fact stmt">{provenance}</span>
+    {/if}
+  </span>
+{/snippet}
+
 <div class="metrics scrollbar" onkeydown={onkeydown} role="presentation">
   {#if !appState.initialLoadDone}<p class="first-load" role="status">Reading the metrics…</p>{/if}
   <!-- No page heading (#697/#700), and the view switcher rides the
@@ -166,52 +223,7 @@
        by `.rate`'s own margin-left:auto -- the reverse of what this
        used to draw (rate on the left, nothing meaningful on the
        right). -->
-  <div class="hourline">
-    {#if reading}
-      <span class="big">{formatHM(reading.time)}<span class="unit">the minute under the cursor</span></span>
-      <!-- One fact per series, in the hour's own order, refused in the
-           refused ink: the whole minute read in one line rather than a
-           ratio ("9 refused of 61 events") that named two series and hid
-           the rest. -->
-      {#each reading.traffic as row (row.key)}
-        <span class="sep">·</span>
-        <span class="fact" class:ref={row.ink === 'refused'}><b>{row.value}</b> {row.label}</span>
-      {/each}
-      <span class="sep">·</span>
-      <span class="fact"
-        ><b>{reading.episodeTotal}</b> flag episode{reading.episodeTotal === 1 ? '' : 's'}{episodeNames
-          ? ` — ${episodeNames}`
-          : ''}</span
-      >
-    {/if}
-    <span class="rate">
-      {#if epsText}
-        <span class="big">{epsText}<span class="unit">events/s now</span></span>
-        <span class="sep">·</span>
-      {/if}
-      <span class="fact"><b>{perMinuteNow}</b>/min</span>
-      <span class="sep">·</span>
-      <span class="fact"><b>{hour.eventsInHour}</b> events in the hour</span>
-      {#if hour.brink}
-        <span class="sep">·</span>
-        <!-- #1167: what "the brink" means, for a reader meeting the word
-             for the first time. -->
-        <span class="brinkmark" title="The brink is the newest minute on this hour's axis"
-          >the brink · {formatHM(hour.brink)}</span
-        >
-      {/if}
-      <!-- The last fact on the line (#795, round 41 #s4): what the hour
-           is an account of, after a restart. A fact, not a control --
-           there is nowhere for it to lead, so it is a `.fact` among the
-           facts, dimmed one step, exactly as the drawing writes it. Its
-           separator sits inside the `{#if}` so an absent statement takes
-           its `·` with it, the same way the events/s reading does. -->
-      {#if provenance}
-        <span class="sep">·</span>
-        <span class="fact stmt">{provenance}</span>
-      {/if}
-    </span>
-  </div>
+  {#if ownLine}<div class="hourline">{@render hourFacts()}</div>{/if}
 
   <!-- A slider is what this actually is: one value moving along the
        hour, with exactly the arrows/Shift/Home/End contract the record
@@ -229,11 +241,26 @@
     aria-valuenow={cursor >= 0 ? cursor : Math.max(0, hour.axis.length - 1)}
     aria-valuetext={valueText}
   >
-    {#if metricsPref.view === 'seismograph'}
+    {#if metricsPref.view === 'seismograph' && Layer}
+      <Layer
+        {hour}
+        {cursor}
+        {reading}
+        onselect={select}
+        liveSince={appState.stats?.liveSince ?? null}
+        eventsPerSecond={appState.stats ? appState.stats.eventsPerSecond : null}
+        {provenance}
+      />
+    {:else if metricsPref.view === 'seismograph'}
       <!-- #1192: the drum leaves the minutes that ended before this
            process started counting as blank paper, the same fact the
            table prints as an em dash. -->
-      <MetricsSeismograph {hour} {cursor} onselect={select} liveSince={appState.stats?.liveSince ?? null} />
+      <MetricsSeismograph
+        {hour}
+        {cursor}
+        onselect={select}
+        liveSince={appState.stats?.liveSince ?? null}
+      />
     {:else if metricsPref.view === 'register'}
       <MetricsRegister {hour} {cursor} onselect={select} />
     {:else}

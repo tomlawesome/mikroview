@@ -19,7 +19,7 @@
 // the end, so nothing downstream inherits this one's push -- the same
 // discipline live-fall-watch-broken.mjs keeps for the same reason.
 
-import { session, feedSyslog, check, responsive, done, goTo, tokenMint, api, push } from './live-browser.mjs'
+import { session, feedSyslog, check, responsive, done, goTo, tokenMint, api, push, leg } from './live-browser.mjs'
 
 const OUT = process.env.FALL_SHOTS || '/tmp/fall1204'
 
@@ -40,6 +40,15 @@ const SIZES = [
 ]
 
 const { page, consoleErrors } = await session({ landing: 'fall', viewport: SIZES[0] })
+
+// #1692, the Glass leg: Glass keeps the fall's own chip row and scrolling
+// rig (Fall.svelte) and draws its own rows inside it (themes/glass/
+// GlassRig.svelte), so every layout check here runs under Glass too. Only
+// the quiet caption is Atlas II's: Glass has no vertical pour to caption;
+// a quiet row is its own line and "0" (GlassRig.svelte:519-521).
+// #1764: the leg's pack draws the rig (its `fall.rig` layer)
+const packRig = () => leg?.traits.layers?.includes('fall.rig') ?? false
+const QUIET = (g) => (g ? '.fall .band .quiet-line' : '.fall .quiet-anno')
 
 feedSyslog(3, 'fall-composition-probe')
 
@@ -157,7 +166,8 @@ for (const size of SIZES) {
   // the eight boundaries out of view (#722's sizing policy), and the
   // rig is 800 units tall either way -- what this scenario needs on
   // screen is the all-quiet fall, not any particular number of it.
-  await page.waitForFunction(() => document.querySelectorAll('.fall .quiet-anno').length > 0, null, {
+  const g = packRig()
+  await page.waitForFunction((q) => document.querySelectorAll(q).length > 0, QUIET(g), {
     timeout: 25000,
   })
 
@@ -172,10 +182,14 @@ for (const size of SIZES) {
 
   // The caption the same ruling moved: at the head of the pour (the rig
   // draws its floor at 760), not two thirds of the way down it.
-  check(
-    m.quietAnnoY.length > 0 && m.quietAnnoY.every((y) => y > 196 && y < 240),
-    `${at}: the quiet caption sits at the head of the pour -- got ${JSON.stringify(m.quietAnnoY)}`,
-  )
+  if (g) {
+    console.log(`NOTE ${at}: the ${leg.id} rig draws no quiet caption (no pour to head); its quiet rows are lines, checked drawn above`)
+  } else {
+    check(
+      m.quietAnnoY.length > 0 && m.quietAnnoY.every((y) => y > 196 && y < 240),
+      `${at}: the quiet caption sits at the head of the pour -- got ${JSON.stringify(m.quietAnnoY)}`,
+    )
+  }
 
   await page.screenshot({ path: `${OUT}/fall-${size.width}x${size.height}.png` })
 

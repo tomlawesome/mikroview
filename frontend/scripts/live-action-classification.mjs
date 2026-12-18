@@ -15,7 +15,7 @@
 // Every line below is synthetic and uses documentation address space
 // (RFC 5737 / RFC 1918). Nothing here comes from a real deployment.
 
-import { session, feedRaw, check, done, waitForStreamRows } from './live-browser.mjs'
+import { session, feedRaw, check, done, waitForStreamRows, leg } from './live-browser.mjs'
 
 // One distinctive slug per class, so the rule filter can isolate this
 // scenario's own events on an instance other scenarios have already
@@ -62,7 +62,16 @@ async function badgesForRule(rule) {
   // is the filter having actually applied, not just the input accepting
   // the keystrokes.
   await page.waitForSelector(`.grid .row[title*="${rule}"] .badge`, { timeout: 10000 })
-  return page.$$eval('.grid .row .badge', (els) => els.map((e) => e.textContent.trim()))
+  return readBadges()
+}
+
+/** The action words on screen. Glass writes the word in lower case ("marked", ActionBadge.svelte, #1727) where Atlas II
+ *  writes "MARKED", so only under the Glass leg are they read in capitals; under Atlas II the exact word is checked. */
+function readBadges() {
+  return page.$$eval('.grid .row .badge', (els, sentence) => els.map((e) => {
+    const w = e.textContent.trim()
+    return sentence ? w.toUpperCase() : w
+  }), leg?.traits.chipCase === 'sentence')
 }
 
 // --- The tagged classes reach the browser -------------------------------
@@ -95,9 +104,7 @@ await page.selectOption('select[aria-label="Action"]', 'marked')
 // Same reasoning as badgesForRule: wait for the MARK-tagged row itself
 // to be present under the new filter before reading badges off it.
 await page.waitForSelector(`.grid .row[title*="${MARK}"] .badge`, { timeout: 10000 })
-const underMarkedFilter = await page.$$eval('.grid .row .badge', (els) =>
-  els.map((e) => e.textContent.trim()),
-)
+const underMarkedFilter = await readBadges()
 check(
   underMarkedFilter.length > 0 && underMarkedFilter.every((b) => b === 'MARKED'),
   `filtering to "marked" returns marked events and nothing else (${[...new Set(underMarkedFilter)].join(', ') || 'no rows'})`,
@@ -108,9 +115,7 @@ await page.selectOption('select[aria-label="Action"]', 'natted')
 // asserted below is also natted, but this row is the one guaranteed to
 // carry the filter's own mark string.
 await page.waitForSelector(`.grid .row[title*="${NAT}"] .badge`, { timeout: 10000 })
-const underNattedFilter = await page.$$eval('.grid .row .badge', (els) =>
-  els.map((e) => e.textContent.trim()),
-)
+const underNattedFilter = await readBadges()
 check(
   underNattedFilter.length > 0 && underNattedFilter.every((b) => b === 'NATTED'),
   `filtering to "natted" returns natted events and nothing else (${[...new Set(underNattedFilter)].join(', ') || 'no rows'})`,

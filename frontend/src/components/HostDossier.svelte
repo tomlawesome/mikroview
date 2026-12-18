@@ -395,7 +395,7 @@
   .scrim {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.5);
+    background: var(--scrim-panel);
     z-index: 50;
   }
 
@@ -412,7 +412,7 @@
     flex-direction: column;
     background: var(--bg-elevated);
     border-left: 1px solid var(--border);
-    box-shadow: -12px 0 32px -12px rgba(0, 0, 0, 0.5);
+    box-shadow: -12px 0 32px -12px var(--shadow-card);
     z-index: 51;
     font-size: 13px;
     color: var(--fg);

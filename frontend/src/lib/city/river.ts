@@ -30,7 +30,7 @@ import { bezAt, bezTangent, segsOf } from './roads'
 import type { River } from './types'
 import { between, curvePath, type Paint } from './paint'
 
-const VOID = '#080d18'
+const VOID = 'var(--city-ground)'
 
 /** Perpendicular unit normal to the run from a to b. */
 function normal(a: Pt, b: Pt): Pt {
@@ -98,7 +98,7 @@ export function riverScene(c: Cam, river: River): Paint[] {
 
   return [
     { d: curvePath(c, bankFDrawn.map((p): Pt => [p[0], p[1] - 58])), fill: VOID },
-    { d: area, fill: '#0a1526', fo: 0.94 },
+    { d: area, fill: 'var(--city-river-fill)', fo: 0.94 },
     { d: area, fill: 'var(--accent)', fo: 0.05 },
     ...rippleArcs(c, mid, 1, 9, 1.6),
     ...rippleArcs(c, midW, 1, 8, 1.3),

@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+// #1764 chunk 1, spec section 5 point 1: `--glass` becomes `--bg-veil` (Atlas II's translucent ground over the map), same
+// value, so no baseline moves. app.css, City, Entities, Fleet, Topography. Text checks, as tokenValues.test.ts does.
+// `--glass-2` is a different token and is not part of the rename.
+
+// @vitest-environment node
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+const SRC = resolve(__dirname, '..', 'src')
+const read = (f: string) => readFileSync(join(SRC, f), 'utf8')
+
+describe('--bg-veil, Atlas II\'s veil (#1764)', () => {
+  it('app.css defines --bg-veil in the :root block, at the veil\'s value', () => {
+    const css = read('app.css')
+    const root = css.match(/:root,\s*\[data-void\]\s*\{([^}]*)\}/)
+    expect(root).not.toBeNull()
+    const m = root![1].match(/--bg-veil:\s*([^;]+);/)
+    expect(m).not.toBeNull()
+    expect(m![1].replace(/\s+/g, '').toLowerCase()).toBe('rgba(15,20,34,0.66)')
+  })
+
+  it.each(['components/City.svelte', 'components/Entities.svelte', 'components/Fleet.svelte', 'components/Topography.svelte'])(
+    '%s reads var(--bg-veil)',
+    (f) => {
+      expect(read(f)).toMatch(/var\(--bg-veil\)/)
+    },
+  )
+
+  it('the other --bg tokens are untouched', () => {
+    const css = read('app.css')
+    expect(css).toMatch(/--bg:\s*#06080e\s*;/)
+    expect(css).toMatch(/--bg-elevated:\s*#0f1422\s*;/)
+    expect(css).toMatch(/--bg-hover:\s*rgba\(160,\s*185,\s*230,\s*0\.08\)\s*;/)
+  })
+})

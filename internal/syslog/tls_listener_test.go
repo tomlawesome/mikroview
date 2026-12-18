@@ -44,9 +44,15 @@ func serveTLSForTest(t *testing.T, out chan RawMessage) (string, func()) {
 // produce), an unbounded handshake blocks forever instead of failing,
 // which would hang the whole test run rather than reporting a clear
 // failure. Caught by mutation-testing this file's own claim.
+//
+// Thirty seconds, not three: the number only has to be short enough to end a
+// hang and long enough never to end a working handshake. A local handshake
+// takes a few milliseconds, but CI runs every package's tests at once on a
+// shared runner, and three seconds of wall clock went by there without this
+// one finishing -- a failure that says nothing about ServeTLS (#1766).
 func dialTLSInsecure(t *testing.T, addr string) *tls.Conn {
 	t.Helper()
-	dialer := &net.Dialer{Timeout: 3 * time.Second}
+	dialer := &net.Dialer{Timeout: 30 * time.Second}
 	conn, err := tls.DialWithDialer(dialer, "tcp", addr, &tls.Config{InsecureSkipVerify: true})
 	if err != nil {
 		t.Fatalf("dial tls: %v", err)

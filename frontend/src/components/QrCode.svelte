@@ -28,9 +28,9 @@
 {#if grid}
   {@const side = grid.n + 2 * QUIET}
   <svg class="qrsvg" role="img" aria-label={label} viewBox="0 0 {side} {side}" shape-rendering="crispEdges">
-    <rect width={side} height={side} fill="#fff" />
+    <rect width={side} height={side} fill="var(--qr-paper)" />
     {#each grid.mods as [r, c] (r * grid.n + c)}
-      <rect x={c + QUIET} y={r + QUIET} width="1" height="1" fill="#000" />
+      <rect x={c + QUIET} y={r + QUIET} width="1" height="1" fill="var(--qr-ink)" />
     {/each}
   </svg>
 {:else}
@@ -50,6 +50,6 @@
     padding: 6px;
     font-size: 11px;
     line-height: 1.3;
-    color: #333;
+    color: var(--qr-note-ink);
   }
 </style>

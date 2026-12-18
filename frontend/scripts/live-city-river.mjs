@@ -7,7 +7,7 @@
 // pushed here -- so the honest "state not pushed" path is what a real
 // browser renders when nothing named the tunnel's state, and the river
 // itself carries no dash of any kind.
-import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
 import { mkdirSync } from 'node:fs'
 
 const OUT = process.env.CITY_SHOTS || '/tmp/city866'
@@ -55,15 +55,16 @@ riverLines.push(`firewall,info A|city| forward: in:bridge-lan out:wg0, connectio
 await feedAndSettle(page, ...riverLines)
 
 await page.setViewportSize({ width: 1600, height: 900 })
+await dockOut(page)
 await page.click('.rail-name >> text=Topography')
-await page.waitForSelector('[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
+await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
 
-const slider = page.locator('[data-card="topography"] .altitude input[type="range"]')
+const slider = page.locator('.card[data-card="topography"] .altitude input[type="range"]')
 await slider.fill('3') // the city stop; the seven-stop axis is clients 0 .. street 6 (#869)
-await page.waitForSelector('[data-card="topography"] .city g[aria-label^="The Internet as a river"]', { timeout: 10000 })
+await page.waitForSelector('.card[data-card="topography"] .city g[aria-label^="The Internet as a river"]', { timeout: 10000 })
 
 const river = await page.evaluate(() => {
-  const city = document.querySelector('[data-card="topography"] .city')
+  const city = document.querySelector('.card[data-card="topography"] .city')
   const g = city?.querySelector('g[aria-label^="The Internet as a river"]')
   if (!g) return null
   const els = [...g.querySelectorAll('*')]
@@ -74,7 +75,7 @@ check(!!river?.present, 'the river element is drawn at the city stop')
 check((river?.count ?? 0) > 0, `the river carries drawn elements (${river?.count})`)
 check((river?.dashed.length ?? 1) === 0, `the river carries no dash of any kind (offending: ${river?.dashed.join(', ') || 'none'})`)
 
-const chips = await page.evaluate(() => [...document.querySelectorAll('[data-card="topography"] .city text.chip-t')].map((t) => t.textContent))
+const chips = await page.evaluate(() => [...document.querySelectorAll('.card[data-card="topography"] .city text.chip-t')].map((t) => t.textContent))
 check(
   chips.some((t) => t === 'wg0 · tunnel · state not pushed'),
   `wg0's bridge says its state was never pushed (chips: ${chips.join(' | ')})`,
@@ -86,7 +87,7 @@ check(
 await page.screenshot({ path: `${OUT}/city.png` })
 
 await slider.fill('6') // the street stop, the right-hand end of the seven-stop axis (#869)
-await page.waitForSelector('[data-card="topography"] .city .plate', { timeout: 10000 })
+await page.waitForSelector('.card[data-card="topography"] .city .plate', { timeout: 10000 })
 // Shift+arrow pans the camera at any stop (live-city-stops.mjs uses the
 // same keys); north is toward the river, so walking it there is the
 // same "look at the water" an operator would do.

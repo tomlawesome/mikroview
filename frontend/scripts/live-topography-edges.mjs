@@ -18,7 +18,7 @@
 // and lanes fan at the waist card instead of running up the corridor
 // side by side.
 
-import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
+import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -160,7 +160,7 @@ check(
 async function waitForCameraSettle(timeoutMs = 2000) {
   const read = () =>
     page.evaluate(() => {
-      const el = document.querySelector('[data-card="topography"] g.camera')
+      const el = document.querySelector('.card[data-card="topography"] g.camera')
       return el ? getComputedStyle(el).transform : null
     })
   let last = await read()
@@ -183,16 +183,17 @@ async function waitForCameraSettle(timeoutMs = 2000) {
 // every later call is just re-settling the same already-loaded map.
 async function open2D({ reload = false } = {}) {
   if (reload) await page.reload()
+  await dockOut(page)
   await page.click('.rail-name >> text=Topography')
   // #869: off the city default and onto zones before waiting on anything
   // the 2D map draws -- see the coverage scenario for the full note.
-  await page.waitForSelector('[data-card="topography"] .altitude input[type="range"]', { timeout: 10000 })
-  await page.locator('[data-card="topography"] .altitude input[type="range"]').fill('2')
+  await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 10000 })
+  await page.locator('.card[data-card="topography"] .altitude input[type="range"]').fill('2')
   await waitForCameraSettle()
 }
 
 await open2D({ reload: true })
-await page.waitForSelector('[data-card="topography"] .cedge', { timeout: 10000 })
+await page.waitForSelector('.card[data-card="topography"] .cedge', { timeout: 10000 })
 
 // Walk each rendered path in the browser: 61 points apiece, in the
 // SVG's own user units, which is the space the map's geometry is
@@ -224,7 +225,7 @@ await page.waitForSelector('[data-card="topography"] .cedge', { timeout: 10000 }
 // names a Lane in its aria-label (the ip-address table's own `comment`
 // fields above); an orphan's does not.
 const runs = await page.evaluate(() => {
-  const paths = [...document.querySelectorAll('[data-card="topography"] path.cedge, [data-card="topography"] path.redge')].filter((p) =>
+  const paths = [...document.querySelectorAll('.card[data-card="topography"] path.cedge, .card[data-card="topography"] path.redge')].filter((p) =>
     /Lane \d/.test(p.closest('[aria-label]')?.getAttribute('aria-label') ?? ''),
   )
   const sample = (p) => {
@@ -263,7 +264,7 @@ check(
 // per lens; with the lens row gone there is one picture to check it in.
 await open2D()
 const trunks = await page.evaluate(() =>
-  [...document.querySelectorAll('[data-card="topography"] path.rib')].filter((p) => (p.getAttribute('d') ?? '').replace(/\s+/g, ' ').trim() === 'M700 104 V 232').length,
+  [...document.querySelectorAll('.card[data-card="topography"] path.rib')].filter((p) => (p.getAttribute('d') ?? '').replace(/\s+/g, ' ').trim() === 'M700 104 V 232').length,
 )
 check(trunks === 1, `the map draws exactly one waist-to-internet trunk (${trunks})`)
 
@@ -279,7 +280,7 @@ check(trunks === 1, `the map draws exactly one waist-to-internet trunk (${trunks
 // report a defect that is not there.
 await open2D()
 const waist = await page.evaluate(() => {
-  const card = document.querySelector('[data-card="topography"] .isl.waist')?.parentElement
+  const card = document.querySelector('.card[data-card="topography"] .isl.waist')?.parentElement
   return {
     name: card?.querySelector('.n-name')?.textContent?.trim() ?? '',
     sub: card?.querySelector('.n-sub')?.textContent?.trim() ?? '',
@@ -328,7 +329,7 @@ if (mine && waist.name === mine.name) {
 // rather than counted among the row's buttons.
 await open2D()
 const row = await page.evaluate(() => {
-  const card = document.querySelector('[data-card="topography"]')
+  const card = document.querySelector('.card[data-card="topography"]')
   const overlays = card?.querySelector('[aria-label="Map overlays"]') ?? null
   return {
     lensRows: card?.querySelectorAll('[aria-label="Map lenses"]').length ?? 0,
@@ -358,10 +359,10 @@ check(
 // on. The click and the read are two steps on purpose: Svelte 5 applies
 // a state change in a microtask, so clicking and reading inside one
 // page.evaluate reads the value the click was about to replace.
-await page.click('[data-card="topography"] [aria-label="Map overlays"] button >> nth=0')
-await page.waitForSelector('[data-card="topography"] .pill.p.edit', { timeout: 2000 })
+await page.click('.card[data-card="topography"] [aria-label="Map overlays"] button >> nth=0')
+await page.waitForSelector('.card[data-card="topography"] .pill.p.edit', { timeout: 2000 })
 const opened = await page.evaluate(() => {
-  const card = document.querySelector('[data-card="topography"]')
+  const card = document.querySelector('.card[data-card="topography"]')
   return {
     bar: !!card?.querySelector('.pill.p.edit'),
     idle: !!card?.querySelector('.pills .pill.p[data-pill="port"]:not(.edit)'),
@@ -375,9 +376,9 @@ check(opened.bar, 'clicking it opens the picker as a bar of the same shape')
 check(!opened.idle, 'which takes the pill\'s place rather than sitting beside it')
 check(opened.servingIdle, 'the serving pill stays beside it, idle rather than removed')
 await page.keyboard.press('Escape')
-await page.waitForSelector('[data-card="topography"] .pill.p.edit', { state: 'detached', timeout: 2000 }).catch(() => {})
+await page.waitForSelector('.card[data-card="topography"] .pill.p.edit', { state: 'detached', timeout: 2000 }).catch(() => {})
 check(
-  (await page.locator('[data-card="topography"] .pill.p.edit').count()) === 0,
+  (await page.locator('.card[data-card="topography"] .pill.p.edit').count()) === 0,
   'and Esc puts it away again',
 )
 
