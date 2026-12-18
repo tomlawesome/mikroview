@@ -185,8 +185,8 @@ Both legs run all twelve. Where a check reads differently per leg it says so.
   nothing is inherited by leaving a line alone.
 - Past failure: none in a promotion pipeline. v0.7.0's promotion (#1355) is
   held until its audit (#1426) is done; this makes that a check.
-- Waived once: v0.9.0, the owner's decision on 2026-12-18 (#1774) -- ship
-  Glass that night and audit the roughly 28,000 unaudited lines afterwards.
+- Waived once: v0.9.0, the owner's decision on 2026-12-18 (#1774) -- release
+  that night and audit the roughly 28,000 unaudited lines afterwards.
 
 ### 8. `review-issue`
 
