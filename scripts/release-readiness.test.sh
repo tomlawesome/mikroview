@@ -427,6 +427,27 @@ new preview; ISSUE_STATUS=500; ISSUE_BODY='{"message":"boom"}'; run_rr
 chk "8 review-issue: API error is could not run" glob "$(failline review-issue)" "FAIL: review-issue: could not run: *"
 chk "8 review-issue: API error, other 11 checks still ran" eq "$(( $(okcount) + $(grep -c '^FAIL: ' <<<"$OUT") ))" 12
 
+# ------------------------------------------------ audit waiver (checks 7 and 8)
+WAIVE='/^promote-issue:/a audit-waived-for: v1.2.3'
+no_audit() { git -C "$WORK" rm -q .agents/reviews/2026-11-10-v1.2.3-record.md; commit_push "no audit"; }
+new preview; rec_commit "$WAIVE"; no_audit; run_rr
+chk "waiver: no audit record, run exits 0" eq "$RC" 0
+chk "waiver: release-audit prints WAIVED" has "$OUT" "WAIVED: release-audit: "
+chk "waiver: review-issue prints WAIVED" has "$OUT" "WAIVED: review-issue: "
+chk "waiver: no FAIL line" hasnt "$OUT" "FAIL:"
+chk "waiver: summary names both and the reduced count" has "$OUT" "release-readiness: Ready (10 of 12 checks passed, waived: release-audit, review-issue)"
+chk "waiver: no request for the review issue" hasnt "$(apilog)" "issues/1426"
+new preview; rec_commit 's/^promote-issue:.*/&\naudit-waived-for: v9.9.9/'; no_audit; run_rr
+chk "waiver: another version leaves release-audit failing" has_fail release-audit
+chk "waiver: another version leaves review-issue failing" has_fail review-issue
+chk "waiver: another version, run exits 1" eq "$RC" 1
+chk "waiver: another version, nothing is waived" hasnt "$OUT" "WAIVED:"
+new preview; rec_commit "$WAIVE"; no_audit
+printf '# Changelog\n\n## [1.2.2] - 2026-10-01\n\n- Older.\n' | set_file CHANGELOG.md; commit_push changelog; run_rr
+chk "waiver: another failing check still fails the run" eq "$RC" 1
+chk "waiver: the changelog failure is reported" has_fail changelog
+chk "waiver: the audit checks stay waived" has "$OUT" "WAIVED: release-audit: "
+
 # ------------------------------------------------------- missing token, tokens
 new preview; TOKEN_ENV=(); run_rr
 chk "token: missing token exits 1" eq "$RC" 1
