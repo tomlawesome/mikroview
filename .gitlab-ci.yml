@@ -1988,7 +1988,16 @@ gate:image:
   tags: [light]
   image: $CI_REGISTRY_IMAGE/live-check:$CI_COMMIT_REF_SLUG
   parallel: 4
-  timeout: 30m
+  # 30m until 2026-12-18, when shard 2 stopped fitting in it. Shards are cut
+  # between scenario families only, a family is the word after `live-`, and
+  # every one of the theme pack's two dozen scenarios is family "glass" -- so
+  # the whole theme leg is one unsplittable block that lands in a single
+  # shard, and raising `parallel` cannot divide it. The block runs about 25
+  # minutes of real browser work on a shared runner, which left no margin:
+  # pipelines 7760 and 7761 both ended with the shard killed at the limit and
+  # a scenario unstarted. Splitting the leg means renaming scenarios in the
+  # pack, which is the pack's call, not this file's.
+  timeout: 50m
   # #1304 item E7: node_modules for this image's own `node` user, keyed
   # separately from .npm_cache so it never crosses paths with the
   # root-owned cache (see live_check_npm_cache_entry above). All four

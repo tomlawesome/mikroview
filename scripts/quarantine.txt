@@ -36,4 +36,12 @@ live-glass-themechoice
 # of 252 -- it passes in the same job, seconds earlier. So the evidence points
 # at the measuring helper under a loaded shared runner, not at the theme.
 # Confirming that needs an idle host: ai/glass #33.
+#
+# Since then a likelier cause turned up, in this repository: Chromium was
+# launched without --disable-dev-shm-usage, so a renderer's shared memory was
+# capped at the container's 64 MB /dev/shm, and that is what "Target crashed"
+# means. The flag is in frontend/scripts/live-browser.mjs now. It probably
+# fixes this scenario too, but the only thing that shows it is a run with the
+# scenario back in, so this line stays for v0.9.0 and comes out on the first
+# gate that proves it rather than on the assumption. Noted on ai/glass #33.
 live-glass-stream

@@ -162,7 +162,20 @@ export async function launchBrowser() {
     // Verified this is Chromium-specific, not a gap in every engine:
     // Firefox activates the same worker over the same certificate with
     // no equivalent flag at all.
-    const args = BROWSER_NAME === 'chromium' ? ['--ignore-certificate-errors'] : []
+    // --disable-dev-shm-usage is the standard container flag, and it is here
+    // because the gate was crashing without it. Chromium puts a renderer's
+    // shared memory in /dev/shm, which is 64 MB inside a container unless the
+    // host enlarges it, and a renderer that runs out of room there dies with
+    // "Target crashed" -- no assertion fails, the tab simply goes. Two of the
+    // theme leg's heavier scenarios died that way in pipelines 7736, 7760 and
+    // 7761, mid-scroll and mid-overlay-walk, while lighter ones on the same
+    // page passed seconds earlier. The flag moves that memory to /tmp, which
+    // is ordinary disk and not capped at 64 MB. Chromium only: the other two
+    // engines have no equivalent and do not use /dev/shm this way.
+    const args =
+      BROWSER_NAME === 'chromium'
+        ? ['--ignore-certificate-errors', '--disable-dev-shm-usage']
+        : []
     const launched = await ENGINES[BROWSER_NAME].launch({ args })
     const reportedName = launched.browserType().name()
     if (reportedName !== BROWSER_NAME) {
