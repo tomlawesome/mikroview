@@ -25,7 +25,11 @@ const HISTORY = 'frontend/guards/fixtures/design-history.txt'
 const WORD = 'gl' + 'ass'
 const PATTERN = new RegExp(`(?<!break-)${WORD}|--gx-`, 'i')
 const EXCEPTED = new RegExp(`break-${WORD}|${WORD.toUpperCase()}_REQUIRED|@${WORD}[/:][\\w.-]*`, 'gi')
-const ALLOWED_DOCS = ['README.md', 'docs/decisions/themes.md']
+// CHANGELOG.md for the same reason as README.md: a release has to be able to
+// tell a reader the theme exists and how to choose it. Naming it is the point
+// of the entry, and the name is already public in the README. Still no Glass
+// code -- prose about the pack was never what this guard is for.
+const ALLOWED_DOCS = ['README.md', 'CHANGELOG.md', 'docs/decisions/themes.md']
 // The blocking gate's skip list. It has to spell the scenario file names it
 // skips, and those files belong to the pack, so the names come with them:
 // scripts/run-scenarios.sh matches a line against the scenario's own filename,
@@ -98,7 +102,14 @@ describe('the no-theme-names guard (#1765)', () => {
 
   it('the allowlist is short, every entry exists, and the lists of the switch are gone', () => {
     const ok = [...allowed()].filter((f) => f !== SELF)
-    expect(ok.length).toBeLessThanOrEqual(6)
+    // 6 until 2026-12-18, when cutting v0.9.0 added two: CHANGELOG.md, which
+    // has to name the theme to announce it, and scripts/quarantine.txt, which
+    // has to name the pack's scenario files to skip them. The second is
+    // temporary -- its two lines come out with the pack release carrying
+    // ai/glass #32, and then this entry and this allowance go back to 6. The
+    // cap is here so the allowlist cannot creep; raise it only with the same
+    // kind of reason written down beside the entry.
+    expect(ok.length).toBeLessThanOrEqual(7)
     expect(ok.filter((f) => !existsSync(resolve(repo, f))), 'allowlisted files that are gone').toEqual([])
     expect(existsSync(resolve(repo, 'frontend/guards/fixtures/until-m4.txt')), 'until-m4.txt must go at M4').toBe(false)
   })
