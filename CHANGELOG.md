@@ -31,7 +31,9 @@ rewritten.
   MikroView's AGPL. Choosing it needs nothing installed — it is already in
   the image.
 
-  There is no user documentation for its controls yet (#1773, #1692).
+  There is no user documentation for its controls yet (#1773, #1692). Known
+  rough edge: under this theme the line-detail panel stutters briefly as it
+  opens and closes, where the built-in look does not (#1758).
 
 - **A background picture of your own** (#1684, #1685). Upload one in
   Settings; it is stored per account and served from `/api/me/background`.
