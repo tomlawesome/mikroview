@@ -89,7 +89,10 @@ class Ctx:
         rec = self.record_text()
         if not rec:
             return False
-        return re.search(rf"^audit-waived-for:\s*v{re.escape(v)}\s*$", rec, re.MULTILINE) is not None
+        # Spaces and tabs, not \s: \s matches a newline, so \s*v<version>\s*
+        # would let a bare `audit-waived-for:` line take the version off the
+        # line below it.
+        return re.search(rf"^audit-waived-for:[ \t]*v{re.escape(v)}[ \t]*$", rec, re.MULTILINE) is not None
 
 
 def git(*args):

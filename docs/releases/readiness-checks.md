@@ -51,8 +51,9 @@ stops the run and never passes. Output, one line per check, then a summary:
 release-readiness: target preview, source dev at <sha12>, version <X.Y.Z>
 ok: <id>: <what passed>
 FAIL: <id>: <what is wrong> -- <what to do>
+WAIVED: <id>: <why it was set aside>
 ...
-release-readiness: Ready (12 of 12 checks passed)
+release-readiness: Ready (10 of 12 checks passed, waived: <id>, <id>)
 ```
 
 or, when any check failed, the failures again in one block so the list is
@@ -64,8 +65,14 @@ release-readiness: 2 of 12 checks failed:
   FAIL: <id>: ...
 ```
 
-Exit 0 when every check passed, 1 when any failed, 2 for a usage error (no
-or bad `--target`, not inside a git work tree), with no checks run.
+Exit 0 when every check passed or was waived, 1 when any failed, 2 for a
+usage error (no or bad `--target`, not inside a git work tree), with no
+checks run.
+
+A `WAIVED:` check neither passed nor failed: the owner set it aside for one
+named version, so it did not run. It is left out of the passed count and
+named in the closing line, so nobody reads a waived release as a clean one.
+Only checks 7 and 8 can be waived; see check 7 for how.
 
 `<version>` below is `VERSION` at the source commit, trimmed; when it is not
 `X.Y.Z` (check 3 fails), checks that need it fail with

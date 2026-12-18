@@ -436,7 +436,22 @@ chk "waiver: release-audit prints WAIVED" has "$OUT" "WAIVED: release-audit: "
 chk "waiver: review-issue prints WAIVED" has "$OUT" "WAIVED: review-issue: "
 chk "waiver: no FAIL line" hasnt "$OUT" "FAIL:"
 chk "waiver: summary names both and the reduced count" has "$OUT" "release-readiness: Ready (10 of 12 checks passed, waived: release-audit, review-issue)"
-chk "waiver: no request for the review issue" hasnt "$(apilog)" "issues/1426"
+# The API assertion needs the audit record left in place: with it deleted,
+# check 8 fails before it would call the API, so it would pass either way.
+new preview; rec_commit "$WAIVE"; run_rr
+chk "waiver: with a record present, both are still waived" has "$OUT" "WAIVED: review-issue: "
+chk "waiver: the review issue is never requested" hasnt "$(apilog)" "issues/1426"
+# A waiver for one version must not be read as one for another that starts
+# with it, or for the same version with the line dressed up.
+new preview; rec_commit '/^promote-issue:/a audit-waived-for: v1.2.30'; no_audit; run_rr
+chk "waiver: a longer version is not this one" hasnt "$OUT" "WAIVED:"
+chk "waiver: a longer version, release-audit still fails" has_fail release-audit
+# s///, not a: GNU sed's `a` strips the leading blanks, so the line would not
+# be indented at all and the case would test nothing.
+new preview; rec_commit 's/^promote-issue:.*/&\n  audit-waived-for: v1.2.3/'; no_audit; run_rr
+chk "waiver: an indented line does not waive" hasnt "$OUT" "WAIVED:"
+new preview; rec_commit 's/^promote-issue:.*/&\naudit-waived-for:\nv1.2.3/'; no_audit; run_rr
+chk "waiver: the version must be on the line" hasnt "$OUT" "WAIVED:"
 new preview; rec_commit 's/^promote-issue:.*/&\naudit-waived-for: v9.9.9/'; no_audit; run_rr
 chk "waiver: another version leaves release-audit failing" has_fail release-audit
 chk "waiver: another version leaves review-issue failing" has_fail review-issue
