@@ -93,6 +93,10 @@ the heading is the pattern -- a loaded runner -- not any one test.
 - 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70421) · `tcp_listener_test.go:648: timed out; received 0 messages with lengths []` after 5.10 s. The retry passed on the same commit. The same job also failed `TestDispatcherBatchesWithinWindow` (below), so the runner was likely loaded.
 - 2026-12-08 · c76af36ed (design/1486-home-networks) · local `go test ./...` on the workstation, load 33 to 42 · a different symptom: a third event arrived, the first message 32769 bytes long. The rerun passed on the same code. Second sighting.
 
+## TestDispatcherFlushesOnCancel: the cancellation flush carries nothing (internal/notify)
+
+- 2026-12-18 · 481160b26 (feat/1765-m5-land) · pipeline 7765, `test:go` (job 92478) · `dispatcher_test.go:90: expected one flushed batch containing the pending flag, got []`, with `notification queue full -- 1 notification(s) dropped so far` printed beside it. The test enqueues a flag, sleeps 20 ms "to let Enqueue's value land in Run's select", then cancels; on a busy runner the dispatcher had not taken the value in that time, so there was nothing pending to flush. The same test passed 10 times out of 10 locally on the same commit. First sighting. The sleep is the weakness: a wait on the dispatcher having taken the value would not depend on how busy the host is.
+
 ## TestDispatcherBatchesWithinWindow: times out waiting for its batch (internal/notify)
 
 - 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70421) · `dispatcher_test.go:60: timed out waiting for 1 batch(es), got 1`. The retry passed on the same commit.
