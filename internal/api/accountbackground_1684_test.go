@@ -31,6 +31,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -312,6 +313,10 @@ func TestMoreThan32ScansIs422(t *testing.T) {
 	wantProblem(t, "PUT of a JPEG with 33 scans", resp, http.StatusUnprocessableEntity)
 }
 
+// The parts of a log line whose digits are not the handler's doing: the
+// timestamp in either of the two formats these tests capture.
+var logDigitNoise = regexp.MustCompile(`time=\S+|\d{4}[-/]\d{2}[-/]\d{2}|\d{2}:\d{2}:\d{2}(\.\d+)?`)
+
 // 26. Log lines carry the account id and the outcome only: no size, no
 // type, no bytes -- the new messages included.
 func TestAccountLogLinesCarryTheAccountAndTheOutcomeOnly(t *testing.T) {
@@ -359,8 +364,16 @@ func TestAccountLogLinesCarryTheAccountAndTheOutcomeOnly(t *testing.T) {
 				t.Errorf("log line carries %q: %q", bad, line)
 			}
 		}
+		// Look for the size everywhere except the account id and the
+		// timestamp. Both are meant to be in the line and both carry digits
+		// a body length can hide inside: the id is a 32-character hex string
+		// generated fresh each run, and a three-digit length turns up in one
+		// often enough to fail a pipeline on an unchanged tree (seen
+		// 2026-12-18: size 934 matched inside account b6a9...8934ad62...).
+		// Only the size itself must not be in the line.
+		rest := logDigitNoise.ReplaceAllString(strings.ReplaceAll(line, f.id, ""), "")
 		for _, b := range bodies {
-			if strings.Contains(line, strconv.Itoa(len(b))) {
+			if strings.Contains(rest, strconv.Itoa(len(b))) {
 				t.Errorf("log line carries an upload's size (%d): %q", len(b), line)
 			}
 		}
