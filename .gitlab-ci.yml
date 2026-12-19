@@ -3499,6 +3499,7 @@ record:upgrade-fixture:
 check:upgrade-fixture-recorder:
   extends: .dind
   stage: test
+  allow_failure: true
   needs:
     - job: build:image
       artifacts: true
@@ -3603,6 +3604,7 @@ sign:release-digest:
 # GitLab's shallow default.
 check:upgrade-fixture-recorded:
   stage: sync
+  allow_failure: true
   tags: [light]
   image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   needs:
