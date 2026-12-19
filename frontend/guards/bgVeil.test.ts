@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { walk } from './themeClasses.ts'
 
 const SRC = resolve(__dirname, '..', 'src')
 const read = (f: string) => readFileSync(join(SRC, f), 'utf8')
@@ -28,6 +29,17 @@ describe('--bg-veil, Atlas II\'s veil (#1764)', () => {
       expect(read(f)).toMatch(/var\(--bg-veil\)/)
     },
   )
+
+  it('no use of the old veil token remains in src/ (its -2 sibling is a different token); the allowlist is empty', () => {
+    // The word is assembled so the no-theme-names guard does not read this
+    // file as naming the pack, the same way that guard spares itself.
+    const old = new RegExp(`--${'gl' + 'ass'}(?![-\\w])`)
+    const hits: string[] = []
+    for (const ext of ['.css', '.svelte', '.ts', '.js'])
+      for (const f of walk(SRC, ext)) if (old.test(readFileSync(f, 'utf8'))) hits.push(f.slice(SRC.length + 1))
+    const allowed: string[] = []
+    expect(hits.sort()).toEqual(allowed)
+  })
 
   it('the other --bg tokens are untouched', () => {
     const css = read('app.css')

@@ -56,8 +56,10 @@ FETCH_MAX_BYTES=$((50 * 1024 * 1024))
 # One read of ai/glass, by whichever credential this run has. $1 is the API path under the project.
 fetch() {
   if [ -n "${CI_JOB_TOKEN:-}" ]; then
-    curl -fsS --max-time "$FETCH_TIMEOUT" --max-filesize "$FETCH_MAX_BYTES" \
-      --header "JOB-TOKEN: $CI_JOB_TOKEN" "${CI_API_V4_URL:?CI_API_V4_URL is unset}/projects/$SKIN_PROJECT/$1"
+    # The token goes to curl on stdin as a config line, so it is never in argv or the process list.
+    printf 'header = "JOB-TOKEN: %s"\n' "$CI_JOB_TOKEN" |
+      curl -fsS --max-time "$FETCH_TIMEOUT" --max-filesize "$FETCH_MAX_BYTES" --config - \
+        "${CI_API_V4_URL:?CI_API_V4_URL is unset}/projects/$SKIN_PROJECT/$1"
   else
     timeout "$FETCH_TIMEOUT" gl api "projects/$SKIN_PROJECT/$1"
   fi

@@ -3,8 +3,9 @@
 #
 # Exercises scripts/precheck.sh --dry-run and the `make precheck` target:
 # the checks CI runs that are easiest to forget (gofmt over tracked Go
-# files, go test ./..., svelte-check against tsconfig.app.json) have to
-# come out in that order, and the Makefile has to route to the script.
+# files, go test ./..., the frontend svelte check) have to come out in that
+# order, the svelte step delegating to `npm run check:svelte` (which owns the
+# tsconfig choice; frontend/guards/skinOptional1765.test.ts pins that rule), and the Makefile has to route to the script.
 # Nothing is run: --dry-run only prints. The empty-file-list refusal is
 # not covered here: the spec gives no way to reach it without knowing the
 # script's internals.
@@ -32,17 +33,17 @@ check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "--dry-run exits 0 (g
 
 fmt="$(lineno 'gofmt')"
 gt="$(lineno 'go test')"
-sv="$(lineno 'svelte-check')"
+sv="$(lineno 'npm run check:svelte')"
 
 check_true "$([ "$fmt" -gt 0 ] && echo true || echo false)" "gofmt step appears"
 check_true "$([ "$gt" -gt 0 ] && echo true || echo false)" "go test step appears"
-check_true "$([ "$sv" -gt 0 ] && echo true || echo false)" "svelte-check step appears"
+check_true "$([ "$sv" -gt 0 ] && echo true || echo false)" "svelte check step (npm run check:svelte) appears"
 
 ordered=false
 if [ "$fmt" -gt 0 ] && [ "$fmt" -lt "$gt" ] && [ "$gt" -lt "$sv" ]; then
   ordered=true
 fi
-check_true "$ordered" "order is gofmt < go test < svelte-check"
+check_true "$ordered" "order is gofmt < go test < npm run check:svelte"
 
 gofmt_line="$(grep -E -m1 -- 'gofmt' "$TMP/out" || true)"
 check_true "$([[ "$gofmt_line" == *"gofmt -l"* ]] && echo true || echo false)" "gofmt line uses 'gofmt -l'"
@@ -51,15 +52,12 @@ check_true "$([[ "$gofmt_line" == *"git ls-files"* && "$gofmt_line" == *"*.go"* 
 gt_line="$(grep -E -m1 -- 'go test' "$TMP/out" || true)"
 check_true "$([[ "$gt_line" == *"go test ./..."* ]] && echo true || echo false)" "go test line is 'go test ./...'"
 
-sv_line="$(grep -E -m1 -- 'svelte-check' "$TMP/out" || true)"
-want_config=tsconfig.app.json
-[ -d "$(dirname "$0")/../frontend/node_modules/@glass/engine" ] || want_config=tsconfig.app.nopack.json
-check_true "$([[ "$sv_line" == *"./$want_config"* ]] && echo true || echo false)" "svelte-check line names $want_config (the theme pack installed or not, #1761)"
-check_true "$([[ -n "$sv_line" && "$sv_line" != *" ./tsconfig.json"* && "$sv_line" != *"tsconfig.json"* ]] && echo true || echo false)" "svelte-check line does not use tsconfig.json"
+sv_line="$(grep -E -m1 -- 'npm run check:svelte' "$TMP/out" || true)"
+check_true "$([[ "$sv_line" == *"cd frontend"* ]] && echo true || echo false)" "svelte check line runs in frontend/ via 'npm run check:svelte'"
 
 prefixed=false
 [ -s "$TMP/out" ] && prefixed=true
-for pat in 'gofmt' 'go test' 'svelte-check'; do
+for pat in 'gofmt' 'go test' 'npm run check:svelte'; do
   grep -E -- "$pat" "$TMP/out" | grep -qvE '^\+ ' && prefixed=false
 done
 check_true "$prefixed" "every command line is prefixed '+ '"

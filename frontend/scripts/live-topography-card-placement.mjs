@@ -357,6 +357,7 @@ const zonesHalves = await page.evaluate(() =>
     return { opacity: Number(cs.opacity), pe: cs.pointerEvents }
   }),
 )
+check(zonesHalves.length >= 1, `the 2D map at zones: the boundary halves are drawn, so the closed-door check has something to measure (${zonesHalves.length})`)
 check(zonesHalves.every((h) => h.opacity === 0 && h.pe === 'none'), `the 2D map at zones: no boundary half can be opened (${zonesHalves.length} drawn, ${[...new Set(zonesHalves.map((h) => `${h.opacity}/${h.pe}`))].join(',') || 'none'})`)
 await flatAt(1, 'the 2D map at services')
 

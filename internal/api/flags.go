@@ -199,10 +199,17 @@ func (s *Server) handleFlagsVerdict(w http.ResponseWriter, r *http.Request) {
 		}
 		touchedDefinitions := prior.Verdict == flags.VerdictExpected || req.Verdict == flags.VerdictExpected
 		withdrawing := prior.Verdict == flags.VerdictExpected && req.Verdict != flags.VerdictExpected
+		// The clear runs for every verdict, not just one touching both
+		// stores: a flags-only verdict still flushes the flags store, and an
+		// earlier verdict whose first save failed may still be holding it,
+		// so without the clear this write would wait out the whole save
+		// deadline (with verdictWatchlistMu held) and save nothing.
+		// withdrawing is only ever true when the verdict touches both
+		// stores, so it is already false for a flags-only verdict.
+		if !s.verdictOrderClear(w, r, withdrawing) {
+			return flags.Flag{}, false
+		}
 		if touchedDefinitions {
-			if !s.verdictOrderClear(w, r, withdrawing) {
-				return flags.Flag{}, false
-			}
 			hold = s.holdVerdictStores(withdrawing)
 		}
 		// Changing one's mind away from expected takes back the destinations
@@ -357,14 +364,20 @@ func (h *verdictHold) afterSaveOf(afterNextSave func(func())) {
 	afterNextSave(h.release)
 }
 
-// verdictOrderClear checks, before a verdict that touches both stores
-// changes either, that its first store is not still held by an earlier
-// verdict whose own first save failed. That earlier verdict's first store
-// is this one's second: holding it now and waiting on the other would
-// leave each store held until the other saved, so neither ever would. So
-// it tries to save that store first, which releases the earlier hold; if
-// that fails too, it answers 503 and the verdict changes nothing. Only
-// reachable while saves are failing.
+// verdictOrderClear checks, before any write that will flush a store an
+// earlier verdict may still be holding, that the store is not still held
+// by an earlier verdict whose own first save failed. withdrawing picks
+// which store this write reaches first: pass false for a write that only
+// flushes the flags store.
+//
+// That earlier verdict's first store is this one's second: holding it now
+// and waiting on the other would leave each store held until the other
+// saved, so neither ever would. So it tries to save that store first,
+// which releases the earlier hold; if that fails too, it answers 503 and
+// the write changes nothing. Without it a write that only flushes a held
+// store would wait out the whole save deadline and then answer 200 with
+// a warning, having saved nothing. Only reachable while saves are
+// failing.
 func (s *Server) verdictOrderClear(w http.ResponseWriter, r *http.Request, withdrawing bool) bool {
 	firstHeld, flushOther := s.Flags.SavesHeld, s.Definitions.Flush
 	if withdrawing {
@@ -411,6 +424,13 @@ func (s *Server) handleFlagNote(w http.ResponseWriter, r *http.Request) {
 	var req noteRequest
 	if err := decodeJSONBody(w, r, &req); err != nil {
 		badBody(w)
+		return
+	}
+
+	// This write flushes the flags store, which an earlier verdict whose
+	// first save failed may still be holding; without the clear the flush
+	// would wait out the whole save deadline and save nothing.
+	if !s.verdictOrderClear(w, r, false) {
 		return
 	}
 
@@ -479,10 +499,13 @@ func (s *Server) handleFlagsVerdictUndo(w http.ResponseWriter, r *http.Request) 
 			return flags.Flag{}, false
 		}
 		touchedDefinitions := prior.Verdict == flags.VerdictExpected
+		// Runs for every undo, for the reason given on the verdict path:
+		// an undo that only flushes the flags store can still meet that
+		// store held by an earlier verdict's failed first save.
+		if !s.verdictOrderClear(w, r, touchedDefinitions) {
+			return flags.Flag{}, false
+		}
 		if touchedDefinitions {
-			if !s.verdictOrderClear(w, r, true) {
-				return flags.Flag{}, false
-			}
 			hold = s.holdVerdictStores(true)
 		}
 		// Undoing an expected verdict takes back the destinations it
@@ -528,6 +551,11 @@ func (s *Server) handleFlagsVerdictUndo(w http.ResponseWriter, r *http.Request) 
 func (s *Server) handleFlagsClearAll(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
 		writeProblem(w, http.StatusForbidden, "user role required")
+		return
+	}
+	// Same reason as the note edit above: the flags store this flushes may
+	// still be held by an earlier verdict whose first save failed.
+	if !s.verdictOrderClear(w, r, false) {
 		return
 	}
 	n := s.Flags.ClearAll(time.Now())
@@ -582,6 +610,11 @@ func (s *Server) handleExpectationsList(w http.ResponseWriter, r *http.Request) 
 func (s *Server) handleExpectationForget(w http.ResponseWriter, r *http.Request) {
 	if !callerIsUser(r) {
 		writeProblem(w, http.StatusForbidden, "user role required")
+		return
+	}
+	// Same reason as the note edit above: the flags store this flushes may
+	// still be held by an earlier verdict whose first save failed.
+	if !s.verdictOrderClear(w, r, false) {
 		return
 	}
 	id := r.PathValue("id")
