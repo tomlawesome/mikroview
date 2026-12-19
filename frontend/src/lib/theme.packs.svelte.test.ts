@@ -36,7 +36,16 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('a pack\'s theme is chosen like any other', () => {
   it('applies it: the attribute, the colour from the pack, and onThemeApplied with its id', async () => {
-    await theme.applyTheme('tp')
+    const meta = document.createElement('meta')
+    meta.setAttribute('name', 'theme-color')
+    meta.setAttribute('content', '#000000')
+    document.head.appendChild(meta)
+    try {
+      await theme.applyTheme('tp')
+      expect(meta.getAttribute('content')).toBe('#345678')
+    } finally {
+      meta.remove()
+    }
     expect(document.documentElement.getAttribute('data-theme')).toBe('tp')
     expect(h.runtime.onThemeApplied).toHaveBeenCalledTimes(1)
     expect(h.runtime.onThemeApplied).toHaveBeenCalledWith('tp')

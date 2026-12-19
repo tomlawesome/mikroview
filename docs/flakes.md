@@ -426,3 +426,7 @@ own rather than swelling that entry's count.
 ## TestBackupRuntimeStopRefusesAnUploadOnALoggedInConnection: SSH handshake times out
 
 - 2026-12-15 · c776d882 (dev, v0.8.0 promotion !1424) · job 90208 / test:go · `backups_serve_test.go:311: login: ssh: handshake failed: ... i/o timeout` in TestBackupRuntimeStopRefusesAnUploadOnALoggedInConnection. First sighting; the SSH handshake timed out on a loaded runner during the promotion pipeline. Retried as job 90259.
+
+## City.pan1625.svelte.test.ts: both "ends at the stop height" cases fail together (vitest)
+
+- 2026-12-19 · 1cdd1d5c1 (fix/v090-audit, local full-suite run) · no job; `npm test` on the workstation · both `mini-map click mid-zoom ends at the stop height, centred where it was clicked` and `keyboard focus move mid-zoom ends at the stop height, centred on the focused building` failed in one full-suite run, on a host at load about 27 on 20 cores. The file alone passed three times straight after, and the next full suite passed (6,254 tests). Neither `City.pan1625.svelte.test.ts` nor `City.svelte` is touched on that branch. First sighting; the pair test an animation settling to a target height, so a loaded host is the likely cause.

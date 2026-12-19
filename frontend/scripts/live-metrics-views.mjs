@@ -323,9 +323,10 @@ await page
 await waitForSeisCursor(page, 5000)
 const pointerMinute = await seisMinute(page)
 check(/^\d\d:\d\d$/.test(pointerMinute), `clicking the drum's paper selects a minute -- got "${pointerMinute}"`)
-// Under Glass the seismograph has no hourline: the capsule above is its reading of the minute, and the
-// cursor-survives-a-switch check below proves the table and the capsule read the same one.
-if (!SEIS_LAYER) {
+// Under Glass the seismograph has no hourline of its own; the layer draws the hour's figures in its header
+// instead (themes/parts.ts: the layer draws the whole pane, header, plot and figures). Either way the figures
+// beside the seismograph must follow the clicked minute, so this check runs on both legs.
+{
   // .hourline holds two .big spans (Metrics.svelte:146-167): the reading's own time
   // (formatHM(reading.time), a zero-padded HH:MM -- Metrics.svelte:148) and the rate
   // summary's events/s-now figure (formatEps(...), no colon -- Metrics.svelte:156,
@@ -335,7 +336,15 @@ if (!SEIS_LAYER) {
   // Under Glass the seismograph draws the hour line's facts as the first row
   // of the drum's own card instead of a line above it (#1727 round 2,
   // Metrics.svelte's figuresBeside): the same hourFacts, so the same .big.
-  const hourlineBig = (await page.locator('.metrics :is(.hourline, .drum > header) .big', { hasText: /^\d\d:\d\d/ }).textContent()).trim()
+  // The pack's own header is rooted `.seis .ph` (as live-warm-restart reads it); `.drum > header` is kept
+  // in the union in case the app still draws it.
+  const hourlineFigures = page.locator('.metrics :is(.hourline, .drum > header, .seis .ph) .big', { hasText: /^\d\d:\d\d/ })
+  const hourlineCount = await hourlineFigures.count()
+  check(
+    hourlineCount >= 1,
+    `the hour figures are drawn: no clock-shaped .big under .hourline, .drum > header or .seis .ph (${hourlineCount})`,
+  )
+  const hourlineBig = (await hourlineFigures.first().textContent()).trim()
   check(
     hourlineBig.startsWith(pointerMinute),
     `the hourline reflects the minute clicked on the drum -- got "${hourlineBig}" for "${pointerMinute}"`,
