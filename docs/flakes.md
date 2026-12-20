@@ -22,7 +22,7 @@ by hand (`MV_BROWSER`, `scripts/gate-local.sh --browser`).
 
 - 2026-12-18 · 6325992d5 (feat/1765-m5-land) · pipeline 7766, `gate:scenarios 2/4` (job 92542) · `shade 10: over 10 s at rest no animation-frame callback runs -- 2 ran`: two animation frames during ten seconds of rest, where the check allows none. Passed in pipeline 7763 and again on the retry of the same job on the same commit (job 92548). Two stray frames in ten seconds on a busy host is what a shared runner looks like; a check that permits exactly zero cannot tell that from a theme that never settles. First sighting.
 
-## internal/api: a timing-bound test times out on a loaded runner
+## internal/api: a timing-bound test times out on a loaded runner (#1777)
 
 Not one test: three different tests in this package timed out on consecutive
 pipelines of the same branch, each passing on retry on the same commit. The
@@ -31,6 +31,7 @@ the heading is the pattern -- a loaded runner -- not any one test.
 
 - 2026-12-17 · 997508897 (release/v0.8.0, `dev` plus one docs line) · pipeline 7735, `test:go` (job 91866) · `TestFollowupDurableVerdictWaitsForAStalledVerdictSave/undo`: `a save failed only from waiting on the lock: ... context deadline exceeded` at `followup_durable_test.go:431`; package 392 s. Passed on retry (job 91910) on the same commit. First sighting.
 - 2026-12-18 · a10b76b34 (feat/1765-m5-land) · pipeline 7736, `test:go` (job 91883) · `TestHandleWSFragmentedOversizeIsCutOff`: `failed to get reader: context deadline exceeded` at `ws_readlimit_test.go:82`; package 606 s. Passed on retry (job 91911) on the same commit. The runner's load average was 26 over five minutes and 37 over fifteen at the time. Second sighting.
+- 2026-12-19 · 39053d55f (fix/v090-audit, MR !1437) · pipeline 7822, `test:go` (job 93375) · `TestHandleWSOversizeMessageClosesWith1009`: the helper's login second step answered 401 `invalid code` at `ws_readlimit_test.go:65`, so the test never reached the socket. Not a timeout like the two above, but the same cause: the one-time code is cut to a time window, and a loaded runner can spend longer between generating it and presenting it than the window allows. Passed on retry (job 93552) on the same commit, and five runs with `-race -count=5` on the workstation passed at that head. Third sighting; the pattern now has an issue, #1777.
 
 ## skin-app-tests: the pack's metrics canvas-count test times out (5 s)
 
@@ -390,6 +391,7 @@ own rather than swelling that entry's count.
 ## security:gitleaks: the scan runs past the job's 5 minute cap
 
 - 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `security:gitleaks` (jobs 88201 and its retry 88344) · `execution took longer than 5m0s` after `no leaks found`: the scan took 3m38s, twice pipeline 7400's 1m48s on more history, plus about 2 minutes of job setup. The runner host's load was about 37 on 32 cores. The second retry (job 88358) passed in 115 s. First sighting.
+- 2026-12-19 · 39053d55f (fix/v090-audit, MR !1437) · pipeline 7822, `security:gitleaks` (job 93392) · `execution took longer than 5m0s` after `no leaks found` again: the scan itself took 2m46s over 3,851 commits, and fetching the sources took 1m53s before it, so the job's own clock ran out although the scan finished cleanly. Passed on retry (job 93550). Second sighting. The cap counts setup, so a slow fetch alone can fail a scan that passed.
 
 ## TestARevokedSessionStillClosesItsSocket: close status -1, want 1008 (internal/authe2e)
 
@@ -430,3 +432,18 @@ own rather than swelling that entry's count.
 ## City.pan1625.svelte.test.ts: both "ends at the stop height" cases fail together (vitest)
 
 - 2026-12-19 · 1cdd1d5c1 (fix/v090-audit, local full-suite run) · no job; `npm test` on the workstation · both `mini-map click mid-zoom ends at the stop height, centred where it was clicked` and `keyboard focus move mid-zoom ends at the stop height, centred on the focused building` failed in one full-suite run, on a host at load about 27 on 20 cores. The file alone passed three times straight after, and the next full suite passed (6,254 tests). Neither `City.pan1625.svelte.test.ts` nor `City.svelte` is touched on that branch. First sighting; the pair test an animation settling to a target height, so a loaded host is the likely cause.
+
+## skin-app-tests: the pack's 5 s per-test limit is too tight for a loaded runner (#1778)
+
+The heading is the pattern, not one test. Four cases in four files have now
+timed out at exactly 5,000 ms in this job, each passing on retry on the same
+commit. The two single-file headings above -- the metrics canvas-count case
+and the dock-hide case -- are the same pattern and are kept where they were
+recorded. The limit lives in the pack, fetched at its tag, so it cannot be
+raised from this repository.
+
+- 2026-12-19 · 39053d55f (fix/v090-audit, MR !1437) · pipeline 7822, `test:frontend:skin-app-tests` (job 93377) · two cases, `Test timed out in 5000ms` each: `docketScene.svelte.test.ts:183`, the case checking each tab carries one canvas, and `frameScope.test.ts:64`, the case checking no frame rule matches anything on the sign-in screen. 2 files of 62, 2 tests of 1,039; the run took 326 s and spawned 62 workers at about 6 s of startup each. Passed on retry (job 93551) on the same commit. Third and fourth sightings of the pattern.
+
+## internal/backupsftp: an SSH banner read times out on a loaded runner
+
+- 2026-12-19 · 39053d55f (fix/v090-audit, MR !1437) · pipeline 7822, `test:go` (job 93552) · `TestFailedAcceptsDoNotAffectConnectionsAlreadyOpen`: `new client 2 got no banner: ... i/o timeout` at `serve_test.go:226`; package 111.8 s. The same job's earlier run passed this test and failed a different one in `internal/api`, and this one passed on retry (job 93620) on the same commit; five runs with `-race -count=5` on the workstation passed at that head. First sighting. Same shape as the `TestBackupRuntimeStopRefusesAnUploadOnALoggedInConnection` heading above -- an SSH handshake or banner read in this package losing its race on a busy host -- but a different test and a different read, so it is logged separately for now.
