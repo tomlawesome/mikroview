@@ -2,7 +2,8 @@
 //
 // #1764 chunk 1, spec section 4: after setting data-theme, boot.js calls `window.themeBoot[id]` only when it is an OWN
 // property of themeBoot and a function. The own-property test matters: `constructor` is a valid id. boot.css's second rule
-// becomes `html[data-theme] { background: var(--boot-ground, #06080e) }`. Same harness as themeBoot.test.ts (node:vm).
+// becomes `html[data-theme]:not([data-theme="atlas"]) { background: var(--boot-ground, #06080e) }` (the :not() is #1780 6a).
+// Same harness as themeBoot.test.ts (node:vm).
 
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -114,30 +115,31 @@ describe('boot.js and window.themeBoot', () => {
 
 describe('boot.css', () => {
   const css = () => readFileSync(resolve(ROOT, 'public/boot.css'), 'utf8')
-  // #1780 6a: boot.js now sets data-theme under Atlas too, so
-  // `html[data-theme]` matches there. --boot-ground is set only by a pack's
-  // first-paint function and Atlas has none, so the var() fallback applies;
-  // it must be the same colour the plain `html` rule gives. A text-level
-  // check: jsdom does not load boot.css (it is a linked file), and the
-  // computed colour of an unset custom property is the fallback by
-  // definition, so the two literals being equal is the whole claim.
-  it('boot.js leaves a data-theme on a page with nothing stored, so the themed rule is the one that paints it', () => {
+  // #1780 6a: boot.js now sets data-theme under Atlas too. The themed rule
+  // must therefore EXCLUDE Atlas: it is (0,1,1) against app.css's (0,1,0),
+  // so left unscoped it would beat `background: var(--bg)` on <html> for the
+  // whole life of an Atlas page, not just the first frame -- confirmed in a
+  // browser. A text-level check here, because jsdom does not load boot.css
+  // (it is a linked file).
+  const rules = () =>
+    [...css().replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => [m[1].trim(), m[2].trim().replace(/\s+/g, ' ')])
+
+  it('boot.js leaves a data-theme on a page with nothing stored, so Atlas has one too', () => {
     expect(run(null)['data-theme']).toBe('atlas')
   })
 
-  it('under Atlas (--boot-ground unset) the themed rule gives the colour the plain html rule gives', () => {
-    const rules = [...css().replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => [m[1].trim(), m[2].trim()])
-    const plain = rules.find((r) => r[0] === 'html')![1].match(/background:\s*(#[0-9a-f]{3,8})\s*;?/i)![1].toLowerCase()
-    const themed = rules.find((r) => r[0] === 'html[data-theme]')![1].match(/background:\s*var\(--boot-ground,\s*(#[0-9a-f]{3,8})\s*\)/i)![1].toLowerCase()
-    expect(themed).toBe('#06080e')
-    expect(themed).toBe(plain)
-    // nothing in boot.css sets --boot-ground itself, so Atlas leaves it unset
-    expect(css()).not.toMatch(/--boot-ground\s*:/)
+  it('the themed rule does not match Atlas, so app.css keeps painting the root there', () => {
+    const themed = rules().find((r) => r[0].startsWith('html[data-theme]'))!
+    expect(themed[0]).toBe('html[data-theme]:not([data-theme="atlas"])')
   })
-  it('the second rule paints any themed page with --boot-ground, falling back to the void', () => {
-    const rules = [...css().replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => [m[1].trim(), m[2].trim().replace(/\s+/g, ' ')])
-    expect(rules).toHaveLength(2)
-    expect(rules[1][0]).toBe('html[data-theme]')
-    expect(rules[1][1]).toMatch(/^background:\s*var\(--boot-ground,\s*#06080e\);?$/)
+
+  it('the second rule paints any other themed page with --boot-ground, falling back to the void', () => {
+    const all = rules()
+    expect(all).toHaveLength(2)
+    expect(all[1][1]).toMatch(/^background:\s*var\(--boot-ground,\s*#06080e\);?$/)
+    const plain = all.find((r) => r[0] === 'html')![1].match(/background:\s*(#[0-9a-f]{3,8})\s*;?/i)![1].toLowerCase()
+    expect(plain).toBe('#06080e')
+    // nothing in boot.css sets --boot-ground itself
+    expect(css()).not.toMatch(/--boot-ground\s*:/)
   })
 })
