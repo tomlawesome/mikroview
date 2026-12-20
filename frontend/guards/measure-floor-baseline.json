@@ -6,29 +6,5 @@
     "text": 0,
     "tracking": 0,
     "motion": 0
-  },
-  "components/blocklist/builder.css": {
-    "space": 59,
-    "radius": 11,
-    "stroke": 14,
-    "text": 27,
-    "tracking": 2,
-    "motion": 0
-  },
-  "components/wizard/journey.css": {
-    "space": 1,
-    "radius": 1,
-    "stroke": 0,
-    "text": 0,
-    "tracking": 1,
-    "motion": 4
-  },
-  "components/wizard/wizard.css": {
-    "space": 82,
-    "radius": 21,
-    "stroke": 29,
-    "text": 36,
-    "tracking": 5,
-    "motion": 6
   }
 }
