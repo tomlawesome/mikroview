@@ -547,7 +547,7 @@
     background: var(--bg-elevated);
     border-top: 1px solid var(--border);
     border-radius: 16px 16px 0 0;
-    padding: 10px 18px calc(22px + env(safe-area-inset-bottom));
+    padding: var(--space-10) var(--space-18) calc(22px + env(safe-area-inset-bottom));
     box-shadow: 0 -20px 50px var(--shadow-popover);
     z-index: 31;
   }

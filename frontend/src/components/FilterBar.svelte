@@ -1301,7 +1301,7 @@
     overflow-y: auto;
     border-radius: 16px 16px 0 0;
     border-bottom: none;
-    padding: 10px 18px calc(18px + env(safe-area-inset-bottom));
+    padding: var(--space-10) var(--space-18) calc(18px + env(safe-area-inset-bottom));
     box-shadow: 0 -20px 50px var(--shadow-popover);
   }
 

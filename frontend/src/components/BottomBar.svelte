@@ -404,7 +404,7 @@
     background: var(--bg-elevated);
     border-top: 1px solid var(--border);
     border-radius: 16px 16px 0 0;
-    padding: 10px 14px calc(14px + env(safe-area-inset-bottom));
+    padding: var(--space-10) var(--space-14) calc(14px + env(safe-area-inset-bottom));
     box-shadow: 0 -20px 50px var(--shadow-popover);
     z-index: 51;
   }
