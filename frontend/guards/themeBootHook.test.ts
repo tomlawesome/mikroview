@@ -39,7 +39,10 @@ describe('boot.js and window.themeBoot', () => {
     const win = { document, localStorage: { getItem: () => 'test' }, themeBoot: { test: () => ((attrAtCall = attrs['data-theme']), test()) } }
     runInNewContext(BOOT(), { ...win, window: win, self: win, globalThis: win })
     expect(test).toHaveBeenCalledTimes(1)
-    expect(order).toEqual(['set', 'call'])
+    // Two sets, not one: #1780 step 6a puts the default on first, then the
+    // stored id over it. What matters is unchanged -- the attribute is the
+    // stored id by the time the pack's function runs, asserted below.
+    expect(order).toEqual(['set', 'set', 'call'])
     expect(attrAtCall).toBe('test')
   })
 

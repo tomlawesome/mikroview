@@ -1,4 +1,5 @@
 :root,
+[data-theme="atlas"],
 [data-void] {
   /* The Atlas II refined identity (owner ratification, 2026-08-29: the
      app's common identity now, pulled forward from #492's theme rounds).
@@ -11,7 +12,21 @@
      [data-void] re-declares the whole block on that subtree, so a scene
      that is always the void -- the door (#645): "the fall rains across
      the whole screen", ratified against the dark ground -- keeps these
-     exact tokens fixed. */
+     exact tokens fixed.
+
+     [data-theme="atlas"] is here as well (#1780 step 6a): boot.js now
+     always sets an attribute, so Atlas is selected the way every other
+     theme is instead of by the absence of one. Under Atlas <html> matches
+     both it and :root, which are this one rule, so the values are the same.
+
+     :root is still here, and that is the half of decision 9.4 left to do
+     (#1782). While it stays, a theme pack inherits every colour token it
+     does not itself declare -- which is what lets a pack ship an override
+     block rather than a complete one, and what stops Atlas's palette being
+     a seam. Removing it is a deletion from this list, and it needs a pack
+     that declares the full set and a check that it does; take it out
+     before that and every token a pack leaves unstated resolves to nothing,
+     silently, because nothing in a build resolves custom properties. */
   --bg: #06080e;
   --bg-elevated: #0f1422;
   --bg-hover: rgba(160, 185, 230, 0.08);
