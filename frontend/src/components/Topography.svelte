@@ -8157,7 +8157,7 @@
   .h-halo {
     fill: none;
     stroke: var(--alarm);
-    animation: h-halo 1.6s ease-in-out infinite;
+    animation: h-halo 1.6s var(--ease-in-out) infinite;
   }
 
   @keyframes h-halo {
@@ -8425,7 +8425,7 @@
     stroke-linecap: round;
     stroke-dasharray: 7 11;
     stroke-opacity: 0.9;
-    animation: flow 1.5s linear infinite;
+    animation: flow 1.5s var(--ease-linear) infinite;
     pointer-events: none;
   }
 
@@ -8445,7 +8445,7 @@
   .h-nb {
     fill: none;
     stroke: var(--accept);
-    animation: h-halo 1.6s ease-in-out infinite;
+    animation: h-halo 1.6s var(--ease-in-out) infinite;
     pointer-events: none;
   }
 
@@ -9207,7 +9207,7 @@
   .mote {
     opacity: 0.9;
     offset-path: path('M700 104 V 232');
-    animation: travel 1.8s linear infinite;
+    animation: travel 1.8s var(--ease-linear) infinite;
   }
 
   @keyframes travel {
@@ -9251,8 +9251,8 @@
     filter: blur(7px);
     opacity: 0.38;
     transition:
-      filter 0.25s,
-      opacity 0.25s;
+      filter var(--motion-250),
+      opacity var(--motion-250);
     cursor: pointer;
   }
 
@@ -9680,7 +9680,7 @@
   /* --- the altitude's camera (#648, concept T) --------------------------- */
   .camera {
     transform-origin: 700px 310px;
-    transition: transform 0.35s ease;
+    transition: transform var(--motion-350) var(--ease-default);
   }
 
   /* Depth adds layers; it never scales the same picture up (#699).
@@ -9698,7 +9698,7 @@
   .camera .mote,
   .camera .edge-g,
   .camera .gedge {
-    transition: opacity 0.55s ease;
+    transition: opacity 0.55s var(--ease-default);
   }
 
   .camera .svc,
@@ -9785,7 +9785,7 @@
     text-transform: uppercase;
     color: var(--fg-dim);
     opacity: 0.6;
-    transition: opacity 0.25s;
+    transition: opacity var(--motion-250);
   }
 
   .altitude:hover,

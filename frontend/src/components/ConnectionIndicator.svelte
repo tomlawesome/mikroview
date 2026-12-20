@@ -54,7 +54,7 @@
 
   .conn-connecting .dot {
     background: var(--drop-tinted);
-    animation: pulse 1s ease-in-out infinite;
+    animation: pulse 1s var(--ease-in-out) infinite;
   }
 
   .conn-closed .dot {

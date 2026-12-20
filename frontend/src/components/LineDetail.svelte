@@ -740,7 +740,7 @@
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: 18px;
-    animation: ld-fade 0.3s ease-out;
+    animation: ld-fade var(--motion-300) var(--ease-out);
   }
 
   .ld-in {

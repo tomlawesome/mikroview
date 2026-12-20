@@ -2145,7 +2145,7 @@
     font-size: 13px;
     padding: 4px 8px;
     cursor: pointer;
-    transition: transform 0.2s;
+    transition: transform var(--motion-200);
   }
 
   .openc[aria-expanded='true'] {
@@ -2180,10 +2180,10 @@
     cursor: pointer;
     line-height: 16px;
     transition:
-      color 0.15s,
-      border-color 0.15s,
-      background 0.15s,
-      transform 0.15s;
+      color var(--motion-150),
+      border-color var(--motion-150),
+      background var(--motion-150),
+      transform var(--motion-150);
   }
 
   .vrow button.v i {
@@ -2268,7 +2268,7 @@
 
   /* The row takes the ink for a moment as the stamp lands. */
   .frow.struck td {
-    animation: struck 0.7s ease-out both;
+    animation: struck 0.7s var(--ease-out) both;
   }
 
   @keyframes struck {
@@ -2339,8 +2339,8 @@
     opacity: 0;
     border-radius: 0 4px 4px 0 / 0 10px 10px 0;
     transition:
-      width 0.35s ease,
-      opacity 0.35s ease;
+      width var(--motion-350) var(--ease-default),
+      opacity var(--motion-350) var(--ease-default);
   }
 
   .frow.investigating td:first-child::before {
@@ -2781,7 +2781,7 @@
     cursor: pointer;
     font: inherit;
     color: inherit;
-    transition: opacity 0.18s;
+    transition: opacity var(--motion-180);
   }
 
   .btc .btn {
@@ -2828,7 +2828,7 @@
     height: 100%;
     border-radius: 2px;
     background: var(--ti);
-    transition: width 0.3s ease;
+    transition: width var(--motion-300) var(--ease-default);
   }
 
   .btc:hover .btn,

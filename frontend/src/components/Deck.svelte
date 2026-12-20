@@ -640,8 +640,8 @@
     color: var(--fg-dim);
     cursor: pointer;
     transition:
-      font-size 0.35s,
-      color 0.35s;
+      font-size var(--motion-350),
+      color var(--motion-350);
   }
 
   .roll-rail::-webkit-scrollbar {

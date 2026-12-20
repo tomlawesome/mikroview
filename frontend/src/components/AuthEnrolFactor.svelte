@@ -742,7 +742,7 @@
     max-width: 560px;
     position: relative;
     z-index: 2;
-    animation: rise 0.3s ease-out;
+    animation: rise var(--motion-300) var(--ease-out);
   }
 
   @keyframes rise {
@@ -763,7 +763,7 @@
     box-shadow:
       0 0 14px color-mix(in srgb, var(--now) 22%, transparent),
       inset 0 0 10px color-mix(in srgb, var(--now) 6%, transparent);
-    animation: kindle 0.5s ease-out;
+    animation: kindle 0.5s var(--ease-out);
     margin-bottom: 16px;
   }
 

@@ -739,7 +739,7 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .att.alarm i {
-      animation: fall-pulse 1.6s ease-in-out infinite;
+      animation: fall-pulse 1.6s var(--ease-in-out) infinite;
     }
   }
   /* #807: every round of the drawing draws the dark-boundary chip dim
@@ -862,7 +862,7 @@
     border: 1px solid var(--o-grid2);
     cursor: grab;
     touch-action: none;
-    transition: height 150ms ease, margin-bottom 150ms ease;
+    transition: height var(--motion-150) var(--ease-default), margin-bottom var(--motion-150) var(--ease-default);
   }
   .ovstrip:hover {
     --rail: 9px;
@@ -884,7 +884,7 @@
     min-width: 1px;
     border-radius: 1px;
     opacity: 0.32;
-    transition: opacity 150ms ease;
+    transition: opacity var(--motion-150) var(--ease-default);
   }
   .ovstrip:hover .ovtick {
     opacity: 0.55;

@@ -808,7 +808,7 @@
     border-radius: 2px;
     cursor: col-resize;
     background: transparent;
-    transition: background-color 0.15s;
+    transition: background-color var(--motion-150);
   }
 
   .header-cell:last-child::after {

@@ -409,7 +409,7 @@
     stroke: var(--now);
     stroke-width: 3;
     opacity: 0.16;
-    animation: breathe 4s ease-in-out infinite;
+    animation: breathe 4s var(--ease-in-out) infinite;
   }
 
   @keyframes breathe {

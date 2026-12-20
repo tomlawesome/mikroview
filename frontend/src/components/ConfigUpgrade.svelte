@@ -527,7 +527,7 @@
   /* Freshly ticked lines wash in; a setting already in the block keeps
      its element, so only the new one animates. */
   pre.script .set {
-    animation: land 0.9s ease-out;
+    animation: land 0.9s var(--ease-out);
   }
 
   @keyframes land {

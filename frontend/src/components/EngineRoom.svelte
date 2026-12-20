@@ -2547,7 +2547,7 @@
 
   .sp-pulse {
     offset-path: path('M66 30 C 180 30, 260 38, 340 42');
-    animation: travel 3.2s linear infinite;
+    animation: travel 3.2s var(--ease-linear) infinite;
   }
 
   @keyframes travel {
