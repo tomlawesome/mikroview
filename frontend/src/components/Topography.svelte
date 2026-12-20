@@ -89,11 +89,14 @@
   import { wizardState } from '../lib/wizard.svelte'
   import { familyOf, ADVISORY_INK } from '../lib/flagPalette'
   import { parseCidr, addressInCidr, type ParsedCidr } from '../lib/addressMatch'
-  import { labelFor } from '../lib/metricsSeries'
+  import { labelFor, FLAG_WORDING } from '../lib/metricsSeries'
+  import { themeLoader } from '../themes/loader.svelte'
+  import type { HostPlace, HostRowDot } from '../themes/pack'
   import { nightlySummary } from '../lib/watchWindow'
   import type { Flag, WatchlistEntry } from '../lib/types'
   import City from './City.svelte'
-  import { STOPS, R2, flatFit, FX, FY, ease, reducedMotion } from '../lib/city/project'
+  import { untrack } from 'svelte'
+  import { STOPS, R2, flatFit, fitIntoBox, FX, FY, ease, reducedMotion, type GroundRect } from '../lib/city/project'
   // The tunnel cluster's geometry (#890, round 52): pure arithmetic in
   // its own module, so the packing rule and the frame are unit-testable
   // without a component. lib/fit.ts is the fit rule the city's cityFitS
@@ -422,7 +425,7 @@
     // The ghost's own plate is the one thing the card must not sit on:
     // it is what the card is about, and round 55 puts the card beside
     // the ghost for exactly that reason.
-    const avoid = [mapRect(map, { x: gx - cardHalf, y: 466, w: cardW, h: 150 })]
+    const avoid = [mapRect(map, { x: gx - cardHalf, y: 466, w: cardW, h: 150 }), ...mapControlRects(host)]
     const softAvoid = zones.map((_z, i) => mapRect(map, { x: laneX(i, laneCount) - cardHalf, y: 466, w: cardW, h: 150 }))
     decommCardPlace = placeCard({ anchor, card: cardSize(card), stage, avoid, softAvoid, prefer: ['right', 'left', 'top'] })
   })
@@ -545,6 +548,127 @@
   function hostDotX(i: number): number {
     return -cardHalf + cardPad + i * hostDotPitch
   }
+
+  /* ---------------- A theme's options and layers (#1729, #1764) ---------------- */
+
+  // A theme may draw over the map with layers of its own (the pane under the router, the router's lens, the slabs'
+  // corner tints, the hosts as beads, a link per lane and the doors' gaps), and change three things of the map's:
+  // one pane behind the router, where the host dots sit, and whether the host's card has a leader. All of it is read
+  // from the applied theme's parts, so until its chunk has loaded (or if it fails to) the map is the app's own. The
+  // model, the keyboard and the live-check hooks are the same whichever theme is applied.
+  const topoOptions = $derived(themeLoader.parts?.topography)
+  const topoPane = $derived(topoOptions?.pane)
+  const DefsLayer = $derived(themeLoader.layer('topography.defs'))
+  const RibLayer = $derived(themeLoader.layer('topography.rib'))
+  const BoundaryLayer = $derived(themeLoader.layer('topography.boundary'))
+  const LaneLayer = $derived(themeLoader.layer('topography.lane'))
+  const DoorLayer = $derived(themeLoader.layer('topography.door'))
+  const CardLayer = $derived(themeLoader.layer('topography.card'))
+  const RouterLayer = $derived(themeLoader.layer('topography.router'))
+  const HostLayer = $derived(themeLoader.layer('topography.host'))
+
+  /** A word cut to `max` characters, the cut marked with an ellipsis. */
+  const cutWord = (t: string, max: number) => (t.length > max ? `${t.slice(0, Math.max(1, max - 1))}…` : t)
+
+  /** The flag a host's mark names: its first open flag's short word, with how many there are. */
+  function hostFlagWords(ip: string): string | null {
+    const mine = activeFlags.filter((f) => extractSourceIp(f.target) === ip)
+    if (mine.length === 0) return null
+    const word = FLAG_WORDING[mine[0].type as keyof typeof FLAG_WORDING]?.chip ?? String(mine[0].type).replace(/_/g, ' ')
+    return mine.length > 1 ? `${word} ×${mine.length}` : word
+  }
+
+  /** A host as the theme's host row and host layer see it. */
+  function hostRowDot(d: HostDot): HostRowDot {
+    return { key: d.key, ip: d.ip, label: d.label, named: d.label !== d.ip, flag: hostFlagWords(d.ip) }
+  }
+
+  /**
+   * Where each dot of a lane's row sits, in the card's own space: the theme's `hostRow` where it has one (given the
+   * row's inner edges and how many hosts the `+N` stands for), else the app's own row of dots.
+   */
+  function hostPlaces(row: HostRow, dots: HostRowDot[] | null): HostPlace[] {
+    const place = topoOptions?.hostRow
+    if (place && dots) return place(dots, { x0: -cardHalf + cardPad, x1: cardHalf - cardPad, more: row.more })
+    return row.dots.map((_, di) => ({ cx: hostDotX(di), cy: HOST_DOT_Y, end: R2(hostDotX(di) + hostDotR) }))
+  }
+
+  /** Where the pane's top rim sits on the screen: the router's own height on the map, in the stage's pixels. */
+  const WAIST_RIM_Y = 268
+  let paneTop = $state<number | null>(null)
+  /** #1748: at zones under a pane, the pane in the fitted frame's map units (k: map units per pixel), which the zones
+   * plan is fitted into, and the clip that keeps the map svg inside the pane however it is zoomed or panned. */
+  let zonesPane = $state<{ x: number; y: number; w: number; h: number; k: number } | null>(null)
+  let zonesClip = $state<string | null>(null)
+  $effect(() => {
+    void stageTick
+    const box = mapBox
+    const frame = mapFrame
+    const atZones = altitude === ZONES
+    const svg = mapSvgEl
+    const host = topoEl
+    const under = underEl
+    const opts = topoPane
+    const clear = () => {
+      paneTop = null
+      zonesPane = null
+      zonesClip = null
+    }
+    if (!opts || !svg || !host) return clear()
+    const r = svg.getBoundingClientRect()
+    const t = host.getBoundingClientRect()
+    if (!r.width || !r.height) return clear()
+    if (!atZones) {
+      const k = Math.max(box.w / r.width, box.h / r.height)
+      const oy = (r.height - box.h / k) / 2
+      paneTop = R2(Math.max(0, r.top - t.top + oy + (WAIST_RIM_Y - box.y) / k))
+      zonesPane = null
+      zonesClip = null
+      return
+    }
+    // Zones: no rim can part the plan (a zone may sit north of the router, the river runs at a slant), so the pane
+    // rises to just under the controls above it and the plan is fitted inside it.
+    let controls = 0
+    for (const sel of ['.pills', '.dials']) {
+      const el = host.querySelector(`:scope > ${sel}`)
+      if (el) controls = Math.max(controls, el.getBoundingClientRect().bottom - t.top)
+    }
+    // the pane's top is the theme's gap under the lower of the dials and the filter chips
+    const top = R2(controls + opts.zonesGap)
+    paneTop = top
+    // The pane's sides and foot are the under-layer's (only its top moves), in client pixels.
+    const u = under?.getBoundingClientRect()
+    const pane = {
+      l: u && u.width ? u.left : t.left,
+      r: u && u.width ? u.right : t.right,
+      t: t.top + top,
+      b: u && u.height ? u.bottom : t.bottom,
+    }
+    // The fitted frame's own `meet` scale and letterbox, as above: the plan lives in the frame's units, so a zoom or
+    // pan moves it like everything else on the map.
+    const k = Math.max(frame.w / r.width, frame.h / r.height)
+    const ox = (r.width - frame.w / k) / 2
+    const oy = (r.height - frame.h / k) / 2
+    const next = {
+      x: R2(frame.x + (pane.l - r.left - ox) * k),
+      y: R2(frame.y + (pane.t - r.top - oy) * k),
+      w: R2((pane.r - pane.l) * k),
+      h: R2((pane.b - pane.t) * k),
+      k,
+    }
+    const prev = untrack(() => zonesPane)
+    if (!prev || prev.x !== next.x || prev.y !== next.y || prev.w !== next.w || prev.h !== next.h || prev.k !== next.k) zonesPane = next
+    const inset = (n: number) => `${R2(Math.max(0, n))}px`
+    zonesClip = `inset(${inset(pane.t - r.top)} ${inset(r.right - pane.r)} ${inset(r.bottom - pane.b)} ${inset(pane.l - r.left)}${opts.clipRadius ? ` round ${opts.clipRadius}px` : ''})`
+  })
+
+  /** The routers other than the one at the waist, each a capsule beside it: three at most, then `+N`. */
+  const ROUTER_CAPS = 3
+  const otherRoutersAll = $derived(primaryDevice ? appState.devices.filter((d) => d.id !== primaryDevice.id) : [])
+  const otherRouters = $derived(
+    otherRoutersAll.slice(0, ROUTER_CAPS).map((d) => ({ id: d.id, name: cutWord(d.name, 14), full: d.name })),
+  )
+  const otherRoutersMore = $derived(Math.max(0, otherRoutersAll.length - ROUTER_CAPS))
 
   /** One drawn host: what the dot is, and what its card would say. */
   interface HostDot {
@@ -1569,6 +1693,12 @@
     return `${laneName(from)} → ${laneName(to)}`
   }
 
+  /** The first dark half on the map carries the key's words (round 77 draws one key); the rest a bare hatch. */
+  const darkKeyWords = $derived(drawnCoverage.drawn.find((d) => d.cov === 'dark')?.edge.key ?? null)
+
+  /** What a dark boundary-direction is, in the boundary's own words: its label's, and Glass's key beside the line. */
+  const DARK_KEY_WORDS = 'dark — no rule on this boundary-direction logs'
+
   function coverageLabel(e: PolicyEdge): string {
     const st = coverageOf(e)
     if (st === 'logged') return `${pairName(e.from, e.to)}: logged`
@@ -1583,7 +1713,7 @@
     if (coverageState.unreadable) {
       return `${pairName(e.from, e.to)}: coverage declarations unreadable · checks again in five seconds`
     }
-    return `${pairName(e.from, e.to)}: dark — no rule on this boundary-direction logs`
+    return `${pairName(e.from, e.to)}: ${DARK_KEY_WORDS}`
   }
 
   // --- the boundary card and the declare path (#392; round 49) -------------
@@ -1745,6 +1875,8 @@
   // the reason DESIGN.md already records about `worstUnplannedOf`.
   let topoEl: HTMLDivElement | undefined = $state()
   let mapSvgEl: SVGSVGElement | undefined = $state()
+  /** #1748: Glass's under-layer, whose box (bar its top) is the pane's. */
+  let underEl: HTMLDivElement | undefined = $state()
   let cardEl: HTMLDivElement | undefined = $state()
   let cardPlace = $state<Placement | null>(null)
   /** Bumped when the stage changes size under us. */
@@ -1793,6 +1925,21 @@
   function openEdgeRects(host: Element): Rect[] {
     const el = host.querySelector('g.cov-g.on path.cedge')
     return el === null ? [] : drawnPathRects(el, host)
+  }
+
+  /**
+   * The map's own controls, as boxes every floating card keeps off (#1692).
+   *
+   * The dials and the overlay pills stand over the map (`.dials` at
+   * z-index 6, a card at 3, in `.topo`'s one stacking context), so a card
+   * placed under them is a card whose pin a dial's ring takes every click
+   * for: under Glass a boundary card grew on its pin, was re-placed into
+   * the top-right corner and could then be neither declared nor let go.
+   * A hard obstacle rather than a stacking change, so neither hides the
+   * other. Read off the drawing, as the zones pane's top already is.
+   */
+  function mapControlRects(host: Element): Rect[] {
+    return drawnRects(host.querySelectorAll(':scope > .dials, :scope > .pills'), host)
   }
 
   /**
@@ -1867,7 +2014,7 @@
     // And the boundary's own line with them (#1030): a card sitting on
     // the line hides the tail of the one thing it is about, which the
     // two plates alone never stopped.
-    const avoid = zonePlates(host, [open.from, open.to]).concat(openEdgeRects(host))
+    const avoid = zonePlates(host, [open.from, open.to]).concat(openEdgeRects(host), mapControlRects(host))
     // Every other plate is worth keeping clear too, but only as a
     // tie-break: the plates fill the map, and insisting would leave
     // nowhere to put the card at all.
@@ -1960,7 +2107,7 @@
     // The dot's own plate is the one thing the card must not sit on: it
     // is the thing being pointed at. Measured off the drawing, for the
     // reason the boundary card's own placement gives above (#1028).
-    const avoid = zonePlates(host, [open.zone.id])
+    const avoid = zonePlates(host, [open.zone.id]).concat(mapControlRects(host))
     const others = zones.map((z) => z.id).filter((id) => id !== open.zone.id)
     const softAvoid = zonePlates(host, others).concat(
       laneRowDrawn(host) ? [islandRect({ ...WAIST, kind: 'any' }), islandRect({ x: 700, y: 104, kind: 'internet' })].map((r) => mapRect(map, r)) : [],
@@ -2166,7 +2313,7 @@
     // stopped the card coming down on the line between them, which is
     // the whole subject. The boundary card was given its own line here;
     // this one was left out.
-    const avoid = zonePlates(host, [drawn.r.from, drawn.r.to]).concat(openRibRects(host))
+    const avoid = zonePlates(host, [drawn.r.from, drawn.r.to]).concat(openRibRects(host), mapControlRects(host))
     const others = zones.map((z) => z.id).filter((id) => id !== drawn.r.from && id !== drawn.r.to)
     const softAvoid = zonePlates(host, others).concat(
       laneRowDrawn(host) ? [islandRect({ ...WAIST, kind: 'any' }), islandRect({ x: 700, y: 104, kind: 'internet' })].map((r) => mapRect(map, r)) : [],
@@ -2898,7 +3045,7 @@
     // The card names two ends, so it must not sit on either: the centred
     // host, and the counterpart cluster the strand runs to. Same
     // reasoning as the boundary card's two plates.
-    const avoid = [mapRect(map, { x: MX - 56, y: MY - 56, w: 112, h: 112 })]
+    const avoid = [mapRect(map, { x: MX - 56, y: MY - 56, w: 112, h: 112 }), ...mapControlRects(host)]
     const ci = reachCounterparts.indexOf(open.counterpart)
     if (ci >= 0) avoid.push(mapRect(map, { x: SLOTS[ci].x, y: SLOTS[ci].y, w: SLOTS[ci].w, h: 96 }))
     // Every other cluster is worth keeping clear too, but only as a
@@ -2997,6 +3144,28 @@
   // Derived, not copied at mount: both preferences can arrive after the
   // map has opened.
   const altitude = $derived(allowed(ALTITUDE_LABELS.indexOf(altitudeStopState.stop) as Altitude))
+
+  /**
+   * The card layer follows the stop being shown: the plan's cards at zones, the lanes' and the upper cards above it.
+   * The stop being left keeps its cards' layer until its fade ends (the camera's 0.55 s opacity transition below), so
+   * a theme's drawing fades with the card under it rather than going at once.
+   */
+  const STOP_FADE_MS = 550
+  let wasZones: boolean | null = null
+  let cardLinger = $state<'upper' | 'plan' | null>(null)
+  $effect(() => {
+    const z = altitude === ZONES
+    if (wasZones !== null && wasZones !== z) cardLinger = z ? 'upper' : 'plan'
+    wasZones = z
+  })
+  $effect(() => {
+    if (!cardLinger) return
+    const t = setTimeout(() => (cardLinger = null), STOP_FADE_MS)
+    return () => clearTimeout(t)
+  })
+  const upperCardLayer = $derived(altitude !== ZONES || cardLinger === 'upper')
+  const planCardLayer = $derived(altitude === ZONES || cardLinger === 'plan')
+
   const cityStop = $derived(isCityAltitude(altitude) ? STOPS[altitude - CENTRE_ALTITUDE] : null)
 
   // The one ground plan (#852, #869): the same estate the city already
@@ -3046,7 +3215,41 @@
 
   // A flat (non-isometric) fit of that same ground into the 2D stage,
   // for the zones stop below.
-  const flatCam = $derived(flatFit(ground.bounds, 1400, 720))
+  // #1748: under a pane the plan is fitted into the pane instead, clear of its rim by the theme's insets (pixels),
+  // river and all.
+  const flatBounds = $derived.by((): GroundRect => {
+    const b = { ...ground.bounds }
+    for (const p of ground.river ? [...ground.river.bankN, ...ground.river.bankF] : []) {
+      b.u0 = Math.min(b.u0, p[0])
+      b.u1 = Math.max(b.u1, p[0])
+      b.v0 = Math.min(b.v0, p[1])
+      b.v1 = Math.max(b.v1, p[1])
+    }
+    return b
+  })
+  /** The inset box the plan is fitted into, in map units, or null where the plan keeps its fixed frame. */
+  const zonesBox = $derived(
+    topoPane && zonesPane
+      ? {
+          l: zonesPane.x + topoPane.zonesInset.left * zonesPane.k,
+          t: zonesPane.y + topoPane.zonesInset.top * zonesPane.k,
+          r: zonesPane.x + zonesPane.w - topoPane.zonesInset.right * zonesPane.k,
+          b: zonesPane.y + zonesPane.h - topoPane.zonesInset.bottom * zonesPane.k,
+        }
+      : null,
+  )
+  const flatCam = $derived.by(() => {
+    if (!topoPane || !zonesPane) return flatFit(ground.bounds, 1400, 720)
+    const k = zonesPane.k
+    const inset = topoPane.zonesInset
+    const c = fitIntoBox(flatBounds, zonesPane.w, zonesPane.h, {
+      top: inset.top * k,
+      right: inset.right * k,
+      bottom: inset.bottom * k,
+      left: inset.left * k,
+    })
+    return { S: c.S, ox: c.ox + zonesPane.x, oy: c.oy + zonesPane.y }
+  })
 
   // District cards must never overlap (#976 follow-up): districts sit
   // on fixed slots (PRIMARY_SLOTS/BOROUGH_SLOTS, lib/city/layout.ts)
@@ -3123,8 +3326,15 @@
     }
     return homes
   })
+  /** #1748: under Glass at zones a card the push-apart moved past the pane's inset box is brought back inside it. */
+  function clampCards(cards: FlatCard[]): FlatCard[] {
+    const box = zonesBox
+    if (!box) return cards
+    const within = (n: number, lo: number, hi: number) => (hi < lo ? (lo + hi) / 2 : Math.min(Math.max(n, lo), hi))
+    return cards.map((c) => ({ ...c, x: within(c.x, box.l + c.gr, box.r - c.gr), y: within(c.y, box.t + c.gh / 2, box.b - c.gh / 2) }))
+  }
   const flatCards = $derived.by(() =>
-    pushCardsApart(
+    clampCards(pushCardsApart(
       ground.districts.map((d) => {
         // #1013: half-width from the larger of the host-count size and
         // what the plate's own name/subnet text needs -- see
@@ -3169,8 +3379,11 @@
         }
         return { d, x, y, gr, gh }
       }),
-    ),
+    )),
   )
+  /** #1748: whether the zones plan draws a dark card, which is when Glass's one key for it shows. */
+  const zonesDark = $derived(flatCards.some((fc) => fc.d.dark))
+  const ZONES_DARK_WORDS = "dark — nothing logs this zone's boundaries"
 
   // The "belongs to" line (#989): router dot to the nearest edge of the
   // card, saying only that this subnet lives on that router. Deliberately
@@ -4353,6 +4566,9 @@
     half: string
     /** The rib itself, where nothing else on the map draws it. */
     guide: string | null
+    /** #1729, Glass only: the gap across the rib (post to post) and the short stretch of rib through it. */
+    gap: string
+    tunnel: string
   }
 
   const DOOR_W = 8
@@ -4479,6 +4695,8 @@
         anchor: nx * side < 0 ? 'end' : 'start',
         half: key,
         guide: drawnHalfKeys.has(key) ? null : halfPath(line),
+        gap: `M ${R2(a.x)} ${R2(a.y)} L ${R2(b.x)} ${R2(b.y)}`,
+        tunnel: `M ${R2(p.x - tx * 14)} ${R2(p.y - ty * 14)} L ${R2(p.x + tx * 14)} ${R2(p.y + ty * 14)}`,
       })
     }
     return out
@@ -4728,7 +4946,7 @@
 
 <svelte:window onkeydown={onKeydown} onclick={onWindowClick} />
 
-<div class="topo" bind:this={topoEl}>
+<div class="topo" bind:this={topoEl} style:--pane-top={topoPane && paneTop !== null ? `${paneTop}px` : undefined}>
   {#if !appState.initialLoadDone}<p class="first-load" role="status">Mapping the network…</p>{/if}
   <!-- The aggregate bar (#648, round 23): absent, purple-only, red-only,
        or split with a centre divider -- reused under every zone island
@@ -5242,6 +5460,7 @@
       role="img"
       aria-label="The network map: internet above, the router at the waist, observed zones below{undrawnNote}"
       class="pannable"
+      style:clip-path={zonesClip ?? undefined}
       onpointerdown={onMapPointerDown}
       onpointermove={onMapPointerMove}
       onpointerup={onMapPointerUp}
@@ -5258,6 +5477,8 @@
         <clipPath id="{uid}-hosts">
           <rect x={-cardHalf + cardPad - 8} y="44" width={cardW - 2 * cardPad + 16} height="24" />
         </clipPath>
+        <!-- a theme's own definitions (#1764: topography.defs); it prefixes its ids -->
+        {#if DefsLayer}<DefsLayer />{/if}
       </defs>
       <!-- The altitude's camera (#648, concept T): a framing of the same
            real map, never a fabricated layer. "Zones" (index 2) is
@@ -5267,6 +5488,7 @@
            per-edge (#726 -- "bundle the corridor, fan at the waist").
            Individual edges fan at the waist card instead; see
            edgePath's internet-edge branch. -->
+      {#if RibLayer}<RibLayer d="M700 104 V 232" of="trunk" />{/if}
       <path class="rib" d="M700 104 V 232" stroke="var(--accent)" stroke-width="3.5" />
       <!-- The tunnel's own two lines (#877), drawn like the trunk: once,
            on every lens, never per-edge. Both are ported from round 30
@@ -5287,6 +5509,7 @@
            Guest card. A tunnel not heard for a while draws its strand
            in the dark ink, dashed, the same grammar the material uses. -->
       {#each drawnTunnels as t (t.iface)}
+        {#if RibLayer}<RibLayer d={t.placed.strand} of="tunnel" />{/if}
         <path
           class="rib"
           class:tunnel-quiet={t.quiet}
@@ -5311,7 +5534,8 @@
           class="cov-g actionable"
           class:on={boundaryCard?.key === d.edge.key}
           role="button"
-          tabindex="0"
+          tabindex={altitude === ZONES ? -1 : 0}
+          aria-hidden={altitude === ZONES ? 'true' : undefined}
           aria-label="Open this boundary: {coverageLabel(d.edge)}"
           onclick={() => openBoundary(d.edge)}
           onpointerenter={() => openBoundary(d.edge)}
@@ -5337,6 +5561,15 @@
             d={halfPath(d.line)}
             style:opacity={filterOn ? dimFor(d.edge.key) : undefined}
           />
+          {#if BoundaryLayer && d.cov === 'dark' && !filterOn}
+            <!-- #1729, #1764: a theme's key beside a dark boundary while no filter is on; the first dark half carries
+                 the words -->
+            <BoundaryLayer
+              key={d.edge.key}
+              mid={halfMid(d.line)}
+              label={darkKeyWords === d.edge.key && !coverageState.unreadable ? { words: DARK_KEY_WORDS, pair: pairName(d.edge.from, d.edge.to) } : null}
+            />
+          {/if}
         </g>
       {/each}
 
@@ -5349,6 +5582,13 @@
              volume ribs keep the place alive. -->
         {#each zones as z, i (z.id)}
           <path class="rib" d={ribPath(i, laneCount)} stroke={LANE_INKS[i % LANE_INKS.length]} stroke-width="2.4" />
+        {/each}
+      {/if}
+
+      <!-- #1729, #1764: a theme's drawing over each lane, in the lane's ink, with its traffic. Nothing here is a button. -->
+      {#if LaneLayer}
+        {#each zones as z, i (z.id)}
+          <LaneLayer zone={z.id} d={ribPath(i, laneCount)} ink={LANE_INKS[i % LANE_INKS.length]} events={z.eventCount} />
         {/each}
       {/if}
 
@@ -5538,6 +5778,7 @@
             {#if door.guide}
               <path class="door-guide" d={door.guide} />
             {/if}
+            {#if DoorLayer}<DoorLayer accepts={door.accepts} gap={door.gap} tunnel={door.tunnel} />{/if}
             <path class="door-post" d={door.posts} />
             <path class="door-post" d={door.leaf} />
             <text class="door-t" x={door.lx} y={door.ly} text-anchor={door.anchor}
@@ -5637,7 +5878,7 @@
                  measured from the box's own top-left, at the mockup's
                  offsets: the dot 13 down and 14 in, the two baselines
                  16 and 30 down (the-whole.html:941-944). -->
-            <rect class="uc-box" x={c.x - c.w / 2} y={c.y - 10} width={c.w} height={CARD_H} rx="9" fill="#170a12" stroke="var(--alarm)" stroke-opacity="0.8" />
+            <rect class="uc-box" x={c.x - c.w / 2} y={c.y - 10} width={c.w} height={CARD_H} rx="9" fill="var(--alarm-card-fill)" stroke="var(--alarm)" stroke-opacity="0.8" />
             <circle cx={c.x - c.w / 2 + 14} cy={c.y + 3} r="3" fill="var(--alarm)" />
             <text class="alarm-t" x={c.x - c.w / 2 + CARD_PAD} y={c.y + 6}>{line1}</text>
             <text class="chip-t" x={c.x - c.w / 2 + CARD_PAD} y={c.y + 20}>{line2}</text>
@@ -5712,7 +5953,7 @@
               }
             }}
           >
-            <rect class="uc-box" x={cx - 150} y="417" width="300" height={CARD_H} rx="9" fill="#170a12" stroke="var(--alarm)" stroke-opacity="0.8" />
+            <rect class="uc-box" x={cx - 150} y="417" width="300" height={CARD_H} rx="9" fill="var(--alarm-card-fill)" stroke="var(--alarm)" stroke-opacity="0.8" />
             <circle cx={cx - 136} cy="430" r="3" fill="var(--alarm)" />
             <text class="alarm-t" x={cx - 124} y="433">{call.head}</text>
             <text class="chip-t" x={cx - 124} y="447">{call.detail} · open ▸</text>
@@ -5763,6 +6004,7 @@
       <g transform="translate(700 68)" class="passive">
         <g class="isl-card">
           <rect class="isl" x="-100" y="-30" width="200" height="60" rx="12" />
+          {#if CardLayer && upperCardLayer}<CardLayer of="internet" x={-100} y={-30} w={200} h={60} />{/if}
           <text x="-82" y="-3" class="n-name">Internet</text>
           {#if zonesState.wanInterface}
             <!-- `ether1 · 203.0.113.7` where the push names the boundary's
@@ -5829,6 +6071,7 @@
                  dashed in the dark ink, and writes how long at the
                  card's right edge -- the host rule, on a tunnel. -->
             <rect class="isl" class:quiet-print={t.quiet} x="-84" y="-28" width="188" height="56" rx="12" />
+            {#if CardLayer && upperCardLayer}<CardLayer of="tunnel" x={-84} y={-28} w={188} h={56} />{/if}
             {#if t.quiet && t.quietFor}
               <text x="100" y="-14" class="n-quiet" text-anchor="end">quiet · {t.quietFor}</text>
             {/if}
@@ -5879,6 +6122,7 @@
                { height: 100px }`, bound here rather than set in CSS so
                the geometry is the attribute the renderer reads. -->
           <rect class="isl waist" x="-128" y="-34" width="256" height={degradedStatement ? 100 : 68} rx="12" />
+          {#if RouterLayer}<RouterLayer others={otherRouters} more={otherRoutersMore} />{/if}
           <text x="-110" y="-6" class="n-name">{primaryDevice?.name ?? 'your router'}</text>
           <text x="-110" y="12" class="n-sub">{waistSub}</text>
           {#if degradedStatement}
@@ -5947,7 +6191,9 @@
                everything inside it is measured from the card's edge
                rather than from round 30's four fixed lane positions. -->
           <g class="isl-card">
-            <rect class="isl" x={-cardHalf} y="0" width={cardW} height="106" rx="12" />
+            <!-- the stroke attribute names the lane's ink for a theme; the stylesheet's .isl stroke is what is drawn -->
+            <rect class="isl" x={-cardHalf} y="0" width={cardW} height="106" rx="12" stroke={ink} />
+            {#if CardLayer && upperCardLayer}<CardLayer of="zone" x={-cardHalf} y={0} w={cardW} h={106} {ink} />{/if}
             <!-- The lane's own ink. Named, because the card now holds a
                  row of host dots too and "the card's circles" stopped
                  being one thing. -->
@@ -5972,10 +6218,15 @@
                    Every dot is the reach's door (#626) -- clicking it
                    recentres on that host rather than opening the zone --
                    and hovering it opens the host's card. -->
+              {@const rowDots = topoOptions?.hostRow || HostLayer ? row.dots.map(hostRowDot) : null}
+              {@const places = hostPlaces(row, rowDots)}
               <g class="hostrow" clip-path="url(#{uid}-hosts)">
                 {#each row.dots as d, di (d.key)}
                   {@const w = nodeWarnings(d.ip)}
                   {@const dotNb = hostOffBaseline(d.ip)}
+                  {@const place = places[di] ?? { cx: hostDotX(di), cy: HOST_DOT_Y, end: R2(hostDotX(di) + hostDotR) }}
+                  {@const hx = place.cx}
+                  {@const hy = place.cy}
                   <!-- Under a filter only the hosts in the answer stay
                        lit; the rest recede without leaving the card
                        (#1018). A dot is never removed -- "2 of 12" is a
@@ -6004,12 +6255,13 @@
                     onblur={releaseHostCard}
                   >
                     <title>{hostDotLabel(d)}</title>
+                    {#if HostLayer && rowDots}<HostLayer dot={rowDots[di]} {place} />{/if}
                     <circle
                       class="h-dot"
                       class:quiet={d.presence === 'quiet'}
                       class:intended={d.presence === 'intended'}
-                      cx={hostDotX(di)}
-                      cy={HOST_DOT_Y}
+                      cx={hx}
+                      cy={hy}
                       r={hostDotR}
                       fill={d.presence === 'live' ? ink : undefined}
                     />
@@ -6018,7 +6270,7 @@
                          its place on the map and says only that nothing
                          has been heard from it. -->
                     {#if d.presence === 'quiet'}
-                      <circle class="h-foot" cx={hostDotX(di)} cy={HOST_DOT_Y} r={hostDotR + 2} />
+                      <circle class="h-foot" cx={hx} cy={hy} r={hostDotR + 2} />
                     {/if}
                     <!-- Flagged: a halo that hugs the dot and throbs in
                          place. It never pulses outward (owner,
@@ -6028,7 +6280,7 @@
                          an open flag and never otherwise (#981): there
                          is no pill in front of it. -->
                     {#if w.flagCount > 0}
-                      <circle class="h-halo" cx={hostDotX(di)} cy={HOST_DOT_Y} r={hostDotR + 1.5} />
+                      <circle class="h-halo" cx={hx} cy={hy} r={hostDotR + 1.5} />
                     {/if}
                     <!-- The roll-up reaches the dot too (DESIGN.md's
                          "a road, rib or host dot is as bright as the
@@ -6042,27 +6294,32 @@
                          on ribs -- so this is DESIGN.md's rule applied
                          where the mockup is silent. -->
                     {#if dotNb}
-                      <circle class="h-nb" cx={hostDotX(di)} cy={HOST_DOT_Y} r={hostDotR + (w.flagCount > 0 ? 3.5 : 1.5)} />
+                      <circle class="h-nb" cx={hx} cy={hy} r={hostDotR + (w.flagCount > 0 ? 3.5 : 1.5)} />
                     {/if}
                     <!-- Watched: the same purple this screen already uses
                          for watchers, drawn whenever something watches
                          this host (#981). -->
                     {#if w.watchCount > 0}
-                      <circle class="h-watch" cx={hostDotX(di)} cy={HOST_DOT_Y} r={hostDotR + 2.5} />
+                      <circle class="h-watch" cx={hx} cy={hy} r={hostDotR + 2.5} />
                     {/if}
                     <!-- Seen serving (#1320): a hollow ring in the same
                          dim ink h-watch uses, never the alarm colour --
                          a fact, not a warning, so it does not pulse. -->
                     {#if servingOn && servingState.hosts.has(d.ip)}
-                      <circle class="h-serve" cx={hostDotX(di)} cy={HOST_DOT_Y} r={hostDotR + 2.5} />
+                      <circle class="h-serve" cx={hx} cy={hy} r={hostDotR + 2.5} />
                     {/if}
                     {#if hostCard?.key === d.key}
-                      <circle class="h-open" cx={hostDotX(di)} cy={HOST_DOT_Y} r={hostDotR + 4} />
+                      <circle class="h-open" cx={hx} cy={hy} r={hostDotR + 4} />
                     {/if}
                   </g>
                 {/each}
                 {#if row.more > 0}
-                  <text class="c-label more" x={hostDotX(row.dots.length) - 4} y={HOST_DOT_Y + 4}>+{row.more}</text>
+                  {@const last = topoOptions?.hostRow ? places[places.length - 1] : null}
+                  <text
+                    class="c-label more"
+                    x={last ? last.end + 4 : hostDotX(row.dots.length) - 4}
+                    y={last ? last.cy + 4 : HOST_DOT_Y + 4}>+{row.more}</text
+                  >
                 {/if}
               </g>
               <!-- The count line: how many hosts the lane has, and how
@@ -6525,6 +6782,7 @@
               }
             }}
           >
+            {#if topoPane && fc.d.dark}<title>{ZONES_DARK_WORDS}</title>{/if}
             <rect
               class="gf-plate"
               x={-fc.gr}
@@ -6534,6 +6792,11 @@
               rx="10"
               stroke={LANE_INKS[fc.d.ink % LANE_INKS.length]}
             />
+            <!-- a theme's drawing over the plate: the zones stop's cards at zones, the lanes' and the upper cards above it,
+                 each kept through the stop's fade out (cardLinger) -->
+            {#if CardLayer && planCardLayer}
+              <CardLayer of="plan" x={-fc.gr} y={-fc.gh / 2} w={fc.gr * 2} h={fc.gh} ink={LANE_INKS[fc.d.ink % LANE_INKS.length]} dark={fc.d.dark} />
+            {/if}
             <text class="n-name" x={-fc.gr + 12} y={-fc.gh / 2 + 18}>{fc.d.name}</text>
             <text class="n-cidr" x={-fc.gr + 12} y={-fc.gh / 2 + 32}>{fc.d.cidr ?? CIDR_FALLBACK}</text>
             <!-- Round 49: `name · subnet`, and the zones stop's own
@@ -6553,22 +6816,7 @@
          frame reads 100 %; clicking returns to the fitted frame. Hidden
          under a reach, where the map is a blurred backdrop whose one
          affordance is surfacing. -->
-    {#if !reach}
-      <button
-        type="button"
-        class="fitchip"
-        bind:this={fitChipEl}
-        class:hand={mapView !== null}
-        aria-label={mapView !== null ? 'Zoomed by hand — fit the whole map' : 'The whole map, fitted'}
-        title={mapView !== null ? 'zoomed by hand — click to fit the whole map' : 'the whole map, fitted'}
-        onclick={(e) => {
-          e.stopPropagation()
-          fitMap()
-        }}
-      >
-        <span class="z">{mapZoom}%</span><span class="sep"></span><span class:dimt={mapView === null}>⤢ fit</span>
-      </button>
-    {/if}
+    {#if !topoPane}{@render fitChip()}{/if}
     {#if reach}
       <!-- The ascend control (#682, ported from the scene): inside the
            map's own flow, top-left of the stage -- not a fixed pill
@@ -7027,7 +7275,7 @@
          the same card furniture as the boundary's, on the same shared
          placement, because a host and a boundary are read the same way
          -- hover to open, pin to keep. -->
-    {#if hostCardPlace}
+    {#if hostCardPlace && topoOptions?.leader !== false}
       <svg class="leader" aria-hidden="true">
         <path
           d="M{hostCardPlace.from.x} {hostCardPlace.from.y}L{hostCardPlace.to.x} {hostCardPlace.to.y}"
@@ -7039,7 +7287,7 @@
       </svg>
     {/if}
     <div
-      class="card"
+      class="card host-card"
       class:pinned={hostCardPinned}
       class:placed={hostCardPlace !== null}
       style={hostCardPlace ? `left:${R2(hostCardPlace.left)}px;top:${R2(hostCardPlace.top)}px` : undefined}
@@ -7490,38 +7738,72 @@
     </div>
   {/if}
 
+  {#snippet fitChip()}
+    {#if !reach}
+      <button
+        type="button"
+        class="fitchip"
+        bind:this={fitChipEl}
+        class:hand={mapView !== null}
+        aria-label={mapView !== null ? 'Zoomed by hand — fit the whole map' : 'The whole map, fitted'}
+        title={mapView !== null ? 'zoomed by hand — click to fit the whole map' : 'the whole map, fitted'}
+        onclick={(e) => {
+          e.stopPropagation()
+          fitMap()
+        }}
+      >
+        <span class="z">{mapZoom}%</span><span class="sep"></span><span class:dimt={mapView === null}>⤢ fit</span>
+      </button>
+    {/if}
+  {/snippet}
+  {#snippet altitudeBar()}
   <!-- The altitude slider (#648, concept T; named ends #682; joined to
        the city #869): one quiet axis at the map's foot, its two
        extremes named ("clients" ... "street", the city's own far
        stop), a tiny symbol per stop between them -- the city, centred
        and the default, wears the diamond -- click anywhere on the line
        to jump. With the city off (#1623) it ends at "zones". -->
-  <div class="altitude">
-    <span class="alt-end">clients</span>
-    <span class="alt-track" class:short={!cityViewState.enabled}>
-      <!-- A real range input: native click-anywhere-to-jump and arrow-key
-           stepping for free, an implicit slider role, no hand-rolled a11y
-           to get wrong. The stops are a purely decorative overlay -- the
-           input underneath is what's operable. -->
-      <input
-        class="alt-range"
-        type="range"
-        min="0"
-        max={stops.length - 1}
-        step="1"
-        value={altitude}
-        oninput={onAltitudeInput}
-        aria-label="Altitude: {stops.join(', ')}"
-        aria-valuetext={ALTITUDE_LABELS[altitude]}
-      />
-      <div class="alt-ticks" aria-hidden="true">
-        {#each stops as label (label)}
-          <i class="tick" class:on={ALTITUDE_LABELS[altitude] === label} class:diamond={label === 'city'}></i>
-        {/each}
-      </div>
-    </span>
-    <span class="alt-end">{stops[stops.length - 1]}</span>
-  </div>
+    <div class="altitude">
+      <span class="alt-end">clients</span>
+      <span class="alt-track" class:short={!cityViewState.enabled}>
+        <!-- A real range input: native click-anywhere-to-jump and arrow-key
+             stepping for free, an implicit slider role, no hand-rolled a11y
+             to get wrong. The stops are a purely decorative overlay -- the
+             input underneath is what's operable. -->
+        <input
+          class="alt-range"
+          type="range"
+          min="0"
+          max={stops.length - 1}
+          step="1"
+          value={altitude}
+          oninput={onAltitudeInput}
+          aria-label="Altitude: {stops.join(', ')}"
+          aria-valuetext={ALTITUDE_LABELS[altitude]}
+        />
+        <div class="alt-ticks" aria-hidden="true">
+          {#each stops as label (label)}
+            <i class="tick" class:on={ALTITUDE_LABELS[altitude] === label} class:diamond={label === 'city'}></i>
+          {/each}
+        </div>
+      </span>
+      <span class="alt-end">{stops[stops.length - 1]}</span>
+    </div>
+  {/snippet}
+  <!-- #1729: under Glass everything behind the router lies under one pane, its top rim at the router's own height; the
+       altitude sits at its lower left and the zoom at its lower right. Atlas II keeps both where they were. -->
+  {#if topoPane}
+    <div class="topo-under" class:topo-pane={cityStop === null} bind:this={underEl}>
+      {#if cityStop === null && altitude === ZONES && zonesDark}
+        <!-- #1748: the zones plan's one key for a dark card, at the pane's top left, above the plan's own inset -->
+        <span class="zones-key"><i class="zones-key-swatch" aria-hidden="true"></i>{ZONES_DARK_WORDS}</span>
+      {/if}
+      {#if cityStop === null}{@render fitChip()}{/if}
+      {@render altitudeBar()}
+    </div>
+  {:else}
+    {@render altitudeBar()}
+  {/if}
 
   {#if nodeCard}
     <!-- The node info card (#648, rounds 22-23): a small glass card --
@@ -8031,7 +8313,7 @@
   }
 
   .ghost-lane.broken .gisl {
-    filter: drop-shadow(0 0 6px rgba(255, 84, 112, 0.35));
+    filter: drop-shadow(0 0 6px var(--alarm-glow-soft));
   }
 
   /* The lane dot is a ring, not a disc: the lane is a place that was,
@@ -8172,7 +8454,7 @@
   .redge.alarm {
     stroke: var(--alarm);
     opacity: 0.85;
-    filter: drop-shadow(0 0 6px rgba(255, 84, 112, 0.45));
+    filter: drop-shadow(0 0 6px var(--alarm-glow-strong));
   }
 
   .edge-bar.alarm-bar {
@@ -8295,7 +8577,7 @@
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: 10px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 10px 30px var(--shadow-card);
     font: 10.5px var(--font-mono);
     color: var(--fg-muted);
   }
@@ -8392,7 +8674,7 @@
 
   .card .sw.nb {
     background: var(--accept);
-    box-shadow: 0 0 0 2px rgba(62, 207, 126, 0.3);
+    box-shadow: 0 0 0 2px var(--accept-ring);
   }
 
   .card .s.es {
@@ -9038,7 +9320,7 @@
 
   .strand.refused {
     opacity: 0.75;
-    filter: drop-shadow(0 0 5px rgba(255, 84, 112, 0.4));
+    filter: drop-shadow(0 0 5px var(--alarm-glow));
   }
 
   /* The pointer's target: a strand is drawn as thin as 1.3px when it is
@@ -9085,7 +9367,7 @@
   }
 
   .cluster {
-    fill: var(--glass);
+    fill: var(--bg-veil);
     stroke: var(--hair-2);
   }
 
@@ -9303,7 +9585,7 @@
      -- the same fix the edge chips needed in #715 -- or the strands
      underneath read straight through it. --bg-elevated is that opaque
      ground everywhere else in this file already uses for the same
-     reason (see the edge-plate rule above); .node-card's --glass +
+     reason (see the edge-plate rule above); .node-card's --bg-veil +
      backdrop-filter is deliberately not reused here, since a blur still
      lets shapes and motion read through at the panel's edges. */
   .dial-panel {
@@ -9319,7 +9601,7 @@
     background: var(--bg-elevated);
     border: 1px solid var(--hair-2);
     border-radius: 10px;
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 14px 36px var(--shadow-menu);
     padding: 4px;
   }
 
@@ -9464,8 +9746,14 @@
      replaced -- left visible here, they painted across the ground
      plan's river and roads at the same stop, unreconciled with its
      coordinates. Still shown at clients/services, where the old
-     lane-card drawing they belong to is what's on screen. */
+     lane-card drawing they belong to is what's on screen. #1748: the
+     services drawing's lane links and flows (Glass) and its coverage
+     halves (both themes; the dark key hung on one, and each was a live
+     button over the plan) go with them. */
   .camera.cam-zones .isl-card,
+  .camera.cam-zones .lane-link,
+  .camera.cam-zones .lane-flow,
+  .camera.cam-zones .cov-g,
   .camera.cam-zones .detail,
   .camera.cam-zones .rib,
   .camera.cam-zones .rib-ghost,
@@ -9675,11 +9963,15 @@
 
   /* --- the depth layers (#699) and the zones stop's flat ground plan
      (#852, #869) ------------------------------------------------------ */
+  /* Ground, never a control: it paints after the router card, so under
+     Glass (whose router words move onto it) it took the click meant for
+     "Run setup ▸" (#1757). */
   .gf-river {
     fill: var(--fg-dim);
     fill-opacity: 0.08;
     stroke: var(--fg-dim);
     stroke-opacity: 0.3;
+    pointer-events: none;
   }
 
   /* #989: a hairline in the dim ink, no arrow -- it means "this subnet
@@ -9889,12 +10181,12 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    background: var(--glass);
+    background: var(--bg-veil);
     backdrop-filter: blur(10px);
     border: 1px solid var(--hair-2);
     border-radius: 10px;
     padding: 12px 14px;
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 14px 36px var(--shadow-menu);
   }
 
   .nc-close {

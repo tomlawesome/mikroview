@@ -13,9 +13,10 @@
 #      what the Go API types generate (#1530).
 #   3. go test ./... -- even for a frontend-only change, because
 #      injection_sinks_test.go scans frontend/src as text.
-#   4. svelte-check against ./tsconfig.app.json, exactly as `make test`
-#      runs it. The default tsconfig.json is a solution file with no
-#      "include", so pointing at it reports 0 errors having checked nothing.
+#   4. `npm run check:svelte`, exactly as `make test` runs it, so the
+#      tsconfig is chosen by one rule. The default tsconfig.json is a
+#      solution file with no "include", so pointing at it reports 0 errors
+#      having checked nothing.
 #
 # Usage: scripts/precheck.sh [--dry-run]
 #   --dry-run   print each command prefixed "+ " and run nothing.
@@ -60,7 +61,10 @@ echo "+ go run ./scripts/apitypes -check"
 echo "+ go test ./..."
 [ "$DRY" = 1 ] || go test ./...
 
-echo "+ cd frontend && npx svelte-check --tsconfig ./tsconfig.app.json"
-[ "$DRY" = 1 ] || (cd frontend && npx svelte-check --tsconfig ./tsconfig.app.json)
+# Delegate to the package script so the tsconfig is chosen by the one rule
+# `make test` uses (tsconfig.app.json when node_modules/@glass/mikroview is
+# installed, else tsconfig.app.nopack.json).
+echo "+ cd frontend && npm run check:svelte"
+[ "$DRY" = 1 ] || (cd frontend && npm run check:svelte)
 
 [ "$DRY" = 1 ] || echo "precheck: all passed"

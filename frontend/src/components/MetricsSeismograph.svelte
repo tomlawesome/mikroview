@@ -27,7 +27,7 @@
   // one. The SVG is sized in real CSS pixels from the measured box (see
   // lib/pixelGrid.svelte.ts) rather than stretched from a viewBox, which
   // is what the record's "sharp" clause asks for.
-  import { beforeCounting, scaleFor, type MetricsHour } from '../lib/metricsSeries'
+  import { beforeCounting, perMinuteTotals, scaleFor, type MetricsHour } from '../lib/metricsSeries'
   import { dprState, snapFill, snapLine } from '../lib/pixelGrid.svelte'
   import { countingNote } from '../lib/provenance'
   import { formatHM } from '../lib/format'
@@ -136,7 +136,7 @@
   const dpr = $derived(dprState.value)
 
   const n = $derived(hour.axis.length)
-  const plotX0 = $derived(LEFT)
+  const plotX0 = LEFT
   const plotX1 = $derived(width - RIGHT)
 
   // Half the drum's own drawable band: how far the outer stroke reaches
@@ -151,16 +151,10 @@
   // against the same ceiling the outer half does, never a scale of its
   // own -- otherwise a quiet minute's refused sliver could draw taller
   // than its own total.
-  const totals = $derived(
-    n === 0 ? [] : Array.from({ length: n }, (_, i) => hour.traffic.reduce((a, s) => a + s.values[i], 0)),
-  )
-  const refused = $derived(
-    n === 0
-      ? []
-      : Array.from({ length: n }, (_, i) =>
-          hour.traffic.filter((s) => s.ink === 'refused').reduce((a, s) => a + s.values[i], 0),
-        ),
-  )
+  // #1749: lib/metricsSeries' per-minute totals, the same a theme's own seismograph reads.
+  const perMinute = $derived(perMinuteTotals(hour))
+  const totals = $derived(perMinute.traffic)
+  const refused = $derived(perMinute.refused)
   const scale = $derived(scaleFor(totals))
 
   // What the gutter prints as "now": the brink minute's own figures, the
@@ -185,6 +179,7 @@
   // minute's own label; otherwise it starts there and runs across the
   // counted paper's foot, which in that case is the wide side.
   const noteFitsLeft = $derived(note !== null && noteX - plotX0 > note.length * NOTE_CHAR_W + 32)
+  const noteY = $derived(height - BOTTOM + 18)
 
   function halfOf(value: number): number {
     return Math.max(MIN_HALF, (value / scale) * drumHalf)
@@ -284,7 +279,7 @@
         <text
           class="time note"
           x={noteFitsLeft ? snapFill(noteX - 6, dpr) : snapFill(noteX + 6, dpr)}
-          y={height - BOTTOM + 18}
+          y={noteY}
           text-anchor={noteFitsLeft ? 'end' : 'start'}>{note}</text
         >
       {/if}

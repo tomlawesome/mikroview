@@ -16,6 +16,46 @@ rewritten.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-18
+
+### Added
+
+- **The Glass theme** (#492, #1765, ADR-0008). A second look for the whole
+  interface, chosen in Settings and applied without reloading the page: a
+  drawn background you pick from, panes that bend what is behind them, a dock
+  that tucks away when you are not using it, and your own background picture
+  if you would rather. The built-in look is unchanged and stays the default.
+
+  The theme is not part of MikroView. It is a separate package the release
+  bundles, under its own licence, so nothing about it is covered by
+  MikroView's AGPL. Choosing it needs nothing installed — it is already in
+  the image.
+
+  There is no user documentation for its controls yet (#1773, #1692). Known
+  rough edge: under this theme the line-detail panel stutters briefly as it
+  opens and closes, where the built-in look does not (#1758).
+
+- **A background picture of your own** (#1684, #1685). Upload one in
+  Settings; it is stored per account and served from `/api/me/background`.
+
+### Changed
+
+- **CI blocks a release only on what would be bad to release** (owner
+  decision, 2026-12-18). Linters, duplicate-code and unused-export counts,
+  static-analysis advisories, documentation drift and the flake log still run
+  on every pipeline and still report, but no longer hold a release. Secrets
+  and personal data, a licence we cannot ship, a known fixable vulnerability
+  in the published image or binary, code that does not build, run or install,
+  behaviour broken for a user, and a wrong release version still block.
+
+- **Firefox and WebKit are no longer checked** (owner decision, 2026-12-18).
+  `MV_BROWSER` still selects an engine for a run by hand; CI drives Chromium.
+
+### Fixed
+
+- Superseded pipelines now cancel themselves instead of running to completion
+  on a shared runner.
+
 ## [0.8.0] - 2026-12-14
 
 ### Breaking changes
@@ -41,6 +81,13 @@ rewritten.
 
 ### Added
 
+- **Themes can arrive as a package** (#1692, #1765). Settings offers Atlas II
+  and whatever theme pack the build has installed, each applying at once with
+  no reload; a pack brings its own screens, its own controls under Theme and
+  its own places dock, and keeps your choice and your background picture with
+  your account. A build from the public source installs no pack, offers Atlas
+  II alone, and fetches nothing of a theme it does not have. Atlas II stays
+  the default.
 - **Firewall and port-forward rules scoped by `in-interface-list` are now judged
   by the doors panel** (#1548). The push carries `/interface/list/member`
   (re-paste the script to send it). A rule whose list holds the WAN interface

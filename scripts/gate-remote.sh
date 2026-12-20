@@ -47,6 +47,10 @@ SHARDS="${MV_SHARDS:-}"
 # four and hoping four browsers' worth of contention did not change the
 # answer. Mutually exclusive with --shards.
 SHARD="${MV_SHARD:-}"
+# --theme-leg <id>|pack / MV_THEME_LEG, --theme-variant <name> / MV_THEME_VARIANT:
+# a theme pack's leg (#1692, #1764), checked by scripts/run-scenarios.sh --leg below.
+THEME_LEG="${MV_THEME_LEG:-}"
+THEME_VARIANT="${MV_THEME_VARIANT:-}"
 KEEP=0
 # --wait / MV_GATE_WAIT: poll for the lock instead of refusing (#811).
 WAIT="${MV_GATE_WAIT:-0}"
@@ -58,11 +62,13 @@ while [ $# -gt 0 ]; do
     --browser) BROWSER="$2"; shift 2 ;;
     --shards)  SHARDS="$2"; shift 2 ;;
     --shard)   SHARD="$2"; shift 2 ;;
+    --theme-leg)     THEME_LEG="$2"; shift 2 ;;
+    --theme-variant) THEME_VARIANT="$2"; shift 2 ;;
     --host)    HOST="$2"; shift 2 ;;
     --keep)    KEEP=1; shift ;;
     --wait)    WAIT=1; shift ;;
     -h|--help)
-      echo "usage: scripts/gate-remote.sh [--browser chromium|firefox|webkit] [--shards N | --shard i/N] [--host NAME] [--keep] [--wait]"
+      echo "usage: scripts/gate-remote.sh [--browser chromium|firefox|webkit] [--shards N | --shard i/N] [--theme-leg <id>|pack [--theme-variant <name>]] [--host NAME] [--keep] [--wait]"
       exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -89,6 +95,57 @@ if [ -n "$SHARDS" ] && [ -n "$SHARD" ]; then
   echo "--shards runs every slice at once and --shard runs one; pick one" >&2
   exit 2
 fi
+LEG_ENV=""
+if [ -n "$THEME_LEG" ]; then
+  # Refuse a leg or variant no installed pack has before anything reaches the host, where this tree can tell (it
+  # carries theme-pack-live.mjs); otherwise the host's run-scenarios.sh refuses it the same way, exit 2.
+  if [ -f "$(git rev-parse --show-toplevel)/frontend/scripts/theme-pack-live.mjs" ]; then
+    MV_THEME_LEG="$THEME_LEG" MV_THEME_VARIANT="$THEME_VARIANT" "$(dirname "${BASH_SOURCE[0]}")/run-scenarios.sh" --leg >/dev/null || exit 2
+  fi
+  LEG_ENV="MV_THEME_LEG=$THEME_LEG${THEME_VARIANT:+ MV_THEME_VARIANT=$THEME_VARIANT}"
+fi
+# #1764, #1765: the container's `npm ci` has no npmrc for the @glass scope, so the private packages the theme pack
+# needs -- the pack itself and the engine under it -- never install there, and no registry credential may go to this
+# host. On a leg, pack each of them that is installed locally, ship the tarballs with the work, and
+# `npm install --no-save` them after `npm ci` (package.json and the lock stay untouched). Refuse before any host call.
+ENGINE_TGZ=""
+ENGINE_PACK_DIR=""
+ENGINE_INSTALL=""
+if [ -n "$THEME_LEG" ]; then
+  PACK_ROOT="$(git rev-parse --show-toplevel)/frontend/node_modules"
+  PACK_NAMES=""
+  for name in @glass/mikroview @glass/engine; do
+    [ -f "$PACK_ROOT/$name/package.json" ] && PACK_NAMES="$PACK_NAMES $name"
+  done
+  if [ -z "$PACK_NAMES" ]; then
+    echo "--theme-leg needs the theme pack installed locally (frontend/node_modules/@glass/mikroview, and @glass/engine under it); run npm ci in frontend/ with registry access first" >&2
+    exit 2
+  fi
+  ENGINE_PACK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/gate-packs.XXXXXX")"
+  for name in $PACK_NAMES; do
+    # --ignore-scripts: what is packed here is an *installed* copy, and the published package's own prepack/postpack
+    # pair is written for its source checkout -- prepack copies a LICENSE from two folders up, which does not exist in
+    # node_modules, so it fails and npm writes no tarball at all, and postpack would delete the installed LICENSE and
+    # leave a dangling link behind it. Skipping them packs the installed tree exactly as it stands, which is what this
+    # tree resolved, what the lock pins and what the local run tested: honest about what it ships to the host.
+    # Taken in two steps, not `npm pack ... | tail -n1`: with `set -o pipefail` that pipeline's failure ends the script
+    # at the assignment, so the message below could never be printed and a failed pack left only npm's own stderr.
+    tgz=""
+    if packed="$(npm pack "$PACK_ROOT/$name" --ignore-scripts --silent --pack-destination "$ENGINE_PACK_DIR")"; then
+      tgz="$(printf '%s\n' "$packed" | tail -n1)"
+    fi
+    if [ -z "$tgz" ] || [ ! -f "$ENGINE_PACK_DIR/$tgz" ]; then
+      rm -rf "$ENGINE_PACK_DIR"
+      echo "npm pack of $name produced no tarball" >&2
+      exit 2
+    fi
+    # ci-gate (uid 10001) must be able to read it inside the container.
+    chmod a+r "$ENGINE_PACK_DIR/$tgz"
+    ENGINE_TGZ="${ENGINE_TGZ:+$ENGINE_TGZ }$tgz"
+  done
+  ENGINE_INSTALL="&& HOME=/home/ci-gate npm install --no-save"
+  for tgz in $ENGINE_TGZ; do ENGINE_INSTALL="$ENGINE_INSTALL /work/$tgz"; done
+fi
 if [ -n "$SHARDS" ]; then
   GATE_TARGET="MV_SHARDS=$SHARDS live-check-sharded"
 elif [ -n "$SHARD" ]; then
@@ -99,7 +156,7 @@ else
   GATE_TARGET="live-check"
 fi
 
-echo "==> gate on $HOST, engine $BROWSER${SHARDS:+, $SHARDS shards}${SHARD:+, slice $SHARD alone}, from $REF ($(git rev-parse --short HEAD))"
+echo "==> gate on $HOST, engine $BROWSER${SHARDS:+, $SHARDS shards}${SHARD:+, slice $SHARD alone}${LEG_ENV:+, $LEG_ENV}, from $REF ($(git rev-parse --short HEAD))"
 
 # A dirty tree would run code that is not what gets pushed, and the run would
 # claim to have tested a commit it did not. Refuse rather than mislead.
@@ -122,6 +179,7 @@ fi
 # shellcheck disable=SC2317  # only invoked indirectly, via 'trap release_lock EXIT' below
 release_lock() {
   local status=$?
+  [ -z "$ENGINE_PACK_DIR" ] || rm -rf "$ENGINE_PACK_DIR"
   ssh "$HOST" 'rm -rf ~/gate-lock' >/dev/null 2>&1 || true
   exit "$status"
 }
@@ -152,6 +210,8 @@ exit 1
 LOCK_ACQUIRE="${LOCK_ACQUIRE//HOST_PLACEHOLDER/$HOST}"
 
 echo "==> taking the gate lock on $HOST"
+# shellcheck disable=SC2064
+trap '[ -z "$ENGINE_PACK_DIR" ] || rm -rf "$ENGINE_PACK_DIR"' EXIT
 if ! ssh "$HOST" "$LOCK_ACQUIRE" <<<"$OWNER_INFO"; then
   if [ "$WAIT" -ne 1 ]; then
     echo "==> exiting 75 (lock held) -- pass --wait or set MV_GATE_WAIT=1 to queue instead" >&2
@@ -204,6 +264,12 @@ docker build -q -f live-check.Dockerfile -t mv-gate:local . >/dev/null'
 echo "==> checking out and building the image (cached after the first run)"
 ssh "$HOST" "$RECLAIM
 $CHECKOUT_AND_BUILD"
+if [ -n "$ENGINE_TGZ" ]; then
+  echo "==> shipping the local theme-pack tarballs ($ENGINE_TGZ)"
+  for tgz in $ENGINE_TGZ; do
+    scp -q "$ENGINE_PACK_DIR/$tgz" "$HOST:gate-work/$tgz"
+  done
+fi
 
 echo "==> running the gate (35-50 minutes unsharded; about 36 divided by the shard count plus the standalone scripts, sharded)"
 # --user 0 then dropping to ci-gate inside is deliberate, and is what the
@@ -220,8 +286,8 @@ ssh "$HOST" "set -eu
     set -e
     useradd -m -u 10001 ci-gate
     chown -R ci-gate:ci-gate /work
-    su ci-gate -c \"cd /work/frontend && HOME=/home/ci-gate npm ci\"
-    su ci-gate -c \"cd /work && HOME=/home/ci-gate MV_BROWSER=$BROWSER make $GATE_TARGET\"
+    su ci-gate -c \"cd /work/frontend && HOME=/home/ci-gate npm ci $ENGINE_INSTALL\"
+    su ci-gate -c \"cd /work && HOME=/home/ci-gate MV_BROWSER=$BROWSER $LEG_ENV make $GATE_TARGET\"
   '
   gate_rc=\$?
   set -e

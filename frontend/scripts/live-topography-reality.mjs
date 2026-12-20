@@ -13,7 +13,7 @@
 // Self-contained: pushes its own address and filter-rule tables whole,
 // including the extra lane and the never-exercised rule the ghost needs.
 
-import { session, check, done, feedRaw, feedSyslog as syslog, eventsTotal, waitForEventsTotal, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH } from './live-browser.mjs'
+import { session, check, done, feedRaw, feedSyslog as syslog, eventsTotal, waitForEventsTotal, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH, dockOut } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -116,12 +116,13 @@ await waitForEventsTotal(page, beforeFeed + allLines.length)
 // (zonesState/policyState/etc, gated on appState.devices) fires fresh on
 // this first navigation -- the honest "first load" path, with no reload
 // needed to see the tables and events pushed above.
+await dockOut(page)
 await page.click('.rail-name >> text=Topography')
 // #869: off the city default and onto zones before waiting on anything
 // the 2D map draws -- see the coverage scenario for the full note.
-await page.waitForSelector('[data-card="topography"] .altitude input[type="range"]', { timeout: 10000 })
-await page.locator('[data-card="topography"] .altitude input[type="range"]').fill('2')
-await page.waitForSelector('[data-card="topography"] .redge', { timeout: 10000 })
+await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 10000 })
+await page.locator('.card[data-card="topography"] .altitude input[type="range"]').fill('2')
+await page.waitForSelector('.card[data-card="topography"] .redge', { timeout: 10000 })
 // The first `.redge` paints as soon as `appState.events` has landed;
 // `ghostIntents` also needs `policyState.edges` from its own separate
 // fetch. A fixed settle here once stood in for that fetch's own
@@ -133,14 +134,14 @@ await page.waitForSelector('[data-card="topography"] .redge', { timeout: 10000 }
 // the card is mounted, so this resolves the moment the fetch finishes
 // rather than timing out; the ghost-count check below still fails
 // honestly if the edge never arrives.
-await page.waitForSelector('[data-card="topography"] .gedge', { timeout: 10000 }).catch(() => {})
+await page.waitForSelector('.card[data-card="topography"] .gedge', { timeout: 10000 }).catch(() => {})
 
 // SVG geometry-box visibility lies for lines (live-check skill), so
 // presence and text carry the assertions.
-const alarmCount = await page.locator('[data-card="topography"] .redge.alarm').count()
+const alarmCount = await page.locator('.card[data-card="topography"] .redge.alarm').count()
 check(alarmCount >= 1, `the unplanned flow spends the saturated colour (${alarmCount} alarm edge)`)
 
-const badges = await page.locator('[data-card="topography"] [class*="edge-badge"]').allTextContents()
+const badges = await page.locator('.card[data-card="topography"] [class*="edge-badge"]').allTextContents()
 // f2451cc (#897 item 2): the busiest unplanned pair no longer draws a
 // pill at all -- it escalates into its own `.unplanned-card`, labelled
 // in the card's own words ("UNPLANNED · from -> to ..."). With only one
@@ -148,7 +149,7 @@ const badges = await page.locator('[data-card="topography"] [class*="edge-badge"
 // word never appears among the ordinary `[class*="edge-badge"]` pills;
 // it has to be read off the card too, case-insensitively (the card
 // shouts it, the pills murmur it lower-case).
-const escalatedCard = await page.locator('[data-card="topography"] .unplanned-card').allTextContents()
+const escalatedCard = await page.locator('.card[data-card="topography"] .unplanned-card').allTextContents()
 const labels = [...badges, ...escalatedCard]
 check(
   labels.some((b) => b.toLowerCase().includes('unplanned')),
@@ -159,7 +160,7 @@ check(
   'the refused share is counted where it dies',
 )
 
-const ghostCount = await page.locator('[data-card="topography"] .gedge').count()
+const ghostCount = await page.locator('.card[data-card="topography"] .gedge').count()
 check(ghostCount >= 1, `intent nothing exercised draws as a ghost (${ghostCount})`)
 check(
   badges.some((b) => b.includes('never exercised')),
@@ -174,13 +175,13 @@ check(
 // #852/#869: whichever shape wins, both live in `.detail`, hidden at
 // zones the same way the badges above are -- see the coverage scenario
 // for the full note. Off zones and onto services before touching either.
-await page.locator('[data-card="topography"] .altitude input[type="range"]').fill('1')
-await waitForSettle(page, '[data-card="topography"] .camera')
-const escalated = page.locator('[data-card="topography"] .unplanned-card')
+await page.locator('.card[data-card="topography"] .altitude input[type="range"]').fill('1')
+await waitForSettle(page, '.card[data-card="topography"] .camera')
+const escalated = page.locator('.card[data-card="topography"] .unplanned-card')
 if ((await escalated.count()) > 0) {
   await escalated.first().click()
 } else {
-  await page.click('[data-card="topography"] text.edge-badge.alarm-t >> nth=0')
+  await page.click('.card[data-card="topography"] text.edge-badge.alarm-t >> nth=0')
 }
 await page.waitForFunction(() => location.search.includes('Query=') || location.search.includes('Scope='), null, { timeout: 5000 })
 check(

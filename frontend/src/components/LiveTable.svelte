@@ -5,6 +5,10 @@
   import { authState } from '../lib/auth.svelte'
   import { MAX_RENDERED_ROWS } from '../lib/constants'
   import { formatTime } from '../lib/format'
+  import { ringHolds } from '../lib/ringHolds'
+  import { buildFilterChips } from '../lib/filterChips'
+  import { emptyFilters } from '../lib/types'
+  import { focusFilterBox } from '../lib/filterFocus'
   import { columnState } from '../lib/columns.svelte'
   import { groupModeState } from '../lib/groupMode.svelte'
   import { flagsBySource, groupEvents, drawerEvents, hiddenInDrawer } from '../lib/grouping'
@@ -13,9 +17,11 @@
   import type { ClientEvent, FirewallEvent } from '../lib/types'
   import EventRow from './EventRow.svelte'
   import EventCardMobile from './EventCardMobile.svelte'
-  import EventDetailSheet from './EventDetailSheet.svelte'
+  import LineDetail from './LineDetail.svelte'
+  import { themeLoader } from '../themes/loader.svelte'
   import GhostRows from './GhostRows.svelte'
   import FailureLine from './FailureLine.svelte'
+  import { scrollFades } from '../lib/scrollFades'
   import { wizardState } from '../lib/wizard.svelte'
 
   // Both optional -- default to the live view's own state, so the
@@ -56,6 +62,39 @@
   // ClientEvents (see state.svelte.ts), so `rendered` below is typed
   // FirewallEvent[] too.
   let selectedEvent: FirewallEvent | null = $state(null)
+
+  // #1697 13c (ruling part 2): the chosen line opens as round 76's side panel when the applied theme asks for it
+  // (ThemeParts.lineDetail, decision 7's scene option) on a window that is not a phone and with room to leave the table
+  // 560 px; otherwise the sheet, as it always was. The stage that holds table and panel side by side is there whenever
+  // the theme asks, open or not, so opening the panel never remounts the table; its width decides whether the panel
+  // fits (0, not yet measured, counts as room).
+  const ASIDE_SPAN = 332 // the panel's 320 px and its 12 px gap
+  const TABLE_MIN = 560
+  const uid = $props.id()
+  const detailId = `line-detail-${uid}`
+  let stageWidth = $state(0)
+  const asideWanted = $derived(themeLoader.parts?.lineDetail === 'aside' && !viewportState.isMobile)
+  const asideMode = $derived(asideWanted && (stageWidth === 0 || stageWidth - ASIDE_SPAN >= TABLE_MIN))
+  // What opened the line (its time cell), for focus to go back to on close. The panel holds the line itself, so it
+  // stays right if the row is evicted; focus then goes to the table's first row.
+  let opener: HTMLElement | null = null
+
+  function choose(e: FirewallEvent) {
+    opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    selectedEvent = e
+    // Following stops so the table no longer jumps back to the newest row; the stream is not held (ruling (c)).
+    if (asideMode) appState.stopFollowingForLine()
+  }
+
+  function closeDetail() {
+    const wasAside = asideMode
+    selectedEvent = null
+    // the sheet hands focus back itself (its trap remembers its trigger); the panel is not a dialog, so this does
+    if (!wasAside) return
+    const back = opener?.isConnected ? opener : gridEl?.querySelector<HTMLElement>('.row .time-btn')
+    opener = null
+    back?.focus()
+  }
   let headerEls: (HTMLDivElement | undefined)[] = $state([])
 
   // Column resize, mounted again by round 36 and drawing nothing at
@@ -115,7 +154,8 @@
   )
   const liveRendered = $derived(liveFiltered.slice(-MAX_RENDERED_ROWS))
 
-  // Autoscroll off (issue #232) means "don't move the view", not just
+  // Autoscroll off by the reader's hand (issue #232) means "don't move the
+  // view", not just
   // "don't force-jump to the newest row" -- liveRendered is a sliding
   // window over MAX_RENDERED_ROWS, so once the total exceeds that cap,
   // rows keep falling off one end of this array as new ones arrive at
@@ -126,13 +166,15 @@
   // buffer, not about which end of the screen it happens on.)
   //
   // frozenPool captures the RAW pool (pre-filter, post-age-cutoff) once,
-  // the moment autoscroll turns off -- not the already-filtered/sliced
-  // liveRendered. rendered then re-applies the *current* filters to that
+  // the moment the stream is held (appState.streamHeld) -- not the
+  // already-filtered/sliced liveRendered. Choosing a line in Line detail
+  // turns following off without holding the stream (#1697 13c,
+  // appState.stopFollowingForLine), so that alone freezes nothing. rendered then re-applies the *current* filters to that
   // frozen pool on every filter change, so narrowing/widening the filter
   // while frozen still works, but purely within what was already frozen:
   // an event that arrives after the freeze began can never appear, no
   // matter what the filter does afterward. Releases (frozenPool = null)
-  // once autoscroll turns back on. Distinct from Pause, which also halts
+  // once the hold ends. Distinct from Pause, which also halts
   // the age-based display-duration cutoff and detection-adjacent
   // bookkeeping; this only stops what's on screen from moving.
   //
@@ -149,9 +191,9 @@
   // returns early rather than clearing it -- otherwise merely mounting an
   // unrelated view would release the live view's freeze.
   // appState.streamHeld is the transient hold an open row-anchored
-  // surface takes (see appState.holdStream): it freezes on exactly the
-  // same terms as Autoscroll-off, so the two compose as one condition
-  // here rather than as a second freeze mechanism.
+  // surface takes (see appState.holdStream), composed with the reader's
+  // own Autoscroll-off into the one condition streamHeld reads, rather
+  // than a second freeze mechanism.
   $effect(() => {
     if (!honorAutoscroll) return
     // streamHeld, not autoscroll: #413 holds the stream transiently
@@ -243,7 +285,7 @@
   // refetch that failed leaves the pre-refetch buffer in place -- see
   // refetchWithFilters' own comment) as well as an empty one, and it
   // always outranks every other reading once true.
-  const emptyState = $derived.by((): { kind: 'ghost' } | { kind: 'text'; text: string } | { kind: 'failed'; text: string } => {
+  const emptyState = $derived.by((): { kind: 'ghost' } | { kind: 'text'; text: string } | { kind: 'failed'; text: string } | { kind: 'filtered' } => {
     if (emptyMessage) return { kind: 'text', text: emptyMessage }
     if (appState.fetchFailed) {
       return { kind: 'failed', text: 'Could not load events from the server — this is not a confirmed empty result.' }
@@ -252,7 +294,13 @@
     // exclude -- nothing to do with loading or first run, checked ahead
     // of both so a narrow filter on a healthy, populated buffer never
     // reads as either.
-    if (appState.events.length > 0) return { kind: 'text', text: 'No events match the current filters.' }
+    if (appState.events.length > 0) {
+      // Only when the filter has terms to name: an age cutoff, a frozen
+      // pool or a regex flag with no pattern leaves nothing for the
+      // sentence to say and nothing for the button to clear.
+      if (buildFilterChips(appState.filters, appState.devices).length > 0) return { kind: 'filtered' }
+      return { kind: 'text', text: 'No events match the current filters.' }
+    }
     // Empty because the reader emptied it (round 36's `wipe`). Said
     // before every other empty reading below, all of which would be
     // wrong here -- ghost rows promise lines that are not coming, and
@@ -273,6 +321,10 @@
     // coming to fill them), which is why this only fires while
     // initialLoadDone is still false.
     if (!appState.initialLoadDone) return { kind: 'ghost' }
+    // A filter the server applied (a rule term refetches the buffer) leaves
+    // the buffer empty, not just the view: still a filter hiding everything,
+    // not a silent estate. With nothing held, the sentence drops its duration.
+    if (buildFilterChips(appState.filters, appState.devices).length > 0) return { kind: 'filtered' }
     // Confirmed empty, and no device has ever sent anything -- the
     // sharpest first-run signal available client-side, since it is
     // exactly what running setup (pointing a RouterOS device at
@@ -295,6 +347,19 @@
     }
     return { kind: 'text', text: 'Waiting for events…' }
   })
+
+  // The filtered-empty reading (#1697 13b): what the filter is, what the
+  // buffer holds, and the way out. Terms are the filter chips, "a", "a and b",
+  // "a, b and c"; the last clause says so when the view is held.
+  const emptyTerms = $derived(buildFilterChips(appState.filters, appState.devices))
+  const emptyHolds = $derived(ringHolds(appState.events, 'min'))
+  // Held is a held stream or a pause, not following off: a line chosen in Line detail stops following without
+  // holding the stream (#1697 13c), and a line that matches still arrives.
+  const emptyHeld = $derived(appState.streamHeld || appState.paused)
+  function clearTheFilter() {
+    appState.filters = emptyFilters()
+    focusFilterBox()
+  }
 
   // The open flag(s) each source carries, for the row marker -- what
   // EventRow's ⚑ needs to know whether a row is flagged at all, which
@@ -420,6 +485,21 @@
   })
 </script>
 
+{#snippet emptyBox()}
+  {#if emptyState.kind === 'filtered'}
+    <div class="empty">
+      <div role="status"><h2>No lines match</h2></div>
+      <p>
+        Nothing held {#if emptyHolds}in the last <b>{emptyHolds}</b>{' '}{/if}has {#each emptyTerms as chip, i (chip.key)}{i === 0 ? '' : i === emptyTerms.length - 1 ? ' and ' : ', '}{chip.label} <b>{chip.value}</b>{/each}. {emptyHeld ? 'Held' : 'Still following'}: a line that matches will arrive here.
+      </p>
+      <div><button type="button" onclick={clearTheFilter}>clear the filter</button></div>
+    </div>
+  {:else if emptyState.kind === 'text'}
+    <div class="empty">{emptyState.text}</div>
+  {/if}
+{/snippet}
+
+{#snippet table()}
 <div class="table-wrap">
   {#if viewportState.isMobile}
     <div class="body scrollbar">
@@ -428,7 +508,7 @@
           {event}
           deviceName={deviceName(event.deviceId)}
           dimmed={isDimmed(event)}
-          onOpen={() => (selectedEvent = event)}
+          onOpen={() => choose(event)}
         />
       {/each}
       {#if rendered.length === 0}
@@ -437,13 +517,19 @@
         {:else if emptyState.kind === 'failed'}
           <FailureLine text={emptyState.text} />
         {:else}
-          <div class="empty">{emptyState.text}</div>
+          {@render emptyBox()}
         {/if}
       {/if}
     </div>
   {:else}
-    <div class="body grid-body scrollbar" bind:this={bodyEl}>
-      <div class="grid" bind:this={gridEl} style="grid-template-columns: {columnState.gridTemplate}">
+    <div class="body grid-body scrollbar" bind:this={bodyEl} use:scrollFades>
+      <!-- #1722: --row-cols hands the same template to each EventRow, which is its own grid spanning this one (so
+           it can skip rendering off screen; see EventRow's .row). -->
+      <div
+        class="grid"
+        bind:this={gridEl}
+        style="grid-template-columns: {columnState.gridTemplate}; --row-cols: {columnState.gridTemplate}"
+      >
         <!-- #729: the reader's chosen subset, not the fixed fifteen --
              columnState.visibleColumns already carries Time and Rule
              (pinned, always in it) plus whatever else the chooser in
@@ -499,10 +585,12 @@
               sourceFlags={flagsBySourceMap.get(group.head.srcIp ?? '') ?? []}
               dimmed={isDimmed(group.head)}
               banded={groupStripes.get(group.key) ?? false}
+              selected={selectedEvent?.id === group.head.id}
+              detailId={asideMode && selectedEvent?.id === group.head.id ? detailId : undefined}
               expandable={group.count > 1}
               expanded={openGroups.has(group.key)}
               onToggle={() => toggleGroup(group.key)}
-              onOpen={() => (selectedEvent = group.head)}
+              onOpen={() => choose(group.head)}
             />
             <!-- Gated on group.count > 1 as well as the open flag, matching
                  the `expandable` predicate on the toggle above. The two used
@@ -522,7 +610,9 @@
                   sourceFlags={flagsBySourceMap.get(member.srcIp ?? '') ?? []}
                   dimmed={isDimmed(member)}
                   member
-                  onOpen={() => (selectedEvent = member)}
+                  selected={selectedEvent?.id === member.id}
+                  detailId={asideMode && selectedEvent?.id === member.id ? detailId : undefined}
+                  onOpen={() => choose(member)}
                 />
               {/each}
               {#if hiddenInDrawer(group) > 0}
@@ -547,7 +637,9 @@
               sourceFlags={flagsBySourceMap.get(event.srcIp ?? '') ?? []}
               dimmed={isDimmed(event)}
               banded={rowStripes.get(event.id) ?? false}
-              onOpen={() => (selectedEvent = event)}
+              selected={selectedEvent?.id === event.id}
+              detailId={asideMode && selectedEvent?.id === event.id ? detailId : undefined}
+              onOpen={() => choose(event)}
             />
           {/each}
         {/if}
@@ -558,20 +650,35 @@
         {:else if emptyState.kind === 'failed'}
           <FailureLine text={emptyState.text} />
         {:else}
-          <div class="empty">{emptyState.text}</div>
+          {@render emptyBox()}
         {/if}
       {/if}
     </div>
   {/if}
 
 </div>
+{/snippet}
 
-{#if selectedEvent}
-  <EventDetailSheet
-    event={selectedEvent}
-    deviceName={deviceName(selectedEvent.deviceId)}
-    onClose={() => (selectedEvent = null)}
-  />
+{#if asideWanted}
+  <div class="ld-stage" bind:clientWidth={stageWidth}>
+    {@render table()}
+    {#if selectedEvent && asideMode}
+      <LineDetail
+        mode="aside"
+        id={detailId}
+        event={selectedEvent}
+        deviceName={deviceName(selectedEvent.deviceId)}
+        sourceFlags={flagsBySourceMap.get(selectedEvent.srcIp ?? '') ?? []}
+        onClose={closeDetail}
+      />
+    {/if}
+  </div>
+{:else}
+  {@render table()}
+{/if}
+
+{#if selectedEvent && !asideMode}
+  <LineDetail mode="sheet" event={selectedEvent} deviceName={deviceName(selectedEvent.deviceId)} onClose={closeDetail} />
 {/if}
 
 <style>
@@ -605,6 +712,18 @@
     flex-direction: column;
     min-height: 0;
     background: var(--bg);
+  }
+
+  /* #1697 13c: table and Line detail side by side. The layout snaps when the panel opens or closes (one cut of each
+     pane under Glass, none in between); only the panel's opacity and its contents' transform animate. */
+  .ld-stage {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+  }
+
+  .ld-stage > .table-wrap {
+    min-width: 0;
   }
 
   .body {
@@ -792,5 +911,46 @@
     text-align: center;
     color: var(--fg-dim);
     font-size: 15px;
+  }
+
+  .empty h2 {
+    margin: 0 0 8px;
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--fg);
+  }
+
+  .empty p {
+    margin: 0 auto;
+    max-width: 430px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .empty p b {
+    color: var(--fg);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+
+  .empty button {
+    margin-top: 14px;
+    padding: 6px 12px;
+    border: 1px solid var(--hair-2);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .empty button:hover {
+    border-color: var(--accent);
+  }
+
+  .empty button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
 </style>

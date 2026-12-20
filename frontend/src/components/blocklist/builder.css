@@ -127,7 +127,7 @@
 .wiz .body.wide .keyask .keylabel + .keypass { margin-top: 2px; }
 .wiz .body.wide .keyask .keymint { margin-top: 6px; padding: 4px 12px; font: inherit; color: var(--fg); background: var(--bg-hover); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
 .wiz .body.wide .keyask .keymint:disabled { opacity: 0.5; cursor: default; }
-.wiz .body.wide .warnbox { align-self: stretch; border: 1px solid var(--warn); border-left-width: 3px; background: rgba(242, 138, 30, 0.08); color: var(--fg); padding: 12px 14px; border-radius: 6px; font-size: 13.5px; line-height: 1.6; display: flex; flex-direction: column; gap: 8px; max-width: 720px; }
+.wiz .body.wide .warnbox { align-self: stretch; border: 1px solid var(--warn); border-left-width: 3px; background: var(--warn-wash); color: var(--fg); padding: 12px 14px; border-radius: 6px; font-size: 13.5px; line-height: 1.6; display: flex; flex-direction: column; gap: 8px; max-width: 720px; }
 .wiz .body.wide .warnbox b { color: var(--warn); font-weight: 600; }
 .wiz.page .body.wide .warnbox pre { font-size: 12px; }
 .wiz .body.wide .warnbox p { margin: 0; }

@@ -40,6 +40,8 @@
   import { wizardState } from '../lib/wizard.svelte'
   import { trapFocus } from '../lib/focusTrap'
   import RailIcon from './RailIcon.svelte'
+  import { untrack } from 'svelte'
+  import { themeLoader } from '../themes/loader.svelte'
 
   const isAdmin = $derived(authState.state === 'authenticated' && authState.role === 'admin')
   // #653: the user tier reaches Watchlist and Entities; the owner-level
@@ -174,6 +176,28 @@
     if (item.view) appState.view = item.view
   }
 
+  // #1700 (round 83 B), #1694: under a theme that asks for it, the bar is the dock at 700 px and under: it
+  // shrinks to a blob when not in use, ends with the theme's own place, and carries the sliding lozenge.
+  // #1764: the theme's dock controller (ThemeParts.dock) does the hiding; the bar keeps the structure it needs. Each place is
+  // named in aria-label, so the names can go under 480 px (icons only) and still be read out.
+  const dockParts = $derived(themeLoader.parts?.dock)
+  const currentGroup = $derived(groups.findIndex(groupHasCurrent))
+  let navEl = $state<HTMLElement>()
+  let blobEl = $state<HTMLElement>()
+  $effect(() => {
+    const nav = navEl
+    const blob = blobEl
+    const ctl = dockParts
+    if (!nav || !blob || !ctl) return
+    return untrack(() => ctl.attach(nav, blob))
+  })
+  $effect(() => {
+    void currentGroup
+    void groups
+    const ctl = dockParts
+    if (ctl) untrack(() => ctl.fit())
+  })
+
   function onKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') closeSheet()
   }
@@ -185,7 +209,7 @@
 
 <svelte:window onkeydown={onKeydown} onpopstate={onPopState} />
 
-<nav class="bottom-bar" aria-label="Main">
+<nav class="bottom-bar" aria-label="Main" bind:this={navEl}>
   {#each groups as group (group.name)}
     <button
       class="group-btn"
@@ -193,7 +217,7 @@
       aria-current={group.items.length === 1 && isCurrent(group.items[0]) ? 'page' : undefined}
       aria-haspopup={group.items.length > 1 ? 'dialog' : undefined}
       aria-expanded={group.items.length > 1 ? openGroupName === group.name : undefined}
-      aria-label={groupCount(group) > 0 || groupHasRing(group) ? spokenGroup(group) : undefined}
+      aria-label={groupCount(group) > 0 || groupHasRing(group) ? spokenGroup(group) : dockParts ? group.name : undefined}
       onclick={() => activateGroup(group)}
     >
       <!-- The ring goes around the icon alone here, not icon + label:
@@ -208,11 +232,32 @@
       {#if groupCount(group) > 0}
         <!-- aria-hidden: the button's own aria-label already speaks the
              count in words, same convention as NavRail's badge. -->
-        <span class="count" aria-hidden="true">{groupCount(group)}</span>
+        <span class="count" data-dock-badge={dockParts ? '' : undefined} aria-hidden="true">{groupCount(group)}</span>
       {/if}
     </button>
   {/each}
+  {#if dockParts}
+    <button
+      class="group-btn dock-place"
+      type="button"
+      aria-label={dockParts.place.name}
+      aria-controls={dockParts.place.pane}
+      aria-expanded={dockParts.paneOpen}
+      onclick={() => dockParts?.togglePane()}
+    >
+      <span class="icon-slot"><RailIcon name={dockParts.place.icon} /></span>
+      <span class="label">{dockParts.place.name}</span>
+    </button>
+    <span class="dock-loz" data-dock-loz data-at={currentGroup} aria-hidden="true"></span>
+  {/if}
 </nav>
+{#if dockParts}
+  <!-- what is left of the dock while it is away: for the pointer and touch only, so hidden from assistive tech -->
+  <div class="dock-blob" data-dock-blob aria-hidden="true" bind:this={blobEl}>
+    {#if groups[currentGroup]}<RailIcon name={groups[currentGroup].items[0].icon} />{/if}
+    {#if flagsState.activeCount > 0}<b data-dock-count>{flagsState.activeCount}</b>{/if}
+  </div>
+{/if}
 
 {#if openGroup}
   <div class="scrim" onclick={onBackdropClick} role="presentation"></div>
@@ -342,7 +387,7 @@
   .scrim {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.55);
+    background: var(--scrim-dialog);
     z-index: 50;
   }
 
@@ -360,7 +405,7 @@
     border-top: 1px solid var(--border);
     border-radius: 16px 16px 0 0;
     padding: 10px 14px calc(14px + env(safe-area-inset-bottom));
-    box-shadow: 0 -20px 50px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 -20px 50px var(--shadow-popover);
     z-index: 51;
   }
 

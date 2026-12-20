@@ -150,7 +150,7 @@
     border: 1px solid var(--border);
     border-radius: 7px;
     padding: 10px 12px;
-    box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 12px 32px -8px var(--shadow-popover);
     z-index: 41;
     font-size: 13px;
   }

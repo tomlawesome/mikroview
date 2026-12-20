@@ -179,7 +179,8 @@ async function openMenuView(label) {
 
 await page.reload({ waitUntil: 'networkidle' })
 await openMenuView('Watchlist')
-await page.waitForSelector('.card', { timeout: 15000 })
+// the visible card: the deck mounts the others hidden under one-scene (#1747)
+await page.waitForSelector('.card[aria-hidden="false"]', { timeout: 15000 })
 
 // The round-31 rebuild replaced the old .coverage-warning banner with two
 // things: the row's own chip (Watchlist.svelte's watchState, "ring broken

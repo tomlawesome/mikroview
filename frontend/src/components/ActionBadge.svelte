@@ -1,6 +1,8 @@
 <script lang="ts">
   // SPDX-License-Identifier: AGPL-3.0-only
   import type { Action } from '../lib/types'
+  import { themeState } from '../lib/theme.svelte'
+  import { THEMES } from '../themes/index'
 
   let { action }: { action: Action } = $props()
 
@@ -18,9 +20,14 @@
     natted: 'NATTED',
     unknown: '?',
   }
+  // #1727 round 3: Glass reads the word as ordinary text, in lower case ("accept", "drop"), as its mock-up does; Atlas II
+  // keeps its capitals. #1764: any theme whose registry entry says chipCase 'sentence'; keyed on the chosen theme, so
+  // the word is right from the first paint.
+  const sentence = $derived(THEMES.find((t) => t.id === themeState.chosen)?.chipCase === 'sentence')
+  const word = $derived(sentence ? (labels[action] ?? action).toLowerCase() : (labels[action] ?? action))
 </script>
 
-<span class="badge badge-{action}">{labels[action] ?? action}</span>
+<span class="badge badge-{action}">{word}</span>
 
 <style>
   /* #685: the ratified round-29 table (the-whole.html, #s5) draws these

@@ -48,6 +48,7 @@
   import { authState } from '../lib/auth.svelte'
   import { flagsState } from '../lib/flags.svelte'
   import { formatLastHeard } from '../lib/format'
+  import { themeLoader } from '../themes/loader.svelte'
   import {
     deviceState,
     loggingLeftovers,
@@ -66,6 +67,12 @@
   // The same read the empty state below already makes -- one admin
   // test on this card, not two that could disagree.
   const isAdmin = $derived(authState.role === 'admin')
+
+  // #1732, #1764: with the applied theme's `surfaces: 'separate'` the cards are the same panes as Entities'; with its
+  // `device.rate` layer a live card's events per second is a large figure and the layer draws the rate at the card's
+  // edge (its own slot, apart from `surfaces`). Without either, Atlas II's markup.
+  const surfaces = $derived(themeLoader.parts?.surfaces === 'separate')
+  const RateLayer = $derived(themeLoader.layer('device.rate'))
 
   // Adding a router is the setup wizard's own router steps, opened at
   // Name your router (#1284) -- not a second dialog that would have to
@@ -112,7 +119,7 @@
 </script>
 
 <div class="page scrollbar op-page">
-  <div class="opwrap"><div class="opanel">
+  <div class="opwrap"><div class:opanel={!surfaces} class:ostage={surfaces}>
     <div class="og">
       <div class="oghead">
         <h3>routers — every one that pushes here</h3>
@@ -127,10 +134,10 @@
           <div class="empty">{emptyState.text}</div>
         {/if}
       {:else}
-        <div class="fcards">
+        <div class="fcards fgrid">
           {#each rows as d (d.id)}
             {@const st = deviceState(d, appState.now)}
-            <div class="fcard" class:live={d.status === 'live'}>
+            <div class="fcard" class:panel={surfaces} class:live={d.status === 'live'}>
               <div class="fhead"><b>{d.name}</b><span class="fstate {st.cls}">{st.mark} {st.text}</span></div>
               <!-- #1372: the address under the name -- acceptedIp when
                    enrolled, else the address its lines arrive from, else
@@ -142,7 +149,11 @@
               <div class="frow">
                 {d.routerosVersion ? `RouterOS ${d.routerosVersion}` : 'RouterOS version not yet reported'}
               </div>
-              {#if d.status === 'live'}
+              {#if d.status === 'live' && RateLayer}
+                {@const rate = ratePerSecond(appState.events, d.id, appState.now)}
+                <div class="fnum"><b>{rate}</b><span>events/s now</span></div>
+                <div class="frow">{d.eventCount} event{d.eventCount === 1 ? '' : 's'} ever</div>
+              {:else if d.status === 'live'}
                 <div class="frow">
                   {ratePerSecond(appState.events, d.id, appState.now)} events/s now · {d.eventCount} event{d.eventCount === 1 ? '' : 's'} ever
                 </div>
@@ -180,6 +191,9 @@
                   ⚑ silence flagged — read it in the docket
                 </button>
               {/if}
+              {#if RateLayer}
+                <RateLayer rate={d.status === 'live' ? Number(ratePerSecond(appState.events, d.id, appState.now)) : null} />
+              {/if}
             </div>
           {/each}
         </div>
@@ -207,7 +221,8 @@
     justify-content: center;
   }
 
-  .op-page .opanel {
+  .op-page .opanel,
+  .op-page .ostage {
     width: 100%;
     max-width: 1500px;
   }
@@ -273,7 +288,7 @@
   }
 
   .fcard {
-    background: var(--glass);
+    background: var(--bg-veil);
     border: 1px solid var(--border);
     border-radius: 12px;
     padding: 16px 20px;

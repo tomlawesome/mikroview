@@ -79,6 +79,21 @@ class Ctx:
     def record_text(self):
         return self.show(f"docs/releases/v{self.need_version()}.md")
 
+    def audit_waived(self):
+        """Has the owner set the pre-release audit aside for this version?
+
+        True only for an `audit-waived-for: v<this version>` line in this
+        version's own record, so a later release cannot inherit it.
+        """
+        v = self.need_version()
+        rec = self.record_text()
+        if not rec:
+            return False
+        # Spaces and tabs, not \s: \s matches a newline, so \s*v<version>\s*
+        # would let a bare `audit-waived-for:` line take the version off the
+        # line below it.
+        return re.search(rf"^audit-waived-for:[ \t]*v{re.escape(v)}[ \t]*$", rec, re.MULTILINE) is not None
+
 
 def git(*args):
     r = subprocess.run(["git", *args], capture_output=True, text=True, check=False)
@@ -134,6 +149,16 @@ class Fail(Exception):
 
 class Skip(Exception):
     """A check that does not apply to this run; not a failure."""
+
+
+class Waived(Exception):
+    """A check the owner has set aside for one named version. Not a pass.
+
+    The release record must say so in its own words, naming the version:
+    `audit-waived-for: v0.9.0`. Scoping it to the version is the whole
+    point -- the next release writes its own record, so it cannot inherit
+    a waiver by leaving a line alone.
+    """
 
 
 def check_source_tip(c):
@@ -251,6 +276,9 @@ def check_release_surfaces(c):
 
 def check_release_audit(c):
     v = c.need_version()
+    if c.audit_waived():
+        raise Waived(f"docs/releases/v{v}.md says audit-waived-for: v{v} -- v{v} promotes with no "
+                     "pre-release audit; its step 3 line names the decision")
     files = c.audit_files()
     if not files:
         raise Fail(f"no .agents/reviews/*-v{v}-record.md file -- the pre-release audit for v{v} "
@@ -276,6 +304,10 @@ def check_release_audit(c):
 
 
 def check_review_issue(c):
+    if c.audit_waived():
+        v = c.need_version()
+        raise Waived(f"docs/releases/v{v}.md says audit-waived-for: v{v} -- with no audit there is "
+                     "no review issue to close")
     files = c.audit_files()
     if len(files) != 1:
         raise Fail(f"no single audit record to name the review issue ({len(files)} found) -- "
@@ -509,10 +541,14 @@ def main(argv):
     print("release-readiness: target {}, source {} at {}, version {}".format(c.target, c.source, c.sha12, c.version or c.version_raw or "unknown"))
     failed = []
     skipped = 0
+    waived = []
     for cid, fn in CHECKS:
         try:
             msg = fn(c)
             print(f"ok: {cid}: {msg}")
+        except Waived as e:
+            waived.append(cid)
+            print(f"WAIVED: {cid}: {e.args[0]}")
         except Skip as e:
             skipped += 1
             print(f"SKIP: {cid}: {e.args[0]}")
@@ -530,8 +566,12 @@ def main(argv):
         for f in failed:
             print("  " + f)
         return 1
-    passed = len(CHECKS) - skipped
+    passed = len(CHECKS) - skipped - len(waived)
     note = f", {skipped} skipped" if skipped else ""
+    if waived:
+        # Named, not folded into a count: a waived check is the owner setting
+        # something aside, and whoever reads this line should see which.
+        note += ", waived: " + ", ".join(waived)
     print(f"release-readiness: Ready ({passed} of {len(CHECKS)} checks passed{note})")
     return 0
 

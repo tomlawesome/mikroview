@@ -168,8 +168,7 @@ jobs = [k for k, v in doc.items() if isinstance(v, dict) and not k.startswith(".
 
 CHEAP = ["test:build-checks"]
 HEAVY = ["test:go", "test:postgres", "test:frontend", "security:fuzz",
-         "gate:scripts", "gate:scenarios", "gate:scenarios:firefox",
-         "gate:scenarios:webkit", "gate:scenarios:quarantined",
+         "gate:scripts", "gate:scenarios", "gate:scenarios:quarantined",
          # skipped on purpose: they need the built image (plan, 2026-11-20)
          "build:image", "gate:image", "test:install-line", "security:trivy-image", "test:container"]
 

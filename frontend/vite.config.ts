@@ -1,6 +1,11 @@
 import { defineConfig } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { VitePWA } from 'vite-plugin-pwa'
+// #1761, #1764: a theme pack's build rules (Glass's: module workers, the ground
+// tag, the names of its files, the boot files and the dock pictures) are its
+// plug-in's, loaded through the guarded import in themePacks.ts; this file
+// holds none of them.
+import { packVite, themeFilesRule } from './themePacks.ts'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -17,6 +22,7 @@ export default defineConfig({
     __MIKROVIEW_VERSION__: JSON.stringify(process.env.VERSION ?? 'dev:local'),
   },
   plugins: [
+    packVite.default(),
     svelte(),
     VitePWA({
       // MV_DEMO_BUILD=1 turns the service worker into one that
@@ -82,6 +88,22 @@ export default defineConfig({
         // exist as static files to accidentally sweep in. Explicit here
         // so that stays true if the build output ever changes shape.
         globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+        // #1663: a theme's chunk and its assets are named assets/theme-<id>-...
+        // (build.rollupOptions below). They stay out of the precache, so
+        // nobody downloads a theme they have not chosen, and are cached on
+        // first use instead. Static files only: nothing under /api/.
+        // #1680, #1761: so is every file a theme pack adds to the build (its
+        // plug-in's precacheIgnore and cacheOnUse), which only that theme uses.
+        globIgnores: ['**/assets/theme-*', ...packVite.precacheIgnore.map((g) => `**/${g}`)],
+        runtimeCaching: [
+          {
+            // A RegExp, not a function: the worker gets the rule as written, and a function would lose Glass's
+            // pattern (it is serialised as text, without what it closes over). Anchored: see themePacks.ts.
+            urlPattern: themeFilesRule,
+            handler: 'CacheFirst',
+            options: { cacheName: 'theme-files', expiration: { maxEntries: 60 } },
+          },
+        ],
         // The comment above guarded *caching*, but navigations are a
         // separate code path: the generated worker's navigateFallback
         // answers any typed URL with the cached shell, so an operator
@@ -95,6 +117,31 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        // #1663: a theme's chunk (src/themes/<id>/index.ts) and its stylesheet
+        // are named theme-<id>-<hash>, which is what the service worker's
+        // precache exclusion and cache rule match. Only the chunk's own entry
+        // is renamed: modules the app also imports statically stay where
+        // they are, so nothing moves into the theme chunk. #1761: Glass's
+        // plugin wraps these two and answers for its own files first.
+        chunkFileNames: (chunk) => {
+          const theme = /\/src\/themes\/([^/]+)\/index\.ts$/.exec(chunk.facadeModuleId ?? '')
+          if (theme) return `assets/theme-${theme[1]}-[hash].js`
+          return 'assets/[name]-[hash].js'
+        },
+        // The stylesheet Vite writes for a chunk is an asset named after the
+        // chunk's first module, not after the chunk, so it needs its own rule.
+        assetFileNames: (asset) => {
+          const from = asset.originalFileNames?.[0] ?? ''
+          const theme = /^src\/themes\/([^/]+)\/index\.ts$/.exec(from)
+          if (theme && asset.names?.[0]?.endsWith('.css')) return `assets/theme-${theme[1]}-[hash][extname]`
+          return 'assets/[name]-[hash][extname]'
+        },
+      },
+    },
+  },
   server: {
     proxy: {
       // wss/https + secure: false -- the backend serves TLS by default

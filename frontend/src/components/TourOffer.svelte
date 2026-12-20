@@ -73,7 +73,7 @@
     background: var(--bg-elevated);
     border: 1px solid var(--hair-2, var(--border));
     border-radius: 12px;
-    box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 12px 32px -8px var(--shadow-tour);
     animation: rise 360ms ease-out both;
   }
 
