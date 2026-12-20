@@ -2319,7 +2319,8 @@ gate:scripts:
     expire_in: 1 week
 
 # perf:promotion (#1003) -- the dev -> preview promotion check flags a
-# regression (red, but allow_failure since 2026-12-18) rather than merely recording one. It runs probe-perf.mjs
+# regression rather than merely recording one, but does not hold the
+# promotion: allow_failure since 2026-12-18. It runs probe-perf.mjs
 # (frontend/scripts/probe-perf.mjs -- deck-to-deck roll times, long-task
 # totals per phase, docket-scroll mean frame time) against a fresh instance
 # from scripts/live-env.sh, exactly as `make live-check` starts one, then
