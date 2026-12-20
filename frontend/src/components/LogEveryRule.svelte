@@ -642,9 +642,9 @@
 
   .og h3 {
     margin: 0 0 6px;
-    font-size: 10px;
+    font-size: var(--text-100);
     font-weight: 650;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -657,7 +657,7 @@
 
   .note {
     margin: 0;
-    font-size: 12.5px;
+    font-size: var(--text-125);
     line-height: 1.6;
     color: var(--fg-muted);
   }
@@ -667,7 +667,7 @@
   .lead {
     margin: 0;
     max-width: 62ch;
-    font-size: 14px;
+    font-size: var(--text-140);
     line-height: 1.65;
     color: var(--fg);
   }
@@ -675,13 +675,13 @@
   /* A footnote since #1134, not the headline it used to be: the quiet
      register of every other .note, one size down again. */
   .note.ephemeral {
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-dim);
   }
 
   .empty {
     color: var(--fg-dim);
-    font-size: 13px;
+    font-size: var(--text-130);
     padding: 10px 0;
   }
 
@@ -692,7 +692,7 @@
   }
 
   .field label {
-    font-size: 12.5px;
+    font-size: var(--text-125);
     color: var(--fg-muted);
   }
 
@@ -702,7 +702,7 @@
     color: var(--fg);
     border-radius: var(--radius-5);
     padding: 7px 10px;
-    font-size: 13px;
+    font-size: var(--text-130);
     align-self: flex-start;
   }
 
@@ -746,7 +746,7 @@
   }
 
   .drop-picked {
-    font-size: 13.5px;
+    font-size: var(--text-135);
     font-weight: 600;
     color: var(--fg);
   }
@@ -757,7 +757,7 @@
   }
 
   .drop-sub {
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
   }
 
@@ -777,7 +777,7 @@
   }
 
   code {
-    font-size: 11.5px;
+    font-size: var(--text-115);
     background: var(--bg-elevated);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-3);
@@ -788,7 +788,7 @@
     align-self: flex-start;
     border-radius: var(--radius-5);
     padding: 7px 13px;
-    font-size: 13px;
+    font-size: var(--text-130);
     background: transparent;
     border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
@@ -813,7 +813,7 @@
   .load-error {
     margin: 0;
     color: var(--reject);
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .observation {
@@ -822,7 +822,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 13px;
+    font-size: var(--text-130);
     line-height: 1.5;
     padding: 9px 12px;
     border-radius: var(--radius-6);
@@ -864,9 +864,9 @@
 
   .rules h4 {
     margin: 0;
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 650;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-08);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -897,19 +897,19 @@
   }
 
   .rule-title {
-    font-size: 13px;
+    font-size: var(--text-130);
     color: var(--fg);
   }
 
   .rule-prefix {
     margin-left: 6px;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-muted);
     font-family: var(--font-mono);
   }
 
   .rule-counter {
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-muted);
     font-family: var(--font-mono);
   }
@@ -917,7 +917,7 @@
   /* #1230: the one line on this page that is a caution rather than a
      fact about the rule, so it is the only one that takes --warn. */
   .rule-warning {
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--warn);
   }
 
@@ -928,7 +928,7 @@
     background: var(--bg-elevated);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-6);
-    font-size: 12.5px;
+    font-size: var(--text-125);
     line-height: 1.6;
     overflow-x: auto;
     white-space: pre;

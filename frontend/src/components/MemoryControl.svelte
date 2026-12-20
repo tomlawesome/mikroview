@@ -307,7 +307,7 @@
 
   .sp-n {
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
     fill: var(--fg-dim);
   }
 
@@ -317,12 +317,12 @@
 
   .sp-k {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--text-100);
     fill: var(--fg-muted);
   }
 
   .oghint {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
     margin: 2px 0 8px;
   }

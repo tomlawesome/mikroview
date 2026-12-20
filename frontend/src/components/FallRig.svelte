@@ -797,24 +797,24 @@
 
   .tlab {
     fill: var(--o-ink3);
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
   .tlab.now-t {
     fill: var(--now);
   }
   .blab {
     fill: var(--o-ink);
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 700;
     font-family: inherit;
   }
   .bsub {
     fill: var(--o-ink3);
-    font-size: 10px;
+    font-size: var(--text-100);
     font-family: inherit;
   }
   .chip {
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 800;
     letter-spacing: 0.07em;
     font-family: inherit;
@@ -873,7 +873,7 @@
   }
   .plab {
     fill: var(--o-ink2);
-    font-size: 10px;
+    font-size: var(--text-100);
   }
   .plab.accept {
     fill: var(--o-acc);
@@ -895,7 +895,7 @@
   }
   .now-caption {
     fill: var(--now);
-    font-size: 12px;
+    font-size: var(--text-120);
     font-weight: 700;
   }
   .now-dot {
@@ -959,7 +959,7 @@
   }
   .anno {
     fill: var(--o-ink3);
-    font-size: 10.5px;
+    font-size: var(--text-105);
   }
   .anno.bad-anno {
     fill: var(--o-drop);
@@ -1020,7 +1020,7 @@
      used here, so hover and keyboard focus now answer alike. */
   .quieter {
     fill: var(--o-ink3);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     cursor: pointer;
   }
   .quieter:hover {

@@ -494,7 +494,7 @@
   .banner {
     margin: 0;
     padding: 10px 16px;
-    font-size: 13px;
+    font-size: var(--text-130);
     line-height: 1.5;
     color: var(--fg);
     background: var(--drop-bg);
@@ -521,12 +521,12 @@
 
   h2 {
     margin: 0;
-    font-size: 15px;
+    font-size: var(--text-150);
     font-weight: 600;
   }
 
   .facts {
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
     overflow-wrap: anywhere;
   }
@@ -537,7 +537,7 @@
   }
 
   .changed {
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--drop);
   }
 
@@ -550,7 +550,7 @@
   button {
     border-radius: var(--radius-5);
     padding: 6px 12px;
-    font-size: 13px;
+    font-size: var(--text-130);
     background: transparent;
     border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
@@ -593,7 +593,7 @@
   .strip.ask p {
     margin: 0;
     flex: 1 1 320px;
-    font-size: 13px;
+    font-size: var(--text-130);
     line-height: 1.5;
   }
 
@@ -601,7 +601,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-dim);
   }
 
@@ -618,7 +618,7 @@
   .msg {
     margin: 0;
     padding: 8px 16px;
-    font-size: 12.5px;
+    font-size: var(--text-125);
     color: var(--fg-muted);
     border-bottom: var(--stroke-1) solid var(--border);
   }
@@ -649,7 +649,7 @@
   .gutter,
   textarea {
     font-family: var(--font-mono);
-    font-size: 12.5px;
+    font-size: var(--text-125);
     line-height: 20px;
     padding-top: 10px;
   }
@@ -727,7 +727,7 @@
 
   h3 {
     margin: 4px 0 8px;
-    font-size: 12px;
+    font-size: var(--text-120);
     font-weight: 600;
     color: var(--fg-muted);
     display: flex;
@@ -742,7 +742,7 @@
 
   .quiet {
     margin: 0 0 8px;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-dim);
     line-height: 1.5;
   }
@@ -764,7 +764,7 @@
     width: 100%;
     text-align: left;
     padding: 6px 8px;
-    font-size: 12px;
+    font-size: var(--text-120);
     line-height: 1.45;
     border-color: transparent;
     color: var(--fg);
@@ -781,18 +781,18 @@
 
   .row code {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
 
   .kind,
   .where {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
   }
 
   .sev {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--drop);
   }
 
@@ -808,7 +808,7 @@
 
   .snap {
     padding: 6px 0;
-    font-size: 12px;
+    font-size: var(--text-120);
     border-bottom: var(--stroke-1) solid var(--border);
   }
 
@@ -833,7 +833,7 @@
     background: none;
     border: none;
     padding: 0;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--accent);
     cursor: pointer;
     text-decoration: underline;

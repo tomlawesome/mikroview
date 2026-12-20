@@ -582,7 +582,7 @@
     justify-content: center;
     gap: 10px;
     color: var(--fg-muted);
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .roll-rail {
@@ -633,7 +633,7 @@
     border: none;
     padding: 2px;
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--text-100);
     font-weight: 600;
     letter-spacing: clamp(0.12em, calc(0.12em + (100cqh - 658px) * 0.00588), 0.18em);
     text-transform: uppercase;
@@ -668,7 +668,7 @@
 
   .rail-name.on {
     color: var(--fg);
-    font-size: 12.5px;
+    font-size: var(--text-125);
   }
 
   @media (prefers-reduced-motion: reduce) {

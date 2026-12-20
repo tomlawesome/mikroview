@@ -70,7 +70,7 @@
 
   .prompt {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
     line-height: 1.5;
   }
@@ -86,7 +86,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-dim);
   }
 
@@ -108,7 +108,7 @@
   button {
     border-radius: var(--radius-5);
     padding: 4px 11px;
-    font-size: 12px;
+    font-size: var(--text-120);
     background: transparent;
     border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
@@ -132,7 +132,7 @@
 
   .error {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--reject);
   }
 </style>

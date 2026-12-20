@@ -125,14 +125,14 @@
   .status {
     color: var(--fg-dim);
     padding: 4px 0;
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .rows {
     display: flex;
     flex-direction: column;
     gap: 5px;
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .row {

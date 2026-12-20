@@ -242,7 +242,7 @@
   .fpsave {
     width: 100%;
     font-family: var(--font-sans);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--accent);
   }
 

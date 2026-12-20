@@ -49,7 +49,7 @@
     border-radius: var(--radius-5);
     width: 20px;
     height: 20px;
-    font-size: 11px;
+    font-size: var(--text-110);
     line-height: 1;
     z-index: 1;
   }

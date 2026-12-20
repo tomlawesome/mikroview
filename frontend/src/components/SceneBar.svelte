@@ -223,9 +223,9 @@
      wide-tracked, uniformly dim reading a stale letter-spacing value
      drew here before. */
   .wm {
-    font-size: 15px;
+    font-size: var(--text-150);
     font-weight: 800;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     color: var(--fg);
   }
   .wm em {

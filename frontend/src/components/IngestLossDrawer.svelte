@@ -210,7 +210,7 @@
   .banner {
     position: relative;
     padding: 8px 16px;
-    font-size: 13px;
+    font-size: var(--text-130);
     text-align: center;
     border-bottom: var(--stroke-1) solid var(--border);
   }
@@ -255,7 +255,7 @@
     top: 50%;
     transform: translateY(-50%);
     font: 600 10px var(--font-mono);
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-06);
     color: inherit;
     opacity: 0.75;
     text-decoration: none;
@@ -346,7 +346,7 @@
     top: 50%;
     transform: translateY(-50%);
     font: 600 10px var(--font-mono);
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-06);
     color: inherit;
     opacity: 0.75;
     border: var(--stroke-1) solid color-mix(in srgb, currentColor 40%, transparent);

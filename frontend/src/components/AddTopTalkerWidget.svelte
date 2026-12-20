@@ -137,7 +137,7 @@
     border: var(--stroke-1) dashed var(--border);
     border-radius: var(--radius-8);
     color: var(--fg-muted);
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .trigger:hover {
@@ -156,7 +156,7 @@
   }
 
   .header {
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 600;
     color: var(--fg);
   }
@@ -168,7 +168,7 @@
     color: var(--fg);
     border-radius: var(--radius-5);
     padding: 7px 9px;
-    font-size: 13px;
+    font-size: var(--text-130);
     width: 100%;
   }
 
@@ -186,7 +186,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
   }
 
@@ -217,7 +217,7 @@
     border-radius: var(--radius-5);
     padding: 0 10px;
     font-family: var(--font-mono);
-    font-size: 13px;
+    font-size: var(--text-130);
     flex: none;
   }
 
@@ -237,7 +237,7 @@
   .save {
     border-radius: var(--radius-5);
     padding: 7px 14px;
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .cancel {

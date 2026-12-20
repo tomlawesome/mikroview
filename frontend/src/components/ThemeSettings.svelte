@@ -82,7 +82,7 @@
   }
   .tsub {
     margin: 0;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-muted);
   }
   .themes {
@@ -127,7 +127,7 @@
   }
   .theme span {
     padding-left: 3px;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-muted);
   }
   .theme[aria-checked='true'] span {

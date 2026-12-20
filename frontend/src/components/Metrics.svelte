@@ -284,7 +284,7 @@
   .first-load {
     margin: 0;
     padding: 8px 16px;
-    font-size: 12.5px;
+    font-size: var(--text-125);
     color: var(--fg-muted);
   }
 
@@ -330,7 +330,7 @@
 
   .big .unit {
     font-family: var(--font-sans);
-    font-size: 11.5px;
+    font-size: var(--text-115);
     font-weight: 500;
     color: var(--fg-dim);
     margin-left: 6px;
@@ -342,7 +342,7 @@
   }
 
   .fact {
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-muted);
   }
 
@@ -382,8 +382,8 @@
 
   .brinkmark {
     font-family: var(--font-mono);
-    font-size: 10px;
-    letter-spacing: 0.08em;
+    font-size: var(--text-100);
+    letter-spacing: var(--tracking-08);
     color: var(--now);
   }
 

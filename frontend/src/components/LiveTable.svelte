@@ -686,7 +686,7 @@
   .drawer-note {
     grid-column: 1 / -1;
     padding: 4px 10px 6px 22px;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-muted);
     border-left: var(--stroke-2) solid var(--accent);
     border-bottom: var(--stroke-1) solid var(--border);
@@ -764,9 +764,9 @@
        separate panel tint for this to stand apart from. */
     background: var(--bg);
     padding: 10px;
-    font-size: 12px;
+    font-size: var(--text-120);
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: var(--tracking-05);
     color: var(--fg-dim);
     font-weight: 600;
     border-bottom: var(--stroke-1) solid var(--border);
@@ -910,7 +910,7 @@
     padding: 48px 16px;
     text-align: center;
     color: var(--fg-dim);
-    font-size: 15px;
+    font-size: var(--text-150);
   }
 
   .empty h2 {
@@ -923,7 +923,7 @@
   .empty p {
     margin: 0 auto;
     max-width: 430px;
-    font-size: 13px;
+    font-size: var(--text-130);
     line-height: 1.5;
   }
 
@@ -941,7 +941,7 @@
     background: transparent;
     color: var(--fg);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--text-130);
     cursor: pointer;
   }
 

@@ -1796,7 +1796,7 @@
     border-collapse: collapse;
     width: 100%;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .ftable th,
@@ -1835,9 +1835,9 @@
     border: none;
     padding: 0;
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 600;
-    letter-spacing: 0.12em;
+    letter-spacing: var(--tracking-12);
     text-transform: uppercase;
     color: var(--fg-dim);
     white-space: nowrap;
@@ -1857,7 +1857,7 @@
     min-width: 8px;
     margin-left: 5px;
     color: var(--accent);
-    font-size: 9px;
+    font-size: var(--text-90);
   }
 
   /* Every column doubles as a filter: the record's quiet dashed inline
@@ -1873,7 +1873,7 @@
     border: 0;
     border-bottom: var(--stroke-1) dashed var(--border);
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-muted);
     padding: 2px 0;
     outline: none;
@@ -1919,9 +1919,9 @@
   .shelf-heads th.vc {
     text-align: left;
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 600;
-    letter-spacing: 0.12em;
+    letter-spacing: var(--tracking-12);
     text-transform: uppercase;
     color: var(--fg-dim);
     white-space: nowrap;
@@ -1999,7 +1999,7 @@
      ============================================================ */
   tr.camp .fmark .cn {
     font-weight: 400;
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
     margin-left: 9px;
     letter-spacing: 0;
@@ -2009,7 +2009,7 @@
   /* ⁂ is small in this face, so it gets its own size. */
   tr.camp .fmark .cm {
     font-style: normal;
-    font-size: 16px;
+    font-size: var(--text-160);
     line-height: 0;
     vertical-align: -2px;
     margin-right: 2px;
@@ -2081,7 +2081,7 @@
   tr.crule td {
     padding: 6px 12px 6px 32px;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     font-weight: 400;
     color: var(--fg-dim);
     border-bottom: var(--stroke-1) solid var(--border);
@@ -2135,14 +2135,14 @@
      EventRow.svelte's own .geo uses beside the stream's address. */
   .geo {
     color: var(--fg-dim);
-    font-size: 11px;
+    font-size: var(--text-110);
   }
 
   .openc {
     background: transparent;
     border: none;
     color: var(--accent);
-    font-size: 13px;
+    font-size: var(--text-130);
     padding: 4px 8px;
     cursor: pointer;
     transition: transform var(--motion-200);
@@ -2171,7 +2171,7 @@
   .vrow button.v {
     --vc: var(--fg-muted);
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-muted);
     background: transparent;
     border: var(--stroke-1) solid var(--border);
@@ -2224,7 +2224,7 @@
     --vc: var(--fg-dim);
     display: inline-block;
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 800;
     letter-spacing: 0.2em;
     text-transform: uppercase;
@@ -2297,7 +2297,7 @@
      moves. */
   .vdone {
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
     white-space: nowrap;
     display: inline-flex;
@@ -2315,7 +2315,7 @@
   .story .called {
     display: block;
     color: var(--fg-dim);
-    font-size: 11px;
+    font-size: var(--text-110);
     margin-bottom: 6px;
   }
 
@@ -2370,13 +2370,13 @@
   .returned {
     display: block;
     margin-top: 3px;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--now);
   }
 
   .empty {
     color: var(--fg-dim);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   /* The drawer's grid, straight from the record's `.dwr-in`: story over
@@ -2398,7 +2398,7 @@
     grid-column: 1;
     margin: 0;
     font-family: var(--font-sans);
-    font-size: 12.5px;
+    font-size: var(--text-125);
     color: var(--fg-muted);
     line-height: 1.55;
   }
@@ -2411,7 +2411,7 @@
   .dwr-in .lines {
     grid-column: 1;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -2427,9 +2427,9 @@
   .dwr-in .evpairs .lab {
     display: block;
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
     margin-bottom: 4px;
@@ -2441,7 +2441,7 @@
     display: flex;
     gap: 12px;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     line-height: 1.6;
   }
 
@@ -2456,7 +2456,7 @@
   .dwr-in .ev-foot {
     margin: 4px 0 0;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
   }
 
@@ -2469,9 +2469,9 @@
   .dwr-in .side .lab {
     display: block;
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -2486,14 +2486,14 @@
   .dwr-in .side .span {
     display: block;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
   }
 
   .dwr-in .ep-note {
     margin: 4px 0 0;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
   }
 
@@ -2517,9 +2517,9 @@
 
   .dwr-in .side .conf .clab {
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -2527,17 +2527,17 @@
   .dwr-in .side .conf .cval {
     justify-self: end;
     font-family: var(--font-mono);
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 700;
     color: var(--ci);
     font-variant-numeric: tabular-nums;
   }
 
   .dwr-in .side .conf .cval em {
-    font-size: 10px;
+    font-size: var(--text-100);
     font-weight: 600;
     font-style: normal;
-    letter-spacing: 0.1em;
+    letter-spacing: var(--tracking-10);
     text-transform: uppercase;
     margin-left: 8px;
   }
@@ -2560,7 +2560,7 @@
   .dwr-in .side .conf .cwhy {
     grid-column: 1 / -1;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
     line-height: 1.5;
     white-space: normal;
@@ -2617,9 +2617,9 @@
   .dwr-in .note .nlab,
   .dwr-in .prior .plab {
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -2652,7 +2652,7 @@
 
   .dwr-in .note .nhint {
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
   }
 
@@ -2679,7 +2679,7 @@
 
   .act {
     font-family: var(--font-sans);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 600;
     color: var(--accent);
     background: transparent;
@@ -2698,7 +2698,7 @@
     display: flex;
     align-items: baseline;
     gap: 10px;
-    font-size: 13px;
+    font-size: var(--text-130);
     color: var(--fg-muted);
   }
 
@@ -2744,9 +2744,9 @@
   .bytype .btl {
     display: block;
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
     margin-bottom: 8px;
@@ -2790,9 +2790,9 @@
     align-items: baseline;
     gap: 8px;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     text-transform: uppercase;
     color: var(--ti);
     white-space: nowrap;
@@ -2806,7 +2806,7 @@
 
   .btc .btn b {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     font-weight: 600;
     color: var(--fg);
     font-variant-numeric: tabular-nums;
@@ -2866,9 +2866,9 @@
     gap: 8px;
     margin: 4px 0 0;
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--text-100);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -2895,9 +2895,9 @@
      not a second ledger. */
   .shelf-heads th {
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 600;
-    letter-spacing: 0.12em;
+    letter-spacing: var(--tracking-12);
     text-transform: uppercase;
     color: var(--fg-dim);
     white-space: nowrap;
@@ -2934,7 +2934,7 @@
     display: block;
     margin-top: 2px;
     font-family: var(--font-sans);
-    font-size: 12.5px;
+    font-size: var(--text-125);
     line-height: 1.55;
     color: var(--fg-muted);
   }
@@ -2944,9 +2944,9 @@
     border-radius: var(--radius-pill);
     background: var(--bg);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 600;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     color: var(--fg-muted);
     text-decoration: none;
     white-space: nowrap;
@@ -2970,7 +2970,7 @@
     margin: 8px 0 0;
     max-width: 62ch;
     font-family: var(--font-sans);
-    font-size: 12.5px;
+    font-size: var(--text-125);
     line-height: 1.55;
     color: var(--fg-muted);
   }
@@ -2983,9 +2983,9 @@
     padding: 1px 5px;
     border: var(--stroke-1) dashed var(--fg-dim);
     border-radius: var(--radius-3);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.1em;
+    letter-spacing: var(--tracking-10);
     color: var(--fg-muted);
   }
 
@@ -2993,7 +2993,7 @@
     grid-column: 1 / -1;
     margin: 0;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
   }
 

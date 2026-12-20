@@ -4799,7 +4799,7 @@
     z-index: 2;
     margin: 0;
     padding: 8px 16px;
-    font-size: 12.5px;
+    font-size: var(--text-125);
     color: var(--fg-muted);
   }
 
@@ -4941,7 +4941,7 @@
   }
 
   .p-name.small {
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
 
   .p-cidr {
@@ -5163,7 +5163,7 @@
     border-bottom: var(--stroke-1) solid var(--hair);
     color: var(--fg-dim);
     font-weight: 600;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     text-align: left;
   }
 
@@ -5305,7 +5305,7 @@
     display: block;
     margin-bottom: 3px;
     font: 600 9px var(--font-mono);
-    letter-spacing: 0.1em;
+    letter-spacing: var(--tracking-10);
     color: var(--fg-dim);
   }
 
@@ -5329,7 +5329,7 @@
     align-items: center;
     gap: 6px;
     margin-top: 7px;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     color: var(--fg-muted);
   }
 
@@ -5507,7 +5507,7 @@
   .boro-t {
     font: 600 10px var(--font-mono);
     fill: var(--fg-dim);
-    letter-spacing: 0.16em;
+    letter-spacing: var(--tracking-16);
   }
 
   .flow {
@@ -5571,7 +5571,7 @@
 
   .mini h4 {
     font: 600 9px var(--font-mono);
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     color: var(--fg-dim);
     margin: 0 0 5px;
   }
@@ -5728,7 +5728,7 @@
     font: 9.5px var(--font-mono);
     color: var(--fg-dim);
     margin-top: 7px;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-06);
   }
 
   @media (prefers-reduced-motion: reduce) {

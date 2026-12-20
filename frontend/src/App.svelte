@@ -610,7 +610,7 @@
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-6);
     color: var(--fg);
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .chunk-failed p {

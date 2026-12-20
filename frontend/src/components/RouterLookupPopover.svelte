@@ -150,7 +150,7 @@
     padding: 10px 12px;
     box-shadow: 0 12px 32px -8px var(--shadow-popover);
     z-index: 40;
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .header {
@@ -177,8 +177,8 @@
     flex: none;
     margin-left: auto;
     font-family: var(--font-mono);
-    font-size: 10px;
-    letter-spacing: 0.02em;
+    font-size: var(--text-100);
+    letter-spacing: var(--tracking-02);
     padding: 1px 6px;
     border-radius: var(--radius-4);
     color: var(--fg-muted);
@@ -199,7 +199,7 @@
     border-radius: var(--radius-5);
     width: 20px;
     height: 20px;
-    font-size: 11px;
+    font-size: var(--text-110);
     line-height: 1;
   }
 
@@ -215,7 +215,7 @@
 
   .status code {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
 
@@ -251,9 +251,9 @@
 
   .badge {
     flex: none;
-    font-size: 10px;
+    font-size: var(--text-100);
     text-transform: uppercase;
-    letter-spacing: 0.02em;
+    letter-spacing: var(--tracking-02);
     padding: 1px 6px;
     border-radius: var(--radius-4);
     color: var(--fg-muted);
@@ -284,7 +284,7 @@
 
   .detail {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
     margin-top: 2px;
     overflow-wrap: anywhere;
@@ -296,7 +296,7 @@
     padding-top: 8px;
     border-top: var(--stroke-1) solid var(--border);
     color: var(--fg-dim);
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
 
 </style>

@@ -1002,7 +1002,7 @@
     background: transparent;
     border: none;
     color: var(--fg-dim);
-    font-size: 12px;
+    font-size: var(--text-120);
     cursor: pointer;
     padding: 0;
   }
@@ -1083,7 +1083,7 @@
   .tm-crumb {
     padding: 4px 14px 6px;
     font: 500 9px var(--font-mono);
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-08);
     color: var(--fg-dim);
     border-bottom: var(--stroke-1) solid var(--border);
     margin-bottom: 4px;
@@ -1223,7 +1223,7 @@
     color: var(--fg-muted);
     border-radius: var(--radius-5);
     padding: 9px 14px;
-    font-size: 14px;
+    font-size: var(--text-140);
     /* 44px minimum touch target (issue #85). */
     min-height: 44px;
   }
@@ -1245,7 +1245,7 @@
     color: var(--fg-dim);
     border-radius: var(--radius-pill);
     padding: 4px 14px;
-    font-size: 12px;
+    font-size: var(--text-120);
     font-family: var(--font-mono);
     cursor: pointer;
   }
@@ -1346,7 +1346,7 @@
   .fb-label {
     display: none;
     font: 500 8px var(--font-mono);
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     color: var(--fg-dim);
     text-transform: uppercase;
   }
@@ -1449,7 +1449,7 @@
   }
 
   .drawer-title {
-    font-size: 15px;
+    font-size: var(--text-150);
     font-weight: 600;
     color: var(--fg);
   }
@@ -1461,7 +1461,7 @@
     color: var(--accent);
     border-radius: var(--radius-5);
     padding: 7px 14px;
-    font-size: 13px;
+    font-size: var(--text-130);
     min-height: 44px;
   }
 
@@ -1472,7 +1472,7 @@
     color: var(--fg);
     border-radius: var(--radius-5);
     padding: 8px 10px;
-    font-size: 14px;
+    font-size: var(--text-140);
     min-width: 0;
     /* 44px minimum touch target (issue #85) -- desktop's tighter 8px
        vertical padding above is comfortable with a mouse but too
@@ -1536,7 +1536,7 @@
     color: var(--fg-muted);
     border-radius: var(--radius-5);
     padding: 8px 10px;
-    font-size: 16px;
+    font-size: var(--text-160);
     line-height: 1;
     flex: none;
     align-self: center;
@@ -1557,7 +1557,7 @@
     background: none;
     border: none;
     padding: 0 2px;
-    font-size: 14px;
+    font-size: var(--text-140);
     align-self: flex-end;
   }
 
@@ -1598,7 +1598,7 @@
     border-radius: var(--radius-5);
     padding: 0 10px;
     font-family: var(--font-mono);
-    font-size: 13px;
+    font-size: var(--text-130);
     flex: none;
   }
 
@@ -1621,7 +1621,7 @@
     border-bottom: var(--stroke-1) solid var(--hair-2);
     border-radius: 0;
     padding: 1px 2px 3px;
-    font-size: 11px;
+    font-size: var(--text-110);
     width: auto;
   }
 
@@ -1640,7 +1640,7 @@
     color: var(--fg-muted);
     border-radius: var(--radius-5);
     padding: 8px 14px;
-    font-size: 14px;
+    font-size: var(--text-140);
   }
 
   .clear:hover {
@@ -1659,7 +1659,7 @@
     align-self: center;
     background: none;
     border: none;
-    font-size: 12px;
+    font-size: var(--text-120);
     cursor: pointer;
     white-space: nowrap;
   }
@@ -1684,7 +1684,7 @@
   .tf-fold {
     color: var(--accent);
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     margin-left: auto;
   }
 
@@ -1715,7 +1715,7 @@
     align-items: center;
     gap: 8px;
     color: var(--fg-muted);
-    font-size: 14px;
+    font-size: var(--text-140);
     min-height: 44px;
   }
 

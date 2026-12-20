@@ -355,7 +355,7 @@
 
   .crumb .path > span:not(.here) {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 400;
     color: var(--fg-dim);
   }
@@ -377,7 +377,7 @@
 
   .crumb .esc {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 400;
     color: var(--accent);
   }
@@ -468,7 +468,7 @@
 
   .picker h5 {
     font: 600 9px var(--font-mono);
-    letter-spacing: 0.12em;
+    letter-spacing: var(--tracking-12);
     color: var(--fg-dim);
     margin: 0 0 5px;
   }
@@ -561,9 +561,9 @@
   }
 
   .picker .row .now {
-    font-size: 9px;
+    font-size: var(--text-90);
     color: var(--fg-dim);
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-08);
   }
 
   .picker .foot {
@@ -591,7 +591,7 @@
     border-top: var(--stroke-1) solid var(--hair-2);
     font: 9px var(--font-mono);
     color: var(--fg-dim);
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     text-align: right;
   }
 </style>

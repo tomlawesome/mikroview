@@ -214,7 +214,7 @@
   }
 
   .title {
-    font-size: 14px;
+    font-size: var(--text-140);
     font-weight: 600;
     color: var(--fg);
   }
@@ -226,7 +226,7 @@
     border-radius: var(--radius-5);
     width: 28px;
     height: 28px;
-    font-size: 13px;
+    font-size: var(--text-130);
     line-height: 1;
   }
 
@@ -240,7 +240,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    font-size: 13px;
+    font-size: var(--text-130);
     line-height: 1.55;
     color: var(--fg);
   }
@@ -283,12 +283,12 @@
 
   .muted {
     color: var(--fg-muted);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .error {
     color: var(--reject);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .error:empty {
@@ -296,7 +296,7 @@
   }
 
   .passlabel {
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
   }
 
@@ -306,7 +306,7 @@
     color: var(--fg);
     border-radius: var(--radius-5);
     padding: 7px 10px;
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .actions {
@@ -324,7 +324,7 @@
     color: var(--fg-muted);
     border-radius: var(--radius-5);
     padding: 7px 14px;
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .cancel:hover {
@@ -338,7 +338,7 @@
     color: var(--bg);
     border-radius: var(--radius-5);
     padding: 7px 14px;
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 600;
   }
 
@@ -348,7 +348,7 @@
     color: var(--bg);
     border-radius: var(--radius-5);
     padding: 7px 14px;
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 600;
   }
 

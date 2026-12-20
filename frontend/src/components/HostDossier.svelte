@@ -414,7 +414,7 @@
     border-left: var(--stroke-1) solid var(--border);
     box-shadow: -12px 0 32px -12px var(--shadow-card);
     z-index: 51;
-    font-size: 13px;
+    font-size: var(--text-130);
     color: var(--fg);
     overflow: hidden;
   }
@@ -440,7 +440,7 @@
     flex-direction: column;
     gap: 2px;
     margin: 0;
-    font-size: 14px;
+    font-size: var(--text-140);
     font-weight: 600;
   }
 
@@ -472,7 +472,7 @@
     border-radius: var(--radius-5);
     width: 22px;
     height: 22px;
-    font-size: 11px;
+    font-size: var(--text-110);
     line-height: 1;
     cursor: pointer;
   }
@@ -500,9 +500,9 @@
 
   h3 {
     margin: 0 0 4px;
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 700;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-08);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -591,7 +591,7 @@
     border: var(--stroke-1) solid var(--accent);
     border-radius: var(--radius-6);
     color: var(--accent);
-    font-size: 13px;
+    font-size: var(--text-130);
     cursor: pointer;
   }
 

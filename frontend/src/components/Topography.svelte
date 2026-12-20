@@ -7871,7 +7871,7 @@
     z-index: 2;
     margin: 0;
     padding: 8px 16px;
-    font-size: 12.5px;
+    font-size: var(--text-125);
     color: var(--fg-muted);
   }
 
@@ -7906,7 +7906,7 @@
 
   .crumb .path > span:not(.here) {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 400;
     color: var(--fg-dim);
   }
@@ -7935,7 +7935,7 @@
 
   .crumb .esc {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 400;
     color: var(--accent);
   }
@@ -7945,7 +7945,7 @@
   }
 
   .crumb .sub {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
     margin-top: 3px;
   }
@@ -7987,7 +7987,7 @@
     align-items: center;
     padding: 3px 2px;
     font: 600 10.5px var(--font-mono);
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     color: var(--accept);
   }
 
@@ -8074,7 +8074,7 @@
 
   .n-quiet {
     fill: var(--fg-muted);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-family: var(--font-mono);
   }
 
@@ -8084,7 +8084,7 @@
 
   .n-name {
     fill: var(--fg);
-    font-size: 15px;
+    font-size: var(--text-150);
     font-weight: 600;
   }
 
@@ -8093,7 +8093,7 @@
        at ~3.1-3.3:1 -- under the 4.5:1 small-text floor, i.e. dark text
        on a dark fill (#715). fg-muted clears both (~7.4:1 / ~8:1). */
     fill: var(--fg-muted);
-    font-size: 9.5px;
+    font-size: var(--text-95);
   }
 
   /* The one line left on a lane card that is not name, subnet or hosts:
@@ -8102,13 +8102,13 @@
      because it is a state of our own knowledge, not of the network. */
   .n-sub.no-table {
     font-family: var(--font-mono);
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     opacity: 0.85;
   }
 
   .n-hosts {
     fill: var(--fg-muted);
-    font-size: 10px;
+    font-size: var(--text-100);
   }
 
   /* ---- the host dot row (#1016, round-49/index.html's node2) ---- */
@@ -8201,7 +8201,7 @@
   }
 
   .hosttally {
-    font-size: 10px;
+    font-size: var(--text-100);
   }
 
   /* The live swatch on the host card, beside `.sw.dk` and `.sw.qt`. */
@@ -8211,12 +8211,12 @@
 
   .n-cidr {
     fill: var(--fg-muted);
-    font-size: 10px;
+    font-size: var(--text-100);
     font-family: var(--font-mono);
   }
 
   .n-cidr.small {
-    font-size: 9.5px;
+    font-size: var(--text-95);
   }
 
   /* The tunnel node's name, a size down from Internet's as round 30
@@ -8225,7 +8225,7 @@
      app's CSP in Firefox, which is how #659 shipped past every check
      and broke on the owner's screen. */
   .tn-name {
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   /* No pushed address row for the tunnel. Distinct from `.cidr-deg`,
@@ -8236,7 +8236,7 @@
   }
 
   .cluster-name {
-    font-size: 13.5px;
+    font-size: var(--text-135);
   }
 
   .isl {
@@ -8330,7 +8330,7 @@
   }
 
   .gsub {
-    font-size: 10px;
+    font-size: var(--text-100);
   }
 
   /* A last-known host: the quiet material, dashed tighter and faded. It
@@ -8503,9 +8503,9 @@
 
   .n-cov {
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 700;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-08);
   }
 
   .n-cov.cov-q {
@@ -8719,7 +8719,7 @@
     padding: 0 0 3px;
     border-bottom: var(--stroke-1) solid var(--hair-2);
     font: 600 9px var(--font-mono);
-    letter-spacing: 0.1em;
+    letter-spacing: var(--tracking-10);
     color: var(--fg-dim);
     text-align: left;
   }
@@ -8903,7 +8903,7 @@
     display: block;
     margin-bottom: 3px;
     font: 600 9px var(--font-mono);
-    letter-spacing: 0.1em;
+    letter-spacing: var(--tracking-10);
     color: var(--fg-dim);
   }
 
@@ -8927,7 +8927,7 @@
     align-items: center;
     gap: 6px;
     margin-top: 7px;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     color: var(--fg-muted);
   }
 
@@ -9008,7 +9008,7 @@
 
   .portpanel h4 {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 600;
     color: var(--fg);
   }
@@ -9016,7 +9016,7 @@
   .q,
   .statef {
     margin: 0;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
   }
 
@@ -9029,7 +9029,7 @@
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-8);
     padding: 7px 10px;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
     cursor: pointer;
   }
@@ -9042,7 +9042,7 @@
 
   .pchip .why {
     margin-left: auto;
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
   }
 
@@ -9055,7 +9055,7 @@
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-8);
     padding: 7px 10px;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg);
   }
 
@@ -9069,7 +9069,7 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 6px;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
   }
 
@@ -9078,7 +9078,7 @@
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-pill);
     padding: 3px 10px;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-muted);
     cursor: pointer;
   }
@@ -9099,7 +9099,7 @@
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-7);
     padding: 4px 10px;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-muted);
     cursor: pointer;
   }
@@ -9115,7 +9115,7 @@
     background: transparent;
     border: none;
     color: var(--fg-dim);
-    font-size: 11px;
+    font-size: var(--text-110);
     cursor: pointer;
   }
 
@@ -9130,7 +9130,7 @@
     border-radius: var(--radius-8);
     padding: 10px 12px;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     line-height: 1.55;
     color: var(--fg);
     white-space: pre-wrap;
@@ -9140,7 +9140,7 @@
 
   .cmdnote {
     margin: 0;
-    font-size: 10.5px;
+    font-size: var(--text-105);
     line-height: 1.5;
     color: var(--fg-dim);
   }
@@ -9155,7 +9155,7 @@
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-7);
     padding: 4px 12px;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-muted);
     cursor: pointer;
   }
@@ -9191,7 +9191,7 @@
        plate itself became legible). */
     fill: var(--fg);
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
   }
 
   /* #1227: the rib's own hover/focus highlights its badge -- restored
@@ -9373,7 +9373,7 @@
 
   .chiprow {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--text-100);
   }
 
   /* Round 30 strokes this `var(--ink-2)` (the-whole.html's `.chip-t`);
@@ -9383,7 +9383,7 @@
      building #1018's own chip, which uses the same class. */
   .chip-t {
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     fill: var(--fg-muted);
   }
 
@@ -9447,7 +9447,7 @@
      two grounds). */
   .deg-t {
     fill: var(--fg-muted);
-    font-size: 10px;
+    font-size: var(--text-100);
     font-family: var(--font-mono);
   }
 
@@ -9546,12 +9546,12 @@
   .dnum {
     fill: var(--fg);
     font-family: var(--font-mono);
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 700;
   }
 
   .dsym {
-    font-size: 10px;
+    font-size: var(--text-100);
   }
 
   .flag-sym {
@@ -9608,7 +9608,7 @@
   .dp-zero {
     margin: 0;
     padding: 10px 12px;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-muted);
   }
 
@@ -9623,7 +9623,7 @@
     border: none;
     border-radius: var(--radius-6);
     padding: 6px 8px;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg);
     text-align: left;
     cursor: pointer;
@@ -9643,7 +9643,7 @@
   }
 
   .dp-mark {
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .dp-watch-mark {
@@ -9667,7 +9667,7 @@
   .dp-boundary,
   .dp-detail {
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
     white-space: nowrap;
   }
@@ -9781,7 +9781,7 @@
     align-items: center;
     gap: 10px;
     font: 500 9px var(--font-mono);
-    letter-spacing: 0.12em;
+    letter-spacing: var(--tracking-12);
     text-transform: uppercase;
     color: var(--fg-dim);
     opacity: 0.6;
@@ -9949,7 +9949,7 @@
 
   .hbt {
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 600;
   }
 
@@ -10037,7 +10037,7 @@
 
   .gf-node-label {
     fill: var(--fg-muted);
-    font-size: 10.5px;
+    font-size: var(--text-105);
   }
 
   .gf-card {
@@ -10059,19 +10059,19 @@
      the narrower glyphs buy back some of the margin a modest card-width
      floor did not. */
   .gf-card .n-cidr {
-    font-size: 9px;
+    font-size: var(--text-90);
   }
 
   .gf-count {
     fill: var(--fg-muted);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
   }
 
   .svc-t {
     fill: var(--fg-muted);
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
   }
 
   .svc-leader {
@@ -10102,7 +10102,7 @@
   .c-label {
     fill: var(--fg-muted);
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
   }
 
   .c-label:hover,
@@ -10196,7 +10196,7 @@
     background: none;
     border: none;
     color: var(--fg-dim);
-    font-size: 11px;
+    font-size: var(--text-110);
     cursor: pointer;
   }
 
@@ -10205,32 +10205,32 @@
   }
 
   .nc-name {
-    font-size: 13px;
+    font-size: var(--text-130);
     color: var(--fg);
   }
 
   .nc-addr {
     margin-left: 8px;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
   }
 
   .nc-lane {
     margin: 0;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-muted);
   }
 
   .nc-warn {
     margin: 0;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--alarm);
   }
 
   .nc-watch {
     margin: 0;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--marked);
   }
 
@@ -10246,7 +10246,7 @@
     border: var(--stroke-1) solid var(--hair-2);
     border-radius: var(--radius-pill);
     padding: 3px 10px;
-    font-size: 10.5px;
+    font-size: var(--text-105);
     font-weight: 600;
     color: var(--accent);
     cursor: pointer;
@@ -10269,7 +10269,7 @@
     border-radius: var(--radius-pill);
     background: transparent;
     font: 600 10.5px var(--font-mono);
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     color: var(--fg-muted);
     cursor: pointer;
   }
@@ -10306,7 +10306,7 @@
     height: 20px;
     padding: 0;
     color: var(--fg-dim);
-    font-size: 11px;
+    font-size: var(--text-110);
     line-height: 1;
     cursor: pointer;
   }
@@ -10354,7 +10354,7 @@
     border-radius: var(--radius-pill);
     color: var(--fg-dim);
     font: 600 10.5px var(--font-mono);
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     cursor: pointer;
   }
 
@@ -10380,7 +10380,7 @@
     border: 0;
     padding: 1px 4px;
     font: 600 10.5px var(--font-mono);
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     color: var(--fg);
     outline: none;
   }
@@ -10420,7 +10420,7 @@
     align-items: center;
     font: 9.5px var(--font-mono);
     color: var(--fg-dim);
-    letter-spacing: 0.02em;
+    letter-spacing: var(--tracking-02);
     pointer-events: none;
   }
 
@@ -10563,7 +10563,7 @@
      the SVG's 16px default and run off the frame. */
   .trace-note {
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-style: italic;
     fill: var(--fg-dim);
   }

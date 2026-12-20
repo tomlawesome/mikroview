@@ -1084,7 +1084,7 @@
     display: flex;
     justify-content: space-between;
     gap: 14px;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
   }
 
@@ -1120,7 +1120,7 @@
   .brkept {
     margin-top: 4px;
     font-style: normal;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
   }
 
   /* The read/compare panel (#895): one at a time, under the router it
@@ -1213,7 +1213,7 @@
 
   .oghint {
     margin: 2px 0 0;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     font-style: italic;
     color: var(--fg-dim);
   }
@@ -1224,7 +1224,7 @@
     justify-content: space-between;
     gap: 14px;
     padding: 7px 0;
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .orow + .orow {
@@ -1264,7 +1264,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
     max-width: 360px;
   }
@@ -1274,7 +1274,7 @@
     border: 0;
     border-bottom: var(--stroke-1) dashed var(--border);
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg);
     padding: 3px 0;
     outline: none;

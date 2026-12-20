@@ -523,7 +523,7 @@
   }
 
   .title {
-    font-size: 14px;
+    font-size: var(--text-140);
     font-weight: 600;
     color: var(--fg);
   }
@@ -535,7 +535,7 @@
     border-radius: var(--radius-5);
     width: 28px;
     height: 28px;
-    font-size: 13px;
+    font-size: var(--text-130);
     line-height: 1;
   }
 
@@ -549,7 +549,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    font-size: 13px;
+    font-size: var(--text-130);
     line-height: 1.55;
     color: var(--fg);
   }
@@ -560,12 +560,12 @@
 
   .muted {
     color: var(--fg-muted);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .error {
     color: var(--reject);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .error.live {
@@ -621,17 +621,17 @@
   }
 
   .seclabel {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: var(--tracking-05);
   }
 
   .secret {
     margin: 0;
     font-family: var(--font-mono);
-    font-size: 13px;
-    letter-spacing: 0.04em;
+    font-size: var(--text-130);
+    letter-spacing: var(--tracking-04);
     word-break: break-all;
     color: var(--fg);
     user-select: all;
@@ -641,7 +641,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
   }
 
@@ -651,7 +651,7 @@
     border-radius: var(--radius-5);
     padding: 7px 9px;
     color: var(--fg);
-    font-size: 13px;
+    font-size: var(--text-130);
     font-family: inherit;
   }
 
@@ -675,8 +675,8 @@
 
   .rc {
     font-family: var(--font-mono);
-    font-size: 13px;
-    letter-spacing: 0.03em;
+    font-size: var(--text-130);
+    letter-spacing: var(--tracking-03);
     color: var(--fg);
     user-select: all;
   }
@@ -692,7 +692,7 @@
     color: var(--fg-muted);
     border-radius: var(--radius-5);
     padding: 6px 12px;
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .copy:hover {
@@ -715,7 +715,7 @@
     color: var(--fg-muted);
     border-radius: var(--radius-5);
     padding: 7px 14px;
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .cancel:hover {
@@ -729,7 +729,7 @@
     color: var(--bg);
     border-radius: var(--radius-5);
     padding: 7px 14px;
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 600;
   }
 
@@ -739,7 +739,7 @@
     color: var(--bg);
     border-radius: var(--radius-5);
     padding: 7px 14px;
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 600;
   }
 

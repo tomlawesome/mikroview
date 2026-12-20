@@ -724,7 +724,7 @@
       radial-gradient(1100px 600px at 75% -15%, var(--ambience-glow), transparent 60%),
       var(--bg);
     color: var(--fg);
-    font-size: 13.5px;
+    font-size: var(--text-135);
     line-height: 1.5;
   }
 
@@ -756,7 +756,7 @@
     display: inline-block;
     font-size: 34px;
     font-weight: 800;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     padding: 12px 30px;
     border: 1.5px solid var(--now);
     border-radius: var(--radius-4);
@@ -783,7 +783,7 @@
   .thread {
     font: 11px var(--font-mono);
     color: var(--fg-dim);
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-06);
     margin-bottom: 26px;
   }
 
@@ -806,7 +806,7 @@
   }
 
   .subtitle {
-    font-size: 13px;
+    font-size: var(--text-130);
     color: var(--fg-muted);
     margin: 0 auto 20px;
     max-width: 440px;
@@ -868,13 +868,13 @@
   }
 
   .key .cname {
-    font-size: 14px;
+    font-size: var(--text-140);
     font-weight: 600;
     color: var(--fg);
   }
 
   .key .cdesc {
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-muted);
     line-height: 1.45;
   }
@@ -883,7 +883,7 @@
     margin-top: auto;
     font: 10.5px var(--font-mono);
     color: var(--fg-dim);
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-06);
     padding-top: 8px;
   }
 
@@ -913,7 +913,7 @@
     margin: 20px 0 0;
     font: 10.5px/1.6 var(--font-mono);
     color: var(--fg-dim);
-    letter-spacing: 0.02em;
+    letter-spacing: var(--tracking-02);
   }
 
   /* Stage two: the proving ground -- what you scan on the left, what
@@ -947,10 +947,10 @@
 
   .seclabel {
     display: block;
-    font-size: 10px;
+    font-size: var(--text-100);
     color: var(--fg-dim);
     text-transform: uppercase;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-08);
   }
 
   .grp {
@@ -960,8 +960,8 @@
 
   .secret {
     font-family: var(--font-mono);
-    font-size: 12px;
-    letter-spacing: 0.04em;
+    font-size: var(--text-120);
+    letter-spacing: var(--tracking-04);
     color: var(--fg);
     margin-top: 3px;
     max-width: 230px;
@@ -977,7 +977,7 @@
     border-bottom: var(--stroke-1) solid var(--hair-2);
     border-radius: 0;
     color: var(--fg);
-    font-size: 13.5px;
+    font-size: var(--text-135);
     font-family: var(--font-sans);
     outline: none;
   }
@@ -992,7 +992,7 @@
   }
 
   .aside {
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-dim);
     margin: 12px 0 0;
     line-height: 1.5;
@@ -1001,10 +1001,10 @@
   .enter {
     margin-top: 16px;
     padding: 7px 30px;
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 600;
     font-family: var(--font-sans);
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     color: var(--accent);
     background: transparent;
     border: var(--stroke-1) solid var(--hair-2);
@@ -1028,7 +1028,7 @@
   .link-btn {
     display: inline-block;
     margin-top: 12px;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-dim);
     text-decoration: underline;
     text-underline-offset: 2px;
@@ -1064,8 +1064,8 @@
 
   .rc {
     font-family: var(--font-mono);
-    font-size: 12.5px;
-    letter-spacing: 0.03em;
+    font-size: var(--text-125);
+    letter-spacing: var(--tracking-03);
     color: var(--fg);
     user-select: all;
   }
@@ -1076,7 +1076,7 @@
     color: var(--fg-muted);
     border-radius: var(--radius-5);
     padding: 5px 12px;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     cursor: pointer;
   }
 
@@ -1091,7 +1091,7 @@
   .error {
     margin: 10px 0 0;
     color: var(--reject);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   /* The passkey form's inline sizing, moved out of style attributes:
@@ -1144,7 +1144,7 @@
     }
 
     .thread {
-      font-size: 10px;
+      font-size: var(--text-100);
     }
 
     .thread .sep {

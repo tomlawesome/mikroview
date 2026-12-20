@@ -2229,16 +2229,16 @@
 
   .og h3 {
     margin: 0 0 6px;
-    font-size: 10px;
+    font-size: var(--text-100);
     font-weight: 650;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
 
   .oghint {
     margin: 2px 0 8px;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     font-style: italic;
     color: var(--fg-dim);
   }
@@ -2378,7 +2378,7 @@
     top: 6px;
     right: 8px;
     font-style: normal;
-    font-size: 10px;
+    font-size: var(--text-100);
     color: var(--fg-dim);
   }
 
@@ -2395,16 +2395,16 @@
      a card is lettered. */
   .stcard .nm {
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-muted);
   }
 
   .stcard .lv {
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
     color: var(--fg-dim);
     min-height: 12px;
     display: flex;
@@ -2422,7 +2422,7 @@
   .stcard .lands {
     font-size: 8px;
     font-weight: 700;
-    letter-spacing: 0.1em;
+    letter-spacing: var(--tracking-10);
     color: var(--accent);
   }
 
@@ -2437,7 +2437,7 @@
     justify-content: space-between;
     gap: 14px;
     padding: 7px 0;
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .orow + .orow {
@@ -2460,7 +2460,7 @@
     margin-left: 6px;
     font-size: 8px;
     font-weight: 700;
-    letter-spacing: 0.1em;
+    letter-spacing: var(--tracking-10);
     text-transform: uppercase;
     color: var(--fg-muted);
   }
@@ -2535,13 +2535,13 @@
 
   .sp-n {
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
     fill: var(--fg-dim);
   }
 
   .sp-k {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--text-100);
     fill: var(--fg-muted);
   }
 
@@ -2583,7 +2583,7 @@
 
   .stf {
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     font-weight: 600;
     white-space: nowrap;
   }
@@ -2631,7 +2631,7 @@
     color: var(--fg);
     border-radius: var(--radius-5);
     padding: 3px 5px;
-    font-size: 12px;
+    font-size: var(--text-120);
     font-family: var(--font-mono);
   }
 
@@ -2656,7 +2656,7 @@
     gap: 10px;
     padding: 8px 0;
     border-top: var(--stroke-1) solid var(--border);
-    font-size: 12.5px;
+    font-size: var(--text-125);
     color: var(--fg-muted);
   }
 
@@ -2673,9 +2673,9 @@
 
   .pr {
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 600;
-    letter-spacing: 0.05em;
+    letter-spacing: var(--tracking-05);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-pill);
     padding: 2px 9px;
@@ -2718,7 +2718,7 @@
     gap: 10px;
     align-items: baseline;
     margin: -3px 0 6px 102px;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
     line-height: 1.45;
   }
@@ -2750,13 +2750,13 @@
     margin-left: auto;
     color: var(--fg-dim);
     text-align: right;
-    font-size: 11px;
+    font-size: var(--text-110);
   }
 
   .prow .olink,
   .reveal .olink,
   .ogfoot .olink {
-    font-size: 12.5px;
+    font-size: var(--text-125);
   }
 
   .olink.quiet {
@@ -2827,7 +2827,7 @@
     border: 0;
     border-bottom: var(--stroke-1) dashed var(--border);
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg);
     padding: 3px 0;
     outline: none;
@@ -2852,7 +2852,7 @@
 
   .wf .seg button {
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     font-weight: 600;
     color: var(--fg-dim);
     padding: 2px 12px;
@@ -2867,7 +2867,7 @@
   }
 
   .dwr-acts button {
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 600;
     color: var(--accent);
     background: transparent;
@@ -2898,20 +2898,20 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 12.5px;
+    font-size: var(--text-125);
     color: var(--fg-muted);
     flex-wrap: wrap;
   }
 
   .reveal code {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg);
     background: var(--bg);
     border-radius: var(--radius-5);
     padding: 3px 9px;
     user-select: all;
-    letter-spacing: 0.02em;
+    letter-spacing: var(--tracking-02);
     word-break: break-all;
   }
 
@@ -2924,13 +2924,13 @@
   }
 
   .rnote {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
     margin-top: 6px;
   }
 
   .pform .lab {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
   }
 </style>

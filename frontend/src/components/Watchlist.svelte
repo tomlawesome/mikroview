@@ -2053,7 +2053,7 @@
 
   .section-title {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 600;
     color: var(--fg);
   }
@@ -2079,7 +2079,7 @@
     border-collapse: collapse;
     width: 100%;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .watch-table th,
@@ -2090,9 +2090,9 @@
   }
 
   .watch-table thead th {
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 600;
-    letter-spacing: 0.1em;
+    letter-spacing: var(--tracking-10);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -2124,7 +2124,7 @@
     display: inline-block;
     min-width: 8px;
     color: var(--accent);
-    font-size: 9px;
+    font-size: var(--text-90);
   }
 
   /* The filter row (round 30, the-whole.html #s7): a second <tr> inside
@@ -2143,7 +2143,7 @@
     border: 0;
     border-bottom: var(--stroke-1) dashed var(--border);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-muted);
     padding: 2px 0;
     outline: none;
@@ -2169,7 +2169,7 @@
   .watch-table td.empty-row {
     color: var(--fg-dim);
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: var(--text-130);
     border-bottom: none;
   }
 
@@ -2221,7 +2221,7 @@
     background: transparent;
     border: none;
     color: var(--accent);
-    font-size: 13px;
+    font-size: var(--text-130);
     padding: 4px 8px;
     cursor: pointer;
     transition: transform var(--motion-200);
@@ -2254,7 +2254,7 @@
   .dwr .story {
     margin: 0;
     font-family: var(--font-sans);
-    font-size: 12.5px;
+    font-size: var(--text-125);
     color: var(--fg-muted);
     line-height: 1.55;
   }
@@ -2291,16 +2291,16 @@
   .dwr .side .lab {
     display: block;
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
 
   .dwr .side .ep-note {
     margin: 6px 0 0;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
   }
 
@@ -2312,7 +2312,7 @@
   }
 
   .dwr .act {
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 600;
     color: var(--accent);
     background: transparent;
@@ -2399,7 +2399,7 @@
     border: 0;
     border-bottom: var(--stroke-1) dashed var(--border);
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg);
     padding: 3px 0;
     outline: none;
@@ -2433,9 +2433,9 @@
 
   .wform .lab {
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -2445,7 +2445,7 @@
      row above it rather than as a warning. */
   .wf-prov {
     margin: 8px 0 0;
-    font-size: 11px;
+    font-size: var(--text-110);
     line-height: 1.5;
     color: var(--fg-dim);
   }
@@ -2471,7 +2471,7 @@
   .wf-mode .mode b {
     display: block;
     font-family: var(--font-sans);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 600;
     color: var(--fg);
   }
@@ -2480,7 +2480,7 @@
     display: block;
     font-family: var(--font-sans);
     font-style: normal;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
     line-height: 1.5;
     margin-top: 2px;
@@ -2491,7 +2491,7 @@
     align-items: center;
     gap: 6px;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
     margin-top: 6px;
   }
@@ -2512,7 +2512,7 @@
     padding: 4px 0;
     border-bottom: var(--stroke-1) solid var(--border);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
   }
 
   .seen .k {
@@ -2526,7 +2526,7 @@
   .seen .ok {
     font-family: var(--font-mono);
     font-weight: 600;
-    font-size: 10px;
+    font-size: var(--text-100);
     color: var(--marked);
     text-align: right;
   }
@@ -2534,7 +2534,7 @@
   .seen .permit {
     font-family: var(--font-sans);
     font-weight: 600;
-    font-size: 10px;
+    font-size: var(--text-100);
     color: var(--accent);
     background: transparent;
     border: var(--stroke-1) solid var(--border);
@@ -2579,9 +2579,9 @@
   .matches .lab {
     display: block;
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -2589,7 +2589,7 @@
   .matches .ep-note {
     margin: 4px 0 0;
     font-family: var(--font-sans);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
   }
 
@@ -2607,7 +2607,7 @@
     padding: 3px 0;
     border-bottom: var(--stroke-1) solid var(--border);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
   }
 
   .mlist .w,
@@ -2628,7 +2628,7 @@
 
   .slink {
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--accent);
     background: transparent;
     border: 0;
@@ -2670,9 +2670,9 @@
 
   #sugg .sdiv .sdl {
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -2698,7 +2698,7 @@
      clicked) */
   #sugg .sdiv .sdr .slink {
     font-family: var(--font-sans);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 600;
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-pill);
@@ -2752,8 +2752,8 @@
 
   .seen.facts .t {
     text-transform: uppercase;
-    letter-spacing: 0.08em;
-    font-size: 9.5px;
+    letter-spacing: var(--tracking-08);
+    font-size: var(--text-95);
   }
 
   /* what `start over` leaves behind, where the rows were */
@@ -2761,7 +2761,7 @@
     text-align: center;
     padding: 48px 0 40px;
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: var(--text-130);
     color: var(--fg-muted);
     line-height: 1.7;
   }

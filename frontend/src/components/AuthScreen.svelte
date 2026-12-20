@@ -754,7 +754,7 @@
   .wm {
     font-size: 34px;
     font-weight: 800;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     color: var(--fg);
   }
 
@@ -879,7 +879,7 @@
 
   .subtitle {
     margin: -6px 0 14px;
-    font-size: 13px;
+    font-size: var(--text-130);
     color: var(--fg-dim);
     text-align: center;
   }
@@ -892,7 +892,7 @@
   .subtitle-note {
     width: 100%;
     margin: 0;
-    font-size: 12px;
+    font-size: var(--text-120);
     line-height: 1.5;
     color: var(--fg-dim);
     text-align: left;
@@ -909,7 +909,7 @@
     margin: 0 0 2px;
     padding: 2px 0 2px 12px;
     border-left: var(--stroke-2) solid var(--now);
-    font-size: 12.5px;
+    font-size: var(--text-125);
     line-height: 1.5;
     color: var(--fg-muted);
     text-align: left;
@@ -931,7 +931,7 @@
 
   .escape code {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-muted);
   }
 
@@ -971,7 +971,7 @@
     color: var(--fg);
     border-radius: 0;
     padding: 7px 4px;
-    font-size: 13.5px;
+    font-size: var(--text-135);
     text-align: center;
   }
 
@@ -986,7 +986,7 @@
     width: 100%;
     margin: 0;
     color: var(--reject);
-    font-size: 13px;
+    font-size: var(--text-130);
     line-height: 1.5;
     text-align: center;
     overflow: hidden;
@@ -1043,10 +1043,10 @@
     border: var(--stroke-1) solid var(--hair-2);
     color: var(--accent);
     font-weight: 600;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     border-radius: var(--radius-pill);
     padding: 7px 30px;
-    font-size: 13px;
+    font-size: var(--text-130);
     cursor: pointer;
     transition:
       opacity var(--motion-120) var(--ease-linear),
@@ -1069,9 +1069,9 @@
     gap: 10px;
     margin-top: 4px;
     color: var(--fg-dim);
-    font-size: 11px;
+    font-size: var(--text-110);
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: var(--tracking-05);
   }
 
   .divider::before,
@@ -1091,7 +1091,7 @@
     color: var(--fg-muted);
     border-radius: var(--radius-8);
     padding: 10px;
-    font-size: 14px;
+    font-size: var(--text-140);
     text-decoration: none;
   }
 
@@ -1107,7 +1107,7 @@
     background: transparent;
     border: 0;
     color: var(--fg-dim);
-    font-size: 12px;
+    font-size: var(--text-120);
     text-decoration: underline;
     text-underline-offset: 2px;
     padding: 2px;

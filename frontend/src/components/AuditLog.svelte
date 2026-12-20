@@ -383,7 +383,7 @@
   .intro {
     margin: 0;
     max-width: 80ch;
-    font-size: 13px;
+    font-size: var(--text-130);
     color: var(--fg-muted);
     line-height: 1.5;
   }
@@ -398,7 +398,7 @@
   .empty {
     margin: 0;
     color: var(--fg-dim);
-    font-size: 13px;
+    font-size: var(--text-130);
     padding: 10px 0;
   }
 
@@ -417,7 +417,7 @@
     width: 100%;
     border-collapse: collapse;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   th,
@@ -428,10 +428,10 @@
   }
 
   th {
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0.1em;
+    letter-spacing: var(--tracking-10);
     color: var(--fg-dim);
     border-bottom: var(--stroke-1) solid var(--border);
     cursor: pointer;
@@ -446,7 +446,7 @@
     display: inline-block;
     min-width: 8px;
     color: var(--accent);
-    font-size: 9px;
+    font-size: var(--text-90);
   }
 
   /* The quiet dashed filter row (#649), beneath the heads -- matches
@@ -468,7 +468,7 @@
     border: 0;
     border-bottom: var(--stroke-1) dashed var(--border);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-muted);
     padding: 2px 0;
     outline: none;
@@ -488,7 +488,7 @@
   .empty-filtered {
     color: var(--fg-dim);
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: var(--text-130);
     padding: 14px;
     white-space: normal;
     border-bottom: none;

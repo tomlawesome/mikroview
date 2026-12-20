@@ -366,21 +366,21 @@
     padding: 40px 0;
     text-align: center;
     color: var(--fg-dim);
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
 
   .group {
     fill: var(--fg-dim);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 650;
-    letter-spacing: 0.16em;
+    letter-spacing: var(--tracking-16);
   }
 
   .time {
     fill: var(--fg-dim);
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
   }
 
   .time.brink {
@@ -406,13 +406,13 @@
 
   .c-name {
     fill: var(--fg-muted);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 600;
   }
 
   .c-now {
     font-family: var(--font-mono);
-    font-size: 14px;
+    font-size: var(--text-140);
     font-weight: 600;
   }
 
@@ -447,7 +447,7 @@
 
   .f-name {
     fill: var(--fg-muted);
-    font-size: 10px;
+    font-size: var(--text-100);
   }
 
   .f-name.quiet,
@@ -459,7 +459,7 @@
   .f-total {
     fill: var(--fg-muted);
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--text-100);
   }
 
   .tick {
@@ -470,7 +470,7 @@
 
   .tick-n {
     fill: var(--fg-dim);
-    font-size: 9px;
+    font-size: var(--text-90);
   }
 
   .brink-edge {

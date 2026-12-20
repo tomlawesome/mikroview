@@ -31,7 +31,7 @@
   .banner {
     position: relative;
     padding: 8px 16px;
-    font-size: 13px;
+    font-size: var(--text-130);
     text-align: center;
     border-bottom: var(--stroke-1) solid var(--border);
   }

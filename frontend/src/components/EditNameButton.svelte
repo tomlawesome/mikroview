@@ -82,7 +82,7 @@
     align-items: center;
     justify-content: center;
     padding: 0;
-    font-size: 11px;
+    font-size: var(--text-110);
     line-height: 1;
     color: var(--fg-dim);
     background: transparent;
