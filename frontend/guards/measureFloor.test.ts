@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { join, relative, sep } from 'node:path'
 import {
   compareMeasures,
   scanMeasures,
@@ -424,5 +424,66 @@ describe('measure floor baseline update', () => {
     const copy = JSON.parse(JSON.stringify(old))
     updateMeasureBaseline(old, { 'lib/a.svelte': m({ space: 1 }) })
     expect(old).toEqual(copy)
+  })
+})
+
+const SRC = join(import.meta.dirname, '..', 'src')
+const BASELINE = join(import.meta.dirname, 'measure-floor-baseline.json')
+
+// The same file set the colour floor walks (themes/ and app.css excluded:
+// that is where the tokens are declared), without .test. files.
+function scanned(dir: string, acc: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name)
+    const rel = relative(SRC, path).split(sep).join('/')
+    if (rel === 'themes' || rel === 'app.css') continue
+    if (statSync(path).isDirectory()) {
+      scanned(path, acc)
+    } else if (/\.(svelte|ts|css)$/.test(name) && !/\.(test|spec)\.ts$/.test(name)) {
+      acc.push(path)
+    }
+  }
+  return acc
+}
+
+// ADVISORY until the counts have proven stable (#1780): this reports what it
+// finds and passes. The colour floor is at zero and blocks; measurements start
+// in the thousands and must not fail anyone's build yet. Making this blocking
+// (expect the findings toEqual []) is a deliberate later change.
+describe('measure floor over frontend/src (advisory)', () => {
+  it('reports measurement literals that a token covers, beyond the baseline, and passes', () => {
+    const actual: MeasureBaseline = {}
+    const where: Record<string, string[]> = {}
+    for (const path of scanned(SRC)) {
+      const rel = relative(SRC, path).split(sep).join('/')
+      const kind = path.endsWith('.svelte') ? 'svelte' : path.endsWith('.css') ? 'css' : 'ts'
+      const { lines, ...counts } = scanMeasures(readFileSync(path, 'utf8'), kind)
+      if (Object.values(counts).reduce((a, b) => a + b, 0) === 0) continue
+      actual[rel] = counts
+      where[rel] = lines.map((l) => `    ${rel}:${l.line} ${l.what}: ${l.text}`)
+    }
+    const sorted = (b: MeasureBaseline): MeasureBaseline =>
+      Object.fromEntries(Object.entries(b).sort(([a], [b2]) => (a < b2 ? -1 : a > b2 ? 1 : 0)))
+
+    if (process.env.MEASURE_FLOOR_UPDATE === '1') {
+      // An empty baseline is the not-yet-filled state: the first run seeds it
+      // from the tree. After that it may only shrink.
+      const old: MeasureBaseline = existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, 'utf8')) : {}
+      const { baseline, refusals } = updateMeasureBaseline(Object.keys(old).length === 0 ? actual : old, actual)
+      expect(refusals, 'the baseline update was refused').toEqual([])
+      writeFileSync(BASELINE, JSON.stringify(sorted(baseline), null, 2) + '\n')
+      return
+    }
+
+    const baseline: MeasureBaseline = JSON.parse(readFileSync(BASELINE, 'utf8'))
+    const findings = compareMeasures(baseline, actual)
+    const files = Object.keys(actual).length
+    const literals = Object.values(actual).reduce((n, c) => n + CATS.reduce((s, k) => s + c[k], 0), 0)
+    console.warn(
+      `measure floor (advisory, not failing): ${literals} literal(s) in ${files} file(s), ${findings.length} finding(s) against the baseline.\n` +
+        findings.map((f) => `  ${f}\n${(where[f.slice(0, f.indexOf(':'))] ?? []).slice(0, 5).join('\n')}`).join('\n') +
+        '\nTake these from a token in src/app.css (#1780). If a count fell, run `npm run measure-floor:update`.',
+    )
+    expect(Array.isArray(findings)).toBe(true)
   })
 })

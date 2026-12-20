@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "token-floor:update": "TOKEN_FLOOR_UPDATE=1 vitest run guards/tokenFloor.test.ts",
+    "measure-floor:update": "MEASURE_FLOOR_UPDATE=1 vitest run guards/measureFloor.test.ts",
     "live-smoke": "node scripts/live-smoke.mjs"
   },
   "devDependencies": {
