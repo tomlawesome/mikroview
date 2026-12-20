@@ -213,7 +213,7 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 14px 16px 24px;
+    padding: var(--space-14) var(--space-16) var(--space-24);
   }
 
   .op-page .opwrap {
@@ -228,14 +228,14 @@
   }
 
   .og {
-    margin-bottom: 20px;
+    margin-bottom: var(--space-20);
   }
 
   .og h3 {
-    margin: 0 0 6px;
-    font-size: 10px;
+    margin: 0 0 var(--space-6);
+    font-size: var(--text-100);
     font-weight: 650;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -246,8 +246,8 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 6px;
+    gap: var(--space-12);
+    margin-bottom: var(--space-6);
   }
 
   .oghead h3 {
@@ -256,11 +256,11 @@
 
   .og-action {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 6px;
-    padding: 4px 10px;
-    font-size: 11.5px;
+    border-radius: var(--radius-6);
+    padding: var(--space-4) var(--space-10);
+    font-size: var(--text-115);
     font-weight: 600;
     cursor: pointer;
   }
@@ -271,28 +271,28 @@
   }
 
   .og-action:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
   }
 
   .empty {
     color: var(--fg-dim);
-    font-size: 13px;
-    padding: 10px 0;
+    font-size: var(--text-130);
+    padding: var(--space-10) 0;
   }
 
   .fcards {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 14px;
+    gap: var(--space-14);
   }
 
   .fcard {
     background: var(--bg-veil);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 16px 20px;
-    font-size: 12.5px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-12);
+    padding: var(--space-16) var(--space-20);
+    font-size: var(--text-125);
     color: var(--fg-muted);
   }
 
@@ -304,20 +304,20 @@
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    margin-bottom: 8px;
-    gap: 10px;
+    margin-bottom: var(--space-8);
+    gap: var(--space-10);
   }
 
   .fhead b {
-    font-size: 15px;
+    font-size: var(--text-150);
     color: var(--fg);
   }
 
   .fstate {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--text-100);
     font-weight: 600;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-08);
     white-space: nowrap;
   }
 
@@ -330,7 +330,7 @@
   }
 
   .fcard .frow {
-    padding: 3px 0;
+    padding: var(--space-3) 0;
   }
 
   .frow.dim {
@@ -339,7 +339,7 @@
 
   .mono {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
 
   /* The silence flag's door into the docket: mark + words (#616), a
@@ -347,16 +347,16 @@
      the reject family because that is the flag palette's own colour for
      an uncleared flag -- but never colour alone. */
   .flag-door {
-    margin-top: 8px;
+    margin-top: var(--space-8);
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-6);
     background: var(--reject-bg);
     color: var(--reject);
-    border: 1px solid var(--reject);
-    border-radius: 6px;
-    padding: 3px 8px;
-    font-size: 11.5px;
+    border: var(--stroke-1) solid var(--reject);
+    border-radius: var(--radius-6);
+    padding: var(--space-3) var(--space-8);
+    font-size: var(--text-115);
     font-weight: 600;
     cursor: pointer;
   }
@@ -366,7 +366,7 @@
   }
 
   .flag-door:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
   }
 </style>

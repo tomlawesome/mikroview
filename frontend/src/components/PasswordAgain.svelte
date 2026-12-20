@@ -64,13 +64,13 @@
   .again {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-6);
     margin: 0;
   }
 
   .prompt {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
     line-height: 1.5;
   }
@@ -79,38 +79,38 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   label {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 12px;
+    gap: var(--space-8);
+    font-size: var(--text-120);
     color: var(--fg-dim);
   }
 
   input {
-    font: 12px var(--font-mono);
+    font: var(--text-120) var(--font-mono);
     color: var(--fg);
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 4px 8px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-4);
+    padding: var(--space-4) var(--space-8);
     width: 18ch;
   }
 
   input:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 1px;
   }
 
   button {
-    border-radius: 5px;
-    padding: 4px 11px;
-    font-size: 12px;
+    border-radius: var(--radius-5);
+    padding: var(--space-4) var(--space-11);
+    font-size: var(--text-120);
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
     cursor: pointer;
   }
@@ -132,7 +132,7 @@
 
   .error {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--reject);
   }
 </style>

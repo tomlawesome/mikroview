@@ -685,11 +685,11 @@
   /* Spans every column: it is about the group, not about a field. */
   .drawer-note {
     grid-column: 1 / -1;
-    padding: 4px 10px 6px 22px;
-    font-size: 11px;
+    padding: var(--space-4) var(--space-10) var(--space-6) var(--space-22);
+    font-size: var(--text-110);
     color: var(--fg-muted);
-    border-left: 2px solid var(--accent);
-    border-bottom: 1px solid var(--border);
+    border-left: var(--stroke-2) solid var(--accent);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   /* #733: the stream is the scene, not a card dropped on it -- no
@@ -763,13 +763,13 @@
        scene's own ground (#733) now that .table-wrap carries no
        separate panel tint for this to stand apart from. */
     background: var(--bg);
-    padding: 10px;
-    font-size: 12px;
+    padding: var(--space-10);
+    font-size: var(--text-120);
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: var(--tracking-05);
     color: var(--fg-dim);
     font-weight: 600;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .label-text {
@@ -805,10 +805,10 @@
     transform: translateY(-50%);
     width: 3px;
     height: 16px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     cursor: col-resize;
     background: transparent;
-    transition: background-color 0.15s;
+    transition: background-color var(--motion-150);
   }
 
   .header-cell:last-child::after {
@@ -907,14 +907,14 @@
   }
 
   .empty {
-    padding: 48px 16px;
+    padding: 48px var(--space-16);
     text-align: center;
     color: var(--fg-dim);
-    font-size: 15px;
+    font-size: var(--text-150);
   }
 
   .empty h2 {
-    margin: 0 0 8px;
+    margin: 0 0 var(--space-8);
     font-size: 17px;
     font-weight: 600;
     color: var(--fg);
@@ -923,7 +923,7 @@
   .empty p {
     margin: 0 auto;
     max-width: 430px;
-    font-size: 13px;
+    font-size: var(--text-130);
     line-height: 1.5;
   }
 
@@ -934,14 +934,14 @@
   }
 
   .empty button {
-    margin-top: 14px;
-    padding: 6px 12px;
-    border: 1px solid var(--hair-2);
-    border-radius: 6px;
+    margin-top: var(--space-14);
+    padding: var(--space-6) var(--space-12);
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-6);
     background: transparent;
     color: var(--fg);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--text-130);
     cursor: pointer;
   }
 
@@ -950,7 +950,7 @@
   }
 
   .empty button:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
   }
 </style>

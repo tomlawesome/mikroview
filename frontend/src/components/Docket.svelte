@@ -143,8 +143,8 @@
   .clear-row {
     display: flex;
     align-items: center;
-    gap: 4px;
-    padding: 0 6px 6px;
+    gap: var(--space-4);
+    padding: 0 var(--space-6) var(--space-6);
     min-height: 26px;
   }
 
@@ -160,14 +160,14 @@
   .att {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    font-size: 10.5px;
+    gap: var(--space-7);
+    font-size: var(--text-105);
     font-weight: 500;
-    letter-spacing: 0.05em;
+    letter-spacing: var(--tracking-05);
     font-family: inherit;
-    border: 1px solid color-mix(in srgb, var(--fg) 15%, transparent);
-    border-radius: 12px;
-    padding: 3px 12px;
+    border: var(--stroke-1) solid color-mix(in srgb, var(--fg) 15%, transparent);
+    border-radius: var(--radius-12);
+    padding: var(--space-3) var(--space-12);
     color: var(--fg-muted);
     background: transparent;
   }
@@ -175,31 +175,31 @@
   .att i {
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
   }
 
   /* The drawing's hollow "○", in the chip's own ink. */
   .att.dim i {
     background: transparent;
-    border: 1px solid currentColor;
+    border: var(--stroke-1) solid currentColor;
   }
 
   /* The bubble (round 29): outlined, never filled. */
   .bubble {
     margin-left: auto;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 600;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-06);
     color: var(--now);
     background: transparent;
-    border: 1px solid var(--now);
-    border-radius: 999px;
-    padding: 4px 15px;
+    border: var(--stroke-1) solid var(--now);
+    border-radius: var(--radius-pill);
+    padding: var(--space-4) var(--space-15);
     cursor: pointer;
     transition:
-      color 0.15s,
-      border-color 0.15s;
+      color var(--motion-150),
+      border-color var(--motion-150);
   }
 
   .bubble:hover {
@@ -233,8 +233,8 @@
   }
 
   .err-slot {
-    margin-left: 10px;
-    font-size: 12px;
+    margin-left: var(--space-10);
+    font-size: var(--text-120);
   }
 
   @media (prefers-reduced-motion: reduce) {

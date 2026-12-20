@@ -600,10 +600,10 @@
     --o-nat: var(--fall-nat);
     --o-other: var(--fall-other);
     --o-ok: var(--accept);
-    padding: 14px 20px 20px;
+    padding: var(--space-14) var(--space-20) var(--space-20);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-6);
     /* The rig is the only thing that scrolls (#1204). This box used to
        carry `overflow-y: auto`, which made the whole scene a second
        scrolling box wrapped around the first, with the alert chip row
@@ -627,23 +627,23 @@
   .bar {
     display: flex;
     align-items: baseline;
-    gap: 20px;
+    gap: var(--space-20);
     flex-wrap: wrap;
   }
   .scname {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-8);
   }
   .epi {
     font-weight: 400;
     color: var(--o-ink3);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
   .status-cluster {
     margin-left: auto;
     display: flex;
-    gap: 16px;
+    gap: var(--space-16);
     align-items: center;
   }
   /* Round 30's `.wordmark`, ported field-for-field (same fix as
@@ -653,9 +653,9 @@
      is how it missed the shared fix the first time), so the values are
      restated here rather than dimly wide-tracked. */
   .wm {
-    font-size: 15px;
+    font-size: var(--text-150);
     font-weight: 800;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     color: var(--fg);
   }
   .wm em {
@@ -664,7 +664,7 @@
   }
   .span-control {
     display: flex;
-    gap: 2px;
+    gap: var(--space-2);
   }
   /* Round 30's `.spans`/`.spans span`/`.spans .on` (the-whole.html #s2):
      a compact quiet cluster, the active one lifted only by a subtle
@@ -674,11 +674,11 @@
      switcher). */
   .rng {
     background: transparent;
-    border: 1px solid transparent;
-    font: 10.5px var(--font-mono);
+    border: var(--stroke-1) solid transparent;
+    font: var(--text-105) var(--font-mono);
     color: var(--o-ink3);
-    padding: 3px 9px;
-    border-radius: 6px;
+    padding: var(--space-3) var(--space-9);
+    border-radius: var(--radius-6);
     cursor: pointer;
   }
   .rng:hover {
@@ -698,7 +698,7 @@
   .attention {
     display: flex;
     justify-content: center;
-    gap: 10px;
+    gap: var(--space-10);
     align-items: center;
     flex-wrap: wrap;
   }
@@ -708,14 +708,14 @@
   .att {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    font-size: 10.5px;
+    gap: var(--space-7);
+    font-size: var(--text-105);
     font-weight: 600;
-    letter-spacing: 0.05em;
+    letter-spacing: var(--tracking-05);
     font-family: inherit;
-    border: 1px solid var(--o-grid2);
-    border-radius: 12px;
-    padding: 3px 12px;
+    border: var(--stroke-1) solid var(--o-grid2);
+    border-radius: var(--radius-12);
+    padding: var(--space-3) var(--space-12);
     color: var(--o-ink2);
     background: transparent;
   }
@@ -728,7 +728,7 @@
   .att i {
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
   }
   .att.alarm {
     border-color: color-mix(in srgb, var(--o-drop) 50%, transparent);
@@ -739,7 +739,7 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .att.alarm i {
-      animation: fall-pulse 1.6s ease-in-out infinite;
+      animation: fall-pulse 1.6s var(--ease-in-out) infinite;
     }
   }
   /* #807: every round of the drawing draws the dark-boundary chip dim
@@ -751,7 +751,7 @@
      the same treatment the window-cap chip below already uses. */
   .att.dark i {
     background: transparent;
-    border: 1px solid currentColor;
+    border: var(--stroke-1) solid currentColor;
   }
   /* The window-cap chip (#801): the drawing's `.fc-dim` -- ink-2 text on
      the hairline border `.att` already carries, and the same hollow "○"
@@ -760,13 +760,13 @@
      circle. */
   .att.dim i {
     background: transparent;
-    border: 1px solid currentColor;
+    border: var(--stroke-1) solid currentColor;
   }
 
   .state-msg {
     color: var(--o-ink2);
-    font-size: 14px;
-    padding: 20px 0;
+    font-size: var(--text-140);
+    padding: var(--space-20) 0;
   }
   .state-block {
     flex: 1;
@@ -775,17 +775,17 @@
     align-items: center;
     justify-content: center;
     text-align: center;
-    gap: 2px;
+    gap: var(--space-2);
   }
   .state-block .state-msg {
     padding: 0;
-    font-size: 15px;
+    font-size: var(--text-150);
   }
   .state-sub {
     margin: 0;
     max-width: 460px;
     color: var(--o-ink3, var(--o-ink2));
-    font-size: 12.5px;
+    font-size: var(--text-125);
   }
   /* ── the rig ─────────────────────────────────────────────────────── */
   /* #1697 12d: the pour and Line detail side by side (only under a theme that asks for the side panel) */
@@ -800,7 +800,7 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-6);
   }
   .rig {
     flex: 1;
@@ -852,21 +852,21 @@
   .ovstrip {
     display: flex;
     align-items: stretch;
-    gap: 1px;
+    gap: var(--space-1);
     --rail: 6px;
     height: var(--rail);
-    margin: 2px 0 10px;
-    padding: 1px;
-    border-radius: 3px;
+    margin: var(--space-2) 0 var(--space-10);
+    padding: var(--space-1);
+    border-radius: var(--radius-3);
     background: var(--o-grid2);
-    border: 1px solid var(--o-grid2);
+    border: var(--stroke-1) solid var(--o-grid2);
     cursor: grab;
     touch-action: none;
-    transition: height 150ms ease, margin-bottom 150ms ease;
+    transition: height var(--motion-150) var(--ease-default), margin-bottom var(--motion-150) var(--ease-default);
   }
   .ovstrip:hover {
     --rail: 9px;
-    margin-bottom: 7px;
+    margin-bottom: var(--space-7);
   }
   .ovstrip.dragging {
     cursor: grabbing;
@@ -884,7 +884,7 @@
     min-width: 1px;
     border-radius: 1px;
     opacity: 0.32;
-    transition: opacity 150ms ease;
+    transition: opacity var(--motion-150) var(--ease-default);
   }
   .ovstrip:hover .ovtick {
     opacity: 0.55;
@@ -920,16 +920,16 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-12);
   }
   .ibtn {
     width: 18px;
     height: 18px;
-    border-radius: 50%;
-    border: 1px solid var(--o-grid2);
+    border-radius: var(--radius-circle);
+    border: var(--stroke-1) solid var(--o-grid2);
     background: transparent;
     color: var(--o-ink3);
-    font: italic 600 11px var(--font-serif-caption);
+    font: italic 600 var(--text-110) var(--font-serif-caption);
     padding: 0;
     cursor: pointer;
     line-height: 1;
@@ -947,7 +947,7 @@
      so its coming and going moves nothing -- the foot is already as tall
      as the (i). */
   .geo-credit {
-    font-size: 10.5px;
+    font-size: var(--text-105);
     line-height: 1;
     color: var(--o-ink3);
     opacity: 0.8;
@@ -959,7 +959,7 @@
   }
   .window-caption {
     margin: 0;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--o-ink3);
     font-family: var(--font-mono);
   }

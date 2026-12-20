@@ -398,13 +398,13 @@
 
 <style>
   .chunk-failed {
-    padding: 24px;
+    padding: var(--space-24);
     color: var(--fg);
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .chunk-failed p {
-    margin: 0 0 8px;
+    margin: 0 0 var(--space-8);
     color: var(--reject);
   }
 </style>

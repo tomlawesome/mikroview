@@ -1496,14 +1496,14 @@
      the one boxed input on the surface. */
   .drawer {
     box-shadow: inset 3px 0 0 var(--ft);
-    padding: 4px 10px 16px 13px;
+    padding: var(--space-4) var(--space-10) var(--space-16) var(--space-13);
   }
   .copied {
-    margin: 0 0 12px;
+    margin: 0 0 var(--space-12);
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -1513,46 +1513,46 @@
   }
   .lab {
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
   .famline {
-    margin-bottom: 16px;
+    margin-bottom: var(--space-16);
   }
   .famtop {
     display: flex;
     align-items: baseline;
-    gap: 18px;
+    gap: var(--space-18);
     flex-wrap: wrap;
   }
   .famname {
     font-family: var(--font-mono);
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-06);
     text-transform: uppercase;
     color: var(--ft);
     white-space: nowrap;
   }
   .famname i {
     font-style: normal;
-    margin-right: 7px;
+    margin-right: var(--space-7);
   }
   .picker {
     display: flex;
-    gap: 10px;
+    gap: var(--space-10);
     align-items: baseline;
   }
   .picker button {
     background: none;
     border: none;
-    padding: 0 1px;
+    padding: 0 var(--space-1);
     cursor: pointer;
     font-family: var(--font-mono);
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 700;
     color: var(--pk);
     opacity: 0.34;
@@ -1568,8 +1568,8 @@
   .btbar {
     display: block;
     height: 3px;
-    margin: 7px 0;
-    border-radius: 2px;
+    margin: var(--space-7) 0;
+    border-radius: var(--radius-2);
     background: linear-gradient(
       90deg,
       color-mix(in srgb, var(--ft) 16%, transparent),
@@ -1586,8 +1586,8 @@
 
   /* the counting line: the bench's own dashed click-to-edit numbers */
   .stat {
-    margin: 16px 0 0;
-    font-size: 13px;
+    margin: var(--space-16) 0 0;
+    font-size: var(--text-130);
     line-height: 2.05;
     color: var(--fg-muted);
   }
@@ -1597,7 +1597,7 @@
     font-weight: 600;
     background: transparent;
     border: none;
-    border-bottom: 1px dashed var(--accent);
+    border-bottom: var(--stroke-1) dashed var(--accent);
     padding: 0;
     cursor: pointer;
     line-height: 1.3;
@@ -1623,25 +1623,25 @@
     width: 5ch;
     background: transparent;
     border: none;
-    border-bottom: 1px dashed var(--accent);
+    border-bottom: var(--stroke-1) dashed var(--accent);
     padding: 0;
   }
   .mid {
     color: var(--fg-dim);
-    margin: 0 5px;
+    margin: 0 var(--space-5);
   }
 
   /* the says line, and the placeholders offered beside it */
   .says {
-    margin: 12px 0 0;
+    margin: var(--space-12) 0 0;
     display: flex;
-    gap: 10px;
+    gap: var(--space-10);
     align-items: baseline;
     flex-wrap: wrap;
   }
   .saying {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-muted);
     background: none;
     border: none;
@@ -1651,11 +1651,11 @@
   }
   .saysin {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg);
     background: transparent;
     border: none;
-    border-bottom: 1px dashed var(--accent);
+    border-bottom: var(--stroke-1) dashed var(--accent);
     min-width: 32ch;
     flex: 1;
     padding: 0;
@@ -1664,20 +1664,20 @@
   .ph {
     display: inline-block;
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 800;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-08);
     color: var(--ft);
     border: 1.5px solid var(--ft);
-    border-radius: 3px;
-    padding: 0 5px;
+    border-radius: var(--radius-3);
+    padding: 0 var(--space-5);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ft) 30%, transparent);
     vertical-align: 1px;
     background: none;
   }
   .phoffer {
     display: inline-flex;
-    gap: 6px;
+    gap: var(--space-6);
     align-items: baseline;
   }
   .phoffer .add {
@@ -1690,35 +1690,35 @@
 
   /* the receipt, where THE EPISODE sits */
   .side {
-    margin-top: 16px;
+    margin-top: var(--space-16);
   }
   .side .fired {
-    margin: 6px 0 0;
-    font-size: 12.5px;
+    margin: var(--space-6) 0 0;
+    font-size: var(--text-125);
     color: var(--fg-muted);
   }
   .side .fired b {
     color: var(--fg);
     font-weight: 700;
-    font-size: 14px;
+    font-size: var(--text-140);
   }
   .side svg {
     display: block;
     width: 100%;
     max-width: 420px;
     height: 34px;
-    margin: 6px 0 2px;
+    margin: var(--space-6) 0 var(--space-2);
   }
   .side .hosts {
-    margin: 4px 0 0;
+    margin: var(--space-4) 0 0;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     line-height: 1.7;
     color: var(--fg-muted);
   }
   .side .none {
-    margin: 6px 0 0;
-    font-size: 12px;
+    margin: var(--space-6) 0 0;
+    font-size: var(--text-120);
     color: var(--fg-dim);
   }
 
@@ -1726,25 +1726,25 @@
   .acts {
     display: flex;
     align-items: center;
-    gap: 12px;
-    margin-top: 18px;
+    gap: var(--space-12);
+    margin-top: var(--space-18);
     flex-wrap: wrap;
   }
   .p {
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-muted);
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 2px 11px 2px 9px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-pill);
+    padding: var(--space-2) var(--space-11) var(--space-2) var(--space-9);
     cursor: pointer;
     line-height: 16px;
   }
   .p i {
     font-style: normal;
     color: var(--ft);
-    margin-right: 6px;
+    margin-right: var(--space-6);
     font-weight: 700;
   }
   .p:hover:not(:disabled) {
@@ -1769,13 +1769,13 @@
   }
   .waiting {
     color: var(--now);
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
   .olink {
     background: none;
     border: none;
     padding: 0;
-    font-size: 12px;
+    font-size: var(--text-120);
     font-family: inherit;
     color: var(--accent);
     cursor: pointer;
@@ -1794,33 +1794,33 @@
     color: var(--alarm);
   }
   .rename {
-    margin-top: 16px;
+    margin-top: var(--space-16);
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
     align-items: baseline;
   }
   .rename input {
-    font: 12px var(--font-mono);
+    font: var(--text-120) var(--font-mono);
   }
 
   .bench {
     list-style: none;
-    margin: 8px 0 0;
-    padding-top: 8px;
-    border-top: 1px solid var(--border);
+    margin: var(--space-8) 0 0;
+    padding-top: var(--space-8);
+    border-top: var(--stroke-1) solid var(--border);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .row {
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .line {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-8);
     flex-wrap: wrap;
   }
 
@@ -1842,8 +1842,8 @@
     width: 13px;
     height: 13px;
     margin: 0;
-    border: 1px solid var(--border);
-    border-radius: 3px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-3);
     background: transparent;
     cursor: pointer;
     display: inline-grid;
@@ -1872,7 +1872,7 @@
   }
 
   input[type='checkbox']:focus-visible {
-    outline: 1px solid var(--accent);
+    outline: var(--stroke-1) solid var(--accent);
     outline-offset: 1px;
   }
 
@@ -1888,7 +1888,7 @@
 
   .id {
     font-family: var(--font-mono-system);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
   }
 
@@ -1907,7 +1907,7 @@
   .row-knob {
     display: inline-flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-8);
     flex-wrap: wrap;
     text-align: left;
     border: none;
@@ -1916,7 +1916,7 @@
   }
 
   .row-knob .scope-fact {
-    border-bottom: 1px dashed var(--accent);
+    border-bottom: var(--stroke-1) dashed var(--accent);
   }
 
   .row-knob:hover .scope-fact,
@@ -1925,18 +1925,18 @@
   }
 
   .tuned {
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-muted);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 0 6px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-pill);
+    padding: 0 var(--space-6);
   }
 
   .state {
     margin-left: auto;
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: var(--space-5);
     color: var(--fg-muted);
     white-space: nowrap;
   }
@@ -1944,7 +1944,7 @@
   .state .dot {
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     background: var(--accept);
   }
 
@@ -1954,13 +1954,13 @@
 
   .state.paused .dot {
     background: transparent;
-    border: 1px solid var(--fg-dim);
+    border: var(--stroke-1) solid var(--fg-dim);
   }
 
   .error {
-    margin: 4px 0 0;
+    margin: var(--space-4) 0 0;
     color: var(--reject);
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
 
   /* No colour carries meaning here on its own (#639) -- the wording
@@ -1968,26 +1968,26 @@
      identically to any other secondary fact line rather than given a
      status colour that would just repeat the words. */
   .learning {
-    margin: 4px 0 0;
+    margin: var(--space-4) 0 0;
     color: var(--fg-muted);
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
 
   .panel {
-    margin-top: 6px;
-    padding: 10px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    margin-top: var(--space-6);
+    padding: var(--space-10);
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
     background: var(--bg);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .note,
   .example {
     margin: 0;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-muted);
     line-height: 1.5;
   }
@@ -1999,37 +1999,37 @@
   .group {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding-top: 8px;
-    border-top: 1px solid var(--border);
+    gap: var(--space-8);
+    padding-top: var(--space-8);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   .group h4 {
     margin: 0;
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 600;
     text-transform: lowercase;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     color: var(--fg-dim);
   }
 
   .field {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    font-size: 11.5px;
+    gap: var(--space-4);
+    font-size: var(--text-115);
     color: var(--fg-muted);
   }
 
   .field-row {
     display: flex;
-    gap: 6px;
+    gap: var(--space-6);
     align-items: flex-start;
   }
 
   .hint {
     color: var(--fg-dim);
-    font-size: 11px;
+    font-size: var(--text-110);
     line-height: 1.45;
   }
 
@@ -2039,7 +2039,7 @@
 
   .adderr {
     color: var(--reject);
-    font-size: 11px;
+    font-size: var(--text-110);
   }
 
   /* Scoped to the panel. As bare element selectors these also hit the
@@ -2050,11 +2050,11 @@
   .panel input,
   .panel select {
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg);
-    border-radius: 5px;
-    padding: 5px 7px;
-    font-size: 12px;
+    border-radius: var(--radius-5);
+    padding: var(--space-5) var(--space-7);
+    font-size: var(--text-120);
   }
 
   .panel input[type='text'],
@@ -2074,23 +2074,23 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 5px;
-    padding: 4px;
-    border: 1px solid var(--border);
-    border-radius: 5px;
+    gap: var(--space-5);
+    padding: var(--space-4);
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-5);
     background: var(--bg-elevated);
   }
 
   .chip {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 1px 4px 1px 7px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
+    gap: var(--space-4);
+    padding: var(--space-1) var(--space-4) var(--space-1) var(--space-7);
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-pill);
     background: var(--bg);
     color: var(--fg);
-    font-size: 11.5px;
+    font-size: var(--text-115);
     white-space: nowrap;
   }
 
@@ -2098,8 +2098,8 @@
     border: none;
     background: transparent;
     color: var(--fg-dim);
-    padding: 0 2px;
-    font-size: 13px;
+    padding: 0 var(--space-2);
+    font-size: var(--text-130);
     line-height: 1;
   }
 
@@ -2115,45 +2115,45 @@
     min-width: 8ch;
     border: none;
     background: transparent;
-    padding: 2px 4px;
+    padding: var(--space-2) var(--space-4);
   }
 
   .chip-plus {
     border: none;
     background: transparent;
     color: var(--accent);
-    font-size: 11.5px;
-    padding: 0 4px;
+    font-size: var(--text-115);
+    padding: 0 var(--space-4);
   }
 
   .actions {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     flex-wrap: wrap;
-    padding-top: 8px;
-    border-top: 1px solid var(--border);
+    padding-top: var(--space-8);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   .actions-left,
   .actions-right {
     display: inline-flex;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .quiet,
   .cancel,
   .try,
   .save {
-    border-radius: 5px;
-    padding: 5px 10px;
-    font-size: 12px;
+    border-radius: var(--radius-5);
+    padding: var(--space-5) var(--space-10);
+    font-size: var(--text-120);
   }
 
   .quiet {
     background: transparent;
-    border: 1px solid transparent;
+    border: var(--stroke-1) solid transparent;
     color: var(--fg-muted);
   }
 
@@ -2168,13 +2168,13 @@
   .cancel,
   .try {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
   }
 
   .save {
     background: var(--accent);
-    border: 1px solid var(--accent);
+    border: var(--stroke-1) solid var(--accent);
     color: var(--bg);
     font-weight: 600;
   }
@@ -2195,8 +2195,8 @@
     margin: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    font-size: 11.5px;
+    gap: var(--space-4);
+    font-size: var(--text-115);
     color: var(--fg-muted);
     line-height: 1.5;
   }
@@ -2223,9 +2223,9 @@
     padding: 0;
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 10px;
+    gap: var(--space-4) var(--space-10);
     font-family: var(--font-mono-system);
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
   }
 

@@ -1,0 +1,10 @@
+{
+  "components/EventRow.svelte": {
+    "space": 1,
+    "radius": 0,
+    "stroke": 0,
+    "text": 0,
+    "tracking": 0,
+    "motion": 0
+  }
+}
