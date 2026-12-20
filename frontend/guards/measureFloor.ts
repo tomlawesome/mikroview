@@ -2,9 +2,9 @@
 
 // Pure functions behind the measure-floor guard (#1780): the scanner, the
 // comparison with the baseline, and the baseline update. The sibling of
-// tokenFloor.ts, and kept separate from it: the colour ratchet is at zero
-// and blocking, this one starts in the thousands and is advisory, and one
-// shared baseline would churn on every sweep commit.
+// tokenFloor.ts, and kept separate from it: the colour ratchet is at zero,
+// this one reached its floor by a sweep that counted in the thousands, and
+// one shared baseline would churn on every sweep commit. Both block.
 //
 // The central rule: an offence is a literal value for which a token exists.
 // `padding: 8px` is one (--space-8 holds 8px); `padding: 84px` is not, since
@@ -149,8 +149,9 @@ const fell = (a: Measures, b: Measures) => CATS.some((k) => a[k] < b[k])
 const show = (c: Measures) => CATS.filter((k) => c[k] > 0).map((k) => `${c[k]} ${k}`).join(', ') || '0'
 const UPDATE = 'npm run measure-floor:update'
 
-// Findings of the actual counts against the baseline, sorted by path. Advisory:
-// never throws; the caller decides whether a finding fails the build.
+// Findings of the actual counts against the baseline, sorted by path. Never
+// throws: a finding is returned, and the caller decides what it costs. The
+// walker in the test file fails the build on any.
 export function compareMeasures(baseline: MeasureBaseline, actual: MeasureBaseline): string[] {
   const out: [string, string][] = []
   for (const path of new Set([...Object.keys(actual), ...Object.keys(baseline)])) {

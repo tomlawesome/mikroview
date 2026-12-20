@@ -478,12 +478,13 @@ function scanned(dir: string, acc: string[] = []): string[] {
   return acc
 }
 
-// ADVISORY until the counts have proven stable (#1780): this reports what it
-// finds and passes. The colour floor is at zero and blocks; measurements start
-// in the thousands and must not fail anyone's build yet. Making this blocking
-// (expect the findings toEqual []) is a deliberate later change.
-describe('measure floor over frontend/src (advisory)', () => {
-  it('reports measurement literals that a token covers, beyond the baseline, and passes', () => {
+// BLOCKING, like the colour floor (#1780). It was written to report and pass
+// until the counts proved stable, but run the way CI runs it that output goes
+// nowhere: a plain `vitest run` prints no console.warn, so the reporting stage
+// would have reported to nobody. The baseline is what makes blocking safe --
+// it holds today's counts, so nothing fails now and only a rise does.
+describe('measure floor over frontend/src', () => {
+  it('finds no measurement literal that a token covers beyond the baseline', () => {
     const actual: MeasureBaseline = {}
     const where: Record<string, string[]> = {}
     for (const path of scanned(SRC)) {
@@ -508,14 +509,17 @@ describe('measure floor over frontend/src (advisory)', () => {
     }
 
     const baseline: MeasureBaseline = JSON.parse(readFileSync(BASELINE, 'utf8'))
-    const findings = compareMeasures(baseline, actual)
-    const files = Object.keys(actual).length
-    const literals = Object.values(actual).reduce((n, c) => n + CATS.reduce((s, k) => s + c[k], 0), 0)
-    console.warn(
-      `measure floor (advisory, not failing): ${literals} literal(s) in ${files} file(s), ${findings.length} finding(s) against the baseline.\n` +
-        findings.map((f) => `  ${f}\n${(where[f.slice(0, f.indexOf(':'))] ?? []).slice(0, 5).join('\n')}`).join('\n') +
-        '\nTake these from a token in src/app.css (#1780). If a count fell, run `npm run measure-floor:update`.',
-    )
-    expect(Array.isArray(findings)).toBe(true)
+    // The offending lines go in the failure beside each finding, so the
+    // message names the declarations and not only the file. Five per file:
+    // enough to see the shape, short enough to read.
+    const failures = compareMeasures(baseline, actual).flatMap((f) => [
+      f,
+      ...(where[f.slice(0, f.indexOf(':'))] ?? []).slice(0, 5),
+    ])
+    expect(
+      failures,
+      'Take these measurements from a token in src/app.css (#1780). ' +
+        'If a count fell, run `npm run measure-floor:update`; the list never grows.',
+    ).toEqual([])
   })
 })
