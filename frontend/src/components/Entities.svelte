@@ -1284,7 +1284,7 @@
   .ev {
     background: transparent;
     border: none;
-    border-bottom: 1px solid transparent;
+    border-bottom: var(--stroke-1) solid transparent;
     padding: 0 0 2px;
     font: 500 11px var(--font-sans);
     color: var(--fg-dim);
@@ -1323,8 +1323,8 @@
 
   .fcard {
     background: var(--bg-veil);
-    border: 1px solid var(--border);
-    border-radius: 12px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-12);
     padding: 16px 20px;
     font-size: 12.5px;
     color: var(--fg-muted);
@@ -1359,9 +1359,9 @@
     margin-top: 8px;
     align-self: flex-start;
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 6px;
+    border-radius: var(--radius-6);
     padding: 4px 10px;
     font-size: 11.5px;
     font-weight: 600;
@@ -1374,7 +1374,7 @@
   }
 
   .row-action:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
   }
 
@@ -1441,7 +1441,7 @@
   }
 
   .berth-trigger:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
   }
 
@@ -1507,12 +1507,12 @@
     text-transform: uppercase;
     color: var(--fg-dim);
     padding: 6px 14px;
-    border-bottom: 1px solid var(--hair-2);
+    border-bottom: var(--stroke-1) solid var(--hair-2);
   }
 
   .etable td {
     padding: 8px 14px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
   }
 
@@ -1536,8 +1536,8 @@
 
   .rename-btn {
     background: none;
-    border: 1px dashed transparent;
-    border-radius: 4px;
+    border: var(--stroke-1) dashed transparent;
+    border-radius: var(--radius-4);
     padding: 2px 4px;
     margin: -2px -4px;
     font: inherit;
@@ -1563,7 +1563,7 @@
     padding: 0;
     background: transparent;
     border: none;
-    border-bottom: 1px dotted var(--border);
+    border-bottom: var(--stroke-1) dotted var(--border);
     color: inherit;
     font: inherit;
     cursor: pointer;
@@ -1577,8 +1577,8 @@
   .rename-input {
     font: inherit;
     background: var(--bg);
-    border: 1px solid var(--accent);
-    border-radius: 4px;
+    border: var(--stroke-1) solid var(--accent);
+    border-radius: var(--radius-4);
     padding: 2px 6px;
     color: var(--fg);
     width: 100%;
@@ -1589,7 +1589,7 @@
     display: inline-block;
     width: 7px;
     height: 7px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     margin-right: 7px;
     vertical-align: 0;
   }

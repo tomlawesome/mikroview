@@ -147,8 +147,8 @@
     position: fixed;
     width: 300px;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 7px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-7);
     padding: 10px 12px;
     box-shadow: 0 12px 32px -8px var(--shadow-popover);
     z-index: 41;
@@ -170,9 +170,9 @@
 
   .close {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     width: 20px;
     height: 20px;
     font-size: 11px;
@@ -207,9 +207,9 @@
   .refusal {
     margin: 0 0 8px;
     padding: 8px;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     border-left: 3px solid var(--reject);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     color: var(--fg-muted);
     line-height: 1.45;
   }
@@ -235,12 +235,12 @@
     font: inherit;
     color: var(--fg);
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 5px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-5);
   }
 
   .field input:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: -1px;
   }
 
@@ -254,7 +254,7 @@
   .subtext {
     font-size: 11px;
     color: var(--fg-dim);
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
     padding-top: 6px;
     margin-top: 2px;
   }
@@ -270,8 +270,8 @@
     font: inherit;
     font-size: 12px;
     padding: 4px 10px;
-    border-radius: 5px;
-    border: 1px solid var(--border);
+    border-radius: var(--radius-5);
+    border: var(--stroke-1) solid var(--border);
     background: transparent;
     color: var(--fg-muted);
     cursor: pointer;

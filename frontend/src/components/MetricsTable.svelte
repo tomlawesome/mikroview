@@ -241,7 +241,7 @@
     max-width: 1480px;
     min-width: 0;
     padding-bottom: 18px;
-    border-bottom: 1px solid var(--hair-2);
+    border-bottom: var(--stroke-1) solid var(--hair-2);
   }
 
   .figures,
@@ -279,8 +279,8 @@
   .copy {
     margin-bottom: 10px;
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
     color: var(--fg-muted);
     font-size: 11px;
     padding: 3px 9px;
@@ -354,7 +354,7 @@
     top: 0;
     z-index: 1;
     background: var(--bg-elevated);
-    border-bottom: 1px solid var(--hair-2);
+    border-bottom: var(--stroke-1) solid var(--hair-2);
     text-align: right;
     font-size: 9.5px;
     font-weight: 600;
@@ -379,7 +379,7 @@
      keyboard-reachable sort controls, so put it back in the app's own
      focus ink rather than leaving them silently unfocusable. */
   thead th button:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: -2px;
   }
 
@@ -399,7 +399,7 @@
     padding: 0;
     text-align: left;
     font-weight: 400;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   tbody th button.minute {
@@ -416,7 +416,7 @@
   /* Round 30 drops the zebra striping and the sticky elevated header
      band for a hairline under every row (#716). */
   tbody td {
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   /* Amber is time: the cursor's minute, the same colour it wears on the
@@ -451,7 +451,7 @@
 
   tfoot th,
   tfoot td {
-    border-top: 1px solid var(--hair-2);
+    border-top: var(--stroke-1) solid var(--hair-2);
     font-weight: 600;
     color: var(--fg);
   }

@@ -936,7 +936,7 @@
      the group's own row still reads as the thing on the page. */
   .row.member > :global(.cell:first-child) {
     padding-left: 22px;
-    border-left: 2px solid var(--accent);
+    border-left: var(--stroke-2) solid var(--accent);
   }
 
   .row.member :global(.cell) {
@@ -952,7 +952,7 @@
 
   .cell {
     padding: 9px 10px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1023,9 +1023,9 @@
   }
 
   .rmk:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 1px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
   }
 
   .row:hover .cell {
@@ -1332,9 +1332,9 @@
      .logo-button) -- .cell clips overflow, so an outline drawn outside
      the box would be cut off here. */
   .cell-btn:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: -2px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
   }
 
   /* #439: hover-revealed per-token copy glyph (CopyButton.svelte).

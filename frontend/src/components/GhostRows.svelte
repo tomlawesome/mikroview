@@ -45,7 +45,7 @@
 
   .bar {
     height: 12px;
-    border-radius: 4px;
+    border-radius: var(--radius-4);
     background: linear-gradient(90deg, var(--bg-hover) 25%, var(--border) 50%, var(--bg-hover) 75%);
     background-size: 200% 100%;
     animation: shimmer 1.6s var(--ease-in-out) infinite;

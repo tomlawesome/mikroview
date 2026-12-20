@@ -316,14 +316,14 @@
   }
 
   .gsrc + .gsrc {
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   .ginuse {
     margin-left: 4px;
     padding: 0 5px;
-    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-    border-radius: 4px;
+    border: var(--stroke-1) solid color-mix(in srgb, var(--accent) 45%, transparent);
+    border-radius: var(--radius-4);
     font-size: 10.5px;
     color: var(--accent);
   }
@@ -397,7 +397,7 @@
   .gin {
     background: transparent;
     border: 0;
-    border-bottom: 1px dashed var(--border);
+    border-bottom: var(--stroke-1) dashed var(--border);
     font-family: var(--font-mono);
     font-size: 12px;
     color: var(--fg);

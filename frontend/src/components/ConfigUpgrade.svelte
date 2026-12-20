@@ -237,12 +237,12 @@
   .close {
     flex-shrink: 0;
     margin-left: auto;
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 2px 8px;
     line-height: 1;
     font-size: 16px;
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
     cursor: pointer;
   }
@@ -298,8 +298,8 @@
     font-size: 10.5px;
     color: var(--fg);
     background: transparent;
-    border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
-    border-radius: 999px;
+    border: var(--stroke-1) solid color-mix(in srgb, var(--accent) 55%, transparent);
+    border-radius: var(--radius-pill);
     padding: 2px 11px 2px 9px;
     cursor: pointer;
     line-height: 16px;
@@ -351,7 +351,7 @@
   .colhead {
     padding: 0 10px 8px 13px;
     margin-bottom: 10px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .grp + .grp {
@@ -385,7 +385,7 @@
     padding: 6px 10px 6px 13px;
     font-size: 12.5px;
     cursor: pointer;
-    border-radius: 0 4px 4px 0;
+    border-radius: 0 var(--radius-4) var(--radius-4) 0;
   }
 
   .srow:hover {
@@ -409,8 +409,8 @@
     width: 14px;
     height: 14px;
     margin: 0;
-    border: 1px solid var(--hair-2);
-    border-radius: 3px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-3);
     background: transparent;
     cursor: pointer;
     display: grid;
@@ -427,13 +427,13 @@
     width: 8px;
     height: 4px;
     margin-top: -2px;
-    border-left: 2px solid var(--bg);
-    border-bottom: 2px solid var(--bg);
+    border-left: var(--stroke-2) solid var(--bg);
+    border-bottom: var(--stroke-2) solid var(--bg);
     transform: rotate(-45deg);
   }
 
   .cbx:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
   }
 
@@ -482,7 +482,7 @@
   .under {
     margin-top: 18px;
     padding-top: 14px;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   .blockhead {
@@ -503,9 +503,9 @@
     margin: 0;
     padding: 12px;
     background: var(--bg);
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     border-right: none;
-    border-radius: 6px 0 0 6px;
+    border-radius: var(--radius-6) 0 0 var(--radius-6);
     font-family: var(--font-mono);
     font-size: 12px;
     line-height: 1.5;
@@ -546,11 +546,11 @@
   }
 
   button.copy {
-    border-radius: 0 5px 5px 0;
+    border-radius: 0 var(--radius-5) var(--radius-5) 0;
     padding: 7px 13px;
     font-size: 13px;
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
     cursor: pointer;
     align-self: stretch;

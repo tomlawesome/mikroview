@@ -956,8 +956,8 @@
     min-height: 28px;
     padding: 4px 12px;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 7px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-7);
     font: 12px var(--font-mono);
     color: var(--fg-muted);
     cursor: pointer;
@@ -1046,8 +1046,8 @@
     width: 360px;
     max-width: 92vw;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-10);
     padding: 6px 0;
     z-index: 40;
     box-shadow: 0 10px 30px var(--shadow-menu);
@@ -1085,7 +1085,7 @@
     font: 500 9px var(--font-mono);
     letter-spacing: 0.08em;
     color: var(--fg-dim);
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     margin-bottom: 4px;
   }
 
@@ -1122,7 +1122,7 @@
   }
 
   .tm-item:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: -2px;
   }
 
@@ -1164,7 +1164,7 @@
   }
 
   .fbtype:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
   }
 
@@ -1219,9 +1219,9 @@
     align-items: center;
     gap: 8px;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 9px 14px;
     font-size: 14px;
     /* 44px minimum touch target (issue #85). */
@@ -1241,9 +1241,9 @@
     align-items: center;
     gap: 8px;
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-dim);
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     padding: 4px 14px;
     font-size: 12px;
     font-family: var(--font-mono);
@@ -1258,7 +1258,7 @@
   .dot {
     width: 7px;
     height: 7px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     background: var(--accent);
   }
 
@@ -1275,8 +1275,8 @@
     gap: 8px;
     padding: 10px 14px;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 8px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-8);
   }
 
   .bar.drawer {
@@ -1299,7 +1299,7 @@
     flex-wrap: nowrap;
     max-height: 80vh;
     overflow-y: auto;
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--radius-16) var(--radius-16) 0 0;
     border-bottom: none;
     padding: 10px 18px calc(18px + env(safe-area-inset-bottom));
     box-shadow: 0 -20px 50px var(--shadow-popover);
@@ -1314,7 +1314,7 @@
     background: color-mix(in srgb, var(--bg) 55%, transparent);
     backdrop-filter: blur(6px);
     border: none;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     border-radius: 0;
     padding: 6px 4px 8px;
     gap: 6px;
@@ -1377,7 +1377,7 @@
   .thin select {
     background: transparent;
     border: none;
-    border-bottom: 1px solid var(--hair-2);
+    border-bottom: var(--stroke-1) solid var(--hair-2);
     border-radius: 0;
     padding: 1px 2px 3px;
     font: 12px var(--font-mono);
@@ -1436,7 +1436,7 @@
   .handle {
     width: 36px;
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     background: var(--border);
     margin: 0 auto 10px;
     flex: none;
@@ -1457,9 +1457,9 @@
   .done {
     margin-left: auto;
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--accent);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 7px 14px;
     font-size: 13px;
     min-height: 44px;
@@ -1468,9 +1468,9 @@
   input,
   select {
     background: var(--bg);
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 8px 10px;
     font-size: 14px;
     min-width: 0;
@@ -1532,9 +1532,9 @@
 
   .swap {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 8px 10px;
     font-size: 16px;
     line-height: 1;
@@ -1593,9 +1593,9 @@
 
   .regex-toggle {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-dim);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 0 10px;
     font-family: var(--font-mono);
     font-size: 13px;
@@ -1618,7 +1618,7 @@
   .thin .regex-toggle {
     background: none;
     border: none;
-    border-bottom: 1px solid var(--hair-2);
+    border-bottom: var(--stroke-1) solid var(--hair-2);
     border-radius: 0;
     padding: 1px 2px 3px;
     font-size: 11px;
@@ -1636,9 +1636,9 @@
 
   .clear {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 8px 14px;
     font-size: 14px;
   }

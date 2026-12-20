@@ -71,8 +71,8 @@
     gap: 10px;
     padding: 16px 18px;
     background: var(--bg-elevated);
-    border: 1px solid var(--hair-2, var(--border));
-    border-radius: 12px;
+    border: var(--stroke-1) solid var(--hair-2, var(--border));
+    border-radius: var(--radius-12);
     box-shadow: 0 12px 32px -8px var(--shadow-tour);
     animation: rise 360ms var(--ease-out) both;
   }
@@ -107,8 +107,8 @@
     letter-spacing: 0.05em;
     color: var(--accent);
     background: transparent;
-    border: 1px solid var(--accent);
-    border-radius: 999px;
+    border: var(--stroke-1) solid var(--accent);
+    border-radius: var(--radius-pill);
     padding: 5px 16px;
     cursor: pointer;
   }

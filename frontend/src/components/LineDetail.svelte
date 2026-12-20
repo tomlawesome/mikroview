@@ -545,8 +545,8 @@
     max-height: 75vh;
     overflow-y: auto;
     background: var(--bg-elevated);
-    border-top: 1px solid var(--border);
-    border-radius: 16px 16px 0 0;
+    border-top: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-16) var(--radius-16) 0 0;
     padding: 10px 18px calc(22px + env(safe-area-inset-bottom));
     box-shadow: 0 -20px 50px var(--shadow-popover);
     z-index: 31;
@@ -555,7 +555,7 @@
   .handle {
     width: 36px;
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     background: var(--border);
     margin: 0 auto 14px;
   }
@@ -575,9 +575,9 @@
   .close {
     margin-left: auto;
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     width: 28px;
     height: 28px;
     font-size: 12px;
@@ -626,7 +626,7 @@
     justify-content: space-between;
     gap: 12px;
     padding: 9px 0;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     font-size: 13.5px;
     /* 44px minimum touch target for the tappable rows below. */
     min-height: 26px;
@@ -673,13 +673,13 @@
     line-height: 1;
     color: var(--accent);
     background: transparent;
-    border: 1px solid var(--accent);
-    border-radius: 50%;
+    border: var(--stroke-1) solid var(--accent);
+    border-radius: var(--radius-circle);
   }
 
   .natsection {
     padding: 10px 0 12px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     font-size: 13px;
   }
 
@@ -704,9 +704,9 @@
     font-size: 10px;
     letter-spacing: 0.02em;
     padding: 1px 6px;
-    border-radius: 4px;
+    border-radius: var(--radius-4);
     color: var(--fg-muted);
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     white-space: nowrap;
   }
 
@@ -738,7 +738,7 @@
     flex-direction: column;
     overflow: hidden;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     border-radius: 18px;
     animation: ld-fade var(--motion-300) var(--ease-out);
   }
@@ -792,7 +792,7 @@
     height: 26px;
     padding: 0;
     border: none;
-    border-radius: 7px;
+    border-radius: var(--radius-7);
     background: transparent;
     display: inline-flex;
     align-items: center;
@@ -834,7 +834,7 @@
     content: '';
     width: 10px;
     height: 10px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     background: var(--accent);
   }
 
@@ -869,7 +869,7 @@
   .ldot {
     width: 9px;
     height: 9px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     flex: none;
     background: var(--fg-dim);
   }
@@ -901,8 +901,8 @@
     flex-direction: column;
     gap: 10px;
     padding: 12px 14px 12px 38px;
-    border-radius: 12px;
-    border: 1px solid var(--border);
+    border-radius: var(--radius-12);
+    border: var(--stroke-1) solid var(--border);
   }
 
   .route::before,
@@ -926,7 +926,7 @@
 
   .route.refused::after {
     background: none;
-    border-left: 2px dotted var(--fg-dim);
+    border-left: var(--stroke-2) dotted var(--fg-dim);
   }
 
   .rend {
@@ -963,7 +963,7 @@
     top: 4px;
     width: 12px;
     height: 12px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     background: var(--lc);
   }
 
@@ -985,8 +985,8 @@
   .line-detail .rows {
     flex: none;
     padding: 0 12px;
-    border-radius: 12px;
-    border: 1px solid var(--border);
+    border-radius: var(--radius-12);
+    border: var(--stroke-1) solid var(--border);
   }
 
   .line-detail .row {
@@ -1052,8 +1052,8 @@
   .btn {
     height: 30px;
     padding: 0 12px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
+    border-radius: var(--radius-8);
+    border: var(--stroke-1) solid var(--border);
     background: transparent;
     color: var(--fg);
     font: inherit;

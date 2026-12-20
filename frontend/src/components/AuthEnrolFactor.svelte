@@ -759,7 +759,7 @@
     letter-spacing: 0.04em;
     padding: 12px 30px;
     border: 1.5px solid var(--now);
-    border-radius: 4px;
+    border-radius: var(--radius-4);
     box-shadow:
       0 0 14px color-mix(in srgb, var(--now) 22%, transparent),
       inset 0 0 10px color-mix(in srgb, var(--now) 6%, transparent);
@@ -794,7 +794,7 @@
 
   .thread .on {
     color: var(--fg);
-    border-bottom: 1px solid var(--accent);
+    border-bottom: var(--stroke-1) solid var(--accent);
     padding-bottom: 1px;
   }
 
@@ -827,8 +827,8 @@
     flex-direction: column;
     gap: 8px;
     padding: 18px 16px 16px;
-    border: 1px solid var(--hair-2);
-    border-radius: 12px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-12);
     text-decoration: none;
     text-align: center;
     background: color-mix(in srgb, var(--bg-elevated) 35%, transparent);
@@ -939,7 +939,7 @@
   .qr {
     width: 120px;
     height: 120px;
-    border-radius: 6px;
+    border-radius: var(--radius-6);
     background: var(--qr-paper);
     padding: 7px;
     margin-bottom: 10px;
@@ -974,7 +974,7 @@
     margin-top: 4px;
     background: transparent;
     border: 0;
-    border-bottom: 1px solid var(--hair-2);
+    border-bottom: var(--stroke-1) solid var(--hair-2);
     border-radius: 0;
     color: var(--fg);
     font-size: 13.5px;
@@ -1007,8 +1007,8 @@
     letter-spacing: 0.04em;
     color: var(--accent);
     background: transparent;
-    border: 1px solid var(--hair-2);
-    border-radius: 999px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-pill);
     cursor: pointer;
   }
 
@@ -1054,8 +1054,8 @@
     grid-template-columns: 1fr 1fr;
     gap: 6px 22px;
     padding: 12px 18px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
     background: var(--bg-elevated);
     text-align: left;
     width: fit-content;
@@ -1072,9 +1072,9 @@
 
   .copy {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 5px 12px;
     font-size: 11.5px;
     cursor: pointer;

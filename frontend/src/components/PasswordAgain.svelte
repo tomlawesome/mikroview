@@ -94,23 +94,23 @@
     font: 12px var(--font-mono);
     color: var(--fg);
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 4px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-4);
     padding: 4px 8px;
     width: 18ch;
   }
 
   input:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 1px;
   }
 
   button {
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 4px 11px;
     font-size: 12px;
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
     cursor: pointer;
   }

@@ -688,8 +688,8 @@
     padding: 4px 10px 6px 22px;
     font-size: 11px;
     color: var(--fg-muted);
-    border-left: 2px solid var(--accent);
-    border-bottom: 1px solid var(--border);
+    border-left: var(--stroke-2) solid var(--accent);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   /* #733: the stream is the scene, not a card dropped on it -- no
@@ -769,7 +769,7 @@
     letter-spacing: 0.05em;
     color: var(--fg-dim);
     font-weight: 600;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .label-text {
@@ -805,7 +805,7 @@
     transform: translateY(-50%);
     width: 3px;
     height: 16px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     cursor: col-resize;
     background: transparent;
     transition: background-color var(--motion-150);
@@ -936,8 +936,8 @@
   .empty button {
     margin-top: 14px;
     padding: 6px 12px;
-    border: 1px solid var(--hair-2);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-6);
     background: transparent;
     color: var(--fg);
     font: inherit;
@@ -950,7 +950,7 @@
   }
 
   .empty button:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
   }
 </style>

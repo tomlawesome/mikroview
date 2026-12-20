@@ -581,8 +581,8 @@
     width: 100%;
     max-width: 460px;
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-10);
     display: flex;
     flex-direction: column;
     box-shadow: 0 24px 60px -12px var(--shadow-card);
@@ -594,7 +594,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 12px 16px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
   }
 
@@ -606,9 +606,9 @@
 
   .close {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     width: 28px;
     height: 28px;
     font-size: 13px;
@@ -638,8 +638,8 @@
     font-family: var(--font-mono);
     font-size: 12px;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 4px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-4);
     padding: 1px 4px;
   }
 
@@ -663,8 +663,8 @@
   }
 
   .warning {
-    border: 1px solid var(--reject);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--reject);
+    border-radius: var(--radius-6);
     padding: 10px 12px;
     background: var(--row-reject-bg);
     display: flex;
@@ -690,8 +690,8 @@
 
   .modal input {
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 5px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-5);
     padding: 7px 9px;
     color: var(--fg);
     font-size: 13px;
@@ -711,8 +711,8 @@
     grid-template-columns: 1fr 1fr;
     gap: 6px 14px;
     padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
     background: var(--bg-elevated);
   }
 
@@ -731,9 +731,9 @@
 
   .copy {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 6px 12px;
     font-size: 12px;
   }
@@ -755,8 +755,8 @@
     align-items: center;
     gap: 4px 10px;
     padding: 8px 10px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
     background: var(--bg-elevated);
   }
 
@@ -805,9 +805,9 @@
 
   .pk-icon {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     width: 24px;
     height: 24px;
     font-size: 12px;
@@ -834,15 +834,15 @@
     justify-content: flex-end;
     gap: 8px;
     padding: 12px 16px;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
   }
 
   .cancel {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 7px 14px;
     font-size: 13px;
   }
@@ -854,9 +854,9 @@
 
   .confirm {
     background: var(--accent);
-    border: 1px solid var(--accent);
+    border: var(--stroke-1) solid var(--accent);
     color: var(--bg);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 7px 14px;
     font-size: 13px;
     font-weight: 600;
@@ -864,9 +864,9 @@
 
   .danger {
     background: var(--reject);
-    border: 1px solid var(--reject);
+    border: var(--stroke-1) solid var(--reject);
     color: var(--bg);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 7px 14px;
     font-size: 13px;
     font-weight: 600;

@@ -212,7 +212,7 @@
     padding: 8px 16px;
     font-size: 13px;
     text-align: center;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
   /* The line below is the drawer's bottom edge; without this the last
      row draws its own on top of it and the "thin" line is 3px. */
@@ -259,8 +259,8 @@
     color: inherit;
     opacity: 0.75;
     text-decoration: none;
-    border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
-    border-radius: 6px;
+    border: var(--stroke-1) solid color-mix(in srgb, currentColor 40%, transparent);
+    border-radius: var(--radius-6);
     padding: 2px 8px;
     background: transparent;
     cursor: pointer;
@@ -349,8 +349,8 @@
     letter-spacing: 0.06em;
     color: inherit;
     opacity: 0.75;
-    border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
-    border-radius: 6px;
+    border: var(--stroke-1) solid color-mix(in srgb, currentColor 40%, transparent);
+    border-radius: var(--radius-6);
     padding: 2px 8px;
     background: transparent;
     cursor: pointer;

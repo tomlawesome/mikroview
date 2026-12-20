@@ -45,7 +45,7 @@
   .dot {
     width: 7px;
     height: 7px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
   }
 
   .conn-open .dot {

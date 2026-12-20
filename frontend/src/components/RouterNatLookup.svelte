@@ -226,7 +226,7 @@
   }
 
   .entry + .entry {
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
     padding-top: 8px;
   }
 
@@ -268,9 +268,9 @@
     text-transform: uppercase;
     letter-spacing: 0.02em;
     padding: 1px 6px;
-    border-radius: 4px;
+    border-radius: var(--radius-4);
     color: var(--fg-muted);
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
   }
 
   .comment {
@@ -299,7 +299,7 @@
   .footnote {
     margin-top: 10px;
     padding-top: 8px;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
     color: var(--fg-dim);
     font-size: 11.5px;
   }

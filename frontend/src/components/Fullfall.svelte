@@ -111,7 +111,7 @@
     top: -20px;
     width: 2.5px;
     height: 13px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     background: var(--fall-accept);
     animation: fall 5.5s var(--ease-linear) infinite;
   }

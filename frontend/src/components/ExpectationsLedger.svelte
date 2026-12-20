@@ -163,7 +163,7 @@
   .expectations {
     margin-top: 12px;
     padding-top: 8px;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   h3 {
@@ -217,8 +217,8 @@
      destructive control and is not dressed as one. */
   .forget {
     background: transparent;
-    border: 1px solid transparent;
-    border-radius: 5px;
+    border: var(--stroke-1) solid transparent;
+    border-radius: var(--radius-5);
     padding: 0 6px;
     font-size: 11.5px;
     color: var(--fg-muted);

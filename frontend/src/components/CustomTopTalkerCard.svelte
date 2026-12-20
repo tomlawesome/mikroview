@@ -44,9 +44,9 @@
     top: 12px;
     right: 14px;
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     width: 20px;
     height: 20px;
     font-size: 11px;

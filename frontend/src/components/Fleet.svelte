@@ -256,9 +256,9 @@
 
   .og-action {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 6px;
+    border-radius: var(--radius-6);
     padding: 4px 10px;
     font-size: 11.5px;
     font-weight: 600;
@@ -271,7 +271,7 @@
   }
 
   .og-action:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
   }
 
@@ -289,8 +289,8 @@
 
   .fcard {
     background: var(--bg-veil);
-    border: 1px solid var(--border);
-    border-radius: 12px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-12);
     padding: 16px 20px;
     font-size: 12.5px;
     color: var(--fg-muted);
@@ -353,8 +353,8 @@
     gap: 6px;
     background: var(--reject-bg);
     color: var(--reject);
-    border: 1px solid var(--reject);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--reject);
+    border-radius: var(--radius-6);
     padding: 3px 8px;
     font-size: 11.5px;
     font-weight: 600;
@@ -366,7 +366,7 @@
   }
 
   .flag-door:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
   }
 </style>

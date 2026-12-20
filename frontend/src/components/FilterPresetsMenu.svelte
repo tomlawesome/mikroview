@@ -184,7 +184,7 @@
   }
 
   .fsaved:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
   }
 
@@ -198,8 +198,8 @@
     right: 0;
     min-width: 220px;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-10);
     padding: 2px 0;
     z-index: 40;
     box-shadow: 0 10px 30px var(--shadow-menu);
@@ -211,7 +211,7 @@
   }
 
   .mg + .mg {
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   .fprow {
@@ -273,7 +273,7 @@
   .fpname:focus-visible,
   .fpsave:focus-visible,
   .fpx:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: -2px;
   }
 

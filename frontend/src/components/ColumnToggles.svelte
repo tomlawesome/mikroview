@@ -111,7 +111,7 @@
   }
 
   .col-toggle input[type='checkbox']:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
   }
 
@@ -123,7 +123,7 @@
     flex-basis: 100%;
     margin-top: 4px;
     padding-top: 6px;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
     font: 500 9px var(--font-mono);
     letter-spacing: 0.1em;
     color: var(--fg-dim);

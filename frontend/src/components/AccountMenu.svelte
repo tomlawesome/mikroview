@@ -196,8 +196,8 @@
      times, turning a text label into a permanent button. */
   .chip {
     background: transparent;
-    border: 1px solid transparent;
-    border-radius: 999px;
+    border: var(--stroke-1) solid transparent;
+    border-radius: var(--radius-pill);
     color: var(--fg-dim);
     font-size: 13px;
     padding: 4px 12px;
@@ -216,8 +216,8 @@
     top: calc(100% + 6px);
     min-width: 200px;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-10);
     padding: 6px;
     display: flex;
     flex-direction: column;
@@ -246,7 +246,7 @@
     gap: 10px;
     background: transparent;
     border: none;
-    border-radius: 6px;
+    border-radius: var(--radius-6);
     color: var(--fg-muted);
     font-size: 13px;
     text-align: left;

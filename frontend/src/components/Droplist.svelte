@@ -565,9 +565,9 @@
      (copied from EngineRoom.svelte's own token reveal -- Svelte scopes
      styles per component, so this component draws its own copy). */
   .reveal {
-    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    border: var(--stroke-1) solid color-mix(in srgb, var(--accent) 45%, transparent);
     background: color-mix(in srgb, var(--accent) 6%, transparent);
-    border-radius: 8px;
+    border-radius: var(--radius-8);
     padding: 9px 14px 8px;
     margin: 6px 0 4px;
   }
@@ -586,7 +586,7 @@
     font-size: 12px;
     color: var(--fg);
     background: var(--bg);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 3px 9px;
     user-select: all;
     letter-spacing: 0.02em;
@@ -625,7 +625,7 @@
     font-size: 11.5px;
     color: var(--fg);
     background: var(--bg-hover);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 6px 9px;
     white-space: pre-wrap;
     word-break: break-all;
@@ -641,7 +641,7 @@
     gap: 14px;
     flex-wrap: wrap;
     padding-bottom: 8px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .dform.passform {
@@ -661,7 +661,7 @@
   .dform input {
     background: transparent;
     border: 0;
-    border-bottom: 1px dashed var(--border);
+    border-bottom: var(--stroke-1) dashed var(--border);
     font-family: var(--font-mono);
     font-size: 12px;
     color: var(--fg);
@@ -678,7 +678,7 @@
   }
 
   .drow + .drow {
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   .dline {

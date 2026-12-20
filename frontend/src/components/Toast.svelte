@@ -27,10 +27,10 @@
     transform: translateX(-50%);
     z-index: 50;
     padding: 8px 16px;
-    border-radius: 8px;
+    border-radius: var(--radius-8);
     background: var(--bg-elevated);
     color: var(--fg);
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     box-shadow: 0 8px 24px var(--shadow-menu);
     font-size: 13px;
     pointer-events: none;

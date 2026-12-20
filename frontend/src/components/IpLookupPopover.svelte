@@ -204,8 +204,8 @@
     position: fixed;
     width: 260px;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 7px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-7);
     padding: 10px 12px;
     box-shadow: 0 12px 32px -8px var(--shadow-popover);
     z-index: 40;
@@ -229,9 +229,9 @@
 
   .close {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     width: 20px;
     height: 20px;
     font-size: 11px;
@@ -250,8 +250,8 @@
     padding: 5px 8px;
     text-align: left;
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 5px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-5);
     color: var(--fg);
     font-size: 13px;
     cursor: pointer;

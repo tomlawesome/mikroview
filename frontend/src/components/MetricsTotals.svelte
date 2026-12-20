@@ -237,7 +237,7 @@
     min-width: 0;
     height: 5px;
     background: var(--bg-hover);
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     overflow: hidden;
   }
 
@@ -266,7 +266,7 @@
     display: flex;
     gap: 2px;
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-3);
     overflow: hidden;
     background: var(--bg-hover);
     margin-bottom: 6px;

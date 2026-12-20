@@ -4991,8 +4991,8 @@
     width: 288px;
     padding: 9px 12px;
     background: var(--city-popover-bg);
-    border: 1px solid var(--hair-2);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-10);
     box-shadow: 0 10px 30px var(--shadow-card);
     font: 10.5px var(--font-mono);
     color: var(--fg-muted);
@@ -5043,8 +5043,8 @@
   .bcard .pin {
     width: 20px;
     height: 20px;
-    border-radius: 50%;
-    border: 1px solid var(--hair-2);
+    border-radius: var(--radius-circle);
+    border: var(--stroke-1) solid var(--hair-2);
     background: transparent;
     color: var(--fg-dim);
     font: 11px var(--font-sans);
@@ -5109,7 +5109,7 @@
     display: inline-block;
     width: 22px;
     height: 3px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     vertical-align: middle;
     margin-right: 6px;
   }
@@ -5160,7 +5160,7 @@
   .bcard table.off th,
   .bcard table.ports th {
     padding: 2px 4px 2px 0;
-    border-bottom: 1px solid var(--hair);
+    border-bottom: var(--stroke-1) solid var(--hair);
     color: var(--fg-dim);
     font-weight: 600;
     letter-spacing: 0.04em;
@@ -5230,7 +5230,7 @@
   .bcard .allof {
     margin-top: 6px;
     padding-top: 6px;
-    border-top: 1px solid var(--hair);
+    border-top: var(--stroke-1) solid var(--hair);
   }
 
   .bcard .linkact.all {
@@ -5256,7 +5256,7 @@
   .bcard .quote {
     margin: 5px 0 0;
     padding: 5px 8px;
-    border-left: 2px solid var(--hair-2);
+    border-left: var(--stroke-2) solid var(--hair-2);
     color: var(--fg);
     font: italic 11px var(--font-sans);
   }
@@ -5266,7 +5266,7 @@
     gap: 12px;
     margin-top: 8px;
     padding-top: 7px;
-    border-top: 1px solid var(--hair);
+    border-top: var(--stroke-1) solid var(--hair);
     flex-wrap: wrap;
   }
 
@@ -5313,8 +5313,8 @@
     width: 100%;
     padding: 5px 8px;
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
     color: var(--fg);
     font: 11px var(--font-sans);
     outline: none;
@@ -5347,8 +5347,8 @@
 
   .bcard .form .go {
     padding: 4px 12px;
-    border-radius: 999px;
-    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    border: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
     color: var(--fg);
     font: 600 10.5px var(--font-mono);
@@ -5563,7 +5563,7 @@
     width: 282px;
     padding: 8px 9px 7px;
     background: var(--bg-veil);
-    border: 1px solid var(--hair-2);
+    border: var(--stroke-1) solid var(--hair-2);
     border-radius: 9px;
     backdrop-filter: blur(7px);
     box-sizing: border-box;
@@ -5587,7 +5587,7 @@
   }
 
   .mini .look:focus-visible {
-    outline: 1px solid var(--accent);
+    outline: var(--stroke-1) solid var(--accent);
     outline-offset: 2px;
   }
 
@@ -5610,7 +5610,7 @@
     color: var(--fg-dim);
     margin-top: 4px;
     padding-top: 4px;
-    border-top: 1px solid var(--hair-2);
+    border-top: var(--stroke-1) solid var(--hair-2);
   }
 
   /* District names on the minimap (#978): the app's own 8px legibility
@@ -5635,8 +5635,8 @@
     align-items: center;
     padding: 6px 14px;
     background: var(--bg-veil);
-    border: 1px solid var(--hair-2);
-    border-radius: 999px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-pill);
     backdrop-filter: blur(7px);
     font: 10.5px var(--font-mono);
     color: var(--fg-dim);
@@ -5645,7 +5645,7 @@
   }
 
   .crumb:focus-visible {
-    outline: 1px solid var(--accent);
+    outline: var(--stroke-1) solid var(--accent);
     outline-offset: 2px;
   }
 
@@ -5681,7 +5681,7 @@
     width: 300px;
     padding: 10px 13px 9px;
     background: var(--alarm-card-bg);
-    border: 1px solid var(--alarm-card-border);
+    border: var(--stroke-1) solid var(--alarm-card-border);
     border-radius: 11px;
     box-shadow: 0 14px 34px var(--shadow-lift);
   }
@@ -5697,7 +5697,7 @@
   .composer .cm-h .dot {
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     background: var(--alarm);
     flex: none;
   }
@@ -5712,8 +5712,8 @@
     font: 10px/1.55 var(--font-mono);
     color: var(--accept);
     background: var(--city-label-fill);
-    border: 1px solid var(--hair);
-    border-radius: 7px;
+    border: var(--stroke-1) solid var(--hair);
+    border-radius: var(--radius-7);
     padding: 7px 9px;
     /* Wraps within the composer's fixed 300px width, the same as the 2D
      * composer's own .cmd (Topography.svelte) -- a printed command line

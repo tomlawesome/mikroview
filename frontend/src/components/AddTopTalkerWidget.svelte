@@ -134,8 +134,8 @@
     justify-content: center;
     min-height: 80px;
     background: transparent;
-    border: 1px dashed var(--border);
-    border-radius: 8px;
+    border: var(--stroke-1) dashed var(--border);
+    border-radius: var(--radius-8);
     color: var(--fg-muted);
     font-size: 13px;
   }
@@ -150,8 +150,8 @@
     flex-direction: column;
     gap: 10px;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 8px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-8);
     padding: 14px 16px;
   }
 
@@ -164,9 +164,9 @@
   input,
   select {
     background: var(--bg);
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 7px 9px;
     font-size: 13px;
     width: 100%;
@@ -212,9 +212,9 @@
 
   .regex-toggle {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-dim);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 0 10px;
     font-family: var(--font-mono);
     font-size: 13px;
@@ -235,14 +235,14 @@
 
   .cancel,
   .save {
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 7px 14px;
     font-size: 13px;
   }
 
   .cancel {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
   }
 
@@ -253,7 +253,7 @@
 
   .save {
     background: var(--accent);
-    border: 1px solid var(--accent);
+    border: var(--stroke-1) solid var(--accent);
     color: var(--bg);
     font-weight: 600;
   }

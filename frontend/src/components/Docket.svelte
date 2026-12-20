@@ -165,8 +165,8 @@
     font-weight: 500;
     letter-spacing: 0.05em;
     font-family: inherit;
-    border: 1px solid color-mix(in srgb, var(--fg) 15%, transparent);
-    border-radius: 12px;
+    border: var(--stroke-1) solid color-mix(in srgb, var(--fg) 15%, transparent);
+    border-radius: var(--radius-12);
     padding: 3px 12px;
     color: var(--fg-muted);
     background: transparent;
@@ -175,13 +175,13 @@
   .att i {
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
   }
 
   /* The drawing's hollow "○", in the chip's own ink. */
   .att.dim i {
     background: transparent;
-    border: 1px solid currentColor;
+    border: var(--stroke-1) solid currentColor;
   }
 
   /* The bubble (round 29): outlined, never filled. */
@@ -193,8 +193,8 @@
     letter-spacing: 0.06em;
     color: var(--now);
     background: transparent;
-    border: 1px solid var(--now);
-    border-radius: 999px;
+    border: var(--stroke-1) solid var(--now);
+    border-radius: var(--radius-pill);
     padding: 4px 15px;
     cursor: pointer;
     transition:
