@@ -58,9 +58,12 @@ include:
 # Paperwork does not block, however well-intentioned: a stale notices file, a
 # broken docs anchor, an unrecorded CI image pin, duplicate code, unused
 # exports, lint, the flake log's bookkeeping. Nor do static-analysis advisories
-# with false positives (semgrep, gosec, npm-audit, trivy over the filesystem and
-# config) -- govulncheck and trivy over the published image are the two that
-# fire only on a real, fixable hole in what ships, and those two block.
+# with false positives (semgrep, gosec, trivy over the filesystem and config) --
+# govulncheck, trivy over the published image and npm-audit are the three that
+# fire only on a real, fixable hole in what ships, and those three block.
+# npm-audit joined them on 2026-12-20 (owner): it does not report raw advisory
+# output, it runs them through a script that fails only on a high or critical
+# advisory in a shipped package with no unexpired exemption.
 #
 # Two blocking jobs here are genuinely borderline and are kept deliberately:
 # gate:scripts mixes live-app checks with unit tests of this repo's own
@@ -2727,7 +2730,13 @@ security:zizmor:
 
 security:npm-audit:
   stage: security
-  allow_failure: true
+  # Blocking (owner, 2026-12-20). This job does not report advisories: the
+  # script below fails only on a high or critical advisory, in a package the
+  # frontend actually ships, that has no unexpired exemption -- a real,
+  # fixable hole in what ships, which is the bar the header sets for blocking.
+  # A new advisory can redden it with no code change; the answer is an
+  # exemption in supply-chain/npm-audit-exemptions.json with a date, which the
+  # script already reads, not unblocking the job.
   # #1537: uses no other job's output, so it starts at once.
   needs:
     - {job: release_readiness, optional: true}
