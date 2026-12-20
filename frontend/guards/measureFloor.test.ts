@@ -94,6 +94,27 @@ describe('measure floor scanner: counted, per category', () => {
   it('counts the duration in a transition shorthand as motion', () => {
     expect(css('a { transition: opacity 150ms ease; }').motion).toBe(1)
   })
+  // The font shorthand carries a size, and earlier sweeps covered only the
+  // font-size longhand, so 139 sizes sat in shorthands the guard could not see.
+  it('counts the size in a font shorthand as text', () => {
+    expect(css('a { font: 700 10px var(--font-mono); }').text).toBe(1)
+  })
+  it('counts the size in a font shorthand written with a line-height', () => {
+    expect(css('a { font: 700 10px/1.2 var(--font-mono); }').text).toBe(1)
+  })
+  it('does not count a font shorthand size that has no token', () => {
+    expect(css('a { font: 700 21px var(--font-mono); }').text).toBe(0)
+  })
+  it('does not count a px line-height behind a tokenised font size', () => {
+    expect(css('a { font: 700 var(--text-100)/14px var(--font-mono); }').text).toBe(0)
+  })
+  it('does not count a unitless line-height behind a tokenised font size', () => {
+    expect(css('a { font: var(--text-100)/1.5 var(--font-mono); }').text).toBe(0)
+  })
+  it('does not count a font shorthand keyword, which has no size', () => {
+    expect(css('a { font: inherit; }').text).toBe(0)
+  })
+
   // A tokenised duration still fills the duration slot, so a literal after it
   // is a delay. Counting it as a duration flagged AuthScreen.svelte, where
   // `animation: fade var(--motion-220) var(--ease-out) 120ms backwards` has a

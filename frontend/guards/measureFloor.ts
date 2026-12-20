@@ -107,6 +107,19 @@ export function scanMeasures(text: string, kind: FileKind): MeasureScan {
     else if (RADIUS_PROP.test(prop)) count('radius', words(value), m.index)
     else if (STROKE_LONGHAND.test(prop) || STROKE_SHORTHAND.test(prop)) count('stroke', words(value), m.index)
     else if (prop === 'font-size') count('text', words(value), m.index)
+    else if (prop === 'font') {
+      // The shorthand carries a size too, and it is the FIRST length in the
+      // value: `font: 700 10px/1.2 var(--font-mono)`. Anything after the slash
+      // is a line-height, which is not a type size and is out of scope.
+      //
+      // Marked before var() is stripped, for the same reason as the durations
+      // below: with a tokenised size, `font: var(--text-100)/14px ...` would
+      // otherwise offer the line-height as the first surviving length.
+      const marked = m[2].replace(/var\(\s*--text-[^)]*\)/gi, ' \u0000 ')
+      const first = words(dropCalls(marked, /var|env|clamp|calc|min|max/).replace(/\//g, ' / '))
+        .find((w) => w === '\u0000' || /^[\d.]+(px|rem|em)$/i.test(w) || w === '/')
+      if (first && first !== '\u0000' && first !== '/') count('text', [first], m.index)
+    }
     else if (prop === 'letter-spacing') count('tracking', words(value), m.index)
     else if (prop === 'transition-duration' || prop === 'animation-duration') {
       count('motion', words(value.replace(/,/g, ' ')), m.index)
