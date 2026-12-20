@@ -534,3 +534,220 @@ describe("npm bundled-asset extensions (#1466)", () => {
     assert.deepEqual(result.unreviewed, []);
   });
 });
+
+// --- #1761: the @glass npm scope passes on name ------------------------------
+//
+// Owner decision 69a: the shipped image carries the private @glass/engine
+// package, whose package.json licence is "SEE LICENSE IN LICENSE". The policy
+// file declares the allowed scope under `allow-npm-scopes:` (one place to
+// review it); only names starting `@glass/` pass on name.
+
+const SCOPE_POLICY = [...BASE_POLICY, "allow-npm-scopes:", "  - @glass"];
+const SEE_LICENCE = "SEE LICENSE IN LICENSE";
+
+describe("@glass scope allowance (#1761)", () => {
+  function scopePolicyPath(dir, lines = SCOPE_POLICY) {
+    const path = join(dir, "scope-policy.yml");
+    writeFileSync(path, lines.join("\n") + "\n", "utf8");
+    return path;
+  }
+
+  it("passes @glass/engine whatever licence it declares", () => {
+    const policyPath = scopePolicyPath(scratchDir());
+    const packages = [
+      { name: "@glass/engine", version: "1.0.0", license: SEE_LICENCE },
+      { name: "@glass/other", version: "2.0.0", license: "GPL-3.0-only" },
+      { name: "@glass/none", version: "2.0.0", license: undefined },
+    ];
+    const result = checkShippedPackages({ packages, policyPath });
+    assert.equal(result.checked, 3);
+    assert.deepEqual(result.offending, []);
+  });
+
+  for (const name of ["glass", "@glassy/x", "@other/glass", "glass/engine", "@glass", "@Glass/engine"]) {
+    it(`still fails ${name} with the same licence`, () => {
+      const policyPath = scopePolicyPath(scratchDir());
+      const packages = [{ name, version: "1.0.0", license: SEE_LICENCE }];
+      const result = checkShippedPackages({ packages, policyPath });
+      assert.deepEqual(result.offending, [{ name, version: "1.0.0", licence: SEE_LICENCE }]);
+    });
+  }
+
+  it("checks every other package exactly as before", () => {
+    const policyPath = scopePolicyPath(scratchDir());
+    const packages = [
+      { name: "mit-pkg", version: "1.0.0", license: "MIT" },
+      { name: "gpl-pkg", version: "1.0.0", license: "GPL-3.0-only" },
+    ];
+    const result = checkShippedPackages({ packages, policyPath });
+    assert.deepEqual(result.offending, [{ name: "gpl-pkg", version: "1.0.0", licence: "GPL-3.0-only" }]);
+  });
+
+  it("does not pass @glass/engine when the policy declares no scope", () => {
+    const policyPath = writePolicy(scratchDir(), { allowLicenses: ["MIT"] });
+    const result = checkShippedPackages({
+      packages: [{ name: "@glass/engine", version: "1.0.0", license: SEE_LICENCE }],
+      policyPath,
+    });
+    assert.equal(result.offending.length, 1);
+  });
+
+  it("the shipped policy file declares the @glass scope", () => {
+    const real = fileURLToPath(new URL("../../supply-chain/licence-policy.yml", import.meta.url));
+    const result = checkShippedPackages({
+      packages: [
+        { name: "@glass/engine", version: "1.0.0", license: SEE_LICENCE },
+        { name: "@glassy/engine", version: "1.0.0", license: SEE_LICENCE },
+      ],
+      policyPath: real,
+    });
+    assert.deepEqual(result.offending.map((p) => p.name), ["@glassy/engine"]);
+  });
+
+  it("CLI: passes a build whose only odd package is @glass/engine, fails a lookalike", () => {
+    const ok = runGate(scratchDir(), {
+      npm: [{ name: "@glass/engine", version: "1.0.0", license: SEE_LICENCE }],
+      policyLines: SCOPE_POLICY,
+    });
+    assert.equal(ok.status, 0, ok.output);
+    const bad = runGate(scratchDir(), {
+      npm: [{ name: "@glassy/x", version: "1.0.0", license: SEE_LICENCE }],
+      policyLines: SCOPE_POLICY,
+    });
+    assert.equal(bad.status, 1, bad.output);
+    assert.match(bad.output, /@glassy\/x@1\.0\.0/u);
+  });
+
+  it("passes an @glass/* package bundled inside another package, but not a lookalike", () => {
+    for (const [inner, expected] of [["@glass/inner", 0], ["@glassy/inner", 1]]) {
+      const dir = scratchDir();
+      const carrier = join(dir, "node_modules", "carrier");
+      writeFiles(carrier, {
+        "package.json": JSON.stringify({ name: "carrier", version: "1.0.0", license: "MIT", bundleDependencies: [inner] }),
+        [`node_modules/${inner}/package.json`]: JSON.stringify({ name: inner, version: "2.0.0", license: SEE_LICENCE }),
+      });
+      const { status, output } = runGate(dir, {
+        npm: [{ name: "carrier", version: "1.0.0", license: "MIT", dir: carrier }],
+        policyLines: SCOPE_POLICY,
+      });
+      assert.equal(status, expected, `${inner}: ${output}`);
+    }
+  });
+
+  it("covers the shipped files of an @glass/* package (assets and foreign-looking banners)", () => {
+    const dir = scratchDir();
+    const pkgDir = join(dir, "node_modules", "@glass", "engine");
+    writeFiles(pkgDir, {
+      "package.json": JSON.stringify({ name: "@glass/engine", version: "1.0.0", license: SEE_LICENCE }),
+      "LICENSE": "Non-commercial licence\n",
+      "fonts/a.woff2": "font",
+      "dist/engine.js": "/*! thing | (c) 2015 Other Corp | Apache-2.0 */\nexport const x = 1;\n",
+    });
+    const npm = [
+      { name: "@glass/engine", version: "1.0.0", license: SEE_LICENCE, dir: pkgDir, shippedFiles: [{ path: "dist/engine.js" }] },
+    ];
+    const { status, output } = runGate(dir, { npm, policyLines: SCOPE_POLICY });
+    assert.equal(status, 0, output);
+    assert.doesNotMatch(output, /no bundled-assets review/u);
+  });
+
+  it("does not exempt the files of a lookalike scope", () => {
+    const dir = scratchDir();
+    const pkgDir = join(dir, "node_modules", "@glassy", "engine");
+    writeFiles(pkgDir, {
+      "package.json": JSON.stringify({ name: "@glassy/engine", version: "1.0.0", license: "MIT" }),
+      "fonts/a.woff2": "font",
+    });
+    const { status, output } = runGate(dir, {
+      npm: [{ name: "@glassy/engine", version: "1.0.0", license: "MIT", dir: pkgDir }],
+      policyLines: SCOPE_POLICY,
+    });
+    assert.equal(status, 1, output);
+    assert.match(output, /no bundled-assets review/u);
+  });
+
+  it("--print-allowed is unchanged by the scope allowance", () => {
+    const withScope = scopePolicyPath(scratchDir());
+    const without = writePolicy(scratchDir(), { allowLicenses: ["MIT"] });
+    const run = (policy) => spawnSync(process.execPath, [CLI, "--policy", policy, "--print-allowed"], { encoding: "utf8" });
+    const a = run(withScope);
+    const b = run(without);
+    assert.equal(a.status, 0, a.stderr);
+    assert.equal(a.stdout, "MIT\n");
+    assert.equal(a.stdout, b.stdout);
+  });
+});
+
+// --- #1761: packages vendored inside an @glass package are still checked ------
+//
+// The scope exempts the @glass package's own licence and own files; what it
+// vendors in its node_modules is checked like any other package.
+describe("packages vendored inside an @glass package (#1761)", () => {
+  function glassCarrier(dir, innerName, innerManifest, extraFiles = {}) {
+    const carrier = join(dir, "node_modules", "@glass", "engine");
+    writeFiles(carrier, {
+      "package.json": JSON.stringify({
+        name: "@glass/engine",
+        version: "1.0.0",
+        license: SEE_LICENCE,
+        bundleDependencies: [innerName],
+      }),
+      [`node_modules/${innerName}/package.json`]: JSON.stringify({ name: innerName, version: "2.0.0", ...innerManifest }),
+      ...extraFiles,
+    });
+    return [{ name: "@glass/engine", version: "1.0.0", license: SEE_LICENCE, dir: carrier }];
+  }
+
+  it("passes a vendored MIT package", () => {
+    const dir = scratchDir();
+    const { status, output } = runGate(dir, { npm: glassCarrier(dir, "inner", { license: "MIT" }), policyLines: SCOPE_POLICY });
+    assert.equal(status, 0, output);
+    assert.match(output, /1 vendored package\(s\) checked/u);
+  });
+
+  it("fails a vendored package under a disallowed licence, naming its carrier", () => {
+    const dir = scratchDir();
+    const { status, output } = runGate(dir, {
+      npm: glassCarrier(dir, "inner", { license: "GPL-3.0-only" }),
+      policyLines: SCOPE_POLICY,
+    });
+    assert.equal(status, 1, output);
+    assert.match(output, /inner@2\.0\.0 \(vendored in @glass\/engine@1\.0\.0\)\s+GPL-3\.0-only/u);
+  });
+
+  it("fails a vendored package with a missing licence", () => {
+    const dir = scratchDir();
+    const { status, output } = runGate(dir, { npm: glassCarrier(dir, "inner", {}), policyLines: SCOPE_POLICY });
+    assert.equal(status, 1, output);
+    assert.match(output, /inner@2\.0\.0 \(vendored in @glass\/engine@1\.0\.0\)/u);
+  });
+
+  it("passes a vendored @glass/x package by name, whatever its licence", () => {
+    const dir = scratchDir();
+    const { status, output } = runGate(dir, {
+      npm: glassCarrier(dir, "@glass/x", { license: SEE_LICENCE }),
+      policyLines: SCOPE_POLICY,
+    });
+    assert.equal(status, 0, output);
+  });
+
+  it("fails a vendored lookalike-scope package", () => {
+    const dir = scratchDir();
+    const { status, output } = runGate(dir, {
+      npm: glassCarrier(dir, "@glassy/x", { license: SEE_LICENCE }),
+      policyLines: SCOPE_POLICY,
+    });
+    assert.equal(status, 1, output);
+    assert.match(output, /@glassy\/x@2\.0\.0 \(vendored in @glass\/engine@1\.0\.0\)/u);
+  });
+
+  it("still requires a review for an asset a vendored package carries", () => {
+    const dir = scratchDir();
+    const { status, output } = runGate(dir, {
+      npm: glassCarrier(dir, "inner", { license: "MIT" }, { "node_modules/inner/fonts/a.woff2": "font" }),
+      policyLines: SCOPE_POLICY,
+    });
+    assert.equal(status, 1, output);
+    assert.match(output, /no bundled-assets review/u);
+  });
+});

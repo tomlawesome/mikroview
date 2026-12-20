@@ -56,8 +56,12 @@ await waitForStreamRows(page, 20)
 // is still a stub (#1374/#1382) and DESIGN.md draws no such link on it,
 // so there is nothing to route through there even if this scenario
 // still wanted to.
+// The page's own head: Atlas II's one card titled "log every rule", or
+// Glass's two panes, the first titled "Your router's export" (#1731,
+// round 77; LogEveryRule.svelte).
+const PAGE_HEAD = '.og h3:has-text("log every rule"), .lpane h2.lh:has-text("Your router\'s export")'
 await goTo(page, 'Log every rule')
-await page.waitForSelector('.og h3:has-text("log every rule")')
+await page.waitForSelector(PAGE_HEAD)
 
 // --- The page has the app's own navigation on it (#1134, fault 1) -----
 // It used to render outside the deck, which is the app's navigation, so
@@ -77,7 +81,7 @@ check(
 // And the way off really works: roll to Topography and back.
 await goTo(page, 'Topography')
 await goTo(page, 'Log every rule')
-await page.waitForSelector('.og h3:has-text("log every rule")')
+await page.waitForSelector(PAGE_HEAD)
 
 // --- The lead sentence, verbatim from #1134's ruling ------------------
 // The owner's third fault was that the page never said what it was for.
@@ -161,7 +165,8 @@ check(
 )
 check((await card.locator('textarea').count()) === 0, 'and there is no second control beside the zone')
 
-await page.click('button.primary:has-text("Analyse")')
+// #1731: under Glass the Analyse button is a glass .act, not Atlas II's .primary (LogEveryRule.svelte's class:act={glass}).
+await page.click('button:is(.primary, .act):has-text("Analyse")')
 
 const waiting = page.locator('.observation.waiting')
 await waiting.waitFor({ state: 'visible', timeout: 10000 })

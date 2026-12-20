@@ -32,6 +32,7 @@
 // "Build notes"; the CSP allows CSSOM writes, not style attributes).
 
 import { allInks, clamp, close, drawStroke, fallInks, loop, open, pick, readInks, rnd, smooth, stroke, type Stroke } from './neonFx'
+import { cssToken, voidSurface } from './cssToken'
 
 const cubic = (p: number) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2)
 const easeOut = (p: number) => 1 - Math.pow(1 - p, 3)
@@ -167,7 +168,7 @@ export function journey(o: JourneyOptions): boolean {
   const c = open(o.canvas)
   if (!c) return false
   const { cx, W: CW, H: CH } = c
-  const INKS = readInks()
+  const INKS = readInks(voidSurface())
   const FALL = fallInks(INKS)
   const ALL = allInks(INKS)
   const AMBER = rgb(INKS.now)
@@ -300,7 +301,7 @@ export function journey(o: JourneyOptions): boolean {
       cx.clearRect(0, 0, CW, CH)
       ground = rising ? Math.max(ground, cl(k * 1.7, 0, 1)) : ground
       if (ground > 0) {
-        cx.fillStyle = '#06080e'
+        cx.fillStyle = cssToken('--bg', voidSurface())
         if (!lineOn) {
           cx.globalAlpha = ground
           cx.fillRect(0, 0, CW, CH)
@@ -396,9 +397,9 @@ export function journey(o: JourneyOptions): boolean {
           cx.globalCompositeOperation = 'lighter'
           for (const hx of [lineL, lineR]) {
             const g = cx.createRadialGradient(hx, lineY, 0, hx, lineY, 22)
-            g.addColorStop(0, '#fff7e6')
+            g.addColorStop(0, cssToken('--spark-core', voidSurface()))
             g.addColorStop(0.35, ink)
-            g.addColorStop(1, 'rgba(0,0,0,0)')
+            g.addColorStop(1, 'transparent')
             cx.fillStyle = g
             cx.globalAlpha = 0.95
             cx.beginPath()

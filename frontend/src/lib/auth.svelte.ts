@@ -30,6 +30,7 @@ import { configUpgradeState } from "./configUpgrade.svelte";
 import { configEditorState } from "./configEditor.svelte";
 import { serverModeState } from "./serverMode.svelte";
 import { preferencesState } from "./preferences.svelte";
+import { clearTheme } from "./theme.svelte";
 import { tourState } from "./tour.svelte";
 import { playSignOut } from "./signOutFx";
 import type { AuthSession } from "./types";
@@ -135,6 +136,8 @@ function clearSessionState() {
   // starts from ensureLoaded() again rather than the previous
   // account's cached record.
   preferencesState.reset();
+  // #1660: the sign-in door and the next person start from the default theme.
+  clearTheme();
 }
 
 // 'loading' only lasts for the initial check() call on app boot; after
@@ -461,6 +464,8 @@ class AuthState {
       // of the routes answering 503 until the config is fixed.
       if (this.state === "authenticated" && !serverModeState.setupOnly) void preferencesState.ensureLoaded();
     } else {
+      // #1660: no session, so the door is showing: never with a theme on it.
+      clearTheme();
       this.state = this.prove ? "pending-prove" : "unauthenticated";
       this.username = "";
       this.role = "";

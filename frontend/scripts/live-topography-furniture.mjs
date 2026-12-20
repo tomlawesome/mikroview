@@ -12,7 +12,7 @@
 // "exactly" (the same reasoning live-topography-reality.mjs gives for
 // its own alarm-count check).
 
-import { session, check, done, feedRaw, feedPortScan, waitForFlag, goTo, clickSvgText, tokenMint, api, push, URL_BASE, waitForSettle, REQUESTED_WITH } from './live-browser.mjs'
+import { leg, session, check, done, feedRaw, feedPortScan, waitForFlag, goTo, clickSvgText, tokenMint, api, push, URL_BASE, waitForSettle, REQUESTED_WITH } from './live-browser.mjs'
 
 // #869: the city is the axis's centre and its default, so a scenario about
 // the 2D map's furniture must say which side it means. `zones` is the
@@ -30,14 +30,14 @@ async function activate(page, selector) {
 }
 
 async function toZonesStop(page) {
-  await page.waitForSelector('[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
-  const slider = page.locator('[data-card="topography"] .altitude input[type="range"]')
+  await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
+  const slider = page.locator('.card[data-card="topography"] .altitude input[type="range"]')
   await slider.evaluate((el) => {
     el.value = '2'
     el.dispatchEvent(new Event('input', { bubbles: true }))
     el.dispatchEvent(new Event('change', { bubbles: true }))
   })
-  await waitForSettle(page, '[data-card="topography"] .camera')
+  await waitForSettle(page, '.card[data-card="topography"] .camera')
 }
 
 
@@ -112,19 +112,25 @@ await goTo(page, 'Topography')
 // default here, before moving to a 2D stop so the rest of this scenario
 // (which predates the join and draws entirely from the 2D map) can wait
 // on what the 2D map draws.
-await page.waitForSelector('[data-card="topography"] .altitude input[type="range"]', { timeout: 10000 })
-check((await page.locator('[data-card="topography"] .altitude input[type="range"]').inputValue()) === '3', 'the altitude defaults to "city", the axis\' centre (#869)')
-await page.locator('[data-card="topography"] .altitude input[type="range"]').fill('2') // zones
-await page.waitForSelector('[data-card="topography"] .zone', { timeout: 10000 })
+await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 10000 })
+// With nothing saved the default is the theme's (#1748): Glass opens at services,
+// Atlas II at the city, the axis' centre (#869).
+const defaultStop = leg?.traits.startAltitude === 'services' ? { value: '1', name: 'services' } : { value: '3', name: 'city' }
+check(
+  (await page.locator('.card[data-card="topography"] .altitude input[type="range"]').inputValue()) === defaultStop.value,
+  `the altitude defaults to "${defaultStop.name}"${defaultStop.name === 'services' ? '' : ", the axis' centre (#869)"}`,
+)
+await page.locator('.card[data-card="topography"] .altitude input[type="range"]').fill('2') // zones
+await page.waitForSelector('.card[data-card="topography"] .zone', { timeout: 10000 })
 
 // --- the health dials -----------------------------------------------------
 
-const dnums = await page.locator('[data-card="topography"] .dnum').allTextContents()
+const dnums = await page.locator('.card[data-card="topography"] .dnum').allTextContents()
 check(dnums.length === 2, `both dials print a count (${JSON.stringify(dnums)})`)
 check(Number(dnums[0]) >= 1, `the flags dial counts at least the one just raised (${dnums[0]})`)
 check(Number(dnums[1]) >= 1, `the watchers dial counts at least the one just created (${dnums[1]})`)
 check(
-  (await page.locator('[data-card="topography"] .dring.d-alarm').count()) >= 1,
+  (await page.locator('.card[data-card="topography"] .dring.d-alarm').count()) >= 1,
   'the flags ring draws an alarm segment, not the rest state',
 )
 
@@ -133,10 +139,10 @@ check(
 // click, on that row, is what actually leaves for the docket (filed
 // separately as #892, found while fixing this scenario for #869/#880 --
 // unrelated to either, so fixed here rather than left broken).
-await page.click('[data-card="topography"] .dial >> nth=0')
-await page.waitForSelector('[data-card="topography"] .dial-panel .dp-row', { timeout: 5000 })
-await page.click('[data-card="topography"] .dial-panel .dp-row >> nth=0')
-await page.waitForSelector('[data-card="docket"] [role="tab"][aria-selected="true"] >> text=flags', { timeout: 5000 })
+await page.click('.card[data-card="topography"] .dial >> nth=0')
+await page.waitForSelector('.card[data-card="topography"] .dial-panel .dp-row', { timeout: 5000 })
+await page.click('.card[data-card="topography"] .dial-panel .dp-row >> nth=0')
+await page.waitForSelector('.card[data-card="docket"] [role="tab"][aria-selected="true"] >> text=flags', { timeout: 5000 })
 // safe: waitForSelector above throws on timeout
 check(true, 'clicking the flags dial, then its own panel row, opens the docket on the flags tab')
 
@@ -151,17 +157,17 @@ await goTo(page, 'Topography')
 // is about that furniture, so move to the zones stop first rather than
 // asserting against whichever side happened to open.
 await toZonesStop(page)
-await page.waitForSelector('[data-card="topography"] .zone', { timeout: 10000 })
-await waitForSettle(page, '[data-card="topography"] .zone .hbar-g')
+await page.waitForSelector('.card[data-card="topography"] .zone', { timeout: 10000 })
+await waitForSettle(page, '.card[data-card="topography"] .zone .hbar-g')
 
 // --- the aggregate bar ------------------------------------------------------
 
-const bars = await page.locator('[data-card="topography"] .zone .hbar-g').count()
+const bars = await page.locator('.card[data-card="topography"] .zone .hbar-g').count()
 check(bars >= 2, `the LAN island draws both halves of the aggregate bar (${bars} found)`)
-check((await page.locator('[data-card="topography"] .zone .hb-div').count()) >= 1, 'a centre divider is drawn between them')
+check((await page.locator('.card[data-card="topography"] .zone .hb-div').count()) >= 1, 'a centre divider is drawn between them')
 
-await activate(page, '[data-card="topography"] .zone .hbar-g[aria-label*="open the watchlist"]')
-await page.waitForSelector('[data-card="docket"] [role="tab"][aria-selected="true"] >> text=watchlist', { timeout: 5000 })
+await activate(page, '.card[data-card="topography"] .zone .hbar-g[aria-label*="open the watchlist"]')
+await page.waitForSelector('.card[data-card="docket"] [role="tab"][aria-selected="true"] >> text=watchlist', { timeout: 5000 })
 // safe: waitForSelector above throws on timeout
 check(true, 'the purple half opens the watchlist')
 
@@ -172,9 +178,9 @@ check(true, 'the purple half opens the watchlist')
 // it alone resolves before the roll itself is done).
 await goTo(page, 'Topography')
 await toZonesStop(page)
-await page.waitForSelector('[data-card="topography"] .zone', { timeout: 10000 })
-await activate(page, '[data-card="topography"] .zone .hbar-g[aria-label*="open flag"]')
-await page.waitForSelector('[data-card="docket"] [role="tab"][aria-selected="true"] >> text=flags', { timeout: 5000 })
+await page.waitForSelector('.card[data-card="topography"] .zone', { timeout: 10000 })
+await activate(page, '.card[data-card="topography"] .zone .hbar-g[aria-label*="open flag"]')
+await page.waitForSelector('.card[data-card="docket"] [role="tab"][aria-selected="true"] >> text=flags', { timeout: 5000 })
 // safe: waitForSelector above throws on timeout
 check(true, 'the red half opens the flags tab, pre-filtered to the zone')
 
@@ -185,26 +191,26 @@ check(true, 'the red half opens the flags tab, pre-filtered to the zone')
 // it alone resolves before the roll itself is done).
 await goTo(page, 'Topography')
 await toZonesStop(page)
-await page.waitForSelector('[data-card="topography"] .zone', { timeout: 10000 })
+await page.waitForSelector('.card[data-card="topography"] .zone', { timeout: 10000 })
 
 // --- the altitude slider (#869) -----------------------------------------------
 
-const range = page.locator('[data-card="topography"] .alt-range')
+const range = page.locator('.card[data-card="topography"] .alt-range')
 // Navigating away (into the docket, above) and back is exactly the
 // "across visits" the persisted last stop (#869) is for: this instance
 // was left at zones a few steps up, so it is still there, not back at
 // the city's own default.
 check((await range.inputValue()) === '2', 'the last stop visited (zones) persisted across navigating away and back')
-check((await page.locator('[data-card="topography"] .tick').count()) === 7, 'seven stops (three 2D, the city, three more), tick symbols only')
+check((await page.locator('.card[data-card="topography"] .tick').count()) === 7, 'seven stops (three 2D, the city, three more), tick symbols only')
 // #880: the ticks between the two named ends carry no text -- symbols
 // only -- but the two ends ("clients", "street") are real furniture
 // labels, not ticks, and are meant to carry text. Reading only
 // `.alt-ticks` is the fix #880 asked for.
-const ticksText = await page.locator('[data-card="topography"] .alt-ticks').textContent()
+const ticksText = await page.locator('.card[data-card="topography"] .alt-ticks').textContent()
 check((ticksText ?? '').trim() === '', 'the ticks carry no text, symbols only')
 
 await range.fill('2')
-await page.waitForSelector('[data-card="topography"] .camera.cam-zones', { timeout: 5000 })
+await page.waitForSelector('.card[data-card="topography"] .camera.cam-zones', { timeout: 5000 })
 // safe: waitForSelector above throws on timeout
 check(true, 'moving the slider to zones applies the flat ground-plan camera')
 
@@ -215,13 +221,13 @@ check(true, 'moving the slider to zones applies the flat ground-plan camera')
 // ground plan's own river and roads and the old lane lines painted at
 // once. This scenario already has real accepted traffic on one lane, so
 // the trunk and its edge both exist to check.
-await waitForSettle(page, '[data-card="topography"] .ground-flat')
+await waitForSettle(page, '.card[data-card="topography"] .ground-flat')
 const zonesVisibility = await page.evaluate(() => {
   const vis = (el) => (el ? getComputedStyle(el).opacity !== '0' : null)
   return {
-    ground: vis(document.querySelector('[data-card="topography"] .ground-flat')),
-    rib: vis(document.querySelector('[data-card="topography"] path.rib')),
-    edge: vis(document.querySelector('[data-card="topography"] .edge-g')),
+    ground: vis(document.querySelector('.card[data-card="topography"] .ground-flat')),
+    rib: vis(document.querySelector('.card[data-card="topography"] path.rib')),
+    edge: vis(document.querySelector('.card[data-card="topography"] .edge-g')),
   }
 })
 check(zonesVisibility.ground === true, `the ground plan is shown at zones (${JSON.stringify(zonesVisibility)})`)
@@ -238,14 +244,14 @@ check(zonesVisibility.edge === false, `the traffic edges are hidden at zones, so
 // runs. `.host-link` still has a stylesheet rule with no markup left to
 // match it, which is why waiting on it timed out rather than failing.
 await range.fill('1')
-await page.waitForSelector('[data-card="topography"] .hostrow .hot', { timeout: 10000 })
-await waitForSettle(page, '[data-card="topography"] .hostrow .hot[aria-label*="192.168.1.60"]')
+await page.waitForSelector('.card[data-card="topography"] .hostrow .hot', { timeout: 10000 })
+await waitForSettle(page, '.card[data-card="topography"] .hostrow .hot[aria-label*="192.168.1.60"]')
 // clickSvgText: the dot's throbbing ring keeps Playwright's own click
 // waiting for a box Firefox never lets settle (see live-browser.mjs).
-await clickSvgText(page, page.locator('[data-card="topography"] .hostrow .hot[aria-label*="192.168.1.60"]').first())
-await page.waitForSelector('[data-card="topography"] .membrane-layer', { timeout: 5000 })
+await clickSvgText(page, page.locator('.card[data-card="topography"] .hostrow .hot[aria-label*="192.168.1.60"]').first())
+await page.waitForSelector('.card[data-card="topography"] .membrane-layer', { timeout: 5000 })
 
-await page.click('[data-card="topography"] .host-node')
+await page.click('.card[data-card="topography"] .host-node')
 await page.waitForSelector('.node-card', { timeout: 5000 })
 const cardText = await page.textContent('.node-card')
 check(cardText.includes('192.168.1.60'), `the card names the host's own address (${cardText})`)

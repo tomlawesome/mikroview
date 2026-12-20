@@ -164,8 +164,17 @@ func (s *Server) handleTestReset(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if s.AccountBackgrounds != nil {
+		// #1684: the same reason as the preferences above -- one
+		// scenario's own background image is not the next one's.
+		if err := s.AccountBackgrounds.Reset(); err != nil {
+			writeProblem(w, http.StatusInternalServerError, fmt.Sprintf("clearing account background images: %v", err))
+			return
+		}
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
-		"cleared":     []string{"events", "flags", "matches", "router-state", "definitions", "suggestions", "preferences"},
+		"cleared":     []string{"events", "flags", "matches", "router-state", "definitions", "suggestions", "preferences", "account-backgrounds"},
 		"kept":        []string{"accounts", "sessions", "devices", "tokens", "settings", "setup"},
 		"definitions": definitions,
 	})

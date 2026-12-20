@@ -202,7 +202,7 @@
   }
 
   .target {
-    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-family: var(--font-mono-system);
     font-size: 10.5px;
     color: var(--fg-dim);
   }

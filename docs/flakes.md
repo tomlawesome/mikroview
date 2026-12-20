@@ -6,6 +6,53 @@ symptom`. The third sighting under a heading gets an issue, linked from
 the heading; fixing the cause deletes the heading. Rule and format:
 testing-and-ci skill (owner, 2026-09-08).
 
+CI stopped running Firefox and WebKit on 2026-12-18 (owner: "NO FIREFOX AND
+WEBKIT CHECKS"); `gate:scenarios:quarantined` runs Chromium. Headings and
+sightings below that name Firefox, WebKit or `gate:scenarios:firefox` are
+from before that and are kept as recorded. No CI job now exercises those
+scenarios under that engine: a new sighting there can only come from a run
+by hand (`MV_BROWSER`, `scripts/gate-local.sh --browser`).
+
+
+## The theme leg's controls scenario: "the drawn ground changed"
+
+- 2026-12-18 · 6325992d5 (feat/1765-m5-land) · pipeline 7766, `gate:scenarios 2/4` (job 92542) · the drawn background was judged to have changed when it should not have. The same job passed this scenario earlier the same day (pipeline 7763) and passed it again on the retry of this very job on the same commit (job 92548), so it is load, not the code. First sighting. The file is not named here: it names the pack, which the #1765 guard refuses in a tracked file.
+
+## The theme leg's ribbons scenario: frames run while the page sits still
+
+- 2026-12-18 · 6325992d5 (feat/1765-m5-land) · pipeline 7766, `gate:scenarios 2/4` (job 92542) · `shade 10: over 10 s at rest no animation-frame callback runs -- 2 ran`: two animation frames during ten seconds of rest, where the check allows none. Passed in pipeline 7763 and again on the retry of the same job on the same commit (job 92548). Two stray frames in ten seconds on a busy host is what a shared runner looks like; a check that permits exactly zero cannot tell that from a theme that never settles. First sighting.
+
+## internal/api: a timing-bound test times out on a loaded runner
+
+Not one test: three different tests in this package timed out on consecutive
+pipelines of the same branch, each passing on retry on the same commit. The
+package took 392 s, then 606 s, for the same code. Logged together because
+the heading is the pattern -- a loaded runner -- not any one test.
+
+- 2026-12-17 · 997508897 (release/v0.8.0, `dev` plus one docs line) · pipeline 7735, `test:go` (job 91866) · `TestFollowupDurableVerdictWaitsForAStalledVerdictSave/undo`: `a save failed only from waiting on the lock: ... context deadline exceeded` at `followup_durable_test.go:431`; package 392 s. Passed on retry (job 91910) on the same commit. First sighting.
+- 2026-12-18 · a10b76b34 (feat/1765-m5-land) · pipeline 7736, `test:go` (job 91883) · `TestHandleWSFragmentedOversizeIsCutOff`: `failed to get reader: context deadline exceeded` at `ws_readlimit_test.go:82`; package 606 s. Passed on retry (job 91911) on the same commit. The runner's load average was 26 over five minutes and 37 over fifteen at the time. Second sighting.
+
+## skin-app-tests: the pack's metrics canvas-count test times out (5 s)
+
+- 2026-12-18 · a10b76b34 (feat/1765-m5-land) · pipeline 7736, `test:frontend:skin-app-tests` (job 91885) · `Test timed out in 5000ms` on `metricsScene.svelte.test.ts:157`, the table-view case checking the number of canvases does not grow with the minutes drawn; 1 file of 62, 1 test of 1,039. Passed on retry (job 91912) on the same commit. Same message as the dock-hide heading below and the same 5 s limit, but a different file and case, so it is logged separately until something ties them together. The test lives in the pack, so its limit cannot be raised from here. First sighting.
+
+## The theme leg's stream-scroll scenario: the Chromium tab crashes while measuring
+
+- 2026-12-18 · 0c76116e6 (feat/1765-m5-land) · pipeline 7760, `gate:scenarios 2/4` · the same crash at the same line, again after about three minutes, and the job again hit its 30-minute limit with one scenario unstarted. Second sighting, and the second of two runs of this shard on this branch -- so it is not behaving like an intermittent flake. Quarantined now rather than at a third sighting: the sibling row-skipping scenario drives the same 500-row themed stream and counts its layers in the same job seconds earlier and passes, so what is dying is the measuring helper's own repeated page loads, and it costs the shard a scenario every time. The pack's own tracker, issue 33, has the evidence and asks for a run on an idle host, which is the only thing that can tell a loaded runner from a real defect (the project is not named here: it names the pack, which the #1765 guard refuses in a tracked file).
+- 2026-12-18 · a10b76b34 (feat/1765-m5-land) · pipeline 7736, `gate:scenarios 2/4` (job 91905) · `page.evaluate: Target crashed` at line 267 of the theme leg's stream-scroll scenario, in `measureFreshPage` (the file is not named here: it names the pack, which the #1765 guard refuses in a tracked file). No assertion failed: the tab died, and the harness recorded `RESULT: FAIL (exited 1 without printing a result)`. The scenario had run 169 s, on a job that went on to hit its own 30-minute limit, so one later scenario never started at all. A crashed renderer under that much pressure reads as resource exhaustion rather than a defect, but nothing in the log says so outright. First sighting.
+
+## skin-app-tests: the pack's dockHide test times out (5 s)
+
+- 2026-12-17 · 60ca693a7 (feat/1765-m5-land) · pipeline 7730, `test:frontend:skin-app-tests` (job 91781) · `Test timed out in 5000ms` on the pack's dock-hide case, the one checking there is no round button and where the skin sits in the dock; 1 file of 62. The same job passed on the commit before (pipeline 7727, job 91746). The test lives in the pack, fetched at its tag, so its limit cannot be raised from here without a pack release. First sighting. The test's own name is not quoted here: it names the skin, which the #1765 guard refuses in a tracked file.
+
+## Wizard.svelte.test.ts: "on the way out, the bar gives up its wordmark until the ride lands"
+
+- 2026-12-17 · 9c8256f4c (feat/1765-m5-land) · pipeline 7725, `test:frontend` (job 91680) · `expected null not to be null`; 1 of 6,269 failed, and `test:frontend:no-pack` on the same commit passed it. The whole file passed locally, 23 of 23, with the theme pack installed. First sighting.
+
+## City.pan1625 test fails under a loaded host
+
+- 2026-12-13 · 5a48aca9e · local `npm test`, load average about 43 · both fail; each passes alone.
+
 ## live-preferences-roam: a 401 on `/api/events` during sign-out counts as a console error (#1640)
 
 - 2026-12-09 · 923c0ed68 merged with batch-a (fix/1627-rule-id) · local `scripts/gate-local.sh --shards 4`, shard 3 · the same 401 on `GET /api/events?rule=mv1283-scan&limit=500`. Fourth sighting: #1640 (events request in flight at sign-out).
@@ -53,6 +100,10 @@ testing-and-ci skill (owner, 2026-09-08).
 
 - 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70421) · `tcp_listener_test.go:648: timed out; received 0 messages with lengths []` after 5.10 s. The retry passed on the same commit. The same job also failed `TestDispatcherBatchesWithinWindow` (below), so the runner was likely loaded.
 - 2026-12-08 · c76af36ed (design/1486-home-networks) · local `go test ./...` on the workstation, load 33 to 42 · a different symptom: a third event arrived, the first message 32769 bytes long. The rerun passed on the same code. Second sighting.
+
+## TestDispatcherFlushesOnCancel: the cancellation flush carries nothing (internal/notify)
+
+- 2026-12-18 · 481160b26 (feat/1765-m5-land) · pipeline 7765, `test:go` (job 92478) · `dispatcher_test.go:90: expected one flushed batch containing the pending flag, got []`, with `notification queue full -- 1 notification(s) dropped so far` printed beside it. The test enqueues a flag, sleeps 20 ms "to let Enqueue's value land in Run's select", then cancels; on a busy runner the dispatcher had not taken the value in that time, so there was nothing pending to flush. The same test passed 10 times out of 10 locally on the same commit. First sighting. The sleep is the weakness: a wait on the dispatcher having taken the value would not depend on how busy the host is.
 
 ## TestDispatcherBatchesWithinWindow: times out waiting for its batch (internal/notify)
 
@@ -330,6 +381,7 @@ own rather than swelling that entry's count.
 ## live-waterfall: the cap band has no carriers on first read
 
 - 2026-12-08 · cb1023fe (chore/1525-live-helpers) · local `scripts/gate-local.sh --shards 4`, Chromium, shard 4/4 · `at most 8 carriers render per band -- got 0`. `live-waterfall.mjs` waits for the `ether6 → bridge6` band and then counts its `.carrier-hit` marks once, with no wait for the marks themselves. Passed in the next full run, at e0a1a00b, which changes only `live-engine-room.mjs`.
+- 2026-12-15 · c776d882 (dev, v0.8.0 promotion !1424) · pipeline of !1424, job 90235 · the same count taken once with no wait for the marks, now on Firefox. Second sighting; fixed on fix/v080-engine-scenarios (#1735).
 
 ## CityHosts.test.ts: "dismisses a host through the register, with no reason needed" times out (20 s)
 
@@ -366,3 +418,15 @@ own rather than swelling that entry's count.
 ## LiveTable.svelte.test.ts "does not cost dramatically more than linearly per row" times out (vitest, #1708)
 
 - 2026-12-14 · b15f01807 (batch-b into dev MR !1421) · pipeline 7534, `test:frontend` (job 89926) · `Test timed out in 60000ms` after 108 s: ten mounts of 100 and 800 rows (215e0b4b8's minimum of five) on a loaded runner. Sizes halved and sampling time-bounded on fix/v080-ci-flakes.
+
+## live-roll-rail-fit: "rolling back, the current name is fully in view" reads a scroll still moving (WebKit)
+
+- 2026-12-15 · c776d882 (dev, v0.8.0 promotion !1424) · pipeline of !1424, jobs 90238 and 90291, WebKit · `560+banner: rolling back, the current name (The fall) is fully in view` failed on the first run and passed on retry: the settle check can stop on a scroll that is still moving. Fixed on fix/v080-engine-scenarios (#1735).
+
+## TestBackupRuntimeStopRefusesAnUploadOnALoggedInConnection: SSH handshake times out
+
+- 2026-12-15 · c776d882 (dev, v0.8.0 promotion !1424) · job 90208 / test:go · `backups_serve_test.go:311: login: ssh: handshake failed: ... i/o timeout` in TestBackupRuntimeStopRefusesAnUploadOnALoggedInConnection. First sighting; the SSH handshake timed out on a loaded runner during the promotion pipeline. Retried as job 90259.
+
+## City.pan1625.svelte.test.ts: both "ends at the stop height" cases fail together (vitest)
+
+- 2026-12-19 · 1cdd1d5c1 (fix/v090-audit, local full-suite run) · no job; `npm test` on the workstation · both `mini-map click mid-zoom ends at the stop height, centred where it was clicked` and `keyboard focus move mid-zoom ends at the stop height, centred on the focused building` failed in one full-suite run, on a host at load about 27 on 20 cores. The file alone passed three times straight after, and the next full suite passed (6,254 tests). Neither `City.pan1625.svelte.test.ts` nor `City.svelte` is touched on that branch. First sighting; the pair test an animation settling to a target height, so a loaded host is the likely cause.

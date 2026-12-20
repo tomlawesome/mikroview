@@ -210,7 +210,29 @@ class AppState {
 
   paused = $state(false)
   pendingCount = $state(0)
-  autoscroll = $state(true)
+
+  // Following (the whisper's "following" pill). Off by the reader's own
+  // hand it freezes the view (#232, streamHeld below). #1697 13c adds a
+  // lighter off: choosing a line in the side panel stops following so the
+  // table no longer jumps back to the newest row under the chosen one, but
+  // it does not hold the stream -- lines keep arriving, and the panel holds
+  // its own line if the row is evicted. Any write to `autoscroll` (the
+  // pill, a seek on the whisper) is the reader's own and ends that.
+  #autoscroll = $state(true)
+  #unfollowedForLine = $state(false)
+  get autoscroll(): boolean {
+    return this.#autoscroll
+  }
+  set autoscroll(v: boolean) {
+    this.#autoscroll = v
+    this.#unfollowedForLine = false
+  }
+  /** #1697: following off because a line was chosen, without holding the stream. A no-op when already off. */
+  stopFollowingForLine() {
+    if (!this.#autoscroll) return
+    this.#autoscroll = false
+    this.#unfollowedForLine = true
+  }
 
   // When the hold was taken, and when the lines held here were last
   // wiped -- both ms, both null when the state they describe is not the
@@ -237,7 +259,8 @@ class AppState {
   // not a change to the operator's Autoscroll preference, so the toggle's
   // own state and its button are untouched and the preference is exactly
   // as they left it when the surface closes. Where the view is already
-  // frozen the hold composes as a no-op -- LiveTable freezes on either.
+  // frozen the hold composes as a no-op -- LiveTable freezes on
+  // streamHeld, which is either.
   //
   // The count is a plain field and only the boolean is reactive. That
   // split is load-bearing, not tidiness: holders take the hold from
@@ -256,11 +279,12 @@ class AppState {
 
   private heldOpen = $state(false)
 
-  // True when the view must not move: either Autoscroll is off, or
+  // True when the view must not move: either Autoscroll is off (by the
+  // reader, not by choosing a line: see stopFollowingForLine), or
   // something is holding it open. The composition lives here rather than
   // in LiveTable so every reader gets the same answer.
   get streamHeld(): boolean {
-    return !this.autoscroll || this.heldOpen
+    return (!this.#autoscroll && !this.#unfollowedForLine) || this.heldOpen
   }
 
   holdStream() {

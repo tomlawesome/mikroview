@@ -36,25 +36,25 @@ check(scrollable > 200, `the list scrolls at ${VIEWPORT.height}px high (${scroll
 
 // The trigger whose bottom is lowest while still fully on screen.
 async function lowestVisibleTrigger() {
-  const idx = await page.$$eval(
-    TRIGGER,
-    (els, h) => {
-      let best = -1
+  // Returns the element itself, not an index: more stream rows arriving
+  // would make the nth row a different one (Firefox, #1735).
+  const handle = await page.evaluateHandle(
+    ([sel, h]) => {
+      let best = null
       let bestBottom = -1
-      els.forEach((e, i) => {
+      for (const e of document.querySelectorAll(sel)) {
         const r = e.getBoundingClientRect()
         if (r.top >= 0 && r.bottom <= h - 4 && r.bottom > bestBottom) {
-          best = i
+          best = e
           bestBottom = r.bottom
         }
-      })
+      }
       return best
     },
-    VIEWPORT.height,
+    [TRIGGER, VIEWPORT.height],
   )
-  return idx
+  return handle.asElement()
 }
-
 async function waitSettled() {
   await page.locator(BOX).waitFor({ state: 'visible', timeout: 5000 })
   await page
@@ -74,9 +74,8 @@ const boxRect = () => page.$eval(BOX, (el) => {
   return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
 })
 
-const idx = await lowestVisibleTrigger()
-check(idx >= 0, 'a row with an (i) sits near the bottom of the short viewport')
-const trigger = page.locator(TRIGGER).nth(idx)
+const trigger = await lowestVisibleTrigger()
+check(trigger !== null, 'a row with an (i) sits near the bottom of the short viewport')
 const triggerRect = () => trigger.evaluate((el) => {
   const r = el.getBoundingClientRect()
   return { top: r.top, bottom: r.bottom }

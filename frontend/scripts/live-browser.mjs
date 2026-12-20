@@ -20,6 +20,7 @@ import fs from 'node:fs'
 import { createHmac } from 'node:crypto'
 import { fileURLToPath } from 'url'
 import path from 'path'
+import { resolveLeg, setupPath } from './theme-pack-live.mjs'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -161,7 +162,20 @@ export async function launchBrowser() {
     // Verified this is Chromium-specific, not a gap in every engine:
     // Firefox activates the same worker over the same certificate with
     // no equivalent flag at all.
-    const args = BROWSER_NAME === 'chromium' ? ['--ignore-certificate-errors'] : []
+    // --disable-dev-shm-usage is the standard container flag, and it is here
+    // because the gate was crashing without it. Chromium puts a renderer's
+    // shared memory in /dev/shm, which is 64 MB inside a container unless the
+    // host enlarges it, and a renderer that runs out of room there dies with
+    // "Target crashed" -- no assertion fails, the tab simply goes. Two of the
+    // theme leg's heavier scenarios died that way in pipelines 7736, 7760 and
+    // 7761, mid-scroll and mid-overlay-walk, while lighter ones on the same
+    // page passed seconds earlier. The flag moves that memory to /tmp, which
+    // is ordinary disk and not capped at 64 MB. Chromium only: the other two
+    // engines have no equivalent and do not use /dev/shm this way.
+    const args =
+      BROWSER_NAME === 'chromium'
+        ? ['--ignore-certificate-errors', '--disable-dev-shm-usage']
+        : []
     const launched = await ENGINES[BROWSER_NAME].launch({ args })
     const reportedName = launched.browserType().name()
     if (reportedName !== BROWSER_NAME) {
@@ -521,6 +535,15 @@ const SCENES = {
 }
 
 /**
+ * STATUS scopes the status cluster (connection indicator, alarm cluster,
+ * account chip) to where it lives: the top dock's [data-dock-status] under a
+ * theme with a top dock (#1747), else the centred card (its scene bar, Atlas II,
+ * and the dock-less narrow layout). Use as `${STATUS} .account button.chip`;
+ * pair with .first() where a locator must resolve to one element.
+ */
+export const STATUS = ':is([data-dock-status], .card[aria-hidden="false"])'
+
+/**
  * openAccountMenu opens the scene bar's account chip menu -- where the
  * operate pages and account actions live since #616's deck retired the
  * atlas overlay.
@@ -534,9 +557,10 @@ const SCENES = {
 export async function openAccountMenu(page) {
   if ((await page.locator('.account .menu').count()) > 0) return
   const inDeck = (await page.locator('.deck').count()) > 0
-  const chip = inDeck
-    ? page.locator('.card[aria-hidden="false"] .account button.chip')
-    : page.locator('.account button.chip')
+  // Under a theme with a top dock the chip lives in the dock (#1747), which
+  // is tucked until brought out; dockOut does nothing where there is no dock.
+  if (inDeck) await dockOut(page)
+  const chip = inDeck ? page.locator(`${STATUS} .account button.chip`).first() : page.locator('.account button.chip')
   await chip.click()
   await page.waitForSelector('.account .menu', { timeout: 5000 })
 }
@@ -593,6 +617,89 @@ export async function unfoldStreamFilter(page) {
 }
 
 /**
+ * dockOut brings a theme's dock out and holds it there, as a person does
+ * before using it (#1740). Call it before every click on the roll rail or
+ * the bottom bar. Where no theme asks for a dock (Atlas II: no
+ * <html data-dock-state>) it does nothing.
+ *
+ * Under a pack's dock (contract section 3) the dock goes away a moment after the
+ * page loads and after the pointer leaves it; away it is clipped to the
+ * blob and takes no pointer, so a click on a place lands on the deck card
+ * under it and Playwright waits out its whole timeout -- the pack leg's
+ * 53 scenarios that died in goTo (#1692). A person rests the pointer on the
+ * blob, which brings it out; then the dock grows from the blob
+ * (the pack's stylesheet, a clip-path move), and until that move ends a place
+ * outside the growing clip is not under the pointer yet. So: rest on the
+ * blob until data-dock-state is out, wait for the dock's own transitions
+ * to end, then rest the pointer on the dock, which holds it out until the
+ * pointer leaves. The dock is the roll rail above 700 px and the bottom bar
+ * at 700 px and under.
+ */
+export async function dockOut(page) {
+  // Straight after a reload the app may not have mounted: wait for its
+  // navigation, then, under a theme, for the dock to be set up, so an
+  // unmounted dock is never taken for no dock at all.
+  await page.waitForSelector('nav.roll-rail, nav.bottom-bar', { state: 'attached', timeout: 20000 })
+  if (await page.evaluate(() => document.documentElement.hasAttribute('data-theme'))) {
+    await page.waitForFunction(() => document.documentElement.hasAttribute('data-dock-state'), null, { timeout: 2000 }).catch(() => {})
+  }
+  const dock = await page.evaluate(() => {
+    if (!document.documentElement.hasAttribute('data-dock-state')) return null
+    const rail = document.querySelector('nav.roll-rail')
+    return rail && getComputedStyle(rail).display !== 'none' ? 'nav.roll-rail' : '.bottom-bar'
+  })
+  if (!dock) return
+  const state = () => page.evaluate(() => document.documentElement.getAttribute('data-dock-state'))
+  for (let attempt = 1; ; attempt++) {
+    if ((await state()) !== 'out') {
+      // The blob shows only while the dock is away (and the top dock opens on
+      // a pointer anywhere on it), so rest on it as a user does, with no force:
+      // if the dock has come out meanwhile the hover just fails and the state
+      // is read again.
+      await page.hover('[data-dock-blob]', { timeout: 2000 }).catch(() => {})
+      await page.waitForFunction(() => document.documentElement.getAttribute('data-dock-state') === 'out', null, { timeout: 3000 }).catch(() => {})
+    }
+    if ((await state()) === 'out') {
+      await page.waitForFunction(
+        (s) => {
+          const el = document.querySelector(s)
+          return !!el && el.getAnimations().every((a) => a.playState !== 'running')
+        },
+        dock,
+        { timeout: 5000 },
+      )
+      // Hovering checks, as a click does, that the dock is what is under the
+      // pointer. If something else is over the dock's middle, the dock is
+      // still out: the caller's own click judges whether its place is reachable.
+      const held = await page.locator(dock).hover({ timeout: 3000 }).then(() => true, () => false)
+      if ((await state()) === 'out' && (held || attempt === 3)) return
+    }
+    if (attempt === 3) throw new Error(`dockOut: the dock (${dock}) did not come out in 3 tries; data-dock-state=${await state()}`)
+    // Off the blob, so the next rest on it is a new arrival.
+    await page.mouse.move(0, 0)
+  }
+}
+
+/**
+ * dockAway is what a person does after using the dock: move the pointer to
+ * whatever they click next. The open dock is held out while the pointer is on
+ * it (the pack's dock controller) and, as the top dock, lies over a banner's
+ * controls (reload, `details`) until it tucks. So move the pointer off the
+ * dock, to the bottom-left corner, which holds no control under the top dock.
+ * With `wait` (the default), also wait for the dock to tuck (data-dock-state
+ * away); goTo passes wait:false, as it only needs the pointer off. Where no
+ * theme asks for a dock (Atlas II) it does nothing.
+ */
+export async function dockAway(page, { wait = true } = {}) {
+  if (!(await page.evaluate(() => document.documentElement.hasAttribute('data-dock-state')))) return
+  const h = await page.evaluate(() => window.innerHeight)
+  await page.mouse.move(4, h - 4)
+  if (wait) {
+    await page.waitForFunction(() => document.documentElement.getAttribute('data-dock-state') === 'away', null, { timeout: 8000 })
+  }
+}
+
+/**
  * goTo navigates by visible label exactly as an operator does. Deck
  * scenes go via the roll rail's name buttons; everything still living
  * in the account chip's menu ("Run setup…", ...) via its menu row of
@@ -610,7 +717,9 @@ export async function unfoldStreamFilter(page) {
 export async function goTo(page, label, { unfold = true } = {}) {
   const scene = SCENES[label]
   if (scene) {
+    await dockOut(page)
     await page.click(`.roll-rail button.rail-name:text-is("${scene.rail}")`)
+    await dockAway(page, { wait: false })
     await page.waitForFunction(
       (c) => {
         const deck = document.querySelector('.deck')
@@ -1257,6 +1366,55 @@ export async function turnOnCityView(page) {
 }
 
 /**
+ * The theme pack's leg (#1692, #1764; spec 1763 sections 4 and 11): MV_THEME_LEG
+ * (an installed pack's id, or `pack` for the one installed) runs every scenario
+ * with that pack's theme as the signed-in account's, at MV_THEME_VARIANT (one
+ * of the pack's live/legs.json variants; unset is its default).
+ * scripts/run-scenarios.sh checks the values before any scenario starts; this
+ * refuses them again for a scenario run by hand. `leg` is { id, variant,
+ * traits }, the traits the pack's legs.json declares; null for the normal
+ * Atlas II pass. A scenario branches on a trait, never on a pack's id.
+ */
+const legPack = (() => {
+  const value = process.env.MV_THEME_LEG || ''
+  if (value === '') return null
+  const pack = resolveLeg(value)
+  const variant = process.env.MV_THEME_VARIANT || pack.default
+  if (!(variant in pack.variants)) {
+    throw new Error(`MV_THEME_VARIANT must be one of ${Object.keys(pack.variants).join(', ')} for ${pack.id}, got ${JSON.stringify(variant)}`)
+  }
+  return { pack, variant }
+})()
+export const leg = legPack && Object.freeze({ id: legPack.pack.id, variant: legPack.variant, traits: Object.freeze({ ...legPack.pack.traits }) })
+
+/**
+ * applyLeg stores the leg's theme for the signed-in account (uiTheme) and
+ * sets this browser's local copy of the choice, so the next load is the pack's
+ * from its first frame; then the pack's own live/setup.mjs stores its settings
+ * for the variant. Reload afterwards. Called by session() alone, after the
+ * instance reset (which clears every preferences record), so no scenario has to.
+ */
+async function applyLeg(page) {
+  const res = await api(page.request, 'PATCH', '/api/me/preferences', { version: 1, prefs: { uiTheme: leg.id } })
+  if (res.status !== 204) throw new Error(`the ${leg.id} leg: storing the theme answered ${res.status}: ${res.text}`)
+  const { setup } = await import(setupPath(legPack.pack))
+  await setup({
+    variant: leg.variant,
+    // the pack's own record, under its id
+    setSettings: async (record) => {
+      const r = await api(page.request, 'PATCH', '/api/me/preferences', { version: 1, prefs: { [leg.id]: record } })
+      if (r.status !== 204) throw new Error(`the ${leg.id} leg: storing its settings answered ${r.status}: ${r.text}`)
+    },
+    // the account's own picture (bytes and their type), as the theme's upload sends it
+    uploadBackground: async (bytes, type) => {
+      const r = await page.request.put(`${URL_BASE}/api/me/background`, { headers: { ...REQUESTED_WITH, 'Content-Type': type }, data: bytes })
+      if (r.status() !== 204 && r.status() !== 200) throw new Error(`the ${leg.id} leg: uploading the picture answered ${r.status()}`)
+    },
+  })
+  await page.evaluate((t) => localStorage.setItem('mikroview.theme', t), leg.id)
+}
+
+/**
  * session launches a browser and signs in, returning a live page.
  *
  * Its own landing default is 'stream' (#616 retired #544's interim --
@@ -1340,6 +1498,9 @@ export async function session({
     if (isNavigationCancelledFetch(text)) return
     if (isScreenshotStyleRefusal(text)) return
     if (isResizeObserverLoopNotice(text)) return
+    // The own-picture 404 allowance (#1692): a theme asks for the account's own
+    // background picture and none uploaded answers 404. That URL and status only.
+    if (url && /status of 404\b/.test(text) && /\/api\/me\/background(\?|$)/.test(url)) return
     consoleErrors.push(url ? `${text} [${failedUrls.get(url) ?? url}]` : text)
   }
   page.on('pageerror', (e) => record(String(e)))
@@ -1375,7 +1536,10 @@ export async function session({
   // reloaded after a reset or it goes on showing what was cleared.
   const wasReset = !keep && !sessionOpened && (await resetInstance(page))
   if (cityView) await turnOnCityView(page)
-  if (wasReset || cityView) {
+  // The pack's leg, applied on every session, so a scenario that signed out
+  // or reset the theme last time starts the next one on the pack's theme again.
+  if (leg) await applyLeg(page)
+  if (wasReset || cityView || leg) {
     await page.reload({ waitUntil: 'networkidle' })
     await page.waitForSelector('#main-content', { timeout: 15000 })
   }

@@ -48,7 +48,7 @@
 // Finish belongs beside that one once they render more than today's
 // stand-in text, not invented against components not yet settled.
 
-import { session, feedSyslog, check, done, goTo, waitForStreamRows } from './live-browser.mjs'
+import { session, feedSyslog, check, done, goTo, waitForStreamRows, STATUS } from './live-browser.mjs'
 
 // dismissSetup: false, because this scenario drives the wizard itself.
 // Auto-launch will not have fired: it is gated on the instance having no
@@ -94,7 +94,7 @@ await goTo(page, 'Run setup…')
 const wizard = page.locator('.page.wiz')
 await wizard.waitFor({ state: 'visible' })
 check(
-  await page.locator('.card[aria-hidden="false"] .scene-bar').isVisible(),
+  await page.locator(`${STATUS} .account button.chip`).first().isVisible(),
   'the shell is still there behind the wizard — this is an action, not a page',
 )
 check(!(await page.locator('main .setup').count()), 'no wizard page route remains — the view was removed wholesale')

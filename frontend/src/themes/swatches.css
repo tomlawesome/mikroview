@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* #1686: the theme picker's picture of Atlas II (from round 76's mock-up). Colours live under themes/ by the token floor (#1661). */
+.sw-atlas {
+  background:
+    linear-gradient(#e8ecf6, #e8ecf6) 0 20px / 100% 1px no-repeat,
+    radial-gradient(circle, #4a8cff 1.5px, transparent 2px) 6px 30px / 23px 11px,
+    radial-gradient(circle, #3ecf8e 1.5px, transparent 2px) 17px 36px / 31px 13px,
+    linear-gradient(#0b0f1a 20px, #06080e 20px) !important;
+}

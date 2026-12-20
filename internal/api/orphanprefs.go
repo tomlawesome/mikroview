@@ -7,6 +7,7 @@ import (
 
 	"github.com/tomlawesome/gauntlet"
 
+	"github.com/tomlawesome/mikroview/internal/acctimage"
 	"github.com/tomlawesome/mikroview/internal/prefs"
 )
 
@@ -21,10 +22,19 @@ import (
 // or an accounts file moved aside) says nothing about whose record is an
 // orphan.
 //
-// Called once from main.go, before the listener opens. A sweep that
-// cannot be saved changes nothing and is left for the next start.
+// A sweep that cannot be saved changes nothing and is left for the next
+// start. main.go calls SweepOrphanedAccountData, which runs this same
+// sweep over the account background images too.
 func SweepOrphanedPreferences(accounts *gauntlet.Store, store *prefs.Store) {
-	if accounts == nil || store == nil || !accounts.Persisted() {
+	SweepOrphanedAccountData(accounts, store, nil)
+}
+
+// SweepOrphanedAccountData is the start-up sweep over every per-account
+// store: the preferences records and the account background images
+// (#1684), judged against one reading of who exists. Called once from
+// main.go, before the listener opens. A nil store is skipped.
+func SweepOrphanedAccountData(accounts *gauntlet.Store, prefsStore *prefs.Store, backgrounds *acctimage.Store) {
+	if accounts == nil || !accounts.Persisted() {
 		return
 	}
 	live := map[string]bool{}
@@ -34,7 +44,7 @@ func SweepOrphanedPreferences(accounts *gauntlet.Store, store *prefs.Store) {
 	if len(live) == 0 {
 		return
 	}
-	removed, err := store.DeleteOrphans(func(id string) bool {
+	exists := func(id string) bool {
 		if live[id] {
 			return true
 		}
@@ -42,12 +52,22 @@ func SweepOrphanedPreferences(accounts *gauntlet.Store, store *prefs.Store) {
 		// the list was read keeps its record.
 		_, ok := accounts.Get(id)
 		return ok
-	})
+	}
+	if prefsStore != nil {
+		sweepOne("preferences record(s)", exists, prefsStore.DeleteOrphans)
+	}
+	if backgrounds != nil {
+		sweepOne("account background image(s)", exists, backgrounds.DeleteOrphans)
+	}
+}
+
+func sweepOne(what string, exists func(string) bool, deleteOrphans func(func(string) bool) (int, error)) {
+	removed, err := deleteOrphans(exists)
 	if err != nil {
-		apiLog.Error("removing the preferences of accounts that no longer exist failed, so every record is kept and it is tried again at the next start: " + err.Error())
+		apiLog.Error("removing the " + what + " of accounts that no longer exist failed, so every one is kept and it is tried again at the next start: " + err.Error())
 		return
 	}
 	if removed > 0 {
-		apiLog.Info(fmt.Sprintf("removed %d preferences record(s) whose account no longer exists", removed))
+		apiLog.Info(fmt.Sprintf("removed %d %s whose account no longer exists", removed, what))
 	}
 }

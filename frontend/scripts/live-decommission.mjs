@@ -19,7 +19,7 @@
 // six-quiet-hours path and its undo are covered by the Go tests, which
 // can move the clock.
 
-import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
 
 // The retired segment, kept off every other scenario's ranges so the
 // offer this one asserts on is the offer this one caused -- and so the
@@ -134,21 +134,22 @@ check(
 async function toMap() {
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.reload()
+  await dockOut(page)
   await page.click('.rail-name >> text=Topography')
-  await page.waitForSelector('[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
+  await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
   await new Promise((r) => setTimeout(r, 900))
 }
 
 await toMap()
 
-const ghostLane = page.locator(`[data-card="topography"] [data-ghost="${GHOST_CIDR}"]`)
+const ghostLane = page.locator(`.card[data-card="topography"] [data-ghost="${GHOST_CIDR}"]`)
 check((await ghostLane.count()) > 0, 'the retired segment keeps its place on the map as a ghost lane')
 check(
   ((await ghostLane.first().getAttribute('aria-label')) ?? '').includes('watch none'),
   'before it is answered the ghost says no watch is running yet',
 )
 
-const offerCard = page.locator('[data-card="topography"] [data-decomm="offer"]')
+const offerCard = page.locator('.card[data-card="topography"] [data-decomm="offer"]')
 check((await offerCard.count()) > 0, 'the offer card is on the map without being asked for -- the offer is the moment')
 const offerText = (await offerCard.first().textContent()) ?? ''
 check(offerText.includes('has left the router'), `the card leads with what left (${JSON.stringify(offerText.slice(0, 80))})`)
@@ -162,7 +163,7 @@ await offerCard.locator('button.go').click()
 // `attached`, not `visible`: Playwright reads an SVG group's geometry
 // box, which for a `<g>` of strokes and text resolves as hidden however
 // clearly it is drawn (the live-check skill's own note).
-await page.waitForSelector(`[data-card="topography"] [data-ghost="${GHOST_CIDR}"][aria-label*="watch holding"]`, {
+await page.waitForSelector(`.card[data-card="topography"] [data-ghost="${GHOST_CIDR}"][aria-label*="watch holding"]`, {
   state: 'attached',
   timeout: 10000,
 })
@@ -173,7 +174,7 @@ const laneText = (await ghostLane.first().textContent()) ?? ''
 check(laneText.includes('holding'), `the ghost lane counts its quiet against the clean window (${JSON.stringify(laneText.slice(0, 120))})`)
 check(laneText.includes('last known'), 'and keeps the names the range last had')
 
-const legend = (await page.locator('[data-card="topography"] .map-legend').textContent()) ?? ''
+const legend = (await page.locator('.card[data-card="topography"] .map-legend').textContent()) ?? ''
 check(legend.includes('ghost · watch holding'), `the legend explains the ghost's ink while a ghost is drawn (${JSON.stringify(legend)})`)
 
 // --- Retire: force-remove states the whole contract first ----------------
@@ -182,7 +183,7 @@ check(legend.includes('ghost · watch holding'), `the legend explains the ghost'
 // Playwright resolves as hidden whatever it looks like on screen, and
 // even a forced click is refused on that reading.
 await ghostLane.first().dispatchEvent('click')
-const ghostCard = page.locator('[data-card="topography"] [data-decomm="ghost"]')
+const ghostCard = page.locator('.card[data-card="topography"] [data-decomm="ghost"]')
 await ghostCard.first().waitFor({ state: 'visible', timeout: 10000 })
 const ghostText = (await ghostCard.first().textContent()) ?? ''
 check(ghostText.includes('WATCHLIST'), 'the ghost card shows the watchlist row, so what would stay behind is visible before it does')
@@ -216,7 +217,7 @@ check(await go.first().isDisabled(), 'and refuses to act until the override has 
 
 await ghostCard.locator('input').first().fill('the rack is gone; the range is not coming back')
 await go.first().click()
-await page.waitForSelector(`[data-card="topography"] [data-ghost="${GHOST_CIDR}"]`, { state: 'detached', timeout: 10000 })
+await page.waitForSelector(`.card[data-card="topography"] [data-ghost="${GHOST_CIDR}"]`, { state: 'detached', timeout: 10000 })
 // safe: waitForSelector above throws on timeout
 check(true, 'the ghost leaves the map at once')
 

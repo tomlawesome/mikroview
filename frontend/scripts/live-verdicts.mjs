@@ -45,11 +45,19 @@ function drawerFor(ip) {
   return page.locator(`tr.frow:has-text("${ip}") + tr.drawer`)
 }
 
-const badge = page.locator('.card[aria-hidden="false"] .scene-bar .fmk')
+// The chrome's flag count: the active scene bar's `.fmk` (Atlas II), or under
+// the top dock (#1747: no scene bar, and the dock's alarm cluster draws no
+// count) the docket place's `[data-dock-badge]`, which is drawn only while a
+// flag is open, so there its absence is zero. Evaluated in the page, as one
+// function the waits below share.
+const FLAG_COUNT = () => {
+  const el = document.querySelector('[data-dock-badge], .card[aria-hidden="false"] .scene-bar .fmk')
+  if (!el) return document.querySelector('[data-dock-status]') ? 0 : NaN
+  return Number((el.textContent ?? '').replace(/[^\d]/g, ''))
+}
 
 async function badgeCount() {
-  const text = (await badge.textContent())?.trim() ?? ''
-  return Number(text.replace(/[^\d]/g, ''))
+  return page.evaluate(FLAG_COUNT)
 }
 
 // Polls rather than checking once: even a same-process, awaited POST
@@ -113,13 +121,12 @@ if (raised.every((r) => r.ok)) {
   check((await drawerFor(CHECKED_IP).count()) === 0, 'no drawer row exists for the call at all')
 
   await page.waitForFunction(
-    (before) => {
-      const el = document.querySelector('.card[aria-hidden="false"] .scene-bar .fmk')
-      if (!el) return false
-      const n = Number((el.textContent ?? '').replace(/[^\d]/g, ''))
+    ([before, count]) => {
+      // the page-side FLAG_COUNT, as source: a function passed to the page cannot close over it
+      const n = (0, eval)(`(${count})`)()
       return !Number.isNaN(n) && n === before - 1
     },
-    beforeChecked,
+    [beforeChecked, FLAG_COUNT.toString()],
     { timeout: 10000 },
   )
   // safe: waitForFunction above throws on timeout
@@ -136,13 +143,12 @@ if (raised.every((r) => r.ok)) {
   )
 
   await page.waitForFunction(
-    (before) => {
-      const el = document.querySelector('.card[aria-hidden="false"] .scene-bar .fmk')
-      if (!el) return false
-      const n = Number((el.textContent ?? '').replace(/[^\d]/g, ''))
+    ([before, count]) => {
+      // the page-side FLAG_COUNT, as source: a function passed to the page cannot close over it
+      const n = (0, eval)(`(${count})`)()
       return !Number.isNaN(n) && n === before
     },
-    beforeChecked,
+    [beforeChecked, FLAG_COUNT.toString()],
     { timeout: 10000 },
   )
   // safe: waitForFunction above throws on timeout

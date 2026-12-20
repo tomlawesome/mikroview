@@ -222,7 +222,7 @@
     display: flex;
     flex-direction: column;
     z-index: 40;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 10px 30px var(--shadow-menu);
     /* #1144: the menu hangs below the scene bar inside #app, which is
        `height: 100vh; overflow: clip` -- so on a short window a menu
        taller than the space left under the bar was simply cut off, with

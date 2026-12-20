@@ -33,7 +33,7 @@
 //     live-city-stops and live-city-walls all declare with this same
 //     range and name, and no sixth lane is ever created.
 
-import { session, check, done, feedRaw, waitForFlag, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
+import { session, check, done, feedRaw, waitForFlag, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
 
 // The lane is shared with this file's neighbours on purpose (see the
 // header); the address is not -- it is used by no other scenario, so
@@ -94,12 +94,13 @@ check(raised.ok, raised.message)
 // tables (zones, policy, coverage).
 async function toStreetStop() {
   await page.setViewportSize({ width: 1600, height: 900 })
+  await dockOut(page)
   await page.click('.rail-name >> text=Topography')
-  await page.waitForSelector('[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
-  await page.locator('[data-card="topography"] .altitude input[type="range"]').fill('6') // street
+  await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
+  await page.locator('.card[data-card="topography"] .altitude input[type="range"]').fill('6') // street
 }
 
-const BUILDING = `[data-card="topography"] .city .blk[aria-label*="${MARKED_IP}"]`
+const BUILDING = `.card[data-card="topography"] .city .blk[aria-label*="${MARKED_IP}"]`
 const BUILDING_CID = `${LANE}/${MARKED_IP}`
 
 /**
@@ -118,7 +119,7 @@ const BUILDING_CID = `${LANE}/${MARKED_IP}`
  * The same walk live-city-walls.mjs uses, and for the same reason.
  */
 async function walkTo(cid) {
-  const firstDistrict = page.locator('[data-card="topography"] .city .plate[tabindex="0"]')
+  const firstDistrict = page.locator('.card[data-card="topography"] .city .plate[tabindex="0"]')
   await firstDistrict.focus()
   for (let d = 0; d < 8; d++) {
     for (let b = 0; b < 8; b++) {
@@ -154,7 +155,7 @@ await toStreetStop()
 // Nothing switches a mark on or off any more. What is left on the row
 // is two sibling filter pills, port (#1055) and, beside it, serving
 // (#1320) -- neither is a switch, and both stand idle.
-const overlays = page.locator('[data-card="topography"] [aria-label="Map overlays"] button')
+const overlays = page.locator('.card[data-card="topography"] [aria-label="Map overlays"] button')
 const pills = await overlays.count()
 check(pills === 2, `the only buttons on the overlay row are the port and serving pills (${pills} buttons)`)
 check((await overlays.first().textContent())?.trim() === '⌕ port', 'the first is the port pill, idle -- no flag or watch switch remains')
@@ -185,8 +186,8 @@ const walked = await walkTo(BUILDING_CID)
 check(walked, `the keyboard walk reaches the marked building (${BUILDING_CID})`)
 await new Promise((r) => setTimeout(r, 900)) // the recentre is a 620ms tween
 await page.hover(BUILDING)
-await page.waitForSelector('[data-card="topography"] .city .hcard [data-marks]', { timeout: 5000 })
-const counts = (await page.locator('[data-card="topography"] .city .hcard [data-marks]').textContent().catch(() => null))?.replace(/\s+/g, ' ').trim()
+await page.waitForSelector('.card[data-card="topography"] .city .hcard [data-marks]', { timeout: 5000 })
+const counts = (await page.locator('.card[data-card="topography"] .city .hcard [data-marks]').textContent().catch(() => null))?.replace(/\s+/g, ' ').trim()
 check(counts === '1 flag', `the click card says how many, as plain words (${JSON.stringify(counts)})`)
 await page.mouse.move(10, 10)
 

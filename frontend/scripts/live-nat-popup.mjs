@@ -48,7 +48,11 @@ const LOGGED_SLUG = 'mv445-nat'
 const HOLD_SLUG = 'mv445-hold'
 
 const SOURCE_BOX = 'input[aria-label="Source — name, IP or CIDR"]'
-const SHEET_NAT_TRIGGER = '.sheet .natlookup'
+// The row's detail: Atlas II's modal sheet, or, under a theme that asks
+// for it (Glass), the side panel beside the table (#1697 13c,
+// LineDetail.svelte's `aside`). Both carry the same NAT rows and lookup.
+const DETAIL = ':is(.sheet[role="dialog"], aside.line-detail)'
+const SHEET_NAT_TRIGGER = `${DETAIL} .natlookup`
 const LOGGED_TRIGGER = `button[aria-label="Look up the NAT rule logged as ${LOGGED_SLUG}"]`
 
 const { page, consoleErrors } = await session()
@@ -113,19 +117,19 @@ async function openRowSheet(query) {
 async function openSheetLookup() {
   await page.click(SHEET_NAT_TRIGGER)
   await page.waitForFunction(
-    () => {
-      const t = document.querySelector('.sheet .natsection')?.textContent ?? ''
+    (sel) => {
+      const t = document.querySelector(`${sel} .natsection`)?.textContent ?? ''
       return t !== '' && !t.includes('Loading…')
     },
-    null,
+    DETAIL,
     { timeout: 15000 },
   )
-  return page.textContent('.sheet')
+  return page.textContent(DETAIL)
 }
 
 async function closeSheet() {
   await page.keyboard.press('Escape')
-  await page.locator('.sheet').waitFor({ state: 'hidden', timeout: 10000 })
+  await page.locator(DETAIL).waitFor({ state: 'hidden', timeout: 10000 })
 }
 
 /**
@@ -136,7 +140,21 @@ async function closeSheet() {
  * render and turns a passing feature into a failing scenario.
  */
 async function openPopover(trigger) {
-  await page.click(`${trigger} >> nth=0`)
+  // #1727 round 3: under Glass the rule cell's buttons are out of the line until the row is hovered or focused
+  // (themes/glass/stream.css), so the row is hovered first, as a pointer would; outside a row this is a no-op.
+  const btn = page.locator(trigger).first()
+  const row = btn.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " row ")][1]')
+  // Rows arriving above can slide the hovered row out from under the pointer, hiding the button again, so hover and
+  // click are retried together (a short try each) rather than the click waiting on a row that has moved.
+  for (let attempt = 1; ; attempt++) {
+    if (await row.count()) await row.hover()
+    try {
+      await btn.click({ timeout: 3000 })
+      break
+    } catch (e) {
+      if (attempt >= 8) throw e
+    }
+  }
   // The mode chip renders only once the lookup has resolved, so waiting
   // for it is also how this waits out "Loading…" -- reading the body
   // before then would assert against a popover that has not decided what
@@ -292,7 +310,7 @@ await openRowSheet(UNLOGGED_SRC)
     'the unlogged mode is announced in the header, not left to be inferred',
   )
   check(
-    (await page.textContent('.sheet .chip')).trim() === 'not logged',
+    (await page.textContent(`${DETAIL} .natsection .chip`)).trim() === 'not logged',
     'the mode chip reads "not logged" -- text, so it survives any colour scheme',
   )
   check(
@@ -341,7 +359,7 @@ await openRowSheet(UNLOGGED_SRC)
   // `display:` declaration outranks the UA stylesheet's rule for
   // `hidden`, so a "hidden" element can render and a rendered one can be
   // marked hidden.
-  const out = page.locator('.sheet .entry.out')
+  const out = page.locator(`${DETAIL} .entry.out`)
   check((await out.count()) === 5, `all five ruled-out rules are still rendered (${await out.count()})`)
   await out.first().waitFor({ state: 'visible', timeout: 5000 })
   // safe: waitFor above throws on timeout

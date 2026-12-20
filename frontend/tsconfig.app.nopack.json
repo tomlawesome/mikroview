@@ -1,0 +1,13 @@
+{
+  "//": "#1761, #1765: svelte-check for a tree without @glass/mikroview (a build from the public source). The app's own files type-check without it; the drift check and the tests that need the package (vitest.config.ts's PACK_ONLY) are left out. With the package, use tsconfig.app.json.",
+  "extends": "./tsconfig.app.json",
+  "exclude": [
+    "src/themes/packDrift.ts",
+    "src/themes/ThemeHost.fab.svelte.test.ts",
+    "src/lib/altitudeStop1748.svelte.test.ts",
+    "src/components/Deck.dockHide.svelte.test.ts",
+    "src/components/Deck.themeChoice.svelte.test.ts",
+    "src/components/EngineRoom.theme.svelte.test.ts",
+    "src/components/ThemeSettings*.svelte.test.ts"
+  ]
+}

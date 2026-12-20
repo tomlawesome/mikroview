@@ -721,7 +721,7 @@
     position: relative;
     overflow: hidden;
     background:
-      radial-gradient(1100px 600px at 75% -15%, rgba(80, 115, 205, 0.07), transparent 60%),
+      radial-gradient(1100px 600px at 75% -15%, var(--ambience-glow), transparent 60%),
       var(--bg);
     color: var(--fg);
     font-size: 13.5px;
@@ -940,7 +940,7 @@
     width: 120px;
     height: 120px;
     border-radius: 6px;
-    background: #fff;
+    background: var(--qr-paper);
     padding: 7px;
     margin-bottom: 10px;
   }

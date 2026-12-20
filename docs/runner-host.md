@@ -30,6 +30,13 @@ is the default: #659 shipped a static `style` attribute Chromium tolerates
 and Firefox refuses under this app's CSP, past live-check, vitest and every
 screenshot, found by the owner opening the app.
 
+That is the by-hand picture only. CI drives Chromium alone: the owner dropped
+the Firefox and WebKit checks on 2026-12-18 ("NO FIREFOX AND WEBKIT CHECKS"),
+which superseded the #1306 ruling that had put both on the `dev` -> `preview`
+promotion. The image still carries all three engines so a run by hand can use
+them, but a Firefox- or WebKit-only defect of #659's kind is no longer caught
+by CI.
+
 Run WebKit through the container (`scripts/gate-local.sh --browser
 webkit`), never from a bare host checkout: Playwright's WebKit needs system
 libraries (`libicudata.so.76` and others) that only the image has, and the
