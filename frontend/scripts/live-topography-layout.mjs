@@ -11,7 +11,7 @@
 // units. Long host names, deliberately too: the reproduction on #699 saw
 // hosts render as bare IPs, which understated how far the row overran.
 
-import { session, check, done, feedRaw, feedPortScan, waitForFlag, tokenMint, api, push, URL_BASE, waitForSettle, REQUESTED_WITH } from './live-browser.mjs'
+import { leg, session, check, done, feedRaw, feedPortScan, waitForFlag, tokenMint, api, push, URL_BASE, waitForSettle, REQUESTED_WITH, dockOut } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -169,7 +169,7 @@ const WIDTHS = [1280, 1600, 1920]
 // preserveAspectRatio actually produced at this width.
 const measure = () =>
   page.evaluate(() => {
-    const card = document.querySelector('[data-card="topography"]')
+    const card = document.querySelector('.card[data-card="topography"]')
     const box = (el) => {
       const r = el.getBoundingClientRect()
       return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom }
@@ -200,14 +200,15 @@ for (const width of WIDTHS) {
   // just resize the already-loaded page rather than reload it.
   if (width === WIDTHS[0]) {
     await page.reload()
+    await dockOut(page)
     await page.click('.rail-name >> text=Topography')
   }
   // #869: off the city default and onto zones before waiting on anything
   // the 2D map draws -- see the coverage scenario for the full note.
-  await page.waitForSelector('[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
-  await page.locator('[data-card="topography"] .altitude input[type="range"]').fill('2')
-  await page.waitForSelector('[data-card="topography"] .zone .isl', { timeout: 15000 })
-  await waitForSettle(page, '[data-card="topography"] .zone .isl')
+  await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
+  await page.locator('.card[data-card="topography"] .altitude input[type="range"]').fill('2')
+  await page.waitForSelector('.card[data-card="topography"] .zone .isl', { timeout: 15000 })
+  await waitForSettle(page, '.card[data-card="topography"] .zone .isl')
   const m = await measure()
   const at = `at ${width} wide`
 
@@ -283,14 +284,16 @@ for (const width of WIDTHS) {
   // 68px, not the 56px #699 shipped: every round from 20 through 39's
   // the-whole.html agrees on this figure, so 56px was itself the fault
   // this scenario should have caught (#743).
-  check(!!m.dialSvg && Math.abs(m.dialSvg.w - 68) < 1, `${at}: each dial draws at 68px (${m.dialSvg?.w.toFixed(1)})`)
+  // Under the pack's leg its stylesheet draws round lens dials at 64px.
+  const dialPx = leg ? 64 : 68
+  check(!!m.dialSvg && Math.abs(m.dialSvg.w - dialPx) < 1, `${at}: each dial draws at ${dialPx}px (${m.dialSvg?.w.toFixed(1)})`)
 
   // 10. the internet island carries an aggregate bar.
   check(m.internetBars.length > 0, `${at}: the internet island carries an aggregate bar (${m.internetBars.length} halves)`)
 
   await page.screenshot({ path: `${OUT}/zones-${width}.png` })
 
-  const slider = page.locator('[data-card="topography"] .altitude input[type="range"]')
+  const slider = page.locator('.card[data-card="topography"] .altitude input[type="range"]')
 
   // 5. survey: retired (#852, #869). The old fade-to-dots view inside
   // this same 2D map is gone -- slider position 3 is now the city, an
@@ -303,9 +306,9 @@ for (const width of WIDTHS) {
 
   // 6. clients: layers added, nothing clipped off the stage.
   await slider.fill('0')
-  await waitForSettle(page, '[data-card="topography"] .camera')
+  await waitForSettle(page, '.card[data-card="topography"] .camera')
   const clients = await page.evaluate(() => {
-    const card = document.querySelector('[data-card="topography"]')
+    const card = document.querySelector('.card[data-card="topography"]')
     const svg = card.querySelector('.stage svg')
     const sb = svg.getBoundingClientRect()
     const vis = (sel) => [...card.querySelectorAll(sel)].filter((e) => Number(getComputedStyle(e).opacity) > 0.05)
@@ -326,7 +329,7 @@ for (const width of WIDTHS) {
   await page.screenshot({ path: `${OUT}/clients-${width}.png` })
 
   await slider.fill('2')
-  await waitForSettle(page, '[data-card="topography"] .camera')
+  await waitForSettle(page, '.card[data-card="topography"] .camera')
 
   // Round 49 (#1016) deleted the lens row, and `.wlens2` with it. This
   // block used to switch to the coverage lens and repeat the same

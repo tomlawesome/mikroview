@@ -279,13 +279,13 @@ describe('the bar and the strip', () => {
         enrol: 'e',
         push: 'p',
         boundaries: [
-          { lane: '#3987e5', watched: true, dark: false },
+          { lane: 'var(--lane-lan)', watched: true, dark: false },
           { lane: '', watched: false, dark: true },
         ],
       }),
     )
     expect(named).toEqual([
-      { lane: '#3987e5', on: true, dark: false },
+      { lane: 'var(--lane-lan)', on: true, dark: false },
       { lane: '', on: false, dark: true },
     ])
   })

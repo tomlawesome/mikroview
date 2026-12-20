@@ -34,6 +34,13 @@ class PreferencesState {
   // keeps retrying the fetch until it is.
   private loadSucceeded = false
   private loading: Promise<void> | null = null
+
+  /** True once the record has really been fetched. A hydrator that must
+   * not treat "the fetch failed" as "the record has no value" (#1660's
+   * theme) reads this; most hydrators want the default either way. */
+  get hasRecord(): boolean {
+    return this.loadSucceeded
+  }
   // Keys changed (via set()) since the last successful flush -- what a
   // save actually sends, so two tabs saving different keys around the
   // same time both survive on the server (#1283's "save only what

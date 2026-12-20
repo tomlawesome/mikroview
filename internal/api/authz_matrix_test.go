@@ -298,6 +298,14 @@ var authzMatrix = []routeExpectation{
 			"the GET beside it and as /api/auth/password: a viewer changing their own accent colour or column " +
 			"widths is not an operational decision about what mikroview is watching, it is a personal setting " +
 			"following them to whichever browser they sign into"},
+	{http.MethodGet, "/api/me/background", accessViewer,
+		"reads the caller's own account background image (#1684) -- same tier and reasoning as /api/me/preferences: it acts " +
+			"only on the session's own account, there is no id in the path, and even the lowest tier must see its own background"},
+	{http.MethodPut, "/api/me/background", accessViewer,
+		"replaces the caller's own account background image (#1684) -- viewer tier like the preferences PATCH: a personal " +
+			"setting, not an operational decision; the server treats the body as untrusted and re-encodes it"},
+	{http.MethodDelete, "/api/me/background", accessViewer,
+		"removes the caller's own account background image (#1684) -- same tier and reasoning as the PUT beside it"},
 	{http.MethodGet, "/api/third-party-notices", accessViewer,
 		"licence compliance: the copyright/licence texts of everything statically linked into this binary, which MIT/BSD/ISC/Apache-2.0 all require to accompany a binary distribution. Session-gated rather than public only because it is also a precise dependency-and-version inventory -- it withholds nothing, since the same file is in the public repo and the image"},
 	{http.MethodGet, "/api/stats", accessViewer, "core read"},

@@ -20,6 +20,7 @@
 import { doorBoxCentre, doorMeasure } from './doorPlace'
 import { clamp, loop, open, pick, readInks, rnd, type Inks } from './neonFx'
 import { dueStep, reducedMotion, rgb, schedule, type Letter } from './wizardJourney'
+import { cssToken, voidSurface } from './cssToken'
 
 /** From the click to the dark. */
 export const EXIT_MS = 4000
@@ -55,7 +56,7 @@ const lit = (L: HTMLElement, ink: string) => {
   L.style.textShadow = `0 0 5px ${ink}, 0 0 14px ${ink}`
 }
 const unlit = (L: HTMLElement) => {
-  L.style.color = 'rgba(233, 238, 251, 0.12)'
+  L.style.color = 'var(--wordmark-unlit)'
   L.style.textShadow = 'none'
 }
 const plain = (L: HTMLElement) => {
@@ -93,6 +94,8 @@ function makeSign(): Sign {
   }
   const e = el('div', 'signout-sign')
   e.setAttribute('aria-hidden', 'true')
+  // the void's tokens whatever theme the root carries (#645, #1662)
+  e.setAttribute('data-void', '')
   const wm = el('span', 'wm')
   const em = el('em', '')
   'MIKRO'.split('').forEach((c) => wm.append(el('span', 'l', c)))
@@ -484,8 +487,8 @@ export function playSignOut(): Play {
     const fx = open(canvas)
     if (fx) {
       // exitStage: the canvas, and the sign waiting unlit at the door's place
-      const I = readInks()
-      const ground = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#06080e'
+      const I = readInks(voidSurface())
+      const ground = cssToken('--bg', voidSurface())
       const s = makeSign()
       sign = s
       const c = doorBoxCentre(window.innerWidth, window.innerHeight)

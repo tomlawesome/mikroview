@@ -14,6 +14,7 @@ import (
 	"github.com/tomlawesome/gauntlet"
 	"github.com/tomlawesome/gauntlet/gate"
 
+	"github.com/tomlawesome/mikroview/internal/acctimage"
 	"github.com/tomlawesome/mikroview/internal/audit"
 	"github.com/tomlawesome/mikroview/internal/backupslice"
 	"github.com/tomlawesome/mikroview/internal/backupvault"
@@ -271,6 +272,15 @@ type Server struct {
 	// routes that touch it; deleting an account clears its record (the
 	// follow-up gateRoutes runs after gauntlet's delete).
 	Prefs *prefs.Store
+	// AccountBackgrounds is each account's account background image (#1684,
+	// internal/acctimage): one record per account, beside Prefs on the same
+	// persistence layer. /api/me/background (accountbackground.go)
+	// is the only route that touches it; deleting an account removes its
+	// image, as it does its preferences. nil answers those routes 503.
+	AccountBackgrounds *acctimage.Store
+	// backgroundUploads is the upload admission (accountbackground.go); its zero
+	// value is ready.
+	backgroundUploads backgroundAdmission
 	// DeviceStaleAfter (issue #98) is how long a device's LastSeen may go
 	// without updating before GET /api/devices reports it as "stale" --
 	// same threshold detect.DeviceSilenceDetector uses to raise an actual
@@ -790,6 +800,12 @@ func (s *Server) coreRoutes() []route {
 		// point it at someone else's.
 		{http.MethodGet, "/api/me/preferences", s.handlePreferencesGet},
 		{http.MethodPatch, "/api/me/preferences", s.handlePreferencesPatch},
+		// The caller's own account background image (#1684): same tier and
+		// reasoning as the preferences above -- the session's own
+		// account, no id in the path.
+		{http.MethodGet, "/api/me/background", s.handleAccountBackgroundGet},
+		{http.MethodPut, "/api/me/background", s.handleAccountBackgroundPut},
+		{http.MethodDelete, "/api/me/background", s.handleAccountBackgroundDelete},
 
 		{http.MethodGet, "/api/audit", s.handleAuditList},
 

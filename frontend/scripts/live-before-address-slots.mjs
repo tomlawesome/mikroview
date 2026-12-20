@@ -24,7 +24,7 @@
 // what this leaves behind is what the next scenario would have set up
 // anyway.
 
-import { session, check, done, feedRaw, clickSvgText, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
+import { session, check, done, feedRaw, clickSvgText, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut, dockAway } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -60,17 +60,20 @@ check(
   `no /ip address table has been pushed yet — the degraded state is real, not staged (${before.status()} ${JSON.stringify(beforeBody)})`,
 )
 
+await dockOut(page)
 await page.click('.rail-name >> text=Topography')
+// then off the dock, as a person goes on to what they click next
+await dockAway(page)
 // Everything below reads the 2D map's zone cards, so choose that stop
 // rather than rely on whichever one opens. With the city off the map
 // already opens on zones (#1623), and choosing the stop it is on saves
 // nothing, so step off it and back: the reload below checks it was saved.
-await page.waitForSelector('[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
-await page.locator('[data-card="topography"] .altitude input[type="range"]').fill('1')
-await page.locator('[data-card="topography"] .altitude input[type="range"]').fill('2')
-await page.waitForSelector('[data-card="topography"] .zone', { timeout: 10000 })
+await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
+await page.locator('.card[data-card="topography"] .altitude input[type="range"]').fill('1')
+await page.locator('.card[data-card="topography"] .altitude input[type="range"]').fill('2')
+await page.waitForSelector('.card[data-card="topography"] .zone', { timeout: 10000 })
 
-const topo = '[data-card="topography"]'
+const topo = '.card[data-card="topography"]'
 
 // --- the one statement, on the router card ----------------------------------
 
@@ -126,6 +129,7 @@ check(
 
 // --- the way in is real, not just named -------------------------------------
 
+await dockAway(page)
 await clickSvgText(page, page.locator(`${topo} .deg-go`))
 await page.waitForSelector('.page.wiz', { timeout: 5000 })
 // safe: waitForSelector above throws on timeout
@@ -172,6 +176,7 @@ const storedStop = await page.evaluate(async () => {
 })
 check(storedStop === 'zones', `the altitude stop is persisted before the reload -- got ${JSON.stringify(storedStop)}`)
 await page.reload()
+await dockOut(page)
 await page.click('.rail-name >> text=Topography')
 await page.waitForSelector(`${topo} .zone`, { timeout: 10000 })
 await page.waitForSelector(`${topo} .deg-t`, { state: 'hidden', timeout: 10000 })

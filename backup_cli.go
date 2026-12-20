@@ -109,6 +109,9 @@ func backedUpStores(cfg config.Config) []struct{ Name, Path string } {
 		// missing this would silently reset every user back to the
 		// defaults their own module ships with.
 		{"prefs", cfg.Prefs.StorePath},
+		// Not the account background images (#1684): one record per
+		// account in a directory, carried as a bundle beside the router
+		// backup vault (accountBackgroundBundle, account_backup.go).
 		// The config editor's snapshots (#1347): whole config files an
 		// admin kept, and the copy taken before each Carry forward --
 		// the one a rollback needs. At a fixed place in the data
@@ -578,6 +581,19 @@ func runBackup(args []string) int {
 		stores[vaultStoreName] = encoded
 	}
 
+	// Each account's account background image (#1684): content the account
+	// chose and uploaded, which nothing else can rebuild. A bundle of one
+	// record per account, like the vault just above; a damaged record is
+	// skipped with a warning rather than failing the backup.
+	backgroundsEntry, backgroundsSkipped, err := readAccountBackgroundBundle(ctx, accountBackgroundsDir(cfg), ourKey, logger)
+	if err != nil {
+		logger.Error(err.Error())
+		return 1
+	}
+	if backgroundsEntry != nil {
+		stores[accountBackgroundsStore] = backgroundsEntry
+	}
+
 	// schema.json (#1238) is not a document backedUpStores' loop above
 	// reads through persist.LoadDocument -- see schemaStoreName's own
 	// doc comment for why it is not one of that list's entries. Carried
@@ -608,6 +624,10 @@ func runBackup(args []string) int {
 		return 1
 	}
 	logger.Info(fmt.Sprintf("wrote %d store(s) to %s", len(stores), dest))
+	if backgroundsSkipped > 0 {
+		logger.Warn(fmt.Sprintf("Account background images: %d skipped as damaged or unreadable; "+
+			"see the warnings above for which accounts", backgroundsSkipped))
+	}
 	fmt.Println("This file contains your accounts, API tokens, recovery-key digests and config snapshots.")
 	fmt.Println("Treat it exactly as you would the data directory itself.")
 	return 0
@@ -852,7 +872,27 @@ func runRestore(args []string) int {
 	// validate-everything-first pass instead.
 	decoded := map[string][]byte{}
 	var vaultBundleToRestore *vaultBundle
+	// The account background images (#1684) are a bundle too, validated
+	// record by record here; a bad record is dropped, not fatal.
+	var backgroundsToRestore map[string][]byte
+	haveBackgrounds := false
+	backgroundsDir := accountBackgroundsDir(cfg)
 	for name, raw := range env.Stores {
+		if name == accountBackgroundsStore {
+			haveBackgrounds = true
+			if backgroundsDir == "" {
+				logger.Error(fmt.Sprintf("backup carries store %q but this config has no preferences path "+
+					"to keep it beside -- nothing has been changed", name))
+				return 1
+			}
+			recs, err := validateAccountBackgroundBundle(raw, logger)
+			if err != nil {
+				logger.Error(fmt.Sprintf("%v -- nothing has been changed", err))
+				return 1
+			}
+			backgroundsToRestore = recs
+			continue
+		}
 		if name == vaultStoreName {
 			var b vaultBundle
 			if err := json.Unmarshal(raw, &b); err != nil {
@@ -899,7 +939,7 @@ func runRestore(args []string) int {
 	// One check for every store written as a document, -force or not: the
 	// server only ever opens them sealed, so writing them in the clear
 	// would expose them and still not give a working install.
-	if ourKey == nil && len(decoded) > 0 {
+	if ourKey == nil && (len(decoded) > 0 || len(backgroundsToRestore) > 0) {
 		logger.Error("this backup carries stores that are only ever written sealed, but no history.keyFile is " +
 			"configured on this deployment -- mount the key and run the restore again. Nothing has been changed")
 		return 1
@@ -910,7 +950,7 @@ func runRestore(args []string) int {
 		"somewhere safe first if you want a way back to what is on it now"
 	if !forceFlag(args) {
 		for name := range env.Stores {
-			if name == vaultStoreName {
+			if name == vaultStoreName || name == accountBackgroundsStore {
 				continue
 			}
 			if _, err := os.Stat(known[name]); err == nil {
@@ -918,6 +958,11 @@ func runRestore(args []string) int {
 					"state. %s", known[name], name, forceAdvice))
 				return 1
 			}
+		}
+		if haveBackgrounds && accountDirHasRecords(backgroundsDir) {
+			logger.Error(fmt.Sprintf("%s already exists and is not empty (store %q) -- refusing to "+
+				"overwrite live state. %s", backgroundsDir, accountBackgroundsStore, forceAdvice))
+			return 1
 		}
 		if vaultBundleToRestore != nil {
 			if entries, err := os.ReadDir(vaultDir); err == nil && len(entries) > 0 {
@@ -1087,6 +1132,15 @@ func runRestore(args []string) int {
 
 	if vaultBundleToRestore != nil {
 		if err := writeVaultBundle(vaultDir, *vaultBundleToRestore); err != nil {
+			logger.Error(err.Error())
+			return 1
+		}
+	}
+
+	// The account background images, sealed through their collection --
+	// outside rollback like the vault bundle, for the same reason.
+	if haveBackgrounds {
+		if err := writeAccountBackgroundBundle(ctx, backgroundsDir, ourKey, backgroundsToRestore); err != nil {
 			logger.Error(err.Error())
 			return 1
 		}

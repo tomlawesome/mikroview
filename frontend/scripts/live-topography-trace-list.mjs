@@ -27,13 +27,13 @@
 // every pair already on record other than the one this scenario means
 // to escalate gets an explicit forward accept of its own, named rather
 // than left to fall to 'unplanned' by default.
-import { session, check, done, feedRaw, eventsTotal, waitForEventsTotal, clickSvgText, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH } from './live-browser.mjs'
+import { session, check, done, feedRaw, eventsTotal, waitForEventsTotal, clickSvgText, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH, dockOut } from './live-browser.mjs'
 import { mkdirSync } from 'node:fs'
 
 const OUT = process.env.TRACE_LIST_SHOTS || '/tmp/1050-shots'
 mkdirSync(OUT, { recursive: true })
 
-const CARD = '[data-card="topography"]'
+const CARD = '.card[data-card="topography"]'
 
 const { page, consoleErrors } = await session({ cityView: true })
 
@@ -189,6 +189,7 @@ await page.setViewportSize({ width: 1600, height: 900 })
 // (zonesState/policyState/etc, gated on appState.devices) fires fresh on
 // this first navigation -- no reload needed to see the tables and events
 // pushed above.
+await dockOut(page)
 await page.click('.rail-name >> text=Topography')
 await page.waitForSelector(`${CARD} .altitude input[type="range"]`, { timeout: 15000 })
 await page.locator(`${CARD} .altitude input[type="range"]`).fill('1') // the zone stop, the flat map's own
@@ -270,6 +271,8 @@ await page.screenshot({ path: `${OUT}/flat-trace-list.png` })
 await page.keyboard.press('ArrowDown')
 await page.keyboard.press('Enter')
 await nextPaint()
+// the re-trace unmounts and remounts the picker; wait for it to carry a traced row again
+await page.waitForSelector(`${CARD} .picker .row.on`, { timeout: 10000 })
 
 const retraced = await page.evaluate((sel) => {
   const card = document.querySelector(sel)

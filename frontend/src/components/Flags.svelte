@@ -57,7 +57,10 @@
   import { appState } from '../lib/state.svelte'
   import { authState } from '../lib/auth.svelte'
   import { fetchFlagEpisode, fetchExpectations } from '../lib/api'
-  import { familyOf, worstFamilyOf } from '../lib/flagPalette'
+  import { familyOf, worstFamilyOf, type FlagFamily } from '../lib/flagPalette'
+
+  // a neutral hook for the family a flag belongs to ('hostile', 'scan', ...; 'custom' for an operator's own detector)
+  const famId = (f: FlagFamily) => f.id
   import { FLAG_TYPE_ORDER, labelFor } from '../lib/metricsSeries'
   import { ageParts, countryFlag, formatDayMonth, formatHM, formatTime, isPublicIp } from '../lib/format'
   // #1199: the country flag beside the address and the IP lookup inside
@@ -78,6 +81,7 @@
   import { topologyNavState } from '../lib/topologyNav.svelte'
   import { droplistNavState } from '../lib/droplistNav.svelte'
   import { goToSection } from '../lib/sectionLink'
+  import { scrollFades } from '../lib/scrollFades'
   import { watchDraftForFlag } from '../lib/watchDraft'
   import { viewportState } from '../lib/viewport.svelte'
   import type { Flag, FlagType, FirewallEvent, Verdict, Exclusion } from '../lib/types'
@@ -1000,7 +1004,7 @@
 </script>
 
 <div class="flags-page">
-  <div class="flags scrollbar">
+  <div class="flags scrollbar" use:scrollFades>
     {#if error}
       <FailureLine text={error} />
     {/if}
@@ -1065,13 +1069,19 @@
         {#if byType.total > 0}
           <div class="bytype" aria-label="Open flags by type — click a type to filter the table to it">
             <span class="btl">by type · <b>{byType.total}</b> open</span>
+            <!-- #1727 item 4: the total as a figure of its own, and (as
+                 --share on each cell) each type's share of the open flags,
+                 for a theme that sets the strip as a column; this
+                 stylesheet hides the figure and reads no --share. -->
+            <span class="by"><b>{byType.total}</b> <span class="lab">open flags</span></span>
             <div class="btcells" class:picked={pickedType !== null}>
               {#each byType.cells as cell (cell.type)}
                 {@const fam = familyOf(cell.type)}
                 <button
                   class="btc"
+                  data-fam={famId(fam)}
                   class:on={pickedType === cell.type}
-                  style="--ti: {fam.ink}"
+                  style="--ti: {fam.ink}; --share: {Math.round((100 * cell.n) / byType.total)}"
                   aria-pressed={pickedType === cell.type}
                   onclick={() => pickType(cell.type)}
                 >
@@ -1087,6 +1097,9 @@
              (the head) and the filter (the quiet dashed row beneath it)
              live in the head group, as the record's own table has
              them. -->
+        <!-- #1727 item 4: the table's own page, so a theme can set it
+             beside the by-type strip as a pane of its own -->
+        <div class="flags-page">
         <table class="ftable">
           <thead>
             <tr>
@@ -1154,6 +1167,7 @@
             </tbody>
           {/if}
         </table>
+        </div>
       {/if}
     </section>
 
@@ -1275,6 +1289,7 @@
        verbatim. -->
   <tr
     class="frow"
+    data-fam={famId(family)}
     class:mem={member}
     class:open
     class:provisional
@@ -1295,7 +1310,7 @@
          away from COUNT's "26x". It is a rating, so it now lives in the
          drawer where there is room to say so and colour it (see the
          `.conf` block under the sparkline below). -->
-    <td class="fmark"
+    <td class="fmark" title="{family.mark} {labelFor(f.type)}"
       >{family.mark} {labelFor(f.type)}{#if provisional}<span class="ptag">provisional</span>{/if}</td
     >
     <td class="k">
@@ -1315,7 +1330,7 @@
       {/if}
       {#if flagEmoji}<span class="geo">{flagEmoji}</span>{/if}
     </td>
-    <td>
+    <td class="ev">
       {f.detail}
       {#if returning}
         <!-- A flag that has been here before says so where its evidence
@@ -1629,6 +1644,7 @@
   {@const why = campaignRules.get(c.id) ?? { rule: '', outsider: null }}
   <tr
     class="frow camp"
+    data-fam={famId(family)}
     class:open
     class:fdone={done}
     class:investigating={kind === 'investigate'}
@@ -2559,15 +2575,15 @@
      verdict and the chrome's alarm; see app.css on why those two are
      not shared. */
   .dwr-in .side .conf.c-low {
-    --ci: #7f93bd;
+    --ci: var(--confidence-low);
   }
 
   .dwr-in .side .conf.c-moderate {
-    --ci: #f5a623;
+    --ci: var(--confidence-moderate);
   }
 
   .dwr-in .side .conf.c-high {
-    --ci: #ff5470;
+    --ci: var(--confidence-high);
   }
 
   /* ============================================================
@@ -2717,6 +2733,12 @@
   .bytype {
     padding: 0 12px;
     margin-bottom: 14px;
+  }
+
+  /* #1727 item 4: the total figure is another theme's (the strip's own
+     line already carries the total here) */
+  .bytype .by {
+    display: none;
   }
 
   .bytype .btl {

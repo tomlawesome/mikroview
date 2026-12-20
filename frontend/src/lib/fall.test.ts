@@ -17,7 +17,16 @@ vi.mock('./api', () => ({
 }))
 
 import { fetchDevices, fetchRouterNat, fetchRouterRules, fetchWatchlistEntries } from './api'
-import { boundariesFromRules, boundaryKeyOf, boundaryMatcher, brokenWatchesByKey, fallState, logPrefixSlug } from './fall.svelte'
+import {
+  boundariesFromRules,
+  boundaryKeyOf,
+  boundaryMatcher,
+  brokenWatchesByKey,
+  fallState,
+  laneColors,
+  logPrefixSlug,
+} from './fall.svelte'
+import type { FallBoundary } from './fall.svelte'
 import type { WatchlistEntry } from './types'
 
 function rule(over: Partial<RouterFilterRule> = {}): RouterFilterRule {
@@ -400,5 +409,65 @@ describe('brokenWatchesByKey (#806)', () => {
     const b = entry({ id: 'b', boundary, ring: { broken: true } })
     const m = brokenWatchesByKey([a, b])
     expect(m.get(boundaryKeyOf('forward', 'iot', 'ether1'))).toEqual([a, b])
+  })
+})
+
+// #1661: the lane colours are tokens (--lane-lan, --lane-srv, --lane-guest,
+// --lane-iot), handed out as var() references. Which boundary gets which
+// lane is unchanged: a named list keeps its own lane, other observed
+// boundaries take the four in order, and a dark or unknown one gets ''.
+describe('laneColors hands out lane tokens (#1661)', () => {
+  function band(key: string, srcAddressList: string, coverage: FallBoundary['coverage'] = 'observed'): FallBoundary {
+    return {
+      key,
+      chain: 'forward',
+      inInterface: '',
+      outInterface: '',
+      srcAddressList,
+      label: key,
+      slugs: [],
+      coverage,
+      epithet: '',
+    }
+  }
+
+  it('gives a named list its own lane', () => {
+    const m = laneColors([band('a', 'lan'), band('b', 'srv'), band('c', 'guest'), band('d', 'iot')])
+    expect(m.get('a')).toBe('var(--lane-lan)')
+    expect(m.get('b')).toBe('var(--lane-srv)')
+    expect(m.get('c')).toBe('var(--lane-guest)')
+    expect(m.get('d')).toBe('var(--lane-iot)')
+  })
+
+  it('cycles unnamed observed boundaries through the four lanes in order', () => {
+    const m = laneColors(['a', 'b', 'c', 'd', 'e'].map((k) => band(k, '')))
+    expect([...m.values()]).toEqual([
+      'var(--lane-lan)',
+      'var(--lane-srv)',
+      'var(--lane-guest)',
+      'var(--lane-iot)',
+      'var(--lane-lan)',
+    ])
+  })
+
+  it("gives '' to a dark or unknown boundary, and does not spend a lane on it", () => {
+    const m = laneColors([band('a', '', 'dark'), band('b', '', 'unknown'), band('c', '')])
+    expect(m.get('a')).toBe('')
+    expect(m.get('b')).toBe('')
+    expect(m.get('c')).toBe('var(--lane-lan)')
+  })
+
+  it('never returns a hex colour', () => {
+    const m = laneColors([
+      band('a', 'lan'),
+      band('b', 'srv'),
+      band('c', 'guest'),
+      band('d', 'iot'),
+      band('e', ''),
+      band('f', 'other'),
+      band('g', '', 'dark'),
+    ])
+    expect(m.size).toBe(7)
+    for (const v of m.values()) expect(v.startsWith('#')).toBe(false)
   })
 })

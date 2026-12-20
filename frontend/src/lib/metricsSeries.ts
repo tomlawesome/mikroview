@@ -375,3 +375,30 @@ export function readMinute(hour: MetricsHour, index: number): MinuteReading | nu
     episodeTotal: hour.episodesPerMinute[index] ?? 0,
   }
 }
+
+/**
+ * #1749: one value per axis minute, oldest first, for the two inks every seismograph draws: traffic is every event of
+ * the minute (all seven actions, the page's "traffic"), refused the drop and reject part of it. Both drawings read
+ * these, so the app's drum and a theme's chart cannot disagree about a minute.
+ */
+export function perMinuteTotals(hour: MetricsHour): { traffic: number[]; refused: number[] } {
+  const n = hour.axis.length
+  const traffic = new Array<number>(n).fill(0)
+  const refused = new Array<number>(n).fill(0)
+  for (const s of hour.traffic) {
+    for (let i = 0; i < n; i++) {
+      const v = s.values[i] ?? 0
+      traffic[i] += v
+      if (s.ink === 'refused') refused[i] += v
+    }
+  }
+  return { traffic, refused }
+}
+
+/** #1749: the hour's highest minute (the earliest, on a tie); null for no minutes or a flat zero hour. */
+export function peakOf(values: number[]): { index: number; value: number } | null {
+  let best = -1
+  for (let i = 0; i < values.length; i++) if (best < 0 || values[i] > values[best]) best = i
+  if (best < 0 || !(values[best] > 0)) return null
+  return { index: best, value: values[best] }
+}
