@@ -606,7 +606,7 @@
   }
 
   .strip input {
-    font: 12px var(--font-sans);
+    font: var(--text-120) var(--font-sans);
     color: var(--fg);
     background: var(--bg);
     border: var(--stroke-1) solid var(--border);

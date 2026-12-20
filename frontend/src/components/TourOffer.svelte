@@ -90,7 +90,7 @@
 
   .big {
     margin: 0;
-    font: 600 13px var(--font-mono);
+    font: 600 var(--text-130) var(--font-mono);
     color: var(--fg);
   }
 
@@ -103,7 +103,7 @@
 
   .begin {
     align-self: flex-start;
-    font: 600 10.5px var(--font-mono);
+    font: 600 var(--text-105) var(--font-mono);
     letter-spacing: var(--tracking-05);
     color: var(--accent);
     background: transparent;

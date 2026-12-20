@@ -4936,7 +4936,7 @@
   }
 
   .p-name {
-    font: 600 12.5px var(--font-sans);
+    font: 600 var(--text-125) var(--font-sans);
     fill: var(--fg);
   }
 
@@ -4945,7 +4945,7 @@
   }
 
   .p-cidr {
-    font: 10px var(--font-mono);
+    font: var(--text-100) var(--font-mono);
     fill: var(--fg-dim);
   }
 
@@ -4994,7 +4994,7 @@
     border: var(--stroke-1) solid var(--hair-2);
     border-radius: var(--radius-10);
     box-shadow: 0 10px 30px var(--shadow-card);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-muted);
     /* A card is as tall as what it has to say, up to the stage (#1138):
        a road with 80 off-baseline lines drew a card 6373px tall, which
@@ -5029,13 +5029,13 @@
   }
 
   .bc-t .n {
-    font: 650 13.5px var(--font-sans);
+    font: 650 var(--text-135) var(--font-sans);
     color: var(--fg);
     flex: 1;
   }
 
   .bc-t .n small {
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-dim);
     margin-left: var(--space-6);
   }
@@ -5047,7 +5047,7 @@
     border: var(--stroke-1) solid var(--hair-2);
     background: transparent;
     color: var(--fg-dim);
-    font: 11px var(--font-sans);
+    font: var(--text-110) var(--font-sans);
     line-height: 1;
     cursor: pointer;
     align-self: flex-start;
@@ -5154,7 +5154,7 @@
     width: 100%;
     margin-top: var(--space-6);
     border-collapse: collapse;
-    font: 10px/1.5 var(--font-mono);
+    font: var(--text-100)/1.5 var(--font-mono);
   }
 
   .bcard table.off th,
@@ -5202,7 +5202,7 @@
   .bcard table.off tr.why td {
     padding-top: 0;
     color: var(--fg-dim);
-    font: 10px/1.4 var(--font-sans);
+    font: var(--text-100)/1.4 var(--font-sans);
   }
 
   .bcard table.off tr.actrow td,
@@ -5215,7 +5215,7 @@
     border: 0;
     background: none;
     color: var(--accent);
-    font: 10px var(--font-sans);
+    font: var(--text-100) var(--font-sans);
     cursor: pointer;
   }
 
@@ -5258,7 +5258,7 @@
     padding: var(--space-5) var(--space-8);
     border-left: var(--stroke-2) solid var(--hair-2);
     color: var(--fg);
-    font: italic 11px var(--font-sans);
+    font: italic var(--text-110) var(--font-sans);
   }
 
   .bcard .acts {
@@ -5275,7 +5275,7 @@
     border: 0;
     padding: 0;
     color: var(--accent);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     cursor: pointer;
   }
 
@@ -5304,7 +5304,7 @@
   .bcard .form label {
     display: block;
     margin-bottom: var(--space-3);
-    font: 600 9px var(--font-mono);
+    font: 600 var(--text-90) var(--font-mono);
     letter-spacing: var(--tracking-10);
     color: var(--fg-dim);
   }
@@ -5316,7 +5316,7 @@
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-6);
     color: var(--fg);
-    font: 11px var(--font-sans);
+    font: var(--text-110) var(--font-sans);
     outline: none;
   }
 
@@ -5351,7 +5351,7 @@
     border: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
     color: var(--fg);
-    font: 600 10.5px var(--font-mono);
+    font: 600 var(--text-105) var(--font-mono);
     cursor: pointer;
   }
 
@@ -5369,7 +5369,7 @@
     background: none;
     padding: 0;
     color: var(--fg-dim);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     cursor: pointer;
   }
 
@@ -5382,17 +5382,17 @@
   /* The plaque's dim second line. The coverage words that used to sit
      here went with round 49 (#1016): the wall is the statement. */
   .p-note {
-    font: 9.5px var(--font-mono);
+    font: var(--text-95) var(--font-mono);
     fill: var(--fg-dim);
   }
 
   .chip-t {
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     fill: var(--fg-muted);
   }
 
   .drop-t {
-    font: 600 9.5px var(--font-mono);
+    font: 600 var(--text-95) var(--font-mono);
     fill: var(--drop);
   }
 
@@ -5403,7 +5403,7 @@
      painted-over stroke, so a door standing over a road stays readable
      where the road runs under its words. */
   .door-t {
-    font: 600 9.5px var(--font-mono);
+    font: 600 var(--text-95) var(--font-mono);
     fill: var(--fg-dim);
   }
 
@@ -5417,7 +5417,7 @@
 
   /* Nothing seen: one line under the city, not an empty state. */
   .note-t {
-    font: 11px var(--font-mono);
+    font: var(--text-110) var(--font-mono);
     fill: var(--fg-dim);
   }
 
@@ -5448,7 +5448,7 @@
   }
 
   .ghost-t {
-    font: italic 9.5px var(--font-mono);
+    font: italic var(--text-95) var(--font-mono);
     fill: var(--fg-dim);
   }
 
@@ -5460,7 +5460,7 @@
 
   /* The router's own decision, beside wherever it was made. */
   .chip-verdict {
-    font: 700 10.5px var(--font-mono);
+    font: 700 var(--text-105) var(--font-mono);
     fill: var(--accept);
   }
 
@@ -5469,12 +5469,12 @@
   }
 
   .st-name {
-    font: 600 13px var(--font-sans);
+    font: 600 var(--text-130) var(--font-sans);
     fill: var(--fg);
   }
 
   .st-ip {
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     fill: var(--fg-muted);
   }
 
@@ -5505,7 +5505,7 @@
   }
 
   .boro-t {
-    font: 600 10px var(--font-mono);
+    font: 600 var(--text-100) var(--font-mono);
     fill: var(--fg-dim);
     letter-spacing: var(--tracking-16);
   }
@@ -5570,7 +5570,7 @@
   }
 
   .mini h4 {
-    font: 600 9px var(--font-mono);
+    font: 600 var(--text-90) var(--font-mono);
     letter-spacing: var(--tracking-14);
     color: var(--fg-dim);
     margin: 0 0 var(--space-5);
@@ -5596,7 +5596,7 @@
   }
 
   .mini .mk {
-    font: 9px var(--font-mono);
+    font: var(--text-90) var(--font-mono);
     color: var(--fg-dim);
     margin-top: var(--space-5);
     display: flex;
@@ -5606,7 +5606,7 @@
   /* The metaphor key (#1159), under the minimap's own footer line and
      in the same dim mono the panel already uses. */
   .mini .key {
-    font: 9px var(--font-mono);
+    font: var(--text-90) var(--font-mono);
     color: var(--fg-dim);
     margin-top: var(--space-4);
     padding-top: var(--space-4);
@@ -5638,7 +5638,7 @@
     border: var(--stroke-1) solid var(--hair-2);
     border-radius: var(--radius-pill);
     backdrop-filter: blur(7px);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-dim);
     white-space: nowrap;
     cursor: pointer;
@@ -5650,7 +5650,7 @@
   }
 
   .crumb > b {
-    font: 650 12.5px var(--font-sans);
+    font: 650 var(--text-125) var(--font-sans);
     color: var(--fg);
   }
 
@@ -5687,7 +5687,7 @@
   }
 
   .composer .cm-h {
-    font: 600 11.5px var(--font-sans);
+    font: 600 var(--text-115) var(--font-sans);
     color: var(--fg);
     display: flex;
     align-items: center;
@@ -5703,13 +5703,13 @@
   }
 
   .composer .cm-b {
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-muted);
     margin: var(--space-4) 0 var(--space-7);
   }
 
   .composer .cm-code {
-    font: 10px/1.55 var(--font-mono);
+    font: var(--text-100)/1.55 var(--font-mono);
     color: var(--accept);
     background: var(--city-label-fill);
     border: var(--stroke-1) solid var(--hair);
@@ -5725,7 +5725,7 @@
   }
 
   .composer .cm-f {
-    font: 9.5px var(--font-mono);
+    font: var(--text-95) var(--font-mono);
     color: var(--fg-dim);
     margin-top: var(--space-7);
     letter-spacing: var(--tracking-06);

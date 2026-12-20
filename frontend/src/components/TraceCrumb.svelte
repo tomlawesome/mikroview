@@ -430,7 +430,7 @@
     border: var(--stroke-1) solid var(--hair-2);
     border-radius: var(--radius-10);
     box-shadow: 0 10px 30px var(--shadow-card);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-muted);
     backdrop-filter: blur(7px);
   }
@@ -467,7 +467,7 @@
   }
 
   .picker h5 {
-    font: 600 9px var(--font-mono);
+    font: 600 var(--text-90) var(--font-mono);
     letter-spacing: var(--tracking-12);
     color: var(--fg-dim);
     margin: 0 0 var(--space-5);
@@ -482,7 +482,7 @@
   .picker h5 small {
     display: block;
     margin-top: var(--space-2);
-    font: 9.5px var(--font-mono);
+    font: var(--text-95) var(--font-mono);
     letter-spacing: 0;
     color: var(--fg-dim);
     font-weight: 400;
@@ -589,7 +589,7 @@
     flex-basis: 100%;
     padding: var(--space-5) var(--space-10) var(--space-6);
     border-top: var(--stroke-1) solid var(--hair-2);
-    font: 9px var(--font-mono);
+    font: var(--text-90) var(--font-mono);
     color: var(--fg-dim);
     letter-spacing: var(--tracking-04);
     text-align: right;

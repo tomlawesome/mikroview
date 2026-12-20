@@ -7986,7 +7986,7 @@
     display: inline-flex;
     align-items: center;
     padding: var(--space-3) var(--space-2);
-    font: 600 10.5px var(--font-mono);
+    font: 600 var(--text-105) var(--font-mono);
     letter-spacing: var(--tracking-04);
     color: var(--accept);
   }
@@ -8040,7 +8040,7 @@
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-pill);
     background: var(--bg-elevated);
-    font: 500 10.5px var(--font-mono);
+    font: 500 var(--text-105) var(--font-mono);
     color: var(--fg-muted);
     cursor: pointer;
   }
@@ -8578,7 +8578,7 @@
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-10);
     box-shadow: 0 10px 30px var(--shadow-card);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-muted);
   }
 
@@ -8600,13 +8600,13 @@
 
   .card .t .n {
     flex: 1;
-    font: 650 13.5px var(--font-sans);
+    font: 650 var(--text-135) var(--font-sans);
     color: var(--fg);
   }
 
   .card .t .n small {
     margin-left: var(--space-6);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-dim);
   }
 
@@ -8618,7 +8618,7 @@
     border: var(--stroke-1) solid var(--hair-2);
     background: transparent;
     color: var(--fg-dim);
-    font: 11px var(--font-sans);
+    font: var(--text-110) var(--font-sans);
     line-height: 1;
     cursor: pointer;
   }
@@ -8712,13 +8712,13 @@
     width: 100%;
     margin-top: var(--space-6);
     border-collapse: collapse;
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
   }
 
   .card th {
     padding: 0 0 var(--space-3);
     border-bottom: var(--stroke-1) solid var(--hair-2);
-    font: 600 9px var(--font-mono);
+    font: 600 var(--text-90) var(--font-mono);
     letter-spacing: var(--tracking-10);
     color: var(--fg-dim);
     text-align: left;
@@ -8821,7 +8821,7 @@
     border: 0;
     background: none;
     color: var(--accent);
-    font: 10px var(--font-sans);
+    font: var(--text-100) var(--font-sans);
     cursor: pointer;
   }
 
@@ -8857,7 +8857,7 @@
     padding: var(--space-5) var(--space-8);
     border-left: var(--stroke-2) solid var(--hair-2);
     color: var(--fg);
-    font: italic 11px var(--font-sans);
+    font: italic var(--text-110) var(--font-sans);
   }
 
   .card .acts {
@@ -8874,7 +8874,7 @@
     padding: 0;
     background: none;
     color: var(--accent);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     cursor: pointer;
   }
 
@@ -8902,7 +8902,7 @@
   .card .form label {
     display: block;
     margin-bottom: var(--space-3);
-    font: 600 9px var(--font-mono);
+    font: 600 var(--text-90) var(--font-mono);
     letter-spacing: var(--tracking-10);
     color: var(--fg-dim);
   }
@@ -8914,7 +8914,7 @@
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-6);
     color: var(--fg);
-    font: 11px var(--font-sans);
+    font: var(--text-110) var(--font-sans);
     outline: none;
   }
 
@@ -8949,7 +8949,7 @@
     border: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
     color: var(--fg);
-    font: 600 10.5px var(--font-mono);
+    font: 600 var(--text-105) var(--font-mono);
     cursor: pointer;
   }
 
@@ -8972,7 +8972,7 @@
     background: none;
     padding: 0;
     color: var(--fg-dim);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     cursor: pointer;
   }
 
@@ -9423,7 +9423,7 @@
     background: none;
     border: none;
     padding: 0;
-    font: 500 11px var(--font-sans);
+    font: 500 var(--text-110) var(--font-sans);
     color: var(--accent);
     cursor: pointer;
   }
@@ -9780,7 +9780,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-10);
-    font: 500 9px var(--font-mono);
+    font: 500 var(--text-90) var(--font-mono);
     letter-spacing: var(--tracking-12);
     text-transform: uppercase;
     color: var(--fg-dim);
@@ -10268,7 +10268,7 @@
     border: var(--stroke-1) solid var(--hair-2);
     border-radius: var(--radius-pill);
     background: transparent;
-    font: 600 10.5px var(--font-mono);
+    font: 600 var(--text-105) var(--font-mono);
     letter-spacing: var(--tracking-04);
     color: var(--fg-muted);
     cursor: pointer;
@@ -10353,7 +10353,7 @@
     padding: var(--space-1) var(--space-6);
     border-radius: var(--radius-pill);
     color: var(--fg-dim);
-    font: 600 10.5px var(--font-mono);
+    font: 600 var(--text-105) var(--font-mono);
     letter-spacing: var(--tracking-04);
     cursor: pointer;
   }
@@ -10379,7 +10379,7 @@
     background: transparent;
     border: 0;
     padding: var(--space-1) var(--space-4);
-    font: 600 10.5px var(--font-mono);
+    font: 600 var(--text-105) var(--font-mono);
     letter-spacing: var(--tracking-04);
     color: var(--fg);
     outline: none;
@@ -10418,7 +10418,7 @@
     display: flex;
     gap: var(--space-15);
     align-items: center;
-    font: 9.5px var(--font-mono);
+    font: var(--text-95) var(--font-mono);
     color: var(--fg-dim);
     letter-spacing: var(--tracking-02);
     pointer-events: none;
@@ -10530,7 +10530,7 @@
   }
 
   .door-t {
-    font: 600 9px var(--font-mono);
+    font: 600 var(--text-90) var(--font-mono);
     fill: var(--fg-dim);
   }
 
@@ -10630,13 +10630,13 @@
 
   /* Nothing seen: one line under the map, not an empty state. */
   .note-t {
-    font: 11px var(--font-mono);
+    font: var(--text-110) var(--font-mono);
     fill: var(--fg-dim);
   }
 
   /* `trace ▸` on the unplanned callout -- a token, not a sentence. */
   .uc-trace-t {
-    font: 600 10px var(--font-mono);
+    font: 600 var(--text-100) var(--font-mono);
     fill: var(--accent);
     cursor: pointer;
   }

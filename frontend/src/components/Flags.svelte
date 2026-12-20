@@ -2634,7 +2634,7 @@
     resize: none;
     overflow: hidden;
     padding: var(--space-9) var(--space-12);
-    font: 12.5px/1.55 var(--font-sans);
+    font: var(--text-125)/1.55 var(--font-sans);
     color: var(--fg);
     background: color-mix(in srgb, var(--fg) 4%, transparent);
     border: var(--stroke-1) solid var(--hair-2);
@@ -2663,7 +2663,7 @@
     margin: 0;
     padding-left: var(--space-12);
     border-left: var(--stroke-2) solid var(--hair-2);
-    font: 12.5px/1.55 var(--font-sans);
+    font: var(--text-125)/1.55 var(--font-sans);
     color: var(--fg-muted);
     max-width: 72ch;
   }

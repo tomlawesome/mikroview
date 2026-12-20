@@ -172,7 +172,7 @@
     background: transparent;
     border: none;
     padding: 0;
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-dim);
     cursor: pointer;
     white-space: nowrap;
@@ -226,7 +226,7 @@
     border: 0;
     text-align: left;
     cursor: pointer;
-    font: 12px var(--font-mono);
+    font: var(--text-120) var(--font-mono);
     color: var(--fg-muted);
     padding: var(--space-6) var(--space-14);
   }
@@ -256,7 +256,7 @@
     background: none;
     border: 0;
     cursor: pointer;
-    font: 12px var(--font-mono);
+    font: var(--text-120) var(--font-mono);
     color: var(--fg-dim);
     padding: var(--space-6) var(--space-14) var(--space-6) 0;
   }
@@ -282,7 +282,7 @@
   .fpnone {
     margin: 0;
     padding: var(--space-6) var(--space-14);
-    font: 12px var(--font-mono);
+    font: var(--text-120) var(--font-mono);
     color: var(--fg-dim);
   }
 </style>

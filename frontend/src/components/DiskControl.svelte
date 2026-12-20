@@ -775,7 +775,7 @@
 
   /* The cap's own field, in the row where the figure was. */
   .oin {
-    font: 600 11px var(--font-mono);
+    font: 600 var(--text-110) var(--font-mono);
     color: var(--fg);
     background: var(--bg);
     border: var(--stroke-1) solid var(--border);

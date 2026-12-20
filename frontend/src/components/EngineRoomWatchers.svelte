@@ -1800,7 +1800,7 @@
     align-items: baseline;
   }
   .rename input {
-    font: 12px var(--font-mono);
+    font: var(--text-120) var(--font-mono);
   }
 
   .bench {

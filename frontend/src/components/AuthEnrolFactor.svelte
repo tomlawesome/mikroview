@@ -781,7 +781,7 @@
 
   /* The thread: the walk's whole shape, in the app's caption voice. */
   .thread {
-    font: 11px var(--font-mono);
+    font: var(--text-110) var(--font-mono);
     color: var(--fg-dim);
     letter-spacing: var(--tracking-06);
     margin-bottom: 26px;
@@ -881,7 +881,7 @@
 
   .key .go {
     margin-top: auto;
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-dim);
     letter-spacing: var(--tracking-06);
     padding-top: var(--space-8);
@@ -911,7 +911,7 @@
 
   .noexit {
     margin: var(--space-20) 0 0;
-    font: 10.5px/1.6 var(--font-mono);
+    font: var(--text-105)/1.6 var(--font-mono);
     color: var(--fg-dim);
     letter-spacing: var(--tracking-02);
   }

@@ -675,7 +675,7 @@
   .rng {
     background: transparent;
     border: var(--stroke-1) solid transparent;
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--o-ink3);
     padding: var(--space-3) var(--space-9);
     border-radius: var(--radius-6);
@@ -929,7 +929,7 @@
     border: var(--stroke-1) solid var(--o-grid2);
     background: transparent;
     color: var(--o-ink3);
-    font: italic 600 11px var(--font-serif-caption);
+    font: italic 600 var(--text-110) var(--font-serif-caption);
     padding: 0;
     cursor: pointer;
     line-height: 1;

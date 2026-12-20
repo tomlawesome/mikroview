@@ -209,7 +209,7 @@
     position: absolute;
     top: -20px;
     left: 0;
-    font: 600 10.5px var(--font-mono);
+    font: 600 var(--text-105) var(--font-mono);
     letter-spacing: var(--tracking-02);
     /* Matches the ring it labels (#1215 item 1), not the app's ordinary
        --accent -- the tag is part of the same spotlight, not chrome. */
@@ -264,7 +264,7 @@
   .says li {
     position: relative;
     padding-left: var(--space-14);
-    font: 400 12px/1.4 var(--font-sans);
+    font: 400 var(--text-120)/1.4 var(--font-sans);
     color: var(--fg);
     text-align: left;
   }
@@ -300,14 +300,14 @@
   }
 
   .progress {
-    font: 600 10.5px var(--font-mono);
+    font: 600 var(--text-105) var(--font-mono);
     letter-spacing: var(--tracking-10);
     color: var(--fg-muted);
     white-space: nowrap;
   }
 
   .next {
-    font: 600 11px var(--font-mono);
+    font: 600 var(--text-110) var(--font-mono);
     letter-spacing: var(--tracking-04);
     color: var(--accent);
     background: transparent;

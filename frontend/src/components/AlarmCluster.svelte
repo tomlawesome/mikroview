@@ -64,7 +64,7 @@
     background: transparent;
     border: none;
     padding: 0;
-    font: 600 12px var(--font-mono);
+    font: 600 var(--text-120) var(--font-mono);
     cursor: pointer;
   }
 

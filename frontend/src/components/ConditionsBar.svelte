@@ -390,7 +390,7 @@
     align-items: center;
     min-height: 34px;
     padding: var(--space-5) var(--space-11);
-    font: 12px var(--font-mono);
+    font: var(--text-120) var(--font-mono);
     color: var(--fg-muted);
     cursor: text;
   }
@@ -413,7 +413,7 @@
     padding: var(--space-3) var(--space-5) var(--space-3) var(--space-9);
     border-radius: var(--radius-4);
     background: var(--bg-hover);
-    font: 11px var(--font-mono);
+    font: var(--text-110) var(--font-mono);
     white-space: nowrap;
     line-height: 15px;
   }
@@ -467,7 +467,7 @@
     padding: 0;
   }
   .tok.bare .tv {
-    font: 700 11px var(--font-mono);
+    font: 700 var(--text-110) var(--font-mono);
     color: var(--fg);
     caret-color: var(--accent);
   }
@@ -477,7 +477,7 @@
     outline: none;
     padding: 0;
     min-width: 1ch;
-    font: 700 11px var(--font-mono);
+    font: 700 var(--text-110) var(--font-mono);
   }
 
   /* The list: rows of text inside the same box, under one hairline. No
@@ -492,7 +492,7 @@
     gap: var(--space-14);
     align-items: baseline;
     padding: var(--space-5) var(--space-13);
-    font: 11.5px var(--font-mono);
+    font: var(--text-115) var(--font-mono);
     color: var(--fg);
     cursor: pointer;
   }

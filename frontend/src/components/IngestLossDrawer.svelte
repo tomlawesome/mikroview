@@ -254,7 +254,7 @@
     right: 12px;
     top: 50%;
     transform: translateY(-50%);
-    font: 600 10px var(--font-mono);
+    font: 600 var(--text-100) var(--font-mono);
     letter-spacing: var(--tracking-06);
     color: inherit;
     opacity: 0.75;
@@ -345,7 +345,7 @@
     left: 12px;
     top: 50%;
     transform: translateY(-50%);
-    font: 600 10px var(--font-mono);
+    font: 600 var(--text-100) var(--font-mono);
     letter-spacing: var(--tracking-06);
     color: inherit;
     opacity: 0.75;

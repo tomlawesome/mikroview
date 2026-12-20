@@ -699,13 +699,13 @@
     display: flex;
     justify-content: space-between;
     margin-top: var(--space-2);
-    font: 9px var(--font-mono);
+    font: var(--text-90) var(--font-mono);
     color: var(--fg-dim);
   }
 
   .wstat {
     flex: none;
-    font: 11px var(--font-mono);
+    font: var(--text-110) var(--font-mono);
     color: var(--fg-dim);
     white-space: nowrap;
   }
@@ -731,7 +731,7 @@
     flex: none;
     display: flex;
     gap: var(--space-2);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-dim);
   }
 
@@ -783,7 +783,7 @@
   /* `wipe` and `csv ↓`: quiet pills, from the drawing's own `.wfence`. */
   .wpill {
     flex: none;
-    font: 600 10px var(--font-mono);
+    font: 600 var(--text-100) var(--font-mono);
     letter-spacing: var(--tracking-06);
     color: var(--fg-dim);
     background: transparent;
@@ -860,7 +860,7 @@
     border-top: var(--stroke-1) solid var(--border);
     background: none;
     color: var(--fg-dim);
-    font: 11px var(--font-mono);
+    font: var(--text-110) var(--font-mono);
     text-align: left;
     cursor: pointer;
   }

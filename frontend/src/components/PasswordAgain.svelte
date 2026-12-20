@@ -91,7 +91,7 @@
   }
 
   input {
-    font: 12px var(--font-mono);
+    font: var(--text-120) var(--font-mono);
     color: var(--fg);
     background: var(--bg);
     border: var(--stroke-1) solid var(--border);

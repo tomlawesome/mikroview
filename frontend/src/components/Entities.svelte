@@ -1286,7 +1286,7 @@
     border: none;
     border-bottom: var(--stroke-1) solid transparent;
     padding: 0 0 var(--space-2);
-    font: 500 11px var(--font-sans);
+    font: 500 var(--text-110) var(--font-sans);
     color: var(--fg-dim);
     cursor: pointer;
   }

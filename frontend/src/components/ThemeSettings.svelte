@@ -123,7 +123,7 @@
   }
   .theme b {
     padding-left: var(--space-3);
-    font: 600 13px inherit;
+    font: 600 var(--text-130) inherit;
   }
   .theme span {
     padding-left: var(--space-3);

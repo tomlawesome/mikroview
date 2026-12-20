@@ -1089,7 +1089,7 @@
   }
 
   .brhead b {
-    font: 600 11px var(--font-mono);
+    font: 600 var(--text-110) var(--font-mono);
     color: var(--fg);
   }
 
@@ -1144,7 +1144,7 @@
     margin: var(--space-4) 0 0;
     max-height: 420px;
     overflow: auto;
-    font: 12px/1.5 var(--font-mono);
+    font: var(--text-120)/1.5 var(--font-mono);
     color: var(--fg-muted);
     background: var(--bg-elevated);
     border: var(--stroke-1) solid var(--border);

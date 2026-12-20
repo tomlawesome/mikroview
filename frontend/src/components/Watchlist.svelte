@@ -2202,7 +2202,7 @@
   }
 
   .wchip2 {
-    font: 600 10.5px var(--font-mono);
+    font: 600 var(--text-105) var(--font-mono);
     color: var(--marked);
     border: var(--stroke-1) solid color-mix(in srgb, var(--marked) 40%, transparent);
     background: color-mix(in srgb, var(--marked) 10%, transparent);

@@ -958,7 +958,7 @@
     background: var(--bg-elevated);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-7);
-    font: 12px var(--font-mono);
+    font: var(--text-120) var(--font-mono);
     color: var(--fg-muted);
     cursor: pointer;
     /* #1246: the token menu hangs off the box's own left edge. */
@@ -1082,7 +1082,7 @@
      rather than repeated on every row. */
   .tm-crumb {
     padding: var(--space-4) var(--space-14) var(--space-6);
-    font: 500 9px var(--font-mono);
+    font: 500 var(--text-90) var(--font-mono);
     letter-spacing: var(--tracking-08);
     color: var(--fg-dim);
     border-bottom: var(--stroke-1) solid var(--border);
@@ -1107,7 +1107,7 @@
   }
 
   .tm-name {
-    font: 12px var(--font-mono);
+    font: var(--text-120) var(--font-mono);
     color: var(--fg-muted);
   }
 
@@ -1117,7 +1117,7 @@
   }
 
   .tm-hint {
-    font: 10.5px var(--font-sans);
+    font: var(--text-105) var(--font-sans);
     color: var(--fg-dim);
   }
 
@@ -1136,7 +1136,7 @@
   .tm-typed {
     margin: 0;
     padding: var(--space-6) var(--space-14) var(--space-2);
-    font: 10.5px var(--font-sans);
+    font: var(--text-105) var(--font-sans);
     color: var(--fg-dim);
   }
 
@@ -1183,7 +1183,7 @@
     background: transparent;
     border: none;
     padding: 0;
-    font: 500 11px var(--font-sans);
+    font: 500 var(--text-110) var(--font-sans);
     color: var(--fg-dim);
     cursor: pointer;
   }
@@ -1203,7 +1203,7 @@
   }
 
   .reach {
-    font: 400 10.5px var(--font-sans);
+    font: 400 var(--text-105) var(--font-sans);
     color: var(--fg-dim);
     margin-left: var(--space-2);
   }
@@ -1380,7 +1380,7 @@
     border-bottom: var(--stroke-1) solid var(--hair-2);
     border-radius: 0;
     padding: var(--space-1) var(--space-2) var(--space-3);
-    font: 12px var(--font-mono);
+    font: var(--text-120) var(--font-mono);
     /* Compact by design (#683, round 29's "one quiet row ... fits on one
        line at 1600px wide") -- a filled field shows its own short value
        (a device name, "drop", "DE"), not prose, so a value that's still

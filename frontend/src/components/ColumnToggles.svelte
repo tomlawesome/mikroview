@@ -96,7 +96,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-5);
-    font: 12px var(--font-mono);
+    font: var(--text-120) var(--font-mono);
     color: var(--fg-muted);
     cursor: pointer;
     white-space: nowrap;
@@ -124,14 +124,14 @@
     margin-top: var(--space-4);
     padding-top: var(--space-6);
     border-top: var(--stroke-1) solid var(--border);
-    font: 500 9px var(--font-mono);
+    font: 500 var(--text-90) var(--font-mono);
     letter-spacing: var(--tracking-10);
     color: var(--fg-dim);
   }
 
   .col-toggle.touch {
     min-height: 44px;
-    font: 14px var(--font-sans);
+    font: var(--text-140) var(--font-sans);
     color: var(--fg);
   }
 

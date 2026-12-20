@@ -55,7 +55,7 @@
 .wiz .body.wide h3 .sel select { position: absolute; inset: 0; opacity: 0; cursor: pointer; font: inherit; }
 .wiz .body.wide .hint { max-width: 900px; }
 .wiz .body.wide .hint b { color: var(--fg); font-weight: 500; }
-.wiz .body.wide .vline { margin: 0; font: 11.5px var(--font-mono); color: var(--fg-dim); }
+.wiz .body.wide .vline { margin: 0; font: var(--text-115) var(--font-mono); color: var(--fg-dim); }
 .wiz .body.wide .vline b { color: var(--fg-muted); font-weight: 500; }
 .wiz .body.wide .col { min-height: 0; display: flex; flex-direction: column; gap: var(--space-10); }
 .wiz .body.wide .col.left { overflow-y: auto; padding-right: var(--space-4); gap: var(--space-8); }
@@ -71,7 +71,7 @@
 .wiz .body.wide .lcard h4 { margin: 0; font-size: 14.5px; font-weight: 600; color: var(--fg); white-space: nowrap; }
 .wiz .body.wide .lcard.off h4 { color: var(--fg-muted); font-weight: 500; }
 .wiz .body.wide .lcard .top .seg { margin-left: auto; }
-.wiz .body.wide .lcard .factsrow { font: 11.5px var(--font-mono); color: var(--fg-dim); margin-top: -3px; }
+.wiz .body.wide .lcard .factsrow { font: var(--text-115) var(--font-mono); color: var(--fg-dim); margin-top: -3px; }
 .wiz .body.wide .lcard .factsrow b { color: var(--fg-muted); font-weight: 500; }
 .wiz .body.wide .lcard .guide { margin: 0; font-size: var(--text-125); line-height: 1.5; color: var(--fg-muted); }
 .wiz .body.wide .lcard .guide b { color: var(--fg); font-weight: 500; }
@@ -96,7 +96,7 @@
 .wiz .body.wide details.more summary::-webkit-details-marker { display: none; }
 .wiz .body.wide details.more summary::before { content: '▸'; color: var(--fg-dim); font-size: var(--text-110); }
 .wiz .body.wide details[open].more summary::before { content: '▾'; }
-.wiz .body.wide details.more summary .cat { margin-left: auto; font: 11px var(--font-mono); color: var(--fg-dim); }
+.wiz .body.wide details.more summary .cat { margin-left: auto; font: var(--text-110) var(--font-mono); color: var(--fg-dim); }
 .wiz .body.wide details.more ul { margin: var(--space-8) 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-4); }
 .wiz .body.wide details.more li { font-size: var(--text-120); line-height: 1.45; color: var(--fg-dim); display: grid; grid-template-columns: 170px 1fr; gap: var(--space-10); }
 .wiz .body.wide details.more li b { color: var(--fg-muted); font-weight: 500; }
@@ -105,7 +105,7 @@
 .wiz .body.wide .blockhead { display: flex; align-items: baseline; gap: var(--space-10); }
 .wiz .body.wide .blockhead h5 { margin: 0; font-size: var(--text-130); font-weight: 600; color: var(--fg); }
 .wiz .body.wide .blockhead .n { font-size: var(--text-120); color: var(--fg-muted); }
-.wiz .body.wide .blockhead .live { margin-left: auto; font: 11px var(--font-mono); color: var(--now); white-space: nowrap; }
+.wiz .body.wide .blockhead .live { margin-left: auto; font: var(--text-110) var(--font-mono); color: var(--now); white-space: nowrap; }
 .wiz.page .body.wide pre { font-size: var(--text-115); line-height: 1.55; user-select: text; }
 .wiz.page .body.wide pre.script { max-height: 198px; overflow-y: auto; flex-shrink: 0; }
 .wiz .body.wide .sec { color: var(--fg-dim); user-select: none; }
