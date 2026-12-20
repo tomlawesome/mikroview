@@ -34,7 +34,7 @@
     box-shadow: 0 8px 24px var(--shadow-menu);
     font-size: 13px;
     pointer-events: none;
-    animation: toast-fade 1.5s ease forwards;
+    animation: toast-fade 1.5s var(--ease-default) forwards;
   }
 
   /* Dismissal itself is driven by toastState's timer (the message

@@ -40,7 +40,7 @@
     display: flex;
     align-items: center;
     gap: 14px;
-    animation: fade-in 0.3s ease-out both;
+    animation: fade-in var(--motion-300) var(--ease-out) both;
   }
 
   .bar {
@@ -48,7 +48,7 @@
     border-radius: 4px;
     background: linear-gradient(90deg, var(--bg-hover) 25%, var(--border) 50%, var(--bg-hover) 75%);
     background-size: 200% 100%;
-    animation: shimmer 1.6s ease-in-out infinite;
+    animation: shimmer 1.6s var(--ease-in-out) infinite;
   }
 
   .bar-a {

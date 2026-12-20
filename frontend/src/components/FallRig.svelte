@@ -904,7 +904,7 @@
   @media (prefers-reduced-motion: no-preference) {
     .nowline,
     .now-dot {
-      animation: fall-pulse 1.4s ease-in-out infinite;
+      animation: fall-pulse 1.4s var(--ease-in-out) infinite;
     }
   }
   @keyframes fall-pulse {

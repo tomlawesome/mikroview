@@ -4879,7 +4879,7 @@
      carries no style of its own -- what the mark looks like is the road
      ink and weight the building's paint already sets. */
   .halo {
-    animation: halo 1.6s ease-in-out infinite;
+    animation: halo 1.6s var(--ease-in-out) infinite;
   }
 
   @keyframes halo {
@@ -4903,12 +4903,12 @@
      does not animate; only the rim and the glow do, and neither ever
      moves the hue. */
   .mk-spike-rim {
-    animation: mk-spike-rim 2s ease-in-out infinite;
+    animation: mk-spike-rim 2s var(--ease-in-out) infinite;
   }
 
   .mk-spike-glow {
     filter: blur(3px);
-    animation: mk-spike-glow 2s ease-in-out infinite;
+    animation: mk-spike-glow 2s var(--ease-in-out) infinite;
   }
 
   @keyframes mk-spike-rim {
@@ -5512,7 +5512,7 @@
 
   .flow {
     stroke-dasharray: 7 11;
-    animation: flow 1.5s linear infinite;
+    animation: flow 1.5s var(--ease-linear) infinite;
   }
 
   /* Standing on a building (#868): a strand's own direction reverses
@@ -5532,7 +5532,7 @@
    * -- the owner's verdict on the mockup's dashed "current" lines was
    * that they made the river read as a road. */
   .ripple {
-    animation: ripple-drift 15s ease-in-out infinite alternate;
+    animation: ripple-drift 15s var(--ease-in-out) infinite alternate;
   }
 
   @keyframes ripple-drift {
@@ -5542,7 +5542,7 @@
   }
 
   .lamp {
-    animation: lamp 3.4s ease-in-out infinite;
+    animation: lamp 3.4s var(--ease-in-out) infinite;
   }
 
   @keyframes lamp {

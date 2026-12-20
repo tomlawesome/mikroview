@@ -729,7 +729,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    animation: rise 0.3s ease-out;
+    animation: rise var(--motion-300) var(--ease-out);
   }
 
   @keyframes rise {
@@ -748,7 +748,7 @@
     box-shadow:
       0 0 14px color-mix(in srgb, var(--now) 22%, transparent),
       inset 0 0 10px color-mix(in srgb, var(--now) 6%, transparent);
-    animation: kindle 0.5s ease-out;
+    animation: kindle 0.5s var(--ease-out);
   }
 
   .wm {
@@ -781,15 +781,15 @@
   }
 
   .screen.reverse .wm-box {
-    animation: box-strike 420ms linear both;
+    animation: box-strike 420ms var(--ease-linear) both;
   }
 
   .screen.reverse .col {
-    animation: rise 300ms ease-out 240ms backwards;
+    animation: rise var(--motion-300) var(--ease-out) 240ms backwards;
   }
 
   .screen.reverse :global(.fullfall) {
-    animation: fade 700ms ease-out 240ms backwards;
+    animation: fade 700ms var(--ease-out) 240ms backwards;
   }
 
   @keyframes box-strike {
@@ -831,7 +831,7 @@
     .screen.reverse .wm-box,
     .screen.reverse .col,
     .screen.reverse :global(.fullfall) {
-      animation: fade 200ms linear backwards !important;
+      animation: fade var(--motion-200) var(--ease-linear) backwards !important;
     }
   }
 
@@ -991,8 +991,8 @@
     text-align: center;
     overflow: hidden;
     animation:
-      error-room 220ms cubic-bezier(0.2, 0, 0, 1),
-      fade 220ms ease-out 100ms backwards;
+      error-room var(--motion-220) cubic-bezier(0.2, 0, 0, 1),
+      fade var(--motion-220) var(--ease-out) 100ms backwards;
   }
 
   @keyframes error-room {
@@ -1020,7 +1020,7 @@
     top: 0;
     width: 100%;
     pointer-events: none;
-    animation: ghost-out 120ms linear forwards;
+    animation: ghost-out var(--motion-120) var(--ease-linear) forwards;
   }
 
   @keyframes ghost-out {
@@ -1030,7 +1030,7 @@
   }
 
   .form-body.entering > :not(.error) {
-    animation: fade 220ms ease-out 120ms backwards;
+    animation: fade var(--motion-220) var(--ease-out) 120ms backwards;
   }
 
   /* The round-29 scene's Enter: a quiet outlined pill, centred -- not a
@@ -1049,8 +1049,8 @@
     font-size: 13px;
     cursor: pointer;
     transition:
-      opacity 120ms linear,
-      border-color 120ms linear;
+      opacity var(--motion-120) var(--ease-linear),
+      border-color var(--motion-120) var(--ease-linear);
   }
 
   .submit-btn:hover {

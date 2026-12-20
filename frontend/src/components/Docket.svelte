@@ -198,8 +198,8 @@
     padding: 4px 15px;
     cursor: pointer;
     transition:
-      color 0.15s,
-      border-color 0.15s;
+      color var(--motion-150),
+      border-color var(--motion-150);
   }
 
   .bubble:hover {

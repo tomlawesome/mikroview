@@ -181,7 +181,7 @@
   .rows-clip {
     display: grid;
     grid-template-rows: 1fr;
-    transition: grid-template-rows 180ms ease-out;
+    transition: grid-template-rows var(--motion-180) var(--ease-out);
   }
   .ingest-loss-drawer.closed .rows-clip {
     grid-template-rows: 0fr;
@@ -200,11 +200,11 @@
        -- and `details` gets it too, which clipping never gave it.
        Delayed to the end of the fold so the collapse still animates. */
     visibility: visible;
-    transition: visibility 0s linear 0s;
+    transition: visibility 0s var(--ease-linear) 0s;
   }
   .ingest-loss-drawer.closed .rows {
     visibility: hidden;
-    transition: visibility 0s linear 180ms;
+    transition: visibility 0s var(--ease-linear) 180ms;
   }
 
   .banner {
@@ -275,7 +275,7 @@
     position: relative;
     height: 2px;
     background: var(--border);
-    transition: background-color 180ms ease-out;
+    transition: background-color var(--motion-180) var(--ease-out);
   }
   .ingest-loss-drawer.closed .line {
     background: var(--worst-color);
@@ -317,7 +317,7 @@
     border-left: 5px solid transparent;
     border-right: 5px solid transparent;
     border-bottom: 6px solid var(--fg-dim);
-    transition: border-color 120ms ease-out;
+    transition: border-color var(--motion-120) var(--ease-out);
   }
   .handle:hover .handle-mark {
     border-bottom-color: var(--fg);

@@ -113,7 +113,7 @@
     height: 13px;
     border-radius: 2px;
     background: var(--fall-accept);
-    animation: fall 5.5s linear infinite;
+    animation: fall 5.5s var(--ease-linear) infinite;
   }
 
   .fullfall i.r {

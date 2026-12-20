@@ -924,7 +924,7 @@
 
   .chev {
     color: var(--fg-muted);
-    transition: transform 0.12s ease;
+    transition: transform var(--motion-120) var(--ease-default);
     display: inline-block;
   }
 
@@ -1381,9 +1381,9 @@
     .row :global(.edit-btn),
     .row :global(.investigate) {
       transition:
-        color 0.12s ease,
-        background-color 0.12s ease,
-        border-color 0.12s ease;
+        color var(--motion-120) var(--ease-default),
+        background-color var(--motion-120) var(--ease-default),
+        border-color var(--motion-120) var(--ease-default);
     }
   }
 </style>

@@ -727,8 +727,8 @@
     cursor: pointer;
     text-align: center;
     transition:
-      border-color 0.15s,
-      color 0.15s;
+      border-color var(--motion-150),
+      color var(--motion-150);
   }
 
   /* :not(:disabled) only to outweigh the generic button:hover rule
@@ -836,7 +836,7 @@
     flex: none;
     border-radius: 50%;
     background: var(--fg-muted);
-    animation: pulse 1.8s ease-in-out infinite;
+    animation: pulse 1.8s var(--ease-in-out) infinite;
   }
 
   @keyframes pulse {

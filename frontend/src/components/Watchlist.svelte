@@ -2224,7 +2224,7 @@
     font-size: 13px;
     padding: 4px 8px;
     cursor: pointer;
-    transition: transform 0.2s;
+    transition: transform var(--motion-200);
   }
 
   .openc[aria-expanded='true'] {

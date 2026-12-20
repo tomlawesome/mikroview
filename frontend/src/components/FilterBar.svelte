@@ -1052,7 +1052,7 @@
     z-index: 40;
     box-shadow: 0 10px 30px var(--shadow-menu);
     cursor: default;
-    animation: tm-in 0.16s ease-out;
+    animation: tm-in 0.16s var(--ease-out);
   }
 
   /* A value is one short word; only the field menu carries hints wide
@@ -1319,7 +1319,7 @@
     padding: 6px 4px 8px;
     gap: 6px;
     align-items: flex-end;
-    animation: unfurl 0.35s ease-out;
+    animation: unfurl var(--motion-350) var(--ease-out);
     transform-origin: right center;
   }
 
