@@ -557,13 +557,13 @@
     height: 4px;
     border-radius: 2px;
     background: var(--border);
-    margin: 0 auto 14px;
+    margin: 0 auto var(--space-14);
   }
 
   .header {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-10);
   }
 
   .time {
@@ -583,11 +583,11 @@
     font-size: 12px;
     /* 44px minimum touch target extends past the visible box via padding
        rather than growing the icon itself. */
-    padding: 8px;
+    padding: var(--space-8);
   }
 
   .title {
-    margin: 10px 0 14px;
+    margin: var(--space-10) 0 var(--space-14);
     font-family: var(--font-mono);
     font-size: 15px;
     font-weight: 600;
@@ -597,7 +597,7 @@
 
   .title .arrow {
     color: var(--fg-dim);
-    margin: 0 2px;
+    margin: 0 var(--space-2);
   }
 
   /* #438: the country flag in the summary title is now a click-to-filter
@@ -624,8 +624,8 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 12px;
-    padding: 9px 0;
+    gap: var(--space-12);
+    padding: var(--space-9) 0;
     border-bottom: 1px solid var(--border);
     font-size: 13.5px;
     /* 44px minimum touch target for the tappable rows below. */
@@ -647,7 +647,7 @@
   .v-group {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-6);
   }
 
   .v.accent {
@@ -678,7 +678,7 @@
   }
 
   .natsection {
-    padding: 10px 0 12px;
+    padding: var(--space-10) 0 var(--space-12);
     border-bottom: 1px solid var(--border);
     font-size: 13px;
   }
@@ -686,8 +686,8 @@
   .natsection-header {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-bottom: 8px;
+    gap: var(--space-8);
+    margin-bottom: var(--space-8);
   }
 
   .natsection-title {
@@ -703,7 +703,7 @@
     font-family: var(--font-mono);
     font-size: 10px;
     letter-spacing: 0.02em;
-    padding: 1px 6px;
+    padding: var(--space-1) var(--space-6);
     border-radius: 4px;
     color: var(--fg-muted);
     border: 1px solid var(--border);
@@ -718,7 +718,7 @@
   button.v {
     background: none;
     border: none;
-    padding: 6px 0;
+    padding: var(--space-6) 0;
     font-size: 13.5px;
   }
 
@@ -732,7 +732,7 @@
   .line-detail {
     flex: none;
     width: 320px;
-    margin-left: 12px;
+    margin-left: var(--space-12);
     min-height: 0;
     display: flex;
     flex-direction: column;
@@ -749,8 +749,8 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 12px 16px 16px;
+    gap: var(--space-14);
+    padding: var(--space-12) var(--space-16) var(--space-16);
     animation: ld-slide 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.15);
   }
 
@@ -776,7 +776,7 @@
   .ih {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-2);
     height: 26px;
   }
 
@@ -822,7 +822,7 @@
   .iact b {
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: var(--space-9);
     font-size: 24px;
     line-height: 1.1;
     font-weight: 700;
@@ -844,7 +844,7 @@
 
   .iact .m {
     display: block;
-    margin-top: 5px;
+    margin-top: var(--space-5);
     font-family: var(--font-mono);
     font-size: 12px;
     font-weight: 400;
@@ -854,7 +854,7 @@
   .iwhere {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: var(--space-7);
     margin-top: -4px;
     font-size: 12.5px;
     font-weight: 500;
@@ -899,8 +899,8 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 12px 14px 12px 38px;
+    gap: var(--space-10);
+    padding: var(--space-12) var(--space-14) var(--space-12) 38px;
     border-radius: 12px;
     border: 1px solid var(--border);
   }
@@ -934,7 +934,7 @@
     display: grid;
     grid-template-columns: 1fr auto;
     align-items: baseline;
-    row-gap: 1px;
+    row-gap: var(--space-1);
   }
 
   .rend b {
@@ -975,7 +975,7 @@
   .rmid {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     height: 20px;
     font-size: 12px;
     font-weight: 500;
@@ -984,7 +984,7 @@
 
   .line-detail .rows {
     flex: none;
-    padding: 0 12px;
+    padding: 0 var(--space-12);
     border-radius: 12px;
     border: 1px solid var(--border);
   }
@@ -1018,7 +1018,7 @@
   .iflags {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-6);
   }
 
   .iraw small,
@@ -1046,12 +1046,12 @@
     margin-top: auto;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .btn {
     height: 30px;
-    padding: 0 12px;
+    padding: 0 var(--space-12);
     border-radius: 8px;
     border: 1px solid var(--border);
     background: transparent;

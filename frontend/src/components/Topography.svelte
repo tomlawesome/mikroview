@@ -7870,7 +7870,7 @@
     left: 0;
     z-index: 2;
     margin: 0;
-    padding: 8px 16px;
+    padding: var(--space-8) var(--space-16);
     font-size: 12.5px;
     color: var(--fg-muted);
   }
@@ -7896,7 +7896,7 @@
   .crumb .path {
     display: flex;
     flex-wrap: wrap;
-    gap: 11px;
+    gap: var(--space-11);
     align-items: baseline;
     font-size: 18px;
     font-weight: 550;
@@ -7947,7 +7947,7 @@
   .crumb .sub {
     font-size: 11px;
     color: var(--fg-dim);
-    margin-top: 3px;
+    margin-top: var(--space-3);
   }
 
   .crumb .sub b {
@@ -7964,7 +7964,7 @@
     left: 26px;
     z-index: 2;
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
     /* The row stops short of the altitude slider (#1136). Both are
        absolute on the same bottom line, and the slider is centred on
        the stage and about 274px wide (CLIENTS + track + STREET), so
@@ -7985,7 +7985,7 @@
   .nmk {
     display: inline-flex;
     align-items: center;
-    padding: 3px 2px;
+    padding: var(--space-3) var(--space-2);
     font: 600 10.5px var(--font-mono);
     letter-spacing: 0.04em;
     color: var(--accept);
@@ -8035,8 +8035,8 @@
     z-index: 3;
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    padding: 4px 9px;
+    gap: var(--space-7);
+    padding: var(--space-4) var(--space-9);
     border: 1px solid var(--border);
     border-radius: 999px;
     background: var(--bg-elevated);
@@ -8573,7 +8573,7 @@
     bottom: 34px;
     z-index: 3;
     width: 288px;
-    padding: 9px 12px;
+    padding: var(--space-9) var(--space-12);
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: 10px;
@@ -8595,7 +8595,7 @@
   .card .t {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .card .t .n {
@@ -8605,7 +8605,7 @@
   }
 
   .card .t .n small {
-    margin-left: 6px;
+    margin-left: var(--space-6);
     font: 10.5px var(--font-mono);
     color: var(--fg-dim);
   }
@@ -8630,7 +8630,7 @@
   }
 
   .card .s {
-    margin-top: 3px;
+    margin-top: var(--space-3);
     color: var(--fg-muted);
   }
 
@@ -8651,7 +8651,7 @@
     height: 3px;
     border-radius: 2px;
     vertical-align: middle;
-    margin-right: 6px;
+    margin-right: var(--space-6);
   }
 
   .card .sw.dk {
@@ -8710,13 +8710,13 @@
      lines, and the reach's port table before it. */
   .card table {
     width: 100%;
-    margin-top: 6px;
+    margin-top: var(--space-6);
     border-collapse: collapse;
     font: 10.5px var(--font-mono);
   }
 
   .card th {
-    padding: 0 0 3px;
+    padding: 0 0 var(--space-3);
     border-bottom: 1px solid var(--hair-2);
     font: 600 9px var(--font-mono);
     letter-spacing: 0.1em;
@@ -8725,7 +8725,7 @@
   }
 
   .card td {
-    padding: 2px 0;
+    padding: var(--space-2) 0;
     color: var(--fg-muted);
   }
 
@@ -8773,7 +8773,7 @@
   }
 
   .line-card .totals {
-    margin-top: 6px;
+    margin-top: var(--space-6);
   }
 
   /* The tcp-versus-udp picture: the totals line drawn as one bar, so the
@@ -8782,7 +8782,7 @@
   .line-card .protobar {
     display: flex;
     height: 3px;
-    margin-top: 5px;
+    margin-top: var(--space-5);
     border-radius: 2px;
     overflow: hidden;
     background: var(--hair);
@@ -8813,7 +8813,7 @@
      reads the same on either side of the altitude slider (#1016). */
   .card tr.actrow td,
   .card tr.formrow td {
-    padding: 2px 0 8px;
+    padding: var(--space-2) 0 var(--space-8);
   }
 
   .card .linkact {
@@ -8834,8 +8834,8 @@
      it happens to sit under. Dim rather than accent: it is the
      deliberate one, never the one the eye lands on first. */
   .card .allof {
-    margin-top: 6px;
-    padding-top: 6px;
+    margin-top: var(--space-6);
+    padding-top: var(--space-6);
     border-top: 1px solid var(--hair-2);
   }
 
@@ -8853,8 +8853,8 @@
   }
 
   .card .quote {
-    margin-top: 5px;
-    padding: 5px 8px;
+    margin-top: var(--space-5);
+    padding: var(--space-5) var(--space-8);
     border-left: 2px solid var(--hair-2);
     color: var(--fg);
     font: italic 11px var(--font-sans);
@@ -8862,10 +8862,10 @@
 
   .card .acts {
     display: flex;
-    gap: 12px;
+    gap: var(--space-12);
     flex-wrap: wrap;
-    margin-top: 8px;
-    padding-top: 7px;
+    margin-top: var(--space-8);
+    padding-top: var(--space-7);
     border-top: 1px solid var(--hair-2);
   }
 
@@ -8896,12 +8896,12 @@
   }
 
   .card .form {
-    margin-top: 7px;
+    margin-top: var(--space-7);
   }
 
   .card .form label {
     display: block;
-    margin-bottom: 3px;
+    margin-bottom: var(--space-3);
     font: 600 9px var(--font-mono);
     letter-spacing: 0.1em;
     color: var(--fg-dim);
@@ -8909,7 +8909,7 @@
 
   .card .form input {
     width: 100%;
-    padding: 5px 8px;
+    padding: var(--space-5) var(--space-8);
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: 6px;
@@ -8925,8 +8925,8 @@
   .card .form label.both {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin-top: 7px;
+    gap: var(--space-6);
+    margin-top: var(--space-7);
     letter-spacing: 0.04em;
     color: var(--fg-muted);
   }
@@ -8938,13 +8938,13 @@
 
   .card .form .btns {
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
     align-items: center;
-    margin-top: 7px;
+    margin-top: var(--space-7);
   }
 
   .card .form .go {
-    padding: 4px 12px;
+    padding: var(--space-4) var(--space-12);
     border-radius: 999px;
     border: 1px solid var(--border);
     background: var(--bg-elevated);
@@ -8990,7 +8990,7 @@
     width: 330px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-10);
     max-height: calc(100% - 130px);
     overflow-y: auto;
   }
@@ -9000,10 +9000,10 @@
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: 12px;
-    padding: 14px 16px;
+    padding: var(--space-14) var(--space-16);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .portpanel h4 {
@@ -9023,12 +9023,12 @@
   .pchip {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-8);
     text-align: left;
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: 8px;
-    padding: 7px 10px;
+    padding: var(--space-7) var(--space-10);
     font-size: 12px;
     color: var(--fg-muted);
     cursor: pointer;
@@ -9054,7 +9054,7 @@
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: 8px;
-    padding: 7px 10px;
+    padding: var(--space-7) var(--space-10);
     font-size: 12px;
     color: var(--fg);
   }
@@ -9068,7 +9068,7 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-6);
     font-size: 11px;
     color: var(--fg-dim);
   }
@@ -9077,7 +9077,7 @@
     background: transparent;
     border: 1px solid var(--border);
     border-radius: 999px;
-    padding: 3px 10px;
+    padding: var(--space-3) var(--space-10);
     font-size: 11px;
     color: var(--fg-muted);
     cursor: pointer;
@@ -9091,14 +9091,14 @@
   .cmdtabs {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-6);
   }
 
   .ctab {
     background: transparent;
     border: 1px solid var(--border);
     border-radius: 7px;
-    padding: 4px 10px;
+    padding: var(--space-4) var(--space-10);
     font-size: 11.5px;
     color: var(--fg-muted);
     cursor: pointer;
@@ -9128,7 +9128,7 @@
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: 8px;
-    padding: 10px 12px;
+    padding: var(--space-10) var(--space-12);
     font-family: var(--font-mono);
     font-size: 11px;
     line-height: 1.55;
@@ -9154,7 +9154,7 @@
     background: transparent;
     border: 1px solid var(--border);
     border-radius: 7px;
-    padding: 4px 12px;
+    padding: var(--space-4) var(--space-12);
     font-size: 11px;
     color: var(--fg-muted);
     cursor: pointer;
@@ -9506,7 +9506,7 @@
     right: 26px;
     z-index: 6;
     display: flex;
-    gap: 12px;
+    gap: var(--space-12);
   }
 
   .dial {
@@ -9592,7 +9592,7 @@
     position: absolute;
     top: 100%;
     right: 0;
-    margin-top: 6px;
+    margin-top: var(--space-6);
     z-index: 7;
     min-width: 220px;
     max-width: 320px;
@@ -9602,12 +9602,12 @@
     border: 1px solid var(--hair-2);
     border-radius: 10px;
     box-shadow: 0 14px 36px var(--shadow-menu);
-    padding: 4px;
+    padding: var(--space-4);
   }
 
   .dp-zero {
     margin: 0;
-    padding: 10px 12px;
+    padding: var(--space-10) var(--space-12);
     font-size: 11.5px;
     color: var(--fg-muted);
   }
@@ -9617,12 +9617,12 @@
   .dp-row {
     display: flex;
     align-items: baseline;
-    gap: 6px;
+    gap: var(--space-6);
     width: 100%;
     background: none;
     border: none;
     border-radius: 6px;
-    padding: 6px 8px;
+    padding: var(--space-6) var(--space-8);
     font-size: 11.5px;
     color: var(--fg);
     text-align: left;
@@ -9779,7 +9779,7 @@
     z-index: 2;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-10);
     font: 500 9px var(--font-mono);
     letter-spacing: 0.12em;
     text-transform: uppercase;
@@ -10180,12 +10180,12 @@
     max-width: 250px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-4);
     background: var(--bg-veil);
     backdrop-filter: blur(10px);
     border: 1px solid var(--hair-2);
     border-radius: 10px;
-    padding: 12px 14px;
+    padding: var(--space-12) var(--space-14);
     box-shadow: 0 14px 36px var(--shadow-menu);
   }
 
@@ -10210,7 +10210,7 @@
   }
 
   .nc-addr {
-    margin-left: 8px;
+    margin-left: var(--space-8);
     font-family: var(--font-mono);
     font-size: 10.5px;
     color: var(--fg-dim);
@@ -10235,17 +10235,17 @@
   }
 
   .nc-acts {
-    margin-top: 6px;
+    margin-top: var(--space-6);
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .nc-act {
     background: none;
     border: 1px solid var(--hair-2);
     border-radius: 999px;
-    padding: 3px 10px;
+    padding: var(--space-3) var(--space-10);
     font-size: 10.5px;
     font-weight: 600;
     color: var(--accent);
@@ -10262,9 +10262,9 @@
      `.pill.p.on` and `.pill.p.edit`. */
   .pill {
     display: inline-flex;
-    gap: 6px;
+    gap: var(--space-6);
     align-items: center;
-    padding: 3px 11px 3px 9px;
+    padding: var(--space-3) var(--space-11) var(--space-3) var(--space-9);
     border: 1px solid var(--hair-2);
     border-radius: 999px;
     background: transparent;
@@ -10291,7 +10291,7 @@
   .pill.p.on em {
     font-style: normal;
     color: var(--fg-dim);
-    margin-left: 4px;
+    margin-left: var(--space-4);
   }
 
   /* The ✕ is its own control, not a hot corner of the pill: clearing a
@@ -10322,7 +10322,7 @@
   .pill.p.edit {
     cursor: default;
     gap: 0;
-    padding: 3px 10px 3px 9px;
+    padding: var(--space-3) var(--space-10) var(--space-3) var(--space-9);
     color: var(--fg-dim);
     border-color: color-mix(in srgb, var(--accent) 55%, transparent);
     background: color-mix(in srgb, var(--accent) 8%, transparent);
@@ -10338,11 +10338,11 @@
   .pill.p.edit .seg {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-2);
   }
 
   .pill.p.edit .ports {
-    margin-left: 6px;
+    margin-left: var(--space-6);
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -10350,7 +10350,7 @@
   .pill.p.edit .chip {
     background: none;
     border: 0;
-    padding: 1px 6px;
+    padding: var(--space-1) var(--space-6);
     border-radius: 999px;
     color: var(--fg-dim);
     font: 600 10.5px var(--font-mono);
@@ -10368,17 +10368,17 @@
   }
 
   .pill.p.edit .chip-none {
-    padding: 1px 6px;
+    padding: var(--space-1) var(--space-6);
     color: var(--fg-dim);
     font-style: italic;
   }
 
   .pill.p.edit .typed {
     width: 84px;
-    margin-left: 4px;
+    margin-left: var(--space-4);
     background: transparent;
     border: 0;
-    padding: 1px 4px;
+    padding: var(--space-1) var(--space-4);
     font: 600 10.5px var(--font-mono);
     letter-spacing: 0.04em;
     color: var(--fg);
@@ -10402,7 +10402,7 @@
     width: 1px;
     height: 12px;
     background: var(--hair-2);
-    margin: 0 8px;
+    margin: 0 var(--space-8);
   }
 
   /* Both tools swap the legend for their own entries, and the map has
@@ -10416,7 +10416,7 @@
     right: 120px;
     z-index: 2;
     display: flex;
-    gap: 15px;
+    gap: var(--space-15);
     align-items: center;
     font: 9.5px var(--font-mono);
     color: var(--fg-dim);
@@ -10426,7 +10426,7 @@
 
   .map-legend span {
     display: inline-flex;
-    gap: 5px;
+    gap: var(--space-5);
     align-items: center;
   }
 

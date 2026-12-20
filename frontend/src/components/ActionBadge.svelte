@@ -32,7 +32,7 @@
 <style>
   /* #685: the ratified round-29 table (the-whole.html, #s5) draws these
      small and flat -- `.badge { font: 700 10px var(--mono); border-radius:
-     4px; padding: 0 6px; letter-spacing: 0.06em; }` -- against rows that
+     4px; padding: 0 var(--space-6); letter-spacing: 0.06em; }` -- against rows that
      "go quiet, no full-row action washes". This was bigger (12.5px, 3px
      8px padding) and read as the loudest thing on the page; matched to
      the mockup's own numbers. Colors are untouched -- the accept/drop/
@@ -42,7 +42,7 @@
     display: inline-block;
     font: 700 10px var(--font-mono);
     letter-spacing: 0.06em;
-    padding: 0 6px;
+    padding: 0 var(--space-6);
     border-radius: 4px;
     white-space: nowrap;
   }

@@ -95,7 +95,7 @@
   .col-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: var(--space-5);
     font: 12px var(--font-mono);
     color: var(--fg-muted);
     cursor: pointer;
@@ -121,8 +121,8 @@
      panel) the caller wraps this in. */
   .col-group-heading {
     flex-basis: 100%;
-    margin-top: 4px;
-    padding-top: 6px;
+    margin-top: var(--space-4);
+    padding-top: var(--space-6);
     border-top: 1px solid var(--border);
     font: 500 9px var(--font-mono);
     letter-spacing: 0.1em;
@@ -137,6 +137,6 @@
 
   .col-group-heading.touch {
     font-size: 11px;
-    padding-top: 10px;
+    padding-top: var(--space-10);
   }
 </style>

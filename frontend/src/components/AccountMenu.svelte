@@ -200,7 +200,7 @@
     border-radius: 999px;
     color: var(--fg-dim);
     font-size: 13px;
-    padding: 4px 12px;
+    padding: var(--space-4) var(--space-12);
     cursor: pointer;
   }
 
@@ -218,7 +218,7 @@
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: 10px;
-    padding: 6px;
+    padding: var(--space-6);
     display: flex;
     flex-direction: column;
     z-index: 40;
@@ -243,14 +243,14 @@
   .row {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-10);
     background: transparent;
     border: none;
     border-radius: 6px;
     color: var(--fg-muted);
     font-size: 13px;
     text-align: left;
-    padding: 7px 10px;
+    padding: var(--space-7) var(--space-10);
     cursor: pointer;
   }
 
@@ -280,7 +280,7 @@
   }
 
   .ver {
-    margin-left: 18px;
+    margin-left: var(--space-18);
     font-family: var(--font-mono);
     font-size: 10.5px;
     color: var(--fg-dim);
@@ -296,7 +296,7 @@
   .rule {
     height: 1px;
     background: var(--border);
-    margin: 5px 4px;
+    margin: var(--space-5) var(--space-4);
   }
 
   .on-tag {
@@ -309,7 +309,7 @@
      with the rows around it despite not being one. */
   .row-note {
     margin: 0;
-    padding: 7px 10px;
+    padding: var(--space-7) var(--space-10);
     font-size: 12px;
     line-height: 1.5;
     color: var(--fg-dim);
@@ -318,6 +318,6 @@
   .err {
     color: var(--alarm);
     font-size: 12px;
-    margin: 4px 10px;
+    margin: var(--space-4) var(--space-10);
   }
 </style>

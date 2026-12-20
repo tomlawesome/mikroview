@@ -47,7 +47,7 @@
   }
   .qrnote {
     margin: 0;
-    padding: 6px;
+    padding: var(--space-6);
     font-size: 11px;
     line-height: 1.3;
     color: var(--qr-note-ink);

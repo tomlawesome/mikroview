@@ -685,7 +685,7 @@
   /* Spans every column: it is about the group, not about a field. */
   .drawer-note {
     grid-column: 1 / -1;
-    padding: 4px 10px 6px 22px;
+    padding: var(--space-4) var(--space-10) var(--space-6) var(--space-22);
     font-size: 11px;
     color: var(--fg-muted);
     border-left: 2px solid var(--accent);
@@ -763,7 +763,7 @@
        scene's own ground (#733) now that .table-wrap carries no
        separate panel tint for this to stand apart from. */
     background: var(--bg);
-    padding: 10px;
+    padding: var(--space-10);
     font-size: 12px;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -907,14 +907,14 @@
   }
 
   .empty {
-    padding: 48px 16px;
+    padding: 48px var(--space-16);
     text-align: center;
     color: var(--fg-dim);
     font-size: 15px;
   }
 
   .empty h2 {
-    margin: 0 0 8px;
+    margin: 0 0 var(--space-8);
     font-size: 17px;
     font-weight: 600;
     color: var(--fg);
@@ -934,8 +934,8 @@
   }
 
   .empty button {
-    margin-top: 14px;
-    padding: 6px 12px;
+    margin-top: var(--space-14);
+    padding: var(--space-6) var(--space-12);
     border: 1px solid var(--hair-2);
     border-radius: 6px;
     background: transparent;

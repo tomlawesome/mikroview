@@ -67,7 +67,7 @@
   }
 
   .copy-btn.flipped {
-    padding: 0 4px;
+    padding: 0 var(--space-4);
     white-space: nowrap;
     color: var(--accent);
   }

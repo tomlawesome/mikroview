@@ -36,7 +36,7 @@
   .conn {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-6);
     font-size: 11px;
     font-weight: 400;
     color: var(--fg-muted);

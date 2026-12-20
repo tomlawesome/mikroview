@@ -174,7 +174,7 @@
 
 <style>
   .gallery {
-    padding: 24px 28px 48px;
+    padding: var(--space-24) 28px 48px;
     background: var(--bg);
     color: var(--fg);
   }
@@ -188,7 +188,7 @@
 
   h1 {
     font-size: 1.1rem;
-    margin: 0 0 8px;
+    margin: 0 0 var(--space-8);
   }
 
   h2 {
@@ -196,7 +196,7 @@
     letter-spacing: 0.16em;
     text-transform: uppercase;
     color: var(--accent);
-    margin: 0 0 4px;
+    margin: 0 0 var(--space-4);
   }
 
   h3 {
@@ -204,19 +204,19 @@
     letter-spacing: 0.14em;
     text-transform: uppercase;
     color: var(--fg-muted);
-    margin: 14px 0 4px;
+    margin: var(--space-14) 0 var(--space-4);
   }
 
   section {
     margin-top: 30px;
-    padding-top: 18px;
+    padding-top: var(--space-18);
     border-top: 1px solid var(--border);
   }
 
   .note {
     color: var(--fg-muted);
     font-size: 0.78rem;
-    margin: 0 0 10px;
+    margin: 0 0 var(--space-10);
   }
 
   .sheet {

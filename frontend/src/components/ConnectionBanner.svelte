@@ -30,7 +30,7 @@
 <style>
   .banner {
     position: relative;
-    padding: 8px 16px;
+    padding: var(--space-8) var(--space-16);
     font-size: 13px;
     text-align: center;
     border-bottom: 1px solid var(--border);

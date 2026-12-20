@@ -593,7 +593,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 12px 16px;
+    padding: var(--space-12) var(--space-16);
     border-bottom: 1px solid var(--border);
     background: var(--bg-elevated);
   }
@@ -621,10 +621,10 @@
   }
 
   .body {
-    padding: 16px;
+    padding: var(--space-16);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-12);
     font-size: 13px;
     line-height: 1.55;
     color: var(--fg);
@@ -640,7 +640,7 @@
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: 4px;
-    padding: 1px 4px;
+    padding: var(--space-1) var(--space-4);
   }
 
   .muted {
@@ -655,7 +655,7 @@
 
   .error.live {
     margin: 0;
-    padding: 10px 16px 0;
+    padding: var(--space-10) var(--space-16) 0;
   }
 
   .error.live:empty {
@@ -665,11 +665,11 @@
   .warning {
     border: 1px solid var(--reject);
     border-radius: 6px;
-    padding: 10px 12px;
+    padding: var(--space-10) var(--space-12);
     background: var(--row-reject-bg);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-6);
   }
 
   .warning strong {
@@ -683,7 +683,7 @@
   .modal label {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-4);
     font-size: 12px;
     color: var(--fg-muted);
   }
@@ -692,7 +692,7 @@
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: 5px;
-    padding: 7px 9px;
+    padding: var(--space-7) var(--space-9);
     color: var(--fg);
     font-size: 13px;
     font-family: inherit;
@@ -709,8 +709,8 @@
   .codes {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 6px 14px;
-    padding: 10px 12px;
+    gap: var(--space-6) var(--space-14);
+    padding: var(--space-10) var(--space-12);
     border: 1px solid var(--border);
     border-radius: 6px;
     background: var(--bg-elevated);
@@ -734,7 +734,7 @@
     border: 1px solid var(--border);
     color: var(--fg-muted);
     border-radius: 5px;
-    padding: 6px 12px;
+    padding: var(--space-6) var(--space-12);
     font-size: 12px;
   }
 
@@ -746,15 +746,15 @@
   .pk-list {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .pk-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 10px;
-    padding: 8px 10px;
+    gap: var(--space-4) var(--space-10);
+    padding: var(--space-8) var(--space-10);
     border: 1px solid var(--border);
     border-radius: 6px;
     background: var(--bg-elevated);
@@ -763,7 +763,7 @@
   .pk-main {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     flex: 1 1 auto;
     min-width: 0;
   }
@@ -788,14 +788,14 @@
   .pk-actions {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-4);
     flex: none;
   }
 
   .pk-rename {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-6);
     flex: 1;
   }
 
@@ -826,14 +826,14 @@
     font-size: 12px;
     text-decoration: underline;
     text-underline-offset: 2px;
-    padding: 2px;
+    padding: var(--space-2);
   }
 
   .actions {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
-    padding: 12px 16px;
+    gap: var(--space-8);
+    padding: var(--space-12) var(--space-16);
     border-top: 1px solid var(--border);
     background: var(--bg-elevated);
   }
@@ -843,7 +843,7 @@
     border: 1px solid var(--border);
     color: var(--fg-muted);
     border-radius: 5px;
-    padding: 7px 14px;
+    padding: var(--space-7) var(--space-14);
     font-size: 13px;
   }
 
@@ -857,7 +857,7 @@
     border: 1px solid var(--accent);
     color: var(--bg);
     border-radius: 5px;
-    padding: 7px 14px;
+    padding: var(--space-7) var(--space-14);
     font-size: 13px;
     font-weight: 600;
   }
@@ -867,7 +867,7 @@
     border: 1px solid var(--reject);
     color: var(--bg);
     border-radius: 5px;
-    padding: 7px 14px;
+    padding: var(--space-7) var(--space-14);
     font-size: 13px;
     font-weight: 600;
   }

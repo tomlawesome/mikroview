@@ -517,7 +517,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 12px 16px;
+    padding: var(--space-12) var(--space-16);
     border-bottom: 1px solid var(--border);
     background: var(--bg-elevated);
   }
@@ -545,10 +545,10 @@
   }
 
   .body {
-    padding: 16px;
+    padding: var(--space-16);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-12);
     font-size: 13px;
     line-height: 1.55;
     color: var(--fg);
@@ -570,7 +570,7 @@
 
   .error.live {
     margin: 0;
-    padding: 10px 16px 0;
+    padding: var(--space-10) var(--space-16) 0;
   }
 
   .error.live:empty {
@@ -580,11 +580,11 @@
   .warning {
     border: 1px solid var(--reject);
     border-radius: 6px;
-    padding: 10px 12px;
+    padding: var(--space-10) var(--space-12);
     background: var(--row-reject-bg);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-6);
   }
 
   .warning strong {
@@ -598,7 +598,7 @@
   .enrol-row {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: var(--space-14);
   }
 
   .enrol-row .qrtile {
@@ -616,7 +616,7 @@
   .secretcol {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-4);
     min-width: 0;
   }
 
@@ -640,7 +640,7 @@
   .modal label {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-4);
     font-size: 12px;
     color: var(--fg-muted);
   }
@@ -649,7 +649,7 @@
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: 5px;
-    padding: 7px 9px;
+    padding: var(--space-7) var(--space-9);
     color: var(--fg);
     font-size: 13px;
     font-family: inherit;
@@ -666,8 +666,8 @@
   .codes {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 6px 14px;
-    padding: 10px 12px;
+    gap: var(--space-6) var(--space-14);
+    padding: var(--space-10) var(--space-12);
     border: 1px solid var(--border);
     border-radius: 6px;
     background: var(--bg-elevated);
@@ -691,7 +691,7 @@
     border: 1px solid var(--border);
     color: var(--fg-muted);
     border-radius: 5px;
-    padding: 6px 12px;
+    padding: var(--space-6) var(--space-12);
     font-size: 12px;
   }
 
@@ -703,8 +703,8 @@
   .actions {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
-    padding: 12px 16px;
+    gap: var(--space-8);
+    padding: var(--space-12) var(--space-16);
     border-top: 1px solid var(--border);
     background: var(--bg-elevated);
   }
@@ -714,7 +714,7 @@
     border: 1px solid var(--border);
     color: var(--fg-muted);
     border-radius: 5px;
-    padding: 7px 14px;
+    padding: var(--space-7) var(--space-14);
     font-size: 13px;
   }
 
@@ -728,7 +728,7 @@
     border: 1px solid var(--accent);
     color: var(--bg);
     border-radius: 5px;
-    padding: 7px 14px;
+    padding: var(--space-7) var(--space-14);
     font-size: 13px;
     font-weight: 600;
   }
@@ -738,7 +738,7 @@
     border: 1px solid var(--reject);
     color: var(--bg);
     border-radius: 5px;
-    padding: 7px 14px;
+    padding: var(--space-7) var(--space-14);
     font-size: 13px;
     font-weight: 600;
   }

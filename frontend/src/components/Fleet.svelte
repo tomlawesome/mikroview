@@ -213,7 +213,7 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 14px 16px 24px;
+    padding: var(--space-14) var(--space-16) var(--space-24);
   }
 
   .op-page .opwrap {
@@ -228,11 +228,11 @@
   }
 
   .og {
-    margin-bottom: 20px;
+    margin-bottom: var(--space-20);
   }
 
   .og h3 {
-    margin: 0 0 6px;
+    margin: 0 0 var(--space-6);
     font-size: 10px;
     font-weight: 650;
     letter-spacing: 0.14em;
@@ -246,8 +246,8 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 6px;
+    gap: var(--space-12);
+    margin-bottom: var(--space-6);
   }
 
   .oghead h3 {
@@ -259,7 +259,7 @@
     border: 1px solid var(--border);
     color: var(--fg-muted);
     border-radius: 6px;
-    padding: 4px 10px;
+    padding: var(--space-4) var(--space-10);
     font-size: 11.5px;
     font-weight: 600;
     cursor: pointer;
@@ -278,20 +278,20 @@
   .empty {
     color: var(--fg-dim);
     font-size: 13px;
-    padding: 10px 0;
+    padding: var(--space-10) 0;
   }
 
   .fcards {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 14px;
+    gap: var(--space-14);
   }
 
   .fcard {
     background: var(--bg-veil);
     border: 1px solid var(--border);
     border-radius: 12px;
-    padding: 16px 20px;
+    padding: var(--space-16) var(--space-20);
     font-size: 12.5px;
     color: var(--fg-muted);
   }
@@ -304,8 +304,8 @@
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    margin-bottom: 8px;
-    gap: 10px;
+    margin-bottom: var(--space-8);
+    gap: var(--space-10);
   }
 
   .fhead b {
@@ -330,7 +330,7 @@
   }
 
   .fcard .frow {
-    padding: 3px 0;
+    padding: var(--space-3) 0;
   }
 
   .frow.dim {
@@ -347,15 +347,15 @@
      the reject family because that is the flag palette's own colour for
      an uncleared flag -- but never colour alone. */
   .flag-door {
-    margin-top: 8px;
+    margin-top: var(--space-8);
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-6);
     background: var(--reject-bg);
     color: var(--reject);
     border: 1px solid var(--reject);
     border-radius: 6px;
-    padding: 3px 8px;
+    padding: var(--space-3) var(--space-8);
     font-size: 11.5px;
     font-weight: 600;
     cursor: pointer;

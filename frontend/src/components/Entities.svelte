@@ -1238,7 +1238,7 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 14px 16px 24px;
+    padding: var(--space-14) var(--space-16) var(--space-24);
   }
 
   .op-page .opwrap {
@@ -1257,11 +1257,11 @@
      stays -- round 30 still names the row -- the frame around it does
      not. */
   .og {
-    margin-bottom: 20px;
+    margin-bottom: var(--space-20);
   }
 
   .og h3 {
-    margin: 0 0 6px;
+    margin: 0 0 var(--space-6);
     font-size: 10px;
     font-weight: 650;
     letter-spacing: 0.14em;
@@ -1276,16 +1276,16 @@
      data set, not a second kind of furniture. --- */
   .eviews {
     display: flex;
-    gap: 16px;
+    gap: var(--space-16);
     align-items: baseline;
-    margin: 14px 0 8px;
+    margin: var(--space-14) 0 var(--space-8);
   }
 
   .ev {
     background: transparent;
     border: none;
     border-bottom: 1px solid transparent;
-    padding: 0 0 2px;
+    padding: 0 0 var(--space-2);
     font: 500 11px var(--font-sans);
     color: var(--fg-dim);
     cursor: pointer;
@@ -1307,7 +1307,7 @@
     font-family: var(--font-mono);
     font-size: 10px;
     color: var(--fg-dim);
-    margin-left: 3px;
+    margin-left: var(--space-3);
   }
 
   .dim {
@@ -1318,14 +1318,14 @@
   .fcards {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 14px;
+    gap: var(--space-14);
   }
 
   .fcard {
     background: var(--bg-veil);
     border: 1px solid var(--border);
     border-radius: 12px;
-    padding: 16px 20px;
+    padding: var(--space-16) var(--space-20);
     font-size: 12.5px;
     color: var(--fg-muted);
   }
@@ -1356,13 +1356,13 @@
   /* Re-enrol… on a router card (#1284), ported from Fleet.svelte with
      the fields it had there: a quiet outline button, not a primary. */
   .row-action {
-    margin-top: 8px;
+    margin-top: var(--space-8);
     align-self: flex-start;
     background: transparent;
     border: 1px solid var(--border);
     color: var(--fg-muted);
     border-radius: 6px;
-    padding: 4px 10px;
+    padding: var(--space-4) var(--space-10);
     font-size: 11.5px;
     font-weight: 600;
     cursor: pointer;
@@ -1449,8 +1449,8 @@
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    margin-bottom: 8px;
-    gap: 10px;
+    margin-bottom: var(--space-8);
+    gap: var(--space-10);
   }
 
   .fhead b {
@@ -1481,7 +1481,7 @@
   }
 
   .fcard .frow {
-    padding: 3px 0;
+    padding: var(--space-3) 0;
   }
 
   /* Same field as Fleet.svelte's own .mono (#1372): the address line
@@ -1506,12 +1506,12 @@
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--fg-dim);
-    padding: 6px 14px;
+    padding: var(--space-6) var(--space-14);
     border-bottom: 1px solid var(--hair-2);
   }
 
   .etable td {
-    padding: 8px 14px;
+    padding: var(--space-8) var(--space-14);
     border-bottom: 1px solid var(--border);
     color: var(--fg-muted);
   }
@@ -1538,7 +1538,7 @@
     background: none;
     border: 1px dashed transparent;
     border-radius: 4px;
-    padding: 2px 4px;
+    padding: var(--space-2) var(--space-4);
     margin: -2px -4px;
     font: inherit;
     color: inherit;
@@ -1579,7 +1579,7 @@
     background: var(--bg);
     border: 1px solid var(--accent);
     border-radius: 4px;
-    padding: 2px 6px;
+    padding: var(--space-2) var(--space-6);
     color: var(--fg);
     width: 100%;
     min-width: 120px;
@@ -1590,13 +1590,13 @@
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    margin-right: 7px;
+    margin-right: var(--space-7);
     vertical-align: 0;
   }
 
   .mk {
     white-space: nowrap;
-    margin-right: 8px;
+    margin-right: var(--space-8);
   }
 
   .mk:last-child {

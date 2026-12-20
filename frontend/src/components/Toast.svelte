@@ -26,7 +26,7 @@
     bottom: 28px;
     transform: translateX(-50%);
     z-index: 50;
-    padding: 8px 16px;
+    padding: var(--space-8) var(--space-16);
     border-radius: 8px;
     background: var(--bg-elevated);
     color: var(--fg);

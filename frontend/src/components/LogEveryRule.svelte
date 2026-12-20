@@ -624,7 +624,7 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 14px 16px 24px;
+    padding: var(--space-14) var(--space-16) var(--space-24);
   }
 
   .op-page .opwrap {
@@ -637,11 +637,11 @@
     max-width: 900px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-12);
   }
 
   .og h3 {
-    margin: 0 0 6px;
+    margin: 0 0 var(--space-6);
     font-size: 10px;
     font-weight: 650;
     letter-spacing: 0.14em;
@@ -652,7 +652,7 @@
   .og {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-12);
   }
 
   .note {
@@ -682,13 +682,13 @@
   .empty {
     color: var(--fg-dim);
     font-size: 13px;
-    padding: 10px 0;
+    padding: var(--space-10) 0;
   }
 
   .field {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-6);
   }
 
   .field label {
@@ -701,7 +701,7 @@
     border: 1px solid var(--border);
     color: var(--fg);
     border-radius: 5px;
-    padding: 7px 10px;
+    padding: var(--space-7) var(--space-10);
     font-size: 13px;
     align-self: flex-start;
   }
@@ -718,9 +718,9 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 5px;
+    gap: var(--space-5);
     min-height: 112px;
-    padding: 18px 16px;
+    padding: var(--space-18) var(--space-16);
     border: 1px dashed var(--border);
     border-radius: 8px;
     background: var(--bg-elevated);
@@ -781,13 +781,13 @@
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: 3px;
-    padding: 1px 4px;
+    padding: var(--space-1) var(--space-4);
   }
 
   button {
     align-self: flex-start;
     border-radius: 5px;
-    padding: 7px 13px;
+    padding: var(--space-7) var(--space-13);
     font-size: 13px;
     background: transparent;
     border: 1px solid var(--border);
@@ -821,10 +821,10 @@
     align-self: stretch;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     font-size: 13px;
     line-height: 1.5;
-    padding: 9px 12px;
+    padding: var(--space-9) var(--space-12);
     border-radius: 6px;
     border: 1px dashed var(--border);
     color: var(--fg-muted);
@@ -859,7 +859,7 @@
   .rules {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .rules h4 {
@@ -874,10 +874,10 @@
   .rule-row {
     display: flex;
     align-items: flex-start;
-    gap: 10px;
+    gap: var(--space-10);
     border: 1px solid var(--border);
     border-radius: 6px;
-    padding: 8px 10px;
+    padding: var(--space-8) var(--space-10);
     cursor: pointer;
   }
 
@@ -886,13 +886,13 @@
   }
 
   .rule-row input {
-    margin-top: 2px;
+    margin-top: var(--space-2);
   }
 
   .rule-main {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: var(--space-3);
     min-width: 0;
   }
 
@@ -902,7 +902,7 @@
   }
 
   .rule-prefix {
-    margin-left: 6px;
+    margin-left: var(--space-6);
     font-size: 11.5px;
     color: var(--fg-muted);
     font-family: var(--font-mono);
@@ -924,7 +924,7 @@
   pre {
     margin: 0;
     align-self: stretch;
-    padding: 12px;
+    padding: var(--space-12);
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: 6px;
@@ -940,8 +940,8 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 8px;
+    gap: var(--space-8);
     border-top: 1px solid var(--border);
-    padding-top: 12px;
+    padding-top: var(--space-12);
   }
 </style>

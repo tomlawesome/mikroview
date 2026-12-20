@@ -1072,18 +1072,18 @@
   }
 
   .brtr {
-    padding: 6px 0 2px;
+    padding: var(--space-6) 0 var(--space-2);
   }
 
   .brtr + .brtr {
     border-top: 1px solid var(--border);
-    margin-top: 6px;
+    margin-top: var(--space-6);
   }
 
   .brhead {
     display: flex;
     justify-content: space-between;
-    gap: 14px;
+    gap: var(--space-14);
     font-size: 12px;
     color: var(--fg-muted);
   }
@@ -1101,7 +1101,7 @@
 
   .brnewest {
     color: var(--fg-muted);
-    margin-top: 2px;
+    margin-top: var(--space-2);
   }
 
   .brwarn {
@@ -1112,13 +1112,13 @@
      reads as a statement about the whole group rather than the first
      router's own receipt. */
   .brlow {
-    margin-bottom: 6px;
+    margin-bottom: var(--space-6);
   }
 
   /* The `kept` label: the quietest thing on the block, since the lines
      under it carry the ✱ that says what they are. */
   .brkept {
-    margin-top: 4px;
+    margin-top: var(--space-4);
     font-style: normal;
     letter-spacing: 0.04em;
   }
@@ -1127,8 +1127,8 @@
      is about, set off by a rule rather than a box so it reads as more
      of that router's block rather than a thing on top of it. */
   .brview {
-    margin-top: 6px;
-    padding-top: 6px;
+    margin-top: var(--space-6);
+    padding-top: var(--space-6);
     border-top: 1px solid var(--border);
   }
 
@@ -1141,7 +1141,7 @@
      somebody is actually reading. */
   .brtext,
   .brdiff {
-    margin: 4px 0 0;
+    margin: var(--space-4) 0 0;
     max-height: 420px;
     overflow: auto;
     font: 12px/1.5 var(--font-mono);
@@ -1149,7 +1149,7 @@
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: 3px;
-    padding: 8px 10px;
+    padding: var(--space-8) var(--space-10);
   }
 
   .brtext {
@@ -1163,8 +1163,8 @@
      everything else here. */
   .dline {
     display: flex;
-    gap: 10px;
-    padding: 0 4px;
+    gap: var(--space-10);
+    padding: 0 var(--space-4);
     border-radius: 2px;
     white-space: pre-wrap;
     word-break: break-word;
@@ -1212,7 +1212,7 @@
   }
 
   .oghint {
-    margin: 2px 0 0;
+    margin: var(--space-2) 0 0;
     font-size: 11.5px;
     font-style: italic;
     color: var(--fg-dim);
@@ -1222,13 +1222,13 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 14px;
-    padding: 7px 0;
+    gap: var(--space-14);
+    padding: var(--space-7) 0;
     font-size: 12px;
   }
 
   .orow + .orow {
-    margin-top: 3px;
+    margin-top: var(--space-3);
   }
 
   .orow > span:first-child {
@@ -1254,16 +1254,16 @@
     grid-column: 1 / -1;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 10px 0 2px;
-    margin-top: 4px;
+    gap: var(--space-10);
+    padding: var(--space-10) 0 var(--space-2);
+    margin-top: var(--space-4);
     border-top: 1px solid var(--border);
   }
 
   .pform .lab {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-4);
     font-size: 11px;
     color: var(--fg-dim);
     max-width: 360px;
@@ -1276,7 +1276,7 @@
     font-family: var(--font-mono);
     font-size: 12px;
     color: var(--fg);
-    padding: 3px 0;
+    padding: var(--space-3) 0;
     outline: none;
   }
 
@@ -1291,7 +1291,7 @@
 
   .pform .acts {
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
     justify-content: flex-end;
   }
 </style>

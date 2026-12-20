@@ -147,7 +147,7 @@
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: 7px;
-    padding: 10px 12px;
+    padding: var(--space-10) var(--space-12);
     box-shadow: 0 12px 32px -8px var(--shadow-popover);
     z-index: 40;
     font-size: 13px;
@@ -157,8 +157,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 8px;
+    gap: var(--space-8);
+    margin-bottom: var(--space-8);
   }
 
   .title {
@@ -179,7 +179,7 @@
     font-family: var(--font-mono);
     font-size: 10px;
     letter-spacing: 0.02em;
-    padding: 1px 6px;
+    padding: var(--space-1) var(--space-6);
     border-radius: 4px;
     color: var(--fg-muted);
     border: 1px solid var(--border);
@@ -210,7 +210,7 @@
 
   .status {
     color: var(--fg-dim);
-    padding: 4px 0;
+    padding: var(--space-4) 0;
   }
 
   .status code {
@@ -222,18 +222,18 @@
   .entries {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-10);
   }
 
   .entry + .entry {
     border-top: 1px solid var(--border);
-    padding-top: 8px;
+    padding-top: var(--space-8);
   }
 
   .entry-header {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .ordinal {
@@ -254,7 +254,7 @@
     font-size: 10px;
     text-transform: uppercase;
     letter-spacing: 0.02em;
-    padding: 1px 6px;
+    padding: var(--space-1) var(--space-6);
     border-radius: 4px;
     color: var(--fg-muted);
     border: 1px solid var(--border);
@@ -273,7 +273,7 @@
 
   .comment {
     color: var(--fg);
-    margin-top: 3px;
+    margin-top: var(--space-3);
     overflow-wrap: anywhere;
   }
 
@@ -286,14 +286,14 @@
     font-family: var(--font-mono);
     font-size: 11px;
     color: var(--fg-dim);
-    margin-top: 2px;
+    margin-top: var(--space-2);
     overflow-wrap: anywhere;
   }
 
 
   .footnote {
-    margin-top: 10px;
-    padding-top: 8px;
+    margin-top: var(--space-10);
+    padding-top: var(--space-8);
     border-top: 1px solid var(--border);
     color: var(--fg-dim);
     font-size: 11.5px;

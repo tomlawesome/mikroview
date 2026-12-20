@@ -208,7 +208,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 12px 16px;
+    padding: var(--space-12) var(--space-16);
     border-bottom: 1px solid var(--border);
     background: var(--bg-elevated);
   }
@@ -236,10 +236,10 @@
   }
 
   .body {
-    padding: 16px;
+    padding: var(--space-16);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-12);
     font-size: 13px;
     line-height: 1.55;
     color: var(--fg);
@@ -252,11 +252,11 @@
   .warning {
     border: 1px solid var(--reject);
     border-radius: 6px;
-    padding: 10px 12px;
+    padding: var(--space-10) var(--space-12);
     background: var(--row-reject-bg);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-6);
   }
 
   .warning strong {
@@ -266,11 +266,11 @@
   .kept {
     border: 1px solid var(--border);
     border-radius: 6px;
-    padding: 10px 12px;
+    padding: var(--space-10) var(--space-12);
     background: var(--bg-elevated);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-6);
   }
 
   .kept strong {
@@ -305,15 +305,15 @@
     border: 1px solid var(--border);
     color: var(--fg);
     border-radius: 5px;
-    padding: 7px 10px;
+    padding: var(--space-7) var(--space-10);
     font-size: 13px;
   }
 
   .actions {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
-    padding: 12px 16px;
+    gap: var(--space-8);
+    padding: var(--space-12) var(--space-16);
     border-top: 1px solid var(--border);
     background: var(--bg-elevated);
   }
@@ -323,7 +323,7 @@
     border: 1px solid var(--border);
     color: var(--fg-muted);
     border-radius: 5px;
-    padding: 7px 14px;
+    padding: var(--space-7) var(--space-14);
     font-size: 13px;
   }
 
@@ -337,7 +337,7 @@
     border: 1px solid var(--reject);
     color: var(--bg);
     border-radius: 5px;
-    padding: 7px 14px;
+    padding: var(--space-7) var(--space-14);
     font-size: 13px;
     font-weight: 600;
   }
@@ -347,7 +347,7 @@
     border: 1px solid var(--accent);
     color: var(--bg);
     border-radius: 5px;
-    padding: 7px 14px;
+    padding: var(--space-7) var(--space-14);
     font-size: 13px;
     font-weight: 600;
   }

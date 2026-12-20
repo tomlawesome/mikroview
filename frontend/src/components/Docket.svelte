@@ -143,8 +143,8 @@
   .clear-row {
     display: flex;
     align-items: center;
-    gap: 4px;
-    padding: 0 6px 6px;
+    gap: var(--space-4);
+    padding: 0 var(--space-6) var(--space-6);
     min-height: 26px;
   }
 
@@ -160,14 +160,14 @@
   .att {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: var(--space-7);
     font-size: 10.5px;
     font-weight: 500;
     letter-spacing: 0.05em;
     font-family: inherit;
     border: 1px solid color-mix(in srgb, var(--fg) 15%, transparent);
     border-radius: 12px;
-    padding: 3px 12px;
+    padding: var(--space-3) var(--space-12);
     color: var(--fg-muted);
     background: transparent;
   }
@@ -195,7 +195,7 @@
     background: transparent;
     border: 1px solid var(--now);
     border-radius: 999px;
-    padding: 4px 15px;
+    padding: var(--space-4) var(--space-15);
     cursor: pointer;
     transition:
       color 0.15s,
@@ -233,7 +233,7 @@
   }
 
   .err-slot {
-    margin-left: 10px;
+    margin-left: var(--space-10);
     font-size: 12px;
   }
 

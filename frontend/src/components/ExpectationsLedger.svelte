@@ -161,13 +161,13 @@
      reads as the station's next section rather than a panel dropped
      onto it. */
   .expectations {
-    margin-top: 12px;
-    padding-top: 8px;
+    margin-top: var(--space-12);
+    padding-top: var(--space-8);
     border-top: 1px solid var(--border);
   }
 
   h3 {
-    margin: 0 0 6px;
+    margin: 0 0 var(--space-6);
   }
 
   .empty {
@@ -182,7 +182,7 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .erow {
@@ -192,7 +192,7 @@
   .line {
     display: flex;
     align-items: baseline;
-    gap: 6px;
+    gap: var(--space-6);
     flex-wrap: wrap;
   }
 
@@ -219,7 +219,7 @@
     background: transparent;
     border: 1px solid transparent;
     border-radius: 5px;
-    padding: 0 6px;
+    padding: 0 var(--space-6);
     font-size: 11.5px;
     color: var(--fg-muted);
   }

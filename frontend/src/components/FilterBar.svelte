@@ -939,7 +939,7 @@
      always-on box, and the span pills, left-to-right on one row. */
   .filterline {
     display: flex;
-    gap: 18px;
+    gap: var(--space-18);
     align-items: center;
   }
 
@@ -950,11 +950,11 @@
   .fbox {
     flex: 1;
     display: flex;
-    gap: 12px;
+    gap: var(--space-12);
     align-items: center;
     flex-wrap: wrap;
     min-height: 28px;
-    padding: 4px 12px;
+    padding: var(--space-4) var(--space-12);
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: 7px;
@@ -982,13 +982,13 @@
 
   .fchips {
     display: flex;
-    gap: 12px;
+    gap: var(--space-12);
     flex-wrap: wrap;
   }
 
   .chip {
     display: inline-flex;
-    gap: 5px;
+    gap: var(--space-5);
     align-items: baseline;
     white-space: nowrap;
   }
@@ -1023,7 +1023,7 @@
     width: 1px;
     height: 12px;
     background: var(--accent);
-    margin-left: 2px;
+    margin-left: var(--space-2);
     vertical-align: -2px;
     animation: tm-blink 1s step-end infinite;
   }
@@ -1048,7 +1048,7 @@
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: 10px;
-    padding: 6px 0;
+    padding: var(--space-6) 0;
     z-index: 40;
     box-shadow: 0 10px 30px var(--shadow-menu);
     cursor: default;
@@ -1081,23 +1081,23 @@
   /* Which field's values these are -- the way back, said once at the top
      rather than repeated on every row. */
   .tm-crumb {
-    padding: 4px 14px 6px;
+    padding: var(--space-4) var(--space-14) var(--space-6);
     font: 500 9px var(--font-mono);
     letter-spacing: 0.08em;
     color: var(--fg-dim);
     border-bottom: 1px solid var(--border);
-    margin-bottom: 4px;
+    margin-bottom: var(--space-4);
   }
 
   .tm-item {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-2);
     width: 100%;
     text-align: left;
     background: none;
     border: 0;
-    padding: 7px 14px;
+    padding: var(--space-7) var(--space-14);
     cursor: pointer;
   }
 
@@ -1135,7 +1135,7 @@
      address) say so at the foot of their own menu. */
   .tm-typed {
     margin: 0;
-    padding: 6px 14px 2px;
+    padding: var(--space-6) var(--space-14) var(--space-2);
     font: 10.5px var(--font-sans);
     color: var(--fg-dim);
   }
@@ -1176,7 +1176,7 @@
     flex: none;
     display: flex;
     align-items: baseline;
-    gap: 10px;
+    gap: var(--space-10);
   }
 
   .span {
@@ -1205,24 +1205,24 @@
   .reach {
     font: 400 10.5px var(--font-sans);
     color: var(--fg-dim);
-    margin-left: 2px;
+    margin-left: var(--space-2);
   }
 
   .mobile-row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .trigger {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     color: var(--fg-muted);
     border-radius: 5px;
-    padding: 9px 14px;
+    padding: var(--space-9) var(--space-14);
     font-size: 14px;
     /* 44px minimum touch target (issue #85). */
     min-height: 44px;
@@ -1239,12 +1239,12 @@
   .fold-trigger {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     background: transparent;
     border: 1px solid var(--border);
     color: var(--fg-dim);
     border-radius: 999px;
-    padding: 4px 14px;
+    padding: var(--space-4) var(--space-14);
     font-size: 12px;
     font-family: var(--font-mono);
     cursor: pointer;
@@ -1272,8 +1272,8 @@
   .bar {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    padding: 10px 14px;
+    gap: var(--space-8);
+    padding: var(--space-10) var(--space-14);
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: 8px;
@@ -1316,8 +1316,8 @@
     border: none;
     border-bottom: 1px solid var(--border);
     border-radius: 0;
-    padding: 6px 4px 8px;
-    gap: 6px;
+    padding: var(--space-6) var(--space-4) var(--space-8);
+    gap: var(--space-6);
     align-items: flex-end;
     animation: unfurl 0.35s ease-out;
     transform-origin: right center;
@@ -1339,7 +1339,7 @@
   .fb-field {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-2);
     min-width: 0;
   }
 
@@ -1379,7 +1379,7 @@
     border: none;
     border-bottom: 1px solid var(--hair-2);
     border-radius: 0;
-    padding: 1px 2px 3px;
+    padding: var(--space-1) var(--space-2) var(--space-3);
     font: 12px var(--font-mono);
     /* Compact by design (#683, round 29's "one quiet row ... fits on one
        line at 1600px wide") -- a filled field shows its own short value
@@ -1405,7 +1405,7 @@
     -webkit-appearance: none;
     -moz-appearance: none;
     cursor: pointer;
-    padding-right: 13px;
+    padding-right: var(--space-13);
     background-image:
       linear-gradient(45deg, transparent 50%, var(--fg-dim) 50%),
       linear-gradient(135deg, var(--fg-dim) 50%, transparent 50%);
@@ -1438,14 +1438,14 @@
     height: 4px;
     border-radius: 2px;
     background: var(--border);
-    margin: 0 auto 10px;
+    margin: 0 auto var(--space-10);
     flex: none;
   }
 
   .drawer-header {
     display: flex;
     align-items: center;
-    margin-bottom: 6px;
+    margin-bottom: var(--space-6);
   }
 
   .drawer-title {
@@ -1460,7 +1460,7 @@
     border: 1px solid var(--border);
     color: var(--accent);
     border-radius: 5px;
-    padding: 7px 14px;
+    padding: var(--space-7) var(--space-14);
     font-size: 13px;
     min-height: 44px;
   }
@@ -1471,7 +1471,7 @@
     border: 1px solid var(--border);
     color: var(--fg);
     border-radius: 5px;
-    padding: 8px 10px;
+    padding: var(--space-8) var(--space-10);
     font-size: 14px;
     min-width: 0;
     /* 44px minimum touch target (issue #85) -- desktop's tighter 8px
@@ -1510,11 +1510,11 @@
      around, rather than letting the three drift apart mid-wrap. */
   .addr-group {
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .thin .addr-group {
-    gap: 4px;
+    gap: var(--space-4);
   }
 
   .drawer .addr-group {
@@ -1535,7 +1535,7 @@
     border: 1px solid var(--border);
     color: var(--fg-muted);
     border-radius: 5px;
-    padding: 8px 10px;
+    padding: var(--space-8) var(--space-10);
     font-size: 16px;
     line-height: 1;
     flex: none;
@@ -1556,7 +1556,7 @@
   .thin .swap {
     background: none;
     border: none;
-    padding: 0 2px;
+    padding: 0 var(--space-2);
     font-size: 14px;
     align-self: flex-end;
   }
@@ -1583,7 +1583,7 @@
      (it is *its* row-flex parent, .rule-group, that is row-direction). */
   .rule-group {
     display: flex;
-    gap: 4px;
+    gap: var(--space-4);
   }
 
   .rule {
@@ -1596,7 +1596,7 @@
     border: 1px solid var(--border);
     color: var(--fg-dim);
     border-radius: 5px;
-    padding: 0 10px;
+    padding: 0 var(--space-10);
     font-family: var(--font-mono);
     font-size: 13px;
     flex: none;
@@ -1620,7 +1620,7 @@
     border: none;
     border-bottom: 1px solid var(--hair-2);
     border-radius: 0;
-    padding: 1px 2px 3px;
+    padding: var(--space-1) var(--space-2) var(--space-3);
     font-size: 11px;
     width: auto;
   }
@@ -1639,7 +1639,7 @@
     border: 1px solid var(--border);
     color: var(--fg-muted);
     border-radius: 5px;
-    padding: 8px 14px;
+    padding: var(--space-8) var(--space-14);
     font-size: 14px;
   }
 
@@ -1707,13 +1707,13 @@
   .col-toggles {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 14px;
+    gap: var(--space-4) var(--space-14);
   }
 
   .duration {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     color: var(--fg-muted);
     font-size: 14px;
     min-height: 44px;

@@ -68,8 +68,8 @@
     max-width: 340px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 16px 18px;
+    gap: var(--space-10);
+    padding: var(--space-16) var(--space-18);
     background: var(--bg-elevated);
     border: 1px solid var(--hair-2, var(--border));
     border-radius: 12px;
@@ -109,7 +109,7 @@
     background: transparent;
     border: 1px solid var(--accent);
     border-radius: 999px;
-    padding: 5px 16px;
+    padding: var(--space-5) var(--space-16);
     cursor: pointer;
   }
 

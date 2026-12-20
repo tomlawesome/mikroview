@@ -4798,7 +4798,7 @@
     left: 0;
     z-index: 2;
     margin: 0;
-    padding: 8px 16px;
+    padding: var(--space-8) var(--space-16);
     font-size: 12.5px;
     color: var(--fg-muted);
   }
@@ -4989,7 +4989,7 @@
     right: 20px;
     bottom: 32px;
     width: 288px;
-    padding: 9px 12px;
+    padding: var(--space-9) var(--space-12);
     background: var(--city-popover-bg);
     border: 1px solid var(--hair-2);
     border-radius: 10px;
@@ -5025,7 +5025,7 @@
   .bc-t {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .bc-t .n {
@@ -5037,7 +5037,7 @@
   .bc-t .n small {
     font: 10.5px var(--font-mono);
     color: var(--fg-dim);
-    margin-left: 6px;
+    margin-left: var(--space-6);
   }
 
   .bcard .pin {
@@ -5060,7 +5060,7 @@
   }
 
   .bcard .s {
-    margin-top: 3px;
+    margin-top: var(--space-3);
     color: var(--fg-dim);
   }
 
@@ -5095,7 +5095,7 @@
   }
 
   .bcard .s.totals {
-    margin-top: 6px;
+    margin-top: var(--space-6);
   }
 
   .bcard .s.totals b {
@@ -5111,7 +5111,7 @@
     height: 3px;
     border-radius: 2px;
     vertical-align: middle;
-    margin-right: 6px;
+    margin-right: var(--space-6);
   }
 
   .bcard .sw.dark {
@@ -5152,14 +5152,14 @@
   .bcard table.off,
   .bcard table.ports {
     width: 100%;
-    margin-top: 6px;
+    margin-top: var(--space-6);
     border-collapse: collapse;
     font: 10px/1.5 var(--font-mono);
   }
 
   .bcard table.off th,
   .bcard table.ports th {
-    padding: 2px 4px 2px 0;
+    padding: var(--space-2) var(--space-4) var(--space-2) 0;
     border-bottom: 1px solid var(--hair);
     color: var(--fg-dim);
     font-weight: 600;
@@ -5169,7 +5169,7 @@
 
   .bcard table.off td,
   .bcard table.ports td {
-    padding: 3px 4px 3px 0;
+    padding: var(--space-3) var(--space-4) var(--space-3) 0;
     color: var(--fg);
     vertical-align: top;
   }
@@ -5207,7 +5207,7 @@
 
   .bcard table.off tr.actrow td,
   .bcard table.off tr.formrow td {
-    padding: 2px 0 8px;
+    padding: var(--space-2) 0 var(--space-8);
   }
 
   .bcard .linkact {
@@ -5228,8 +5228,8 @@
      it happens to sit under. Dim rather than accent: it is the
      deliberate one, never the one the eye lands on first. */
   .bcard .allof {
-    margin-top: 6px;
-    padding-top: 6px;
+    margin-top: var(--space-6);
+    padding-top: var(--space-6);
     border-top: 1px solid var(--hair);
   }
 
@@ -5254,8 +5254,8 @@
   }
 
   .bcard .quote {
-    margin: 5px 0 0;
-    padding: 5px 8px;
+    margin: var(--space-5) 0 0;
+    padding: var(--space-5) var(--space-8);
     border-left: 2px solid var(--hair-2);
     color: var(--fg);
     font: italic 11px var(--font-sans);
@@ -5263,9 +5263,9 @@
 
   .bcard .acts {
     display: flex;
-    gap: 12px;
-    margin-top: 8px;
-    padding-top: 7px;
+    gap: var(--space-12);
+    margin-top: var(--space-8);
+    padding-top: var(--space-7);
     border-top: 1px solid var(--hair);
     flex-wrap: wrap;
   }
@@ -5298,12 +5298,12 @@
      city painting its Declare button `var(--raised)`, a token this app
      never defines. Keep the two blocks in step. */
   .bcard .form {
-    margin-top: 7px;
+    margin-top: var(--space-7);
   }
 
   .bcard .form label {
     display: block;
-    margin-bottom: 3px;
+    margin-bottom: var(--space-3);
     font: 600 9px var(--font-mono);
     letter-spacing: 0.1em;
     color: var(--fg-dim);
@@ -5311,7 +5311,7 @@
 
   .bcard .form input {
     width: 100%;
-    padding: 5px 8px;
+    padding: var(--space-5) var(--space-8);
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: 6px;
@@ -5327,8 +5327,8 @@
   .bcard .form label.both {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin-top: 7px;
+    gap: var(--space-6);
+    margin-top: var(--space-7);
     letter-spacing: 0.04em;
     color: var(--fg-muted);
   }
@@ -5340,13 +5340,13 @@
 
   .bcard .form .btns {
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
     align-items: center;
-    margin-top: 7px;
+    margin-top: var(--space-7);
   }
 
   .bcard .form .go {
-    padding: 4px 12px;
+    padding: var(--space-4) var(--space-12);
     border-radius: 999px;
     border: 1px solid var(--border);
     background: var(--bg-elevated);
@@ -5561,7 +5561,7 @@
     left: 20px;
     top: 58px;
     width: 282px;
-    padding: 8px 9px 7px;
+    padding: var(--space-8) var(--space-9) var(--space-7);
     background: var(--bg-veil);
     border: 1px solid var(--hair-2);
     border-radius: 9px;
@@ -5573,7 +5573,7 @@
     font: 600 9px var(--font-mono);
     letter-spacing: 0.14em;
     color: var(--fg-dim);
-    margin: 0 0 5px;
+    margin: 0 0 var(--space-5);
   }
 
   .mini .look {
@@ -5598,7 +5598,7 @@
   .mini .mk {
     font: 9px var(--font-mono);
     color: var(--fg-dim);
-    margin-top: 5px;
+    margin-top: var(--space-5);
     display: flex;
     justify-content: space-between;
   }
@@ -5608,8 +5608,8 @@
   .mini .key {
     font: 9px var(--font-mono);
     color: var(--fg-dim);
-    margin-top: 4px;
-    padding-top: 4px;
+    margin-top: var(--space-4);
+    padding-top: var(--space-4);
     border-top: 1px solid var(--hair-2);
   }
 
@@ -5631,9 +5631,9 @@
     left: 50%;
     transform: translateX(-50%);
     display: flex;
-    gap: 11px;
+    gap: var(--space-11);
     align-items: center;
-    padding: 6px 14px;
+    padding: var(--space-6) var(--space-14);
     background: var(--bg-veil);
     border: 1px solid var(--hair-2);
     border-radius: 999px;
@@ -5679,7 +5679,7 @@
     left: 20px;
     bottom: 32px;
     width: 300px;
-    padding: 10px 13px 9px;
+    padding: var(--space-10) var(--space-13) var(--space-9);
     background: var(--alarm-card-bg);
     border: 1px solid var(--alarm-card-border);
     border-radius: 11px;
@@ -5691,7 +5691,7 @@
     color: var(--fg);
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: var(--space-7);
   }
 
   .composer .cm-h .dot {
@@ -5705,7 +5705,7 @@
   .composer .cm-b {
     font: 10.5px var(--font-mono);
     color: var(--fg-muted);
-    margin: 4px 0 7px;
+    margin: var(--space-4) 0 var(--space-7);
   }
 
   .composer .cm-code {
@@ -5714,7 +5714,7 @@
     background: var(--city-label-fill);
     border: 1px solid var(--hair);
     border-radius: 7px;
-    padding: 7px 9px;
+    padding: var(--space-7) var(--space-9);
     /* Wraps within the composer's fixed 300px width, the same as the 2D
      * composer's own .cmd (Topography.svelte) -- a printed command line
      * routinely runs past 300px, and overflow-x:auto here (the previous
@@ -5727,7 +5727,7 @@
   .composer .cm-f {
     font: 9.5px var(--font-mono);
     color: var(--fg-dim);
-    margin-top: 7px;
+    margin-top: var(--space-7);
     letter-spacing: 0.06em;
   }
 

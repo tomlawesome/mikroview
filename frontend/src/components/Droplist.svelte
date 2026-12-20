@@ -524,7 +524,7 @@
   }
 
   .oghint {
-    margin: 4px 0 0;
+    margin: var(--space-4) 0 0;
     font-size: 11.5px;
     font-style: italic;
     color: var(--fg-dim);
@@ -538,13 +538,13 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 14px;
-    padding: 7px 0;
+    gap: var(--space-14);
+    padding: var(--space-7) 0;
     font-size: 12px;
   }
 
   .orow + .orow {
-    margin-top: 3px;
+    margin-top: var(--space-3);
   }
 
   .orow > span:first-child {
@@ -568,14 +568,14 @@
     border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
     background: color-mix(in srgb, var(--accent) 6%, transparent);
     border-radius: 8px;
-    padding: 9px 14px 8px;
-    margin: 6px 0 4px;
+    padding: var(--space-9) var(--space-14) var(--space-8);
+    margin: var(--space-6) 0 var(--space-4);
   }
 
   .reveal .rk {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-10);
     font-size: 12.5px;
     color: var(--fg-muted);
     flex-wrap: wrap;
@@ -587,7 +587,7 @@
     color: var(--fg);
     background: var(--bg);
     border-radius: 5px;
-    padding: 3px 9px;
+    padding: var(--space-3) var(--space-9);
     user-select: all;
     letter-spacing: 0.02em;
     word-break: break-all;
@@ -600,19 +600,19 @@
   .rnote {
     font-size: 11px;
     color: var(--fg-dim);
-    margin-top: 6px;
+    margin-top: var(--space-6);
   }
 
   .setupcard {
-    margin-top: 4px;
-    padding-top: 4px;
+    margin-top: var(--space-4);
+    padding-top: var(--space-4);
   }
 
   .setupblock {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    margin-top: 8px;
+    gap: var(--space-4);
+    margin-top: var(--space-8);
   }
 
   .setupblock .sblab {
@@ -626,7 +626,7 @@
     color: var(--fg);
     background: var(--bg-hover);
     border-radius: 5px;
-    padding: 6px 9px;
+    padding: var(--space-6) var(--space-9);
     white-space: pre-wrap;
     word-break: break-all;
   }
@@ -638,20 +638,20 @@
   .dform {
     display: flex;
     align-items: flex-end;
-    gap: 14px;
+    gap: var(--space-14);
     flex-wrap: wrap;
-    padding-bottom: 8px;
+    padding-bottom: var(--space-8);
     border-bottom: 1px solid var(--border);
   }
 
   .dform.passform {
-    margin-top: 4px;
+    margin-top: var(--space-4);
   }
 
   .dform .lab {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-4);
     font-size: 11px;
     color: var(--fg-dim);
     flex: 1;
@@ -665,7 +665,7 @@
     font-family: var(--font-mono);
     font-size: 12px;
     color: var(--fg);
-    padding: 3px 0;
+    padding: var(--space-3) 0;
     outline: none;
   }
 
@@ -674,7 +674,7 @@
   }
 
   .drow {
-    padding: 6px 0;
+    padding: var(--space-6) 0;
   }
 
   .drow + .drow {
@@ -685,7 +685,7 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 10px;
+    gap: var(--space-10);
     font-size: 12px;
   }
 

@@ -124,14 +124,14 @@
 <style>
   .status {
     color: var(--fg-dim);
-    padding: 4px 0;
+    padding: var(--space-4) 0;
     font-size: 13px;
   }
 
   .rows {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: var(--space-5);
     font-size: 13px;
   }
 
@@ -139,7 +139,7 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 10px;
+    gap: var(--space-10);
   }
 
   .label {

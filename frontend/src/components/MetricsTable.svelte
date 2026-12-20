@@ -240,7 +240,7 @@
     width: 92%;
     max-width: 1480px;
     min-width: 0;
-    padding-bottom: 18px;
+    padding-bottom: var(--space-18);
     border-bottom: 1px solid var(--hair-2);
   }
 
@@ -251,7 +251,7 @@
   }
 
   h3 {
-    margin: 0 0 10px;
+    margin: 0 0 var(--space-10);
     font-size: 11px;
     font-weight: 650;
     color: var(--fg-muted);
@@ -265,11 +265,11 @@
   .figures-head {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-10);
   }
 
   .figures-head h3 {
-    margin-bottom: 10px;
+    margin-bottom: var(--space-10);
   }
 
   /* #716: was `margin-left: auto`, pushing this button to the far right
@@ -277,13 +277,13 @@
      the "Every minute" heading beside it, so it now just sits next in
      the flex row, spaced by .figures-head's own gap. */
   .copy {
-    margin-bottom: 10px;
+    margin-bottom: var(--space-10);
     background: transparent;
     border: 1px solid var(--border);
     border-radius: 6px;
     color: var(--fg-muted);
     font-size: 11px;
-    padding: 3px 9px;
+    padding: var(--space-3) var(--space-9);
   }
 
   .copy:hover {
@@ -329,7 +329,7 @@
 
   th,
   td {
-    padding: 5px 18px;
+    padding: var(--space-5) var(--space-18);
     text-align: right;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
@@ -408,7 +408,7 @@
     color: var(--fg-muted);
     font-family: var(--font-mono);
     font-size: 12px;
-    padding: 4px 10px;
+    padding: var(--space-4) var(--space-10);
     width: 100%;
     text-align: left;
   }
@@ -467,7 +467,7 @@
   .widgets {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 14px;
+    gap: var(--space-14);
     align-items: start;
   }
 </style>

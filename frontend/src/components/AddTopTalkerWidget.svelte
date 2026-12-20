@@ -148,11 +148,11 @@
   .form {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-10);
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: 8px;
-    padding: 14px 16px;
+    padding: var(--space-14) var(--space-16);
   }
 
   .header {
@@ -167,7 +167,7 @@
     border: 1px solid var(--border);
     color: var(--fg);
     border-radius: 5px;
-    padding: 7px 9px;
+    padding: var(--space-7) var(--space-9);
     font-size: 13px;
     width: 100%;
   }
@@ -185,7 +185,7 @@
   .field {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     font-size: 12px;
     color: var(--fg-muted);
   }
@@ -197,13 +197,13 @@
   .filters {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .rule-group {
     grid-column: 1 / -1;
     display: flex;
-    gap: 4px;
+    gap: var(--space-4);
   }
 
   .rule-group input {
@@ -215,7 +215,7 @@
     border: 1px solid var(--border);
     color: var(--fg-dim);
     border-radius: 5px;
-    padding: 0 10px;
+    padding: 0 var(--space-10);
     font-family: var(--font-mono);
     font-size: 13px;
     flex: none;
@@ -230,13 +230,13 @@
   .actions {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .cancel,
   .save {
     border-radius: 5px;
-    padding: 7px 14px;
+    padding: var(--space-7) var(--space-14);
     font-size: 13px;
   }
 

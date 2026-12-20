@@ -235,11 +235,11 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 10px;
+    gap: var(--space-10);
     margin: 0 auto;
     width: fit-content;
     max-width: min(90vw, 760px);
-    padding: 12px 18px;
+    padding: var(--space-12) var(--space-18);
     background: var(--bg-elevated);
     border: 1px solid var(--hair-2, var(--border));
     border-radius: 14px;
@@ -258,12 +258,12 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-4);
   }
 
   .says li {
     position: relative;
-    padding-left: 14px;
+    padding-left: var(--space-14);
     font: 400 12px/1.4 var(--font-sans);
     color: var(--fg);
     text-align: left;
@@ -289,13 +289,13 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 10px 16px;
+    gap: var(--space-10) var(--space-16);
   }
 
   @media (max-width: 700px) {
     .bar {
       max-width: calc(100vw - 24px);
-      padding: 10px 14px;
+      padding: var(--space-10) var(--space-14);
     }
   }
 
@@ -313,7 +313,7 @@
     background: transparent;
     border: 1px solid var(--accent);
     border-radius: 999px;
-    padding: 4px 14px;
+    padding: var(--space-4) var(--space-14);
     cursor: pointer;
     white-space: nowrap;
   }
