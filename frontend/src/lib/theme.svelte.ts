@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+// #1660: selecting and remembering a theme. The choice is the `uiTheme` key
+// of the preferences record; it shows as data-theme on <html> (none for the
+// default), and a local copy under mikroview.theme lets public/boot.js set
+// the attribute before first paint.
+
+import { DEFAULT_THEME, THEMES } from '../themes/index'
+import { themeLoader } from '../themes/loader.svelte'
+import { packHooks } from '../themes/packs'
+import { preferencesState } from './preferences.svelte'
+
+const PREFS_KEY = 'uiTheme'
+const LOCAL_KEY = 'mikroview.theme'
+
+/** #1663: a chunk that would not load. Atlas II shows for the session;
+ * the stored choice and the local copy are left as they are. */
+function showAtlas(): void {
+  themeState.id = DEFAULT_THEME
+  themeState.chosen = DEFAULT_THEME
+  document.documentElement.removeAttribute('data-theme')
+  const color = THEMES.find((t) => t.id === DEFAULT_THEME)?.themeColor
+  if (color) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color)
+  packHooks.applied(DEFAULT_THEME)
+}
+
+// Looked up in THEMES itself, so the registry is the one list (and a test
+// can add an entry to it); anything unknown is the default.
+function resolve(value: unknown): string {
+  return typeof value === 'string' && THEMES.some((t) => t.id === value) ? value : DEFAULT_THEME
+}
+
+const bootId = resolve(typeof document === 'undefined' ? undefined : document.documentElement.getAttribute('data-theme'))
+
+/** #1686: `id` is the applied theme, for what shows only under one theme.
+ * #1704: `chosen` is the wanted one; it differs from `id` while the chosen
+ * theme's chunk loads. */
+export const themeState = $state({ id: bootId, chosen: bootId })
+
+/** The theme the document shows now. */
+function shown(): string {
+  return resolve(document.documentElement.getAttribute('data-theme'))
+}
+
+/** #1704: the switch, everything applying a theme does to the document. */
+function commit(id: string): void {
+  themeState.id = id
+  const root = document.documentElement
+  if (id === DEFAULT_THEME) root.removeAttribute('data-theme')
+  else root.setAttribute('data-theme', id)
+
+  const color = THEMES.find((t) => t.id === id)?.themeColor
+  if (color) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color)
+  // #1764: the packs hear the switch (#1678: Glass sets its side, numbers and bar colour, or clears them)
+  packHooks.applied(id)
+}
+
+/** Applies any stored value: unknown or default means no attribute.
+ * #1704: two-phase stage then switch. The choice and the local copy are
+ * taken at once; the document switches (commit) at once for a theme with
+ * no chunk or one already loaded, else when its chunk lands (#1663).
+ * The promise settles once the document has switched or the load failed. */
+export function applyTheme(value: unknown): Promise<void> {
+  const id = resolve(value)
+  themeState.chosen = id
+
+  try {
+    if (id === DEFAULT_THEME) localStorage.removeItem(LOCAL_KEY)
+    else localStorage.setItem(LOCAL_KEY, id)
+  } catch {
+    // storage unavailable: the attribute still applies for this page
+  }
+  return themeLoader.select(id, shown(), commit, showAtlas)
+}
+
+/** Saves the choice through the preferences store, then applies it. */
+export async function setTheme(id: string): Promise<void> {
+  preferencesState.set(PREFS_KEY, id)
+  return applyTheme(id)
+}
+
+/** Sign-out: back to the default, and forget the local copy. */
+export function clearTheme(): void {
+  applyTheme(undefined)
+  packHooks.signOut()
+}
+
+// #1704: a saved choice whose theme has a chunk (boot.js has put it on the
+// document) starts that chunk now, not when the preferences record arrives,
+// which the deck does not wait for; the deck holds its scenes until it lands.
+if (typeof document !== 'undefined' && THEMES.find((t) => t.id === bootId)?.load) {
+  void themeLoader.select(bootId, bootId, commit, showAtlas)
+}
+
+// The record loading (and any later hydration) corrects the page. A failed
+// load has no record to go by: with no value of its own it changes nothing,
+// so what boot.js set stays until a later attempt succeeds.
+preferencesState.register(PREFS_KEY, (value) => {
+  if (value === undefined && !preferencesState.hasRecord) return
+  applyTheme(value)
+})

@@ -22,7 +22,7 @@
 // and a standalone run -- the third suite run failed exactly here, on
 // an inherited table that drew no coverage edges at all.
 
-import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, hoverShape, REQUESTED_WITH } from './live-browser.mjs'
+import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, hoverShape, REQUESTED_WITH, dockOut } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -112,7 +112,7 @@ await page.reload()
 async function waitForCameraSettle(timeoutMs = 2000) {
   const read = () =>
     page.evaluate(() => {
-      const el = document.querySelector('[data-card="topography"] g.camera')
+      const el = document.querySelector('.card[data-card="topography"] g.camera')
       return el ? getComputedStyle(el).transform : null
     })
   let last = await read()
@@ -126,8 +126,9 @@ async function waitForCameraSettle(timeoutMs = 2000) {
   return last
 }
 
-const CARD = '[data-card="topography"] .card[role="dialog"]'
+const CARD = '.card[data-card="topography"] .card[role="dialog"]'
 
+await dockOut(page)
 await page.click('.rail-name >> text=Topography')
 // #869: the altitude now defaults to the city, its centre, which hides
 // the 2D map stage the coverage material draws into
@@ -135,9 +136,9 @@ await page.click('.rail-name >> text=Topography')
 // and onto services -- a 2D stop that draws the lane row and its
 // boundaries at a size the pointer can reach -- before waiting on
 // anything the map draws.
-await page.waitForSelector('[data-card="topography"] .altitude input[type="range"]', { timeout: 10000 })
-await page.locator('[data-card="topography"] .altitude input[type="range"]').fill('1')
-await page.waitForSelector('[data-card="topography"] .cedge', { timeout: 10000 })
+await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 10000 })
+await page.locator('.card[data-card="topography"] .altitude input[type="range"]').fill('1')
+await page.waitForSelector('.card[data-card="topography"] .cedge', { timeout: 10000 })
 await waitForCameraSettle()
 
 // Round 49's material rule, read straight off the drawing.
@@ -148,13 +149,13 @@ await waitForCameraSettle()
 // verdict ink instead. So the invariant is not "a logged edge draws
 // solid coverage" -- it is that coverage material is drawn *only* where
 // nothing logs, and the logging side is drawn as traffic.
-const darkCount = await page.locator('[data-card="topography"] .cedge.dark').count()
+const darkCount = await page.locator('.card[data-card="topography"] .cedge.dark').count()
 check(darkCount >= 1, `a boundary-direction nothing logs draws dark, not omitted (${darkCount})`)
 
-const dressed = await page.locator('[data-card="topography"] .cedge:not(.dark):not(.quiet)').count()
+const dressed = await page.locator('.card[data-card="topography"] .cedge:not(.dark):not(.quiet)').count()
 check(dressed === 0, `no logging boundary is dressed as coverage material -- the traffic picture carries it (${dressed})`)
 
-const traffic = await page.locator('[data-card="topography"] .redge').count()
+const traffic = await page.locator('.card[data-card="topography"] .redge').count()
 check(traffic >= 1, `the logging side of the estate is drawn, as its own traffic (${traffic} lines)`)
 
 // The dark boundary is dashed: the material itself, not merely a class
@@ -162,7 +163,7 @@ check(traffic >= 1, `the logging side of the estate is drawn, as its own traffic
 // if the stylesheet stopped dashing dark, the map would read as logged
 // where nothing logs, and no other check here would notice.
 const darkInk = await page.evaluate(
-  () => getComputedStyle(document.querySelector('[data-card="topography"] .cedge.dark')).strokeDasharray,
+  () => getComputedStyle(document.querySelector('.card[data-card="topography"] .cedge.dark')).strokeDasharray,
 )
 check(/[1-9]/.test(darkInk ?? ''), `the dark boundary is drawn dashed (stroke-dasharray ${darkInk})`)
 
@@ -172,7 +173,7 @@ check(/[1-9]/.test(darkInk ?? ''), `the dark boundary is drawn dashed (stroke-da
 // hover the dark material, pin it, and the declare form grows into the
 // same card (DESIGN.md "Cards").
 
-const darkEdge = page.locator('[data-card="topography"] .cov-g:has(.cedge.dark)').first()
+const darkEdge = page.locator('.card[data-card="topography"] .cov-g:has(.cedge.dark)').first()
 check((await hoverShape(page, darkEdge)) !== null, 'the dark material can be pointed at')
 await page.waitForSelector(CARD, { timeout: 5000 })
 await page.click(`${CARD} .pin`)
@@ -183,7 +184,7 @@ await page.click(`${CARD} .form .go`)
 
 // The edge repaints quiet -- white, not grey dashed -- without a
 // reload: the acknowledgement is immediate.
-await page.waitForSelector('[data-card="topography"] .cedge.quiet', { timeout: 5000 })
+await page.waitForSelector('.card[data-card="topography"] .cedge.quiet', { timeout: 5000 })
 // safe: waitForSelector above throws on timeout
 check(true, 'declaring the gap repaints the boundary, without a reload')
 
@@ -192,7 +193,7 @@ check(true, 'declaring the gap repaints the boundary, without a reload')
 // are gone. "Nobody logs this" and "we decided not to" reading the same
 // is exactly what round 49's table forbids.
 const quietInk = await page.evaluate(
-  () => getComputedStyle(document.querySelector('[data-card="topography"] .cedge.quiet')).strokeDasharray,
+  () => getComputedStyle(document.querySelector('.card[data-card="topography"] .cedge.quiet')).strokeDasharray,
 )
 check(
   !/[1-9]/.test(quietInk ?? ''),
@@ -214,7 +215,7 @@ await page.mouse.move(4, 4)
 // before it closes -- wait for that card to actually detach rather than
 // guessing a margin over it, or the next hover risks reading its content.
 await page.waitForSelector(CARD, { state: 'detached', timeout: 2000 }).catch(() => {})
-const quietEdge = page.locator('[data-card="topography"] .cov-g:has(.cedge.quiet)').first()
+const quietEdge = page.locator('.card[data-card="topography"] .cov-g:has(.cedge.quiet)').first()
 check((await hoverShape(page, quietEdge)) !== null, 'the declared boundary can be pointed at')
 await page.waitForSelector(CARD, { timeout: 5000 })
 const quietCard = (await page.locator(CARD).textContent()) ?? ''
@@ -225,8 +226,8 @@ check(
 
 // Removing it sends the boundary honestly back to dark.
 await page.click(`${CARD} .acts .hot`)
-await page.waitForSelector('[data-card="topography"] .cedge.quiet', { state: 'detached', timeout: 5000 })
-const quietLeft = await page.locator('[data-card="topography"] .cedge.quiet').count()
+await page.waitForSelector('.card[data-card="topography"] .cedge.quiet', { state: 'detached', timeout: 5000 })
+const quietLeft = await page.locator('.card[data-card="topography"] .cedge.quiet').count()
 check(quietLeft === 0, 'removing the declaration returns the boundary to dark')
 
 check(consoleErrors.length === 0, `no console errors (${consoleErrors.join(' | ')})`)

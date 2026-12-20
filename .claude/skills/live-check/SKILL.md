@@ -96,6 +96,26 @@ exercised Firefox is worse than no run. Locally the engine must be
 installed (`npx playwright install firefox`); the CI image carries all
 three.
 
+### The pack leg (#1692, #1764)
+
+`MV_THEME_LEG=pack` (the one installed theme pack) or a pack's id runs
+the suite with that pack as the account's theme; `session()` applies it
+through the pack's `live/setup.mjs`, so no scenario has to. The pack's
+own scenarios (its `live/live-*.mjs`) join the list. `MV_THEME_VARIANT`
+(or `--theme-variant`) picks one of the variants in the pack's
+`live/legs.json`; unset is its default. A variant whose suite is `theme`
+runs the theme scenarios only (`live-theme-*` and the pack's own). Any
+other value refuses to start. The log's first line names the leg and
+variant (`leg: <pack id> <the variant's label> engine=chromium`); unset
+prints nothing and is the normal pass. Combine with `MV_BROWSER` and
+`MV_SHARDS` as usual; `make live-check-remote` passes both on. CI runs
+it on dev -> preview merge requests and dev landings (`gate:scenarios:pack*`), Chromium only.
+Spec: `.agents/specs/1763-theme-pack-contract.md` section 11.
+
+```sh
+MV_THEME_LEG=pack MV_THEME_VARIANT=<name> MV_BROWSER=firefox make live-check
+```
+
 ## Reading a run
 
 Do not judge a run by counting `RESULT: PASS` against `RESULT: FAIL`. The

@@ -7,11 +7,11 @@
 // reload (seven stops, the city mounts), the choice survives a reload,
 // and turning it off while on a city stop returns the map to zones.
 
-import { session, goTo, check, api, waitUntil, done } from './live-browser.mjs'
+import { leg, session, goTo, check, api, waitUntil, done } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
-const CARD = '[data-card="topography"]'
+const CARD = '.card[data-card="topography"]'
 const SLIDER = `${CARD} .altitude input[type="range"]`
 const ACCOUNT_ROW = '.stsection:has(h3:text-is("account")) .orow:has-text("city view")'
 const TURN_ON = page.getByRole('button', { name: 'turn on the city view (alpha)' })
@@ -32,12 +32,18 @@ async function endLabel() {
   return page.$eval(`${CARD} .altitude`, (el) => (el.textContent ?? '').trim())
 }
 
-async function expectThreeStops(what) {
+// Where the slider stands: Glass opens a new account at services (#1748), Atlas
+// II at zones, the map's last stop with the city off. Turning the city off from
+// a city stop always returns to zones, in either theme.
+const NEW_ACCOUNT_STOP = leg?.traits.startAltitude === 'services' ? { value: '1', name: 'services' } : { value: '2', name: 'zones' }
+const ZONES_STOP = { value: '2', name: 'zones' }
+
+async function expectThreeStops(what, stop = ZONES_STOP) {
   const slider = page.locator(SLIDER)
   check((await slider.getAttribute('max')) === '2', `${what}: the slider has exactly three stops (max 2)`)
   check((await page.locator(`${CARD} .altitude .tick`).count()) === 3, `${what}: three ticks`)
   check((await page.locator(`${CARD} .altitude .tick.diamond`).count()) === 0, `${what}: no diamond tick`)
-  check((await slider.inputValue()) === '2', `${what}: the slider stands on zones`)
+  check((await slider.inputValue()) === stop.value, `${what}: the slider stands on ${stop.name}`)
   check((await page.locator(`${CARD} .city`).count()) === 0, `${what}: no city is mounted`)
   const text = await endLabel()
   check(/zones\s*$/.test(text), `${what}: the right-hand end reads "zones" (${JSON.stringify(text)})`)
@@ -55,7 +61,7 @@ const storedCityView = () =>
 
 // 1. A new account: three stops.
 await openTopography()
-await expectThreeStops('a new account')
+await expectThreeStops('a new account', NEW_ACCOUNT_STOP)
 
 // 2. Settings: the row, then switch on.
 await openSettings()

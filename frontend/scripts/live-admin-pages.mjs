@@ -30,7 +30,7 @@
 // The room's own read-only grammar is live-engine-room.mjs's job. This
 // scenario stops at the menu and the group's page-level facts.
 
-import { session, check, done, goTo, openAccountMenu, launchBrowser, enrolFactorAndSignIn, removePerson, URL_BASE } from './live-browser.mjs'
+import { session, check, done, goTo, openAccountMenu, launchBrowser, enrolFactorAndSignIn, removePerson, URL_BASE, dockOut } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session({ mocksApi: true })
 
@@ -76,7 +76,8 @@ async function checkFleetFromBottomBar(target, expectedCard) {
   // path the app is actually offering.
   const adminGroup = target.locator('.bottom-bar .group-btn', { has: target.locator('.label:text-is("Admin")') })
   const opensSheet = (await adminGroup.getAttribute('aria-haspopup')) === 'dialog'
-  await target.click('.bottom-bar .group-btn .label:text-is("Admin")')
+  await dockOut(target)
+  await target.locator('.bottom-bar').getByRole('button', { name: /^Admin( —|$)/ }).click()
   let sheetItems
   if (opensSheet) {
     await target.waitForSelector('[role="dialog"]', { timeout: 5000 })
@@ -91,7 +92,8 @@ async function checkFleetFromBottomBar(target, expectedCard) {
   await target.waitForSelector(`.card[data-card="${expectedCard}"] >> text=/● LIVE|◌ QUIET|◌ NEVER SEEN/`, {
     timeout: 5000,
   })
-  await target.click('.bottom-bar .group-btn .label:text-is("Detect")')
+  await dockOut(target)
+  await target.locator('.bottom-bar').getByRole('button', { name: /^Detect( —|$)/ }).click()
   await target.waitForSelector('.flags-page', { timeout: 5000 })
   await target.setViewportSize({ width: 1280, height: 720 })
   return sheetItems

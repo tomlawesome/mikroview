@@ -35,6 +35,10 @@ const OUT = path.join(REPO, 'THIRD-PARTY-NOTICES.md')
 
 const LICENCE_FILE = /^(LICEN[CS]E|COPYING|NOTICE)(\.(md|txt))?$/i
 
+// npm scopes this project owns. Their packages get a line saying what the
+// licence is rather than a copy of it; see the npm section below for why.
+const OWN_SCOPES = ['@glass/']
+
 // Run with cwd frontend/, so `vite` resolves to the frontend's own copy and
 // vite.config.ts is picked up exactly as `vite build` would; the inline
 // `build` options are the old command line's --sourcemap --outDir
@@ -281,6 +285,23 @@ function render() {
   for (const p of npm) {
     lines.push(`### ${p.name} ${p.version}${p.declared ? ` — ${p.declared}` : ''}`)
     lines.push('')
+    if (OWN_SCOPES.some((s) => p.name.startsWith(s))) {
+      // Our own packages: say what the licence is, do not reproduce it.
+      //
+      // The duty to carry a copyright notice and a licence text comes from
+      // the licence of someone else's code -- that is the whole reason this
+      // file exists, and it is why every entry above carries the full text.
+      // These packages are this project's own, under this project's own
+      // licence, so there is no third party whose terms are being met and
+      // nothing that reproducing the text would satisfy.
+      //
+      // It also keeps the licence's copyright line out of the tree, which
+      // #1456 requires of every tracked file here.
+      lines.push('_This project\'s own package, under a proprietary licence: not open source, and')
+      lines.push('not redistributable on open-source terms. Its licence travels with the package._')
+      lines.push('')
+      continue
+    }
     const texts = licenceTexts(p.dir)
     if (texts.length === 0) {
       // Some npm packages declare a licence in package.json without

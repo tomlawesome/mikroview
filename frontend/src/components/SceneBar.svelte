@@ -44,9 +44,49 @@
   import ConnectionIndicator from './ConnectionIndicator.svelte'
   import AlarmCluster from './AlarmCluster.svelte'
   import AccountMenu from './AccountMenu.svelte'
+  import type { Snippet } from 'svelte'
+  import { retentionState } from '../lib/retention.svelte'
+  import { deckCards } from '../lib/deckCards'
+  import { SPANS, describeReach, reachSeconds, spanAvailable, unavailableReason } from '../lib/spans'
+  import { flagsState } from '../lib/flags.svelte'
+  import { themeLoader } from '../themes/loader.svelte'
 
-  let { scene = null }: { scene?: View | null } = $props()
+  // #1727 item 2: under Glass (round 76) the bar is the dark glass bar across the top, and under it a heading row
+  // names the screen in large type with its slips and the page's switcher -- the mock-up's `.mb` and `.title`. Atlas II
+  // keeps the bar above as it is: no heading (#697). `heading` is the rest of the row a screen brings (the fall's
+  // overview and range).
+  let { scene = null, heading }: { scene?: View | null; heading?: Snippet } = $props()
   const view = $derived(scene ?? appState.view)
+  // #1764: the applied theme's `sceneHeading: 'row'` gives every scene its heading row; `bar.mark` is its own drawing
+  // before the wordmark
+  const headingRow = $derived(themeLoader.parts?.sceneHeading === 'row')
+  const Mark = $derived(themeLoader.layer('bar.mark'))
+  // #1747 (round 86): one scene at a time (Glass) has no top bar: the title row is the scene's top, and the bar's status
+  // cluster rides at the dock's right end (Deck.svelte) -- or, at 700 px and under where the bottom bar is the dock and
+  // carries no status, at the title row's right end
+  const oneScene = $derived(themeLoader.parts?.scenes === 'one')
+  // viewportState's line (700 px), watched here rather than imported: this module rides in Glass's chunk (GlassFallHead),
+  // which must load where the page has no matchMedia
+  let narrow = $state(false)
+  $effect(() => {
+    if (!oneScene || typeof matchMedia !== 'function') return
+    const mq = matchMedia('(max-width: 700px)')
+    narrow = mq.matches
+    const follow = (e: MediaQueryListEvent) => (narrow = e.matches)
+    mq.addEventListener?.('change', follow)
+    return () => mq.removeEventListener?.('change', follow)
+  })
+  // a theme's own head (Glass's fall.head) brings its row's content: it always has the row
+  const titled = $derived(headingRow || !!heading)
+  // the screen's name, the deck's own word for its card
+  const name = $derived(deckCards(authState.role === 'admin', authState.canEdit).find((c) => c.views.includes(view))?.name ?? '')
+  // Stream's slip: how far back the table holds -- the window chosen, or the buffer's reach where that is shorter
+  const reach = $derived(reachSeconds(appState.stats?.oldestHeld, appState.now))
+  const holding = $derived.by(() => {
+    const win = retentionState.maxAgeSeconds
+    if (win === null) return describeReach(reach)
+    return describeReach(reach === null ? win : Math.min(win, reach))
+  })
 
   // The docket's three tabs, mirroring Docket.svelte's own derivation so
   // the bar and the pane can never disagree about which tab is on: an
@@ -62,8 +102,7 @@
   })
 </script>
 
-<div class="scene-bar">
-  <span class="wm">MIKRO<em>VIEW</em></span>
+{#snippet switcher()}
   {#if view === 'metrics'}
     <span class="switch" role="group" aria-label="Metrics view">
       {#each METRICS_VIEWS as option (option.value)}
@@ -108,6 +147,16 @@
       {/if}
     </span>
   {/if}
+{/snippet}
+
+{#snippet bar()}
+<div class="scene-bar">
+  <span class="wm"
+    >{#if Mark}<Mark />{/if}MIKRO<em>VIEW</em></span
+  >
+  {#if !titled}
+    {@render switcher()}
+  {/if}
 
   <div class="status-cluster">
     <ConnectionIndicator showRate={view !== 'live'} />
@@ -115,6 +164,51 @@
     <AccountMenu />
   </div>
 </div>
+{/snippet}
+
+{#if titled}
+  <div class="scene-head">
+    {#if !oneScene}{@render bar()}{/if}
+    <div class="title">
+      <!-- #1747: under one scene at a time a change of scene puts the focus on its title (the theme pack's dock) -->
+      {#if name}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex (-1 only: a target for the focus, never a tab stop) -->
+        <h1 tabindex={oneScene ? -1 : undefined}>{name}</h1>
+      {/if}
+      {#if view === 'live'}
+        <span class="sub">{holding}</span>
+        <!-- the stream's range rides the heading row here (round 76), the same window the filter line's pills set;
+             Glass's stylesheet hides those -->
+        <span class="switch" role="group" aria-label="How far back the stream shows — {holding}">
+          {#each SPANS as sp (sp.key)}
+            {@const available = spanAvailable(sp, reach)}
+            <button
+              type="button"
+              class="sw"
+              class:on={retentionState.maxAgeSeconds === sp.seconds}
+              disabled={!available}
+              aria-pressed={retentionState.maxAgeSeconds === sp.seconds}
+              title={available ? `Show the last ${sp.label}` : unavailableReason(sp, reach)}
+              onclick={() => retentionState.set(sp.seconds)}>{sp.label}</button
+            >
+          {/each}
+        </span>
+      {/if}
+      {@render switcher()}
+      {#if isDocket && docketTab === 'flags'}<span class="sub">by type · {flagsState.activeCount} open</span>{/if}
+      {@render heading?.()}
+      {#if oneScene && narrow}
+        <div class="status-cluster">
+          <ConnectionIndicator showRate={false} />
+          <AlarmCluster flags={false} />
+          <AccountMenu />
+        </div>
+      {/if}
+    </div>
+  </div>
+{:else}
+  {@render bar()}
+{/if}
 
 <style>
   .scene-bar {

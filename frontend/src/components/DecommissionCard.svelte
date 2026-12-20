@@ -283,7 +283,7 @@
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: 10px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 10px 30px var(--shadow-card);
     font: 10.5px var(--font-mono);
     color: var(--fg-muted);
   }

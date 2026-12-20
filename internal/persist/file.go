@@ -8,6 +8,7 @@ import (
 	"hash/fnv"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 
@@ -30,8 +31,15 @@ var noLockOnce sync.Once
 // guards nothing. flock, not fcntl: its lock belongs to the open file,
 // so two goroutines of one process exclude each other too.
 func lockStore(path string) (func(), error) {
+	return lockFile(path + LockFileSuffix)
+}
+
+// lockFile is lockStore on a lock file named in full: a keyed collection's
+// directory has one, dir/.lock (#1684).
+func lockFile(lockPath string) (func(), error) {
+	path := strings.TrimSuffix(lockPath, LockFileSuffix)
 	// #nosec G304 G703 -- the path is this deployment's own configured store path plus a fixed suffix.
-	f, err := os.OpenFile(path+LockFileSuffix, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o600)
+	f, err := os.OpenFile(lockPath, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +63,7 @@ func lockStore(path string) (func(), error) {
 	}
 	if err != nil {
 		_ = f.Close()
-		return nil, fmt.Errorf("persist: locking %s: %w", path+LockFileSuffix, err)
+		return nil, fmt.Errorf("persist: locking %s: %w", lockPath, err)
 	}
 	return func() {
 		// Closing the file releases the lock.

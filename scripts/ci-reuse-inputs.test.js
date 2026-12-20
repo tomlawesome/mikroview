@@ -15,7 +15,7 @@ const {
   candidateJobs,
 } = require('./ci-reuse-inputs');
 
-test('candidateJobs names the jobs #1066, #1242 and #1350 cover', () => {
+test('candidateJobs names the jobs #1066, #1242 and #1350 cover (Chromium shards only)', () => {
   assert.deepEqual(
     [...candidateJobs()].sort(),
     [
@@ -24,14 +24,6 @@ test('candidateJobs names the jobs #1066, #1242 and #1350 cover', () => {
       'gate:scenarios 2/4',
       'gate:scenarios 3/4',
       'gate:scenarios 4/4',
-      'gate:scenarios:firefox 1/4',
-      'gate:scenarios:firefox 2/4',
-      'gate:scenarios:firefox 3/4',
-      'gate:scenarios:firefox 4/4',
-      'gate:scenarios:webkit 1/4',
-      'gate:scenarios:webkit 2/4',
-      'gate:scenarios:webkit 3/4',
-      'gate:scenarios:webkit 4/4',
       'test:container',
       'test:install-line',
       'test:postgres',
@@ -39,53 +31,40 @@ test('candidateJobs names the jobs #1066, #1242 and #1350 cover', () => {
   );
 });
 
-// #1350: the Firefox and WebKit scenario shards used to be absent from
-// JOB_INPUTS entirely, so scripts/ci-reuse-gate.js's `candidateJobs().
-// includes(job)` check always failed for them and every dev -> preview
-// pipeline reran all eight non-Chromium shards regardless of what
-// changed. These prove each engine now has its own entry, keyed by its
-// own job name, with the same reuse behaviour Chromium's shards already
-// had.
 // No scenarios in these fixtures, so a no-op listScenarios (nothing
 // listed, nothing to validate against the tree) keeps these tests about
 // registration and plain content-hashing, not #1350's shard split --
 // that gets its own tests below.
 const NO_SCENARIOS = { listScenarios: () => [] };
 
-test('gate:scenarios:firefox and :webkit shards are registered like Chromium\'s', () => {
-  for (const engine of ['firefox', 'webkit']) {
-    for (let i = 1; i <= 4; i += 1) {
-      assert.doesNotThrow(() => jobInputHash(`gate:scenarios:${engine} ${i}/4`, [], NO_SCENARIOS));
-    }
+// #1350 registered Firefox and WebKit shards alongside Chromium's; those
+// jobs were removed (owner, 2026-12-18), so these cases now cover the
+// Chromium shards, which carry the same reuse behaviour.
+test('gate:scenarios shards are registered', () => {
+  for (let i = 1; i <= 4; i += 1) {
+    assert.doesNotThrow(() => jobInputHash(`gate:scenarios ${i}/4`, [], NO_SCENARIOS));
   }
 });
 
-test('an unchanged-inputs Firefox shard hashes the same as its earlier pass (reusable)', () => {
+test('an unchanged-inputs shard hashes the same as its earlier pass (reusable)', () => {
   const entries = [{ path: 'frontend/src/App.svelte', sha: 'x' }];
-  const before = jobInputHash('gate:scenarios:firefox 2/4', entries, NO_SCENARIOS);
-  const after = jobInputHash('gate:scenarios:firefox 2/4', entries, NO_SCENARIOS);
+  const before = jobInputHash('gate:scenarios 2/4', entries, NO_SCENARIOS);
+  const after = jobInputHash('gate:scenarios 2/4', entries, NO_SCENARIOS);
   assert.equal(before, after);
 });
 
-test('a changed input moves a Firefox shard\'s hash, so it reruns rather than reusing a stale pass', () => {
-  const before = jobInputHash('gate:scenarios:firefox 2/4', [{ path: 'frontend/src/App.svelte', sha: 'x' }], NO_SCENARIOS);
-  const after = jobInputHash('gate:scenarios:firefox 2/4', [{ path: 'frontend/src/App.svelte', sha: 'y' }], NO_SCENARIOS);
+test('a changed input moves a shard\'s hash, so it reruns rather than reusing a stale pass', () => {
+  const before = jobInputHash('gate:scenarios 2/4', [{ path: 'frontend/src/App.svelte', sha: 'x' }], NO_SCENARIOS);
+  const after = jobInputHash('gate:scenarios 2/4', [{ path: 'frontend/src/App.svelte', sha: 'y' }], NO_SCENARIOS);
   assert.notEqual(before, after);
 });
 
-// Reuse across pipelines is matched in scripts/ci-reuse-gate.js by exact
-// job-name equality (newestSuccess's `entry?.name !== job`), which this
-// file feeds via JOB_INPUTS' keys and scripts/ci-reuse-gate.js's
-// `candidateJobs()` gate. A Chromium pass named "gate:scenarios 2/4" can
-// therefore never satisfy a lookup for "gate:scenarios:firefox 2/4" or
-// "gate:scenarios:webkit 2/4", and vice versa -- proven here at the level
-// this file controls: each engine's shard is its own distinct key, not
-// an alias or a shared entry.
-test('each engine\'s shard at a given index is a distinct JOB_INPUTS key (never cross-engine reusable)', () => {
+// The removed Firefox and WebKit jobs must not stay registered: a stale key
+// would let a revived job of that name stand on evidence nothing refreshes.
+test('the removed Firefox and WebKit shard names are not candidate jobs', () => {
   for (let i = 1; i <= 4; i += 1) {
-    const keys = [`gate:scenarios ${i}/4`, `gate:scenarios:firefox ${i}/4`, `gate:scenarios:webkit ${i}/4`];
-    assert.equal(new Set(keys).size, keys.length, keys.join(', '));
-    for (const key of keys) assert.ok(candidateJobs().includes(key), key);
+    assert.ok(!candidateJobs().includes(`gate:scenarios:firefox ${i}/4`));
+    assert.ok(!candidateJobs().includes(`gate:scenarios:webkit ${i}/4`));
   }
 });
 
@@ -188,13 +167,15 @@ const SHARD_SCRIPTS = {
 const ALL_SCENARIOS = Object.values(SHARD_SCRIPTS).flat();
 const BASE_SCENARIO_ENTRIES = ALL_SCENARIOS.map((path) => ({ path, sha: `${path}-1` }));
 const SHARDS = ['1/4', '2/4', '3/4', '4/4'];
-const ENGINES = ['', ':firefox', ':webkit'];
+// Job-name infixes, one per engine CI runs. Chromium only since the owner's
+// 2026-12-18 ruling (the ':firefox' and ':webkit' jobs were removed).
+const ENGINES = [''];
 
 function fakeListScenarios(shardMap = SHARD_SCRIPTS, all = ALL_SCENARIOS) {
   return (shard) => (shard ? shardMap[shard] : all);
 }
 
-test('editing a shard-2 script changes only that shard\'s hash, on every engine (#1350)', () => {
+test('editing a shard-2 script changes only that shard\'s hash (#1350)', () => {
   const listScenarios = fakeListScenarios();
   const before = BASE_SCENARIO_ENTRIES;
   const after = before.map((entry) => (entry.path === 'frontend/scripts/live-bravo.mjs' ? { ...entry, sha: 'changed' } : entry));
@@ -209,7 +190,7 @@ test('editing a shard-2 script changes only that shard\'s hash, on every engine 
   }
 });
 
-test('a shared input (the browser helper, a .go file, frontend source, run-scenarios.sh, Makefile, the live-check image, the example config, or RouterOS export testdata) moves every shard\'s hash, on every engine (#1391)', () => {
+test('a shared input (the browser helper, a .go file, frontend source, run-scenarios.sh, Makefile, the live-check image, the example config, or RouterOS export testdata) moves every shard\'s hash (#1391)', () => {
   const listScenarios = fakeListScenarios();
   const sharedPaths = [
     'frontend/scripts/live-browser.mjs', // listed nowhere by --list, but still frontend/**
@@ -237,7 +218,7 @@ test('a shared input (the browser helper, a .go file, frontend source, run-scena
   }
 });
 
-test('adding a scenario changes every shard\'s hash, on every engine', () => {
+test('adding a scenario changes every shard\'s hash', () => {
   const before = { listScenarios: fakeListScenarios() };
   const afterShardMap = { ...SHARD_SCRIPTS, '4/4': [...SHARD_SCRIPTS['4/4'], 'frontend/scripts/live-echo.mjs'] };
   const after = { listScenarios: fakeListScenarios(afterShardMap, [...ALL_SCENARIOS, 'frontend/scripts/live-echo.mjs']) };
@@ -251,7 +232,7 @@ test('adding a scenario changes every shard\'s hash, on every engine', () => {
   }
 });
 
-test('renaming a scenario changes every shard\'s hash, on every engine', () => {
+test('renaming a scenario changes every shard\'s hash', () => {
   const before = { listScenarios: fakeListScenarios() };
   const afterShardMap = { ...SHARD_SCRIPTS, '1/4': ['frontend/scripts/live-alpha-renamed.mjs'] };
   const afterAll = ALL_SCENARIOS.map((p) => (p === 'frontend/scripts/live-alpha.mjs' ? 'frontend/scripts/live-alpha-renamed.mjs' : p));

@@ -32,7 +32,7 @@
 // the navigation that caused it (the trap live-topography-edges.mjs
 // records at length).
 
-import { session, feedSyslog, check, responsive, done, goTo, waitForStreamRows, apiUrl } from './live-browser.mjs'
+import { session, feedSyslog, check, responsive, done, goTo, waitForStreamRows, apiUrl, leg } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 // Enough traffic that the hourline has an hour to talk about at all --
@@ -76,7 +76,19 @@ check(ageMinutes < 55, `the instance is young enough to still be saying it -- up
 
 // --- The metrics hourline: the last fact in the rate group ---------------
 await goTo(page, 'Metrics')
-const metricsStmt = page.locator('.metrics .hourline .rate .fact.stmt')
+// Under Glass the seismograph is the theme's own layer, with no hour line (#1749): it states the cold start in its
+// header, or on the frost over the uncounted minutes when that is wide enough to hold it. The hour line's own
+// claims are then read on the table view, which keeps it under every theme.
+if (leg?.traits.layers?.includes('metrics.seismograph')) {
+  const said = page.locator('.metrics .seis :is(.ph .stmt, [data-part="before-counting"] .nd)')
+  await said.first().waitFor({ state: 'visible', timeout: 10000 })
+  const texts = (await said.allTextContents()).map((t) => t.replace(/\s+/g, ' ').trim())
+  check(texts.includes(COLD), `the ${leg.id} seismograph states the cold start once -- got ${JSON.stringify(texts)}, expected "${COLD}"`)
+  check(texts.length === 1, `and says it once, not in the header and on the frost both -- got ${JSON.stringify(texts)}`)
+  await page.click('.switch[aria-label="Metrics view"] button.sw:text-is("table")')
+}
+const HOURLINE = '.metrics .hourline'
+const metricsStmt = page.locator(`${HOURLINE} .rate .fact.stmt`)
 await metricsStmt.waitFor({ state: 'visible', timeout: 10000 })
 const metricsText = (await metricsStmt.textContent()).replace(/\s+/g, ' ').trim()
 check(metricsText === COLD, `the hourline states the cold start -- got "${metricsText}", expected "${COLD}"`)
@@ -84,7 +96,7 @@ check(metricsText === COLD, `the hourline states the cold start -- got "${metric
 // Last, not merely present: it is a fact about the other facts, so it
 // reads after them. `.rate`'s last element child is the assertion,
 // because "somewhere in the group" would pass with it drawn first.
-const lastInRate = await page.$eval('.metrics .hourline .rate', (el) => ({
+const lastInRate = await page.$eval(`${HOURLINE} .rate`, (el) => ({
   tag: el.lastElementChild?.tagName.toLowerCase(),
   cls: el.lastElementChild?.className,
   buttons: el.querySelectorAll('button').length,

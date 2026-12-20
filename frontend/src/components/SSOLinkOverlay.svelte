@@ -184,7 +184,7 @@
   .backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.55);
+    background: var(--scrim-dialog);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -200,7 +200,7 @@
     border-radius: 10px;
     display: flex;
     flex-direction: column;
-    box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 24px 60px -12px var(--shadow-card);
     overflow: hidden;
   }
 

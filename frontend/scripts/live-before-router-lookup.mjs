@@ -47,6 +47,36 @@ const tokenRes = await page.request.post(`${URL_BASE}/api/tokens`, {
 check(tokenRes.status() === 201, `an ingest token is issued (${tokenRes.status()})`)
 const token = (await tokenRes.json()).value
 
+// The rule cell's router button, on the first row that has one. A person
+// points at the row first: under Glass the cell's buttons are out of the
+// line until the row is hovered or holds focus (#1727 round 3,
+// themes/glass/stream.css), so a click aimed straight at one lands on the
+// rule's name. Under Atlas II the hover changes nothing the click needs.
+// Rows arriving above can slide the hovered row out from under the pointer, hiding the button again, so hover and
+// click are retried together (a short try each), as live-nat-popup.mjs does, rather than the click waiting on a row
+// that has moved.
+async function clickRowButton(sel) {
+  const btn = page.locator(sel).first()
+  const row = btn.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " row ")][1]')
+  for (let attempt = 1; ; attempt++) {
+    await row.hover()
+    try {
+      await btn.click({ timeout: 3000 })
+      return
+    } catch (e) {
+      if (attempt >= 8) throw e
+    }
+  }
+}
+
+// The popover's text once the lookup has resolved: it opens on "Loading…" and decides what it shows when the
+// table arrives, so reading it before then asserts against a popover that has not answered yet.
+async function popoverText() {
+  await page.waitForSelector('.popover', { timeout: 5000 })
+  await page.waitForFunction(() => !document.querySelector('.popover')?.textContent.includes('Loading…'), null, { timeout: 15000 })
+  return page.textContent('.popover')
+}
+
 // --- State 1: events exist, nothing pushed yet ---------------------------
 
 syslog(3, 'live-lookup-rule')
@@ -54,10 +84,9 @@ syslog(3, 'live-lookup-rule')
 // The live view is the default view -- rows appear as the events land.
 await page.waitForSelector('.cell.rule .investigate', { timeout: 15000 })
 
-await page.click('.cell.rule .investigate >> nth=0')
-await page.waitForSelector('.popover', { timeout: 5000 })
+await clickRowButton('.cell.rule .investigate')
 check(
-  (await page.textContent('.popover')).includes('No rule table pushed'),
+  (await popoverText()).includes('No rule table pushed'),
   'before any push, the popover says no table has been pushed -- not an empty table',
 )
 await page.keyboard.press('Escape')
@@ -157,13 +186,12 @@ check(
 
 syslog(2, 'unmatched-rule')
 await page.waitForSelector('button[title="Look up rule for prefix unmatched-rule"]', { timeout: 15000 })
-await page.click('button[title="Look up rule for prefix unmatched-rule"] >> nth=0')
-await page.waitForSelector('.popover', { timeout: 5000 })
+await clickRowButton('button[title="Look up rule for prefix unmatched-rule"]')
 {
-  const text = await page.textContent('.popover')
+  const text = await popoverText()
   check(
     text.includes('No rule in the pushed table'),
-    'a label with no matching prefix reports exactly that, with the table size, not "no data"',
+    `a label with no matching prefix reports exactly that, with the table size, not "no data" -- got ${JSON.stringify(text.slice(0, 200))}`,
   )
 }
 await page.keyboard.press('Escape')
@@ -178,7 +206,7 @@ await page.waitForSelector('.addr-btn:has-text("camera.lan")', { timeout: 15000 
 // safe: waitForSelector above throws on timeout
 check(true, 'a router-pushed DNS name labels the address in new event rows (RouterOS wins)')
 
-await page.click('button[title="Look up rule for prefix live-lookup-rule"] >> nth=0')
+await clickRowButton('button[title="Look up rule for prefix live-lookup-rule"]')
 await page.waitForSelector('.popover .entry', { timeout: 5000 })
 {
   const text = await page.textContent('.popover')

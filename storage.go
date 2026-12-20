@@ -212,6 +212,21 @@ func (s *storage) backendFor(ctx context.Context, name, filePath string) (persis
 // store reads it (#1202 review R2). name is the store's own name, which
 // the sealed file is bound to (#1450).
 func (s *storage) adopt(ctx context.Context, name string, dst persist.Backend, filePath string) error {
+	if err := s.adoptOne(ctx, name, dst, filePath); err != nil {
+		// Not recorded as adopted, so the next start tries again (R22).
+		s.adoptFailed = true
+		return err
+	}
+	return nil
+}
+
+// adoptOne is adopt without recording a failure in adoptFailed: a
+// an account background image that does not move is logged and left (#1684
+// ruling 1.4), and must not hold back the adoption marker or the schema
+// stamp -- a damaged file stays damaged, so it would hold them back on
+// every start, and every start would then re-adopt any store whose row
+// is missing (#294).
+func (s *storage) adoptOne(ctx context.Context, name string, dst persist.Backend, filePath string) error {
 
 	// Adoption is a one-time migration, and only the boot that first
 	// moves this deployment onto Postgres is allowed to perform it.
@@ -251,8 +266,6 @@ func (s *storage) adopt(ctx context.Context, name string, dst persist.Backend, f
 		res, err = persist.AdoptSealedFile(ctx, filePath, name, s.key, dst)
 	}
 	if err != nil {
-		// Not recorded as adopted, so the next start tries again (R22).
-		s.adoptFailed = true
 		return err
 	}
 	if res.Migrated {
@@ -569,6 +582,66 @@ func dataDir(cfg config.Config) string {
 		return filepath.Dir(cfg.Auth.StorePath)
 	}
 	return config.DefaultDataDir
+}
+
+// accountBackgroundsStore is the account background image collection's name
+// (#1684): the prefix of its store_blob rows (account_backgrounds/<id>), its
+// entry in a backup, and the name each sealed record is bound to, with
+// the account id after it.
+const accountBackgroundsStore = "account_backgrounds"
+
+// accountBackgroundsDir is where the account background images live on the
+// file backend, one sealed <account id>.json each: beside the preferences
+// file, at a fixed name rather than a config key of its own, as the
+// config snapshots are (#1347). It follows the preferences' own switch:
+// no preferences file, no directory, and the images are memory-only
+// exactly when the preferences are.
+func accountBackgroundsDir(cfg config.Config) string {
+	if cfg.Prefs.StorePath == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(cfg.Prefs.StorePath), "account-backgrounds")
+}
+
+// accountBackgroundsCollection is where the account background images persist (#1684
+// ruling 1.2): store_blob rows on Postgres, else sealed files in
+// accountBackgroundsDir, else -- no preferences path or no key -- memory.
+//
+// Moving onto Postgres adopts each record by the same one-time path every
+// store's file takes (adoptOne), one key at a time: the file of one key
+// sealed under the name account_backgrounds/<id> becomes the row of that
+// name. A key that fails is logged by account id and left on disk (ruling
+// 1.4); the others are adopted. It does not set adoptFailed, so it holds
+// back neither the adoption marker nor the schema stamp.
+func (s *storage) accountBackgroundsCollection(ctx context.Context, cfg config.Config) persist.Collection {
+	dir := accountBackgroundsDir(cfg)
+	if s.pool == nil {
+		if dir == "" || s.key == nil {
+			return persist.MemoryCollection()
+		}
+		return persist.SealedDirCollection(dir, accountBackgroundsStore, s.key)
+	}
+	if dir != "" && s.key != nil && !s.adoptedBefore {
+		s.adoptAccountBackgrounds(ctx, dir)
+	}
+	return persist.PostgresCollection(s.pool, accountBackgroundsStore)
+}
+
+func (s *storage) adoptAccountBackgrounds(ctx context.Context, dir string) {
+	keys, err := persist.SealedDirCollection(dir, accountBackgroundsStore, s.key).Keys(ctx)
+	if err != nil {
+		s.log.Warn(fmt.Sprintf("the account background images in %s could not be listed to move onto Postgres (%v); "+
+			"they stay on disk and are not moved", dir, err))
+		return
+	}
+	for _, id := range keys {
+		name := accountBackgroundsStore + "/" + id
+		path := filepath.Join(dir, id+".json")
+		if err := s.adoptOne(ctx, name, persist.NewPostgresBackend(s.pool, name), path); err != nil {
+			s.log.Warn(fmt.Sprintf("the account background image of account %s could not be moved onto Postgres (%v); "+
+				"its file is left where it is", id, err))
+		}
+	}
 }
 
 func markerPath(cfg config.Config) string {

@@ -21,7 +21,8 @@ backend:
 
 test:
 	go test ./...
-	cd frontend && npx svelte-check --tsconfig ./tsconfig.app.json
+	# #1761: the type check that fits the tree, with or without @glass/engine
+	cd frontend && npm run check:svelte
 
 precheck:
 	scripts/precheck.sh
@@ -109,7 +110,7 @@ clean:
 # the better part of an hour. scripts/gate-remote.sh has the reasoning;
 # docs/runner-host.md's "The account" section has the account.
 live-check-remote:
-	@scripts/gate-remote.sh $(if $(MV_BROWSER),--browser $(MV_BROWSER),) $(if $(MV_SHARDS),--shards $(MV_SHARDS),)
+	@scripts/gate-remote.sh $(if $(MV_BROWSER),--browser $(MV_BROWSER),) $(if $(MV_SHARDS),--shards $(MV_SHARDS),) $(if $(MV_THEME_LEG),--theme-leg $(MV_THEME_LEG),) $(if $(MV_THEME_VARIANT),--theme-variant $(MV_THEME_VARIANT),)
 
 # With MV_SHARD=i/N set, this is one slice of the browser phase (#1004):
 # its own instance on its own ports (scripts/live-slot.sh), the i-th of N
@@ -118,13 +119,18 @@ live-check-remote:
 # not once per slice. live-check-sharded below drives N of these at once;
 # CI's gate:scenarios job runs one per parallel job. Unset, it is the whole
 # gate, exactly as before.
+#
+# MV_THEME_LEG=<id> or pack (with MV_THEME_VARIANT=<name>) runs a theme
+# pack's leg (#1692, #1764); scripts/run-scenarios.sh has the rule. Checked before the build,
+# so a bad value fails at once, and the leg's line is the log's first.
 live-check:
-	@mv_env="$$(scripts/live-env.sh up)" || exit 1; eval "$$mv_env"; \
+	@scripts/run-scenarios.sh --leg || exit 2; \
+	  mv_env="$$(scripts/live-env.sh up)" || exit 1; eval "$$mv_env"; \
 	  trap 'scripts/live-env.sh down >/dev/null 2>&1 || true' EXIT; \
 	  runner_pid=""; \
 	  trap '[ -n "$$runner_pid" ] && kill "$$runner_pid" 2>/dev/null; scripts/live-env.sh down >/dev/null 2>&1 || true; exit 130' INT TERM; \
 	  status=0; \
-	  scripts/run-scenarios.sh & runner_pid=$$!; \
+	  MV_LEG_SHOWN=1 scripts/run-scenarios.sh & runner_pid=$$!; \
 	  wait "$$runner_pid" || status=1; \
 	  runner_pid=""; \
 	  scripts/live-env.sh down; \
@@ -154,7 +160,8 @@ live-check-scripts:
 # this shell alone reaches only what it can see, which is the sub-makes.
 MV_SHARDS ?= 4
 live-check-sharded:
-	@bin=$$(mktemp -d /tmp/mikroview-live-bin.XXXXXX); \
+	@scripts/run-scenarios.sh --leg >/dev/null || exit 2; \
+	  bin=$$(mktemp -d /tmp/mikroview-live-bin.XXXXXX); \
 	  logs=$$(mktemp -d /tmp/mikroview-live-logs.XXXXXX); \
 	  pids=""; \
 	  trap 'rm -rf "$$bin" "$$logs"' EXIT; \

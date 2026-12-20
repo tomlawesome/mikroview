@@ -8,30 +8,45 @@
 // printed line, and Escape landing back on the exact camera standing
 // started from.
 
-import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session({ cityView: true })
 
 // Wait for the camera to stop, from real state rather than a sleep (#1624).
 // Settled means the mini-map viewport rect's x (what this scenario compares)
-// and the main view's group transform are both unchanged across two reads
-// 200 ms apart. The first 100 ms is a fixed wait so a move that has not
+// and the main view's group transform are both unchanged across frames
+// at least 200 ms apart (frame timestamps). The first 100 ms is a fixed wait so a move that has not
 // started yet (the key press or Escape not yet handled) is not mistaken for
 // one that has finished.
-const MINI_VIEWPORT = '[data-card="topography"] .mini rect.viewport'
-const MINI_PLATE = '[data-card="topography"] .mini svg > rect:first-child'
-const CITY_GROUP = '[data-card="topography"] .city svg > g[transform]'
+const MINI_VIEWPORT = '.card[data-card="topography"] .mini rect.viewport'
+const MINI_PLATE = '.card[data-card="topography"] .mini svg > rect:first-child'
+const CITY_GROUP = '.card[data-card="topography"] .city svg > g[transform]'
 const settleCamera = async () => {
   await new Promise((r) => setTimeout(r, 100))
-  await page.waitForFunction(
-    ([vp, grp]) => {
-      const read = () => `${document.querySelector(vp)?.getAttribute('x')}|${document.querySelector(grp)?.getAttribute('transform')}`
-      const a = read()
-      return new Promise((resolve) => setTimeout(() => resolve(a === read()), 200))
-    },
-    [MINI_VIEWPORT, CITY_GROUP],
-    { timeout: 15000, polling: 'raf' },
+  // Each reading is taken inside a requestAnimationFrame callback and carries
+  // that frame's timestamp, because the camera only moves when a frame is
+  // painted: on a busy host one frame can take 1 s, and two setTimeout reads
+  // can both land inside that one stall. Settled means the reading is unchanged
+  // across frames whose timestamps are at least 200 ms apart.
+  const settled = await page.evaluate(
+    ([vp, grp, quietMs, timeoutMs]) =>
+      new Promise((resolve) => {
+        const read = () => `${document.querySelector(vp)?.getAttribute('x')}|${document.querySelector(grp)?.getAttribute('transform')}`
+        let ref = null // { value, t }: the reading and the frame time it was first seen
+        let start = null
+        const frame = (t) => {
+          start ??= t
+          const value = read()
+          if (ref === null || ref.value !== value) ref = { value, t }
+          else if (t - ref.t >= quietMs) return resolve(true)
+          if (t - start > timeoutMs) return resolve(false)
+          requestAnimationFrame(frame)
+        }
+        requestAnimationFrame(frame)
+      }),
+    [MINI_VIEWPORT, CITY_GROUP, 200, 15000],
   )
+  if (!settled) throw new Error('the camera did not settle within 15000 ms')
 }
 // Everything needed to tell a camera that has not arrived from a map whose
 // bounds (and so scale) changed: the group transform, the viewport x twice
@@ -130,11 +145,12 @@ for (let i = 0; i < 2; i++) {
 await feedAndSettle(page, ...reachLines)
 
 await page.setViewportSize({ width: 1600, height: 900 })
+await dockOut(page)
 await page.click('.rail-name >> text=Topography')
-await page.waitForSelector('[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
-const slider = page.locator('[data-card="topography"] .altitude input[type="range"]')
+await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
+const slider = page.locator('.card[data-card="topography"] .altitude input[type="range"]')
 await slider.fill('5') // the district stop; the seven-stop axis is clients 0 .. street 6 (#869)
-await page.waitForSelector('[data-card="topography"] .city .plate[tabindex="0"]', { timeout: 10000 })
+await page.waitForSelector('.card[data-card="topography"] .city .plate[tabindex="0"]', { timeout: 10000 })
 
 // Stand on LAN1 from the keyboard: the district stop's own camera can
 // land anywhere (zones.svelte.ts sorts busiest-first, and this run's
@@ -144,7 +160,7 @@ await page.waitForSelector('[data-card="topography"] .city .plate[tabindex="0"]'
 // run's four lanes carries exactly one host. The same Enter the unit
 // tests drive, never a click that depends on the building already
 // being on screen.
-const firstDistrict = page.locator('[data-card="topography"] .city .plate[tabindex="0"]')
+const firstDistrict = page.locator('.card[data-card="topography"] .city .plate[tabindex="0"]')
 await firstDistrict.focus()
 let stoodOnLan1 = false
 let lan1Cid = null
@@ -175,14 +191,14 @@ await settleCamera()
 const viewportBefore = await page.locator(MINI_VIEWPORT).getAttribute('x')
 const plateBefore = await plateRect()
 await page.keyboard.press('Enter')
-await page.waitForFunction(() => document.querySelector('[data-card="topography"] .city')?.getAttribute('data-stop') === 'street', { timeout: 10000 })
+await page.waitForFunction(() => document.querySelector('.card[data-card="topography"] .city')?.getAttribute('data-stop') === 'street', { timeout: 10000 })
 
-const cityRoot = page.locator('[data-card="topography"] .city')
+const cityRoot = page.locator('.card[data-card="topography"] .city')
 check((await cityRoot.getAttribute('data-stop')) === 'street', 'standing on the building drops the camera to the street stop')
 
 // --- the crumb --------------------------------------------------------
 
-const crumbText = await page.locator('[data-card="topography"] .crumb').textContent()
+const crumbText = await page.locator('.card[data-card="topography"] .crumb').textContent()
 check((crumbText ?? '').includes(LAN1), `the crumb states the address (${crumbText})`)
 check((crumbText ?? '').includes('reaches'), 'the crumb states how many it reaches')
 check((crumbText ?? '').includes('reached by'), 'the crumb states how many reached it')
@@ -190,14 +206,14 @@ check((crumbText ?? '').includes('Esc surfaces'), 'the crumb states that Esc sur
 
 // --- the fade set: its own road lights, an unrelated one fades --------
 
-const ownOpacity = await page.locator('[data-card="topography"] .city [data-road="bridge-lan|vlan-srv"]').first().getAttribute('stroke-opacity')
-const otherOpacity = await page.locator('[data-card="topography"] .city [data-road="vlan-iot|wlan-wsh"]').first().getAttribute('stroke-opacity')
+const ownOpacity = await page.locator('.card[data-card="topography"] .city [data-road="bridge-lan|vlan-srv"]').first().getAttribute('stroke-opacity')
+const otherOpacity = await page.locator('.card[data-card="topography"] .city [data-road="vlan-iot|wlan-wsh"]').first().getAttribute('stroke-opacity')
 check(ownOpacity !== null && otherOpacity !== null, `both roads are found (own ${ownOpacity}, other ${otherOpacity})`)
 check(Number(ownOpacity) > Number(otherOpacity), `its own accepted road stays lit and the unrelated pair fades (${ownOpacity} > ${otherOpacity})`)
 
 // --- the accepted peer lights through the gate -------------------------
 
-const srv1Opacity = await page.locator(`[data-card="topography"] .city .blk[data-cid$="${SRV1}"] path`).first().getAttribute('fill-opacity')
+const srv1Opacity = await page.locator(`.card[data-card="topography"] .city .blk[data-cid$="${SRV1}"] path`).first().getAttribute('fill-opacity')
 check(srv1Opacity !== null, `the peer building is found (fill-opacity ${srv1Opacity})`)
 // building()'s dim styling drops this same paint to 0.22; lit stands at 0.4.
 check(Number(srv1Opacity) > 0.3, `the accepted peer, reached through the gate, is not dimmed (${srv1Opacity})`)
@@ -213,7 +229,7 @@ check(Number(srv1Opacity) > 0.3, `the accepted peer, reached through the gate, i
 // the building rather than merely near it, and with the ground circle
 // asserted absent: the ring beside a building is what this replaced.
 const arrivalMark = await page.evaluate((cid) => {
-  const city = document.querySelector('[data-card="topography"] .city')
+  const city = document.querySelector('.card[data-card="topography"] .city')
   if (!city) return null
   const host = city.querySelector(`.blk[data-cid="${cid}"]`)
   return {
@@ -235,21 +251,21 @@ check(arrivalMark?.loose === 0, `nothing but a building wears the arrival mark (
 // draft nobody wanted. Hovering the building opens that card whether or
 // not the keyboard walk left the focus on it, which is what
 // live-city-walls.mjs's `draftFrom` does for the same door.
-await page.locator(`[data-card="topography"] .city [data-cid="${lan1Cid}"]`).first().hover()
-const draftDoor = page.locator('[data-card="topography"] .city .bcard.hcard [data-draft-rule]')
-await page.waitForSelector('[data-card="topography"] .city .bcard.hcard [data-draft-rule]', { timeout: 10000 })
+await page.locator(`.card[data-card="topography"] .city [data-cid="${lan1Cid}"]`).first().hover()
+const draftDoor = page.locator('.card[data-card="topography"] .city .bcard.hcard [data-draft-rule]')
+await page.waitForSelector('.card[data-card="topography"] .city .bcard.hcard [data-draft-rule]', { timeout: 10000 })
 check((await draftDoor.count()) > 0, 'the standing host card offers `draft the rule ▸` (#1035)')
 await draftDoor.first().click()
-await page.waitForSelector('[data-card="topography"] .composer', { timeout: 10000 })
+await page.waitForSelector('.card[data-card="topography"] .composer', { timeout: 10000 })
 
-const composerText = await page.locator('[data-card="topography"] .composer').textContent()
+const composerText = await page.locator('.card[data-card="topography"] .composer').textContent()
 check((composerText ?? '').includes("it's been asking"), 'the composer states what it has been asking for')
 check((composerText ?? '').includes('tcp/445'), 'the composer names the port')
 check((composerText ?? '').includes('4×'), 'the composer states the count')
 check((composerText ?? '').includes('caught by iot-egress-drop'), 'the composer names the refusing rule from the event itself')
 check((composerText ?? '').includes('drafted') && (composerText ?? '').includes('never run'), 'the composer states the invariant: drafted, never run')
 
-const cmd = await page.locator('[data-card="topography"] .composer .cm-code').textContent()
+const cmd = await page.locator('.card[data-card="topography"] .composer .cm-code').textContent()
 check((cmd ?? '').includes(`src-address=${LAN1}`) && (cmd ?? '').includes(`dst-address=${IOT_PEER}`), `the printed line runs host to far side (${cmd})`)
 check((cmd ?? '').includes('action=accept') && (cmd ?? '').includes('log=yes'), 'the printed line is a logged, named allow -- drafted, never run')
 
@@ -261,7 +277,7 @@ await page.keyboard.press('Escape')
 // settle rather than being polled for.
 await settleCamera()
 check((await cityRoot.getAttribute('data-stop')) === 'district', 'Escape surfaces back to the district stop')
-const viewportAfter = await page.locator('[data-card="topography"] .mini rect.viewport').getAttribute('x')
+const viewportAfter = await page.locator('.card[data-card="topography"] .mini rect.viewport').getAttribute('x')
 if (viewportAfter !== viewportBefore) {
   const sample1 = await page.locator(MINI_VIEWPORT).getAttribute('x')
   await new Promise((r) => setTimeout(r, 300))

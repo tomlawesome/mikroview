@@ -33,6 +33,7 @@
     | 'density-wide'
     | 'density-narrow'
     | 'dock'
+    | 'drop'
 </script>
 
 <script lang="ts">
@@ -119,6 +120,10 @@
   {:else if name === 'dock'}
     <path d="M2.25 2.75v10.5" />
     <path d="M14 8H6.5M9.5 4.75 6.25 8l3.25 3.25" />
+  {:else if name === 'drop'}
+    <!-- #1700: the theme's own place in the dock, round 83's drop -->
+    <path d="M8 2.25c2.15 2.5 3.85 4.5 3.85 6.65a3.85 3.85 0 0 1-7.7 0c0-2.15 1.7-4.15 3.85-6.65z" />
+    <path d="M6.1 9.15a2 2 0 0 0 1.5 1.85" />
   {/if}
 </svg>
 

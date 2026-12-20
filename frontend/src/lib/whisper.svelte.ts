@@ -36,8 +36,9 @@ class WhisperState {
     // Round 22's own ratified line: "click to seek... autoscroll off" --
     // flips the real toggle rather than a copy of its state, so the
     // `following` pill on the whisper's own line (Whisper.svelte's hand,
-    // rounds 36-38) stays the single source of truth for whether the
-    // stream is held, and is the way back -- see resumeFollowing.
+    // rounds 36-38) shows it and is the way back -- see resumeFollowing.
+    // Whether the stream is held is appState.streamHeld, not the pill:
+    // following can be off with nothing held (#1697 13c, a chosen line).
     appState.autoscroll = false
   }
 

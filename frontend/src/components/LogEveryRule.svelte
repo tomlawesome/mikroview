@@ -43,6 +43,7 @@
   // The `TuneLogging*` names it imports keep theirs: they mirror the two
   // /api/tune-logging endpoints, and #1134 leaves those paths alone.
   import FailureLine from './FailureLine.svelte'
+  import { themeLoader } from '../themes/loader.svelte'
   import { untrack } from 'svelte'
   import { appState } from '../lib/state.svelte'
   import { policyState } from '../lib/policy.svelte'
@@ -163,6 +164,10 @@
       preselectedBoundary = null
     })
   })
+
+  // #1731, #1764: with the applied theme's `surfaces: 'separate'` the page is two panes (round 77); without it, Atlas
+  // II's one card.
+  const surfaces = $derived(themeLoader.parts?.surfaces === 'separate')
 
   let dragging = $state(false)
   let fileInput = $state<HTMLInputElement | null>(null)
@@ -354,186 +359,262 @@
   </label>
 {/snippet}
 
-<div class="page scrollbar op-page">
-  <div class="opwrap">
-    <div class="opanel">
-      <div class="og">
-        <h3>log every rule</h3>
+{#snippet rowsOf(list: TuneLoggingRule[])}
+  {#if surfaces}
+    {#if list.length > 0}<div class="lrows">
+      {#each list as r (r.id)}
+        {@render ruleRow(r)}
+      {/each}
+    </div>{/if}
+  {:else}
+    {#each list as r (r.id)}
+      {@render ruleRow(r)}
+    {/each}
+  {/if}
+{/snippet}
 
-        <!-- The lead sentence, verbatim from #1134's ruling, and the
-             first thing on the page: what you put in, what you get
-             back, and what happens to it. -->
-        <p class="lead">
-          Drop in your router's export (<code>/export hide-sensitive</code>). You get it back with logging switched on
-          for every firewall rule that is not logging yet, ready to paste into the router. Nothing you paste is stored.
-        </p>
+<!-- The lead and the 24-hour note: the first things on the page. -->
+{#snippet intro()}
+  <!-- The lead sentence, verbatim from #1134's ruling, and the
+       first thing on the page: what you put in, what you get
+       back, and what happens to it. -->
+  <p class="lead">
+    Drop in your router's export (<code>/export hide-sensitive</code>). You get it back with logging switched on
+    for every firewall rule that is not logging yet, ready to paste into the router. Nothing you paste is stored.
+  </p>
 
-        <!-- #1186: the 24-hour gate, said before the operator hands
-             anything over. It used to appear only after Analyse, as
-             "watching for 0 hours" -- which arrives as a refusal, in a
-             place where the operator has already done the work. -->
-        <p class="note">
-          Which rules are worth logging is worked out from 24 hours of watching the router. Until
-          that has passed, this page can only say how far along it is.
-        </p>
+  <!-- #1186: the 24-hour gate, said before the operator hands
+       anything over. It used to appear only after Analyse, as
+       "watching for 0 hours" -- which arrives as a refusal, in a
+       place where the operator has already done the work. -->
+  <p class="note">
+    Which rules are worth logging is worked out from 24 hours of watching the router. Until
+    that has passed, this page can only say how far along it is.
+  </p>
+{/snippet}
 
-        {#if appState.devices.length === 0}
-          <p class="empty">No routers known yet — finish setup first, and this fills in on its own.</p>
-        {:else}
-          {#if appState.devices.length > 1}
-            <div class="field">
-              <label for="ler-device">Router</label>
-              <select id="ler-device" bind:value={work.device}>
-                <option value="" disabled>Which router is this export from?…</option>
-                {#each appState.devices as d (d.id)}
-                  <option value={d.id}>{d.name && d.name !== d.id ? `${d.name} (${d.id})` : d.id}</option>
-                {/each}
-              </select>
-            </div>
-          {/if}
+<!-- Router pick, the drop zone, its notes and Analyse: what goes in. -->
+{#snippet controls()}
+  {#if appState.devices.length > 1}
+    <div class="field lpick">
+      <label for="ler-device">Router</label>
+      <select id="ler-device" bind:value={work.device}>
+        <option value="" disabled>Which router is this export from?…</option>
+        {#each appState.devices as d (d.id)}
+          <option value={d.id}>{d.name && d.name !== d.id ? `${d.name} (${d.id})` : d.id}</option>
+        {/each}
+      </select>
+    </div>
+  {/if}
 
-          <!-- One control for all three ways in (#1134). The native
-               file control is kept -- it is the only way to open the
-               browser's own file chooser -- but never shown; the zone
-               clicks it. -->
-          <div class="field">
-            <button
-              type="button"
-              class="drop"
-              class:dragging
-              class:filled={work.exportText.trim().length > 0}
-              onclick={() => fileInput?.click()}
-              ondragenter={(e) => {
-                e.preventDefault()
-                dragging = true
-              }}
-              ondragover={(e) => {
-                e.preventDefault()
-                dragging = true
-              }}
-              ondragleave={() => (dragging = false)}
-              ondrop={onDrop}
-            >
-              {#if work.exportText.trim()}
-                <span class="drop-picked">{work.exportName}</span>
-                <span class="drop-sub">
-                  {ruleCount} firewall rule{ruleCount === 1 ? '' : 's'} in it — drop, click or paste another to replace
-                  it
-                </span>
-              {:else}
-                <span class="drop-picked">Drop the export here</span>
-                <span class="drop-sub">or click to choose a file, or paste it</span>
-              {/if}
-            </button>
-            <input
-              bind:this={fileInput}
-              id="ler-file"
-              class="sr-only"
-              type="file"
-              accept=".rsc,.txt,text/plain"
-              tabindex="-1"
-              aria-hidden="true"
-              onchange={onFile}
-            />
+  <!-- One control for all three ways in (#1134). The native
+       file control is kept -- it is the only way to open the
+       browser's own file chooser -- but never shown; the zone
+       clicks it. -->
+  <div class="field">
+    <button
+      type="button"
+      class="drop"
+      class:dragging
+      class:filled={work.exportText.trim().length > 0}
+      onclick={() => fileInput?.click()}
+      ondragenter={(e) => {
+        e.preventDefault()
+        dragging = true
+      }}
+      ondragover={(e) => {
+        e.preventDefault()
+        dragging = true
+      }}
+      ondragleave={() => (dragging = false)}
+      ondrop={onDrop}
+    >
+      {#if work.exportText.trim()}
+        <span class="drop-picked">{work.exportName}</span>
+        <span class="drop-sub">
+          {ruleCount} firewall rule{ruleCount === 1 ? '' : 's'} in it — drop, click or paste another to replace
+          it
+        </span>
+      {:else}
+        <span class="drop-picked">Drop the export here</span>
+        <span class="drop-sub">or click to choose a file, or paste it</span>
+      {/if}
+    </button>
+    <input
+      bind:this={fileInput}
+      id="ler-file"
+      class="sr-only"
+      type="file"
+      accept=".rsc,.txt,text/plain"
+      tabindex="-1"
+      aria-hidden="true"
+      onchange={onFile}
+    />
 
-            <!-- #1186: text that cannot be an export is said so here,
-                 under the zone that took it, rather than after a round
-                 trip that could only answer with "watching for 0
-                 hours". The Analyse button below is held until it is
-                 sorted -- there is nothing for the server to find in
-                 text with no firewall rules in it. -->
-            {#if problem}
-              <p class="load-error">{problem}</p>
-            {/if}
+    <!-- #1186: text that cannot be an export is said so here,
+         under the zone that took it, rather than after a round
+         trip that could only answer with "watching for 0
+         hours". The Analyse button below is held until it is
+         sorted -- there is nothing for the server to find in
+         text with no firewall rules in it. -->
+    {#if problem}
+      <p class="load-error">{problem}</p>
+    {/if}
 
-            <!-- The ephemerality sentence, verbatim from #435's issue
-                 body. #1134 moved it here, under the zone, as the
-                 footnote it always was rather than the headline.
-                 #895 reworded it once scheduled backups existed: "never
-                 stored" was true of this helper and only ever meant
-                 this helper, and leaving it at that would have read as
-                 a promise about a backup that is stored. So the
-                 sentence now says which of the two it is about, and
-                 names the other. -->
-            <p class="note ephemeral">
-              This helper stores nothing you paste — it runs through memory, and once you leave this page it is
-              gone. Scheduled backups are a different thing: those are kept, with their secrets removed as they
-              arrive, and you can annotate one from here too.
-            </p>
-          </div>
+    <!-- The ephemerality sentence, verbatim from #435's issue
+         body. #1134 moved it here, under the zone, as the
+         footnote it always was rather than the headline.
+         #895 reworded it once scheduled backups existed: "never
+         stored" was true of this helper and only ever meant
+         this helper, and leaving it at that would have read as
+         a promise about a backup that is stored. So the
+         sentence now says which of the two it is about, and
+         names the other. -->
+    <p class="note ephemeral">
+      This helper stores nothing you paste — it runs through memory, and once you leave this page it is
+      gone. Scheduled backups are a different thing: those are kept, with their secrets removed as they
+      arrive, and you can annotate one from here too.
+    </p>
+  </div>
 
-          {#if analyseError}<FailureLine verb="analyse" thing="the export" said={analyseError} />{/if}
+  {#if analyseError}<FailureLine verb="analyse" thing="the export" said={analyseError} />{/if}
 
-          <button
-            type="button"
-            class="primary"
-            onclick={analyse}
-            disabled={!work.device || !work.exportText.trim() || problem !== null || analysing}
-          >
-            {analysing ? 'Analysing…' : 'Analyse'}
+  <button
+    type="button"
+    class:primary={!surfaces}
+    class:act={surfaces}
+    onclick={analyse}
+    disabled={!work.device || !work.exportText.trim() || problem !== null || analysing}
+  >
+    {analysing ? 'Analysing…' : 'Analyse'}
+  </button>
+{/snippet}
+
+<!-- What the analysis found, the render, and the commands: what comes back. -->
+{#snippet back()}
+  {#if work.result?.rejected}
+    <p class="load-error">{work.result.rejected.reason}</p>
+  {:else if work.result && !work.result.ready}
+    <p class="observation waiting">
+      <span class="dot" aria-hidden="true"></span>
+      {waitingMessage(work.result.observing.hours)}
+    </p>
+  {:else if work.result}
+    <div class="rules">
+      {#if surfaces}
+        <h3 class="ldark"><i class="hatch" aria-hidden="true"></i>crosses a dark connection — ticked by default</h3>
+      {:else}
+        <h4>crosses a dark connection — ticked by default</h4>
+      {/if}
+      {#if grouped.dark.length === 0}
+        <p class="note">No forward rule crosses a dark connection here.</p>
+      {/if}
+      {@render rowsOf(grouped.dark)}
+
+      {#if grouped.other.length > 0}
+        <button type="button" class="ghost" onclick={() => (work.showOther = !work.showOther)}>
+          {work.showOther ? 'Hide' : 'Show'} the other {grouped.other.length} rule{grouped.other.length === 1
+            ? ''
+            : 's'}
+        </button>
+        {#if work.showOther}
+          {@render rowsOf(grouped.other)}
+        {/if}
+      {/if}
+    </div>
+
+    {#if renderError}<FailureLine verb="render" thing="the rules" said={renderError} />{/if}
+    {#if surfaces}
+      <!-- Round 77: the render row is one line of controls, the commands sit in a well with Copy inside it. -->
+      <div class="lrender">
+        <button type="button" class="act primary" onclick={render} disabled={rendering || work.selected.size === 0}>
+          {rendering ? 'Rendering…' : `Render (${work.selected.size} selected)`}
+        </button>
+        {#if work.renderResult}
+          {@const rr = work.renderResult}
+          <span class="ldone">{rr.changed} rule{rr.changed === 1 ? '' : 's'} changed.</span>
+          <span class="sp"></span>
+          <button type="button" class="act" onclick={download}>Download {work.device}-logging.rsc</button>
+          <button type="button" class="act" onclick={() => copy(rr.annotated, 'annotated')}>
+            {flash.label('annotated', 'Copy the annotated export')}
           </button>
-
-          {#if work.result?.rejected}
-            <p class="load-error">{work.result.rejected.reason}</p>
-          {:else if work.result && !work.result.ready}
-            <p class="observation waiting">
-              <span class="dot" aria-hidden="true"></span>
-              {waitingMessage(work.result.observing.hours)}
-            </p>
-          {:else if work.result}
-            <div class="rules">
-              <h4>crosses a dark connection — ticked by default</h4>
-              {#if grouped.dark.length === 0}
-                <p class="note">No forward rule crosses a dark connection here.</p>
-              {/if}
-              {#each grouped.dark as r (r.id)}
-                {@render ruleRow(r)}
-              {/each}
-
-              {#if grouped.other.length > 0}
-                <button type="button" class="ghost" onclick={() => (work.showOther = !work.showOther)}>
-                  {work.showOther ? 'Hide' : 'Show'} the other {grouped.other.length} rule{grouped.other.length === 1
-                    ? ''
-                    : 's'}
-                </button>
-                {#if work.showOther}
-                  {#each grouped.other as r (r.id)}
-                    {@render ruleRow(r)}
-                  {/each}
-                {/if}
-              {/if}
-            </div>
-
-            {#if renderError}<FailureLine verb="render" thing="the rules" said={renderError} />{/if}
-            <button type="button" class="primary" onclick={render} disabled={rendering || work.selected.size === 0}>
-              {rendering ? 'Rendering…' : `Render (${work.selected.size} selected)`}
-            </button>
-
-            {#if work.renderResult}
-              {@const rr = work.renderResult}
-              <div class="render-result">
-                <p class="note">
-                  {rr.changed} rule{rr.changed === 1 ? '' : 's'} changed.
-                </p>
-                <!-- Download first, copy second -- the page's own copy
-                     buttons overwrite the clipboard, so the file (which
-                     does not) is the one to reach for first. -->
-                <button type="button" class="primary" onclick={download}>
-                  Download {work.device}-logging.rsc
-                </button>
-                <button type="button" onclick={() => copy(rr.annotated, 'annotated')}>
-                  {flash.label('annotated', 'Copy the annotated export')}
-                </button>
-                <pre>{rr.commands}</pre>
-                <button type="button" onclick={() => copy(rr.commands, 'commands')}>
-                  {flash.label('commands', 'Copy')}
-                </button>
-              </div>
-            {/if}
-          {/if}
         {/if}
       </div>
-    </div>
+      {#if work.renderResult}
+        {@const rr = work.renderResult}
+        <div class="lsheet">
+          <button type="button" class="act" onclick={() => copy(rr.commands, 'commands')}>
+            {flash.label('commands', 'Copy')}
+          </button>
+          <pre class="cmds">{rr.commands}</pre>
+        </div>
+      {/if}
+    {:else}
+      <button type="button" class="primary" onclick={render} disabled={rendering || work.selected.size === 0}>
+        {rendering ? 'Rendering…' : `Render (${work.selected.size} selected)`}
+      </button>
+
+      {#if work.renderResult}
+        {@const rr = work.renderResult}
+        <div class="render-result">
+          <p class="note">
+            {rr.changed} rule{rr.changed === 1 ? '' : 's'} changed.
+          </p>
+          <!-- Download first, copy second -- the page's own copy
+               buttons overwrite the clipboard, so the file (which
+               does not) is the one to reach for first. -->
+          <button type="button" class="primary" onclick={download}>
+            Download {work.device}-logging.rsc
+          </button>
+          <button type="button" onclick={() => copy(rr.annotated, 'annotated')}>
+            {flash.label('annotated', 'Copy the annotated export')}
+          </button>
+          <pre>{rr.commands}</pre>
+          <button type="button" onclick={() => copy(rr.commands, 'commands')}>
+            {flash.label('commands', 'Copy')}
+          </button>
+        </div>
+      {/if}
+    {/if}
+  {:else if surfaces && appState.devices.length > 0}
+    <p class="note">Nothing yet — analyse an export and the rules that cross a dark connection come back here.</p>
+  {/if}
+{/snippet}
+
+<div class="page scrollbar op-page">
+  <div class="opwrap">
+    {#if surfaces}
+      <!-- #1731: under Glass the page is two panes side by side (round 77), the export going in on the left and what
+           comes back on the right. Atlas II keeps its one card. -->
+      <div class="lcols">
+        <div class="opanel lpane">
+          <h2 class="lh">Your router's export</h2>
+          {@render intro()}
+          {#if appState.devices.length === 0}
+            <p class="empty">No routers known yet — finish setup first, and this fills in on its own.</p>
+          {:else}
+            {@render controls()}
+          {/if}
+        </div>
+        <div class="opanel lpane">
+          <h2 class="lh">What comes back</h2>
+          {@render back()}
+        </div>
+      </div>
+    {:else}
+      <div class="opanel">
+        <div class="og">
+          <h3>log every rule</h3>
+          {@render intro()}
+          {#if appState.devices.length === 0}
+            <p class="empty">No routers known yet — finish setup first, and this fills in on its own.</p>
+          {:else}
+            {@render controls()}
+            {@render back()}
+          {/if}
+        </div>
+      </div>
+    {/if}
   </div>
 </div>
 

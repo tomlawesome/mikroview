@@ -175,16 +175,21 @@ function rowFor(rule) {
 // row opens (EventDetailSheet, reached through the time cell). The sheet
 // closes itself as a token lands its filter (filterAndClose), so a
 // multi-token check reopens it between clicks.
+//
+// Under a theme that asks for it (Glass), the same rows are drawn in the
+// side panel beside the table instead (#1697 13c, LineDetail.svelte's
+// `aside`), which stays open as a token filters; the tokens are the same.
+const DETAIL = ':is(.sheet[role="dialog"], aside.line-detail)'
 async function openSheetFor(rule) {
   await rowFor(rule).locator('.time-btn').click()
-  await page.waitForSelector('.sheet[role="dialog"]', { timeout: 5000 })
+  await page.waitForSelector(DETAIL, { timeout: 5000 })
 }
 
 // hasText as a regex, not a string: string matching is case-insensitive
 // substring, so 'NAT' would also match the Chain row reading 'srcnat'.
 // Every sheet row starts with its own label.
 function sheetRow(label) {
-  return page.locator('.sheet .row', { hasText: new RegExp(`^${label}`) })
+  return page.locator(`${DETAIL} .row`, { hasText: new RegExp(`^${label}`) })
 }
 
 // --- Direction 2, the issue's own worked example: the chain filter was --

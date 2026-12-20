@@ -1,0 +1,5 @@
+{
+  "//": "#1761, #1765: tsc for the build config and guards in a tree without @glass/mikroview. Since M4 no guard reaches into the package, so nothing is left out; the file stays because package.json's check:node names it for the no-pack leg, and a guard that needs the package again goes here.",
+  "extends": "./tsconfig.node.json",
+  "exclude": []
+}

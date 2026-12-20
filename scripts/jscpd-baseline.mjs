@@ -48,7 +48,13 @@ function main(argv) {
   );
   for (const k of added) console.error(`new clone (not in baseline): ${k}`);
   for (const k of stale) console.error(`stale baseline entry (no such clone; delete it): ${k}`);
-  if (added.length || stale.length) return 1;
+  // 3, not 1, and the number matters: lint:jscpd carries
+  // `allow_failure: {exit_codes: [3]}` so that a duplication finding does not
+  // block a release (owner, 2026-12-18) while the job's `npm audit
+  // signatures` step, which exits 1, still does. Returning 1 here made the
+  // two indistinguishable and left duplication blocking after all. A usage
+  // error stays 2: that is a broken invocation, not a finding.
+  if (added.length || stale.length) return 3;
   console.log("jscpd: every clone is in the baseline, no stale entries");
   return 0;
 }

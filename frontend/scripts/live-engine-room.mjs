@@ -23,7 +23,7 @@
 //     list. GET /api/auth/users is admin-only (#657), so a viewer
 //     issuing it would be a page that loads and immediately 403s.
 
-import { session, feedSyslog, check, done, goTo, eventsTotal, waitForEventsTotal, waitForStreamRows, removePerson, URL_BASE } from './live-browser.mjs'
+import { session, feedSyslog, check, done, goTo, leg, eventsTotal, waitForEventsTotal, waitForStreamRows, removePerson, URL_BASE } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -67,9 +67,16 @@ const GROUP_ORDER = [
   'country and network owner',
   'router backups',
   'drop list',
+  'theme',
   'account',
   'people',
 ]
+// #1686 put the theme group before account. Under Glass (#1727) the deck and
+// the theme choice lead the page in its own columns, so both come first.
+if (leg?.traits.surfaces === 'separate') {
+  GROUP_ORDER.splice(GROUP_ORDER.indexOf('theme'), 1)
+  GROUP_ORDER.unshift('your deck', 'theme')
+}
 // Router backups, the drop list and the country group mount only once
 // their own GET has answered (EngineRoom.svelte's `{#if routerBackups}`
 // and its twins), so

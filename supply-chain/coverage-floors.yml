@@ -185,6 +185,7 @@ floors:
   web: 71
 
   # --- above the band: done, not chased toward 100 ---
+  internal/acctimage: 94      # new with #1684 (the account background image); 94.4% measured 2026-12-17
   internal/api: 89            # 89.2% on batch-a for v0.8.0 (2026-12-10); was 84
   internal/audit: 94
   internal/auth: 87

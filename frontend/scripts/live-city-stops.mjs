@@ -10,7 +10,7 @@
 // being built in parallel and was not available to import. Once it
 // lands this scenario should lean on it instead of carrying its own.
 
-import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
 import { mkdirSync } from 'node:fs'
 
 const OUT = process.env.CITY_SHOTS || '/tmp/city863'
@@ -129,17 +129,18 @@ await page.setViewportSize({ width: 1600, height: 900 })
 // (session() lands on Stream), so the mount effect that refetches
 // zones/policy/coverage already runs on this one mount -- there is
 // nothing pushed earlier for a reload to pick up.
+await dockOut(page)
 await page.click('.rail-name >> text=Topography')
-await page.waitForSelector('[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
+await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
 
-const slider = page.locator('[data-card="topography"] .altitude input[type="range"]')
+const slider = page.locator('.card[data-card="topography"] .altitude input[type="range"]')
 check((await slider.getAttribute('max')) === '6', 'the altitude slider carries three city stops beyond its centre (max 6, #869)')
 
 const STOPS = ['city', 'borough', 'district', 'street']
 
 const measure = () =>
   page.evaluate(() => {
-    const card = document.querySelector('[data-card="topography"]')
+    const card = document.querySelector('.card[data-card="topography"]')
     const city = card.querySelector('.city')
     if (!city) return null
     const box = (el) => {
@@ -265,7 +266,7 @@ if (hasWalkable) {
   // which is also the path this check is about. Down steps district to
   // district, so it is pressed until the walk reaches the district that
   // actually has buildings for Right to walk into.
-  await page.locator('[data-card="topography"] .city .plate[tabindex="0"]').focus()
+  await page.locator('.card[data-card="topography"] .city .plate[tabindex="0"]').focus()
   await new Promise((r) => setTimeout(r, 300)) // focusing recentres the camera, a 620ms tween
   let landed = (await activeCid()) === first
   for (let i = 0; i < 8 && !landed; i++) {
@@ -330,12 +331,12 @@ await slider.fill('2')
 await page.waitForFunction(
   () =>
     !document.querySelector('.city') &&
-    getComputedStyle(document.querySelector('[data-card="topography"] .stage')).display !== 'none',
+    getComputedStyle(document.querySelector('.card[data-card="topography"] .stage')).display !== 'none',
   { timeout: 10000 },
 )
 const gone = await page.evaluate(() => ({
   city: !!document.querySelector('.city'),
-  stage: getComputedStyle(document.querySelector('[data-card="topography"] .stage')).display !== 'none',
+  stage: getComputedStyle(document.querySelector('.card[data-card="topography"] .stage')).display !== 'none',
 }))
 check(!gone.city && gone.stage, 'the zones stop brings the 2D stage back and drops the city')
 

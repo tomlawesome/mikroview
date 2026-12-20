@@ -24,6 +24,28 @@ fail() { # fail "<what> -- <how to fix, one clause>"
   fails=$((fails + 1))
 }
 
+# Reported, counted, and does not fail the check. For drift that costs a
+# reader some accuracy and nobody anything else: a stale screenshot, a broken
+# relative link, an uncut changelog heading, a docs page nothing links to, a
+# stale Go version claim, a missing review record, an unrealized shot marker.
+#
+# These all used to be fatal, which meant a release could be held up by a
+# picture being one version old or a README link pointing at a page nobody had
+# written yet. Owner, 2026-12-18, on the screenshots: "why would screenshots
+# block a release?", and on the link: "Note it, fix it in the next one." They
+# are still detected and still named, so the next release can clear them.
+#
+# Exactly two checks below stay fatal, because both would ship real harm:
+# a pending-disclosure marker left in a review record publishes an unresolved
+# security finding, and hardening drift means install.sh and
+# deploy/docker-compose.yml give a user different security defaults depending
+# on which install path they picked.
+drift() { # drift "<what> -- <how to fix, one clause>"
+  echo "DRIFT: $1"
+  drifts=$((drifts + 1))
+}
+drifts=0
+
 ok() { # ok "<check>"
   echo "ok: $1"
 }
@@ -38,7 +60,7 @@ version=$(head -n1 VERSION | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
 if grep -qF "## [$version] - " CHANGELOG.md 2>/dev/null; then
   ok "CHANGELOG.md has a '## [$version] - ' heading"
 else
-  fail "CHANGELOG.md has no '## [$version] - ' heading -- cut a dated changelog section for $version"
+  drift "CHANGELOG.md has no '## [$version] - ' heading -- cut a dated changelog section for $version"
 fi
 
 # ---------------------------------------------------------------------
@@ -52,7 +74,7 @@ for f in README.md SECURITY.md docs/development.md site/index.html docs/*.md; do
 done
 if [ -s "$tmpd/tracker-hits" ]; then
   while IFS= read -r hit; do
-    fail "$hit -- dead GitHub Issues link (the tracker is off), point at the GitLab issue or drop it"
+    drift "$hit -- dead GitHub Issues link (the tracker is off), point at the GitLab issue or drop it"
   done <"$tmpd/tracker-hits"
 else
   ok "no dead GitHub Issues links"
@@ -80,7 +102,7 @@ for f in README.md SECURITY.md docs/development.md; do
     # so docs/development.md's "../SECURITY.md" is checked from docs/.
     case "$path" in /*) ;; *) path="$(dirname "$f")/$path" ;; esac
     if [ ! -e "$path" ]; then
-      fail "$f:$lineno -- relative link target '$target' does not exist, fix the path or remove the link"
+      drift "$f:$lineno -- relative link target '$target' does not exist, fix the path or remove the link"
       link_fails=$((link_fails + 1))
     fi
   done <"$tmpd/links-raw"
@@ -98,7 +120,7 @@ for d in docs/*.md; do
   if grep -qF -- "$d" README.md docs/development.md 2>/dev/null; then
     ok "docs listed: $d is referenced"
   else
-    fail "$d -- not referenced from README.md or docs/development.md, link it or remove the doc"
+    drift "$d -- not referenced from README.md or docs/development.md, link it or remove the doc"
   fi
 done
 
@@ -111,11 +133,11 @@ gomod_ver=$(echo "$gomod_line" | awk '{print $2}' | cut -d. -f1,2)
 ctrib_match=$(grep -oE 'Go [0-9]+\.[0-9]+\+' docs/development.md 2>/dev/null | head -n1)
 ctrib_ver=$(echo "$ctrib_match" | sed -E 's/^Go ([0-9]+\.[0-9]+)\+$/\1/')
 if [ -z "$ctrib_match" ]; then
-  fail "docs/development.md has no 'Go X.Y+' line -- state the minimum Go version ($gomod_ver+ per go.mod)"
+  drift "docs/development.md has no 'Go X.Y+' line -- state the minimum Go version ($gomod_ver+ per go.mod)"
 elif [ "$ctrib_ver" = "$gomod_ver" ]; then
   ok "docs/development.md's Go version matches go.mod ($gomod_ver)"
 else
-  fail "docs/development.md says Go $ctrib_ver+ but go.mod requires $gomod_ver -- update docs/development.md's Go version line"
+  drift "docs/development.md says Go $ctrib_ver+ but go.mod requires $gomod_ver -- update docs/development.md's Go version line"
 fi
 
 # ---------------------------------------------------------------------
@@ -192,7 +214,7 @@ while IFS= read -r png; do
   [ -n "$png" ] || continue
   last=$(git log -1 --format=%H -- "$png" 2>/dev/null || true)
   if [ -z "$last" ]; then
-    fail "$png -- untracked (never committed), capture and commit a real screenshot before release"
+    drift "$png -- untracked (never committed), capture and commit a real screenshot before release"
     continue
   fi
   rechecked=$(git log -1 --format=%H -- "$png.checked" 2>/dev/null || true)
@@ -200,7 +222,7 @@ while IFS= read -r png; do
     last="$rechecked"
   fi
   sources=$(screenshot_sources "$png") || {
-    fail "$png -- no entry in check-release-surfaces.sh's screenshot_sources(), add one naming the file(s) it depicts so freshness can be checked"
+    drift "$png -- no entry in check-release-surfaces.sh's screenshot_sources(), add one naming the file(s) it depicts so freshness can be checked"
     continue
   }
   last_short=$(git rev-parse --short "$last")
@@ -208,10 +230,10 @@ while IFS= read -r png; do
   for src in $sources; do
     src_last=$(git log -1 --format=%H -- "$src" 2>/dev/null || true)
     if [ -z "$src_last" ]; then
-      fail "$png -- its mapped source $src has no commits (typo in screenshot_sources()?)"
+      drift "$png -- its mapped source $src has no commits (typo in screenshot_sources()?)"
       stale=1
     elif ! git merge-base --is-ancestor "$src_last" "$last" 2>/dev/null; then
-      fail "$png -- $src changed at $(git rev-parse --short "$src_last"), after the screenshot's own last capture $last_short -- recapture from a seeded demo of this version"
+      drift "$png -- $src changed at $(git rev-parse --short "$src_last"), after the screenshot's own last capture $last_short -- recapture from a seeded demo of this version"
       stale=1
     fi
   done
@@ -250,7 +272,7 @@ done
 if [ "$found_review" -eq 1 ]; then
   ok "docs/reviews has a record for v$version"
 else
-  fail "docs/reviews has no record for v$version (docs/quality-strategy.md: every release gets one)"
+  drift "docs/reviews has no record for v$version (docs/quality-strategy.md: every release gets one)"
 fi
 
 pending_fails=0
@@ -349,7 +371,7 @@ for f in README.md docs/*.md .github/workflows/pages.yml; do
     lineno=${hit%%:*}
     marker=${hit#*:}
     desc=$(echo "$marker" | sed -E 's/^<!-- shot: *//; s/ *-->$//')
-    fail "$f:$lineno -- shot marker '$desc' has no screenshot yet, capture the image and replace the marker with it"
+    drift "$f:$lineno -- shot marker '$desc' has no screenshot yet, capture the image and replace the marker with it"
     shot_fails=$((shot_fails + 1))
   done <"$tmpd/shot-hits"
 done
@@ -358,6 +380,9 @@ if [ "$shot_fails" -eq 0 ]; then
 fi
 
 echo
+if [ "$drifts" -gt 0 ]; then
+  echo "check-release-surfaces: $drifts documentation drift(s) -- reported, not blocking"
+fi
 if [ "$fails" -gt 0 ]; then
   echo "check-release-surfaces: $fails check(s) failed"
   exit 1
