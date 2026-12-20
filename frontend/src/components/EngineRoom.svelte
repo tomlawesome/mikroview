@@ -2250,7 +2250,22 @@
      is what makes "same top edge, same border/radius/padding/
      background" actually hold, and stops either box drawing more than
      it holds (owner: the boxes didn't line up). */
-  .stsection + .stsection {
+  /* The theme section sits inside .themehome, an anchor kept so Glass can
+     move the section into the left column and back without destroying the
+     focused radio (#1744). .themehome is display:contents, so it draws
+     nothing -- but display:contents does not make its child a sibling of
+     what follows for a `+` selector, which is a DOM relationship. So the
+     plain rule below skipped both of the theme section's edges: no divider
+     above it, and none above the section after it, leaving theme and
+     account run together as one box (v0.9.0 audit finding 3). The two extra
+     selectors put those edges back. They are written so Glass stays right
+     too: once the section is relocated into the side column it is no longer
+     a child of .themehome, so it takes no stacked divider there, and
+     .themehome is left empty between the two sections it used to separate,
+     where `.themehome + .stsection` is still the correct divider. */
+  .stsection + .stsection,
+  .stsection + .themehome > .stsection,
+  .themehome + .stsection {
     margin-top: 14px;
     padding-top: 14px;
     border-top: 1px solid var(--border);

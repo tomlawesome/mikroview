@@ -91,6 +91,61 @@ check(
   JSON.stringify(groupNames) === JSON.stringify(GROUP_ORDER),
   `the groups render in order -- ${GROUP_ORDER.join(', ')} -- got ${JSON.stringify(groupNames)}`,
 )
+// Every section after the first in its stack is divided from the one above
+// by a visible top border (owner ratified, 2026-08-31): that line is what
+// makes the stacked boxes read as one card. Asserted on what is drawn -- the
+// computed top border width -- so the log names the pair that ran together
+// (#1774: theme and account).
+const dividers = await page.$$eval('.stsection', (els) => {
+  // A divider belongs between two sections a person sees stacked in one
+  // column -- not between the last section of one column and the first of
+  // the next, which under Glass (#1727) is what plain document order would
+  // pair up. So each section is matched with the previous section that
+  // shares its stack.
+  //
+  // "Shares its stack" is read off what the browser computed, not off a
+  // class name: a section's stack is its nearest ancestor that actually
+  // generates a box, found by walking up past any `display: contents`
+  // element. That is exactly why the defect existed -- the theme section's
+  // anchor is display:contents, so it draws nothing and the section is in
+  // the stack visually, while the DOM says otherwise.
+  const stackOf = (el) => {
+    let p = el.parentElement
+    while (p && getComputedStyle(p).display === 'contents') p = p.parentElement
+    return p
+  }
+  const name = (e) => e.querySelector('h3')?.textContent.trim() ?? '(unnamed)'
+  const stacks = els.map(stackOf)
+  return els.map((el, i) => {
+    let above = null
+    for (let j = i - 1; j >= 0; j--) {
+      if (stacks[j] === stacks[i]) {
+        above = els[j]
+        break
+      }
+    }
+    return {
+      name: name(el),
+      above: above ? name(above) : null,
+      width: parseFloat(getComputedStyle(el).borderTopWidth) || 0,
+    }
+  })
+})
+// Say how much was read, so a short read fails rather than quietly checking
+// fewer pairs. Several sections mount only once their own GET has answered,
+// and the wait above swallows its own timeout, so without this a run that
+// arrived early would report every pair it saw as fine and say nothing about
+// the ones it never looked at.
+check(
+  dividers.length === GROUP_ORDER.length,
+  `all ${GROUP_ORDER.length} sections were on the page when the dividers were read -- saw ${dividers.length}`,
+)
+for (const s of dividers.filter((d) => d.above !== null)) {
+  check(
+    s.width > 0,
+    `the "${s.name}" section has a divider above it, separating it from "${s.above}" -- computed top border width is ${s.width}px`,
+  )
+}
 check(
   await page.locator(`${MACHINES} h3`).isVisible(),
   'the keys group renders for an admin',
