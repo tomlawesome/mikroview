@@ -784,7 +784,7 @@
   .wpill {
     flex: none;
     font: 600 10px var(--font-mono);
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-06);
     color: var(--fg-dim);
     background: transparent;
     border: 1px solid var(--hair-2);

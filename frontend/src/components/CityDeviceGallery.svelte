@@ -193,7 +193,7 @@
 
   h2 {
     font-size: 0.72rem;
-    letter-spacing: 0.16em;
+    letter-spacing: var(--tracking-16);
     text-transform: uppercase;
     color: var(--accent);
     margin: 0 0 4px;
@@ -201,7 +201,7 @@
 
   h3 {
     font-size: 0.62rem;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-muted);
     margin: 14px 0 4px;
@@ -225,8 +225,8 @@
 
   .cap {
     fill: var(--fg-muted);
-    font-size: 10px;
+    font-size: var(--text-100);
     font-family: var(--font-mono, ui-monospace, monospace);
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
   }
 </style>

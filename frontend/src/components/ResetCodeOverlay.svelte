@@ -107,7 +107,7 @@
   }
 
   .title {
-    font-size: 14px;
+    font-size: var(--text-140);
     font-weight: 600;
     color: var(--fg);
   }
@@ -119,7 +119,7 @@
     border-radius: 5px;
     width: 28px;
     height: 28px;
-    font-size: 13px;
+    font-size: var(--text-130);
     line-height: 1;
   }
 
@@ -133,7 +133,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    font-size: 13px;
+    font-size: var(--text-130);
     line-height: 1.55;
     color: var(--fg);
   }
@@ -147,7 +147,7 @@
   .code {
     font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
     font-size: 20px;
-    letter-spacing: 0.12em;
+    letter-spacing: var(--tracking-12);
     text-align: center;
     user-select: all;
     padding: 12px 8px;
@@ -167,7 +167,7 @@
     color: var(--fg-muted);
     border-radius: 5px;
     padding: 6px 12px;
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .copy:hover {
@@ -177,7 +177,7 @@
 
   .muted {
     color: var(--fg-muted);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .actions {
@@ -195,7 +195,7 @@
     color: var(--bg);
     border-radius: 5px;
     padding: 7px 14px;
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 600;
   }
 </style>

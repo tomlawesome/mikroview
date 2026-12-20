@@ -210,7 +210,7 @@
     top: -20px;
     left: 0;
     font: 600 10.5px var(--font-mono);
-    letter-spacing: 0.02em;
+    letter-spacing: var(--tracking-02);
     /* Matches the ring it labels (#1215 item 1), not the app's ordinary
        --accent -- the tag is part of the same spotlight, not chrome. */
     color: var(--tour-ring);
@@ -301,14 +301,14 @@
 
   .progress {
     font: 600 10.5px var(--font-mono);
-    letter-spacing: 0.1em;
+    letter-spacing: var(--tracking-10);
     color: var(--fg-muted);
     white-space: nowrap;
   }
 
   .next {
     font: 600 11px var(--font-mono);
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     color: var(--accent);
     background: transparent;
     border: 1px solid var(--accent);
@@ -323,7 +323,7 @@
   }
 
   .leave {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
     background: transparent;
     border: 0;

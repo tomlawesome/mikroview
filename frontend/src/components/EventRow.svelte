@@ -916,7 +916,7 @@
   }
 
   .count {
-    font-size: 15px;
+    font-size: var(--text-150);
     font-weight: 700;
     color: var(--fg);
     font-variant-numeric: tabular-nums;
@@ -956,7 +956,7 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    font-size: 14px;
+    font-size: var(--text-140);
     line-height: 1.4;
   }
 
@@ -1010,7 +1010,7 @@
     transform: translateY(-50%);
     font: inherit;
     font-style: normal;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--alarm);
     background: none;
     border: none;
@@ -1135,7 +1135,7 @@
     width: 16px;
     text-align: center;
     color: var(--fg-dim);
-    font-size: 11px;
+    font-size: var(--text-110);
   }
 
   /* The dim address columns beside Source/Destination: the raw IP where

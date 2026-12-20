@@ -161,9 +161,9 @@
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    font-size: 10.5px;
+    font-size: var(--text-105);
     font-weight: 500;
-    letter-spacing: 0.05em;
+    letter-spacing: var(--tracking-05);
     font-family: inherit;
     border: 1px solid color-mix(in srgb, var(--fg) 15%, transparent);
     border-radius: 12px;
@@ -188,9 +188,9 @@
   .bubble {
     margin-left: auto;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 600;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-06);
     color: var(--now);
     background: transparent;
     border: 1px solid var(--now);
@@ -234,7 +234,7 @@
 
   .err-slot {
     margin-left: 10px;
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   @media (prefers-reduced-motion: reduce) {

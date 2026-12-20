@@ -1501,9 +1501,9 @@
   .copied {
     margin: 0 0 12px;
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -1513,9 +1513,9 @@
   }
   .lab {
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -1530,9 +1530,9 @@
   }
   .famname {
     font-family: var(--font-mono);
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-06);
     text-transform: uppercase;
     color: var(--ft);
     white-space: nowrap;
@@ -1552,7 +1552,7 @@
     padding: 0 1px;
     cursor: pointer;
     font-family: var(--font-mono);
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 700;
     color: var(--pk);
     opacity: 0.34;
@@ -1587,7 +1587,7 @@
   /* the counting line: the bench's own dashed click-to-edit numbers */
   .stat {
     margin: 16px 0 0;
-    font-size: 13px;
+    font-size: var(--text-130);
     line-height: 2.05;
     color: var(--fg-muted);
   }
@@ -1641,7 +1641,7 @@
   }
   .saying {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-muted);
     background: none;
     border: none;
@@ -1651,7 +1651,7 @@
   }
   .saysin {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg);
     background: transparent;
     border: none;
@@ -1664,9 +1664,9 @@
   .ph {
     display: inline-block;
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 800;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-08);
     color: var(--ft);
     border: 1.5px solid var(--ft);
     border-radius: 3px;
@@ -1694,13 +1694,13 @@
   }
   .side .fired {
     margin: 6px 0 0;
-    font-size: 12.5px;
+    font-size: var(--text-125);
     color: var(--fg-muted);
   }
   .side .fired b {
     color: var(--fg);
     font-weight: 700;
-    font-size: 14px;
+    font-size: var(--text-140);
   }
   .side svg {
     display: block;
@@ -1712,13 +1712,13 @@
   .side .hosts {
     margin: 4px 0 0;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     line-height: 1.7;
     color: var(--fg-muted);
   }
   .side .none {
     margin: 6px 0 0;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-dim);
   }
 
@@ -1732,7 +1732,7 @@
   }
   .p {
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-muted);
     background: transparent;
     border: 1px solid var(--border);
@@ -1769,13 +1769,13 @@
   }
   .waiting {
     color: var(--now);
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
   .olink {
     background: none;
     border: none;
     padding: 0;
-    font-size: 12px;
+    font-size: var(--text-120);
     font-family: inherit;
     color: var(--accent);
     cursor: pointer;
@@ -1814,7 +1814,7 @@
   }
 
   .row {
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .line {
@@ -1888,7 +1888,7 @@
 
   .id {
     font-family: var(--font-mono-system);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
   }
 
@@ -1925,7 +1925,7 @@
   }
 
   .tuned {
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-muted);
     border: 1px solid var(--border);
     border-radius: 999px;
@@ -1960,7 +1960,7 @@
   .error {
     margin: 4px 0 0;
     color: var(--reject);
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
 
   /* No colour carries meaning here on its own (#639) -- the wording
@@ -1970,7 +1970,7 @@
   .learning {
     margin: 4px 0 0;
     color: var(--fg-muted);
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
 
   .panel {
@@ -1987,7 +1987,7 @@
   .note,
   .example {
     margin: 0;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-muted);
     line-height: 1.5;
   }
@@ -2006,10 +2006,10 @@
 
   .group h4 {
     margin: 0;
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 600;
     text-transform: lowercase;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     color: var(--fg-dim);
   }
 
@@ -2017,7 +2017,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-muted);
   }
 
@@ -2029,7 +2029,7 @@
 
   .hint {
     color: var(--fg-dim);
-    font-size: 11px;
+    font-size: var(--text-110);
     line-height: 1.45;
   }
 
@@ -2039,7 +2039,7 @@
 
   .adderr {
     color: var(--reject);
-    font-size: 11px;
+    font-size: var(--text-110);
   }
 
   /* Scoped to the panel. As bare element selectors these also hit the
@@ -2054,7 +2054,7 @@
     color: var(--fg);
     border-radius: 5px;
     padding: 5px 7px;
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .panel input[type='text'],
@@ -2090,7 +2090,7 @@
     border-radius: 999px;
     background: var(--bg);
     color: var(--fg);
-    font-size: 11.5px;
+    font-size: var(--text-115);
     white-space: nowrap;
   }
 
@@ -2099,7 +2099,7 @@
     background: transparent;
     color: var(--fg-dim);
     padding: 0 2px;
-    font-size: 13px;
+    font-size: var(--text-130);
     line-height: 1;
   }
 
@@ -2122,7 +2122,7 @@
     border: none;
     background: transparent;
     color: var(--accent);
-    font-size: 11.5px;
+    font-size: var(--text-115);
     padding: 0 4px;
   }
 
@@ -2148,7 +2148,7 @@
   .save {
     border-radius: 5px;
     padding: 5px 10px;
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .quiet {
@@ -2196,7 +2196,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-muted);
     line-height: 1.5;
   }
@@ -2225,7 +2225,7 @@
     flex-wrap: wrap;
     gap: 4px 10px;
     font-family: var(--font-mono-system);
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
   }
 

@@ -131,13 +131,13 @@
 
   .settings .caveat {
     max-width: 480px;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     font-style: italic;
     color: var(--fg-dim);
   }
 
   .settings .lab {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
     max-width: 360px;
   }
@@ -147,7 +147,7 @@
     border: 0;
     border-bottom: 1px dashed var(--border);
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg);
     padding: 3px 0;
     outline: none;
@@ -158,7 +158,7 @@
   }
 
   .settings .err {
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
 
   .settings .acts {
@@ -215,12 +215,12 @@
 
   .wizard .caveat {
     color: var(--fg-muted);
-    font-size: 12.5px;
+    font-size: var(--text-125);
     line-height: 1.55;
   }
 
   .wizard .lab {
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-dim);
   }
 
@@ -229,7 +229,7 @@
   }
 
   .wizard .err {
-    font-size: 12.5px;
+    font-size: var(--text-125);
   }
 
   .wizard .act.go:not(:disabled) {

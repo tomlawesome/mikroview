@@ -400,7 +400,7 @@
   .chunk-failed {
     padding: 24px;
     color: var(--fg);
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .chunk-failed p {

@@ -209,7 +209,7 @@
     padding: 10px 12px;
     box-shadow: 0 12px 32px -8px var(--shadow-popover);
     z-index: 40;
-    font-size: 13px;
+    font-size: var(--text-130);
     box-sizing: border-box;
   }
 
@@ -234,7 +234,7 @@
     border-radius: 5px;
     width: 20px;
     height: 20px;
-    font-size: 11px;
+    font-size: var(--text-110);
     line-height: 1;
   }
 
@@ -253,7 +253,7 @@
     border: 1px solid var(--border);
     border-radius: 5px;
     color: var(--fg);
-    font-size: 13px;
+    font-size: var(--text-130);
     cursor: pointer;
   }
 

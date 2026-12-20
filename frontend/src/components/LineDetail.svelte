@@ -568,7 +568,7 @@
 
   .time {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-dim);
   }
 
@@ -580,7 +580,7 @@
     border-radius: 5px;
     width: 28px;
     height: 28px;
-    font-size: 12px;
+    font-size: var(--text-120);
     /* 44px minimum touch target extends past the visible box via padding
        rather than growing the icon itself. */
     padding: 8px;
@@ -589,7 +589,7 @@
   .title {
     margin: 10px 0 14px;
     font-family: var(--font-mono);
-    font-size: 15px;
+    font-size: var(--text-150);
     font-weight: 600;
     color: var(--fg);
     overflow-wrap: anywhere;
@@ -627,7 +627,7 @@
     gap: 12px;
     padding: 9px 0;
     border-bottom: 1px solid var(--border);
-    font-size: 13.5px;
+    font-size: var(--text-135);
     /* 44px minimum touch target for the tappable rows below. */
     min-height: 26px;
   }
@@ -667,7 +667,7 @@
     justify-content: center;
     padding: 0;
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 700;
     font-style: italic;
     line-height: 1;
@@ -680,7 +680,7 @@
   .natsection {
     padding: 10px 0 12px;
     border-bottom: 1px solid var(--border);
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .natsection-header {
@@ -701,8 +701,8 @@
     flex: none;
     margin-left: auto;
     font-family: var(--font-mono);
-    font-size: 10px;
-    letter-spacing: 0.02em;
+    font-size: var(--text-100);
+    letter-spacing: var(--tracking-02);
     padding: 1px 6px;
     border-radius: 4px;
     color: var(--fg-muted);
@@ -719,7 +719,7 @@
     background: none;
     border: none;
     padding: 6px 0;
-    font-size: 13.5px;
+    font-size: var(--text-135);
   }
 
   button.v:hover,
@@ -782,7 +782,7 @@
 
   .icap {
     flex: 1;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     font-weight: 600;
     color: var(--fg-dim);
   }
@@ -846,7 +846,7 @@
     display: block;
     margin-top: 5px;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     font-weight: 400;
     color: var(--fg-muted);
   }
@@ -856,7 +856,7 @@
     align-items: center;
     gap: 7px;
     margin-top: -4px;
-    font-size: 12.5px;
+    font-size: var(--text-125);
     font-weight: 500;
     color: var(--fg);
   }
@@ -938,21 +938,21 @@
   }
 
   .rend b {
-    font-size: 14px;
+    font-size: var(--text-140);
     font-weight: 600;
     overflow-wrap: anywhere;
     color: var(--fg);
   }
 
   .rend small {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
   }
 
   .rend .m {
     grid-column: 1 / -1;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
   }
 
@@ -977,7 +977,7 @@
     align-items: center;
     gap: 8px;
     height: 20px;
-    font-size: 12px;
+    font-size: var(--text-120);
     font-weight: 500;
     color: var(--fg-muted);
   }
@@ -993,7 +993,7 @@
     align-items: center;
     min-height: 31px;
     padding: 0;
-    font-size: 12.5px;
+    font-size: var(--text-125);
   }
 
   .line-detail .row:last-child {
@@ -1001,13 +1001,13 @@
   }
 
   .line-detail .k {
-    font-size: 12.5px;
+    font-size: var(--text-125);
     color: var(--fg-muted);
   }
 
   .line-detail button.v,
   .line-detail .v {
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .line-detail .v.nat {
@@ -1023,14 +1023,14 @@
 
   .iraw small,
   .iflags small {
-    font-size: 11.5px;
+    font-size: var(--text-115);
     font-weight: 600;
     color: var(--fg-dim);
   }
 
   .iraw code {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-115);
     line-height: 1.5;
     color: var(--fg-muted);
     overflow-wrap: anywhere;
@@ -1038,7 +1038,7 @@
 
   .iflags a {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--alarm);
   }
 
@@ -1057,7 +1057,7 @@
     background: transparent;
     color: var(--fg);
     font: inherit;
-    font-size: 12.5px;
+    font-size: var(--text-125);
     cursor: pointer;
   }
 

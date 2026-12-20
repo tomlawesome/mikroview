@@ -252,7 +252,7 @@
 
   h3 {
     margin: 0 0 10px;
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 650;
     color: var(--fg-muted);
   }
@@ -282,7 +282,7 @@
     border: 1px solid var(--border);
     border-radius: 6px;
     color: var(--fg-muted);
-    font-size: 11px;
+    font-size: var(--text-110);
     padding: 3px 9px;
   }
 
@@ -293,7 +293,7 @@
 
   .empty {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-dim);
   }
 
@@ -324,7 +324,7 @@
     min-width: 0;
     border-collapse: collapse;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   th,
@@ -356,9 +356,9 @@
     background: var(--bg-elevated);
     border-bottom: 1px solid var(--hair-2);
     text-align: right;
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 600;
-    letter-spacing: 0.12em;
+    letter-spacing: var(--tracking-12);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -407,7 +407,7 @@
     border: none;
     color: var(--fg-muted);
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     padding: 4px 10px;
     width: 100%;
     text-align: left;
@@ -458,8 +458,8 @@
 
   tfoot th {
     text-align: left;
-    font-size: 9.5px;
-    letter-spacing: 0.12em;
+    font-size: var(--text-95);
+    letter-spacing: var(--tracking-12);
     text-transform: uppercase;
     color: var(--fg-dim);
   }

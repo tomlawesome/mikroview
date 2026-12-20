@@ -32,7 +32,7 @@
     color: var(--fg);
     border: 1px solid var(--border);
     box-shadow: 0 8px 24px var(--shadow-menu);
-    font-size: 13px;
+    font-size: var(--text-130);
     pointer-events: none;
     animation: toast-fade 1.5s ease forwards;
   }

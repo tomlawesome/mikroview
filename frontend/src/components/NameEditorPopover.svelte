@@ -152,7 +152,7 @@
     padding: 10px 12px;
     box-shadow: 0 12px 32px -8px var(--shadow-popover);
     z-index: 41;
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .header {
@@ -175,7 +175,7 @@
     border-radius: 5px;
     width: 20px;
     height: 20px;
-    font-size: 11px;
+    font-size: var(--text-110);
     line-height: 1;
   }
 
@@ -186,7 +186,7 @@
 
   .identity {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
     margin-bottom: 8px;
     overflow-wrap: anywhere;
@@ -221,9 +221,9 @@
 
   .field-label {
     display: block;
-    font-size: 11px;
+    font-size: var(--text-110);
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     color: var(--fg-dim);
     margin-bottom: 3px;
   }
@@ -246,13 +246,13 @@
 
   .hint,
   .scope {
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-dim);
     margin-bottom: 6px;
   }
 
   .subtext {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
     border-top: 1px solid var(--border);
     padding-top: 6px;
@@ -268,7 +268,7 @@
 
   .actions button {
     font: inherit;
-    font-size: 12px;
+    font-size: var(--text-120);
     padding: 4px 10px;
     border-radius: 5px;
     border: 1px solid var(--border);

@@ -96,7 +96,7 @@
 
   .story {
     margin: 0;
-    font-size: 12.5px;
+    font-size: var(--text-125);
     line-height: 1.5;
     color: var(--fg-muted);
   }
@@ -104,7 +104,7 @@
   .begin {
     align-self: flex-start;
     font: 600 10.5px var(--font-mono);
-    letter-spacing: 0.05em;
+    letter-spacing: var(--tracking-05);
     color: var(--accent);
     background: transparent;
     border: 1px solid var(--accent);
@@ -119,7 +119,7 @@
 
   .later {
     align-self: flex-start;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
     background: transparent;
     border: 0;

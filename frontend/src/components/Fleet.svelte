@@ -233,9 +233,9 @@
 
   .og h3 {
     margin: 0 0 6px;
-    font-size: 10px;
+    font-size: var(--text-100);
     font-weight: 650;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -260,7 +260,7 @@
     color: var(--fg-muted);
     border-radius: 6px;
     padding: 4px 10px;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     font-weight: 600;
     cursor: pointer;
   }
@@ -277,7 +277,7 @@
 
   .empty {
     color: var(--fg-dim);
-    font-size: 13px;
+    font-size: var(--text-130);
     padding: 10px 0;
   }
 
@@ -292,7 +292,7 @@
     border: 1px solid var(--border);
     border-radius: 12px;
     padding: 16px 20px;
-    font-size: 12.5px;
+    font-size: var(--text-125);
     color: var(--fg-muted);
   }
 
@@ -309,15 +309,15 @@
   }
 
   .fhead b {
-    font-size: 15px;
+    font-size: var(--text-150);
     color: var(--fg);
   }
 
   .fstate {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--text-100);
     font-weight: 600;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-08);
     white-space: nowrap;
   }
 
@@ -339,7 +339,7 @@
 
   .mono {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
 
   /* The silence flag's door into the docket: mark + words (#616), a
@@ -356,7 +356,7 @@
     border: 1px solid var(--reject);
     border-radius: 6px;
     padding: 3px 8px;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     font-weight: 600;
     cursor: pointer;
   }

@@ -58,14 +58,14 @@
   }
 
   .header {
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 600;
     color: var(--fg);
   }
 
   .empty {
     color: var(--fg-dim);
-    font-size: 13px;
+    font-size: var(--text-130);
     padding: 10px 0;
   }
 
@@ -80,7 +80,7 @@
     grid-template-columns: minmax(0, 1fr) 80px auto;
     align-items: center;
     gap: 10px;
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .label {

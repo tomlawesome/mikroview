@@ -387,8 +387,8 @@
 
   .card .wrow .k {
     margin-right: 6px;
-    font-size: 9px;
-    letter-spacing: 0.1em;
+    font-size: var(--text-90);
+    letter-spacing: var(--tracking-10);
     color: var(--fg-dim);
   }
 
@@ -453,7 +453,7 @@
     display: block;
     margin-bottom: 3px;
     font: 600 9px var(--font-mono);
-    letter-spacing: 0.1em;
+    letter-spacing: var(--tracking-10);
     color: var(--fg-dim);
   }
 
@@ -519,7 +519,7 @@
 
   .d-error {
     margin: 5px 0 0;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--alarm);
   }
 </style>

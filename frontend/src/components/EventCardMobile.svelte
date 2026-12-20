@@ -115,7 +115,7 @@
 
   .time {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-dim);
   }
 
@@ -123,9 +123,9 @@
      ActionBadge.svelte, which carries its own. */
   .badge {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 700;
-    letter-spacing: 0.03em;
+    letter-spacing: var(--tracking-03);
     padding: 2px 7px;
     border-radius: 4px;
     line-height: 1.4;
@@ -141,7 +141,7 @@
   .rule {
     margin-left: auto;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
     max-width: 40%;
     overflow: hidden;
@@ -171,7 +171,7 @@
 
   .port {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
   }
 
@@ -183,7 +183,7 @@
   .line3 {
     display: flex;
     gap: 8px;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     font-family: var(--font-mono);
     color: var(--fg-dim);
   }

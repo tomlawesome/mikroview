@@ -400,7 +400,7 @@
   }
   .bar .placeholder {
     color: var(--fg-dim);
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
 
   /* GitLab's token, undressed: field, verb and value in one quiet pill on
@@ -431,7 +431,7 @@
     cursor: pointer;
     color: var(--fg-dim);
     padding: 0 3px;
-    font-size: 11px;
+    font-size: var(--text-110);
     background: none;
     border: none;
     font-family: inherit;
@@ -503,7 +503,7 @@
   }
   .ddrow .hint {
     color: var(--fg-dim);
-    font-size: 10.5px;
+    font-size: var(--text-105);
   }
   .ddrow:hover {
     background: var(--bg-hover);

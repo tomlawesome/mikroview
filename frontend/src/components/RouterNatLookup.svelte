@@ -206,14 +206,14 @@
 
   .evidence {
     color: var(--fg-dim);
-    font-size: 11.5px;
+    font-size: var(--text-115);
     margin-bottom: 10px;
   }
 
   /* Real headings, so a screen reader narrates the partition rather than
      presenting one undifferentiated list of rules. */
   .section {
-    font-size: 12px;
+    font-size: var(--text-120);
     font-weight: 600;
     color: var(--fg);
     margin: 12px 0 6px;
@@ -264,9 +264,9 @@
 
   .badge {
     flex: none;
-    font-size: 10px;
+    font-size: var(--text-100);
     text-transform: uppercase;
-    letter-spacing: 0.02em;
+    letter-spacing: var(--tracking-02);
     padding: 1px 6px;
     border-radius: 4px;
     color: var(--fg-muted);
@@ -286,7 +286,7 @@
 
   .detail {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
     margin-top: 2px;
     overflow-wrap: anywhere;
@@ -301,12 +301,12 @@
     padding-top: 8px;
     border-top: 1px solid var(--border);
     color: var(--fg-dim);
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
 
   .footnote code {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
   }
 
   .footnote .floor {

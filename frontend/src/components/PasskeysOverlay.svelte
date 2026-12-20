@@ -599,7 +599,7 @@
   }
 
   .title {
-    font-size: 14px;
+    font-size: var(--text-140);
     font-weight: 600;
     color: var(--fg);
   }
@@ -611,7 +611,7 @@
     border-radius: 5px;
     width: 28px;
     height: 28px;
-    font-size: 13px;
+    font-size: var(--text-130);
     line-height: 1;
   }
 
@@ -625,7 +625,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    font-size: 13px;
+    font-size: var(--text-130);
     line-height: 1.55;
     color: var(--fg);
   }
@@ -636,7 +636,7 @@
 
   .body code {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: 4px;
@@ -645,12 +645,12 @@
 
   .muted {
     color: var(--fg-muted);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .error {
     color: var(--reject);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .error.live {
@@ -684,7 +684,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
   }
 
@@ -694,7 +694,7 @@
     border-radius: 5px;
     padding: 7px 9px;
     color: var(--fg);
-    font-size: 13px;
+    font-size: var(--text-130);
     font-family: inherit;
   }
 
@@ -718,8 +718,8 @@
 
   .rc {
     font-family: var(--font-mono);
-    font-size: 13px;
-    letter-spacing: 0.03em;
+    font-size: var(--text-130);
+    letter-spacing: var(--tracking-03);
     color: var(--fg);
     user-select: all;
   }
@@ -735,7 +735,7 @@
     color: var(--fg-muted);
     border-radius: 5px;
     padding: 6px 12px;
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .copy:hover {
@@ -769,18 +769,18 @@
   }
 
   .pk-name {
-    font-size: 13px;
+    font-size: var(--text-130);
     color: var(--fg);
     overflow-wrap: anywhere;
   }
 
   .pk-stale {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
   }
 
   .pk-meta {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
     flex: none;
   }
@@ -810,7 +810,7 @@
     border-radius: 5px;
     width: 24px;
     height: 24px;
-    font-size: 12px;
+    font-size: var(--text-120);
     line-height: 1;
   }
 
@@ -823,7 +823,7 @@
     background: transparent;
     border: 0;
     color: var(--reject);
-    font-size: 12px;
+    font-size: var(--text-120);
     text-decoration: underline;
     text-underline-offset: 2px;
     padding: 2px;
@@ -844,7 +844,7 @@
     color: var(--fg-muted);
     border-radius: 5px;
     padding: 7px 14px;
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .cancel:hover {
@@ -858,7 +858,7 @@
     color: var(--bg);
     border-radius: 5px;
     padding: 7px 14px;
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 600;
   }
 
@@ -868,7 +868,7 @@
     color: var(--bg);
     border-radius: 5px;
     padding: 7px 14px;
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 600;
   }
 

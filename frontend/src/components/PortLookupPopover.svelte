@@ -84,7 +84,7 @@
     padding: 10px 12px;
     box-shadow: 0 12px 32px -8px var(--shadow-popover);
     z-index: 40;
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .header {
@@ -108,7 +108,7 @@
     border-radius: 5px;
     width: 20px;
     height: 20px;
-    font-size: 11px;
+    font-size: var(--text-110);
     line-height: 1;
   }
 
@@ -147,9 +147,9 @@
 
   .badge {
     flex: none;
-    font-size: 10px;
+    font-size: var(--text-100);
     text-transform: uppercase;
-    letter-spacing: 0.02em;
+    letter-spacing: var(--tracking-02);
     padding: 1px 6px;
     border-radius: 4px;
     color: var(--fg-muted);
@@ -164,7 +164,7 @@
   .proto {
     font-family: var(--font-mono);
     color: var(--fg-dim);
-    font-size: 11px;
+    font-size: var(--text-110);
     margin-top: 2px;
   }
 

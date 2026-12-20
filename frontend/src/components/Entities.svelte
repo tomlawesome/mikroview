@@ -1262,9 +1262,9 @@
 
   .og h3 {
     margin: 0 0 6px;
-    font-size: 10px;
+    font-size: var(--text-100);
     font-weight: 650;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -1305,7 +1305,7 @@
   .ev em {
     font-style: normal;
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--text-100);
     color: var(--fg-dim);
     margin-left: 3px;
   }
@@ -1326,7 +1326,7 @@
     border: 1px solid var(--border);
     border-radius: 12px;
     padding: 16px 20px;
-    font-size: 12.5px;
+    font-size: var(--text-125);
     color: var(--fg-muted);
   }
 
@@ -1363,7 +1363,7 @@
     color: var(--fg-muted);
     border-radius: 6px;
     padding: 4px 10px;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     font-weight: 600;
     cursor: pointer;
   }
@@ -1432,7 +1432,7 @@
 
   .berth-label {
     color: var(--fg-dim);
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .fcard.berth:hover .berth-label,
@@ -1454,15 +1454,15 @@
   }
 
   .fhead b {
-    font-size: 15px;
+    font-size: var(--text-150);
     color: var(--fg);
   }
 
   .fstate {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--text-100);
     font-weight: 600;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-08);
     white-space: nowrap;
   }
 
@@ -1488,22 +1488,22 @@
      under a router card's name. */
   .mono {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
 
   /* --- the named-things table ------------------------------------------ */
   .etable {
     border-collapse: collapse;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     width: 100%;
   }
 
   .etable th {
     text-align: left;
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 600;
-    letter-spacing: 0.12em;
+    letter-spacing: var(--tracking-12);
     text-transform: uppercase;
     color: var(--fg-dim);
     padding: 6px 14px;

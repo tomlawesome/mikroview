@@ -668,7 +668,7 @@
 
   .sp-n {
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
     fill: var(--fg-dim);
   }
 
@@ -678,13 +678,13 @@
 
   .sp-k {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--text-100);
     fill: var(--fg-muted);
   }
 
   .oghint {
     margin: 2px 0 0;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     font-style: italic;
     color: var(--fg-dim);
   }
@@ -705,7 +705,7 @@
     justify-content: space-between;
     gap: 14px;
     padding: 7px 0;
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .orow + .orow {
@@ -751,7 +751,7 @@
      armed, as EngineRoom's armed remove is. */
   .delfiles {
     margin-top: 6px;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-muted);
   }
 

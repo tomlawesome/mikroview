@@ -201,16 +201,16 @@
      treatment but with less crushed letter-spacing. */
   .column h4 {
     margin: 0 0 7px;
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 650;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-08);
     text-transform: uppercase;
     color: var(--fg-muted);
   }
 
   .empty {
     margin: 0;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
   }
 
@@ -228,7 +228,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-muted);
   }
 
@@ -252,7 +252,7 @@
   .count {
     flex: none;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: var(--fg);

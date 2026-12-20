@@ -143,7 +143,7 @@
 
   .oghint {
     margin: 2px 0 0;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     font-style: italic;
     color: var(--fg-dim);
     line-height: 1.5;
@@ -155,7 +155,7 @@
     justify-content: space-between;
     gap: 14px;
     padding: 7px 0;
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .orow + .orow {

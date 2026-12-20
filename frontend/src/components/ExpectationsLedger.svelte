@@ -172,7 +172,7 @@
 
   .empty {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
   }
 
@@ -186,7 +186,7 @@
   }
 
   .erow {
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .line {
@@ -203,7 +203,7 @@
 
   .target {
     font-family: var(--font-mono-system);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
   }
 
@@ -220,7 +220,7 @@
     border: 1px solid transparent;
     border-radius: 5px;
     padding: 0 6px;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-muted);
   }
 

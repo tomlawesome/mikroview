@@ -41,7 +41,7 @@
     justify-content: center;
     padding: 0;
     font-family: var(--font-sans);
-    font-size: 10px;
+    font-size: var(--text-100);
     font-weight: 700;
     line-height: 1;
     color: var(--accent);

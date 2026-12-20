@@ -125,7 +125,7 @@
     padding-top: 6px;
     border-top: 1px solid var(--border);
     font: 500 9px var(--font-mono);
-    letter-spacing: 0.1em;
+    letter-spacing: var(--tracking-10);
     color: var(--fg-dim);
   }
 
@@ -136,7 +136,7 @@
   }
 
   .col-group-heading.touch {
-    font-size: 11px;
+    font-size: var(--text-110);
     padding-top: 10px;
   }
 </style>

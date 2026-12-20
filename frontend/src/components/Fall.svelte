@@ -638,7 +638,7 @@
   .epi {
     font-weight: 400;
     color: var(--o-ink3);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
   .status-cluster {
     margin-left: auto;
@@ -653,9 +653,9 @@
      is how it missed the shared fix the first time), so the values are
      restated here rather than dimly wide-tracked. */
   .wm {
-    font-size: 15px;
+    font-size: var(--text-150);
     font-weight: 800;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     color: var(--fg);
   }
   .wm em {
@@ -709,9 +709,9 @@
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    font-size: 10.5px;
+    font-size: var(--text-105);
     font-weight: 600;
-    letter-spacing: 0.05em;
+    letter-spacing: var(--tracking-05);
     font-family: inherit;
     border: 1px solid var(--o-grid2);
     border-radius: 12px;
@@ -765,7 +765,7 @@
 
   .state-msg {
     color: var(--o-ink2);
-    font-size: 14px;
+    font-size: var(--text-140);
     padding: 20px 0;
   }
   .state-block {
@@ -779,13 +779,13 @@
   }
   .state-block .state-msg {
     padding: 0;
-    font-size: 15px;
+    font-size: var(--text-150);
   }
   .state-sub {
     margin: 0;
     max-width: 460px;
     color: var(--o-ink3, var(--o-ink2));
-    font-size: 12.5px;
+    font-size: var(--text-125);
   }
   /* ── the rig ─────────────────────────────────────────────────────── */
   /* #1697 12d: the pour and Line detail side by side (only under a theme that asks for the side panel) */
@@ -947,7 +947,7 @@
      so its coming and going moves nothing -- the foot is already as tall
      as the (i). */
   .geo-credit {
-    font-size: 10.5px;
+    font-size: var(--text-105);
     line-height: 1;
     color: var(--o-ink3);
     opacity: 0.8;
@@ -959,7 +959,7 @@
   }
   .window-caption {
     margin: 0;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--o-ink3);
     font-family: var(--font-mono);
   }

@@ -307,7 +307,7 @@
 
   .gtop {
     margin: 0 0 4px;
-    font-size: 12.5px;
+    font-size: var(--text-125);
     color: var(--fg);
   }
 
@@ -324,7 +324,7 @@
     padding: 0 5px;
     border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
     border-radius: 4px;
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--accent);
   }
 
@@ -334,7 +334,7 @@
     justify-content: space-between;
     gap: 14px;
     padding: 7px 0 2px;
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .orow > span:first-child {
@@ -353,7 +353,7 @@
 
   .oghint {
     margin: 2px 0 0;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     font-style: italic;
     color: var(--fg-dim);
   }
@@ -399,7 +399,7 @@
     border: 0;
     border-bottom: 1px dashed var(--border);
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg);
     padding: 2px 0;
     margin-right: 8px;

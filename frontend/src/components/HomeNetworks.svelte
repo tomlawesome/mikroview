@@ -164,7 +164,7 @@
   .intro {
     margin: 0;
     max-width: 92ch;
-    font-size: 13px;
+    font-size: var(--text-130);
     color: var(--fg-muted);
     line-height: 1.5;
   }
@@ -185,7 +185,7 @@
     align-items: baseline;
     grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
     padding: 6px 0;
-    font-size: 12.5px;
+    font-size: var(--text-125);
   }
 
   .ncols {
@@ -196,9 +196,9 @@
 
   .lab {
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -210,7 +210,7 @@
 
   .nm {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     font-weight: 700;
     color: var(--fg);
     overflow-wrap: anywhere;
@@ -222,7 +222,7 @@
 
   .wh code {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg);
   }
 
@@ -238,7 +238,7 @@
 
   .nnote {
     margin: 10px 0 0;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-dim);
     line-height: 1.5;
     max-width: 72ch;
@@ -246,7 +246,7 @@
 
   .nnote code {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-muted);
   }
 

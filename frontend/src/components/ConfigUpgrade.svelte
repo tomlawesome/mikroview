@@ -218,7 +218,7 @@
   .intro {
     margin: 0;
     max-width: 92ch;
-    font-size: 13px;
+    font-size: var(--text-130);
     color: var(--fg-muted);
     line-height: 1.5;
   }
@@ -230,7 +230,7 @@
 
   .intro code {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg);
   }
 
@@ -240,7 +240,7 @@
     border-radius: 5px;
     padding: 2px 8px;
     line-height: 1;
-    font-size: 16px;
+    font-size: var(--text-160);
     background: transparent;
     border: 1px solid var(--border);
     color: var(--fg-muted);
@@ -255,16 +255,16 @@
   .empty {
     margin: 0;
     color: var(--fg-dim);
-    font-size: 13px;
+    font-size: var(--text-130);
     padding: 10px 0;
   }
 
   /* Round 8's label, text action and pill, carried forward. */
   .lab {
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -295,7 +295,7 @@
 
   .pill {
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg);
     background: transparent;
     border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
@@ -325,7 +325,7 @@
     flex-wrap: wrap;
     min-height: 24px;
     margin: 12px 0 10px;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
   }
 
@@ -371,7 +371,7 @@
 
   .grphead .cap,
   .grphead .olink {
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
 
   .grphead .cap {
@@ -383,7 +383,7 @@
      admin's choice. The whole row is the tick target. */
   .srow {
     padding: 6px 10px 6px 13px;
-    font-size: 12.5px;
+    font-size: var(--text-125);
     cursor: pointer;
     border-radius: 0 4px 4px 0;
   }
@@ -440,7 +440,7 @@
   .nm {
     grid-area: nm;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     font-weight: 700;
     color: var(--fg);
     white-space: nowrap;
@@ -461,7 +461,7 @@
   .un {
     grid-area: un;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-muted);
   }
 
@@ -472,7 +472,7 @@
 
   .rf {
     grid-area: rf;
-    font-size: 11px;
+    font-size: var(--text-110);
     white-space: nowrap;
     justify-self: end;
   }
@@ -507,7 +507,7 @@
     border-right: none;
     border-radius: 6px 0 0 6px;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     line-height: 1.5;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -548,7 +548,7 @@
   button.copy {
     border-radius: 0 5px 5px 0;
     padding: 7px 13px;
-    font-size: 13px;
+    font-size: var(--text-130);
     background: transparent;
     border: 1px solid var(--border);
     color: var(--fg-muted);
@@ -587,7 +587,7 @@
     }
 
     .intro {
-      font-size: 12.5px;
+      font-size: var(--text-125);
     }
 
     .tally {
@@ -599,7 +599,7 @@
     }
 
     pre.script {
-      font-size: 11px;
+      font-size: var(--text-110);
       padding: 10px;
     }
   }

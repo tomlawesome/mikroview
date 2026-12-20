@@ -250,7 +250,7 @@
     border-left: 1px solid var(--border);
     box-shadow: -12px 0 32px -12px var(--shadow-card);
     z-index: 51;
-    font-size: 13px;
+    font-size: var(--text-130);
     color: var(--fg);
     overflow: hidden;
   }
@@ -273,7 +273,7 @@
 
   .head h2 {
     margin: 0;
-    font-size: 14px;
+    font-size: var(--text-140);
     font-weight: 600;
   }
 
@@ -284,7 +284,7 @@
     border-radius: 5px;
     width: 22px;
     height: 22px;
-    font-size: 11px;
+    font-size: var(--text-110);
     line-height: 1;
     cursor: pointer;
   }
@@ -306,7 +306,7 @@
 
   h3 {
     margin: 0 0 6px;
-    font-size: 12px;
+    font-size: var(--text-120);
     font-weight: 700;
     color: var(--fg);
   }
@@ -317,9 +317,9 @@
 
   .sub {
     color: var(--fg-dim);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-06);
     text-transform: uppercase;
     margin-top: 8px;
   }

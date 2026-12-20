@@ -199,7 +199,7 @@
     border: 1px solid transparent;
     border-radius: 999px;
     color: var(--fg-dim);
-    font-size: 13px;
+    font-size: var(--text-130);
     padding: 4px 12px;
     cursor: pointer;
   }
@@ -248,7 +248,7 @@
     border: none;
     border-radius: 6px;
     color: var(--fg-muted);
-    font-size: 13px;
+    font-size: var(--text-130);
     text-align: left;
     padding: 7px 10px;
     cursor: pointer;
@@ -282,7 +282,7 @@
   .ver {
     margin-left: 18px;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
     /* Wraps between its middot-joined parts if it has to, but never
        inside "up 12 d 4 h", which reads as one figure. */
@@ -310,14 +310,14 @@
   .row-note {
     margin: 0;
     padding: 7px 10px;
-    font-size: 12px;
+    font-size: var(--text-120);
     line-height: 1.5;
     color: var(--fg-dim);
   }
 
   .err {
     color: var(--alarm);
-    font-size: 12px;
+    font-size: var(--text-120);
     margin: 4px 10px;
   }
 </style>

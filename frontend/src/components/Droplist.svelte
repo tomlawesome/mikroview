@@ -525,7 +525,7 @@
 
   .oghint {
     margin: 4px 0 0;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     font-style: italic;
     color: var(--fg-dim);
   }
@@ -540,7 +540,7 @@
     justify-content: space-between;
     gap: 14px;
     padding: 7px 0;
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .orow + .orow {
@@ -576,20 +576,20 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 12.5px;
+    font-size: var(--text-125);
     color: var(--fg-muted);
     flex-wrap: wrap;
   }
 
   .reveal code {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg);
     background: var(--bg);
     border-radius: 5px;
     padding: 3px 9px;
     user-select: all;
-    letter-spacing: 0.02em;
+    letter-spacing: var(--tracking-02);
     word-break: break-all;
   }
 
@@ -598,7 +598,7 @@
   }
 
   .rnote {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
     margin-top: 6px;
   }
@@ -616,13 +616,13 @@
   }
 
   .setupblock .sblab {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
   }
 
   .setupblock code {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg);
     background: var(--bg-hover);
     border-radius: 5px;
@@ -652,7 +652,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
     flex: 1;
     min-width: 140px;
@@ -663,7 +663,7 @@
     border: 0;
     border-bottom: 1px dashed var(--border);
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg);
     padding: 3px 0;
     outline: none;
@@ -686,7 +686,7 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 10px;
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .dline b {
