@@ -200,8 +200,8 @@
        fixed cyan (app.css), never the app's ordinary --accent, at full
        opacity with a heavier border and a glow so it reads as
        unmistakable rather than blending into the chrome. */
-    border: 2px solid var(--tour-ring);
-    border-radius: 8px;
+    border: var(--stroke-2) solid var(--tour-ring);
+    border-radius: var(--radius-8);
     box-shadow: 0 0 16px 2px color-mix(in srgb, var(--tour-ring) 55%, transparent);
   }
 
@@ -241,7 +241,7 @@
     max-width: min(90vw, 760px);
     padding: 12px 18px;
     background: var(--bg-elevated);
-    border: 1px solid var(--hair-2, var(--border));
+    border: var(--stroke-1) solid var(--hair-2, var(--border));
     border-radius: 14px;
     box-shadow: 0 12px 32px -8px var(--shadow-tour);
   }
@@ -276,7 +276,7 @@
     top: 0.55em;
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     background: var(--tour-ring);
   }
 
@@ -311,8 +311,8 @@
     letter-spacing: 0.04em;
     color: var(--accent);
     background: transparent;
-    border: 1px solid var(--accent);
-    border-radius: 999px;
+    border: var(--stroke-1) solid var(--accent);
+    border-radius: var(--radius-pill);
     padding: 4px 14px;
     cursor: pointer;
     white-space: nowrap;

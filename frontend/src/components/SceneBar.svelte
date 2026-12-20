@@ -246,7 +246,7 @@
     font: 500 11px var(--font-sans);
     color: var(--fg-dim);
     cursor: pointer;
-    border-bottom: 1px solid transparent;
+    border-bottom: var(--stroke-1) solid transparent;
   }
   .sw:hover {
     color: var(--fg);

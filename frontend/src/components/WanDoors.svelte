@@ -247,7 +247,7 @@
     display: flex;
     flex-direction: column;
     background: var(--bg-elevated);
-    border-left: 1px solid var(--border);
+    border-left: var(--stroke-1) solid var(--border);
     box-shadow: -12px 0 32px -12px var(--shadow-card);
     z-index: 51;
     font-size: 13px;
@@ -268,7 +268,7 @@
     justify-content: space-between;
     gap: 8px;
     padding: 12px 14px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .head h2 {
@@ -279,9 +279,9 @@
 
   .close {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     width: 22px;
     height: 22px;
     font-size: 11px;
@@ -361,7 +361,7 @@
   .honesty {
     margin: 14px 0 0;
     padding-top: 10px;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
     color: var(--fg-dim);
   }
 </style>

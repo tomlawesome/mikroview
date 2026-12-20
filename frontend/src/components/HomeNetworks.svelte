@@ -191,7 +191,7 @@
   .ncols {
     padding: 3px 0 8px;
     margin-bottom: 4px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .lab {
@@ -230,8 +230,8 @@
     margin-top: 8px;
     padding: 5px 10px;
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 5px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-5);
     color: var(--fg);
     cursor: pointer;
   }

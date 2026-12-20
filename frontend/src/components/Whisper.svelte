@@ -668,9 +668,9 @@
   }
 
   .wsvg:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
-    border-radius: 3px;
+    border-radius: var(--radius-3);
   }
 
   .wline {
@@ -737,10 +737,10 @@
 
   .hand-btn {
     padding: 3px 9px;
-    border-radius: 6px;
+    border-radius: var(--radius-6);
     /* Transparent at rest rather than absent, so a pill lighting up
        does not shove its neighbours a pixel sideways. */
-    border: 1px solid transparent;
+    border: var(--stroke-1) solid transparent;
     background: transparent;
     font: inherit;
     color: inherit;
@@ -776,7 +776,7 @@
   }
 
   .hand-btn:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
   }
 
@@ -787,8 +787,8 @@
     letter-spacing: 0.06em;
     color: var(--fg-dim);
     background: transparent;
-    border: 1px solid var(--hair-2);
-    border-radius: 999px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-pill);
     padding: 3px 12px;
     cursor: pointer;
     white-space: nowrap;
@@ -832,8 +832,8 @@
     max-width: 80vw;
     padding: 10px 14px;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-10);
     box-shadow: 0 10px 30px var(--shadow-menu);
     cursor: default;
   }
@@ -857,7 +857,7 @@
     margin-top: 8px;
     padding: 8px 0 0;
     border: none;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
     background: none;
     color: var(--fg-dim);
     font: 11px var(--font-mono);
@@ -875,7 +875,7 @@
   }
 
   .col-reset:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
   }
 

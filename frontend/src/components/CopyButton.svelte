@@ -61,8 +61,8 @@
     line-height: 1;
     color: var(--fg-dim);
     background: transparent;
-    border: 1px solid transparent;
-    border-radius: 4px;
+    border: var(--stroke-1) solid transparent;
+    border-radius: var(--radius-4);
     cursor: pointer;
   }
 
@@ -78,7 +78,7 @@
   }
 
   .copy-btn:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 1px;
   }
 </style>

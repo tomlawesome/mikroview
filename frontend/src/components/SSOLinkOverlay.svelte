@@ -196,8 +196,8 @@
     width: 100%;
     max-width: 440px;
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-10);
     display: flex;
     flex-direction: column;
     box-shadow: 0 24px 60px -12px var(--shadow-card);
@@ -209,7 +209,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 12px 16px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
   }
 
@@ -221,9 +221,9 @@
 
   .close {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     width: 28px;
     height: 28px;
     font-size: 13px;
@@ -250,8 +250,8 @@
   }
 
   .warning {
-    border: 1px solid var(--reject);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--reject);
+    border-radius: var(--radius-6);
     padding: 10px 12px;
     background: var(--row-reject-bg);
     display: flex;
@@ -264,8 +264,8 @@
   }
 
   .kept {
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
     padding: 10px 12px;
     background: var(--bg-elevated);
     display: flex;
@@ -302,9 +302,9 @@
 
   .passfield {
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 7px 10px;
     font-size: 13px;
   }
@@ -314,15 +314,15 @@
     justify-content: flex-end;
     gap: 8px;
     padding: 12px 16px;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
   }
 
   .cancel {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 7px 14px;
     font-size: 13px;
   }
@@ -334,9 +334,9 @@
 
   .danger {
     background: var(--reject);
-    border: 1px solid var(--reject);
+    border: var(--stroke-1) solid var(--reject);
     color: var(--bg);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 7px 14px;
     font-size: 13px;
     font-weight: 600;
@@ -344,9 +344,9 @@
 
   .go {
     background: var(--accent);
-    border: 1px solid var(--accent);
+    border: var(--stroke-1) solid var(--accent);
     color: var(--bg);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 7px 14px;
     font-size: 13px;
     font-weight: 600;

@@ -607,8 +607,8 @@
     z-index: 100;
     padding: 10px 14px;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
     color: var(--fg);
     font-size: 13px;
   }
@@ -630,8 +630,8 @@
     padding: 8px 12px;
     background: var(--bg-elevated);
     color: var(--fg);
-    border: 1px solid var(--accent);
-    border-radius: 4px;
+    border: var(--stroke-1) solid var(--accent);
+    border-radius: var(--radius-4);
   }
 
   .skip-link:focus {

@@ -317,7 +317,7 @@
     flex-wrap: wrap;
     gap: 10px;
     padding-bottom: 10px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .big {
@@ -394,9 +394,9 @@
   }
 
   .surface:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 4px;
-    border-radius: 4px;
+    border-radius: var(--radius-4);
   }
 
   /* Clipped rather than hidden -- display:none would remove the live

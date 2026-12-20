@@ -33,7 +33,7 @@
     padding: 8px 16px;
     font-size: 13px;
     text-align: center;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .banner-connecting {

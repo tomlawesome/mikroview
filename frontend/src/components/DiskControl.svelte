@@ -623,7 +623,7 @@
   }
 
   .stmemctl:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
   }
 
@@ -778,8 +778,8 @@
     font: 600 11px var(--font-mono);
     color: var(--fg);
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 4px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-4);
     width: 5ch;
     padding: 1px 4px;
     text-align: right;

@@ -71,7 +71,7 @@
     width: 100%;
     padding: 9px 14px;
     border: none;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     background: none;
     text-align: left;
     font-family: inherit;
@@ -127,7 +127,7 @@
     font-weight: 700;
     letter-spacing: 0.03em;
     padding: 2px 7px;
-    border-radius: 4px;
+    border-radius: var(--radius-4);
     line-height: 1.4;
   }
 

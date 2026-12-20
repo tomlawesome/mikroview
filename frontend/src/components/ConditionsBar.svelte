@@ -371,8 +371,8 @@
   /* FilterBar.svelte's .fbox: the one boxed input on the whole surface. */
   .box {
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 7px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-7);
   }
   .box.on {
     border-color: var(--accent);
@@ -411,7 +411,7 @@
     align-items: center;
     gap: 6px;
     padding: 3px 5px 3px 9px;
-    border-radius: 4px;
+    border-radius: var(--radius-4);
     background: var(--bg-hover);
     font: 11px var(--font-mono);
     white-space: nowrap;
@@ -484,7 +484,7 @@
      breadcrumb above, no note below -- the token being built shows the
      step. */
   .dd {
-    border-top: 1px solid var(--hair-2);
+    border-top: var(--stroke-1) solid var(--hair-2);
     padding: 5px 0 6px;
   }
   .ddrow {

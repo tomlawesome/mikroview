@@ -427,8 +427,8 @@
     gap: 0;
     padding: 0;
     background: var(--trace-crumb-bg);
-    border: 1px solid var(--hair-2);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-10);
     box-shadow: 0 10px 30px var(--shadow-card);
     font: 10.5px var(--font-mono);
     color: var(--fg-muted);
@@ -447,8 +447,8 @@
     width: 10px;
     height: 10px;
     background: var(--trace-crumb-bg-dim);
-    border-left: 1px solid var(--hair-2);
-    border-top: 1px solid var(--hair-2);
+    border-left: var(--stroke-1) solid var(--hair-2);
+    border-top: var(--stroke-1) solid var(--hair-2);
     transform: rotate(45deg);
   }
 
@@ -463,7 +463,7 @@
   }
 
   .picker .col + .col {
-    border-left: 1px solid var(--hair-2);
+    border-left: var(--stroke-1) solid var(--hair-2);
   }
 
   .picker h5 {
@@ -495,7 +495,7 @@
     width: 100%;
     padding: 2px 6px;
     margin: 0 0 0 -6px;
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     cursor: pointer;
     white-space: nowrap;
     background: none;
@@ -572,7 +572,7 @@
     margin-top: 5px;
     padding-top: 5px;
     border: none;
-    border-top: 1px solid var(--hair-2);
+    border-top: var(--stroke-1) solid var(--hair-2);
     background: none;
     color: var(--accent);
     font: inherit;
@@ -588,7 +588,7 @@
   .picker .hint {
     flex-basis: 100%;
     padding: 5px 10px 6px;
-    border-top: 1px solid var(--hair-2);
+    border-top: var(--stroke-1) solid var(--hair-2);
     font: 9px var(--font-mono);
     color: var(--fg-dim);
     letter-spacing: 0.04em;

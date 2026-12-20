@@ -41,8 +41,8 @@
     line-height: 1;
     color: var(--accent);
     background: transparent;
-    border: 1px solid var(--accent);
-    border-radius: 50%;
+    border: var(--stroke-1) solid var(--accent);
+    border-radius: var(--radius-circle);
     cursor: pointer;
   }
 

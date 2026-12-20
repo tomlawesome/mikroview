@@ -52,8 +52,8 @@
     flex-direction: column;
     gap: 10px;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 8px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-8);
     padding: 14px 16px;
   }
 
@@ -93,7 +93,7 @@
 
   .bar-track {
     height: 7px;
-    border-radius: 3px;
+    border-radius: var(--radius-3);
     background: var(--bg-hover);
     overflow: hidden;
   }
@@ -101,7 +101,7 @@
   .bar {
     display: block;
     height: 100%;
-    border-radius: 3px;
+    border-radius: var(--radius-3);
   }
 
   .count {

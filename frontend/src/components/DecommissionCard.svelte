@@ -281,8 +281,8 @@
     width: 312px;
     padding: 9px 12px;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-10);
     box-shadow: 0 10px 30px var(--shadow-card);
     font: 10.5px var(--font-mono);
     color: var(--fg-muted);
@@ -318,8 +318,8 @@
     align-self: flex-start;
     width: 20px;
     height: 20px;
-    border-radius: 50%;
-    border: 1px solid var(--hair-2);
+    border-radius: var(--radius-circle);
+    border: var(--stroke-1) solid var(--hair-2);
     background: transparent;
     color: var(--fg-dim);
     font: 11px var(--font-sans);
@@ -355,7 +355,7 @@
     display: inline-block;
     width: 22px;
     height: 3px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     vertical-align: middle;
     margin-right: 6px;
   }
@@ -363,7 +363,7 @@
   .card .sw.dot {
     width: 7px;
     height: 7px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
   }
 
   .card .sw.dk {
@@ -380,8 +380,8 @@
   .card .wrow {
     margin-top: 6px;
     padding: 4px 8px;
-    border: 1px solid var(--hair-2);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-6);
     color: var(--fg-muted);
   }
 
@@ -404,7 +404,7 @@
   .card .quote {
     margin-top: 5px;
     padding: 5px 8px;
-    border-left: 2px solid var(--hair-2);
+    border-left: var(--stroke-2) solid var(--hair-2);
     color: var(--fg);
     font: italic 11px var(--font-sans);
   }
@@ -421,7 +421,7 @@
     flex-wrap: wrap;
     margin-top: 8px;
     padding-top: 7px;
-    border-top: 1px solid var(--hair-2);
+    border-top: var(--stroke-1) solid var(--hair-2);
   }
 
   .card .acts button {
@@ -461,8 +461,8 @@
     width: 100%;
     padding: 5px 8px;
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
     color: var(--fg);
     font: 11px var(--font-sans);
     outline: none;
@@ -481,8 +481,8 @@
 
   .card .form .go {
     padding: 4px 12px;
-    border-radius: 999px;
-    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    border: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
     color: var(--fg);
     font: 600 10.5px var(--font-mono);

@@ -744,7 +744,7 @@
     margin: 0 auto 22px;
     padding: 12px 30px;
     border: 1.5px solid var(--now);
-    border-radius: 4px;
+    border-radius: var(--radius-4);
     box-shadow:
       0 0 14px color-mix(in srgb, var(--now) 22%, transparent),
       inset 0 0 10px color-mix(in srgb, var(--now) 6%, transparent);
@@ -908,7 +908,7 @@
     width: 100%;
     margin: 0 0 2px;
     padding: 2px 0 2px 12px;
-    border-left: 2px solid var(--now);
+    border-left: var(--stroke-2) solid var(--now);
     font-size: 12.5px;
     line-height: 1.5;
     color: var(--fg-muted);
@@ -967,7 +967,7 @@
   input {
     background: transparent;
     border: 0;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     color: var(--fg);
     border-radius: 0;
     padding: 7px 4px;
@@ -1040,11 +1040,11 @@
     align-self: center;
     margin-top: 12px;
     background: transparent;
-    border: 1px solid var(--hair-2);
+    border: var(--stroke-1) solid var(--hair-2);
     color: var(--accent);
     font-weight: 600;
     letter-spacing: 0.04em;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     padding: 7px 30px;
     font-size: 13px;
     cursor: pointer;
@@ -1087,9 +1087,9 @@
     box-sizing: border-box;
     text-align: center;
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 8px;
+    border-radius: var(--radius-8);
     padding: 10px;
     font-size: 14px;
     text-decoration: none;

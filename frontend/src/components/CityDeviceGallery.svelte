@@ -210,7 +210,7 @@
   section {
     margin-top: 30px;
     padding-top: 18px;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   .note {

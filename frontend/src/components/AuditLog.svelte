@@ -433,7 +433,7 @@
     text-transform: uppercase;
     letter-spacing: 0.1em;
     color: var(--fg-dim);
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     cursor: pointer;
     user-select: none;
   }
@@ -454,7 +454,7 @@
      no border of its own, a dashed underline per input, dim until focused. */
   tr.filters td {
     padding: 2px 12px 8px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   tr.filters input {
@@ -466,7 +466,7 @@
     min-width: 7.5em;
     background: transparent;
     border: 0;
-    border-bottom: 1px dashed var(--border);
+    border-bottom: var(--stroke-1) dashed var(--border);
     font-family: var(--font-mono);
     font-size: 11px;
     color: var(--fg-muted);
@@ -495,7 +495,7 @@
   }
 
   tbody tr {
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   /* Same hover as `.frow`/`.wt-row`: a plain highlight, not zebra

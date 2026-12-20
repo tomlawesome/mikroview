@@ -2222,8 +2222,8 @@
 
   .og {
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-10);
     padding: 12px 14px;
   }
 
@@ -2268,7 +2268,7 @@
   .themehome + .stsection {
     margin-top: 14px;
     padding-top: 14px;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   /* ingest, detection and memory each split into a fixed 560px left
@@ -2359,8 +2359,8 @@
     width: 108px;
     padding: 8px 10px;
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 8px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-8);
     cursor: grab;
     user-select: none;
   }
@@ -2596,7 +2596,7 @@
   .bench {
     margin-top: 8px;
     padding-top: 8px;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   /* The port-scan window's own dashed-underline handle -- same "a
@@ -2607,7 +2607,7 @@
     color: var(--fg);
     font-weight: 600;
     border: none;
-    border-bottom: 1px dashed var(--accent);
+    border-bottom: var(--stroke-1) dashed var(--accent);
     background: transparent;
     padding: 0;
     font: inherit;
@@ -2627,9 +2627,9 @@
   .psn {
     width: 3.4em;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 3px 5px;
     font-size: 12px;
     font-family: var(--font-mono);
@@ -2655,7 +2655,7 @@
     align-items: center;
     gap: 10px;
     padding: 8px 0;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
     font-size: 12.5px;
     color: var(--fg-muted);
   }
@@ -2676,8 +2676,8 @@
     font-size: 9.5px;
     font-weight: 600;
     letter-spacing: 0.05em;
-    border: 1px solid var(--border);
-    border-radius: 999px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-pill);
     padding: 2px 9px;
     color: var(--fg-dim);
     white-space: nowrap;
@@ -2779,7 +2779,7 @@
   .ogfoot {
     margin-top: 4px;
     padding: 9px 0 2px;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   .pform {
@@ -2787,7 +2787,7 @@
     align-items: center;
     gap: 14px;
     padding: 9px 0;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
     flex-wrap: wrap;
   }
 
@@ -2825,7 +2825,7 @@
   .wf input {
     background: transparent;
     border: 0;
-    border-bottom: 1px dashed var(--border);
+    border-bottom: var(--stroke-1) dashed var(--border);
     font-family: var(--font-mono);
     font-size: 12px;
     color: var(--fg);
@@ -2844,8 +2844,8 @@
 
   .wf .seg {
     display: inline-flex;
-    border: 1px solid var(--border);
-    border-radius: 999px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-pill);
     overflow: hidden;
     flex: none;
   }
@@ -2871,8 +2871,8 @@
     font-weight: 600;
     color: var(--accent);
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 999px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-pill);
     padding: 4px 16px;
     cursor: pointer;
   }
@@ -2887,9 +2887,9 @@
 
   /* A freshly minted key: the one moment the secret exists on screen. */
   .reveal {
-    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    border: var(--stroke-1) solid color-mix(in srgb, var(--accent) 45%, transparent);
     background: color-mix(in srgb, var(--accent) 6%, transparent);
-    border-radius: 8px;
+    border-radius: var(--radius-8);
     padding: 9px 14px 8px;
     margin: 6px 0 4px;
   }
@@ -2908,7 +2908,7 @@
     font-size: 12px;
     color: var(--fg);
     background: var(--bg);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 3px 9px;
     user-select: all;
     letter-spacing: 0.02em;

@@ -1807,7 +1807,7 @@
 
   .ftable thead th {
     padding: 0 12px 6px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .ftable thead th.num {
@@ -1864,14 +1864,14 @@
      row under the heads (`.panel tr.filters`). */
   .ftable tr.filters td {
     padding: 2px 12px 8px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .ftable tr.filters input {
     width: 100%;
     background: transparent;
     border: 0;
-    border-bottom: 1px dashed var(--border);
+    border-bottom: var(--stroke-1) dashed var(--border);
     font-family: var(--font-mono);
     font-size: 10.5px;
     color: var(--fg-muted);
@@ -1890,7 +1890,7 @@
 
   .ftable tbody td {
     color: var(--fg-muted);
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .ftable tbody td.k {
@@ -2084,7 +2084,7 @@
     font-size: 10.5px;
     font-weight: 400;
     color: var(--fg-dim);
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     box-shadow: inset 3px 0 0 var(--ft);
   }
 
@@ -2115,7 +2115,7 @@
   .wl {
     background: none;
     border: none;
-    border-bottom: 1px dotted var(--border);
+    border-bottom: var(--stroke-1) dotted var(--border);
     padding: 0;
     font: inherit;
     color: var(--fg);
@@ -2174,8 +2174,8 @@
     font-size: 10.5px;
     color: var(--fg-muted);
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 999px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-pill);
     padding: 1px 9px 1px 7px;
     cursor: pointer;
     line-height: 16px;
@@ -2230,7 +2230,7 @@
     text-transform: uppercase;
     color: var(--vc);
     border: 1.5px solid var(--vc);
-    border-radius: 3px;
+    border-radius: var(--radius-3);
     padding: 1px 7px 1px 8px;
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vc) 35%, transparent);
     animation: stamp-in 0.28s cubic-bezier(0.2, 1.6, 0.4, 1) both;
@@ -2337,7 +2337,7 @@
     width: 3px;
     background: var(--alarm);
     opacity: 0;
-    border-radius: 0 4px 4px 0 / 0 10px 10px 0;
+    border-radius: 0 var(--radius-4) var(--radius-4) 0 / 0 var(--radius-10) var(--radius-10) 0;
     transition:
       width 0.35s ease,
       opacity 0.35s ease;
@@ -2384,7 +2384,7 @@
      right, the actions across the foot. */
   tr.drawer > td {
     padding: 0 12px 14px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .dwr-in {
@@ -2512,7 +2512,7 @@
     align-items: baseline;
     margin-top: 14px;
     padding-top: 10px;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   .dwr-in .side .conf .clab {
@@ -2546,14 +2546,14 @@
     grid-column: 1 / -1;
     display: block;
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     background: color-mix(in srgb, var(--ci) 16%, transparent);
   }
 
   .dwr-in .side .conf .cbar span {
     display: block;
     height: 100%;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     background: var(--ci);
   }
 
@@ -2603,7 +2603,7 @@
     gap: 6px;
     margin-top: 6px;
     padding-top: 12px;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   /* The read-back and the box are one band, not two: the prior note
@@ -2637,8 +2637,8 @@
     font: 12.5px/1.55 var(--font-sans);
     color: var(--fg);
     background: color-mix(in srgb, var(--fg) 4%, transparent);
-    border: 1px solid var(--hair-2);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-6);
     outline: none;
   }
 
@@ -2662,7 +2662,7 @@
   .dwr-in .prior p {
     margin: 0;
     padding-left: 12px;
-    border-left: 2px solid var(--hair-2);
+    border-left: var(--stroke-2) solid var(--hair-2);
     font: 12.5px/1.55 var(--font-sans);
     color: var(--fg-muted);
     max-width: 72ch;
@@ -2683,8 +2683,8 @@
     font-weight: 600;
     color: var(--accent);
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 999px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-pill);
     padding: 4px 16px;
     cursor: pointer;
   }
@@ -2819,14 +2819,14 @@
     display: block;
     height: 3px;
     margin-top: 6px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     background: color-mix(in srgb, var(--ti) 16%, transparent);
   }
 
   .btc .btbar span {
     display: block;
     height: 100%;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     background: var(--ti);
     transition: width 0.3s ease;
   }
@@ -2851,9 +2851,9 @@
   }
 
   .btc:focus-visible {
-    outline: 1px solid var(--accent);
+    outline: var(--stroke-1) solid var(--accent);
     outline-offset: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
   }
 
   /* The learning shelf (#642). Its heading is the section's own label
@@ -2878,7 +2878,7 @@
     display: inline-block;
     width: 18px;
     height: 9px;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     background-image: var(--shelf-hatch);
   }
 
@@ -2914,8 +2914,8 @@
     gap: 10px 24px;
     margin: 0 0 20px;
     padding: 13px 18px 14px;
-    border: 1px solid var(--border);
-    border-radius: 4px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-4);
     background-image: var(--shelf-hatch);
   }
   .lnote .lmain {
@@ -2940,8 +2940,8 @@
   }
   .lnote .ljump {
     padding: 4px 14px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-pill);
     background: var(--bg);
     font-family: var(--font-mono);
     font-size: 11px;
@@ -2981,8 +2981,8 @@
   .ptag {
     margin-left: 8px;
     padding: 1px 5px;
-    border: 1px dashed var(--fg-dim);
-    border-radius: 3px;
+    border: var(--stroke-1) dashed var(--fg-dim);
+    border-radius: var(--radius-3);
     font-size: 9px;
     font-weight: 600;
     letter-spacing: 0.1em;

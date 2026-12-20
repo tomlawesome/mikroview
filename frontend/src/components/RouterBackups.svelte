@@ -1076,7 +1076,7 @@
   }
 
   .brtr + .brtr {
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
     margin-top: 6px;
   }
 
@@ -1129,7 +1129,7 @@
   .brview {
     margin-top: 6px;
     padding-top: 6px;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   .brvhead {
@@ -1147,8 +1147,8 @@
     font: 12px/1.5 var(--font-mono);
     color: var(--fg-muted);
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 3px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-3);
     padding: 8px 10px;
   }
 
@@ -1165,7 +1165,7 @@
     display: flex;
     gap: 10px;
     padding: 0 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     white-space: pre-wrap;
     word-break: break-word;
   }
@@ -1257,7 +1257,7 @@
     gap: 10px;
     padding: 10px 0 2px;
     margin-top: 4px;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   .pform .lab {
@@ -1272,7 +1272,7 @@
   .pform input {
     background: transparent;
     border: 0;
-    border-bottom: 1px dashed var(--border);
+    border-bottom: var(--stroke-1) dashed var(--border);
     font-family: var(--font-mono);
     font-size: 12px;
     color: var(--fg);

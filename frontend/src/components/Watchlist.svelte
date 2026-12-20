@@ -2072,7 +2072,7 @@
      record adds, which Flags' own drawer doesn't carry. */
   .watch-table-section {
     padding-bottom: 6px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .watch-table {
@@ -2086,7 +2086,7 @@
   .watch-table td {
     padding: 8px 12px;
     text-align: left;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .watch-table thead th {
@@ -2134,14 +2134,14 @@
      below, scoped to this table instead. */
   .watch-table thead tr.filters td {
     padding: 2px 12px 8px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .watch-table thead tr.filters input {
     width: 100%;
     background: transparent;
     border: 0;
-    border-bottom: 1px dashed var(--border);
+    border-bottom: var(--stroke-1) dashed var(--border);
     font-family: var(--font-mono);
     font-size: 11px;
     color: var(--fg-muted);
@@ -2204,7 +2204,7 @@
   .wchip2 {
     font: 600 10.5px var(--font-mono);
     color: var(--marked);
-    border: 1px solid color-mix(in srgb, var(--marked) 40%, transparent);
+    border: var(--stroke-1) solid color-mix(in srgb, var(--marked) 40%, transparent);
     background: color-mix(in srgb, var(--marked) 10%, transparent);
     border-radius: 9px;
     padding: 1px 10px;
@@ -2316,8 +2316,8 @@
     font-weight: 600;
     color: var(--accent);
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 999px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-pill);
     padding: 4px 16px;
     cursor: pointer;
   }
@@ -2397,7 +2397,7 @@
     width: 100%;
     background: transparent;
     border: 0;
-    border-bottom: 1px dashed var(--border);
+    border-bottom: var(--stroke-1) dashed var(--border);
     font-family: var(--font-mono);
     font-size: 12px;
     color: var(--fg);
@@ -2455,8 +2455,8 @@
     display: block;
     width: 100%;
     text-align: left;
-    border: 1px solid var(--border);
-    border-radius: 8px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-8);
     padding: 8px 12px;
     margin-top: 6px;
     background: transparent;
@@ -2510,7 +2510,7 @@
     align-items: center;
     gap: 12px;
     padding: 4px 0;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     font-family: var(--font-mono);
     font-size: 11px;
   }
@@ -2537,8 +2537,8 @@
     font-size: 10px;
     color: var(--accent);
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 999px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-pill);
     padding: 1px 10px;
     cursor: pointer;
     justify-self: end;
@@ -2605,7 +2605,7 @@
     align-items: center;
     gap: 12px;
     padding: 3px 0;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     font-family: var(--font-mono);
     font-size: 11px;
   }
@@ -2665,7 +2665,7 @@
      until said yes to */
   #sugg .sdiv td {
     padding: 22px 10px 6px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   #sugg .sdiv .sdl {
@@ -2700,8 +2700,8 @@
     font-family: var(--font-sans);
     font-size: 11px;
     font-weight: 600;
-    border: 1px solid var(--border);
-    border-radius: 999px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-pill);
     padding: 3px 12px;
   }
 

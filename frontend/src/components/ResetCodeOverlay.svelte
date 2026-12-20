@@ -89,8 +89,8 @@
     width: 100%;
     max-width: 440px;
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-10);
     display: flex;
     flex-direction: column;
     box-shadow: 0 24px 60px -12px var(--shadow-card);
@@ -102,7 +102,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 12px 16px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
   }
 
@@ -114,9 +114,9 @@
 
   .close {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     width: 28px;
     height: 28px;
     font-size: 13px;
@@ -151,8 +151,8 @@
     text-align: center;
     user-select: all;
     padding: 12px 8px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
     background: var(--bg-elevated);
   }
 
@@ -163,9 +163,9 @@
 
   .copy {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 6px 12px;
     font-size: 12px;
   }
@@ -185,15 +185,15 @@
     justify-content: flex-end;
     gap: 8px;
     padding: 12px 16px;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
   }
 
   .confirm {
     background: var(--accent);
-    border: 1px solid var(--accent);
+    border: var(--stroke-1) solid var(--accent);
     color: var(--bg);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 7px 14px;
     font-size: 13px;
     font-weight: 600;

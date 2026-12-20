@@ -126,7 +126,7 @@
     grid-column: 1 / -1;
     padding: 10px 0 2px;
     margin-top: 4px;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   .settings .caveat {
@@ -145,7 +145,7 @@
   .settings input {
     background: transparent;
     border: 0;
-    border-bottom: 1px dashed var(--border);
+    border-bottom: var(--stroke-1) dashed var(--border);
     font-family: var(--font-mono);
     font-size: 12px;
     color: var(--fg);

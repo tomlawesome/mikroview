@@ -674,11 +674,11 @@
      switcher). */
   .rng {
     background: transparent;
-    border: 1px solid transparent;
+    border: var(--stroke-1) solid transparent;
     font: 10.5px var(--font-mono);
     color: var(--o-ink3);
     padding: 3px 9px;
-    border-radius: 6px;
+    border-radius: var(--radius-6);
     cursor: pointer;
   }
   .rng:hover {
@@ -713,8 +713,8 @@
     font-weight: 600;
     letter-spacing: 0.05em;
     font-family: inherit;
-    border: 1px solid var(--o-grid2);
-    border-radius: 12px;
+    border: var(--stroke-1) solid var(--o-grid2);
+    border-radius: var(--radius-12);
     padding: 3px 12px;
     color: var(--o-ink2);
     background: transparent;
@@ -728,7 +728,7 @@
   .att i {
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
   }
   .att.alarm {
     border-color: color-mix(in srgb, var(--o-drop) 50%, transparent);
@@ -751,7 +751,7 @@
      the same treatment the window-cap chip below already uses. */
   .att.dark i {
     background: transparent;
-    border: 1px solid currentColor;
+    border: var(--stroke-1) solid currentColor;
   }
   /* The window-cap chip (#801): the drawing's `.fc-dim` -- ink-2 text on
      the hairline border `.att` already carries, and the same hollow "○"
@@ -760,7 +760,7 @@
      circle. */
   .att.dim i {
     background: transparent;
-    border: 1px solid currentColor;
+    border: var(--stroke-1) solid currentColor;
   }
 
   .state-msg {
@@ -857,9 +857,9 @@
     height: var(--rail);
     margin: 2px 0 10px;
     padding: 1px;
-    border-radius: 3px;
+    border-radius: var(--radius-3);
     background: var(--o-grid2);
-    border: 1px solid var(--o-grid2);
+    border: var(--stroke-1) solid var(--o-grid2);
     cursor: grab;
     touch-action: none;
     transition: height 150ms ease, margin-bottom 150ms ease;
@@ -925,8 +925,8 @@
   .ibtn {
     width: 18px;
     height: 18px;
-    border-radius: 50%;
-    border: 1px solid var(--o-grid2);
+    border-radius: var(--radius-circle);
+    border: var(--stroke-1) solid var(--o-grid2);
     background: transparent;
     color: var(--o-ink3);
     font: italic 600 11px var(--font-serif-caption);

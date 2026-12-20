@@ -498,7 +498,7 @@
     line-height: 1.5;
     color: var(--fg);
     background: var(--drop-bg);
-    border-bottom: 1px solid color-mix(in srgb, var(--drop) 45%, transparent);
+    border-bottom: var(--stroke-1) solid color-mix(in srgb, var(--drop) 45%, transparent);
   }
 
   .bar {
@@ -507,7 +507,7 @@
     flex-wrap: wrap;
     gap: 10px 18px;
     padding: 10px 16px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
   }
 
@@ -548,11 +548,11 @@
   }
 
   button {
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 6px 12px;
     font-size: 13px;
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
     cursor: pointer;
   }
@@ -579,7 +579,7 @@
 
   .strip {
     padding: 10px 16px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
   }
 
@@ -609,8 +609,8 @@
     font: 12px var(--font-sans);
     color: var(--fg);
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 4px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-4);
     padding: 4px 8px;
     width: 28ch;
   }
@@ -620,7 +620,7 @@
     padding: 8px 16px;
     font-size: 12.5px;
     color: var(--fg-muted);
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .gate {
@@ -639,7 +639,7 @@
     display: flex;
     min-width: 0;
     min-height: 0;
-    border-right: 1px solid var(--border);
+    border-right: var(--stroke-1) solid var(--border);
   }
 
   /* The gutter and the textarea share one line height and one top
@@ -699,7 +699,7 @@
   }
 
   textarea:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+    outline: var(--stroke-2) solid color-mix(in srgb, var(--accent) 60%, transparent);
     outline-offset: -2px;
   }
 
@@ -722,7 +722,7 @@
     max-height: 42%;
     overflow-y: auto;
     padding: 10px 14px 14px;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   h3 {
@@ -809,7 +809,7 @@
   .snap {
     padding: 6px 0;
     font-size: 12px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .sline .dim {
@@ -857,7 +857,7 @@
 
     .editor {
       border-right: none;
-      border-bottom: 1px solid var(--border);
+      border-bottom: var(--stroke-1) solid var(--border);
     }
   }
 </style>

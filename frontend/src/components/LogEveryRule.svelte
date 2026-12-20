@@ -698,9 +698,9 @@
 
   select {
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 7px 10px;
     font-size: 13px;
     align-self: flex-start;
@@ -721,8 +721,8 @@
     gap: 5px;
     min-height: 112px;
     padding: 18px 16px;
-    border: 1px dashed var(--border);
-    border-radius: 8px;
+    border: var(--stroke-1) dashed var(--border);
+    border-radius: var(--radius-8);
     background: var(--bg-elevated);
     cursor: pointer;
     text-align: center;
@@ -779,18 +779,18 @@
   code {
     font-size: 11.5px;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 3px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-3);
     padding: 1px 4px;
   }
 
   button {
     align-self: flex-start;
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     padding: 7px 13px;
     font-size: 13px;
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
   }
 
@@ -825,8 +825,8 @@
     font-size: 13px;
     line-height: 1.5;
     padding: 9px 12px;
-    border-radius: 6px;
-    border: 1px dashed var(--border);
+    border-radius: var(--radius-6);
+    border: var(--stroke-1) dashed var(--border);
     color: var(--fg-muted);
   }
 
@@ -834,7 +834,7 @@
     width: 7px;
     height: 7px;
     flex: none;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     background: var(--fg-muted);
     animation: pulse 1.8s ease-in-out infinite;
   }
@@ -875,8 +875,8 @@
     display: flex;
     align-items: flex-start;
     gap: 10px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
     padding: 8px 10px;
     cursor: pointer;
   }
@@ -926,8 +926,8 @@
     align-self: stretch;
     padding: 12px;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
     font-size: 12.5px;
     line-height: 1.6;
     overflow-x: auto;
@@ -941,7 +941,7 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
     padding-top: 12px;
   }
 </style>

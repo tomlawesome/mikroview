@@ -8037,8 +8037,8 @@
     align-items: center;
     gap: 7px;
     padding: 4px 9px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-pill);
     background: var(--bg-elevated);
     font: 500 10.5px var(--font-mono);
     color: var(--fg-muted);
@@ -8575,8 +8575,8 @@
     width: 288px;
     padding: 9px 12px;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-10);
     box-shadow: 0 10px 30px var(--shadow-card);
     font: 10.5px var(--font-mono);
     color: var(--fg-muted);
@@ -8614,8 +8614,8 @@
     align-self: flex-start;
     width: 20px;
     height: 20px;
-    border-radius: 50%;
-    border: 1px solid var(--hair-2);
+    border-radius: var(--radius-circle);
+    border: var(--stroke-1) solid var(--hair-2);
     background: transparent;
     color: var(--fg-dim);
     font: 11px var(--font-sans);
@@ -8649,7 +8649,7 @@
     display: inline-block;
     width: 22px;
     height: 3px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     vertical-align: middle;
     margin-right: 6px;
   }
@@ -8717,7 +8717,7 @@
 
   .card th {
     padding: 0 0 3px;
-    border-bottom: 1px solid var(--hair-2);
+    border-bottom: var(--stroke-1) solid var(--hair-2);
     font: 600 9px var(--font-mono);
     letter-spacing: 0.1em;
     color: var(--fg-dim);
@@ -8783,7 +8783,7 @@
     display: flex;
     height: 3px;
     margin-top: 5px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     overflow: hidden;
     background: var(--hair);
   }
@@ -8836,7 +8836,7 @@
   .card .allof {
     margin-top: 6px;
     padding-top: 6px;
-    border-top: 1px solid var(--hair-2);
+    border-top: var(--stroke-1) solid var(--hair-2);
   }
 
   .card .linkact.all {
@@ -8855,7 +8855,7 @@
   .card .quote {
     margin-top: 5px;
     padding: 5px 8px;
-    border-left: 2px solid var(--hair-2);
+    border-left: var(--stroke-2) solid var(--hair-2);
     color: var(--fg);
     font: italic 11px var(--font-sans);
   }
@@ -8866,7 +8866,7 @@
     flex-wrap: wrap;
     margin-top: 8px;
     padding-top: 7px;
-    border-top: 1px solid var(--hair-2);
+    border-top: var(--stroke-1) solid var(--hair-2);
   }
 
   .card .acts button {
@@ -8911,8 +8911,8 @@
     width: 100%;
     padding: 5px 8px;
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
     color: var(--fg);
     font: 11px var(--font-sans);
     outline: none;
@@ -8945,8 +8945,8 @@
 
   .card .form .go {
     padding: 4px 12px;
-    border-radius: 999px;
-    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    border: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
     color: var(--fg);
     font: 600 10.5px var(--font-mono);
@@ -8998,8 +8998,8 @@
   .portpanel,
   .cmdcard {
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 12px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-12);
     padding: 14px 16px;
     display: flex;
     flex-direction: column;
@@ -9026,8 +9026,8 @@
     gap: 8px;
     text-align: left;
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 8px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-8);
     padding: 7px 10px;
     font-size: 12px;
     color: var(--fg-muted);
@@ -9052,8 +9052,8 @@
 
   .pfree {
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 8px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-8);
     padding: 7px 10px;
     font-size: 12px;
     color: var(--fg);
@@ -9075,8 +9075,8 @@
 
   .opt {
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 999px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-pill);
     padding: 3px 10px;
     font-size: 11px;
     color: var(--fg-muted);
@@ -9096,8 +9096,8 @@
 
   .ctab {
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 7px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-7);
     padding: 4px 10px;
     font-size: 11.5px;
     color: var(--fg-muted);
@@ -9126,8 +9126,8 @@
   .cmd {
     margin: 0;
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 8px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-8);
     padding: 10px 12px;
     font-family: var(--font-mono);
     font-size: 11px;
@@ -9152,8 +9152,8 @@
   .composer-close {
     align-self: flex-end;
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 7px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-7);
     padding: 4px 12px;
     font-size: 11px;
     color: var(--fg-muted);
@@ -9599,8 +9599,8 @@
     display: flex;
     flex-direction: column;
     background: var(--bg-elevated);
-    border: 1px solid var(--hair-2);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-10);
     box-shadow: 0 14px 36px var(--shadow-menu);
     padding: 4px;
   }
@@ -9621,7 +9621,7 @@
     width: 100%;
     background: none;
     border: none;
-    border-radius: 6px;
+    border-radius: var(--radius-6);
     padding: 6px 8px;
     font-size: 11.5px;
     color: var(--fg);
@@ -9638,7 +9638,7 @@
      dial/edge/host controls, which draw their own ink-based focus
      signal) is expected to carry. */
   .dp-row:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: -2px;
   }
 
@@ -9839,7 +9839,7 @@
     margin-top: -4px;
     background: var(--bg);
     border: 1.5px solid var(--accent);
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     transform: rotate(45deg);
     cursor: pointer;
   }
@@ -9849,7 +9849,7 @@
     height: 9px;
     background: var(--bg);
     border: 1.5px solid var(--accent);
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     transform: rotate(45deg);
     cursor: pointer;
   }
@@ -9871,7 +9871,7 @@
   .tick {
     width: 4px;
     height: 4px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     background: var(--fg-dim);
   }
 
@@ -10183,8 +10183,8 @@
     gap: 4px;
     background: var(--bg-veil);
     backdrop-filter: blur(10px);
-    border: 1px solid var(--hair-2);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-10);
     padding: 12px 14px;
     box-shadow: 0 14px 36px var(--shadow-menu);
   }
@@ -10243,8 +10243,8 @@
 
   .nc-act {
     background: none;
-    border: 1px solid var(--hair-2);
-    border-radius: 999px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-pill);
     padding: 3px 10px;
     font-size: 10.5px;
     font-weight: 600;
@@ -10265,8 +10265,8 @@
     gap: 6px;
     align-items: center;
     padding: 3px 11px 3px 9px;
-    border: 1px solid var(--hair-2);
-    border-radius: 999px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-pill);
     background: transparent;
     font: 600 10.5px var(--font-mono);
     letter-spacing: 0.04em;
@@ -10300,8 +10300,8 @@
   .pill-x {
     align-self: center;
     background: none;
-    border: 1px solid transparent;
-    border-radius: 50%;
+    border: var(--stroke-1) solid transparent;
+    border-radius: var(--radius-circle);
     width: 20px;
     height: 20px;
     padding: 0;
@@ -10351,7 +10351,7 @@
     background: none;
     border: 0;
     padding: 1px 6px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     color: var(--fg-dim);
     font: 600 10.5px var(--font-mono);
     letter-spacing: 0.04em;
@@ -10433,7 +10433,7 @@
   .map-legend i.sw {
     width: 14px;
     height: 3px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     display: inline-block;
   }
 

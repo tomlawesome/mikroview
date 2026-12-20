@@ -44,8 +44,8 @@
     margin: 0;
     padding: 6px 8px;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 4px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-4);
     font-size: 0.72rem;
     line-height: 1.35;
     white-space: pre-wrap;
