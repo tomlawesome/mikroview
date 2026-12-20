@@ -52,6 +52,10 @@ function loadTokens(): Record<keyof Measures, Set<string>> {
 
 let tokens: Record<keyof Measures, Set<string>> | undefined
 
+// The fluid functions, plus the easing functions, whose arguments are
+// comma-separated and so must go before a value is split on commas.
+const EASING_OR_FLUID = /var|env|clamp|calc|min|max|cubic-bezier|steps|linear/
+
 const SIDES = '(-(top|right|bottom|left|block|inline)(-(start|end))?)?'
 const SPACE_PROP = new RegExp(`^((margin|padding)${SIDES}|gap|row-gap|column-gap)$`)
 const RADIUS_PROP = /^border(-(top|bottom|start|end)-(left|right|start|end))?-radius$/
@@ -98,7 +102,10 @@ export function scanMeasures(text: string, kind: FileKind): MeasureScan {
   }
   const words = (s: string) => s.replace(/!important/gi, ' ').split(/\s+/).filter(Boolean)
 
-  const declRe = /(?<![\w.#:-])([a-z-][a-z0-9-]*)\s*:\s*([^;}"{]*)/g
+  // Case-insensitive because CSS property names are: `PADDING: 8px` is the
+  // same declaration, and prop is lowercased below. No uppercase property is
+  // in the tree today, so this is the floor not being able to rot that way.
+  const declRe = /(?<![\w.#:-])([a-z-][a-z0-9-]*)\s*:\s*([^;}"{]*)/gi
   for (let m = declRe.exec(src); m; m = declRe.exec(src)) {
     const prop = m[1].toLowerCase()
     // Fluid relationships and tokens already used are not literals.
@@ -131,8 +138,14 @@ export function scanMeasures(text: string, kind: FileKind): MeasureScan {
       // that happens. `animation: fade var(--motion-220) var(--ease-out) 120ms`
       // is a tokenised duration followed by a 120ms DELAY; reading the first
       // surviving literal as the duration counted that delay as an offence.
+      //
+      // The easing functions go with the fluid ones, because their arguments
+      // are comma-separated too: `cubic-bezier(0.4, 0, 0.2, 1)` would split
+      // this value into four items, and a delay stranded in the last one
+      // would read as that item's duration. An easing keyword is left alone;
+      // only the call form is dropped, so `150ms linear` still counts.
       const marked = m[2].replace(/var\(\s*--motion-[^)]*\)/gi, ' \u0000 ')
-      for (const item of dropCalls(marked, /var|env|clamp|calc|min|max/).split(',')) {
+      for (const item of dropCalls(marked, EASING_OR_FLUID).split(',')) {
         const first = words(item).find((w) => w === '\u0000' || /^[\d.]+m?s$/i.test(w))
         if (first && first !== '\u0000') count('motion', [first], m.index)
       }

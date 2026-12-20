@@ -126,6 +126,27 @@ describe('measure floor scanner: counted, per category', () => {
   it('still counts a literal duration that follows a non-motion token', () => {
     expect(css('a { transition: var(--prop-name) 150ms ease; }').motion).toBe(1)
   })
+
+  // An easing function's own arguments are comma-separated, so the value has
+  // to lose them before it is split into comma items -- otherwise
+  // `cubic-bezier(0.4, 0, 0.2, 1)` makes four items and a delay stranded in
+  // the last one reads as that item's duration. The same class of bug as the
+  // delay above, found by review rather than by the guard this time.
+  it('does not split a value on the commas inside an easing function', () => {
+    expect(css('a { transition: opacity var(--motion-150) cubic-bezier(0.4, 0, 0.2, 1) 300ms; }').motion).toBe(0)
+    expect(css('a { animation: fade var(--motion-220) steps(4, end) 120ms; }').motion).toBe(0)
+    expect(css('a { transition: opacity var(--motion-150) linear(0, 0.5, 1) 300ms; }').motion).toBe(0)
+  })
+  it('still counts a literal duration beside an easing function', () => {
+    expect(css('a { transition: opacity 150ms cubic-bezier(0.4, 0, 0.2, 1); }').motion).toBe(1)
+    expect(css('a { transition: opacity 150ms linear; }').motion).toBe(1)
+  })
+
+  // CSS property names are case-insensitive, so the scanner's must be too.
+  it('counts a literal under an uppercase property name', () => {
+    expect(css('a { PADDING: 8px; }').space).toBe(1)
+    expect(css('a { Border-Radius: 4px; }').radius).toBe(1)
+  })
   it('counts the duration in an animation shorthand as motion', () => {
     expect(css('a { animation: fade 200ms ease-out; }').motion).toBe(1)
   })
