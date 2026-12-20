@@ -58,9 +58,19 @@ include:
 # Paperwork does not block, however well-intentioned: a stale notices file, a
 # broken docs anchor, an unrecorded CI image pin, duplicate code, unused
 # exports, lint, the flake log's bookkeeping. Nor do static-analysis advisories
-# with false positives (semgrep, gosec, npm-audit, trivy over the filesystem and
-# config) -- govulncheck and trivy over the published image are the two that
-# fire only on a real, fixable hole in what ships, and those two block.
+# with false positives (semgrep, gosec, trivy over the filesystem and config) --
+# govulncheck, trivy over the published image and npm-audit are the three that
+# fire only on a real, fixable hole in what ships, and those three block.
+# npm-audit joined them on 2026-12-20 (owner): it does not report raw advisory
+# output, it runs them through a script that fails only on a high or critical
+# advisory with no unexpired exemption. What it audits is the frontend's whole
+# installed tree, which is build and test tooling throughout -- package.json
+# declares no runtime dependencies at all -- so some of it (svelte, vite)
+# compiles the bundle users are served and some of it (vitest, eslint) never
+# touches it. A hole in the tooling that emits the bundle is a real hole in
+# what ships, which is why this one blocks; `--omit=dev` is deliberately not
+# passed, because with no runtime dependencies it would leave the job auditing
+# nothing.
 #
 # Two blocking jobs here are genuinely borderline and are kept deliberately:
 # gate:scripts mixes live-app checks with unit tests of this repo's own
@@ -987,7 +997,7 @@ lint:shellcheck:
   extends: .lint_report
   image: ${CI_IMAGE_CACHE_DOCKERHUB}/koalaman/shellcheck-alpine:v0.11.0@sha256:9955be09ea7f0dbf7ae942ac1f2094355bb30d96fffba0ec09f5432207544002
   <<: *dev_or_mr_code
-  # blocking since its findings reached zero (#1462)
+  # findings reached zero (#1462); report-only again since 2026-12-18, see above
   script:
     - rc=0
     - find . -name '*.sh' -not -path './.git/*' -not -path '*/node_modules/*' -print0 | xargs -0 shellcheck --severity=warning --format=gcc > shellcheck-report.txt || rc=$?
@@ -1006,7 +1016,7 @@ lint:golangci:
   extends: .lint_report
   image: ${CI_IMAGE_CACHE_DOCKERHUB}/golangci/golangci-lint:v2.15.0@sha256:fbfcfd12a6f8d7f1b97b3362ca80fc2a244d46863148c73cb88e7793af96c481
   <<: [*dev_or_mr_code, *git_safe]
-  # blocking since its findings reached zero (#1462)
+  # findings reached zero (#1462); report-only again since 2026-12-18, see above
   script:
     - rc=0
     - golangci-lint run --output.text.path=golangci-report.txt ./... || rc=$?
@@ -1025,7 +1035,7 @@ lint:ruff:
   extends: .lint_report
   image: ${CI_IMAGE_CACHE_GHCR}/astral-sh/ruff:0.17.4-alpine@sha256:7a717be3a7cfbef698a9b99e1555add93ec6b195242fe273997683e49b051f51
   <<: *dev_or_mr_code
-  # blocking since its findings reached zero (#1462)
+  # findings reached zero (#1462); report-only again since 2026-12-18, see above
   script:
     - rc=0
     - ruff check --no-cache --output-format=concise . > ruff-report.txt || rc=$?
@@ -1043,7 +1053,7 @@ lint:knip:
   extends: .lint_report
   image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
   <<: [*dev_or_mr_code_frontend, *npm_cache]
-  # blocking since its findings reached zero (#1463)
+  # findings reached zero (#1463); report-only again since 2026-12-18, see above
   script:
     - cd frontend
     - !reference [.pack_registry, script]
@@ -1056,7 +1066,8 @@ lint:knip:
     paths:
       - knip-report.txt
 
-# jscpd on frontend/src (.jscpd.json). Blocking on new findings (#1463):
+# jscpd on frontend/src (.jscpd.json). Fails on new findings (#1463), though a
+# duplication finding does not block (see allow_failure below):
 # jscpd runs with exit code 0 and scripts/jscpd-baseline.mjs compares its
 # report with frontend/.jscpd-baseline.txt, failing on a clone not listed and
 # on a listed entry that no longer matches, so the baseline only shrinks. Also
@@ -2307,8 +2318,9 @@ gate:scripts:
       - gate-scripts.log
     expire_in: 1 week
 
-# perf:promotion (#1003) -- the dev -> preview promotion gate refuses a
-# regression rather than merely recording one. It runs probe-perf.mjs
+# perf:promotion (#1003) -- the dev -> preview promotion check flags a
+# regression rather than merely recording one, but does not hold the
+# promotion: allow_failure since 2026-12-18. It runs probe-perf.mjs
 # (frontend/scripts/probe-perf.mjs -- deck-to-deck roll times, long-task
 # totals per phase, docket-scroll mean frame time) against a fresh instance
 # from scripts/live-env.sh, exactly as `make live-check` starts one, then
@@ -2666,7 +2678,8 @@ security:govulncheck:
 # The fuzz step is a regression gate, not a campaign: it replays each
 # parser's seed corpus (the f.Add calls in its own source, #526) plus a
 # little fresh exploration, so a newly-introduced crash on attacker-shaped
-# input fails the merge request. Budgets are execution counts (`Nx`), not
+# input turns this job red, without blocking the merge request
+# (allow_failure, 2026-12-18). Budgets are execution counts (`Nx`), not
 # durations, so the gate does the same work on a busy runner as an idle
 # one (#523) -- do not "tidy" them back to `30s`. A crashing input is
 # written to internal/<pkg>/testdata/fuzz/, which the artifact below
@@ -2727,7 +2740,20 @@ security:zizmor:
 
 security:npm-audit:
   stage: security
-  allow_failure: true
+  # Blocking (owner, 2026-12-20). This job does not report advisories: the
+  # script below fails only on a high or critical advisory with no unexpired
+  # exemption. It audits the frontend's whole installed tree, which is build
+  # and test tooling throughout -- frontend/package.json declares no runtime
+  # dependencies -- so part of it (svelte, vite) compiles the bundle users are
+  # served and part of it (vitest, eslint) never reaches them. `--omit=dev` is
+  # deliberately not passed: with no runtime dependencies it would leave this
+  # job auditing nothing. So a high advisory in test-only tooling can redden
+  # the job too; the answer is an exemption in
+  # supply-chain/npm-audit-exemptions.json with a date, which the script
+  # already reads, not unblocking the job.
+  # The script also fails closed on a report it cannot read, which includes a
+  # registry error, because an audit that did not run cannot show there is no
+  # hole. That case is a retry, not a release decision.
   # #1537: uses no other job's output, so it starts at once.
   needs:
     - {job: release_readiness, optional: true}
@@ -2949,8 +2975,9 @@ security:trivy-fs:
     # reaches the built bundle), so without the flag trivy silently reports
     # "no supported files" for npm and this scan covers Go modules only.
     - trivy fs --exit-code 0 --severity CRITICAL,HIGH,MEDIUM,LOW --scanners vuln,license --include-dev-deps --format sarif --output trivy-fs.sarif .
-    # The real gate (#1079): fails the job on a fixed-available CRITICAL or
-    # HIGH vulnerability (--ignore-unfixed: no point blocking on a fix that
+    # The real check (#1079): fails the job on a fixed-available CRITICAL or
+    # HIGH vulnerability, which shows red but no longer blocks (allow_failure,
+    # 2026-12-18) (--ignore-unfixed: no point failing on a fix that
     # doesn't exist yet). Licences stay report-only above, not gated here.
     # Trivy's licence scanner reads the whole npm tree including build-only
     # native tooling -- sharp/libvips (LGPL-3.0-or-later) and lightningcss
