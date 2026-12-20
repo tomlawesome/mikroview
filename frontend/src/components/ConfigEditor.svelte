@@ -493,7 +493,7 @@
 
   .banner {
     margin: 0;
-    padding: 10px 16px;
+    padding: var(--space-10) var(--space-16);
     font-size: var(--text-130);
     line-height: 1.5;
     color: var(--fg);
@@ -505,8 +505,8 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 10px 18px;
-    padding: 10px 16px;
+    gap: var(--space-10) var(--space-18);
+    padding: var(--space-10) var(--space-16);
     border-bottom: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
   }
@@ -514,7 +514,7 @@
   .title {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: var(--space-3);
     min-width: 0;
     flex: 1 1 320px;
   }
@@ -544,12 +544,12 @@
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   button {
     border-radius: var(--radius-5);
-    padding: 6px 12px;
+    padding: var(--space-6) var(--space-12);
     font-size: var(--text-130);
     background: transparent;
     border: var(--stroke-1) solid var(--border);
@@ -578,7 +578,7 @@
   }
 
   .strip {
-    padding: 10px 16px;
+    padding: var(--space-10) var(--space-16);
     border-bottom: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
   }
@@ -587,7 +587,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 10px;
+    gap: var(--space-8) var(--space-10);
   }
 
   .strip.ask p {
@@ -600,7 +600,7 @@
   .strip label {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     font-size: var(--text-120);
     color: var(--fg-dim);
   }
@@ -611,20 +611,20 @@
     background: var(--bg);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-4);
-    padding: 4px 8px;
+    padding: var(--space-4) var(--space-8);
     width: 28ch;
   }
 
   .msg {
     margin: 0;
-    padding: 8px 16px;
+    padding: var(--space-8) var(--space-16);
     font-size: var(--text-125);
     color: var(--fg-muted);
     border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .gate {
-    padding: 24px 16px;
+    padding: var(--space-24) var(--space-16);
     max-width: 640px;
   }
 
@@ -651,15 +651,15 @@
     font-family: var(--font-mono);
     font-size: var(--text-125);
     line-height: 20px;
-    padding-top: 10px;
+    padding-top: var(--space-10);
   }
 
   .gutter {
     flex: none;
     overflow: hidden;
     padding-bottom: 40px;
-    padding-left: 8px;
-    padding-right: 8px;
+    padding-left: var(--space-8);
+    padding-right: var(--space-8);
     min-width: 4ch;
     text-align: right;
     color: var(--fg-dim);
@@ -685,9 +685,9 @@
     flex: 1;
     min-width: 0;
     margin: 0;
-    padding-left: 12px;
-    padding-right: 12px;
-    padding-bottom: 10px;
+    padding-left: var(--space-12);
+    padding-right: var(--space-12);
+    padding-bottom: var(--space-10);
     border: none;
     border-radius: 0;
     resize: none;
@@ -714,25 +714,25 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 10px 14px;
+    padding: var(--space-10) var(--space-14);
   }
 
   .snaps {
     flex: none;
     max-height: 42%;
     overflow-y: auto;
-    padding: 10px 14px 14px;
+    padding: var(--space-10) var(--space-14) var(--space-14);
     border-top: var(--stroke-1) solid var(--border);
   }
 
   h3 {
-    margin: 4px 0 8px;
+    margin: var(--space-4) 0 var(--space-8);
     font-size: var(--text-120);
     font-weight: 600;
     color: var(--fg-muted);
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .count {
@@ -741,7 +741,7 @@
   }
 
   .quiet {
-    margin: 0 0 8px;
+    margin: 0 0 var(--space-8);
     font-size: var(--text-120);
     color: var(--fg-dim);
     line-height: 1.5;
@@ -749,21 +749,21 @@
 
   ul {
     list-style: none;
-    margin: 0 0 12px;
+    margin: 0 0 var(--space-12);
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-4);
   }
 
   button.row {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 2px 8px;
+    gap: var(--space-2) var(--space-8);
     width: 100%;
     text-align: left;
-    padding: 6px 8px;
+    padding: var(--space-6) var(--space-8);
     font-size: var(--text-120);
     line-height: 1.45;
     border-color: transparent;
@@ -807,7 +807,7 @@
   }
 
   .snap {
-    padding: 6px 0;
+    padding: var(--space-6) 0;
     font-size: var(--text-120);
     border-bottom: var(--stroke-1) solid var(--border);
   }
@@ -817,7 +817,7 @@
   }
 
   .snote {
-    margin-top: 2px;
+    margin-top: var(--space-2);
     color: var(--fg-muted);
     font-style: italic;
   }
@@ -825,8 +825,8 @@
   .sacts {
     display: flex;
     flex-wrap: wrap;
-    gap: 12px;
-    margin-top: 4px;
+    gap: var(--space-12);
+    margin-top: var(--space-4);
   }
 
   .olink {

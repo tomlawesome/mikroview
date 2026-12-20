@@ -206,13 +206,13 @@
   .config-upgrade {
     display: flex;
     flex-direction: column;
-    padding-top: 2px;
+    padding-top: var(--space-2);
   }
 
   .head {
     display: flex;
     align-items: flex-start;
-    gap: 12px;
+    gap: var(--space-12);
   }
 
   .intro {
@@ -238,7 +238,7 @@
     flex-shrink: 0;
     margin-left: auto;
     border-radius: var(--radius-5);
-    padding: 2px 8px;
+    padding: var(--space-2) var(--space-8);
     line-height: 1;
     font-size: var(--text-160);
     background: transparent;
@@ -256,7 +256,7 @@
     margin: 0;
     color: var(--fg-dim);
     font-size: var(--text-130);
-    padding: 10px 0;
+    padding: var(--space-10) 0;
   }
 
   /* Round 8's label, text action and pill, carried forward. */
@@ -300,7 +300,7 @@
     background: transparent;
     border: var(--stroke-1) solid color-mix(in srgb, var(--accent) 55%, transparent);
     border-radius: var(--radius-pill);
-    padding: 2px 11px 2px 9px;
+    padding: var(--space-2) var(--space-11) var(--space-2) var(--space-9);
     cursor: pointer;
     line-height: 16px;
   }
@@ -308,7 +308,7 @@
   .pill i {
     font-style: normal;
     color: var(--accent);
-    margin-right: 6px;
+    margin-right: var(--space-6);
     font-weight: 700;
   }
 
@@ -321,10 +321,10 @@
   .tally {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-12);
     flex-wrap: wrap;
     min-height: 24px;
-    margin: 12px 0 10px;
+    margin: var(--space-12) 0 var(--space-10);
     font-size: var(--text-120);
     color: var(--fg-muted);
   }
@@ -344,25 +344,25 @@
     display: grid;
     grid-template-columns: 14px 176px minmax(0, 1fr) 190px 62px;
     grid-template-areas: 'cb nm ds un rf';
-    column-gap: 14px;
+    column-gap: var(--space-14);
     align-items: baseline;
   }
 
   .colhead {
-    padding: 0 10px 8px 13px;
-    margin-bottom: 10px;
+    padding: 0 var(--space-10) var(--space-8) var(--space-13);
+    margin-bottom: var(--space-10);
     border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .grp + .grp {
-    margin-top: 16px;
+    margin-top: var(--space-16);
   }
 
   .grphead {
     display: flex;
     align-items: baseline;
-    gap: 10px;
-    padding: 0 10px 5px 13px;
+    gap: var(--space-10);
+    padding: 0 var(--space-10) var(--space-5) var(--space-13);
   }
 
   .grphead .n {
@@ -382,7 +382,7 @@
      tick -- accent is the admin's own ink, and a ticked row is the
      admin's choice. The whole row is the tick target. */
   .srow {
-    padding: 6px 10px 6px 13px;
+    padding: var(--space-6) var(--space-10) var(--space-6) var(--space-13);
     font-size: var(--text-125);
     cursor: pointer;
     border-radius: 0 var(--radius-4) var(--radius-4) 0;
@@ -480,16 +480,16 @@
   /* The block: the wizard's paste idiom, on --bg so it has a ground
      inside the card. */
   .under {
-    margin-top: 18px;
-    padding-top: 14px;
+    margin-top: var(--space-18);
+    padding-top: var(--space-14);
     border-top: var(--stroke-1) solid var(--border);
   }
 
   .blockhead {
     display: flex;
     align-items: baseline;
-    gap: 10px;
-    margin-bottom: 7px;
+    gap: var(--space-10);
+    margin-bottom: var(--space-7);
   }
 
   .paste {
@@ -501,7 +501,7 @@
     flex: 1;
     min-width: 0;
     margin: 0;
-    padding: 12px;
+    padding: var(--space-12);
     background: var(--bg);
     border: var(--stroke-1) solid var(--border);
     border-right: none;
@@ -547,7 +547,7 @@
 
   button.copy {
     border-radius: 0 var(--radius-5) var(--radius-5) 0;
-    padding: 7px 13px;
+    padding: var(--space-7) var(--space-13);
     font-size: var(--text-130);
     background: transparent;
     border: var(--stroke-1) solid var(--border);
@@ -572,9 +572,9 @@
     .srow {
       grid-template-columns: 14px minmax(0, 1fr) auto;
       grid-template-areas: 'cb nm rf' '. ds ds' '. un un';
-      row-gap: 2px;
-      column-gap: 10px;
-      padding: 8px 6px 8px 9px;
+      row-gap: var(--space-2);
+      column-gap: var(--space-10);
+      padding: var(--space-8) var(--space-6) var(--space-8) var(--space-9);
     }
 
     .un .pre {
@@ -582,7 +582,7 @@
     }
 
     .grphead {
-      padding-left: 9px;
+      padding-left: var(--space-9);
       flex-wrap: wrap;
     }
 
@@ -591,16 +591,16 @@
     }
 
     .tally {
-      margin: 10px 0 8px;
+      margin: var(--space-10) 0 var(--space-8);
     }
 
     .under {
-      margin-top: 14px;
+      margin-top: var(--space-14);
     }
 
     pre.script {
       font-size: var(--text-110);
-      padding: 10px;
+      padding: var(--space-10);
     }
   }
 </style>

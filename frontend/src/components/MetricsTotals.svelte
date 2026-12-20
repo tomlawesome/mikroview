@@ -176,7 +176,7 @@
   @media (max-width: 1180px) {
     .ledger-strip {
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 22px;
+      gap: var(--space-22);
     }
   }
 
@@ -200,7 +200,7 @@
      headings (MetricsTable.svelte's h3), keeping the small-caps
      treatment but with less crushed letter-spacing. */
   .column h4 {
-    margin: 0 0 7px;
+    margin: 0 0 var(--space-7);
     font-size: var(--text-110);
     font-weight: 650;
     letter-spacing: var(--tracking-08);
@@ -217,7 +217,7 @@
   .row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     padding: 1.5px 0;
   }
 
@@ -264,12 +264,12 @@
      each measured against itself. */
   .split-track {
     display: flex;
-    gap: 2px;
+    gap: var(--space-2);
     height: 6px;
     border-radius: var(--radius-3);
     overflow: hidden;
     background: var(--bg-hover);
-    margin-bottom: 6px;
+    margin-bottom: var(--space-6);
   }
 
   .segment {

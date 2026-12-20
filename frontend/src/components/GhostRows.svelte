@@ -32,14 +32,14 @@
   .ghost-rows {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 14px 16px;
+    gap: var(--space-10);
+    padding: var(--space-14) var(--space-16);
   }
 
   .ghost-row {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: var(--space-14);
     animation: fade-in var(--motion-300) var(--ease-out) both;
   }
 

@@ -265,7 +265,7 @@
     width: 100%;
     height: auto;
     display: block;
-    margin: 10px 0 0;
+    margin: var(--space-10) 0 0;
   }
 
   .stmemctl:focus-visible {
@@ -324,12 +324,12 @@
   .oghint {
     font-size: var(--text-110);
     color: var(--fg-dim);
-    margin: 2px 0 8px;
+    margin: var(--space-2) 0 var(--space-8);
   }
 
   .memnote {
     color: var(--fg-muted);
-    margin-top: 2px;
+    margin-top: var(--space-2);
   }
 
   .oghint.err {

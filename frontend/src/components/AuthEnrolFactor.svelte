@@ -733,7 +733,7 @@
     display: grid;
     place-items: center;
     position: relative;
-    padding: 20px;
+    padding: var(--space-20);
   }
 
   .stack {
@@ -757,14 +757,14 @@
     font-size: 34px;
     font-weight: 800;
     letter-spacing: var(--tracking-04);
-    padding: 12px 30px;
+    padding: var(--space-12) 30px;
     border: 1.5px solid var(--now);
     border-radius: var(--radius-4);
     box-shadow:
       0 0 14px color-mix(in srgb, var(--now) 22%, transparent),
       inset 0 0 10px color-mix(in srgb, var(--now) 6%, transparent);
     animation: kindle 0.5s var(--ease-out);
-    margin-bottom: 16px;
+    margin-bottom: var(--space-16);
   }
 
   .wm em {
@@ -788,18 +788,18 @@
   }
 
   .thread .sep {
-    padding: 0 7px;
+    padding: 0 var(--space-7);
     opacity: 0.6;
   }
 
   .thread .on {
     color: var(--fg);
     border-bottom: var(--stroke-1) solid var(--accent);
-    padding-bottom: 1px;
+    padding-bottom: var(--space-1);
   }
 
   h1 {
-    margin: 0 0 8px;
+    margin: 0 0 var(--space-8);
     font-size: 22px;
     font-weight: 600;
     letter-spacing: -0.01em;
@@ -808,14 +808,14 @@
   .subtitle {
     font-size: var(--text-130);
     color: var(--fg-muted);
-    margin: 0 auto 20px;
+    margin: 0 auto var(--space-20);
     max-width: 440px;
   }
 
   /* The two keys: side by side, whole card the control. */
   .keys {
     display: flex;
-    gap: 14px;
+    gap: var(--space-14);
     justify-content: center;
     align-items: stretch;
   }
@@ -825,8 +825,8 @@
     max-width: 250px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 18px 16px 16px;
+    gap: var(--space-8);
+    padding: var(--space-18) var(--space-16) var(--space-16);
     border: var(--stroke-1) solid var(--hair-2);
     border-radius: var(--radius-12);
     text-decoration: none;
@@ -884,7 +884,7 @@
     font: 10.5px var(--font-mono);
     color: var(--fg-dim);
     letter-spacing: var(--tracking-06);
-    padding-top: 8px;
+    padding-top: var(--space-8);
   }
 
   button.key:hover .go {
@@ -910,7 +910,7 @@
   }
 
   .noexit {
-    margin: 20px 0 0;
+    margin: var(--space-20) 0 0;
     font: 10.5px/1.6 var(--font-mono);
     color: var(--fg-dim);
     letter-spacing: var(--tracking-02);
@@ -941,8 +941,8 @@
     height: 120px;
     border-radius: var(--radius-6);
     background: var(--qr-paper);
-    padding: 7px;
-    margin-bottom: 10px;
+    padding: var(--space-7);
+    margin-bottom: var(--space-10);
   }
 
   .seclabel {
@@ -963,15 +963,15 @@
     font-size: var(--text-120);
     letter-spacing: var(--tracking-04);
     color: var(--fg);
-    margin-top: 3px;
+    margin-top: var(--space-3);
     max-width: 230px;
   }
 
   .cred input {
     display: block;
     width: 100%;
-    padding: 7px 4px;
-    margin-top: 4px;
+    padding: var(--space-7) var(--space-4);
+    margin-top: var(--space-4);
     background: transparent;
     border: 0;
     border-bottom: var(--stroke-1) solid var(--hair-2);
@@ -994,13 +994,13 @@
   .aside {
     font-size: var(--text-115);
     color: var(--fg-dim);
-    margin: 12px 0 0;
+    margin: var(--space-12) 0 0;
     line-height: 1.5;
   }
 
   .enter {
-    margin-top: 16px;
-    padding: 7px 30px;
+    margin-top: var(--space-16);
+    padding: var(--space-7) 30px;
     font-size: var(--text-130);
     font-weight: 600;
     font-family: var(--font-sans);
@@ -1027,7 +1027,7 @@
 
   .link-btn {
     display: inline-block;
-    margin-top: 12px;
+    margin-top: var(--space-12);
     font-size: var(--text-120);
     color: var(--fg-dim);
     text-decoration: underline;
@@ -1052,14 +1052,14 @@
   .codesblock {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 6px 22px;
-    padding: 12px 18px;
+    gap: var(--space-6) var(--space-22);
+    padding: var(--space-12) var(--space-18);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-6);
     background: var(--bg-elevated);
     text-align: left;
     width: fit-content;
-    margin: 0 auto 10px;
+    margin: 0 auto var(--space-10);
   }
 
   .rc {
@@ -1075,7 +1075,7 @@
     border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
     border-radius: var(--radius-5);
-    padding: 5px 12px;
+    padding: var(--space-5) var(--space-12);
     font-size: var(--text-115);
     cursor: pointer;
   }
@@ -1089,7 +1089,7 @@
 
   /* Not drawn (the mockup is static); the door's own error idiom. */
   .error {
-    margin: 10px 0 0;
+    margin: var(--space-10) 0 0;
     color: var(--reject);
     font-size: var(--text-120);
   }
@@ -1120,7 +1120,7 @@
 
     .prove {
       flex-direction: column;
-      gap: 16px;
+      gap: var(--space-16);
       text-align: center;
     }
 
@@ -1135,7 +1135,7 @@
     }
 
     .qr {
-      margin: 0 auto 10px;
+      margin: 0 auto var(--space-10);
     }
 
     .secret {
@@ -1148,7 +1148,7 @@
     }
 
     .thread .sep {
-      padding: 0 4px;
+      padding: 0 var(--space-4);
     }
   }
 

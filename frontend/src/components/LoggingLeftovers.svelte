@@ -37,12 +37,12 @@
 
 <style>
   .leftover-fix {
-    margin-top: 2px;
+    margin-top: var(--space-2);
   }
 
   .leftover-fix pre {
     margin: 0;
-    padding: 6px 8px;
+    padding: var(--space-6) var(--space-8);
     background: var(--bg-elevated);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-4);
@@ -58,8 +58,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    margin-top: 2px;
+    gap: var(--space-6);
+    margin-top: var(--space-2);
     font-size: 0.72rem;
     color: var(--fg-dim);
   }

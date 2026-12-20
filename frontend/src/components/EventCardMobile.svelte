@@ -67,9 +67,9 @@
   .card {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: var(--space-3);
     width: 100%;
-    padding: 9px 14px;
+    padding: var(--space-9) var(--space-14);
     border: none;
     border-bottom: var(--stroke-1) solid var(--border);
     background: none;
@@ -110,7 +110,7 @@
   .line1 {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .time {
@@ -126,7 +126,7 @@
     font-size: var(--text-110);
     font-weight: 700;
     letter-spacing: var(--tracking-03);
-    padding: 2px 7px;
+    padding: var(--space-2) var(--space-7);
     border-radius: var(--radius-4);
     line-height: 1.4;
   }
@@ -152,7 +152,7 @@
   .line2 {
     display: flex;
     align-items: baseline;
-    gap: 6px;
+    gap: var(--space-6);
     font-size: 14.5px;
     font-weight: 500;
     color: var(--fg);
@@ -182,7 +182,7 @@
 
   .line3 {
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
     font-size: var(--text-115);
     font-family: var(--font-mono);
     color: var(--fg-dim);

@@ -911,7 +911,7 @@
   .count-cell {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-6);
     text-align: left;
   }
 
@@ -935,7 +935,7 @@
   /* An individual event inside an opened group. Indented and dimmed so
      the group's own row still reads as the thing on the page. */
   .row.member > :global(.cell:first-child) {
-    padding-left: 22px;
+    padding-left: var(--space-22);
     border-left: var(--stroke-2) solid var(--accent);
   }
 
@@ -951,7 +951,7 @@
   }
 
   .cell {
-    padding: 9px 10px;
+    padding: var(--space-9) var(--space-10);
     border-bottom: var(--stroke-1) solid var(--border);
     white-space: nowrap;
     overflow: hidden;
@@ -1162,7 +1162,7 @@
   .cell.device {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-4);
   }
 
   /* #1697: a theme may show it; here it takes no room */
@@ -1224,7 +1224,7 @@
   .cell.rule {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-4);
     position: sticky;
     right: 0;
     z-index: 1;
@@ -1244,7 +1244,7 @@
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 4px;
+    gap: var(--space-4);
   }
 
   .port-btn {
@@ -1258,7 +1258,7 @@
   .cell.iface {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-4);
   }
 
   /* #1148: qualified with .cell-btn so it outranks that rule's

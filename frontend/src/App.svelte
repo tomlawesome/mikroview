@@ -605,7 +605,7 @@
     position: fixed;
     inset: auto 16px 16px auto;
     z-index: 100;
-    padding: 10px 14px;
+    padding: var(--space-10) var(--space-14);
     background: var(--bg-elevated);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-6);
@@ -614,7 +614,7 @@
   }
 
   .chunk-failed p {
-    margin: 0 0 8px;
+    margin: 0 0 var(--space-8);
     color: var(--reject);
   }
 
@@ -627,7 +627,7 @@
     left: -9999px;
     top: 0;
     z-index: 100;
-    padding: 8px 12px;
+    padding: var(--space-8) var(--space-12);
     background: var(--bg-elevated);
     color: var(--fg);
     border: var(--stroke-1) solid var(--accent);
@@ -664,8 +664,8 @@
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 10px 14px 14px;
+    gap: var(--space-10);
+    padding: var(--space-10) var(--space-14) var(--space-14);
     min-height: 0;
   }
 

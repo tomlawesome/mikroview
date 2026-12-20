@@ -619,7 +619,7 @@
   }
 
   .stmemctl {
-    margin: 10px 0 0;
+    margin: var(--space-10) 0 0;
   }
 
   .stmemctl:focus-visible {
@@ -683,7 +683,7 @@
   }
 
   .oghint {
-    margin: 2px 0 0;
+    margin: var(--space-2) 0 0;
     font-size: var(--text-115);
     font-style: italic;
     color: var(--fg-dim);
@@ -691,7 +691,7 @@
 
   .memnote {
     color: var(--fg-muted);
-    margin-top: 2px;
+    margin-top: var(--space-2);
   }
 
   .oghint.err {
@@ -703,13 +703,13 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 14px;
-    padding: 7px 0;
+    gap: var(--space-14);
+    padding: var(--space-7) 0;
     font-size: var(--text-120);
   }
 
   .orow + .orow {
-    margin-top: 3px;
+    margin-top: var(--space-3);
   }
 
   .orow > span:first-child {
@@ -750,7 +750,7 @@
   /* The delete action (#1354): quiet at rest, the alarm colour once
      armed, as EngineRoom's armed remove is. */
   .delfiles {
-    margin-top: 6px;
+    margin-top: var(--space-6);
     font-size: var(--text-115);
     color: var(--fg-muted);
   }
@@ -764,13 +764,13 @@
   }
 
   .pwlabel {
-    margin-right: 6px;
+    margin-right: var(--space-6);
   }
 
   .oin.pw {
     width: 16ch;
     text-align: left;
-    margin-left: 6px;
+    margin-left: var(--space-6);
   }
 
   /* The cap's own field, in the row where the figure was. */
@@ -781,7 +781,7 @@
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-4);
     width: 5ch;
-    padding: 1px 4px;
+    padding: var(--space-1) var(--space-4);
     text-align: right;
   }
 </style>

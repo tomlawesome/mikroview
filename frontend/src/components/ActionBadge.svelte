@@ -42,7 +42,7 @@
     display: inline-block;
     font: 700 10px var(--font-mono);
     letter-spacing: var(--tracking-06);
-    padding: 0 6px;
+    padding: 0 var(--space-6);
     border-radius: var(--radius-4);
     white-space: nowrap;
   }

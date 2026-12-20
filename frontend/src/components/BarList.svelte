@@ -50,11 +50,11 @@
   .bar-list {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-10);
     background: var(--bg-elevated);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-8);
-    padding: 14px 16px;
+    padding: var(--space-14) var(--space-16);
   }
 
   .header {
@@ -66,20 +66,20 @@
   .empty {
     color: var(--fg-dim);
     font-size: var(--text-130);
-    padding: 10px 0;
+    padding: var(--space-10) 0;
   }
 
   .rows {
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: var(--space-7);
   }
 
   .row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 80px auto;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-10);
     font-size: var(--text-130);
   }
 

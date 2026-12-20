@@ -279,7 +279,7 @@
     bottom: 34px;
     z-index: 3;
     width: 312px;
-    padding: 9px 12px;
+    padding: var(--space-9) var(--space-12);
     background: var(--bg-elevated);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-10);
@@ -299,7 +299,7 @@
   .card .t {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .card .t .n {
@@ -309,7 +309,7 @@
   }
 
   .card .t .n small {
-    margin-left: 6px;
+    margin-left: var(--space-6);
     font: 10.5px var(--font-mono);
     color: var(--fg-dim);
   }
@@ -333,7 +333,7 @@
   }
 
   .card .s {
-    margin-top: 3px;
+    margin-top: var(--space-3);
     color: var(--fg-muted);
   }
 
@@ -357,7 +357,7 @@
     height: 3px;
     border-radius: var(--radius-2);
     vertical-align: middle;
-    margin-right: 6px;
+    margin-right: var(--space-6);
   }
 
   .card .sw.dot {
@@ -378,15 +378,15 @@
      with its column key, so the operator recognises the thing that
      survives force-remove rather than reading a paraphrase of it. */
   .card .wrow {
-    margin-top: 6px;
-    padding: 4px 8px;
+    margin-top: var(--space-6);
+    padding: var(--space-4) var(--space-8);
     border: var(--stroke-1) solid var(--hair-2);
     border-radius: var(--radius-6);
     color: var(--fg-muted);
   }
 
   .card .wrow .k {
-    margin-right: 6px;
+    margin-right: var(--space-6);
     font-size: var(--text-90);
     letter-spacing: var(--tracking-10);
     color: var(--fg-dim);
@@ -402,8 +402,8 @@
   }
 
   .card .quote {
-    margin-top: 5px;
-    padding: 5px 8px;
+    margin-top: var(--space-5);
+    padding: var(--space-5) var(--space-8);
     border-left: var(--stroke-2) solid var(--hair-2);
     color: var(--fg);
     font: italic 11px var(--font-sans);
@@ -417,10 +417,10 @@
 
   .card .acts {
     display: flex;
-    gap: 12px;
+    gap: var(--space-12);
     flex-wrap: wrap;
-    margin-top: 8px;
-    padding-top: 7px;
+    margin-top: var(--space-8);
+    padding-top: var(--space-7);
     border-top: var(--stroke-1) solid var(--hair-2);
   }
 
@@ -446,12 +446,12 @@
   }
 
   .card .form {
-    margin-top: 7px;
+    margin-top: var(--space-7);
   }
 
   .card .form label {
     display: block;
-    margin-bottom: 3px;
+    margin-bottom: var(--space-3);
     font: 600 9px var(--font-mono);
     letter-spacing: var(--tracking-10);
     color: var(--fg-dim);
@@ -459,7 +459,7 @@
 
   .card .form input {
     width: 100%;
-    padding: 5px 8px;
+    padding: var(--space-5) var(--space-8);
     background: var(--bg);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-6);
@@ -474,13 +474,13 @@
 
   .card .form .btns {
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
     align-items: center;
-    margin-top: 7px;
+    margin-top: var(--space-7);
   }
 
   .card .form .go {
-    padding: 4px 12px;
+    padding: var(--space-4) var(--space-12);
     border-radius: var(--radius-pill);
     border: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
@@ -518,7 +518,7 @@
   }
 
   .d-error {
-    margin: 5px 0 0;
+    margin: var(--space-5) 0 0;
     font-size: var(--text-115);
     color: var(--alarm);
   }

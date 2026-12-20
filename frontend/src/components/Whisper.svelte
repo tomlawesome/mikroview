@@ -633,9 +633,9 @@
 <style>
   .whisper {
     display: flex;
-    gap: 14px;
+    gap: var(--space-14);
     align-items: center;
-    padding: 2px 0 6px;
+    padding: var(--space-2) 0 var(--space-6);
     /* #1197's own move: neither .card nor .card-body (the shared
        ancestor of this row and LiveTable's .table-wrap) is itself a
        stacking context, so a descendant's z-index and .table-wrap's
@@ -698,7 +698,7 @@
   .wtimes {
     display: flex;
     justify-content: space-between;
-    margin-top: 2px;
+    margin-top: var(--space-2);
     font: 9px var(--font-mono);
     color: var(--fg-dim);
   }
@@ -730,13 +730,13 @@
   .spans {
     flex: none;
     display: flex;
-    gap: 2px;
+    gap: var(--space-2);
     font: 10.5px var(--font-mono);
     color: var(--fg-dim);
   }
 
   .hand-btn {
-    padding: 3px 9px;
+    padding: var(--space-3) var(--space-9);
     border-radius: var(--radius-6);
     /* Transparent at rest rather than absent, so a pill lighting up
        does not shove its neighbours a pixel sideways. */
@@ -789,7 +789,7 @@
     background: transparent;
     border: var(--stroke-1) solid var(--hair-2);
     border-radius: var(--radius-pill);
-    padding: 3px 12px;
+    padding: var(--space-3) var(--space-12);
     cursor: pointer;
     white-space: nowrap;
   }
@@ -830,7 +830,7 @@
     z-index: 40;
     width: 320px;
     max-width: 80vw;
-    padding: 10px 14px;
+    padding: var(--space-10) var(--space-14);
     background: var(--bg-elevated);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-10);
@@ -841,7 +841,7 @@
   .col-toggles {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 14px;
+    gap: var(--space-4) var(--space-14);
   }
 
   /* .col-toggle/.col-group-heading are ColumnToggles.svelte's own
@@ -854,8 +854,8 @@
   .col-reset {
     display: block;
     width: 100%;
-    margin-top: 8px;
-    padding: 8px 0 0;
+    margin-top: var(--space-8);
+    padding: var(--space-8) 0 0;
     border: none;
     border-top: var(--stroke-1) solid var(--border);
     background: none;

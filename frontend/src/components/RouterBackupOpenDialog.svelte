@@ -97,7 +97,7 @@
   .dbox {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-10);
   }
 
   .caveat {
@@ -107,7 +107,7 @@
   .lab {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-4);
   }
 
   .err {
@@ -116,7 +116,7 @@
 
   .acts {
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   /* Settings' grammar (RouterBackups.svelte's .pform): full width under
@@ -124,8 +124,8 @@
      acts on the right, the caveat as the group's italic hint. */
   .settings {
     grid-column: 1 / -1;
-    padding: 10px 0 2px;
-    margin-top: 4px;
+    padding: var(--space-10) 0 var(--space-2);
+    margin-top: var(--space-4);
     border-top: var(--stroke-1) solid var(--border);
   }
 
@@ -149,7 +149,7 @@
     font-family: var(--font-mono);
     font-size: var(--text-120);
     color: var(--fg);
-    padding: 3px 0;
+    padding: var(--space-3) 0;
     outline: none;
   }
 
@@ -195,7 +195,7 @@
     flex-direction: row;
     flex-wrap: wrap;
     align-items: flex-end;
-    gap: 10px 8px;
+    gap: var(--space-10) var(--space-8);
   }
 
   /* The caveat and a refusal take a line each; the field and its two acts

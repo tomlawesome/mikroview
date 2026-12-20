@@ -200,14 +200,14 @@
     background: var(--bg-elevated);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-10);
-    padding: 2px 0;
+    padding: var(--space-2) 0;
     z-index: 40;
     box-shadow: 0 10px 30px var(--shadow-menu);
     cursor: default;
   }
 
   .mg {
-    padding: 6px 0;
+    padding: var(--space-6) 0;
   }
 
   .mg + .mg {
@@ -217,7 +217,7 @@
   .fprow {
     display: flex;
     align-items: baseline;
-    gap: 18px;
+    gap: var(--space-18);
   }
 
   .fpname,
@@ -228,7 +228,7 @@
     cursor: pointer;
     font: 12px var(--font-mono);
     color: var(--fg-muted);
-    padding: 6px 14px;
+    padding: var(--space-6) var(--space-14);
   }
 
   .fpname {
@@ -258,7 +258,7 @@
     cursor: pointer;
     font: 12px var(--font-mono);
     color: var(--fg-dim);
-    padding: 6px 14px 6px 0;
+    padding: var(--space-6) var(--space-14) var(--space-6) 0;
   }
 
   .fpx:hover,
@@ -281,7 +281,7 @@
      bare "save this filter as…" with no explanation of what is missing. */
   .fpnone {
     margin: 0;
-    padding: 6px 14px;
+    padding: var(--space-6) var(--space-14);
     font: 12px var(--font-mono);
     color: var(--fg-dim);
   }

@@ -266,8 +266,8 @@
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 8px;
-    padding: 12px 14px;
+    gap: var(--space-8);
+    padding: var(--space-12) var(--space-14);
     border-bottom: var(--stroke-1) solid var(--border);
   }
 
@@ -297,22 +297,22 @@
   .body {
     flex: 1;
     overflow-y: auto;
-    padding: 12px 14px 18px;
+    padding: var(--space-12) var(--space-14) var(--space-18);
   }
 
   section {
-    margin: 0 0 18px;
+    margin: 0 0 var(--space-18);
   }
 
   h3 {
-    margin: 0 0 6px;
+    margin: 0 0 var(--space-6);
     font-size: var(--text-120);
     font-weight: 700;
     color: var(--fg);
   }
 
   p {
-    margin: 0 0 3px;
+    margin: 0 0 var(--space-3);
   }
 
   .sub {
@@ -321,7 +321,7 @@
     font-weight: 700;
     letter-spacing: var(--tracking-06);
     text-transform: uppercase;
-    margin-top: 8px;
+    margin-top: var(--space-8);
   }
 
   .from,
@@ -330,7 +330,7 @@
   }
 
   ul.doors {
-    margin: 4px 0 0;
+    margin: var(--space-4) 0 0;
     padding: 0;
     list-style: none;
   }
@@ -338,8 +338,8 @@
   ul.doors li {
     display: flex;
     flex-direction: column;
-    gap: 1px;
-    padding: 3px 0;
+    gap: var(--space-1);
+    padding: var(--space-3) 0;
   }
 
   .peer {
@@ -353,14 +353,14 @@
   .probe {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin-top: 8px;
+    gap: var(--space-6);
+    margin-top: var(--space-8);
     word-break: break-all;
   }
 
   .honesty {
-    margin: 14px 0 0;
-    padding-top: 10px;
+    margin: var(--space-14) 0 0;
+    padding-top: var(--space-10);
     border-top: var(--stroke-1) solid var(--border);
     color: var(--fg-dim);
   }

@@ -148,11 +148,11 @@
   .form {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-10);
     background: var(--bg-elevated);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-8);
-    padding: 14px 16px;
+    padding: var(--space-14) var(--space-16);
   }
 
   .header {
@@ -167,7 +167,7 @@
     border: var(--stroke-1) solid var(--border);
     color: var(--fg);
     border-radius: var(--radius-5);
-    padding: 7px 9px;
+    padding: var(--space-7) var(--space-9);
     font-size: var(--text-130);
     width: 100%;
   }
@@ -185,7 +185,7 @@
   .field {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     font-size: var(--text-120);
     color: var(--fg-muted);
   }
@@ -197,13 +197,13 @@
   .filters {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .rule-group {
     grid-column: 1 / -1;
     display: flex;
-    gap: 4px;
+    gap: var(--space-4);
   }
 
   .rule-group input {
@@ -215,7 +215,7 @@
     border: var(--stroke-1) solid var(--border);
     color: var(--fg-dim);
     border-radius: var(--radius-5);
-    padding: 0 10px;
+    padding: 0 var(--space-10);
     font-family: var(--font-mono);
     font-size: var(--text-130);
     flex: none;
@@ -230,13 +230,13 @@
   .actions {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .cancel,
   .save {
     border-radius: var(--radius-5);
-    padding: 7px 14px;
+    padding: var(--space-7) var(--space-14);
     font-size: var(--text-130);
   }
 

@@ -101,7 +101,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 12px 16px;
+    padding: var(--space-12) var(--space-16);
     border-bottom: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
   }
@@ -129,10 +129,10 @@
   }
 
   .body {
-    padding: 16px;
+    padding: var(--space-16);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-12);
     font-size: var(--text-130);
     line-height: 1.55;
     color: var(--fg);
@@ -150,7 +150,7 @@
     letter-spacing: var(--tracking-12);
     text-align: center;
     user-select: all;
-    padding: 12px 8px;
+    padding: var(--space-12) var(--space-8);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-6);
     background: var(--bg-elevated);
@@ -166,7 +166,7 @@
     border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
     border-radius: var(--radius-5);
-    padding: 6px 12px;
+    padding: var(--space-6) var(--space-12);
     font-size: var(--text-120);
   }
 
@@ -183,8 +183,8 @@
   .actions {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
-    padding: 12px 16px;
+    gap: var(--space-8);
+    padding: var(--space-12) var(--space-16);
     border-top: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
   }
@@ -194,7 +194,7 @@
     border: var(--stroke-1) solid var(--accent);
     color: var(--bg);
     border-radius: var(--radius-5);
-    padding: 7px 14px;
+    padding: var(--space-7) var(--space-14);
     font-size: var(--text-130);
     font-weight: 600;
   }

@@ -64,7 +64,7 @@
   .again {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-6);
     margin: 0;
   }
 
@@ -79,13 +79,13 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   label {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     font-size: var(--text-120);
     color: var(--fg-dim);
   }
@@ -96,7 +96,7 @@
     background: var(--bg);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-4);
-    padding: 4px 8px;
+    padding: var(--space-4) var(--space-8);
     width: 18ch;
   }
 
@@ -107,7 +107,7 @@
 
   button {
     border-radius: var(--radius-5);
-    padding: 4px 11px;
+    padding: var(--space-4) var(--space-11);
     font-size: var(--text-120);
     background: transparent;
     border: var(--stroke-1) solid var(--border);

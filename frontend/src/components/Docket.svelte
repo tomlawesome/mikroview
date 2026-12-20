@@ -143,8 +143,8 @@
   .clear-row {
     display: flex;
     align-items: center;
-    gap: 4px;
-    padding: 0 6px 6px;
+    gap: var(--space-4);
+    padding: 0 var(--space-6) var(--space-6);
     min-height: 26px;
   }
 
@@ -160,14 +160,14 @@
   .att {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: var(--space-7);
     font-size: var(--text-105);
     font-weight: 500;
     letter-spacing: var(--tracking-05);
     font-family: inherit;
     border: var(--stroke-1) solid color-mix(in srgb, var(--fg) 15%, transparent);
     border-radius: var(--radius-12);
-    padding: 3px 12px;
+    padding: var(--space-3) var(--space-12);
     color: var(--fg-muted);
     background: transparent;
   }
@@ -195,7 +195,7 @@
     background: transparent;
     border: var(--stroke-1) solid var(--now);
     border-radius: var(--radius-pill);
-    padding: 4px 15px;
+    padding: var(--space-4) var(--space-15);
     cursor: pointer;
     transition:
       color var(--motion-150),
@@ -233,7 +233,7 @@
   }
 
   .err-slot {
-    margin-left: 10px;
+    margin-left: var(--space-10);
     font-size: var(--text-120);
   }
 

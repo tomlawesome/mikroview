@@ -386,10 +386,10 @@
   .bar {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 10px;
+    gap: var(--space-6) var(--space-10);
     align-items: center;
     min-height: 34px;
-    padding: 5px 11px;
+    padding: var(--space-5) var(--space-11);
     font: 12px var(--font-mono);
     color: var(--fg-muted);
     cursor: text;
@@ -409,8 +409,8 @@
   .tok {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 3px 5px 3px 9px;
+    gap: var(--space-6);
+    padding: var(--space-3) var(--space-5) var(--space-3) var(--space-9);
     border-radius: var(--radius-4);
     background: var(--bg-hover);
     font: 11px var(--font-mono);
@@ -430,7 +430,7 @@
   .tok .tx {
     cursor: pointer;
     color: var(--fg-dim);
-    padding: 0 3px;
+    padding: 0 var(--space-3);
     font-size: var(--text-110);
     background: none;
     border: none;
@@ -446,7 +446,7 @@
   .pick {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-6);
     background: none;
     border: none;
     padding: 0;
@@ -485,13 +485,13 @@
      step. */
   .dd {
     border-top: var(--stroke-1) solid var(--hair-2);
-    padding: 5px 0 6px;
+    padding: var(--space-5) 0 var(--space-6);
   }
   .ddrow {
     display: flex;
-    gap: 14px;
+    gap: var(--space-14);
     align-items: baseline;
-    padding: 5px 13px;
+    padding: var(--space-5) var(--space-13);
     font: 11.5px var(--font-mono);
     color: var(--fg);
     cursor: pointer;

@@ -206,7 +206,7 @@
     background: var(--bg-elevated);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-7);
-    padding: 10px 12px;
+    padding: var(--space-10) var(--space-12);
     box-shadow: 0 12px 32px -8px var(--shadow-popover);
     z-index: 40;
     font-size: var(--text-130);
@@ -217,8 +217,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 8px;
+    gap: var(--space-8);
+    margin-bottom: var(--space-8);
   }
 
   .ip {
@@ -246,8 +246,8 @@
   .item {
     display: block;
     width: 100%;
-    margin-bottom: 8px;
-    padding: 5px 8px;
+    margin-bottom: var(--space-8);
+    padding: var(--space-5) var(--space-8);
     text-align: left;
     background: transparent;
     border: var(--stroke-1) solid var(--border);
@@ -264,6 +264,6 @@
 
   .status {
     color: var(--fg-dim);
-    padding: 4px 0;
+    padding: var(--space-4) 0;
   }
 </style>

@@ -209,7 +209,7 @@
 
   .banner {
     position: relative;
-    padding: 8px 16px;
+    padding: var(--space-8) var(--space-16);
     font-size: var(--text-130);
     text-align: center;
     border-bottom: var(--stroke-1) solid var(--border);
@@ -261,7 +261,7 @@
     text-decoration: none;
     border: var(--stroke-1) solid color-mix(in srgb, currentColor 40%, transparent);
     border-radius: var(--radius-6);
-    padding: 2px 8px;
+    padding: var(--space-2) var(--space-8);
     background: transparent;
     cursor: pointer;
   }
@@ -313,7 +313,7 @@
   .handle-mark {
     width: 0;
     height: 0;
-    margin-top: 2px;
+    margin-top: var(--space-2);
     border-left: 5px solid transparent;
     border-right: 5px solid transparent;
     border-bottom: 6px solid var(--fg-dim);
@@ -351,7 +351,7 @@
     opacity: 0.75;
     border: var(--stroke-1) solid color-mix(in srgb, currentColor 40%, transparent);
     border-radius: var(--radius-6);
-    padding: 2px 8px;
+    padding: var(--space-2) var(--space-8);
     background: transparent;
     cursor: pointer;
   }
@@ -382,7 +382,7 @@
   @media (max-width: 640px) {
     .banner.has-clear {
       padding-left: 84px;
-      padding-right: 16px;
+      padding-right: var(--space-16);
     }
     .banner.has-detail {
       padding-right: 84px;

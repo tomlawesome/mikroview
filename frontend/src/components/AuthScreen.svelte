@@ -717,7 +717,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 20px;
+    padding: var(--space-20);
     background: var(--bg);
     overflow: hidden;
   }
@@ -741,8 +741,8 @@
 
   .wm-box {
     display: inline-block;
-    margin: 0 auto 22px;
-    padding: 12px 30px;
+    margin: 0 auto var(--space-22);
+    padding: var(--space-12) 30px;
     border: 1.5px solid var(--now);
     border-radius: var(--radius-4);
     box-shadow:
@@ -848,7 +848,7 @@
     position: absolute;
     left: 0;
     top: 0;
-    padding: 0 20px;
+    padding: 0 var(--space-20);
     box-sizing: border-box;
   }
 
@@ -858,14 +858,14 @@
     max-width: 260px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-12);
   }
 
   .form-body {
     width: 100%;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--space-14);
   }
 
   h1 {
@@ -878,7 +878,7 @@
   }
 
   .subtitle {
-    margin: -6px 0 14px;
+    margin: -6px 0 var(--space-14);
     font-size: var(--text-130);
     color: var(--fg-dim);
     text-align: center;
@@ -906,8 +906,8 @@
      the error's red: everything entered was right. */
   .held {
     width: 100%;
-    margin: 0 0 2px;
-    padding: 2px 0 2px 12px;
+    margin: 0 0 var(--space-2);
+    padding: var(--space-2) 0 var(--space-2) var(--space-12);
     border-left: var(--stroke-2) solid var(--now);
     font-size: var(--text-125);
     line-height: 1.5;
@@ -919,14 +919,14 @@
     display: block;
     color: var(--fg);
     font-weight: 600;
-    margin-bottom: 3px;
+    margin-bottom: var(--space-3);
   }
 
   .escape {
     width: 100%;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--space-14);
   }
 
   .escape code {
@@ -939,7 +939,7 @@
     width: 100%;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-6);
   }
 
   /* The label exists for assistive tech only; the field's visible word
@@ -970,7 +970,7 @@
     border-bottom: var(--stroke-1) solid var(--border);
     color: var(--fg);
     border-radius: 0;
-    padding: 7px 4px;
+    padding: var(--space-7) var(--space-4);
     font-size: var(--text-135);
     text-align: center;
   }
@@ -1038,14 +1038,14 @@
      control defers to them. */
   .submit-btn {
     align-self: center;
-    margin-top: 12px;
+    margin-top: var(--space-12);
     background: transparent;
     border: var(--stroke-1) solid var(--hair-2);
     color: var(--accent);
     font-weight: 600;
     letter-spacing: var(--tracking-04);
     border-radius: var(--radius-pill);
-    padding: 7px 30px;
+    padding: var(--space-7) 30px;
     font-size: var(--text-130);
     cursor: pointer;
     transition:
@@ -1066,8 +1066,8 @@
     width: 100%;
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-top: 4px;
+    gap: var(--space-10);
+    margin-top: var(--space-4);
     color: var(--fg-dim);
     font-size: var(--text-110);
     text-transform: uppercase;
@@ -1090,7 +1090,7 @@
     border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
     border-radius: var(--radius-8);
-    padding: 10px;
+    padding: var(--space-10);
     font-size: var(--text-140);
     text-decoration: none;
   }
@@ -1110,7 +1110,7 @@
     font-size: var(--text-120);
     text-decoration: underline;
     text-underline-offset: 2px;
-    padding: 2px;
+    padding: var(--space-2);
   }
 
   .link-btn:hover {

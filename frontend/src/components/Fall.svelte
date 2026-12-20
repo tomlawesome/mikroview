@@ -600,10 +600,10 @@
     --o-nat: var(--fall-nat);
     --o-other: var(--fall-other);
     --o-ok: var(--accept);
-    padding: 14px 20px 20px;
+    padding: var(--space-14) var(--space-20) var(--space-20);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-6);
     /* The rig is the only thing that scrolls (#1204). This box used to
        carry `overflow-y: auto`, which made the whole scene a second
        scrolling box wrapped around the first, with the alert chip row
@@ -627,13 +627,13 @@
   .bar {
     display: flex;
     align-items: baseline;
-    gap: 20px;
+    gap: var(--space-20);
     flex-wrap: wrap;
   }
   .scname {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-8);
   }
   .epi {
     font-weight: 400;
@@ -643,7 +643,7 @@
   .status-cluster {
     margin-left: auto;
     display: flex;
-    gap: 16px;
+    gap: var(--space-16);
     align-items: center;
   }
   /* Round 30's `.wordmark`, ported field-for-field (same fix as
@@ -664,7 +664,7 @@
   }
   .span-control {
     display: flex;
-    gap: 2px;
+    gap: var(--space-2);
   }
   /* Round 30's `.spans`/`.spans span`/`.spans .on` (the-whole.html #s2):
      a compact quiet cluster, the active one lifted only by a subtle
@@ -677,7 +677,7 @@
     border: var(--stroke-1) solid transparent;
     font: 10.5px var(--font-mono);
     color: var(--o-ink3);
-    padding: 3px 9px;
+    padding: var(--space-3) var(--space-9);
     border-radius: var(--radius-6);
     cursor: pointer;
   }
@@ -698,7 +698,7 @@
   .attention {
     display: flex;
     justify-content: center;
-    gap: 10px;
+    gap: var(--space-10);
     align-items: center;
     flex-wrap: wrap;
   }
@@ -708,14 +708,14 @@
   .att {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: var(--space-7);
     font-size: var(--text-105);
     font-weight: 600;
     letter-spacing: var(--tracking-05);
     font-family: inherit;
     border: var(--stroke-1) solid var(--o-grid2);
     border-radius: var(--radius-12);
-    padding: 3px 12px;
+    padding: var(--space-3) var(--space-12);
     color: var(--o-ink2);
     background: transparent;
   }
@@ -766,7 +766,7 @@
   .state-msg {
     color: var(--o-ink2);
     font-size: var(--text-140);
-    padding: 20px 0;
+    padding: var(--space-20) 0;
   }
   .state-block {
     flex: 1;
@@ -775,7 +775,7 @@
     align-items: center;
     justify-content: center;
     text-align: center;
-    gap: 2px;
+    gap: var(--space-2);
   }
   .state-block .state-msg {
     padding: 0;
@@ -800,7 +800,7 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-6);
   }
   .rig {
     flex: 1;
@@ -852,11 +852,11 @@
   .ovstrip {
     display: flex;
     align-items: stretch;
-    gap: 1px;
+    gap: var(--space-1);
     --rail: 6px;
     height: var(--rail);
-    margin: 2px 0 10px;
-    padding: 1px;
+    margin: var(--space-2) 0 var(--space-10);
+    padding: var(--space-1);
     border-radius: var(--radius-3);
     background: var(--o-grid2);
     border: var(--stroke-1) solid var(--o-grid2);
@@ -866,7 +866,7 @@
   }
   .ovstrip:hover {
     --rail: 9px;
-    margin-bottom: 7px;
+    margin-bottom: var(--space-7);
   }
   .ovstrip.dragging {
     cursor: grabbing;
@@ -920,7 +920,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-12);
   }
   .ibtn {
     width: 18px;

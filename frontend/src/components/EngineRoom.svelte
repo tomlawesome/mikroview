@@ -2214,21 +2214,21 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 14px 16px 24px;
+    padding: var(--space-14) var(--space-16) var(--space-24);
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--space-14);
   }
 
   .og {
     background: var(--bg-elevated);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-10);
-    padding: 12px 14px;
+    padding: var(--space-12) var(--space-14);
   }
 
   .og h3 {
-    margin: 0 0 6px;
+    margin: 0 0 var(--space-6);
     font-size: var(--text-100);
     font-weight: 650;
     letter-spacing: var(--tracking-14);
@@ -2237,7 +2237,7 @@
   }
 
   .oghint {
-    margin: 2px 0 8px;
+    margin: var(--space-2) 0 var(--space-8);
     font-size: var(--text-115);
     font-style: italic;
     color: var(--fg-dim);
@@ -2266,8 +2266,8 @@
   .stsection + .stsection,
   .stsection + .themehome > .stsection,
   .themehome + .stsection {
-    margin-top: 14px;
-    padding-top: 14px;
+    margin-top: var(--space-14);
+    padding-top: var(--space-14);
     border-top: var(--stroke-1) solid var(--border);
   }
 
@@ -2330,7 +2330,7 @@
   .setlay {
     display: flex;
     flex-direction: column;
-    gap: 22px;
+    gap: var(--space-22);
   }
 
   .themehome {
@@ -2348,16 +2348,16 @@
     display: flex;
     flex-direction: row;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-6);
   }
 
   .stcard {
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: var(--space-3);
     width: 108px;
-    padding: 8px 10px;
+    padding: var(--space-8) var(--space-10);
     background: var(--bg);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-8);
@@ -2408,7 +2408,7 @@
     color: var(--fg-dim);
     min-height: 12px;
     display: flex;
-    gap: 6px;
+    gap: var(--space-6);
   }
 
   .stcard .lv .ct {
@@ -2435,13 +2435,13 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 14px;
-    padding: 7px 0;
+    gap: var(--space-14);
+    padding: var(--space-7) 0;
     font-size: var(--text-120);
   }
 
   .orow + .orow {
-    margin-top: 3px;
+    margin-top: var(--space-3);
   }
 
   .orow > span:first-child {
@@ -2457,7 +2457,7 @@
   /* An unfinished feature's mark (#1623): .stcard .lands' type, not its
      accent, which is for things you can press. */
   .orow .alpha {
-    margin-left: 6px;
+    margin-left: var(--space-6);
     font-size: 8px;
     font-weight: 700;
     letter-spacing: var(--tracking-10);
@@ -2484,7 +2484,7 @@
      ConnectionBanner.svelte's banners use, so the readout and the
      banner always agree on what a given counter means. */
   .orow.sub {
-    padding-left: 14px;
+    padding-left: var(--space-14);
   }
 
   .orow .ov.ink-critical {
@@ -2577,8 +2577,8 @@
   .stflags {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 12px;
-    margin-bottom: 8px;
+    gap: var(--space-6) var(--space-12);
+    margin-bottom: var(--space-8);
   }
 
   .stf {
@@ -2594,8 +2594,8 @@
   }
 
   .bench {
-    margin-top: 8px;
-    padding-top: 8px;
+    margin-top: var(--space-8);
+    padding-top: var(--space-8);
     border-top: var(--stroke-1) solid var(--border);
   }
 
@@ -2620,7 +2620,7 @@
   .pswform {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: var(--space-5);
     flex-wrap: wrap;
   }
 
@@ -2630,7 +2630,7 @@
     border: var(--stroke-1) solid var(--border);
     color: var(--fg);
     border-radius: var(--radius-5);
-    padding: 3px 5px;
+    padding: var(--space-3) var(--space-5);
     font-size: var(--text-120);
     font-family: var(--font-mono);
   }
@@ -2653,8 +2653,8 @@
   .prow {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 0;
+    gap: var(--space-10);
+    padding: var(--space-8) 0;
     border-top: var(--stroke-1) solid var(--border);
     font-size: var(--text-125);
     color: var(--fg-muted);
@@ -2678,7 +2678,7 @@
     letter-spacing: var(--tracking-05);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-pill);
-    padding: 2px 9px;
+    padding: var(--space-2) var(--space-9);
     color: var(--fg-dim);
     white-space: nowrap;
   }
@@ -2715,9 +2715,9 @@
 
   .phold {
     display: flex;
-    gap: 10px;
+    gap: var(--space-10);
     align-items: baseline;
-    margin: -3px 0 6px 102px;
+    margin: -3px 0 var(--space-6) 102px;
     font-size: var(--text-120);
     color: var(--fg-muted);
     line-height: 1.45;
@@ -2777,16 +2777,16 @@
   }
 
   .ogfoot {
-    margin-top: 4px;
-    padding: 9px 0 2px;
+    margin-top: var(--space-4);
+    padding: var(--space-9) 0 var(--space-2);
     border-top: var(--stroke-1) solid var(--border);
   }
 
   .pform {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 9px 0;
+    gap: var(--space-14);
+    padding: var(--space-9) 0;
     border-top: var(--stroke-1) solid var(--border);
     flex-wrap: wrap;
   }
@@ -2816,7 +2816,7 @@
   .pform .acts {
     margin-left: auto;
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
     align-items: center;
   }
 
@@ -2829,7 +2829,7 @@
     font-family: var(--font-mono);
     font-size: var(--text-120);
     color: var(--fg);
-    padding: 3px 0;
+    padding: var(--space-3) 0;
     outline: none;
   }
 
@@ -2855,7 +2855,7 @@
     font-size: var(--text-105);
     font-weight: 600;
     color: var(--fg-dim);
-    padding: 2px 12px;
+    padding: var(--space-2) var(--space-12);
     background: none;
     border: none;
     cursor: pointer;
@@ -2873,7 +2873,7 @@
     background: transparent;
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-pill);
-    padding: 4px 16px;
+    padding: var(--space-4) var(--space-16);
     cursor: pointer;
   }
 
@@ -2890,14 +2890,14 @@
     border: var(--stroke-1) solid color-mix(in srgb, var(--accent) 45%, transparent);
     background: color-mix(in srgb, var(--accent) 6%, transparent);
     border-radius: var(--radius-8);
-    padding: 9px 14px 8px;
-    margin: 6px 0 4px;
+    padding: var(--space-9) var(--space-14) var(--space-8);
+    margin: var(--space-6) 0 var(--space-4);
   }
 
   .reveal .rk {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-10);
     font-size: var(--text-125);
     color: var(--fg-muted);
     flex-wrap: wrap;
@@ -2909,7 +2909,7 @@
     color: var(--fg);
     background: var(--bg);
     border-radius: var(--radius-5);
-    padding: 3px 9px;
+    padding: var(--space-3) var(--space-9);
     user-select: all;
     letter-spacing: var(--tracking-02);
     word-break: break-all;
@@ -2926,7 +2926,7 @@
   .rnote {
     font-size: var(--text-110);
     color: var(--fg-dim);
-    margin-top: 6px;
+    margin-top: var(--space-6);
   }
 
   .pform .lab {

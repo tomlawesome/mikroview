@@ -1777,10 +1777,10 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 14px;
+    padding: var(--space-14);
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: var(--space-20);
   }
 
   /* Same treatment Watchlist and Entities give their own mutation
@@ -1801,12 +1801,12 @@
 
   .ftable th,
   .ftable td {
-    padding: 8px 12px;
+    padding: var(--space-8) var(--space-12);
     text-align: left;
   }
 
   .ftable thead th {
-    padding: 0 12px 6px;
+    padding: 0 var(--space-12) var(--space-6);
     border-bottom: var(--stroke-1) solid var(--border);
   }
 
@@ -1855,7 +1855,7 @@
   .sorth .dir {
     display: inline-block;
     min-width: 8px;
-    margin-left: 5px;
+    margin-left: var(--space-5);
     color: var(--accent);
     font-size: var(--text-90);
   }
@@ -1863,7 +1863,7 @@
   /* Every column doubles as a filter: the record's quiet dashed inline
      row under the heads (`.panel tr.filters`). */
   .ftable tr.filters td {
-    padding: 2px 12px 8px;
+    padding: var(--space-2) var(--space-12) var(--space-8);
     border-bottom: var(--stroke-1) solid var(--border);
   }
 
@@ -1875,7 +1875,7 @@
     font-family: var(--font-mono);
     font-size: var(--text-105);
     color: var(--fg-muted);
-    padding: 2px 0;
+    padding: var(--space-2) 0;
     outline: none;
   }
 
@@ -2001,7 +2001,7 @@
     font-weight: 400;
     font-size: var(--text-105);
     color: var(--fg-dim);
-    margin-left: 9px;
+    margin-left: var(--space-9);
     letter-spacing: 0;
     text-transform: none;
   }
@@ -2012,7 +2012,7 @@
     font-size: var(--text-160);
     line-height: 0;
     vertical-align: -2px;
-    margin-right: 2px;
+    margin-right: var(--space-2);
   }
 
   tr.camp td.ev {
@@ -2079,7 +2079,7 @@
   /* Why these are one campaign: one quiet line under the campaign row,
      the ink line running on through it as it does through a drawer. */
   tr.crule td {
-    padding: 6px 12px 6px 32px;
+    padding: var(--space-6) var(--space-12) var(--space-6) 32px;
     font-family: var(--font-mono);
     font-size: var(--text-105);
     font-weight: 400;
@@ -2143,7 +2143,7 @@
     border: none;
     color: var(--accent);
     font-size: var(--text-130);
-    padding: 4px 8px;
+    padding: var(--space-4) var(--space-8);
     cursor: pointer;
     transition: transform var(--motion-200);
   }
@@ -2163,9 +2163,9 @@
      ============================================================ */
   .vrow {
     display: inline-flex;
-    gap: 6px;
+    gap: var(--space-6);
     vertical-align: middle;
-    margin-right: 12px;
+    margin-right: var(--space-12);
   }
 
   .vrow button.v {
@@ -2176,7 +2176,7 @@
     background: transparent;
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-pill);
-    padding: 1px 9px 1px 7px;
+    padding: var(--space-1) var(--space-9) var(--space-1) var(--space-7);
     cursor: pointer;
     line-height: 16px;
     transition:
@@ -2189,7 +2189,7 @@
   .vrow button.v i {
     font-style: normal;
     color: var(--vc);
-    margin-right: 5px;
+    margin-right: var(--space-5);
     font-weight: 700;
   }
 
@@ -2231,7 +2231,7 @@
     color: var(--vc);
     border: 1.5px solid var(--vc);
     border-radius: var(--radius-3);
-    padding: 1px 7px 1px 8px;
+    padding: var(--space-1) var(--space-7) var(--space-1) var(--space-8);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vc) 35%, transparent);
     animation: stamp-in 0.28s cubic-bezier(0.2, 1.6, 0.4, 1) both;
     vertical-align: middle;
@@ -2302,12 +2302,12 @@
     white-space: nowrap;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     vertical-align: middle;
   }
 
   .vdone + .openc {
-    margin-left: 16px;
+    margin-left: var(--space-16);
   }
 
   /* Under investigation: leads the story (see the drawer's .story
@@ -2316,7 +2316,7 @@
     display: block;
     color: var(--fg-dim);
     font-size: var(--text-110);
-    margin-bottom: 6px;
+    margin-bottom: var(--space-6);
   }
 
   /* Under investigation: the row's own bar swells -- a lens over the
@@ -2369,7 +2369,7 @@
      it is the history, not the finding. */
   .returned {
     display: block;
-    margin-top: 3px;
+    margin-top: var(--space-3);
     font-size: var(--text-110);
     color: var(--now);
   }
@@ -2383,15 +2383,15 @@
      matched lines down the left, the episode spanning both rows on the
      right, the actions across the foot. */
   tr.drawer > td {
-    padding: 0 12px 14px;
+    padding: 0 var(--space-12) var(--space-14);
     border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .dwr-in {
     display: grid;
     grid-template-columns: 1.3fr 1fr;
-    gap: 10px 32px;
-    padding: 6px 8px 4px;
+    gap: var(--space-10) 32px;
+    padding: var(--space-6) var(--space-8) var(--space-4);
   }
 
   .dwr-in .story {
@@ -2432,14 +2432,14 @@
     letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
-    margin-bottom: 4px;
+    margin-bottom: var(--space-4);
   }
 
   /* The host carries the row; its ports read on from it, dimmer, so
      a glance answers "who" before "which doors". */
   .dwr-in .ev-pair-row {
     display: flex;
-    gap: 12px;
+    gap: var(--space-12);
     font-family: var(--font-mono);
     font-size: var(--text-105);
     line-height: 1.6;
@@ -2454,7 +2454,7 @@
   }
 
   .dwr-in .ev-foot {
-    margin: 4px 0 0;
+    margin: var(--space-4) 0 0;
     font-family: var(--font-mono);
     font-size: var(--text-105);
     color: var(--fg-dim);
@@ -2480,7 +2480,7 @@
     display: block;
     width: 100%;
     height: 34px;
-    margin: 6px 0 2px;
+    margin: var(--space-6) 0 var(--space-2);
   }
 
   .dwr-in .side .span {
@@ -2491,7 +2491,7 @@
   }
 
   .dwr-in .ep-note {
-    margin: 4px 0 0;
+    margin: var(--space-4) 0 0;
     font-family: var(--font-mono);
     font-size: var(--text-105);
     color: var(--fg-dim);
@@ -2508,10 +2508,10 @@
     --ci: var(--fg-muted);
     display: grid;
     grid-template-columns: 1fr auto;
-    gap: 4px 10px;
+    gap: var(--space-4) var(--space-10);
     align-items: baseline;
-    margin-top: 14px;
-    padding-top: 10px;
+    margin-top: var(--space-14);
+    padding-top: var(--space-10);
     border-top: var(--stroke-1) solid var(--border);
   }
 
@@ -2539,7 +2539,7 @@
     font-style: normal;
     letter-spacing: var(--tracking-10);
     text-transform: uppercase;
-    margin-left: 8px;
+    margin-left: var(--space-8);
   }
 
   .dwr-in .side .conf .cbar {
@@ -2600,9 +2600,9 @@
   .dwr-in .prior {
     grid-column: 1 / -1;
     display: grid;
-    gap: 6px;
-    margin-top: 6px;
-    padding-top: 12px;
+    gap: var(--space-6);
+    margin-top: var(--space-6);
+    padding-top: var(--space-12);
     border-top: var(--stroke-1) solid var(--border);
   }
 
@@ -2633,7 +2633,7 @@
     min-height: 64px;
     resize: none;
     overflow: hidden;
-    padding: 9px 12px;
+    padding: var(--space-9) var(--space-12);
     font: 12.5px/1.55 var(--font-sans);
     color: var(--fg);
     background: color-mix(in srgb, var(--fg) 4%, transparent);
@@ -2661,7 +2661,7 @@
      hard to track back to its start. */
   .dwr-in .prior p {
     margin: 0;
-    padding-left: 12px;
+    padding-left: var(--space-12);
     border-left: var(--stroke-2) solid var(--hair-2);
     font: 12.5px/1.55 var(--font-sans);
     color: var(--fg-muted);
@@ -2673,8 +2673,8 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 2px;
+    gap: var(--space-10);
+    margin-top: var(--space-2);
   }
 
   .act {
@@ -2685,7 +2685,7 @@
     background: transparent;
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-pill);
-    padding: 4px 16px;
+    padding: var(--space-4) var(--space-16);
     cursor: pointer;
   }
 
@@ -2697,7 +2697,7 @@
   .caempty {
     display: flex;
     align-items: baseline;
-    gap: 10px;
+    gap: var(--space-10);
     font-size: var(--text-130);
     color: var(--fg-muted);
   }
@@ -2731,8 +2731,8 @@
      round 47's build.py, --ti being the cell's family ink.
      ============================================================ */
   .bytype {
-    padding: 0 12px;
-    margin-bottom: 14px;
+    padding: 0 var(--space-12);
+    margin-bottom: var(--space-14);
   }
 
   /* #1727 item 4: the total figure is another theme's (the strip's own
@@ -2749,7 +2749,7 @@
     letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
-    margin-bottom: 8px;
+    margin-bottom: var(--space-8);
   }
 
   .bytype .btl b {
@@ -2767,7 +2767,7 @@
   .btcells {
     display: flex;
     flex-wrap: wrap;
-    gap: 14px;
+    gap: var(--space-14);
   }
 
   .btc {
@@ -2788,7 +2788,7 @@
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-8);
     font-family: var(--font-mono);
     font-size: var(--text-105);
     font-weight: 700;
@@ -2801,7 +2801,7 @@
 
   .btc .btn i {
     font-style: normal;
-    margin-right: 5px;
+    margin-right: var(--space-5);
   }
 
   .btc .btn b {
@@ -2818,7 +2818,7 @@
   .btc .btbar {
     display: block;
     height: 3px;
-    margin-top: 6px;
+    margin-top: var(--space-6);
     border-radius: var(--radius-2);
     background: color-mix(in srgb, var(--ti) 16%, transparent);
   }
@@ -2863,8 +2863,8 @@
   .shelf-head {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin: 4px 0 0;
+    gap: var(--space-8);
+    margin: var(--space-4) 0 0;
     font-family: var(--font-mono);
     font-size: var(--text-100);
     font-weight: 600;
@@ -2887,7 +2887,7 @@
   }
 
   .shelf .ftable {
-    margin-top: 8px;
+    margin-top: var(--space-8);
   }
 
   /* The shelf's column heads: the settled table's head typography
@@ -2911,9 +2911,9 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px 24px;
-    margin: 0 0 20px;
-    padding: 13px 18px 14px;
+    gap: var(--space-10) var(--space-24);
+    margin: 0 0 var(--space-20);
+    padding: var(--space-13) var(--space-18) var(--space-14);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-4);
     background-image: var(--shelf-hatch);
@@ -2932,14 +2932,14 @@
   }
   .lnote .lmain span {
     display: block;
-    margin-top: 2px;
+    margin-top: var(--space-2);
     font-family: var(--font-sans);
     font-size: var(--text-125);
     line-height: 1.55;
     color: var(--fg-muted);
   }
   .lnote .ljump {
-    padding: 4px 14px;
+    padding: var(--space-4) var(--space-14);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-pill);
     background: var(--bg);
@@ -2956,7 +2956,7 @@
     font-weight: 600;
   }
   .lnote .ljump i {
-    margin-left: 3px;
+    margin-left: var(--space-3);
     font-style: normal;
   }
   .lnote .ljump:hover {
@@ -2967,7 +2967,7 @@
      it sits in the same spot for the same reason, just while the
      ledger rather than the baseline is what is still thin. */
   .shelf-honest {
-    margin: 8px 0 0;
+    margin: var(--space-8) 0 0;
     max-width: 62ch;
     font-family: var(--font-sans);
     font-size: var(--text-125);
@@ -2979,8 +2979,8 @@
      must not inherit the family ink -- it is a trust status, not a
      family. */
   .ptag {
-    margin-left: 8px;
-    padding: 1px 5px;
+    margin-left: var(--space-8);
+    padding: var(--space-1) var(--space-5);
     border: var(--stroke-1) dashed var(--fg-dim);
     border-radius: var(--radius-3);
     font-size: var(--text-90);

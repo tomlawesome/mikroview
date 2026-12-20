@@ -1496,10 +1496,10 @@
      the one boxed input on the surface. */
   .drawer {
     box-shadow: inset 3px 0 0 var(--ft);
-    padding: 4px 10px 16px 13px;
+    padding: var(--space-4) var(--space-10) var(--space-16) var(--space-13);
   }
   .copied {
-    margin: 0 0 12px;
+    margin: 0 0 var(--space-12);
     font-family: var(--font-mono);
     font-size: var(--text-90);
     font-weight: 600;
@@ -1520,12 +1520,12 @@
     color: var(--fg-dim);
   }
   .famline {
-    margin-bottom: 16px;
+    margin-bottom: var(--space-16);
   }
   .famtop {
     display: flex;
     align-items: baseline;
-    gap: 18px;
+    gap: var(--space-18);
     flex-wrap: wrap;
   }
   .famname {
@@ -1539,17 +1539,17 @@
   }
   .famname i {
     font-style: normal;
-    margin-right: 7px;
+    margin-right: var(--space-7);
   }
   .picker {
     display: flex;
-    gap: 10px;
+    gap: var(--space-10);
     align-items: baseline;
   }
   .picker button {
     background: none;
     border: none;
-    padding: 0 1px;
+    padding: 0 var(--space-1);
     cursor: pointer;
     font-family: var(--font-mono);
     font-size: var(--text-130);
@@ -1568,7 +1568,7 @@
   .btbar {
     display: block;
     height: 3px;
-    margin: 7px 0;
+    margin: var(--space-7) 0;
     border-radius: var(--radius-2);
     background: linear-gradient(
       90deg,
@@ -1586,7 +1586,7 @@
 
   /* the counting line: the bench's own dashed click-to-edit numbers */
   .stat {
-    margin: 16px 0 0;
+    margin: var(--space-16) 0 0;
     font-size: var(--text-130);
     line-height: 2.05;
     color: var(--fg-muted);
@@ -1628,14 +1628,14 @@
   }
   .mid {
     color: var(--fg-dim);
-    margin: 0 5px;
+    margin: 0 var(--space-5);
   }
 
   /* the says line, and the placeholders offered beside it */
   .says {
-    margin: 12px 0 0;
+    margin: var(--space-12) 0 0;
     display: flex;
-    gap: 10px;
+    gap: var(--space-10);
     align-items: baseline;
     flex-wrap: wrap;
   }
@@ -1670,14 +1670,14 @@
     color: var(--ft);
     border: 1.5px solid var(--ft);
     border-radius: var(--radius-3);
-    padding: 0 5px;
+    padding: 0 var(--space-5);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ft) 30%, transparent);
     vertical-align: 1px;
     background: none;
   }
   .phoffer {
     display: inline-flex;
-    gap: 6px;
+    gap: var(--space-6);
     align-items: baseline;
   }
   .phoffer .add {
@@ -1690,10 +1690,10 @@
 
   /* the receipt, where THE EPISODE sits */
   .side {
-    margin-top: 16px;
+    margin-top: var(--space-16);
   }
   .side .fired {
-    margin: 6px 0 0;
+    margin: var(--space-6) 0 0;
     font-size: var(--text-125);
     color: var(--fg-muted);
   }
@@ -1707,17 +1707,17 @@
     width: 100%;
     max-width: 420px;
     height: 34px;
-    margin: 6px 0 2px;
+    margin: var(--space-6) 0 var(--space-2);
   }
   .side .hosts {
-    margin: 4px 0 0;
+    margin: var(--space-4) 0 0;
     font-family: var(--font-mono);
     font-size: var(--text-105);
     line-height: 1.7;
     color: var(--fg-muted);
   }
   .side .none {
-    margin: 6px 0 0;
+    margin: var(--space-6) 0 0;
     font-size: var(--text-120);
     color: var(--fg-dim);
   }
@@ -1726,8 +1726,8 @@
   .acts {
     display: flex;
     align-items: center;
-    gap: 12px;
-    margin-top: 18px;
+    gap: var(--space-12);
+    margin-top: var(--space-18);
     flex-wrap: wrap;
   }
   .p {
@@ -1737,14 +1737,14 @@
     background: transparent;
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-pill);
-    padding: 2px 11px 2px 9px;
+    padding: var(--space-2) var(--space-11) var(--space-2) var(--space-9);
     cursor: pointer;
     line-height: 16px;
   }
   .p i {
     font-style: normal;
     color: var(--ft);
-    margin-right: 6px;
+    margin-right: var(--space-6);
     font-weight: 700;
   }
   .p:hover:not(:disabled) {
@@ -1794,9 +1794,9 @@
     color: var(--alarm);
   }
   .rename {
-    margin-top: 16px;
+    margin-top: var(--space-16);
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
     align-items: baseline;
   }
   .rename input {
@@ -1805,12 +1805,12 @@
 
   .bench {
     list-style: none;
-    margin: 8px 0 0;
-    padding-top: 8px;
+    margin: var(--space-8) 0 0;
+    padding-top: var(--space-8);
     border-top: var(--stroke-1) solid var(--border);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .row {
@@ -1820,7 +1820,7 @@
   .line {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-8);
     flex-wrap: wrap;
   }
 
@@ -1907,7 +1907,7 @@
   .row-knob {
     display: inline-flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-8);
     flex-wrap: wrap;
     text-align: left;
     border: none;
@@ -1929,14 +1929,14 @@
     color: var(--fg-muted);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-pill);
-    padding: 0 6px;
+    padding: 0 var(--space-6);
   }
 
   .state {
     margin-left: auto;
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: var(--space-5);
     color: var(--fg-muted);
     white-space: nowrap;
   }
@@ -1958,7 +1958,7 @@
   }
 
   .error {
-    margin: 4px 0 0;
+    margin: var(--space-4) 0 0;
     color: var(--reject);
     font-size: var(--text-115);
   }
@@ -1968,20 +1968,20 @@
      identically to any other secondary fact line rather than given a
      status colour that would just repeat the words. */
   .learning {
-    margin: 4px 0 0;
+    margin: var(--space-4) 0 0;
     color: var(--fg-muted);
     font-size: var(--text-115);
   }
 
   .panel {
-    margin-top: 6px;
-    padding: 10px;
+    margin-top: var(--space-6);
+    padding: var(--space-10);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-6);
     background: var(--bg);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .note,
@@ -1999,8 +1999,8 @@
   .group {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding-top: 8px;
+    gap: var(--space-8);
+    padding-top: var(--space-8);
     border-top: var(--stroke-1) solid var(--border);
   }
 
@@ -2016,14 +2016,14 @@
   .field {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-4);
     font-size: var(--text-115);
     color: var(--fg-muted);
   }
 
   .field-row {
     display: flex;
-    gap: 6px;
+    gap: var(--space-6);
     align-items: flex-start;
   }
 
@@ -2053,7 +2053,7 @@
     border: var(--stroke-1) solid var(--border);
     color: var(--fg);
     border-radius: var(--radius-5);
-    padding: 5px 7px;
+    padding: var(--space-5) var(--space-7);
     font-size: var(--text-120);
   }
 
@@ -2074,8 +2074,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 5px;
-    padding: 4px;
+    gap: var(--space-5);
+    padding: var(--space-4);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-5);
     background: var(--bg-elevated);
@@ -2084,8 +2084,8 @@
   .chip {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 1px 4px 1px 7px;
+    gap: var(--space-4);
+    padding: var(--space-1) var(--space-4) var(--space-1) var(--space-7);
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-pill);
     background: var(--bg);
@@ -2098,7 +2098,7 @@
     border: none;
     background: transparent;
     color: var(--fg-dim);
-    padding: 0 2px;
+    padding: 0 var(--space-2);
     font-size: var(--text-130);
     line-height: 1;
   }
@@ -2115,7 +2115,7 @@
     min-width: 8ch;
     border: none;
     background: transparent;
-    padding: 2px 4px;
+    padding: var(--space-2) var(--space-4);
   }
 
   .chip-plus {
@@ -2123,23 +2123,23 @@
     background: transparent;
     color: var(--accent);
     font-size: var(--text-115);
-    padding: 0 4px;
+    padding: 0 var(--space-4);
   }
 
   .actions {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     flex-wrap: wrap;
-    padding-top: 8px;
+    padding-top: var(--space-8);
     border-top: var(--stroke-1) solid var(--border);
   }
 
   .actions-left,
   .actions-right {
     display: inline-flex;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .quiet,
@@ -2147,7 +2147,7 @@
   .try,
   .save {
     border-radius: var(--radius-5);
-    padding: 5px 10px;
+    padding: var(--space-5) var(--space-10);
     font-size: var(--text-120);
   }
 
@@ -2195,7 +2195,7 @@
     margin: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-4);
     font-size: var(--text-115);
     color: var(--fg-muted);
     line-height: 1.5;
@@ -2223,7 +2223,7 @@
     padding: 0;
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 10px;
+    gap: var(--space-4) var(--space-10);
     font-family: var(--font-mono-system);
     font-size: var(--text-110);
     color: var(--fg-dim);

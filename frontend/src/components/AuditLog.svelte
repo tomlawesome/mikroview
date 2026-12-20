@@ -374,10 +374,10 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 14px 16px;
+    padding: var(--space-14) var(--space-16);
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--space-14);
   }
 
   .intro {
@@ -390,7 +390,7 @@
 
   .truncated {
     display: block;
-    margin-top: 4px;
+    margin-top: var(--space-4);
     color: var(--fg-dim, var(--fg-muted));
     font-style: italic;
   }
@@ -399,7 +399,7 @@
     margin: 0;
     color: var(--fg-dim);
     font-size: var(--text-130);
-    padding: 10px 0;
+    padding: var(--space-10) 0;
   }
 
   /* #1089: a failed fetch reads as a distinct, coloured state -- never
@@ -422,7 +422,7 @@
 
   th,
   td {
-    padding: 8px 12px;
+    padding: var(--space-8) var(--space-12);
     text-align: left;
     white-space: nowrap;
   }
@@ -453,7 +453,7 @@
      round-18's idiom (docs/design/concepts/round-18/the-docket-opened.html):
      no border of its own, a dashed underline per input, dim until focused. */
   tr.filters td {
-    padding: 2px 12px 8px;
+    padding: var(--space-2) var(--space-12) var(--space-8);
     border-bottom: var(--stroke-1) solid var(--border);
   }
 
@@ -470,7 +470,7 @@
     font-family: var(--font-mono);
     font-size: var(--text-110);
     color: var(--fg-muted);
-    padding: 2px 0;
+    padding: var(--space-2) 0;
     outline: none;
   }
 
@@ -489,7 +489,7 @@
     color: var(--fg-dim);
     font-family: var(--font-sans);
     font-size: var(--text-130);
-    padding: 14px;
+    padding: var(--space-14);
     white-space: normal;
     border-bottom: none;
   }
@@ -600,7 +600,7 @@
   @media (max-width: 700px) {
     th,
     td {
-      padding: 8px 10px;
+      padding: var(--space-8) var(--space-10);
     }
   }
 </style>

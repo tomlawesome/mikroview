@@ -78,7 +78,7 @@
 <style>
   .tset {
     display: grid;
-    gap: 14px;
+    gap: var(--space-14);
   }
   .tsub {
     margin: 0;
@@ -88,14 +88,14 @@
   .themes {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 12px;
+    gap: var(--space-12);
     max-width: 400px;
   }
   .theme {
     display: grid;
-    gap: 2px;
+    gap: var(--space-2);
     justify-items: start;
-    padding: 6px 6px 8px;
+    padding: var(--space-6) var(--space-6) var(--space-8);
     border: 0;
     border-radius: 14px;
     background: none;
@@ -116,17 +116,17 @@
     display: block;
     width: 100%;
     height: 62px;
-    margin-bottom: 5px;
+    margin-bottom: var(--space-5);
     border-radius: 9px;
     background: var(--bg-hover);
     box-shadow: inset 0 0 0 1px var(--hair-2);
   }
   .theme b {
-    padding-left: 3px;
+    padding-left: var(--space-3);
     font: 600 13px inherit;
   }
   .theme span {
-    padding-left: 3px;
+    padding-left: var(--space-3);
     font-size: var(--text-115);
     color: var(--fg-muted);
   }
@@ -134,6 +134,6 @@
     color: var(--fg);
   }
   .gcard {
-    padding-top: 4px;
+    padding-top: var(--space-4);
   }
 </style>
