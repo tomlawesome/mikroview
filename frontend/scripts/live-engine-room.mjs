@@ -91,6 +91,28 @@ check(
   JSON.stringify(groupNames) === JSON.stringify(GROUP_ORDER),
   `the groups render in order -- ${GROUP_ORDER.join(', ')} -- got ${JSON.stringify(groupNames)}`,
 )
+// Every section after the first in its stack is divided from the one above
+// by a visible top border (owner ratified, 2026-08-31): that line is what
+// makes the stacked boxes read as one card. Asserted on what is drawn -- the
+// computed top border width -- so the log names the pair that ran together
+// (#1774: theme and account). Sections are taken in document order.
+const dividers = await page.$$eval('.stsection', (els) => {
+  return els.map((el, i) => {
+    const above = i > 0 ? els[i - 1] : null
+    const name = (e) => e.querySelector('h3')?.textContent.trim() ?? '(unnamed)'
+    return {
+      name: name(el),
+      above: above ? name(above) : null,
+      width: parseFloat(getComputedStyle(el).borderTopWidth) || 0,
+    }
+  })
+})
+for (const s of dividers.filter((d) => d.above !== null)) {
+  check(
+    s.width > 0,
+    `the "${s.name}" section has a divider above it, separating it from "${s.above}" -- computed top border width is ${s.width}px`,
+  )
+}
 check(
   await page.locator(`${MACHINES} h3`).isVisible(),
   'the keys group renders for an admin',
