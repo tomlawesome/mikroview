@@ -121,6 +121,20 @@ describe('measure floor scanner: counted, per category', () => {
   it('does not count an untokened literal in a svelte style block', () => {
     expect(scanMeasures(styled('padding: 84px;'), 'svelte').space).toBe(0)
   })
+  // The spec excludes percentages, but that exclusion is about spacing, where a
+  // percentage is a layout relationship rather than a step. border-radius: 50%
+  // is the opposite case: --radius-circle holds exactly that value, the app
+  // uses it 24 times, and it is one of the things a round theme would retune.
+  // The rule "an offence is a literal for which a token exists" wins here.
+  it('counts border-radius: 50%, which --radius-circle holds', () => {
+    expect(css('a { border-radius: 50%; }').radius).toBe(1)
+  })
+  it('still does not count a percentage radius with no token', () => {
+    expect(css('a { border-radius: 40%; }').radius).toBe(0)
+  })
+  it('does not count a percentage in a spacing property', () => {
+    expect(css('a { padding: 50%; }').space).toBe(0)
+  })
   it('counts a declaration that follows a keyframes block', () => {
     const t = '@keyframes k { from { opacity: 0 } to { opacity: 1 } }\na { padding: 8px; }'
     expect(css(t).space).toBe(1)
@@ -137,7 +151,6 @@ describe('measure floor scanner: not counted', () => {
     ['auto', 'margin: auto'],
     ['auto beside a tokened literal on another side only when it is auto', 'margin: 0 auto'],
     ['a percentage', 'padding: 50%'],
-    ['a percentage radius (the circle token holds 50%)', 'border-radius: 50%'],
     ['a negative value', 'margin: -8px'],
     ['a negative value in a longhand', 'margin-left: -12px'],
     ['a negative letter-spacing', 'letter-spacing: -0.04em'],
