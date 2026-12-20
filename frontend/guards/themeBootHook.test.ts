@@ -111,6 +111,26 @@ describe('boot.js and window.themeBoot', () => {
 
 describe('boot.css', () => {
   const css = () => readFileSync(resolve(ROOT, 'public/boot.css'), 'utf8')
+  // #1780 6a: boot.js now sets data-theme under Atlas too, so
+  // `html[data-theme]` matches there. --boot-ground is set only by a pack's
+  // first-paint function and Atlas has none, so the var() fallback applies;
+  // it must be the same colour the plain `html` rule gives. A text-level
+  // check: jsdom does not load boot.css (it is a linked file), and the
+  // computed colour of an unset custom property is the fallback by
+  // definition, so the two literals being equal is the whole claim.
+  it('boot.js leaves a data-theme on a page with nothing stored, so the themed rule is the one that paints it', () => {
+    expect(run(null)['data-theme']).toBe('atlas')
+  })
+
+  it('under Atlas (--boot-ground unset) the themed rule gives the colour the plain html rule gives', () => {
+    const rules = [...css().replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => [m[1].trim(), m[2].trim()])
+    const plain = rules.find((r) => r[0] === 'html')![1].match(/background:\s*(#[0-9a-f]{3,8})\s*;?/i)![1].toLowerCase()
+    const themed = rules.find((r) => r[0] === 'html[data-theme]')![1].match(/background:\s*var\(--boot-ground,\s*(#[0-9a-f]{3,8})\s*\)/i)![1].toLowerCase()
+    expect(themed).toBe('#06080e')
+    expect(themed).toBe(plain)
+    // nothing in boot.css sets --boot-ground itself, so Atlas leaves it unset
+    expect(css()).not.toMatch(/--boot-ground\s*:/)
+  })
   it('the second rule paints any themed page with --boot-ground, falling back to the void', () => {
     const rules = [...css().replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => [m[1].trim(), m[2].trim().replace(/\s+/g, ' ')])
     expect(rules).toHaveLength(2)

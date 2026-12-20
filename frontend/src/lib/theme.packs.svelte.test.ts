@@ -72,7 +72,8 @@ describe('a pack\'s theme is chosen like any other', () => {
   it('a failed chunk falls back to the default and onThemeApplied hears the default\'s id', async () => {
     h.load.mockRejectedValue(new Error('offline'))
     await theme.applyTheme('tp')
-    expect(document.documentElement.getAttribute('data-theme')).toBeNull()
+    // #1780 6a: the fall back (showAtlas, #1663) sets the default's attribute rather than removing it
+    expect(document.documentElement.getAttribute('data-theme')).toBe('atlas')
     expect(h.runtime.onThemeApplied).toHaveBeenCalledWith('atlas')
     expect(h.runtime.onThemeApplied).not.toHaveBeenCalledWith('tp')
   })
@@ -85,14 +86,16 @@ describe('sign-out', () => {
     theme.clearTheme()
     await flush()
     expect(h.runtime.onSignOut).toHaveBeenCalledTimes(1)
-    expect(document.documentElement.getAttribute('data-theme')).toBeNull()
+    // #1780 6a: sign-out leaves data-theme="atlas", not no attribute
+    expect(document.documentElement.getAttribute('data-theme')).toBe('atlas')
   })
 })
 
 describe('a stored id the registry does not have', () => {
   it.each(['quartz', 'constructor', 'nope'])('%s falls back to the default theme', async (id) => {
     await theme.applyTheme(id)
-    expect(document.documentElement.getAttribute('data-theme')).toBeNull()
+    // #1780 6a: the default is shown as data-theme="atlas"
+    expect(document.documentElement.getAttribute('data-theme')).toBe('atlas')
     expect(theme.themeState.chosen).toBe('atlas')
     expect(localStorage.getItem('mikroview.theme')).toBeNull()
   })
