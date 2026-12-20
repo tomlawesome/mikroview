@@ -644,6 +644,127 @@ The 38 further backgrounds are #1676 and are not in this order.
   hatched, with one key at the pane's top left. With nothing saved,
   Glass opens Topography at services; Atlas II keeps city.
 
+## Decision 9 — the floor carries scales, not only colours; Atlas II becomes a theme
+
+Measured 2026-12-20, over `frontend/src/**/*.svelte` excluding tests (121
+files, 94 with a `<style>` block):
+
+- `frontend/src/app.css` defines 118 custom properties. Every one is a colour,
+  bar four font families and five shadow tints. There is no spacing scale, no
+  radius scale, no size scale, no type-size scale and no motion scale. Not
+  under-used: absent. No component anywhere uses a `var(--space*)` or
+  `var(--radius*)`, because none exists.
+- 4,014 literal lengths sit in those components' own styles, across 224
+  distinct values, in 92 of the 121 files: 1,518 spacing, 881 typography, 382
+  border width, 299 radius, 445 size, 296 position and geometry.
+- Every `box-shadow`'s offsets and blur are literal; the `var()` in them
+  supplies only the colour. Every duration and easing is literal.
+
+So the floor carries colour and nothing else, and a theme can change colour
+and nothing else without restating the basics itself. That is part of why
+Glass ships 3,533 lines of its own stylesheets. Decision 3 said the floor is
+finished first "because a colour a component hard-codes cannot follow a
+theme"; that was done for colour, where the ratchet now stands at zero, and
+never begun for anything else.
+
+This does not reopen **tokens only**, rejected below and still rejected. A
+theme still changes parts (decision 7) and still carries its own scene styles;
+identities do run deeper than colour. What changes is that a theme should not
+have to restate the spacing rhythm, the radii, the type sizes and the motion
+in order to make a change the floor could have carried for it.
+
+### 9.1 The scales
+
+- **Spacing.** An ordinal scale, `--space-1` to `--space-8`, deliberately not
+  named after pixel values, so a theme can retune the rhythm rather than
+  inherit this one. The measured rhythm is stepped in 2 px, not on a 4 px
+  grid: 8, 6, 10, 4, 12, 14, 2 and 7 px account for over two thirds of the
+  1,518 spacing uses spread across 53 distinct values.
+- **Radius.** `--radius-sm`, `--radius-md`, `--radius-lg`, `--radius-pill`,
+  `--radius-circle`. Five cover the dominant 5 px, 6 px, 999 px, 4 px and 50%.
+- **Border width.** `--border-hair` and `--border-strong`. 364 of the 382
+  border widths are `1px`. The existing `--hair-2` folds in here.
+- **Type size.** `--text-*` for sizes and `--tracking-*` for letter-spacing.
+  620 font-size and 129 letter-spacing literals: the largest look-defining
+  block, and the one the colour ratchet never covered, because it tracks font
+  family only.
+- **Motion.** `--motion-fast`, `--motion-base`, `--motion-slow` and the
+  easings. None exists today, against 107 literal animation values and 24
+  transitions. Reduced motion stays decision 4's rule, unchanged.
+- **Shadow.** The five `--shadow-*` tokens become whole `box-shadow` values
+  rather than tints, so a theme changes the lift itself rather than only its
+  colour.
+
+### 9.2 What stays literal, and why the guard must leave it alone
+
+Structure is not look. These stay literal, and the guard must not ask for a
+token for them: percentage and zero resets, `min-width: 0`, widths and heights
+set by layout, `top`/`right`/`bottom`/`left` offsets, `transform` geometry,
+`clip-path`, `mask` and `grid-template`. They describe how the markup nests,
+and no theme would want them different.
+
+`opacity` is left out for now. Its 232 uses are mostly shown-and-hidden
+states, and a theme that wants a different one can say so in its own styles.
+Revisit only if a theme actually asks.
+
+A guard that demands tokens for structural values becomes noise, and a noisy
+guard is one people learn to skip. The boundary above is the point of this
+section.
+
+### 9.3 How it lands: a ratchet, not a project
+
+`guards/tokenFloor.ts` is already a ratchet over `token-floor-baseline.json`
+whose counts may only fall, and it took colour from components full of
+literals to zero. The same tool takes the new categories: the baseline is set
+to today's counts, and each area comes down alongside whatever work touches
+those components.
+
+About 2,800 of the 4,014 lengths are look-defining rather than structural, so
+this is months of small reductions, not a migration anything waits on. No
+release is blocked by it, and no part of it is urgent.
+
+### 9.4 Atlas II stops being the floor
+
+Today `:root, [data-void]` *is* Atlas II, and decision 1 says no attribute
+means Atlas. Once the scales exist, Atlas's values move into
+`[data-theme="atlas"]` like any other theme's, the floor keeps only what every
+theme shares, and `/boot.js` always sets an attribute, defaulting to `atlas`.
+The sign-in door keeps the void either way (#645).
+
+Atlas stays in the app's own tree. It is not published as a package: nothing
+is gained by putting the app's own default look behind a registry, and a
+package would need the registry credential to build the app at all.
+
+### 9.5 What this is for
+
+A theme version that can ship without re-proving the whole app needs the theme
+to be a real seam. It is not one while a theme can vary colour and nothing
+else — the proof being that Glass had to bring its own stylesheets. The
+release path itself is a separate decision, recorded when it is designed; this
+one only makes it possible.
+
+### Order of work
+
+1. Add the scales to `app.css` with Atlas II's current values, so nothing
+   changes on screen.
+2. Extend `guards/tokenFloor.ts` to count spacing, radius, border width, type
+   size and motion, with the boundary in 9.2, and set the baseline to today's
+   counts. The guard goes in reporting only until the baseline is proven
+   stable over a few merges, then blocks on an increase.
+3. Reduce, area by area, alongside other work. Radius and border width first:
+   together 681 uses over 24 distinct values, the cheapest to finish and the
+   quickest to show the ratchet works.
+4. Type size next. It is the largest block and the most visible, so it is
+   where a wrong scale would be caught early.
+5. Spacing last of the large blocks, because 53 distinct values is where the
+   judgement about what the rhythm really is gets made.
+6. Only once the counts are low enough that a theme's own stylesheet need not
+   restate the basics, move Atlas's values to `[data-theme="atlas"]` and make
+   the boot script always set an attribute.
+
+Steps 1 and 2 are a day. Steps 3 to 5 are the ratchet. Step 6 is small and
+comes last.
+
 ## Rejected
 
 - **A separate stylesheet per theme, swapped by `<link>`,** for
