@@ -435,15 +435,48 @@ own rather than swelling that entry's count.
 
 ## skin-app-tests: the pack's 5 s per-test limit is too tight for a loaded runner (#1778)
 
-The heading is the pattern, not one test. Four cases in four files have now
+The heading is the pattern, not one test. Eight cases in eight files have now
 timed out at exactly 5,000 ms in this job, each passing on retry on the same
 commit. The two single-file headings above -- the metrics canvas-count case
 and the dock-hide case -- are the same pattern and are kept where they were
-recorded. The limit lives in the pack, fetched at its tag, so it cannot be
-raised from this repository.
+recorded.
+
+This heading previously said the limit lives in the pack and could not be
+raised from this repository. That was wrong. The pack sets no limit: the app's
+`frontend/vitest.config.ts` sets none either, so a run takes vitest's default
+of 5,000 ms unless the job asks for more. `test:frontend` and
+`test:frontend:no-pack` both pass `--testTimeout=20000`; `scripts/skin-app-tests.sh`,
+which is this repository's own script, passed nothing. So on one runner the
+pack's tests had a quarter of the time the app's own tests had, which is why
+every sighting here is an exact 5,000 ms in a test that passed on retry and
+none is a real assertion failure. The script now passes the same 20,000 ms
+(#1778). If a case times out after that, it is a real failure.
 
 - 2026-12-19 · 39053d55f (fix/v090-audit, MR !1437) · pipeline 7822, `test:frontend:skin-app-tests` (job 93377) · two cases, `Test timed out in 5000ms` each: `docketScene.svelte.test.ts:183`, the case checking each tab carries one canvas, and `frameScope.test.ts:64`, the case checking no frame rule matches anything on the sign-in screen. 2 files of 62, 2 tests of 1,039; the run took 326 s and spawned 62 workers at about 6 s of startup each. Passed on retry (job 93551) on the same commit. Third and fourth sightings of the pattern.
+- 2026-12-20 · 66f1cc53f (batch-a into dev, MR !1445) · pipeline 7889, `test:frontend:skin-app-tests` (job 94293) · four cases, `Test timed out in 5000ms` each, all failing at the same instant: `deckThemeChoice1704.svelte.test.ts:102`, keyboard focus staying on the theme choice while its code loads; `fallLineDetail12d.svelte.test.ts:153`, the detail panel keeping what the stream knows; `floatingScope.test.ts:78`, no rule matching anything on the sign-in screen; and `themeSettings1686.svelte.test.ts:94`, the theme's settings panel appearing and going. 4 files, 4 tests of 1,039. Passed on retry (job 94319) on the same commit. Fifth to eighth sightings, and the ones that found the cause above.
 
 ## internal/backupsftp: an SSH banner read times out on a loaded runner
 
 - 2026-12-19 · 39053d55f (fix/v090-audit, MR !1437) · pipeline 7822, `test:go` (job 93552) · `TestFailedAcceptsDoNotAffectConnectionsAlreadyOpen`: `new client 2 got no banner: ... i/o timeout` at `serve_test.go:226`; package 111.8 s. The same job's earlier run passed this test and failed a different one in `internal/api`, and this one passed on retry (job 93620) on the same commit; five runs with `-race -count=5` on the workstation passed at that head. First sighting. Same shape as the `TestBackupRuntimeStopRefusesAnUploadOnALoggedInConnection` heading above -- an SSH handshake or banner read in this package losing its race on a busy host -- but a different test and a different read, so it is logged separately for now.
+
+## internal/authe2e: the whole package panics at the 20-minute limit while a long sleep test is mid-sleep
+
+The package holds tests that deliberately sleep for minutes, to prove an idle
+session and its socket survive. Go's per-package timeout covers the package,
+not the test, so on a runner slow enough that the rest of the package eats the
+budget, the sleeper is simply the test holding the baton when the limit
+arrives. The panic therefore names whichever sleeper was running, not a test
+that is wrong.
+
+- 2026-12-20 · c2b5faf4 (fix/v090-audit) · pipeline 7850, `test:go` (job 93715) · `panic: test timed out after 20m0s`. The pipeline failed and was never retried, so this sighting has no pass on unchanged code of its own. First sighting.
+- 2026-12-20 · 66f1cc53f (batch-a into dev, MR !1445) · pipeline 7889, `test:go` (job 94291) · `panic: test timed out after 20m0s`, with `TestRealRequestsWithinTheIdleLimitKeepTheSessionAndTheSocketAlive` named as the running test at 3m2s, blocked in `time.Sleep` at `wsidle_test.go:156`. Every package that finished before it passed. Passed on retry (job 94318) on the same commit. Second sighting, and the first with a pass to confirm it.
+
+## LiveTable.svelte.test.ts: the row-render cost ratio lands just over its limit (#728, #1708)
+
+The assertion is a ratio, not a duration, so it is not the timeout recorded
+under the heading above -- the test completes and then fails its own
+comparison. The test's own comment records loaded runs measuring 18.3 to 22.5
+against a limit of 18, so the limit is tighter than the spread the author
+already observed.
+
+- 2026-12-20 · 66f1cc53f (batch-a into dev, MR !1445) · pipeline 7889, `test:frontend:no-pack` (job 94294) · `AssertionError: expected 18.030211461519762 to be less than 18` at `src/components/LiveTable.svelte.test.ts:374`, over by 0.17 per cent. The other 6,253 tests passed. Passed on retry (job 94320) on the same commit. First sighting of this symptom.

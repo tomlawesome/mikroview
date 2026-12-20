@@ -166,7 +166,16 @@ rc=0
 (
   cd frontend
   # dot rather than the per-test tree: 55 files of app screens print a great deal.
+  # --testTimeout for the same reason the app's own jobs pass it (#1778): the
+  # app's vitest.config.ts sets none, so without this the run takes vitest's
+  # default of 5,000 ms while `test:frontend` and `test:frontend:no-pack` both
+  # take 20,000. That gave the pack's tests a quarter of the time the app's own
+  # tests get on the same runner, and every flake recorded against this job has
+  # been an exact 5,000 ms timeout in a test that passed on retry, never a real
+  # assertion failure. The pack sets no limit of its own: this is the app's
+  # default reaching the pack's tests, which is why it is fixed here.
   MV_PACK_SOURCE="$dest" npx vitest run --config .skin-app-tests.config.ts \
+    --testTimeout=20000 \
     --reporter=dot --reporter=json --outputFile.json="$work/run.json" "${files[@]}"
 ) || rc=$?
 
