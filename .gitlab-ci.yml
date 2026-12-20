@@ -63,7 +63,14 @@ include:
 # fire only on a real, fixable hole in what ships, and those three block.
 # npm-audit joined them on 2026-12-20 (owner): it does not report raw advisory
 # output, it runs them through a script that fails only on a high or critical
-# advisory in a shipped package with no unexpired exemption.
+# advisory with no unexpired exemption. What it audits is the frontend's whole
+# installed tree, which is build and test tooling throughout -- package.json
+# declares no runtime dependencies at all -- so some of it (svelte, vite)
+# compiles the bundle users are served and some of it (vitest, eslint) never
+# touches it. A hole in the tooling that emits the bundle is a real hole in
+# what ships, which is why this one blocks; `--omit=dev` is deliberately not
+# passed, because with no runtime dependencies it would leave the job auditing
+# nothing.
 #
 # Two blocking jobs here are genuinely borderline and are kept deliberately:
 # gate:scripts mixes live-app checks with unit tests of this repo's own
@@ -2731,12 +2738,19 @@ security:zizmor:
 security:npm-audit:
   stage: security
   # Blocking (owner, 2026-12-20). This job does not report advisories: the
-  # script below fails only on a high or critical advisory, in a package the
-  # frontend actually ships, that has no unexpired exemption -- a real,
-  # fixable hole in what ships, which is the bar the header sets for blocking.
-  # A new advisory can redden it with no code change; the answer is an
-  # exemption in supply-chain/npm-audit-exemptions.json with a date, which the
-  # script already reads, not unblocking the job.
+  # script below fails only on a high or critical advisory with no unexpired
+  # exemption. It audits the frontend's whole installed tree, which is build
+  # and test tooling throughout -- frontend/package.json declares no runtime
+  # dependencies -- so part of it (svelte, vite) compiles the bundle users are
+  # served and part of it (vitest, eslint) never reaches them. `--omit=dev` is
+  # deliberately not passed: with no runtime dependencies it would leave this
+  # job auditing nothing. So a high advisory in test-only tooling can redden
+  # the job too; the answer is an exemption in
+  # supply-chain/npm-audit-exemptions.json with a date, which the script
+  # already reads, not unblocking the job.
+  # The script also fails closed on a report it cannot read, which includes a
+  # registry error, because an audit that did not run cannot show there is no
+  # hole. That case is a retry, not a release decision.
   # #1537: uses no other job's output, so it starts at once.
   needs:
     - {job: release_readiness, optional: true}
