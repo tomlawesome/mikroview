@@ -112,9 +112,16 @@ export function scanMeasures(text: string, kind: FileKind): MeasureScan {
       count('motion', words(value.replace(/,/g, ' ')), m.index)
     } else if (prop === 'transition' || prop === 'animation') {
       // Per comma item, the first time value is the duration; a second is a delay.
-      for (const item of value.split(',')) {
-        const first = words(item).find((w) => /^[\d.]+m?s$/i.test(w))
-        if (first) count('motion', [first], m.index)
+      //
+      // The duration slot can already be filled by a token, and `value` has had
+      // every var() stripped above, so the position has to be worked out before
+      // that happens. `animation: fade var(--motion-220) var(--ease-out) 120ms`
+      // is a tokenised duration followed by a 120ms DELAY; reading the first
+      // surviving literal as the duration counted that delay as an offence.
+      const marked = m[2].replace(/var\(\s*--motion-[^)]*\)/gi, ' \u0000 ')
+      for (const item of dropCalls(marked, /var|env|clamp|calc|min|max/).split(',')) {
+        const first = words(item).find((w) => w === '\u0000' || /^[\d.]+m?s$/i.test(w))
+        if (first && first !== '\u0000') count('motion', [first], m.index)
       }
     }
   }

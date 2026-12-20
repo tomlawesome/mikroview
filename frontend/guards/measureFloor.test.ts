@@ -94,6 +94,17 @@ describe('measure floor scanner: counted, per category', () => {
   it('counts the duration in a transition shorthand as motion', () => {
     expect(css('a { transition: opacity 150ms ease; }').motion).toBe(1)
   })
+  // A tokenised duration still fills the duration slot, so a literal after it
+  // is a delay. Counting it as a duration flagged AuthScreen.svelte, where
+  // `animation: fade var(--motion-220) var(--ease-out) 120ms backwards` has a
+  // correctly tokenised duration and a 120ms delay that is out of scope.
+  it('does not count a literal delay that follows a tokenised duration', () => {
+    expect(css('a { animation: fade var(--motion-220) var(--ease-out) 120ms backwards; }').motion).toBe(0)
+    expect(css('a { transition: opacity var(--motion-150) 300ms; }').motion).toBe(0)
+  })
+  it('still counts a literal duration that follows a non-motion token', () => {
+    expect(css('a { transition: var(--prop-name) 150ms ease; }').motion).toBe(1)
+  })
   it('counts the duration in an animation shorthand as motion', () => {
     expect(css('a { animation: fade 200ms ease-out; }').motion).toBe(1)
   })
