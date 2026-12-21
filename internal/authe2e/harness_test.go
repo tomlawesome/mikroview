@@ -482,6 +482,15 @@ func start(t *testing.T, o Opts) (*app, error) {
 	return a, err
 }
 
+// These bound waits for a server that is working but may be starved of
+// processor time by the other instances and by -race. They only stop a hang:
+// a pass never waits for them, so they are longer than any load has needed.
+const (
+	startLimit   = 2 * time.Minute  // start-up to the first healthy answer
+	requestLimit = 2 * time.Minute  // one API request; a TOTP confirm has taken over 60 s
+	logLineLimit = 60 * time.Second // a line the server writes at once
+)
+
 func startOnce(t *testing.T, o Opts) (*app, error) {
 	t.Helper()
 	a, env := prepare(t, o)
@@ -516,8 +525,8 @@ func startOnce(t *testing.T, o Opts) (*app, error) {
 	}()
 	t.Cleanup(a.stop)
 
-	hc := &http.Client{Timeout: time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}} // #nosec G402 -- loopback test server
-	deadline := time.Now().Add(60 * time.Second)
+	hc := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}} // #nosec G402 -- loopback test server
+	deadline := time.Now().Add(startLimit)
 	for time.Now().Before(deadline) {
 		select {
 		case <-a.exited:
@@ -532,7 +541,7 @@ func startOnce(t *testing.T, o Opts) (*app, error) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	return a, fmt.Errorf("not ready after 60s:\n%s", a.out.String())
+	return a, fmt.Errorf("not ready after %v:\n%s", startLimit, a.out.String())
 }
 
 func mustStart(t *testing.T, o Opts) *app {
@@ -599,7 +608,7 @@ var setupCodeRe = regexp.MustCompile(`create the first admin with setup code ([A
 
 func (a *app) setupCode(t *testing.T) string {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(logLineLimit)
 	for time.Now().Before(deadline) {
 		if m := setupCodeRe.FindAllStringSubmatch(a.log(), -1); len(m) > 0 {
 			return m[len(m)-1][1]
@@ -688,7 +697,7 @@ func (a *app) client() *client {
 	jar, _ := cookiejar.New(nil)
 	return &client{a: a, jar: jar, hc: &http.Client{
 		Jar:     jar,
-		Timeout: 60 * time.Second,
+		Timeout: requestLimit,
 		Transport: &http.Transport{
 			TLSClientConfig:   &tls.Config{InsecureSkipVerify: true}, // #nosec G402 -- loopback test server
 			DisableKeepAlives: true,
