@@ -1165,6 +1165,8 @@ lint:supply-chain-pins:
 
 test:go:
   stage: test
+  # Longer than the -timeout below, so a hang is reported by Go, with stacks.
+  timeout: 60m
   # Stays on big: peaks at ~7.2 GB, over the light lane's 6 GB cap.
   image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
   # Not gated by #1038, and must not be: five tests read
@@ -1203,7 +1205,7 @@ test:go:
     - scripts/fetch-upgrade-fixtures.sh
     - useradd -m -u 10001 ci-test
     - chown -R ci-test:ci-test "$CI_PROJECT_DIR"
-    # #1392: -timeout 20m, not the 10m default. internal/api reached
+    # #1392: -timeout above the 10m default. internal/api reached
     # 430-600s under -race on the shared runner before #1392 cut its
     # password-hashing cost; the timeout is here to catch a hang, not to
     # time the suite. By #1698 it had grown to 830-1,086 s here (387 s
@@ -1214,6 +1216,9 @@ test:go:
     # #1739: -parallel 8, not the default of one per CPU. The runner has 32
     # CPUs shared with other projects, and 32 tests at once in one package
     # under -race starved tests in the others past their time limits.
+    # -timeout is 40m, not 20m: it is per package and only there to catch a
+    # hang, and internal/authe2e, whose tests really wait out idle limits,
+    # took 724-977 s on passes here and twice hit 20m on a busy runner.
     #
     # #1451: MIKROVIEW_COVERDIR makes every test that starts the real
     # program (internal/authe2e's binary, internal/api's `go run` of
@@ -1222,7 +1227,7 @@ test:go:
     # them to the unit-test profile block by block, so coverage.out counts
     # code run from outside as well as code called directly. Unset (a
     # plain local `go test`), nothing changes.
-    - su ci-test -c "cd '$CI_PROJECT_DIR' && HOME=/home/ci-test MIKROVIEW_COVERDIR='$CI_PROJECT_DIR/.coverdata/go' go test ./... -race -parallel 8 -timeout 20m -coverprofile=coverage-unit.out"
+    - su ci-test -c "cd '$CI_PROJECT_DIR' && HOME=/home/ci-test MIKROVIEW_COVERDIR='$CI_PROJECT_DIR/.coverdata/go' go test ./... -race -parallel 8 -timeout 40m -coverprofile=coverage-unit.out"
     - *merge_program_coverage
     # #1333: the ratchet against supply-chain/coverage-floors.yml. Runs as
     # root (back from `su` above), which is fine -- the profiles are

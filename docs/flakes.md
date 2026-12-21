@@ -63,14 +63,6 @@ and are not the 60-day rule above going unapplied.
 
 - 2026-12-13 · aeaa949df (fix/batch-a-fullsuite-v08x) · local `npx vitest related --run src/lib/fleet.ts --maxWorkers=3` · the one failure of 234; it failed again once alone, then passed on the same code and on the base. Nothing in the change reaches Deck.
 
-## TestObserveAndPermittedSurviveRestart: Flush hits its context deadline (internal/engine)
-
-- 2026-12-10 · 14e233aa9 (batch-b into dev MR !1394) · pipeline 7095, `test:go` (job 84293) · `definitions_expectations_test.go:579: Flush: context deadline exceeded` in TestObserveAndPermittedSurviveRestart; internal/engine took 129s against 68s on the previous run. The retry on the same commit (job 84318) passed it.
-
-## TestOneNudgeCatchesUpOnAWholeBurst: times out waiting for one nudge (internal/engine)
-
-- 2026-12-10 · 8f1800135 (batch-b into dev MR !1394) · pipeline 7091, `test:go` (job 84233) · `engine_test.go:186: timed out waiting for one nudge to cover the whole burst`. The retry on the same commit (job 84258) passed it. Nothing in the batch touches the nudge path.
-
 ## TestFurtherFactorAfterTheFirstIsConfirmedAsksInsideTheWindow: "invalid setup code" under -race (internal/authe2e)
 
 - 2026-12-08 · fix/1547-keys-restore-accounts, before f3d709de0 · local `go test -race ./internal/authe2e` on the workstation · the test failed with "invalid setup code". It passed 8 repeats and the full re-run on the same code.
@@ -83,37 +75,18 @@ and are not the 60-day rule above going unapplied.
 
 - 2026-12-08 · c76af36ed (design/1486-home-networks) · local `npx vitest run` on the workstation, load 33 to 42 · one test timed out at 5 s. It passed alone and in the next full run on the same code.
 
-## TestBroadcastNeverBlocksOnFullSlowClient: Broadcast reported blocked after 2 s (internal/hub)
-
-- 2026-12-02 · bd89258d (batch-b into dev MR !1346) · pipeline 6225, `test:go` (job 75249) · `hub_test.go:67: Broadcast blocked on a full, undrained client queue` after 2.18 s under `-race`. It passed in pipeline 6231 (job 75312) on the same commit.
-
-## TestWriteBehindBackoffCostsOneAttemptPerWindow: 2 attempts in one back-off window, want at most 1 (internal/persist)
-
-- 2026-12-02 · bd89258d (batch-b into dev MR !1346) · pipeline 6231, `test:go` (job 75312) · `writebehind_test.go:275: 500 events inside one back-off window produced 2 attempts, want at most 1` after 2.45 s. It passed in pipeline 6225 (job 75249) on the same commit.
-
 ## Wizard.svelte.test.ts: "on the way out, the bar gives up its wordmark" waits past waitFor's 1 s for the live page
 
 - 2026-12-02 · 2261e793 (batch-b into dev MR !1346) · pipeline 6238, `test:frontend` (job 75408) · the first `waitFor` for `.page.wiz.live` timed out (`expected null not to be null`, test took 1.87 s). The retry (job 75453) passed on the same commit.
 
 ## TestTCPOversizedMessageFragmentedAcrossManyReadsStaysBounded: times out with no messages received (internal/syslog)
 
-- 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70421) · `tcp_listener_test.go:648: timed out; received 0 messages with lengths []` after 5.10 s. The retry passed on the same commit. The same job also failed `TestDispatcherBatchesWithinWindow` (below), so the runner was likely loaded.
+- 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70421) · `tcp_listener_test.go:648: timed out; received 0 messages with lengths []` after 5.10 s. The retry passed on the same commit. The same job also failed `TestDispatcherBatchesWithinWindow` (since fixed), so the runner was likely loaded.
 - 2026-12-08 · c76af36ed (design/1486-home-networks) · local `go test ./...` on the workstation, load 33 to 42 · a different symptom: a third event arrived, the first message 32769 bytes long. The rerun passed on the same code. Second sighting.
-
-## TestDispatcherFlushesOnCancel: the cancellation flush carries nothing (internal/notify)
-
-- 2026-12-18 · 481160b26 (feat/1765-m5-land) · pipeline 7765, `test:go` (job 92478) · `dispatcher_test.go:90: expected one flushed batch containing the pending flag, got []`, with `notification queue full -- 1 notification(s) dropped so far` printed beside it. The test enqueues a flag, sleeps 20 ms "to let Enqueue's value land in Run's select", then cancels; on a busy runner the dispatcher had not taken the value in that time, so there was nothing pending to flush. The same test passed 10 times out of 10 locally on the same commit. First sighting. The sleep is the weakness: a wait on the dispatcher having taken the value would not depend on how busy the host is.
-
-## TestDispatcherBatchesWithinWindow: times out waiting for its batch (internal/notify)
-
-- 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70421) · `dispatcher_test.go:60: timed out waiting for 1 batch(es), got 1`. The retry passed on the same commit.
 
 ## live-connection-states: goTo("Metrics") times out (10 s) under Firefox
 
 - 2026-11-27 · 467c8fd8 (dev, v0.7.1 preview MR !1292) · pipeline 5629, `gate:scenarios:firefox 1/4` (job 68248) · `goTo("Metrics") timed out waiting for card "metrics"`, with the card present but `offsetFromDeckTop: -686` (scrolled past). The rerun (job 68474) passed on the same commit.
-
-## TestKeyedLimiterReportsWhatItSuppressed: count = 2, want 7 (internal/logging)
-- 2026-10-28 · 028699f5 (chore/1440-go1.27.3-advisories) · pipeline 3101 / test:go · `handshake_test.go:122: count = 2, want 7`. The test opens a 1 ms window, makes six calls and sleeps 2 ms; on a busy runner the six calls straddled the window's end, so the limiter had already reset. The previous pipeline on the same test code (3097) passed it, and `-race -count=30` passes locally.
 
 ## live-change-password: the account menu does not open (5 s) under WebKit
 
@@ -163,11 +136,6 @@ and are not the 60-day rule above going unapplied.
 - 2026-12-08 · cb1023fe (chore/1525-live-helpers) · local `scripts/gate-local.sh --shards 4`, Chromium, shard 1/4 · `Escape restores the exact pan position (10.1 -> 9.7)`, every other check in the scenario passed. The host's load average was about 38 near the end of the run. The next full run, at e0a1a00b, passed; the only change between them is the group list in `live-engine-room.mjs`.
 - 2026-12-13 · dae290f15 (batch-a into dev MR !1413) · pipeline 7437, `gate:scenarios:quarantined` (job 88647, allowed to fail) · `FAIL Escape restores the exact pan position (36.2 -> 33.6)`.
 
-## test:go: flushForTest and a backupvault race time out on a loaded runner
-
-- 2026-09-16 · 65fadaab (feature/1247-upgrade-fixtures-postgres, !1063) · pipeline 1180, test:go job 14963 · `internal/flags` ×4 (`TestSizedExpectationPersistenceRoundTrip`, `TestPermittedRecordSurvivesReload`, `TestClearedCountSurvivesReload`, `TestSetVerdictPersistsAndSurvivesReload`: `flushForTest: context deadline exceeded`) and `internal/backupvault` `TestUnlockRacingRemovePassphraseDoesNotRevive` (`returned <nil>, want ErrNoPassphrase`); `internal/api` took 214 s. Pipeline 1179's gate:image build was running alongside. Retry 14983 on the same commit passed.
-- 2026-11-28 · 7e0cae11 (!1311, batch-a into dev) · CI pipeline 5755, `test:go` (job 70247) · `TestRememberedVerdictSurvivesReload`: `verdict_memory_test.go:140: flushForTest: context deadline exceeded`, then the late write failed its rename into the removed temp dir. Locally on the same commit it passed 40 runs alone and 8 runs of the whole package with `-race`.
-
 ## frontend: City.svelte.test.ts and perf-compare.test.mjs time out together under full-suite load
 
 - 2026-10-01 · e46f7cf5 base, local lockfile-only change · chore/deps-2026-10-01, local `npm test -- --coverage`, jsdom bumped to 30.1.1 in frontend/package-lock.json, no source change · three failures in one run: `scripts/perf-compare.test.mjs`'s shared `@testing-library/svelte` `beforeEach` hook hit its 10s timeout, and two `City: brightness by baseline` tests (`throbs the arrived-at building's own outline...`, `writes \`expected\` through the register...`) hit the 20s test timeout. `npx vitest run src/components/City.svelte.test.ts scripts/perf-compare.test.mjs` alone passed all 115 immediately after, and a full second `npm test -- --coverage` run passed all 3558 tests clean. The commit touches only frontend/package-lock.json and THIRD-PARTY-NOTICES.md, neither of which City.svelte, perf-compare.ts or testing-library's setup read. First sighting.
@@ -190,10 +158,6 @@ and are not the 60-day rule above going unapplied.
 
 - 2026-11-18 · 9545c47a (batch-a, v0.7.0 audit head) · local `scripts/gate-local.sh --browser webkit --shards 4`, from a scratch clone with temporary logging in the Topography tunnel code (#1536 diagnosis, nothing here touched) · `unfoldStreamFilter` timed out waiting for `.filterline .fbox` (`live-browser.mjs:565`). The earlier full WebKit runs at 9545c47a passed it. First sighting.
 
-## writebehind: the writer gives up after 1 attempt (writebehind_test.go:286)
-
-- 2026-11-26 · 7d3ffde1 (!1282, batch-a into dev) · CI pipeline 5552, `test:go` (job 67009) · `got 1 attempts -- expected the writer to keep retrying across windows, not give up`; the retry (job 67061) passed.
-
 ## tls_listener: ServeTLS does not return after cancel (tls_listener_test.go:147)
 
 - 2026-11-26 · 7d3ffde1 (!1282, batch-a into dev) · CI pipeline 5552, `test:go` (job 67009) · `ServeTLS did not return after context cancellation`; the retry (job 67061) passed.
@@ -201,10 +165,6 @@ and are not the 60-day rule above going unapplied.
 ## authe2e: TestPlaintextMatchLogRefusesStartUpAndIsLeftAlone sees the binary start
 
 - 2026-11-26 · d3766450 (!1286, batch-a into dev) · CI pipeline 5586, `test:go` (job 67598) · `matchlog_plaintext_startup_test.go:27: the binary started, but was expected to refuse:` with empty output; the same code passed on pipeline 5552.
-
-## TestDefinitionsStorePersistenceRoundTrip/roundtrip/file: Flush deadline exceeded
-
-- 2026-11-26 · d3766450 (!1286, batch-a into dev) · CI pipeline 5586, `test:go` (job 67633, a retry) · `definitions_store_test.go:189: Flush: context deadline exceeded`; the next retry (job 67635) passed.
 
 ## gate:scenarios 3/4: a locator.waitFor times out after the journey checks
 
@@ -249,14 +209,6 @@ and are not the 60-day rule above going unapplied.
 
 - 2026-12-13 · aeaa949df (batch-a into dev MR !1413) · pipeline 7400, `test:go` (job 88032) · close status -1 want 1008, then `EOF`, after 60.6 s. Passed in pipeline 7408 (jobs 88186, 88342, 88356) on 52a315f2f, which changes only a CI glob, a UI string and their guard tests. First sighting.
 
-## TestAStartRefusedByAPlaintextMatchLogLeavesOldFormatFilesAsTheyWere: POST /api/auth/totp/confirm times out (internal/authe2e)
-
-- 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `test:go` (job 88342) · `context deadline exceeded (Client.Timeout exceeded while awaiting headers)` at harness_test.go:795 after 77.5 s, on a host at load about 37 on 32 cores. The retry (job 88356) passed on the same commit. First sighting.
-
-## TestForgetRendezvousesWithARunningEngine: timed out waiting for evaluation to be underway (internal/engine)
-
-- 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `test:go` (job 88342) · `engine_test.go:300: timed out waiting for evaluation to be underway` after 5.5 s, on a host at load about 37 on 32 cores. The retry (job 88356) passed on the same commit. First sighting.
-
 ## live-smoke: the live table does not refill (5 s) after the rule filter is cleared
 
 - 2026-12-13 · dae290f15 (batch-a into dev MR !1413) · pipeline 7437, `gate:scenarios 3/4` (job 88645) · `page.waitForFunction: Timeout 5000ms exceeded` at live-smoke.mjs:34, waiting for the row count to return after `input.rule` is emptied; the shard took 1,264 s. The retry (job 88664) passed on the same commit. First sighting.
@@ -265,10 +217,6 @@ and are not the 60-day rule above going unapplied.
 
 - 2026-12-14 · 3c29b2831 (batch-b catch-up MR !1419) · pipeline 7506, `lint:script-tests` (job 89281) · `FAIL live_stop_matching ignores-TERM child: dead within limit + 2 s (4062 ms)`; every other check passed. The retry (job 89343) passed on the same commit. First sighting.
 
-## TestExpectedVerdictWithEvidenceIsOneSaveWithBothHalves: 2 saves, want one (internal/api)
-
-- 2026-12-14 · b15f01807 (batch-b into dev MR !1421) · pipeline 7534, `test:go` (job 89925) · `durable_admin_1393_test.go:303: saves during the request = 2, want exactly one flush` after 1.55 s. Not a flake: the flags store's writer saved between the verdict and its permitted record once its 1 s interval had passed (#1705 follow-up); fixed on fix/v080-ci-flakes.
-
 ## LiveTable.svelte.test.ts "does not cost dramatically more than linearly per row" times out (vitest, #1708)
 
 - 2026-12-14 · b15f01807 (batch-b into dev MR !1421) · pipeline 7534, `test:frontend` (job 89926) · `Test timed out in 60000ms` after 108 s: ten mounts of 100 and 800 rows (215e0b4b8's minimum of five) on a loaded runner. Sizes halved and sampling time-bounded on fix/v080-ci-flakes.
@@ -276,10 +224,6 @@ and are not the 60-day rule above going unapplied.
 ## live-roll-rail-fit: "rolling back, the current name is fully in view" reads a scroll still moving (WebKit)
 
 - 2026-12-15 · c776d882 (dev, v0.8.0 promotion !1424) · pipeline of !1424, jobs 90238 and 90291, WebKit · `560+banner: rolling back, the current name (The fall) is fully in view` failed on the first run and passed on retry: the settle check can stop on a scroll that is still moving. Fixed on fix/v080-engine-scenarios (#1735).
-
-## TestBackupRuntimeStopRefusesAnUploadOnALoggedInConnection: SSH handshake times out
-
-- 2026-12-15 · c776d882 (dev, v0.8.0 promotion !1424) · job 90208 / test:go · `backups_serve_test.go:311: login: ssh: handshake failed: ... i/o timeout` in TestBackupRuntimeStopRefusesAnUploadOnALoggedInConnection. First sighting; the SSH handshake timed out on a loaded runner during the promotion pipeline. Retried as job 90259.
 
 ## City.pan1625.svelte.test.ts: both "ends at the stop height" cases fail together (vitest)
 
@@ -306,22 +250,6 @@ none is a real assertion failure. The script now passes the same 20,000 ms
 
 - 2026-12-19 · 39053d55f (fix/v090-audit, MR !1437) · pipeline 7822, `test:frontend:skin-app-tests` (job 93377) · two cases, `Test timed out in 5000ms` each: `docketScene.svelte.test.ts:183`, the case checking each tab carries one canvas, and `frameScope.test.ts:64`, the case checking no frame rule matches anything on the sign-in screen. 2 files of 62, 2 tests of 1,039; the run took 326 s and spawned 62 workers at about 6 s of startup each. Passed on retry (job 93551) on the same commit. Third and fourth sightings of the pattern.
 - 2026-12-20 · 66f1cc53f (batch-a into dev, MR !1445) · pipeline 7889, `test:frontend:skin-app-tests` (job 94293) · four cases, `Test timed out in 5000ms` each, all failing at the same instant: `deckThemeChoice1704.svelte.test.ts:102`, keyboard focus staying on the theme choice while its code loads; `fallLineDetail12d.svelte.test.ts:153`, the detail panel keeping what the stream knows; `floatingScope.test.ts:78`, no rule matching anything on the sign-in screen; and `themeSettings1686.svelte.test.ts:94`, the theme's settings panel appearing and going. 4 files, 4 tests of 1,039. Passed on retry (job 94319) on the same commit. Fifth to eighth sightings, and the ones that found the cause above.
-
-## internal/backupsftp: an SSH banner read times out on a loaded runner
-
-- 2026-12-19 · 39053d55f (fix/v090-audit, MR !1437) · pipeline 7822, `test:go` (job 93552) · `TestFailedAcceptsDoNotAffectConnectionsAlreadyOpen`: `new client 2 got no banner: ... i/o timeout` at `serve_test.go:226`; package 111.8 s. The same job's earlier run passed this test and failed a different one in `internal/api`, and this one passed on retry (job 93620) on the same commit; five runs with `-race -count=5` on the workstation passed at that head. First sighting. Same shape as the `TestBackupRuntimeStopRefusesAnUploadOnALoggedInConnection` heading above -- an SSH handshake or banner read in this package losing its race on a busy host -- but a different test and a different read, so it is logged separately for now.
-
-## internal/authe2e: the whole package panics at the 20-minute limit while a long sleep test is mid-sleep
-
-The package holds tests that deliberately sleep for minutes, to prove an idle
-session and its socket survive. Go's per-package timeout covers the package,
-not the test, so on a runner slow enough that the rest of the package eats the
-budget, the sleeper is simply the test holding the baton when the limit
-arrives. The panic therefore names whichever sleeper was running, not a test
-that is wrong.
-
-- 2026-12-20 · c2b5faf4 (fix/v090-audit) · pipeline 7850, `test:go` (job 93715) · `panic: test timed out after 20m0s`. The pipeline failed and was never retried, so this sighting has no pass on unchanged code of its own. First sighting.
-- 2026-12-20 · 66f1cc53f (batch-a into dev, MR !1445) · pipeline 7889, `test:go` (job 94291) · `panic: test timed out after 20m0s`, with `TestRealRequestsWithinTheIdleLimitKeepTheSessionAndTheSocketAlive` named as the running test at 3m2s, blocked in `time.Sleep` at `wsidle_test.go:156`. Every package that finished before it passed. Passed on retry (job 94318) on the same commit. Second sighting, and the first with a pass to confirm it.
 
 ## LiveTable.svelte.test.ts: the row-render cost ratio lands just over its limit (#728, #1708)
 
