@@ -3917,7 +3917,7 @@
         {/each}
         {#each scene.portTallies as ch (ch.id)}
           <g transform="translate({ch.x} {ch.y})">
-            <rect x={R2(-ch.w / 2)} y="-9" width={ch.w} height="18" rx="9" fill="var(--city-label-fill)" fill-opacity="0.9" stroke="var(--hair)" />
+            <rect x={R2(-ch.w / 2)} y="-9" width={ch.w} height="18" rx="9" fill="var(--city-label-fill)" fill-opacity="0.9" stroke="var(--hair, var(--border))" />
             <text x="0" y="3.5" text-anchor="middle" class="chip-t">{ch.t}</text>
           </g>
         {/each}
@@ -5160,7 +5160,7 @@
   .bcard table.off th,
   .bcard table.ports th {
     padding: var(--space-2) var(--space-4) var(--space-2) 0;
-    border-bottom: var(--stroke-1) solid var(--hair);
+    border-bottom: var(--stroke-1) solid var(--hair, var(--border));
     color: var(--fg-dim);
     font-weight: 600;
     letter-spacing: var(--tracking-04);
@@ -5230,7 +5230,7 @@
   .bcard .allof {
     margin-top: var(--space-6);
     padding-top: var(--space-6);
-    border-top: var(--stroke-1) solid var(--hair);
+    border-top: var(--stroke-1) solid var(--hair, var(--border));
   }
 
   .bcard .linkact.all {
@@ -5266,7 +5266,7 @@
     gap: var(--space-12);
     margin-top: var(--space-8);
     padding-top: var(--space-7);
-    border-top: var(--stroke-1) solid var(--hair);
+    border-top: var(--stroke-1) solid var(--hair, var(--border));
     flex-wrap: wrap;
   }
 
@@ -5712,7 +5712,7 @@
     font: var(--text-100)/1.55 var(--font-mono);
     color: var(--accept);
     background: var(--city-label-fill);
-    border: var(--stroke-1) solid var(--hair);
+    border: var(--stroke-1) solid var(--hair, var(--border));
     border-radius: var(--radius-7);
     padding: var(--space-7) var(--space-9);
     /* Wraps within the composer's fixed 300px width, the same as the 2D

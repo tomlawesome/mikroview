@@ -8785,7 +8785,7 @@
     margin-top: var(--space-5);
     border-radius: var(--radius-2);
     overflow: hidden;
-    background: var(--hair);
+    background: var(--hair, var(--border));
   }
 
   .line-card .protobar i {
@@ -10595,18 +10595,18 @@
 
   /* The router's own decision, beside the router. */
   .trace-chip rect {
-    fill: color-mix(in srgb, var(--accept) 8%, var(--bg-raised));
+    fill: color-mix(in srgb, var(--accept) 8%, var(--bg-elevated));
     stroke: var(--accept);
     stroke-opacity: 0.8;
   }
 
   .trace-chip.refused rect {
-    fill: color-mix(in srgb, var(--alarm) 8%, var(--bg-raised));
+    fill: color-mix(in srgb, var(--alarm) 8%, var(--bg-elevated));
     stroke: var(--alarm);
   }
 
   .trace-chip.unjudged rect {
-    fill: var(--bg-raised);
+    fill: var(--bg-elevated);
     stroke: var(--hair-2);
   }
 
