@@ -83,6 +83,9 @@ takes no issues or pull requests.
 - `Closes #N` goes in the MR description and the commit message. GitLab
   closes only on a merge into the default branch, `dev`; check the issue
   after every merge anyway.
+- `lint:mr-reverts` fails an MR that puts a file back to an old version or
+  deletes one added in the last 30 days (#1771). If that is meant, add
+  `Reverts-file: <path>` to a commit message on the branch.
 - `.gitlab/issue_templates/Work item.md` puts the current plan at the top of
   new issues; fix existing issues as you pick them up.
 - The agent's `glab` config is `~/.config/glab-claude/` (`GLAB_CONFIG_DIR`).
