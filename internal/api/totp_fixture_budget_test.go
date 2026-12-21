@@ -58,7 +58,7 @@ func mintStable(t *testing.T, base string, encoded string, seeded uint64) (strin
 		}
 		rememberTOTPFactor(base, "mia", secret, seeded)
 	}
-	t.Skip("could not mint inside one step after 5 tries")
+	t.Fatalf("a stable mint could not be taken inside one step in 5 tries; the budget check cannot run without one")
 	return "", time.Time{}
 }
 
@@ -72,14 +72,33 @@ func TestTOTPFixtureCodeAcceptedImmediately(t *testing.T) {
 
 func TestTOTPFixtureCodeThreeSignInsInOneWindow(t *testing.T) {
 	base, encoded, seeded := totpStepFixture(t)
-	first, minted := mintStable(t, base, encoded, seeded)
-	codes := []string{first}
-	for i := 1; i < 3; i++ {
-		c, ok := totpFixtureCode(base, "mia")
-		if !ok {
-			t.Fatalf("sign-in %d of 3 inside one window: wanted a code, got none; three sign-ins inside one window must keep working", i+1)
+	// The whole three-mint sequence must sit inside one step, or a later
+	// code can fall outside the window at the fixed minted time. If a
+	// boundary fell anywhere in the sequence, re-seed and start again.
+	var codes []string
+	var minted time.Time
+	stable := false
+	for try := 0; try < 5 && !stable; try++ {
+		secret, err := gauntlet.DecodeTOTPSecret(encoded)
+		if err != nil {
+			t.Fatal(err)
 		}
-		codes = append(codes, c)
+		rememberTOTPFactor(base, "mia", secret, seeded)
+		start := time.Now()
+		codes = codes[:0]
+		for i := 0; i < 3; i++ {
+			c, ok := totpFixtureCode(base, "mia")
+			if !ok {
+				t.Fatalf("sign-in %d of 3 inside one window: wanted a code, got none; three sign-ins inside one window must keep working", i+1)
+			}
+			codes = append(codes, c)
+		}
+		if totpCounterNow(start) == totpCounterNow(time.Now()) {
+			minted, stable = start, true
+		}
+	}
+	if !stable {
+		t.Fatalf("a stable run of three mints could not be taken inside one step in 5 tries")
 	}
 	last := seeded
 	for i, c := range codes {
