@@ -152,7 +152,7 @@ BLOCK="$(printf '%s' "$COMMANDS" | jq -r '
   | "{\n" + . + "\n}"')"
 [ -n "$BLOCK" ] || die "the server returned no commands"
 if [ "${MV_WITHHOLD_ENROL:-0}" = 1 ]; then
-  printf '%s\n' "$BLOCK" | grep -q '^/log info "mikroview-enrol ' || die "the block has no enrol line to withhold"
+  printf '%s\n' "$BLOCK" | grep '^/log info "mikroview-enrol ' >/dev/null || die "the block has no enrol line to withhold"
   BLOCK="$(printf '%s\n' "$BLOCK" | grep -v '^/log info "mikroview-enrol ')"
 fi
 
@@ -180,7 +180,7 @@ redacted() {
   local line shown=0
   while IFS= read -r line; do
     line="${line//$'\r'/}"
-    printf '%s\n' "$line" | grep -qiE 'bad command name|syntax error|expected end of command|unknown parameter|invalid value for|failure:' || continue
+    printf '%s\n' "$line" | grep -iE 'bad command name|syntax error|expected end of command|unknown parameter|invalid value for|failure:' >/dev/null || continue
     holds_token_piece "$line" && continue
     line="${line//"$INGEST_TOKEN"/<ingest-token>}"
     log "${line//"$ENROL_TOKEN"/<enrol-token>}"
@@ -199,7 +199,7 @@ paste_out="$(printf '%s' "$BLOCK" | "$CHR_BOOT" run --timeout 300 --stdin 2>&1)"
   redacted
   die "the console never returned to a prompt after the paste"
 }
-if printf '%s\n' "$paste_out" | grep -qiE 'bad command name|syntax error|expected end of command|unknown parameter|invalid value for'; then
+if printf '%s\n' "$paste_out" | grep -iE 'bad command name|syntax error|expected end of command|unknown parameter|invalid value for' >/dev/null; then
   redacted
   log "routeros-chr-paste: RouterOS refused part of the block"
   exit 1

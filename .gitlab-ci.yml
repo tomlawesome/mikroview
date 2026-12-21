@@ -855,6 +855,7 @@ lint:script-tests:
     - bash scripts/merge-coverprofiles.test.sh
     - bash scripts/routeros-chr-open-mr.test.sh
     - bash scripts/chr-image.test.sh
+    - bash scripts/grep-q-pipe.test.sh
     - bash scripts/ci/install-go.test.sh
     - bash scripts/ci/renovate-notices-commit.test.sh
     - bash scripts/ci/renovate-branch-guard.test.sh
@@ -3755,6 +3756,11 @@ chr-exercise:run:
         # was never even reached.
         result=fail
         summary="the CHR image download failed after 3 attempts (network reset before reaching RouterOS), not the exercise itself"
+      elif grep -q 'no committed sha256' chr-exercise.log; then
+        # Expected once for each new RouterOS release: chr_expected_sha()
+        # refuses an image nobody has recorded a checksum for (#1713).
+        result=fail
+        summary="no checksum is committed for this RouterOS version, so its CHR image was not downloaded -- see docs/routeros-chr-exercise.md, 'A new RouterOS version'"
       elif grep -q 'refused a command:' chr-exercise.log; then
         result=fail
         cmd="$(grep -A1 'refused a command:' chr-exercise.log | tail -n1 | sed 's/^ *//')"
