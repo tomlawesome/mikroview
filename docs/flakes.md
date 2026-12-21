@@ -22,17 +22,6 @@ by hand (`MV_BROWSER`, `scripts/gate-local.sh --browser`).
 
 - 2026-12-18 · 6325992d5 (feat/1765-m5-land) · pipeline 7766, `gate:scenarios 2/4` (job 92542) · `shade 10: over 10 s at rest no animation-frame callback runs -- 2 ran`: two animation frames during ten seconds of rest, where the check allows none. Passed in pipeline 7763 and again on the retry of the same job on the same commit (job 92548). Two stray frames in ten seconds on a busy host is what a shared runner looks like; a check that permits exactly zero cannot tell that from a theme that never settles. First sighting.
 
-## internal/api: a timing-bound test times out on a loaded runner (#1777)
-
-Not one test: three different tests in this package timed out on consecutive
-pipelines of the same branch, each passing on retry on the same commit. The
-package took 392 s, then 606 s, for the same code. Logged together because
-the heading is the pattern -- a loaded runner -- not any one test.
-
-- 2026-12-17 · 997508897 (release/v0.8.0, `dev` plus one docs line) · pipeline 7735, `test:go` (job 91866) · `TestFollowupDurableVerdictWaitsForAStalledVerdictSave/undo`: `a save failed only from waiting on the lock: ... context deadline exceeded` at `followup_durable_test.go:431`; package 392 s. Passed on retry (job 91910) on the same commit. First sighting.
-- 2026-12-18 · a10b76b34 (feat/1765-m5-land) · pipeline 7736, `test:go` (job 91883) · `TestHandleWSFragmentedOversizeIsCutOff`: `failed to get reader: context deadline exceeded` at `ws_readlimit_test.go:82`; package 606 s. Passed on retry (job 91911) on the same commit. The runner's load average was 26 over five minutes and 37 over fifteen at the time. Second sighting.
-- 2026-12-19 · 39053d55f (fix/v090-audit, MR !1437) · pipeline 7822, `test:go` (job 93375) · `TestHandleWSOversizeMessageClosesWith1009`: the helper's login second step answered 401 `invalid code` at `ws_readlimit_test.go:65`, so the test never reached the socket. Not a timeout like the two above, but the same cause: the one-time code is cut to a time window, and a loaded runner can spend longer between generating it and presenting it than the window allows. Passed on retry (job 93552) on the same commit, and five runs with `-race -count=5` on the workstation passed at that head. Third sighting; the pattern now has an issue, #1777.
-
 ## skin-app-tests: the pack's metrics canvas-count test times out (5 s)
 
 - 2026-12-18 · a10b76b34 (feat/1765-m5-land) · pipeline 7736, `test:frontend:skin-app-tests` (job 91885) · `Test timed out in 5000ms` on `metricsScene.svelte.test.ts:157`, the table-view case checking the number of canvases does not grow with the minutes drawn; 1 file of 62, 1 test of 1,039. Passed on retry (job 91912) on the same commit. Same message as the dock-hide heading below and the same 5 s limit, but a different file and case, so it is logged separately until something ties them together. The test lives in the pack, so its limit cannot be raised from here. First sighting.

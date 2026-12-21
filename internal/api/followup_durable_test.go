@@ -352,8 +352,17 @@ func TestFollowupDurableExpectedVerdictKeepsItsAnswer(t *testing.T) {
 // lock, then completes once the stall ends: no deadlock, and no error
 // caused only by waiting.
 func TestFollowupDurableVerdictWaitsForAStalledVerdictSave(t *testing.T) {
+	// A minute, not three seconds (#1777). The second handler starts its
+	// SaveTimeout clock the moment it is called, then sits on the verdict
+	// lock while this test does its own setup -- the 300 ms sleep below, plus
+	// however long a loaded runner takes to schedule the goroutines and reach
+	// b.Release(). On a shared runner that has exceeded three seconds, so the
+	// save failed with "not yet saved" and the test reported the very thing it
+	// exists to rule out: a save that failed only from waiting. Nothing here
+	// wants a short budget -- the deadlock limit below is derived from it, and
+	// is only ever waited out when there really is a deadlock.
 	old := persist.SaveTimeout
-	persist.SaveTimeout = 3 * time.Second
+	persist.SaveTimeout = time.Minute
 	t.Cleanup(func() { persist.SaveTimeout = old })
 
 	cases := []struct {
