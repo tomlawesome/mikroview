@@ -747,6 +747,28 @@ lint:changed-paths-guard:
     - !reference [.git_safe, before_script]
     - python3 scripts/ci-changed-paths-guard.py --git
 
+# #1771: fails a merge request whose branch undoes work its target already
+# has: VERSION going down, a file back at an older version, or a recently
+# added file deleted. A meant one is declared in a commit message
+# (Reverts-file: <path>). GIT_DEPTH 0: it reads the files' history. A dev
+# push has no target to compare with, so this runs on merge requests only.
+lint:mr-reverts:
+  stage: lint
+  tags: [light]
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+  needs:
+    - {job: release_readiness, optional: true}
+  rules:
+    - !reference [.dev-landing, job_rule]
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  variables:
+    GIT_DEPTH: 0
+  script:
+    - apk add --no-cache bash git python3 >/dev/null
+    - !reference [.git_safe, before_script]
+    - git fetch --quiet origin "+refs/heads/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+    - bash scripts/check-mr-reverts.sh "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+
 # #1459: reads docs/flakes.md and goes red on a malformed sighting or a
 # flake at its third sighting with no issue link in its heading. Runs on
 # every MR and dev pipeline, outside the docs-only lane, because the log is
@@ -855,6 +877,7 @@ lint:script-tests:
     - bash scripts/merge-coverprofiles.test.sh
     - bash scripts/routeros-chr-open-mr.test.sh
     - bash scripts/chr-image.test.sh
+    - bash scripts/check-mr-reverts.test.sh
     - bash scripts/ci/install-go.test.sh
     - bash scripts/ci/renovate-notices-commit.test.sh
     - bash scripts/ci/renovate-branch-guard.test.sh
