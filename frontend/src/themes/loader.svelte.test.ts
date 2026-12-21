@@ -156,7 +156,8 @@ describe('a chunk that fails to load', () => {
     applyTheme('tt')
     await settle()
     expect(notice()).toContain('Testy could not be loaded. Showing Atlas II.')
-    expect(attr()).toBeNull()
+    // #1780 6a: showAtlas (#1663) sets data-theme="atlas" instead of removing the attribute
+    expect(attr()).toBe('atlas')
     expect(backdrops()).toBe(0)
   })
 
@@ -252,7 +253,7 @@ describe('while the chunk loads the old theme stays applied (#1704)', () => {
     applyTheme('tt')
     await settle()
     applyTheme('atlas')
-    expect(attr()).toBeNull()
+    expect(attr()).toBe('atlas') // #1780 6a: the default is an attribute value
     applyTheme('tt')
     expect(attr()).toBe('tt') // no await: no loading window
     expect(staged.loading).toBe(false)
@@ -269,7 +270,7 @@ describe('while the chunk loads the old theme stays applied (#1704)', () => {
     await setTheme('tu')
     await settle()
     await preferencesState.flush()
-    expect(attr()).toBeNull()
+    expect(attr()).toBe('atlas') // #1780 6a: the fall back sets atlas
     expect(notice()).toContain('Tutu could not be loaded. Showing Atlas II.')
     expect(backdrops()).toBe(0)
     expect(preferencesState.get('uiTheme')).toBe('tu')
@@ -281,7 +282,7 @@ describe('while the chunk loads the old theme stays applied (#1704)', () => {
     applyTheme('water')
     applyTheme('tt')
     await settle()
-    expect(attr()).toBeNull()
+    expect(attr()).toBe('atlas') // #1780 6a: the fall back sets atlas
     expect(notice()).toContain('Testy could not be loaded. Showing Atlas II.')
   })
 })

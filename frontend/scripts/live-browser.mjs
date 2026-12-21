@@ -640,7 +640,18 @@ export async function dockOut(page) {
   // navigation, then, under a theme, for the dock to be set up, so an
   // unmounted dock is never taken for no dock at all.
   await page.waitForSelector('nav.roll-rail, nav.bottom-bar', { state: 'attached', timeout: 20000 })
-  if (await page.evaluate(() => document.documentElement.hasAttribute('data-theme'))) {
+  // A theme, meaning a theme that is not the default: since #1780 step 6a the
+  // attribute is always there, so its presence no longer tells the two apart.
+  // Atlas has no dock of its own, so waiting 2 s for a data-dock-state that
+  // never arrives would cost that on every call under the default. A null
+  // reads as the default too, so the one window where boot.js has not run yet
+  // costs no more than it did before 6a.
+  if (
+    await page.evaluate(() => {
+      const id = document.documentElement.getAttribute('data-theme')
+      return id !== null && id !== 'atlas'
+    })
+  ) {
     await page.waitForFunction(() => document.documentElement.hasAttribute('data-dock-state'), null, { timeout: 2000 }).catch(() => {})
   }
   const dock = await page.evaluate(() => {

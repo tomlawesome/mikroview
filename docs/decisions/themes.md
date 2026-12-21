@@ -37,10 +37,17 @@ This is the state of 2026-12-12, before step 1 of the order of work.
 ## Decision 1 — selecting a theme: an attribute on the root
 
 The standard pattern: one attribute on the root element, and token
-values keyed on it. `<html data-theme="water">` selects water; no
-attribute is Atlas II, which stays the default. A registry
+values keyed on it. `<html data-theme="water">` selects water, and
+`data-theme="atlas"` selects Atlas II, which stays the default. A registry
 (`frontend/src/themes/index.ts`) lists the themes the app knows. An id
-that is not in the registry is treated as no theme.
+that is not in the registry resolves to the default.
+
+Since #1780 step 6a the attribute is *always* set, the default included:
+`/boot.js` puts `atlas` on before it reads the stored id, and the app's
+switch names the default rather than removing the attribute. A missing
+attribute still resolves to Atlas II — it is missing only before `/boot.js`
+has run, and in a test that clears it. Until then, Atlas was the one theme
+selected by the *absence* of a name.
 
 Each theme also sets `color-scheme` and the page's `theme-color`, so
 browser chrome, scrollbars and form controls follow it.
@@ -725,11 +732,25 @@ release is blocked by it, and no part of it is urgent.
 
 ### 9.4 Atlas II stops being the floor
 
-Today `:root, [data-void]` *is* Atlas II, and decision 1 says no attribute
-means Atlas. Once the scales exist, Atlas's values move into
-`[data-theme="atlas"]` like any other theme's, the floor keeps only what every
-theme shares, and `/boot.js` always sets an attribute, defaulting to `atlas`.
-The sign-in door keeps the void either way (#645).
+Today `:root, [data-void]` *is* Atlas II. Once the scales exist, Atlas's
+values move into `[data-theme="atlas"]` like any other theme's, the floor
+keeps only what every theme shares, and `/boot.js` always sets an attribute,
+defaulting to `atlas`. The sign-in door keeps the void either way (#645).
+
+**Step 6a is done (#1780).** The attribute is now always set and
+`[data-theme="atlas"]` is in the first block's selector list beside `:root`
+and `[data-void]`, so Atlas is selected the way every theme is. `:root` is
+still in that list, and taking it out is #1782: while it is there a pack
+inherits every colour token it does not declare, which is what lets a pack
+ship an override block rather than a complete one (contract rule 16). Removing
+it needs a pack that declares the full set and a check that it does —
+otherwise every token a pack leaves unstated resolves to nothing, silently,
+because nothing in a build resolves custom properties.
+
+One knock-on: `boot.css`'s themed rule is `html[data-theme]`, which at (0,1,1)
+would beat `app.css`'s (0,1,0) for the whole life of the page once Atlas has
+an attribute. It is scoped `:not([data-theme="atlas"])` so Atlas keeps being
+painted by `app.css`, exactly as before 6a.
 
 Atlas stays in the app's own tree. It is not published as a package: nothing
 is gained by putting the app's own default look behind a registry, and a
