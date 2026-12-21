@@ -124,7 +124,9 @@ func eachBackend(t *testing.T, name string, run func(t *testing.T, newBackend fu
 
 func flushDefinitionsForTest(t *testing.T, s *DefinitionsStore) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	// The limit only guards against a hang: 30 s costs nothing on a pass,
+	// while 2 s failed on a busy runner (#1739).
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := s.Flush(ctx); err != nil {
 		t.Fatalf("Flush: %v", err)

@@ -64,7 +64,7 @@ func repExpectStarted(t *testing.T, ch chan string) string {
 	select {
 	case ip := <-ch:
 		return ip
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("timed out waiting for a reputation lookup to start")
 		return ""
 	}

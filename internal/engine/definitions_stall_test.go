@@ -98,7 +98,7 @@ func TestUpsertExpectationDoesNotBlockOnAStuckBackend(t *testing.T) {
 	}
 	defer func() {
 		b.Release()
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		s.Close(ctx)
 	}()
@@ -147,7 +147,7 @@ func TestUpsertExpectationSaveCarriesADeadline(t *testing.T) {
 	}
 	defer func() {
 		close(b.release)
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		s.Close(ctx)
 	}()
