@@ -14,7 +14,7 @@
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { blank, closeParen, dropCalls, lineOf, stripComments, styleRegions, type FileKind } from './tokenFloor.js'
+import { blank, dropCalls, lineOf, stripComments, styleRegions, type FileKind } from './tokenFloor.js'
 
 export type { FileKind }
 export type Measures = { space: number; radius: number; stroke: number; text: number; tracking: number; motion: number }
