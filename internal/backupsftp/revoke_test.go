@@ -143,7 +143,7 @@ func requireSessionClosed(t *testing.T, l *loggedIn) {
 	go func() { l.conn.Wait(); close(waited) }()
 	select {
 	case <-waited:
-	case <-time.After(3 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("the SSH connection stayed open after the server refused the upload")
 	}
 	if _, err := l.conn.NewSession(); err == nil {
@@ -288,7 +288,7 @@ func requireOneWarnNamingDevice(t *testing.T, logs *lockedBuf, device, token str
 		}
 		return n
 	}
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(hangGuard)
 	for count() == 0 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
