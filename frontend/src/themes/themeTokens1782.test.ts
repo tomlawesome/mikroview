@@ -2,8 +2,8 @@
 //
 // #1782 (Atlas stops being the floor), specification section 7: with `:root` out of Atlas's token block, a theme that
 // declares fewer tokens than app.css lists leaves the page with colours that resolve to nothing. The built-in themes
-// are held to the full set against app.css itself (so water, which has no block of its own, is caught, and so is any
-// later built-in theme); the installed pack is held to it against its own stylesheets. Runs through vitest's own
+// are held to the full set against app.css itself: water shares Atlas's rule, so this catches water dropping out of it,
+// and any later built-in theme whose own block falls short; the installed pack is held to it against its own stylesheets. Runs through vitest's own
 // plug-in, so it sees the registry the app gets (as skinPresent1765.test.ts does). The pack leg runs only where the
 // package is reachable (or MV_PACK_SOURCE names its source folder); elsewhere it is skipped, not failed.
 

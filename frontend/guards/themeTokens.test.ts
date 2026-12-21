@@ -7,7 +7,7 @@
 // name no real theme pack. The same list is checked against the installed pack in src/themes/themeTokens1782.test.ts.
 
 // @vitest-environment node
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -162,7 +162,7 @@ describe('checkTheme', () => {
   })
 
   describe('empty', () => {
-    it.each(['', ' ', 'initial', 'INITIAL', 'Inherit', 'unset', 'revert', 'revert-layer', 'Revert-Layer', 'initial !important'])(
+    it.each(['', ' ', 'initial', 'INITIAL', 'Inherit', 'unset', 'revert', 'revert-layer', 'Revert-Layer', 'initial !important', 'initial ! important'])(
       'a value of %j has no value',
       (v) => {
         const f = check(`[data-theme="x"] { --a: ${v}; --b: 2; }`)
@@ -333,6 +333,11 @@ describe('readSheets', () => {
       'sub/ok.css': 'o',
     })
     expect(readSheets(dir).map((s) => s.path)).toEqual(['keep.css', 'sub/ok.css'])
+  })
+  it('does not follow a linked folder, so a loop of links ends', () => {
+    const dir = folder({ 'a.css': 'a', 'sub/b.css': 'b' })
+    symlinkSync(dir, join(dir, 'sub', 'loop'))
+    expect(readSheets(dir).map((s) => s.path)).toEqual(['a.css', 'sub/b.css'])
   })
   it('ignores other extensions', () => {
     const dir = folder({ 'a.css': 'a', 'a.scss': 'x', 'a.css.map': 'x', 'a.txt': 'x', 'a.json': 'x', 'css': 'x' })

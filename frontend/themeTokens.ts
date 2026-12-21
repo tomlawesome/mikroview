@@ -8,7 +8,7 @@
 // a page with undeclared tokens renders without anything else noticing.
 //
 // Imports only node modules and a type from vite, so the config can load it before anything is built.
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Plugin } from 'vite'
 
@@ -94,7 +94,7 @@ function declarations(body: string): Rule['decls'] {
     if (at < 0) continue
     const name = part.slice(0, at).trim()
     if (!name.startsWith('--')) continue
-    decls.push({ name, value: part.slice(at + 1).replace(/!important\s*$/i, '').trim() })
+    decls.push({ name, value: part.slice(at + 1).replace(/!\s*important\s*$/i, '').trim() })
   }
   return decls
 }
@@ -212,15 +212,14 @@ export function checkTheme(required: string[], floor: string[], sheets: Sheet[],
   return out
 }
 
-/** Every *.css under `dir`, text included, sorted by its path relative to `dir`. Throws when `dir` does not exist. */
+/** Every *.css under `dir`, text included, sorted by its path relative to `dir`. Linked folders are not followed. Throws when `dir` does not exist. */
 export function readSheets(dir: string): Sheet[] {
   const sheets: Sheet[] = []
   const walk = (abs: string, rel: string) => {
     for (const entry of readdirSync(abs, { withFileTypes: true })) {
       const path = join(abs, entry.name)
       const here = rel ? `${rel}/${entry.name}` : entry.name
-      const isDir = entry.isDirectory() || (entry.isSymbolicLink() && statSync(path, { throwIfNoEntry: false })?.isDirectory())
-      if (isDir) {
+      if (entry.isDirectory()) {
         if (entry.name !== 'node_modules' && !entry.name.startsWith('.')) walk(path, here)
       } else if (entry.name.endsWith('.css') && entry.name !== '.css') {
         sheets.push({ path: here, text: readFileSync(path, 'utf8') })
