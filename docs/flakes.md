@@ -6,12 +6,21 @@ symptom`. The third sighting under a heading gets an issue, linked from
 the heading; fixing the cause deletes the heading. Rule and format:
 testing-and-ci skill (owner, 2026-09-08).
 
+A heading with no sighting in 60 days comes out as well (owner, 2026-12-21).
+This log counts sightings toward the third; it is not an archive. A check that
+flaked once and has run clean for three months is not a flake under
+investigation, and a sighting that old should not count toward a threshold
+reached today -- two failures a hundred days apart are not one episode. Git
+history keeps what was recorded.
+
 CI stopped running Firefox and WebKit on 2026-12-18 (owner: "NO FIREFOX AND
 WEBKIT CHECKS"); `gate:scenarios:quarantined` runs Chromium. Headings and
 sightings below that name Firefox, WebKit or `gate:scenarios:firefox` are
 from before that and are kept as recorded. No CI job now exercises those
 scenarios under that engine: a new sighting there can only come from a run
-by hand (`MV_BROWSER`, `scripts/gate-local.sh --browser`).
+by hand (`MV_BROWSER`, `scripts/gate-local.sh --browser`). They are kept
+despite being stale, so the six `stale` warnings naming WebKit are expected
+and are not the 60-day rule above going unapplied.
 
 
 ## The theme leg's controls scenario: "the drawn ground changed"
@@ -127,57 +136,9 @@ by hand (`MV_BROWSER`, `scripts/gate-local.sh --browser`).
 
 - 2026-10-02 · 8759b3ac (dev, v0.7.0 audit head) · local `scripts/gate-local.sh --browser webkit --shards 4`, first full run, shard 1/4 · `page.reload: WebKit encountered an internal error` while waiting for `networkidle`, from `session()` (`live-browser.mjs:1059`), before any check ran. A different symptom from the `goTo("Stream")` heading below. A third WebKit run of shard 1/4 on the same commit passed it.
 
-## live-journey: Next at Paste is replaced before reachFinish can click it
-
-- 2026-10-02 · 4e365d14 (feature/1360-blocklist-builder, !1130) · pipeline 1948, `gate:scenarios 3/4` (job 29290) · `reachFinish` timed out clicking a disabled Next that was then detached. Likely a race already on dev: Run setup… places the walk on the sign-in ledger (Next shown), then Wizard.svelte re-places it on a fresh read (#1404) straight onto Finish, after the scenario has already chosen the Next route. Shard 3/4 passed 27/27 on 0a189b34 locally (`scripts/gate-local.sh --shard 3/4`).
-
-## live scenarios: the second-factor step refuses a fresh code in every shard at once
-
-- 2026-10-01 · 6ecdc169 (fix/1386-journey-review, !1129) · pipeline 1932, `gate:scenarios 1/4`–`4/4` (jobs 28871–28874) · `the second-factor step refused a fresh code from MV_TOTP_SECRET` in all four shards, each at its first sign-in. The commit only reworded DESIGN.md over 070cb2ee, which passed every shard in pipeline 1928; the four retried jobs (28992–28995) passed on the same commit. Four shards failing together points at the host (clock or load) rather than any one scenario.
-## live-nav-bottom-bar: the docked handle renders beside the bottom bar
-
-- 2026-10-01 · b30f3aec (chore/deps-2026-10-01, !1128) · pipeline 1901, `gate:scenarios 3/4` (job 28163) · `the docked handle does not render either -- the bar replaces both` failed; the rest of the scenario passed. The branch changes only jsdom (unit tests) and GitHub Actions pins, nothing a real browser loads; dev passed it in pipeline 1898 and the retried job 28310 passed on the same commit.
-
-## coverage-floor: internal/baseline's coverage drops under full-suite load
-
-- 2026-09-27 · dee367fa · fix/1290-postgres-coverage, local `go test ./... -coverprofile`, no -race, host busy with other agents · `internal/baseline: got 88.6%, floor 90%`; `go test ./internal/baseline/...` alone read 90.7% three times running. Coverage that moves with load means a timing-dependent path in its tests; the ratchet can go red on it.
-
 ## coverage-floor: internal/seen coverage drops under its 85% floor
 
 - 2026-10-28 · 140706aa · pipeline 3113 / test:go (job 40945) · internal/seen read 85.0%, under its 85% floor, on a branch that changed only .gitlab-ci.yml and supply-chain/pins-policy.json; rerun job 41154 read 85.5%. First sighting.
-
-## TestTheUnlockSweepSurvivesAPanicInOneTick: the sweeper never ran again after a tick panicked
-
-- 2026-09-26 · 442bc4f5 (feature/1331-recovery-codes, local) · `go test
-  ./...` full-suite run alongside every other package, host otherwise busy
-  · `the sweeper never ran again after a tick panicked` -- the test's own
-  5-second deadline expired before `s.Vault.Locked()` went true. The
-  branch touches `internal/api/auth.go`, `server.go` and two test files,
-  none of it router-backup-vault code; a lone re-run of `go test
-  ./internal/api/...` immediately afterward passed clean. First sighting.
-
-## security:gosec: killed mid-scan, exit 137, no findings written
-
-- 2026-09-22 · 9b17fa39 (fix/chr-log-changed-paths) · pipeline 1461, job 19810
-  · `ERROR: Job failed: exit code 137` after 409s, with gosec still logging
-  `Checking package: main` and no `gosec.sarif` produced (`No files to
-  upload`). 137 is SIGKILL, so the scan was killed rather than finding
-  anything. The branch changes a CI path list and a shell test, which a Go
-  scan cannot reach. Retried on the same commit as job 19842: passed in 293s.
-  The runner host was also running the CHR exercise (pipeline 1451) and two
-  other pipelines around that time. First sighting.
-
-## live-city-stops: session() times out waiting for #main-content
-
-- 2026-09-24 · 8216621a (dev) · remote gate on mikroview-runner, 4 shards ·
-  `TimeoutError: locator('#main-content')` at `live-browser.mjs:1028` from
-  `live-city-stops.mjs:20`, before any check ran or printed. Reproduced alone
-  under WebKit 3/3 clean (sign-in and first render in 21-32s each) and under
-  Chromium 2/2 clean. Not reproduced in isolation. The same gate run also hit
-  a WebKit-only `page.reload: WebKit encountered an internal error` on
-  `live-city-reach.mjs` (see the heading below), the same class of fault
-  gate-local.sh's own header already documents for four concurrent WebKit
-  shards. First sighting.
 
 ## live-city-reach: page.reload throws a WebKit internal error
 
@@ -193,12 +154,6 @@ by hand (`MV_BROWSER`, `scripts/gate-local.sh --browser`).
   notes from a four-parallel-shard run on 2026-09-22 (its `--shard` comment).
   First sighting under this heading.
 
-## live-watchers-editor: the cloned shipped watcher's row has no open drawer
-
-- 2026-09-22 · c6397ffe (dev) · local shard 4/4 under Firefox, first deliberate Firefox run of this shard · `FAIL the copy is already expanded, ready to be edited` at `live-watchers-editor.mjs:344` -- the sibling check 66 lines below the 2026-09-21 sighting's, same clone, same drawer-not-open shape. Every check before it passed. The immediately following Firefox run of the same shard on the same commit passed this scenario, and two Chromium runs of it passed, so the engine is not the cause. Second sighting.
-
-- 2026-09-21 · 83609eae (dev, base of batch/v061-wave-4) · local 4-shard Firefox gate run by the #1314 sub-agent · `FAIL the copy opens into the conditions editor, ready to be changed` at `live-watchers-editor.mjs:278` -- the "Port scan (copy)" row appeared after Clone, but its `.drawer` count read 0 when checked straight after the row became visible; every other check passed. The run was on an otherwise idle worktree and the change under test (service-worker registration) does not touch the watchers bench; the same commit passed the scenario in pipeline 1386 (!1078, `gate:scenarios`).
-
 ## live-city-reach: Escape does not restore the exact pan position (#1624)
 
 - 2026-09-16 · 83b35730 (feature/m16-upgrade-guard-and-401, !1054) · pipeline 1168, `gate:scenarios 1/4` · `Escape restores the exact pan position (13.4 -> 19.3)` -- the mini-map viewport read 19.3 after the 900 ms settle instead of the 13.4 it started at; every other check in the scenario passed. The branch is backend-only (persist schema, a 401 header, `-backup`); the same scenario passed three times in a row locally at ebbce549, which contains that branch.
@@ -208,112 +163,20 @@ by hand (`MV_BROWSER`, `scripts/gate-local.sh --browser`).
 - 2026-12-08 · cb1023fe (chore/1525-live-helpers) · local `scripts/gate-local.sh --shards 4`, Chromium, shard 1/4 · `Escape restores the exact pan position (10.1 -> 9.7)`, every other check in the scenario passed. The host's load average was about 38 near the end of the run. The next full run, at e0a1a00b, passed; the only change between them is the group list in `live-engine-room.mjs`.
 - 2026-12-13 · dae290f15 (batch-a into dev MR !1413) · pipeline 7437, `gate:scenarios:quarantined` (job 88647, allowed to fail) · `FAIL Escape restores the exact pan position (36.2 -> 33.6)`.
 
-## live-topography-trace-list: a keyboard re-trace lands on no row
-
-- 2026-09-14 · 4a4655b2 (feature/wizard-upgrade-safety) · pipeline 1101, `gate:scenarios 4/4` · `the list stays open across a keyboard re-trace` and `the second row is now the traced one (-1)` -- `onIndex` came back `-1`, so the re-trace selected nothing rather than the wrong thing. The branch touches no topography code at all; `dev` passed the same scenario at e4296ef3 (pipeline 1100) an hour earlier, and the same branch passed it at bef16483 (pipeline 1102) with only banner-text and wizard changes in between.
-- 2026-10-11 · 5423a1c7 (feat/1202-gauntlet, manual `scripts/gate-remote.sh --shards 4`) · shard 4/4 · the same two checks, `onIndex` `-1` again. The branch's changes since 91584d9d, which passed this scenario on the same host hours earlier, touch no topography code (auth fixes, gauntlet v0.4.2, live-script helpers).
-
-## live-topography-port-trace: waitForSelector(.note-t) times out (10 s) after other scenarios
-
-- 2026-09-09 · 274276e8 (feature/m11-rounds-2, local) · 15-scenario batch (live-city-*, live-watchlist-*, live-topography-edges, this one, ...), scenario 11/15 · `page.waitForSelector: Timeout 10000ms exceeded` waiting for `[data-card="topography"] .note-t` at `live-topography-port-trace.mjs:276`; every check up to it passed. Ran clean against a fresh instance with no baseline feed and no preceding scenarios, same commit.
-- 2026-09-09 · b41bd1f1 (feature/m11-rounds-2, local) · same 15-scenario batch, same position, after merging work/1053-rib-hook · same `.note-t` timeout at the same line; ran clean standalone again immediately after, at 2abaaa0e.
-
-## live-rule-regex: goTo times out (10 s) on the runner
-
-- 2026-09-08 · 3fb82271 (!1002) · pipeline 763, gate:scenarios 3/4 · `page.waitForFunction: Timeout 10000ms exceeded` at `live-browser.mjs:385` from `live-rule-regex.mjs:32`; the other 20 scenarios in the shard passed. Same family as #1011 (goTo never settles under runner load).
-- 2026-09-08 · 237d4d84 (!1003) · pipeline 770, gate:scenarios 3/4 · `exited 1 without printing a result`; pipeline 773 on the same branch (one merge later, City.svelte only) passed it. 770's gate stage overlapped 773's on the same runner host.
-
-## live-rule-regex: "a fresh pattern after a refusal evaluates normally" fails on a loaded runner
-
-Separate from the `goTo` heading above -- the same scenario, but a real
-assertion rather than an infrastructure timeout, so it is recorded on its
-own rather than swelling that entry's count.
-
-- 2026-09-13 · 91315101 (!1043) · pipeline 1043, gate:scenarios 3/4 · `FAIL a fresh pattern after a refusal evaluates normally`. The check types a cheap pattern after a refusal and asserts, after a fixed `waitForTimeout(1200)`, that the toggle no longer reads "refused". The scenario's own comment at `live-rule-regex.mjs:88-90` says why it has to guess a duration: "evaluating and idle are DOM-indistinguishable, so this negative assertion still needs a real pause rather than a wait it cannot express". Under runner load the worker's debounce outruns the 1200 ms. Ran three times against fresh instances at this exact commit and passed every time; the branch cannot reach it either, its diff being flag verdict/note plumbing with `ruleMatcher.ts` and `ruleMatcher.worker.ts` untouched.
-
-## live-flags-watchlist: the reconnaissance row never appears (5 s)
-
-- 2026-09-08 · 70d828ec (dev) · pipeline 775, gate:scenarios 2/4, job 8448 · `locator.waitFor: Timeout 5000ms exceeded` at `live-flags-watchlist.mjs:130` waiting for `tr.frow.mem` for 192.168.1.61 with text "Internal reconnaissance"; 776's job 8473 ran the same shard on the same commit and passed it.
-- 2026-09-09 · e0c2f251 (dev) · pipeline 800, gate:scenarios 2/4, job 8848 · same `locator.waitFor` 5000 ms timeout at `live-flags-watchlist.mjs:130` for 192.168.1.61 "Internal reconnaissance"; pipeline 801 on the same commit passed.
-
-## live-verdicts: undo never puts the chips back (5 s)
-
-- 2026-09-08 · 9b6ce0b7 (!1004) · pipeline 787, gate:scenarios 4/4, job 8650 · `locator.waitFor: Timeout 5000ms exceeded` at `live-verdicts.mjs:136` waiting for `button.v.checked` to come back on 198.51.100.104's row after clicking undo; every check before it passed, including the ⚑ count going down from 16. Reproduced nothing locally at the same commit: the same shard in the same order reached the same count of 16 and passed, as did the scenario on its own and once more with every core pinned. The batch's diff cannot reach it -- the only file it touches anywhere near this is FilterBar.svelte, and FilterBar is imported by Deck.svelte alone, not by the flags table. Suspected, not observed: `flagsState.refresh()` replaces `list` wholesale every 5 s (App.svelte's STATS_REFRESH_MS) while `undoVerdict` holds a reference to the flag it took before awaiting the DELETE, so a poll landing inside that round trip would leave the reconciliation writing to a detached object and the row still stamped.
-
-## live-settings-doors: goTo("Settings") times out (10 s) on the runner
-
-- 2026-09-08 · 70d828ec (dev) · pipeline 775, gate:scenarios 3/4, job 8449 · `goTo("Settings") timed out waiting for card "engineroom"`, `offsetFromDeckTop: 1440` (card mounted, roll never reached it — #1011's shape, the opposite sign to live-memory-slider's), at `live-browser.mjs:385` from `live-settings-doors.mjs:27`; 776's 3/4 (job 8474) passed on the same commit.
-- 2026-10-03 · 2b2089de (dev, v0.7.0 audit head) · local `scripts/gate-local.sh --browser webkit --shard 3/4`, rerun of the shard · `page.reload: WebKit encountered an internal error` waiting for networkidle, at `live-browser.mjs:1065` from the scenario's own `session()` call (`live-settings-doors.mjs:22`), before any check ran, so no verdict was printed. The full four-shard WebKit run on the same commit just before had passed it. Same WebKit reload signature as the `live-decommission`, `live-city-reach` and `live-blocklist-tail` entries. Second sighting.
-
-## live-watchlist-manage: the fenced button never reads "learn again"
-
-- 2026-09-10 · 4d37f0cf (!1026) · pipeline 977, gate:scenarios 4/4 · `FAIL the same button now reads learn again` at `live-watchlist-manage.mjs:216`; the preceding check ("fence now turns the chip to fencing") passed, so the fence itself landed and only the button's relabel was missing. Ran three times standalone at the same commit against a fresh instance: passed every time. The batch's diff cannot reach it -- it touches no frontend file at all, and nothing in the watchlist's own request path.
-
-## live-decommission: goTo("Stream") times out (10 s) on the workstation
-
-- 2026-09-09 · 4f17d079 · work/460-ui, local, standalone · `goTo("Stream") timed out waiting for card "live"`, `offsetFromDeckTop: -105` (card mounted, the roll overshot it — #1011's shape) at `live-browser.mjs:444` from the scenario's own `session()` call, before a single check ran; the same command on the same tree passed immediately after, and three further standalone runs passed. Same family as the `live-rule-regex` and `live-settings-doors` entries above: `goTo` never settles, on a host with other work on it.
-
-## live-policy: before any push, the popover says an empty table instead of "no table has been pushed"
-
-- 2026-09-10 · 135615f6 (!988, pins-policy dates only) · pipeline 880, gate:scenarios 1/4 · `FAIL before any push, the popover says no table has been pushed -- not an empty table`; four pipelines shared the runner
-
 ## test:go: flushForTest and a backupvault race time out on a loaded runner
 
 - 2026-09-16 · 65fadaab (feature/1247-upgrade-fixtures-postgres, !1063) · pipeline 1180, test:go job 14963 · `internal/flags` ×4 (`TestSizedExpectationPersistenceRoundTrip`, `TestPermittedRecordSurvivesReload`, `TestClearedCountSurvivesReload`, `TestSetVerdictPersistsAndSurvivesReload`: `flushForTest: context deadline exceeded`) and `internal/backupvault` `TestUnlockRacingRemovePassphraseDoesNotRevive` (`returned <nil>, want ErrNoPassphrase`); `internal/api` took 214 s. Pipeline 1179's gate:image build was running alongside. Retry 14983 on the same commit passed.
 - 2026-11-28 · 7e0cae11 (!1311, batch-a into dev) · CI pipeline 5755, `test:go` (job 70247) · `TestRememberedVerdictSurvivesReload`: `verdict_memory_test.go:140: flushForTest: context deadline exceeded`, then the late write failed its rename into the removed temp dir. Locally on the same commit it passed 40 runs alone and 8 runs of the whole package with `-race`.
-
-## live-log-every-rule: goTo("Log every rule") times out (10 s) on the runner
-
-- 2026-09-16 · 51dc2834 (chore/deps-2026-09-16, !1062) · pipeline 1179, gate:scenarios 3/4, job 14955 · `timed out waiting for card "log-every-rule"` with the card present in the deck at offset 3600. **Not a flake:** the retry (job 14984) failed identically and the fault reproduced locally under Playwright 1.63 alone — a `scrollend` from an interrupted roll ended the new roll early. Fixed in #1248 (Deck: scrollend only ends a roll once the deck has arrived). Kept here so the symptom is findable.
-
-## TestRunMigrateDataEndToEnd: refuses a destination it just emptied
-
-- 2026-09-14 · b0cf5bb1 (feature/wizard-upgrade-safety, local, `go test ./...`) · full-suite run · failed once; 23 reruns at the same commit (`go test . -count=3` and `-run TestRunMigrateDataEndToEnd -count=20`) all passed. Two agents were running the suite on this workstation at the same time.
-  **What the symptom is not:** the reported line, `new-data is not empty (6 entr(y/ies))`, is the test's own second `runMigrateData` call being refused, which is exactly what it asserts — it is expected output, not the failure. The real failing assertion was not captured, so this entry records a sighting and nothing more. The test writes under `t.TempDir()`, so a path collision with the peer run is not the explanation either. Capture the full `--- FAIL` block next time before concluding anything.
-
-## live-account-menu: the foot has no uptime segment
-
-- 2026-09-10 · 751acc43 (dev) · pipeline 891, gate:scenarios 1/4, job 10361 · `FAIL the foot carries uptime as days and hours -- got "0.4.0+g751acc43… · AGPL-3.0"`: the line rendered without its `· up N d N h` tail; pipeline 893 on the same commit passed the shard.
-
-## CamBeaconTests.test_beacon_refires_after_the_period_elapses: cam-porch's beacon line count comes back 2
-
-- 2026-09-19 · df4ba9af (fix/v060-audit, local `python3 -m unittest scripts.seed_demo_test`) · full-file run, this the only failure · `AssertionError: 2 != 1` on `len(cam_beacon_lines)`. `lines_for_round40`'s DNS-beacon block (`scripts/seed-demo.py` ~1169) fires deterministically off `elapsed // CAM_BEACON_SECONDS`, but an earlier, unrelated block in the same function can independently emit a second line matching the test's own filter (cam-porch's mac plus `r40-iot-srv-dns`): it calls `random.choice([("r40-iot-srv-dns", 53), ("r40-iot-srv-ntp", 123)])` for a random `iot`-zone host, so whenever that random pick lands on cam-porch and `r40-iot-srv-dns` together, the count goes to 2. **Root cause confirmed, not just suspected:** the test seeds nothing and reads the shared `random` module, which Python seeds from OS entropy fresh in every process -- `CamBeaconTests` run completely alone (`python3 -m unittest scripts.seed_demo_test.CamBeaconTests`, nothing else in the process) still failed 2 of 20 runs, so this has nothing to do with test order or other tests' random draws; it is a roughly 1-in-10 chance on any given process regardless of what else runs. (An earlier note here blamed #1272's new tests shifting shared state -- ruled out by this isolation run; kept as a correction rather than deleted per this file's own header about superseded reasoning.)
-- 2026-09-20 · 8f2c1f54 · agent/v061-lows-scripts worktree, local `python3 -m unittest scripts.seed_demo_test` · same `2 != 1`, about one full run in three or four. Second sighting; the cause above is confirmed, so the fix went in with this sighting rather than waiting for a third: `CamBeaconTests.setUp` now calls `random.seed(40)`, so the unrelated iot->dns roll lands the same way every run (25 of 25 runs green after). The beacon itself is cadence-driven, so seeding changes nothing about what the test proves.
-
-## live-topography-port-trace: the picker offers no port chips on first read
-
-- 2026-09-20 · 72965118 (fix/v060-audit, !1069) · pipeline 1307, gate:scenarios 4/4 (job 17183) · `FAIL the picker offers a port the window carried ()` and `the picker offers a port only a rule names`, both with an empty chip list, every check before them passed. The script waits for the `.pill.p.edit` bar (`live-topography-port-trace.mjs:337`) and reads its `.ports .chip` children in the same beat, so the chips can still be a render behind the bar. The commit changed docs/flakes.md only. Pipeline 1309 on a later head is the re-run. First sighting under this heading; the `.note-t` timeout above is the same scenario at a different check.
-
-## live-city-river: wg0's bridge chip is not there on first read
-
-- 2026-09-20 · 36494631 (fix/v060-audit, !1069) · pipeline 1308, gate:scenarios 1/4 (job 17205) · `FAIL wg0's bridge says its state was never pushed (chips: )` -- an empty chip list, every check before it passed. `live-city-river.mjs:87` reads `.city text.chip-t` with no wait after the river checks. The commit changed one advice string in fleet.ts and two comments. Pipeline 1309 on a later head is the re-run. First sighting.
-- 2026-10-01 · ac7de401 (dev, after merging !1127) · pipeline 1927, `gate:scenarios 1/4` (job 28727) · same check, same empty chip list. !1127 changes the upgrade-reload path and sign-out handling, nothing the city's chips read; !1127's own pipeline 1919 passed this scenario on 38fb2389. Second sighting.
-
-## frontend state.svelte.test.ts: "costs about the same to append" (#1304 E2) timing test
-
-- 2026-09-26 · 18eb8dad · fix/1362-enrol-403, local `npx vitest run`, this host under nine parallel agents · the append-cost comparison failed in the full run and passed alone on the same commit. The branch touches api.ts and auth state, not the store the test measures. Like the syslog ratio test, it compares elapsed time, so it reads host load. First sighting.
 
 ## frontend: City.svelte.test.ts and perf-compare.test.mjs time out together under full-suite load
 
 - 2026-10-01 · e46f7cf5 base, local lockfile-only change · chore/deps-2026-10-01, local `npm test -- --coverage`, jsdom bumped to 30.1.1 in frontend/package-lock.json, no source change · three failures in one run: `scripts/perf-compare.test.mjs`'s shared `@testing-library/svelte` `beforeEach` hook hit its 10s timeout, and two `City: brightness by baseline` tests (`throbs the arrived-at building's own outline...`, `writes \`expected\` through the register...`) hit the 20s test timeout. `npx vitest run src/components/City.svelte.test.ts scripts/perf-compare.test.mjs` alone passed all 115 immediately after, and a full second `npm test -- --coverage` run passed all 3558 tests clean. The commit touches only frontend/package-lock.json and THIRD-PARTY-NOTICES.md, neither of which City.svelte, perf-compare.ts or testing-library's setup read. First sighting.
 
 - 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `test:frontend` (job 88343) · `City.svelte.test.ts` "works from any city stop, not just one" hit the 20 s test timeout, alone this time (perf-compare passed); `CityReachCompose.test.ts` "is byte-identical for the same blocked strand" hit the 10 s hook timeout in the same run. The runner host's load was about 37 on 32 cores. The retry (job 88357) passed on the same commit.
-## live-city-declared: the zones stop does not redraw the declared lane
-
-- 2026-10-03 · b6427ac1 (dev) · local `scripts/gate-local.sh --browser firefox --shards 4`, shard 1/4 · `FAIL the zones stop still draws a card for the declared lane (null)` and `declared quiet, the zones card is no longer drawn dark (null)`; every other check passed. A rerun of shard 1/4 alone under Firefox on the same commit passed this scenario. First sighting.
-
-## live-before-router-lookup: the popover does not open within 5 s
-
-- 2026-10-03 · b6427ac1 (dev) · local `scripts/gate-local.sh --browser firefox --shard 1/4` (the rerun above) · `page.waitForSelector: Timeout 5000ms exceeded` waiting for `.popover` at `live-before-router-lookup.mjs:69`, after its first two checks passed. The same scenario passed in the four-shard Firefox run just before. First sighting.
-
 ## live-history-control: goTo("Stream") times out with the card off-screen
 
 - 2026-10-03 · b6427ac1 (dev) · local `scripts/gate-local.sh --browser webkit --shards 4`, shard 2/4 · `goTo("Stream") timed out waiting for card "live"` from `remount()` at `live-history-control.mjs:133`: the card existed but sat at `offsetFromDeckTop: -2880`, so the deck never rolled it into place. Every check before it passed. A rerun of shard 2/4 alone under WebKit passed 26/26. First sighting with this symptom (an earlier sighting, 2026-09-08, pipeline 770, exited 1 without printing a result or any detail).
 - 2026-11-18 · b5ce741c (batch-b audit head) · local `scripts/gate-local.sh --browser webkit --shards 4`, shard 2/4 · `goTo("Stream") timed out waiting for card "live"`, `offsetFromDeckTop: -2160`; exited 1 without a result. The two full WebKit runs at 9545c47a the same day passed it. Second sighting with this symptom.
-
-## live-topography-card-placement: the Topography rail button is not clickable within 30 s
-
-- 2026-10-03 · b6427ac1 (dev) · local `scripts/gate-local.sh --browser webkit --shards 4`, shard 4/4 · `page.click: Timeout 30000ms exceeded` on `.rail-name >> text=Topography` at `live-topography-card-placement.mjs:315`, after its first three checks passed. A rerun of shard 4/4 alone under WebKit passed 27/27. First sighting.
 
 ## live-blocklist-tail: page.reload throws a WebKit internal error
 
