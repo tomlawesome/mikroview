@@ -2,14 +2,15 @@
 
 package api
 
-// #1777 (third sighting): totpFixtureCode must mint a code that is still
-// valid one full TOTP step after it was minted, because a loaded CI
-// runner can spend a step between minting a code and presenting it. A
-// code minted at the oldest step the server accepts goes stale after one
-// step and the login answers 401 "invalid code". These tests check the
-// helper against gauntlet.VerifyTOTP at a time they control, so nothing
-// sleeps. The step is 30s and VerifyTOTP accepts one step either side of
-// now; any counter at or below lastUsedCounter is refused (replay guard).
+// #1777 (third sighting): a sign-in must not spuriously fail when a TOTP
+// step elapses between minting a code and presenting it. The design:
+// totpFixtureCode mints at the oldest step the server accepts, which
+// keeps three codes per 30s window (several tests sign in three times in
+// one window), so a code can go stale after one step; loggedInClient
+// retries the second step once with a freshly minted code. These tests
+// check that against gauntlet.VerifyTOTP at a time they control, so
+// nothing sleeps. VerifyTOTP accepts one step either side of now and
+// refuses any counter at or below lastUsedCounter (replay guard).
 
 import (
 	"testing"
@@ -61,15 +62,6 @@ func mintStable(t *testing.T, base string, encoded string, seeded uint64) (strin
 	return "", time.Time{}
 }
 
-func TestTOTPFixtureCodeSurvivesOneStepOfDelay(t *testing.T) {
-	base, encoded, seeded := totpStepFixture(t)
-	code, minted := mintStable(t, base, encoded, seeded)
-	later := minted.Add(totpTestStep)
-	if _, ok := gauntlet.VerifyTOTP(encoded, code, later, seeded); !ok {
-		t.Fatalf("a code minted at %s was wanted to still verify one step (%s) later, but VerifyTOTP refused it (the server would answer 401 invalid code)", minted.UTC().Format(time.RFC3339), totpTestStep)
-	}
-}
-
 func TestTOTPFixtureCodeAcceptedImmediately(t *testing.T) {
 	base, encoded, seeded := totpStepFixture(t)
 	code, minted := mintStable(t, base, encoded, seeded)
@@ -78,25 +70,48 @@ func TestTOTPFixtureCodeAcceptedImmediately(t *testing.T) {
 	}
 }
 
-func TestTOTPFixtureCodeTwoCallsMintTwoUnusedCodes(t *testing.T) {
+func TestTOTPFixtureCodeThreeSignInsInOneWindow(t *testing.T) {
 	base, encoded, seeded := totpStepFixture(t)
 	first, minted := mintStable(t, base, encoded, seeded)
-	second, ok := totpFixtureCode(base, "mia")
+	codes := []string{first}
+	for i := 1; i < 3; i++ {
+		c, ok := totpFixtureCode(base, "mia")
+		if !ok {
+			t.Fatalf("sign-in %d of 3 inside one window: wanted a code, got none; three sign-ins inside one window must keep working", i+1)
+		}
+		codes = append(codes, c)
+	}
+	last := seeded
+	for i, c := range codes {
+		matched, ok := gauntlet.VerifyTOTP(encoded, c, minted, last)
+		if !ok {
+			t.Fatalf("sign-in %d of 3 inside one window: wanted the code accepted after counter %d, but VerifyTOTP refused it; three sign-ins inside one window must keep working", i+1, last)
+		}
+		if matched <= last {
+			t.Fatalf("sign-in %d: wanted the replay guard to advance past %d, matched %d", i+1, last, matched)
+		}
+		last = matched
+	}
+}
+
+func TestTOTPFixtureCodeGoesStaleAfterOneStep(t *testing.T) {
+	base, encoded, seeded := totpStepFixture(t)
+	code, minted := mintStable(t, base, encoded, seeded)
+	if _, ok := gauntlet.VerifyTOTP(encoded, code, minted.Add(totpTestStep), seeded); ok {
+		t.Fatalf("the first code was wanted stale one step later (the reason the sign-in retries), but VerifyTOTP still accepted it")
+	}
+}
+
+func TestTOTPFixtureCodeRetryAfterStepIsAccepted(t *testing.T) {
+	base, encoded, seeded := totpStepFixture(t)
+	_, minted := mintStable(t, base, encoded, seeded)
+	later := minted.Add(totpTestStep)
+	retry, ok := totpFixtureCode(base, "mia")
 	if !ok {
-		t.Fatal("second call: wanted a code, got none")
+		t.Fatal("retry mint: wanted a code, got none")
 	}
-	if first == second {
-		t.Fatalf("two calls within one step were wanted to mint different codes, both gave %q", first)
-	}
-	c1, ok := gauntlet.VerifyTOTP(encoded, first, minted, seeded)
-	if !ok {
-		t.Fatalf("first code was wanted unused and valid now, but VerifyTOTP refused it")
-	}
-	if _, ok := gauntlet.VerifyTOTP(encoded, second, minted, c1); !ok {
-		t.Fatalf("second code was wanted unused after the first was accepted (counter %d), but VerifyTOTP refused it", c1)
-	}
-	if _, ok := gauntlet.VerifyTOTP(encoded, second, minted.Add(totpTestStep), c1); !ok {
-		t.Fatalf("second code was wanted to survive one step (%s) of delay after the first was accepted, but VerifyTOTP refused it", totpTestStep)
+	if _, ok := gauntlet.VerifyTOTP(encoded, retry, later, seeded); !ok {
+		t.Fatalf("the code minted for the retry was wanted accepted one step (%s) after the first, but VerifyTOTP refused it", totpTestStep)
 	}
 }
 
