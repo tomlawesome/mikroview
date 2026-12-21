@@ -4,6 +4,7 @@ package notify
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -100,8 +101,7 @@ func TestDispatcherFlushesOnCancel(t *testing.T) {
 
 	d.Enqueue(flags.Flag{Detail: "shutdown flush"})
 	// Wait for Run to have taken the flag, rather than sleeping and
-	// hoping. (Run does not drain a flag still queued when ctx is
-	// cancelled -- see #1739 -- so cancelling earlier would lose it.)
+	// hoping.
 	waitUntilTaken(t, d)
 	cancel()
 
@@ -114,6 +114,74 @@ func TestDispatcherFlushesOnCancel(t *testing.T) {
 	batches := fake.snapshot()
 	if len(batches) != 1 || len(batches[0]) != 1 || batches[0][0].Detail != "shutdown flush" {
 		t.Fatalf("expected one flushed batch containing the pending flag, got %+v", batches)
+	}
+}
+
+// #1786: an alert still queued when the process shuts down must not be
+// lost, whether or not Run had taken it into its batch yet.
+func TestDispatcherCancellationSendsEveryQueuedFlagInOneBatchInOrder(t *testing.T) {
+	const n = 20
+	// Run's select picks at random between a ready queue and a cancelled
+	// context, so one run could pass by luck on a broken Run (chance
+	// 2^-n per dispatcher); repeating with fresh dispatchers makes a
+	// broken Run fail reliably.
+	for round := 0; round < 10; round++ {
+		fake := &fakeNotifier{}
+		d := NewDispatcher(time.Hour, []Notifier{fake})
+		for i := 0; i < n; i++ {
+			d.Enqueue(flags.Flag{Detail: fmt.Sprintf("f%02d", i)})
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel() // cancelled before Run starts: every flag is still queued
+
+		done := make(chan struct{})
+		go func() {
+			d.Run(ctx)
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(30 * time.Second): // hang guard only
+			t.Fatal("timed out waiting for Run to return after cancel")
+		}
+
+		batches := fake.snapshot()
+		if len(batches) != 1 || len(batches[0]) != n {
+			t.Fatalf("round %d: want exactly one batch of all %d queued flags, got %d batch(es) %v", round, n, len(batches), batchSizes(batches))
+		}
+		for i, f := range batches[0] {
+			if want := fmt.Sprintf("f%02d", i); f.Detail != want {
+				t.Fatalf("round %d: flag %d is %q, want %q (order must be kept)", round, i, f.Detail, want)
+			}
+		}
+	}
+}
+
+func batchSizes(b [][]flags.Flag) []int {
+	out := make([]int, len(b))
+	for i := range b {
+		out[i] = len(b[i])
+	}
+	return out
+}
+
+func TestDispatcherCancellationWithAnEmptyQueueSendsNothing(t *testing.T) {
+	fake := &fakeNotifier{}
+	d := NewDispatcher(time.Hour, []Notifier{fake})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		d.Run(ctx)
+		close(done)
+	}()
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(30 * time.Second): // hang guard only
+		t.Fatal("timed out waiting for Run to return after cancel")
+	}
+	if b := fake.snapshot(); len(b) != 0 {
+		t.Fatalf("an empty queue must send nothing on cancel, got %v", batchSizes(b))
 	}
 }
 
