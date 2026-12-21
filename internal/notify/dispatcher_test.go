@@ -36,7 +36,8 @@ func (f *fakeNotifier) snapshot() [][]flags.Flag {
 
 func waitForBatches(t *testing.T, n *fakeNotifier, want int) [][]flags.Flag {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	// Hang guard only: 30 s costs nothing on a pass.
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		if b := n.snapshot(); len(b) >= want {
 			return b
@@ -47,15 +48,37 @@ func waitForBatches(t *testing.T, n *fakeNotifier, want int) [][]flags.Flag {
 	return nil
 }
 
+// waitUntilTaken waits until Run has received every queued flag into its
+// batch: the queue is empty. Run appends to its batch before it looks at
+// its channels again, so once the queue reads empty, a flag cannot be
+// missed by a cancellation flush or by the next tick (#1739). The 30 s
+// limit only guards against a hang.
+func waitUntilTaken(t *testing.T, d *Dispatcher) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		if len(d.pending) == 0 {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for Run to take %d queued flag(s)", len(d.pending))
+}
+
 func TestDispatcherBatchesWithinWindow(t *testing.T) {
 	fake := &fakeNotifier{}
-	d := NewDispatcher(30*time.Millisecond, []Notifier{fake})
+	// Both flags are queued before Run starts and Run is then waited on
+	// to take them, so the test does not depend on two Enqueue calls
+	// landing inside a few milliseconds (#1739). The window only has to
+	// outlast Run taking two already-queued values.
+	d := NewDispatcher(500*time.Millisecond, []Notifier{fake})
+	d.Enqueue(flags.Flag{Detail: "one"})
+	d.Enqueue(flags.Flag{Detail: "two"})
+
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go d.Run(ctx)
-
-	d.Enqueue(flags.Flag{Detail: "one"})
-	d.Enqueue(flags.Flag{Detail: "two"})
+	waitUntilTaken(t, d)
 
 	batches := waitForBatches(t, fake, 1)
 	if len(batches[0]) != 2 {
@@ -76,12 +99,15 @@ func TestDispatcherFlushesOnCancel(t *testing.T) {
 	}()
 
 	d.Enqueue(flags.Flag{Detail: "shutdown flush"})
-	time.Sleep(20 * time.Millisecond) // let Enqueue's value land in Run's select
+	// Wait for Run to have taken the flag, rather than sleeping and
+	// hoping. (Run does not drain a flag still queued when ctx is
+	// cancelled -- see #1739 -- so cancelling earlier would lose it.)
+	waitUntilTaken(t, d)
 	cancel()
 
 	select {
 	case <-done:
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second): // hang guard only
 		t.Fatal("timed out waiting for Run to return after cancel")
 	}
 
