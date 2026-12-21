@@ -61,7 +61,7 @@ check_true "$allok" "no line uses seed-demo.py all"
 prefixed=false
 [ -s "$TMP/out" ] && prefixed=true
 for pat in 'cmd/demo-history' 'live-env\.sh up' 'seed-demo\.py (push|entities|accounts|feed)'; do
-  grep -E -- "$pat" "$TMP/out" | grep -qvE '^\+ ' && prefixed=false
+  grep -E -- "$pat" "$TMP/out" | grep -vE '^\+ ' >/dev/null && prefixed=false
 done
 check_true "$prefixed" "every command line is prefixed '+ '"
 

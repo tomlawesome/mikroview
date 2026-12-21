@@ -24,7 +24,7 @@ done
 
 for f in publish-from-gitlab.yml release-on-tag.yml; do
   ok=no
-  if [ -f "$WF/$f" ] && grep -E 'verify-release-signature\.sh' "$WF/$f" | grep -qF 'ghcr.io/'; then ok=yes
+  if [ -f "$WF/$f" ] && grep -E 'verify-release-signature\.sh' "$WF/$f" | grep -F 'ghcr.io/' >/dev/null; then ok=yes
   elif [ -f "$WF/$f" ] && grep -qF 'verify-release-signature.sh' "$WF/$f" &&
        python3 -I - "$WF/$f" <<'PY'
 import re, sys

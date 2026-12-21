@@ -118,9 +118,9 @@ url_used() {  # url_used <CI value, or empty for unset> -> the URL curl got
     bash -c 'log() { :; }; source "$1"; chr_image >/dev/null' _ "$LIB" >/dev/null 2>&1
   grep -o 'http[^ ]*' "$TMP/curl.args" | head -n 1
 }
-check_true "$(url_used "" | grep -q 'base.example.test' && echo true || echo false)" \
+check_true "$(url_used "" | grep 'base.example.test' >/dev/null && echo true || echo false)" \
   "outside CI MVCHR_BASE_URL is honoured"
-check_true "$(url_used true | grep -q 'download.mikrotik.com' && echo true || echo false)" \
+check_true "$(url_used true | grep 'download.mikrotik.com' >/dev/null && echo true || echo false)" \
   "in CI MVCHR_BASE_URL is ignored"
 
 if [ "$fails" -ne 0 ]; then
