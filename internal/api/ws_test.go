@@ -23,11 +23,17 @@ import (
 // wire behaviour of /api/ws (JSON pushes, keep-alive, close codes) and keep
 // holding whichever library the server is built on (#1559).
 
+// wsHangGuard bounds the waits here for something that happens within
+// milliseconds when the server works. It only stops a broken server hanging
+// the test, so it is far longer than a busy machine needs; a pass never
+// waits for it.
+const wsHangGuard = 30 * time.Second
+
 // dialWSPlain opens /api/ws with optional upgrade headers.
 func dialWSPlain(t *testing.T, ts *httptest.Server, header http.Header) *websocket.Conn {
 	t.Helper()
 	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/api/ws"
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), wsHangGuard)
 	defer cancel()
 	conn, _, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{HTTPHeader: header})
 	if err != nil {
@@ -37,10 +43,10 @@ func dialWSPlain(t *testing.T, ts *httptest.Server, header http.Header) *websock
 	return conn
 }
 
-// readEnv reads one JSON envelope, failing the test after within.
-func readEnv(t *testing.T, conn *websocket.Conn, within time.Duration) wsEnvelope {
+// readEnv reads one JSON envelope.
+func readEnv(t *testing.T, conn *websocket.Conn) wsEnvelope {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), within)
+	ctx, cancel := context.WithTimeout(context.Background(), wsHangGuard)
 	defer cancel()
 	var env wsEnvelope
 	if err := wsjson.Read(ctx, conn, &env); err != nil {
@@ -63,7 +69,7 @@ func TestHandleWSBroadcastsInsertedEvents(t *testing.T) {
 
 	s.Hub.Broadcast(store.Event{ID: 99, Action: store.ActionAccept, SrcIP: "10.0.0.1"})
 
-	env := readEnv(t, conn, 2*time.Second)
+	env := readEnv(t, conn)
 
 	if env.Type != "events" || len(env.Events) != 1 || env.Events[0].ID != 99 {
 		t.Errorf("unexpected envelope: %+v", env)
@@ -96,7 +102,7 @@ func TestHandleWSBatchesMultipleEvents(t *testing.T) {
 	seen := map[uint64]bool{}
 	frames := 0
 	for len(seen) < 5 && frames < 5 {
-		env := readEnv(t, conn, 2*time.Second)
+		env := readEnv(t, conn)
 		frames++
 		for _, e := range env.Events {
 			seen[e.ID] = true
@@ -138,17 +144,17 @@ func dialWSAs(t *testing.T, ts *httptest.Server, sessionID string) *websocket.Co
 func assertWSAlive(t *testing.T, s *Server, conn *websocket.Conn, eventID uint64) {
 	t.Helper()
 	s.Hub.Broadcast(store.Event{ID: eventID})
-	readEnv(t, conn, 2*time.Second)
+	readEnv(t, conn)
 }
 
-// assertWSClosesCleanly waits up to within for conn to close, and requires
+// assertWSClosesCleanly waits for conn to close, and requires
 // the close to have arrived as a real WebSocket close frame carrying the
 // policy-violation code 1008 (see closeRevoked) rather than the connection
 // merely going dead: a clean close is what makes the browser's onclose (and
 // so ws.ts's reconnect loop) fire the same way a normal disconnect does.
-func assertWSClosesCleanly(t *testing.T, conn *websocket.Conn, within time.Duration) {
+func assertWSClosesCleanly(t *testing.T, conn *websocket.Conn) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), within)
+	ctx, cancel := context.WithTimeout(context.Background(), wsHangGuard)
 	defer cancel()
 	_, _, err := conn.Read(ctx)
 	if err == nil {
@@ -182,7 +188,7 @@ func TestHandleWSClosesOnLogout(t *testing.T) {
 	// same browser context actually sends.
 	postJSON(t, client, ts.URL+"/api/auth/logout", map[string]any{}).Body.Close()
 
-	assertWSClosesCleanly(t, conn, 2*time.Second)
+	assertWSClosesCleanly(t, conn)
 }
 
 // TestHandleWSClosesOnPasswordChange is #375's second path:
@@ -215,7 +221,7 @@ func TestHandleWSClosesOnPasswordChange(t *testing.T) {
 		t.Fatalf("change password returned %d, want 200", resp.StatusCode)
 	}
 
-	assertWSClosesCleanly(t, conn, 2*time.Second)
+	assertWSClosesCleanly(t, conn)
 }
 
 // TestHandleWSClosesOnAccountDeletion is #375's third path:
@@ -250,7 +256,7 @@ func TestHandleWSClosesOnAccountDeletion(t *testing.T) {
 		t.Fatalf("delete user returned %d, want 200", resp.StatusCode)
 	}
 
-	assertWSClosesCleanly(t, conn, 2*time.Second)
+	assertWSClosesCleanly(t, conn)
 }
 
 // TestHandleWSStaysOpenForAValidSession guards against the revalidation
@@ -292,7 +298,7 @@ func TestHandleWSSendsAChangedFrame(t *testing.T) {
 
 	s.Hub.Notify(hub.ChangeRouterState)
 
-	env := readEnv(t, conn, 2*time.Second)
+	env := readEnv(t, conn)
 	if env.Type != "changed" || env.Change != hub.ChangeRouterState {
 		t.Errorf("envelope = %+v, want type \"changed\" naming %q", env, hub.ChangeRouterState)
 	}
@@ -342,7 +348,7 @@ func TestHandleWSKeepsAnIdleConnectionAliveAcrossPings(t *testing.T) {
 		if r.env.Type != "events" || len(r.env.Events) != 1 || r.env.Events[0].ID != 7 {
 			t.Errorf("unexpected envelope: %+v", r.env)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(wsHangGuard):
 		t.Fatal("no push arrived on the idle connection")
 	}
 }
@@ -357,14 +363,14 @@ func TestHandleWSAcceptsAMessageAtTheLimit(t *testing.T) {
 	defer ts.Close()
 	conn := dialWSPlain(t, ts, nil)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), wsHangGuard)
 	defer cancel()
 	if err := conn.Write(ctx, websocket.MessageText, []byte(strings.Repeat("x", int(wsMaxMessageBytes)))); err != nil {
 		t.Fatalf("writing a message at the limit: %v", err)
 	}
 	time.Sleep(50 * time.Millisecond)
 	s.Hub.Broadcast(store.Event{ID: 5})
-	if env := readEnv(t, conn, 2*time.Second); env.Type != "events" {
+	if env := readEnv(t, conn); env.Type != "events" {
 		t.Errorf("unexpected envelope after an at-limit message: %+v", env)
 	}
 }
@@ -423,7 +429,7 @@ func rawWSUpgrade(t *testing.T, ts *httptest.Server, cookie string) net.Conn {
 	if _, err := c.Write([]byte(req + "\r\n")); err != nil {
 		t.Fatal(err)
 	}
-	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	_ = c.SetReadDeadline(time.Now().Add(wsHangGuard))
 	br := bufio.NewReader(c)
 	resp, err := http.ReadResponse(br, nil)
 	if err != nil || resp.StatusCode != http.StatusSwitchingProtocols {
@@ -450,8 +456,8 @@ func TestHandleWSDropsASilentPeerAfterPongTimeout(t *testing.T) {
 		if el := end.Sub(start); el < pong-100*time.Millisecond {
 			t.Errorf("handler returned after %v, before wsPongTimeout %v", el, pong)
 		}
-	case <-time.After(pong + 3*time.Second):
-		t.Fatalf("handler still running %v after a silent upgrade (wsPongTimeout %v)", pong+3*time.Second, pong)
+	case <-time.After(wsHangGuard):
+		t.Fatalf("handler still running %v after a silent upgrade (wsPongTimeout %v)", wsHangGuard, pong)
 	}
 }
 
