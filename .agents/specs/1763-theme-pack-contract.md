@@ -38,6 +38,25 @@ export interface PackRuntime {      // observer: every member optional
   runtime that throws is caught and logged.
 - Drift: `themes/packDrift.ts`, type-only, left out of the no-pack tsconfig, assigns the installed pack to `ThemePack` and `MikroviewHost` to its
   `install` parameter. It is the one source file that names the package.
+- **Tokens (#1782).** The first rule of `frontend/src/app.css`,
+  `[data-theme="atlas"], [data-theme="water"], [data-void]`, is Atlas II's token block and
+  holds nothing else. It does not match `:root`, so a pack inherits no token from it. The
+  custom properties that rule declares are the **required tokens**; the list is read from
+  the file and is not copied anywhere in the app. A pack declares every one of them, each
+  with a value, in a rule whose selector is exactly `[data-theme="<its id>"]`, at the top
+  level of a stylesheet file it ships: not inside `@media`, `@supports` or `@layer`, and
+  not in a component's style block. A rule that adds a condition on the same element
+  (`[data-theme="<id>"][data-side="light"]`) restates only what it changes: both rules
+  apply to `<html>`, and a `var()` in the first is worked out against that element's final
+  values. A rule lower in the page that redeclares a required token redeclares, in the
+  same rule, every required token built from it; `[data-void]` does so by restating the
+  whole block. A required token's value may point, without a fallback, only at properties
+  the same block declares or at the scales in `app.css`'s `:root` rule. Shared by every
+  theme and not asked of a pack: those scales, and the seven ordinary declarations in
+  `:root, [data-void]`. Checked from one source: `frontend/themeTokens.ts` reads `app.css`
+  and the installed pack's stylesheets, in the tests and at the start of every build,
+  which fails; a pack checks itself before a release against a generated copy of the
+  list. The app's check decides.
 - One Svelte runtime: the pack ships source (`.svelte`, `.svelte.ts`) with `svelte` as a peer dependency, so a `$state` read across the boundary
   (`dock.paneOpen`) is reactive.
 ## 2. `MikroviewHost`
@@ -316,7 +335,8 @@ the guard's report is empty outside the MOVES and RENAME lists; that commit is t
     `run-scenarios.sh`, `quality-strategy.md`: renamed and reworded per rules 1 and 2.
 16. **Found by rule 9: the two token blocks still in `app.css`** (`[data-theme="glass"]`, lines 437 and 525) move to `themes/glass/tokens.css`,
     imported by the folder's `pack.ts`, so they stay in the main bundle and the first paint is unchanged. `main.ts` imports `app.css` before
-    the packs, which keeps the blocks after `:root` (equal specificity, so order decides). Done-check: the pixel gate, no baseline moved.
+    the packs, which keeps the blocks after `:root` (equal specificity, so order decides). Done-check: the pixel gate, no baseline moved. (#1782: `:root` has
+    left that block, so order no longer decides between it and a pack's; section 1, Tokens.)
 17. **M4's, not chunk 5's:** everything on `until-m4.txt`, deleting the in-tree folder, the README's one note, the licence-list entry.
 
 **11a. Rulings during the build**

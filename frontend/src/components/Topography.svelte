@@ -8806,7 +8806,7 @@
     margin-top: var(--space-5);
     border-radius: var(--radius-2);
     overflow: hidden;
-    background: var(--hair, var(--border));
+    background: var(--border);
   }
 
   .line-card .protobar i {

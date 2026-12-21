@@ -747,6 +747,10 @@ it needs a pack that declares the full set and a check that it does —
 otherwise every token a pack leaves unstated resolves to nothing, silently,
 because nothing in a build resolves custom properties.
 
+**Step 6b is done (#1782).** `:root` is out of the list; water wears Atlas's
+block by name until it has its own; a pack declares the full set and the build
+fails one that does not.
+
 One knock-on: `boot.css`'s themed rule is `html[data-theme]`, which at (0,1,1)
 would beat `app.css`'s (0,1,0) for the whole life of the page once Atlas has
 an attribute. It is scoped `:not([data-theme="atlas"])` so Atlas keeps being
