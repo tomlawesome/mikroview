@@ -1187,6 +1187,9 @@ test:go:
     # runner; its independent tests now run with t.Parallel() and the
     # fixture admin's password is hashed once per run, which took it to
     # 124-250 s on that workstation (186 s with -cpu 4).
+    # #1739: -parallel 8, not the default of one per CPU. The runner has 32
+    # CPUs shared with other projects, and 32 tests at once in one package
+    # under -race starved tests in the others past their time limits.
     #
     # #1451: MIKROVIEW_COVERDIR makes every test that starts the real
     # program (internal/authe2e's binary, internal/api's `go run` of
@@ -1195,7 +1198,7 @@ test:go:
     # them to the unit-test profile block by block, so coverage.out counts
     # code run from outside as well as code called directly. Unset (a
     # plain local `go test`), nothing changes.
-    - su ci-test -c "cd '$CI_PROJECT_DIR' && HOME=/home/ci-test MIKROVIEW_COVERDIR='$CI_PROJECT_DIR/.coverdata/go' go test ./... -race -timeout 20m -coverprofile=coverage-unit.out"
+    - su ci-test -c "cd '$CI_PROJECT_DIR' && HOME=/home/ci-test MIKROVIEW_COVERDIR='$CI_PROJECT_DIR/.coverdata/go' go test ./... -race -parallel 8 -timeout 20m -coverprofile=coverage-unit.out"
     - *merge_program_coverage
     # #1333: the ratchet against supply-chain/coverage-floors.yml. Runs as
     # root (back from `su` above), which is fine -- the profiles are
