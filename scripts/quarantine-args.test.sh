@@ -21,6 +21,10 @@ pass=0; fail=0
 # A frontend test file that exists and is unlikely to be renamed.
 fe1="frontend/src/boot.test.ts"
 fe2="frontend/src/App.svelte.test.ts"
+# What vitest is given: it runs in frontend/, and a path from the repository
+# root matches nothing there, so it would leave nothing out and not say so.
+out1=${fe1#frontend/}
+out2=${fe2#frontend/}
 [ -f "$repo_root/$fe1" ] && [ -f "$repo_root/$fe2" ] || { echo "FAIL fixture files missing: $fe1 $fe2"; exit 1; }
 
 [ -f "$script" ] || { echo "FAIL script under test is missing: $script"; exit 1; }
@@ -74,28 +78,28 @@ expect_out "go: --only escapes too" "-run${nl}^TestX\$/^a\\.b\$" "TestX/a.b${nl}
 
 # --- frontend ---------------------------------------------------------------
 expect_out "frontend: none listed prints nothing" "" "" frontend
-expect_out "frontend: one path" "--exclude${nl}$fe1" "$fe1${nl}" frontend
+expect_out "frontend: one path" "--exclude${nl}$out1" "$fe1${nl}" frontend
 expect_out "frontend: several, each with its own --exclude" \
-  "--exclude${nl}$fe1${nl}--exclude${nl}$fe2" "$fe1${nl}$fe2${nl}" frontend
-expect_out "frontend: --only prints the paths alone" "$fe1${nl}$fe2" "$fe1${nl}$fe2${nl}" frontend --only
+  "--exclude${nl}$out1${nl}--exclude${nl}$out2" "$fe1${nl}$fe2${nl}" frontend
+expect_out "frontend: --only prints the paths alone" "$out1${nl}$out2" "$fe1${nl}$fe2${nl}" frontend --only
 expect_out "frontend: --only with none listed prints nothing" "" "" frontend --only
 
 # --- mixed file -------------------------------------------------------------
 mixed="live-city-reach${nl}TestA${nl}$fe1${nl}# known-defect: live-glass-ready ai/glass#32${nl}live-glass-ready${nl}TestB/one${nl}$fe2${nl}"
 expect_out "mixed: go gets only its lines" "-skip${nl}^TestA\$|^TestB\$/^one\$" "$mixed" go
-expect_out "mixed: frontend gets only its lines" "--exclude${nl}$fe1${nl}--exclude${nl}$fe2" "$mixed" frontend
+expect_out "mixed: frontend gets only its lines" "--exclude${nl}$out1${nl}--exclude${nl}$out2" "$mixed" frontend
 expect_out "mixed: go --only" "-run${nl}^TestA\$|^TestB\$/^one\$" "$mixed" go --only
-expect_out "mixed: frontend --only" "$fe1${nl}$fe2" "$mixed" frontend --only
+expect_out "mixed: frontend --only" "$out1${nl}$out2" "$mixed" frontend --only
 expect_out "mixed: only live- lines gives nothing for go" "" "live-a${nl}live-b${nl}" go
 expect_out "mixed: only live- lines gives nothing for frontend" "" "live-a${nl}live-b${nl}" frontend
 
 # --- list syntax ------------------------------------------------------------
 messy="# heading${nl}${nl}   # indented comment${nl}# known-defect: TestZ #1${nl}${nl}  TestA  ${nl}	$fe1	${nl}"
 expect_out "syntax: comments, blanks, spaces ignored (go)" "-skip${nl}^TestA\$" "$messy" go
-expect_out "syntax: comments, blanks, spaces ignored (frontend)" "--exclude${nl}$fe1" "$messy" frontend
+expect_out "syntax: comments, blanks, spaces ignored (frontend)" "--exclude${nl}$out1" "$messy" frontend
 expect_out "syntax: known-defect mark line is not an entry (go)" "" "# known-defect: TestZ #1${nl}" go
 expect_out "syntax: no final newline (go)" "-skip${nl}^TestA\$|^TestB\$" "TestA${nl}TestB" go
-expect_out "syntax: no final newline (frontend)" "--exclude${nl}$fe1" "$fe1" frontend
+expect_out "syntax: no final newline (frontend)" "--exclude${nl}$out1" "$fe1" frontend
 
 # --- errors -----------------------------------------------------------------
 for suite in go frontend; do
