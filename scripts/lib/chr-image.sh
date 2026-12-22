@@ -73,7 +73,7 @@ chr_image() {
   local mode
   mode="$(stat -c %a "$CHR_DIR")"
   if [ $(( 8#$mode & 8#022 )) -ne 0 ]; then
-    log "CHR_DIR $CHR_DIR is writable by group or others (mode $mode) -- refusing to use it"
+    log "CHR_DIR $CHR_DIR is writable by group or others (mode $mode) -- refusing to use it; delete it and run again: it is only a download cache"
     return 1
   fi
   local zip="$CHR_DIR/chr-$CHR_VERSION.img.zip"

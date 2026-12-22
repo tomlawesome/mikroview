@@ -11,6 +11,9 @@
 # since the stub "image" cannot match the real one's hash.
 # CHR_RETRY_PAUSE=0 keeps the pause between attempts from sleeping.
 set -euo pipefail
+# The folders made here stand for private ones; the permission cases set
+# their own modes.
+umask 022
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
