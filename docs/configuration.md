@@ -903,8 +903,10 @@ and hostnames.
 1000) — see
 [Files you mount into the container](#files-you-mount-into-the-container).
 If `config.yaml` isn't readable by that user, the container will fail to
-start with a permission error. `chmod 644 deploy/config.yaml` after
-editing it is the simplest fix here, since a config file is not a secret.
+start with a permission error. Don't loosen the mode: the file can hold
+secrets (an SSO client secret, an SMTP password, webhook headers). Hand it
+over instead, as that section says: `sudo chown 1000:1000
+mikroview/config.yaml`.
 
 ### The header: which version a config was written for
 
@@ -4407,7 +4409,11 @@ mikroview -migrate-data <destination-directory> [-force]
 
 **Stop MikroView first.** Then run the image with the old location
 mounted where it always is, the new one mounted at
-`/var/lib/mikroview-migrate`, and the config as usual:
+`/var/lib/mikroview-migrate`, and your whole `mikroview/` folder mounted
+read-only at `/etc/mikroview`, as Compose does. That folder holds
+`config.yaml` and the history key (`keys/history.key`), and the copy cannot
+open the sealed stores without the key. If your key is somewhere else
+(`history.keyFile`), mount that file too (never inside the data directory).
 
 ```sh
 # Named volume -> bind mount. /path/on/host/new-data must exist and be
@@ -4415,8 +4421,7 @@ mounted where it always is, the new one mounted at
 docker run --rm \
   -v mikroview-data:/var/lib/mikroview \
   -v /path/on/host/new-data:/var/lib/mikroview-migrate \
-  -v /path/to/config.yaml:/etc/mikroview/config.yaml:ro \
-  -e MIKROVIEW_CONFIG=/etc/mikroview/config.yaml \
+  -v /path/to/mikroview:/etc/mikroview:ro \
   ghcr.io/tomlawesome/mikroview:latest \
   -migrate-data /var/lib/mikroview-migrate
 
@@ -4425,8 +4430,7 @@ docker run --rm \
 docker run --rm \
   -v /path/on/host/data:/var/lib/mikroview \
   -v mikroview-data-new:/var/lib/mikroview-migrate \
-  -v /path/to/config.yaml:/etc/mikroview/config.yaml:ro \
-  -e MIKROVIEW_CONFIG=/etc/mikroview/config.yaml \
+  -v /path/to/mikroview:/etc/mikroview:ro \
   ghcr.io/tomlawesome/mikroview:latest \
   -migrate-data /var/lib/mikroview-migrate
 ```
@@ -4577,7 +4581,7 @@ and [Sign-ins from a new browser or country](#sign-ins-from-a-new-browser-or-cou
 
 If your deployment has SSO set up, you can switch your own account over
 to it: open the account menu at the bottom of the rail (click your
-username) and choose **Connect SSO**. You'll be sent to your identity provider
+username) and choose **Use single sign-on**. You'll be sent to your identity provider
 to sign in, and when you come back the account uses SSO from then on.
 
 **Unless you are the admin, this deletes your MikroView password and
@@ -5016,9 +5020,9 @@ What this means in practice:
   has to compare addresses — which is how it goes on holding no email
   for anyone. Only new accounts are checked: one created before this
   rule keeps its name and still signs in.
-- If your admin signs in through SSO only — which happens when a
-  deployment was bootstrapped entirely through your provider, the first
-  person to sign in becoming the admin — MikroView says so in its log
+- If your admin signs in through SSO only — which happens when the admin
+  role is handed to an account that signs in through your provider (SSO
+  never creates the first admin, as above) — MikroView says so in its log
   at every start. Nothing breaks while the provider is up; the warning
   is about the day it isn't.
 
@@ -5142,7 +5146,9 @@ at startup) rather than affecting local login in any way.
 1. **Applications → Providers → Create**, type **OAuth2/OpenID
    Provider**.
    - **Client type**: Confidential.
-   - **Redirect URIs**: strict match, `https://<publicBaseUrl>/api/auth/oidc/callback`.
+   - **Redirect URIs**: strict match, your `publicBaseUrl` followed by `/api/auth/oidc/callback` (for
+     `https://mikroview.example.com` that is
+     `https://mikroview.example.com/api/auth/oidc/callback`).
    - **Signing Key**: pick a certificate (Authentik ships a self-signed
      one out of the box) -- **do not leave this unset**. Authentik's
      `id_token_signing_alg_values_supported` in its discovery document
@@ -5617,10 +5623,17 @@ command-line arguments are visible to every process on the box and to
 ```sh
 umask 077
 echo 'postgres://mikroview:PASSWORD@db.internal:5432/mikroview?sslmode=verify-full' \
-  > /etc/mikroview/postgres-dsn
+  > mikroview/postgres-dsn
 ```
 
-Then point MikroView at it:
+Run that on the host, in the folder that holds `docker-compose.yml`, so the
+file lands in your `mikroview/` folder. Compose mounts that folder read-only
+at `/etc/mikroview` inside the container, so the container sees the file as
+`/etc/mikroview/postgres-dsn`. If the file is not owned by uid 1000, hand it
+over as [Files you mount into the
+container](#files-you-mount-into-the-container) describes.
+
+Then point MikroView at it. The path below is the path inside the container:
 
 ```yaml
 postgres:
@@ -5702,7 +5715,7 @@ storage │ migrated /var/lib/mikroview/users.json (362 bytes) into
           worked
 ```
 
-Three things worth knowing:
+Things worth knowing:
 
 - **This is a one-way door.** Once MikroView has started with Postgres
   configured, it records that, and removing `dsnFile` later will *not*

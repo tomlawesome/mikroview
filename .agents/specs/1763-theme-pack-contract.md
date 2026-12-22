@@ -4,6 +4,8 @@ Patterns: **plug-in with host-provided extension points**, **dependency inversio
 (the existing `layers`), **strategy** (host-row layout, dock controller), **observer** (pack lifecycle), **branch by abstraction** (M3 before the
 lift), **lint baseline** (the guard's design-history list).
 
+(noted 2026-12-22) M3 and M4 have shipped, so this file is history of what the builders built to, not a description of today's tree. The in-tree `themes/glass/` folder that sections 1, 3, 7, 8, 9, 10 and 11 name is gone: the pack is the published package, reached through `frontend/themePacks.ts` and `frontend/src/themes/packs.ts`. Only section 12 ruling 5a is marked as amended at M4. Section 5 point 4 ("the audit records stay on the feature branch only") no longer holds: the records are in `.agents/reviews/`.
+
 Rules for every hook: it is read from the *applied* theme's parts (`themeLoader.parts`), except the descriptor's fields, which must be right before
 the chunk lands; it names a behaviour, never a theme; `testTheme` exercises it in mikroview's own tests. A class that only names an element for a
 stylesheet, and that no Atlas II rule selects, is emitted under every theme (kept markup, no branch); a class Atlas II styles is switched by an
@@ -304,6 +306,7 @@ the guard's report is empty outside the MOVES and RENAME lists; that commit is t
    (`theme`, label `shade=90 ground=terrazzo`). They are named in the pack only.
 
 **The guard**
+(noted 2026-12-22) Rules 8 to 10 below describe the guard as planned. The shipped guard (`frontend/guards/noThemeNames1765.test.ts`) allowlists `README.md`, `CHANGELOG.md` and `docs/decisions/themes.md` for good (ALLOWED_DOCS) and `scripts/quarantine.txt` (ALLOWED_SKIP_LIST), so a theme name added to those files passes unnoticed. There is no `until-m4.txt`; the guard fails if it exists, and `frontend/guards/fixtures/` holds only `design-history.txt` and `scope-policy.txt`.
 7. Right as guessed: `break-glass` excepted; comments stripped by file type; a mock-up skipped only when `design-history.txt` names it.
 8. **Two more words are excepted, anywhere:** `GLASS_REQUIRED` (ADR-0002 fixed it) and a package under the scope (`@glass/<name>`,
    `@glass:registry`). That is "the package name" of the ADR's allowlist, by word and not by file. **No file is allowlisted for good:**
