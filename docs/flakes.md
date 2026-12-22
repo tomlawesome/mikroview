@@ -79,11 +79,6 @@ and are not the 60-day rule above going unapplied.
 
 - 2026-12-02 · 2261e793 (batch-b into dev MR !1346) · pipeline 6238, `test:frontend` (job 75408) · the first `waitFor` for `.page.wiz.live` timed out (`expected null not to be null`, test took 1.87 s). The retry (job 75453) passed on the same commit.
 
-## TestTCPOversizedMessageFragmentedAcrossManyReadsStaysBounded: times out with no messages received (internal/syslog)
-
-- 2026-11-28 · ec1c28cc (batch-a into dev MR !1311) · pipeline 5770, `test:go` (job 70421) · `tcp_listener_test.go:648: timed out; received 0 messages with lengths []` after 5.10 s. The retry passed on the same commit. The same job also failed `TestDispatcherBatchesWithinWindow` (since fixed), so the runner was likely loaded.
-- 2026-12-08 · c76af36ed (design/1486-home-networks) · local `go test ./...` on the workstation, load 33 to 42 · a different symptom: a third event arrived, the first message 32769 bytes long. The rerun passed on the same code. Second sighting.
-
 ## live-connection-states: goTo("Metrics") times out (10 s) under Firefox
 
 - 2026-11-27 · 467c8fd8 (dev, v0.7.1 preview MR !1292) · pipeline 5629, `gate:scenarios:firefox 1/4` (job 68248) · `goTo("Metrics") timed out waiting for card "metrics"`, with the card present but `offsetFromDeckTop: -686` (scrolled past). The rerun (job 68474) passed on the same commit.
@@ -157,10 +152,6 @@ and are not the 60-day rule above going unapplied.
 ## live-group-compression: the Stream filter line never appears (`.filterline .fbox`) under WebKit
 
 - 2026-11-18 · 9545c47a (batch-a, v0.7.0 audit head) · local `scripts/gate-local.sh --browser webkit --shards 4`, from a scratch clone with temporary logging in the Topography tunnel code (#1536 diagnosis, nothing here touched) · `unfoldStreamFilter` timed out waiting for `.filterline .fbox` (`live-browser.mjs:565`). The earlier full WebKit runs at 9545c47a passed it. First sighting.
-
-## tls_listener: ServeTLS does not return after cancel (tls_listener_test.go:147)
-
-- 2026-11-26 · 7d3ffde1 (!1282, batch-a into dev) · CI pipeline 5552, `test:go` (job 67009) · `ServeTLS did not return after context cancellation`; the retry (job 67061) passed.
 
 ## authe2e: TestPlaintextMatchLogRefusesStartUpAndIsLeftAlone sees the binary start
 
