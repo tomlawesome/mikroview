@@ -785,6 +785,18 @@ func resolveBackupLink(dest string) (string, error) {
 			}
 			return filepath.Join(realDir, base), nil
 		}
+		// The rule fs.protected_symlinks applies in sticky folders, applied
+		// in every folder and on every host: only a link the operator or
+		// root made is followed. Checked on the Lstat that found the link.
+		uid, ok := backupLinkOwner(fi)
+		if !ok {
+			return "", fmt.Errorf("%s is a link whose owner cannot be read, so it may be owned by another user; "+
+				"nothing has been changed", cur)
+		}
+		if uid != 0 && int64(uid) != int64(os.Geteuid()) {
+			return "", fmt.Errorf("%s is a link owned by another user, so it is not followed; nothing has been changed. "+
+				"Name the file it points at instead", cur)
+		}
 		next, err := os.Readlink(cur)
 		if err != nil {
 			return "", fmt.Errorf("%s is a link that cannot be followed; nothing has been changed: %w", dest, err)

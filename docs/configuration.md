@@ -4366,7 +4366,8 @@ With `-force`, the earlier backup is replaced only once the new one is
 complete, so a failure leaves the earlier one as it was. If the name you
 give is a link, the backup goes into the file the link points at and the
 link stays a link; if that file does not exist yet it is created, as long
-as its folder exists. Replacing a backup needs a temporary file in the same
+as its folder exists. A link made by a different user, other than root, is
+refused: give the name of the file it points at instead. Replacing a backup needs a temporary file in the same
 folder, so a single file mounted into a container on its own cannot be
 replaced: mount the folder that holds it, or choose another name.
 
