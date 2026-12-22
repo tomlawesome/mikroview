@@ -58,7 +58,24 @@ fi
 # start the qemu container with no disk, and surface as "connection
 # refused" on the serial port, far from the real cause.
 chr_image() {
-  mkdir -p "$CHR_DIR"
+  # The default cache is in /tmp, where another local user could plant an
+  # image and its marker: use only a real folder of ours that others cannot
+  # write to. An older 755 folder of ours keeps working (not group/other-writable).
+  if [ -L "$CHR_DIR" ]; then
+    log "CHR_DIR $CHR_DIR is a symlink -- refusing to use it"
+    return 1
+  fi
+  [ -d "$CHR_DIR" ] || (umask 077 && mkdir -p "$CHR_DIR") || return 1
+  if [ "$(stat -c %u "$CHR_DIR")" != "$(id -u)" ]; then
+    log "CHR_DIR $CHR_DIR is not owned by the current user -- refusing to use it"
+    return 1
+  fi
+  local mode
+  mode="$(stat -c %a "$CHR_DIR")"
+  if [ $(( 8#$mode & 8#022 )) -ne 0 ]; then
+    log "CHR_DIR $CHR_DIR is writable by group or others (mode $mode) -- refusing to use it"
+    return 1
+  fi
   local zip="$CHR_DIR/chr-$CHR_VERSION.img.zip"
   local img="$CHR_DIR/chr-$CHR_VERSION.img"
   local want
