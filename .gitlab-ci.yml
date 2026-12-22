@@ -1905,7 +1905,7 @@ test:install-line:
       id2="$(docker container inspect --format '{{.Id}}' "$APP")"
       [ "$id1" != "$id2" ] || { echo "test:install-line: container was not re-created on the second run"; exit 1; }
       for vol in "${APP}-data" "${APP}-etc"; do
-        if ! docker volume ls --format '{{.Name}}' | grep -Fxq "$vol"; then
+        if ! docker volume ls --format '{{.Name}}' | grep -Fx "$vol" >/dev/null; then
           echo "test:install-line: missing volume $vol after re-create"
           exit 1
         fi
@@ -3151,7 +3151,7 @@ sync:mirror-to-github:
     # trying GitHub -- without printing any of it.
     - tr -d '\r' < "$GITHUB_MIRROR_SSH_KEY" > ~/.ssh/mirror_key && chmod 600 ~/.ssh/mirror_key
     - '[ -n "$(tail -c1 ~/.ssh/mirror_key)" ] && echo >> ~/.ssh/mirror_key || true'
-    - 'head -1 ~/.ssh/mirror_key | grep -q "PRIVATE KEY" || { echo "GITHUB_MIRROR_SSH_KEY does not begin with a PRIVATE KEY header -- was the public half pasted?"; exit 1; }'
+    - 'head -1 ~/.ssh/mirror_key | grep "PRIVATE KEY" >/dev/null || { echo "GITHUB_MIRROR_SSH_KEY does not begin with a PRIVATE KEY header -- was the public half pasted?"; exit 1; }'
     - 'ssh-keygen -y -f ~/.ssh/mirror_key > /dev/null || { echo "GITHUB_MIRROR_SSH_KEY is not a readable private key ($(wc -l < ~/.ssh/mirror_key) lines) -- re-paste the whole file"; exit 1; }'
     # The ssh_keys entries are the only strings in the response that begin
     # `ssh-` or `ecdsa-`, so grep picks them out of the (minified) JSON.

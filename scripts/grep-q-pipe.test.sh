@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
 #
-# No shell script here may end a pipe in `grep -q` (#1770). `grep -q` exits
+# No shell script here, nor the CI file, may end a pipe in `grep -q` (#1770). `grep -q` exits
 # on its first match; whatever feeds it can then die of SIGPIPE, and under
 # `set -o pipefail` the pipeline reports failure for a line that matched.
 # It happens only when the feeding command is slow to finish, so on a busy
@@ -30,9 +30,10 @@ check_true "$([ -z "$(offenders "$TMP/good.sh")" ] && echo true || echo false)" 
 
 files=()
 while IFS= read -r f; do files+=("$f"); done < <(find scripts -name '*.sh' -type f | sort)
+files+=(.gitlab-ci.yml)
 found="$(offenders "${files[@]}")"
 [ -z "$found" ] || printf '%s\n' "$found"
 check_true "$([ "${#files[@]}" -gt 50 ] && [ -z "$found" ] && echo true || echo false)" \
-  "no script ends a pipe in a quiet grep (${#files[@]} read)"
+  "no script or CI job ends a pipe in a quiet grep (${#files[@]} read)"
 
 [ "$fails" -eq 0 ]
