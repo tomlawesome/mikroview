@@ -39,10 +39,10 @@ rewritten.
   opens and closes, where the built-in look does not (#1758).
 
 - **A background picture of your own** (#1684, #1685). MikroView stores one
-  picture per account and serves it from `/api/me/background`. MikroView
-  itself has no upload control: a picture is set by sending a `PUT` to that
-  address, or by whatever the installed theme package offers, so a build
-  from the public source has nothing to upload from in Settings.
+  picture per account and serves it from `/api/me/background`. The upload
+  control in Settings comes with the Glass theme. A build from the public
+  source has no such control; there, a picture is set by sending a `PUT` to
+  that address.
 
 - **Backups carry each account's background picture** (#1684). `-backup` now
   writes every account's picture into the backup file, and `-restore` puts
@@ -197,6 +197,12 @@ rewritten.
   to open a router-backup drop box that is already open, or to close one that
   is already closed, no longer adds a second audit entry or sends a second
   email. Opening still asks for your password.
+
+- **A flag verdict can now be refused while saves are failing** (#1705). A
+  verdict that also changes what the watchlist permits saves its two parts in
+  order, so a power cut cannot leave permitted destinations that no flag
+  records. If an earlier verdict still could not be saved, the next one answers
+  503 and changes nothing; try again once the disk is writable.
 
 ### Removed
 
