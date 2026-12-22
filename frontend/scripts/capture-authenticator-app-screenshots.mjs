@@ -8,6 +8,10 @@
 // capture-engine-room-screenshots.mjs, which it borrows its login
 // mechanics from.
 //
+// OUT_DIR=<dir> writes the images there instead of docs/screenshots.
+// Run it last of the capture scripts: it re-enrols the admin, so the
+// MV_TOTP_SECRET the others sign in with stops working.
+//
 // Produces four of docs/authenticator-app.md's own screenshots (#1249's
 // page), the account-menu shot included -- see the update note below
 // for how that one is reached now:
@@ -47,10 +51,8 @@
 // once `scripts/live-env.sh down` deletes $MV_DIR. The admin flow below
 // uses only that account. The door capture further down is the one place
 // a second account is made (POST /api/auth/users), and it too lives only
-// in this instance. The secret and the ten recovery codes captured on
-// screen are real numbers, but they belong to accounts that stop existing
-// the moment this instance goes away, which is what makes shipping them
-// in a doc fine.
+// in this instance. The secret, its QR code and the ten recovery codes are
+// real, so blank-secrets.mjs covers them before each picture (#1725).
 //
 // Usage:
 //   eval "$(scripts/live-env.sh up)"
@@ -121,13 +123,14 @@ import { fileURLToPath } from 'url'
 import path from 'path'
 import crypto from 'crypto'
 import { completeSecondFactor } from './live-browser.mjs'
+import { captureBlanked } from './blank-secrets.mjs'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const URL_BASE = process.env.MV_URL
 const USER = process.env.MV_USER
 const PASS = process.env.MV_PASS
 if (!URL_BASE || !USER || !PASS) {
-  console.error('MV_URL/MV_USER/MV_PASS unset -- run: eval "$(scripts/live-env.sh up)"')
+  console.error('MV_URL/MV_USER/MV_PASS unset -- run: . "$MV_DIR/capture.env" (scripts/demo-up.sh writes it)')
   process.exit(2)
 }
 // The throwaway passkey below (see the update note above) is bound to
@@ -135,9 +138,13 @@ if (!URL_BASE || !USER || !PASS) {
 // origin, not MV_URL's 127.0.0.1 literal, which WebAuthn refuses as an
 // RP ID outright. live-passkeys.mjs hits the same requirement and
 // swaps to it the same way.
-const NAV_URL = process.env.MV_PUBLIC_URL || URL_BASE
+const NAV_URL = process.env.MV_PUBLIC_URL
+if (!NAV_URL) {
+  console.error('MV_PUBLIC_URL unset -- run: . "$MV_DIR/capture.env" (scripts/demo-up.sh writes it)')
+  process.exit(2)
+}
 
-const outDir = path.join(REPO, 'docs', 'screenshots')
+const outDir = process.env.OUT_DIR || path.join(REPO, 'docs', 'screenshots')
 
 // The deck keeps every nearby card mounted at once (Deck.svelte's
 // IntersectionObserver-driven `mounted()`, a 25% lookahead margin so
@@ -203,7 +210,11 @@ const context = await browser.newContext({
 })
 const page = await context.newPage()
 
-await page.goto(NAV_URL, { waitUntil: 'networkidle' })
+await page.goto(NAV_URL, { waitUntil: 'networkidle' }).catch(async (err) => {
+  await browser.close()
+  console.error(`${NAV_URL} did not answer -- passkeys need that name, so start the demo with MV_BIND=127.0.0.1 (${err.message.split('\n')[0]})`)
+  process.exit(2)
+})
 await page.fill('input[autocomplete="username"]', USER)
 await page.fill('input[autocomplete="current-password"]', PASS)
 await page.click('button[type="submit"]')
@@ -257,10 +268,8 @@ await page.waitForTimeout(1000)
   // secondFactorEnrolPaths refuses everything else).
   await door.waitForSelector('main.door', { timeout: 15000 })
   await door.click('button.key:has-text("Authenticator app")')
-  // #1418/#1422: starting enrolment now needs the account's own password
-  // first, on its own stage before the secret is minted.
-  await door.fill('#enrol-totp-password', doorPass)
-  await door.click('form[aria-label="Confirm your password"] button.enter')
+  // #1582: straight after sign-in the first factor needs no password, so
+  // this goes directly to the QR code.
   await door.waitForSelector('[data-testid="totp-secret"]', { timeout: 10000 })
   // groupSecret() (AuthEnrolFactor.svelte) renders the secret in space-
   // separated groups of four, for reading while typing it in by hand --
@@ -275,7 +284,7 @@ await page.waitForTimeout(1000)
   await door.click('form[aria-label="Confirm the authenticator app"] button.enter')
   await door.waitForSelector('[data-testid="recovery-codes"]', { timeout: 10000 })
   await door.waitForTimeout(300)
-  await door.screenshot({ path: path.join(outDir, 'authenticator-recovery-codes-dark.png') })
+  await captureBlanked(door, { path: path.join(outDir, 'authenticator-recovery-codes-dark.png') }, { expect: ['recovery code'] })
   console.log('captured authenticator-recovery-codes-dark.png')
   await door.click('button.enter:text-is("I have saved these")')
   await door.waitForSelector('#main-content', { timeout: 15000 })
@@ -348,7 +357,7 @@ await page.waitForSelector('.modal', { state: 'detached', timeout: 5000 })
 await page.click(`${ACTIVE} .account button.chip`)
 await page.waitForSelector(`${ACTIVE} .account .menu`, { timeout: 5000 })
 await page.waitForTimeout(500)
-await page.screenshot({ path: path.join(outDir, 'authenticator-menu-dark.png') })
+await captureBlanked(page, { path: path.join(outDir, 'authenticator-menu-dark.png') })
 console.log('captured authenticator-menu-dark.png')
 await page.keyboard.press('Escape')
 await page.waitForSelector(`${ACTIVE} .account .menu`, { state: 'detached', timeout: 5000 }).catch(() => {})
@@ -366,14 +375,18 @@ await modal().locator('.actions button.confirm:text-is("Continue")').click()
 await modal().locator('[data-testid="totp-secret"]').waitFor({ timeout: 10000 })
 // The code is an inline svg (#1476); a short settle keeps the shot steady.
 await page.waitForTimeout(500)
-await page.screenshot({ path: path.join(outDir, 'authenticator-enrol-dark.png') })
-console.log('captured authenticator-enrol-dark.png')
-
+// Read before the shot: taking it blanks the secret on the page.
 const secret = (await modal().locator('[data-testid="totp-secret"]').textContent())?.trim()
 if (!secret) {
   console.error('could not read the TOTP secret off the rendered enrolment screen')
   process.exit(1)
 }
+await captureBlanked(
+  page,
+  { path: path.join(outDir, 'authenticator-enrol-dark.png') },
+  { expect: ['authenticator secret', 'authenticator QR code'] },
+)
+console.log('captured authenticator-enrol-dark.png')
 
 // --- 2. Confirm the admin's own TOTP again -- codes already captured -----
 //
@@ -400,7 +413,7 @@ if ((await modal().locator('.error:not(:empty)').count()) > 0) {
 }
 if ((await modal().locator('[data-testid="recovery-codes"]').count()) > 0) {
   await page.waitForTimeout(300)
-  await page.screenshot({ path: path.join(outDir, 'authenticator-recovery-codes-dark.png') })
+  await captureBlanked(page, { path: path.join(outDir, 'authenticator-recovery-codes-dark.png') }, { expect: ['recovery code'] })
   console.log('captured authenticator-recovery-codes-dark.png')
   await modal().locator('.actions button.confirm:text-is("I have saved these")').click()
 } else {
@@ -445,7 +458,7 @@ await page.fill('input[autocomplete="current-password"]', PASS)
 await page.click('button[type="submit"]')
 await page.waitForSelector('input[autocomplete="one-time-code"]', { timeout: 10000 })
 await page.waitForTimeout(500)
-await page.screenshot({ path: path.join(outDir, 'authenticator-login-code-dark.png') })
+await captureBlanked(page, { path: path.join(outDir, 'authenticator-login-code-dark.png') })
 console.log('captured authenticator-login-code-dark.png')
 
 // Left signed out here, deliberately not finishing this second sign-in:
