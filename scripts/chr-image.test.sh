@@ -38,10 +38,11 @@ declared_once() { # declared_once <scripts dir>
   local dir="$1" ver n others
   ver="$(lib_version "$dir/lib/chr-image.sh")"
   [ -n "$ver" ] || { echo "the library declares no CHR_VERSION default"; return; }
-  n="$(grep -rnF --include='*.sh' --exclude='*.test.sh' -- "$ver" "$dir" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' | wc -l)"
+  # find, not grep --include: CI's grep is busybox's, which has no --include.
+  n="$(find "$dir" -name '*.sh' ! -name '*.test.sh' -exec grep -HnF -- "$ver" {} + | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' | wc -l)"
   [ "$n" -eq 1 ] || { echo "the pinned version $ver is on $n non-comment lines, not one"; return; }
-  others="$(grep -rnE --include='*.sh' --exclude='*.test.sh' --exclude=chr-image.sh \
-    '(\$\{CHR_VERSION:?[-=]|^[[:space:]]*(export[[:space:]]+)?CHR_VERSION=["'"'"']?[0-9])' "$dir" |
+  others="$(find "$dir" -name '*.sh' ! -name '*.test.sh' ! -name chr-image.sh -exec grep -HnE \
+    '(\$\{CHR_VERSION:?[-=]|^[[:space:]]*(export[[:space:]]+)?CHR_VERSION=["'"'"']?[0-9])' {} + |
     grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true)"
   [ -z "$others" ] || { echo "another script declares a CHR_VERSION default: $others"; return; }
   echo ok
