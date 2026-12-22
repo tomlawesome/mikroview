@@ -16,6 +16,13 @@ rewritten.
 
 ## [Unreleased]
 
+### Changed
+
+- **The Glass theme moves to its version 0.2.0** (#1782). Scrolling is
+  smoother, the background picker shows its pictures again, and on a light
+  background thin lines take the theme's own darker colour. The built-in look
+  is unchanged.
+
 ## [0.9.0] - 2026-12-18
 
 ### Added
