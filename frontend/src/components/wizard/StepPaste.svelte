@@ -20,7 +20,7 @@
   import { copyToClipboard } from '../../lib/clipboard'
   import { CopyFlash } from '../../lib/copyFlash.svelte'
   import { formatTime } from '../../lib/format'
-  import type { StepStatus } from '../../lib/setupsteps'
+  import { TOKEN_EXPIRED_LINE, tokenExpired, type StepStatus } from '../../lib/setupsteps'
   import { wizardState } from '../../lib/wizard.svelte'
   import { wizardRun } from '../../lib/wizardRun.svelte'
   import { ENROL_USUAL_SECONDS, enrolTimer, enrolTimerInk } from '../../lib/wizardRun'
@@ -58,6 +58,19 @@
     nowMs = Date.now()
     const tick = setInterval(() => (nowMs = Date.now()), 1000)
     return () => clearInterval(tick)
+  })
+  // The token's own expiry (#1578): the line turns to "Token expired" by
+  // itself when the time passes, off one timer cleared with the component.
+  let expiryNow = $state(new Date())
+  const expiresAt = $derived(wizardState.enrolment?.expiresAt ?? '')
+  const tokenGone = $derived(!!expiresAt && tokenExpired(expiresAt, expiryNow))
+  $effect(() => {
+    expiryNow = new Date()
+    if (!expiresAt) return
+    const left = new Date(expiresAt).getTime() - Date.now()
+    if (!(left > 0)) return
+    const id = setTimeout(() => (expiryNow = new Date()), left)
+    return () => clearTimeout(id)
   })
   const timer = $derived(live ? enrolTimer(ev.cert, ev.enrol, nowMs) : enrolTimer('', '', nowMs))
   const timerInk = $derived(enrolTimerInk(timer.fraction, timer.state))
@@ -335,7 +348,7 @@
         {/if}
         {#if live && wizardRun.copiedAt}<span class="copied-at">Copied {formatTime(wizardRun.copiedAt)}</span>{/if}
         <span class="token-life">
-          {#if ev.tokenUntil}Token good until {ev.tokenUntil} (15 minutes){/if}{#if !live}{ev.tokenUntil ? ' · ' : ''}<button type="button" class="linkish" onclick={toggleReroll}>Reroll</button>{/if}
+          {#if tokenGone}{TOKEN_EXPIRED_LINE}{:else if ev.tokenUntil}Token good until {ev.tokenUntil} (15 minutes){/if}{#if !live}{ev.tokenUntil && !tokenGone ? ' · ' : tokenGone ? ' ' : ''}<button type="button" class="linkish" onclick={toggleReroll}>Reroll</button>{/if}
         </span>
       </div>
     </div>
