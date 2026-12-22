@@ -483,13 +483,22 @@ class AuthState {
     }
   }
 
+  // Every sign-in route ends here once the server has accepted it (#1578):
+  // a sign-out not followed by a reload leaves sessionEnded up (#1610), and
+  // a new sign-in has to put it down or the polls stay stopped. A refused
+  // sign-in never gets here.
+  private async signedIn() {
+    this.sessionEnded = false;
+    await this.check();
+  }
+
   // register/login/logout are thin wrappers over lib/api.ts's calls,
   // updating local state on success -- register/login return an error
   // string on failure (for the form to display) rather than throwing.
   async register(username: string, password: string, setupCode: string): Promise<string | null> {
     const err = await register(username, password, setupCode);
     if (err) return err;
-    await this.check();
+    await this.signedIn();
     return null;
   }
 
@@ -513,7 +522,7 @@ class AuthState {
       this.state = "pending-factor";
       return null;
     }
-    await this.check();
+    await this.signedIn();
     return null;
   }
 
@@ -532,7 +541,7 @@ class AuthState {
       this.state = "pending-prove";
       return null;
     }
-    await this.check();
+    await this.signedIn();
     return null;
   }
 
@@ -567,7 +576,7 @@ class AuthState {
       return null;
     }
     if (err) return err;
-    await this.check();
+    await this.signedIn();
     return null;
   }
 
@@ -577,7 +586,7 @@ class AuthState {
   async submitEscape(code: string): Promise<string | null> {
     const err = await submitEscapeCode(code);
     if (err) return err;
-    await this.check();
+    await this.signedIn();
     return null;
   }
 
@@ -589,7 +598,7 @@ class AuthState {
   async loginWithPasskey(): Promise<string | null> {
     const err = await runPasskeyLogin();
     if (err) return this.pendingFactorFailed(err);
-    await this.check();
+    await this.signedIn();
     return null;
   }
 
@@ -621,7 +630,7 @@ class AuthState {
   async setNewPassword(newPassword: string): Promise<string | null> {
     const err = await setNewPasswordAfterReset(newPassword);
     if (err) return err;
-    await this.check();
+    await this.signedIn();
     return null;
   }
 
