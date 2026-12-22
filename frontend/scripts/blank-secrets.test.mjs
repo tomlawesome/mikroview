@@ -2,7 +2,7 @@
 // #1725: no capture script may write a picture with a readable token in it.
 // Every value here is made up, and the token-shaped ones are assembled from
 // a repeated word so no secret scan takes them for a real one.
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -162,17 +162,16 @@ describe('captureBlanked', () => {
   })
 })
 
-// Every capture script that signs in goes through the helper, so a new shot
-// cannot skip it. The two city ones draw a fixture and have no server.
+// Every capture script goes through the helper, a new one included, so no
+// shot can skip it. The two city ones draw a fixture and have no server.
+const FIXTURE_ONLY = ['capture-city-devices.mjs', 'capture-city-preview.mjs']
+const signedIn = readdirSync(import.meta.dirname).filter(
+  (f) => /^capture-.*\.mjs$/.test(f) && !f.endsWith('.test.mjs') && !FIXTURE_ONLY.includes(f),
+)
 describe('the capture scripts', () => {
-  it.each([
-    'capture-authenticator-app-screenshots',
-    'capture-engine-room-screenshots',
-    'capture-ingest-loss-drawer-screenshots',
-    'capture-release-screenshots',
-    'capture-routeros-setup-screenshots',
-  ])('%s takes no picture past the helper', (name) => {
-    const src = readFileSync(join(import.meta.dirname, `${name}.mjs`), 'utf8').replace(/^\s*\/\/.*$/gm, '')
+  it('are found', () => expect(signedIn.length).toBeGreaterThanOrEqual(5))
+  it.each(signedIn)('%s takes no picture past the helper', (name) => {
+    const src = readFileSync(join(import.meta.dirname, name), 'utf8').replace(/^\s*\/\/.*$/gm, '')
     expect(src.includes('captureBlanked('), 'uses captureBlanked').toBe(true)
     expect(src.includes('.screenshot('), 'takes a picture directly').toBe(false)
   })
