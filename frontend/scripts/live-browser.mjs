@@ -1042,6 +1042,7 @@ function claimStepLocked(secret) {
     }
     if (Number.isFinite(spent) && counter <= spent) return null
     replaceFile(COUNTER_FILE, String(counter))
+    lastMintedCounter = counter
     return totpCode(secret, counter)
   })
 }
@@ -1138,13 +1139,18 @@ async function keepKnownBrowser() {
   })
 }
 
+// The time step the last code freshTotpCode handed back was minted for, so a
+// refusal can say which one (never the code or the secret).
+let lastMintedCounter = null
+
 export async function freshTotpCode(secret) {
   for (;;) {
     if (COUNTER_FILE) {
       const code = await claimStepLocked(secret)
       if (code !== null) return code
     } else {
-      return totpCode(secret, Math.floor(serverNowMs() / 1000 / 30))
+      lastMintedCounter = Math.floor(serverNowMs() / 1000 / 30)
+      return totpCode(secret, lastMintedCounter)
     }
     // +1s so the server's clock has certainly crossed the boundary too.
     await new Promise((r) => setTimeout(r, 30000 - (serverNowMs() % 30000) + 1000))
@@ -1277,9 +1283,18 @@ export async function completeSecondFactor(page) {
           'the account remembers; re-run `eval "$(scripts/live-env.sh up)"`',
       )
     }
+    const offset = readClockOffsetMs()
     throw new Error(
-      'the second-factor step refused a fresh code from MV_TOTP_SECRET -- the exported secret and ' +
-        'the enrolled factor have drifted apart; re-run `eval "$(scripts/live-env.sh up)"`',
+      'the second-factor step refused a fresh, unspent code from MV_TOTP_SECRET. Possible causes: ' +
+        '(1) the exported secret and the enrolled factor have drifted apart, or the factor was cleared ' +
+        '-- re-run `eval "$(scripts/live-env.sh up)"`; ' +
+        '(2) the code went stale on the way: it was minted for a 30-second step that had passed ' +
+        'by the time the server checked it; ' +
+        "(3) the server's clock has moved from this harness's (a scenario or hook advanced it without " +
+        'the offset being recorded in $MV_DIR/test-clock-offset-ms). ' +
+        `The code was minted for counter ${lastMintedCounter}; this harness takes the server's clock to be ` +
+        `${new Date(serverNowMs()).toISOString()} (local clock ${offset >= 0 ? '+' : '-'}${Math.abs(offset)} ms), ` +
+        `which is counter ${Math.floor(serverNowMs() / 1000 / 30)} now.`,
     )
   }
   await keepKnownBrowser()
