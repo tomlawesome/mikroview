@@ -263,7 +263,7 @@ func TestShippedLowSlowScanTriggersReputationLookup(t *testing.T) {
 		if ip != "203.0.113.9" {
 			t.Errorf("expected the reputation lookup to target the source IP, got %q", ip)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("expected a reputation lookup to be started for the new episode")
 	}
 }

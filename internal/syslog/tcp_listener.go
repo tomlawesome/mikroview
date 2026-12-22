@@ -94,7 +94,20 @@ const maxTCPMessageBytes = 64 * 1024
 // microseconds in practice -- see #415) and comfortably below any gap
 // that would exist between two genuinely distinct log lines, so two
 // bare messages sent back to back are never coalesced into one.
-const tcpQuiescence = 75 * time.Millisecond
+//
+// The value is held in tcpQuiescenceNS and read through tcpQuiescence(),
+// atomic for the reason tcpIdleTimeoutNS documents: tests of messages
+// sent in pieces lengthen it, because a starved test run pauses between
+// two pieces for longer than 75ms and splits the message (#1772).
+var tcpQuiescenceNS atomic.Int64
+
+func init() {
+	tcpQuiescenceNS.Store(int64(75 * time.Millisecond))
+}
+
+func tcpQuiescence() time.Duration {
+	return time.Duration(tcpQuiescenceNS.Load())
+}
 
 // tcpHeaderCompletionWindow is how much longer the read loop waits once
 // tcpQuiescence has already expired but the bytes at the end of pending
@@ -1684,7 +1697,7 @@ func handleTCPConn(ctx context.Context, conn net.Conn, out chan<- RawMessage) {
 			// pending holds an unresolved, newline-less fragment:
 			// tighten the deadline so a quiet spell resolves it quickly
 			// rather than waiting out the full idle timeout.
-			_ = conn.SetReadDeadline(time.Now().Add(tcpQuiescence))
+			_ = conn.SetReadDeadline(time.Now().Add(tcpQuiescence()))
 		} else {
 			_ = conn.SetReadDeadline(time.Now().Add(tcpIdleTimeout()))
 		}

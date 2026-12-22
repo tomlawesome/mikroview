@@ -747,6 +747,28 @@ lint:changed-paths-guard:
     - !reference [.git_safe, before_script]
     - python3 scripts/ci-changed-paths-guard.py --git
 
+# #1771: fails a merge request whose branch undoes work its target already
+# has: VERSION going down, a file back at an older version, or a recently
+# added file deleted. A meant one is declared in a commit message
+# (Reverts-file: <path>). GIT_DEPTH 0: it reads the files' history. A dev
+# push has no target to compare with, so this runs on merge requests only.
+lint:mr-reverts:
+  stage: lint
+  tags: [light]
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+  needs:
+    - {job: release_readiness, optional: true}
+  rules:
+    - !reference [.dev-landing, job_rule]
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  variables:
+    GIT_DEPTH: 0
+  script:
+    - apk add --no-cache bash git python3 >/dev/null
+    - !reference [.git_safe, before_script]
+    - git fetch --quiet origin "+refs/heads/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+    - bash scripts/check-mr-reverts.sh "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+
 # #1459: reads docs/flakes.md and goes red on a malformed sighting or a
 # flake at its third sighting with no issue link in its heading. Runs on
 # every MR and dev pipeline, outside the docs-only lane, because the log is
@@ -855,6 +877,8 @@ lint:script-tests:
     - bash scripts/merge-coverprofiles.test.sh
     - bash scripts/routeros-chr-open-mr.test.sh
     - bash scripts/chr-image.test.sh
+    - bash scripts/grep-q-pipe.test.sh
+    - bash scripts/check-mr-reverts.test.sh
     - bash scripts/ci/install-go.test.sh
     - bash scripts/ci/renovate-notices-commit.test.sh
     - bash scripts/ci/renovate-branch-guard.test.sh
@@ -1141,6 +1165,8 @@ lint:supply-chain-pins:
 
 test:go:
   stage: test
+  # Longer than the -timeout below, so a hang is reported by Go, with stacks.
+  timeout: 60m
   # Stays on big: peaks at ~7.2 GB, over the light lane's 6 GB cap.
   image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
   # Not gated by #1038, and must not be: five tests read
@@ -1179,7 +1205,7 @@ test:go:
     - scripts/fetch-upgrade-fixtures.sh
     - useradd -m -u 10001 ci-test
     - chown -R ci-test:ci-test "$CI_PROJECT_DIR"
-    # #1392: -timeout 20m, not the 10m default. internal/api reached
+    # #1392: -timeout above the 10m default. internal/api reached
     # 430-600s under -race on the shared runner before #1392 cut its
     # password-hashing cost; the timeout is here to catch a hang, not to
     # time the suite. By #1698 it had grown to 830-1,086 s here (387 s
@@ -1187,6 +1213,12 @@ test:go:
     # runner; its independent tests now run with t.Parallel() and the
     # fixture admin's password is hashed once per run, which took it to
     # 124-250 s on that workstation (186 s with -cpu 4).
+    # #1739: -parallel 8, not the default of one per CPU. The runner has 32
+    # CPUs shared with other projects, and 32 tests at once in one package
+    # under -race starved tests in the others past their time limits.
+    # -timeout is 40m, not 20m: it is per package and only there to catch a
+    # hang, and internal/authe2e, whose tests really wait out idle limits,
+    # took 724-977 s on passes here and twice hit 20m on a busy runner.
     #
     # #1451: MIKROVIEW_COVERDIR makes every test that starts the real
     # program (internal/authe2e's binary, internal/api's `go run` of
@@ -1195,7 +1227,7 @@ test:go:
     # them to the unit-test profile block by block, so coverage.out counts
     # code run from outside as well as code called directly. Unset (a
     # plain local `go test`), nothing changes.
-    - su ci-test -c "cd '$CI_PROJECT_DIR' && HOME=/home/ci-test MIKROVIEW_COVERDIR='$CI_PROJECT_DIR/.coverdata/go' go test ./... -race -timeout 20m -coverprofile=coverage-unit.out"
+    - su ci-test -c "cd '$CI_PROJECT_DIR' && HOME=/home/ci-test MIKROVIEW_COVERDIR='$CI_PROJECT_DIR/.coverdata/go' go test ./... -race -parallel 8 -timeout 40m -coverprofile=coverage-unit.out"
     - *merge_program_coverage
     # #1333: the ratchet against supply-chain/coverage-floors.yml. Runs as
     # root (back from `su` above), which is fine -- the profiles are
@@ -1873,7 +1905,7 @@ test:install-line:
       id2="$(docker container inspect --format '{{.Id}}' "$APP")"
       [ "$id1" != "$id2" ] || { echo "test:install-line: container was not re-created on the second run"; exit 1; }
       for vol in "${APP}-data" "${APP}-etc"; do
-        if ! docker volume ls --format '{{.Name}}' | grep -Fxq "$vol"; then
+        if ! docker volume ls --format '{{.Name}}' | grep -Fx "$vol" >/dev/null; then
           echo "test:install-line: missing volume $vol after re-create"
           exit 1
         fi
@@ -3119,7 +3151,7 @@ sync:mirror-to-github:
     # trying GitHub -- without printing any of it.
     - tr -d '\r' < "$GITHUB_MIRROR_SSH_KEY" > ~/.ssh/mirror_key && chmod 600 ~/.ssh/mirror_key
     - '[ -n "$(tail -c1 ~/.ssh/mirror_key)" ] && echo >> ~/.ssh/mirror_key || true'
-    - 'head -1 ~/.ssh/mirror_key | grep -q "PRIVATE KEY" || { echo "GITHUB_MIRROR_SSH_KEY does not begin with a PRIVATE KEY header -- was the public half pasted?"; exit 1; }'
+    - 'head -1 ~/.ssh/mirror_key | grep "PRIVATE KEY" >/dev/null || { echo "GITHUB_MIRROR_SSH_KEY does not begin with a PRIVATE KEY header -- was the public half pasted?"; exit 1; }'
     - 'ssh-keygen -y -f ~/.ssh/mirror_key > /dev/null || { echo "GITHUB_MIRROR_SSH_KEY is not a readable private key ($(wc -l < ~/.ssh/mirror_key) lines) -- re-paste the whole file"; exit 1; }'
     # The ssh_keys entries are the only strings in the response that begin
     # `ssh-` or `ecdsa-`, so grep picks them out of the (minified) JSON.
@@ -3755,6 +3787,11 @@ chr-exercise:run:
         # was never even reached.
         result=fail
         summary="the CHR image download failed after 3 attempts (network reset before reaching RouterOS), not the exercise itself"
+      elif grep -q 'no committed sha256' chr-exercise.log; then
+        # Expected once for each new RouterOS release: chr_expected_sha()
+        # refuses an image nobody has recorded a checksum for (#1713).
+        result=fail
+        summary="no checksum is committed for this RouterOS version, so its CHR image was not downloaded -- see docs/routeros-chr-exercise.md, 'A new RouterOS version'"
       elif grep -q 'refused a command:' chr-exercise.log; then
         result=fail
         cmd="$(grep -A1 'refused a command:' chr-exercise.log | tail -n1 | sed 's/^ *//')"

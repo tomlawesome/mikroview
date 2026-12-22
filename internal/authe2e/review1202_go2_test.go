@@ -119,9 +119,6 @@ func (p *pgEnv) waitForSealedRow(t *testing.T, name string) (string, int64) {
 // was and the schema stays 3. Paired: the same install without the limit
 // starts and stamps 4, and with the schema already at 4 the limit alone
 // does not stop a start (nothing needs the stamp).
-//
-// Not parallel: Opts.FileSizeLimit lowers a limit on this process for the
-// instant of the fork.
 func TestAFailureToWriteTheSchemaStampRefusesStartUp(t *testing.T) {
 	f := newLegacyInstallSealed(t)
 	data := filepath.Join(f.root, "data")

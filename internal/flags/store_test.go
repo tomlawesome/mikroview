@@ -23,7 +23,8 @@ import (
 // since every call site treats a flush failure as a broken test setup.
 func flushForTest(t *testing.T, s *Store) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	// A hang guard only: 30 s costs nothing on a pass; 2 s failed on a busy runner (#1739).
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := s.Flush(ctx); err != nil {
 		t.Fatalf("flushForTest: %v", err)

@@ -33,14 +33,13 @@
 // setup…: on a seeded instance Run setup… reopens on the router's turn
 // (the ledger as it stands), where the berth always starts on the form.
 //
-// The Paste once shot has a host-specific thing on screen: a live
-// enrolment token, minted for real so the "Token good until ..." line
-// is real too. That line sits directly under the one <pre> that also
-// carries the token itself, and the shot wants both on screen. So the
-// token is blanked in the DOM immediately before the shot, in place
-// rather than by cropping around it (see that block below for the
-// check that fails the run rather than silently screenshotting a live
-// token if the line it expects to blank isn't there).
+// The Paste once shot has live secrets on screen: the enrolment token and
+// the push token, minted for real so the "Token good until ..." line is
+// real too. Every shot goes through blank-secrets.mjs (#1725), which
+// covers them in the page first and fails the run, writing no file, if
+// one is still readable.
+//
+// OUT_DIR=<dir> writes the images there instead of docs/screenshots.
 //
 // deviceScaleFactor 2, matching engine-room-people-door.png: all four
 // are element-sized crops rather than full 1600x900 views, so they are
@@ -74,6 +73,7 @@ import path from 'path'
 // one-off tool, not a scenario, and importing session()/check()/done()
 // would pull in a contract it doesn't use.
 import { feedRawFrom, completeSecondFactor } from './live-browser.mjs'
+import { captureBlanked } from './blank-secrets.mjs'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const URL_BASE = process.env.MV_URL
@@ -84,7 +84,7 @@ if (!URL_BASE || !USER || !PASS) {
   process.exit(2)
 }
 
-const SHOTS = path.join(REPO, 'docs', 'screenshots')
+const SHOTS = process.env.OUT_DIR || path.join(REPO, 'docs', 'screenshots')
 
 const browser = await chromium.launch()
 
@@ -171,7 +171,7 @@ async function openWizardOnTheRouter(page) {
   const y = Math.min(rail.y, body.y) - pad
   const right = Math.max(rail.x + rail.width, body.x + body.width) + pad
   const bottom = Math.max(rail.y + rail.height, body.y + body.height) + pad
-  await page.screenshot({
+  await captureBlanked(page, {
     path: path.join(SHOTS, 'setup-wizard-ledger.png'),
     clip: { x, y, width: right - x, height: bottom - y },
   })
@@ -215,7 +215,7 @@ async function openWizardOnTheRouter(page) {
   }
   const box = await row.boundingBox()
   const pad = 12
-  await page.screenshot({
+  await captureBlanked(page, {
     path: path.join(SHOTS, 'entities-add-a-router.png'),
     clip: { x: box.x - pad, y: box.y - pad, width: box.width + pad * 2, height: box.height + pad * 2 },
   })
@@ -252,29 +252,15 @@ async function openWizardOnTheRouter(page) {
     throw new Error(`wizard is at ${JSON.stringify(title)}, not Paste once -- the shot is meant to show that step`)
   }
 
-  // The live token itself, not just the countdown line, is what #1305
-  // exists to keep off this page. The block is one <pre> with no
-  // per-line markup, so there is nothing to clip around -- the token is
-  // blanked in the DOM instead, in place, right before the shot. Matched
-  // by the same 20-char [a-z0-9] shape internal/device/enrolment.go's
-  // enrolLineRE accepts, so this can't match a different line by
-  // accident. If the line isn't there, this throws rather than
-  // screenshotting whatever the block actually says -- a silent miss
-  // here is exactly how a real token would reach git. The block is
-  // scrolled to its end first: the syslog part and the enrol line are
-  // what the guide's caption describes.
+  // The block is scrolled to its end: the push part and the lines after it
+  // are what the guide's caption describes. The live tokens in it (the
+  // enrol line's, and the push token in every Authorization header) are
+  // blanked by captureBlanked below, which refuses to write the picture if
+  // either is missing from the page or still readable on it.
   const pre = page.locator('.wiz .body pre.script').first()
-  const redacted = await pre.evaluate((el) => {
-    const text = el.textContent ?? ''
-    const m = text.match(/mikroview-enrol [a-z0-9]{20}/)
-    if (!m) return false
-    el.textContent = text.replace(m[0], `mikroview-enrol ${'\u2588'.repeat(20)}`)
+  await pre.evaluate((el) => {
     el.scrollTop = el.scrollHeight
-    return true
   })
-  if (!redacted) {
-    throw new Error('the Paste once block has no "mikroview-enrol <token>" line to redact -- refusing to screenshot it')
-  }
   await page.waitForTimeout(500)
 
   const preBox = await pre.boundingBox()
@@ -284,10 +270,10 @@ async function openWizardOnTheRouter(page) {
   const y = preBox.y - pad
   const right = Math.max(preBox.x + preBox.width, life.x + life.width) + pad
   const bottom = life.y + life.height + pad
-  await page.screenshot({
+  await captureBlanked(page, {
     path: path.join(SHOTS, 'setup-wizard-send-logs.png'),
     clip: { x, y, width: right - x, height: bottom - y },
-  })
+  }, { expect: ['enrol token', 'bearer token'] })
   console.log('captured setup-wizard-send-logs.png')
 
   // The capture's own router doesn't belong in whatever instance this
@@ -422,7 +408,7 @@ async function openWizardOnTheRouter(page) {
     throw new Error('no router card sits beside the refused card to crop around -- seed the instance with routers first')
   }
   const pad = 12
-  await page.screenshot({
+  await captureBlanked(page, {
     path: path.join(SHOTS, 'entities-refused-sender.png'),
     clip: { x: box.x - pad, y: box.y - pad, width: box.width + pad * 2, height: box.height + pad * 2 },
   })

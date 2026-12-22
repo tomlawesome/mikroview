@@ -44,12 +44,17 @@ func (s *syncBuf) String() string {
 	return s.b.String()
 }
 
-func waitUntil(t *testing.T, what string, within time.Duration, ok func() bool) {
+// backupHangGuard bounds the waits in this file for something that happens at
+// once when the drop box works. It only stops a broken one hanging the test,
+// so it is far longer than a busy machine needs; a pass never waits for it.
+const backupHangGuard = 60 * time.Second
+
+func waitUntil(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(within)
+	deadline := time.Now().Add(backupHangGuard)
 	for !ok() {
 		if time.Now().After(deadline) {
-			t.Fatalf("timed out after %v waiting for %s", within, what)
+			t.Fatalf("timed out after %v waiting for %s", backupHangGuard, what)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -58,12 +63,12 @@ func waitUntil(t *testing.T, what string, within time.Duration, ok func() bool) 
 // requireBanner connects and waits for the server's SSH banner.
 func requireBanner(t *testing.T, addr string) {
 	t.Helper()
-	c, err := net.DialTimeout("tcp", addr, 2*time.Second)
+	c, err := net.DialTimeout("tcp", addr, backupHangGuard)
 	if err != nil {
 		t.Fatalf("connecting to %s: %v", addr, err)
 	}
 	defer c.Close()
-	c.SetReadDeadline(time.Now().Add(2 * time.Second))
+	c.SetReadDeadline(time.Now().Add(backupHangGuard))
 	buf := make([]byte, 4)
 	if _, err := io.ReadFull(c, buf); err != nil || string(buf) != "SSH-" {
 		t.Fatalf("no SSH banner from %s: %q, %v", addr, buf, err)
@@ -95,11 +100,11 @@ func TestBackupRuntimeStateReadsClosedWhenTheListenerDies(t *testing.T) {
 	ln := r.ln
 	ln.Close()
 
-	waitUntil(t, "State() to read closed after the listener died", 3*time.Second, func() bool {
+	waitUntil(t, "State() to read closed after the listener died", func() bool {
 		open, port := r.State()
 		return !open && port == ""
 	})
-	waitUntil(t, "the listener's death to be logged at Error level", 3*time.Second, func() bool {
+	waitUntil(t, "the listener's death to be logged at Error level", func() bool {
 		return strings.Contains(logs.String(), "level=ERROR")
 	})
 }
@@ -108,7 +113,7 @@ func TestBackupRuntimeStartsAgainAfterTheListenerDied(t *testing.T) {
 	r := newOpenBackupRuntime(t, quietLog(), unpersistedSettings(t))
 	ln := r.ln
 	ln.Close()
-	waitUntil(t, "State() to read closed", 3*time.Second, func() bool {
+	waitUntil(t, "State() to read closed", func() bool {
 		open, _ := r.State()
 		return !open
 	})
@@ -126,7 +131,7 @@ func TestBackupRuntimeStopAfterTheListenerDiedLeavesItClosed(t *testing.T) {
 	r := newOpenBackupRuntime(t, quietLog(), unpersistedSettings(t))
 	ln := r.ln
 	ln.Close()
-	waitUntil(t, "State() to read closed", 3*time.Second, func() bool {
+	waitUntil(t, "State() to read closed", func() bool {
 		open, _ := r.State()
 		return !open
 	})
@@ -157,7 +162,7 @@ func TestBackupRuntimeListenerDeathLeavesTheStoredPositionAlone(t *testing.T) {
 
 	ln := r.ln
 	ln.Close()
-	waitUntil(t, "State() to read closed", 3*time.Second, func() bool {
+	waitUntil(t, "State() to read closed", func() bool {
 		open, _ := r.State()
 		return !open
 	})
@@ -297,11 +302,11 @@ func TestBackupRuntimeStopRefusesAnUploadOnALoggedInConnection(t *testing.T) {
 	}
 	addr := r.ln.Addr().String()
 
-	raw, err := net.DialTimeout("tcp", addr, 2*time.Second)
+	raw, err := net.DialTimeout("tcp", addr, backupHangGuard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw.SetDeadline(time.Now().Add(5 * time.Second))
+	raw.SetDeadline(time.Now().Add(backupHangGuard))
 	cc, chans, reqs, err := ssh.NewClientConn(raw, addr, &ssh.ClientConfig{
 		User:            "rb5009",
 		Auth:            []ssh.AuthMethod{ssh.Password(tok)},

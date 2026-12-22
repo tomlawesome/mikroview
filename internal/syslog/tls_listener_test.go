@@ -81,7 +81,7 @@ func TestServeTLSFramesLikeServeTCP(t *testing.T) {
 		if got := string(msg.Data); got != "firewall,info bare-message-no-newline" {
 			t.Errorf("Data = %q, want the message verbatim", got)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(syslogHangGuard):
 		t.Fatal("an unterminated message was never ingested over TLS")
 	}
 }
@@ -122,7 +122,7 @@ func TestServeTLSRejectsPlaintext(t *testing.T) {
 		if string(msg.Data) != "still-alive" {
 			t.Errorf("Data = %q, want %q", msg.Data, "still-alive")
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(syslogHangGuard):
 		t.Fatal("listener stopped accepting connections after a failed handshake")
 	}
 }
@@ -149,7 +149,7 @@ func TestServeTLSStopsOnContextCancel(t *testing.T) {
 		if err != nil {
 			t.Errorf("ServeTLS returned %v after cancel, want nil", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(syslogHangGuard):
 		t.Fatal("ServeTLS did not return after context cancellation")
 	}
 
@@ -174,6 +174,7 @@ func TestServeTLSStopsOnContextCancel(t *testing.T) {
 // garbage was re-ingested as a fresh message -- concatenating straight
 // onto whatever real line followed it. See #379 item 3.
 func TestServeTLSOversizedMessageStaysBoundedAcrossRecords(t *testing.T) {
+	noQuiescenceSplit(t)
 	out := make(chan RawMessage, 16)
 	addr, stop := serveTLSForTest(t, out)
 	defer stop()
@@ -205,7 +206,7 @@ func TestServeTLSOversizedMessageStaysBoundedAcrossRecords(t *testing.T) {
 	}
 
 	var got [][]byte
-	deadline := time.After(5 * time.Second)
+	deadline := time.After(syslogHangGuard)
 	for len(got) < 2 {
 		select {
 		case m := <-out:
@@ -288,7 +289,7 @@ func TestOnConnectionFiresOnlyAfterHandshake(t *testing.T) {
 		if host == "" {
 			t.Error("OnConnection fired with an empty host")
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(syslogHangGuard):
 		t.Fatal("OnConnection never fired after a completed TLS handshake with no data sent")
 	}
 }

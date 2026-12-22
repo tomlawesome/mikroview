@@ -58,7 +58,7 @@ check_true "$([[ "$sv_line" == *"cd frontend"* ]] && echo true || echo false)" "
 prefixed=false
 [ -s "$TMP/out" ] && prefixed=true
 for pat in 'gofmt' 'go test' 'npm run check:svelte'; do
-  grep -E -- "$pat" "$TMP/out" | grep -qvE '^\+ ' && prefixed=false
+  grep -E -- "$pat" "$TMP/out" | grep -vE '^\+ ' >/dev/null && prefixed=false
 done
 check_true "$prefixed" "every command line is prefixed '+ '"
 
