@@ -177,6 +177,13 @@ describe("#1408: renovate:notices-commit (holds the token, runs no repository co
     assert.doesNotMatch(stripComments(job(COMMIT)) + stripComments(read(SCRIPT)), /set -[a-z]*x|GIT_TRACE|GIT_CURL_VERBOSE/);
   });
 
+  it("selects itself on renovate:run's conditions, and runs even when a branch failed to build", () => {
+    const ifs = (name) => section(job(name), "rules").match(/if: .*/g);
+    assert.deepEqual(ifs(COMMIT), ifs(RUN));
+    const whens = section(job(COMMIT), "rules").match(/when: always/g) ?? [];
+    assert.equal(whens.length, ifs(COMMIT).length);
+  });
+
   it("does not run when the artifact job is absent: no stray needs", () => {
     assert.doesNotMatch(section(job(COMMIT), "needs"), /release_readiness/);
   });

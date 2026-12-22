@@ -50,8 +50,10 @@
 # fetch stops everything after it. Enrolling and an accepted first push
 # need a live instance, which only a run by hand (or the live gate) has.
 #
-# Exit 0: enrolled and first push accepted. 1: not within 3 minutes, or the
-# router left a continuation prompt. 2: could not set up (login, API, boot).
+# Exit 0: enrolled and first push accepted. 1: not within 3 minutes, or
+# RouterOS refused part of the block, or enrol/push seen with the enrol line
+# withheld. 2: could not set up (login, API, boot) or the console never
+# returned to a prompt after the paste or the enrol line.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
@@ -71,6 +73,7 @@ DEVICE_NAME="${MV_DEVICE_NAME:-chr-paste-$$}"
 WORK="$(mktemp -d)"
 JAR="$WORK/cookies"
 DEVICE_ID=""
+BOOT_CALLED=0
 if [ -z "${CHR_BOOT:-}" ]; then
   if command -v qemu-system-x86_64 >/dev/null 2>&1; then
     CHR_BOOT=scripts/routeros-chr-boot.sh
@@ -104,7 +107,11 @@ api() {
 
 # shellcheck disable=SC2317,SC2329  # only invoked indirectly, via 'trap cleanup EXIT'
 cleanup() {
-  "$CHR_BOOT" down >/dev/null 2>&1 || true
+  # Only a run that called "up" stops the CHR: an earlier stop (bad login,
+  # API error) must not take down one somebody else started.
+  if [ "$BOOT_CALLED" = 1 ]; then
+    "$CHR_BOOT" down >/dev/null 2>&1 || true
+  fi
   if [ -n "$DEVICE_ID" ] && [ "${MV_KEEP_DEVICE:-0}" != 1 ]; then
     api DELETE "/api/devices/$DEVICE_ID" >/dev/null 2>&1 || true
   fi
@@ -157,6 +164,7 @@ if [ "${MV_WITHHOLD_ENROL:-0}" = 1 ]; then
 fi
 
 log "routeros-chr-paste: booting CHR"
+BOOT_CALLED=1
 up_output="$("$CHR_BOOT" up)" || die "CHR would not boot"
 eval "$up_output"
 

@@ -291,4 +291,25 @@ check_eq "$(nothing_written)" "0" "no token file, no variable: nothing written"
 check_eq "$(wc -c < "$TMP/docker.log" | tr -d ' ')" "0" "no token file, no variable: no docker call at all"
 check_eq "$(printf '%s' "$LAST_OUT" | grep -cF -- "$KEYDIR/ghcr-token" || true)" "1" "no token file, no variable: error names the ghcr-token path"
 
+# 14. A token file that exists but cannot be read (#1574): refuses before any
+# login or write, names the path and says it cannot be read, never prints the
+# token. Root reads any file, so there the case is skipped with a reason.
+if [ "$(id -u)" -eq 0 ]; then
+  echo "skip: unreadable token file: running as root, which can read a mode 000 file"
+else
+  UNREADABLE_TOKEN="ghp_FAKEunreadableTokenForTests0000"
+  printf '%s\n' "$UNREADABLE_TOKEN" > "$KEYDIR/ghcr-token"
+  chmod 000 "$KEYDIR/ghcr-token"
+  run CI_COMMIT_BRANCH=preview MV_PREVIEW_HEAD="$COMMIT" GHCR_PUSH_TOKEN=; status=$?
+  unreadable_out="$LAST_OUT"
+  chmod 600 "$KEYDIR/ghcr-token"
+  rm -f "$KEYDIR/ghcr-token"
+  check_eq "$([ "$status" -ne 0 ] && echo refused)" "refused" "unreadable token file: refuses"
+  check_eq "$(nothing_written)" "0" "unreadable token file: nothing written"
+  check_eq "$(wc -c < "$TMP/docker.log" | tr -d ' ')" "0" "unreadable token file: no docker call at all"
+  check_eq "$(printf '%s\n' "$unreadable_out" | grep -cE -- "^publish-ghcr: .*${KEYDIR}/ghcr-token.*(cannot|can't|not) read|^publish-ghcr: .*${KEYDIR}/ghcr-token.*unreadable" || true)" "1" \
+    "unreadable token file: a publish-ghcr message names the path and says it cannot be read (got: $unreadable_out)"
+  check_eq "$(printf '%s' "$unreadable_out" | grep -cF -- "$UNREADABLE_TOKEN" || true)" "0" "unreadable token file: token absent from script output"
+fi
+
 exit "$fail"
