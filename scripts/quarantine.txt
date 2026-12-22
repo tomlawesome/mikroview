@@ -4,7 +4,8 @@
 #   frontend/src/x.test.ts       a frontend test file, the whole of it
 # scripts/run-scenarios.sh and scripts/quarantine-args.sh skip them, and
 # scripts/ci/flake-check.sh --quarantined reads this same file. A check belongs
-# here once its docs/flakes.md heading has a third sighting and an issue.
+# here once its docs/flakes.md heading has a third sighting and an issue; the
+# heading must start with the name exactly as it is written here.
 # gate:scenarios:quarantined still runs just these, and blocks nothing.
 #
 # One that fails every run is a known defect, not a flake, and has no heading.

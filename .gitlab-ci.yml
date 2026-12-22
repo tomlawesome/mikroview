@@ -1287,7 +1287,9 @@ test:go-docs:
         - "docs/api/openapi.yaml"
         - "site/index.html"
   script:
-    - go test -count=1 -timeout 10m -run "$DOCS_TEST_RUN" $DOCS_TEST_PACKAGES
+    # #1783: without the quarantined tests, as in test:go.
+    - GO_QUARANTINE=$(scripts/quarantine-args.sh go)
+    - go test -count=1 -timeout 10m -run "$DOCS_TEST_RUN" $GO_QUARANTINE $DOCS_TEST_PACKAGES
 
 test:frontend:
   stage: test
@@ -1524,7 +1526,7 @@ test:postgres:
     # (#1451, MIKROVIEW_COVERDIR as in test:go), merged into
     # coverage-postgres.out below -- only persist's and matchlog's share
     # of it is checked here.
-    - MIKROVIEW_COVERDIR="$CI_PROJECT_DIR/.coverdata/go" go test -race -count=1 -run 'Postgres|TokensRow' ./internal/authe2e/...
+    - MIKROVIEW_COVERDIR="$CI_PROJECT_DIR/.coverdata/go" go test -race -count=1 -run 'Postgres|TokensRow' $GO_QUARANTINE ./internal/authe2e/...
     - *merge_program_coverage
     - mv coverage.out coverage-postgres.out
     # The ratchet against postgres-floors: in supply-chain/coverage-floors.yml

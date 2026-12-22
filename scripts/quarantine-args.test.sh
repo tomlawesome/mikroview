@@ -90,6 +90,7 @@ expect_out "mixed: go gets only its lines" "-skip${nl}^TestA\$|^TestB\$/^one\$" 
 expect_out "mixed: frontend gets only its lines" "--exclude${nl}$out1${nl}--exclude${nl}$out2" "$mixed" frontend
 expect_out "mixed: go --only" "-run${nl}^TestA\$|^TestB\$/^one\$" "$mixed" go --only
 expect_out "mixed: frontend --only" "$out1${nl}$out2" "$mixed" frontend --only
+expect_out "go: a subtest before a whole test" "-skip${nl}^TestA\$/^one\$|^TestB\$" "TestA/one${nl}TestB${nl}" go
 expect_out "mixed: only live- lines gives nothing for go" "" "live-a${nl}live-b${nl}" go
 expect_out "mixed: only live- lines gives nothing for frontend" "" "live-a${nl}live-b${nl}" frontend
 
