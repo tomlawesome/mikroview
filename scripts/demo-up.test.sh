@@ -61,9 +61,13 @@ check_true "$allok" "no line uses seed-demo.py all"
 prefixed=false
 [ -s "$TMP/out" ] && prefixed=true
 for pat in 'cmd/demo-history' 'live-env\.sh up' 'seed-demo\.py (push|entities|accounts|feed)'; do
-  grep -E -- "$pat" "$TMP/out" | grep -qvE '^\+ ' && prefixed=false
+  grep -E -- "$pat" "$TMP/out" | grep -vE '^\+ ' >/dev/null && prefixed=false
 done
 check_true "$prefixed" "every command line is prefixed '+ '"
+
+capline="$(grep -E -m1 -- 'capture\.env' "$TMP/out" || true)"
+check_true "$([[ "$capline" == *MV_PUBLIC_URL* ]] && echo true || echo false)" "capture.env line carries MV_PUBLIC_URL (#1725)"
+check_true "$(grep -qF 'export MV_PUBLIC_URL=%s' "$SCRIPT" && echo true || echo false)" "capture.env exports MV_PUBLIC_URL (#1725)"
 
 last="$(tail -n 1 "$TMP/out")"
 check_true "$([[ "$last" == "Build stamp:"* ]] && echo true || echo false)" "last line starts 'Build stamp:' (got: $last)"

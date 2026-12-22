@@ -26,15 +26,15 @@
     bottom: 28px;
     transform: translateX(-50%);
     z-index: 50;
-    padding: 8px 16px;
-    border-radius: 8px;
+    padding: var(--space-8) var(--space-16);
+    border-radius: var(--radius-8);
     background: var(--bg-elevated);
     color: var(--fg);
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     box-shadow: 0 8px 24px var(--shadow-menu);
-    font-size: 13px;
+    font-size: var(--text-130);
     pointer-events: none;
-    animation: toast-fade 1.5s ease forwards;
+    animation: toast-fade 1.5s var(--ease-default) forwards;
   }
 
   /* Dismissal itself is driven by toastState's timer (the message

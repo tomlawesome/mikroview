@@ -3917,7 +3917,7 @@
         {/each}
         {#each scene.portTallies as ch (ch.id)}
           <g transform="translate({ch.x} {ch.y})">
-            <rect x={R2(-ch.w / 2)} y="-9" width={ch.w} height="18" rx="9" fill="var(--city-label-fill)" fill-opacity="0.9" stroke="var(--hair)" />
+            <rect x={R2(-ch.w / 2)} y="-9" width={ch.w} height="18" rx="9" fill="var(--city-label-fill)" fill-opacity="0.9" stroke="var(--hair, var(--border))" />
             <text x="0" y="3.5" text-anchor="middle" class="chip-t">{ch.t}</text>
           </g>
         {/each}
@@ -4798,8 +4798,8 @@
     left: 0;
     z-index: 2;
     margin: 0;
-    padding: 8px 16px;
-    font-size: 12.5px;
+    padding: var(--space-8) var(--space-16);
+    font-size: var(--text-125);
     color: var(--fg-muted);
   }
 
@@ -4879,7 +4879,7 @@
      carries no style of its own -- what the mark looks like is the road
      ink and weight the building's paint already sets. */
   .halo {
-    animation: halo 1.6s ease-in-out infinite;
+    animation: halo 1.6s var(--ease-in-out) infinite;
   }
 
   @keyframes halo {
@@ -4903,12 +4903,12 @@
      does not animate; only the rim and the glow do, and neither ever
      moves the hue. */
   .mk-spike-rim {
-    animation: mk-spike-rim 2s ease-in-out infinite;
+    animation: mk-spike-rim 2s var(--ease-in-out) infinite;
   }
 
   .mk-spike-glow {
     filter: blur(3px);
-    animation: mk-spike-glow 2s ease-in-out infinite;
+    animation: mk-spike-glow 2s var(--ease-in-out) infinite;
   }
 
   @keyframes mk-spike-rim {
@@ -4936,16 +4936,16 @@
   }
 
   .p-name {
-    font: 600 12.5px var(--font-sans);
+    font: 600 var(--text-125) var(--font-sans);
     fill: var(--fg);
   }
 
   .p-name.small {
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
 
   .p-cidr {
-    font: 10px var(--font-mono);
+    font: var(--text-100) var(--font-mono);
     fill: var(--fg-dim);
   }
 
@@ -4989,12 +4989,12 @@
     right: 20px;
     bottom: 32px;
     width: 288px;
-    padding: 9px 12px;
+    padding: var(--space-9) var(--space-12);
     background: var(--city-popover-bg);
-    border: 1px solid var(--hair-2);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-10);
     box-shadow: 0 10px 30px var(--shadow-card);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-muted);
     /* A card is as tall as what it has to say, up to the stage (#1138):
        a road with 80 off-baseline lines drew a card 6373px tall, which
@@ -5025,29 +5025,29 @@
   .bc-t {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .bc-t .n {
-    font: 650 13.5px var(--font-sans);
+    font: 650 var(--text-135) var(--font-sans);
     color: var(--fg);
     flex: 1;
   }
 
   .bc-t .n small {
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-dim);
-    margin-left: 6px;
+    margin-left: var(--space-6);
   }
 
   .bcard .pin {
     width: 20px;
     height: 20px;
-    border-radius: 50%;
-    border: 1px solid var(--hair-2);
+    border-radius: var(--radius-circle);
+    border: var(--stroke-1) solid var(--hair-2);
     background: transparent;
     color: var(--fg-dim);
-    font: 11px var(--font-sans);
+    font: var(--text-110) var(--font-sans);
     line-height: 1;
     cursor: pointer;
     align-self: flex-start;
@@ -5060,7 +5060,7 @@
   }
 
   .bcard .s {
-    margin-top: 3px;
+    margin-top: var(--space-3);
     color: var(--fg-dim);
   }
 
@@ -5095,7 +5095,7 @@
   }
 
   .bcard .s.totals {
-    margin-top: 6px;
+    margin-top: var(--space-6);
   }
 
   .bcard .s.totals b {
@@ -5109,9 +5109,9 @@
     display: inline-block;
     width: 22px;
     height: 3px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     vertical-align: middle;
-    margin-right: 6px;
+    margin-right: var(--space-6);
   }
 
   .bcard .sw.dark {
@@ -5152,24 +5152,24 @@
   .bcard table.off,
   .bcard table.ports {
     width: 100%;
-    margin-top: 6px;
+    margin-top: var(--space-6);
     border-collapse: collapse;
-    font: 10px/1.5 var(--font-mono);
+    font: var(--text-100)/1.5 var(--font-mono);
   }
 
   .bcard table.off th,
   .bcard table.ports th {
-    padding: 2px 4px 2px 0;
-    border-bottom: 1px solid var(--hair);
+    padding: var(--space-2) var(--space-4) var(--space-2) 0;
+    border-bottom: var(--stroke-1) solid var(--hair, var(--border));
     color: var(--fg-dim);
     font-weight: 600;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     text-align: left;
   }
 
   .bcard table.off td,
   .bcard table.ports td {
-    padding: 3px 4px 3px 0;
+    padding: var(--space-3) var(--space-4) var(--space-3) 0;
     color: var(--fg);
     vertical-align: top;
   }
@@ -5202,12 +5202,12 @@
   .bcard table.off tr.why td {
     padding-top: 0;
     color: var(--fg-dim);
-    font: 10px/1.4 var(--font-sans);
+    font: var(--text-100)/1.4 var(--font-sans);
   }
 
   .bcard table.off tr.actrow td,
   .bcard table.off tr.formrow td {
-    padding: 2px 0 8px;
+    padding: var(--space-2) 0 var(--space-8);
   }
 
   .bcard .linkact {
@@ -5215,7 +5215,7 @@
     border: 0;
     background: none;
     color: var(--accent);
-    font: 10px var(--font-sans);
+    font: var(--text-100) var(--font-sans);
     cursor: pointer;
   }
 
@@ -5228,9 +5228,9 @@
      it happens to sit under. Dim rather than accent: it is the
      deliberate one, never the one the eye lands on first. */
   .bcard .allof {
-    margin-top: 6px;
-    padding-top: 6px;
-    border-top: 1px solid var(--hair);
+    margin-top: var(--space-6);
+    padding-top: var(--space-6);
+    border-top: var(--stroke-1) solid var(--hair, var(--border));
   }
 
   .bcard .linkact.all {
@@ -5254,19 +5254,19 @@
   }
 
   .bcard .quote {
-    margin: 5px 0 0;
-    padding: 5px 8px;
-    border-left: 2px solid var(--hair-2);
+    margin: var(--space-5) 0 0;
+    padding: var(--space-5) var(--space-8);
+    border-left: var(--stroke-2) solid var(--hair-2);
     color: var(--fg);
-    font: italic 11px var(--font-sans);
+    font: italic var(--text-110) var(--font-sans);
   }
 
   .bcard .acts {
     display: flex;
-    gap: 12px;
-    margin-top: 8px;
-    padding-top: 7px;
-    border-top: 1px solid var(--hair);
+    gap: var(--space-12);
+    margin-top: var(--space-8);
+    padding-top: var(--space-7);
+    border-top: var(--stroke-1) solid var(--hair, var(--border));
     flex-wrap: wrap;
   }
 
@@ -5275,7 +5275,7 @@
     border: 0;
     padding: 0;
     color: var(--accent);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     cursor: pointer;
   }
 
@@ -5298,25 +5298,25 @@
      city painting its Declare button `var(--raised)`, a token this app
      never defines. Keep the two blocks in step. */
   .bcard .form {
-    margin-top: 7px;
+    margin-top: var(--space-7);
   }
 
   .bcard .form label {
     display: block;
-    margin-bottom: 3px;
-    font: 600 9px var(--font-mono);
-    letter-spacing: 0.1em;
+    margin-bottom: var(--space-3);
+    font: 600 var(--text-90) var(--font-mono);
+    letter-spacing: var(--tracking-10);
     color: var(--fg-dim);
   }
 
   .bcard .form input {
     width: 100%;
-    padding: 5px 8px;
+    padding: var(--space-5) var(--space-8);
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
     color: var(--fg);
-    font: 11px var(--font-sans);
+    font: var(--text-110) var(--font-sans);
     outline: none;
   }
 
@@ -5327,9 +5327,9 @@
   .bcard .form label.both {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin-top: 7px;
-    letter-spacing: 0.04em;
+    gap: var(--space-6);
+    margin-top: var(--space-7);
+    letter-spacing: var(--tracking-04);
     color: var(--fg-muted);
   }
 
@@ -5340,18 +5340,18 @@
 
   .bcard .form .btns {
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
     align-items: center;
-    margin-top: 7px;
+    margin-top: var(--space-7);
   }
 
   .bcard .form .go {
-    padding: 4px 12px;
-    border-radius: 999px;
-    border: 1px solid var(--border);
+    padding: var(--space-4) var(--space-12);
+    border-radius: var(--radius-pill);
+    border: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
     color: var(--fg);
-    font: 600 10.5px var(--font-mono);
+    font: 600 var(--text-105) var(--font-mono);
     cursor: pointer;
   }
 
@@ -5369,7 +5369,7 @@
     background: none;
     padding: 0;
     color: var(--fg-dim);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     cursor: pointer;
   }
 
@@ -5382,17 +5382,17 @@
   /* The plaque's dim second line. The coverage words that used to sit
      here went with round 49 (#1016): the wall is the statement. */
   .p-note {
-    font: 9.5px var(--font-mono);
+    font: var(--text-95) var(--font-mono);
     fill: var(--fg-dim);
   }
 
   .chip-t {
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     fill: var(--fg-muted);
   }
 
   .drop-t {
-    font: 600 9.5px var(--font-mono);
+    font: 600 var(--text-95) var(--font-mono);
     fill: var(--drop);
   }
 
@@ -5403,7 +5403,7 @@
      painted-over stroke, so a door standing over a road stays readable
      where the road runs under its words. */
   .door-t {
-    font: 600 9.5px var(--font-mono);
+    font: 600 var(--text-95) var(--font-mono);
     fill: var(--fg-dim);
   }
 
@@ -5417,7 +5417,7 @@
 
   /* Nothing seen: one line under the city, not an empty state. */
   .note-t {
-    font: 11px var(--font-mono);
+    font: var(--text-110) var(--font-mono);
     fill: var(--fg-dim);
   }
 
@@ -5448,7 +5448,7 @@
   }
 
   .ghost-t {
-    font: italic 9.5px var(--font-mono);
+    font: italic var(--text-95) var(--font-mono);
     fill: var(--fg-dim);
   }
 
@@ -5460,7 +5460,7 @@
 
   /* The router's own decision, beside wherever it was made. */
   .chip-verdict {
-    font: 700 10.5px var(--font-mono);
+    font: 700 var(--text-105) var(--font-mono);
     fill: var(--accept);
   }
 
@@ -5469,12 +5469,12 @@
   }
 
   .st-name {
-    font: 600 13px var(--font-sans);
+    font: 600 var(--text-130) var(--font-sans);
     fill: var(--fg);
   }
 
   .st-ip {
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     fill: var(--fg-muted);
   }
 
@@ -5505,14 +5505,14 @@
   }
 
   .boro-t {
-    font: 600 10px var(--font-mono);
+    font: 600 var(--text-100) var(--font-mono);
     fill: var(--fg-dim);
-    letter-spacing: 0.16em;
+    letter-spacing: var(--tracking-16);
   }
 
   .flow {
     stroke-dasharray: 7 11;
-    animation: flow 1.5s linear infinite;
+    animation: flow 1.5s var(--ease-linear) infinite;
   }
 
   /* Standing on a building (#868): a strand's own direction reverses
@@ -5532,7 +5532,7 @@
    * -- the owner's verdict on the mockup's dashed "current" lines was
    * that they made the river read as a road. */
   .ripple {
-    animation: ripple-drift 15s ease-in-out infinite alternate;
+    animation: ripple-drift 15s var(--ease-in-out) infinite alternate;
   }
 
   @keyframes ripple-drift {
@@ -5542,7 +5542,7 @@
   }
 
   .lamp {
-    animation: lamp 3.4s ease-in-out infinite;
+    animation: lamp 3.4s var(--ease-in-out) infinite;
   }
 
   @keyframes lamp {
@@ -5561,19 +5561,19 @@
     left: 20px;
     top: 58px;
     width: 282px;
-    padding: 8px 9px 7px;
+    padding: var(--space-8) var(--space-9) var(--space-7);
     background: var(--bg-veil);
-    border: 1px solid var(--hair-2);
+    border: var(--stroke-1) solid var(--hair-2);
     border-radius: 9px;
     backdrop-filter: blur(7px);
     box-sizing: border-box;
   }
 
   .mini h4 {
-    font: 600 9px var(--font-mono);
-    letter-spacing: 0.14em;
+    font: 600 var(--text-90) var(--font-mono);
+    letter-spacing: var(--tracking-14);
     color: var(--fg-dim);
-    margin: 0 0 5px;
+    margin: 0 0 var(--space-5);
   }
 
   .mini .look {
@@ -5587,7 +5587,7 @@
   }
 
   .mini .look:focus-visible {
-    outline: 1px solid var(--accent);
+    outline: var(--stroke-1) solid var(--accent);
     outline-offset: 2px;
   }
 
@@ -5596,9 +5596,9 @@
   }
 
   .mini .mk {
-    font: 9px var(--font-mono);
+    font: var(--text-90) var(--font-mono);
     color: var(--fg-dim);
-    margin-top: 5px;
+    margin-top: var(--space-5);
     display: flex;
     justify-content: space-between;
   }
@@ -5606,11 +5606,11 @@
   /* The metaphor key (#1159), under the minimap's own footer line and
      in the same dim mono the panel already uses. */
   .mini .key {
-    font: 9px var(--font-mono);
+    font: var(--text-90) var(--font-mono);
     color: var(--fg-dim);
-    margin-top: 4px;
-    padding-top: 4px;
-    border-top: 1px solid var(--hair-2);
+    margin-top: var(--space-4);
+    padding-top: var(--space-4);
+    border-top: var(--stroke-1) solid var(--hair-2);
   }
 
   /* District names on the minimap (#978): the app's own 8px legibility
@@ -5631,26 +5631,26 @@
     left: 50%;
     transform: translateX(-50%);
     display: flex;
-    gap: 11px;
+    gap: var(--space-11);
     align-items: center;
-    padding: 6px 14px;
+    padding: var(--space-6) var(--space-14);
     background: var(--bg-veil);
-    border: 1px solid var(--hair-2);
-    border-radius: 999px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-pill);
     backdrop-filter: blur(7px);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-dim);
     white-space: nowrap;
     cursor: pointer;
   }
 
   .crumb:focus-visible {
-    outline: 1px solid var(--accent);
+    outline: var(--stroke-1) solid var(--accent);
     outline-offset: 2px;
   }
 
   .crumb > b {
-    font: 650 12.5px var(--font-sans);
+    font: 650 var(--text-125) var(--font-sans);
     color: var(--fg);
   }
 
@@ -5679,42 +5679,42 @@
     left: 20px;
     bottom: 32px;
     width: 300px;
-    padding: 10px 13px 9px;
+    padding: var(--space-10) var(--space-13) var(--space-9);
     background: var(--alarm-card-bg);
-    border: 1px solid var(--alarm-card-border);
+    border: var(--stroke-1) solid var(--alarm-card-border);
     border-radius: 11px;
     box-shadow: 0 14px 34px var(--shadow-lift);
   }
 
   .composer .cm-h {
-    font: 600 11.5px var(--font-sans);
+    font: 600 var(--text-115) var(--font-sans);
     color: var(--fg);
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: var(--space-7);
   }
 
   .composer .cm-h .dot {
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     background: var(--alarm);
     flex: none;
   }
 
   .composer .cm-b {
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-muted);
-    margin: 4px 0 7px;
+    margin: var(--space-4) 0 var(--space-7);
   }
 
   .composer .cm-code {
-    font: 10px/1.55 var(--font-mono);
+    font: var(--text-100)/1.55 var(--font-mono);
     color: var(--accept);
     background: var(--city-label-fill);
-    border: 1px solid var(--hair);
-    border-radius: 7px;
-    padding: 7px 9px;
+    border: var(--stroke-1) solid var(--hair, var(--border));
+    border-radius: var(--radius-7);
+    padding: var(--space-7) var(--space-9);
     /* Wraps within the composer's fixed 300px width, the same as the 2D
      * composer's own .cmd (Topography.svelte) -- a printed command line
      * routinely runs past 300px, and overflow-x:auto here (the previous
@@ -5725,10 +5725,10 @@
   }
 
   .composer .cm-f {
-    font: 9.5px var(--font-mono);
+    font: var(--text-95) var(--font-mono);
     color: var(--fg-dim);
-    margin-top: 7px;
-    letter-spacing: 0.06em;
+    margin-top: var(--space-7);
+    letter-spacing: var(--tracking-06);
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -181,7 +181,7 @@
   .rows-clip {
     display: grid;
     grid-template-rows: 1fr;
-    transition: grid-template-rows 180ms ease-out;
+    transition: grid-template-rows var(--motion-180) var(--ease-out);
   }
   .ingest-loss-drawer.closed .rows-clip {
     grid-template-rows: 0fr;
@@ -200,19 +200,19 @@
        -- and `details` gets it too, which clipping never gave it.
        Delayed to the end of the fold so the collapse still animates. */
     visibility: visible;
-    transition: visibility 0s linear 0s;
+    transition: visibility 0s var(--ease-linear) 0s;
   }
   .ingest-loss-drawer.closed .rows {
     visibility: hidden;
-    transition: visibility 0s linear 180ms;
+    transition: visibility 0s var(--ease-linear) 180ms;
   }
 
   .banner {
     position: relative;
-    padding: 8px 16px;
-    font-size: 13px;
+    padding: var(--space-8) var(--space-16);
+    font-size: var(--text-130);
     text-align: center;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
   /* The line below is the drawer's bottom edge; without this the last
      row draws its own on top of it and the "thin" line is 3px. */
@@ -254,14 +254,14 @@
     right: 12px;
     top: 50%;
     transform: translateY(-50%);
-    font: 600 10px var(--font-mono);
-    letter-spacing: 0.06em;
+    font: 600 var(--text-100) var(--font-mono);
+    letter-spacing: var(--tracking-06);
     color: inherit;
     opacity: 0.75;
     text-decoration: none;
-    border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
-    border-radius: 6px;
-    padding: 2px 8px;
+    border: var(--stroke-1) solid color-mix(in srgb, currentColor 40%, transparent);
+    border-radius: var(--radius-6);
+    padding: var(--space-2) var(--space-8);
     background: transparent;
     cursor: pointer;
   }
@@ -275,7 +275,7 @@
     position: relative;
     height: 2px;
     background: var(--border);
-    transition: background-color 180ms ease-out;
+    transition: background-color var(--motion-180) var(--ease-out);
   }
   .ingest-loss-drawer.closed .line {
     background: var(--worst-color);
@@ -313,11 +313,11 @@
   .handle-mark {
     width: 0;
     height: 0;
-    margin-top: 2px;
+    margin-top: var(--space-2);
     border-left: 5px solid transparent;
     border-right: 5px solid transparent;
     border-bottom: 6px solid var(--fg-dim);
-    transition: border-color 120ms ease-out;
+    transition: border-color var(--motion-120) var(--ease-out);
   }
   .handle:hover .handle-mark {
     border-bottom-color: var(--fg);
@@ -345,13 +345,13 @@
     left: 12px;
     top: 50%;
     transform: translateY(-50%);
-    font: 600 10px var(--font-mono);
-    letter-spacing: 0.06em;
+    font: 600 var(--text-100) var(--font-mono);
+    letter-spacing: var(--tracking-06);
     color: inherit;
     opacity: 0.75;
-    border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
-    border-radius: 6px;
-    padding: 2px 8px;
+    border: var(--stroke-1) solid color-mix(in srgb, currentColor 40%, transparent);
+    border-radius: var(--radius-6);
+    padding: var(--space-2) var(--space-8);
     background: transparent;
     cursor: pointer;
   }
@@ -382,7 +382,7 @@
   @media (max-width: 640px) {
     .banner.has-clear {
       padding-left: 84px;
-      padding-right: 16px;
+      padding-right: var(--space-16);
     }
     .banner.has-detail {
       padding-right: 84px;

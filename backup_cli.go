@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/tomlawesome/mikroview/internal/backup"
@@ -645,7 +646,8 @@ func runBackup(args []string) int {
 // dest's own directory is written, fsynced and closed, then renamed over
 // dest, and the directory is fsynced. The earlier backup is untouched
 // until the new one is complete, so a failure or a kill part-way leaves
-// it byte-for-byte as it was. WriteFileAtomic itself is not reused: it
+// it byte-for-byte as it was. A dest that is a symlink keeps being one:
+// all of that happens to the file it points at (#1578). WriteFileAtomic itself is not reused: it
 // takes the whole payload as []byte and opens its own file, where this
 // streams the gzip envelope through the openBackupFile seam.
 func writeBackup(dest string, force bool, stores map[string][]byte) error {
@@ -658,11 +660,27 @@ func writeBackup(dest string, force bool, stores map[string][]byte) error {
 		}
 	}
 
-	target := dest
+	// final is the file the backup ends up in, and shown is how messages
+	// name it: what the operator typed, plus the real file behind a link.
+	target, final, shown := dest, dest, dest
 	var f backupFile
 	var err error
 	if force {
-		target, f, err = createBackupTemp(dest)
+		final, err = resolveBackupLink(dest)
+		if err != nil {
+			return err
+		}
+		if final != dest {
+			shown = fmt.Sprintf("%s (a link to %s)", dest, final)
+		}
+		target, f, err = createBackupTemp(final)
+		if err != nil {
+			if errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EROFS) {
+				err = fmt.Errorf("a temporary file has to be created in the same folder first -- if this is a single file "+
+					"mounted into a container, mount its folder instead, or choose another name: %w", err)
+			}
+			return fmt.Errorf("could not write the backup to %s; nothing has been changed: %w", shown, err)
+		}
 	} else {
 		// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
 		f, err = openBackupFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
@@ -690,7 +708,11 @@ func writeBackup(dest string, force bool, stores map[string][]byte) error {
 	}
 	if err == nil && force {
 		// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
-		err = os.Rename(target, dest)
+		err = os.Rename(target, final)
+		if errors.Is(err, syscall.EBUSY) {
+			err = fmt.Errorf("a file mounted on its own cannot be replaced -- mount its folder instead, "+
+				"or choose another name: %w", err)
+		}
 	}
 	if err != nil {
 		// target is always a file this run created: dest itself without
@@ -700,14 +722,70 @@ func writeBackup(dest string, force bool, stores map[string][]byte) error {
 			return fmt.Errorf("the backup is incomplete and could not be removed (%v); delete %s and do not use it: %w", rmErr, target, err)
 		}
 		if force {
-			return fmt.Errorf("the backup is incomplete and has been removed; any earlier %s is unchanged: %w", dest, err)
+			return fmt.Errorf("the backup is incomplete and has been removed; any earlier %s is unchanged: %w", shown, err)
 		}
 		return fmt.Errorf("the backup is incomplete and has been removed: %w", err)
 	}
 	if force {
-		syncDir(filepath.Dir(dest))
+		syncDir(filepath.Dir(final))
 	}
 	return nil
+}
+
+// maxBackupLinks bounds a chain of links, as the kernel's own limit does.
+const maxBackupLinks = 40
+
+// resolveBackupLink returns the file dest leads to when dest is a symlink,
+// through a chain of them if need be, and dest itself when it is not. The
+// last link may point at a file that does not exist yet, which is why
+// filepath.EvalSymlinks alone does not do.
+func resolveBackupLink(dest string) (string, error) {
+	// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
+	fi, err := os.Lstat(dest)
+	if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		return dest, nil // no link here; creating the temp file reports any real problem
+	}
+	// Following the links by hand below skips the kernel's own refusals (a
+	// loop, or fs.protected_symlinks on a link someone else planted in a
+	// shared folder), so let the kernel follow them once first.
+	// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
+	fi, err = os.Stat(dest)
+	if err != nil && !os.IsNotExist(err) {
+		return "", fmt.Errorf("%s is a link that cannot be followed; nothing has been changed: %w", dest, err)
+	}
+	if err == nil && !fi.Mode().IsRegular() {
+		return "", fmt.Errorf("%s is a link to something that is not a regular file; nothing has been changed", dest)
+	}
+	cur := dest
+	for range maxBackupLinks {
+		// #nosec G703 -- operator-supplied CLI path; see the note on firstNonFlag.
+		fi, err := os.Lstat(cur)
+		if err != nil && !os.IsNotExist(err) {
+			return "", fmt.Errorf("%s is a link that cannot be followed; nothing has been changed: %w", dest, err)
+		}
+		// Split, not Dir: Dir tidies "a/../b" by its text, which names a
+		// different folder when a is itself a link.
+		dir, base := filepath.Split(cur)
+		if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			if dir == "" {
+				dir = "."
+			}
+			realDir, err := filepath.EvalSymlinks(dir)
+			if err != nil {
+				return "", fmt.Errorf("%s is a link to %s, whose folder cannot be reached; nothing has been changed: %w", dest, cur, err)
+			}
+			return filepath.Join(realDir, base), nil
+		}
+		next, err := os.Readlink(cur)
+		if err != nil {
+			return "", fmt.Errorf("%s is a link that cannot be followed; nothing has been changed: %w", dest, err)
+		}
+		if !filepath.IsAbs(next) {
+			next = dir + next
+		}
+		cur = next
+	}
+	return "", fmt.Errorf("%s leads through more than %d links; nothing has been changed", dest, maxBackupLinks)
 }
 
 // createBackupTemp creates, with O_EXCL and mode 0600, a temp file next

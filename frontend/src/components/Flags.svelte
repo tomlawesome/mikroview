@@ -95,8 +95,9 @@
   //
   // "watch this source" fences the flag's own source -- an inverted
   // entry, scoped to that device, learning where it goes before
-  // anything fires. Gated on extractSourceIp actually resolving a
-  // single source IP, which is narrower than isFilterable(): that also
+  // anything fires. Gated on watchWho: extractSourceIp resolving a
+  // single source IP, or a new_device flag's MAC target (#1578),
+  // which is narrower than isFilterable(): that also
   // covers rule_spike/stale_rule (target is a rule label),
   // distributed_brute_force (target is "port N") and device_silence
   // (target is a device id), none of which name a device to fence.
@@ -1777,10 +1778,10 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 14px;
+    padding: var(--space-14);
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: var(--space-20);
   }
 
   /* Same treatment Watchlist and Entities give their own mutation
@@ -1796,18 +1797,18 @@
     border-collapse: collapse;
     width: 100%;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .ftable th,
   .ftable td {
-    padding: 8px 12px;
+    padding: var(--space-8) var(--space-12);
     text-align: left;
   }
 
   .ftable thead th {
-    padding: 0 12px 6px;
-    border-bottom: 1px solid var(--border);
+    padding: 0 var(--space-12) var(--space-6);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .ftable thead th.num {
@@ -1835,9 +1836,9 @@
     border: none;
     padding: 0;
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 600;
-    letter-spacing: 0.12em;
+    letter-spacing: var(--tracking-12);
     text-transform: uppercase;
     color: var(--fg-dim);
     white-space: nowrap;
@@ -1855,27 +1856,27 @@
   .sorth .dir {
     display: inline-block;
     min-width: 8px;
-    margin-left: 5px;
+    margin-left: var(--space-5);
     color: var(--accent);
-    font-size: 9px;
+    font-size: var(--text-90);
   }
 
   /* Every column doubles as a filter: the record's quiet dashed inline
      row under the heads (`.panel tr.filters`). */
   .ftable tr.filters td {
-    padding: 2px 12px 8px;
-    border-bottom: 1px solid var(--border);
+    padding: var(--space-2) var(--space-12) var(--space-8);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .ftable tr.filters input {
     width: 100%;
     background: transparent;
     border: 0;
-    border-bottom: 1px dashed var(--border);
+    border-bottom: var(--stroke-1) dashed var(--border);
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-muted);
-    padding: 2px 0;
+    padding: var(--space-2) 0;
     outline: none;
   }
 
@@ -1890,7 +1891,7 @@
 
   .ftable tbody td {
     color: var(--fg-muted);
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .ftable tbody td.k {
@@ -1919,9 +1920,9 @@
   .shelf-heads th.vc {
     text-align: left;
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 600;
-    letter-spacing: 0.12em;
+    letter-spacing: var(--tracking-12);
     text-transform: uppercase;
     color: var(--fg-dim);
     white-space: nowrap;
@@ -1999,9 +2000,9 @@
      ============================================================ */
   tr.camp .fmark .cn {
     font-weight: 400;
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
-    margin-left: 9px;
+    margin-left: var(--space-9);
     letter-spacing: 0;
     text-transform: none;
   }
@@ -2009,10 +2010,10 @@
   /* ⁂ is small in this face, so it gets its own size. */
   tr.camp .fmark .cm {
     font-style: normal;
-    font-size: 16px;
+    font-size: var(--text-160);
     line-height: 0;
     vertical-align: -2px;
-    margin-right: 2px;
+    margin-right: var(--space-2);
   }
 
   tr.camp td.ev {
@@ -2079,12 +2080,12 @@
   /* Why these are one campaign: one quiet line under the campaign row,
      the ink line running on through it as it does through a drawer. */
   tr.crule td {
-    padding: 6px 12px 6px 32px;
+    padding: var(--space-6) var(--space-12) var(--space-6) 32px;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     font-weight: 400;
     color: var(--fg-dim);
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     box-shadow: inset 3px 0 0 var(--ft);
   }
 
@@ -2115,7 +2116,7 @@
   .wl {
     background: none;
     border: none;
-    border-bottom: 1px dotted var(--border);
+    border-bottom: var(--stroke-1) dotted var(--border);
     padding: 0;
     font: inherit;
     color: var(--fg);
@@ -2135,17 +2136,17 @@
      EventRow.svelte's own .geo uses beside the stream's address. */
   .geo {
     color: var(--fg-dim);
-    font-size: 11px;
+    font-size: var(--text-110);
   }
 
   .openc {
     background: transparent;
     border: none;
     color: var(--accent);
-    font-size: 13px;
-    padding: 4px 8px;
+    font-size: var(--text-130);
+    padding: var(--space-4) var(--space-8);
     cursor: pointer;
-    transition: transform 0.2s;
+    transition: transform var(--motion-200);
   }
 
   .openc[aria-expanded='true'] {
@@ -2163,33 +2164,33 @@
      ============================================================ */
   .vrow {
     display: inline-flex;
-    gap: 6px;
+    gap: var(--space-6);
     vertical-align: middle;
-    margin-right: 12px;
+    margin-right: var(--space-12);
   }
 
   .vrow button.v {
     --vc: var(--fg-muted);
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-muted);
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 1px 9px 1px 7px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-pill);
+    padding: var(--space-1) var(--space-9) var(--space-1) var(--space-7);
     cursor: pointer;
     line-height: 16px;
     transition:
-      color 0.15s,
-      border-color 0.15s,
-      background 0.15s,
-      transform 0.15s;
+      color var(--motion-150),
+      border-color var(--motion-150),
+      background var(--motion-150),
+      transform var(--motion-150);
   }
 
   .vrow button.v i {
     font-style: normal;
     color: var(--vc);
-    margin-right: 5px;
+    margin-right: var(--space-5);
     font-weight: 700;
   }
 
@@ -2224,14 +2225,14 @@
     --vc: var(--fg-dim);
     display: inline-block;
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 800;
     letter-spacing: 0.2em;
     text-transform: uppercase;
     color: var(--vc);
     border: 1.5px solid var(--vc);
-    border-radius: 3px;
-    padding: 1px 7px 1px 8px;
+    border-radius: var(--radius-3);
+    padding: var(--space-1) var(--space-7) var(--space-1) var(--space-8);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vc) 35%, transparent);
     animation: stamp-in 0.28s cubic-bezier(0.2, 1.6, 0.4, 1) both;
     vertical-align: middle;
@@ -2268,7 +2269,7 @@
 
   /* The row takes the ink for a moment as the stamp lands. */
   .frow.struck td {
-    animation: struck 0.7s ease-out both;
+    animation: struck 0.7s var(--ease-out) both;
   }
 
   @keyframes struck {
@@ -2297,17 +2298,17 @@
      moves. */
   .vdone {
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
     white-space: nowrap;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     vertical-align: middle;
   }
 
   .vdone + .openc {
-    margin-left: 16px;
+    margin-left: var(--space-16);
   }
 
   /* Under investigation: leads the story (see the drawer's .story
@@ -2315,8 +2316,8 @@
   .story .called {
     display: block;
     color: var(--fg-dim);
-    font-size: 11px;
-    margin-bottom: 6px;
+    font-size: var(--text-110);
+    margin-bottom: var(--space-6);
   }
 
   /* Under investigation: the row's own bar swells -- a lens over the
@@ -2337,10 +2338,10 @@
     width: 3px;
     background: var(--alarm);
     opacity: 0;
-    border-radius: 0 4px 4px 0 / 0 10px 10px 0;
+    border-radius: 0 var(--radius-4) var(--radius-4) 0 / 0 var(--radius-10) var(--radius-10) 0;
     transition:
-      width 0.35s ease,
-      opacity 0.35s ease;
+      width var(--motion-350) var(--ease-default),
+      opacity var(--motion-350) var(--ease-default);
   }
 
   .frow.investigating td:first-child::before {
@@ -2369,36 +2370,36 @@
      it is the history, not the finding. */
   .returned {
     display: block;
-    margin-top: 3px;
-    font-size: 11px;
+    margin-top: var(--space-3);
+    font-size: var(--text-110);
     color: var(--now);
   }
 
   .empty {
     color: var(--fg-dim);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   /* The drawer's grid, straight from the record's `.dwr-in`: story over
      matched lines down the left, the episode spanning both rows on the
      right, the actions across the foot. */
   tr.drawer > td {
-    padding: 0 12px 14px;
-    border-bottom: 1px solid var(--border);
+    padding: 0 var(--space-12) var(--space-14);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .dwr-in {
     display: grid;
     grid-template-columns: 1.3fr 1fr;
-    gap: 10px 32px;
-    padding: 6px 8px 4px;
+    gap: var(--space-10) 32px;
+    padding: var(--space-6) var(--space-8) var(--space-4);
   }
 
   .dwr-in .story {
     grid-column: 1;
     margin: 0;
     font-family: var(--font-sans);
-    font-size: 12.5px;
+    font-size: var(--text-125);
     color: var(--fg-muted);
     line-height: 1.55;
   }
@@ -2411,7 +2412,7 @@
   .dwr-in .lines {
     grid-column: 1;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -2427,21 +2428,21 @@
   .dwr-in .evpairs .lab {
     display: block;
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
-    margin-bottom: 4px;
+    margin-bottom: var(--space-4);
   }
 
   /* The host carries the row; its ports read on from it, dimmer, so
      a glance answers "who" before "which doors". */
   .dwr-in .ev-pair-row {
     display: flex;
-    gap: 12px;
+    gap: var(--space-12);
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     line-height: 1.6;
   }
 
@@ -2454,9 +2455,9 @@
   }
 
   .dwr-in .ev-foot {
-    margin: 4px 0 0;
+    margin: var(--space-4) 0 0;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
   }
 
@@ -2469,9 +2470,9 @@
   .dwr-in .side .lab {
     display: block;
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -2480,20 +2481,20 @@
     display: block;
     width: 100%;
     height: 34px;
-    margin: 6px 0 2px;
+    margin: var(--space-6) 0 var(--space-2);
   }
 
   .dwr-in .side .span {
     display: block;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
   }
 
   .dwr-in .ep-note {
-    margin: 4px 0 0;
+    margin: var(--space-4) 0 0;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
   }
 
@@ -2508,18 +2509,18 @@
     --ci: var(--fg-muted);
     display: grid;
     grid-template-columns: 1fr auto;
-    gap: 4px 10px;
+    gap: var(--space-4) var(--space-10);
     align-items: baseline;
-    margin-top: 14px;
-    padding-top: 10px;
-    border-top: 1px solid var(--border);
+    margin-top: var(--space-14);
+    padding-top: var(--space-10);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   .dwr-in .side .conf .clab {
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -2527,40 +2528,40 @@
   .dwr-in .side .conf .cval {
     justify-self: end;
     font-family: var(--font-mono);
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 700;
     color: var(--ci);
     font-variant-numeric: tabular-nums;
   }
 
   .dwr-in .side .conf .cval em {
-    font-size: 10px;
+    font-size: var(--text-100);
     font-weight: 600;
     font-style: normal;
-    letter-spacing: 0.1em;
+    letter-spacing: var(--tracking-10);
     text-transform: uppercase;
-    margin-left: 8px;
+    margin-left: var(--space-8);
   }
 
   .dwr-in .side .conf .cbar {
     grid-column: 1 / -1;
     display: block;
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     background: color-mix(in srgb, var(--ci) 16%, transparent);
   }
 
   .dwr-in .side .conf .cbar span {
     display: block;
     height: 100%;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     background: var(--ci);
   }
 
   .dwr-in .side .conf .cwhy {
     grid-column: 1 / -1;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
     line-height: 1.5;
     white-space: normal;
@@ -2600,10 +2601,10 @@
   .dwr-in .prior {
     grid-column: 1 / -1;
     display: grid;
-    gap: 6px;
-    margin-top: 6px;
-    padding-top: 12px;
-    border-top: 1px solid var(--border);
+    gap: var(--space-6);
+    margin-top: var(--space-6);
+    padding-top: var(--space-12);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   /* The read-back and the box are one band, not two: the prior note
@@ -2617,9 +2618,9 @@
   .dwr-in .note .nlab,
   .dwr-in .prior .plab {
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -2633,12 +2634,12 @@
     min-height: 64px;
     resize: none;
     overflow: hidden;
-    padding: 9px 12px;
-    font: 12.5px/1.55 var(--font-sans);
+    padding: var(--space-9) var(--space-12);
+    font: var(--text-125)/1.55 var(--font-sans);
     color: var(--fg);
     background: color-mix(in srgb, var(--fg) 4%, transparent);
-    border: 1px solid var(--hair-2);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-6);
     outline: none;
   }
 
@@ -2652,7 +2653,7 @@
 
   .dwr-in .note .nhint {
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
   }
 
@@ -2661,9 +2662,9 @@
      hard to track back to its start. */
   .dwr-in .prior p {
     margin: 0;
-    padding-left: 12px;
-    border-left: 2px solid var(--hair-2);
-    font: 12.5px/1.55 var(--font-sans);
+    padding-left: var(--space-12);
+    border-left: var(--stroke-2) solid var(--hair-2);
+    font: var(--text-125)/1.55 var(--font-sans);
     color: var(--fg-muted);
     max-width: 72ch;
   }
@@ -2673,19 +2674,19 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 2px;
+    gap: var(--space-10);
+    margin-top: var(--space-2);
   }
 
   .act {
     font-family: var(--font-sans);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 600;
     color: var(--accent);
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 4px 16px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-pill);
+    padding: var(--space-4) var(--space-16);
     cursor: pointer;
   }
 
@@ -2697,8 +2698,8 @@
   .caempty {
     display: flex;
     align-items: baseline;
-    gap: 10px;
-    font-size: 13px;
+    gap: var(--space-10);
+    font-size: var(--text-130);
     color: var(--fg-muted);
   }
 
@@ -2731,8 +2732,8 @@
      round 47's build.py, --ti being the cell's family ink.
      ============================================================ */
   .bytype {
-    padding: 0 12px;
-    margin-bottom: 14px;
+    padding: 0 var(--space-12);
+    margin-bottom: var(--space-14);
   }
 
   /* #1727 item 4: the total figure is another theme's (the strip's own
@@ -2744,12 +2745,12 @@
   .bytype .btl {
     display: block;
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
-    margin-bottom: 8px;
+    margin-bottom: var(--space-8);
   }
 
   .bytype .btl b {
@@ -2767,7 +2768,7 @@
   .btcells {
     display: flex;
     flex-wrap: wrap;
-    gap: 14px;
+    gap: var(--space-14);
   }
 
   .btc {
@@ -2781,18 +2782,18 @@
     cursor: pointer;
     font: inherit;
     color: inherit;
-    transition: opacity 0.18s;
+    transition: opacity var(--motion-180);
   }
 
   .btc .btn {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-8);
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     text-transform: uppercase;
     color: var(--ti);
     white-space: nowrap;
@@ -2801,12 +2802,12 @@
 
   .btc .btn i {
     font-style: normal;
-    margin-right: 5px;
+    margin-right: var(--space-5);
   }
 
   .btc .btn b {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     font-weight: 600;
     color: var(--fg);
     font-variant-numeric: tabular-nums;
@@ -2818,17 +2819,17 @@
   .btc .btbar {
     display: block;
     height: 3px;
-    margin-top: 6px;
-    border-radius: 2px;
+    margin-top: var(--space-6);
+    border-radius: var(--radius-2);
     background: color-mix(in srgb, var(--ti) 16%, transparent);
   }
 
   .btc .btbar span {
     display: block;
     height: 100%;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     background: var(--ti);
-    transition: width 0.3s ease;
+    transition: width var(--motion-300) var(--ease-default);
   }
 
   .btc:hover .btn,
@@ -2851,9 +2852,9 @@
   }
 
   .btc:focus-visible {
-    outline: 1px solid var(--accent);
+    outline: var(--stroke-1) solid var(--accent);
     outline-offset: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
   }
 
   /* The learning shelf (#642). Its heading is the section's own label
@@ -2863,12 +2864,12 @@
   .shelf-head {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin: 4px 0 0;
+    gap: var(--space-8);
+    margin: var(--space-4) 0 0;
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--text-100);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -2878,7 +2879,7 @@
     display: inline-block;
     width: 18px;
     height: 9px;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     background-image: var(--shelf-hatch);
   }
 
@@ -2887,7 +2888,7 @@
   }
 
   .shelf .ftable {
-    margin-top: 8px;
+    margin-top: var(--space-8);
   }
 
   /* The shelf's column heads: the settled table's head typography
@@ -2895,9 +2896,9 @@
      not a second ledger. */
   .shelf-heads th {
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 600;
-    letter-spacing: 0.12em;
+    letter-spacing: var(--tracking-12);
     text-transform: uppercase;
     color: var(--fg-dim);
     white-space: nowrap;
@@ -2911,11 +2912,11 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px 24px;
-    margin: 0 0 20px;
-    padding: 13px 18px 14px;
-    border: 1px solid var(--border);
-    border-radius: 4px;
+    gap: var(--space-10) var(--space-24);
+    margin: 0 0 var(--space-20);
+    padding: var(--space-13) var(--space-18) var(--space-14);
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-4);
     background-image: var(--shelf-hatch);
   }
   .lnote .lmain {
@@ -2932,21 +2933,21 @@
   }
   .lnote .lmain span {
     display: block;
-    margin-top: 2px;
+    margin-top: var(--space-2);
     font-family: var(--font-sans);
-    font-size: 12.5px;
+    font-size: var(--text-125);
     line-height: 1.55;
     color: var(--fg-muted);
   }
   .lnote .ljump {
-    padding: 4px 14px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
+    padding: var(--space-4) var(--space-14);
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-pill);
     background: var(--bg);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 600;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     color: var(--fg-muted);
     text-decoration: none;
     white-space: nowrap;
@@ -2956,7 +2957,7 @@
     font-weight: 600;
   }
   .lnote .ljump i {
-    margin-left: 3px;
+    margin-left: var(--space-3);
     font-style: normal;
   }
   .lnote .ljump:hover {
@@ -2967,10 +2968,10 @@
      it sits in the same spot for the same reason, just while the
      ledger rather than the baseline is what is still thin. */
   .shelf-honest {
-    margin: 8px 0 0;
+    margin: var(--space-8) 0 0;
     max-width: 62ch;
     font-family: var(--font-sans);
-    font-size: 12.5px;
+    font-size: var(--text-125);
     line-height: 1.55;
     color: var(--fg-muted);
   }
@@ -2979,13 +2980,13 @@
      must not inherit the family ink -- it is a trust status, not a
      family. */
   .ptag {
-    margin-left: 8px;
-    padding: 1px 5px;
-    border: 1px dashed var(--fg-dim);
-    border-radius: 3px;
-    font-size: 9px;
+    margin-left: var(--space-8);
+    padding: var(--space-1) var(--space-5);
+    border: var(--stroke-1) dashed var(--fg-dim);
+    border-radius: var(--radius-3);
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.1em;
+    letter-spacing: var(--tracking-10);
     color: var(--fg-muted);
   }
 
@@ -2993,7 +2994,7 @@
     grid-column: 1 / -1;
     margin: 0;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
   }
 

@@ -147,20 +147,20 @@
     position: fixed;
     width: 300px;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    padding: 10px 12px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-7);
+    padding: var(--space-10) var(--space-12);
     box-shadow: 0 12px 32px -8px var(--shadow-popover);
     z-index: 41;
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 8px;
+    gap: var(--space-8);
+    margin-bottom: var(--space-8);
   }
 
   .title {
@@ -170,12 +170,12 @@
 
   .close {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     width: 20px;
     height: 20px;
-    font-size: 11px;
+    font-size: var(--text-110);
     line-height: 1;
   }
 
@@ -186,15 +186,15 @@
 
   .identity {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
-    margin-bottom: 8px;
+    margin-bottom: var(--space-8);
     overflow-wrap: anywhere;
   }
 
   .status {
     color: var(--fg-dim);
-    padding: 4px 0;
+    padding: var(--space-4) 0;
   }
 
   .status.error {
@@ -205,73 +205,73 @@
      box with no words reads as something broken, where this is the
      product working exactly as decided. */
   .refusal {
-    margin: 0 0 8px;
-    padding: 8px;
-    border: 1px solid var(--border);
+    margin: 0 0 var(--space-8);
+    padding: var(--space-8);
+    border: var(--stroke-1) solid var(--border);
     border-left: 3px solid var(--reject);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     color: var(--fg-muted);
     line-height: 1.45;
   }
 
   .field {
     display: block;
-    margin-bottom: 6px;
+    margin-bottom: var(--space-6);
   }
 
   .field-label {
     display: block;
-    font-size: 11px;
+    font-size: var(--text-110);
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     color: var(--fg-dim);
-    margin-bottom: 3px;
+    margin-bottom: var(--space-3);
   }
 
   .field input {
     width: 100%;
     box-sizing: border-box;
-    padding: 5px 7px;
+    padding: var(--space-5) var(--space-7);
     font: inherit;
     color: var(--fg);
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 5px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-5);
   }
 
   .field input:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: -1px;
   }
 
   .hint,
   .scope {
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-dim);
-    margin-bottom: 6px;
+    margin-bottom: var(--space-6);
   }
 
   .subtext {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
-    border-top: 1px solid var(--border);
-    padding-top: 6px;
-    margin-top: 2px;
+    border-top: var(--stroke-1) solid var(--border);
+    padding-top: var(--space-6);
+    margin-top: var(--space-2);
   }
 
   .actions {
     display: flex;
     justify-content: flex-end;
-    gap: 6px;
-    margin-top: 8px;
+    gap: var(--space-6);
+    margin-top: var(--space-8);
   }
 
   .actions button {
     font: inherit;
-    font-size: 12px;
-    padding: 4px 10px;
-    border-radius: 5px;
-    border: 1px solid var(--border);
+    font-size: var(--text-120);
+    padding: var(--space-4) var(--space-10);
+    border-radius: var(--radius-5);
+    border: var(--stroke-1) solid var(--border);
     background: transparent;
     color: var(--fg-muted);
     cursor: pointer;

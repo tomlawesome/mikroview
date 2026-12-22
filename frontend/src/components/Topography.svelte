@@ -1733,6 +1733,11 @@
    * explaining why, which is nobody's intent. */
   let declareBoth = $state(true)
   let declareBusy = $state(false)
+  /** A refusal from the last declare or undeclare on this card (#1578). The
+   * store clears its own error at the start of every write, so the second
+   * direction's success wiped the first's refusal; this keeps it, outside
+   * the form so it survives the card turning quiet or dark again. */
+  let boundaryError = $state<string | null>(null)
 
   const reverseKey = (from: string, to: string) => `${to}|${from}`
 
@@ -1844,6 +1849,7 @@
     // rule as the city, where a pinned wall outranks a hovered one.
     if (cardPinned) return
     coverageState.error = null
+    boundaryError = null
     declareReason = coverageState.byKey.get(e.key)?.reason ?? ''
     declareBoth = true
     cardPinned = false
@@ -1865,6 +1871,7 @@
     cardGrace.hold()
     boundaryCard = null
     cardPinned = false
+    boundaryError = null
   }
 
   /* ---------------- where the card floats ---------------- */
@@ -2479,7 +2486,8 @@
   }
 
   async function submitDeclaration() {
-    if (!boundaryCard || !declareReason.trim() || declareBusy) return
+    const c = boundaryCard
+    if (!c || !declareReason.trim() || declareBusy) return
     declareBusy = true
     const reason = declareReason.trim()
     // "Both directions" is two declarations, because the API's key is a
@@ -2489,20 +2497,32 @@
     // names it: the declaration is about the boundary, and a rule
     // arriving later then lands on a gap already accounted for.
     // Every direction is tried even after a refusal, as the city does.
+    boundaryError = null
     let ok = true
-    for (const key of declareKeys()) ok = (await coverageState.declare(key, reason)) && ok
+    for (const key of declareKeys()) {
+      if (await coverageState.declare(key, reason)) continue
+      ok = false
+      if (boundaryCard?.key === c.key) boundaryError = coverageState.error ?? boundaryError
+    }
     declareBusy = false
-    if (ok) closeBoundary()
+    // The card may have moved to another boundary while this was saving:
+    // neither the refusal above nor the close belongs to that one.
+    if (ok && boundaryCard?.key === c.key) closeBoundary()
   }
 
   async function removeDeclaration() {
     const c = boundaryCard
     if (!c || declareBusy) return
     declareBusy = true
+    boundaryError = null
     let ok = true
-    for (const key of [c.key, reverseKey(c.from, c.to)]) if (coverageState.byKey.has(key)) ok = (await coverageState.undeclare(key)) && ok
+    for (const key of [c.key, reverseKey(c.from, c.to)]) {
+      if (!coverageState.byKey.has(key) || (await coverageState.undeclare(key))) continue
+      ok = false
+      if (boundaryCard?.key === c.key) boundaryError = coverageState.error ?? boundaryError
+    }
     declareBusy = false
-    if (ok) closeBoundary()
+    if (ok && boundaryCard?.key === c.key) closeBoundary()
   }
 
   // Log every rule's other way in (#435 decision 2): a dark connection in
@@ -7553,15 +7573,16 @@
             <input type="checkbox" bind:checked={declareBoth} />
             both directions
           </label>
-          {#if coverageState.error}
-            <FailureLine verb="load" thing="the coverage" said={coverageState.error} />
-          {/if}
           <div class="btns">
             <button type="button" class="go" disabled={declareBusy || !declareReason.trim()} onclick={submitDeclaration}>Declare</button>
             <button type="button" class="no" onclick={closeBoundary}>cancel</button>
             <span class="who">as {authState.username}</span>
           </div>
         </div>
+      {/if}
+
+      {#if boundaryError}
+        <FailureLine verb="load" thing="the coverage" said={boundaryError} />
       {/if}
 
       <div class="acts">
@@ -7870,8 +7891,8 @@
     left: 0;
     z-index: 2;
     margin: 0;
-    padding: 8px 16px;
-    font-size: 12.5px;
+    padding: var(--space-8) var(--space-16);
+    font-size: var(--text-125);
     color: var(--fg-muted);
   }
 
@@ -7896,7 +7917,7 @@
   .crumb .path {
     display: flex;
     flex-wrap: wrap;
-    gap: 11px;
+    gap: var(--space-11);
     align-items: baseline;
     font-size: 18px;
     font-weight: 550;
@@ -7906,7 +7927,7 @@
 
   .crumb .path > span:not(.here) {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 400;
     color: var(--fg-dim);
   }
@@ -7935,7 +7956,7 @@
 
   .crumb .esc {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 400;
     color: var(--accent);
   }
@@ -7945,9 +7966,9 @@
   }
 
   .crumb .sub {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
-    margin-top: 3px;
+    margin-top: var(--space-3);
   }
 
   .crumb .sub b {
@@ -7964,7 +7985,7 @@
     left: 26px;
     z-index: 2;
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
     /* The row stops short of the altitude slider (#1136). Both are
        absolute on the same bottom line, and the slider is centred on
        the stage and about 274px wide (CLIENTS + track + STREET), so
@@ -7985,9 +8006,9 @@
   .nmk {
     display: inline-flex;
     align-items: center;
-    padding: 3px 2px;
-    font: 600 10.5px var(--font-mono);
-    letter-spacing: 0.04em;
+    padding: var(--space-3) var(--space-2);
+    font: 600 var(--text-105) var(--font-mono);
+    letter-spacing: var(--tracking-04);
     color: var(--accept);
   }
 
@@ -8035,12 +8056,12 @@
     z-index: 3;
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    padding: 4px 9px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
+    gap: var(--space-7);
+    padding: var(--space-4) var(--space-9);
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-pill);
     background: var(--bg-elevated);
-    font: 500 10.5px var(--font-mono);
+    font: 500 var(--text-105) var(--font-mono);
     color: var(--fg-muted);
     cursor: pointer;
   }
@@ -8074,7 +8095,7 @@
 
   .n-quiet {
     fill: var(--fg-muted);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-family: var(--font-mono);
   }
 
@@ -8084,7 +8105,7 @@
 
   .n-name {
     fill: var(--fg);
-    font-size: 15px;
+    font-size: var(--text-150);
     font-weight: 600;
   }
 
@@ -8093,7 +8114,7 @@
        at ~3.1-3.3:1 -- under the 4.5:1 small-text floor, i.e. dark text
        on a dark fill (#715). fg-muted clears both (~7.4:1 / ~8:1). */
     fill: var(--fg-muted);
-    font-size: 9.5px;
+    font-size: var(--text-95);
   }
 
   /* The one line left on a lane card that is not name, subnet or hosts:
@@ -8102,13 +8123,13 @@
      because it is a state of our own knowledge, not of the network. */
   .n-sub.no-table {
     font-family: var(--font-mono);
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     opacity: 0.85;
   }
 
   .n-hosts {
     fill: var(--fg-muted);
-    font-size: 10px;
+    font-size: var(--text-100);
   }
 
   /* ---- the host dot row (#1016, round-49/index.html's node2) ---- */
@@ -8157,7 +8178,7 @@
   .h-halo {
     fill: none;
     stroke: var(--alarm);
-    animation: h-halo 1.6s ease-in-out infinite;
+    animation: h-halo 1.6s var(--ease-in-out) infinite;
   }
 
   @keyframes h-halo {
@@ -8201,7 +8222,7 @@
   }
 
   .hosttally {
-    font-size: 10px;
+    font-size: var(--text-100);
   }
 
   /* The live swatch on the host card, beside `.sw.dk` and `.sw.qt`. */
@@ -8211,12 +8232,12 @@
 
   .n-cidr {
     fill: var(--fg-muted);
-    font-size: 10px;
+    font-size: var(--text-100);
     font-family: var(--font-mono);
   }
 
   .n-cidr.small {
-    font-size: 9.5px;
+    font-size: var(--text-95);
   }
 
   /* The tunnel node's name, a size down from Internet's as round 30
@@ -8225,7 +8246,7 @@
      app's CSP in Firefox, which is how #659 shipped past every check
      and broke on the owner's screen. */
   .tn-name {
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   /* No pushed address row for the tunnel. Distinct from `.cidr-deg`,
@@ -8236,7 +8257,7 @@
   }
 
   .cluster-name {
-    font-size: 13.5px;
+    font-size: var(--text-135);
   }
 
   .isl {
@@ -8330,7 +8351,7 @@
   }
 
   .gsub {
-    font-size: 10px;
+    font-size: var(--text-100);
   }
 
   /* A last-known host: the quiet material, dashed tighter and faded. It
@@ -8425,7 +8446,7 @@
     stroke-linecap: round;
     stroke-dasharray: 7 11;
     stroke-opacity: 0.9;
-    animation: flow 1.5s linear infinite;
+    animation: flow 1.5s var(--ease-linear) infinite;
     pointer-events: none;
   }
 
@@ -8445,7 +8466,7 @@
   .h-nb {
     fill: none;
     stroke: var(--accept);
-    animation: h-halo 1.6s ease-in-out infinite;
+    animation: h-halo 1.6s var(--ease-in-out) infinite;
     pointer-events: none;
   }
 
@@ -8503,9 +8524,9 @@
 
   .n-cov {
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 700;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-08);
   }
 
   .n-cov.cov-q {
@@ -8573,12 +8594,12 @@
     bottom: 34px;
     z-index: 3;
     width: 288px;
-    padding: 9px 12px;
+    padding: var(--space-9) var(--space-12);
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-10);
     box-shadow: 0 10px 30px var(--shadow-card);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-muted);
   }
 
@@ -8595,18 +8616,18 @@
   .card .t {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .card .t .n {
     flex: 1;
-    font: 650 13.5px var(--font-sans);
+    font: 650 var(--text-135) var(--font-sans);
     color: var(--fg);
   }
 
   .card .t .n small {
-    margin-left: 6px;
-    font: 10.5px var(--font-mono);
+    margin-left: var(--space-6);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-dim);
   }
 
@@ -8614,11 +8635,11 @@
     align-self: flex-start;
     width: 20px;
     height: 20px;
-    border-radius: 50%;
-    border: 1px solid var(--hair-2);
+    border-radius: var(--radius-circle);
+    border: var(--stroke-1) solid var(--hair-2);
     background: transparent;
     color: var(--fg-dim);
-    font: 11px var(--font-sans);
+    font: var(--text-110) var(--font-sans);
     line-height: 1;
     cursor: pointer;
   }
@@ -8630,7 +8651,7 @@
   }
 
   .card .s {
-    margin-top: 3px;
+    margin-top: var(--space-3);
     color: var(--fg-muted);
   }
 
@@ -8649,9 +8670,9 @@
     display: inline-block;
     width: 22px;
     height: 3px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     vertical-align: middle;
-    margin-right: 6px;
+    margin-right: var(--space-6);
   }
 
   .card .sw.dk {
@@ -8710,22 +8731,22 @@
      lines, and the reach's port table before it. */
   .card table {
     width: 100%;
-    margin-top: 6px;
+    margin-top: var(--space-6);
     border-collapse: collapse;
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
   }
 
   .card th {
-    padding: 0 0 3px;
-    border-bottom: 1px solid var(--hair-2);
-    font: 600 9px var(--font-mono);
-    letter-spacing: 0.1em;
+    padding: 0 0 var(--space-3);
+    border-bottom: var(--stroke-1) solid var(--hair-2);
+    font: 600 var(--text-90) var(--font-mono);
+    letter-spacing: var(--tracking-10);
     color: var(--fg-dim);
     text-align: left;
   }
 
   .card td {
-    padding: 2px 0;
+    padding: var(--space-2) 0;
     color: var(--fg-muted);
   }
 
@@ -8773,7 +8794,7 @@
   }
 
   .line-card .totals {
-    margin-top: 6px;
+    margin-top: var(--space-6);
   }
 
   /* The tcp-versus-udp picture: the totals line drawn as one bar, so the
@@ -8782,10 +8803,10 @@
   .line-card .protobar {
     display: flex;
     height: 3px;
-    margin-top: 5px;
-    border-radius: 2px;
+    margin-top: var(--space-5);
+    border-radius: var(--radius-2);
     overflow: hidden;
-    background: var(--hair);
+    background: var(--hair, var(--border));
   }
 
   .line-card .protobar i {
@@ -8813,7 +8834,7 @@
      reads the same on either side of the altitude slider (#1016). */
   .card tr.actrow td,
   .card tr.formrow td {
-    padding: 2px 0 8px;
+    padding: var(--space-2) 0 var(--space-8);
   }
 
   .card .linkact {
@@ -8821,7 +8842,7 @@
     border: 0;
     background: none;
     color: var(--accent);
-    font: 10px var(--font-sans);
+    font: var(--text-100) var(--font-sans);
     cursor: pointer;
   }
 
@@ -8834,9 +8855,9 @@
      it happens to sit under. Dim rather than accent: it is the
      deliberate one, never the one the eye lands on first. */
   .card .allof {
-    margin-top: 6px;
-    padding-top: 6px;
-    border-top: 1px solid var(--hair-2);
+    margin-top: var(--space-6);
+    padding-top: var(--space-6);
+    border-top: var(--stroke-1) solid var(--hair-2);
   }
 
   .card .linkact.all {
@@ -8853,20 +8874,20 @@
   }
 
   .card .quote {
-    margin-top: 5px;
-    padding: 5px 8px;
-    border-left: 2px solid var(--hair-2);
+    margin-top: var(--space-5);
+    padding: var(--space-5) var(--space-8);
+    border-left: var(--stroke-2) solid var(--hair-2);
     color: var(--fg);
-    font: italic 11px var(--font-sans);
+    font: italic var(--text-110) var(--font-sans);
   }
 
   .card .acts {
     display: flex;
-    gap: 12px;
+    gap: var(--space-12);
     flex-wrap: wrap;
-    margin-top: 8px;
-    padding-top: 7px;
-    border-top: 1px solid var(--hair-2);
+    margin-top: var(--space-8);
+    padding-top: var(--space-7);
+    border-top: var(--stroke-1) solid var(--hair-2);
   }
 
   .card .acts button {
@@ -8874,7 +8895,7 @@
     padding: 0;
     background: none;
     color: var(--accent);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     cursor: pointer;
   }
 
@@ -8896,25 +8917,25 @@
   }
 
   .card .form {
-    margin-top: 7px;
+    margin-top: var(--space-7);
   }
 
   .card .form label {
     display: block;
-    margin-bottom: 3px;
-    font: 600 9px var(--font-mono);
-    letter-spacing: 0.1em;
+    margin-bottom: var(--space-3);
+    font: 600 var(--text-90) var(--font-mono);
+    letter-spacing: var(--tracking-10);
     color: var(--fg-dim);
   }
 
   .card .form input {
     width: 100%;
-    padding: 5px 8px;
+    padding: var(--space-5) var(--space-8);
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
     color: var(--fg);
-    font: 11px var(--font-sans);
+    font: var(--text-110) var(--font-sans);
     outline: none;
   }
 
@@ -8925,9 +8946,9 @@
   .card .form label.both {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin-top: 7px;
-    letter-spacing: 0.04em;
+    gap: var(--space-6);
+    margin-top: var(--space-7);
+    letter-spacing: var(--tracking-04);
     color: var(--fg-muted);
   }
 
@@ -8938,18 +8959,18 @@
 
   .card .form .btns {
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
     align-items: center;
-    margin-top: 7px;
+    margin-top: var(--space-7);
   }
 
   .card .form .go {
-    padding: 4px 12px;
-    border-radius: 999px;
-    border: 1px solid var(--border);
+    padding: var(--space-4) var(--space-12);
+    border-radius: var(--radius-pill);
+    border: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
     color: var(--fg);
-    font: 600 10.5px var(--font-mono);
+    font: 600 var(--text-105) var(--font-mono);
     cursor: pointer;
   }
 
@@ -8972,7 +8993,7 @@
     background: none;
     padding: 0;
     color: var(--fg-dim);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     cursor: pointer;
   }
 
@@ -8990,7 +9011,7 @@
     width: 330px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-10);
     max-height: calc(100% - 130px);
     overflow-y: auto;
   }
@@ -8998,17 +9019,17 @@
   .portpanel,
   .cmdcard {
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 14px 16px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-12);
+    padding: var(--space-14) var(--space-16);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .portpanel h4 {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 600;
     color: var(--fg);
   }
@@ -9016,20 +9037,20 @@
   .q,
   .statef {
     margin: 0;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
   }
 
   .pchip {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-8);
     text-align: left;
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 7px 10px;
-    font-size: 12px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-8);
+    padding: var(--space-7) var(--space-10);
+    font-size: var(--text-120);
     color: var(--fg-muted);
     cursor: pointer;
   }
@@ -9042,7 +9063,7 @@
 
   .pchip .why {
     margin-left: auto;
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
   }
 
@@ -9052,10 +9073,10 @@
 
   .pfree {
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 7px 10px;
-    font-size: 12px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-8);
+    padding: var(--space-7) var(--space-10);
+    font-size: var(--text-120);
     color: var(--fg);
   }
 
@@ -9068,17 +9089,17 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 6px;
-    font-size: 11px;
+    gap: var(--space-6);
+    font-size: var(--text-110);
     color: var(--fg-dim);
   }
 
   .opt {
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 3px 10px;
-    font-size: 11px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-pill);
+    padding: var(--space-3) var(--space-10);
+    font-size: var(--text-110);
     color: var(--fg-muted);
     cursor: pointer;
   }
@@ -9091,15 +9112,15 @@
   .cmdtabs {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-6);
   }
 
   .ctab {
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    padding: 4px 10px;
-    font-size: 11.5px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-7);
+    padding: var(--space-4) var(--space-10);
+    font-size: var(--text-115);
     color: var(--fg-muted);
     cursor: pointer;
   }
@@ -9115,7 +9136,7 @@
     background: transparent;
     border: none;
     color: var(--fg-dim);
-    font-size: 11px;
+    font-size: var(--text-110);
     cursor: pointer;
   }
 
@@ -9126,11 +9147,11 @@
   .cmd {
     margin: 0;
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 10px 12px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-8);
+    padding: var(--space-10) var(--space-12);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     line-height: 1.55;
     color: var(--fg);
     white-space: pre-wrap;
@@ -9140,7 +9161,7 @@
 
   .cmdnote {
     margin: 0;
-    font-size: 10.5px;
+    font-size: var(--text-105);
     line-height: 1.5;
     color: var(--fg-dim);
   }
@@ -9152,10 +9173,10 @@
   .composer-close {
     align-self: flex-end;
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    padding: 4px 12px;
-    font-size: 11px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-7);
+    padding: var(--space-4) var(--space-12);
+    font-size: var(--text-110);
     color: var(--fg-muted);
     cursor: pointer;
   }
@@ -9191,7 +9212,7 @@
        plate itself became legible). */
     fill: var(--fg);
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
   }
 
   /* #1227: the rib's own hover/focus highlights its badge -- restored
@@ -9207,7 +9228,7 @@
   .mote {
     opacity: 0.9;
     offset-path: path('M700 104 V 232');
-    animation: travel 1.8s linear infinite;
+    animation: travel 1.8s var(--ease-linear) infinite;
   }
 
   @keyframes travel {
@@ -9251,8 +9272,8 @@
     filter: blur(7px);
     opacity: 0.38;
     transition:
-      filter 0.25s,
-      opacity 0.25s;
+      filter var(--motion-250),
+      opacity var(--motion-250);
     cursor: pointer;
   }
 
@@ -9373,7 +9394,7 @@
 
   .chiprow {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--text-100);
   }
 
   /* Round 30 strokes this `var(--ink-2)` (the-whole.html's `.chip-t`);
@@ -9383,7 +9404,7 @@
      building #1018's own chip, which uses the same class. */
   .chip-t {
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     fill: var(--fg-muted);
   }
 
@@ -9423,7 +9444,7 @@
     background: none;
     border: none;
     padding: 0;
-    font: 500 11px var(--font-sans);
+    font: 500 var(--text-110) var(--font-sans);
     color: var(--accent);
     cursor: pointer;
   }
@@ -9447,7 +9468,7 @@
      two grounds). */
   .deg-t {
     fill: var(--fg-muted);
-    font-size: 10px;
+    font-size: var(--text-100);
     font-family: var(--font-mono);
   }
 
@@ -9506,7 +9527,7 @@
     right: 26px;
     z-index: 6;
     display: flex;
-    gap: 12px;
+    gap: var(--space-12);
   }
 
   .dial {
@@ -9546,12 +9567,12 @@
   .dnum {
     fill: var(--fg);
     font-family: var(--font-mono);
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 700;
   }
 
   .dsym {
-    font-size: 10px;
+    font-size: var(--text-100);
   }
 
   .flag-sym {
@@ -9592,23 +9613,23 @@
     position: absolute;
     top: 100%;
     right: 0;
-    margin-top: 6px;
+    margin-top: var(--space-6);
     z-index: 7;
     min-width: 220px;
     max-width: 320px;
     display: flex;
     flex-direction: column;
     background: var(--bg-elevated);
-    border: 1px solid var(--hair-2);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-10);
     box-shadow: 0 14px 36px var(--shadow-menu);
-    padding: 4px;
+    padding: var(--space-4);
   }
 
   .dp-zero {
     margin: 0;
-    padding: 10px 12px;
-    font-size: 11.5px;
+    padding: var(--space-10) var(--space-12);
+    font-size: var(--text-115);
     color: var(--fg-muted);
   }
 
@@ -9617,13 +9638,13 @@
   .dp-row {
     display: flex;
     align-items: baseline;
-    gap: 6px;
+    gap: var(--space-6);
     width: 100%;
     background: none;
     border: none;
-    border-radius: 6px;
-    padding: 6px 8px;
-    font-size: 11.5px;
+    border-radius: var(--radius-6);
+    padding: var(--space-6) var(--space-8);
+    font-size: var(--text-115);
     color: var(--fg);
     text-align: left;
     cursor: pointer;
@@ -9638,12 +9659,12 @@
      dial/edge/host controls, which draw their own ink-based focus
      signal) is expected to carry. */
   .dp-row:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: -2px;
   }
 
   .dp-mark {
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .dp-watch-mark {
@@ -9667,7 +9688,7 @@
   .dp-boundary,
   .dp-detail {
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
     white-space: nowrap;
   }
@@ -9680,7 +9701,7 @@
   /* --- the altitude's camera (#648, concept T) --------------------------- */
   .camera {
     transform-origin: 700px 310px;
-    transition: transform 0.35s ease;
+    transition: transform var(--motion-350) var(--ease-default);
   }
 
   /* Depth adds layers; it never scales the same picture up (#699).
@@ -9698,7 +9719,7 @@
   .camera .mote,
   .camera .edge-g,
   .camera .gedge {
-    transition: opacity 0.55s ease;
+    transition: opacity 0.55s var(--ease-default);
   }
 
   .camera .svc,
@@ -9779,13 +9800,13 @@
     z-index: 2;
     display: flex;
     align-items: center;
-    gap: 10px;
-    font: 500 9px var(--font-mono);
-    letter-spacing: 0.12em;
+    gap: var(--space-10);
+    font: 500 var(--text-90) var(--font-mono);
+    letter-spacing: var(--tracking-12);
     text-transform: uppercase;
     color: var(--fg-dim);
     opacity: 0.6;
-    transition: opacity 0.25s;
+    transition: opacity var(--motion-250);
   }
 
   .altitude:hover,
@@ -9839,7 +9860,7 @@
     margin-top: -4px;
     background: var(--bg);
     border: 1.5px solid var(--accent);
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     transform: rotate(45deg);
     cursor: pointer;
   }
@@ -9849,7 +9870,7 @@
     height: 9px;
     background: var(--bg);
     border: 1.5px solid var(--accent);
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     transform: rotate(45deg);
     cursor: pointer;
   }
@@ -9871,7 +9892,7 @@
   .tick {
     width: 4px;
     height: 4px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     background: var(--fg-dim);
   }
 
@@ -9949,7 +9970,7 @@
 
   .hbt {
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 600;
   }
 
@@ -10037,7 +10058,7 @@
 
   .gf-node-label {
     fill: var(--fg-muted);
-    font-size: 10.5px;
+    font-size: var(--text-105);
   }
 
   .gf-card {
@@ -10059,19 +10080,19 @@
      the narrower glyphs buy back some of the margin a modest card-width
      floor did not. */
   .gf-card .n-cidr {
-    font-size: 9px;
+    font-size: var(--text-90);
   }
 
   .gf-count {
     fill: var(--fg-muted);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
   }
 
   .svc-t {
     fill: var(--fg-muted);
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
   }
 
   .svc-leader {
@@ -10102,7 +10123,7 @@
   .c-label {
     fill: var(--fg-muted);
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
   }
 
   .c-label:hover,
@@ -10180,12 +10201,12 @@
     max-width: 250px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-4);
     background: var(--bg-veil);
     backdrop-filter: blur(10px);
-    border: 1px solid var(--hair-2);
-    border-radius: 10px;
-    padding: 12px 14px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-10);
+    padding: var(--space-12) var(--space-14);
     box-shadow: 0 14px 36px var(--shadow-menu);
   }
 
@@ -10196,7 +10217,7 @@
     background: none;
     border: none;
     color: var(--fg-dim);
-    font-size: 11px;
+    font-size: var(--text-110);
     cursor: pointer;
   }
 
@@ -10205,48 +10226,48 @@
   }
 
   .nc-name {
-    font-size: 13px;
+    font-size: var(--text-130);
     color: var(--fg);
   }
 
   .nc-addr {
-    margin-left: 8px;
+    margin-left: var(--space-8);
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
   }
 
   .nc-lane {
     margin: 0;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-muted);
   }
 
   .nc-warn {
     margin: 0;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--alarm);
   }
 
   .nc-watch {
     margin: 0;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--marked);
   }
 
   .nc-acts {
-    margin-top: 6px;
+    margin-top: var(--space-6);
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .nc-act {
     background: none;
-    border: 1px solid var(--hair-2);
-    border-radius: 999px;
-    padding: 3px 10px;
-    font-size: 10.5px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-pill);
+    padding: var(--space-3) var(--space-10);
+    font-size: var(--text-105);
     font-weight: 600;
     color: var(--accent);
     cursor: pointer;
@@ -10262,14 +10283,14 @@
      `.pill.p.on` and `.pill.p.edit`. */
   .pill {
     display: inline-flex;
-    gap: 6px;
+    gap: var(--space-6);
     align-items: center;
-    padding: 3px 11px 3px 9px;
-    border: 1px solid var(--hair-2);
-    border-radius: 999px;
+    padding: var(--space-3) var(--space-11) var(--space-3) var(--space-9);
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-pill);
     background: transparent;
-    font: 600 10.5px var(--font-mono);
-    letter-spacing: 0.04em;
+    font: 600 var(--text-105) var(--font-mono);
+    letter-spacing: var(--tracking-04);
     color: var(--fg-muted);
     cursor: pointer;
   }
@@ -10291,7 +10312,7 @@
   .pill.p.on em {
     font-style: normal;
     color: var(--fg-dim);
-    margin-left: 4px;
+    margin-left: var(--space-4);
   }
 
   /* The ✕ is its own control, not a hot corner of the pill: clearing a
@@ -10300,13 +10321,13 @@
   .pill-x {
     align-self: center;
     background: none;
-    border: 1px solid transparent;
-    border-radius: 50%;
+    border: var(--stroke-1) solid transparent;
+    border-radius: var(--radius-circle);
     width: 20px;
     height: 20px;
     padding: 0;
     color: var(--fg-dim);
-    font-size: 11px;
+    font-size: var(--text-110);
     line-height: 1;
     cursor: pointer;
   }
@@ -10322,7 +10343,7 @@
   .pill.p.edit {
     cursor: default;
     gap: 0;
-    padding: 3px 10px 3px 9px;
+    padding: var(--space-3) var(--space-10) var(--space-3) var(--space-9);
     color: var(--fg-dim);
     border-color: color-mix(in srgb, var(--accent) 55%, transparent);
     background: color-mix(in srgb, var(--accent) 8%, transparent);
@@ -10338,11 +10359,11 @@
   .pill.p.edit .seg {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-2);
   }
 
   .pill.p.edit .ports {
-    margin-left: 6px;
+    margin-left: var(--space-6);
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -10350,11 +10371,11 @@
   .pill.p.edit .chip {
     background: none;
     border: 0;
-    padding: 1px 6px;
-    border-radius: 999px;
+    padding: var(--space-1) var(--space-6);
+    border-radius: var(--radius-pill);
     color: var(--fg-dim);
-    font: 600 10.5px var(--font-mono);
-    letter-spacing: 0.04em;
+    font: 600 var(--text-105) var(--font-mono);
+    letter-spacing: var(--tracking-04);
     cursor: pointer;
   }
 
@@ -10368,19 +10389,19 @@
   }
 
   .pill.p.edit .chip-none {
-    padding: 1px 6px;
+    padding: var(--space-1) var(--space-6);
     color: var(--fg-dim);
     font-style: italic;
   }
 
   .pill.p.edit .typed {
     width: 84px;
-    margin-left: 4px;
+    margin-left: var(--space-4);
     background: transparent;
     border: 0;
-    padding: 1px 4px;
-    font: 600 10.5px var(--font-mono);
-    letter-spacing: 0.04em;
+    padding: var(--space-1) var(--space-4);
+    font: 600 var(--text-105) var(--font-mono);
+    letter-spacing: var(--tracking-04);
     color: var(--fg);
     outline: none;
   }
@@ -10402,7 +10423,7 @@
     width: 1px;
     height: 12px;
     background: var(--hair-2);
-    margin: 0 8px;
+    margin: 0 var(--space-8);
   }
 
   /* Both tools swap the legend for their own entries, and the map has
@@ -10416,24 +10437,24 @@
     right: 120px;
     z-index: 2;
     display: flex;
-    gap: 15px;
+    gap: var(--space-15);
     align-items: center;
-    font: 9.5px var(--font-mono);
+    font: var(--text-95) var(--font-mono);
     color: var(--fg-dim);
-    letter-spacing: 0.02em;
+    letter-spacing: var(--tracking-02);
     pointer-events: none;
   }
 
   .map-legend span {
     display: inline-flex;
-    gap: 5px;
+    gap: var(--space-5);
     align-items: center;
   }
 
   .map-legend i.sw {
     width: 14px;
     height: 3px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     display: inline-block;
   }
 
@@ -10530,7 +10551,7 @@
   }
 
   .door-t {
-    font: 600 9px var(--font-mono);
+    font: 600 var(--text-90) var(--font-mono);
     fill: var(--fg-dim);
   }
 
@@ -10563,7 +10584,7 @@
      the SVG's 16px default and run off the frame. */
   .trace-note {
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-style: italic;
     fill: var(--fg-dim);
   }
@@ -10595,18 +10616,18 @@
 
   /* The router's own decision, beside the router. */
   .trace-chip rect {
-    fill: color-mix(in srgb, var(--accept) 8%, var(--bg-raised));
+    fill: color-mix(in srgb, var(--accept) 8%, var(--bg-elevated));
     stroke: var(--accept);
     stroke-opacity: 0.8;
   }
 
   .trace-chip.refused rect {
-    fill: color-mix(in srgb, var(--alarm) 8%, var(--bg-raised));
+    fill: color-mix(in srgb, var(--alarm) 8%, var(--bg-elevated));
     stroke: var(--alarm);
   }
 
   .trace-chip.unjudged rect {
-    fill: var(--bg-raised);
+    fill: var(--bg-elevated);
     stroke: var(--hair-2);
   }
 
@@ -10630,13 +10651,13 @@
 
   /* Nothing seen: one line under the map, not an empty state. */
   .note-t {
-    font: 11px var(--font-mono);
+    font: var(--text-110) var(--font-mono);
     fill: var(--fg-dim);
   }
 
   /* `trace ▸` on the unplanned callout -- a token, not a sentence. */
   .uc-trace-t {
-    font: 600 10px var(--font-mono);
+    font: 600 var(--text-100) var(--font-mono);
     fill: var(--accent);
     cursor: pointer;
   }

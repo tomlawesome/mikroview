@@ -4362,6 +4362,14 @@ directory. MikroView writes it `0600`, refuses to overwrite an existing
 file, and refuses to write into a world-readable directory unless you
 pass `-force`.
 
+With `-force`, the earlier backup is replaced only once the new one is
+complete, so a failure leaves the earlier one as it was. If the name you
+give is a link, the backup goes into the file the link points at and the
+link stays a link; if that file does not exist yet it is created, as long
+as its folder exists. Replacing a backup needs a temporary file in the same
+folder, so a single file mounted into a container on its own cannot be
+replaced: mount the folder that holds it, or choose another name.
+
 **Restoring never half-happens.** The file is fully parsed and checked
 before anything on disk is touched, and each store is written to a temp
 file and renamed into place. A corrupt or truncated backup leaves your

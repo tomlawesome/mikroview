@@ -374,23 +374,23 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 14px 16px;
+    padding: var(--space-14) var(--space-16);
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--space-14);
   }
 
   .intro {
     margin: 0;
     max-width: 80ch;
-    font-size: 13px;
+    font-size: var(--text-130);
     color: var(--fg-muted);
     line-height: 1.5;
   }
 
   .truncated {
     display: block;
-    margin-top: 4px;
+    margin-top: var(--space-4);
     color: var(--fg-dim, var(--fg-muted));
     font-style: italic;
   }
@@ -398,8 +398,8 @@
   .empty {
     margin: 0;
     color: var(--fg-dim);
-    font-size: 13px;
-    padding: 10px 0;
+    font-size: var(--text-130);
+    padding: var(--space-10) 0;
   }
 
   /* #1089: a failed fetch reads as a distinct, coloured state -- never
@@ -417,23 +417,23 @@
     width: 100%;
     border-collapse: collapse;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   th,
   td {
-    padding: 8px 12px;
+    padding: var(--space-8) var(--space-12);
     text-align: left;
     white-space: nowrap;
   }
 
   th {
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0.1em;
+    letter-spacing: var(--tracking-10);
     color: var(--fg-dim);
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     cursor: pointer;
     user-select: none;
   }
@@ -446,15 +446,15 @@
     display: inline-block;
     min-width: 8px;
     color: var(--accent);
-    font-size: 9px;
+    font-size: var(--text-90);
   }
 
   /* The quiet dashed filter row (#649), beneath the heads -- matches
      round-18's idiom (docs/design/concepts/round-18/the-docket-opened.html):
      no border of its own, a dashed underline per input, dim until focused. */
   tr.filters td {
-    padding: 2px 12px 8px;
-    border-bottom: 1px solid var(--border);
+    padding: var(--space-2) var(--space-12) var(--space-8);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   tr.filters input {
@@ -466,11 +466,11 @@
     min-width: 7.5em;
     background: transparent;
     border: 0;
-    border-bottom: 1px dashed var(--border);
+    border-bottom: var(--stroke-1) dashed var(--border);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-muted);
-    padding: 2px 0;
+    padding: var(--space-2) 0;
     outline: none;
   }
 
@@ -488,14 +488,14 @@
   .empty-filtered {
     color: var(--fg-dim);
     font-family: var(--font-sans);
-    font-size: 13px;
-    padding: 14px;
+    font-size: var(--text-130);
+    padding: var(--space-14);
     white-space: normal;
     border-bottom: none;
   }
 
   tbody tr {
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   /* Same hover as `.frow`/`.wt-row`: a plain highlight, not zebra
@@ -600,7 +600,7 @@
   @media (max-width: 700px) {
     th,
     td {
-      padding: 8px 10px;
+      padding: var(--space-8) var(--space-10);
     }
   }
 </style>

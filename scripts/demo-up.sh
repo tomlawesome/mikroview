@@ -20,6 +20,10 @@
 #   MV_BIND=<addr> is required for a real run: the address the owner will
 #   open the demo on (loopback is only reachable from this host). The same
 #   address is the syslog host the seeder streams to.
+#   Browsers accept passkeys only on a name, so on this instance they work
+#   at MV_PUBLIC_URL (http://localhost:<port>) and never at an address.
+#   Nothing answers there unless MV_BIND=127.0.0.1: use that for
+#   capture-authenticator-app-screenshots.mjs, which registers one.
 #
 # Healthy result: the steps print as they run, `feed` keeps running in
 # the background (log in $MV_DIR/feed.log, pid in $MV_DIR/feed.pid), and
@@ -133,17 +137,19 @@ if [ "$DRY" != 1 ]; then
 fi
 
 # The capture scripts (frontend/scripts/capture-*.mjs) need MV_URL, MV_USER,
-# MV_PASS and MV_TOTP_SECRET. Write them where live-env.sh keeps the rest
+# MV_PASS and MV_TOTP_SECRET, and the authenticator one MV_PUBLIC_URL, the
+# name passkeys work at (#1725). Write them where live-env.sh keeps the rest
 # of the instance's state (under /tmp, outside the repo), mode 0600, so a
 # run needs `. "$MV_DIR/capture.env"` and no hand edits. The secret is the
 # throwaway demo account's own; its value is never printed or committed.
-step '. "$MV_DIR/capture.env"   # for the capture scripts (mode 0600)'
+step '. "$MV_DIR/capture.env"   # for the capture scripts: MV_URL MV_PUBLIC_URL MV_USER ... (mode 0600)'
 if [ "$DRY" != 1 ]; then
   # Single-quote each value so sourcing the file cannot split or expand it.
   q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
   ( umask 077
     {
       printf 'export MV_URL=%s\n' "$(q "$MV_URL")"
+      printf 'export MV_PUBLIC_URL=%s\n' "$(q "$MV_PUBLIC_URL")"
       printf 'export MV_USER=%s\n' "$(q "$MV_USER")"
       printf 'export MV_PASS=%s\n' "$(q "$MV_PASS")"
       printf 'export MV_TOTP_SECRET=%s\n' "$(q "$MV_TOTP_SECRET")"
@@ -152,6 +158,7 @@ if [ "$DRY" != 1 ]; then
     } > "$MV_DIR/capture.env" )
   chmod 600 "$MV_DIR/capture.env"
   echo "Capture env: $MV_DIR/capture.env"
+  [ "$MV_BIND" != 127.0.0.1 ] || echo "Passkeys work at: $MV_PUBLIC_URL"
 fi
 
 echo "Build stamp: $stamp"

@@ -624,7 +624,7 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 14px 16px 24px;
+    padding: var(--space-14) var(--space-16) var(--space-24);
   }
 
   .op-page .opwrap {
@@ -637,14 +637,14 @@
     max-width: 900px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-12);
   }
 
   .og h3 {
-    margin: 0 0 6px;
-    font-size: 10px;
+    margin: 0 0 var(--space-6);
+    font-size: var(--text-100);
     font-weight: 650;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -652,12 +652,12 @@
   .og {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-12);
   }
 
   .note {
     margin: 0;
-    font-size: 12.5px;
+    font-size: var(--text-125);
     line-height: 1.6;
     color: var(--fg-muted);
   }
@@ -667,7 +667,7 @@
   .lead {
     margin: 0;
     max-width: 62ch;
-    font-size: 14px;
+    font-size: var(--text-140);
     line-height: 1.65;
     color: var(--fg);
   }
@@ -675,34 +675,34 @@
   /* A footnote since #1134, not the headline it used to be: the quiet
      register of every other .note, one size down again. */
   .note.ephemeral {
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-dim);
   }
 
   .empty {
     color: var(--fg-dim);
-    font-size: 13px;
-    padding: 10px 0;
+    font-size: var(--text-130);
+    padding: var(--space-10) 0;
   }
 
   .field {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-6);
   }
 
   .field label {
-    font-size: 12.5px;
+    font-size: var(--text-125);
     color: var(--fg-muted);
   }
 
   select {
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg);
-    border-radius: 5px;
-    padding: 7px 10px;
-    font-size: 13px;
+    border-radius: var(--radius-5);
+    padding: var(--space-7) var(--space-10);
+    font-size: var(--text-130);
     align-self: flex-start;
   }
 
@@ -718,17 +718,17 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 5px;
+    gap: var(--space-5);
     min-height: 112px;
-    padding: 18px 16px;
-    border: 1px dashed var(--border);
-    border-radius: 8px;
+    padding: var(--space-18) var(--space-16);
+    border: var(--stroke-1) dashed var(--border);
+    border-radius: var(--radius-8);
     background: var(--bg-elevated);
     cursor: pointer;
     text-align: center;
     transition:
-      border-color 0.15s,
-      color 0.15s;
+      border-color var(--motion-150),
+      color var(--motion-150);
   }
 
   /* :not(:disabled) only to outweigh the generic button:hover rule
@@ -746,7 +746,7 @@
   }
 
   .drop-picked {
-    font-size: 13.5px;
+    font-size: var(--text-135);
     font-weight: 600;
     color: var(--fg);
   }
@@ -757,7 +757,7 @@
   }
 
   .drop-sub {
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
   }
 
@@ -777,20 +777,20 @@
   }
 
   code {
-    font-size: 11.5px;
+    font-size: var(--text-115);
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 3px;
-    padding: 1px 4px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-3);
+    padding: var(--space-1) var(--space-4);
   }
 
   button {
     align-self: flex-start;
-    border-radius: 5px;
-    padding: 7px 13px;
-    font-size: 13px;
+    border-radius: var(--radius-5);
+    padding: var(--space-7) var(--space-13);
+    font-size: var(--text-130);
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
   }
 
@@ -813,7 +813,7 @@
   .load-error {
     margin: 0;
     color: var(--reject);
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .observation {
@@ -821,12 +821,12 @@
     align-self: stretch;
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 13px;
+    gap: var(--space-8);
+    font-size: var(--text-130);
     line-height: 1.5;
-    padding: 9px 12px;
-    border-radius: 6px;
-    border: 1px dashed var(--border);
+    padding: var(--space-9) var(--space-12);
+    border-radius: var(--radius-6);
+    border: var(--stroke-1) dashed var(--border);
     color: var(--fg-muted);
   }
 
@@ -834,9 +834,9 @@
     width: 7px;
     height: 7px;
     flex: none;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     background: var(--fg-muted);
-    animation: pulse 1.8s ease-in-out infinite;
+    animation: pulse 1.8s var(--ease-in-out) infinite;
   }
 
   @keyframes pulse {
@@ -859,14 +859,14 @@
   .rules {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .rules h4 {
     margin: 0;
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 650;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-08);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -874,10 +874,10 @@
   .rule-row {
     display: flex;
     align-items: flex-start;
-    gap: 10px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 8px 10px;
+    gap: var(--space-10);
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
+    padding: var(--space-8) var(--space-10);
     cursor: pointer;
   }
 
@@ -886,30 +886,30 @@
   }
 
   .rule-row input {
-    margin-top: 2px;
+    margin-top: var(--space-2);
   }
 
   .rule-main {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: var(--space-3);
     min-width: 0;
   }
 
   .rule-title {
-    font-size: 13px;
+    font-size: var(--text-130);
     color: var(--fg);
   }
 
   .rule-prefix {
-    margin-left: 6px;
-    font-size: 11.5px;
+    margin-left: var(--space-6);
+    font-size: var(--text-115);
     color: var(--fg-muted);
     font-family: var(--font-mono);
   }
 
   .rule-counter {
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-muted);
     font-family: var(--font-mono);
   }
@@ -917,18 +917,18 @@
   /* #1230: the one line on this page that is a caution rather than a
      fact about the rule, so it is the only one that takes --warn. */
   .rule-warning {
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--warn);
   }
 
   pre {
     margin: 0;
     align-self: stretch;
-    padding: 12px;
+    padding: var(--space-12);
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    font-size: 12.5px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
+    font-size: var(--text-125);
     line-height: 1.6;
     overflow-x: auto;
     white-space: pre;
@@ -940,8 +940,8 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 8px;
-    border-top: 1px solid var(--border);
-    padding-top: 12px;
+    gap: var(--space-8);
+    border-top: var(--stroke-1) solid var(--border);
+    padding-top: var(--space-12);
   }
 </style>

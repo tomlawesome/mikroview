@@ -143,6 +143,8 @@ type keyedLimiter struct {
 	mu     sync.Mutex
 	window time.Duration
 	seen   map[string]*keyedEntry
+	// now is a test seam; nil means time.Now (see Limiter.now).
+	now func() time.Time
 }
 
 type keyedEntry struct {
@@ -158,7 +160,11 @@ func newKeyedLimiter(window time.Duration) *keyedLimiter {
 // many occurrences it stands for (including the ones suppressed since
 // the last written line).
 func (l *keyedLimiter) allow(key string) (count uint64, ok bool) {
-	now := time.Now()
+	nowFn := l.now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+	now := nowFn()
 
 	l.mu.Lock()
 	defer l.mu.Unlock()

@@ -60,6 +60,18 @@ The job then:
 covers the newest release. The job passes quietly — no merge request,
 nothing to review.
 
+## A new RouterOS version
+
+The job only downloads a CHR image whose checksum is committed here, so its
+first run after each RouterOS release fails, saying that no checksum is
+committed. Someone then adds it by hand:
+
+1. Download `chr-<version>.img.zip` and `chr-<version>.img.zip.sha256` from
+   `https://download.mikrotik.com/routeros/<version>/`.
+2. Run `sha256sum` on the zip and check that it matches MikroTik's file.
+3. Commit the hash as `scripts/lib/chr-<version>.sha256`, in the shape of the
+   files already there.
+
 ## The report, and what watches it (#929, moved to GitLab by #943)
 
 Every run of this job, pass or fail, ends by writing `chr/last-run.json`

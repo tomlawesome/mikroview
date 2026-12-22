@@ -1911,3 +1911,48 @@ describe('Entities router rule count skips the fasttrack dummy rule (#1590)', ()
     expect(card?.textContent).not.toContain('2 rules')
   })
 })
+
+describe('Entities rules tab leaves out the fasttrack dummy rule (#1606 A5-F1)', () => {
+  const live = () => {
+    appState.devices = [
+      { id: 'rb5009', name: 'rb5009', configured: true, status: 'live', lastSeen: new Date().toISOString(), sourceIp: '10.0.0.1', eventCount: 0 },
+    ] as unknown as (typeof appState)['devices']
+  }
+  const rulesTab = async () => {
+    const view = render(Entities)
+    await settle()
+    await fireEvent.click(view.getByRole('button', { name: /^rules/ }))
+    await settle()
+    return view
+  }
+
+  it("does not list RouterOS's own dummy row, and still lists the operator's rule beside it", async () => {
+    live()
+    fetchRouterRules.mockResolvedValue({
+      available: true,
+      rules: [
+        filterRule({ ordinal: 0, action: 'passthrough', comment: 'special dummy rule to show fasttrack counters', logPrefix: '', log: false, dynamic: true }),
+        filterRule({ ordinal: 1, comment: 'allow lan out', logPrefix: '', log: false }),
+      ],
+    })
+    const { container } = await rulesTab()
+    const rows = [...container.querySelectorAll('.etable tbody tr')]
+    expect(rows).toHaveLength(1)
+    expect(rows[0].textContent).toContain('allow lan out')
+    expect(container.textContent).not.toContain('special dummy rule')
+  })
+
+  it("still lists a user's own fasttrack rule", async () => {
+    live()
+    fetchRouterRules.mockResolvedValue({
+      available: true,
+      rules: [
+        filterRule({ ordinal: 1, action: 'fasttrack-connection', comment: 'my fasttrack', logPrefix: '', log: false, dynamic: false }),
+      ],
+    })
+    const { container } = await rulesTab()
+    const rows = [...container.querySelectorAll('.etable tbody tr')]
+    expect(rows).toHaveLength(1)
+    expect(rows[0].textContent).toContain('my fasttrack')
+  })
+})

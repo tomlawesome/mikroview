@@ -102,7 +102,7 @@ func (h *harness) dial(t *testing.T, device, password string) (*ssh.Client, erro
 		User:            device,
 		Auth:            []ssh.AuthMethod{ssh.Password(password)},
 		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
-		Timeout:         2 * time.Second,
+		Timeout:         hangGuard,
 	}
 	return ssh.Dial("tcp", h.addr, cfg)
 }
@@ -364,7 +364,7 @@ func TestConnectionThatNeverFinishesTheHandshakeIsClosedAfterIdleTimeout(t *test
 	if _, err := conn.Write([]byte("SSH-2.0-")); err != nil {
 		t.Fatal(err)
 	}
-	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	conn.SetReadDeadline(time.Now().Add(hangGuard)) // still well inside the real two minutes
 	if _, err := io.ReadAll(conn); err != nil {
 		t.Fatalf("server kept a connection that never finished the handshake open past the idle timeout: %v", err)
 	}
@@ -388,7 +388,7 @@ func TestConnectionsBeyondTheGlobalLimitAreRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rejected.Close()
-	rejected.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
+	rejected.SetReadDeadline(time.Now().Add(hangGuard))
 	n, err := rejected.Read(make([]byte, 64))
 	if err == nil {
 		t.Fatalf("got %d bytes, want the server to refuse the over-limit connection", n)
@@ -411,7 +411,7 @@ func TestConnectionsBeyondThePerSourceLimitAreRefused(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { c.Close() })
-		c.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
+		c.SetReadDeadline(time.Now().Add(hangGuard))
 		n, err := c.Read(make([]byte, 64))
 		switch {
 		case err == io.EOF:
@@ -437,7 +437,13 @@ func TestUploadStillSucceedsWithinTheLimitsAndReleasesItsSlot(t *testing.T) {
 	tok := h.mintIngestToken(t, "r1")
 	body := append([]byte{0x88, 0xac, 0xa1, 0xb1}, []byte("a real backup")...)
 	for round := 1; round <= 2; round++ {
+		// The server gives the slot back a moment after the client hangs up,
+		// and refuses until then. One that leaks it refuses for good.
 		conn, err := h.dial(t, "r1", tok)
+		for deadline := time.Now().Add(hangGuard); err != nil && round > 1 && time.Now().Before(deadline); {
+			time.Sleep(10 * time.Millisecond)
+			conn, err = h.dial(t, "r1", tok)
+		}
 		if err != nil {
 			t.Fatalf("round %d: dial: %v", round, err)
 		}
@@ -457,7 +463,6 @@ func TestUploadStillSucceedsWithinTheLimitsAndReleasesItsSlot(t *testing.T) {
 		}
 		client.Close()
 		conn.Close()
-		time.Sleep(100 * time.Millisecond) // let the server release the slot
 	}
 	if gens := h.vault.Generations("r1"); len(gens) != 2 {
 		t.Fatalf("got %d generations, want 2", len(gens))

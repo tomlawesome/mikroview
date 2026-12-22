@@ -18,9 +18,29 @@ import (
 // read limit handleWS must enforce (#1490). A client message over it ends
 // the connection with close code 1009 (message too big).
 
+// wsWaitCtx bounds a websocket read or write so a hung test fails instead of
+// hanging, without guessing how slow a loaded runner may be. The deadline
+// comes from the test binary's own -timeout, less a margin so the test still
+// reports its own failure rather than dying with the whole binary; with no
+// deadline set it falls back to a minute. Every exchange in this file takes
+// milliseconds when the server behaves, so nothing here needs a tighter
+// bound, and a tighter bound is what made three of these tests flake: this
+// package takes over 500 s under -race on a shared runner, where a fixed
+// three seconds is inside the noise (#1777).
+func wsWaitCtx(t *testing.T) (context.Context, context.CancelFunc) {
+	t.Helper()
+	if d, ok := t.Deadline(); ok {
+		if m := d.Add(-5 * time.Second); m.After(time.Now()) {
+			return context.WithDeadline(context.Background(), m)
+		}
+		return context.WithDeadline(context.Background(), d)
+	}
+	return context.WithTimeout(context.Background(), time.Minute)
+}
+
 func assertWSClosedTooBig(t *testing.T, conn *websocket.Conn) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := wsWaitCtx(t)
 	defer cancel()
 	for {
 		_, _, err := conn.Read(ctx)
@@ -57,7 +77,7 @@ func TestHandleWSOversizeMessageClosesWith1009(t *testing.T) {
 	s, ts, conn := signedInWS(t)
 
 	big := []byte(strings.Repeat("a", 2*int(wsMaxMessageBytes)+1))
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := wsWaitCtx(t)
 	defer cancel()
 	_ = conn.Write(ctx, websocket.MessageText, big) // may fail once the server closes
 	assertWSClosedTooBig(t, conn)
@@ -69,7 +89,7 @@ func TestHandleWSJustOverTheLimitClosesWith1009(t *testing.T) {
 	t.Parallel()
 	s, ts, conn := signedInWS(t)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := wsWaitCtx(t)
 	defer cancel()
 	_ = conn.Write(ctx, websocket.MessageText, []byte(strings.Repeat("a", int(wsMaxMessageBytes)+1)))
 	assertWSClosedTooBig(t, conn)
@@ -81,7 +101,7 @@ func TestHandleWSFragmentedOversizeIsCutOff(t *testing.T) {
 	t.Parallel()
 	s, ts, conn := signedInWS(t)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := wsWaitCtx(t)
 	defer cancel()
 	w, err := conn.Writer(ctx, websocket.MessageText)
 	if err != nil {
@@ -106,7 +126,7 @@ func TestHandleWSRealisticClientTrafficStillAccepted(t *testing.T) {
 	shrinkWSPingInterval(t, 20*time.Millisecond)
 	s, _, conn := signedInWS(t)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := wsWaitCtx(t)
 	defer cancel()
 	for _, msg := range []string{"", "{}", `{"type":"ping"}`, strings.Repeat("x", 1024)} {
 		if err := conn.Write(ctx, websocket.MessageText, []byte(msg)); err != nil {
