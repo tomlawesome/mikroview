@@ -3885,8 +3885,8 @@ renovate:run:
   environment:
     name: renovate-bot
     action: access
-  # The three Renovate jobs share these rules, so they select themselves
-  # together.
+  # The three Renovate jobs select themselves on the same conditions, so a
+  # change here belongs in renovate:notices-commit's rules too.
   rules: &renovate_rules
     - if: '$RENOVATE == "true" && $CI_PIPELINE_SOURCE == "schedule"'
     - if: '$RENOVATE == "true" && $CI_PIPELINE_SOURCE == "web"'
@@ -3978,8 +3978,8 @@ renovate:notices:
       done <renovate-branches.txt
       exit "$failed"
   artifacts:
-    # Kept when one branch's build failed (the job still ends red), so the
-    # other branches' finished output is not lost.
+    # Kept when one branch's build failed (the job still ends red), so
+    # renovate:notices-commit can commit the branches that did build.
     when: always
     paths:
       - notices/
@@ -4001,7 +4001,17 @@ renovate:notices-commit:
   environment:
     name: renovate-bot
     action: access
-  rules: *renovate_rules
+  # The same selection as &renovate_rules, but run even when renovate:notices
+  # failed: one branch that cannot build ends that job red, and the branches
+  # that did build must still get their commit. With no artifact at all the
+  # script says so and does nothing.
+  rules:
+    - if: '$RENOVATE == "true" && $CI_PIPELINE_SOURCE == "schedule"'
+      when: always
+    - if: '$RENOVATE == "true" && $CI_PIPELINE_SOURCE == "web"'
+      when: always
+    - if: '$RENOVATE == "true" && $CI_PIPELINE_SOURCE == "api"'
+      when: always
   variables:
     # The same author as renovate:run, built from the host so no address
     # is written out a second time.
