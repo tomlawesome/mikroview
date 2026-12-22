@@ -18,9 +18,8 @@ WEBKIT CHECKS"); `gate:scenarios:quarantined` runs Chromium. Headings and
 sightings below that name Firefox, WebKit or `gate:scenarios:firefox` are
 from before that and are kept as recorded. No CI job now exercises those
 scenarios under that engine: a new sighting there can only come from a run
-by hand (`MV_BROWSER`, `scripts/gate-local.sh --browser`). They are kept
-despite being stale, so the six `stale` warnings naming WebKit are expected
-and are not the 60-day rule above going unapplied.
+by hand (`MV_BROWSER`, `scripts/gate-local.sh --browser`). The 60-day rule
+above still applies to them.
 
 
 ## The theme leg's controls scenario: "the drawn ground changed"
@@ -33,7 +32,7 @@ and are not the 60-day rule above going unapplied.
 
 ## The theme leg's stream-scroll scenario: the Chromium tab crashes while measuring
 
-- 2026-12-18 · 0c76116e6 (feat/1765-m5-land) · pipeline 7760, `gate:scenarios 2/4` · the same crash at the same line, again after about three minutes, and the job again hit its 30-minute limit with one scenario unstarted. Second sighting, and the second of two runs of this shard on this branch -- so it is not behaving like an intermittent flake. Quarantined now rather than at a third sighting: the sibling row-skipping scenario drives the same 500-row themed stream and counts its layers in the same job seconds earlier and passes, so what is dying is the measuring helper's own repeated page loads, and it costs the shard a scenario every time. The pack's own tracker, issue 33, has the evidence and asks for a run on an idle host, which is the only thing that can tell a loaded runner from a real defect (the project is not named here: it names the pack, which the #1765 guard refuses in a tracked file).
+- 2026-12-18 · 0c76116e6 (feat/1765-m5-land) · pipeline 7760, `gate:scenarios 2/4` · the same crash at the same line, again after about three minutes, and the job again hit its 30-minute limit with one scenario unstarted. Second sighting, and the second of two runs of this shard on this branch -- so it is not behaving like an intermittent flake. Quarantined now rather than at a third sighting: the sibling row-skipping scenario drives the same 500-row themed stream and counts its layers in the same job seconds earlier and passes, so what is dying is the measuring helper's own repeated page loads, and it costs the shard a scenario every time. The pack's own tracker, issue 33, has the evidence and asks for a run on an idle host. A likelier cause, Chromium's 64 MB `/dev/shm`, is fixed since (`--disable-dev-shm-usage` in `frontend/scripts/live-browser.mjs`); the quarantine line comes out on the first gate that proves it (`scripts/quarantine.txt`) (the project is not named here: it names the pack, which the #1765 guard refuses in a tracked file).
 - 2026-12-18 · a10b76b34 (feat/1765-m5-land) · pipeline 7736, `gate:scenarios 2/4` (job 91905) · `page.evaluate: Target crashed` at line 267 of the theme leg's stream-scroll scenario, in `measureFreshPage` (the file is not named here: it names the pack, which the #1765 guard refuses in a tracked file). No assertion failed: the tab died, and the harness recorded `RESULT: FAIL (exited 1 without printing a result)`. The scenario had run 169 s, on a job that went on to hit its own 30-minute limit, so one later scenario never started at all. A crashed renderer under that much pressure reads as resource exhaustion rather than a defect, but nothing in the log says so outright. First sighting.
 
 ## Wizard.svelte.test.ts: "on the way out, the bar gives up its wordmark until the ride lands"
@@ -71,44 +70,13 @@ and are not the 60-day rule above going unapplied.
 
 - 2026-11-27 · 467c8fd8 (dev, v0.7.1 preview MR !1292) · pipeline 5629, `gate:scenarios:firefox 1/4` (job 68248) · `goTo("Metrics") timed out waiting for card "metrics"`, with the card present but `offsetFromDeckTop: -686` (scrolled past). The rerun (job 68474) passed on the same commit.
 
-## live-change-password: the account menu does not open (5 s) under WebKit
-
-- 2026-10-02 · 8759b3ac (dev, v0.7.0 audit head) · local `scripts/gate-local.sh --browser webkit --shards 4`, second full run, shard 1/4 · `openAccountMenu` timed out waiting for `.account .menu` (`live-change-password.mjs:110`), after every password check had passed. Because the scenario restores the admin password only at its end, the next 16 scenarios in the shard could not sign in: that cascade is #1420, a defect, not a flake. A third WebKit run of shard 1/4 on the same commit passed 28/28. Host load ~8.
-
-## live-history: session() waits 15 s for #main-content under WebKit
-
-- 2026-10-02 · 8759b3ac (dev, v0.7.0 audit head) · local `scripts/gate-local.sh --browser webkit --shards 4`, second full run, shard 2/4 · `page.waitForSelector('#main-content')` timed out in `session()` (`live-browser.mjs:1060`) before any check ran. The first WebKit run of the same commit passed it.
-
-## live-nat-popup: the popover's chips never appear (15 s) under WebKit
-
-- 2026-10-02 · 8759b3ac (dev, v0.7.0 audit head) · local `scripts/gate-local.sh --browser webkit --shards 4`, second full run, shard 3/4 · `locator('.popover .chip').waitFor` timed out in `openPopover` (`live-nat-popup.mjs:155`). The first WebKit run of the same commit passed it.
-- 2026-10-03 · 2b2089de (dev, v0.7.0 audit head) · local `scripts/gate-local.sh --browser webkit --shards 4`, shard 3/4 · a different symptom: `FAIL no console errors (WebSocket connection to 'ws://127.0.0.1:18483/api/ws' failed: WebSocket is closed before the connection is established.)`, every other check passed. A rerun of shard 3/4 alone under WebKit passed it. Second sighting.
-
 ## live-filter-parity: a WebSocket closed before it connected reaches the console under WebKit
 
 - 2026-11-18 · b5ce741c (batch-b audit head) · local `scripts/gate-local.sh --browser webkit --shards 4`, shard 2/4 · `FAIL no console errors (WebSocket connection to 'ws://127.0.0.1:18482/api/ws' failed: WebSocket is closed before the connection is established.)`; every other check passed. The two full WebKit runs at 9545c47a the same day passed it. First sighting in this scenario; the same console line is logged above for another scenario.
 
-## live-decommission: WebKit reports an internal error on page.reload
-
-- 2026-10-02 · 8759b3ac (dev, v0.7.0 audit head) · local `scripts/gate-local.sh --browser webkit --shards 4`, first full run, shard 1/4 · `page.reload: WebKit encountered an internal error` while waiting for `networkidle`, from `session()` (`live-browser.mjs:1059`), before any check ran. A different symptom from the `goTo("Stream")` heading below. A third WebKit run of shard 1/4 on the same commit passed it.
-
 ## coverage-floor: internal/seen coverage drops under its 85% floor
 
 - 2026-10-28 · 140706aa · pipeline 3113 / test:go (job 40945) · internal/seen read 85.0%, under its 85% floor, on a branch that changed only .gitlab-ci.yml and supply-chain/pins-policy.json; rerun job 41154 read 85.5%. First sighting.
-
-## live-city-reach: page.reload throws a WebKit internal error
-
-- 2026-09-24 · 8216621a (triage/webkit-8216621a worktree) · local
-  `scripts/gate-local.sh --browser webkit --shard 1/4`, on a host busy with
-  several unrelated worktrees' own containers (load average ~3.6-4.3 at the
-  time) · `Error: page.reload: WebKit encountered an internal error` waiting
-  for `networkidle`, at `live-browser.mjs:1027` from `live-city-reach.mjs:15`,
-  before any check ran. Distinct from this scenario's existing
-  "Escape does not restore the exact pan position" heading below (different
-  symptom: an engine-level reload failure, not a settle-timing assertion).
-  Matches the WebKit/`page.reload` internal error `gate-local.sh` already
-  notes from a four-parallel-shard run on 2026-09-22 (its `--shard` comment).
-  First sighting under this heading.
 
 ## live-city-reach: Escape does not restore the exact pan position (#1624)
 
@@ -128,10 +96,6 @@ and are not the 60-day rule above going unapplied.
 
 - 2026-10-03 · b6427ac1 (dev) · local `scripts/gate-local.sh --browser webkit --shards 4`, shard 2/4 · `goTo("Stream") timed out waiting for card "live"` from `remount()` at `live-history-control.mjs:133`: the card existed but sat at `offsetFromDeckTop: -2880`, so the deck never rolled it into place. Every check before it passed. A rerun of shard 2/4 alone under WebKit passed 26/26. First sighting with this symptom (an earlier sighting, 2026-09-08, pipeline 770, exited 1 without printing a result or any detail).
 - 2026-11-18 · b5ce741c (batch-b audit head) · local `scripts/gate-local.sh --browser webkit --shards 4`, shard 2/4 · `goTo("Stream") timed out waiting for card "live"`, `offsetFromDeckTop: -2160`; exited 1 without a result. The two full WebKit runs at 9545c47a the same day passed it. Second sighting with this symptom.
-
-## live-blocklist-tail: page.reload throws a WebKit internal error
-
-- 2026-10-03 · 2b2089de (dev, v0.7.0 audit head) · local `scripts/gate-local.sh --browser webkit --shards 4`, shard 1/4 · `page.reload: WebKit encountered an internal error` waiting for networkidle, at `live-browser.mjs:1065` from the scenario's own `session()` call (`live-blocklist-tail.mjs:50`), before any check ran, so no verdict was printed. A rerun of shard 1/4 alone under WebKit passed 28/28. Same signature as the `live-decommission`, `live-city-reach` and `live-settings-doors` entries. First sighting.
 
 ## live-group-compression: the Stream filter line never appears (`.filterline .fbox`) under WebKit
 

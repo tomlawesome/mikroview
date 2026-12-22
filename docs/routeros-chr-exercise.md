@@ -141,15 +141,13 @@ enable, because it has no Docker at all — see `.gitlab-ci.yml`'s
 `chr-exercise` stage comment and `scripts/routeros-chr-boot.sh` for why
 software-emulated QEMU (`-accel tcg`) needs no privileged runner.
 
-## What has not been run
+## What has been run, and what has not
 
-Nobody has run this job. Building it happened without touching
-GitLab, starting QEMU, downloading a CHR image, or running the live
-gate. Verified without running it: the Go command's output is
-byte-identical to what the wizard serves (`go test ./internal/api`),
-every touched script passes shellcheck, and the CI file parses. Not
-verified until the first real run: that `qemu-system-x86` installs and
-boots cleanly on the shared runner's `golang:1.27` image, the boot and
-run time under software emulation, and the refusal-detection pattern in
-`scripts/routeros-chr-exercise.sh`, which must be calibrated against
-the first real transcript. Record the first run's timing on #894.
+The job has run. The dialect table (`internal/routeros/dialects.go`) records
+CHR exercises from 7.23.3 through 7.25.2, dated 2026-09-04 to 2026-11-30.
+`scripts/lib/chr-7.25.3.sha256` pins the 7.25.3 image, but no table row
+records an exercise of it. 7.24.1 and 7.24.3 were read, not run. The
+repository records no boot times and no calibration of the refusal-detection
+pattern in `scripts/routeros-chr-exercise.sh`; the timing asked for on #894 is
+not on file here. The Go command's output is byte-identical to what the wizard
+serves (`go test ./internal/api`).
