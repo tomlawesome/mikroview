@@ -735,6 +735,15 @@ func writeBackup(dest string, force bool, stores map[string][]byte) error {
 // maxBackupLinks bounds a chain of links, as the kernel's own limit does.
 const maxBackupLinks = 40
 
+// backupLinkOwner reports the uid that owns a link, from its Lstat. A variable so tests can stand in another owner.
+var backupLinkOwner = func(fi os.FileInfo) (uid uint32, ok bool) {
+	st, isStat := fi.Sys().(*syscall.Stat_t)
+	if !isStat {
+		return 0, false
+	}
+	return st.Uid, true
+}
+
 // resolveBackupLink returns the file dest leads to when dest is a symlink,
 // through a chain of them if need be, and dest itself when it is not. The
 // last link may point at a file that does not exist yet, which is why
