@@ -939,7 +939,7 @@
      always-on box, and the span pills, left-to-right on one row. */
   .filterline {
     display: flex;
-    gap: 18px;
+    gap: var(--space-18);
     align-items: center;
   }
 
@@ -950,15 +950,15 @@
   .fbox {
     flex: 1;
     display: flex;
-    gap: 12px;
+    gap: var(--space-12);
     align-items: center;
     flex-wrap: wrap;
     min-height: 28px;
-    padding: 4px 12px;
+    padding: var(--space-4) var(--space-12);
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    font: 12px var(--font-mono);
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-7);
+    font: var(--text-120) var(--font-mono);
     color: var(--fg-muted);
     cursor: pointer;
     /* #1246: the token menu hangs off the box's own left edge. */
@@ -982,13 +982,13 @@
 
   .fchips {
     display: flex;
-    gap: 12px;
+    gap: var(--space-12);
     flex-wrap: wrap;
   }
 
   .chip {
     display: inline-flex;
-    gap: 5px;
+    gap: var(--space-5);
     align-items: baseline;
     white-space: nowrap;
   }
@@ -1002,7 +1002,7 @@
     background: transparent;
     border: none;
     color: var(--fg-dim);
-    font-size: 12px;
+    font-size: var(--text-120);
     cursor: pointer;
     padding: 0;
   }
@@ -1023,7 +1023,7 @@
     width: 1px;
     height: 12px;
     background: var(--accent);
-    margin-left: 2px;
+    margin-left: var(--space-2);
     vertical-align: -2px;
     animation: tm-blink 1s step-end infinite;
   }
@@ -1046,13 +1046,13 @@
     width: 360px;
     max-width: 92vw;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 6px 0;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-10);
+    padding: var(--space-6) 0;
     z-index: 40;
     box-shadow: 0 10px 30px var(--shadow-menu);
     cursor: default;
-    animation: tm-in 0.16s ease-out;
+    animation: tm-in 0.16s var(--ease-out);
   }
 
   /* A value is one short word; only the field menu carries hints wide
@@ -1081,23 +1081,23 @@
   /* Which field's values these are -- the way back, said once at the top
      rather than repeated on every row. */
   .tm-crumb {
-    padding: 4px 14px 6px;
-    font: 500 9px var(--font-mono);
-    letter-spacing: 0.08em;
+    padding: var(--space-4) var(--space-14) var(--space-6);
+    font: 500 var(--text-90) var(--font-mono);
+    letter-spacing: var(--tracking-08);
     color: var(--fg-dim);
-    border-bottom: 1px solid var(--border);
-    margin-bottom: 4px;
+    border-bottom: var(--stroke-1) solid var(--border);
+    margin-bottom: var(--space-4);
   }
 
   .tm-item {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-2);
     width: 100%;
     text-align: left;
     background: none;
     border: 0;
-    padding: 7px 14px;
+    padding: var(--space-7) var(--space-14);
     cursor: pointer;
   }
 
@@ -1107,7 +1107,7 @@
   }
 
   .tm-name {
-    font: 12px var(--font-mono);
+    font: var(--text-120) var(--font-mono);
     color: var(--fg-muted);
   }
 
@@ -1117,12 +1117,12 @@
   }
 
   .tm-hint {
-    font: 10.5px var(--font-sans);
+    font: var(--text-105) var(--font-sans);
     color: var(--fg-dim);
   }
 
   .tm-item:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: -2px;
   }
 
@@ -1135,8 +1135,8 @@
      address) say so at the foot of their own menu. */
   .tm-typed {
     margin: 0;
-    padding: 6px 14px 2px;
-    font: 10.5px var(--font-sans);
+    padding: var(--space-6) var(--space-14) var(--space-2);
+    font: var(--text-105) var(--font-sans);
     color: var(--fg-dim);
   }
 
@@ -1164,7 +1164,7 @@
   }
 
   .fbtype:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
   }
 
@@ -1176,14 +1176,14 @@
     flex: none;
     display: flex;
     align-items: baseline;
-    gap: 10px;
+    gap: var(--space-10);
   }
 
   .span {
     background: transparent;
     border: none;
     padding: 0;
-    font: 500 11px var(--font-sans);
+    font: 500 var(--text-110) var(--font-sans);
     color: var(--fg-dim);
     cursor: pointer;
   }
@@ -1203,27 +1203,27 @@
   }
 
   .reach {
-    font: 400 10.5px var(--font-sans);
+    font: 400 var(--text-105) var(--font-sans);
     color: var(--fg-dim);
-    margin-left: 2px;
+    margin-left: var(--space-2);
   }
 
   .mobile-row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .trigger {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
-    padding: 9px 14px;
-    font-size: 14px;
+    border-radius: var(--radius-5);
+    padding: var(--space-9) var(--space-14);
+    font-size: var(--text-140);
     /* 44px minimum touch target (issue #85). */
     min-height: 44px;
   }
@@ -1239,13 +1239,13 @@
   .fold-trigger {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-dim);
-    border-radius: 999px;
-    padding: 4px 14px;
-    font-size: 12px;
+    border-radius: var(--radius-pill);
+    padding: var(--space-4) var(--space-14);
+    font-size: var(--text-120);
     font-family: var(--font-mono);
     cursor: pointer;
   }
@@ -1258,7 +1258,7 @@
   .dot {
     width: 7px;
     height: 7px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     background: var(--accent);
   }
 
@@ -1272,11 +1272,11 @@
   .bar {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    padding: 10px 14px;
+    gap: var(--space-8);
+    padding: var(--space-10) var(--space-14);
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 8px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-8);
   }
 
   .bar.drawer {
@@ -1299,9 +1299,9 @@
     flex-wrap: nowrap;
     max-height: 80vh;
     overflow-y: auto;
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--radius-16) var(--radius-16) 0 0;
     border-bottom: none;
-    padding: 10px 18px calc(18px + env(safe-area-inset-bottom));
+    padding: var(--space-10) var(--space-18) calc(18px + env(safe-area-inset-bottom));
     box-shadow: 0 -20px 50px var(--shadow-popover);
   }
 
@@ -1314,12 +1314,12 @@
     background: color-mix(in srgb, var(--bg) 55%, transparent);
     backdrop-filter: blur(6px);
     border: none;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     border-radius: 0;
-    padding: 6px 4px 8px;
-    gap: 6px;
+    padding: var(--space-6) var(--space-4) var(--space-8);
+    gap: var(--space-6);
     align-items: flex-end;
-    animation: unfurl 0.35s ease-out;
+    animation: unfurl var(--motion-350) var(--ease-out);
     transform-origin: right center;
   }
 
@@ -1339,14 +1339,14 @@
   .fb-field {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-2);
     min-width: 0;
   }
 
   .fb-label {
     display: none;
     font: 500 8px var(--font-mono);
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     color: var(--fg-dim);
     text-transform: uppercase;
   }
@@ -1377,10 +1377,10 @@
   .thin select {
     background: transparent;
     border: none;
-    border-bottom: 1px solid var(--hair-2);
+    border-bottom: var(--stroke-1) solid var(--hair-2);
     border-radius: 0;
-    padding: 1px 2px 3px;
-    font: 12px var(--font-mono);
+    padding: var(--space-1) var(--space-2) var(--space-3);
+    font: var(--text-120) var(--font-mono);
     /* Compact by design (#683, round 29's "one quiet row ... fits on one
        line at 1600px wide") -- a filled field shows its own short value
        (a device name, "drop", "DE"), not prose, so a value that's still
@@ -1405,7 +1405,7 @@
     -webkit-appearance: none;
     -moz-appearance: none;
     cursor: pointer;
-    padding-right: 13px;
+    padding-right: var(--space-13);
     background-image:
       linear-gradient(45deg, transparent 50%, var(--fg-dim) 50%),
       linear-gradient(135deg, var(--fg-dim) 50%, transparent 50%);
@@ -1436,20 +1436,20 @@
   .handle {
     width: 36px;
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     background: var(--border);
-    margin: 0 auto 10px;
+    margin: 0 auto var(--space-10);
     flex: none;
   }
 
   .drawer-header {
     display: flex;
     align-items: center;
-    margin-bottom: 6px;
+    margin-bottom: var(--space-6);
   }
 
   .drawer-title {
-    font-size: 15px;
+    font-size: var(--text-150);
     font-weight: 600;
     color: var(--fg);
   }
@@ -1457,22 +1457,22 @@
   .done {
     margin-left: auto;
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--accent);
-    border-radius: 5px;
-    padding: 7px 14px;
-    font-size: 13px;
+    border-radius: var(--radius-5);
+    padding: var(--space-7) var(--space-14);
+    font-size: var(--text-130);
     min-height: 44px;
   }
 
   input,
   select {
     background: var(--bg);
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg);
-    border-radius: 5px;
-    padding: 8px 10px;
-    font-size: 14px;
+    border-radius: var(--radius-5);
+    padding: var(--space-8) var(--space-10);
+    font-size: var(--text-140);
     min-width: 0;
     /* 44px minimum touch target (issue #85) -- desktop's tighter 8px
        vertical padding above is comfortable with a mouse but too
@@ -1510,11 +1510,11 @@
      around, rather than letting the three drift apart mid-wrap. */
   .addr-group {
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .thin .addr-group {
-    gap: 4px;
+    gap: var(--space-4);
   }
 
   .drawer .addr-group {
@@ -1532,11 +1532,11 @@
 
   .swap {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
-    padding: 8px 10px;
-    font-size: 16px;
+    border-radius: var(--radius-5);
+    padding: var(--space-8) var(--space-10);
+    font-size: var(--text-160);
     line-height: 1;
     flex: none;
     align-self: center;
@@ -1556,8 +1556,8 @@
   .thin .swap {
     background: none;
     border: none;
-    padding: 0 2px;
-    font-size: 14px;
+    padding: 0 var(--space-2);
+    font-size: var(--text-140);
     align-self: flex-end;
   }
 
@@ -1583,7 +1583,7 @@
      (it is *its* row-flex parent, .rule-group, that is row-direction). */
   .rule-group {
     display: flex;
-    gap: 4px;
+    gap: var(--space-4);
   }
 
   .rule {
@@ -1593,12 +1593,12 @@
 
   .regex-toggle {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-dim);
-    border-radius: 5px;
-    padding: 0 10px;
+    border-radius: var(--radius-5);
+    padding: 0 var(--space-10);
     font-family: var(--font-mono);
-    font-size: 13px;
+    font-size: var(--text-130);
     flex: none;
   }
 
@@ -1618,10 +1618,10 @@
   .thin .regex-toggle {
     background: none;
     border: none;
-    border-bottom: 1px solid var(--hair-2);
+    border-bottom: var(--stroke-1) solid var(--hair-2);
     border-radius: 0;
-    padding: 1px 2px 3px;
-    font-size: 11px;
+    padding: var(--space-1) var(--space-2) var(--space-3);
+    font-size: var(--text-110);
     width: auto;
   }
 
@@ -1636,11 +1636,11 @@
 
   .clear {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
-    padding: 8px 14px;
-    font-size: 14px;
+    border-radius: var(--radius-5);
+    padding: var(--space-8) var(--space-14);
+    font-size: var(--text-140);
   }
 
   .clear:hover {
@@ -1659,7 +1659,7 @@
     align-self: center;
     background: none;
     border: none;
-    font-size: 12px;
+    font-size: var(--text-120);
     cursor: pointer;
     white-space: nowrap;
   }
@@ -1684,7 +1684,7 @@
   .tf-fold {
     color: var(--accent);
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     margin-left: auto;
   }
 
@@ -1707,15 +1707,15 @@
   .col-toggles {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 14px;
+    gap: var(--space-4) var(--space-14);
   }
 
   .duration {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     color: var(--fg-muted);
-    font-size: 14px;
+    font-size: var(--text-140);
     min-height: 44px;
   }
 

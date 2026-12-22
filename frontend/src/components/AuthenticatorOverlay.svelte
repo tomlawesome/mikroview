@@ -505,8 +505,8 @@
     width: 100%;
     max-width: 440px;
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-10);
     display: flex;
     flex-direction: column;
     box-shadow: 0 24px 60px -12px var(--shadow-card);
@@ -517,25 +517,25 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--border);
+    padding: var(--space-12) var(--space-16);
+    border-bottom: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
   }
 
   .title {
-    font-size: 14px;
+    font-size: var(--text-140);
     font-weight: 600;
     color: var(--fg);
   }
 
   .close {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     width: 28px;
     height: 28px;
-    font-size: 13px;
+    font-size: var(--text-130);
     line-height: 1;
   }
 
@@ -545,11 +545,11 @@
   }
 
   .body {
-    padding: 16px;
+    padding: var(--space-16);
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    font-size: 13px;
+    gap: var(--space-12);
+    font-size: var(--text-130);
     line-height: 1.55;
     color: var(--fg);
   }
@@ -560,17 +560,17 @@
 
   .muted {
     color: var(--fg-muted);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .error {
     color: var(--reject);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .error.live {
     margin: 0;
-    padding: 10px 16px 0;
+    padding: var(--space-10) var(--space-16) 0;
   }
 
   .error.live:empty {
@@ -578,13 +578,13 @@
   }
 
   .warning {
-    border: 1px solid var(--reject);
-    border-radius: 6px;
-    padding: 10px 12px;
+    border: var(--stroke-1) solid var(--reject);
+    border-radius: var(--radius-6);
+    padding: var(--space-10) var(--space-12);
     background: var(--row-reject-bg);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-6);
   }
 
   .warning strong {
@@ -598,14 +598,14 @@
   .enrol-row {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: var(--space-14);
   }
 
   .enrol-row .qrtile {
     flex: none;
     width: 88px;
     height: 88px;
-    border-radius: 6px;
+    border-radius: var(--radius-6);
     overflow: hidden; /* clip the QR's white square to the tile's rounded corners */
     background: var(--qr-paper);
     /* A light tile regardless of theme: the QR standard needs real
@@ -616,22 +616,22 @@
   .secretcol {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-4);
     min-width: 0;
   }
 
   .seclabel {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: var(--tracking-05);
   }
 
   .secret {
     margin: 0;
     font-family: var(--font-mono);
-    font-size: 13px;
-    letter-spacing: 0.04em;
+    font-size: var(--text-130);
+    letter-spacing: var(--tracking-04);
     word-break: break-all;
     color: var(--fg);
     user-select: all;
@@ -640,18 +640,18 @@
   .modal label {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    font-size: 12px;
+    gap: var(--space-4);
+    font-size: var(--text-120);
     color: var(--fg-muted);
   }
 
   .modal input {
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    padding: 7px 9px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-5);
+    padding: var(--space-7) var(--space-9);
     color: var(--fg);
-    font-size: 13px;
+    font-size: var(--text-130);
     font-family: inherit;
   }
 
@@ -666,17 +666,17 @@
   .codes {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 6px 14px;
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    gap: var(--space-6) var(--space-14);
+    padding: var(--space-10) var(--space-12);
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
     background: var(--bg-elevated);
   }
 
   .rc {
     font-family: var(--font-mono);
-    font-size: 13px;
-    letter-spacing: 0.03em;
+    font-size: var(--text-130);
+    letter-spacing: var(--tracking-03);
     color: var(--fg);
     user-select: all;
   }
@@ -688,11 +688,11 @@
 
   .copy {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
-    padding: 6px 12px;
-    font-size: 12px;
+    border-radius: var(--radius-5);
+    padding: var(--space-6) var(--space-12);
+    font-size: var(--text-120);
   }
 
   .copy:hover {
@@ -703,19 +703,19 @@
   .actions {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
-    padding: 12px 16px;
-    border-top: 1px solid var(--border);
+    gap: var(--space-8);
+    padding: var(--space-12) var(--space-16);
+    border-top: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
   }
 
   .cancel {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
-    padding: 7px 14px;
-    font-size: 13px;
+    border-radius: var(--radius-5);
+    padding: var(--space-7) var(--space-14);
+    font-size: var(--text-130);
   }
 
   .cancel:hover {
@@ -725,21 +725,21 @@
 
   .confirm {
     background: var(--accent);
-    border: 1px solid var(--accent);
+    border: var(--stroke-1) solid var(--accent);
     color: var(--bg);
-    border-radius: 5px;
-    padding: 7px 14px;
-    font-size: 13px;
+    border-radius: var(--radius-5);
+    padding: var(--space-7) var(--space-14);
+    font-size: var(--text-130);
     font-weight: 600;
   }
 
   .danger {
     background: var(--reject);
-    border: 1px solid var(--reject);
+    border: var(--stroke-1) solid var(--reject);
     color: var(--bg);
-    border-radius: 5px;
-    padding: 7px 14px;
-    font-size: 13px;
+    border-radius: var(--radius-5);
+    padding: var(--space-7) var(--space-14);
+    font-size: var(--text-130);
     font-weight: 600;
   }
 

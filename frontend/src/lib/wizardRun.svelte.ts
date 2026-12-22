@@ -604,7 +604,15 @@ class WizardRun {
   gotoStep(i: number) {
     // From the tail's stage, Where setup stands is Back.
     if (this.stage === 'block' && i === STEPS.findIndex((d) => d.id === 'stand')) return this.blockBack()
-    if (this.stage !== 'ask' && this.stage !== 'paste') return
+    // The paste step is also where Reroll from the long wait goes back to
+    // (#1606): only while the enrol line has not arrived, and the Copy it
+    // follows is undone, so the next Copy starts the router's turn again.
+    const waiting = i === 2 && this.stage === 'watch' && !this.evidence.enrol
+    if (this.stage !== 'ask' && this.stage !== 'paste' && !waiting) return
+    if (waiting) {
+      this.copied = false
+      this.copiedAt = ''
+    }
     this.stage = 'ask'
     this.q = i === 0 ? 0 : 4
     if (i === 2) this.stage = 'paste'

@@ -462,13 +462,14 @@ func (s *DefinitionsStore) updateExpectationLocking(id string, mutate func(*watc
 	if err != nil {
 		return err
 	}
+	stored := e
 	if err := mutate(&e); err != nil {
 		return err
 	}
 	if e.ID != id {
 		return fmt.Errorf("engine: an expectation's id may not change (%q -> %q)", id, e.ID)
 	}
-	if err := watchlist.ValidateEntry(e); err != nil {
+	if err := watchlist.ValidateEntryUpdate(stored, e); err != nil {
 		return err
 	}
 	return s.writeExpectationLocked(e, false)

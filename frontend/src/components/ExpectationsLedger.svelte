@@ -161,18 +161,18 @@
      reads as the station's next section rather than a panel dropped
      onto it. */
   .expectations {
-    margin-top: 12px;
-    padding-top: 8px;
-    border-top: 1px solid var(--border);
+    margin-top: var(--space-12);
+    padding-top: var(--space-8);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   h3 {
-    margin: 0 0 6px;
+    margin: 0 0 var(--space-6);
   }
 
   .empty {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
   }
 
@@ -182,17 +182,17 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .erow {
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .line {
     display: flex;
     align-items: baseline;
-    gap: 6px;
+    gap: var(--space-6);
     flex-wrap: wrap;
   }
 
@@ -203,7 +203,7 @@
 
   .target {
     font-family: var(--font-mono-system);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
   }
 
@@ -217,10 +217,10 @@
      destructive control and is not dressed as one. */
   .forget {
     background: transparent;
-    border: 1px solid transparent;
-    border-radius: 5px;
-    padding: 0 6px;
-    font-size: 11.5px;
+    border: var(--stroke-1) solid transparent;
+    border-radius: var(--radius-5);
+    padding: 0 var(--space-6);
+    font-size: var(--text-115);
     color: var(--fg-muted);
   }
 

@@ -57,17 +57,17 @@
     align-items: center;
     justify-content: center;
     padding: 0;
-    font-size: 11px;
+    font-size: var(--text-110);
     line-height: 1;
     color: var(--fg-dim);
     background: transparent;
-    border: 1px solid transparent;
-    border-radius: 4px;
+    border: var(--stroke-1) solid transparent;
+    border-radius: var(--radius-4);
     cursor: pointer;
   }
 
   .copy-btn.flipped {
-    padding: 0 4px;
+    padding: 0 var(--space-4);
     white-space: nowrap;
     color: var(--accent);
   }
@@ -78,7 +78,7 @@
   }
 
   .copy-btn:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 1px;
   }
 </style>

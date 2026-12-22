@@ -370,7 +370,7 @@ cut_release "$c7d" 0.2.0
 printf '\n<!-- pending-disclosure: #1 allowed-for: v0.2.0 -->\n' >>"$c7d/docs/reviews/2026-01-01-v0.1.0.md"
 run_surfaces "$c7d"
 check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "an older record's marker allowed-for the version being cut passes (rc=$rc)"
-check_true "$(printf '%s\n' "$out" | grep 'ok:' | grep -F 'docs/reviews/2026-01-01-v0.1.0.md' | grep -qF 'v0.2.0' && echo true || echo false)" \
+check_true "$(printf '%s\n' "$out" | grep 'ok:' | grep -F 'docs/reviews/2026-01-01-v0.1.0.md' | grep -F 'v0.2.0' >/dev/null && echo true || echo false)" \
   "and an ok line names the file and the version it was allowed for"
 
 # same marker, a different version being cut -> fails, names the file

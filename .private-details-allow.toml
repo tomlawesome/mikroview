@@ -488,7 +488,7 @@ paths = [
 ]
 
 [[allowlists]]
-description = "the theme pack's own licence, reproduced in the generated notices because the pack ships under it: a licence must name its copyright holder, and a notices file must carry the licence verbatim. The pack's name is not written here, because this file is tracked and the guard in frontend/guards reads every word of a toml value (#1765)"
+description = "kept for the theme pack's entry in the generated notices, which no longer carries the pack's licence text: tools/licenses/generate-notices.mjs gives this project's own packages a one-line statement instead, deliberately, to keep the licence's copyright line out of a tracked file (#1456). So this entry may now cover nothing and may be removable -- the check is to delete it and see whether the private-details job still passes over THIRD-PARTY-NOTICES.md; not done here, because that job blocks a merge and this was a wording fix in a release batch. The pack's name is not written here, because this file is tracked and the guard in frontend/guards reads every word of a toml value (#1765)"
 targetRules = ["private-surname"]
 paths = [
     '''^THIRD-PARTY-NOTICES\.md$''',

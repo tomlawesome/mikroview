@@ -345,7 +345,7 @@
   .crumb .path {
     display: flex;
     flex-wrap: wrap;
-    gap: 11px;
+    gap: var(--space-11);
     align-items: baseline;
     font-size: 18px;
     font-weight: 550;
@@ -355,7 +355,7 @@
 
   .crumb .path > span:not(.here) {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 400;
     color: var(--fg-dim);
   }
@@ -377,7 +377,7 @@
 
   .crumb .esc {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 400;
     color: var(--accent);
   }
@@ -427,10 +427,10 @@
     gap: 0;
     padding: 0;
     background: var(--trace-crumb-bg);
-    border: 1px solid var(--hair-2);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-10);
     box-shadow: 0 10px 30px var(--shadow-card);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-muted);
     backdrop-filter: blur(7px);
   }
@@ -447,8 +447,8 @@
     width: 10px;
     height: 10px;
     background: var(--trace-crumb-bg-dim);
-    border-left: 1px solid var(--hair-2);
-    border-top: 1px solid var(--hair-2);
+    border-left: var(--stroke-1) solid var(--hair-2);
+    border-top: var(--stroke-1) solid var(--hair-2);
     transform: rotate(45deg);
   }
 
@@ -458,19 +458,19 @@
        MINUTE rows carry the peer, port and rule -- and only shrinks
        (ellipsising, see .row) once the panel hits its cap. */
     flex: 1 1 auto;
-    padding: 8px 10px 7px;
+    padding: var(--space-8) var(--space-10) var(--space-7);
     min-width: 0;
   }
 
   .picker .col + .col {
-    border-left: 1px solid var(--hair-2);
+    border-left: var(--stroke-1) solid var(--hair-2);
   }
 
   .picker h5 {
-    font: 600 9px var(--font-mono);
-    letter-spacing: 0.12em;
+    font: 600 var(--text-90) var(--font-mono);
+    letter-spacing: var(--tracking-12);
     color: var(--fg-dim);
-    margin: 0 0 5px;
+    margin: 0 0 var(--space-5);
   }
 
   .picker h5 b {
@@ -481,8 +481,8 @@
 
   .picker h5 small {
     display: block;
-    margin-top: 2px;
-    font: 9.5px var(--font-mono);
+    margin-top: var(--space-2);
+    font: var(--text-95) var(--font-mono);
     letter-spacing: 0;
     color: var(--fg-dim);
     font-weight: 400;
@@ -490,12 +490,12 @@
 
   .picker .row {
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
     align-items: baseline;
     width: 100%;
-    padding: 2px 6px;
+    padding: var(--space-2) var(--space-6);
     margin: 0 0 0 -6px;
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     cursor: pointer;
     white-space: nowrap;
     background: none;
@@ -561,18 +561,18 @@
   }
 
   .picker .row .now {
-    font-size: 9px;
+    font-size: var(--text-90);
     color: var(--fg-dim);
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-08);
   }
 
   .picker .foot {
     display: block;
     width: 100%;
-    margin-top: 5px;
-    padding-top: 5px;
+    margin-top: var(--space-5);
+    padding-top: var(--space-5);
     border: none;
-    border-top: 1px solid var(--hair-2);
+    border-top: var(--stroke-1) solid var(--hair-2);
     background: none;
     color: var(--accent);
     font: inherit;
@@ -587,11 +587,11 @@
 
   .picker .hint {
     flex-basis: 100%;
-    padding: 5px 10px 6px;
-    border-top: 1px solid var(--hair-2);
-    font: 9px var(--font-mono);
+    padding: var(--space-5) var(--space-10) var(--space-6);
+    border-top: var(--stroke-1) solid var(--hair-2);
+    font: var(--text-90) var(--font-mono);
     color: var(--fg-dim);
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     text-align: right;
   }
 </style>

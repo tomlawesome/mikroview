@@ -48,6 +48,12 @@ type Server struct {
 	Tokens  *gauntlet.TokenStore
 	HostKey ssh.Signer
 	log     *slog.Logger
+	// now is the clock a token's validity is judged by. New sets it to
+	// time.Now; only this package's tests replace it, before Serve starts.
+	now func() time.Time
+	// retryAfter is the wait between failed accepts: time.After, unless this
+	// package's tests replaced it before Serve started.
+	retryAfter func(time.Duration) <-chan time.Time
 }
 
 // maxConnections bounds concurrent drop-box connections. Without it a
@@ -151,7 +157,7 @@ func normaliseHost(host string) string {
 
 // New builds a Server. It does not listen until ListenAndServe is called.
 func New(vault *backupvault.Vault, tokens *gauntlet.TokenStore, hostKey ssh.Signer) *Server {
-	return &Server{Vault: vault, Tokens: tokens, HostKey: hostKey, log: logging.New("backupsftp")}
+	return &Server{Vault: vault, Tokens: tokens, HostKey: hostKey, log: logging.New("backupsftp"), now: time.Now, retryAfter: time.After}
 }
 
 // config builds a fresh ssh.ServerConfig. Password auth only -- no
@@ -180,7 +186,7 @@ func (s *Server) authenticate(conn ssh.ConnMetadata, password []byte) (*ssh.Perm
 		s.log.Warn(fmt.Sprintf("refused an SFTP login from %s: no retention key configured -- the drop box is closed", conn.RemoteAddr()))
 		return nil, fmt.Errorf("backups are not accepted on this deployment")
 	}
-	tok, ok := s.Tokens.Authenticate(string(password), gauntlet.TokenKindIngest, time.Now())
+	tok, ok := s.Tokens.Authenticate(string(password), gauntlet.TokenKindIngest, s.now())
 	if !ok || tok.Device == "" || tok.Device != device {
 		s.log.Warn(fmt.Sprintf("refused an SFTP login for %q from %s: not a valid ingest token for that device", device, conn.RemoteAddr()))
 		return nil, fmt.Errorf("authentication failed")
@@ -212,7 +218,7 @@ func (s *Server) loginValid(raw, device string) bool {
 	if !s.Vault.Enabled() {
 		return false
 	}
-	tok, ok := s.Tokens.Peek(raw, gauntlet.TokenKindIngest, time.Now())
+	tok, ok := s.Tokens.Peek(raw, gauntlet.TokenKindIngest, s.now())
 	return ok && tok.Device == device
 }
 
@@ -274,7 +280,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 			select {
 			case <-ctx.Done():
 				return nil
-			case <-time.After(retryDelay):
+			case <-s.retryAfter(retryDelay):
 			}
 			continue
 		}

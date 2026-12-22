@@ -611,7 +611,7 @@ func main() {
 	// is loaded from file/env only here (not os.Args) since this runs as a
 	// standalone HEALTHCHECK CMD with no other flags to parse.
 	if len(os.Args) > 1 && os.Args[1] == "-healthcheck" {
-		os.Exit(runHealthcheck())
+		os.Exit(runHealthcheck(healthcheckTimeout))
 	}
 	// -recover-admin-account: the account-recovery path (see
 	// docs/configuration.md's "Authentication" section) -- container/
@@ -3214,7 +3214,12 @@ func runClearSecondFactor(args []string) int {
 	return 0
 }
 
-func runHealthcheck() int {
+// healthcheckTimeout is how long the container's healthcheck waits for an
+// answer. It has to stay under the 5 s the Dockerfile's HEALTHCHECK allows,
+// so that a slow server is reported here rather than killed by Docker.
+const healthcheckTimeout = 3 * time.Second
+
+func runHealthcheck(timeout time.Duration) int {
 	logger := logging.New("healthcheck")
 	cfg, err := config.Load(os.Getenv("MIKROVIEW_CONFIG"), nil)
 	if err != nil {
@@ -3226,7 +3231,7 @@ func runHealthcheck() int {
 		addr = "127.0.0.1" + addr
 	}
 	scheme := "http"
-	client := http.Client{Timeout: 3 * time.Second}
+	client := http.Client{Timeout: timeout}
 	if cfg.TLS.Enabled {
 		scheme = "https"
 		// Checking itself, from inside the same container -- there's no

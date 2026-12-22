@@ -50,18 +50,21 @@ var (
 	// a peer may go without answering a ping before the connection is
 	// treated as dead and dropped.
 	wsPongTimeout = 60 * time.Second
-	// wsCloseGrace bounds how long a revoked connection waits, after
-	// sending its close frame, for the peer to answer with its own close
-	// frame before handleWS tears the TCP connection
-	// down anyway. Without this grace the teardown races the peer's
-	// reply: a well-behaved client (every WebSocket library's default
-	// close handling, every browser) echoes a close frame on receipt, and if the TCP
-	// connection is already gone that echo fails with a broken pipe --
-	// which the peer then reports instead of the clean close it actually
-	// received (#416). The wait is on the peer's reply reaching our
-	// reader, not open-ended: a mute or hostile peer costs at most this
-	// long, once, on a connection that is being closed regardless.
-	wsCloseGrace = time.Second
+	// wsCloseGrace bounds how long a revoked connection may take to send
+	// its close frame and hear the peer's own close frame back before
+	// handleWS tears the TCP connection down anyway. Without the wait the
+	// teardown races the peer's reply: a well-behaved client (every
+	// WebSocket library's default close handling, every browser) echoes a
+	// close frame on receipt, and if the TCP connection is already gone
+	// that echo fails with a broken pipe -- which the peer then reports
+	// instead of the clean close it actually received (#416).
+	//
+	// 10 s because coder/websocket allows 5 s to send the frame and then
+	// 5 s for the answer. A shorter limit here cut off a frame that a busy
+	// server was still sending, and the peer saw a bare drop with no code
+	// (#1787). A mute or hostile peer costs at most this long, once, on a
+	// connection that is sent no more events.
+	wsCloseGrace = 10 * time.Second
 )
 
 // wsAcceptOptions leaves coder/websocket's own origin check on
@@ -130,9 +133,8 @@ type wsEnvelope struct {
 //
 // conn.Close writes the frame and then waits for the peer's answering
 // frame, which handleWS's reader goroutine receives; it runs in its own
-// goroutine so handleWS can bound that wait by wsCloseGrace rather than
-// the library's own few seconds, and the deferred CloseNow in handleWS
-// waits for it to finish.
+// goroutine so handleWS can bound the whole of it by wsCloseGrace, and the
+// deferred CloseNow in handleWS waits for it to finish.
 func closeRevoked(conn *websocket.Conn) {
 	go func() {
 		defer logging.Recover(wsLogger)

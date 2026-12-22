@@ -58,9 +58,19 @@ include:
 # Paperwork does not block, however well-intentioned: a stale notices file, a
 # broken docs anchor, an unrecorded CI image pin, duplicate code, unused
 # exports, lint, the flake log's bookkeeping. Nor do static-analysis advisories
-# with false positives (semgrep, gosec, npm-audit, trivy over the filesystem and
-# config) -- govulncheck and trivy over the published image are the two that
-# fire only on a real, fixable hole in what ships, and those two block.
+# with false positives (semgrep, gosec, trivy over the filesystem and config) --
+# govulncheck, trivy over the published image and npm-audit are the three that
+# fire only on a real, fixable hole in what ships, and those three block.
+# npm-audit joined them on 2026-12-20 (owner): it does not report raw advisory
+# output, it runs them through a script that fails only on a high or critical
+# advisory with no unexpired exemption. What it audits is the frontend's whole
+# installed tree, which is build and test tooling throughout -- package.json
+# declares no runtime dependencies at all -- so some of it (svelte, vite)
+# compiles the bundle users are served and some of it (vitest, eslint) never
+# touches it. A hole in the tooling that emits the bundle is a real hole in
+# what ships, which is why this one blocks; `--omit=dev` is deliberately not
+# passed, because with no runtime dependencies it would leave the job auditing
+# nothing.
 #
 # Two blocking jobs here are genuinely borderline and are kept deliberately:
 # gate:scripts mixes live-app checks with unit tests of this repo's own
@@ -590,7 +600,7 @@ release_readiness:
     - apk add --no-cache git python3 >/dev/null
     - !reference [.git_safe, before_script]
   script:
-    - git fetch --quiet --tags origin "+refs/heads/$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" "+refs/heads/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+    - git fetch --quiet --tags origin "+refs/heads/$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" "+refs/heads/main:refs/remotes/origin/main" "+refs/heads/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
     - git checkout --quiet --detach "$CI_COMMIT_SHA"
     - python3 scripts/release-readiness.py --target "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" --remote origin
 
@@ -737,6 +747,28 @@ lint:changed-paths-guard:
     - !reference [.git_safe, before_script]
     - python3 scripts/ci-changed-paths-guard.py --git
 
+# #1771: fails a merge request whose branch undoes work its target already
+# has: VERSION going down, a file back at an older version, or a recently
+# added file deleted. A meant one is declared in a commit message
+# (Reverts-file: <path>). GIT_DEPTH 0: it reads the files' history. A dev
+# push has no target to compare with, so this runs on merge requests only.
+lint:mr-reverts:
+  stage: lint
+  tags: [light]
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+  needs:
+    - {job: release_readiness, optional: true}
+  rules:
+    - !reference [.dev-landing, job_rule]
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  variables:
+    GIT_DEPTH: 0
+  script:
+    - apk add --no-cache bash git python3 >/dev/null
+    - !reference [.git_safe, before_script]
+    - git fetch --quiet origin "+refs/heads/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+    - bash scripts/check-mr-reverts.sh "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+
 # #1459: reads docs/flakes.md and goes red on a malformed sighting or a
 # flake at its third sighting with no issue link in its heading. Runs on
 # every MR and dev pipeline, outside the docs-only lane, because the log is
@@ -845,6 +877,8 @@ lint:script-tests:
     - bash scripts/merge-coverprofiles.test.sh
     - bash scripts/routeros-chr-open-mr.test.sh
     - bash scripts/chr-image.test.sh
+    - bash scripts/grep-q-pipe.test.sh
+    - bash scripts/check-mr-reverts.test.sh
     - bash scripts/ci/install-go.test.sh
     - bash scripts/ci/renovate-notices-commit.test.sh
     - bash scripts/ci/renovate-branch-guard.test.sh
@@ -854,9 +888,6 @@ lint:script-tests:
     - bash scripts/routeros-chr-paste.test.sh
     - bash scripts/ci-key-jobs-install-nothing.test.sh
     - bash scripts/ci-trivy-db-download.test.sh
-    # #1550: the allow file in the shape the private-details hook accepts,
-    # checked by the hook's own allow-shape.awk (fetched from ai/agent-config
-    # at a pinned commit) against the mounted rules' ids.
     - node --test scripts/jscpd-baseline.test.mjs
 
 lint:go:
@@ -987,7 +1018,7 @@ lint:shellcheck:
   extends: .lint_report
   image: ${CI_IMAGE_CACHE_DOCKERHUB}/koalaman/shellcheck-alpine:v0.11.0@sha256:9955be09ea7f0dbf7ae942ac1f2094355bb30d96fffba0ec09f5432207544002
   <<: *dev_or_mr_code
-  # blocking since its findings reached zero (#1462)
+  # findings reached zero (#1462); report-only again since 2026-12-18, see above
   script:
     - rc=0
     - find . -name '*.sh' -not -path './.git/*' -not -path '*/node_modules/*' -print0 | xargs -0 shellcheck --severity=warning --format=gcc > shellcheck-report.txt || rc=$?
@@ -1006,7 +1037,7 @@ lint:golangci:
   extends: .lint_report
   image: ${CI_IMAGE_CACHE_DOCKERHUB}/golangci/golangci-lint:v2.15.0@sha256:fbfcfd12a6f8d7f1b97b3362ca80fc2a244d46863148c73cb88e7793af96c481
   <<: [*dev_or_mr_code, *git_safe]
-  # blocking since its findings reached zero (#1462)
+  # findings reached zero (#1462); report-only again since 2026-12-18, see above
   script:
     - rc=0
     - golangci-lint run --output.text.path=golangci-report.txt ./... || rc=$?
@@ -1025,7 +1056,7 @@ lint:ruff:
   extends: .lint_report
   image: ${CI_IMAGE_CACHE_GHCR}/astral-sh/ruff:0.17.4-alpine@sha256:7a717be3a7cfbef698a9b99e1555add93ec6b195242fe273997683e49b051f51
   <<: *dev_or_mr_code
-  # blocking since its findings reached zero (#1462)
+  # findings reached zero (#1462); report-only again since 2026-12-18, see above
   script:
     - rc=0
     - ruff check --no-cache --output-format=concise . > ruff-report.txt || rc=$?
@@ -1043,7 +1074,7 @@ lint:knip:
   extends: .lint_report
   image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
   <<: [*dev_or_mr_code_frontend, *npm_cache]
-  # blocking since its findings reached zero (#1463)
+  # findings reached zero (#1463); report-only again since 2026-12-18, see above
   script:
     - cd frontend
     - !reference [.pack_registry, script]
@@ -1056,7 +1087,8 @@ lint:knip:
     paths:
       - knip-report.txt
 
-# jscpd on frontend/src (.jscpd.json). Blocking on new findings (#1463):
+# jscpd on frontend/src (.jscpd.json). Fails on new findings (#1463), though a
+# duplication finding does not block (see allow_failure below):
 # jscpd runs with exit code 0 and scripts/jscpd-baseline.mjs compares its
 # report with frontend/.jscpd-baseline.txt, failing on a clone not listed and
 # on a listed entry that no longer matches, so the baseline only shrinks. Also
@@ -1130,6 +1162,8 @@ lint:supply-chain-pins:
 
 test:go:
   stage: test
+  # Longer than the -timeout below, so a hang is reported by Go, with stacks.
+  timeout: 60m
   # Stays on big: peaks at ~7.2 GB, over the light lane's 6 GB cap.
   image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
   # Not gated by #1038, and must not be: five tests read
@@ -1168,7 +1202,7 @@ test:go:
     - scripts/fetch-upgrade-fixtures.sh
     - useradd -m -u 10001 ci-test
     - chown -R ci-test:ci-test "$CI_PROJECT_DIR"
-    # #1392: -timeout 20m, not the 10m default. internal/api reached
+    # #1392: -timeout above the 10m default. internal/api reached
     # 430-600s under -race on the shared runner before #1392 cut its
     # password-hashing cost; the timeout is here to catch a hang, not to
     # time the suite. By #1698 it had grown to 830-1,086 s here (387 s
@@ -1176,6 +1210,12 @@ test:go:
     # runner; its independent tests now run with t.Parallel() and the
     # fixture admin's password is hashed once per run, which took it to
     # 124-250 s on that workstation (186 s with -cpu 4).
+    # #1739: -parallel 8, not the default of one per CPU. The runner has 32
+    # CPUs shared with other projects, and 32 tests at once in one package
+    # under -race starved tests in the others past their time limits.
+    # -timeout is 40m, not 20m: it is per package and only there to catch a
+    # hang, and internal/authe2e, whose tests really wait out idle limits,
+    # took 724-977 s on passes here and twice hit 20m on a busy runner.
     #
     # #1451: MIKROVIEW_COVERDIR makes every test that starts the real
     # program (internal/authe2e's binary, internal/api's `go run` of
@@ -1184,7 +1224,7 @@ test:go:
     # them to the unit-test profile block by block, so coverage.out counts
     # code run from outside as well as code called directly. Unset (a
     # plain local `go test`), nothing changes.
-    - su ci-test -c "cd '$CI_PROJECT_DIR' && HOME=/home/ci-test MIKROVIEW_COVERDIR='$CI_PROJECT_DIR/.coverdata/go' go test ./... -race -timeout 20m -coverprofile=coverage-unit.out"
+    - su ci-test -c "cd '$CI_PROJECT_DIR' && HOME=/home/ci-test MIKROVIEW_COVERDIR='$CI_PROJECT_DIR/.coverdata/go' go test ./... -race -parallel 8 -timeout 40m -coverprofile=coverage-unit.out"
     - *merge_program_coverage
     # #1333: the ratchet against supply-chain/coverage-floors.yml. Runs as
     # root (back from `su` above), which is fine -- the profiles are
@@ -1862,7 +1902,7 @@ test:install-line:
       id2="$(docker container inspect --format '{{.Id}}' "$APP")"
       [ "$id1" != "$id2" ] || { echo "test:install-line: container was not re-created on the second run"; exit 1; }
       for vol in "${APP}-data" "${APP}-etc"; do
-        if ! docker volume ls --format '{{.Name}}' | grep -Fxq "$vol"; then
+        if ! docker volume ls --format '{{.Name}}' | grep -Fx "$vol" >/dev/null; then
           echo "test:install-line: missing volume $vol after re-create"
           exit 1
         fi
@@ -2307,8 +2347,9 @@ gate:scripts:
       - gate-scripts.log
     expire_in: 1 week
 
-# perf:promotion (#1003) -- the dev -> preview promotion gate refuses a
-# regression rather than merely recording one. It runs probe-perf.mjs
+# perf:promotion (#1003) -- the dev -> preview promotion check flags a
+# regression rather than merely recording one, but does not hold the
+# promotion: allow_failure since 2026-12-18. It runs probe-perf.mjs
 # (frontend/scripts/probe-perf.mjs -- deck-to-deck roll times, long-task
 # totals per phase, docket-scroll mean frame time) against a fresh instance
 # from scripts/live-env.sh, exactly as `make live-check` starts one, then
@@ -2666,7 +2707,8 @@ security:govulncheck:
 # The fuzz step is a regression gate, not a campaign: it replays each
 # parser's seed corpus (the f.Add calls in its own source, #526) plus a
 # little fresh exploration, so a newly-introduced crash on attacker-shaped
-# input fails the merge request. Budgets are execution counts (`Nx`), not
+# input turns this job red, without blocking the merge request
+# (allow_failure, 2026-12-18). Budgets are execution counts (`Nx`), not
 # durations, so the gate does the same work on a busy runner as an idle
 # one (#523) -- do not "tidy" them back to `30s`. A crashing input is
 # written to internal/<pkg>/testdata/fuzz/, which the artifact below
@@ -2727,7 +2769,20 @@ security:zizmor:
 
 security:npm-audit:
   stage: security
-  allow_failure: true
+  # Blocking (owner, 2026-12-20). This job does not report advisories: the
+  # script below fails only on a high or critical advisory with no unexpired
+  # exemption. It audits the frontend's whole installed tree, which is build
+  # and test tooling throughout -- frontend/package.json declares no runtime
+  # dependencies -- so part of it (svelte, vite) compiles the bundle users are
+  # served and part of it (vitest, eslint) never reaches them. `--omit=dev` is
+  # deliberately not passed: with no runtime dependencies it would leave this
+  # job auditing nothing. So a high advisory in test-only tooling can redden
+  # the job too; the answer is an exemption in
+  # supply-chain/npm-audit-exemptions.json with a date, which the script
+  # already reads, not unblocking the job.
+  # The script also fails closed on a report it cannot read, which includes a
+  # registry error, because an audit that did not run cannot show there is no
+  # hole. That case is a retry, not a release decision.
   # #1537: uses no other job's output, so it starts at once.
   needs:
     - {job: release_readiness, optional: true}
@@ -2949,8 +3004,9 @@ security:trivy-fs:
     # reaches the built bundle), so without the flag trivy silently reports
     # "no supported files" for npm and this scan covers Go modules only.
     - trivy fs --exit-code 0 --severity CRITICAL,HIGH,MEDIUM,LOW --scanners vuln,license --include-dev-deps --format sarif --output trivy-fs.sarif .
-    # The real gate (#1079): fails the job on a fixed-available CRITICAL or
-    # HIGH vulnerability (--ignore-unfixed: no point blocking on a fix that
+    # The real check (#1079): fails the job on a fixed-available CRITICAL or
+    # HIGH vulnerability, which shows red but no longer blocks (allow_failure,
+    # 2026-12-18) (--ignore-unfixed: no point failing on a fix that
     # doesn't exist yet). Licences stay report-only above, not gated here.
     # Trivy's licence scanner reads the whole npm tree including build-only
     # native tooling -- sharp/libvips (LGPL-3.0-or-later) and lightningcss
@@ -3092,7 +3148,7 @@ sync:mirror-to-github:
     # trying GitHub -- without printing any of it.
     - tr -d '\r' < "$GITHUB_MIRROR_SSH_KEY" > ~/.ssh/mirror_key && chmod 600 ~/.ssh/mirror_key
     - '[ -n "$(tail -c1 ~/.ssh/mirror_key)" ] && echo >> ~/.ssh/mirror_key || true'
-    - 'head -1 ~/.ssh/mirror_key | grep -q "PRIVATE KEY" || { echo "GITHUB_MIRROR_SSH_KEY does not begin with a PRIVATE KEY header -- was the public half pasted?"; exit 1; }'
+    - 'head -1 ~/.ssh/mirror_key | grep "PRIVATE KEY" >/dev/null || { echo "GITHUB_MIRROR_SSH_KEY does not begin with a PRIVATE KEY header -- was the public half pasted?"; exit 1; }'
     - 'ssh-keygen -y -f ~/.ssh/mirror_key > /dev/null || { echo "GITHUB_MIRROR_SSH_KEY is not a readable private key ($(wc -l < ~/.ssh/mirror_key) lines) -- re-paste the whole file"; exit 1; }'
     # The ssh_keys entries are the only strings in the response that begin
     # `ssh-` or `ecdsa-`, so grep picks them out of the (minified) JSON.
@@ -3728,6 +3784,11 @@ chr-exercise:run:
         # was never even reached.
         result=fail
         summary="the CHR image download failed after 3 attempts (network reset before reaching RouterOS), not the exercise itself"
+      elif grep -q 'no committed sha256' chr-exercise.log; then
+        # Expected once for each new RouterOS release: chr_expected_sha()
+        # refuses an image nobody has recorded a checksum for (#1713).
+        result=fail
+        summary="no checksum is committed for this RouterOS version, so its CHR image was not downloaded -- see docs/routeros-chr-exercise.md, 'A new RouterOS version'"
       elif grep -q 'refused a command:' chr-exercise.log; then
         result=fail
         cmd="$(grep -A1 'refused a command:' chr-exercise.log | tail -n1 | sed 's/^ *//')"
@@ -3824,8 +3885,8 @@ renovate:run:
   environment:
     name: renovate-bot
     action: access
-  # The three Renovate jobs share these rules, so they select themselves
-  # together.
+  # The three Renovate jobs select themselves on the same conditions, so a
+  # change here belongs in renovate:notices-commit's rules too.
   rules: &renovate_rules
     - if: '$RENOVATE == "true" && $CI_PIPELINE_SOURCE == "schedule"'
     - if: '$RENOVATE == "true" && $CI_PIPELINE_SOURCE == "web"'
@@ -3917,6 +3978,9 @@ renovate:notices:
       done <renovate-branches.txt
       exit "$failed"
   artifacts:
+    # Kept when one branch's build failed (the job still ends red), so
+    # renovate:notices-commit can commit the branches that did build.
+    when: always
     paths:
       - notices/
     expire_in: 1 day
@@ -3937,7 +4001,17 @@ renovate:notices-commit:
   environment:
     name: renovate-bot
     action: access
-  rules: *renovate_rules
+  # The same selection as &renovate_rules, but run even when renovate:notices
+  # failed: one branch that cannot build ends that job red, and the branches
+  # that did build must still get their commit. With no artifact at all the
+  # script says so and does nothing.
+  rules:
+    - if: '$RENOVATE == "true" && $CI_PIPELINE_SOURCE == "schedule"'
+      when: always
+    - if: '$RENOVATE == "true" && $CI_PIPELINE_SOURCE == "web"'
+      when: always
+    - if: '$RENOVATE == "true" && $CI_PIPELINE_SOURCE == "api"'
+      when: always
   variables:
     # The same author as renovate:run, built from the host so no address
     # is written out a second time.

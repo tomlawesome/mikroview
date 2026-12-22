@@ -80,7 +80,9 @@ func storeAndNudge(e *Engine, st *store.Store, n int) {
 // assertion in this file is eventually-true rather than immediate.
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	// A hang guard only: 30 s costs nothing on a pass, while 2 s failed on
+	// a busy runner (#1739).
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		if cond() {
 			return
@@ -113,7 +115,7 @@ func TestNudgeNeverBlocksHoweverOftenItIsRung(t *testing.T) {
 
 	select {
 	case <-done:
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("Nudge blocked with no engine running, want a non-blocking doorbell")
 	}
 	// The property worth guaranteeing here is exactly the one this test

@@ -28,6 +28,21 @@ func serveTCPForTest(t *testing.T, out chan RawMessage) (string, func()) {
 	return ln.Addr().String(), cancel
 }
 
+// syslogHangGuard bounds a wait that only fails if something is stuck: it
+// costs nothing on a pass, while a few seconds failed on a busy runner.
+const syslogHangGuard = 30 * time.Second
+
+// noQuiescenceSplit stops the listener treating a pause as the end of a
+// message, for tests that send one message in pieces: on a busy machine
+// the gap between two pieces can pass the real 75ms, and the message is
+// then split before what the test checks is reached (#1772). It changes a
+// package setting, so a test using it must not call t.Parallel.
+func noQuiescenceSplit(t *testing.T) {
+	t.Helper()
+	orig := tcpQuiescenceNS.Swap(int64(10 * time.Minute))
+	t.Cleanup(func() { tcpQuiescenceNS.Store(orig) })
+}
+
 func TestServeTCPFramesOnNewlines(t *testing.T) {
 	t.Parallel()
 
@@ -63,7 +78,7 @@ func TestServeTCPFramesOnNewlines(t *testing.T) {
 			if raw.SourceIP != "127.0.0.1" {
 				t.Errorf("SourceIP = %q, want 127.0.0.1", raw.SourceIP)
 			}
-		case <-time.After(2 * time.Second):
+		case <-time.After(syslogHangGuard):
 			t.Fatalf("timed out waiting for line %q", w)
 		}
 	}
@@ -100,7 +115,7 @@ func TestServeTCPHandlesMultipleConnections(t *testing.T) {
 		select {
 		case <-out:
 			received++
-		case <-time.After(2 * time.Second):
+		case <-time.After(syslogHangGuard):
 			t.Fatalf("only received %d/2 messages", received)
 		}
 	}
@@ -430,7 +445,7 @@ func TestTCPUnterminatedMessageIsIngested(t *testing.T) {
 		if got := string(msg.Data); got != "firewall,info bare-message-no-newline" {
 			t.Errorf("Data = %q, want the message verbatim", got)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(syslogHangGuard):
 		t.Fatal("an un-terminated message was never ingested -- this is #202, and it means a real RouterOS router feeds nothing over TCP")
 	}
 }
@@ -461,7 +476,7 @@ func TestTCPNewlineDelimitedStillWorks(t *testing.T) {
 			if got := string(msg.Data); got != want {
 				t.Errorf("Data = %q, want %q", got, want)
 			}
-		case <-time.After(3 * time.Second):
+		case <-time.After(syslogHangGuard):
 			t.Fatalf("never received %q", want)
 		}
 	}
@@ -485,7 +500,7 @@ func readOneMessage(t *testing.T, addr string, out <-chan RawMessage, send func(
 	select {
 	case msg := <-out:
 		return msg
-	case <-time.After(3 * time.Second):
+	case <-time.After(syslogHangGuard):
 		t.Fatal("timed out waiting for the message")
 		return RawMessage{}
 	}
@@ -505,7 +520,7 @@ func readOneMessage(t *testing.T, addr string, out <-chan RawMessage, send func(
 // the 64KB buffer, so each landed as its own garbage event rather than
 // the read loop ever recognising a continuation.
 func TestTCPFragmentedMessageReassemblesAcrossPartialReads(t *testing.T) {
-	t.Parallel()
+	noQuiescenceSplit(t)
 
 	out := make(chan RawMessage, 8)
 	addr, stop := serveTCPForTest(t, out)
@@ -585,6 +600,7 @@ func TestTCPFragmentedMessageReassemblesAcrossPartialReads(t *testing.T) {
 // whatever follows the terminator into pending is what keeps that case
 // from silently destroying the message that follows.
 func TestTCPOversizedMessageFragmentedAcrossManyReadsStaysBounded(t *testing.T) {
+	noQuiescenceSplit(t)
 	out := make(chan RawMessage, 32)
 	addr, stop := serveTCPForTest(t, out)
 	defer stop()
@@ -635,7 +651,7 @@ func TestTCPOversizedMessageFragmentedAcrossManyReadsStaysBounded(t *testing.T) 
 	}
 
 	var got []string
-	deadline := time.After(5 * time.Second)
+	deadline := time.After(syslogHangGuard)
 	for len(got) < 2 {
 		select {
 		case m := <-out:
@@ -726,7 +742,7 @@ func TestTCPBurstSplitsOnRFC3164Headers(t *testing.T) {
 	// prove it, so it only resolves via tcpQuiescence once the burst goes
 	// quiet -- both paths are exercised by one write here.
 	var got []string
-	deadline := time.After(3 * time.Second)
+	deadline := time.After(syslogHangGuard)
 	for len(got) < len(msgs) {
 		select {
 		case m := <-out:
@@ -799,7 +815,7 @@ func TestTCPHeaderSplitAcrossReadsDoesNotSplitMidHeader(t *testing.T) {
 	}
 
 	var got []string
-	deadline := time.After(3 * time.Second)
+	deadline := time.After(syslogHangGuard)
 	for len(got) < 2 {
 		select {
 		case m := <-out:
@@ -850,7 +866,7 @@ func TestTCPHeaderSplitOnHeaderLikeContentIsAcceptedHeuristic(t *testing.T) {
 	}
 
 	var got []string
-	deadline := time.After(3 * time.Second)
+	deadline := time.After(syslogHangGuard)
 	for len(got) < 3 {
 		select {
 		case m := <-out:
@@ -907,7 +923,7 @@ func TestTCPHeaderSplitRejectsOutOfRangePRI(t *testing.T) {
 		if string(m.Data) != whole {
 			t.Errorf("Data = %q, want the whole unsplit blob %q", m.Data, whole)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(syslogHangGuard):
 		t.Fatal("timed out waiting for the (unsplit) message")
 	}
 
@@ -951,7 +967,7 @@ func TestTCPHeaderSplitRejectsBogusMonth(t *testing.T) {
 		if string(m.Data) != whole {
 			t.Errorf("Data = %q, want the whole unsplit blob %q", m.Data, whole)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(syslogHangGuard):
 		t.Fatal("timed out waiting for the (unsplit) message")
 	}
 
@@ -1344,7 +1360,7 @@ func TestTCPOversizedLineWithTerminatorInSameReadIsCapped(t *testing.T) {
 	}
 
 	var got []string
-	deadline := time.After(3 * time.Second)
+	deadline := time.After(syslogHangGuard)
 	for len(got) < 2 {
 		select {
 		case m := <-out:

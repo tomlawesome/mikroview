@@ -50,8 +50,10 @@
 # fetch stops everything after it. Enrolling and an accepted first push
 # need a live instance, which only a run by hand (or the live gate) has.
 #
-# Exit 0: enrolled and first push accepted. 1: not within 3 minutes, or the
-# router left a continuation prompt. 2: could not set up (login, API, boot).
+# Exit 0: enrolled and first push accepted. 1: not within 3 minutes, or
+# RouterOS refused part of the block, or enrol/push seen with the enrol line
+# withheld. 2: could not set up (login, API, boot) or the console never
+# returned to a prompt after the paste or the enrol line.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
@@ -71,6 +73,7 @@ DEVICE_NAME="${MV_DEVICE_NAME:-chr-paste-$$}"
 WORK="$(mktemp -d)"
 JAR="$WORK/cookies"
 DEVICE_ID=""
+BOOT_CALLED=0
 if [ -z "${CHR_BOOT:-}" ]; then
   if command -v qemu-system-x86_64 >/dev/null 2>&1; then
     CHR_BOOT=scripts/routeros-chr-boot.sh
@@ -104,7 +107,11 @@ api() {
 
 # shellcheck disable=SC2317,SC2329  # only invoked indirectly, via 'trap cleanup EXIT'
 cleanup() {
-  "$CHR_BOOT" down >/dev/null 2>&1 || true
+  # Only a run that called "up" stops the CHR: an earlier stop (bad login,
+  # API error) must not take down one somebody else started.
+  if [ "$BOOT_CALLED" = 1 ]; then
+    "$CHR_BOOT" down >/dev/null 2>&1 || true
+  fi
   if [ -n "$DEVICE_ID" ] && [ "${MV_KEEP_DEVICE:-0}" != 1 ]; then
     api DELETE "/api/devices/$DEVICE_ID" >/dev/null 2>&1 || true
   fi
@@ -152,11 +159,12 @@ BLOCK="$(printf '%s' "$COMMANDS" | jq -r '
   | "{\n" + . + "\n}"')"
 [ -n "$BLOCK" ] || die "the server returned no commands"
 if [ "${MV_WITHHOLD_ENROL:-0}" = 1 ]; then
-  printf '%s\n' "$BLOCK" | grep -q '^/log info "mikroview-enrol ' || die "the block has no enrol line to withhold"
+  printf '%s\n' "$BLOCK" | grep '^/log info "mikroview-enrol ' >/dev/null || die "the block has no enrol line to withhold"
   BLOCK="$(printf '%s\n' "$BLOCK" | grep -v '^/log info "mikroview-enrol ')"
 fi
 
 log "routeros-chr-paste: booting CHR"
+BOOT_CALLED=1
 up_output="$("$CHR_BOOT" up)" || die "CHR would not boot"
 eval "$up_output"
 
@@ -180,7 +188,7 @@ redacted() {
   local line shown=0
   while IFS= read -r line; do
     line="${line//$'\r'/}"
-    printf '%s\n' "$line" | grep -qiE 'bad command name|syntax error|expected end of command|unknown parameter|invalid value for|failure:' || continue
+    printf '%s\n' "$line" | grep -iE 'bad command name|syntax error|expected end of command|unknown parameter|invalid value for|failure:' >/dev/null || continue
     holds_token_piece "$line" && continue
     line="${line//"$INGEST_TOKEN"/<ingest-token>}"
     log "${line//"$ENROL_TOKEN"/<enrol-token>}"
@@ -199,7 +207,7 @@ paste_out="$(printf '%s' "$BLOCK" | "$CHR_BOOT" run --timeout 300 --stdin 2>&1)"
   redacted
   die "the console never returned to a prompt after the paste"
 }
-if printf '%s\n' "$paste_out" | grep -qiE 'bad command name|syntax error|expected end of command|unknown parameter|invalid value for'; then
+if printf '%s\n' "$paste_out" | grep -iE 'bad command name|syntax error|expected end of command|unknown parameter|invalid value for' >/dev/null; then
   redacted
   log "routeros-chr-paste: RouterOS refused part of the block"
   exit 1

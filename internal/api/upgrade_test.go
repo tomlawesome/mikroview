@@ -236,9 +236,9 @@ func TestUpgradeAcknowledgeWithNothingToAcknowledgeIsAConflict(t *testing.T) {
 // v0.6.0 audit finding (#1267): the comment above the "nothing to
 // acknowledge" branch called the 409 "not an error" and claimed the
 // caller gets "the same 'nothing to show' answer a GET would give" --
-// but the code right below writes http.Error with 409 Conflict, a
-// different status and a different body shape (a plain-text message,
-// not upgradeResponse's JSON) than the 200 a GET actually returns
+// but the code right below writes writeProblem with 409 Conflict, a
+// different status and a different body shape (an application/problem+json
+// document, not upgradeResponse's JSON) than the 200 a GET actually returns
 // (TestUpgradeAcknowledgeWithNothingToAcknowledgeIsAConflict pins the
 // real response). The 409 is the right call -- a genuine conflict, not
 // a caller mistake, and the frontend already treats any non-2xx here

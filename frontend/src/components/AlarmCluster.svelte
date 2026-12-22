@@ -60,11 +60,11 @@
   .wmk {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
+    gap: var(--space-3);
     background: transparent;
     border: none;
     padding: 0;
-    font: 600 12px var(--font-mono);
+    font: 600 var(--text-120) var(--font-mono);
     cursor: pointer;
   }
 

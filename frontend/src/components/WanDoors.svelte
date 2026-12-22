@@ -247,10 +247,10 @@
     display: flex;
     flex-direction: column;
     background: var(--bg-elevated);
-    border-left: 1px solid var(--border);
+    border-left: var(--stroke-1) solid var(--border);
     box-shadow: -12px 0 32px -12px var(--shadow-card);
     z-index: 51;
-    font-size: 13px;
+    font-size: var(--text-130);
     color: var(--fg);
     overflow: hidden;
   }
@@ -266,25 +266,25 @@
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 8px;
-    padding: 12px 14px;
-    border-bottom: 1px solid var(--border);
+    gap: var(--space-8);
+    padding: var(--space-12) var(--space-14);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .head h2 {
     margin: 0;
-    font-size: 14px;
+    font-size: var(--text-140);
     font-weight: 600;
   }
 
   .close {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     width: 22px;
     height: 22px;
-    font-size: 11px;
+    font-size: var(--text-110);
     line-height: 1;
     cursor: pointer;
   }
@@ -297,31 +297,31 @@
   .body {
     flex: 1;
     overflow-y: auto;
-    padding: 12px 14px 18px;
+    padding: var(--space-12) var(--space-14) var(--space-18);
   }
 
   section {
-    margin: 0 0 18px;
+    margin: 0 0 var(--space-18);
   }
 
   h3 {
-    margin: 0 0 6px;
-    font-size: 12px;
+    margin: 0 0 var(--space-6);
+    font-size: var(--text-120);
     font-weight: 700;
     color: var(--fg);
   }
 
   p {
-    margin: 0 0 3px;
+    margin: 0 0 var(--space-3);
   }
 
   .sub {
     color: var(--fg-dim);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-06);
     text-transform: uppercase;
-    margin-top: 8px;
+    margin-top: var(--space-8);
   }
 
   .from,
@@ -330,7 +330,7 @@
   }
 
   ul.doors {
-    margin: 4px 0 0;
+    margin: var(--space-4) 0 0;
     padding: 0;
     list-style: none;
   }
@@ -338,8 +338,8 @@
   ul.doors li {
     display: flex;
     flex-direction: column;
-    gap: 1px;
-    padding: 3px 0;
+    gap: var(--space-1);
+    padding: var(--space-3) 0;
   }
 
   .peer {
@@ -353,15 +353,15 @@
   .probe {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin-top: 8px;
+    gap: var(--space-6);
+    margin-top: var(--space-8);
     word-break: break-all;
   }
 
   .honesty {
-    margin: 14px 0 0;
-    padding-top: 10px;
-    border-top: 1px solid var(--border);
+    margin: var(--space-14) 0 0;
+    padding-top: var(--space-10);
+    border-top: var(--stroke-1) solid var(--border);
     color: var(--fg-dim);
   }
 </style>

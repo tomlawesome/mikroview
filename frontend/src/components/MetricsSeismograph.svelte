@@ -325,7 +325,7 @@
     padding: 40px 0;
     text-align: center;
     color: var(--fg-dim);
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .midline {
@@ -351,7 +351,7 @@
   .time {
     fill: var(--fg-dim);
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
   }
 
   .time.brink {
@@ -362,14 +362,14 @@
      now-value in its ink, the declared scale one step dimmer. */
   .g-name {
     fill: var(--fg-dim);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 650;
-    letter-spacing: 0.16em;
+    letter-spacing: var(--tracking-16);
   }
 
   .g-now {
     font-family: var(--font-mono);
-    font-size: 14px;
+    font-size: var(--text-140);
     font-weight: 600;
   }
 
@@ -409,7 +409,7 @@
     stroke: var(--now);
     stroke-width: 3;
     opacity: 0.16;
-    animation: breathe 4s ease-in-out infinite;
+    animation: breathe 4s var(--ease-in-out) infinite;
   }
 
   @keyframes breathe {

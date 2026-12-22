@@ -126,7 +126,7 @@ while IFS= read -r cmd; do
     printf '== %s\n' "$cmd"
     printf '%s\n' "$out"
   } >>"$LOG_FILE"
-  if printf '%s\n' "$out" | grep -qiE "$REFUSAL_PATTERN"; then
+  if printf '%s\n' "$out" | grep -iE "$REFUSAL_PATTERN" >/dev/null; then
     refused="$cmd"
     break
   fi

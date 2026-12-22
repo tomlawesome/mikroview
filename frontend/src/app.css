@@ -1,4 +1,5 @@
 :root,
+[data-theme="atlas"],
 [data-void] {
   /* The Atlas II refined identity (owner ratification, 2026-08-29: the
      app's common identity now, pulled forward from #492's theme rounds).
@@ -11,7 +12,21 @@
      [data-void] re-declares the whole block on that subtree, so a scene
      that is always the void -- the door (#645): "the fall rains across
      the whole screen", ratified against the dark ground -- keeps these
-     exact tokens fixed. */
+     exact tokens fixed.
+
+     [data-theme="atlas"] is here as well (#1780 step 6a): boot.js now
+     always sets an attribute, so Atlas is selected the way every other
+     theme is instead of by the absence of one. Under Atlas <html> matches
+     both it and :root, which are this one rule, so the values are the same.
+
+     :root is still here, and that is the half of decision 9.4 left to do
+     (#1782). While it stays, a theme pack inherits every colour token it
+     does not itself declare -- which is what lets a pack ship an override
+     block rather than a complete one, and what stops Atlas's palette being
+     a seam. Removing it is a deletion from this list, and it needs a pack
+     that declares the full set and a check that it does; take it out
+     before that and every token a pack leaves unstated resolves to nothing,
+     silently, because nothing in a build resolves custom properties. */
   --bg: #06080e;
   --bg-elevated: #0f1422;
   --bg-hover: rgba(160, 185, 230, 0.08);
@@ -311,6 +326,139 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* :root only, deliberately not [data-void] as well.
+
+   The block above is re-declared on [data-void] so the door keeps Atlas's
+   exact colours whatever theme is active (#645). The measurements must not
+   be pinned that way: a theme that retunes the spacing rhythm or the type
+   scale has to reach the door too, or the one scene drawn on the fixed
+   ground would keep Atlas's measurements while the rest of the app moved.
+   Colour is pinned there on purpose; size never should be. */
+:root {
+  /* ------------------------------------------------------------------
+     The scales (#1780, docs/decisions/themes.md decision 9).
+
+     #1661 did this for colour and font family: the values components used
+     to hard-code became tokens, each holding the value it replaced. These
+     are the same move for the measurements -- spacing, radius, stroke,
+     type size, tracking and motion -- which until now had no tokens at
+     all, so a theme could vary colour and essentially nothing else
+     without restating the basics itself.
+
+     Every token below holds the value it replaces. Atlas II is unchanged
+     and nothing moves on screen; the pixel gate is the proof. Deciding
+     that, say, 4px and 5px should be one step is a later pass, with
+     screenshots, and the owner's call.
+
+     NAMED FOR THE VALUE, NOT THE ROLE -- deliberately the opposite of the
+     rule stated above for the colours, and the reason is the sweep.
+     Spacing alone has 1,503 call sites; a reviewer checking that
+     `var(--space-8)` replaced `8px` can see it is right, where
+     `var(--space-3-5)` has to be looked up 1,503 times. A scale also has
+     no roles to name: a step is used by whatever needs that much room.
+
+     The number is this theme's value, not a promise. A theme is free to
+     set --space-8 to 10px and shift the whole rhythm -- which is the
+     point of them existing. Read the name as the step's identity.
+     ------------------------------------------------------------------ */
+
+  /* Spacing: margin, padding and gap. Covers 96% of uses; the handful of
+     one-off larger values stay literal, being layout numbers rather than
+     steps in a rhythm. */
+  --space-1: 1px;
+  --space-2: 2px;
+  --space-3: 3px;
+  --space-4: 4px;
+  --space-5: 5px;
+  --space-6: 6px;
+  --space-7: 7px;
+  --space-8: 8px;
+  --space-9: 9px;
+  --space-10: 10px;
+  --space-11: 11px;
+  --space-12: 12px;
+  --space-13: 13px;
+  --space-14: 14px;
+  --space-15: 15px;
+  --space-16: 16px;
+  --space-18: 18px;
+  --space-20: 20px;
+  --space-22: 22px;
+  --space-24: 24px;
+
+  /* Corner radius. --radius-pill is any fully rounded end (the 999px
+     idiom); --radius-circle is the 50% one, which is not a length and so
+     cannot be a step. */
+  --radius-2: 2px;
+  --radius-3: 3px;
+  --radius-4: 4px;
+  --radius-5: 5px;
+  --radius-6: 6px;
+  --radius-7: 7px;
+  --radius-8: 8px;
+  --radius-10: 10px;
+  --radius-12: 12px;
+  --radius-16: 16px;
+  --radius-pill: 999px;
+  --radius-circle: 50%;
+
+  /* Border and outline width. Called stroke, not border, because --border
+     above is a colour: `1px solid var(--border)` is already idiomatic
+     here, and a width named --border-* beside it would read as the same
+     kind of thing. 1px is 359 of the 382 uses. */
+  --stroke-1: 1px;
+  --stroke-2: 2px;
+
+  /* Type size, in tenths of a pixel so the half-steps this UI leans on
+     (11.5px, 12.5px) are named as plainly as the whole ones. */
+  --text-90: 9px;
+  --text-95: 9.5px;
+  --text-100: 10px;
+  --text-105: 10.5px;
+  --text-110: 11px;
+  --text-115: 11.5px;
+  --text-120: 12px;
+  --text-125: 12.5px;
+  --text-130: 13px;
+  --text-135: 13.5px;
+  --text-140: 14px;
+  --text-150: 15px;
+  --text-160: 16px;
+
+  /* Letter spacing, in hundredths of an em. */
+  --tracking-02: 0.02em;
+  --tracking-03: 0.03em;
+  --tracking-04: 0.04em;
+  --tracking-05: 0.05em;
+  --tracking-06: 0.06em;
+  --tracking-08: 0.08em;
+  --tracking-10: 0.1em;
+  --tracking-12: 0.12em;
+  --tracking-14: 0.14em;
+  --tracking-16: 0.16em;
+
+  /* Transition durations, in milliseconds. These are the UI's own
+     response times, the ones a theme would plausibly retune together.
+     The long ambient loops (4.6s, 6.4s and friends) are the character of
+     one specific animation rather than a shared rhythm, and stay literal
+     in their keyframes. */
+  --motion-120: 120ms;
+  --motion-150: 150ms;
+  --motion-180: 180ms;
+  --motion-200: 200ms;
+  --motion-220: 220ms;
+  --motion-250: 250ms;
+  --motion-300: 300ms;
+  --motion-350: 350ms;
+
+  /* Easings. The three one-off cubic-beziers stay where they are: each
+     describes one motion's particular character. */
+  --ease-out: ease-out;
+  --ease-in-out: ease-in-out;
+  --ease-default: ease;
+  --ease-linear: linear;
 }
 
 * {

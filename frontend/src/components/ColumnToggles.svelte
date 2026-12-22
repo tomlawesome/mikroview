@@ -95,8 +95,8 @@
   .col-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    font: 12px var(--font-mono);
+    gap: var(--space-5);
+    font: var(--text-120) var(--font-mono);
     color: var(--fg-muted);
     cursor: pointer;
     white-space: nowrap;
@@ -111,7 +111,7 @@
   }
 
   .col-toggle input[type='checkbox']:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
   }
 
@@ -121,22 +121,22 @@
      panel) the caller wraps this in. */
   .col-group-heading {
     flex-basis: 100%;
-    margin-top: 4px;
-    padding-top: 6px;
-    border-top: 1px solid var(--border);
-    font: 500 9px var(--font-mono);
-    letter-spacing: 0.1em;
+    margin-top: var(--space-4);
+    padding-top: var(--space-6);
+    border-top: var(--stroke-1) solid var(--border);
+    font: 500 var(--text-90) var(--font-mono);
+    letter-spacing: var(--tracking-10);
     color: var(--fg-dim);
   }
 
   .col-toggle.touch {
     min-height: 44px;
-    font: 14px var(--font-sans);
+    font: var(--text-140) var(--font-sans);
     color: var(--fg);
   }
 
   .col-group-heading.touch {
-    font-size: 11px;
-    padding-top: 10px;
+    font-size: var(--text-110);
+    padding-top: var(--space-10);
   }
 </style>

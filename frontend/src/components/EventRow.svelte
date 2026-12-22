@@ -911,12 +911,12 @@
   .count-cell {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-6);
     text-align: left;
   }
 
   .count {
-    font-size: 15px;
+    font-size: var(--text-150);
     font-weight: 700;
     color: var(--fg);
     font-variant-numeric: tabular-nums;
@@ -924,7 +924,7 @@
 
   .chev {
     color: var(--fg-muted);
-    transition: transform 0.12s ease;
+    transition: transform var(--motion-120) var(--ease-default);
     display: inline-block;
   }
 
@@ -935,8 +935,8 @@
   /* An individual event inside an opened group. Indented and dimmed so
      the group's own row still reads as the thing on the page. */
   .row.member > :global(.cell:first-child) {
-    padding-left: 22px;
-    border-left: 2px solid var(--accent);
+    padding-left: var(--space-22);
+    border-left: var(--stroke-2) solid var(--accent);
   }
 
   .row.member :global(.cell) {
@@ -951,12 +951,12 @@
   }
 
   .cell {
-    padding: 9px 10px;
-    border-bottom: 1px solid var(--border);
+    padding: var(--space-9) var(--space-10);
+    border-bottom: var(--stroke-1) solid var(--border);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    font-size: 14px;
+    font-size: var(--text-140);
     line-height: 1.4;
   }
 
@@ -1010,7 +1010,7 @@
     transform: translateY(-50%);
     font: inherit;
     font-style: normal;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--alarm);
     background: none;
     border: none;
@@ -1023,9 +1023,9 @@
   }
 
   .rmk:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 1px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
   }
 
   .row:hover .cell {
@@ -1135,7 +1135,7 @@
     width: 16px;
     text-align: center;
     color: var(--fg-dim);
-    font-size: 11px;
+    font-size: var(--text-110);
   }
 
   /* The dim address columns beside Source/Destination: the raw IP where
@@ -1162,7 +1162,7 @@
   .cell.device {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-4);
   }
 
   /* #1697: a theme may show it; here it takes no room */
@@ -1224,7 +1224,7 @@
   .cell.rule {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-4);
     position: sticky;
     right: 0;
     z-index: 1;
@@ -1244,7 +1244,7 @@
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 4px;
+    gap: var(--space-4);
   }
 
   .port-btn {
@@ -1258,7 +1258,7 @@
   .cell.iface {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-4);
   }
 
   /* #1148: qualified with .cell-btn so it outranks that rule's
@@ -1332,9 +1332,9 @@
      .logo-button) -- .cell clips overflow, so an outline drawn outside
      the box would be cut off here. */
   .cell-btn:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: -2px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
   }
 
   /* #439: hover-revealed per-token copy glyph (CopyButton.svelte).
@@ -1381,9 +1381,9 @@
     .row :global(.edit-btn),
     .row :global(.investigate) {
       transition:
-        color 0.12s ease,
-        background-color 0.12s ease,
-        border-color 0.12s ease;
+        color var(--motion-120) var(--ease-default),
+        background-color var(--motion-120) var(--ease-default),
+        border-color var(--motion-120) var(--ease-default);
     }
   }
 </style>

@@ -67,11 +67,11 @@
   .card {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: var(--space-3);
     width: 100%;
-    padding: 9px 14px;
+    padding: var(--space-9) var(--space-14);
     border: none;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     background: none;
     text-align: left;
     font-family: inherit;
@@ -110,12 +110,12 @@
   .line1 {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .time {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-dim);
   }
 
@@ -123,11 +123,11 @@
      ActionBadge.svelte, which carries its own. */
   .badge {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 700;
-    letter-spacing: 0.03em;
-    padding: 2px 7px;
-    border-radius: 4px;
+    letter-spacing: var(--tracking-03);
+    padding: var(--space-2) var(--space-7);
+    border-radius: var(--radius-4);
     line-height: 1.4;
   }
 
@@ -141,7 +141,7 @@
   .rule {
     margin-left: auto;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
     max-width: 40%;
     overflow: hidden;
@@ -152,7 +152,7 @@
   .line2 {
     display: flex;
     align-items: baseline;
-    gap: 6px;
+    gap: var(--space-6);
     font-size: 14.5px;
     font-weight: 500;
     color: var(--fg);
@@ -171,7 +171,7 @@
 
   .port {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
   }
 
@@ -182,8 +182,8 @@
 
   .line3 {
     display: flex;
-    gap: 8px;
-    font-size: 11.5px;
+    gap: var(--space-8);
+    font-size: var(--text-115);
     font-family: var(--font-mono);
     color: var(--fg-dim);
   }

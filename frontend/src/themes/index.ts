@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // #1660: the registry of themes the app knows. A theme is selected by
-// data-theme="<id>" on <html>; the default has no attribute. `ready` only
-// governs what a picker offers, not whether a stored theme is applied.
+// data-theme="<id>" on <html>, the default included (#1780 step 6a: boot.js
+// always sets one). A missing attribute still resolves to the default, which
+// is the state before boot.js has run. `ready` only governs what a picker
+// offers, not whether a stored theme is applied.
 // #1764: the built-in themes, then the theme packs `virtual:theme-packs`
 // lists (contract section 1); a build with none has the built-in ones only,
 // and a stored id of a pack that is not there resolves to the default.

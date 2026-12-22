@@ -51,7 +51,8 @@ section() { printf '\n\n### %s\n\n' "$*"; }
 # yet -- that is steps 1-3 -- so the only way to see what RouterOS
 # actually puts on the wire is to catch it.
 sink_start() {
-  mkdir -p "$(dirname "$SINK_LOG")"
+  # Private, as chr_image requires of the cache folder this shares.
+  (umask 077 && mkdir -p "$(dirname "$SINK_LOG")")
   : > "$SINK_LOG"
   python3 - "$SINK_PORT" "$SINK_LOG" <<'PY' &
 import http.server, json, sys, threading

@@ -1072,24 +1072,24 @@
   }
 
   .brtr {
-    padding: 6px 0 2px;
+    padding: var(--space-6) 0 var(--space-2);
   }
 
   .brtr + .brtr {
-    border-top: 1px solid var(--border);
-    margin-top: 6px;
+    border-top: var(--stroke-1) solid var(--border);
+    margin-top: var(--space-6);
   }
 
   .brhead {
     display: flex;
     justify-content: space-between;
-    gap: 14px;
-    font-size: 12px;
+    gap: var(--space-14);
+    font-size: var(--text-120);
     color: var(--fg-muted);
   }
 
   .brhead b {
-    font: 600 11px var(--font-mono);
+    font: 600 var(--text-110) var(--font-mono);
     color: var(--fg);
   }
 
@@ -1101,7 +1101,7 @@
 
   .brnewest {
     color: var(--fg-muted);
-    margin-top: 2px;
+    margin-top: var(--space-2);
   }
 
   .brwarn {
@@ -1112,24 +1112,24 @@
      reads as a statement about the whole group rather than the first
      router's own receipt. */
   .brlow {
-    margin-bottom: 6px;
+    margin-bottom: var(--space-6);
   }
 
   /* The `kept` label: the quietest thing on the block, since the lines
      under it carry the ✱ that says what they are. */
   .brkept {
-    margin-top: 4px;
+    margin-top: var(--space-4);
     font-style: normal;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
   }
 
   /* The read/compare panel (#895): one at a time, under the router it
      is about, set off by a rule rather than a box so it reads as more
      of that router's block rather than a thing on top of it. */
   .brview {
-    margin-top: 6px;
-    padding-top: 6px;
-    border-top: 1px solid var(--border);
+    margin-top: var(--space-6);
+    padding-top: var(--space-6);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   .brvhead {
@@ -1141,15 +1141,15 @@
      somebody is actually reading. */
   .brtext,
   .brdiff {
-    margin: 4px 0 0;
+    margin: var(--space-4) 0 0;
     max-height: 420px;
     overflow: auto;
-    font: 12px/1.5 var(--font-mono);
+    font: var(--text-120)/1.5 var(--font-mono);
     color: var(--fg-muted);
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 3px;
-    padding: 8px 10px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-3);
+    padding: var(--space-8) var(--space-10);
   }
 
   .brtext {
@@ -1163,9 +1163,9 @@
      everything else here. */
   .dline {
     display: flex;
-    gap: 10px;
-    padding: 0 4px;
-    border-radius: 2px;
+    gap: var(--space-10);
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-2);
     white-space: pre-wrap;
     word-break: break-word;
   }
@@ -1212,8 +1212,8 @@
   }
 
   .oghint {
-    margin: 2px 0 0;
-    font-size: 11.5px;
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-115);
     font-style: italic;
     color: var(--fg-dim);
   }
@@ -1222,13 +1222,13 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 14px;
-    padding: 7px 0;
-    font-size: 12px;
+    gap: var(--space-14);
+    padding: var(--space-7) 0;
+    font-size: var(--text-120);
   }
 
   .orow + .orow {
-    margin-top: 3px;
+    margin-top: var(--space-3);
   }
 
   .orow > span:first-child {
@@ -1254,17 +1254,17 @@
     grid-column: 1 / -1;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 10px 0 2px;
-    margin-top: 4px;
-    border-top: 1px solid var(--border);
+    gap: var(--space-10);
+    padding: var(--space-10) 0 var(--space-2);
+    margin-top: var(--space-4);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   .pform .lab {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    font-size: 11px;
+    gap: var(--space-4);
+    font-size: var(--text-110);
     color: var(--fg-dim);
     max-width: 360px;
   }
@@ -1272,11 +1272,11 @@
   .pform input {
     background: transparent;
     border: 0;
-    border-bottom: 1px dashed var(--border);
+    border-bottom: var(--stroke-1) dashed var(--border);
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg);
-    padding: 3px 0;
+    padding: var(--space-3) 0;
     outline: none;
   }
 
@@ -1291,7 +1291,7 @@
 
   .pform .acts {
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
     justify-content: flex-end;
   }
 </style>
