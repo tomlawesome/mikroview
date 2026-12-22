@@ -306,7 +306,7 @@ the guard's report is empty outside the MOVES and RENAME lists; that commit is t
    (`theme`, label `shade=90 ground=terrazzo`). They are named in the pack only.
 
 **The guard**
-(noted 2026-12-22) Rules 8 to 10 below describe the guard as planned. The shipped guard (`frontend/guards/noThemeNames1765.test.ts`) allowlists `README.md`, `CHANGELOG.md` and `docs/decisions/themes.md` for good (ALLOWED_DOCS) and `scripts/quarantine.txt` (ALLOWED_SKIP_LIST), so a theme name added to those files passes unnoticed. There is no `until-m4.txt`; the guard fails if it exists, and `frontend/guards/fixtures/` holds only `design-history.txt` and `scope-policy.txt`.
+(noted 2026-12-22) Rules 8 to 10 below describe the guard as planned. The shipped guard (`frontend/guards/noThemeNames1765.test.ts`) allowlists `CHANGELOG.md` and `docs/decisions/themes.md` for good (ALLOWED_DOCS) and `scripts/quarantine.txt` (ALLOWED_SKIP_LIST), so a theme name added to those files passes unnoticed. There is no `until-m4.txt`; the guard fails if it exists, and `frontend/guards/fixtures/` holds only `design-history.txt` and `scope-policy.txt`.
 7. Right as guessed: `break-glass` excepted; comments stripped by file type; a mock-up skipped only when `design-history.txt` names it.
 8. **Two more words are excepted, anywhere:** `GLASS_REQUIRED` (ADR-0002 fixed it) and a package under the scope (`@glass/<name>`,
    `@glass:registry`). That is "the package name" of the ADR's allowlist, by word and not by file. **No file is allowlisted for good:**
