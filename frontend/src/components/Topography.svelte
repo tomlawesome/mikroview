@@ -2486,7 +2486,8 @@
   }
 
   async function submitDeclaration() {
-    if (!boundaryCard || !declareReason.trim() || declareBusy) return
+    const c = boundaryCard
+    if (!c || !declareReason.trim() || declareBusy) return
     declareBusy = true
     const reason = declareReason.trim()
     // "Both directions" is two declarations, because the API's key is a
@@ -2501,10 +2502,12 @@
     for (const key of declareKeys()) {
       if (await coverageState.declare(key, reason)) continue
       ok = false
-      boundaryError = coverageState.error ?? boundaryError
+      if (boundaryCard?.key === c.key) boundaryError = coverageState.error ?? boundaryError
     }
     declareBusy = false
-    if (ok) closeBoundary()
+    // The card may have moved to another boundary while this was saving:
+    // neither the refusal above nor the close belongs to that one.
+    if (ok && boundaryCard?.key === c.key) closeBoundary()
   }
 
   async function removeDeclaration() {
@@ -2516,10 +2519,10 @@
     for (const key of [c.key, reverseKey(c.from, c.to)]) {
       if (!coverageState.byKey.has(key) || (await coverageState.undeclare(key))) continue
       ok = false
-      boundaryError = coverageState.error ?? boundaryError
+      if (boundaryCard?.key === c.key) boundaryError = coverageState.error ?? boundaryError
     }
     declareBusy = false
-    if (ok) closeBoundary()
+    if (ok && boundaryCard?.key === c.key) closeBoundary()
   }
 
   // Log every rule's other way in (#435 decision 2): a dark connection in

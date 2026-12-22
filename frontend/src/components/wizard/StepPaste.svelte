@@ -70,7 +70,9 @@
     if (!expiresAt) return
     const left = new Date(expiresAt).getTime() - Date.now()
     if (!(left > 0)) return
-    const id = setTimeout(() => (expiryNow = new Date()), left)
+    // A little late on purpose: a timer that fires a moment early would read
+    // the token as still good, and nothing would look again.
+    const id = setTimeout(() => (expiryNow = new Date()), left + 100)
     return () => clearTimeout(id)
   })
   // A Reroll and a new Copy restart the wait: it counts from the later of the

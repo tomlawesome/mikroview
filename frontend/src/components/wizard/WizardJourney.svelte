@@ -56,7 +56,8 @@
     if (!waitOver && !appState.initialLoadDone) return
     if (!waitOver && authState.isAdmin && !wizardState.status && !wizardState.error) return
     untrack(() => {
-      const how = wizardJourney.decide(appState.initialLoadDone)
+      // A load that failed leaves the list empty without it being so.
+      const how = wizardJourney.decide(appState.initialLoadDone && !appState.fetchFailed)
       if (how === 'play') wayIn()
       else if (how === 'app') wayInApp()
     })
