@@ -31,18 +31,10 @@ and are not the 60-day rule above going unapplied.
 
 - 2026-12-18 · 6325992d5 (feat/1765-m5-land) · pipeline 7766, `gate:scenarios 2/4` (job 92542) · `shade 10: over 10 s at rest no animation-frame callback runs -- 2 ran`: two animation frames during ten seconds of rest, where the check allows none. Passed in pipeline 7763 and again on the retry of the same job on the same commit (job 92548). Two stray frames in ten seconds on a busy host is what a shared runner looks like; a check that permits exactly zero cannot tell that from a theme that never settles. First sighting.
 
-## skin-app-tests: the pack's metrics canvas-count test times out (5 s)
-
-- 2026-12-18 · a10b76b34 (feat/1765-m5-land) · pipeline 7736, `test:frontend:skin-app-tests` (job 91885) · `Test timed out in 5000ms` on `metricsScene.svelte.test.ts:157`, the table-view case checking the number of canvases does not grow with the minutes drawn; 1 file of 62, 1 test of 1,039. Passed on retry (job 91912) on the same commit. Same message as the dock-hide heading below and the same 5 s limit, but a different file and case, so it is logged separately until something ties them together. The test lives in the pack, so its limit cannot be raised from here. First sighting.
-
 ## The theme leg's stream-scroll scenario: the Chromium tab crashes while measuring
 
 - 2026-12-18 · 0c76116e6 (feat/1765-m5-land) · pipeline 7760, `gate:scenarios 2/4` · the same crash at the same line, again after about three minutes, and the job again hit its 30-minute limit with one scenario unstarted. Second sighting, and the second of two runs of this shard on this branch -- so it is not behaving like an intermittent flake. Quarantined now rather than at a third sighting: the sibling row-skipping scenario drives the same 500-row themed stream and counts its layers in the same job seconds earlier and passes, so what is dying is the measuring helper's own repeated page loads, and it costs the shard a scenario every time. The pack's own tracker, issue 33, has the evidence and asks for a run on an idle host, which is the only thing that can tell a loaded runner from a real defect (the project is not named here: it names the pack, which the #1765 guard refuses in a tracked file).
 - 2026-12-18 · a10b76b34 (feat/1765-m5-land) · pipeline 7736, `gate:scenarios 2/4` (job 91905) · `page.evaluate: Target crashed` at line 267 of the theme leg's stream-scroll scenario, in `measureFreshPage` (the file is not named here: it names the pack, which the #1765 guard refuses in a tracked file). No assertion failed: the tab died, and the harness recorded `RESULT: FAIL (exited 1 without printing a result)`. The scenario had run 169 s, on a job that went on to hit its own 30-minute limit, so one later scenario never started at all. A crashed renderer under that much pressure reads as resource exhaustion rather than a defect, but nothing in the log says so outright. First sighting.
-
-## skin-app-tests: the pack's dockHide test times out (5 s)
-
-- 2026-12-17 · 60ca693a7 (feat/1765-m5-land) · pipeline 7730, `test:frontend:skin-app-tests` (job 91781) · `Test timed out in 5000ms` on the pack's dock-hide case, the one checking there is no round button and where the skin sits in the dock; 1 file of 62. The same job passed on the commit before (pipeline 7727, job 91746). The test lives in the pack, fetched at its tag, so its limit cannot be raised from here without a pack release. First sighting. The test's own name is not quoted here: it names the skin, which the #1765 guard refuses in a tracked file.
 
 ## Wizard.svelte.test.ts: "on the way out, the bar gives up its wordmark until the ride lands"
 
@@ -62,10 +54,6 @@ and are not the 60-day rule above going unapplied.
 ## Deck.svelte.test.ts "ghost rows while the map chunk is in flight" (vitest)
 
 - 2026-12-13 · aeaa949df (fix/batch-a-fullsuite-v08x) · local `npx vitest related --run src/lib/fleet.ts --maxWorkers=3` · the one failure of 234; it failed again once alone, then passed on the same code and on the base. Nothing in the change reaches Deck.
-
-## TestFurtherFactorAfterTheFirstIsConfirmedAsksInsideTheWindow: "invalid setup code" under -race (internal/authe2e)
-
-- 2026-12-08 · fix/1547-keys-restore-accounts, before f3d709de0 · local `go test -race ./internal/authe2e` on the workstation · the test failed with "invalid setup code". It passed 8 repeats and the full re-run on the same code.
 
 ## live-freshness-reload: `live-env.sh upgrade` exits 1 inside the full local gate
 
@@ -149,22 +137,9 @@ and are not the 60-day rule above going unapplied.
 
 - 2026-11-18 · 9545c47a (batch-a, v0.7.0 audit head) · local `scripts/gate-local.sh --browser webkit --shards 4`, from a scratch clone with temporary logging in the Topography tunnel code (#1536 diagnosis, nothing here touched) · `unfoldStreamFilter` timed out waiting for `.filterline .fbox` (`live-browser.mjs:565`). The earlier full WebKit runs at 9545c47a passed it. First sighting.
 
-## authe2e: TestPlaintextMatchLogRefusesStartUpAndIsLeftAlone sees the binary start
-
-- 2026-11-26 · d3766450 (!1286, batch-a into dev) · CI pipeline 5586, `test:go` (job 67598) · `matchlog_plaintext_startup_test.go:27: the binary started, but was expected to refuse:` with empty output; the same code passed on pipeline 5552.
-
 ## gate:scenarios 3/4: a locator.waitFor times out after the journey checks
 
 - 2026-11-26 · 8240f1a6 (!1286, batch-a into dev) · CI pipeline 5594, `gate:scenarios 3/4` (job 67776) · the scenario crashed with `locator.waitFor: Timeout 30000ms exceeded` after its journey checks passed; the retry (job 67827) passed.
-
-## TestSSOOnlyAdminUnderTheRequiredPasskeyRuleIsHeldAtMustChangePassword: GET /api/auth/oidc/login returns EOF (internal/authe2e)
-
-- 2026-11-27 · 5149fcdc (fix/v080-grammars, #1509, #1518, #1519 combined) · local `go test ./internal/...` on a loaded host (load average about 80) · the test's `GET /api/auth/oidc/login` returned EOF. It passed on the next two runs of the same tree, and the change touches no auth code.
-
-## TestPlaintextFileAtSchema3RefusesStartUpAndIsLeftAlone: "binary started, but was expected to refuse" (internal/authe2e)
-
-- 2026-11-27 · 5149fcdc (fix/v080-grammars, #1509, #1518, #1519 combined) · local `go test -count=1 ./internal/authe2e/` on a loaded host (load average about 80) · `review1202_test.go:161: binary started, but was expected to refuse`, while the test's own log showed the refusal error. It passed when run alone on the same tree.
-- 2026-12-08 · c14c36453 (feat/1445-account-holds, #1445, #1446) · local `go test -race ./internal/authe2e` on a loaded host · the same failure. It passed alone with `-race` on the same tree. Second sighting.
 
 ## live-sign-in-motion.mjs: the 300 ms sign-out canvas check
 
@@ -212,32 +187,10 @@ and are not the 60-day rule above going unapplied.
 
 - 2026-12-19 · 1cdd1d5c1 (fix/v090-audit, local full-suite run) · no job; `npm test` on the workstation · both `mini-map click mid-zoom ends at the stop height, centred where it was clicked` and `keyboard focus move mid-zoom ends at the stop height, centred on the focused building` failed in one full-suite run, on a host at load about 27 on 20 cores. The file alone passed three times straight after, and the next full suite passed (6,254 tests). Neither `City.pan1625.svelte.test.ts` nor `City.svelte` is touched on that branch. First sighting; the pair test an animation settling to a target height, so a loaded host is the likely cause.
 
-## skin-app-tests: the pack's 5 s per-test limit is too tight for a loaded runner (#1778)
-
-The heading is the pattern, not one test. Eight cases in eight files have now
-timed out at exactly 5,000 ms in this job, each passing on retry on the same
-commit. The two single-file headings above -- the metrics canvas-count case
-and the dock-hide case -- are the same pattern and are kept where they were
-recorded.
-
-This heading previously said the limit lives in the pack and could not be
-raised from this repository. That was wrong. The pack sets no limit: the app's
-`frontend/vitest.config.ts` sets none either, so a run takes vitest's default
-of 5,000 ms unless the job asks for more. `test:frontend` and
-`test:frontend:no-pack` both pass `--testTimeout=20000`; `scripts/skin-app-tests.sh`,
-which is this repository's own script, passed nothing. So on one runner the
-pack's tests had a quarter of the time the app's own tests had, which is why
-every sighting here is an exact 5,000 ms in a test that passed on retry and
-none is a real assertion failure. The script now passes the same 20,000 ms
-(#1778). If a case times out after that, it is a real failure.
-
-- 2026-12-19 · 39053d55f (fix/v090-audit, MR !1437) · pipeline 7822, `test:frontend:skin-app-tests` (job 93377) · two cases, `Test timed out in 5000ms` each: `docketScene.svelte.test.ts:183`, the case checking each tab carries one canvas, and `frameScope.test.ts:64`, the case checking no frame rule matches anything on the sign-in screen. 2 files of 62, 2 tests of 1,039; the run took 326 s and spawned 62 workers at about 6 s of startup each. Passed on retry (job 93551) on the same commit. Third and fourth sightings of the pattern.
-- 2026-12-20 · 66f1cc53f (batch-a into dev, MR !1445) · pipeline 7889, `test:frontend:skin-app-tests` (job 94293) · four cases, `Test timed out in 5000ms` each, all failing at the same instant: `deckThemeChoice1704.svelte.test.ts:102`, keyboard focus staying on the theme choice while its code loads; `fallLineDetail12d.svelte.test.ts:153`, the detail panel keeping what the stream knows; `floatingScope.test.ts:78`, no rule matching anything on the sign-in screen; and `themeSettings1686.svelte.test.ts:94`, the theme's settings panel appearing and going. 4 files, 4 tests of 1,039. Passed on retry (job 94319) on the same commit. Fifth to eighth sightings, and the ones that found the cause above.
-
 ## LiveTable.svelte.test.ts: the row-render cost ratio lands just over its limit (#728, #1708)
 
 The assertion is a ratio, not a duration, so it is not the timeout recorded
-under the heading above -- the test completes and then fails its own
+under this file's other heading -- the test completes and then fails its own
 comparison. The test's own comment records loaded runs measuring 18.3 to 22.5
 against a limit of 18, so the limit is tighter than the spread the author
 already observed.

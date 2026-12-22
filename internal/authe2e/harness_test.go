@@ -470,7 +470,8 @@ const maxPortAttempts = 5
 // until it exits, in which case the error carries its output. A port is
 // picked and released before the child binds it, so a parallel test can take
 // it in between (#1556); when the child exits with "address already in use"
-// the start is retried with a fresh pick, a bounded number of times.
+// the start is retried with a fresh pick, a bounded number of times. An
+// answer from another test's server on that port does not count (#1788).
 func start(t *testing.T, o Opts) (*app, error) {
 	t.Helper()
 	var a *app
@@ -536,13 +537,48 @@ func startOnce(t *testing.T, o Opts) (*app, error) {
 		}
 		if resp, err := hc.Get(a.base + "/api/healthz"); err == nil {
 			resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
+			// A 200 proves only that something on this port is healthy: a
+			// parallel test's server may have bound it first (#1788). This
+			// program will then exit, which the loop sees next time round.
+			if resp.StatusCode == http.StatusOK && listensOn(t, cmd.Process.Pid, a.port) {
 				return a, nil
 			}
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
 	return a, fmt.Errorf("not ready after %v:\n%s", startLimit, a.out.String())
+}
+
+// listensOn reports whether process pid holds the socket listening on TCP
+// port. Linux names a port's listening sockets by inode in /proc/net/tcp and
+// tcp6, and a process's sockets by the same inode in /proc/<pid>/fd.
+func listensOn(t *testing.T, pid, port int) bool {
+	t.Helper()
+	const listenState = "0A"
+	want := map[string]bool{}
+	for _, table := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+		raw, err := os.ReadFile(table)
+		if err != nil {
+			continue // tcp6 is absent when IPv6 is off
+		}
+		for _, line := range strings.Split(string(raw), "\n") {
+			f := strings.Fields(line)
+			if len(f) > 9 && f[3] == listenState && strings.HasSuffix(f[1], fmt.Sprintf(":%04X", port)) {
+				want["socket:["+f[9]+"]"] = true
+			}
+		}
+	}
+	dir := fmt.Sprintf("/proc/%d/fd", pid)
+	fds, err := os.ReadDir(dir)
+	if err != nil {
+		return false // the process has gone
+	}
+	for _, fd := range fds {
+		if link, err := os.Readlink(filepath.Join(dir, fd.Name())); err == nil && want[link] {
+			return true
+		}
+	}
+	return false
 }
 
 func mustStart(t *testing.T, o Opts) *app {

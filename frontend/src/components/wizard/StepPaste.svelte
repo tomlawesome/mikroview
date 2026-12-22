@@ -20,7 +20,7 @@
   import { copyToClipboard } from '../../lib/clipboard'
   import { CopyFlash } from '../../lib/copyFlash.svelte'
   import { formatTime } from '../../lib/format'
-  import type { StepStatus } from '../../lib/setupsteps'
+  import { TOKEN_EXPIRED_LINE, tokenExpired, type StepStatus } from '../../lib/setupsteps'
   import { wizardState } from '../../lib/wizard.svelte'
   import { wizardRun } from '../../lib/wizardRun.svelte'
   import { ENROL_USUAL_SECONDS, enrolTimer, enrolTimerInk } from '../../lib/wizardRun'
@@ -59,7 +59,28 @@
     const tick = setInterval(() => (nowMs = Date.now()), 1000)
     return () => clearInterval(tick)
   })
-  const timer = $derived(live ? enrolTimer(ev.cert, ev.enrol, nowMs) : enrolTimer('', '', nowMs))
+  // The token's own expiry (#1578): the line turns to "Token expired" by
+  // itself when the time passes, off one timer cleared with the component.
+  let expiryNow = $state(new Date())
+  const expiresAt = $derived(wizardState.enrolment?.expiresAt ?? '')
+  // Only until the enrol line arrives: after that the token was used.
+  const tokenGone = $derived(!!expiresAt && !ev.enrol && tokenExpired(expiresAt, expiryNow))
+  $effect(() => {
+    expiryNow = new Date()
+    if (!expiresAt) return
+    const left = new Date(expiresAt).getTime() - Date.now()
+    if (!(left > 0)) return
+    // A little late on purpose: a timer that fires a moment early would read
+    // the token as still good, and nothing would look again.
+    const id = setTimeout(() => (expiryNow = new Date()), left + 100)
+    return () => clearTimeout(id)
+  })
+  // A Reroll and a new Copy restart the wait: it counts from the later of the
+  // certificate fetch and the latest Copy.
+  const timerFrom = $derived(
+    ev.cert && wizardRun.copiedAt && Date.parse(wizardRun.copiedAt) > Date.parse(ev.cert) ? wizardRun.copiedAt : ev.cert,
+  )
+  const timer = $derived(live ? enrolTimer(timerFrom, ev.enrol, nowMs) : enrolTimer('', '', nowMs))
   const timerInk = $derived(enrolTimerInk(timer.fraction, timer.state))
   // The bar's minute marks and every sentence about the usual wait read
   // the one figure.
@@ -138,6 +159,14 @@
 
   function toggleReroll() {
     showReroll = !showReroll
+    rerollPass = ''
+    wizardState.enrolmentError = null
+  }
+
+  // From the long wait: back to the paste step, with the password field open.
+  function rerollFromWait() {
+    wizardRun.gotoStep(2)
+    showReroll = true
     rerollPass = ''
     wizardState.enrolmentError = null
   }
@@ -249,9 +278,16 @@
   </div>
   {#if timer.state === 'over'}
     <div class="cautionbox longwait" aria-live="polite">
-      <p>
-        <b>What to check</b> — nothing is lost and nothing needs doing over{ev.tokenUntil ? `; the token is good until ${ev.tokenUntil}` : ''}.
-      </p>
+      {#if tokenGone}
+        <p>
+          <b>What to check</b> — the token has expired, so an enrol line that arrives now will be refused.
+          <button type="button" class="linkish" onclick={rerollFromWait}>Reroll</button> to mint a new one and paste again.
+        </p>
+      {:else}
+        <p>
+          <b>What to check</b> — nothing is lost and nothing needs doing over{ev.tokenUntil ? `; the token is good until ${ev.tokenUntil}` : ''}.
+        </p>
+      {/if}
       <ol>
         <li>Read the terminal: a line in red there is where the block stopped; nothing after it ran.</li>
         <li>
@@ -335,7 +371,7 @@
         {/if}
         {#if live && wizardRun.copiedAt}<span class="copied-at">Copied {formatTime(wizardRun.copiedAt)}</span>{/if}
         <span class="token-life">
-          {#if ev.tokenUntil}Token good until {ev.tokenUntil} (15 minutes){/if}{#if !live}{ev.tokenUntil ? ' · ' : ''}<button type="button" class="linkish" onclick={toggleReroll}>Reroll</button>{/if}
+          {#if tokenGone}{TOKEN_EXPIRED_LINE}{:else if ev.tokenUntil}Token good until {ev.tokenUntil} (15 minutes){/if}{#if !live}{ev.tokenUntil ? ' · ' : ''}<button type="button" class="linkish" onclick={toggleReroll}>Reroll</button>{/if}
         </span>
       </div>
     </div>

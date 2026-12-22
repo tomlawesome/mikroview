@@ -58,7 +58,7 @@
   // sending, after the shell has painted (appState.initialLoadDone).
   $effect(() => {
     if (!isAdmin) return
-    if (!appState.initialLoadDone) return
+    if (!appState.initialLoadDone || appState.fetchFailed) return
     // A sign-in's way in (#1386) decides the launch itself while it is
     // pending or playing; this rule resumes once it has let the door down.
     if (wizardJourney.pending || wizardJourney.active) return
