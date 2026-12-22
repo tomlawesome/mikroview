@@ -3721,6 +3721,129 @@ describe('the boundary card and the declare path (round 49, #1016)', () => {
     expect(declare.mock.calls.map((c) => c[0])).toEqual(['bridge4|ether1', 'ether1|bridge4'])
   })
 
+  // #1578 A5-R1: the store clears its error at the start of every write, so
+  // a refusal on one direction was wiped by the next direction's success.
+  // These run the real store against a stubbed network, per direction.
+  // The list read back after a write is held at what it was before, so the
+  // card stays the card the test opened and only the error line is judged.
+  function stubWrites(outcome: Record<string, boolean>, stillDeclared: string[]) {
+    return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if ((init?.method ?? 'GET') === 'GET') {
+        if (!url.includes('/api/coverage/declarations')) return new Response('{}', { status: 404 })
+        return new Response(
+          JSON.stringify({ declarations: stillDeclared.map((key) => ({ key, reason: 'noise', declaredBy: 'alex', declaredAt: '2026-09-01T14:20:00Z' })) }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      const key = decodeURIComponent(url.split('/').pop()!)
+      if (outcome[key]) {
+        return new Response(JSON.stringify({ key, reason: 'noise', declaredBy: 'alex', declaredAt: '2026-09-01T14:20:00Z' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response(`${key} refused`, { status: 500, headers: { 'Content-Type': 'text/plain' } })
+    })
+  }
+
+  const BOTH = ['bridge4|ether1', 'ether1|bridge4']
+  const bothDeclared = () => {
+    coverageState.declarations = [
+      { key: 'bridge4|ether1', reason: 'noise', declaredBy: 'alex', declaredAt: '2026-09-01T14:20:00Z' },
+      { key: 'ether1|bridge4', reason: 'noise', declaredBy: 'alex', declaredAt: '2026-09-01T14:20:00Z' },
+    ]
+  }
+  const clickUndeclare = (container: HTMLElement) => {
+    openCard(container)
+    container.querySelector<HTMLButtonElement>('.card .acts button.hot')!.click()
+  }
+
+  it('shows the error when the first direction of a declaration fails and the second works (#1578 A5-R1)', async () => {
+    guestDark()
+    stubWrites({ 'bridge4|ether1': false, 'ether1|bridge4': true }, [])
+    const { container } = render(Topography)
+    flushSync()
+    openDeclareForm(container, 'noise').click()
+    await settle()
+    expect(container.querySelector('.card')?.textContent).toContain('bridge4|ether1 refused')
+  })
+
+  it('shows the error when the second direction of a declaration fails and the first works (#1578 A5-R1)', async () => {
+    guestDark()
+    stubWrites({ 'bridge4|ether1': true, 'ether1|bridge4': false }, [])
+    const { container } = render(Topography)
+    flushSync()
+    openDeclareForm(container, 'noise').click()
+    await settle()
+    expect(container.querySelector('.card')?.textContent).toContain('ether1|bridge4 refused')
+  })
+
+  it('shows an error when both directions of a declaration fail (#1578 A5-R1)', async () => {
+    guestDark()
+    stubWrites({}, [])
+    const { container } = render(Topography)
+    flushSync()
+    openDeclareForm(container, 'noise').click()
+    await settle()
+    expect(container.querySelector('.card')?.textContent).toMatch(/ether1\|bridge4 refused|bridge4\|ether1 refused/)
+  })
+
+  it('shows no error and closes the card when both directions of a declaration work (#1578 A5-R1)', async () => {
+    guestDark()
+    stubWrites({ 'bridge4|ether1': true, 'ether1|bridge4': true }, [])
+    const { container } = render(Topography)
+    flushSync()
+    openDeclareForm(container, 'noise').click()
+    await settle()
+    expect(container.textContent).not.toContain('refused')
+    expect(container.querySelector('.card .form')).toBeNull()
+  })
+
+  it('shows the error when the first direction of an undeclare fails and the second works (#1578 A5-R1)', async () => {
+    guestDark()
+    bothDeclared()
+    stubWrites({ 'bridge4|ether1': false, 'ether1|bridge4': true }, BOTH)
+    const { container } = render(Topography)
+    flushSync()
+    clickUndeclare(container)
+    await settle()
+    expect(container.querySelector('.card')?.textContent).toContain('bridge4|ether1 refused')
+  })
+
+  it('shows the error when the second direction of an undeclare fails and the first works (#1578 A5-R1)', async () => {
+    guestDark()
+    bothDeclared()
+    stubWrites({ 'bridge4|ether1': true, 'ether1|bridge4': false }, BOTH)
+    const { container } = render(Topography)
+    flushSync()
+    clickUndeclare(container)
+    await settle()
+    expect(container.querySelector('.card')?.textContent).toContain('ether1|bridge4 refused')
+  })
+
+  it('shows an error when both directions of an undeclare fail (#1578 A5-R1)', async () => {
+    guestDark()
+    bothDeclared()
+    stubWrites({}, BOTH)
+    const { container } = render(Topography)
+    flushSync()
+    clickUndeclare(container)
+    await settle()
+    expect(container.querySelector('.card')?.textContent).toMatch(/ether1\|bridge4 refused|bridge4\|ether1 refused/)
+  })
+
+  it('shows no error when both directions of an undeclare work (#1578 A5-R1)', async () => {
+    guestDark()
+    bothDeclared()
+    stubWrites({ 'bridge4|ether1': true, 'ether1|bridge4': true }, BOTH)
+    const { container } = render(Topography)
+    flushSync()
+    clickUndeclare(container)
+    await settle()
+    expect(container.textContent).not.toContain('refused')
+  })
+
   it('sends one undeclare when undeclare is fired again before the first answers (#1521)', async () => {
     guestDark()
     coverageState.declarations = [
