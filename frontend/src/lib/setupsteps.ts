@@ -1175,7 +1175,7 @@ export function tokenLine(expiresAt: string, now: Date = new Date()): string {
 
 // TOKEN_EXPIRED_LINE is the same line once the token has lapsed. The
 // command block above it dims: what it prints can no longer be pasted.
-export const TOKEN_EXPIRED_LINE = 'Token expired ·'
+export const TOKEN_EXPIRED_LINE = 'Token expired'
 const TOKEN_REROLL_EXPIRED_LABEL = 'Reroll to mint another'
 const TOKEN_REROLL_LABEL = 'Reroll'
 

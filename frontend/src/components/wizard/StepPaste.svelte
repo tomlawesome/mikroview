@@ -63,7 +63,8 @@
   // itself when the time passes, off one timer cleared with the component.
   let expiryNow = $state(new Date())
   const expiresAt = $derived(wizardState.enrolment?.expiresAt ?? '')
-  const tokenGone = $derived(!!expiresAt && tokenExpired(expiresAt, expiryNow))
+  // Only until the enrol line arrives: after that the token was used.
+  const tokenGone = $derived(!!expiresAt && !ev.enrol && tokenExpired(expiresAt, expiryNow))
   $effect(() => {
     expiryNow = new Date()
     if (!expiresAt) return
@@ -72,7 +73,12 @@
     const id = setTimeout(() => (expiryNow = new Date()), left)
     return () => clearTimeout(id)
   })
-  const timer = $derived(live ? enrolTimer(ev.cert, ev.enrol, nowMs) : enrolTimer('', '', nowMs))
+  // A Reroll and a new Copy restart the wait: it counts from the later of the
+  // certificate fetch and the latest Copy.
+  const timerFrom = $derived(
+    ev.cert && wizardRun.copiedAt && Date.parse(wizardRun.copiedAt) > Date.parse(ev.cert) ? wizardRun.copiedAt : ev.cert,
+  )
+  const timer = $derived(live ? enrolTimer(timerFrom, ev.enrol, nowMs) : enrolTimer('', '', nowMs))
   const timerInk = $derived(enrolTimerInk(timer.fraction, timer.state))
   // The bar's minute marks and every sentence about the usual wait read
   // the one figure.
@@ -151,6 +157,14 @@
 
   function toggleReroll() {
     showReroll = !showReroll
+    rerollPass = ''
+    wizardState.enrolmentError = null
+  }
+
+  // From the long wait: back to the paste step, with the password field open.
+  function rerollFromWait() {
+    wizardRun.gotoStep(2)
+    showReroll = true
     rerollPass = ''
     wizardState.enrolmentError = null
   }
@@ -262,9 +276,16 @@
   </div>
   {#if timer.state === 'over'}
     <div class="cautionbox longwait" aria-live="polite">
-      <p>
-        <b>What to check</b> — nothing is lost and nothing needs doing over{ev.tokenUntil ? `; the token is good until ${ev.tokenUntil}` : ''}.
-      </p>
+      {#if tokenGone}
+        <p>
+          <b>What to check</b> — the token has expired, so an enrol line that arrives now will be refused.
+          <button type="button" class="linkish" onclick={rerollFromWait}>Reroll</button> to mint a new one and paste again.
+        </p>
+      {:else}
+        <p>
+          <b>What to check</b> — nothing is lost and nothing needs doing over{ev.tokenUntil ? `; the token is good until ${ev.tokenUntil}` : ''}.
+        </p>
+      {/if}
       <ol>
         <li>Read the terminal: a line in red there is where the block stopped; nothing after it ran.</li>
         <li>
@@ -348,7 +369,7 @@
         {/if}
         {#if live && wizardRun.copiedAt}<span class="copied-at">Copied {formatTime(wizardRun.copiedAt)}</span>{/if}
         <span class="token-life">
-          {#if tokenGone}{TOKEN_EXPIRED_LINE}{:else if ev.tokenUntil}Token good until {ev.tokenUntil} (15 minutes){/if}{#if !live}{ev.tokenUntil && !tokenGone ? ' · ' : tokenGone ? ' ' : ''}<button type="button" class="linkish" onclick={toggleReroll}>Reroll</button>{/if}
+          {#if tokenGone}{TOKEN_EXPIRED_LINE}{:else if ev.tokenUntil}Token good until {ev.tokenUntil} (15 minutes){/if}{#if !live}{ev.tokenUntil ? ' · ' : ''}<button type="button" class="linkish" onclick={toggleReroll}>Reroll</button>{/if}
         </span>
       </div>
     </div>
