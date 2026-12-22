@@ -95,8 +95,9 @@
   //
   // "watch this source" fences the flag's own source -- an inverted
   // entry, scoped to that device, learning where it goes before
-  // anything fires. Gated on extractSourceIp actually resolving a
-  // single source IP, which is narrower than isFilterable(): that also
+  // anything fires. Gated on watchWho: extractSourceIp resolving a
+  // single source IP, or a new_device flag's MAC target (#1578),
+  // which is narrower than isFilterable(): that also
   // covers rule_spike/stale_rule (target is a rule label),
   // distributed_brute_force (target is "port N") and device_silence
   // (target is a device id), none of which name a device to fence.

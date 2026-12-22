@@ -330,7 +330,7 @@
       zoneCount: addrs?.available ? new Set(addrs.rules.map((a) => a.interface)).size : null,
       lastPush: rules?.updatedAt ?? addrs?.updatedAt ?? null,
     }
-    routerRulesRaw[deviceId] = rules?.available ? rules.rules : []
+    routerRulesRaw[deviceId] = rules?.available ? operatorRules(rules.rules) : []
   }
 
   // Fetches detail for any router this page hasn't asked about yet --
