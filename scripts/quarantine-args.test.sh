@@ -85,7 +85,7 @@ expect_out "frontend: --only prints the paths alone" "$out1${nl}$out2" "$fe1${nl
 expect_out "frontend: --only with none listed prints nothing" "" "" frontend --only
 
 # --- mixed file -------------------------------------------------------------
-mixed="live-city-reach${nl}TestA${nl}$fe1${nl}# known-defect: live-glass-ready ai/glass#32${nl}live-glass-ready${nl}TestB/one${nl}$fe2${nl}"
+mixed="live-city-reach${nl}TestA${nl}$fe1${nl}# known-defect: live-one ai/orbit#1${nl}live-one${nl}TestB/one${nl}$fe2${nl}"
 expect_out "mixed: go gets only its lines" "-skip${nl}^TestA\$|^TestB\$/^one\$" "$mixed" go
 expect_out "mixed: frontend gets only its lines" "--exclude${nl}$out1${nl}--exclude${nl}$out2" "$mixed" frontend
 expect_out "mixed: go --only" "-run${nl}^TestA\$|^TestB\$/^one\$" "$mixed" go --only
