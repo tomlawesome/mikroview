@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -490,5 +491,71 @@ func TestHandleWSRevokedSessionWithMutePeerIsTornDownWithinGrace(t *testing.T) {
 		}
 	case <-time.After(grace + 8*time.Second):
 		t.Fatal("handler never returned for a revoked session with a mute peer (leaked)")
+	}
+}
+
+// --- #1787: a slow close frame must still reach the client ---------------
+
+// closeDelayConn delays the one write that starts a WebSocket close frame
+// (first byte 0x88: FIN plus the close opcode, unmasked as a server sends
+// it) and passes every other write straight on. coder/websocket builds a
+// control frame's header and payload in its buffer and flushes it as a
+// single Write, so the close frame is what Write sees at its start.
+type closeDelayConn struct {
+	net.Conn
+	delay   time.Duration
+	delayed *atomic.Bool
+}
+
+func (c closeDelayConn) Write(p []byte) (int, error) {
+	if len(p) > 0 && p[0] == 0x88 {
+		c.delayed.Store(true)
+		time.Sleep(c.delay)
+	}
+	return c.Conn.Write(p)
+}
+
+// closeDelayListener wraps each accepted connection in a closeDelayConn.
+type closeDelayListener struct {
+	net.Listener
+	delay   time.Duration
+	delayed *atomic.Bool
+}
+
+func (l closeDelayListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return closeDelayConn{Conn: c, delay: l.delay, delayed: l.delayed}, nil
+}
+
+// TestHandleWSRevokedCloseFrameSentSlowlyStillArrives pins #1787: when a
+// session is signed out the server ends its live connection with close code
+// 1008 and reason "session no longer valid", and a close message that takes
+// a few seconds to send because the server is busy must still reach the
+// client rather than the client seeing a dropped connection with no code.
+// Only wsPingInterval is shrunk, so revocation is noticed quickly; the
+// production wsCloseGrace stays in force.
+func TestHandleWSRevokedCloseFrameSentSlowlyStillArrives(t *testing.T) {
+	shrinkWSPingInterval(t, 20*time.Millisecond)
+	s := newAuthTestServer(t)
+	var delayed atomic.Bool
+	ts := httptest.NewUnstartedServer(s.Routes())
+	ts.Listener = closeDelayListener{Listener: ts.Listener, delay: 2 * time.Second, delayed: &delayed}
+	ts.Start()
+	defer ts.Close()
+
+	client := registerAdmin(t, s, ts)
+	sessionID := sessionIDFromJar(t, s, client, ts.URL)
+
+	conn := dialWSAs(t, ts, sessionID)
+	assertWSAlive(t, s, conn, 1)
+
+	postJSON(t, client, ts.URL+"/api/auth/logout", map[string]any{}).Body.Close()
+
+	assertWSClosesCleanly(t, conn)
+	if !delayed.Load() {
+		t.Error("the wrapper never saw a close frame to delay, so the test proved nothing")
 	}
 }
