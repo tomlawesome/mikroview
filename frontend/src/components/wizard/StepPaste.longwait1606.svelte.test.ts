@@ -22,6 +22,8 @@ vi.hoisted(() => {
   })) as unknown as typeof window.matchMedia
 })
 
+vi.mock('../../lib/clipboard', () => ({ copyToClipboard: vi.fn() }))
+
 vi.mock('../../lib/api', async (orig) => ({
   ...(await orig<typeof import('../../lib/api')>()),
   fetchSetupStatus: vi.fn(),
@@ -33,7 +35,9 @@ vi.mock('../../lib/api', async (orig) => ({
   mintEnrolment: vi.fn(),
 }))
 
-import { fetchEvents } from '../../lib/api'
+import { fetchEvents, fetchSetupCommands, mintEnrolment } from '../../lib/api'
+import { copyToClipboard } from '../../lib/clipboard'
+import { formatHM } from '../../lib/format'
 import { wizardState } from '../../lib/wizard.svelte'
 import { wizardRun } from '../../lib/wizardRun.svelte'
 import type { Device, SetupCommandsResponse, SetupStatus } from '../../lib/types'
@@ -214,5 +218,67 @@ describe('#1606: the long-wait box once the token has expired', () => {
     cleanup()
     await overAt('2026-09-27T14:10:00Z', {})
     expect(tokenLine()).not.toMatch(/·$/)
+  })
+})
+
+describe('#1606: the Reroll round trip from the long-wait box', () => {
+  const OLD_TOKEN = 'demo0000demo0000demo'
+  const NEW_TOKEN = 'fresh1111fresh1111fre'
+  const NEW_LINE = `/log info "mikroview-enrol ${NEW_TOKEN}"`
+  const NEW_EXPIRY = '2026-09-27T14:35:00Z'
+  const pw = () => screen.queryByLabelText('Your password, to reroll the token') as HTMLInputElement | null
+  const body = () => norm(document.body.textContent)
+
+  async function settleAll() {
+    await advance(0)
+    await advance(0)
+  }
+
+  async function rerollWith(password: string) {
+    await overAt('2026-09-27T14:20:00Z')
+    await fireEvent.click(rerollIn(longwait())!)
+    await tick()
+    const field = pw()!
+    await fireEvent.input(field, { target: { value: password } })
+    await fireEvent.keyDown(field, { key: 'Enter' })
+    await settleAll()
+  }
+
+  beforeEach(() => {
+    const fresh = commands()
+    fresh.steps.syslog.commands = NEW_LINE
+    vi.mocked(mintEnrolment).mockResolvedValue({ token: NEW_TOKEN, expiresAt: NEW_EXPIRY })
+    vi.mocked(fetchSetupCommands).mockResolvedValue(fresh)
+    vi.mocked(copyToClipboard).mockResolvedValue(true)
+  })
+
+  it('shows the new block and the new expiry, and the old token nowhere', async () => {
+    await rerollWith('right password')
+    expect(mintEnrolment).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('pre.script')?.textContent).toContain(NEW_LINE)
+    expect(tokenLine()).toContain(`Token good until ${formatHM(NEW_EXPIRY, '')} (15 minutes)`)
+    expect(document.body.innerHTML).not.toContain(OLD_TOKEN)
+    expect(body()).not.toMatch(/expired/i)
+  })
+
+  it('Copy puts the new block on the clipboard and the wait starts again from there', async () => {
+    await rerollWith('right password')
+    await fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+    await settleAll()
+    expect(vi.mocked(copyToClipboard).mock.calls.at(-1)![0]).toContain(NEW_LINE)
+    expect(longwait()).toBeNull()
+    await advance(170_000)
+    expect(longwait()).toBeNull()
+    await advance(20_000)
+    expect(longwait()).not.toBeNull()
+  })
+
+  it('a wrong password keeps the user on the paste step with the error showing', async () => {
+    vi.mocked(mintEnrolment).mockResolvedValue('incorrect password')
+    await rerollWith('wrong')
+    expect(pw()).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy()
+    expect(body()).toContain('incorrect password')
+    expect(longwait()).toBeNull()
   })
 })
