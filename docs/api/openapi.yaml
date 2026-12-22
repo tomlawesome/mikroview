@@ -16,7 +16,7 @@
 openapi: 3.1.0
 info:
   title: MikroView API
-  version: 0.9.0-dev
+  version: 0.9.0
   summary: HTTP API of the MikroView firewall-log interrogation helper.
   description: |-
     The web interface and the server ship in one binary, so the API carries no
@@ -3404,7 +3404,7 @@ paths:
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '503':
-          description: The server is busy with other images (Retry-After 5), or could not open its image store at start, which lasts until a restart (Retry-After 60). The body was not read.
+          description: The server is busy with other images (Retry-After 5), or could not open its image store at start, which lasts until a restart (Retry-After 60). When the server is already full, or the store is not open, the body was not read. A busy answer can also come after the whole body was read and the image header checked, once the upload has waited up to 6 seconds for a free decode slot; nothing is stored in that case either.
           content:
             application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         default:

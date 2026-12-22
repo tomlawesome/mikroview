@@ -47,4 +47,41 @@ describe('theme module start with a saved choice', () => {
     await import('./theme.svelte')
     expect(chunk.load).not.toHaveBeenCalled()
   })
+
+  // #1782 (F2): the attribute boot.js left is written back to what the registry resolves, so a stored id this build
+  // does not have never leaves the page without a token block. The local copy is not touched.
+  describe('the document attribute at start (#1782)', () => {
+    const KEY = 'mikroview.theme'
+    const start = async (attribute: string | null) => {
+      localStorage.clear()
+      localStorage.setItem(KEY, 'stored-copy')
+      const set = vi.spyOn(Storage.prototype, 'setItem')
+      const remove = vi.spyOn(Storage.prototype, 'removeItem')
+      const clear = vi.spyOn(Storage.prototype, 'clear')
+      if (attribute !== null) document.documentElement.setAttribute('data-theme', attribute)
+      vi.resetModules()
+      await import('./theme.svelte')
+      const writes = set.mock.calls.length + remove.mock.calls.length + clear.mock.calls.length
+      vi.restoreAllMocks()
+      return writes
+    }
+
+    it('an unregistered id becomes atlas, and nothing is written to localStorage', async () => {
+      expect(await start('not-a-registered-theme')).toBe(0)
+      expect(document.documentElement.getAttribute('data-theme')).toBe('atlas')
+      expect(localStorage.getItem(KEY)).toBe('stored-copy')
+    })
+
+    it('no attribute becomes atlas, and nothing is written to localStorage', async () => {
+      expect(await start(null)).toBe(0)
+      expect(document.documentElement.getAttribute('data-theme')).toBe('atlas')
+      expect(localStorage.getItem(KEY)).toBe('stored-copy')
+    })
+
+    it('a registered id is left as it is, and nothing is written to localStorage', async () => {
+      expect(await start('water')).toBe(0)
+      expect(document.documentElement.getAttribute('data-theme')).toBe('water')
+      expect(localStorage.getItem(KEY)).toBe('stored-copy')
+    })
+  })
 })

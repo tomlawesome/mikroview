@@ -263,6 +263,21 @@ describe('token refs: unresolved', () => {
   it('returns nothing for no files', () => expect(unresolved([])).toEqual([]))
 })
 
+// #1782: the bare `--hair` is not a token (Atlas declares `--border`; `--hair-2` is a different one), so a reference to
+// it was only ever the fallback of a var(). A var() of that name, with or without a fallback, is not allowed.
+const BARE_HAIR = /var\(\s*--hair\s*[,)]/
+
+describe('bare --hair reference pattern', () => {
+  it.each(['var(--hair)', 'var(--hair )', 'var( --hair)', 'var(--hair, var(--border))', 'var(--hair,red)', 'x var(--hair) y'])(
+    'matches %s',
+    (t) => expect(t).toMatch(BARE_HAIR),
+  )
+  it.each(['var(--hair-2)', 'var(--hair-2, red)', 'var(--hairline)', 'var(--border)', '--hair: red', "setProperty('--hair', v)"])(
+    'does not match %s',
+    (t) => expect(t).not.toMatch(BARE_HAIR),
+  )
+})
+
 const SRC = join(import.meta.dirname, '..', 'src')
 
 function walked(dir: string, acc: string[] = []): string[] {
@@ -292,5 +307,15 @@ describe('token refs over frontend/src', () => {
       'A var() names a token nothing declares (#1781). Use the token the app has, ' +
         'or give the var() a fallback; do not add an alias.',
     ).toEqual([])
+  })
+
+  it('no file holds var(--hair), which names no token (#1782); the allowlist is empty', () => {
+    const hits: string[] = []
+    for (const path of walked(SRC)) {
+      const text = readFileSync(path, 'utf8')
+      for (const m of text.matchAll(new RegExp(BARE_HAIR, 'g')))
+        hits.push(`${relative(SRC, path).split(sep).join('/')}:${text.slice(0, m.index).split('\n').length}`)
+    }
+    expect(hits, 'Use var(--border), not var(--hair, var(--border)) (#1782).').toEqual([])
   })
 })

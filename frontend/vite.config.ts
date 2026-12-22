@@ -5,7 +5,10 @@ import { VitePWA } from 'vite-plugin-pwa'
 // tag, the names of its files, the boot files and the dock pictures) are its
 // plug-in's, loaded through the guarded import in themePacks.ts; this file
 // holds none of them.
-import { packVite, themeFilesRule } from './themePacks.ts'
+import { packDir, packVite, themeFilesRule } from './themePacks.ts'
+// #1782: a pack that leaves a token undeclared fails the build; the rule is in themeTokens.ts.
+import { packTokenGate } from './themeTokens.ts'
+import { fileURLToPath } from 'node:url'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -23,6 +26,7 @@ export default defineConfig({
   },
   plugins: [
     packVite.default(),
+    packTokenGate({ appCss: fileURLToPath(new URL('./src/app.css', import.meta.url)), packDir }),
     svelte(),
     VitePWA({
       // MV_DEMO_BUILD=1 turns the service worker into one that

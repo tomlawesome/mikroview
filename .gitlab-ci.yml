@@ -874,6 +874,7 @@ lint:script-tests:
     - bash scripts/ci-cgroup-sample.test.sh
     - bash scripts/release-readiness.test.sh
     - bash scripts/ci-batch-intake.test.sh
+    - bash scripts/quarantine-args.test.sh
     - bash scripts/merge-coverprofiles.test.sh
     - bash scripts/routeros-chr-open-mr.test.sh
     - bash scripts/chr-image.test.sh
@@ -1224,7 +1225,13 @@ test:go:
     # them to the unit-test profile block by block, so coverage.out counts
     # code run from outside as well as code called directly. Unset (a
     # plain local `go test`), nothing changes.
-    - su ci-test -c "cd '$CI_PROJECT_DIR' && HOME=/home/ci-test MIKROVIEW_COVERDIR='$CI_PROJECT_DIR/.coverdata/go' go test ./... -race -parallel 8 -timeout 40m -coverprofile=coverage-unit.out"
+    #
+    # #1783: the Go tests scripts/quarantine.txt names are left out here and
+    # run in gate:scenarios:quarantined. Set and exported in two steps, so a
+    # bad line in that file fails the job.
+    - GO_QUARANTINE=$(scripts/quarantine-args.sh go)
+    - export GO_QUARANTINE
+    - su ci-test -c "cd '$CI_PROJECT_DIR' && HOME=/home/ci-test MIKROVIEW_COVERDIR='$CI_PROJECT_DIR/.coverdata/go' go test ./... -race -parallel 8 -timeout 40m -coverprofile=coverage-unit.out \$GO_QUARANTINE"
     - *merge_program_coverage
     # #1333: the ratchet against supply-chain/coverage-floors.yml. Runs as
     # root (back from `su` above), which is fine -- the profiles are
@@ -1280,7 +1287,9 @@ test:go-docs:
         - "docs/api/openapi.yaml"
         - "site/index.html"
   script:
-    - go test -count=1 -timeout 10m -run "$DOCS_TEST_RUN" $DOCS_TEST_PACKAGES
+    # #1783: without the quarantined tests, as in test:go.
+    - GO_QUARANTINE=$(scripts/quarantine-args.sh go)
+    - go test -count=1 -timeout 10m -run "$DOCS_TEST_RUN" $GO_QUARANTINE $DOCS_TEST_PACKAGES
 
 test:frontend:
   stage: test
@@ -1318,9 +1327,12 @@ test:frontend:
     # mem_some_usec or pgmajfault memory pressure, in io_some_usec disk. A rise
     # in cpu_some_usec with throttled_usec flat means the host itself is short
     # of CPU, not this job's quota.
+    # #1783: the test files scripts/quarantine.txt names are left out here and
+    # run in gate:scenarios:quarantined.
+    - FRONTEND_QUARANTINE=$(sh ../scripts/quarantine-args.sh frontend)
     - |
       rc=0
-      npm test -- --coverage --testTimeout=20000 || rc=$?
+      npm test -- --coverage --testTimeout=20000 $FRONTEND_QUARANTINE || rc=$?
       sh ../scripts/ci-cgroup-sample.sh end
       exit $rc
 
@@ -1356,7 +1368,8 @@ test:frontend:no-pack:
     - npm ci --ignore-scripts
     - test ! -e node_modules/@glass/mikroview
     - npm run check
-    - npx vitest run --testTimeout=20000
+    - FRONTEND_QUARANTINE=$(sh ../scripts/quarantine-args.sh frontend)
+    - npx vitest run --testTimeout=20000 $FRONTEND_QUARANTINE
     - npm run build
 
 # The checks that need the frontend actually built, moved here from GitHub's
@@ -1497,7 +1510,9 @@ test:postgres:
     # Postgres-backed statements (see supply-chain/coverage-floors.yml's
     # header), and this run, with MIKROVIEW_TEST_POSTGRES set above, is a
     # strict superset of what test:go covers for them.
-    - go test -race -count=1 -coverprofile=coverage-unit.out ./internal/persist/... ./internal/matchlog/...
+    # #1783: without the quarantined tests, as in test:go.
+    - GO_QUARANTINE=$(scripts/quarantine-args.sh go)
+    - go test -race -count=1 -coverprofile=coverage-unit.out $GO_QUARANTINE ./internal/persist/... ./internal/matchlog/...
     # internal/authe2e's Postgres tests (#1202): the real binary against
     # this job's database. They skip without MIKROVIEW_TEST_POSTGRES, so
     # until now they ran nowhere in CI. Only those tests, by -run, not the
@@ -1511,7 +1526,7 @@ test:postgres:
     # (#1451, MIKROVIEW_COVERDIR as in test:go), merged into
     # coverage-postgres.out below -- only persist's and matchlog's share
     # of it is checked here.
-    - MIKROVIEW_COVERDIR="$CI_PROJECT_DIR/.coverdata/go" go test -race -count=1 -run 'Postgres|TokensRow' ./internal/authe2e/...
+    - MIKROVIEW_COVERDIR="$CI_PROJECT_DIR/.coverdata/go" go test -race -count=1 -run 'Postgres|TokensRow' $GO_QUARANTINE ./internal/authe2e/...
     - *merge_program_coverage
     - mv coverage.out coverage-postgres.out
     # The ratchet against postgres-floors: in supply-chain/coverage-floors.yml
@@ -2263,7 +2278,9 @@ gate:scenarios:pack:variants:
 # `parallel: 4` and CI_NODE_INDEX script cannot be undone. MV_SHARD=1/1 keeps
 # `make live-check` to the browser scenarios only, as in a shard. An empty
 # list is the normal state once every flake is fixed, so it exits 0 with a
-# message rather than driving a whole instance for nothing.
+# message rather than driving a whole instance for nothing. #1783: the Go and
+# frontend tests the same file names run here too, first, for the same reason;
+# each suite runs whatever the others did.
 gate:scenarios:quarantined:
   <<: [*dev_or_mr_code_heavy, *git_safe]
   stage: gate
@@ -2284,14 +2301,29 @@ gate:scenarios:quarantined:
     - *live_check_npm_cache_entry
   script:
     - set -o pipefail
+    - go_tests=$(scripts/quarantine-args.sh go --only)
+    - frontend_tests=$(scripts/quarantine-args.sh frontend --only)
+    - scenarios=$(scripts/run-scenarios.sh --list)
     - |
-      if [ -z "$(scripts/run-scenarios.sh --list)" ]; then
-        echo "gate:scenarios:quarantined: scripts/quarantine.txt lists no scenarios -- nothing to run"
+      if [ -z "$go_tests$frontend_tests$scenarios" ]; then
+        echo "gate:scenarios:quarantined: scripts/quarantine.txt lists nothing -- nothing to run"
         exit 0
       fi
     - !reference [.pack_registry, script]
     - (cd frontend && npm ci --ignore-scripts)
-    - make live-check 2>&1 | tee gate-quarantined.log
+    - |
+      rc=0
+      : > gate-quarantined.log
+      if [ -n "$go_tests" ]; then
+        go test ./... -count=1 -timeout 20m $go_tests 2>&1 | tee -a gate-quarantined.log || rc=1
+      fi
+      if [ -n "$frontend_tests" ]; then
+        (cd frontend && npx vitest run --testTimeout=20000 $frontend_tests) 2>&1 | tee -a gate-quarantined.log || rc=1
+      fi
+      if [ -n "$scenarios" ]; then
+        make live-check 2>&1 | tee -a gate-quarantined.log || rc=1
+      fi
+      exit $rc
   artifacts:
     when: always
     paths:

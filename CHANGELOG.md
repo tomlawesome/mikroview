@@ -16,6 +16,13 @@ rewritten.
 
 ## [Unreleased]
 
+### Changed
+
+- **The Glass theme moves to its version 0.2.0** (#1782). Scrolling is
+  smoother, the background picker shows its pictures again, and on a light
+  background thin lines take the theme's own darker colour. The built-in look
+  is unchanged.
+
 ## [0.9.0] - 2026-12-18
 
 ### Added
@@ -25,6 +32,9 @@ rewritten.
   drawn background you pick from, panes that bend what is behind them, a dock
   that tucks away when you are not using it, and your own background picture
   if you would rather. The built-in look is unchanged and stays the default.
+  A build from the public source does not include the theme package: it
+  offers the built-in look alone and fetches nothing of a theme it does not
+  have.
 
   The theme is not part of MikroView. It is a separate package the release
   bundles, under its own licence, so nothing about it is covered by
@@ -35,8 +45,19 @@ rewritten.
   rough edge: under this theme the line-detail panel stutters briefly as it
   opens and closes, where the built-in look does not (#1758).
 
-- **A background picture of your own** (#1684, #1685). Upload one in
-  Settings; it is stored per account and served from `/api/me/background`.
+- **A background picture of your own** (#1684, #1685). MikroView stores one
+  picture per account and serves it from `/api/me/background`. The upload
+  control in Settings comes with the Glass theme. A build from the public
+  source has no such control; there, a picture is set by sending a `PUT` to
+  that address.
+
+- **Backups carry each account's background picture** (#1684). `-backup` now
+  writes every account's picture into the backup file, and `-restore` puts
+  them back. A backup file therefore holds uploaded images: it is larger,
+  and more sensitive. A picture that is damaged or
+  unreadable is left out of the backup with a warning naming its account. A
+  deleted account's picture is deleted with it, and any left behind are
+  removed at the next start.
 
 ### Changed
 
@@ -81,13 +102,6 @@ rewritten.
 
 ### Added
 
-- **Themes can arrive as a package** (#1692, #1765). Settings offers Atlas II
-  and whatever theme pack the build has installed, each applying at once with
-  no reload; a pack brings its own screens, its own controls under Theme and
-  its own places dock, and keeps your choice and your background picture with
-  your account. A build from the public source installs no pack, offers Atlas
-  II alone, and fetches nothing of a theme it does not have. Atlas II stays
-  the default.
 - **Firewall and port-forward rules scoped by `in-interface-list` are now judged
   by the doors panel** (#1548). The push carries `/interface/list/member`
   (re-paste the script to send it). A rule whose list holds the WAN interface
@@ -190,6 +204,12 @@ rewritten.
   to open a router-backup drop box that is already open, or to close one that
   is already closed, no longer adds a second audit entry or sends a second
   email. Opening still asks for your password.
+
+- **A flag verdict can now be refused while saves are failing** (#1705). A
+  verdict that also changes what the watchlist permits saves its two parts in
+  order, so a power cut cannot leave permitted destinations that no flag
+  records. If an earlier verdict still could not be saved, the next one answers
+  503 and changes nothing; try again once the disk is writable.
 
 ### Removed
 
