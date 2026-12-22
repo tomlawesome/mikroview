@@ -1272,8 +1272,8 @@ export async function completeSecondFactor(page) {
     .then(() => true)
     .catch(() => false)
   // Deliberately not retried. freshTotpCode already guarantees an unspent
-  // counter, so a refusal here is a real fault -- a drifted secret, a
-  // cleared factor -- and trying again would only spend the account's
+  // counter, so a refusal here needs looking at (the message below lists
+  // the causes), and trying again would only spend the account's
   // five-per-five-minutes allowance on it and turn one broken scenario
   // into every later one failing on a 429.
   if (!signedIn) {
@@ -1293,7 +1293,7 @@ export async function completeSecondFactor(page) {
         "(3) the server's clock has moved from this harness's (a scenario or hook advanced it without " +
         'the offset being recorded in $MV_DIR/test-clock-offset-ms). ' +
         `The code was minted for counter ${lastMintedCounter}; this harness takes the server's clock to be ` +
-        `${new Date(serverNowMs()).toISOString()} (local clock ${offset >= 0 ? '+' : '-'}${Math.abs(offset)} ms), ` +
+        `${new Date(serverNowMs()).toISOString()} (the local clock ${offset >= 0 ? 'plus' : 'minus'} ${Math.abs(offset)} ms), ` +
         `which is counter ${Math.floor(serverNowMs() / 1000 / 30)} now.`,
     )
   }
