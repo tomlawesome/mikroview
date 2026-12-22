@@ -1,7 +1,9 @@
 # A theme is a root attribute, a token block, a little wording and a few redrawn parts; water is built first
 
 Status: Water paused 2026-12-12; see Decision 8. Decisions 1-5 and 7
-stand.
+stand, as amended by Decision 9 (2026-12-20): the root attribute is always
+set, Atlas II included (Decision 1), and the floor carries scales as well as
+colours (Decision 3).
 
 Date: 2026-12-12. Issue #492. The owner's instruction the same day: "We
 should focus on building water first." Water was approved at its
@@ -680,7 +682,23 @@ identities do run deeper than colour. What changes is that a theme should not
 have to restate the spacing rhythm, the radii, the type sizes and the motion
 in order to make a change the floor could have carried for it.
 
+**What was built (noted 2026-12-22).** The measurements above are from before
+the work. `app.css` now carries spacing, radius, border width, type size,
+letter-spacing and motion scales, and the components use them. Where the
+sections below differ from what was built, a note says so.
+
 ### 9.1 The scales
+
+**Superseded in part (noted 2026-12-22).** The names below were not used. The
+steps are named for their value: `--space-1` to `--space-24` and `--radius-2`
+to `--radius-16` in px (with `--radius-pill` and `--radius-circle`),
+`--stroke-1` and `--stroke-2`, `--text-90` to `--text-160` in tenths of a px,
+`--tracking-02` to `--tracking-16` in hundredths of an em, `--motion-120` to
+`--motion-350` in ms, and `--ease-*`. `app.css` gives the reason beside them: a
+sweep of thousands of uses can be checked by eye. A theme may still give a step
+another value. `--hair-2` was not folded in, and the **Shadow** item is not
+built: the five `--shadow-*` tokens are still colours, so a whole `box-shadow`
+value in one breaks every rule that uses it.
 
 - **Spacing.** An ordinal scale, `--space-1` to `--space-8`, deliberately not
   named after pixel values, so a theme can retune the rhythm rather than
@@ -720,6 +738,12 @@ section.
 
 ### 9.3 How it lands: a ratchet, not a project
 
+**Superseded in part (noted 2026-12-22).** The new categories have a guard of
+their own, `guards/measureFloor.ts`, with `measure-floor-baseline.json`.
+`tokenFloor.ts` still counts colour and font only. Both block. The reduction
+was done as one sweep rather than over months: one spacing use is left in the
+baseline.
+
 `guards/tokenFloor.ts` is already a ratchet over `token-floor-baseline.json`
 whose counts may only fall, and it took colour from components full of
 literals to zero. The same tool takes the new categories: the baseline is set
@@ -731,6 +755,9 @@ this is months of small reductions, not a migration anything waits on. No
 release is blocked by it, and no part of it is urgent.
 
 ### 9.4 Atlas II stops being the floor
+
+**Done (#1780, #1782).** The next paragraph is the plan as written; the two
+"is done" notes after it say what holds now.
 
 Today `:root, [data-void]` *is* Atlas II. Once the scales exist, Atlas's
 values move into `[data-theme="atlas"]` like any other theme's, the floor
@@ -769,6 +796,10 @@ release path itself is a separate decision, recorded when it is designed; this
 one only makes it possible.
 
 ### Order of work
+
+**Done, in a different order (noted 2026-12-22).** Step 2 is a separate guard
+and it blocks (9.3). The sweep covered steps 3 to 5 together, and step 6 is
+done (9.4). The shadow item of 9.1 is what remains.
 
 1. Add the scales to `app.css` with Atlas II's current values, so nothing
    changes on screen.
