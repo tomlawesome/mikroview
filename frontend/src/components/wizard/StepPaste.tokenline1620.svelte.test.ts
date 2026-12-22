@@ -83,6 +83,9 @@ function commands(): SetupCommandsResponse {
 const norm = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim()
 
 beforeEach(() => {
+  // The token is dated 2026-09-27 and lives 15 minutes: stand inside it.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+  vi.setSystemTime(new Date('2026-09-27T14:05:00Z'))
   vi.mocked(fetchEvents).mockResolvedValue({ events: [], hasMore: false, cursorEvicted: false, windowStart: '', serverTime: '' })
   wizardState.reset()
   wizardRun.reset()
@@ -102,6 +105,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   wizardState.reset()
   wizardRun.reset()
   vi.clearAllMocks()
