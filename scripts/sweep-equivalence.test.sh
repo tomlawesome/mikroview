@@ -18,7 +18,6 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$HERE/sweep-equivalence.py"
 fails=0
-fail=0
 
 TMP="$(mktemp -d)"
 trap cleanup EXIT
