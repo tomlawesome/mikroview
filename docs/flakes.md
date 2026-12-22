@@ -153,11 +153,6 @@ and are not the 60-day rule above going unapplied.
 
 - 2026-12-04 · ea2a6ed5 (batch-a into dev MR !1363) · pipeline 6419, `gate:scenarios 3/4` retry (job 77484), chromium · `live-journey.mjs:99 locator.waitFor: Timeout 30000ms exceeded … waiting for locator('.page.wiz') to be detached`; the page stayed as `.page.wiz.live`. The first run on the same commit (job 77384) passed it. First sighting.
 
-## live-waterfall: the cap band has no carriers on first read
-
-- 2026-12-08 · cb1023fe (chore/1525-live-helpers) · local `scripts/gate-local.sh --shards 4`, Chromium, shard 4/4 · `at most 8 carriers render per band -- got 0`. `live-waterfall.mjs` waits for the `ether6 → bridge6` band and then counts its `.carrier-hit` marks once, with no wait for the marks themselves. Passed in the next full run, at e0a1a00b, which changes only `live-engine-room.mjs`.
-- 2026-12-15 · c776d882 (dev, v0.8.0 promotion !1424) · pipeline of !1424, job 90235 · the same count taken once with no wait for the marks, now on Firefox. Second sighting; fixed on fix/v080-engine-scenarios (#1735).
-
 ## CityHosts.test.ts: "dismisses a host through the register, with no reason needed" times out (20 s)
 
 - 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `test:frontend` (job 88187) · `Test timed out in 20000ms` (CityHosts.test.ts:435); 1 of 5,559 failed, the run took 1,004 s on a host at load about 37 on 32 cores. Both retries (jobs 88343 and 88357) passed it on the same commit. First sighting.
