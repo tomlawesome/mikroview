@@ -239,9 +239,11 @@ type Opts struct {
 	LogLevel string
 	// FileSizeLimit, if above zero, starts the process with that many
 	// bytes as its largest writable file (RLIMIT_FSIZE), so a write of
-	// anything bigger fails with "file too large". The test that sets it
-	// must not call t.Parallel: the limit is lowered in this process for
-	// the instant of the fork and restored straight after.
+	// anything bigger fails with "file too large". The limit is set
+	// by prlimit (util-linux), which then becomes the program, never in
+	// this process: lowered here, even for an instant, it could catch the
+	// go command's own test log and fail the whole package after every
+	// test had passed (#1739).
 	FileSizeLimit uint64
 }
 
@@ -500,15 +502,14 @@ func startOnce(t *testing.T, o Opts) (*app, error) {
 	cmd.Stdout = a.out
 	cmd.Stderr = a.out
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	restore := func() {}
 	if o.FileSizeLimit > 0 {
-		var old syscall.Rlimit
-		must(t, syscall.Getrlimit(syscall.RLIMIT_FSIZE, &old))
-		must(t, syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: o.FileSizeLimit, Max: old.Max}))
-		restore = func() { _ = syscall.Setrlimit(syscall.RLIMIT_FSIZE, &old) }
+		// "N:" sets the soft limit and leaves the hard one alone.
+		limited := exec.Command("prlimit", fmt.Sprintf("--fsize=%d:", o.FileSizeLimit), cmd.Path)
+		limited.Dir, limited.Env, limited.SysProcAttr = cmd.Dir, cmd.Env, cmd.SysProcAttr
+		limited.Stdout, limited.Stderr = cmd.Stdout, cmd.Stderr
+		cmd = limited
 	}
 	err := cmd.Start()
-	restore()
 	if err != nil {
 		t.Fatalf("starting the binary: %v", err)
 	}
