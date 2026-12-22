@@ -44,6 +44,7 @@ beforeEach(() => {
   authState.state = 'authenticated'
   authState.role = 'admin'
   appState.initialLoadDone = false
+  appState.fetchFailed = false
   appState.devices = []
   // A ledger that has answered, with nothing marked: the wizard would open
   // for an admin whose list is empty.
@@ -55,6 +56,7 @@ afterEach(() => {
   wizardJourney.end()
   wizardState.reset()
   appState.initialLoadDone = false
+  appState.fetchFailed = false
   appState.devices = []
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -90,5 +92,16 @@ describe('WizardJourney: a slow device list does not open the wizard (#1578 A2-R
     appState.initialLoadDone = true
     await tick()
     expect(wizardState.open).toBe(false)
+  })
+
+  // R1 (review follow-up): a load that failed also settles initialLoadDone,
+  // with the list left empty without being so.
+  it('does not open the wizard when the device list failed to load, and the door still comes down', async () => {
+    await mountPending()
+    appState.fetchFailed = true
+    appState.initialLoadDone = true
+    await tick()
+    expect(wizardState.open).toBe(false)
+    expect(wizardJourney.pending).toBe(false)
   })
 })

@@ -3844,6 +3844,102 @@ describe('the boundary card and the declare path (round 49, #1016)', () => {
     expect(container.textContent).not.toContain('refused')
   })
 
+  // #1578 R2: a write on boundary A that answers after the card has moved to
+  // boundary B says nothing on B's card, and does not close it.
+  function gatedWrites() {
+    let release!: (ok: boolean) => void
+    const gate = new Promise<boolean>((r) => (release = r))
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (!url.includes('/api/coverage/declarations')) return new Response('{}', { status: 404 })
+      if (method === 'GET') {
+        return new Response(JSON.stringify({ declarations: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      const key = decodeURIComponent(url.split('/').pop()!)
+      if (await gate) {
+        return new Response(JSON.stringify({ key, reason: 'noise', declaredBy: 'alex', declaredAt: '2026-09-01T14:20:00Z' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response(`${key} refused`, { status: 500, headers: { 'Content-Type': 'text/plain' } })
+    })
+    return release
+  }
+  const openHalf = (container: HTMLElement, n: number) => {
+    container.querySelectorAll('.cov-g')[n].dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    flushSync()
+    return container.querySelector<HTMLElement>('.card')!
+  }
+
+  it('a declaration on A that fails after the card moved to B shows no error on B (#1578 R2)', async () => {
+    guestDark()
+    const release = gatedWrites()
+    const { container } = render(Topography)
+    flushSync()
+    const go = openDeclareForm(container, 'noise')
+    const aTitle = container.querySelector('.card')!.querySelector('.pin')?.parentElement?.textContent
+    go.click()
+    container.querySelector<HTMLButtonElement>('.card .form .no')!.click()
+    flushSync()
+    const b = openHalf(container, 1)
+    expect(b.querySelector('.pin')?.parentElement?.textContent).not.toBe(aTitle)
+    release(false)
+    await settle()
+    expect(container.querySelector('.card')?.textContent).not.toContain('refused')
+  })
+
+  it('a declaration on A that works after the card moved to B leaves B open (#1578 R2)', async () => {
+    guestDark()
+    const release = gatedWrites()
+    const { container } = render(Topography)
+    flushSync()
+    openDeclareForm(container, 'noise').click()
+    container.querySelector<HTMLButtonElement>('.card .form .no')!.click()
+    flushSync()
+    openHalf(container, 1)
+    release(true)
+    await settle()
+    expect(container.querySelector('.card')).not.toBeNull()
+  })
+
+  it('an undeclare on A that fails after the card moved to B shows no error on B (#1578 R2)', async () => {
+    guestDark()
+    coverageState.declarations = [
+      { key: 'bridge4|ether1', reason: 'noise', declaredBy: 'alex', declaredAt: '2026-09-01T14:20:00Z' },
+      { key: 'ether1|bridge4', reason: 'noise', declaredBy: 'alex', declaredAt: '2026-09-01T14:20:00Z' },
+    ]
+    const release = gatedWrites()
+    const { container } = render(Topography)
+    flushSync()
+    openCard(container)
+    container.querySelector<HTMLButtonElement>('.card .acts button.hot')!.click()
+    flushSync()
+    openHalf(container, 1)
+    release(false)
+    await settle()
+    expect(container.querySelector('.card')?.textContent).not.toContain('refused')
+  })
+
+  it('an undeclare on A that works after the card moved to B leaves B open (#1578 R2)', async () => {
+    guestDark()
+    coverageState.declarations = [
+      { key: 'bridge4|ether1', reason: 'noise', declaredBy: 'alex', declaredAt: '2026-09-01T14:20:00Z' },
+      { key: 'ether1|bridge4', reason: 'noise', declaredBy: 'alex', declaredAt: '2026-09-01T14:20:00Z' },
+    ]
+    const release = gatedWrites()
+    const { container } = render(Topography)
+    flushSync()
+    openCard(container)
+    container.querySelector<HTMLButtonElement>('.card .acts button.hot')!.click()
+    flushSync()
+    openHalf(container, 1)
+    release(true)
+    await settle()
+    expect(container.querySelector('.card')).not.toBeNull()
+  })
+
   it('sends one undeclare when undeclare is fired again before the first answers (#1521)', async () => {
     guestDark()
     coverageState.declarations = [
