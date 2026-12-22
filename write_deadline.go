@@ -18,13 +18,29 @@ import (
 // missing from that list, so the whole prefix is covered instead).
 const slowAuthPrefix = "/api/auth/"
 
-// slowAuthWriteDeadline gives requests under slowAuthPrefix d to write their
+// slowAuthPaths are the routes outside slowAuthPrefix whose handler runs
+// Argon2id too (#1578): an admin's password re-check, or the router-backup
+// vault's passphrase. isDeviceEnrolmentPath covers the one with an {id}. A
+// new route that checks a password belongs here.
+var slowAuthPaths = map[string]bool{
+	"/api/config/editor/open":        true,
+	"/api/droplist/key":              true,
+	"/api/router-backups/passphrase": true,
+	"/api/router-backups/unlock":     true,
+	"/api/settings/history/files":    true,
+	"/api/settings/router-backups":   true,
+	"/api/tokens":                    true, // gauntlet's own: minting a token
+}
+
+// slowAuthWriteDeadline gives requests isSlowAuthPath names d to write their
 // reply, set before next runs; every other request keeps the server's
-// WriteTimeout. Method-agnostic: a method the route does not serve is
-// answered at once by the mux, so the longer deadline costs nothing.
+// WriteTimeout. Method-agnostic: any other method on such a path answers
+// quickly, so the longer deadline costs nothing.
 func slowAuthWriteDeadline(next http.Handler, d time.Duration) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if isSlowAuthPath(r.URL.Path) {
+		// The escaped form as well: a device id may hold a "/", sent as
+		// %2F, which ServeMux still matches as one {id} segment.
+		if isSlowAuthPath(r.URL.Path) || isSlowAuthPath(r.URL.EscapedPath()) {
 			if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(d)); err != nil {
 				// Only a ResponseWriter that does not support deadlines
 				// fails here; the request then keeps the server default.
@@ -36,5 +52,16 @@ func slowAuthWriteDeadline(next http.Handler, d time.Duration) http.Handler {
 }
 
 func isSlowAuthPath(path string) bool {
-	return strings.HasPrefix(path, slowAuthPrefix)
+	return strings.HasPrefix(path, slowAuthPrefix) || slowAuthPaths[path] || isDeviceEnrolmentPath(path)
+}
+
+// isDeviceEnrolmentPath reports whether path is /api/devices/{id}/enrolment
+// with {id} one non-empty segment.
+func isDeviceEnrolmentPath(path string) bool {
+	rest, ok := strings.CutPrefix(path, "/api/devices/")
+	if !ok {
+		return false
+	}
+	id, ok := strings.CutSuffix(rest, "/enrolment")
+	return ok && id != "" && !strings.Contains(id, "/")
 }

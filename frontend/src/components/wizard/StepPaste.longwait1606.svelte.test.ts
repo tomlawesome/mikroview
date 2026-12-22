@@ -257,7 +257,10 @@ describe('#1606: the Reroll round trip from the long-wait box', () => {
     expect(mintEnrolment).toHaveBeenCalledTimes(1)
     expect(document.querySelector('pre.script')?.textContent).toContain(NEW_LINE)
     expect(tokenLine()).toContain(`Token good until ${formatHM(NEW_EXPIRY, '')} (15 minutes)`)
-    expect(document.body.innerHTML).not.toContain(OLD_TOKEN)
+    // The whole page's markup, so a token left in an attribute counts too.
+    const markup = new XMLSerializer().serializeToString(document.body)
+    expect(markup).toContain('Token good until')
+    expect(markup).not.toContain(OLD_TOKEN)
     expect(body()).not.toMatch(/expired/i)
   })
 

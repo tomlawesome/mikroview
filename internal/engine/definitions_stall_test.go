@@ -23,12 +23,10 @@ import (
 // store's public API is driven changed.
 //
 // TestUpsertExpectationDoesNotBlockOnAStuckBackend reuses
-// stallingSaveBackend (state_test.go, same package) rather than
-// redeclaring an equivalent type -- see this issue's brief. That type
-// does not track whether a Save's context carried a deadline, so
+// persisttest.StallingBackend rather than redeclaring an equivalent type.
+// That type does not track whether a Save's context carried a deadline, so
 // TestUpsertExpectationSaveCarriesADeadline below declares its own small
-// backend for that one property instead of extending a type this file is
-// not allowed to touch.
+// backend for that one property.
 
 // stallingDeadlineBackend blocks every Save call until released, and
 // reports whether the context it was given ever carried a deadline --
