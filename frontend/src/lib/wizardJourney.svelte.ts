@@ -113,13 +113,22 @@ class WizardJourneyState {
    * run onto it, 'app' when the journey should run onto the app itself
    * (#1573), and 'release' when there is no journey: nothing was armed,
    * or reduced motion's crossfade takes the door down. */
-  decide(): 'play' | 'app' | 'release' {
+  decide(listLoaded = true): 'play' | 'app' | 'release' {
     if (!this.pending) return 'release'
     this.pending = false
     // The wizard is an admin's (Wizard.svelte's own auto-launch is gated
     // the same way): the ledger is readable by every account, so its
     // answer alone would launch it for a viewer.
-    if (!authState.isAdmin || !wizardState.wouldAutoLaunch(appState.devices.length > 0)) {
+    // A device list that has not loaded is not an empty one (#1578): past
+    // the wait with no list the door goes without launching, and the
+    // wizard's own auto-launch (Wizard.svelte, which also waits for the
+    // list) opens it if the list then arrives empty. The slot is not
+    // spent here, so only one of the two can launch it.
+    if (
+      !authState.isAdmin ||
+      !listLoaded ||
+      !wizardState.wouldAutoLaunch(appState.devices.length > 0)
+    ) {
       if (reducedMotion()) {
         // The same short crossfade: the held door fades over the app
         // standing under it, then comes down.
