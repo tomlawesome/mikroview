@@ -600,7 +600,7 @@ release_readiness:
     - apk add --no-cache git python3 >/dev/null
     - !reference [.git_safe, before_script]
   script:
-    - git fetch --quiet --tags origin "+refs/heads/$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" "+refs/heads/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+    - git fetch --quiet --tags origin "+refs/heads/$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" "+refs/heads/main:refs/remotes/origin/main" "+refs/heads/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
     - git checkout --quiet --detach "$CI_COMMIT_SHA"
     - python3 scripts/release-readiness.py --target "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" --remote origin
 
@@ -888,9 +888,6 @@ lint:script-tests:
     - bash scripts/routeros-chr-paste.test.sh
     - bash scripts/ci-key-jobs-install-nothing.test.sh
     - bash scripts/ci-trivy-db-download.test.sh
-    # #1550: the allow file in the shape the private-details hook accepts,
-    # checked by the hook's own allow-shape.awk (fetched from ai/agent-config
-    # at a pinned commit) against the mounted rules' ids.
     - node --test scripts/jscpd-baseline.test.mjs
 
 lint:go:
@@ -3981,6 +3978,9 @@ renovate:notices:
       done <renovate-branches.txt
       exit "$failed"
   artifacts:
+    # Kept when one branch's build failed (the job still ends red), so the
+    # other branches' finished output is not lost.
+    when: always
     paths:
       - notices/
     expire_in: 1 day
