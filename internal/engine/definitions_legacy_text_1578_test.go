@@ -58,7 +58,10 @@ func legacyStore1578(t *testing.T, mutateOnDisk func(string) string) *Definition
 	if err != nil || !ok {
 		t.Fatalf("legacy entry not readable (ok=%v err=%v); the seed is wrong", ok, err)
 	}
-	_ = got
+	// Without this, a seed the loader had cleaned would pass every test.
+	if err := watchlist.ValidateEntry(got); !errors.Is(err, watchlist.ErrInvalidText) {
+		t.Fatalf("the reloaded entry holds no refused text (ValidateEntry: %v); the seed is wrong: %+v", err, got)
+	}
 	return s2
 }
 
