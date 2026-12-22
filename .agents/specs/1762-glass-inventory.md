@@ -3,6 +3,8 @@
 ai/glass ADR-0008 step M1. Read at feat/1761-switch f1f3257be (the Glass batch with #1761). The lift (G3) and the
 hook design (M2) read this file. Nothing here was built or run.
 
+(noted 2026-12-22) This file is a snapshot of the tree before the lift, kept as written. Today glass_backup.go, docs/glass-theme.md, docs/decisions/glass-seams.md and .agents/specs/1692-glass-leg.md no longer exist, and the entries that map those files, or say what moved or was renamed, describe a tree that is gone. The audit records `.agents/reviews/2026-12-13-glass-1-record.md` to `2026-12-15-glass-4-record.md` are in the tree, so finding 8 below ("stay on the feature branch") no longer holds.
+
 ## Method and classes
 
 Every tracked file matching `glass`, `--gx-` or `data-glass` (case-insensitive) in the whole tree, plus the files
