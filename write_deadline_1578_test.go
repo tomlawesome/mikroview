@@ -19,6 +19,7 @@ import "testing"
 //	POST   /api/config/editor/open          internal/api/configeditor.go:268 (handleConfigEditorOpen)
 //	POST   /api/router-backups/unlock       internal/api/routerbackupslock.go:409 (Vault.Unlock)
 //	POST/DELETE/PUT /api/router-backups/passphrase   routerbackupslock.go (set, remove, change)
+//	POST   /api/tokens                      gauntlet's own handler (minting a token)
 func TestWriteDeadlinePasswordCheckingRoutesOutsideAuth1578(t *testing.T) {
 	t.Parallel()
 	for _, p := range []string{
@@ -29,6 +30,7 @@ func TestWriteDeadlinePasswordCheckingRoutesOutsideAuth1578(t *testing.T) {
 		"/api/config/editor/open",
 		"/api/router-backups/unlock",
 		"/api/router-backups/passphrase",
+		"/api/tokens",
 	} {
 		if !isSlowAuthPath(p) {
 			t.Errorf("isSlowAuthPath(%q) = false, want true: its handler runs Argon2id", p)
@@ -62,6 +64,7 @@ func TestWriteDeadlineUnrelatedRoutesKeepServerDefault1578(t *testing.T) {
 		"/api/router-backups/unlockx",
 		"/api/router-backups/unlock/extra",
 		"/api/router-backups/passphrases",
+		"/api/tokens/abc123",
 		"/api/devices/abc123/enrolments",
 		"/api/devices/enrolment",
 		"/x/api/droplist/key",
