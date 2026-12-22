@@ -3,7 +3,8 @@
 Status: Water paused 2026-12-12; see Decision 8. Decisions 1-5 and 7
 stand, as amended by Decision 9 (2026-12-20): the root attribute is always
 set, Atlas II included (Decision 1), and the floor carries scales as well as
-colours (Decision 3).
+colours (Decision 3). Glass has since left this tree for a package of its own;
+the note under Decision 3 says what that changed.
 
 Date: 2026-12-12. Issue #492. The owner's instruction the same day: "We
 should focus on building water first." Water was approved at its
@@ -96,6 +97,15 @@ built, until such a theme is.
 
 A theme lives in one folder, `frontend/src/themes/<id>/`: its token
 block, its captions, its scene styles and its drawn layers.
+
+**Superseded for Glass (noted 2026-12-22).** Glass moved to ai/glass and is
+installed as the package `@glass/mikroview` (ADR-0008 there, #1764, #1765).
+There is no `frontend/src/themes/glass/` here: every `themes/glass/` path in
+Decisions 7 and 8 now names a file of that package's source. The app finds
+packs through `virtual:theme-packs`. `frontend/src/themes/pack.ts` is the
+contract a pack is written to, set out in
+`.agents/specs/1763-theme-pack-contract.md`, and a pack's `load()` returns the
+drawn parts of `themes/parts.ts`. Atlas II and Water are still built in.
 
 ## Decision 4 — the pillars every theme keeps
 
