@@ -1733,6 +1733,11 @@
    * explaining why, which is nobody's intent. */
   let declareBoth = $state(true)
   let declareBusy = $state(false)
+  /** A refusal from the last declare or undeclare on this card (#1578). The
+   * store clears its own error at the start of every write, so the second
+   * direction's success wiped the first's refusal; this keeps it, outside
+   * the form so it survives the card turning quiet or dark again. */
+  let boundaryError = $state<string | null>(null)
 
   const reverseKey = (from: string, to: string) => `${to}|${from}`
 
@@ -1844,6 +1849,7 @@
     // rule as the city, where a pinned wall outranks a hovered one.
     if (cardPinned) return
     coverageState.error = null
+    boundaryError = null
     declareReason = coverageState.byKey.get(e.key)?.reason ?? ''
     declareBoth = true
     cardPinned = false
@@ -1865,6 +1871,7 @@
     cardGrace.hold()
     boundaryCard = null
     cardPinned = false
+    boundaryError = null
   }
 
   /* ---------------- where the card floats ---------------- */
@@ -2489,8 +2496,13 @@
     // names it: the declaration is about the boundary, and a rule
     // arriving later then lands on a gap already accounted for.
     // Every direction is tried even after a refusal, as the city does.
+    boundaryError = null
     let ok = true
-    for (const key of declareKeys()) ok = (await coverageState.declare(key, reason)) && ok
+    for (const key of declareKeys()) {
+      if (await coverageState.declare(key, reason)) continue
+      ok = false
+      boundaryError = coverageState.error ?? boundaryError
+    }
     declareBusy = false
     if (ok) closeBoundary()
   }
@@ -2499,8 +2511,13 @@
     const c = boundaryCard
     if (!c || declareBusy) return
     declareBusy = true
+    boundaryError = null
     let ok = true
-    for (const key of [c.key, reverseKey(c.from, c.to)]) if (coverageState.byKey.has(key)) ok = (await coverageState.undeclare(key)) && ok
+    for (const key of [c.key, reverseKey(c.from, c.to)]) {
+      if (!coverageState.byKey.has(key) || (await coverageState.undeclare(key))) continue
+      ok = false
+      boundaryError = coverageState.error ?? boundaryError
+    }
     declareBusy = false
     if (ok) closeBoundary()
   }
@@ -7553,15 +7570,16 @@
             <input type="checkbox" bind:checked={declareBoth} />
             both directions
           </label>
-          {#if coverageState.error}
-            <FailureLine verb="load" thing="the coverage" said={coverageState.error} />
-          {/if}
           <div class="btns">
             <button type="button" class="go" disabled={declareBusy || !declareReason.trim()} onclick={submitDeclaration}>Declare</button>
             <button type="button" class="no" onclick={closeBoundary}>cancel</button>
             <span class="who">as {authState.username}</span>
           </div>
         </div>
+      {/if}
+
+      {#if boundaryError}
+        <FailureLine verb="load" thing="the coverage" said={boundaryError} />
       {/if}
 
       <div class="acts">
