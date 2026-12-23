@@ -121,6 +121,12 @@ def job(name):
         j = merged
     return j
 
+# #1797: the secret scan reads the whole history, and its limit counts the
+# fetch too. The 5 minutes it would inherit failed clean scans on a busy runner.
+check(job("security:gitleaks").get("timeout") == "15m", "the secret scan has 15 minutes, not the landing check's 5",
+      "got %s" % job("security:gitleaks").get("timeout"))
+check(str(job("security:gitleaks").get("variables", {}).get("GIT_DEPTH")) == "0", "the secret scan still reads the whole history")
+
 # ---- evaluating rules -------------------------------------------------------
 def make_eval(vars_):
     def V(n):
@@ -188,6 +194,22 @@ for target in ("batch-a", "batch-b"):
         for n in running:
             check("needs" in job(n), "%s %s has explicit needs:" % (tag, n),
                   "no needs: key, so it waits for every earlier stage")
+
+# ai/mikroview#1794 (item 6): no pipeline another project starts. No job, workflow
+# rule or job rule here mentions one: not the `pipeline` or `parent_pipeline`
+# source, not an upstream project or pipeline variable, not a `trigger:` job, and
+# no job or template left over from the retired pack-check pipeline.
+import json
+FOREIGN = re.compile(r'CI_UPSTREAM|CI_PIPELINE_SOURCE\s*(==|!=|=~)\s*["\']?/?(parent_)?pipeline\b|["\'](parent_)?pipeline["\']\s*==|pack-check:|\.pack-check\b|\.pack_check_job')
+def mentions(label, node):
+    hit = FOREIGN.search(json.dumps(node, default=str))
+    check(not hit, "%s names no pipeline another project started" % label, hit.group(0) if hit else "")
+mentions("the workflow rules", doc.get("workflow", {}))
+for n, v in doc.items():
+    if isinstance(v, dict) and n not in ("variables", "workflow", "default"):
+        mentions("%s (rules, needs and the rest of the job)" % n, v)
+        check("trigger" not in v, "%s is not a trigger job" % n)
+check(not any(re.match(r"\.?pack[-_]check", str(k)) for k in doc), "no job or template is named for pack-check")
 
 sys.exit(1 if fails else 0)
 PY

@@ -892,7 +892,11 @@ lint:script-tests:
     - bash scripts/ci-key-jobs-install-nothing.test.sh
     - bash scripts/ci-trivy-db-download.test.sh
     - bash scripts/publish-channel-overtaken.test.sh
+    - bash scripts/pack-check.test.sh
+    - bash scripts/run-scenarios.test.sh
+    - bash scripts/skin-app-tests.test.sh
     - node --test scripts/jscpd-baseline.test.mjs
+    - node --test scripts/pack-override.test.mjs
 
 lint:go:
   stage: lint
@@ -2949,10 +2953,13 @@ security:gitleaks:
   # it has to keep covering.
   #
   # A fast check (ai/agent-infra#113): it is one of the few jobs that runs on
-  # the push to dev, with the 5 minute timeout from .dev-landing-check. Its
-  # own rules otherwise stay .dev_or_mr's, minus that anchor's dev-landing
-  # skip, which would switch it off on that push.
+  # the push to dev. Not with .dev-landing-check's 5 minute timeout: that
+  # counts the fetch of the whole history as well, and on a busy runner it
+  # failed scans that had finished clean (#1797). Its own rules otherwise stay
+  # .dev_or_mr's, minus that anchor's dev-landing skip, which would switch it
+  # off on that push.
   extends: .dev-landing-check
+  timeout: 15m
   rules:
     - !reference [.dev-landing-check, rules]
     - !reference [.catchup-check, job_rule]
