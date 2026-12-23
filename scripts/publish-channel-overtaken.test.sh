@@ -102,7 +102,7 @@ run() {
 }
 retagged() { grep -q 'imagetools create' "$LOG"; }
 no_retag() { retagged && bad "$1: retagged" || ok "$1: retags nothing"; }
-says() { printf '%s' "$OUT" | grep -qi -- "$2" && ok "$1: says '$2'" || bad "$1: output lacks '$2'"; }
+says() { printf '%s' "$OUT" | grep -i -- "$2" >/dev/null && ok "$1: says '$2'" || bad "$1: output lacks '$2'"; }
 order() { # a check ran before the head check (git ls-remote)
   n="$(grep -n "$2" "$LOG" | head -1 | cut -d: -f1)"
   g="$(grep -n 'git ls-remote' "$LOG" | head -1 | cut -d: -f1)"

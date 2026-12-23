@@ -3393,7 +3393,7 @@ publish:channel:
         # ls-remote matches by suffix (zz/refs/heads/preview would match too),
         # so keep only the line for exactly this branch's ref.
         head="$(printf '%s\n' "$refs" | awk -v r="refs/heads/$CI_COMMIT_BRANCH" '$2 == r { print $1 }')"
-        if ! printf '%s\n' "$head" | grep -Eqx '[0-9a-f]{40}'; then
+        if ! printf '%s\n' "$head" | grep -Ex '[0-9a-f]{40}' >/dev/null; then
           echo "publish:channel: the head of $CI_COMMIT_BRANCH could not be read -- publishing nothing" >&2
           exit 1
         fi
