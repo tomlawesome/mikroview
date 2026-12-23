@@ -1798,12 +1798,12 @@ bundler actually emitted into the shipped JavaScript and service worker.
 Build-time-only tooling (Vite, TypeScript, Playwright, Vitest) is
 deliberately absent -- none of it reaches the artefact.
 
-### @glass/engine 0.1.1 — SEE LICENSE IN LICENSE
+### @glass/engine 0.3.0 — SEE LICENSE IN LICENSE
 
 _This project's own package, under a proprietary licence: not open source, and
 not redistributable on open-source terms. Its licence travels with the package._
 
-### @glass/mikroview 0.1.1 — SEE LICENSE IN LICENSE
+### @glass/mikroview 0.3.0 — SEE LICENSE IN LICENSE
 
 _This project's own package, under a proprietary licence: not open source, and
 not redistributable on open-source terms. Its licence travels with the package._

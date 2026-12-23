@@ -16,6 +16,20 @@ rewritten.
 
 ## [Unreleased]
 
+### Changed
+
+- **The Glass theme moves to its version 0.3.0** (#492). There are 36
+  backgrounds to pick from, in four groups you open one at a time: Dark, Mid,
+  Light and Yours. Scrolling is smoother, and the picker shows its pictures
+  again. The built-in look is unchanged.
+
+### Fixed
+
+- **The Glass background controls work again after a server that never
+  answers** (#492). Saving, removing or reading your own picture now gives up
+  after a minute at most, where the controls used to stay locked until you
+  reloaded the page.
+
 ## [0.9.0] - 2026-12-18
 
 ### Added

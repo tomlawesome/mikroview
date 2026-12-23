@@ -6,25 +6,8 @@
 live-city-reach
 live-preferences-roam
 
-# Not flakes: these two fail every run, and are here because they cannot be
-# fixed from this repository. Both belong to the theme pack and are fetched at
-# its locked tag. Each checks that choosing the theme fetched its files by
-# matching request paths against a chunk-name prefix (`/assets/theme-glass-`
-# and friends) that the M4/M5 move stopped emitting -- the theme is now
-# bundled out of node_modules, so the names come from a different path. The
-# theme itself loads and applies: live-glass-ready's own "applied it without a
-# reload" check passes. ai/glass #32; fixed there on fix/32-asset-names, and
-# these two lines come out with the pack release that carries it.
-#
-# gate:scenarios:quarantined runs Chromium like every CI job (owner,
-# 2026-12-18: no Firefox or WebKit checks), but the theme leg is not on it, so
-# these two prove nothing there. That is accepted rather than worked around:
-# the job blocks nothing.
-live-glass-ready
-live-glass-themechoice
-
-# The theme pack's stream-scroll scenario, out for the same reason: it kills
-# the browser tab on this runner and cannot be fixed from here. Twice out of
+# Not a flake: the theme pack's stream-scroll scenario kills the browser tab
+# on this runner and cannot be fixed from here. Twice out of
 # twice on this branch (pipelines 7736 and 7760, both `gate:scenarios 2/4`),
 # the tab died inside the scenario's own layer-measuring helper, which loads
 # the page again and again and reads the compositor layer tree each time. It
