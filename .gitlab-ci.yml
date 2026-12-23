@@ -883,6 +883,8 @@ lint:script-tests:
     - bash scripts/ci/install-go.test.sh
     - bash scripts/ci/renovate-notices-commit.test.sh
     - bash scripts/ci/renovate-branch-guard.test.sh
+    - node --test scripts/ci/renovate-content-check.test.mjs
+    - bash scripts/ci/renovate-notices-build.test.sh
     - bash scripts/live-cleanup-wait.test.sh
     - bash scripts/live-stop.test.sh
     - bash scripts/live-feed.test.sh
@@ -3963,7 +3965,9 @@ renovate:run:
 #
 #   renovate:run             holds the token; edits files only
 #   renovate:notices         no bot token, no environment, no cache: builds each
-#                            renovate/ npm branch and keeps its notices file
+#                            renovate/ npm branch and keeps its notices file.
+#                            Branch code runs as another user, with none of the
+#                            job's variables (scripts/ci/renovate-notices-build.sh)
 #   renovate:notices-commit  holds the token; runs only git and shell, in a
 #                            digest-pinned minimal image, and commits that one
 #                            file (scripts/ci/renovate-notices-commit.sh)
@@ -3987,43 +3991,18 @@ renovate:notices:
     GIT_DEPTH: 0
   script:
     - bash scripts/ci/install-go.sh /usr/local .go-toolchain-cache
-    - |
-      set -eu
-      export PATH="/usr/local/go/bin:$PATH"
-      # Read-only: the job's own checkout credentials fetch the branches;
-      # nothing here pushes, and the only output is notices/.
-      git fetch --quiet origin '+refs/heads/dev:refs/remotes/origin/dev'
-      git ls-remote origin 'refs/heads/renovate/*' |
-        awk 'index($2, "refs/heads/renovate/") == 1 { print substr($2, 12) }' >renovate-branches.txt
-      mkdir -p notices
-      failed=0
-      while IFS= read -r branch; do
-        [ -n "$branch" ] || continue
-        git fetch --quiet origin "+refs/heads/$branch:refs/remotes/origin/$branch"
-        tip="$(git rev-parse "refs/remotes/origin/$branch")"
-        # renovate/* is not protected, so a branch is built only when it is
-        # a dependency bump and nothing else (the guard script, from this
-        # trusted checkout, says why when it is not); then the only
-        # branch-controlled code is the dependencies themselves.
-        if ! reason="$(bash scripts/ci/renovate-branch-guard.sh refs/remotes/origin/dev "$tip")"; then
-          echo "$branch: not built: $reason"
-          continue
-        fi
-        echo "== $branch ($tip)"
-        work="$(mktemp -d)"
-        git worktree add --quiet --detach "$work" "$tip"
-        if (cd "$work" && npm --prefix frontend ci --ignore-scripts && node tools/licenses/generate-notices.mjs); then
-          key="$(printf '%s' "$branch" | sed 's|/|__|g')"
-          mkdir -p "notices/$key"
-          cp "$work/THIRD-PARTY-NOTICES.md" "notices/$key/THIRD-PARTY-NOTICES.md"
-          printf '%s\n' "$tip" >"notices/$key/TIP"
-        else
-          echo "$branch: notices could not be built"
-          failed=1
-        fi
-        git worktree remove --force "$work"
-      done <renovate-branches.txt
-      exit "$failed"
+    # The per-branch loop. It drops to the image's `node` user, with an emptied
+    # environment, before anything of a branch's runs (#1619). It writes the
+    # @glass registry settings itself, for the install alone: do not add
+    # .pack_registry here, which would leave the job token in a home directory.
+    # An exit of 2 means the drop does not hold on this runner.
+    - bash scripts/ci/renovate-notices-build.sh
+  # The script closes the checkout and the folders above it to other users, and
+  # opens them again itself. This is for a job that was cancelled or timed out:
+  # later jobs in the slot run as `node`. With nothing to put back it does
+  # nothing.
+  after_script:
+    - bash scripts/ci/renovate-notices-build.sh --restore
   artifacts:
     # Kept when one branch's build failed (the job still ends red), so
     # renovate:notices-commit can commit the branches that did build.

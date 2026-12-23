@@ -32,6 +32,10 @@ rewritten.
 
 ### Fixed
 
+- **Escape on the city map returns to the right place** (#1756). Pressing
+  Enter, or clicking, while the map was still moving made Escape come back to
+  a spot partway through that move. It now returns to where the map was
+  heading.
 - **Two failure messages say what failed** (#1784). When marking a boundary
   as quiet on purpose is refused, or taking that mark off, the map and the
   city now name the action. The city used to say nothing at all when taking
