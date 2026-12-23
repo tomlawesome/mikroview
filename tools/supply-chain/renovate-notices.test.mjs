@@ -185,7 +185,12 @@ describe("#1408: renovate:notices-commit (holds the token, runs no repository co
   });
 
   it("does not run when the artifact job is absent: no stray needs", () => {
-    assert.doesNotMatch(section(job(COMMIT), "needs"), /release_readiness/);
+    const needs = section(job(COMMIT), "needs");
+    assert.doesNotMatch(needs, /release_readiness/);
+    // Exactly one need: the notices artifact it commits, nothing else.
+    const entries = needs.split("\n").filter((l) => /^\s*-\s/.test(l));
+    assert.equal(entries.length, 1, `needs: ${needs}`);
+    assert.match(entries[0], /renovate:notices\b(?!-)/);
   });
 
   it("is never cut mid-push", () => {

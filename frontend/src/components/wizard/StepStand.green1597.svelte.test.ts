@@ -40,6 +40,7 @@ import { wizardState } from '../../lib/wizard.svelte'
 import { wizardRun } from '../../lib/wizardRun.svelte'
 import type { Device, SetupCommandsResponse, SetupStatus } from '../../lib/types'
 import StepStand from './StepStand.svelte'
+import Wizard from './Wizard.svelte'
 import { rowState } from '../../lib/wizardRun'
 
 function status(): SetupStatus {
@@ -226,5 +227,14 @@ describe('every finished wizard step is the one green (#1597)', () => {
     expect(st.cls).toBe('done')
     // Wizard.svelte writes the rail's --ink as var(--ink-<ink>)
     expect(`var(--ink-${st.ink})`).toMatch(GREEN)
+    // ...and the rendered rail row itself carries that green (a markup
+    // regression in Wizard.svelte would pass the rowState check alone).
+    const { container } = render(Wizard)
+    await tick()
+    const done = Array.from(container.querySelectorAll('nav.rail .step-row.done')) as HTMLElement[]
+    const tune = done.find((r) => r.textContent?.includes('Tag firewall rules'))
+    expect(tune, done.map((r) => r.textContent).join(' | ')).toBeTruthy()
+    expect(tune?.style.getPropertyValue('--ink')).toMatch(GREEN)
+    for (const r of done) expect(r.style.getPropertyValue('--ink'), r.textContent ?? '').toMatch(GREEN)
   })
 })
