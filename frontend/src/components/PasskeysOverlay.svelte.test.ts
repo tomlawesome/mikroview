@@ -3,7 +3,7 @@
 // AccountMenu's "Passkeys" overlay (#1250), cut to AuthenticatorOverlay's
 // pattern: list -> adding (name, then the browser prompt) -> codes (or
 // added-done when a factor already minted them) -> removing (password
-// confirm), plus the four unavailable copy blocks the design gives
+// confirm), plus the five unavailable copy blocks the design gives
 // verbatim.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -85,7 +85,7 @@ describe('a session that died mid-request (401) is routed to sign-in', () => {
   })
 })
 
-describe('the four unavailable copy blocks', () => {
+describe('the five unavailable copy blocks', () => {
   it('says why for status unset, and never fetches the list', async () => {
     authState.passkeyStatus = 'unset'
     render(PasskeysOverlay, { open: true })
@@ -106,6 +106,19 @@ describe('the four unavailable copy blocks', () => {
     render(PasskeysOverlay, { open: true })
 
     expect(await screen.findByText(/browsers only offer passkeys over https/i)).toBeTruthy()
+  })
+
+  it('says why for status host-refused, and never fetches the list', async () => {
+    authState.passkeyStatus = 'host-refused'
+    authState.passkeyOrigin = undefined
+    render(PasskeysOverlay, { open: true })
+
+    expect(await screen.findByText(/cannot be used for passkeys/i)).toBeTruthy()
+    expect(screen.getByText(/publicUrl/)).toBeTruthy()
+    expect(screen.getByText(/full domain name/i)).toBeTruthy()
+    expect(screen.getByText(/authenticator app works everywhere/i)).toBeTruthy()
+    expect(screen.queryByText(/passkeys live at/i)).toBeNull()
+    expect(fetchPasskeys).not.toHaveBeenCalled()
   })
 
   it('says why for a capable server at the wrong address for this browser', async () => {
