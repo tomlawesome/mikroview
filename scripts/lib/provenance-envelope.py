@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
 """Test fixture (#1789): prints one DSSE envelope line, as `cosign
 verify-attestation --type slsaprovenance1` does for a verified attestation.
