@@ -125,8 +125,9 @@ describe("#1798: only the two token jobs name the chr-bot environment", () => {
 });
 
 describe("#1798: the checks pass on a good file and each rule bites (scratch copies)", () => {
-  const real = readFileSync(REAL_CI, "utf8");
   const env = "  environment:\n    name: chr-bot\n    action: access\n";
+  // Without the declarations, so that each case adds only the ones it wants.
+  const real = readFileSync(REAL_CI, "utf8").replaceAll(env, "");
   const withEnv = (text, job) => text.replace(`\n${job}:\n`, `\n${job}:\n${env}`);
   const good = withEnv(withEnv(real, EXERCISE), WATCH);
   const dir = scratchDir("chr-token-");
@@ -140,7 +141,6 @@ describe("#1798: the checks pass on a good file and each rule bites (scratch cop
   const sum = (r) => Object.values(ours(r)).flat();
 
   it("passes with both environments declared and nothing else using the token", () => {
-    // If the real file is already fixed this is the real file; either way it must be clean.
     assert.deepEqual(sum(check(variant(good))), []);
   });
 

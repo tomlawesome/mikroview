@@ -58,7 +58,11 @@ image".
 - GitLab CI/CD variables: `GITHUB_MIRROR_SSH_KEY` (file, protected, Environment scope
   `github-mirror` -- set by the owner; only `sync:mirror-to-github` declares
   that environment, #1614),
-  `MIRROR_TO_GITHUB` (protected) and `GITLAB_MR_TOKEN`.
+  `MIRROR_TO_GITHUB` (protected) and `GITLAB_MR_TOKEN` (protected). Only
+  `chr-exercise:run` and `chr-watch:run` use the last one, and only they declare
+  the `chr-bot` environment, so the owner can set its Environment scope to
+  `chr-bot` (#1798). Set it once those declarations are on `dev`: before that,
+  both jobs would lose the token.
 
 ## Issues and merge requests
 
@@ -133,7 +137,7 @@ protected, masked and scoped to `renovate-bot`. `GITHUB_COM_TOKEN`, if it is
 set, should get the same scope: nothing in this repository reads it except
 Renovate itself, so `renovate:run` is its only user. What the scope cannot
 take from `renovate:notices` is every other variable a protected pipeline
-carries: `GITLAB_MR_TOKEN`, and the job token (`CI_JOB_TOKEN`, which
+carries: `GITLAB_MR_TOKEN` until it has a scope of its own (#1798), and the job token (`CI_JOB_TOKEN`, which
 `CI_REGISTRY_PASSWORD` repeats under another name). `MIRROR_TO_GITHUB` is
 there too, but it is a flag, not a secret.
 
