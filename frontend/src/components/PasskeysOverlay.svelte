@@ -403,9 +403,10 @@
           {:else if unavailableReason === 'host-refused'}
             <p>
               The host name in <code>publicUrl</code> cannot be used for passkeys. Browsers need a
-              full domain name, such as <code>mikroview.example.com</code>, not a single word like
-              <code>nas</code>. Set it in your config (or <code>MIKROVIEW_PUBLIC_URL</code>) to an
-              https address with one and restart. Your authenticator app works everywhere, IP
+              full domain name, such as <code>mikroview.example.com</code>: not a single word like
+              <code>nas</code>, no dot at the end, and any accented or non-Latin letters in their
+              <code>xn--</code> form. Set it in your config (or <code>MIKROVIEW_PUBLIC_URL</code>)
+              to an https address with one and restart. Your authenticator app works everywhere, IP
               addresses included.
             </p>
           {:else}

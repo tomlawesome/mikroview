@@ -658,7 +658,7 @@ func (c *Config) validateOIDC(warn warnFunc) {
 // reached only by IP address, or with this unset entirely, keeps working
 // exactly as it does today; it simply cannot offer passkeys, in the
 // specific way each check below names. internal/api computes the actual
-// ready/unset/ip/insecure status a boot-time RP construction needs from
+// ready/unset/ip/insecure/host-refused status a boot-time RP construction needs from
 // the value this leaves behind -- this function's job stops at warning
 // the operator and leaving publicUrl in a state that value can trust.
 func (c *Config) validatePublicURL(warn warnFunc) {
