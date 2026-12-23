@@ -12,6 +12,7 @@
 // the record's load-bearing rules are unit-testable without rendering
 // anything.
 import type { Action, FlagTimeBucket, FlagType, HourTopBucket, TimeBucket } from './types'
+import { createSubscriber } from 'svelte/reactivity'
 import { ACTION_LABELS } from './actions'
 
 // The record's floor: "per-series scale, declared beside the series
@@ -120,11 +121,95 @@ export const FLAG_TYPE_SHORT_LABELS = Object.fromEntries(
   FLAG_TYPE_ORDER.map((t) => [t, FLAG_WORDING[t].short]),
 ) as Record<FlagType, string>
 
-// The one label lookup. A custom detection's type is its author's own
-// name for it -- the honest label, not a key the record could know -- so
-// a type the record does not hold comes back unchanged.
+// What the operator named their own detections, keyed by the definition id
+// a flag of theirs carries as its type (engine.newDefinitionID: 32 lowercase
+// hex characters; flagPalette.ts keys its register the same way). A
+// register rather than a parameter on labelFor, for the reason
+// flagPalette's customFamilies is one: a dozen call sites have a flag and
+// nothing else. Reactive (createSubscriber), so a Docket already on screen
+// re-reads it when the definitions arrive. `labelsLoaded` stays false until
+// the first rememberCustomLabels, so that before the list has been read a
+// custom flag is not yet known to be deleted.
+let customLabels = new Map<string, string>()
+let labelsLoaded = false
+// Ids asked about again and not yet answered: not known to be deleted, so
+// they read "Custom detection" like everything before the first load.
+let pendingLabels = new Set<string>()
+let notifyLabels: (() => void) | undefined
+const watchLabels = createSubscriber((update) => {
+  notifyLabels = update
+  return () => {
+    notifyLabels = undefined
+  }
+})
+
+const DEFINITION_ID = /^[0-9a-f]{32}$/
+
+// rememberCustomLabels replaces the register wholesale from the definitions
+// list, so a detection that was deleted or renamed to nothing stops
+// answering with its old name. Blank and missing names are not entered.
+export function rememberCustomLabels(byType: Record<string, string | undefined>): void {
+  const next = new Map<string, string>()
+  for (const [type, name] of Object.entries(byType)) {
+    if (name) next.set(type, name)
+  }
+  customLabels = next
+  labelsLoaded = true
+  pendingLabels = new Set()
+  notifyLabels?.()
+}
+
+// forgetCustomLabels drops everything the register holds, back to "not
+// loaded": a sign-out must leave none of the previous person's names.
+export function forgetCustomLabels(): void {
+  customLabels = new Map()
+  labelsLoaded = false
+  pendingLabels = new Set()
+  notifyLabels?.()
+}
+
+// unregisteredCustomIds picks out of `types` the definition-id-shaped ones the
+// register lacks, once the definitions have loaded at all (before that,
+// everything is unknown and the first load is already due). Built-in types
+// never match.
+export function unregisteredCustomIds(types: Iterable<string>): string[] {
+  if (!labelsLoaded) return []
+  const out = new Set<string>()
+  for (const t of types) if (DEFINITION_ID.test(t) && !customLabels.has(t)) out.add(t)
+  return [...out]
+}
+
+// markLabelsPending records that these ids are being looked up again; they
+// read "Custom detection" until the next rememberCustomLabels answers.
+export function markLabelsPending(ids: Iterable<string>): void {
+  for (const id of ids) pendingLabels.add(id)
+  notifyLabels?.()
+}
+
+export function isBuiltInFlagType(type: string): boolean {
+  return Object.hasOwn(FLAG_WORDING, type)
+}
+
+// The words a flag's type is spelled in where the record's label is too long
+// (the Fall's captions and chips): a built-in type from its key, a custom
+// detection by its name via labelFor (#1799).
+export function flagTypeWords(type: string): string {
+  return isBuiltInFlagType(type) ? type.replace(/_/g, ' ') : labelFor(type as FlagType)
+}
+
+// The one label lookup. A built-in type reads from the wording record and
+// nothing in the register can change it. A custom detection's flag carries
+// its definition id as its type, which reads as the detection's name; one
+// whose definition is not in the register reads "Deleted detection", or
+// "Custom detection" until the definitions have loaded at all. Any other
+// type the record does not hold comes back unchanged.
 export function labelFor(type: FlagType): string {
-  return FLAG_WORDING[type]?.label ?? type
+  if (Object.hasOwn(FLAG_WORDING, type)) return FLAG_WORDING[type].label
+  watchLabels()
+  const name = customLabels.get(type)
+  if (name) return name
+  if (DEFINITION_ID.test(type)) return labelsLoaded && !pendingLabels.has(type) ? 'Deleted detection' : 'Custom detection'
+  return type
 }
 
 /** One traffic action, as a rate per minute across the hour. */

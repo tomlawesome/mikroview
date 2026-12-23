@@ -205,7 +205,7 @@
 </script>
 
 {#if traceOn}
-  <div class="trace-wrap" bind:this={wrapEl}>
+  <div class="trace-wrap" class:open={mapTraceState.listOpen && !!listAns?.event} bind:this={wrapEl}>
     <div class="crumb trace-crumb" aria-label="The traced line">
       <div class="path">
         {#if mapTraceState.loading}
@@ -327,6 +327,12 @@
        empty space eat clicks meant for whatever is drawn under it --
        its two children opt back in below. */
     pointer-events: none;
+  }
+
+  /* #1801: the dials are drawn at 6, above this layer, so an open list lay under their corner. Raised only while the
+     list is open; the sheets, dock and rail sit above 20 and still cover it. */
+  .trace-wrap.open {
+    z-index: 7;
   }
 
   .trace-wrap > * {

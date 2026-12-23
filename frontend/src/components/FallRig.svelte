@@ -41,6 +41,8 @@
     type Carrier,
     type BandView,
   } from '../lib/fallModel.svelte'
+  import { flagTypeWords, isBuiltInFlagType, labelFor } from '../lib/metricsSeries'
+  import type { FlagType } from '../lib/types'
   import { formatHM } from '../lib/format'
   import type { FallRigProps } from '../themes/parts'
 
@@ -585,7 +587,7 @@
               {:else if marksOf(b).length > 0}
                 {@const fired = marksOf(b).reduce((a, m) => (m.idx > a.idx ? m : a), marksOf(b)[0])}
                 <text class="chip ch-bad band-caption bad" x={slot.bx + 6} y="50"
-                  >✱ {fired.type.replace(/_/g, ' ').toUpperCase()}</text
+                  >✱ {flagTypeWords(fired.type).toUpperCase()}</text
                 >
               {:else}
                 <!-- Round 30 reads a quiet-but-covered band the same as
@@ -750,7 +752,7 @@
                 <circle cx={slot.bx + 8} cy={fy} r="5" class="flag-ring" />
                 <circle cx={slot.bx + 8} cy={fy} r="1.8" class="flag-core" />
                 <text class="anno bad-anno" x={slot.bx + 18} y={fy - 5}
-                  >◉ {m.type}{m.n > 1 ? ` ×${m.n}` : ''} · {m.hm}</text>
+                  >◉ {isBuiltInFlagType(m.type) ? m.type : labelFor(m.type as FlagType)}{m.n > 1 ? ` ×${m.n}` : ''} · {m.hm}</text>
               </g>
             {/each}
           </g>
