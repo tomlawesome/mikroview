@@ -32,6 +32,11 @@ rewritten.
 
 ### Fixed
 
+- **A large background picture can be uploaded over a slow connection**
+  (#1800). The server gave every request 15 seconds, which a full-size picture
+  needs about 2.2 Mbit/s to meet. Uploading a background picture now gets 120
+  seconds to send and 120 more to be answered, once you are signed in; every
+  other request keeps 15 seconds.
 - **Escape on the city map returns to the right place** (#1756). Pressing
   Enter, or clicking, while the map was still moving made Escape come back to
   a spot partway through that move. It now returns to where the map was
