@@ -601,7 +601,7 @@
   let zonesPane = $state<{ x: number; y: number; w: number; h: number; k: number } | null>(null)
   let zonesClip = $state<string | null>(null)
   /** #1805: bumped when the controls the zones pane hangs under change size; the trace line opening or closing is read
-   * straight off `traceOn` in the measuring effect, since it moves the dials without resizing them. */
+   * straight off `mapTraceState.active` in the measuring effect, since it moves the dials without resizing them. */
   let paneTick = $state(0)
   $effect(() => {
     void stageTick

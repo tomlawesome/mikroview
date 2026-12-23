@@ -330,6 +330,13 @@ for (const [w, h] of [[1440, 900], [1000, 900], [390, 844]]) {
     const pr = picker.getBoundingClientRect()
     const out = { pickerW: pr.width, overlapArea: 0, sampled: 0, covered: [], rows: 0, rowsHit: 0, rowsMissed: [] }
     const top = (x, y) => document.elementFromPoint(x, y)
+    // the list's corners are rounded: a point outside the curve is not the list's, and what lies there may show
+    const rad = parseFloat(getComputedStyle(picker).borderTopRightRadius) || 0
+    const cutOff = (x, y) => {
+      const dx = Math.max(pr.left + rad - x, x - (pr.right - rad), 0)
+      const dy = Math.max(pr.top + rad - y, y - (pr.bottom - rad), 0)
+      return dx > 0 && dy > 0 && Math.hypot(dx, dy) > rad
+    }
     for (const dial of card.querySelectorAll('.dials .dial')) {
       const d = dial.getBoundingClientRect()
       const x0 = Math.max(pr.left, d.left), x1 = Math.min(pr.right, d.right)
@@ -340,6 +347,7 @@ for (const [w, h] of [[1440, 900], [1000, 900], [390, 844]]) {
         for (let j = 0; j <= 4; j++) {
           const x = x0 + 1 + ((x1 - x0 - 2) * i) / 4
           const y = y0 + 1 + ((y1 - y0 - 2) * j) / 4
+          if (cutOff(x, y)) continue
           out.sampled++
           if (!picker.contains(top(x, y))) out.covered.push(`${Math.round(x)},${Math.round(y)} by ${top(x, y)?.className?.baseVal ?? top(x, y)?.className ?? top(x, y)?.tagName}`)
         }
@@ -362,7 +370,7 @@ for (const [w, h] of [[1440, 900], [1000, 900], [390, 844]]) {
   check(m.rows >= 8, `${w}: the list has its rows (${m.rows})`)
   if (w === 1440) {
     check(m.pickerW >= 755, `${w}: the rows are long enough that the list reaches its 760 px limit (${m.pickerW})`)
-    check(m.overlapArea > 0 && m.sampled > 0, `${w}: list and dials really overlap, so the check below is not an empty one (area ${m.overlapArea})`)
+    check(m.overlapArea > 0 && m.sampled >= 20, `${w}: list and dials really overlap, so the check below is not an empty one (area ${m.overlapArea})`)
   }
   check(m.covered.length === 0, `${w}: the list, not a dial, is on top across the overlap (${m.sampled} points, covered: ${m.covered.slice(0, 3).join('; ')})`)
   check(m.rowsHit === m.rows && m.rowsMissed.length === 0, `${w}: every row takes a click, at its left, middle and right (${m.rowsHit}/${m.rows}; missed: ${m.rowsMissed.join('; ')})`)
