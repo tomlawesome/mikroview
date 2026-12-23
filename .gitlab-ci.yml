@@ -890,6 +890,7 @@ lint:script-tests:
     - bash scripts/ci-key-jobs-install-nothing.test.sh
     - bash scripts/ci-trivy-db-download.test.sh
     - bash scripts/publish-channel-overtaken.test.sh
+    - bash scripts/verify-image-commit.test.sh
     - node --test scripts/jscpd-baseline.test.mjs
 
 lint:go:
