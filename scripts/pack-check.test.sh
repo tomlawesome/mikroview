@@ -57,7 +57,7 @@ printf '# comment\nlive-aaa-quarantined\nlive-bbb-quarantined\n' > "$repo/script
 # FAIL_ON="<name> <args prefix>" makes the matching call exit 7. SCEN_LINE is what `make` prints as its summary.
 record_body='
 rec="${REC:?}"
-line="$NAME|$*|$PWD|GOFLAGS=${GOFLAGS-<unset>}|GOPRIVATE=${GOPRIVATE-<unset>}|GLASS_REQUIRED=${GLASS_REQUIRED-<unset>}|PACK_NPM_REGISTRY=${PACK_NPM_REGISTRY-<unset>}|MV_SKIN_REF=${MV_SKIN_REF-<unset>}|MV_SCENARIOS=${MV_SCENARIOS-<unset>}|MV_SHARD=${MV_SHARD-<unset>}"
+line="$NAME|$*|$PWD|GOFLAGS=${GOFLAGS-<unset>}|GOPRIVATE=${GOPRIVATE-<unset>}|GLASS_REQUIRED=${GLASS_REQUIRED-<unset>}|PACK_NPM_REGISTRY=${PACK_NPM_REGISTRY-<unset>}|MV_SKIN_REF=${MV_SKIN_REF-<unset>}|MV_SCENARIOS=${MV_SCENARIOS-<unset>}|MV_SHARD=${MV_SHARD-<unset>}|token=${CI_JOB_TOKEN+set}"
 if [ -f "$HOME/.npmrc" ]; then line="$line|npmrc=$(tr "\n" "~" < "$HOME/.npmrc")"; else line="$line|npmrc=none"; fi
 echo "$line" >> "$rec"
 case "$NAME $*" in "${FAIL_ON:-@@none@@}"*) exit 7 ;; esac
@@ -87,17 +87,22 @@ NAME=skin-app-tests.sh
 $record_body
 exit 0
 STUB
-cat > "$repo/scripts/run-scenarios.sh" <<'STUB'
-#!/usr/bin/env bash
+{
+  printf '#!/usr/bin/env bash\nNAME=run-scenarios.sh\n%s\n' "$record_body"
+  cat <<'STUB'
 # --list with MV_QUARANTINE=only: the quarantined names; plain --list: one that is not.
+# PACK_EMPTY=1 stands for an installed pack with no scenario: MV_SCENARIOS=pack is then refused with exit 2.
+if [ "${MV_SCENARIOS-}" = pack ] && [ -n "${PACK_EMPTY-}" ]; then echo "run-scenarios: empty pack" >&2; exit 2; fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 if [ "${MV_QUARANTINE-}" = only ]; then grep '^live-' "$root/scripts/quarantine.txt"; else echo live-ordinary-scenario; fi
 STUB
+} > "$repo/scripts/run-scenarios.sh"
 chmod +x "$stubs"/* "$repo/scripts/skin-app-tests.sh" "$repo/scripts/run-scenarios.sh"
 
 # run <args...> (env: EXTRA="VAR=val ...", FAIL_ON, SCEN_LINE): sets rc, out, err, rec (the recorded lines)
 run() {
   : > "$work/rec"; rm -f "$home/.npmrc"
+  [ -z "${PRE_NPMRC-}" ] || printf '%s\n' "$PRE_NPMRC" > "$home/.npmrc"
   local -a extra=(); [ -n "${EXTRA-}" ] && read -r -a extra <<< "$EXTRA"
   rc=0
   (cd "$repo" && env -i PATH="$stubs:/usr/bin:/bin" HOME="$home" TMPDIR="$work" REC="$work/rec" \
@@ -106,11 +111,11 @@ run() {
   out="$(cat "$work/out")"; err="$(cat "$work/err")"; rec="$(cat "$work/rec")"
 }
 # steps: the recorded lines as "name args", leaving out the `commit` lookup and the plain listing helper
-steps() { printf '%s\n' "$rec" | awk -F'|' '$1 != "" && $2 !~ /^[^ ]*pack-override\.mjs commit /{ print $1 " " $2 }' | sed "s#$dir#DIR#g; s#[^ ]*/pack-override\.mjs#pack-override.mjs#"; }
+steps() { printf '%s\n' "$rec" | awk -F'|' '$1 != "" && $1 != "run-scenarios.sh" && $2 !~ /^[^ ]*pack-override\.mjs commit /{ print $1 " " $2 }' | sed "s#$dir#DIR#g; s#[^ ]*/pack-override\.mjs#pack-override.mjs#"; }
 # nth_call <mode> <n>: the n-th recorded call of a clean run, as "name args" (what FAIL_ON matches)
 nth_call() {
   FAIL_ON= run "$1" "$dir"
-  printf '%s\n' "$rec" | awk -F'|' '$2 !~ /pack-override\.mjs commit /{ print $1 " " $2 }' | sed -n "${2}p"
+  printf '%s\n' "$rec" | awk -F'|' '$1 != "run-scenarios.sh" && $2 !~ /pack-override\.mjs commit /{ print $1 " " $2 }' | sed -n "${2}p"
 }
 step_cwd() { printf '%s\n' "$rec" | awk -F'|' -v pat="$1" '($1 " " $2) ~ pat { print $3; exit }'; }
 
@@ -211,7 +216,7 @@ else bad "PACK_NPM_REGISTRY kept" "$rec"; fi
 
 EXTRA="CI_JOB_TOKEN=$FAKE_TOKEN" run quick "$dir"
 want_npmrc="npmrc=@glass:registry=$want_registry~//${want_registry#*://}:_authToken=$FAKE_TOKEN~"
-if [ "$rc" -eq 0 ] && [ -n "$rec" ] && ! printf '%s\n' "$rec" | grep -vF "|$want_npmrc" | grep -q .; then ok "CI_JOB_TOKEN set: the npmrc is written as .pack_registry writes it, before the first command"
+if [ "$rc" -eq 0 ] && [ -n "$rec" ] && printf '%s\n' "$rec" | head -n 1 | grep -qF "|$want_npmrc"; then ok "CI_JOB_TOKEN set: the npmrc is written as .pack_registry writes it, before the first command (npm ci)"
 else bad "npmrc content" "wanted $want_npmrc" "$rec"; fi
 if ! printf '%s\n%s\n' "$out" "$err" | grep -qF "$FAKE_TOKEN"; then ok "the token value is never printed"; else bad "token printed" "$out" "$err"; fi
 run quick "$dir"
@@ -219,6 +224,60 @@ if [ "$rc" -eq 0 ] && [ ! -e "$home/.npmrc" ] && ! printf '%s\n' "$rec" | grep -
 else bad "npmrc without token" "$rec"; fi
 EXTRA="CI_JOB_TOKEN=" run quick "$dir"
 if [ ! -e "$home/.npmrc" ]; then ok "CI_JOB_TOKEN empty: no npmrc is written"; else bad "npmrc with empty token"; fi
+
+# --- A. the job token does not reach the packed code ---------------------------------------------------------------------
+# After install: no CI_JOB_TOKEN in check, build, make, the quarantine listing or verify, and the npmrc the script wrote
+# is gone (an earlier one put back as it was) before they run, and after a run that failed anywhere.
+ORIGINAL_NPMRC="registry=https://original.example.invalid/"
+packed_code_clean() { # <label> <expected npmrc state after install: none | original>
+  local label="$1" want="$2" bad="" line name args
+  while IFS= read -r line; do
+    name="${line%%|*}"; args="$(printf '%s' "$line" | cut -d'|' -f2)"
+    case "$name $args" in
+      "npm run check"*|"npm run build"*|"make live-check"*|"run-scenarios.sh --list"*|*"pack-override.mjs verify"*|"skin-app-tests.sh"*) ;;
+      *) continue ;;
+    esac
+    case "$name $args" in skin-app-tests.sh*) tok_ok=any ;; *) tok_ok=unset ;; esac
+    [ "$tok_ok" = any ] || case "$line" in *"|token=") ;; *) bad="$bad
+token still set: $name $args" ;; esac
+    case "$want" in
+      none) case "$line" in *"|npmrc=none") ;; *) bad="$bad
+npmrc still there: $name $args" ;; esac ;;
+      original) case "$line" in *"|npmrc=$ORIGINAL_NPMRC~") ;; *) bad="$bad
+npmrc is not the original: $name $args" ;; esac ;;
+    esac
+  done <<< "$rec"
+  if [ -z "$bad" ] && printf '%s\n' "$rec" | grep -qE '^(npm\|run check|npm\|run build|make\|live-check)'; then ok "$label"
+  else bad "$label" "$bad" "$rec"; fi
+  # a leaked token would show in the output of a failing run too
+}
+for mode in quick scenarios; do
+  EXTRA="CI_JOB_TOKEN=$FAKE_TOKEN" run "$mode" "$dir"
+  packed_code_clean "$mode: after the install, no token and no npmrc for check, build, make, the listing and verify" none
+  if [ ! -e "$home/.npmrc" ]; then ok "$mode: no npmrc is left behind after a run"; else bad "$mode: npmrc left behind"; fi
+  PRE_NPMRC="$ORIGINAL_NPMRC" EXTRA="CI_JOB_TOKEN=$FAKE_TOKEN" run "$mode" "$dir"
+  packed_code_clean "$mode: an npmrc that was there before is what the later commands see" original
+  if [ "$(cat "$home/.npmrc" 2>/dev/null)" = "$ORIGINAL_NPMRC" ]; then ok "$mode: the earlier npmrc is put back as it was"; else bad "$mode: earlier npmrc not restored" "$(cat "$home/.npmrc" 2>&1)"; fi
+  n=6; [ "$mode" = scenarios ] && n=4
+  for i in $(seq 1 "$n"); do
+    target="$(nth_call "$mode" "$i")"
+    FAIL_ON="$target" EXTRA="CI_JOB_TOKEN=$FAKE_TOKEN" run "$mode" "$dir"
+    if [ "$rc" -ne 0 ] && [ ! -e "$home/.npmrc" ]; then ok "$mode: a run failing at step $i (${target%% *}) leaves no npmrc"
+    else bad "$mode: npmrc after failure at step $i" "rc=$rc"; fi
+    FAIL_ON="$target" PRE_NPMRC="$ORIGINAL_NPMRC" EXTRA="CI_JOB_TOKEN=$FAKE_TOKEN" run "$mode" "$dir"
+    if [ "$rc" -ne 0 ] && [ "$(cat "$home/.npmrc" 2>/dev/null)" = "$ORIGINAL_NPMRC" ]; then ok "$mode: a run failing at step $i puts the earlier npmrc back"
+    else bad "$mode: earlier npmrc after failure at step $i" "rc=$rc" "$(cat "$home/.npmrc" 2>&1)"; fi
+  done
+done
+# the failing run that printed nothing of the token
+FAIL_ON="npm ci" EXTRA="CI_JOB_TOKEN=$FAKE_TOKEN" run quick "$dir"
+if ! printf '%s\n%s\n' "$out" "$err" | grep -qF "$FAKE_TOKEN"; then ok "a failing run does not print the token"; else bad "token printed by a failing run"; fi
+
+# --- C. an empty pack is refused before any build starts ------------------------------------------------------------------
+PACK_EMPTY=1 EXTRA="PACK_EMPTY=1" run scenarios "$dir"
+if [ "$rc" -ne 0 ] && ! printf '%s\n' "$rec" | grep -q '^make|' && ! printf '%s\n' "$rec" | grep -q 'pack-override.mjs verify'; then
+  ok "scenarios: an empty pack is met before make runs (nothing after the refusal runs)"
+else bad "scenarios with an empty pack" "rc=$rc" "$rec"; fi
 
 # --- 5. no other CI variable, no cache ----------------------------------------------------------------------------------
 used="$(grep -v '^[[:space:]]*#' "$script" | grep -o 'CI_[A-Z0-9_]*' | sort -u | tr '\n' ' ')"
