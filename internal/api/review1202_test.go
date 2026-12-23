@@ -29,7 +29,7 @@ func TestDeletingAUserRemovesTheirPreferencesWhenTokenRevocationFails(t *testing
 	s := newAuthTestServer(t)
 	// One save is allowed: minting the doomed account's token. Revoking
 	// it during the deletion is the second, which fails.
-	tokens, err := gauntlet.OpenTokenStore(&saveBudgetBackend{left: 1}, gauntlet.TokenOptions{Kinds: TokenKinds})
+	tokens, err := gauntlet.OpenTokenStore(sealedTokens(t, &saveBudgetBackend{left: 1}), gauntlet.TokenOptions{Kinds: TokenKinds})
 	if err != nil {
 		t.Fatal(err)
 	}

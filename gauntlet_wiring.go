@@ -44,7 +44,7 @@ func setupCodeLine(code string) string {
 // machine reads them (gauntlet ADR-0003), and new passwords are checked
 // against the refreshed common-password list. BreachCheck is nil: no
 // password ever leaves the process for Have I Been Pwned (ruling 7).
-// AllowPlaintextAtRest is never set -- see authBackendFor.
+// The backend it is given is always sealed -- see authBackendFor.
 func serverStoreOptions(log *slog.Logger, passwords gauntlet.PasswordList) gauntlet.Options {
 	return gauntlet.Options{
 		Log:         log,

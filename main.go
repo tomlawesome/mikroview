@@ -554,8 +554,8 @@ func reportListenerFailure(log *slog.Logger, err error, failed *atomic.Bool, sto
 // -- an install that has never registered a passkey is unaffected by
 // whatever publicUrl says, on any status.
 //
-// A pure function rather than inlined in main so the four combinations
-// (three non-ready statuses x passkeys-exist or not) are each one direct
+// A pure function rather than inlined in main so the combinations
+// (each non-ready status x passkeys-exist or not) are each one direct
 // call in main_test.go, without driving the whole of main() -- including
 // the both-remedies wording, since a caller who only sees "passkeys are
 // off" from the log line above this has no way to know a CLI command is
@@ -569,6 +569,16 @@ func passkeyStartupRefusal(status gauntlet.PasskeyStatus, anyPasskeysExist bool)
 			"set publicUrl in the configuration to the https address people reach MikroView on, "+
 			"or run `mikroview -clear-second-factor <username>` for each affected account to remove them",
 		status)
+}
+
+// passkeysOffLine is the start-up line for passkeys being off: the
+// status, gauntlet's sentence saying why, and what to set.
+func passkeysOffLine(status gauntlet.PasskeyStatus, reason string) string {
+	address := "the https address people reach MikroView on"
+	if status == gauntlet.PasskeyStatusHostRefused {
+		address = "an https address with a full domain name, such as https://mikroview.example.com"
+	}
+	return fmt.Sprintf("passkeys off: %s (%s) -- set publicUrl to %s", status, reason, address)
 }
 
 // installHomeScope builds the networks.home scope and hands it to the
@@ -2024,7 +2034,7 @@ func main() {
 	default:
 		// Said once, at boot, because the alternative is an operator
 		// discovering it from an empty panel in the account menu.
-		passkeyLog.Info(fmt.Sprintf("passkeys off: %s -- set publicUrl to the https address people reach MikroView on", relyingParty.Status()))
+		passkeyLog.Info(passkeysOffLine(relyingParty.Status(), relyingParty.StatusReason()))
 
 		// Owner ruling: booting past this point with a passkey already
 		// registered would be worse than saying nothing -- that account

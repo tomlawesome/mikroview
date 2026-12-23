@@ -78,7 +78,7 @@ func droplistServerOn(t *testing.T, b persist.Backend) (*Server, *httptest.Serve
 	ds.SetAuditor(s.Audit)
 	ds.SetOwnRanges(s.Devices)
 	s.Droplist = ds
-	tokens, err := gauntlet.OpenTokenStore(b, gauntlet.TokenOptions{Kinds: TokenKinds})
+	tokens, err := gauntlet.OpenTokenStore(sealedTokens(t, b), gauntlet.TokenOptions{Kinds: TokenKinds})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +339,7 @@ func TestDroplistKeyRotationWhoseOldKeyIsAlreadyGoneSucceeds(t *testing.T) {
 	b.loads = 1000
 	b.hook = func() {
 		ran = true
-		other, err := gauntlet.OpenTokenStore(&b.failWindowBackend, gauntlet.TokenOptions{Kinds: TokenKinds})
+		other, err := gauntlet.OpenTokenStore(sealedTokens(t, &b.failWindowBackend), gauntlet.TokenOptions{Kinds: TokenKinds})
 		if err == nil {
 			err = other.Revoke(old[0].ID)
 		}
