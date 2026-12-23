@@ -890,7 +890,6 @@ lint:script-tests:
     - bash scripts/ci-key-jobs-install-nothing.test.sh
     - bash scripts/ci-trivy-db-download.test.sh
     - bash scripts/publish-channel-overtaken.test.sh
-    - bash scripts/verify-image-commit.test.sh
     - node --test scripts/jscpd-baseline.test.mjs
 
 lint:go:
@@ -2362,6 +2361,7 @@ gate:scripts:
     - scripts/ensure-cosign.test.sh
     - scripts/sign-release-digest.test.sh
     - scripts/verify-release-signature.test.sh
+    - scripts/verify-image-commit.test.sh
     - scripts/govulncheck-gate.test.sh
     - scripts/publish-ghcr.test.sh
     - scripts/github-workflows-ghcr-only.test.sh

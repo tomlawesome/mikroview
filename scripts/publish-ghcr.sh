@@ -32,8 +32,8 @@
 #      GitLab registry: an existing signature or SBOM attestation that
 #      verifies against cosign.pub is left alone, and so is provenance that
 #      also names this commit and version (scripts/verify-image-commit.sh).
-#      Provenance for another commit stays, and ours is added: two commits
-#      can build the same digest;
+#      Provenance for another commit stays, and ours is added. That should
+#      not arise: build:image labels each image with its commit;
 #   4. only then moves the floating tag, the same way: preview while this
 #      commit is still preview's head, latest when this is the highest
 #      vX.Y.Z tag. A failed copy, sign or attest exits before this, so

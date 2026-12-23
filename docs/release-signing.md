@@ -162,8 +162,9 @@ wait for the SBOM, so once they start checking, the provenance is there too.
 If the provenance cannot be attested, the job stops before the SBOM and the
 floating tag.
 
-Two commits can build the same digest, so a digest may carry provenance for
-more than one. The check passes if one attestation has everything right by
+Each build puts its commit in an image label, so two commits do not normally
+build the same digest. If they ever did, the digest would carry provenance for
+both. The check passes if one attestation has everything right by
 itself: this digest, this repository, this commit and this version. Without a
 version it accepts only provenance that carries none, so a release's evidence
 does not pass for a preview. It refuses if any verified attestation cannot be
@@ -181,7 +182,8 @@ scripts/verify-image-commit.sh ghcr.io/tomlawesome/mikroview@sha256:<digest> \
 ```
 
 An image published before this check existed (v0.9.0 and earlier) has no such
-provenance, so re-running either GitHub workflow for it is refused.
+provenance, so the script refuses it. Re-running its old GitHub workflow does
+not make this check: GitHub runs the workflow as it was at that commit.
 
 ## The signature goes in the transparency log
 
