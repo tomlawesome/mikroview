@@ -110,6 +110,10 @@ scenarios() {
       # scripts/live-setup-code.sh, its own instance, the same way.
       *live-setup-code.mjs) continue ;;
     esac
+    # ai/glass#23: MV_SCENARIOS=pack drives the installed pack's own only.
+    if [ "${MV_SCENARIOS:-}" = pack ]; then
+      case "$scenario" in frontend/scripts/*) continue ;; esac
+    fi
     # #1692, #1764: a variant whose suite is `theme` checks the theme
     # scenarios and the pack's own only, not the whole suite.
     if [ "$leg_suite" = theme ]; then
@@ -174,6 +178,20 @@ leg_line() {
   [ -z "$leg_suite" ] || \
     echo "leg: $MV_THEME_LEG $leg_label engine=${MV_BROWSER:-chromium}"
 }
+# MV_SCENARIOS=pack (ai/glass#23, scripts/pack-check.sh): only the installed theme
+# pack's own scenarios. Checked before --leg, which `make live-check` runs
+# before it builds, so a bad value or an empty pack fails at once, in every
+# way this script is called. Empty means the pack has no scenario at all,
+# quarantined or not: a pack whose scenarios are all quarantined is not
+# empty, and a run that then drives none is caught by its own summary.
+case "${MV_SCENARIOS:-}" in
+  "") ;;
+  pack)
+    if [ -z "$(MV_QUARANTINE='' scenarios)" ]; then
+      echo "run-scenarios: MV_SCENARIOS=pack, but no installed theme pack has a scenario to run" >&2; exit 2
+    fi ;;
+  *) echo "run-scenarios: MV_SCENARIOS must be unset or 'pack', got '$MV_SCENARIOS'" >&2; exit 2 ;;
+esac
 # --leg validates and prints that line, and runs nothing: `make live-check`
 # calls it before building, so a bad value fails at once and the line is
 # the log's first. It then sets MV_LEG_SHOWN so the line is not repeated.
