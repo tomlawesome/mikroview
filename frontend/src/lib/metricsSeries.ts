@@ -132,6 +132,9 @@ export const FLAG_TYPE_SHORT_LABELS = Object.fromEntries(
 // custom flag is not yet known to be deleted.
 let customLabels = new Map<string, string>()
 let labelsLoaded = false
+// Ids asked about again and not yet answered: not known to be deleted, so
+// they read "Custom detection" like everything before the first load.
+let pendingLabels = new Set<string>()
 let notifyLabels: (() => void) | undefined
 const watchLabels = createSubscriber((update) => {
   notifyLabels = update
@@ -152,6 +155,34 @@ export function rememberCustomLabels(byType: Record<string, string | undefined>)
   }
   customLabels = next
   labelsLoaded = true
+  pendingLabels = new Set()
+  notifyLabels?.()
+}
+
+// forgetCustomLabels drops everything the register holds, back to "not
+// loaded": a sign-out must leave none of the previous person's names.
+export function forgetCustomLabels(): void {
+  customLabels = new Map()
+  labelsLoaded = false
+  pendingLabels = new Set()
+  notifyLabels?.()
+}
+
+// unregisteredCustomIds picks out of `types` the definition-id-shaped ones the
+// register lacks, once the definitions have loaded at all (before that,
+// everything is unknown and the first load is already due). Built-in types
+// never match.
+export function unregisteredCustomIds(types: Iterable<string>): string[] {
+  if (!labelsLoaded) return []
+  const out = new Set<string>()
+  for (const t of types) if (DEFINITION_ID.test(t) && !customLabels.has(t)) out.add(t)
+  return [...out]
+}
+
+// markLabelsPending records that these ids are being looked up again; they
+// read "Custom detection" until the next rememberCustomLabels answers.
+export function markLabelsPending(ids: Iterable<string>): void {
+  for (const id of ids) pendingLabels.add(id)
   notifyLabels?.()
 }
 
@@ -166,7 +197,7 @@ export function labelFor(type: FlagType): string {
   watchLabels()
   const name = customLabels.get(type)
   if (name) return name
-  if (DEFINITION_ID.test(type)) return labelsLoaded ? 'Deleted detection' : 'Custom detection'
+  if (DEFINITION_ID.test(type)) return labelsLoaded && !pendingLabels.has(type) ? 'Deleted detection' : 'Custom detection'
   return type
 }
 

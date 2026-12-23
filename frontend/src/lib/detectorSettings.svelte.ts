@@ -12,7 +12,7 @@ import {
   type DefinitionUpdate,
 } from './api'
 import { rememberCustomFamilies } from './flagPalette'
-import { rememberCustomLabels } from './metricsSeries'
+import { forgetCustomLabels, markLabelsPending, rememberCustomLabels, unregisteredCustomIds } from './metricsSeries'
 import type {
   DefinitionParamSchema,
   DetectorScope,
@@ -51,8 +51,47 @@ class DetectorSettingsState {
   // copy stays because #677's port-scan window row already reads it.
   schema = $state<Record<string, DefinitionParamSchema[]>>({})
 
+  // Bumped by reset(): a load that was in flight across a sign-out must not
+  // put the previous person's names back.
+  private epoch = 0
+  // Unknown detection ids already asked about once (#1799).
+  private asked = new Set<string>()
+
+  // loadNames is the load App makes at sign-in and for an unknown id: the
+  // same list as refresh, but a failure is silent and leaves the wording at
+  // "Custom detection".
+  async loadNames(): Promise<void> {
+    try {
+      await this.refresh()
+    } catch {
+      // nothing to show: the register keeps reading "Custom detection"
+    }
+  }
+
+  // ensureNamesFor reloads the definitions once for the unknown detection
+  // ids among `types`, one load for all that arrive together. An id is asked
+  // about once; still unknown after that it reads "Deleted detection".
+  ensureNamesFor(types: Iterable<string>): Promise<void> {
+    const ids = unregisteredCustomIds(types).filter((id) => !this.asked.has(id))
+    if (ids.length === 0) return Promise.resolve()
+    for (const id of ids) this.asked.add(id)
+    markLabelsPending(ids)
+    return this.loadNames()
+  }
+
+  // forgetNames drops the names and the list, for a sign-out.
+  forgetNames() {
+    this.epoch++
+    this.asked = new Set()
+    this.list = []
+    this.schema = {}
+    forgetCustomLabels()
+  }
+
   async refresh() {
+    const epoch = this.epoch
     const { definitions } = await fetchDefinitions()
+    if (epoch !== this.epoch) return
     this.list = definitions
       .filter((d) => d.intent === 'detection' && d.available)
       .map((d) => ({
