@@ -162,11 +162,11 @@ func (k *Key) Derive(salt []byte, info string) ([]byte, error) {
 // "mikroview/state-store/v1/"), on purpose: its file backend opens files
 // mikroview sealed. So the derivation does not keep the two apart. What
 // does is the additional authenticated data each seal binds -- the
-// store's label ("auth", "tokens", ...) for a row, the file's path for a
-// file -- and the envelope: a row is a {"sealed": "<base64>"} text
-// document, a file the raw sealed bytes. A row cannot open as a file's
-// document, or the other way round, unless a label and a path were the
-// same string, which no store's are.
+// store's name alone ("auth", "tokens", ...) for a row, and for a file
+// the same name behind a prefix holding a NUL byte, which no store's name
+// has (#1450; a file not yet re-bound still has its path) -- and the
+// envelope: a row is a {"sealed": "<base64>"} text document, a file the
+// raw sealed bytes.
 //
 // A copy, so a caller that zeroes or reuses its slice cannot change the
 // key every other store here derives from.

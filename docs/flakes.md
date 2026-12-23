@@ -191,3 +191,7 @@ against a limit of 18, so the limit is tighter than the spread the author
 already observed.
 
 - 2026-12-20 · 66f1cc53f (batch-a into dev, MR !1445) · pipeline 7889, `test:frontend:no-pack` (job 94294) · `AssertionError: expected 18.030211461519762 to be less than 18` at `src/components/LiveTable.svelte.test.ts:374`, over by 0.17 per cent. The other 6,253 tests passed. Passed on retry (job 94320) on the same commit. First sighting of this symptom.
+
+## blocklist_test.go: `TestSearchRangesIsFastAtCap` growth ratio over its limit
+
+- 2026-12-23 · feature/1657-sealing, local full Go run · no job · `per-lookup cost grew 15.9x from a 1000-entry table (34.026559ms) to a 100000-entry table (539.531019ms), want under 10x` at `internal/blocklist/blocklist_test.go:428`, on a busy host. Passed alone straight after, and in the next full run. Nothing in `internal/blocklist` changes on that branch. First sighting; the two timings run one after the other, so load arriving between them inflates only the second.
