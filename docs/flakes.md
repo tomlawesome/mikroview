@@ -157,10 +157,11 @@ and are not the 60-day rule above going unapplied.
 
 - 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `test:frontend` (job 88187) · `Test timed out in 20000ms` (CityHosts.test.ts:435); 1 of 5,559 failed, the run took 1,004 s on a host at load about 37 on 32 cores. Both retries (jobs 88343 and 88357) passed it on the same commit. First sighting.
 
-## security:gitleaks: the scan runs past the job's 5 minute cap
+## security:gitleaks: the scan runs past the job's 5 minute cap (#1797)
 
 - 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `security:gitleaks` (jobs 88201 and its retry 88344) · `execution took longer than 5m0s` after `no leaks found`: the scan took 3m38s, twice pipeline 7400's 1m48s on more history, plus about 2 minutes of job setup. The runner host's load was about 37 on 32 cores. The second retry (job 88358) passed in 115 s. First sighting.
 - 2026-12-19 · 39053d55f (fix/v090-audit, MR !1437) · pipeline 7822, `security:gitleaks` (job 93392) · `execution took longer than 5m0s` after `no leaks found` again: the scan itself took 2m46s over 3,851 commits, and fetching the sources took 1m53s before it, so the job's own clock ran out although the scan finished cleanly. Passed on retry (job 93550). Second sighting. The cap counts setup, so a slow fetch alone can fail a scan that passed.
+- 2026-12-23 · 2656ec86c (ci/1794-pack-check, MR !1463) · pipeline 8282, `security:gitleaks` (job 99143) · `execution took longer than 5m0s` after `no leaks found`: fetching took 1m30s and the scan 3m14s over 4,022 commits. Passed on retry (job 99270). Third sighting: #1797.
 
 ## live-smoke: the live table does not refill (5 s) after the rule filter is cleared
 
