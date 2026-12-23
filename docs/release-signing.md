@@ -57,9 +57,11 @@ Preview images are signed as well as releases (owner, #1472).
 `publish:channel` holds the `publish-channel` resource group, so two
 publishing pipelines never retag at once. GitLab does not run that group's
 jobs in pipeline order, so a preview push also checks that its commit is still
-`preview`'s head (`git ls-remote`) and fails, publishing nothing, when a newer
-push has superseded it. That is how an older pipeline is kept from rolling
-`:preview` back. Tags skip the check: a tag names one commit for good.
+`preview`'s head (`git ls-remote`). When a newer push has superseded it, the
+job leaves `:preview` alone and still passes, so `publish:ghcr` runs and copies
+`preview-<short7>`, which GitHub is waiting for. If the head cannot be read,
+the job fails and publishes nothing. That is how an older pipeline is kept from
+rolling `:preview` back. Tags skip the check: a tag names one commit for good.
 `latest` is not a GitLab registry tag: it stays GHCR's, moved by GitLab's `publish:ghcr` job on the highest
 release tag (below).
 
