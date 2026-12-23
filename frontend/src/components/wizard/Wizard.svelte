@@ -36,7 +36,8 @@
   import StepPaste from './StepPaste.svelte'
   import StepTune from './StepTune.svelte'
   import StepStand from './StepStand.svelte'
-  import { blocklistState } from '../../lib/blocklist.svelte'
+  import { blocklistState, showKeyPrompt } from '../../lib/blocklist.svelte'
+  import { CopyFlash } from '../../lib/copyFlash.svelte'
   import { partsSummary } from '../../lib/blocklistBuild'
   import './wizard.css'
 
@@ -45,6 +46,7 @@
   // the wizard is open.
   const POLL_MS = 5000
 
+  const flash = new CopyFlash()
   const isAdmin = $derived(authState.state === 'authenticated' && authState.role === 'admin')
 
   // One read of the ledger on sign-in, whether or not the wizard is
@@ -244,7 +246,8 @@
         wizardRun.blockNotNow()
         break
       case 'block-copy':
-        wizardRun.blockCopy()
+        showKeyPrompt()
+        flash.run('block-copy', () => wizardRun.blockCopy())
         break
       case 'router-next':
         wizardRun.routerNext()
@@ -392,7 +395,7 @@
         {/if}
         {#each foot.right as b (b.action + b.label)}
           <button type="button" class:primary={b.primary} disabled={b.disabled} onclick={() => act(b.action)}>
-            {b.label}
+            {flash.label(b.action, b.label, { copied: 'Copied', failed: 'copy failed' })}
           </button>
         {/each}
       </div>
