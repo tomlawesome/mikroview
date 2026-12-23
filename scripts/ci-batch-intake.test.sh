@@ -121,6 +121,12 @@ def job(name):
         j = merged
     return j
 
+# #1797: the secret scan reads the whole history, and its limit counts the
+# fetch too. The 5 minutes it would inherit failed clean scans on a busy runner.
+check(job("security:gitleaks").get("timeout") == "15m", "the secret scan has 15 minutes, not the landing check's 5",
+      "got %s" % job("security:gitleaks").get("timeout"))
+check(str(job("security:gitleaks").get("variables", {}).get("GIT_DEPTH")) == "0", "the secret scan still reads the whole history")
+
 # ---- evaluating rules -------------------------------------------------------
 def make_eval(vars_):
     def V(n):
