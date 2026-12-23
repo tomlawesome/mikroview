@@ -47,6 +47,10 @@ rewritten.
   "Block known-bad addresses", in the setup wizard and on the blocklist page,
   a window about 1024 wide squeezed it to a sliver. The two columns now stack
   there.
+- **The Copy buttons on that step say whether the copy worked** (#1795), as
+  the wizard's other steps do. With no key made yet, the one in the footer
+  also brings the prompt for it into view: without a key the block has no
+  push part.
 
 ## [0.9.0] - 2026-12-18
 

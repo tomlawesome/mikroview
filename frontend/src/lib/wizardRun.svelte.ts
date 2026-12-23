@@ -797,8 +797,8 @@ class WizardRun {
     this.blockNotNowError = ''
   }
 
-  async blockCopy() {
-    await blocklistState.copy()
+  blockCopy(): Promise<boolean> {
+    return blocklistState.copy()
   }
 
   // Two ways in (#1608): Paste once's Next, and the ledger's Tag them on a
