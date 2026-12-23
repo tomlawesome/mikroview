@@ -52,6 +52,12 @@ rewritten.
   Docket, its filter and sorting, the Fall, the engine room's chips and the
   audit log showed the detection's 32-character id. A flag whose detection has
   since been deleted reads "Deleted detection".
+- **The trace list is no longer covered by the map's dials** (#1801). With a
+  trace open on the map, a dial lay over the list's top right corner and took
+  the clicks there.
+- **The zones pane follows at once when a trace opens or closes** (#1805). In
+  a theme that draws a pane behind the zones, closing a trace left the pane too
+  low for a few seconds.
 - **Escape on the city map returns to the right place** (#1756). Pressing
   Enter, or clicking, while the map was still moving made Escape come back to
   a spot partway through that move. It now returns to where the map was
