@@ -600,8 +600,13 @@
    * plan is fitted into, and the clip that keeps the map svg inside the pane however it is zoomed or panned. */
   let zonesPane = $state<{ x: number; y: number; w: number; h: number; k: number } | null>(null)
   let zonesClip = $state<string | null>(null)
+  /** #1805: bumped when the controls the zones pane hangs under change size; the trace line opening or closing is read
+   * straight off `traceOn` in the measuring effect, since it moves the dials without resizing them. */
+  let paneTick = $state(0)
   $effect(() => {
     void stageTick
+    void paneTick
+    void mapTraceState.active
     const box = mapBox
     const frame = mapFrame
     const atZones = altitude === ZONES
@@ -2046,6 +2051,19 @@
     if (!host || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(() => stageTick++)
     ro.observe(host)
+    return () => ro.disconnect()
+  })
+
+  // #1805: at zones under a pane, the controls the pane hangs under can change size (a second row of chips). One
+  // observer on both, only while that is the case; a move without a resize is the trace line's, read above.
+  $effect(() => {
+    const host = topoEl
+    if (!host || !topoPane || altitude !== ZONES || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => paneTick++)
+    for (const sel of ['.pills', '.dials']) {
+      const el = host.querySelector(`:scope > ${sel}`)
+      if (el) ro.observe(el)
+    }
     return () => ro.disconnect()
   })
 
