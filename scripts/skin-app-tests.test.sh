@@ -49,7 +49,7 @@ cat > "$stubs/npx" <<STUB
 #!/bin/sh
 echo "npx \$*" >> "$work/rec"
 if [ -n "\${CI_JOB_TOKEN+set}" ]; then echo "npx-env CI_JOB_TOKEN set" >> "$work/rec"; fi
-if env | grep -qF "$FAKE_TOKEN"; then echo "npx-env some variable holds the token" >> "$work/rec"; fi
+if env | grep -F >/dev/null "$FAKE_TOKEN"; then echo "npx-env some variable holds the token" >> "$work/rec"; fi
 for f in \$(grep -rlF "$FAKE_TOKEN" "$repo" "$tmp" "$home" 2>/dev/null); do echo "npx-file \$f holds the token" >> "$work/rec"; done
 out=""; names=""
 for a in "\$@"; do
@@ -79,23 +79,23 @@ for v in "" "main" "abc" "${GOOD_REF%?}" "${GOOD_REF}0" "$(printf 'A1%.0s' $(seq
   done
 done
 run "MV_SKIN_REF=$GOOD_REF" "CI_JOB_TOKEN=$FAKE_TOKEN"
-if printf '%s\n' "$rec" | grep -F 'curl ' | grep -qF "sha=$GOOD_REF" && ! printf '%s\n' "$rec" | grep -q 'mikroview-v'; then ok "a valid MV_SKIN_REF is the ref fetched, not the locked version's tag (job token)"
+if printf '%s\n' "$rec" | grep -F 'curl ' | grep -F >/dev/null "sha=$GOOD_REF" && ! printf '%s\n' "$rec" | grep >/dev/null 'mikroview-v'; then ok "a valid MV_SKIN_REF is the ref fetched, not the locked version's tag (job token)"
 else bad "valid ref, job token" "$rec" "$err"; fi
 run "MV_SKIN_REF=$GOOD_REF"
-if printf '%s\n' "$rec" | grep -F 'gl ' | grep -qF "sha=$GOOD_REF" && ! printf '%s\n' "$rec" | grep -q 'mikroview-v'; then ok "a valid MV_SKIN_REF is the ref fetched, not the locked version's tag (gl)"
+if printf '%s\n' "$rec" | grep -F 'gl ' | grep -F >/dev/null "sha=$GOOD_REF" && ! printf '%s\n' "$rec" | grep >/dev/null 'mikroview-v'; then ok "a valid MV_SKIN_REF is the ref fetched, not the locked version's tag (gl)"
 else bad "valid ref, gl" "$rec" "$err"; fi
 run "CI_JOB_TOKEN=$FAKE_TOKEN"
-if printf '%s\n' "$rec" | grep -F 'curl ' | grep -qF "sha=mikroview-v0.3.0"; then ok "MV_SKIN_REF unset: the locked version's tag, as before"
+if printf '%s\n' "$rec" | grep -F 'curl ' | grep -F >/dev/null "sha=mikroview-v0.3.0"; then ok "MV_SKIN_REF unset: the locked version's tag, as before"
 else bad "unset ref" "$rec" "$err"; fi
 
 # --- A ---------------------------------------------------------------------------------------------------------------
 run "MV_SKIN_REF=$GOOD_REF" "CI_JOB_TOKEN=$FAKE_TOKEN"
-if [ "$rc" -eq 0 ] && printf '%s\n' "$rec" | grep -q '^npx '; then ok "a full run with the job token reaches the test run (exit 0)"
+if [ "$rc" -eq 0 ] && printf '%s\n' "$rec" | grep >/dev/null '^npx '; then ok "a full run with the job token reaches the test run (exit 0)"
 else bad "full run" "rc=$rc" "$rec" "$err"; fi
-if ! printf '%s\n' "$rec" | grep -q '^npx-env CI_JOB_TOKEN'; then ok "the test run has no CI_JOB_TOKEN in its environment"; else bad "CI_JOB_TOKEN in the test run"; fi
-if ! printf '%s\n' "$rec" | grep -q '^npx-env some variable'; then ok "no variable of the test run holds the token"; else bad "token in another variable"; fi
-if ! printf '%s\n' "$rec" | grep -q '^npx-file'; then ok "no file holds the token while the test run goes"; else bad "token in a file" "$(printf '%s\n' "$rec" | grep '^npx-file')"; fi
-if ! printf '%s\n%s\n' "$out" "$err" | grep -qF "$FAKE_TOKEN"; then ok "the token is never printed"; else bad "token printed"; fi
+if ! printf '%s\n' "$rec" | grep >/dev/null '^npx-env CI_JOB_TOKEN'; then ok "the test run has no CI_JOB_TOKEN in its environment"; else bad "CI_JOB_TOKEN in the test run"; fi
+if ! printf '%s\n' "$rec" | grep >/dev/null '^npx-env some variable'; then ok "no variable of the test run holds the token"; else bad "token in another variable"; fi
+if ! printf '%s\n' "$rec" | grep >/dev/null '^npx-file'; then ok "no file holds the token while the test run goes"; else bad "token in a file" "$(printf '%s\n' "$rec" | grep '^npx-file')"; fi
+if ! printf '%s\n%s\n' "$out" "$err" | grep -F >/dev/null "$FAKE_TOKEN"; then ok "the token is never printed"; else bad "token printed"; fi
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

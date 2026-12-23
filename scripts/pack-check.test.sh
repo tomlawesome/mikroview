@@ -154,7 +154,7 @@ if [ "$(step_cwd '^npm ci')" = "$repo/frontend" ] && [ "$(step_cwd '^npm run che
    && [ "$(step_cwd '^npm run build')" = "$repo/frontend" ] && [ "$(step_cwd 'pack-override.mjs install')" = "$repo" ] \
    && [ "$(step_cwd 'pack-override.mjs verify')" = "$repo" ]; then ok "quick: npm steps in frontend/, pack-override in the repository root"
 else bad "quick working folders" "$rec"; fi
-if printf '%s\n' "$rec" | grep -F 'skin-app-tests.sh|' | grep -qF "MV_SKIN_REF=$COMMIT|"; then ok "quick: skin-app-tests.sh runs with MV_SKIN_REF set to the manifest's commit"
+if printf '%s\n' "$rec" | grep -F 'skin-app-tests.sh|' | grep -F >/dev/null "MV_SKIN_REF=$COMMIT|"; then ok "quick: skin-app-tests.sh runs with MV_SKIN_REF set to the manifest's commit"
 else bad "quick MV_SKIN_REF" "$rec"; fi
 if [ "$(printf '%s\n' "$rec" | tail -n 1 | cut -d'|' -f2 | sed "s#[^ ]*/pack-override#pack-override#")" = "pack-override.mjs verify $dir" ]; then ok "quick: verify is the last command run"
 else bad "quick verify last" "$rec"; fi
@@ -172,16 +172,16 @@ run scenarios "$dir"
 if [ "$rc" -eq 0 ] && [ "$(steps | sed 's/^make live-check.*/make live-check/')" = "$scen_steps" ]; then ok "scenarios: four steps in order, exit 0"
 else bad "scenarios order" "rc=$rc" "got:" "$(steps)" "$err"; fi
 mk="$(printf '%s\n' "$rec" | grep '^make|')"
-if printf '%s\n' "$mk" | grep -q 'live-check'; then
-  if { printf '%s' "$mk" | grep -qF 'MV_SCENARIOS=pack|' || printf '%s' "$mk" | grep -qF 'MV_SCENARIOS=pack'; } \
-     && printf '%s' "$mk" | grep -qF 'MV_SHARD=1/1'; then ok "scenarios: make live-check gets MV_SCENARIOS=pack and MV_SHARD=1/1"
+if printf '%s\n' "$mk" | grep >/dev/null 'live-check'; then
+  if { printf '%s' "$mk" | grep -F >/dev/null 'MV_SCENARIOS=pack|' || printf '%s' "$mk" | grep -F >/dev/null 'MV_SCENARIOS=pack'; } \
+     && printf '%s' "$mk" | grep -F >/dev/null 'MV_SHARD=1/1'; then ok "scenarios: make live-check gets MV_SCENARIOS=pack and MV_SHARD=1/1"
   else bad "scenarios make environment" "$mk"; fi
   if [ "$(step_cwd '^make ')" = "$repo" ]; then ok "scenarios: make runs in the repository root"; else bad "scenarios make cwd" "$mk"; fi
 fi
 if [ "$(printf '%s\n' "$rec" | tail -n 1 | cut -d'|' -f2 | sed "s#[^ ]*/pack-override#pack-override#")" = "pack-override.mjs verify $dir" ]; then ok "scenarios: verify is the last command run"
 else bad "scenarios verify last" "$rec"; fi
 if printf '%s\n' "$out" | awk '/live-aaa-quarantined/{a=NR} /live-bbb-quarantined/{b=NR} /MAKE-RAN/{m=NR} END{exit !(a && b && m && a < m && b < m)}' \
-   && ! printf '%s\n' "$out" | grep -q 'live-ordinary-scenario'; then ok "scenarios: names the quarantined scenarios, before make runs, and no others"
+   && ! printf '%s\n' "$out" | grep >/dev/null 'live-ordinary-scenario'; then ok "scenarios: names the quarantined scenarios, before make runs, and no others"
 else bad "scenarios quarantined names" "$out"; fi
 
 for i in 1 2 3 4; do
@@ -203,24 +203,24 @@ if [ "$rc" -eq 0 ]; then ok "scenarios: a run that drove two exits 0"; else bad 
 for mode in quick scenarios; do
   EXTRA="GOFLAGS=-mod=mod GOPRIVATE=elsewhere GLASS_REQUIRED=0" run "$mode" "$dir"
   want_line="GOFLAGS=$want_goflags|GOPRIVATE=$want_goprivate|GLASS_REQUIRED=$want_required|PACK_NPM_REGISTRY=$want_registry"
-  first="$(printf '%s\n' "$rec" | head -n 1)"; bad_lines="$(printf '%s\n' "$rec" | grep -vF "$want_line")"
+  bad_lines="$(printf '%s\n' "$rec" | grep -vF "$want_line")"
   if [ -n "$rec" ] && [ -z "$bad_lines" ]; then ok "$mode: every command sees the CI file's GOFLAGS, GOPRIVATE, GLASS_REQUIRED and registry"
   else bad "$mode exported values" "wanted $want_line" "$bad_lines"; fi
 done
 
 EXTRA="PACK_NPM_REGISTRY=https://custom.example.invalid/pk/ CI_JOB_TOKEN=$FAKE_TOKEN" run quick "$dir"
-if [ -n "$rec" ] && ! printf '%s\n' "$rec" | grep -vF 'PACK_NPM_REGISTRY=https://custom.example.invalid/pk/|' | grep -q . \
-   && printf '%s\n' "$rec" | head -n 1 | grep -qF '@glass:registry=https://custom.example.invalid/pk/~//custom.example.invalid/pk/:_authToken='; then
+if [ -n "$rec" ] && ! printf '%s\n' "$rec" | grep -vF 'PACK_NPM_REGISTRY=https://custom.example.invalid/pk/|' | grep >/dev/null . \
+   && printf '%s\n' "$rec" | head -n 1 | grep -F >/dev/null '@glass:registry=https://custom.example.invalid/pk/~//custom.example.invalid/pk/:_authToken='; then
   ok "a PACK_NPM_REGISTRY already set is kept, in the environment and in the npmrc"
 else bad "PACK_NPM_REGISTRY kept" "$rec"; fi
 
 EXTRA="CI_JOB_TOKEN=$FAKE_TOKEN" run quick "$dir"
 want_npmrc="npmrc=@glass:registry=$want_registry~//${want_registry#*://}:_authToken=$FAKE_TOKEN~"
-if [ "$rc" -eq 0 ] && [ -n "$rec" ] && printf '%s\n' "$rec" | head -n 1 | grep -qF "|$want_npmrc"; then ok "CI_JOB_TOKEN set: the npmrc is written as .pack_registry writes it, before the first command (npm ci)"
+if [ "$rc" -eq 0 ] && [ -n "$rec" ] && printf '%s\n' "$rec" | head -n 1 | grep -F >/dev/null "|$want_npmrc"; then ok "CI_JOB_TOKEN set: the npmrc is written as .pack_registry writes it, before the first command (npm ci)"
 else bad "npmrc content" "wanted $want_npmrc" "$rec"; fi
-if ! printf '%s\n%s\n' "$out" "$err" | grep -qF "$FAKE_TOKEN"; then ok "the token value is never printed"; else bad "token printed" "$out" "$err"; fi
+if ! printf '%s\n%s\n' "$out" "$err" | grep -F >/dev/null "$FAKE_TOKEN"; then ok "the token value is never printed"; else bad "token printed" "$out" "$err"; fi
 run quick "$dir"
-if [ "$rc" -eq 0 ] && [ ! -e "$home/.npmrc" ] && ! printf '%s\n' "$rec" | grep -vF '|npmrc=none' | grep -q .; then ok "CI_JOB_TOKEN unset: no npmrc is written"
+if [ "$rc" -eq 0 ] && [ ! -e "$home/.npmrc" ] && ! printf '%s\n' "$rec" | grep -vF '|npmrc=none' | grep >/dev/null .; then ok "CI_JOB_TOKEN unset: no npmrc is written"
 else bad "npmrc without token" "$rec"; fi
 EXTRA="CI_JOB_TOKEN=" run quick "$dir"
 if [ ! -e "$home/.npmrc" ]; then ok "CI_JOB_TOKEN empty: no npmrc is written"; else bad "npmrc with empty token"; fi
@@ -237,7 +237,7 @@ packed_code_clean() { # <label> <expected npmrc state after install: none | orig
       "npm run check"*|"npm run build"*|"make live-check"*|"run-scenarios.sh --list"*|*"pack-override.mjs verify"*|"skin-app-tests.sh"*) ;;
       *) continue ;;
     esac
-    case "$name $args" in skin-app-tests.sh*) tok_ok=any ;; *) tok_ok=unset ;; esac
+    case "$name $args" in skin-app-tests.sh*) tok_ok="any" ;; *) tok_ok="unset" ;; esac
     [ "$tok_ok" = any ] || case "$line" in *"|token=|"*) ;; *) bad="$bad
 token still set: $name $args" ;; esac
     case "$want" in
@@ -247,7 +247,7 @@ npmrc still there: $name $args" ;; esac ;;
 npmrc is not the original: $name $args" ;; esac ;;
     esac
   done <<< "$rec"
-  if [ -z "$bad" ] && printf '%s\n' "$rec" | grep -qE '^(npm\|run check|npm\|run build|make\|live-check)'; then ok "$label"
+  if [ -z "$bad" ] && printf '%s\n' "$rec" | grep -E >/dev/null '^(npm\|run check|npm\|run build|make\|live-check)'; then ok "$label"
   else bad "$label" "$bad" "$rec"; fi
   # a leaked token would show in the output of a failing run too
 }
@@ -271,11 +271,11 @@ for mode in quick scenarios; do
 done
 # the failing run that printed nothing of the token
 FAIL_ON="npm ci" EXTRA="CI_JOB_TOKEN=$FAKE_TOKEN" run quick "$dir"
-if ! printf '%s\n%s\n' "$out" "$err" | grep -qF "$FAKE_TOKEN"; then ok "a failing run does not print the token"; else bad "token printed by a failing run"; fi
+if ! printf '%s\n%s\n' "$out" "$err" | grep -F >/dev/null "$FAKE_TOKEN"; then ok "a failing run does not print the token"; else bad "token printed by a failing run"; fi
 
 # --- C. an empty pack is refused before any build starts ------------------------------------------------------------------
 PACK_EMPTY=1 EXTRA="PACK_EMPTY=1" run scenarios "$dir"
-if [ "$rc" -ne 0 ] && ! printf '%s\n' "$rec" | grep -q '^make|' && ! printf '%s\n' "$rec" | grep -q 'pack-override.mjs verify'; then
+if [ "$rc" -ne 0 ] && ! printf '%s\n' "$rec" | grep >/dev/null '^make|' && ! printf '%s\n' "$rec" | grep >/dev/null 'pack-override.mjs verify'; then
   ok "scenarios: an empty pack is met before make runs (nothing after the refusal runs)"
 else bad "scenarios with an empty pack" "rc=$rc" "$rec"; fi
 
@@ -283,7 +283,7 @@ else bad "scenarios with an empty pack" "rc=$rc" "$rec"; fi
 used="$(grep -v '^[[:space:]]*#' "$script" | grep -o 'CI_[A-Z0-9_]*' | sort -u | tr '\n' ' ')"
 if [ -z "$(printf '%s' "$used" | tr ' ' '\n' | grep -vxE 'CI_JOB_TOKEN|CI_API_V4_URL|')" ]; then ok "the script reads no CI variable but CI_JOB_TOKEN and CI_API_V4_URL (names seen: ${used:-none})"
 else bad "other CI variables" "$used"; fi
-if ! grep -v '^[[:space:]]*#' "$script" | grep -qi 'cache'; then ok "the script uses no cache"; else bad "cache used" "$(grep -vn '^[[:space:]]*#' "$script" | grep -i cache)"; fi
+if ! grep -v '^[[:space:]]*#' "$script" | grep -i >/dev/null 'cache'; then ok "the script uses no cache"; else bad "cache used" "$(grep -vn '^[[:space:]]*#' "$script" | grep -i cache)"; fi
 
 # --- 6. the docs ----------------------------------------------------------------------------------------------------
 doc="$repo_root/docs/quality-strategy.md"
