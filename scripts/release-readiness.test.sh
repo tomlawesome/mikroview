@@ -686,6 +686,29 @@ import sys, yaml
 class L(yaml.SafeLoader): pass
 L.add_constructor("!reference", lambda ld, n: {"!reference": ld.construct_sequence(n)})
 doc = yaml.load(open(sys.argv[1]), Loader=L)
+# Jobs in a file the main one includes locally (ci/chunks-jobs.yml, #1775) are
+# judged too, and a job's `extends` brings in its needs and rules: without
+# both, moving jobs to an included file would hide them from this check.
+import os
+def merge_includes(d, root):
+    inc = d.get("include") or []
+    for i in [inc] if isinstance(inc, (str, dict)) else inc:
+        loc = i if isinstance(i, str) else (i.get("local") if isinstance(i, dict) else None)
+        if loc and not loc.startswith("http"):
+            sub = yaml.load(open(os.path.join(root, loc.lstrip("/"))), Loader=L) or {}
+            merge_includes(sub, root)
+            for k, v in sub.items():
+                if k != "include" and k not in d: d[k] = v
+merge_includes(doc, os.path.dirname(os.path.abspath(sys.argv[1])))
+def with_base(name, seen=()):
+    j = dict(doc[name])
+    ext = j.pop("extends", None)
+    for e in [ext] if isinstance(ext, str) else ext or []:
+        if e in doc and e not in seen and isinstance(doc[e], dict):
+            for k, v in with_base(e, seen + (name,)).items(): j.setdefault(k, v)
+    return j
+for _n in [n for n, j in doc.items() if isinstance(j, dict) and "extends" in j]:
+    doc[_n] = with_base(_n)
 errs = []
 stages = doc.get("stages", [])
 job = doc.get("release_readiness")
@@ -764,6 +787,12 @@ newjob: {stage: lint, needs: [], script: [true], rules: [{if: '$CI_PIPELINE_SOUR
 Y
 bad="$(python3 "$TMP/wiring.py" "$TMP/w-bad.yml" 2>&1)"
 chk "CI wiring: a needs: [] job without the readiness need is named" glob "$bad" "*job newjob can run in a promotion pipeline*"
+# #1775: the same job in an included file, through `extends`, is still named
+mkdir -p "$TMP/wi/ci"
+sed '/^newjob:/d' "$TMP/w-bad.yml" | sed '1a include:\n  - local: /ci/jobs.yml' >"$TMP/wi/.gitlab-ci.yml"
+printf '.base:\n  stage: lint\n  needs: []\n  rules: [{if: '"'"'$CI_PIPELINE_SOURCE == "merge_request_event"'"'"'}]\nincjob:\n  extends: .base\n  script: [true]\n' >"$TMP/wi/ci/jobs.yml"
+bad="$(python3 "$TMP/wiring.py" "$TMP/wi/.gitlab-ci.yml" 2>&1)"
+chk "CI wiring: an unwired job in an included file, via extends, is named" glob "$bad" "*job incjob can run in a promotion pipeline*"
 
 # ---------------------------------------------------- CI wiring, main leg (#1581)
 # release_readiness:main runs in preview's push pipeline; release_readiness no

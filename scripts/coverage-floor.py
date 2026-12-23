@@ -51,8 +51,8 @@ floors file could not be read or parsed (fail red, never quietly green).
 
 Two modes (#1290). Default mode checks the top-level `floors:` mapping
 against every package in the profile, except any package listed under
-`postgres-floors:` -- those are test:postgres's to ratchet, not test:go's,
-because test:go never sets MIKROVIEW_TEST_POSTGRES and so never sees their
+`postgres-floors:` -- those are test:postgres's to ratchet, not coverage:go's,
+because the Go chunks never set MIKROVIEW_TEST_POSTGRES and so never sees their
 Postgres-backed statements run. `--section postgres-floors` is the other
 side: it checks only the packages listed in that section, against a
 profile test:postgres produced, applying the same three rules to that

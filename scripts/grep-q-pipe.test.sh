@@ -31,8 +31,13 @@ check_true "$([ -z "$(offenders "$TMP/good.sh")" ] && echo true || echo false)" 
 files=()
 while IFS= read -r f; do files+=("$f"); done < <(find scripts -name '*.sh' -type f | sort)
 files+=(.gitlab-ci.yml)
+# Jobs moved to a file the main one includes (ci/chunks-jobs.yml, #1775) are read too.
+while IFS= read -r f; do files+=("$f"); done < <(sed -n 's/^[[:space:]]*-\{0,1\}[[:space:]]*local:[[:space:]]*\/\{0,1\}\([^[:space:]#]*\).*/\1/p' .gitlab-ci.yml)
 found="$(offenders "${files[@]}")"
 [ -z "$found" ] || printf '%s\n' "$found"
+has_inc=false
+for f in "${files[@]}"; do [ "$f" = ci/chunks-jobs.yml ] && has_inc=true; done
+check_true "$has_inc" "the included jobs file is among the files read"
 check_true "$([ "${#files[@]}" -gt 50 ] && [ -z "$found" ] && echo true || echo false)" \
   "no script or CI job ends a pipe in a quiet grep (${#files[@]} read)"
 

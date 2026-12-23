@@ -1,13 +1,14 @@
 # Go test-coverage floors, one per package. Read by scripts/coverage-floor.py
 # (#1333, ported from birdcage's script of the same name), which runs against
-# `go test ./... -race -coverprofile=...` in the `test:go` job in
-# .gitlab-ci.yml, on every merge request and on push to dev.
+# `go test ./... -race -coverprofile=...`, cut by package into the five
+# `test:go:*` chunks (ci/chunks-jobs.yml, #1775) and merged back by the
+# `coverage:go` job in .gitlab-ci.yml, on every merge request and on push to dev.
 #
 # The numbers include the real program's runs (#1451, from 2026-10-11):
 # tests that start the binary -- internal/authe2e, and internal/api's run of
 # scripts/routeroscommands -- build it with -cover when MIKROVIEW_COVERDIR
-# is set, and test:go and test:postgres merge those counts into the
-# unit-test profile (scripts/merge-coverprofiles.py) before this file is
+# is set, and the authe2e and api chunks (merged by coverage:go) and test:postgres
+# add those counts to the unit-test profile (scripts/merge-coverprofiles.py) before this file is
 # checked. A statement counts as covered if either a test called it or the
 # running binary reached it, so a package reads higher here than in `go
 # test`'s own per-package line. Measure that way or the root package reads
@@ -41,7 +42,7 @@
 #     inside it is done, and effort belongs on packages below 70%, not on
 #     pushing an 87% package toward 100%.
 #
-# Measure the way test:go's script: block does, or the numbers are wrong in
+# Measure the way the chunks' script: blocks do, or the numbers are wrong in
 # both directions -- root, uid and image all matter here (see
 # docs/decisions/gitlab-ci-root-in-container-test-failure.md for a worked
 # example of the same class of mismatch):
@@ -57,17 +58,20 @@
 #     coverage-unit.out coverage-program.out
 #   python3 scripts/coverage-floor.py coverage.out
 #
-# (test:go's .merge_program_coverage step is the canonical copy of the
-# middle two lines; it also fails when the binary left no counts at all.)
+# (That one run gives the same blocks as the five chunks merged, which is what
+# CI does: each chunk runs its own packages, authe2e and api also save the real
+# program's counts, and coverage:go merges every profile and runs the last line.
+# ci/chunks-jobs.yml is the canonical copy; it fails when a chunk's profile is
+# missing, or when the binary left no counts at all.)
 #
-# test:go never sets MIKROVIEW_TEST_POSTGRES, so every Postgres-backed test
+# The Go chunks never set MIKROVIEW_TEST_POSTGRES, so every Postgres-backed test
 # in internal/persist and internal/matchlog calls t.Skip there -- #1290 found
 # this first. Those two packages are not in the `floors:` mapping below at
-# all, and scripts/coverage-floor.py's default mode (what test:go runs)
+# all, and scripts/coverage-floor.py's default mode (what coverage:go runs)
 # skips them rather than ratcheting a number it cannot see the whole of.
 # test:postgres owns them instead: it runs both packages in full
 # (file-backend and Postgres tests together, a strict superset of what
-# test:go alone exercises for them), writes coverage-postgres.out, and
+# the Go chunks alone exercise for them), writes coverage-postgres.out, and
 # checks it with `coverage-floor.py --section postgres-floors` against the
 # `postgres-floors:` mapping at the bottom of this file -- the same three
 # ratchet rules as `floors:`, applied to that section alone.
@@ -90,7 +94,7 @@
 # style_guard_test.go) failed with "exit status 128" on a first attempt that
 # copied the worktree without .git at all, for that reason and not because of
 # anything in the code. The clone is a full, independent .git, which is what
-# a real CI checkout also is, so this reproduces test:go's actual condition
+# a real CI checkout also is, so this reproduces the Go job's actual condition
 # rather than diverging from it. First CI run on this branch is the
 # confirmation that a real GitLab checkout agrees.
 #
@@ -243,7 +247,7 @@ floors:
 #
 # Measured 2026-09-27 against coverage-postgres.out in the first CI run of
 # #1290 (MR !1115, pipeline 1765, job 25736): persist 81.5%, matchlog 81.8%.
-# The earlier 62/58 were carried over from test:go, where the
+# The earlier 62/58 were carried over from the Go job, where the
 # Postgres-backed statements never ran.
 #
 # internal/persist raised 81 -> 84 on 2026-10-11 (#1202): 85.5% measured

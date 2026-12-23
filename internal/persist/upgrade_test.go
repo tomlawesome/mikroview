@@ -96,7 +96,7 @@ func repoRoot(t *testing.T) string {
 // current build and checks it against its manifest. It skips -- naming
 // scripts/fetch-upgrade-fixtures.sh -- when .upgrade-fixtures/ is absent
 // or empty, which is the ordinary state of a local checkout: CI fetches
-// first (see .gitlab-ci.yml's test:go job).
+// first (see test:go:storage in ci/chunks-jobs.yml).
 //
 // The recordings themselves are what it iterates, not the committed
 // manifests under testdata/upgrade/. That is the difference #1247 needed:
