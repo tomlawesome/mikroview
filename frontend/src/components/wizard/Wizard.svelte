@@ -30,6 +30,7 @@
   import { wizardJourney } from '../../lib/wizardJourney.svelte'
   import { wizardRun } from '../../lib/wizardRun.svelte'
   import { announce, chipsFor, footSpec, railRows, stageOf, stripFor, type FootAction } from '../../lib/wizardRun'
+  import FailureLine from '../FailureLine.svelte'
   import StepRouter from './StepRouter.svelte'
   import StepMint from './StepMint.svelte'
   import StepPaste from './StepPaste.svelte'
@@ -384,7 +385,11 @@
             {b.label}
           </button>
         {/each}
-        <span class="fhint">{foot.hint}</span>
+        {#if step === 'block' && wizardRun.blockNotNowFailed}
+          <div class="fhint"><FailureLine verb="save" thing="your choice" said={wizardRun.blockNotNowError} /></div>
+        {:else}
+          <span class="fhint">{foot.hint}</span>
+        {/if}
         {#each foot.right as b (b.action + b.label)}
           <button type="button" class:primary={b.primary} disabled={b.disabled} onclick={() => act(b.action)}>
             {b.label}

@@ -98,8 +98,6 @@ function device(over: Partial<Device> = {}): Device {
   }
 }
 
-
-
 // #1784 L3: Not now on the first-run tail must not swallow a failed save.
 describe('Wizard: Not now on the tail when the save fails (#1784)', () => {
   beforeAll(async () => {
@@ -167,13 +165,6 @@ describe('Wizard: Not now on the tail when the save fails (#1784)', () => {
     vi.clearAllMocks()
   })
 
-  afterEach(() => {
-    wizardState.reset()
-    wizardRun.reset()
-    blocklistState.reset()
-    vi.clearAllMocks()
-  })
-
   async function onTheBlockStage() {
     render(Wizard)
     await waitFor(() => expect(wizardRun.stage).toBe('done'))
@@ -191,12 +182,22 @@ describe('Wizard: Not now on the tail when the save fails (#1784)', () => {
 
   it('shows the server words in an alert, stays on the stage and does not mark it skipped', async () => {
     await onTheBlockStage()
-    vi.mocked(markSetupStep).mockRejectedValue(new Error('the disk is full'))
+    // A refusal: the call returns the server's words, it does not throw.
+    vi.mocked(markSetupStep).mockResolvedValue('the disk is full')
     await fireEvent.click(foot('Not now'))
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Could not save your choice: the disk is full'))
     expect(wizardRun.tailSkipped).toBe(false)
     expect(wizardRun.stage).toBe('block')
     expect(wizardRun.blockNotNowError).toBe('the disk is full')
+  })
+
+  it('says so when the connection is lost and the call throws', async () => {
+    await onTheBlockStage()
+    vi.mocked(markSetupStep).mockRejectedValue(new Error('Failed to fetch'))
+    await fireEvent.click(foot('Not now'))
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Could not save your choice: Failed to fetch'))
+    expect(wizardRun.tailSkipped).toBe(false)
+    expect(wizardRun.stage).toBe('block')
   })
 
   it('drops the colon when the server gave no words', async () => {

@@ -30,6 +30,16 @@ rewritten.
   background thin lines take the theme's own darker colour. The built-in look
   is unchanged.
 
+### Fixed
+
+- **Two failure messages say what failed** (#1784). When marking a boundary
+  as quiet on purpose is refused, or taking that mark off, the map and the
+  city now name the action. The city used to say nothing at all when taking
+  it off was refused.
+- **"Not now" on the setup wizard's blocking step** (#1784) no longer shows
+  the step as skipped when the choice could not be saved. It says so and lets
+  you try again.
+
 ## [0.9.0] - 2026-12-18
 
 ### Added

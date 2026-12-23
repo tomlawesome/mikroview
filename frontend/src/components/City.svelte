@@ -2638,6 +2638,10 @@
    * explaining why (round 49's item 7, ratified as drawn). */
   let declareBoth = $state(true)
   let declareBusy = $state(false)
+  /** The last refused declare or undeclare on the open card, in the
+   * server's words (#1784). It belongs to that card as it stands: another
+   * boundary, a pin or a cancel clears it. */
+  let wallRefused = $state<{ action: 'declare' | 'undeclare'; said: string } | null>(null)
 
   const openWall = $derived(pinnedWall ?? hoverWall)
   const wallPinned = $derived(pinnedWall !== null)
@@ -2711,7 +2715,6 @@
     // Pinned, the card opens the declare form with whatever reason is
     // already on record, so an existing declaration is edited rather
     // than silently replaced by an empty one.
-    coverageState.error = null
     declareReason = wallCard?.declaration?.reason ?? ''
     declareBoth = true
   }
@@ -2725,11 +2728,30 @@
     return declareBoth ? dirs.map((x) => x.edgeKey) : dirs.slice(0, 1).map((x) => x.edgeKey)
   }
 
+  const wallCardKey = $derived(wallCard?.gate.key)
+  $effect(() => {
+    void wallCardKey
+    void wallPinned
+    wallRefused = null
+  })
+
+  /** The card may have moved to another boundary while this was saving;
+   * the refusal is not that one's. */
+  function noteRefusal(action: 'declare' | 'undeclare', key: string) {
+    if (wallCard?.gate.key === key) wallRefused = { action, said: coverageState.error ?? '' }
+  }
+
   async function submitDeclaration() {
-    if (!declareReason.trim() || declareBusy) return
+    const c = wallCard
+    if (!c || !declareReason.trim() || declareBusy) return
     declareBusy = true
+    wallRefused = null
     let ok = true
-    for (const key of declareKeys()) ok = (await coverageState.declare(key, declareReason.trim())) && ok
+    for (const key of declareKeys()) {
+      if (await coverageState.declare(key, declareReason.trim())) continue
+      ok = false
+      noteRefusal('declare', c.gate.key)
+    }
     declareBusy = false
     if (ok) pinnedWall = null
   }
@@ -2738,8 +2760,13 @@
     const c = wallCard
     if (!c || declareBusy) return
     declareBusy = true
+    wallRefused = null
     let ok = true
-    for (const dir of c.gate.directions) if (coverageState.byKey.has(dir.edgeKey)) ok = (await coverageState.undeclare(dir.edgeKey)) && ok
+    for (const dir of c.gate.directions) {
+      if (!coverageState.byKey.has(dir.edgeKey) || (await coverageState.undeclare(dir.edgeKey))) continue
+      ok = false
+      noteRefusal('undeclare', c.gate.key)
+    }
     declareBusy = false
     if (ok) pinnedWall = null
   }
@@ -4316,15 +4343,20 @@
             <input type="checkbox" bind:checked={declareBoth} />
             both directions
           </label>
-          {#if coverageState.error}
-            <FailureLine verb="load" thing="the coverage" said={coverageState.error} />
-          {/if}
           <div class="btns">
             <button type="button" class="go" disabled={declareBusy || !declareReason.trim()} onclick={submitDeclaration}>Declare</button>
             <button type="button" class="no" onclick={() => (pinnedWall = null)}>cancel</button>
             <span class="who">as {authState.username}</span>
           </div>
         </div>
+      {/if}
+
+      {#if wallRefused}
+        <FailureLine
+          verb={wallRefused.action}
+          thing={wallRefused.action === 'declare' ? 'this boundary quiet' : 'this boundary'}
+          said={wallRefused.said}
+        />
       {/if}
 
       <div class="acts">

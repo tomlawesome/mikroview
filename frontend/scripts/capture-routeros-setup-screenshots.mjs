@@ -46,18 +46,12 @@
 // rendered at 2x to stay legible when a browser scales them down to
 // the width of a docs column.
 //
-// Usage:
-//   export MV_DEMO_DEVICES=1
-//   eval "$(scripts/live-env.sh up)"       # routers row has routers in it
-//   scripts/live-env.sh syslog 200   # rule-tagged events
-//   scripts/seed-demo.py entities    # named routers/hosts/ports
-//   scripts/seed-demo.py feed --once # one tick per declared router, so
-//                                     # each router card's "events/s
-//                                     # now" is > 0 -- fleet.ts reads a
-//                                     # 5-minute recent window, so one
-//                                     # tick is enough; --once exits
-//                                     # rather than running forever
-//   cd frontend && node scripts/capture-routeros-setup-screenshots.mjs
+// Usage, from the repo root, against a seeded demo:
+//   MV_BIND=127.0.0.1 scripts/demo-up.sh
+//   . <the "Capture env" file it names>   # MV_URL, MV_USER, MV_DIR and the rest
+//   # its feed must still be running, or each router card reads 0 events/s
+//   (cd frontend && node scripts/capture-routeros-setup-screenshots.mjs)
+//   kill "$(cat "$MV_DIR/feed.pid")"
 //   scripts/live-env.sh down   (from the repo root)
 
 import { chromium } from 'playwright'
