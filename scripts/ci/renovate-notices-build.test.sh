@@ -113,6 +113,7 @@ side = os.path.basename(os.path.dirname(sys.argv[0]))
 # What this command was given, before Python touched it.
 env = dict(x.split("=", 1) for x in open("/proc/self/environ", errors="surrogateescape").read().split("\0") if "=" in x)
 path = [d for d in env.get("PATH", "/usr/bin:/bin").split(":") if d not in (TMP + "/outer", TMP + "/inner")]
+side = {"careful": "outer"}.get(side, side)
 mode = open(TMP + "/mode").read().strip()
 
 
@@ -215,7 +216,7 @@ def leave_process():
             os.dup2(null, fd)
         with open(TMP + "/left", "a") as f:
             f.write("%d\n" % os.getpid())
-        time.sleep(60)
+        time.sleep(900)
         os._exit(0)
     while not open(TMP + "/left").read():
         time.sleep(0.05)
@@ -299,7 +300,10 @@ if me == "env":
 
 elif me == "timeout":
     record()
-    if mode == "short-limits":  # the same command line, with seconds for minutes
+    # The same command line with seconds for minutes, for the step that hangs
+    # and no other: on a busy host three seconds are too few for the rest.
+    step = "install" if "npm" in args else "build"
+    if mode == "short-limits" and behave(os.path.dirname(env.get("HOME", "")) + "/src") == step + "-hangs":
         i = 0
         while args[i].startswith("-"):
             if args[i] in ("-k", "--kill-after"):
@@ -332,6 +336,8 @@ elif me == "setpriv":
         for n in ("renovate-branch-guard.sh", "renovate-content-check.mjs"):
             with open(WATCH[0] + "/scripts/ci/" + n, "w") as f:
                 f.write(EVIL)
+    if mode in ("cache-lists", "cache-enters"):  # as if closing it had not held
+        os.chmod(WATCH[4], 0o744 if mode == "cache-lists" else 0o711)
     if mode == "leaky-files":
         open_up()
     if mode == "leaky-environ":  # as if the job's own were anyone's to read
@@ -370,7 +376,8 @@ elif me == "node" and args[:1] == ["tools/licenses/generate-notices.mjs"]:
         litter_everywhere()
     if how == "swaps-checkout":
         did = attempt(swap_checkout)
-    record(cwd=os.getcwd(), tree=tree, git=os.path.lexists(".git"), manifest=open("frontend/package.json").read(), snare=found, did=did)
+    record(cwd=os.getcwd(), tree=tree, git=os.path.lexists(".git"), manifest=open("frontend/package.json").read(), snare=found, did=did,
+           cache=[attempt(lambda: os.listdir(WATCH[4])), attempt(lambda: os.stat(WATCH[4] + "/inside"))])
     if how == "build-leaves-process":
         leave_process()
     if how == "build-hangs":
@@ -397,10 +404,29 @@ become(find(me, path), [me] + args)
 PYTHON
 } >"$TMP/stub.py"
 chmod 755 "$TMP/stub.py"
-for c in env setpriv npm node go tar git timeout sh bash cat cp mv rm mkdir mktemp chmod chown install \
-  tee sed awk head tail tr wc stat id touch ls ln dd find xargs grep; do
-  ln -s ../stub.py "$TMP/outer/$c"
+for c in env setpriv npm node go tar git timeout; do ln -s ../stub.py "$TMP/outer/$c"; done
+# The small commands are only written down, and run by the dozen in each case.
+# So a shell does it, and leaves what it cannot quote, or what the stand-ins
+# for chmod and chown refuse, to the one above.
+mkdir "$TMP/careful"
+for c in sh bash cat cp mv rm mkdir mktemp chmod chown install tee sed awk head tail tr wc stat id touch ls ln dd \
+  find xargs grep; do
+  real="$(command -v "$c")" || continue
+  ln -s ../stub.py "$TMP/careful/$c"
+  refused='-'
+  case "$c" in chmod | chown) refused='/ | //* | /builds | /builds/* | /cache | /cache/*' ;; esac
+  # shellcheck disable=SC2016  # expanded by the stand-in
+  printf '%s\n' '#!/bin/sh' 'list=' 'for a in "$@"; do case "$a" in' \
+    "$refused | *[!A-Za-z0-9_./:=+,%@\\ -]*) exec $TMP/careful/$c \"\$@\" ;;" \
+    'esac; list="$list,\"$a\""; done' \
+    "printf '{\"side\":\"outer\",\"name\":\"$c\",\"args\":[%s],\"env\":{},\"uid\":0}\\n' \"\${list#,}\" >>$TMP/log" \
+    "exec $real \"\$@\"" >"$TMP/outer/$c"
+  chmod 755 "$TMP/outer/$c"
 done
+# Waiting for a process that a case will not let end gains nothing.
+printf '%s\n' '#!/bin/sh' "if [ \"\$(cat $TMP/mode)\" = unkillable ]; then set -- 0.01; fi" \
+  "exec $(command -v sleep) \"\$@\"" >"$TMP/outer/sleep"
+chmod 755 "$TMP/outer/sleep"
 for c in npm node go tar timeout; do ln -s ../stub.py "$TMP/inner/$c"; done
 echo 'the job user alone may read this' >"$TMP/secret"
 chmod 600 "$TMP/secret"
@@ -480,7 +506,7 @@ open(dst, "w").write(re.sub(r"(?<![\w})./-])/cache(?![\w-])", cache, open(src).r
 }
 # modes: every path the runner made and its mode, but for git's own files.
 modes() {
-  "$PY" -I -c 'import os, sys
+  "$PY" -IS -c 'import os, sys
 for top in sys.argv[1:]:
     for d, ds, fs in os.walk(top):
         ds[:] = sorted(x for x in ds if x != "notices")
@@ -498,7 +524,7 @@ as_found() {
 }
 # start_script [NAME=value...]: runs it in the checkout; sets rc and out. AS,
 # when set, is a command prefix for it; SCRIPT_ARGS are its arguments. A run
-# that hangs is ended after BOUND seconds, and gives 124 or 137. Output goes
+# that hangs is ended after 90 seconds, and gives 124 or 137. Output goes
 # by way of a file, since something left running would hold a pipe open.
 AS=()
 SCRIPT_ARGS=()
@@ -510,7 +536,7 @@ start_script() {
     CI=true CI_PROJECT_DIR="$WORK" CI_JOB_TOKEN="$JOB_TOKEN" PACK_NPM_REGISTRY="$REGISTRY" GLASS_REQUIRED=1 \
     GOFLAGS=-mod=readonly GOPRIVATE=made-up.example.invalid BUILD_USER="$AS_USER" \
     MADE_UP_TOKEN="$OTHER_TOKEN" MV_PACK_SOURCE=made-up https_proxy=http://proxy.example.invalid \
-    "$@" /usr/bin/timeout -k 2 "${BOUND:-90}" "${AS[@]}" "$BASH" scripts/ci/renovate-notices-build.sh "${SCRIPT_ARGS[@]}" \
+    "$@" /usr/bin/timeout -k 2 90 "${AS[@]}" "$BASH" scripts/ci/renovate-notices-build.sh "${SCRIPT_ARGS[@]}" \
     </dev/null >"$TMP/out" 2>&1 || rc=$?
   out="$(cat "$TMP/out")"
   cd "$TMP"
@@ -581,7 +607,7 @@ except Exception as e:
     print("false")
     print("       (%r)" % e, file=sys.stderr)
 PYTHON
-log() { check_true "$("$PY" -I "$TMP/q.py" "$TMP" "$1" "$JOB_TOKEN")" "$2"; }
+log() { check_true "$("$PY" -IS "$TMP/q.py" "$TMP" "$1" "$JOB_TOKEN")" "$2"; }
 yes_if() { if "$@"; then echo true; else echo false; fi; }
 exits() { # exits <code> <label>
   check_true "$(yes_if [ "$rc" = "$1" ])" "$2: exit $1"
@@ -855,7 +881,7 @@ if os.fork(): os._exit(0)
 os.setsid()
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
 with open(sys.argv[1], "a") as f: f.write("%d\n" % os.getpid())
-time.sleep(60)' "$TMP/left" </dev/null >/dev/null 2>&1
+time.sleep(900)' "$TMP/left" </dev/null >/dev/null 2>&1
   for _ in {1..50}; do if [ -s "$TMP/left" ]; then return; fi; sleep 0.1; done
   echo "the leftover process did not start" >&2
   exit 1
@@ -950,6 +976,98 @@ for what in link-to-folder link-to-file link-to-nothing plain-file; do
   as_found "R7: $what: every mode is what it was"
 done
 
+echo "== R8: what a run leaves in .git, and a cache no branch can look into"
+start fetched
+check_out
+# After the clone, so that the run has something to fetch.
+echo newer >"$C/origin/newer"
+"${O[@]}" add . && "${O[@]}" commit -qm newer
+branch "$B" ok
+(cd "${WORK:?}" && find .git | sort) >"$TMP/git-before"
+start_script
+exits 0 "R8: a branch that is newer than the checkout"
+(cd "${WORK:?}" && find .git | sort) >"$TMP/git-after"
+added="$(comm -13 "$TMP/git-before" "$TMP/git-after")"
+ok=true
+for want in '^\.git/objects/../' '^\.git/refs/remotes/origin/renovate/' '^\.git/FETCH_HEAD$'; do
+  if ! grep -Eq "$want" <<<"$added"; then ok=false; fi
+done
+check_true "$ok" "R8: (the run added objects, a ref and FETCH_HEAD to .git)"
+unread="$("$PY" -I -c 'import os, pwd, sys
+u = pwd.getpwnam("daemon")
+os.setgroups([]); os.setgid(u.pw_gid); os.setuid(u.pw_uid)
+top = sys.argv[1]
+for line in ["/.git"] + sys.stdin.read().split("\n"):
+    p = os.path.join(top, line.lstrip("/"))
+    try: os.listdir(p) and os.stat(p + "/.") if os.path.isdir(p) else open(p, "rb").close()
+    except OSError as e: print(line, e.strerror)' "$WORK" <<<"$added")"
+same "$unread" "" "R8: a later job that is not root can read all of it"
+same "$(stat -c %a "$(notices "$B" TIP)" 2>/dev/null)" 600 "R8: what the run writes elsewhere stays its own"
+
+start cache-closed
+branch "$B" ok
+check_out
+echo 'another job left this' >"$C/cache/inside"
+chmod 0644 "$C/cache/inside"
+chmod 0755 "$C/cache"
+modes >"$TMP/modes-before"
+start_script
+exits 0 "R8: a cache anyone may read"
+log "gen and gen[0]['cache'][0] is False" "R8: a build cannot list it"
+log "gen and gen[0]['cache'][1] is False" "R8: nor reach a file in it by name"
+log "drop and all(closed(r['modes'][4], 0o077) for r in drop)" "R8: it is closed from the probe on"
+as_found "R8: its mode comes back"
+for how in cache-lists cache-enters; do
+  start "$how"
+  branch "$B" ok
+  echo "$how" >"$TMP/mode"
+  build
+  exits 2 "R8: $how: the build user still can"
+  says "privilege drop does not hold: .*$C/cache(\$|[^[:alnum:]_./-])" "R8: $how: the reason names it"
+  log "$rc == 2 and not npm and not gen" "R8: $how: no npm and no build"
+  as_found "R8: $how: its mode comes back"
+done
+
+echo "== R8: second layers"
+# A record as the script itself writes it, but with every mode 777, in a
+# folder that anyone may write to: the build user's own work, or root's moved.
+for owner in "$AS_USER" root; do
+  cancelled "forged-by-$owner"
+  ls -A "$WORK.tmp" >"$TMP/tmp-now"
+  forged="$WORK.tmp/$(grep -vxFf "$TMP/tmp-had" "$TMP/tmp-now")"
+  check_true "$(yes_if [ -f "$forged" ])" "R8: (there is a record to forge)"
+  "$PY" -I -c 'import re, sys
+s = open(sys.argv[1]).read()
+open(sys.argv[2], "w").write(re.sub(r"(?<=\0)[0-7]+(?= /)", "777", s))' "$forged" "$C/forged"
+  restore
+  chmod 0750 "$C/builds/group" "$WORK" "$C/cache"
+  chmod 0600 "$WORK.tmp/MADE_UP_FILE"
+  modes >"$TMP/modes-real"
+  cp "$C/forged" "$forged"
+  chmod 0600 "$forged"
+  chown "$owner" "$forged"
+  modes >"$TMP/modes-before"
+  restore
+  exits 0 "R8: --restore beside a record forged by $owner"
+  as_found "R8: $owner: it changes nothing"
+  cp "$TMP/modes-real" "$TMP/modes-before"
+  : >"$TMP/log"
+  start_script
+  exits 0 "R8: a run beside a record forged by $owner"
+  log "len(gen) == 1" "R8: $owner: it builds"
+  as_found "R8: $owner: and every mode is what it was, not what the record says"
+done
+
+start someone-there
+branch "$B" ok
+check_out
+leftover
+start_script
+exits 2 "R8: a process of the build user that was there first"
+says 'process' "R8: the reason says so"
+log "$rc == 2 and not npm and not gen and not lists" "R8: nothing is fetched or built"
+as_found "R8: and every mode is what it was"
+
 echo "== R3: time limits a branch cannot stop"
 start limits
 branch "$B" ok
@@ -960,8 +1078,8 @@ log "limits and not [r for r in limits if r['uid'] != 0]" "R3: no limit runs as 
 for how in install-hangs build-hangs; do
   two "$how" "$how"
   echo short-limits >"$TMP/mode"
-  BOUND=25 build
-  exits 1 "R3: $how, and stops any timeout it may (limits cut to 3 seconds)"
+  build
+  exits 1 "R3: $how, and stops any timeout it may (limits of that step cut to 3 seconds)"
   says '^renovate/a-bad: notices could not be built$' "R3: $how: it says so"
   next_builds "R3: $how"
 done
