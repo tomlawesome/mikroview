@@ -152,6 +152,13 @@ const sameMinuteLines = Array.from(
   { length: 3 },
   (_, i) => `firewall,info A|print| forward: in:ether4 out:ether3, connection-state:new, proto TCP (SYN), ${SRC}:5${300 + i}->10.0.20.79:${9100 + i}, len 60`,
 )
+// #1801: rows long enough that the list reaches its 760 px limit. Same source, same minute, a different port and a long
+// rule name each time, on the traced pair itself (a pair of their own could outrank the callout's), so SAME MINUTE's
+// rows are wide. They are refused like the traced line, so the pair still reads as the one alarm.
+const longRowLines = Array.from(
+  { length: 5 },
+  (_, i) => `firewall,info D|quarantine-vlan-30-until-the-vendor-firmware-patch-lands-${i}| forward: in:ether4 out:bridge-tl, connection-state:new, proto TCP (SYN), ${SRC}:5${700 + i}->${DST}:${8001 + i}, len 60`,
+)
 // Ordinary traffic on both ends of the traced pair -- planned by the
 // two Internet accepts above, so none of it can outrank the callout --
 // and plenty of it: the flat map draws only the five busiest zones
@@ -179,7 +186,7 @@ const replyLine = `firewall,info A|reply| forward: in:bridge-tl out:ether3, conn
 // Every line above, over two hundred of them, collected and fed as one
 // call rather than one per line: a separate TLS handshake and process
 // start per line is the exact cost #1061 exists to cut.
-const allLines = [...sameLineLines, ...sameMinuteLines, ...lanInternetLines, ...iotInternetLines, replyLine]
+const allLines = [...sameLineLines, ...sameMinuteLines, ...longRowLines, ...lanInternetLines, ...iotInternetLines, replyLine]
 const beforeFeed = await eventsTotal(page)
 feedRaw(...allLines)
 await waitForEventsTotal(page, beforeFeed + allLines.length)
@@ -295,6 +302,88 @@ check((await page.locator(`${CARD} .trace-crumb`).count()) === 1, 'and leaves th
 await page.keyboard.press('Escape')
 await page.waitForSelector(`${CARD} .trace-crumb`, { state: 'detached', timeout: 3000 }).catch(() => {})
 check((await page.locator(`${CARD} .trace-crumb`).count()) === 0, 'the second Esc clears the trace underneath it')
+
+// --- #1801: the list lies over the dials, at three widths -------------------
+//
+// The list is z-index 9 inside the trace line's own layer (z-index 2); the dials are drawn above that layer, so the
+// flag dial covered the list's top right corner and took clicks meant for its rows. What the user sees is what is on
+// top at a point, so this asks the page: document.elementFromPoint over the area where list and dials overlap, and
+// across every row. With the list closed, both dials must take a click. No skin: the plain theme, as everywhere here.
+async function openTraceAndList() {
+  if ((await page.locator(`${CARD} .trace-crumb`).count()) === 0) {
+    await page.waitForSelector(`${CARD} .uc-trace`, { state: 'attached', timeout: 15000 })
+    await clickSvgText(page, page.locator(`${CARD} .uc-trace .uc-trace-t`))
+    await page.waitForSelector(`${CARD} .trace-crumb`, { timeout: 10000 })
+  }
+  if ((await page.locator(`${CARD} .picker`).count()) === 0) await page.locator(`${CARD} .trace-crumb .crumb-link[aria-expanded]`).click()
+  await page.waitForSelector(`${CARD} .picker .row`, { timeout: 10000 })
+  await nextPaint()
+}
+for (const [w, h] of [[1440, 900], [1000, 900], [390, 844]]) {
+  await page.setViewportSize({ width: w, height: h })
+  await nextPaint()
+  await waitForSettle(page, `${CARD} .camera`)
+  await openTraceAndList()
+  const m = await page.evaluate((sel) => {
+    const card = document.querySelector(sel)
+    const picker = card.querySelector('.picker')
+    const pr = picker.getBoundingClientRect()
+    const out = { pickerW: pr.width, overlapArea: 0, sampled: 0, covered: [], rows: 0, rowsHit: 0, rowsMissed: [] }
+    const top = (x, y) => document.elementFromPoint(x, y)
+    for (const dial of card.querySelectorAll('.dials .dial')) {
+      const d = dial.getBoundingClientRect()
+      const x0 = Math.max(pr.left, d.left), x1 = Math.min(pr.right, d.right)
+      const y0 = Math.max(pr.top, d.top), y1 = Math.min(pr.bottom, d.bottom)
+      if (x1 - x0 < 2 || y1 - y0 < 2) continue
+      out.overlapArea += (x1 - x0) * (y1 - y0)
+      for (let i = 0; i <= 4; i++)
+        for (let j = 0; j <= 4; j++) {
+          const x = x0 + 1 + ((x1 - x0 - 2) * i) / 4
+          const y = y0 + 1 + ((y1 - y0 - 2) * j) / 4
+          out.sampled++
+          if (!picker.contains(top(x, y))) out.covered.push(`${Math.round(x)},${Math.round(y)} by ${top(x, y)?.className?.baseVal ?? top(x, y)?.className ?? top(x, y)?.tagName}`)
+        }
+    }
+    for (const row of picker.querySelectorAll('.row')) {
+      out.rows++
+      const r = row.getBoundingClientRect()
+      const ys = r.top + r.height / 2
+      // the part of the row inside the window: a row's far end may run past a narrow screen, its visible part may not be covered
+      const cr = card.getBoundingClientRect() // the card clips what runs past its own edge
+      const xl = Math.max(r.left, 0, cr.left), xr = Math.min(r.right, innerWidth, cr.right)
+      const pts = [xl + 6, (xl + xr) / 2, xr - 6].map((x) => [x, ys])
+      if (ys < 0 || ys >= innerHeight || xr - xl < 12) { out.rowsMissed.push(`${row.textContent.replace(/\s+/g, ' ').trim().slice(0, 20)} off screen`); continue }
+      if (pts.every(([x, y]) => row.contains(top(x, y)))) out.rowsHit++
+      else out.rowsMissed.push(pts.map(([x, y]) => { const t = top(x, y); return `${Math.round(x)},${Math.round(y)} ${row.contains(t) ? 'row' : String(t?.className?.baseVal ?? t?.className ?? t?.tagName).slice(0, 24)}` }).join(' / '))
+    }
+    return out
+  }, CARD)
+  await page.screenshot({ path: `${OUT}/list-over-dials-${w}.png` })
+  check(m.rows >= 8, `${w}: the list has its rows (${m.rows})`)
+  if (w === 1440) {
+    check(m.pickerW >= 755, `${w}: the rows are long enough that the list reaches its 760 px limit (${m.pickerW})`)
+    check(m.overlapArea > 0 && m.sampled > 0, `${w}: list and dials really overlap, so the check below is not an empty one (area ${m.overlapArea})`)
+  }
+  check(m.covered.length === 0, `${w}: the list, not a dial, is on top across the overlap (${m.sampled} points, covered: ${m.covered.slice(0, 3).join('; ')})`)
+  check(m.rowsHit === m.rows && m.rowsMissed.length === 0, `${w}: every row takes a click, at its left, middle and right (${m.rowsHit}/${m.rows}; missed: ${m.rowsMissed.join('; ')})`)
+
+  // the list closed: both dials take a click
+  await page.keyboard.press('Escape') // the first Esc closes the list, the second clears the trace
+  await page.waitForSelector(`${CARD} .picker`, { state: 'detached', timeout: 3000 })
+  await nextPaint()
+  const dials = await page.evaluate((sel) => {
+    const card = document.querySelector(sel)
+    return [...card.querySelectorAll('.dials .dial')].map((dial) => {
+      const r = dial.getBoundingClientRect()
+      return [0.5, 0.25, 0.75].every((f) => dial.contains(document.elementFromPoint(r.left + r.width * f, r.top + r.height / 2)))
+    })
+  }, CARD)
+  check(dials.length === 2 && dials.every(Boolean), `${w}: with the list closed both dials take a click (${dials.join(', ')})`)
+  await page.keyboard.press('Escape')
+  await page.waitForSelector(`${CARD} .trace-crumb`, { state: 'detached', timeout: 3000 }).catch(() => {})
+}
+await page.setViewportSize({ width: 1600, height: 900 })
+await nextPaint()
 
 // --- the same crumb, on the city ------------------------------------------
 //
