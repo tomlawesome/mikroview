@@ -238,7 +238,7 @@ packed_code_clean() { # <label> <expected npmrc state after install: none | orig
       *) continue ;;
     esac
     case "$name $args" in skin-app-tests.sh*) tok_ok=any ;; *) tok_ok=unset ;; esac
-    [ "$tok_ok" = any ] || case "$line" in *"|token=") ;; *) bad="$bad
+    [ "$tok_ok" = any ] || case "$line" in *"|token=|"*) ;; *) bad="$bad
 token still set: $name $args" ;; esac
     case "$want" in
       none) case "$line" in *"|npmrc=none") ;; *) bad="$bad
