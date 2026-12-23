@@ -133,14 +133,36 @@ protected, masked and scoped to `renovate-bot`. `GITHUB_COM_TOKEN`, if it is
 set, should get the same scope: nothing in this repository reads it except
 Renovate itself, so `renovate:run` is its only user. What the scope cannot
 take from `renovate:notices` is every other variable a protected pipeline
-carries, `GITLAB_MR_TOKEN`, `MIRROR_TO_GITHUB` and `CI_REGISTRY_PASSWORD`
-among them. The defence there is provenance: `renovate/*` branches are not
-protected, so `renovate:notices` builds a branch only when its diff against
-the merge base touches nothing but `frontend/package.json`,
-`frontend/package-lock.json` and (Renovate's own earlier commit, as a regular
-file) `THIRD-PARTY-NOTICES.md`
-(`scripts/ci/renovate-branch-guard.sh`). The only branch-controlled code that
-then runs is the dependencies themselves, which is the accepted risk.
+carries: `GITLAB_MR_TOKEN`, and the job token (`CI_JOB_TOKEN`, which
+`CI_REGISTRY_PASSWORD` repeats under another name). `MIRROR_TO_GITHUB` is
+there too, but it is a flag, not a secret.
+
+`renovate/*` branches are not protected, so anyone who can push can make one.
+Two fences stand between such a branch and those credentials (#1619):
+
+- **The guard** (`scripts/ci/renovate-branch-guard.sh`, with
+  `renovate-content-check.mjs`) runs before any npm command. The diff against
+  the merge base may touch only `frontend/package.json`,
+  `frontend/package-lock.json` and (Renovate's own earlier commit)
+  `THIRD-PARTY-NOTICES.md`, all ordinary files. In the manifest only version
+  ranges may change: no name added or removed, no URL, git, file or alias
+  spec. In the lockfile every package must have a sha512 hash and the
+  canonical `registry.npmjs.org` address of its own name and version; an
+  `@glass/` package must have no address at all.
+- **The build user** (`scripts/ci/renovate-notices-build.sh`). A hostile
+  release of a real package passes the guard, so nothing from a branch runs as
+  the job's own user. The install (scripts off) and the build run as the
+  image's `node` user, in a directory with no git metadata, with seven named
+  variables and no others. The install alone can read the job token, for the
+  `@glass` registry; the build has no credential. Before the first branch a
+  probe checks that this holds on the runner, and the job exits 2 with nothing
+  built if it does not.
+
+What remains: this is a user boundary inside one container, held by the kernel
+and not by GitLab, and the build user has open network access. The guard is
+also stricter than npm. It refuses a branch that renames a direct dependency
+or brings in an aliased or bundled package; the job log says why, and a person
+regenerates that branch's notices file.
 
 Base images are pinned by tag, not digest:
 [base-images-on-tags](decisions/base-images-on-tags.md).
