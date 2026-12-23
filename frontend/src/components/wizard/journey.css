@@ -69,6 +69,8 @@ body.journey .fall .rig g.band { opacity: 0; }
    for the body's beat too. */
 body.journey .fall .rig svg .nowline, body.journey .fall .rig svg .now-dot { animation: none; }
 body.journey .deck-shell .roll-rail { opacity: 0; transition: none; }
+/* a theme's own dock (themes/ThemeDock.svelte, ai/mikroview#1802) stands in for the rail, and waits with it */
+body.journey :is(nav:has([data-dock-place]), [data-dock-blob]) { opacity: 0; transition: none; }
 
 /* The way in on a sign-in, onto the app (#1573): round 8's enter() over
    its stand-in's an.css, wizard.css and way-in.css. `way-in` is on
@@ -111,7 +113,8 @@ body.am .fall .rig g.band { transition: none; }
   .journey-fx, .ride { display: none !important; }
   body.journey .wiz .body > *, body.journey .wiz .chips, body.journey .wiz .right, body.journey .wiz .striprow,
   body.journey .fall .bar, body.journey .fall .attention, body.journey .fall .fall-foot, body.journey .fall .rig g.band,
-  body.journey .fall .rig svg > :not(.band), body.journey .deck-shell .roll-rail { opacity: 1; transform: none; transition: none; }
+  body.journey .fall .rig svg > :not(.band), body.journey .deck-shell .roll-rail,
+  body.journey :is(nav:has([data-dock-place]), [data-dock-blob]) { opacity: 1; transform: none; transition: none; }
   body.am .strike { animation: none; opacity: 1; transform: none; }
   body.am .wiz .rail li { opacity: 1; }
 }

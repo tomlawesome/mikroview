@@ -28,10 +28,7 @@
   // at all -- the owner's ruling is the same shell as every other page,
   // and this is that shell.
   import FailureLine from './FailureLine.svelte'
-  import { untrack } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
-  import { flagsState } from '../lib/flags.svelte'
-  import { viewportState } from '../lib/viewport.svelte'
   import { appState } from '../lib/state.svelte'
   import { authState } from '../lib/auth.svelte'
   import { deckCards, type DeckCard } from '../lib/deckCards'
@@ -41,9 +38,6 @@
   import { LazyPage } from '../lib/lazyPage.svelte'
   import { themeLoader } from '../themes/loader.svelte'
   import SceneBar from './SceneBar.svelte'
-  import ConnectionIndicator from './ConnectionIndicator.svelte'
-  import AlarmCluster from './AlarmCluster.svelte'
-  import AccountMenu from './AccountMenu.svelte'
   import Fall from './Fall.svelte'
   import Metrics from './Metrics.svelte'
   import FilterBar from './FilterBar.svelte'
@@ -62,24 +56,14 @@
 
   const activeIndex = $derived(cards.findIndex((c) => c.views.includes(appState.view)))
 
-  // #1700 (round 83 B), #1694: under a theme that asks for it, the rail above 700 px is the dock: it shrinks to a blob
-  // when not in use, ends with the theme's own place, and carries the sliding lozenge and the Docket's flag badge. At
-  // 700 px and under the bottom bar is the dock and the rail is left as it is.
-  // #1764 (contract sections 3 and 8): the theme's dock controller (ThemeParts.dock) does the hiding; the deck keeps the
-  // structure it needs (the blob, the place, the lozenge) and tells it when the place changes.
-  const dockParts = $derived(themeLoader.parts?.dock)
-  // the top dock's mark while tucked; absent, the blob shows the current place's icon
-  const DockTucked = $derived(themeLoader.layer('dock.tucked'))
-  const blobDock = $derived(!!dockParts && !viewportState.isMobile)
-  const flagCount = $derived(flagsState.activeCount)
-  let blobEl = $state<HTMLElement>()
+  // ai/mikroview#1802: a theme's own dock (themes/ThemeDock.svelte) stands in for the rail
+  const themeDock = $derived(!!themeLoader.parts?.dock)
 
   // #1747 (round 86): under a theme that asks for it (Glass), one scene at a time: only the current card mounts, inside
   // `[data-scene]`, and nothing rolls; the dock is the way between scenes and carries the status cluster at its right
   // end. Scenes of several panes (Settings, Entities and the other `.page` pages) scroll whole, title included, in the
   // card itself (`[data-scene-scroll]`); a list in one pane scrolls inside its pane (Stream's rows, the docket's).
   const oneScene = $derived(themeLoader.parts?.scenes === 'one')
-  const topDock = $derived(oneScene && blobDock)
   const SCROLL_WHOLE = new Set(['engineroom', 'entities', 'fleet', 'log-every-rule'])
 
   // Only the visited card mounts its scene, plus whichever neighbour the
@@ -321,21 +305,6 @@
     railFades()
   }
 
-  $effect(() => {
-    const nav = railEl
-    const blob = blobEl
-    const ctl = dockParts
-    if (!blobDock || !nav || !blob || !ctl) return
-    return untrack(() => ctl.attach(nav, blob))
-  })
-  // the lozenge follows the current place
-  $effect(() => {
-    void activeIndex
-    void cards
-    const ctl = dockParts
-    if (blobDock && ctl) untrack(() => ctl.fit())
-  })
-
   // On a change of current card, and again after the name's 350 ms grow.
   $effect(() => {
     void activeIndex
@@ -377,18 +346,8 @@
      was drawn under the rail instead of pushing it down. In flow, the
      content column ends where the rail's begins and everything above
      the deck pushes both. -->
-<!-- #1747: the top dock comes first in the page, as it comes first at the top of the window: Tab reaches the
-     navigation before the scene. The rail at the right (Atlas II) keeps its place after the deck. -->
 {#snippet rail()}
-  <nav class="roll-rail" class:top-dock={topDock} aria-label="The deck" bind:this={railEl} onscroll={railFades}>
-    {#if topDock}
-      <!-- #1747: what the tucked dock shows ahead of its current place; for the pointer and touch only (the places are
-           still in the tab order), so hidden from assistive tech -->
-      <span class="dock-blob" data-dock-blob aria-hidden="true" bind:this={blobEl}>
-        {#if DockTucked}<DockTucked />{:else if cards[activeIndex]}<RailIcon name={cards[activeIndex].icon} />{/if}
-        {#if flagCount > 0}<b data-dock-count>{flagCount}</b>{/if}
-      </span>
-    {/if}
+  <nav class="roll-rail" aria-label="The deck" bind:this={railEl} onscroll={railFades}>
     {#each cards as card, i (card.key)}
       <button
         class="rail-name"
@@ -397,43 +356,14 @@
         aria-current={i === activeIndex ? 'page' : undefined}
         onfocus={(e) => revealName(e.currentTarget)}
         data-card={card.key}
-        data-tip={topDock ? card.name : undefined}
-        aria-label={blobDock && card.key === 'docket' && flagCount > 0 ? `${card.name}, ${flagCount} open` : undefined}
       >
         <span class="rail-icon" aria-hidden="true"><RailIcon name={card.icon} /></span>
         {card.name}
-        {#if blobDock && card.key === 'docket' && flagCount > 0}
-          <span class="dock-badge" data-dock-badge aria-hidden="true">{flagCount}</span>
-        {/if}
       </button>
     {/each}
-    {#if blobDock && dockParts}
-      <button
-        class="rail-name dock-place"
-        type="button"
-        aria-controls={dockParts.place.pane}
-        aria-expanded={dockParts.paneOpen}
-        onclick={() => dockParts?.togglePane()}
-      >
-        <span class="rail-icon" aria-hidden="true"><RailIcon name={dockParts.place.icon} /></span>
-        {dockParts.place.name}
-      </button>
-      <span class="dock-loz" data-dock-loz data-at={activeIndex} aria-hidden="true"></span>
-    {/if}
-    {#if topDock}
-      <!-- #1747 ruling 2: the top bar's live reading, watch count and account, at the dock's right end; the flag count
-           is the docket place's badge -->
-      <span class="dock-sep" aria-hidden="true"></span>
-      <div class="dock-status" data-dock-status>
-        <ConnectionIndicator />
-        <AlarmCluster flags={false} />
-        <AccountMenu />
-      </div>
-    {/if}
   </nav>
 {/snippet}
 <div class="deck-shell">
-  {#if topDock}{@render rail()}{/if}
   <div class="deck" class:one={oneScene} bind:this={deckEl}>
     {#each cards as card, i (card.key)}
       {@const shown = oneScene && i === activeIndex}
@@ -488,14 +418,7 @@
        (the build had drawn `vertical-rl` here, rotating the letters the
        opposite way round). The in-view name grows and brightens in the
        same beat as the roll. -->
-  {#if !topDock}{@render rail()}{/if}
-  {#if blobDock && !topDock}
-    <!-- what is left of the dock while it is away: for the pointer and touch only, so hidden from assistive tech -->
-    <div class="dock-blob" data-dock-blob aria-hidden="true" bind:this={blobEl}>
-      {#if cards[activeIndex]}<RailIcon name={cards[activeIndex].icon} />{/if}
-      {#if flagCount > 0}<b data-dock-count>{flagCount}</b>{/if}
-    </div>
-  {/if}
+  {#if !themeDock}{@render rail()}{/if}
 </div>
 
 <style>

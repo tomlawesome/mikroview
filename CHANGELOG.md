@@ -25,6 +25,10 @@ rewritten.
 
 ### Changed
 
+- **A theme can draw the app's navigation itself** (#1802). A theme's dock is
+  now a component the app mounts once and feeds with its places, counts and
+  status; while one is supplied the app draws neither its rail nor its bottom
+  bar. Other themes look and behave as before.
 - **The Glass theme moves to its version 0.2.0** (#1782). Scrolling is
   smoother, the background picker shows its pictures again, and on a light
   background thin lines take the theme's own darker colour. The built-in look

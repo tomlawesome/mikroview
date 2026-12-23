@@ -376,6 +376,8 @@ describe('items read the app\'s state when called, not a copy', () => {
     expect(read(true).map((i) => i.id)).not.toContain('Expect')
     expect(read(false).map((i) => i.id)).toEqual(deckCards(authState.isAdmin, authState.canEdit).map((c) => c.key))
 
+    // Admin is Fleet alone for a viewer, and `expanded` is for groups with several pages: back to an admin
+    authState.role = 'admin'
     navSheet.raise('Admin')
     expect(read(true).find((i) => i.id === 'Admin')!.expanded).toBe(true)
   })
@@ -579,7 +581,8 @@ describe('the seams with the rest of the app, read from source', () => {
 
   it('the Deck keeps .rail-icon in the rail, and the scene bar keeps tabindex="-1" on its title', () => {
     expect(text('components/Deck.svelte')).toContain('rail-icon')
-    expect(text('components/SceneBar.svelte')).toContain('tabindex="-1"')
+    // as it stands: -1 when the theme shows one scene at a time (the title the skin focuses), none otherwise
+    expect(text('components/SceneBar.svelte')).toMatch(/<h1 tabindex=(\{[^}]*-1[^}]*\}|"-1")/)
   })
 
   it('the test dock pieces for the removed controller are gone', () => {
