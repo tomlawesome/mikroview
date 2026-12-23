@@ -889,6 +889,7 @@ lint:script-tests:
     - bash scripts/routeros-chr-paste.test.sh
     - bash scripts/ci-key-jobs-install-nothing.test.sh
     - bash scripts/ci-trivy-db-download.test.sh
+    - bash scripts/publish-channel-overtaken.test.sh
     - node --test scripts/jscpd-baseline.test.mjs
 
 lint:go:
@@ -2360,6 +2361,7 @@ gate:scripts:
     - scripts/ensure-cosign.test.sh
     - scripts/sign-release-digest.test.sh
     - scripts/verify-release-signature.test.sh
+    - scripts/verify-image-commit.test.sh
     - scripts/govulncheck-gate.test.sh
     - scripts/publish-ghcr.test.sh
     - scripts/github-workflows-ghcr-only.test.sh
@@ -3378,17 +3380,26 @@ publish:channel:
       fi
       # A preview push publishes only while its commit is still preview's
       # head: a newer push's pipeline owns :preview from then on, and an
-      # older one finishing late must not move it back. Read through
+      # older one finishing late must not move it back. Being overtaken is
+      # not a failure: publish:ghcr needs this job, and still has to copy
+      # preview-<short7>, which a GitHub workflow is waiting for (#1578).
+      # A head that cannot be read is one. Read through
       # CI_REPOSITORY_URL (the job token's own read access); the URL
       # carries that token, so it is never echoed. A v* tag names one
       # commit for good, so tags skip the check.
       if [ -z "${CI_COMMIT_TAG:-}" ]; then
+        # Not piped straight into awk: that would hide a failed ls-remote.
+        refs="$(git ls-remote "$CI_REPOSITORY_URL" "refs/heads/$CI_COMMIT_BRANCH")" || refs=""
         # ls-remote matches by suffix (zz/refs/heads/preview would match too),
         # so keep only the line for exactly this branch's ref.
-        head="$(git ls-remote "$CI_REPOSITORY_URL" "refs/heads/$CI_COMMIT_BRANCH" | awk -v r="refs/heads/$CI_COMMIT_BRANCH" '$2 == r { print $1 }')"
-        if [ "$head" != "$CI_COMMIT_SHA" ]; then
-          echo "publish:channel: $CI_COMMIT_BRANCH is now at ${head:-<unknown>}, not this pipeline's $CI_COMMIT_SHA -- a newer pipeline publishes :preview; publishing nothing" >&2
+        head="$(printf '%s\n' "$refs" | awk -v r="refs/heads/$CI_COMMIT_BRANCH" '$2 == r { print $1 }')"
+        if ! printf '%s\n' "$head" | grep -Ex '[0-9a-f]{40}' >/dev/null; then
+          echo "publish:channel: the head of $CI_COMMIT_BRANCH could not be read -- publishing nothing" >&2
           exit 1
+        fi
+        if [ "$head" != "$CI_COMMIT_SHA" ]; then
+          echo "publish:channel: $CI_COMMIT_BRANCH is now at $head, not this pipeline's $CI_COMMIT_SHA -- a newer pipeline publishes :preview; leaving it alone"
+          exit 0
         fi
       fi
       docker buildx imagetools create --prefer-index=false -t "$channel" "$CI_REGISTRY_IMAGE@$digest"
@@ -3405,8 +3416,8 @@ publish:channel:
 # signed evidence travels with the digest, verify at the destination.
 # scripts/publish-ghcr.sh copies the recorded digest by digest to
 # ghcr.io/tomlawesome/mikroview as preview-<short7> or vX.Y.Z, reads it
-# back, signs and attests the GHCR digest with the fenced key (as
-# sign:release-digest does here), and only then moves preview (while still
+# back, signs the GHCR digest and attests its provenance (which commit,
+# #1789) and SBOM with the fenced key, and only then moves preview (while still
 # the head) or latest (when highest). The GitHub workflows only verify that
 # and attest (docs/release-signing.md).
 #

@@ -11,8 +11,8 @@ name: Verify and attest the GitLab-published preview on GHCR
 # bytes, signs the digest with the fenced key and attests its SPDX SBOM, and
 # then publish:ghcr (scripts/publish-ghcr.sh) copies that exact digest to
 # ghcr.io/tomlawesome/mikroview as `preview-<short7>` (and `preview` while
-# the commit is still preview's head), and signs and attests it there with
-# the same key. This workflow:
+# the commit is still preview's head), and signs it there and attests its
+# provenance and SBOM with the same key. This workflow:
 #
 #   1. waits, bounded, for `preview-<short7>` to resolve on GHCR to one
 #      image manifest carrying its SPDX attestation (GitLab's pipeline takes
@@ -20,7 +20,8 @@ name: Verify and attest the GitLab-published preview on GHCR
 #   2. verifies on that GHCR digest, against the committed cosign.pub,
 #      exactly one key-based signature (scripts/verify-release-signature.sh)
 #      and exactly one SPDX attestation, whose predicate becomes the SBOM
-#      GitHub attests;
+#      GitHub attests; and that signed provenance names this commit as what
+#      the digest was built from (scripts/verify-image-commit.sh);
 #   3. attests provenance and that SBOM with actions/attest and verifies
 #      both with `gh attestation verify`.
 #
@@ -138,6 +139,15 @@ jobs:
             exit 1
           fi
           jq -r '.payload' attestations.jsonl | base64 -d | jq -e '.predicate | select(type == "object" and has("spdxVersion"))' > image.spdx.json
+
+      # A good signature does not say which commit the digest is from
+      # (#1789). The signed provenance must name this one. GITHUB_SHA is
+      # the pushed commit, or on a manual run the head of the chosen branch:
+      # the commit whose preview-<short7> the wait step resolved.
+      - name: Verify the digest was built from this commit
+        env:
+          DIGEST: ${{ steps.wait.outputs.digest }}
+        run: scripts/verify-image-commit.sh "${IMAGE}@${DIGEST}" "${GITHUB_SHA}"
 
       - name: Upload verification evidence
         if: ${{ !cancelled() }}
