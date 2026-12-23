@@ -75,9 +75,23 @@ func TestMissingSettingsCarryDescriptionDefaultAndGroup(t *testing.T) {
 func TestMissingSettingsFileGroupIsTheTenFileSettings(t *testing.T) {
 	want := map[string]bool{"deviceMac": true, "deviceRegistry": true, "droplist": true, "prefs": true,
 		"entities": true, "coverage": true, "hosts": true, "seen": true, "audit": true, "setup": true}
+	inFileGroup := map[string]bool{}
 	for _, m := range allMissing(t) {
 		if (m.Group == "Where files are kept") != want[m.Key] {
 			t.Errorf("%s: Group = %q; file group must hold exactly the ten file settings", m.Key, m.Group)
+		}
+		if m.Group == "Where files are kept" {
+			inFileGroup[m.Key] = true
+		}
+	}
+	// A setting that vanished from the result would pass the loop above;
+	// every one of the ten must be seen, and in that group.
+	if len(inFileGroup) != len(want) {
+		t.Errorf("file group holds %d settings %v, want exactly the %d in want", len(inFileGroup), inFileGroup, len(want))
+	}
+	for k := range want {
+		if !inFileGroup[k] {
+			t.Errorf("%s: not found in the %q group of the missing settings", k, "Where files are kept")
 		}
 	}
 }

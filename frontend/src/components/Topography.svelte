@@ -1738,6 +1738,8 @@
    * direction's success wiped the first's refusal; this keeps it, outside
    * the form so it survives the card turning quiet or dark again. */
   let boundaryError = $state<string | null>(null)
+  /** Which of the card's two actions boundaryError refused (#1784). */
+  let boundaryRefused = $state<'declare' | 'undeclare'>('declare')
 
   const reverseKey = (from: string, to: string) => `${to}|${from}`
 
@@ -2498,6 +2500,7 @@
     // arriving later then lands on a gap already accounted for.
     // Every direction is tried even after a refusal, as the city does.
     boundaryError = null
+    boundaryRefused = 'declare'
     let ok = true
     for (const key of declareKeys()) {
       if (await coverageState.declare(key, reason)) continue
@@ -2515,6 +2518,7 @@
     if (!c || declareBusy) return
     declareBusy = true
     boundaryError = null
+    boundaryRefused = 'undeclare'
     let ok = true
     for (const key of [c.key, reverseKey(c.from, c.to)]) {
       if (!coverageState.byKey.has(key) || (await coverageState.undeclare(key))) continue
@@ -7582,7 +7586,7 @@
       {/if}
 
       {#if boundaryError}
-        <FailureLine verb="load" thing="the coverage" said={boundaryError} />
+        <FailureLine verb={boundaryRefused} thing={boundaryRefused === 'declare' ? 'this boundary quiet' : 'this boundary'} said={boundaryError} />
       {/if}
 
       <div class="acts">
