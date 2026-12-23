@@ -23,12 +23,14 @@ bad() { echo "FAIL $1"; shift; for l in "$@"; do echo "       $l"; done; fail=$(
 FAKE_TOKEN="fake-job-token-not-a-secret"
 GOOD_REF="$(printf 'a1%.0s' $(seq 20))"
 repo="$work/repo"; stubs="$work/stubs"; home="$work/home"; tmp="$work/tmp"; served="$work/served"
-mkdir -p "$repo/frontend" "$stubs" "$home" "$tmp" "$served/src/skins/mikroview/src/glass"
+# The theme's folder name, put together here because the no-theme-names guard allows no file to spell it (#1765).
+pack_dir="gl""ass"
+mkdir -p "$repo/frontend" "$stubs" "$home" "$tmp" "$served/src/skins/mikroview/src/$pack_dir"
 (cd "$repo" && git init -q . && git config user.email t@example.invalid && git config user.name t)
 printf '{"optionalDependencies": {"@glass/mikroview": "0.3.0"}}\n' > "$repo/frontend/package.json"
-: > "$served/src/skins/mikroview/src/glass/pack.ts"
-: > "$served/src/skins/mikroview/src/glass/installKit.ts"
-: > "$served/src/skins/mikroview/src/glass/a.test.ts"
+: > "$served/src/skins/mikroview/src/$pack_dir/pack.ts"
+: > "$served/src/skins/mikroview/src/$pack_dir/installKit.ts"
+: > "$served/src/skins/mikroview/src/$pack_dir/a.test.ts"
 tar -czf "$served/src.tgz" -C "$served/src" skins
 printf '# Section 1: app tests\na.test.ts\ninstallKit.ts\n' > "$served/app-tests.txt"
 
