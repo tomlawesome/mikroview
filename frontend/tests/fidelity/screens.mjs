@@ -26,7 +26,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { firefox } from 'playwright'
-import { dockOut, dockAway, clickPlace } from '../../scripts/live-browser.mjs'
 import pixelmatch from 'pixelmatch'
 import { PNG } from 'pngjs'
 
@@ -105,6 +104,8 @@ async function shootApp(ctx, screen, c) {
     await page.fill('input[type="password"]', c.MV_PASS)
     await page.click('button[type="submit"]')
   }
+  // dynamic: live-browser.mjs checks MV_URL and the rest the moment it is imported
+  const { dockOut, dockAway, clickPlace } = await import('../../scripts/live-browser.mjs')
   await dockOut(page)
   await clickPlace(page, screen.rail).catch(() => {})
   await dockAway(page, { wait: false })

@@ -23,7 +23,7 @@
 //     neither the document nor the deck scrolls (#1423)
 //  6. gap and letter spacing shrink continuously (no jump) as the height falls
 
-import { session, feedSyslog, check, responsive, done, navReady, hasDock } from './live-browser.mjs'
+import { session, feedSyslog, check, responsive, done, navReady, dockSettled } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session({ landing: 'fall', mocksApi: true, viewport: { width: 1280, height: 1400 } })
 feedSyslog(40, 'roll-rail-fit')
@@ -49,7 +49,7 @@ await navReady(page, { timeout: 15000 })
 
 // The case is the app's own rail. Where a theme supplies a dock, the dock stands in for the rail and the bottom
 // bar, and the rail is not drawn at all (the theme's own scenarios judge its dock).
-if (await hasDock(page)) {
+if (await dockSettled(page)) {
   check((await page.locator('nav.roll-rail').count()) === 0, 'a theme that supplies a dock leaves no app rail to fit')
   await done()
 }

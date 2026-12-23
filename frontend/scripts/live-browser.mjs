@@ -653,6 +653,33 @@ const blobGone = () => {
 }
 
 /**
+ * Waits until it is known whether a theme supplies a dock (see the notes inside), then says. The app draws its own
+ * rail until the theme's parts have loaded, so a read taken at once can take a dock still loading for none.
+ */
+export async function dockSettled(page) {
+  // Straight after a reload the app may not have mounted: wait for its
+  // navigation, then, under a theme, for the dock to be set up, so an
+  // unmounted dock is never taken for no dock at all. The app draws its own
+  // rail until the theme's parts have loaded, so the rail alone proves nothing.
+  await navReady(page)
+  // A theme, meaning a theme that is not the default: since #1780 step 6a the
+  // attribute is always there, so its presence no longer tells the two apart.
+  // Atlas has no dock of its own, so waiting 2 s for a dock that never
+  // arrives would cost that on every call under the default. A null reads as
+  // the default too, so the one window where boot.js has not run yet costs no
+  // more than it did before 6a.
+  if (
+    await page.evaluate(() => {
+      const id = document.documentElement.getAttribute('data-theme')
+      return id !== null && id !== 'atlas'
+    })
+  ) {
+    await page.waitForSelector(PLACE, { state: 'attached', timeout: 2000 }).catch(() => {})
+  }
+  return hasDock(page)
+}
+
+/**
  * dockOut brings a theme's dock out and holds it there, as a person does
  * before using it (#1740). Call it before every click on the roll rail or
  * the bottom bar. Where no theme supplies a dock (Atlas II: no
@@ -674,22 +701,7 @@ export async function dockOut(page) {
   // navigation, then, under a theme, for the dock to be set up, so an
   // unmounted dock is never taken for no dock at all. The app draws its own
   // rail until the theme's parts have loaded, so the rail alone proves nothing.
-  await navReady(page)
-  // A theme, meaning a theme that is not the default: since #1780 step 6a the
-  // attribute is always there, so its presence no longer tells the two apart.
-  // Atlas has no dock of its own, so waiting 2 s for a dock that never
-  // arrives would cost that on every call under the default. A null reads as
-  // the default too, so the one window where boot.js has not run yet costs no
-  // more than it did before 6a.
-  if (
-    await page.evaluate(() => {
-      const id = document.documentElement.getAttribute('data-theme')
-      return id !== null && id !== 'atlas'
-    })
-  ) {
-    await page.waitForSelector(PLACE, { state: 'attached', timeout: 2000 }).catch(() => {})
-  }
-  if (!(await hasDock(page))) return
+  if (!(await dockSettled(page))) return
   const dock = DOCK_NAV
   for (let attempt = 1; ; attempt++) {
     if (await page.evaluate(blobShown)) {

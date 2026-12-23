@@ -156,7 +156,8 @@ if (raised.ok) {
   const { text: badgeText, spoken } = await groupBadge(page)
   check(Number(badgeText) > 0, `the bar shows the open-flag count -- got "${badgeText}"`)
   check(
-    spoken === `Detect — ${badgeText} open`,
+    // a theme's dock says it as the cards do; the app's own bar sets it off with a dash
+    spoken === ((await hasDock(page)) ? `Detect, ${badgeText} open` : `Detect — ${badgeText} open`),
     `the badge is spoken in words on the group button, per the record -- got ${JSON.stringify(spoken)}`,
   )
 }
