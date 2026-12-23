@@ -36,10 +36,10 @@ binary covers.
 
 Rules enforced, each one a `problems` entry below:
   - a package below its floor: coverage regressed, or a floor was set wrong.
-  - a package missing a floor it should have: default mode, a package in the
-    coverage profile but absent from the `floors:` mapping; section mode
-    (see below), a package listed in that section but absent from the
-    profile, i.e. never measured. Either way: a new package must not slip
+  - a package on one side only: in the coverage profile but absent from the
+    `floors:` mapping (default mode), or listed in the mapping or section
+    but absent from the profile, i.e. never measured (both modes; #1775, a
+    package dropped from its test chunk). Either way: a package must not slip
     in unmeasured -- adding or fixing its floor is a reviewed change to
     supply-chain/coverage-floors.yml, not something this script does
     silently.
@@ -52,14 +52,11 @@ floors file could not be read or parsed (fail red, never quietly green).
 Two modes (#1290). Default mode checks the top-level `floors:` mapping
 against every package in the profile, except any package listed under
 `postgres-floors:` -- those are test:postgres's to ratchet, not coverage:go's,
-because the Go chunks never set MIKROVIEW_TEST_POSTGRES and so never sees their
+because the Go chunks never set MIKROVIEW_TEST_POSTGRES and so never see their
 Postgres-backed statements run. `--section postgres-floors` is the other
 side: it checks only the packages listed in that section, against a
 profile test:postgres produced, applying the same three rules to that
-section alone -- including a package listed there but absent from the
-profile, which default mode has no equivalent check for (a package outside
-a section it isn't skipping is simply not in the profile, which is
-`floors:`'s own "no test files" case, not an error).
+section alone.
 
 Usage: coverage-floor.py [--section SECTION] <coverage.out> [floors.yml]
   floors.yml defaults to supply-chain/coverage-floors.yml, resolved relative
@@ -242,7 +239,11 @@ def check_default(got, floors_path):
         print(f"coverage-floor: skipped {len(skip)} package(s) measured by "
               f"test:postgres: {names}")
 
-    problems = []
+    problems = [
+        f"{pkg}: no coverage data in the profile -- it has a floor in "
+        f"{floors_path} but was never measured. If the package is gone, "
+        f"remove its floor."
+        for pkg in sorted(floors) if pkg not in got and pkg not in skip]
     for pkg in sorted(got):
         if pkg in skip:
             continue
