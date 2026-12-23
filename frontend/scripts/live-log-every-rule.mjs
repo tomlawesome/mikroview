@@ -23,7 +23,7 @@
 import { readFileSync } from 'fs'
 import { fileURLToPath } from 'url'
 import path from 'path'
-import { session, feedSyslog, goTo, check, done, waitForStreamRows, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
+import { session, feedSyslog, goTo, check, done, waitForStreamRows, URL_BASE, REQUESTED_WITH, placeButton } from './live-browser.mjs'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -71,7 +71,7 @@ check(
   (await page.locator('.deck .card[data-card="log-every-rule"]').count()) === 1,
   'the page is a deck card, not a shell of its own',
 )
-const railEntry = page.locator('.roll-rail button.rail-name:text-is("Log every rule")')
+const railEntry = placeButton(page, 'Log every rule')
 check((await railEntry.count()) === 1, 'the roll rail names it, so there is a way off the page')
 check(
   (await railEntry.getAttribute('aria-current')) === 'page',

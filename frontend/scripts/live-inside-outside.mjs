@@ -13,7 +13,7 @@
 // viewer is that the page is still not offered and that the list the group
 // reads answers at that tier.
 
-import { session, check, done, goTo, launchBrowser, enrolFactorAndSignIn, removePerson, URL_BASE } from './live-browser.mjs'
+import { session, check, done, goTo, launchBrowser, enrolFactorAndSignIn, removePerson, URL_BASE, placeNames } from './live-browser.mjs'
 
 const GROUP = '#engineroom-networks'
 const PEOPLE = '#people'
@@ -81,8 +81,7 @@ for (const a of ACCOUNTS) {
   await enrolFactorAndSignIn(p, a.password)
 
   if (a.viewer) {
-    await p.waitForSelector('.roll-rail button.rail-name')
-    const names = await p.$$eval('.roll-rail button.rail-name', (els) => els.map((e) => e.textContent.trim()))
+    const names = await placeNames(p)
     check(!names.includes('Settings'), `viewer: Settings is not offered -- got ${JSON.stringify(names)}`)
     const res = await p.request.get(`${URL_BASE}/api/networks`)
     check(res.status() === 200, `viewer: GET /api/networks answers -- got ${res.status()}`)

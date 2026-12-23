@@ -18,7 +18,7 @@
 // Everything is pushed through the real ingest endpoint, so the state on
 // each card is a router's answer rather than a fixture's.
 
-import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH, dockOut, clickPlace } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -115,7 +115,7 @@ async function pushTunnels(n) {
 async function openTheMap() {
   await page.reload()
   await dockOut(page)
-  await page.click('.rail-name >> text=Topography')
+  await clickPlace(page, 'Topography')
   await page.waitForSelector('.card[data-card="topography"] [aria-label="Map overlays"]', { timeout: 10000 })
   await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
   await page.locator('.card[data-card="topography"] .altitude input[type="range"]').fill('1')

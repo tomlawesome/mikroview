@@ -17,7 +17,7 @@
 // The data story is round 49's, which round 53 filters: 445/tcp
 // accepted from LAN to Servers, refused from IoT, and 3389/tcp seen
 // nowhere with one rule naming it.
-import { session, check, done, feedRaw, goTo, eventsTotal, waitForEventsTotal, DESKTOP_VIEWPORT, clickSvgText, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { session, check, done, feedRaw, goTo, eventsTotal, waitForEventsTotal, DESKTOP_VIEWPORT, clickSvgText, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH, dockOut, clickPlace } from './live-browser.mjs'
 import { mkdirSync } from 'node:fs'
 
 const OUT = process.env.PORT_TRACE_SHOTS || '/tmp/1018-shots'
@@ -283,7 +283,7 @@ await page.setViewportSize(DESKTOP_VIEWPORT)
 // all need a reload to see this estate and traffic together.
 await page.reload()
 await dockOut(page)
-await page.click('.rail-name >> text=Topography')
+await clickPlace(page, 'Topography')
 // The altitude defaults to the city (#869); these two tools are the
 // flat map's, so the scenario has to come left of centre first.
 await page.waitForSelector(`${CARD} .altitude input[type="range"]`, { timeout: 15000 })

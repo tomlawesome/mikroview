@@ -8,7 +8,7 @@
 // printed line, and Escape landing back on the exact camera standing
 // started from.
 
-import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut, clickPlace } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session({ cityView: true })
 
@@ -146,7 +146,7 @@ await feedAndSettle(page, ...reachLines)
 
 await page.setViewportSize({ width: 1600, height: 900 })
 await dockOut(page)
-await page.click('.rail-name >> text=Topography')
+await clickPlace(page, 'Topography')
 await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
 const slider = page.locator('.card[data-card="topography"] .altitude input[type="range"]')
 await slider.fill('5') // the district stop; the seven-stop axis is clients 0 .. street 6 (#869)

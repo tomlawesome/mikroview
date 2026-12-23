@@ -11,7 +11,7 @@
 // culprit shows up in numbers rather than being guessed at.
 
 import { chromium } from 'playwright'
-import { completeSecondFactor } from './live-browser.mjs'
+import { completeSecondFactor, dockOut, dockAway, placeButton, clickPlace } from './live-browser.mjs'
 
 const URL_BASE = process.env.MV_URL
 const USER = process.env.MV_USER
@@ -52,12 +52,14 @@ if (!(Array.isArray(devices) && devices.length > 0)) {
 const rails = ['The fall', 'Topography', 'Metrics', 'Stream', 'The docket', 'Entities', 'Settings']
 
 for (const name of rails) {
-  const btn = page.locator(`.roll-rail .rail-name:text-is("${name}")`)
+  await dockOut(page)
+  const btn = placeButton(page, name)
   if ((await btn.count()) === 0) {
     console.log(`${name}: SKIP (not in rail for this role)`)
     continue
   }
-  await btn.click()
+  await clickPlace(page, name)
+  await dockAway(page, { wait: false })
   // Let the smooth roll (~700ms) and any effects settle.
   await page.waitForTimeout(1000)
 

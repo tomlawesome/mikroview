@@ -11,7 +11,7 @@
 // units. Long host names, deliberately too: the reproduction on #699 saw
 // hosts render as bare IPs, which understated how far the row overran.
 
-import { leg, session, check, done, feedRaw, feedPortScan, waitForFlag, tokenMint, api, push, URL_BASE, waitForSettle, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { leg, session, check, done, feedRaw, feedPortScan, waitForFlag, tokenMint, api, push, URL_BASE, waitForSettle, REQUESTED_WITH, dockOut, clickPlace } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -201,7 +201,7 @@ for (const width of WIDTHS) {
   if (width === WIDTHS[0]) {
     await page.reload()
     await dockOut(page)
-    await page.click('.rail-name >> text=Topography')
+    await clickPlace(page, 'Topography')
   }
   // #869: off the city default and onto zones before waiting on anything
   // the 2D map draws -- see the coverage scenario for the full note.

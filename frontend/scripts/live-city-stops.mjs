@@ -10,7 +10,7 @@
 // being built in parallel and was not available to import. Once it
 // lands this scenario should lean on it instead of carrying its own.
 
-import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut, clickPlace } from './live-browser.mjs'
 import { mkdirSync } from 'node:fs'
 
 const OUT = process.env.CITY_SHOTS || '/tmp/city863'
@@ -130,7 +130,7 @@ await page.setViewportSize({ width: 1600, height: 900 })
 // zones/policy/coverage already runs on this one mount -- there is
 // nothing pushed earlier for a reload to pick up.
 await dockOut(page)
-await page.click('.rail-name >> text=Topography')
+await clickPlace(page, 'Topography')
 await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
 
 const slider = page.locator('.card[data-card="topography"] .altitude input[type="range"]')

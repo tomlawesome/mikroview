@@ -21,7 +21,7 @@
 // sever an already-established loopback WebSocket in Chromium. See this
 // file's history for the long version.
 
-import { session, STATUS, feedSyslog, check, responsive, goTo, done, waitForStreamRows, leg } from './live-browser.mjs'
+import { session, STATUS, feedSyslog, check, responsive, goTo, done, waitForStreamRows, leg, navReady, placeNames, lastButOnePlace } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session({ mocksApi: true })
 feedSyslog(40, 'connection-states')
@@ -60,7 +60,7 @@ function restoreConnection() {
 // than reconnect in place. The reload lands back on the fall (#616's
 // landing), so return to Stream explicitly.
 await page.reload()
-await page.waitForSelector('.roll-rail .rail-name', { timeout: 10000 })
+await navReady(page, { timeout: 10000 })
 await goTo(page, 'Stream')
 
 // The active card's own indicator -- the deck mounts the neighbouring
@@ -168,7 +168,7 @@ await page.waitForSelector('input.rule', { timeout: 5000 })
 check(true, 'and switching back works too')
 
 // The roll rail itself is still fully rendered, not degraded.
-check((await page.$$('.roll-rail .rail-name')).length > 0, 'the roll rail is still fully rendered')
+check((await placeNames(page)).length > 0, 'the roll rail is still fully rendered')
 
 // #1423: the rail is taller than the deck it is centred on, so its last
 // name runs a few px past #app's bottom edge -- further with the banner
@@ -176,13 +176,10 @@ check((await page.$$('.roll-rail .rail-name')).length > 0, 'the roll rail is sti
 // still scrollable from focus) to show it; WebKit then kept that offset
 // after the banner cleared, leaving every scene 12 px too high. #app is
 // the shell, not a scroller: focus must not move it.
-// Atlas II ends the rail on "Log every rule"; Glass adds its own "Glass"
-// place after it (Deck.svelte's dock-place, a rail name too), and the
-// rail's last child under Glass is the lozenge, not a name -- so the
-// second-to-last name is found among the names, not by :nth-last-child.
+// Atlas II ends the rail on "Log every rule"; a theme's dock ends on its own
+// extra place after the app's last (the pack's `traits.dock.place`).
 const lastRailName = leg?.traits.dock?.place ?? 'Log every rule'
-const railNames = page.locator('.roll-rail .rail-name')
-await railNames.nth((await railNames.count()) - 2).focus()
+await (await lastButOnePlace(page)).focus()
 await page.keyboard.press('Tab')
 const railFocus = await page.evaluate(() => ({
   name: document.activeElement?.textContent?.trim(),

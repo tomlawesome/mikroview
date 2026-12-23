@@ -617,60 +617,90 @@ export async function unfoldStreamFilter(page) {
 }
 
 /**
+ * The theme's own dock (ThemeParts.dock, drawn by themes/ThemeDock.svelte), found by what it carries for every place of
+ * the app: `[data-dock-place="<id>"]`, with the place's name in `[data-tip]`. At any width it is one `nav`: above 700 px
+ * a place per deck card (id = the card's key), at 700 px and under one per group of the bottom bar (id = the group's
+ * name). The theme's own extra places carry no `data-dock-place`, so a list of the places is the app's places alone.
+ * Where no theme supplies a dock, the app draws its own rail (`nav.roll-rail`, `button.rail-name`) and bottom bar
+ * (`nav.bottom-bar`, `button.group-btn`); every helper below works for both.
+ */
+export const PLACE = '[data-dock-place]'
+const DOCK_NAV = `nav:has(${PLACE})`
+
+/** Waits for the app's navigation: its own rail or bottom bar, or the theme's dock that stands in for them. */
+export async function navReady(page, { timeout = 20000 } = {}) {
+  await page.waitForSelector(`nav.roll-rail, nav.bottom-bar, ${PLACE}`, { state: 'attached', timeout })
+}
+
+/** True while a theme's dock stands in for the app's own rail and bottom bar. */
+export async function hasDock(page) {
+  return (await page.locator(PLACE).count()) > 0
+}
+
+// Run in the page. The dock is away (tucked to its blob) while the blob is what the pointer can reach: drawn, opaque
+// and not click-through. Out, the blob is not drawn (above 700 px) or is clear and click-through (at the foot).
+const blobShown = () => {
+  const b = document.querySelector('[data-dock-blob]')
+  if (!b) return false
+  const c = getComputedStyle(b)
+  return c.display !== 'none' && c.visibility !== 'hidden' && c.pointerEvents !== 'none' && Number(c.opacity) > 0.5
+}
+const blobGone = () => {
+  const b = document.querySelector('[data-dock-blob]')
+  if (!b) return true
+  const c = getComputedStyle(b)
+  return c.display === 'none' || c.visibility === 'hidden' || c.pointerEvents === 'none' || Number(c.opacity) <= 0.5
+}
+
+/**
  * dockOut brings a theme's dock out and holds it there, as a person does
  * before using it (#1740). Call it before every click on the roll rail or
- * the bottom bar. Where no theme asks for a dock (Atlas II: no
- * <html data-dock-state>) it does nothing.
+ * the bottom bar. Where no theme supplies a dock (Atlas II: no
+ * [data-dock-place] anywhere) it does nothing.
  *
- * Under a pack's dock (contract section 3) the dock goes away a moment after the
- * page loads and after the pointer leaves it; away it is clipped to the
- * blob and takes no pointer, so a click on a place lands on the deck card
- * under it and Playwright waits out its whole timeout -- the pack leg's
- * 53 scenarios that died in goTo (#1692). A person rests the pointer on the
- * blob, which brings it out; then the dock grows from the blob
- * (the pack's stylesheet, a clip-path move), and until that move ends a place
- * outside the growing clip is not under the pointer yet. So: rest on the
- * blob until data-dock-state is out, wait for the dock's own transitions
- * to end, then rest the pointer on the dock, which holds it out until the
- * pointer leaves. The dock is the roll rail above 700 px and the bottom bar
- * at 700 px and under.
+ * Under a theme's dock the dock goes away a moment after the page loads and
+ * after the pointer leaves it; away it is clipped to the blob and takes no
+ * pointer, so a click on a place lands on the deck card under it and
+ * Playwright waits out its whole timeout -- the pack leg's 53 scenarios that
+ * died in goTo (#1692). A person rests the pointer on the blob, which brings
+ * it out; then the dock grows from the blob (the theme's stylesheet, a clip-path
+ * move), and until that move ends a place outside the growing clip is not
+ * under the pointer yet. So: rest on the blob until it is gone (the dock is
+ * out), wait for the dock's own transitions to end, then rest the pointer on
+ * the dock, which holds it out until the pointer leaves.
  */
 export async function dockOut(page) {
   // Straight after a reload the app may not have mounted: wait for its
   // navigation, then, under a theme, for the dock to be set up, so an
-  // unmounted dock is never taken for no dock at all.
-  await page.waitForSelector('nav.roll-rail, nav.bottom-bar', { state: 'attached', timeout: 20000 })
+  // unmounted dock is never taken for no dock at all. The app draws its own
+  // rail until the theme's parts have loaded, so the rail alone proves nothing.
+  await navReady(page)
   // A theme, meaning a theme that is not the default: since #1780 step 6a the
   // attribute is always there, so its presence no longer tells the two apart.
-  // Atlas has no dock of its own, so waiting 2 s for a data-dock-state that
-  // never arrives would cost that on every call under the default. A null
-  // reads as the default too, so the one window where boot.js has not run yet
-  // costs no more than it did before 6a.
+  // Atlas has no dock of its own, so waiting 2 s for a dock that never
+  // arrives would cost that on every call under the default. A null reads as
+  // the default too, so the one window where boot.js has not run yet costs no
+  // more than it did before 6a.
   if (
     await page.evaluate(() => {
       const id = document.documentElement.getAttribute('data-theme')
       return id !== null && id !== 'atlas'
     })
   ) {
-    await page.waitForFunction(() => document.documentElement.hasAttribute('data-dock-state'), null, { timeout: 2000 }).catch(() => {})
+    await page.waitForSelector(PLACE, { state: 'attached', timeout: 2000 }).catch(() => {})
   }
-  const dock = await page.evaluate(() => {
-    if (!document.documentElement.hasAttribute('data-dock-state')) return null
-    const rail = document.querySelector('nav.roll-rail')
-    return rail && getComputedStyle(rail).display !== 'none' ? 'nav.roll-rail' : '.bottom-bar'
-  })
-  if (!dock) return
-  const state = () => page.evaluate(() => document.documentElement.getAttribute('data-dock-state'))
+  if (!(await hasDock(page))) return
+  const dock = DOCK_NAV
   for (let attempt = 1; ; attempt++) {
-    if ((await state()) !== 'out') {
-      // The blob shows only while the dock is away (and the top dock opens on
-      // a pointer anywhere on it), so rest on it as a user does, with no force:
-      // if the dock has come out meanwhile the hover just fails and the state
+    if (await page.evaluate(blobShown)) {
+      // The blob shows only while the dock is away (and the dock opens on a
+      // pointer anywhere on it), so rest on it as a user does, with no force:
+      // if the dock has come out meanwhile the hover just fails and the blob
       // is read again.
       await page.hover('[data-dock-blob]', { timeout: 2000 }).catch(() => {})
-      await page.waitForFunction(() => document.documentElement.getAttribute('data-dock-state') === 'out', null, { timeout: 3000 }).catch(() => {})
+      await page.waitForFunction(blobGone, null, { timeout: 3000 }).catch(() => {})
     }
-    if ((await state()) === 'out') {
+    if (await page.evaluate(blobGone)) {
       await page.waitForFunction(
         (s) => {
           const el = document.querySelector(s)
@@ -683,9 +713,9 @@ export async function dockOut(page) {
       // pointer. If something else is over the dock's middle, the dock is
       // still out: the caller's own click judges whether its place is reachable.
       const held = await page.locator(dock).hover({ timeout: 3000 }).then(() => true, () => false)
-      if ((await state()) === 'out' && (held || attempt === 3)) return
+      if ((await page.evaluate(blobGone)) && (held || attempt === 3)) return
     }
-    if (attempt === 3) throw new Error(`dockOut: the dock (${dock}) did not come out in 3 tries; data-dock-state=${await state()}`)
+    if (attempt === 3) throw new Error(`dockOut: the dock (${dock}) did not come out in 3 tries; blob shown: ${await page.evaluate(blobShown)}`)
     // Off the blob, so the next rest on it is a new arrival.
     await page.mouse.move(0, 0)
   }
@@ -694,25 +724,177 @@ export async function dockOut(page) {
 /**
  * dockAway is what a person does after using the dock: move the pointer to
  * whatever they click next. The open dock is held out while the pointer is on
- * it (the pack's dock controller) and, as the top dock, lies over a banner's
- * controls (reload, `details`) until it tucks. So move the pointer off the
- * dock, to the bottom-left corner, which holds no control under the top dock.
- * With `wait` (the default), also wait for the dock to tuck (data-dock-state
- * away); goTo passes wait:false, as it only needs the pointer off. Where no
- * theme asks for a dock (Atlas II) it does nothing.
+ * it and, as the top dock, lies over a banner's controls (reload, `details`)
+ * until it tucks. So move the pointer off the dock, to the bottom-left
+ * corner, which holds no control under the top dock. With `wait` (the
+ * default), also wait for the dock to tuck (its blob shows); goTo passes
+ * wait:false, as it only needs the pointer off. Where no theme supplies a
+ * dock (Atlas II) it does nothing.
  */
 export async function dockAway(page, { wait = true } = {}) {
-  if (!(await page.evaluate(() => document.documentElement.hasAttribute('data-dock-state')))) return
+  if (!(await hasDock(page))) return
   const h = await page.evaluate(() => window.innerHeight)
   await page.mouse.move(4, h - 4)
   if (wait) {
-    await page.waitForFunction(() => document.documentElement.getAttribute('data-dock-state') === 'away', null, { timeout: 8000 })
+    await page.waitForFunction(blobShown, null, { timeout: 8000 })
   }
 }
 
 /**
+ * dockTucked says whether the theme's dock is away: true while it is tucked to its blob. False where the dock is out,
+ * and where no theme supplies one (the app's own rail and bar do not tuck).
+ */
+export async function dockTucked(page) {
+  return (await hasDock(page)) && (await page.evaluate(blobShown))
+}
+
+/**
+ * The opacity of the app's navigation (the deck's roll rail, or the theme's dock that stands in for it) as a string,
+ * or 'missing'. The setup journey holds it at 0 until its last beat.
+ */
+export async function navOpacity(page) {
+  return page.evaluate((sel) => {
+    const nav = document.querySelector(sel)?.closest('nav') ?? document.querySelector('.deck-shell .roll-rail')
+    return nav ? getComputedStyle(nav).opacity : 'missing'
+  }, PLACE)
+}
+
+/**
+ * The deck's places by name, as they stand in the page: the roll rail's names, or under a theme's dock its places
+ * (above 700 px a card each; at 700 px and under a bottom-bar group each). Waits up to `timeout` for the navigation to
+ * be drawn first. In the order drawn.
+ */
+export async function placeNames(page, { timeout = 15000 } = {}) {
+  await page.waitForSelector(`.roll-rail .rail-name, ${PLACE}`, { state: 'attached', timeout })
+  return page.evaluate((sel) => {
+    const dock = [...document.querySelectorAll(sel)]
+    if (dock.length) return dock.map((e) => e.getAttribute('data-tip') ?? '')
+    return [...document.querySelectorAll('.roll-rail .rail-name')].map((e) => e.textContent.trim())
+  }, PLACE)
+}
+
+/**
+ * The names of the places marked as the page's own: aria-current="page" on the dock's places or the roll rail's names
+ * (and the bottom bar's one-page groups). One at a time, as the deck is on one card.
+ */
+export async function currentPlaces(page) {
+  return page.evaluate((sel) => {
+    const dock = [...document.querySelectorAll(sel)]
+    if (dock.length) return dock.filter((e) => e.getAttribute('aria-current') === 'page').map((e) => e.getAttribute('data-tip') ?? '')
+    return [...document.querySelectorAll('.roll-rail .rail-name[aria-current="page"], .bottom-bar .group-btn[aria-current="page"] .label')].map((e) => e.textContent.trim())
+  }, PLACE)
+}
+
+/** Waits until the deck's place named `name` is the page's own (see currentPlaces). */
+export async function waitForPlace(page, name, { timeout = 5000 } = {}) {
+  await page.waitForFunction(
+    ([sel, want]) => {
+      const dock = [...document.querySelectorAll(sel)]
+      const own = dock.length
+        ? dock.find((e) => e.getAttribute('aria-current') === 'page')?.getAttribute('data-tip')
+        : document.querySelector('.roll-rail .rail-name[aria-current="page"], .bottom-bar .group-btn[aria-current="page"] .label')?.textContent.trim()
+      return own === want
+    },
+    [PLACE, name],
+    { timeout },
+  )
+}
+
+/** Every place of the deck as a locator: the dock's, or the roll rail's names. */
+export function allPlaces(page) {
+  return page.locator(PLACE).or(page.locator('.roll-rail .rail-name'))
+}
+
+/**
+ * The name of the place the page is on, or null. The dock marks it with its lozenge (`[data-dock-loz]`, whose
+ * `data-at` is the place's position); the app's own rail with aria-current on a name, and its bottom bar on a
+ * one-page group.
+ */
+export async function currentPlace(page) {
+  return page.evaluate((sel) => {
+    const dock = [...document.querySelectorAll(sel)]
+    if (dock.length) {
+      const at = document.querySelector('[data-dock-loz]')?.getAttribute('data-at')
+      return at === null || at === undefined ? null : (dock[Number(at)]?.getAttribute('data-tip') ?? null)
+    }
+    const own = document.querySelector(
+      '.roll-rail .rail-name[aria-current="page"], .bottom-bar .group-btn[aria-current="page"] .label, .bottom-bar .group-btn.current .label',
+    )
+    return own ? own.textContent.trim() : null
+  }, PLACE)
+}
+
+/**
+ * The locator of one place of the deck by its name: under a theme's dock the place whose `[data-tip]` is `name`, else
+ * the roll rail's name button. Not the bottom bar: see groupButton.
+ */
+export function placeButton(page, name) {
+  return page.locator(`${PLACE}[data-tip="${name}"]`).or(page.locator(`.roll-rail button.rail-name:text-is("${name}")`))
+}
+
+/**
+ * The last place but one, for the Tab key to reach the last from: of the roll rail's names the one before the last, or
+ * of a theme's dock the last place of the app, which its own extra place follows.
+ */
+export async function lastButOnePlace(page) {
+  if (await hasDock(page)) return page.locator(PLACE).last()
+  const names = page.locator('.roll-rail .rail-name')
+  return names.nth((await names.count()) - 2)
+}
+
+/**
+ * clickPlace presses a place of the deck by its name, as goTo does. Call dockOut first, as before any click on the dock.
+ */
+export async function clickPlace(page, name, options) {
+  await placeButton(page, name).click(options)
+}
+
+/**
+ * The bottom bar's group button at 700 px and under, by the group's name: `nav.bottom-bar .group-btn`, or under a
+ * theme's dock its place. A group with a count or a broken watch speaks "<name> -- ..." as its accessible name; the
+ * name itself is what it is found by.
+ */
+export function groupButton(page, name) {
+  return page
+    .locator(`${PLACE}[data-tip="${name}"]`)
+    .or(page.locator('.bottom-bar .group-btn', { has: page.locator(`.label:text-is("${name}")`) }))
+}
+
+/** The bottom bar's groups that wear the broken-watch ring (the dock's places too): their names, in order. */
+export async function brokenGroups(page) {
+  return page.evaluate((sel) => {
+    const dock = [...document.querySelectorAll(sel)]
+    if (dock.length) return dock.filter((e) => e.querySelector('.icon-slot.broken')).map((e) => e.getAttribute('data-tip') ?? '')
+    return [...document.querySelectorAll('.bottom-bar .group-btn')].filter((e) => e.querySelector('.icon-slot.broken')).map((e) => e.querySelector('.label').textContent.trim())
+  }, PLACE)
+}
+
+/**
+ * The open-flag count on a bottom-bar group (a dock place's `[data-dock-badge]`): waits until one is drawn, then gives
+ * its text and the group's spoken name. The count is aria-hidden; the name says it in words.
+ */
+export async function groupBadge(page, { timeout = 15000 } = {}) {
+  const badge = `${PLACE} [data-dock-badge], .bottom-bar .group-btn .count`
+  await page.waitForFunction((sel) => (document.querySelector(sel)?.textContent ?? '').trim().length > 0, badge, { timeout })
+  return page.evaluate((sel) => {
+    const b = document.querySelector(sel)
+    return { text: b.textContent.trim(), spoken: b.closest('button').getAttribute('aria-label') }
+  }, badge)
+}
+
+/** The names of the bottom bar's groups, in order (the dock's places at 700 px and under). */
+export async function groupNames(page, { timeout = 5000 } = {}) {
+  await page.waitForSelector(`.bottom-bar, ${PLACE}`, { state: 'attached', timeout })
+  return page.evaluate((sel) => {
+    const dock = [...document.querySelectorAll(sel)]
+    if (dock.length) return dock.map((e) => e.getAttribute('data-tip') ?? '')
+    return [...document.querySelectorAll('.bottom-bar .group-btn .label')].map((e) => e.textContent.trim())
+  }, PLACE)
+}
+
+/**
  * goTo navigates by visible label exactly as an operator does. Deck
- * scenes go via the roll rail's name buttons; everything still living
+ * scenes go via the roll rail's name buttons (or the theme's dock); everything still living
  * in the account chip's menu ("Run setup…", ...) via its menu row of
  * the same text. SCENES above is the list of the former, and is the
  * only thing that decides which route a label takes.
@@ -729,7 +911,7 @@ export async function goTo(page, label, { unfold = true } = {}) {
   const scene = SCENES[label]
   if (scene) {
     await dockOut(page)
-    await page.click(`.roll-rail button.rail-name:text-is("${scene.rail}")`)
+    await clickPlace(page, scene.rail)
     await dockAway(page, { wait: false })
     await page.waitForFunction(
       (c) => {

@@ -59,7 +59,7 @@
 // nothing but this binary's shipped catalogue and the count below starts
 // from zero by construction rather than by cleanup.
 
-import { leg, session, feedSyslog, check, done, goTo, tokenMint, api, push, dockOut, STATUS, unfoldStreamFilter } from './live-browser.mjs'
+import { leg, session, feedSyslog, check, done, goTo, tokenMint, api, push, dockOut, STATUS, unfoldStreamFilter, navReady, groupNames, groupButton, brokenGroups } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -231,11 +231,10 @@ await goTo(page, 'Stream')
 // the one group that can ring today. BottomBar.svelte.test.ts covers that
 // row against a stand-in second page.
 await page.setViewportSize({ width: 390, height: 844 })
-const bar = page.locator('.bottom-bar')
-await bar.waitFor({ timeout: 5000 })
-check((await bar.count()) === 1, 'at 390px the bottom bar of groups renders')
+await navReady(page, { timeout: 5000 })
+check((await groupNames(page)).length > 0, 'at 390px the bottom bar of groups renders')
 
-const expectGroup = page.locator('.bottom-bar .group-btn:has(.label:text-is("Expect"))')
+const expectGroup = groupButton(page, 'Expect')
 const ringedIcon = expectGroup.locator('.icon-slot.broken')
 check(
   await ringedIcon.waitFor({ timeout: 5000 }).then(
@@ -267,7 +266,8 @@ const boxes = await expectGroup.evaluate((el) => {
   return {
     btn: plain(el.getBoundingClientRect()),
     icon: plain(el.querySelector('.icon-slot').getBoundingClientRect()),
-    label: plain(el.querySelector('.label').getBoundingClientRect()),
+    // a theme's dock draws no `.label` of the app's: none, where the app's own bar has one
+    label: el.querySelector('.label') ? plain(el.querySelector('.label').getBoundingClientRect()) : null,
   }
 })
 const RING_EXTENT = 5
@@ -275,15 +275,13 @@ check(
   boxes.icon.width + 2 * RING_EXTENT < boxes.btn.width,
   `the ring goes round the icon alone, not icon + label -- icon ${Math.round(boxes.icon.width)}px inside a ${Math.round(boxes.btn.width)}px button`,
 )
-// Glass hides the bar's labels under 480 px (icons alone, each named in its
-// aria-label; src/themes/glass/dock.css), so there is no label to be wider
-// than the icon: the ring wraps the icon alone because the label is not drawn.
+// A theme's dock hides the bar's labels under 480 px (icons alone, each named in its aria-label), and what it draws
+// as the label carries no hook of the app's, so the app cannot measure it: there the ring wraps the icon alone
+// because the app draws no label of its own.
 check(
-  leg?.traits.dock
-    ? boxes.label.width === 0
-    : boxes.icon.width < boxes.label.width,
-  leg?.traits.dock
-    ? `the ${leg.id} dock draws no label at 390px, so the ring cannot be around it -- label ${Math.round(boxes.label.width)}px`
+  boxes.label === null ? !!leg?.traits.dock : boxes.icon.width < boxes.label.width,
+  boxes.label === null
+    ? `the ${leg?.id} dock draws no label of the app's at 390px, so the ring cannot be around it`
     : `the label is wider than what the ring wraps, so the ring is demonstrably not around both -- icon ${Math.round(boxes.icon.width)}px vs label ${Math.round(boxes.label.width)}px`,
 )
 check(
@@ -301,9 +299,7 @@ check(
   'and it leaks no more internal vocabulary on the bar than it does on the rail',
 )
 
-const ringedGroups = await page.$$eval('.bottom-bar .group-btn:has(.icon-slot.broken) .label', (els) =>
-  els.map((e) => e.textContent.trim()),
-)
+const ringedGroups = await brokenGroups(page)
 check(
   JSON.stringify(ringedGroups) === JSON.stringify(['Expect']),
   `only the group the break is behind rings -- got ${JSON.stringify(ringedGroups)}`,
@@ -334,7 +330,7 @@ check(
 // no longer applies to it -- tapping "Live" now raises a half-sheet,
 // same as any other multi-page group, and Stream is picked from inside it.
 await dockOut(page)
-await page.locator('.bottom-bar').getByRole('button', { name: /^Live( —|$)/ }).click()
+await groupButton(page, 'Live').click()
 // The sheet (.sheet/.sheet-item) renders as a sibling of <nav
 // class="bottom-bar">, not nested inside it -- see BottomBar.svelte.
 await page.click('.sheet-item .label:text-is("Stream")')
@@ -363,9 +359,9 @@ check(
 // The bar clears with it: same store, same live reading, no per-surface
 // acknowledge state to go stale on a phone.
 await page.setViewportSize({ width: 390, height: 844 })
-await bar.waitFor({ timeout: 5000 })
+await navReady(page, { timeout: 5000 })
 check(
-  (await page.$$('.bottom-bar .icon-slot.broken')).length === 0,
+  (await brokenGroups(page)).length === 0,
   'the bar drops its ring the moment coverage recovers, just as the scene bars do',
 )
 // Under Glass the hidden label's name is always in aria-label, ring or not.

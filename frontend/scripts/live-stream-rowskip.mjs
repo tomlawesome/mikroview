@@ -12,7 +12,7 @@
 //    intrinsic size matches the row height, scrollHeight drifting under 1px a row).
 // Not checked here: layout objects walked (a trace figure, taken by hand on #1714).
 
-import { session, check, done, api, feedRaw, goTo, waitForStreamRows, leg } from "./live-browser.mjs";
+import { session, check, done, api, feedRaw, goTo, waitForStreamRows, leg, navReady } from "./live-browser.mjs";
 
 // The accepted built result (decision 49a, note on #1722): layers fell from about 254 to 147 under Atlas II (42% fewer),
 // measured with about 100 rows. The cap adds a small margin for run-to-run noise: Atlas II 147 + 5. A theme pack's
@@ -43,7 +43,7 @@ async function open(theme) {
     leg?.id ?? "",
     { timeout: 15000 },
   );
-  await page.waitForSelector("nav.roll-rail, nav.bottom-bar", { timeout: 20000 });
+  await navReady(page);
   await goTo(page, "Stream");
   await waitForStreamRows(page, 500, { timeoutMs: 30000 });
   await page.waitForTimeout(1500);

@@ -26,6 +26,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { firefox } from 'playwright'
+import { dockOut, dockAway, clickPlace } from '../../scripts/live-browser.mjs'
 import pixelmatch from 'pixelmatch'
 import { PNG } from 'pngjs'
 
@@ -103,9 +104,10 @@ async function shootApp(ctx, screen, c) {
     await page.fill('input[name="username"], input[type="text"]', c.MV_USER)
     await page.fill('input[type="password"]', c.MV_PASS)
     await page.click('button[type="submit"]')
-    await page.waitForSelector('.roll-rail', { timeout: 20000 })
   }
-  await page.click(`.roll-rail button.rail-name:text-is("${screen.rail}")`).catch(() => {})
+  await dockOut(page)
+  await clickPlace(page, screen.rail).catch(() => {})
+  await dockAway(page, { wait: false })
   await page.waitForTimeout(1800)
   if (screen.tab) {
     await page.click(`.card[aria-hidden="false"] [role="tab"]:has(.tlabel:text-is("${screen.tab}"))`).catch(() => {})

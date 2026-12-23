@@ -21,7 +21,7 @@
 // Everything here asserts badge-agrees-with-server rather than a literal
 // number: the feed raises whatever the detectors decide it raises.
 
-import { leg, session, feedSyslog, feedPortScan, check, waitForFlag, done, waitForStreamRows, dockOut } from './live-browser.mjs'
+import { session, feedSyslog, feedPortScan, check, waitForFlag, done, waitForStreamRows, dockOut, currentPlace } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 feedSyslog(40, 'scene-badge')
@@ -37,7 +37,7 @@ await waitForStreamRows(page, 20)
 // count is the docket place's `[data-dock-badge]` in the dock, drawn only
 // while a flag is open (#1694), so its absence reads as zero there.
 const TOP_DOCK = (await page.locator('[data-dock-status]').count()) > 0
-const BADGE = TOP_DOCK ? 'nav.roll-rail [data-dock-badge]' : '.card[aria-hidden="false"] .scene-bar .fmk'
+const BADGE = TOP_DOCK ? '[data-dock-badge]' : '.card[aria-hidden="false"] .scene-bar .fmk'
 
 /**
  * Polls the badge and /api/flags together until they agree, so the feed
@@ -122,17 +122,7 @@ if (raised.ok) {
     )
     // safe: waitForFunction above throws on timeout
     check(true, 'clicking the badge rolls the docket to centre, on its flags tab')
-    check(
-      // Glass draws the open-flag count inside the docket's dock button
-      // (aria-hidden `[data-dock-badge]`, its name in aria-label), so its text
-      // reads "The docket3": the count is dropped, the name kept.
-      (await page.$eval('.roll-rail .rail-name.on', (el, packDock) => {
-        const clone = el.cloneNode(true)
-        if (packDock) clone.querySelectorAll('[data-dock-badge]').forEach((b) => b.remove())
-        return clone.textContent.trim()
-      }, !!leg?.traits.dock)) === 'The docket',
-      'and the roll rail agrees the docket is where we are',
-    )
+    check((await currentPlace(page)) === 'The docket', 'and the roll rail agrees the docket is where we are')
     await page.waitForSelector('.flags-page', { timeout: 10000 })
     // safe: waitForSelector above throws on timeout
     check(true, 'with the Flags scene actually mounted under it')
