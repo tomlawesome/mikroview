@@ -27,6 +27,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"strings"
 	"testing"
 	"time"
@@ -76,15 +77,30 @@ func (s *slowBody) Read(p []byte) (int, error) {
 
 func newShortLimitFixture(t *testing.T) *acctFixture {
 	t.Helper()
+	return newShortLimitFixtureTLS(t, false)
+}
+
+// newShortLimitFixtureTLS is the same server, optionally over HTTP/2 with
+// TLS as the real one runs; the admin client then trusts the test CA.
+func newShortLimitFixtureTLS(t *testing.T, h2 bool) *acctFixture {
+	t.Helper()
 	s := newAuthTestServer(t)
 	gs, spy := newAcctStore(t)
 	s.AccountBackgrounds = gs
 	ts := httptest.NewUnstartedServer(s.Routes())
 	ts.Config.ReadTimeout = slowServerLimit
 	ts.Config.WriteTimeout = slowServerLimit
-	ts.Start()
+	if h2 {
+		ts.EnableHTTP2 = true
+		ts.StartTLS()
+	} else {
+		ts.Start()
+	}
 	t.Cleanup(ts.Close)
 	admin := registerAdmin(t, s, ts)
+	if h2 {
+		admin.Transport = ts.Client().Transport
+	}
 	u, ok := s.Auth.ByUsername(fixtureAdminUsername)
 	if !ok {
 		t.Fatal("no admin")
@@ -177,5 +193,76 @@ func TestBackgroundUploadWithoutASessionKeepsTheShortLimit(t *testing.T) {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated upload: status %d, want 401", resp.StatusCode)
+	}
+}
+
+// #1800 review: the longer limits belong to the upload request, not to the
+// connection. The next slow request on the same keep-alive connection is cut
+// off by the server's own short limit.
+func TestSlowRequestAfterAnAcceptedUploadIsStillCutOff(t *testing.T) {
+	f := newShortLimitFixture(t)
+	img := acctJPEG(t, 4)
+
+	reused := func(ctx context.Context, flag *bool) context.Context {
+		return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+			GotConn: func(i httptrace.GotConnInfo) { *flag = i.Reused },
+		})
+	}
+	do := func(url string, body []byte, ctype string, wasReused *bool) (*http.Response, error) {
+		req, err := http.NewRequestWithContext(reused(context.Background(), wasReused), http.MethodPut, url, newSlowBody(body))
+		if err != nil {
+			return nil, err
+		}
+		req.ContentLength = int64(len(body))
+		req.Header.Set(csrfHeaderName, csrfHeaderValue)
+		req.Header.Set("Content-Type", ctype)
+		return f.admin.Do(req)
+	}
+
+	var first, second bool
+	resp, err := do(f.ts.URL+acctRoute, img, "image/jpeg", &first)
+	if err != nil {
+		t.Fatalf("slow upload was cut off: %v", err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("slow upload: status %d, want 204", resp.StatusCode)
+	}
+
+	note := []byte(`{"note":"` + strings.Repeat("slow ", 40) + `"}`)
+	resp, err = do(f.ts.URL+"/api/flags/no-such-flag/note", note, "application/json", &second)
+	if !second {
+		t.Skip("the second request did not reuse the connection; nothing to say about it")
+	}
+	if err != nil {
+		return // cut off: what the short limit does
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest && resp.StatusCode != http.StatusRequestTimeout {
+		t.Fatalf("slow request after an upload, on the same connection: status %d, want it cut off (error, 400 or 408)", resp.StatusCode)
+	}
+}
+
+// The slow upload is accepted over HTTP/2 with TLS too, as the real server
+// runs it.
+func TestBackgroundUploadOutlastsTheShortLimitsOverHTTP2(t *testing.T) {
+	f := newShortLimitFixtureTLS(t, true)
+	img := acctJPEG(t, 5)
+
+	resp, err := slowPut(f.admin, f.ts.URL+acctRoute, img, "image/jpeg")
+	if err != nil {
+		t.Fatalf("slow upload over HTTP/2 was cut off: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.ProtoMajor != 2 {
+		t.Fatalf("test did not run over HTTP/2: %s", resp.Proto)
+	}
+	if resp.StatusCode != http.StatusNoContent {
+		b, _ := io.ReadAll(resp.Body)
+		t.Fatalf("slow upload over HTTP/2: status %d (%s), want 204", resp.StatusCode, b)
+	}
+	if _, err := f.gs.Get(context.Background(), f.id); err != nil {
+		t.Errorf("the accepted image was not stored: %v", err)
 	}
 }
