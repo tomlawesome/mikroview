@@ -45,6 +45,7 @@ vi.mock('../../lib/api', async (orig) => ({
 import { fetchEvents } from '../../lib/api'
 import { wizardState } from '../../lib/wizard.svelte'
 import { wizardRun } from '../../lib/wizardRun.svelte'
+import { ENROL_USUAL_SECONDS } from '../../lib/wizardRun'
 import type { Device, SetupCommandsResponse, SetupStatus } from '../../lib/types'
 import StepPaste from './StepPaste.svelte'
 
@@ -296,6 +297,55 @@ describe('#1594: the bar, 0 to 3:00 from the certificate fetch', () => {
     expect(clockText()).toBe('0:42')
     expect(timerEl()!.classList.contains('landed')).toBe(true)
     expect(norm(timerEl()!.textContent)).not.toContain('What to check')
+  })
+
+  // a:A2-F1 (#1606): the enrol line landing after the usual wait must not
+  // claim the router is still trying by itself; it says what the 'over'
+  // branch says. Before the usual time the wording is unchanged.
+  describe('wording when the enrol line lands', () => {
+    const STOPPED = 'The router has stopped trying its first push and backup; they will come on their schedule once the router is enrolled.'
+    const STILL = 'The router is still trying its first push and backup by itself; that station lights when it lands.'
+
+    async function landAfter(seconds: number) {
+      const land = new Date(Date.parse(CERT) + seconds * 1000).toISOString()
+      wizardState.reset()
+      afterCopy({ cert: true, enrol: true })
+      // the enrol line arrived `seconds` after the certificate
+      wizardState.devices = [device({ acceptedIp: '192.0.2.1', enrolledAt: land })]
+      wizardState.status = status({
+        sources: [{ source: '192.0.2.1', caFetchedAt: CERT, syslogFirstSeenAt: land }],
+        devices: [{ device: 'rb5009', configured: true, sourceIp: '192.0.2.1', events: 0, decodedActions: 0, acceptedIp: '' }],
+      })
+      wizardState.commands = commands()
+      wizardState.enrolment = { token: 'demo0000demo0000demo', expiresAt: '2026-09-27T14:17:00Z' }
+      wizardState.enrolmentMintedAt = '2026-09-27T14:00:00Z'
+      wizardState.token = 'ingest0000ingest0000'
+      wizardState.tokenDevice = 'rb5009'
+      vi.setSystemTime(Date.parse(land) + 5_000)
+      render(StepPaste)
+      await tick()
+      return norm(timerEl()?.textContent)
+    }
+
+    it('lands after the usual time: says the router has stopped trying, never that it still is', async () => {
+      const t = await landAfter(ENROL_USUAL_SECONDS + 60)
+      expect(timerEl()!.classList.contains('landed')).toBe(true)
+      expect(t).toContain(STOPPED)
+      expect(t).not.toMatch(/still trying/)
+      expect(t).not.toContain('by itself')
+    })
+
+    it('lands exactly at the usual time: not yet over, wording unchanged', async () => {
+      const t = await landAfter(ENROL_USUAL_SECONDS)
+      expect(t).toContain(STILL)
+      expect(t).not.toContain('stopped trying')
+    })
+
+    it('lands before the usual time: wording unchanged', async () => {
+      const t = await landAfter(42)
+      expect(t).toContain(STILL)
+      expect(t).not.toContain('stopped trying')
+    })
   })
 })
 
