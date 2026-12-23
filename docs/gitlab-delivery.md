@@ -156,13 +156,27 @@ Two fences stand between such a branch and those credentials (#1619):
   variables and no others. The install alone can read the job token, for the
   `@glass` registry; the build has no credential. Before the first branch a
   probe checks that this holds on the runner, and the job exits 2 with nothing
-  built if it does not.
+  built if it does not. `timeout` runs as root, out of the branch's reach, and
+  what one branch leaves behind is removed before the next.
+
+While it builds, the job closes the checkout and the folder of file variables
+beside it to other users, and the folders above them and `/cache` to writing.
+Otherwise branch code could put a checkout of its own in place of the job's.
+The modes are written down first and put back at the end; `after_script` does
+it for a job that was cancelled or timed out (`--restore`). If a process of the
+build user cannot be ended, everything stays locked and the job says so. Later
+jobs in that slot that run as `node` then fail until someone runs the
+`--restore` command there, as root, with that process gone.
 
 What remains: this is a user boundary inside one container, held by the kernel
 and not by GitLab, and the build user has open network access. The guard is
 also stricter than npm. It refuses a branch that renames a direct dependency
 or brings in an aliased or bundled package; the job log says why, and a person
 regenerates that branch's notices file.
+
+Go updates get no notices from this job: they change `go.mod`, which the guard
+refuses. Someone regenerates the file by hand on that branch, with
+`node tools/licenses/generate-notices.mjs`, and commits it.
 
 Base images are pinned by tag, not digest:
 [base-images-on-tags](decisions/base-images-on-tags.md).

@@ -3993,6 +3993,12 @@ renovate:notices:
     # .pack_registry here, which would leave the job token in a home directory.
     # An exit of 2 means the drop does not hold on this runner.
     - bash scripts/ci/renovate-notices-build.sh
+  # The script closes the checkout and the folders above it to other users, and
+  # opens them again itself. This is for a job that was cancelled or timed out:
+  # later jobs in the slot run as `node`. With nothing to put back it does
+  # nothing.
+  after_script:
+    - bash scripts/ci/renovate-notices-build.sh --restore
   artifacts:
     # Kept when one branch's build failed (the job still ends red), so
     # renovate:notices-commit can commit the branches that did build.
