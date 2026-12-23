@@ -41,7 +41,8 @@
   import { trapFocus } from '../lib/focusTrap'
   import RailIcon from './RailIcon.svelte'
   import { navSheet } from '../lib/navSheet.svelte'
-  import { themeLoader } from '../themes/loader.svelte'
+  import { themeDockPart } from '../themes/dockPart'
+  import { onDestroy } from 'svelte'
 
   const isAdmin = $derived(authState.state === 'authenticated' && authState.role === 'admin')
   // #653: the user tier reaches Watchlist and Entities; the owner-level
@@ -117,6 +118,15 @@
   // (see activateGroup below).
   const openGroup = $derived(groups.find((g) => g.name === navSheet.open) ?? null)
 
+  // The sheet is the bar's own: it goes with the bar (crossing to the wide layout) and at sign-out.
+  onDestroy(() => navSheet.close())
+  let wasSignedIn = false
+  $effect(() => {
+    const now = authState.state === 'authenticated'
+    if (wasSignedIn && !now) navSheet.close()
+    wasSignedIn = now
+  })
+
   // Fires either because navSheet.close() above called history.back() itself,
   // or because the operator pressed the browser/hardware Back button
   // directly. Either way the sheet is already meant to be gone here, so
@@ -151,7 +161,7 @@
   }
 
   // ai/mikroview#1802: a theme's own dock (themes/ThemeDock.svelte) stands in for the bar; the half-sheet stays here
-  const themeDock = $derived(!!themeLoader.parts?.dock)
+  const themeDock = $derived(!!themeDockPart())
 
   function onKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') navSheet.close()

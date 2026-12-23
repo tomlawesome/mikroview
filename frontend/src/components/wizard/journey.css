@@ -128,7 +128,8 @@ body.am .fall .rig g.band { transition: none; }
 body.reload-dark .shell { visibility: hidden; }
 body.reload-dark .shell * { transition: none !important; }
 body.reload-dark .fall > .bar > .wm, body.reload-dark .scene-bar > .wm { visibility: visible; }
-body.reload-dark .bottom-bar, body.reload-dark .skip-link { visibility: hidden; }
+body.reload-dark .bottom-bar, body.reload-dark .skip-link,
+body.reload-dark :is(nav:has([data-dock-place]), [data-dock-blob]) { visibility: hidden; }
 /* Reduced motion: the whole shell fades up over 300 ms instead. */
-body.reload-fade .shell, body.reload-fade .bottom-bar { opacity: 0; }
-body.reload-fade.reload-in .shell, body.reload-fade.reload-in .bottom-bar { opacity: 1; transition: opacity var(--motion-300) var(--ease-default); }
+body.reload-fade .shell, body.reload-fade .bottom-bar, body.reload-fade :is(nav:has([data-dock-place]), [data-dock-blob]) { opacity: 0; }
+body.reload-fade.reload-in .shell, body.reload-fade.reload-in .bottom-bar, body.reload-fade.reload-in :is(nav:has([data-dock-place]), [data-dock-blob]) { opacity: 1; transition: opacity var(--motion-300) var(--ease-default); }

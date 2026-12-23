@@ -15,11 +15,14 @@
   import { viewportState } from '../lib/viewport.svelte'
   import { watchlistState } from '../lib/watchlist.svelte'
   import { wizardState } from '../lib/wizard.svelte'
-  import { themeLoader } from './loader.svelte'
+  import { onDestroy } from 'svelte'
+  import { themeDockPart } from './dockPart'
   import DockIcon from './DockIcon.svelte'
   import DockStatus from './DockStatus.svelte'
 
-  const Dock = $derived(themeLoader.parts?.dock)
+  // the half-sheet it raised goes with the dock
+  onDestroy(() => navSheet.close())
+  const Dock = $derived(themeDockPart())
   const cards = $derived(deckOrderState.apply(deckCards(authState.isAdmin, authState.canEdit)))
   // as BottomBar.svelte asks for them
   const signedIn = $derived(authState.state === 'authenticated')

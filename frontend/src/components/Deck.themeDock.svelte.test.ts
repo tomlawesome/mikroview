@@ -102,6 +102,13 @@ describe('the rail while the theme supplies a dock', () => {
     expect(document.querySelector('[data-dock-blob]')).toBeNull()
   })
 
+  it('stays when the dock is an old controller object, not a component (#1802 review)', () => {
+    themeLoader.parts = { dock: { place: { name: 'Glass' }, attach: () => () => {} } as unknown as ThemeParts['dock'] }
+    render(Deck)
+    flushSync()
+    expect(rail()).not.toBeNull()
+  })
+
   it('is back when the dock goes, and gone again when it returns', () => {
     give()
     render(Deck)

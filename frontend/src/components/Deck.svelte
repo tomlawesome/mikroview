@@ -37,6 +37,7 @@
   import { deckCardMounted } from '../lib/deckMount'
   import { LazyPage } from '../lib/lazyPage.svelte'
   import { themeLoader } from '../themes/loader.svelte'
+  import { themeDockPart } from '../themes/dockPart'
   import SceneBar from './SceneBar.svelte'
   import Fall from './Fall.svelte'
   import Metrics from './Metrics.svelte'
@@ -57,7 +58,7 @@
   const activeIndex = $derived(cards.findIndex((c) => c.views.includes(appState.view)))
 
   // ai/mikroview#1802: a theme's own dock (themes/ThemeDock.svelte) stands in for the rail
-  const themeDock = $derived(!!themeLoader.parts?.dock)
+  const themeDock = $derived(!!themeDockPart())
 
   // #1747 (round 86): under a theme that asks for it (Glass), one scene at a time: only the current card mounts, inside
   // `[data-scene]`, and nothing rolls; the dock is the way between scenes and carries the status cluster at its right
