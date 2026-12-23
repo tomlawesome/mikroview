@@ -19,6 +19,9 @@
 # package side by side. A listed file that is missing, or a run whose file count differs from the list's, fails. The
 # copy is removed afterwards, pass or fail.
 #
+# MV_SKIN_REF=<full commit id> takes the source at that commit instead of the locked version's tag: the pack-check:app
+# job, where an unreleased pack replaced the locked one (ai/glass#23).
+#
 # Credentials: in CI the job token (JOB-TOKEN header); locally the `gl` wrapper's own GitLab credential. Neither ever
 # reaches a file, a URL or this script's arguments. No read access to ai/glass, or no tag for the locked version,
 # fails loudly -- read access for mikroview's pipeline is a project setting, not something a job can arrange.
@@ -38,6 +41,12 @@ cd "$repo"
 
 version=$(node -e 'const p=require("./frontend/package.json");const v=p.optionalDependencies&&p.optionalDependencies["@glass/mikroview"];if(!v){console.error("frontend/package.json does not list @glass/mikroview");process.exit(1)}process.stdout.write(v)')
 tag="mikroview-v$version"
+if [ -n "${MV_SKIN_REF+set}" ]; then
+  # Set but empty is a caller that lost its commit; running the released tag for it would test the wrong pack.
+  [[ "$MV_SKIN_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "skin-app-tests: MV_SKIN_REF must be a full commit id" >&2; exit 1; }
+  tag=$MV_SKIN_REF
+  version='(not used: MV_SKIN_REF is set)'
+fi
 dest="$repo/frontend/src/themes/pack-source"
 work=$(mktemp -d "${TMPDIR:-/tmp}/skin-app-tests.XXXXXX")
 cleanup() {

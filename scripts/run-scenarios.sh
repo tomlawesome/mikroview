@@ -110,6 +110,10 @@ scenarios() {
       # scripts/live-setup-code.sh, its own instance, the same way.
       *live-setup-code.mjs) continue ;;
     esac
+    # ai/glass#23: MV_SCENARIOS=pack drives the installed pack's own only.
+    if [ "${MV_SCENARIOS:-}" = pack ]; then
+      case "$scenario" in frontend/scripts/*) continue ;; esac
+    fi
     # #1692, #1764: a variant whose suite is `theme` checks the theme
     # scenarios and the pack's own only, not the whole suite.
     if [ "$leg_suite" = theme ]; then
@@ -239,6 +243,19 @@ plan() {
       }
     }'
 }
+
+# MV_SCENARIOS=pack (ai/glass#23, the pack-check:scenarios job): only the
+# installed theme pack's own scenarios. Checked here for the reason MV_SHARD
+# is: a run that drives nothing must not pass. --list may print an empty plan,
+# since a quarantine list of its own can be empty.
+case "${MV_SCENARIOS:-}" in
+  "") ;;
+  pack)
+    if [ "${1:-}" != "--list" ] && [ -z "$(plan)" ]; then
+      echo "run-scenarios: MV_SCENARIOS=pack, but no installed theme pack has a scenario to run" >&2; exit 2
+    fi ;;
+  *) echo "run-scenarios: MV_SCENARIOS must be unset or 'pack', got '$MV_SCENARIOS'" >&2; exit 2 ;;
+esac
 
 # --list prints the plan and runs nothing: what `MV_SHARD=2/4` would
 # drive, for checking a split before spending a run on it.

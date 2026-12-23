@@ -91,6 +91,28 @@ landings. Its Firefox and WebKit copies went with the 2026-12-18 ruling. The
 jobs set `MV_THEME_LEG: pack` and name no theme. They have no `JOB_INPUTS`
 entry, so they never reuse an earlier pass.
 
+The pack check tries a packed theme pack that is not released yet (ai/glass#23,
+#1794): the pack's own pipeline runs `scripts/pack-check.sh` against a pinned
+commit of this repository. No pipeline here is started by another project and
+no job or rule here changes for it. The script takes a mode and a folder
+holding `engine.tgz`, `mikroview.tgz` and `manifest.json`. `quick` installs
+with the lock, puts the packed files over the locked ones
+(`scripts/pack-override.mjs install`), type checks, runs the skin's app tests
+at the packed commit (`MV_SKIN_REF`) and builds. `scenarios` installs the same
+way, names the quarantined scenarios it skips, and runs `make live-check` with
+`MV_SCENARIOS=pack` and `MV_SHARD=1/1`: the pack's own scenarios only, and a
+run that drives none exits non-zero. Both end with `pack-override.mjs verify`,
+which compares the installed files with the packed ones, so a run never passes
+on the published pack. The script sets `GOFLAGS`, `GOPRIVATE` and
+`GLASS_REQUIRED` as `.gitlab-ci.yml` does, writes the registry npmrc when
+`CI_JOB_TOKEN` is set, reads no other CI variable and uses no cache. By hand:
+
+```sh
+export PACK_NPM_REGISTRY=<the pack registry, as in .gitlab-ci.yml>
+scripts/pack-check.sh quick "$DIR"
+scripts/pack-check.sh scenarios "$DIR"
+```
+
 On a hash mismatch, if the evidence being compared against names a
 `commit` (added by #1350), the gate prints `git diff --name-only <that
 commit> HEAD` filtered to the job's own inputs, so the job log says what
