@@ -158,7 +158,7 @@ Two fences stand between such a branch and those credentials (#1619):
   the job's own user. The install (scripts off) and the build run as the
   image's `node` user, in a directory with no git metadata, with seven named
   variables and no others. The install alone can read the job token, for the
-  `@glass` registry; the build has no credential. Before the first branch a
+  `@glass/` registry; the build has no credential. Before the first branch a
   probe checks that this holds on the runner, and the job exits 2 with nothing
   built if it does not. `timeout` runs as root, out of the branch's reach, and
   what one branch leaves behind is removed before the next.
