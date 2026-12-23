@@ -34,9 +34,9 @@
   onMount(() => {
     auditState.refresh()
     // definitionNoun below reads detectorSettingsState.list to tell a
-    // detector from a watch. EngineRoom.svelte already refreshes it for
-    // its own bench, but an operator can reach the audit log without
-    // ever visiting the engine room. watchlistState needs no second call
+    // detector from a watch. App.svelte now loads it at every sign-in
+    // (#1799), so this call is largely redundant; it stays so the list is
+    // fresh when the log opens. watchlistState needs no second call
     // here -- App.svelte already refreshes it unconditionally on every
     // session (#756).
     detectorSettingsState.refresh().catch(() => {})

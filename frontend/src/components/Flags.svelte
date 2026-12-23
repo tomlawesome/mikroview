@@ -670,13 +670,29 @@
   // never also keeps "Low-and-slow port scan".
   let pickedType = $state<FlagType | null>(null)
 
+  // The label the picked cell last wrote into the filter. Not reactive: it
+  // only tells the effect below whether the text is still the pick's own.
+  let pickedLabel = ''
+
   function pickType(t: FlagType) {
     pickedType = pickedType === t ? null : t
-    filters.type = pickedType ? labelFor(pickedType) : ''
+    pickedLabel = pickedType ? labelFor(pickedType) : ''
+    filters.type = pickedLabel
   }
 
+  // Typing over the filter unpicks; the pick's own label changing under it
+  // (a custom detection's name arriving) moves the text along instead.
   $effect(() => {
-    if (pickedType && filters.type !== labelFor(pickedType)) pickedType = null
+    if (!pickedType) return
+    if (filters.type !== pickedLabel) {
+      pickedType = null
+      return
+    }
+    const now = labelFor(pickedType)
+    if (now !== pickedLabel) {
+      pickedLabel = now
+      filters.type = now
+    }
   })
 
   // The last of a picked type judged away: nothing left to show, so the

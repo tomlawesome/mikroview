@@ -35,8 +35,9 @@ rewritten.
 - **A large background picture can be uploaded over a slow connection**
   (#1800). The server gave every request 15 seconds, which a full-size picture
   needs about 2.2 Mbit/s to meet. Uploading a background picture now gets 120
-  seconds to send and 120 more to be answered, once you are signed in; every
-  other request keeps 15 seconds.
+  seconds to send and 120 more to be answered, once you are signed in. Every
+  other route keeps its own limit: 15 seconds, or 60 seconds to reply for
+  the password routes.
 - **A flag from your own detection shows the detection's name** (#1799). The
   Docket, its filter and sorting, the Fall, the engine room's chips and the
   audit log showed the detection's 32-character id. A flag whose detection has

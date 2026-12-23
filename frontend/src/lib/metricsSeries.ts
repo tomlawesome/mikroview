@@ -186,6 +186,17 @@ export function markLabelsPending(ids: Iterable<string>): void {
   notifyLabels?.()
 }
 
+export function isBuiltInFlagType(type: string): boolean {
+  return Object.hasOwn(FLAG_WORDING, type)
+}
+
+// The words a flag's type is spelled in where the record's label is too long
+// (the Fall's captions and chips): a built-in type from its key, a custom
+// detection by its name via labelFor (#1799).
+export function flagTypeWords(type: string): string {
+  return isBuiltInFlagType(type) ? type.replace(/_/g, ' ') : labelFor(type as FlagType)
+}
+
 // The one label lookup. A built-in type reads from the wording record and
 // nothing in the register can change it. A custom detection's flag carries
 // its definition id as its type, which reads as the detection's name; one

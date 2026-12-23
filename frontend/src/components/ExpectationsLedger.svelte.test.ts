@@ -251,7 +251,7 @@ describe('Forget is arm-then-confirm (#1539 C1)', () => {
 // the same wording as labelFor -- never the raw id of a custom detection.
 describe('a custom detection that is missing or not loaded (#1799)', () => {
   const ID = '1111111111111111aaaaaaaaaaaaaaaa'
-  const CUSTOM: Exclusion = { id: `${ID}|192.0.2.60`, type: ID, target: '192.0.2.60', size: 5, absorbed: 1, since: '2026-09-02T08:15:00Z' }
+  const CUSTOM: Exclusion = { id: `${ID}|192.0.2.60`, type: ID as never, target: '192.0.2.60', size: 5, absorbed: 1, since: '2026-09-02T08:15:00Z' }
 
   beforeEach(() => {
     vi.mocked(fetchExpectations).mockResolvedValue([CUSTOM])
