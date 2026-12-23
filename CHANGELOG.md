@@ -39,8 +39,9 @@ rewritten.
   if you may want to go back:** the first start rewrites the four sign-in
   stores (accounts, API tokens, sign-in history and recovery keys) in a newer
   sealed format (#1807), and an earlier release refuses to start on them. The
-  log has one line for each. A start refused over the config, a store or a
-  port already in use converts none of them.
+  log has one line for each. This runs last, after the ports are open, so most
+  refused starts come before it. A refused start can still have converted some
+  of them, so go back with the `pg_dump` even then.
 
 ### Fixed
 
