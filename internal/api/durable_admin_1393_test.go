@@ -440,21 +440,24 @@ func TestAFailedOrStuckFlushStillAnswersSuccessAndWarns(t *testing.T) {
 	// guard only catches a hang, so a slow runner cannot fail it.
 	const guard = 30 * time.Second
 
-	mk := map[string]func(t *testing.T) (persist.Backend, func()){
-		"save fails": func(t *testing.T) (persist.Backend, func()) {
+	// The stalled save also records the deadline it was given. That deadline
+	// is checked against SaveTimeout from two recorded values, so a slow
+	// runner cannot fail it.
+	mk := map[string]func(t *testing.T) (persist.Backend, func(), func()){
+		"save fails": func(t *testing.T) (persist.Backend, func(), func()) {
 			b := &failAfterSetupBackend{}
-			return b, b.fail
+			return b, b.fail, func() {}
 		},
-		"save stalls": func(t *testing.T) (persist.Backend, func()) {
-			b := persisttest.NewStallingBackend()
+		"save stalls": func(t *testing.T) (persist.Backend, func(), func()) {
+			b := &deadlineBackend{StallingBackend: persisttest.NewStallingBackend()}
 			t.Cleanup(b.Release)
-			return b, func() {}
+			return b, func() {}, func() { b.check(t) }
 		},
 	}
 	for name, newBackend := range mk {
 		t.Run("decommission force, "+name, func(t *testing.T) {
 			s, _ := decommissionServer(t)
-			b, breakIt := newBackend(t)
+			b, breakIt, checkLimit := newBackend(t)
 			ds, err := decommission.OpenWithBackend(b)
 			if err != nil {
 				t.Fatal(err)
@@ -473,6 +476,7 @@ func TestAFailedOrStuckFlushStillAnswersSuccessAndWarns(t *testing.T) {
 			if rec.Code != http.StatusOK {
 				t.Fatalf("force = %d, want the normal 200 despite the flush: %s", rec.Code, rec.Body.String())
 			}
+			checkLimit()
 			if got, _ := s.Decommissions.Get(w.ID); !got.Detached {
 				t.Error("the change must be live in memory")
 			}
@@ -482,7 +486,7 @@ func TestAFailedOrStuckFlushStillAnswersSuccessAndWarns(t *testing.T) {
 		})
 		t.Run("flag verdict, "+name, func(t *testing.T) {
 			s, _ := newTestServer(t)
-			b, breakIt := newBackend(t)
+			b, breakIt, checkLimit := newBackend(t)
 			fs, err := flags.OpenWithBackend(b)
 			if err != nil {
 				t.Fatal(err)
@@ -501,6 +505,7 @@ func TestAFailedOrStuckFlushStillAnswersSuccessAndWarns(t *testing.T) {
 			if rec.Code != http.StatusOK {
 				t.Fatalf("verdict = %d, want the normal 200 despite the flush: %s", rec.Code, rec.Body.String())
 			}
+			checkLimit()
 			if got, _ := s.Flags.Get(f.ID); got.Verdict != flags.VerdictChecked {
 				t.Error("the change must be live in memory")
 			}
@@ -508,6 +513,42 @@ func TestAFailedOrStuckFlushStillAnswersSuccessAndWarns(t *testing.T) {
 				t.Errorf("no warning logged; log = %q", logged.String())
 			}
 		})
+	}
+}
+
+// deadlineBackend is a stalling backend that records, on entry to each Save,
+// the deadline of the context it was given and the time it was given it.
+type deadlineBackend struct {
+	*persisttest.StallingBackend
+	mu    sync.Mutex
+	limit []time.Duration // deadline minus entry time; -1 when none
+}
+
+func (b *deadlineBackend) Save(ctx context.Context, payload []byte, expect int64) (int64, error) {
+	now := time.Now()
+	d := time.Duration(-1)
+	if dl, ok := ctx.Deadline(); ok {
+		d = dl.Sub(now)
+	}
+	b.mu.Lock()
+	b.limit = append(b.limit, d)
+	b.mu.Unlock()
+	return b.StallingBackend.Save(ctx, payload, expect)
+}
+
+// check fails unless the stalled save ran under a deadline of at most
+// SaveTimeout.
+func (b *deadlineBackend) check(t *testing.T) {
+	t.Helper()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(b.limit) == 0 {
+		t.Error("the flush never reached the stalled save")
+	}
+	for _, d := range b.limit {
+		if d < 0 || d > persist.SaveTimeout {
+			t.Errorf("a save ran under a limit of %s, want a deadline of at most SaveTimeout (%s)", d, persist.SaveTimeout)
+		}
 	}
 }
 

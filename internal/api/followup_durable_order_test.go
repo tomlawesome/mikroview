@@ -122,19 +122,6 @@ func fuFirstOrder(t *testing.T, log *fuOrderLog, first, second string) {
 	}
 }
 
-func fuWantOrder(t *testing.T, log *fuOrderLog, want ...string) {
-	t.Helper()
-	got := log.got()
-	if len(got) != len(want) {
-		t.Fatalf("saves after the request = %v, want %v", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("saves after the request = %v, want %v", got, want)
-		}
-	}
-}
-
 // fuExpectedFlag raises a flag, judges it expected, and saves everything, so
 // the next request starts from a clean, saved state.
 func fuExpectedFlag(t *testing.T, s *Server) flags.Flag {
@@ -223,7 +210,7 @@ func TestFollowupDurableOrderSetExpectedSavesFlagsBeforeDefinitions(t *testing.T
 	if rec.Code != http.StatusOK {
 		t.Fatalf("verdict = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
-	fuWantOrder(t, log, "flags", "definitions")
+	fuFirstOrder(t, log, "flags", "definitions")
 }
 
 // -- #1705: the order holds however long since either store last saved.

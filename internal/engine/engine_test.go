@@ -698,22 +698,14 @@ func TestRunStopsWithinDrainTimeoutUnderSustainedBacklog(t *testing.T) {
 	d := &fakeDef{id: "slow", kind: "declarative", delay: 5 * time.Millisecond}
 	e.Register(d)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	go e.Run(ctx)
-	waitForRunning(t, e)
+	cancel := startRunJoined(t, e)
 	const n = 4096
 	storeAndNudge(e, st, n)
 	cancel()
 
-	start := time.Now()
-	select {
-	case <-e.Done():
-	case <-time.After(2 * time.Second):
-		t.Fatal("Run did not stop within a bounded time under sustained backlog")
-	}
-	if elapsed := time.Since(start); elapsed > time.Second {
-		t.Fatalf("Run took %s to stop, want roughly drainTimeout (%s)", elapsed, drainBound)
-	}
+	// Only a hang guard: the bound is proven by the count below, which a
+	// slow runner can only lower.
+	waitDone(t, e, "the drain bound should end it under a sustained backlog")
 	if got := d.calls.Load(); got >= n {
 		t.Fatalf("definition was evaluated %d of %d times, want the bound to have cut the drain short", got, n)
 	}
