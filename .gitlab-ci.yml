@@ -3416,8 +3416,8 @@ publish:channel:
 # signed evidence travels with the digest, verify at the destination.
 # scripts/publish-ghcr.sh copies the recorded digest by digest to
 # ghcr.io/tomlawesome/mikroview as preview-<short7> or vX.Y.Z, reads it
-# back, signs and attests the GHCR digest with the fenced key (as
-# sign:release-digest does here), and only then moves preview (while still
+# back, signs the GHCR digest and attests its provenance (which commit,
+# #1789) and SBOM with the fenced key, and only then moves preview (while still
 # the head) or latest (when highest). The GitHub workflows only verify that
 # and attest (docs/release-signing.md).
 #

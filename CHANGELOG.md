@@ -16,6 +16,13 @@ rewritten.
 
 ## [Unreleased]
 
+### Added
+
+- **You can check which commit an image was built from** (#1789). Every image
+  on GHCR now carries signed build provenance naming its commit and, for a
+  release, its version, and GitHub attests nothing until it matches.
+  [docs/install.md](docs/install.md) has the command.
+
 ### Changed
 
 - **The Glass theme moves to its version 0.2.0** (#1782). Scrolling is

@@ -13,7 +13,8 @@ name: Verify and attest the GitLab-published release on GHCR
 # fenced key and attests its SPDX SBOM; publish:ghcr
 # (scripts/publish-ghcr.sh) then copies that exact digest to
 # ghcr.io/tomlawesome/mikroview as `vX.Y.Z` (and `latest` when it is the
-# highest vX.Y.Z tag), and signs and attests it there with the same key.
+# highest vX.Y.Z tag), and signs it there and attests its provenance and
+# SBOM with the same key.
 # This workflow:
 #
 #   1. waits, bounded, for `vX.Y.Z` to resolve on GHCR to one image manifest
@@ -21,7 +22,9 @@ name: Verify and attest the GitLab-published release on GHCR
 #   2. verifies on that GHCR digest, against the committed cosign.pub,
 #      exactly one key-based signature (scripts/verify-release-signature.sh)
 #      and exactly one SPDX attestation, whose predicate becomes the SBOM
-#      GitHub attests;
+#      GitHub attests; and that signed provenance names the tag's commit and
+#      version as what the digest was built from
+#      (scripts/verify-image-commit.sh);
 #   3. attests provenance and that SBOM with actions/attest and verifies
 #      both with `gh attestation verify`.
 #
@@ -139,6 +142,15 @@ jobs:
             exit 1
           fi
           jq -r '.payload' attestations.jsonl | base64 -d | jq -e '.predicate | select(type == "object" and has("spdxVersion"))' > image.spdx.json
+
+      # A good signature does not say which release the digest is (#1789).
+      # The signed provenance must name this commit and this version.
+      # This workflow starts only on a tag push (or a re-run of one), where
+      # GITHUB_SHA is the commit the tag points at.
+      - name: Verify the digest was built from this commit as this version
+        env:
+          DIGEST: ${{ steps.wait.outputs.digest }}
+        run: scripts/verify-image-commit.sh "${IMAGE}@${DIGEST}" "${GITHUB_SHA}" "${VERSION}"
 
       - name: Upload verification evidence
         if: ${{ !cancelled() }}
