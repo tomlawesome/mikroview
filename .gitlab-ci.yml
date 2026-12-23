@@ -874,6 +874,8 @@ lint:script-tests:
     - bash scripts/ci-cgroup-sample.test.sh
     - bash scripts/release-readiness.test.sh
     - bash scripts/ci-batch-intake.test.sh
+    # #1775: the five Go chunks, their manifest and coverage:go.
+    - bash scripts/ci-chunks.test.sh
     - bash scripts/quarantine-args.test.sh
     - bash scripts/merge-coverprofiles.test.sh
     - bash scripts/routeros-chr-open-mr.test.sh
