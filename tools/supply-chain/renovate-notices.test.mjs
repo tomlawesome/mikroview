@@ -5,7 +5,9 @@
 //   renovate:run            holds the token; its only post-upgrade command is
 //                           a lockfile-only npm install that runs no scripts
 //   renovate:notices        builds the notices from each renovate/ branch;
-//                           runs dependency code, so it never sees the token
+//                           runs dependency code, so it never sees the token.
+//                           The per-branch loop is a script (#1619), whose
+//                           behaviour renovate-notices-build.test.sh tests
 //   renovate:notices-commit holds the token; runs only git and shell, in a
 //                           digest-pinned minimal image, and commits one file
 //
@@ -25,6 +27,8 @@ const RUN = "renovate:run";
 const NOTICES = "renovate:notices";
 const COMMIT = "renovate:notices-commit";
 const SCRIPT = "scripts/ci/renovate-notices-commit.sh";
+const BUILD = "scripts/ci/renovate-notices-build.sh";
+const GUARD_TEST = "scripts/ci/renovate-branch-guard.test.sh";
 const LOCKFILE_CMD = "npm --prefix frontend install --package-lock-only --ignore-scripts";
 const ENVIRONMENT = "renovate-bot";
 
@@ -90,21 +94,38 @@ describe("#1408: renovate:notices (token-free, runs dependency code)", () => {
     assert.doesNotMatch(job(NOTICES, true), /RENOVATE_TOKEN|GITHUB_COM_TOKEN/);
   });
 
-  it("reads the renovate/ branches with git, not the API token", () => {
-    const t = job(NOTICES);
-    assert.match(t, /git ls-remote/);
-    assert.match(t, /refs\/heads\/renovate\//);
-    assert.match(t, /npm --prefix frontend ci --ignore-scripts|npm ci --ignore-scripts/);
-    assert.match(t, /generate-notices\.mjs/);
+  it("nor does the build script it runs", () => {
+    assert.doesNotMatch(read(BUILD), /RENOVATE_TOKEN|GITHUB_COM_TOKEN/);
   });
 
+  // #1619: one npm line back in the YAML would run as the job's own user,
+  // beside every variable the job has.
+  it("calls the build script, and no npm or per-branch work itself", () => {
+    const script = section(job(NOTICES), "script");
+    assert.match(script, new RegExp(`^ {4}- bash ${BUILD.replaceAll(".", "\\.")}\\s*$`, "m"));
+    assert.doesNotMatch(job(NOTICES), /\bnpm\b|\bnpx\b|generate-notices\.mjs|git worktree/);
+  });
+
+  it("installs Go before the build script needs it", () => {
+    const script = section(job(NOTICES), "script");
+    const go = script.indexOf("scripts/ci/install-go.sh /usr/local");
+    assert.ok(go > 0 && go < script.indexOf(BUILD), script);
+  });
+
+  it("reads the renovate/ branches with git, not the API token", () => {
+    const sh = stripComments(read(BUILD));
+    assert.match(sh, /git ls-remote/);
+    assert.match(sh, /refs\/heads\/renovate\//);
+    assert.match(sh, /\bnpm\b[^\n]* ci --ignore-scripts/);
+    assert.match(sh, /generate-notices\.mjs/);
+  });
+
+  // That a refused branch starts nothing, and that the guard runs before the
+  // tree is unpacked, is run for real in renovate-notices-build.test.sh.
   it("builds a branch only after the guard script clears its diff", () => {
-    const t = job(NOTICES);
-    const guard = t.indexOf("scripts/ci/renovate-branch-guard.sh");
-    assert.ok(guard > 0, "the job does not call the branch guard");
-    assert.ok(guard < t.indexOf("generate-notices.mjs"), "the guard must run before the build");
-    assert.ok(guard < t.indexOf("git worktree add"), "the guard must run before the branch is checked out");
-    assert.match(t, /not built: /, "a refused branch is logged and skipped, not failed");
+    const sh = stripComments(read(BUILD));
+    assert.match(sh, /renovate-branch-guard\.sh/, "the script does not call the branch guard");
+    assert.match(sh, /not built: /, "a refused branch is logged and skipped, not failed");
   });
 
   it("the guard allows exactly the manifest, the lockfile and the notices file", () => {
@@ -120,7 +141,7 @@ describe("#1408: renovate:notices (token-free, runs dependency code)", () => {
     const t = job(NOTICES);
     assert.doesNotMatch(t, /^ {2}environment:/m);
     assert.doesNotMatch(t, /^ {2}cache:/m);
-    assert.doesNotMatch(t, /git push|git commit/);
+    assert.doesNotMatch(t + stripComments(read(BUILD)), /git (-\S+ \S+ )*(push|commit)\b/);
   });
 
   it("keeps THIRD-PARTY-NOTICES.md as an artifact, per branch", () => {
@@ -133,6 +154,16 @@ describe("#1408: renovate:notices (token-free, runs dependency code)", () => {
     const t = section(job(NOTICES), "rules");
     assert.match(t, /\*renovate_rules|\$RENOVATE == "true" && \$CI_PIPELINE_SOURCE == "schedule"/);
     assert.match(section(job(RUN), "rules"), /&renovate_rules|\$RENOVATE == "true" && \$CI_PIPELINE_SOURCE == "schedule"/);
+  });
+});
+
+describe("#1619: the tests of what fences dependency code run in CI", () => {
+  it("the job that runs the branch guard's test runs the content check's and the build script's too", () => {
+    const names = [...ci.matchAll(/^([A-Za-z0-9_.:-]+):/gm)].map((m) => m[1]).filter((n) => section(job(n), "script").includes(`bash ${GUARD_TEST}`));
+    assert.equal(names.length, 1, `jobs that run ${GUARD_TEST}: ${names}`);
+    const lines = section(job(names[0]), "script").split("\n").map((l) => l.trim());
+    assert.ok(lines.includes("- node --test scripts/ci/renovate-content-check.test.mjs"), "the content check's test is not run");
+    assert.ok(lines.includes("- bash scripts/ci/renovate-notices-build.test.sh"), "the build script's test is not run");
   });
 });
 
