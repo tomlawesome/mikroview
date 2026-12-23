@@ -4,6 +4,7 @@ package engine
 
 import (
 	"context"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -569,15 +570,44 @@ func TestRunClosesDonePromptlyWhenAlreadyCaughtUp(t *testing.T) {
 	}
 }
 
+// startRunJoined starts e.Run and registers a clean-up that cancels it and
+// waits for it to return. Registered after withDrainTimeout, it runs before
+// that restores drainTimeout, so a failed test (t.Fatal) never changes the
+// variable while Run's drain is still reading it.
+func startRunJoined(t *testing.T, e *Engine) context.CancelFunc {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	go e.Run(ctx)
+	t.Cleanup(func() {
+		cancel()
+		<-e.Done()
+	})
+	waitForRunning(t, e)
+	return cancel
+}
+
+// waitDone fails if Run has not stopped within a hang guard. The guard is
+// not the property under test: a slow runner must not trip it.
+func waitDone(t *testing.T, e *Engine, what string) {
+	t.Helper()
+	select {
+	case <-e.Done():
+	case <-time.After(30 * time.Second):
+		t.Fatalf("Run did not stop: %s", what)
+	}
+}
+
+// TestRunDrainsTheBacklogOnShutdownWithinBound: with the bound far larger
+// than the work, shutdown evaluates the whole backlog that was stored but
+// never announced. A generous bound, so that a starved runner cannot cut
+// the drain short; the bound itself is proven by the next test.
 func TestRunDrainsTheBacklogOnShutdownWithinBound(t *testing.T) {
-	withDrainTimeout(t, 500*time.Millisecond)
+	withDrainTimeout(t, time.Minute)
 	e, st := newEngineOnStore(t, 100)
 	d := &fakeDef{id: "d1", kind: "declarative"}
 	e.Register(d)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	go e.Run(ctx)
-	waitForRunning(t, e)
+	cancel := startRunJoined(t, e)
 
 	// Stored but never announced, so the backlog is still there when ctx
 	// is cancelled -- drain has to go and look rather than rely on having
@@ -588,13 +618,64 @@ func TestRunDrainsTheBacklogOnShutdownWithinBound(t *testing.T) {
 	}
 	cancel()
 
-	select {
-	case <-e.Done():
-	case <-time.After(2 * time.Second):
-		t.Fatal("Run did not stop within the drain bound")
-	}
+	waitDone(t, e, "it should finish the small backlog and stop")
 	if got := d.calls.Load(); got != n {
 		t.Fatalf("definition saw %d of %d backlogged events drained on shutdown", got, n)
+	}
+}
+
+// stallDef blocks its first evaluation until released, so a test can let
+// the drain deadline pass while an event is in flight.
+type stallDef struct {
+	fakeDef
+	entered chan struct{}
+	release chan struct{}
+	once    sync.Once
+	relOnce sync.Once
+}
+
+func (d *stallDef) unblock() { d.relOnce.Do(func() { close(d.release) }) }
+
+func (d *stallDef) Evaluate(e store.Event) {
+	d.once.Do(func() {
+		close(d.entered)
+		<-d.release
+	})
+	d.fakeDef.Evaluate(e)
+}
+
+// The drain bound: once the deadline has passed, drain stops after the
+// event in hand instead of working through the rest of the backlog. The
+// deadline is passed by arrangement, not raced: the first event is held
+// until well after it, so a slow runner only passes it by more.
+func TestRunStopsDrainingOnceTheDrainBoundHasPassed(t *testing.T) {
+	const bound = 100 * time.Millisecond
+	withDrainTimeout(t, bound)
+	e, st := newEngineOnStore(t, 100)
+	d := &stallDef{fakeDef: fakeDef{id: "d1", kind: "declarative"}, entered: make(chan struct{}), release: make(chan struct{})}
+	e.Register(d)
+	cancel := startRunJoined(t, e)
+	// Registered after the join, so it runs first: a failed test must not
+	// leave Run stuck in the held event while the clean-up waits for it.
+	t.Cleanup(d.unblock)
+
+	const n = 5
+	for i := 0; i < n; i++ {
+		st.Insert(evt("198.51.100.1"))
+	}
+	cancel()
+
+	select {
+	case <-d.entered:
+	case <-time.After(30 * time.Second):
+		t.Fatal("drain never reached the first event")
+	}
+	time.Sleep(3 * bound) // the deadline was set before the first event began
+	d.unblock()
+
+	waitDone(t, e, "it should stop after the event in hand once the bound has passed")
+	if got := d.calls.Load(); got != 1 {
+		t.Fatalf("definition saw %d events, want 1: the drain must stop once its bound has passed", got)
 	}
 }
 

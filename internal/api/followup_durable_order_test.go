@@ -201,7 +201,9 @@ func TestFollowupDurableOrderWithdrawalSavesDefinitionsBeforeFlags(t *testing.T)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("%s = %d, want 200: %s", c.name, rec.Code, rec.Body.String())
 			}
-			fuWantOrder(t, log, "definitions", "flags")
+			// Not the exact list: on a slow run the definitions writer's own
+			// gap passes and it adds a second, valid, definitions save.
+			fuFirstOrder(t, log, "definitions", "flags")
 		})
 	}
 }
