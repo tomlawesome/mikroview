@@ -40,7 +40,8 @@
   import { flagsState } from '../lib/flags.svelte'
   import { flagsBySource } from '../lib/grouping'
   import LineDetail from './LineDetail.svelte'
-  import type { ClientEvent } from '../lib/types'
+  import type { ClientEvent, FlagType } from '../lib/types'
+  import { FLAG_WORDING, labelFor } from '../lib/metricsSeries'
   import { geoipState } from '../lib/geoip.svelte'
   import { DBIP_URL } from '../lib/geo'
   import { formatHM } from '../lib/format'
@@ -188,7 +189,9 @@
     return shownTheme().chipCase === 'sentence'
   })
   function chipType(type: string): string {
-    const words = type.replace(/_/g, ' ')
+    // A built-in type is spelled from its key; a custom detection's key is a
+    // definition id, so it reads by name (#1799).
+    const words = Object.hasOwn(FLAG_WORDING, type) ? type.replace(/_/g, ' ') : labelFor(type as FlagType)
     return chipSentence ? words.charAt(0).toUpperCase() + words.slice(1) : words.toUpperCase()
   }
   // the stage's width; until it has been read once (stageKnown) no panel is mounted, so a line chosen at the first paint

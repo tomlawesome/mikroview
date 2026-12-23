@@ -12,6 +12,7 @@ import {
   type DefinitionUpdate,
 } from './api'
 import { rememberCustomFamilies } from './flagPalette'
+import { rememberCustomLabels } from './metricsSeries'
 import type {
   DefinitionParamSchema,
   DetectorScope,
@@ -78,6 +79,8 @@ class DetectorSettingsState {
     rememberCustomFamilies(
       Object.fromEntries(definitions.map((d) => [d.id, d.family])),
     )
+    // The same list gives a custom detection's flags their name (#1799).
+    rememberCustomLabels(Object.fromEntries(definitions.map((d) => [d.id, d.name])))
   }
 
   // refreshSchema is separate from refresh, and failure is survivable: the

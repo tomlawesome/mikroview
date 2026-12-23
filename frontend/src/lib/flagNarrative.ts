@@ -171,8 +171,8 @@ const STORIES: Partial<Record<FlagType, (f: Flag) => string>> = {
   },
 }
 
-// A custom detection's type is its author's own name for it (see
-// Flags.svelte's own labelFor) -- there is no template for prose we
+// A custom detection's type is its definition id, not a name (labelFor in
+// lib/metricsSeries.ts reads the name) -- there is no template for prose we
 // cannot know, so the fallback states plainly what the flag itself
 // already carries rather than inventing anything.
 function defaultHeadline(f: Flag): string {

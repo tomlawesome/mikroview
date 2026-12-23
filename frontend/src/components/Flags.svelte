@@ -369,8 +369,10 @@
   // record sets the flag column in caps; that is done in CSS, so the
   // label a filter matches on stays the label everything else in the
   // app uses.
-  // labelFor (lib/metricsSeries.ts) gives a custom detection's type back
-  // as its author's own name for it -- the honest label.
+  // labelFor (lib/metricsSeries.ts) turns a custom detection's type -- its
+  // definition id -- into the detection's name once the definitions have
+  // loaded ("Deleted detection" if it is gone), and gives any other type the
+  // record does not hold back unchanged.
 
   // Ids this visit judged, kept in the settled or shelf table -- dimmed,
   // carrying their stamp -- rather than dropped the instant the server

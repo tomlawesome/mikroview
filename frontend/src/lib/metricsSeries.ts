@@ -12,6 +12,7 @@
 // the record's load-bearing rules are unit-testable without rendering
 // anything.
 import type { Action, FlagTimeBucket, FlagType, HourTopBucket, TimeBucket } from './types'
+import { createSubscriber } from 'svelte/reactivity'
 import { ACTION_LABELS } from './actions'
 
 // The record's floor: "per-series scale, declared beside the series
@@ -120,11 +121,53 @@ export const FLAG_TYPE_SHORT_LABELS = Object.fromEntries(
   FLAG_TYPE_ORDER.map((t) => [t, FLAG_WORDING[t].short]),
 ) as Record<FlagType, string>
 
-// The one label lookup. A custom detection's type is its author's own
-// name for it -- the honest label, not a key the record could know -- so
-// a type the record does not hold comes back unchanged.
+// What the operator named their own detections, keyed by the definition id
+// a flag of theirs carries as its type (engine.newDefinitionID: 32 lowercase
+// hex characters; flagPalette.ts keys its register the same way). A
+// register rather than a parameter on labelFor, for the reason
+// flagPalette's customFamilies is one: a dozen call sites have a flag and
+// nothing else. Reactive (createSubscriber), so a Docket already on screen
+// re-reads it when the definitions arrive. `labelsLoaded` stays false until
+// the first rememberCustomLabels, so that before the list has been read a
+// custom flag is not yet known to be deleted.
+let customLabels = new Map<string, string>()
+let labelsLoaded = false
+let notifyLabels: (() => void) | undefined
+const watchLabels = createSubscriber((update) => {
+  notifyLabels = update
+  return () => {
+    notifyLabels = undefined
+  }
+})
+
+const DEFINITION_ID = /^[0-9a-f]{32}$/
+
+// rememberCustomLabels replaces the register wholesale from the definitions
+// list, so a detection that was deleted or renamed to nothing stops
+// answering with its old name. Blank and missing names are not entered.
+export function rememberCustomLabels(byType: Record<string, string | undefined>): void {
+  const next = new Map<string, string>()
+  for (const [type, name] of Object.entries(byType)) {
+    if (name) next.set(type, name)
+  }
+  customLabels = next
+  labelsLoaded = true
+  notifyLabels?.()
+}
+
+// The one label lookup. A built-in type reads from the wording record and
+// nothing in the register can change it. A custom detection's flag carries
+// its definition id as its type, which reads as the detection's name; one
+// whose definition is not in the register reads "Deleted detection", or
+// "Custom detection" until the definitions have loaded at all. Any other
+// type the record does not hold comes back unchanged.
 export function labelFor(type: FlagType): string {
-  return FLAG_WORDING[type]?.label ?? type
+  if (Object.hasOwn(FLAG_WORDING, type)) return FLAG_WORDING[type].label
+  watchLabels()
+  const name = customLabels.get(type)
+  if (name) return name
+  if (DEFINITION_ID.test(type)) return labelsLoaded ? 'Deleted detection' : 'Custom detection'
+  return type
 }
 
 /** One traffic action, as a rate per minute across the hour. */

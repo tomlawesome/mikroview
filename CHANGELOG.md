@@ -37,6 +37,10 @@ rewritten.
   needs about 2.2 Mbit/s to meet. Uploading a background picture now gets 120
   seconds to send and 120 more to be answered, once you are signed in; every
   other request keeps 15 seconds.
+- **A flag from your own detection shows the detection's name** (#1799). The
+  Docket, its filter and sorting, the Fall, the engine room's chips and the
+  audit log showed the detection's 32-character id. A flag whose detection has
+  since been deleted reads "Deleted detection".
 - **Escape on the city map returns to the right place** (#1756). Pressing
   Enter, or clicking, while the map was still moving made Escape come back to
   a spot partway through that move. It now returns to where the map was

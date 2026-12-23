@@ -94,8 +94,8 @@
   // id's words: a second, independent underscore-to-words mapping is
   // exactly how this used to read "DISTRIBUTED BRUTE FORCE" where the
   // docket says "DISTRIBUTED BRUTE-FORCE" (#1161; #1127 names the same
-  // mistake shape elsewhere). A type the record doesn't know reads as
-  // its own text, as it does in Flags.svelte (#1519).
+  // mistake shape elsewhere). A custom detection's id reads as its name,
+  // as it does in Flags.svelte (#1519, #1799).
   function flagKey(id: string): string {
     const i = id.indexOf(':')
     if (i < 0) return id
