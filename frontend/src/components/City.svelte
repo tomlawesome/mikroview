@@ -486,6 +486,8 @@
   // The height the move in progress is heading for; equals S when none
   // runs. A pan during a zoom keeps this, not the half-way S (#1625).
   let targetS = STOP_HEIGHT.city
+  // Where the running move will end; read only while `anim` is set.
+  let targetCentre: Pt = [0, 0]
   let centre = $state<Pt>([0, 0])
   let started = false
   let lastStop: Stop | null = null
@@ -552,6 +554,7 @@
   function moveCamera(toS: number, to: Pt) {
     const target = clampCentre(to, ground.bounds)
     targetS = toS
+    targetCentre = target
     if (anim !== null) cancelAnimationFrame(anim)
     anim = null
     if (reducedMotion() || typeof requestAnimationFrame !== 'function') {
@@ -775,7 +778,9 @@
     // stood before the first click, not to whichever subject you last
     // passed through.
     const savedS = stand ? stand.savedS : targetS
-    const savedCentre = stand ? stand.savedCentre : centre
+    // Mid-move, that is where the camera is heading, not the frame it
+    // happens to be on (#1756).
+    const savedCentre = stand ? stand.savedCentre : anim !== null ? targetCentre : centre
     stand = { ...subject, savedS, savedCentre }
     // Standing clears the port filter, exactly as it does on the flat
     // map (#1018's own rule, kept here by #1055). Two answers layered on
