@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/tomlawesome/gauntlet"
+	gpersist "github.com/tomlawesome/gauntlet/persist"
 
 	"github.com/tomlawesome/mikroview/internal/audit"
 	"github.com/tomlawesome/mikroview/internal/device"
@@ -24,7 +25,7 @@ import (
 func newOrphanSweepFixtures(t *testing.T) (*device.Registry, *gauntlet.TokenStore, *audit.Store) {
 	t.Helper()
 	devices := device.NewRegistry(nil)
-	tokens, err := gauntlet.OpenTokenStore(persist.NewFileBackend(filepath.Join(t.TempDir(), "tokens.json")), gauntlet.TokenOptions{Kinds: TokenKinds})
+	tokens, err := gauntlet.OpenTokenStore(sealedTokens(t, persist.NewFileBackend(filepath.Join(t.TempDir(), "tokens.json"))), gauntlet.TokenOptions{Kinds: TokenKinds})
 	if err != nil {
 		t.Fatalf("OpenTokenStore: %v", err)
 	}
@@ -171,4 +172,17 @@ func TestIsRevocationCandidateSkipsATokenWithNoDevice(t *testing.T) {
 	if isRevocationCandidate(tok, devices) {
 		t.Fatalf("an ingest token with no device must never be a revocation candidate: %+v", tok)
 	}
+}
+
+// sealedTokens seals a token-store backend under testSealKey. gauntlet
+// refuses a token store over a backend that holds the document in the
+// clear; wrapping keeps whatever the inner backend does (failed saves,
+// load hooks) happening underneath.
+func sealedTokens(t *testing.T, inner gpersist.Backend) gpersist.Backend {
+	t.Helper()
+	b, err := gpersist.Encrypt(inner, testSealKey, gpersist.EncryptOptions{Label: "tokens"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }

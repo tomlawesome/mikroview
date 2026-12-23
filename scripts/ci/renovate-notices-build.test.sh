@@ -702,8 +702,8 @@ stops canary-file-readable "$HELD(canary|file)" leaky-files
 stops canary-variable-seen "$HELD(env|variable)" leaky-env
 stops still-uid-0 "$HELD(uid|root)" no-drop
 stops no-such-build-user 'made-up-user' ok BUILD_USER=made-up-user
-stops glass-without-registry 'PACK_NPM_REGISTRY' ok PACK_NPM_REGISTRY=
-stops glass-without-token 'CI_JOB_TOKEN' ok CI_JOB_TOKEN=
+stops pack-without-registry 'PACK_NPM_REGISTRY' ok PACK_NPM_REGISTRY=
+stops pack-without-token 'CI_JOB_TOKEN' ok CI_JOB_TOKEN=
 AS=("$PY" -I -c 'import os, pwd, sys
 u = pwd.getpwnam(sys.argv[1])
 os.setgroups([]); os.setgid(u.pw_gid); os.setuid(u.pw_uid)

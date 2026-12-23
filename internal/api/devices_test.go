@@ -284,7 +284,7 @@ func TestDeviceDeleteSaysSoWhenItsTokenCannotBeRevoked(t *testing.T) {
 	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	budget := &saveBudgetBackend{left: 1} // Create saves once; Revoke's save fails
-	tokens, err := gauntlet.OpenTokenStore(budget, gauntlet.TokenOptions{Kinds: TokenKinds})
+	tokens, err := gauntlet.OpenTokenStore(sealedTokens(t, budget), gauntlet.TokenOptions{Kinds: TokenKinds})
 	if err != nil {
 		t.Fatalf("OpenTokenStore: %v", err)
 	}
@@ -341,7 +341,7 @@ func TestDeviceDeleteTokenKeptWordsMatchTheFrontEnd(t *testing.T) {
 
 	s, ts, admin := deviceTestServer(t)
 	budget := &saveBudgetBackend{left: 1} // Create saves once; Revoke's save fails
-	tokens, err := gauntlet.OpenTokenStore(budget, gauntlet.TokenOptions{Kinds: TokenKinds})
+	tokens, err := gauntlet.OpenTokenStore(sealedTokens(t, budget), gauntlet.TokenOptions{Kinds: TokenKinds})
 	if err != nil {
 		t.Fatalf("OpenTokenStore: %v", err)
 	}
@@ -829,7 +829,7 @@ func TestFollowupDeviceDeleteWritesAuditBeforeRevokeLoop(t *testing.T) {
 		}
 		return false
 	}
-	tokens, err := gauntlet.OpenTokenStore(probe, gauntlet.TokenOptions{Kinds: TokenKinds})
+	tokens, err := gauntlet.OpenTokenStore(sealedTokens(t, probe), gauntlet.TokenOptions{Kinds: TokenKinds})
 	if err != nil {
 		t.Fatalf("OpenTokenStore: %v", err)
 	}
@@ -885,7 +885,7 @@ func TestFollowupDeviceDeleteRevokeFailureNamesWhereTokensAreListed(t *testing.T
 	t.Parallel()
 	s, ts, admin := deviceTestServer(t)
 	budget := &saveBudgetBackend{left: 1}
-	tokens, err := gauntlet.OpenTokenStore(budget, gauntlet.TokenOptions{Kinds: TokenKinds})
+	tokens, err := gauntlet.OpenTokenStore(sealedTokens(t, budget), gauntlet.TokenOptions{Kinds: TokenKinds})
 	if err != nil {
 		t.Fatalf("OpenTokenStore: %v", err)
 	}
