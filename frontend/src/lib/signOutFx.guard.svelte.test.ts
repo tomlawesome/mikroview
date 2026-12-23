@@ -65,8 +65,9 @@ function expectNotCovered() {
   expect(document.querySelector('canvas#signout-fx'), 'canvas left on the page').toBeNull()
   expect(document.querySelector('canvas'), 'a canvas left on the page').toBeNull()
   for (const c of BODY_CLASSES) expect(document.body.classList.contains(c), `body.${c} left on`).toBe(false)
-  // the sign (makeSign) is the only other thing the exit adds under body
-  expect(Array.from(document.body.children).map((e) => e.id)).toEqual(['app'])
+  // Nothing else visible is left: the sign is gone. cssToken.ts's colour
+  // probe stays on purpose; it is hidden and paints nothing.
+  expect(Array.from(document.body.children).filter((e) => !(e as HTMLElement).hidden).map((e) => e.id)).toEqual(['app'])
 }
 
 beforeEach(() => {

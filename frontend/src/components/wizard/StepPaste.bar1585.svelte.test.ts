@@ -303,7 +303,7 @@ describe('#1594: the bar, 0 to 3:00 from the certificate fetch', () => {
   // claim the router is still trying by itself; it says what the 'over'
   // branch says. Before the usual time the wording is unchanged.
   describe('wording when the enrol line lands', () => {
-    const STOPPED = 'The router has stopped trying its first push and backup; they will come on their schedule once the router is enrolled.'
+    const STOPPED = 'The router has stopped trying its first push and backup; they will come on their schedule.'
     const STILL = 'The router is still trying its first push and backup by itself; that station lights when it lands.'
 
     async function landAfter(seconds: number) {
@@ -335,10 +335,15 @@ describe('#1594: the bar, 0 to 3:00 from the certificate fetch', () => {
       expect(t).not.toContain('by itself')
     })
 
-    it('lands exactly at the usual time: not yet over, wording unchanged', async () => {
-      const t = await landAfter(ENROL_USUAL_SECONDS)
-      expect(t).toContain(STILL)
-      expect(t).not.toContain('stopped trying')
+    it('lands in time, then the usual time passes: the wording changes, the bar stays where it stopped', async () => {
+      expect(await landAfter(42)).toContain(STILL)
+      // 47 seconds in; to exactly the usual time, then past it.
+      await advance((ENROL_USUAL_SECONDS - 47) * 1000)
+      expect(norm(timerEl()!.textContent)).toContain(STILL)
+      await advance(2_000)
+      expect(norm(timerEl()!.textContent)).toContain(STOPPED)
+      expect(norm(timerEl()!.textContent)).not.toMatch(/still trying/)
+      expect(clockText()).toBe('0:42')
     })
 
     it('lands before the usual time: wording unchanged', async () => {

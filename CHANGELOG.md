@@ -39,6 +39,10 @@ rewritten.
 - **"Not now" on the setup wizard's blocking step** (#1784) no longer shows
   the step as skipped when the choice could not be saved. It says so and lets
   you try again.
+- **Signing out finishes even if its animation fails** (#1606). A fault in
+  the effect could leave the page covered.
+- **The setup wizard no longer says the router is still trying** (#1606) once
+  the three minutes it tries for have passed.
 
 ## [0.9.0] - 2026-12-18
 
