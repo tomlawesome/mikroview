@@ -190,6 +190,7 @@ def surroundings():
         new = {n: look(WATCH[1] + "/" + n)[1:] for n in os.listdir(WATCH[1]) if n not in old}
     return {
         "modes": [look(p)[1] for p in WATCH if os.path.lexists(p)],
+        "tmp": look(WATCH[1])[1:] if os.path.lexists(WATCH[1]) else None,
         "locked": [look(os.path.join(d, f))[1] for d, ds, fs in os.walk(WATCH[1]) for f in ds + fs if not os.path.islink(os.path.join(d, f))],
         "above": [look(p) for p in above(stage)] if os.path.isdir(stage) else [],
         "alive": [p for p in open(TMP + "/left").read().split() if is_alive(p)],
@@ -827,7 +828,7 @@ check_true "$(yes_if [ "$(modes)" != "$(cat "$TMP/modes-before")" ])" "R2: and t
 restore
 exits 0 "R2: --restore"
 as_found "R2: --restore puts every mode back, and removes the record"
-log "not npm and not gen and not drop" "R2: --restore builds nothing"
+log "not npm and not gen and not [r for r in drop if r['phase'] != 'sweep']" "R2: --restore builds nothing"
 # Without a record it has nothing to say about modes, however they are now.
 chmod 0750 "$WORK"
 modes >"$TMP/modes-before"
@@ -842,6 +843,112 @@ start_script
 exits 0 "R2: a run that finds the record of a cancelled one"
 log "len(gen) == 1" "R2: it builds"
 as_found "R2: and leaves the modes from before the cancelled one"
+
+echo "== R7: --restore with a process left over, and a checkout with no .tmp folder"
+# leftover: a real process of the build user that ignores TERM, as a cancelled
+# job can leave behind. mop_up ends it.
+leftover() {
+  "$PY" -I -c 'import os, pwd, signal, sys, time
+u = pwd.getpwnam("daemon")
+os.setgroups([]); os.setgid(u.pw_gid); os.setuid(u.pw_uid)
+if os.fork(): os._exit(0)
+os.setsid()
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+with open(sys.argv[1], "a") as f: f.write("%d\n" % os.getpid())
+time.sleep(60)' "$TMP/left" </dev/null >/dev/null 2>&1
+  for _ in {1..50}; do if [ -s "$TMP/left" ]; then return; fi; sleep 0.1; done
+  echo "the leftover process did not start" >&2
+  exit 1
+}
+# An ended process that nothing has reaped yet (Z) is not alive.
+left_alive() { grep -qE "^State:[[:space:]]+[^ZX]" "/proc/$(sed -n 1p "$TMP/left")/status" 2>/dev/null; }
+
+cancelled restore-unkillable
+leftover
+modes >"$TMP/modes-locked"
+echo unkillable >"$TMP/mode"
+restore
+check_true "$(yes_if left_alive)" "R7: (a process of the build user cannot be ended)"
+exits 1 "R7: --restore beside it"
+says 'could not end|process' "R7: it says why"
+check_true "$(yes_if [ "$(modes)" = "$(cat "$TMP/modes-locked")" ])" "R7: nothing is restored, and the record is kept"
+echo ok >"$TMP/mode"
+restore
+exits 0 "R7: --restore once it can be ended"
+as_found "R7: the kept record puts every mode back"
+
+cancelled restore-sweeps
+leftover
+restore
+exits 0 "R7: --restore with a process that can be ended"
+log "[r for r in drop if r['phase'] == 'sweep' and r['alive']]" "R7: it finds it"
+log "drop and all(closed(m, 0o077) for r in drop for m in r['modes'][:2]) and all(closed(m) for r in drop for m in r['modes'][2:])" "R7: everything is still locked while it does"
+if left_alive; then ok=false; else ok=true; fi
+check_true "$ok" "R7: the process is ended"
+as_found "R7: and then every mode is put back"
+
+# no_tmp: a checkout with nothing beside it.
+no_tmp() {
+  check_out
+  rm -rf -- "${WORK:?}.tmp"
+  : >"$TMP/tmp-had"
+  modes >"$TMP/modes-before"
+}
+tmp_gone() { [ ! -e "$WORK.tmp" ] && [ ! -L "$WORK.tmp" ]; }
+for how in ok build-fails; do
+  start "no-tmp-$how"
+  branch "$B" "$how"
+  no_tmp
+  start_script
+  if [ "$how" = ok ]; then want=0; else want=1; fi
+  exits "$want" "R7: no .tmp folder, build: $how"
+  log "len(builds) == 1 and all(r['tmp'] == ['0o700', 0] for r in installs + builds)" "R7: $how: root's own is there during the build, mode 700"
+  check_true "$(yes_if tmp_gone)" "R7: $how: and gone after it"
+  as_found "R7: $how: every mode is what it was"
+done
+start no-tmp-cancelled
+branch "$B" ok
+no_tmp
+echo cancel >"$TMP/mode"
+start_script
+echo ok >"$TMP/mode"
+mop_up
+check_true "$(yes_if [ -d "$WORK.tmp" ])" "R7: no .tmp folder, and the job is cancelled: the one it made is still there"
+restore
+exits 0 "R7: --restore after that"
+check_true "$(yes_if tmp_gone)" "R7: --restore removes it"
+as_found "R7: and puts every mode back"
+
+# state <path>...: what is there, who owns it, its mode and its content.
+state() {
+  "$PY" -I -c 'import os, sys
+for top in sys.argv[1:]:
+    print(top, os.path.lexists(top), os.path.islink(top) and os.readlink(top))
+    for d, ds, fs in os.walk(top):
+        for p in [d] + [os.path.join(d, f) for f in fs]:
+            st = os.lstat(p)
+            print(p, oct(st.st_mode), st.st_uid, os.path.isfile(p) and open(p).read())
+    if os.path.isfile(top): print(oct(os.stat(top).st_mode), open(top).read())' "$@"
+}
+for what in link-to-folder link-to-file link-to-nothing plain-file; do
+  start "tmp-is-$what"
+  branch "$B" ok
+  no_tmp
+  case "$what" in
+    link-to-folder) mkdir "$C/target" && echo theirs >"$C/target/file" && chmod 0755 "$C/target" && chmod 0644 "$C/target/file" ;;
+    link-to-file) echo theirs >"$C/target" && chmod 0644 "$C/target" ;;
+    plain-file) echo theirs >"$WORK.tmp" && chmod 0644 "$WORK.tmp" ;;
+  esac
+  if [ "$what" != plain-file ]; then ln -s "$C/target" "$WORK.tmp"; fi
+  before="$(state "$WORK.tmp" "$C/target")"
+  modes >"$TMP/modes-before"
+  start_script
+  exits 2 "R7: .tmp is a $what"
+  says 'work\.tmp' "R7: $what: the reason names it"
+  log "$rc == 2 and not npm and not gen and not installs and not builds" "R7: $what: no command of a branch is run"
+  same "$(state "$WORK.tmp" "$C/target")" "$before" "R7: $what: it and what it points to are untouched"
+  as_found "R7: $what: every mode is what it was"
+done
 
 echo "== R3: time limits a branch cannot stop"
 start limits
