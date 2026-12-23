@@ -43,6 +43,7 @@ and are not the 60-day rule above going unapplied.
 ## City.pan1625 test fails under a loaded host
 
 - 2026-12-13 · 5a48aca9e · local `npm test`, load average about 43 · both fail; each passes alone.
+- 2026-12-23 · chore/gauntlet-0.4.11 · local full `npx vitest run`, load average about 47 · the Shift+arrow case timed out at 5 s; the file passed alone straight after.
 
 ## live-preferences-roam: a 401 on `/api/events` during sign-out counts as a console error (#1640)
 
@@ -62,6 +63,7 @@ and are not the 60-day rule above going unapplied.
 ## EngineRoom.adminPassword.svelte.test.ts: a test passes vitest's 5 s limit on a loaded host
 
 - 2026-12-08 · c76af36ed (design/1486-home-networks) · local `npx vitest run` on the workstation, load 33 to 42 · one test timed out at 5 s. It passed alone and in the next full run on the same code.
+- 2026-12-23 · chore/gauntlet-0.4.11 · local full `npx vitest run`, load average about 47 · the same limit, in `EngineRoom.tokenPassword.svelte.test.ts` ("an api key is created with the typed password"); passed alone straight after.
 
 ## Wizard.svelte.test.ts: "on the way out, the bar gives up its wordmark" waits past waitFor's 1 s for the live page
 
@@ -195,3 +197,8 @@ already observed.
 ## blocklist_test.go: `TestSearchRangesIsFastAtCap` growth ratio over its limit
 
 - 2026-12-23 · feature/1657-sealing, local full Go run · no job · `per-lookup cost grew 15.9x from a 1000-entry table (34.026559ms) to a 100000-entry table (539.531019ms), want under 10x` at `internal/blocklist/blocklist_test.go:428`, on a busy host. Passed alone straight after, and in the next full run. Nothing in `internal/blocklist` changes on that branch. First sighting; the two timings run one after the other, so load arriving between them inflates only the second.
+- 2026-12-23 · chore/gauntlet-0.4.11, local full Go run · no job · same line, `grew 14.8x from a 1000-entry table (34.627424ms) to a 100000-entry table (512.649447ms), want under 10x`, on a busy host. Passed alone five times straight after. Nothing in `internal/blocklist` changes on that branch. Second sighting.
+
+## tokenRefs.test.ts: "reads every var() against a declared name" passes vitest's 5 s limit on a loaded host
+
+- 2026-12-23 · chore/gauntlet-0.4.11 · local full `npx vitest run`, load average about 47 · timed out at 5 s; passed alone straight after. First sighting.

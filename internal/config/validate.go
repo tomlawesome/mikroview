@@ -494,9 +494,10 @@ func (c *Config) validateAdminPasskey(fatal problemFunc) {
 // PasskeysPossible reports whether a browser can make a passkey for
 // publicURL: an absolute URL whose host is a name rather than an IP
 // address, over https -- or plain http on localhost, which browsers
-// count as a secure context. The same test gauntlet/passkey applies
-// when it builds the relying party, written out here so a config can be
-// judged without building one.
+// count as a secure context. Written out here so a config can be judged
+// without building gauntlet's relying party, which also refuses some
+// host names, such as the single word "nas"; gate.New refuses to start
+// on one of those when auth.adminPasskey is required.
 func PasskeysPossible(publicURL string) bool {
 	u, err := url.Parse(strings.TrimSpace(publicURL))
 	if err != nil || !u.IsAbs() || u.Host == "" {

@@ -160,8 +160,8 @@ func (k *Key) Derive(salt []byte, info string) ([]byte, error) {
 // (#1202, ruling 2). Gauntlet derives with the same construction and the
 // same info string as the store documents here (StateStoreKeyInfo,
 // "mikroview/state-store/v1/"), on purpose: its file backend opens files
-// mikroview sealed. So the derivation does not keep the two apart. What
-// does is the additional authenticated data each seal binds -- the
+// mikroview sealed before #1450. So the derivation does not keep the two
+// apart. What does is the additional authenticated data each seal binds -- the
 // store's name alone ("auth", "tokens", ...) for a row, and for a file
 // the same name behind a prefix holding a NUL byte, which no store's name
 // has (#1450; a file not yet re-bound still has its path) -- and the

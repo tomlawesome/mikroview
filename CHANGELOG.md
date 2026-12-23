@@ -30,12 +30,14 @@ rewritten.
   background thin lines take the theme's own darker colour. The built-in look
   is unchanged.
 - **Sign-in library moves to gauntlet v0.4.11** (#1657). Passkeys work when
-  `publicUrl` is written with capitals or an explicit `:443`. A password
-  stored at an older, cheaper hashing cost is strengthened the next time its
-  owner signs in. **On Postgres, take a `pg_dump` before you upgrade if you
-  may want to go back:** the four sign-in stores are written in a newer
-  sealed format at their next save, and an earlier release refuses to start
-  on them.
+  `publicUrl` is written with capitals or an explicit `:443`. A `publicUrl`
+  whose host is a single word, such as `https://nas`, no longer stops the
+  start unless `auth.adminPasskey` is `required`: passkeys are off, and the
+  log and the passkey panel say why. A password stored at an older, cheaper
+  hashing cost is strengthened the next time its owner signs in. **On
+  Postgres, take a `pg_dump` before you upgrade if you may want to go back:**
+  the four sign-in stores are written in a newer sealed format at their next
+  save, and an earlier release refuses to start on them.
 
 ### Fixed
 
