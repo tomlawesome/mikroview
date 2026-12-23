@@ -106,6 +106,14 @@ describe("#1408: renovate:notices (token-free, runs dependency code)", () => {
     assert.doesNotMatch(job(NOTICES), /\bnpm\b|\bnpx\b|generate-notices\.mjs|git worktree/);
   });
 
+  // The script locks the checkout and the folders above it. When the job is
+  // cancelled or timed out only after_script still runs, and the next job in
+  // the slot needs the modes back.
+  it("puts the folder modes back in after_script, whatever ended the job", () => {
+    const after = section(job(NOTICES), "after_script");
+    assert.match(after, new RegExp(`^ {4}- bash ${BUILD.replaceAll(".", "\\.")} --restore\\s*$`, "m"));
+  });
+
   it("installs Go before the build script needs it", () => {
     const script = section(job(NOTICES), "script");
     const go = script.indexOf("scripts/ci/install-go.sh /usr/local");
