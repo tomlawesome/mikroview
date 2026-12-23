@@ -50,7 +50,6 @@ class BlocklistState {
   current = $state('')
   undoOpen = $state('')
   showUndoAll = $state(false)
-  copied = $state(false)
 
   // Reactive, so the page's password prompt goes away once a token is held.
   private tokens = $state<Record<string, string>>({})
@@ -94,7 +93,6 @@ class BlocklistState {
       this.clearErrors(device)
     }
     this.device = device
-    this.copied = false
     try {
       const data = await fetchBlocklistBuilder(device)
       if (this.device !== device) return
@@ -157,7 +155,6 @@ class BlocklistState {
     if (!prev) return
     this.choices = { ...this.choices, [key]: { ...prev, ...patch } }
     this.current = key
-    this.copied = false
     this.schedule()
   }
 
@@ -245,9 +242,7 @@ class BlocklistState {
 
   async copy(): Promise<boolean> {
     if (!this.block?.copyText) return false
-    const ok = await copyToClipboard(this.block.copyText)
-    this.copied = ok
-    return ok
+    return copyToClipboard(this.block.copyText)
   }
 
   // A row's undo and the undo for everything never show together: the
@@ -274,7 +269,6 @@ class BlocklistState {
     this.current = ''
     this.undoOpen = ''
     this.showUndoAll = false
-    this.copied = false
     this.tokens = {}
     this.mintingFor = {}
     this.tokenErrors = {}
@@ -285,3 +279,10 @@ class BlocklistState {
 }
 
 export const blocklistState = new BlocklistState()
+
+// showKeyPrompt brings the prompt for the push's key into view, when there
+// is one: a foot's Copy is always in view, the prompt is not, and without a
+// key the block carries no push part (#1795).
+export function showKeyPrompt() {
+  document.querySelector('.wiz .keyask')?.scrollIntoView?.({ block: 'nearest' })
+}

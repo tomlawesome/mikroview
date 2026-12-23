@@ -1176,10 +1176,9 @@
          flags, below the settled table -- an untrusted item never
          outranks a trusted one -- and never a fourth docket tab, which
          would hide the learning state from the very person reviewing
-         flags. Present when it has contents or while any baseline is
-         warming (#768: the flags response says so, and says it to a
-         viewer too); absent otherwise, as everywhere else in the app
-         (#653). -->
+         flags. Present when it has rows, or, once no baseline is
+         warming, while the ledger is thin (showShelf); absent
+         otherwise, as everywhere else in the app (#653). -->
     {#if showShelf}
       <section class="shelf" id="learning-shelf" aria-label="Learning shelf ({provisionalActive.length} provisional)">
         <h2 class="shelf-head">
@@ -2964,9 +2963,8 @@
     color: var(--fg);
   }
 
-  /* The early-noise honesty line (#640): same shape as .shelf-warm --
-     it sits in the same spot for the same reason, just while the
-     ledger rather than the baseline is what is still thin. */
+  /* The early-noise honesty line (#640), shown while the ledger is
+     still thin. */
   .shelf-honest {
     margin: var(--space-8) 0 0;
     max-width: 62ch;

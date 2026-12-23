@@ -39,7 +39,7 @@
 #         a row-appending PR was opened.
 # Exit 1: RouterOS refused a command -- see stderr for which one.
 # Exit 2: could not even determine what to exercise (feed unreachable,
-#         CHR would not boot, etc).
+#         no committed checksum for the CHR image, CHR would not boot, etc).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
@@ -98,7 +98,13 @@ trap cleanup EXIT
 
 boot_start=$(date +%s)
 if ! up_output="$(scripts/routeros-chr-boot.sh up)"; then
-  log "routeros-chr-exercise: CHR $candidate would not boot"
+  # Nothing booted if the image has no committed checksum (#1615): say that,
+  # because someone has to add the file before the next run can get further.
+  if [ ! -f "scripts/lib/chr-$candidate.sha256" ] && [ -z "${CHR_SHA256:-}" ]; then
+    log "routeros-chr-exercise: RouterOS $candidate was not exercised: scripts/lib/chr-$candidate.sha256 is missing. Check the image and commit its sha256 there."
+  else
+    log "routeros-chr-exercise: CHR $candidate would not boot"
+  fi
   exit 2
 fi
 eval "$up_output"
