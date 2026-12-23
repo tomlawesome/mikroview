@@ -990,6 +990,8 @@ lint:frontend:
   image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
   <<: [*dev_or_mr_code_frontend, *npm_cache]
   script:
+    # git: a guard below asks it which files are tracked.
+    - apk add --no-cache git
     # The CHR watch suites (scripts/chr-watch) and #1066's reuse gate have
     # node:test suites that no other job runs, so they run here.
     - node --test scripts/chr-watch/*.test.js scripts/ci-reuse-inputs.test.js scripts/ci-reuse-gate.test.js
@@ -1004,6 +1006,10 @@ lint:frontend:
     # need it are left out of the type check (tsconfig.app.nopack.json),
     # as vitest.config.ts leaves them out of the run; check:svelte picks.
     - npm run check:svelte
+    # #1804: test:frontend runs the guards too, but not on a merge into a
+    # batch, so a broken guard was first seen when the batch went to dev.
+    # The timeout is the one test:frontend gives them (#1555).
+    - npx vitest run guards --testTimeout=20000
 
 # The approved scanners (#1462, #1463; owner answer 13, 2026-11-15), all
 # CI-only and never shipped: shellcheck (GPL-3.0), golangci-lint (GPL-3.0),
