@@ -41,8 +41,9 @@ fi
 export PACK_NPM_REGISTRY
 
 # The job token is for `npm ci` and for skin-app-tests.sh's read of the skin's source. Everything after the install runs
-# code from the pack under test, so the token and the npmrc that holds it are gone by then: an npmrc that was there
-# before is put back as it was, and this also happens after a failure at any step and on a signal.
+# code from the pack under test, so by then the npmrc that holds the token is gone and no command is handed it (code
+# that sets out to can still read what this process was started with). An npmrc that was there before is put back as it
+# was, and this also happens after a failure at any step and on a signal.
 npmrc="$HOME/.npmrc"
 job_token="${CI_JOB_TOKEN:-}"
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/pack-check.XXXXXX")"
