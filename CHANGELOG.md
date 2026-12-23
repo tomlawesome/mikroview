@@ -43,6 +43,10 @@ rewritten.
   the effect could leave the page covered.
 - **The setup wizard no longer says the router is still trying** (#1606) once
   the three minutes it tries for have passed.
+- **The block to copy stays readable in a narrower window** (#1793). On
+  "Block known-bad addresses", in the setup wizard and on the blocklist page,
+  a window about 1024 wide squeezed it to a sliver. The two columns now stack
+  there.
 
 ## [0.9.0] - 2026-12-18
 
