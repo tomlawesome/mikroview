@@ -36,9 +36,11 @@ rewritten.
   passkey: passkeys are off, and the log and the passkey panel say why. A
   password stored at an older, cheaper hashing cost is strengthened the next
   time its owner signs in. **On Postgres, take a `pg_dump` before you upgrade
-  if you may want to go back:** the four sign-in stores are written in a newer
-  sealed format at their next save, and an earlier release refuses to start on
-  them.
+  if you may want to go back:** the first start rewrites the four sign-in
+  stores (accounts, API tokens, sign-in history and recovery keys) in a newer
+  sealed format (#1807), and an earlier release refuses to start on them. The
+  log has one line for each. A start refused over the config, a store or a
+  port already in use converts none of them.
 
 ### Fixed
 
