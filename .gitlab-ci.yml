@@ -891,6 +891,8 @@ lint:script-tests:
     - bash scripts/ci-trivy-db-download.test.sh
     - bash scripts/publish-channel-overtaken.test.sh
     - bash scripts/pack-check.test.sh
+    - bash scripts/run-scenarios.test.sh
+    - bash scripts/skin-app-tests.test.sh
     - node --test scripts/jscpd-baseline.test.mjs
     - node --test scripts/pack-override.test.mjs
 

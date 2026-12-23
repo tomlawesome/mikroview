@@ -178,6 +178,20 @@ leg_line() {
   [ -z "$leg_suite" ] || \
     echo "leg: $MV_THEME_LEG $leg_label engine=${MV_BROWSER:-chromium}"
 }
+# MV_SCENARIOS=pack (ai/glass#23, scripts/pack-check.sh): only the installed theme
+# pack's own scenarios. Checked before --leg, which `make live-check` runs
+# before it builds, so a bad value or an empty pack fails at once, in every
+# way this script is called. Empty means the pack has no scenario at all,
+# quarantined or not: a pack whose scenarios are all quarantined is not
+# empty, and a run that then drives none is caught by its own summary.
+case "${MV_SCENARIOS:-}" in
+  "") ;;
+  pack)
+    if [ -z "$(MV_QUARANTINE='' scenarios)" ]; then
+      echo "run-scenarios: MV_SCENARIOS=pack, but no installed theme pack has a scenario to run" >&2; exit 2
+    fi ;;
+  *) echo "run-scenarios: MV_SCENARIOS must be unset or 'pack', got '$MV_SCENARIOS'" >&2; exit 2 ;;
+esac
 # --leg validates and prints that line, and runs nothing: `make live-check`
 # calls it before building, so a bad value fails at once and the line is
 # the log's first. It then sets MV_LEG_SHOWN so the line is not repeated.
@@ -243,19 +257,6 @@ plan() {
       }
     }'
 }
-
-# MV_SCENARIOS=pack (ai/glass#23, the pack-check:scenarios job): only the
-# installed theme pack's own scenarios. Checked here for the reason MV_SHARD
-# is: a run that drives nothing must not pass. --list may print an empty plan,
-# since a quarantine list of its own can be empty.
-case "${MV_SCENARIOS:-}" in
-  "") ;;
-  pack)
-    if [ "${1:-}" != "--list" ] && [ -z "$(plan)" ]; then
-      echo "run-scenarios: MV_SCENARIOS=pack, but no installed theme pack has a scenario to run" >&2; exit 2
-    fi ;;
-  *) echo "run-scenarios: MV_SCENARIOS must be unset or 'pack', got '$MV_SCENARIOS'" >&2; exit 2 ;;
-esac
 
 # --list prints the plan and runs nothing: what `MV_SHARD=2/4` would
 # drive, for checking a split before spending a run on it.

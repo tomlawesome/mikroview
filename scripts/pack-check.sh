@@ -40,8 +40,30 @@ if [ -z "${PACK_NPM_REGISTRY:-}" ]; then
 fi
 export PACK_NPM_REGISTRY
 
-if [ -n "${CI_JOB_TOKEN:-}" ]; then
-  (umask 077; printf '@glass:registry=%s\n//%s:_authToken=%s\n' "$PACK_NPM_REGISTRY" "${PACK_NPM_REGISTRY#*://}" "$CI_JOB_TOKEN" > "$HOME/.npmrc")
+# The job token is for `npm ci` and for skin-app-tests.sh's read of the skin's source. Everything after the install runs
+# code from the pack under test, so the token and the npmrc that holds it are gone by then: an npmrc that was there
+# before is put back as it was, and this also happens after a failure at any step and on a signal.
+npmrc="$HOME/.npmrc"
+job_token="${CI_JOB_TOKEN:-}"
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/pack-check.XXXXXX")"
+wrote_npmrc=""
+drop_npmrc() {
+  [ -n "$wrote_npmrc" ] || return 0
+  if [ -e "$scratch/npmrc.before" ]; then mv -f "$scratch/npmrc.before" "$npmrc"; else rm -f "$npmrc"; fi
+  wrote_npmrc=""
+}
+leave() {
+  drop_npmrc
+  rm -rf "$scratch"
+}
+trap leave EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+if [ -n "$job_token" ]; then
+  if [ -e "$npmrc" ]; then cp -p "$npmrc" "$scratch/npmrc.before"; fi
+  wrote_npmrc=1
+  (umask 077; printf '@glass:registry=%s\n//%s:_authToken=%s\n' "$PACK_NPM_REGISTRY" "${PACK_NPM_REGISTRY#*://}" "$job_token" > "$npmrc")
 fi
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -50,18 +72,22 @@ override="scripts/pack-override.mjs"
 (cd frontend && npm ci --ignore-scripts)
 node "$override" install "$dir"
 
+# From here on the packed code can run.
+drop_npmrc
+unset CI_JOB_TOKEN
+
 if [ "$mode" = quick ]; then
   (cd frontend && npm run check)
-  # The skin's app tests, from the source of the commit that was packed.
+  # The skin's app tests, from the source of the commit that was packed. The token goes to that script through its
+  # environment alone, and it lets go of it before it runs any test.
   MV_SKIN_REF="$(node "$override" commit "$dir")"
   export MV_SKIN_REF
-  bash scripts/skin-app-tests.sh
+  CI_JOB_TOKEN="$job_token" bash scripts/skin-app-tests.sh
   (cd frontend && npm run build)
 else
   echo "Skipped, as in every gate run (scripts/quarantine.txt):"
   MV_SCENARIOS=pack MV_QUARANTINE=only scripts/run-scenarios.sh --list
-  log="$(mktemp "${TMPDIR:-/tmp}/pack-check.XXXXXX")"
-  trap 'rm -f "$log"' EXIT
+  log="$scratch/make.log"
   MV_SCENARIOS=pack MV_SHARD=1/1 make live-check 2>&1 | tee "$log"
   # A run that drove nothing must not pass: the summary line has to be there and count at least one scenario.
   ran="$(sed -n 's/^SCENARIOS shard 1\/1: \([0-9][0-9]*\) run, [0-9][0-9]* failed$/\1/p' "$log" | tail -n 1)"

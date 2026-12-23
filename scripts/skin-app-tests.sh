@@ -19,8 +19,8 @@
 # package side by side. A listed file that is missing, or a run whose file count differs from the list's, fails. The
 # copy is removed afterwards, pass or fail.
 #
-# MV_SKIN_REF=<full commit id> takes the source at that commit instead of the locked version's tag: the pack-check:app
-# job, where an unreleased pack replaced the locked one (ai/glass#23).
+# MV_SKIN_REF=<full commit id> takes the source at that commit instead of the locked version's tag: scripts/pack-check.sh,
+# where an unreleased pack replaced the locked one (ai/glass#23).
 #
 # Credentials: in CI the job token (JOB-TOKEN header); locally the `gl` wrapper's own GitLab credential. Neither ever
 # reaches a file, a URL or this script's arguments. No read access to ai/glass, or no tag for the locked version,
@@ -45,7 +45,9 @@ if [ -n "${MV_SKIN_REF+set}" ]; then
   # Set but empty is a caller that lost its commit; running the released tag for it would test the wrong pack.
   [[ "$MV_SKIN_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "skin-app-tests: MV_SKIN_REF must be a full commit id" >&2; exit 1; }
   tag=$MV_SKIN_REF
-  version='(not used: MV_SKIN_REF is set)'
+  what="the packed commit $tag"
+else
+  what="the tag for the locked $SKIN $version"
 fi
 dest="$repo/frontend/src/themes/pack-source"
 work=$(mktemp -d "${TMPDIR:-/tmp}/skin-app-tests.XXXXXX")
@@ -86,7 +88,7 @@ bounded() {
 
 no_access() {
   echo "skin-app-tests: cannot read the skin's repository (project $SKIN_PROJECT) at $tag ($1)." >&2
-  echo "  Either the tag for the locked $SKIN $version does not exist, or this run may not read that repository." >&2
+  echo "  Either $what does not exist, or this run may not read that repository." >&2
   echo "  Read access for mikroview's pipeline is a project setting (spec 1763 section 12 ruling 5a); no job can" >&2
   echo "  grant it to itself." >&2
   exit 1
@@ -99,6 +101,8 @@ bounded "$work/src.tgz" "the source archive"
 fetch "repository/files/$(printf '%s' "$SKIN_LIST" | sed 's#/#%2F#g')/raw?ref=$tag" > "$work/app-tests.txt" || no_access "tests/app-tests.txt"
 [ -s "$work/app-tests.txt" ] || no_access "tests/app-tests.txt came back empty"
 bounded "$work/app-tests.txt" "tests/app-tests.txt"
+# Both reads are done: the token is not needed again, and the tests below run code from the pack under test.
+unset CI_JOB_TOKEN
 
 mkdir -p "$work/src"
 tar -xzf "$work/src.tgz" -C "$work/src"
