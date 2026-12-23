@@ -1,13 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
-// #1202 (spec 33): the blocklist page mints one ingest token for the router
-// when it opens. Gauntlet's POST /api/tokens takes the calling admin's own
-// password, so the page must ask for it before minting and send it:
-// createToken(name, kind, device, password).
-//
-// Assumption the build may change (named in the commit message): the page
-// shows a field labelled with the word "password" and Enter in it submits.
-
 // #1795: the Copy buttons on "Block known-bad addresses" say whether the copy
 // worked, and the footer's Copy brings the key prompt into view when no key
 // is made. Same words and timing as copyFlash.svelte.ts (as StepTune uses it).
