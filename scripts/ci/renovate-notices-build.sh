@@ -178,7 +178,7 @@ lock() {
   while IFS= read -r -d '' entry; do
     case "$entry" in "$RECORD_HEADER" | made) continue ;; esac
     path="${entry#* }"
-    case "$path" in "$PWD" | "$tmp" | "$tmp"/*) take=077 ;; *) take=022 ;; esac
+    case "$path" in "$PWD" | "$tmp" | "$tmp"/* | /cache) take=077 ;; *) take=022 ;; esac
     no_links "$path" || return 1
     if has_mode "$path" "$take"; then chmod "-$take" -- "$path" || return 1; fi
   done <"$private/modes"
@@ -364,15 +364,17 @@ probe='
   if [ "$names" != "GLASS_REQUIRED GOFLAGS GOPRIVATE HOME LANG PATH TMPDIR " ]; then
     echo "its environment variables are not the seven named ones: $names"; exit 1
   fi
-  shift 3
+  if [ -r "$4" ] || [ -x "$4" ]; then echo "it can look into $4"; exit 1; fi
+  shift 4
   for dir in "$@"; do
     if [ -w "$dir" ] || [ -O "$dir" ]; then echo "it can write to $dir"; exit 1; fi
   done
   echo ok'
 # The folders above the checkout, and above the stages: up to /, both.
 fixed=("$PWD" "$tmp" "${parents[@]}" "$base" "${base%/*}" / /var)
-if [ -e /cache ]; then fixed+=(/cache); fi
-found="$(drop sh -c "$probe" sh "$private/canary" "$PWD/.git/config" "/proc/$$/environ" "${fixed[@]}")" || true
+cache='' # other jobs unpack what is in it
+if [ -e /cache ]; then cache=/cache fixed+=(/cache); fi
+found="$(drop sh -c "$probe" sh "$private/canary" "$PWD/.git/config" "/proc/$$/environ" "$cache" "${fixed[@]}")" || true
 [ "$found" = ok ] || unfit "privilege drop does not hold: ${found:-the probe did not run, uid unknown}"
 unset RENOVATE_NOTICES_CANARY
 close_stage
@@ -426,7 +428,10 @@ build_branch() {
 # Read-only: the checkout's own credentials fetch the branches, and the only
 # output is the notices directory. ls-remote matches patterns by suffix, so
 # keep exact refs under the prefix.
-git fetch --quiet origin '+refs/heads/dev:refs/remotes/origin/dev'
+# What a fetch adds to .git stays for later jobs, which run as `node`, so it is
+# written readable. The closed checkout is what keeps the build user out.
+fetch() { (umask 022 && git fetch --quiet origin "$1"); }
+fetch '+refs/heads/dev:refs/remotes/origin/dev'
 git ls-remote origin 'refs/heads/renovate/*' >"$private/refs"
 awk 'index($2, "refs/heads/renovate/") == 1 { print substr($2, 12) }' "$private/refs" >"$private/branches"
 mapfile -t branches <"$private/branches"
@@ -434,7 +439,7 @@ mapfile -t branches <"$private/branches"
 mkdir -p "$notices_dir"
 failed=0
 for branch in "${branches[@]}"; do
-  git fetch --quiet origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+  fetch "+refs/heads/$branch:refs/remotes/origin/$branch"
   tip="$(git rev-parse --verify "refs/remotes/origin/$branch^{commit}")"
   if ! reason="$(bash "$private/ci/renovate-branch-guard.sh" "$base_ref" "$tip")"; then
     echo "$branch: not built: $reason"

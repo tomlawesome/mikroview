@@ -159,14 +159,17 @@ Two fences stand between such a branch and those credentials (#1619):
   built if it does not. `timeout` runs as root, out of the branch's reach, and
   what one branch leaves behind is removed before the next.
 
-While it builds, the job closes the checkout and the folder of file variables
-beside it to other users, and the folders above them and `/cache` to writing.
-Otherwise branch code could put a checkout of its own in place of the job's.
+While it builds, the job closes the checkout, the folder of file variables
+beside it and `/cache` to other users, and the folders above the checkout to
+writing. Otherwise branch code could put a checkout of its own in place of the
+job's, or change a cache that later jobs unpack.
 The modes are written down first and put back at the end; `after_script` does
 it for a job that was cancelled or timed out (`--restore`). If a process of the
 build user cannot be ended, everything stays locked and the job says so. Later
 jobs in that slot that run as `node` then fail until someone runs the
-`--restore` command there, as root, with that process gone.
+`--restore` command there, as root, with that process gone. The same holds if
+the container dies and `after_script` never runs; the next run of this job in
+that slot also puts it right.
 
 What remains: this is a user boundary inside one container, held by the kernel
 and not by GitLab, and the build user has open network access. The guard is
