@@ -3767,6 +3767,11 @@ chr-exercise:run:
   # pushes a branch and opens a merge request
   # (scripts/routeros-chr-open-mr.sh) -- never cut mid-write.
   interruptible: false
+  # #1798: GITLAB_MR_TOKEN is to be scoped to this environment, so no other job
+  # can see it. `action: access` because nothing is deployed.
+  environment:
+    name: chr-bot
+    action: access
   # This job gates nothing. It boots a CHR and records which of the
   # wizard's commands RouterOS still accepts (#894); a unit test failing
   # on this runner says nothing about that. Without `needs: []` it sits
@@ -3889,6 +3894,11 @@ chr-watch:run:
   # #952: opens, comments on or closes a tracking issue via the GitLab API
   # -- never cut mid-write.
   interruptible: false
+  # #1798: GITLAB_MR_TOKEN is to be scoped to this environment, so no other job
+  # can see it. `action: access` because nothing is deployed.
+  environment:
+    name: chr-bot
+    action: access
   # This job only reads the report chr-exercise:run already wrote and talks
   # to the GitLab API -- nothing earlier in the pipeline can invalidate
   # that, and it must still run (and still be able to report a stale report)
