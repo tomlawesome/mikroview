@@ -41,6 +41,7 @@ vi.mock('../lib/clipboard', () => ({
 import { ApiError, fetchAuthSession, fetchPasskeys, logout } from '../lib/api'
 import { registerPasskey } from '../lib/passkeys.svelte'
 import { authState, pageReload } from '../lib/auth.svelte'
+import { freshnessState } from '../lib/freshness.svelte'
 import PasskeysOverlay from './PasskeysOverlay.svelte'
 import { stubNetwork } from '../lib/testing/fixtures'
 
@@ -177,5 +178,22 @@ describe('the first confirm was carried out but its answer was lost (#1547 A1-R2
     await vi.waitFor(() => expect(fetchPasskeys).toHaveBeenCalled())
     await vi.waitFor(() => expect(screen.getAllByText(/start again/i).length).toBeGreaterThan(0))
     expect(document.body.textContent).not.toMatch(/already set up/i)
+  })
+})
+
+// #1547 A5-S1: these codes are shown once; the leave guard already makes
+// them a busy source for the freshness reload. This says so.
+describe('the codes shown once are already a busy source for a server upgrade (#1547 A5-S1)', () => {
+  it('shows the banner and does not reload while they are on screen', async () => {
+    await reachHeldCodes({
+      '/api/healthz': () =>
+        ok({ status: 'ok', time: '2026-09-30T00:00:00Z', uptime: '1h', uptimeSeconds: 3600, version: 'v0.6.1', geoip: false, geoSource: null }),
+    })
+    ;(freshnessState as unknown as { banner: boolean }).banner = false
+    ;(freshnessState as unknown as { inflight: unknown }).inflight = null
+    sessionStorage.clear()
+    await freshnessState.checkNow()
+    expect(freshnessState.banner).toBe(true)
+    expect(pageReload.now).not.toHaveBeenCalled()
   })
 })
