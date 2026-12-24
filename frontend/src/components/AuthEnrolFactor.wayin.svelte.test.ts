@@ -6,7 +6,7 @@ import { render, screen, fireEvent } from '@testing-library/svelte'
 // The way in after the forced authenticator setup (#1573, owner's 14a,
 // point 1): every exit that re-reads the session to go on into the app
 // arms the way in exactly as AuthLogin's armed() does -- signingIn()
-// before authState.check(), signedIn() if the state is then
+// before authState.reread(), signedIn() if the state is then
 // 'authenticated', signInSettled() always afterwards.
 vi.mock('../lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/api')>()
@@ -44,32 +44,24 @@ const TEN_CODES = [
 let calls: string[]
 let checkSpy: ReturnType<typeof vi.spyOn>
 
-// check() either lands the session (flips to 'authenticated') or leaves
-// it where it was; a rejection is the "check throws" case.
+// The re-read either lands the session (flips to 'authenticated') or
+// leaves it where it was; a rejection is the "read fails" case (#1547).
 function checkLands() {
   checkSpy.mockImplementation(async () => {
-    calls.push('check')
+    calls.push('reread')
     authState.state = 'authenticated'
   })
 }
 function checkStays() {
   checkSpy.mockImplementation(async () => {
-    calls.push('check')
+    calls.push('reread')
   })
 }
-// authState.check() itself swallows a failed read (it lands
-// 'unauthenticated'), so "check throws" is the session read rejecting
-// under the real check(), which is recorded for ordering.
 function checkThrows() {
-  const real = checkSpy.getMockImplementation()
-  vi.mocked(fetchAuthSession).mockRejectedValue(new Error('network down'))
-  checkSpy.mockRestore()
-  const orig = authState.check.bind(authState)
-  checkSpy = vi.spyOn(authState, 'check').mockImplementation(async () => {
-    calls.push('check')
-    await orig()
+  checkSpy.mockImplementation(async () => {
+    calls.push('reread')
+    throw new Error('network down')
   })
-  void real
 }
 
 beforeEach(() => {
@@ -93,7 +85,7 @@ beforeEach(() => {
   vi.spyOn(wizardJourney, 'signingIn').mockImplementation(() => void calls.push('signingIn'))
   vi.spyOn(wizardJourney, 'signedIn').mockImplementation(() => void calls.push('signedIn'))
   vi.spyOn(wizardJourney, 'signInSettled').mockImplementation(() => void calls.push('signInSettled'))
-  checkSpy = vi.spyOn(authState, 'check')
+  checkSpy = vi.spyOn(authState, 'reread')
 })
 
 async function toCodesStage() {
@@ -118,7 +110,7 @@ describe('AuthEnrolFactor arms the way in on every exit into the app (#1573, 14a
     expect(calls).toEqual([]) // nothing armed before the final step
     await fireEvent.click(screen.getByRole('button', { name: /i have saved these/i }))
     await vi.waitFor(() => expect(calls).toContain('signInSettled'))
-    expect(calls).toEqual(['signingIn', 'check', 'signedIn', 'signInSettled'])
+    expect(calls).toEqual(['signingIn', 'reread', 'signedIn', 'signInSettled'])
   })
 
   it('"I have saved these": when the state is not authenticated, signedIn is not called but it still settles', async () => {
@@ -126,15 +118,15 @@ describe('AuthEnrolFactor arms the way in on every exit into the app (#1573, 14a
     await toCodesStage()
     await fireEvent.click(screen.getByRole('button', { name: /i have saved these/i }))
     await vi.waitFor(() => expect(calls).toContain('signInSettled'))
-    expect(calls).toEqual(['signingIn', 'check', 'signInSettled'])
+    expect(calls).toEqual(['signingIn', 'reread', 'signInSettled'])
   })
 
-  it('"I have saved these": when the session read fails, it still settles and never signs in', async () => {
+  it('"I have saved these": when the session read fails, the factor is on, so the way in is armed all the same', async () => {
     checkThrows()
     await toCodesStage()
     await fireEvent.click(screen.getByRole('button', { name: /i have saved these/i }))
     await vi.waitFor(() => expect(calls).toContain('signInSettled'))
-    expect(calls).toEqual(['signingIn', 'check', 'signInSettled'])
+    expect(calls).toEqual(['signingIn', 'reread', 'signedIn', 'signInSettled'])
   })
 
   it('"I have saved these" after a held factor: confirmRecoveryCodes lands first, then the same arming', async () => {
@@ -160,7 +152,7 @@ describe('AuthEnrolFactor arms the way in on every exit into the app (#1573, 14a
     await screen.findByTestId('recovery-codes')
     await fireEvent.click(screen.getByRole('button', { name: /i have saved these/i }))
     await vi.waitFor(() => expect(calls).toContain('signInSettled'))
-    expect(calls).toEqual(['confirmRecoveryCodes', 'signingIn', 'check', 'signedIn', 'signInSettled'])
+    expect(calls).toEqual(['confirmRecoveryCodes', 'signingIn', 'reread', 'signedIn', 'signInSettled'])
   })
 
   it('"Enter" after codes already issued (confirm with nothing to show) arms the same way', async () => {
@@ -177,7 +169,7 @@ describe('AuthEnrolFactor arms the way in on every exit into the app (#1573, 14a
     await fireEvent.input(screen.getByLabelText('Code from the app'), { target: { value: '123456' } })
     await fireEvent.click(screen.getByRole('button', { name: /^confirm$/i }))
     await vi.waitFor(() => expect(calls).toContain('signInSettled'))
-    expect(calls).toEqual(['signingIn', 'check', 'signedIn', 'signInSettled'])
+    expect(calls).toEqual(['signingIn', 'reread', 'signedIn', 'signInSettled'])
   })
 
   it('the codes-lost "Enter" arms the way in: the factor is on, the session lets the person through', async () => {
@@ -205,7 +197,41 @@ describe('AuthEnrolFactor arms the way in on every exit into the app (#1573, 14a
     checkLands()
     await fireEvent.click(screen.getByRole('button', { name: /^enter$/i }))
     await vi.waitFor(() => expect(calls).toContain('signInSettled'))
-    expect(calls).toEqual(['signingIn', 'check', 'signedIn', 'signInSettled'])
+    expect(calls).toEqual(['signingIn', 'reread', 'signedIn', 'signInSettled'])
+  })
+
+  it('the codes-lost "Enter" when the session read fails: the person is let in, settled once, state agrees with factorAdded (#1547)', async () => {
+    vi.mocked(enrolTOTP).mockResolvedValue({
+      uri: 'otpauth://totp/MikroView:meredith?secret=GQ4TMNZVG5UWK2LNMFRGYZLBOR2WCZ3F&issuer=MikroView',
+    })
+    vi.mocked(confirmTOTP).mockResolvedValue('the passkey is now active, but recovery codes could not be saved')
+    checkSpy.mockImplementation(async () => {
+      authState.mustEnrolSecondFactor = false
+      authState.mustEnrolPasskey = false
+    })
+    render(AuthEnrolFactor)
+    await fireEvent.click(screen.getByRole('button', { name: /authenticator app/i }))
+    await fireEvent.input(screen.getByLabelText('Password'), { target: { value: 'hunter2' } })
+    await fireEvent.click(screen.getByRole('button', { name: /^continue$/i }))
+    await screen.findByLabelText('Code from the app')
+    await fireEvent.input(screen.getByLabelText('Code from the app'), { target: { value: '123456' } })
+    await fireEvent.click(screen.getByRole('button', { name: /^confirm$/i }))
+    await screen.findByRole('button', { name: /^enter$/i })
+    expect(calls).toEqual([])
+
+    // The person presses Enter and the session read now fails: the
+    // factor is on all the same, so they are not stranded.
+    calls.length = 0
+    const addedSpy = vi.spyOn(authState, 'factorAdded')
+    checkThrows()
+    await fireEvent.click(screen.getByRole('button', { name: /^enter$/i }))
+    await vi.waitFor(() => expect(calls).toContain('signInSettled'))
+    expect(calls).toEqual(['signingIn', 'reread', 'signedIn', 'signInSettled'])
+    expect(calls.filter((c) => c === 'signInSettled')).toHaveLength(1)
+    expect(addedSpy).toHaveBeenCalledTimes(1)
+    expect(addedSpy).toHaveBeenCalledWith('totp')
+    expect(authState.state).toBe('authenticated')
+    expect(authState.mustEnrolSecondFactor).toBe(false)
   })
 
   it('the passkey path that finishes straight into the app (nothing to show) arms the way in', async () => {
@@ -221,6 +247,6 @@ describe('AuthEnrolFactor arms the way in on every exit into the app (#1573, 14a
     await fireEvent.input(screen.getByLabelText('Password'), { target: { value: 'hunter2' } })
     await fireEvent.click(screen.getByRole('button', { name: /add passkey/i }))
     await vi.waitFor(() => expect(calls).toContain('signInSettled'))
-    expect(calls).toEqual(['signingIn', 'check', 'signedIn', 'signInSettled'])
+    expect(calls).toEqual(['signingIn', 'reread', 'signedIn', 'signInSettled'])
   })
 })

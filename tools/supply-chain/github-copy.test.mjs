@@ -358,6 +358,26 @@ describe("#1563 countersign.yml: GHCR verify, then keyless signature", () => {
     assert.doesNotMatch(text, /gitlab\.tomlawson\.io|registry\.tomlawson\.io|GITLAB_READ_TOKEN/);
     assert.match(text, /ghcr\.io/);
   });
+  it("the branch guard really runs: main passes, any other ref is refused, and it comes before login and signing", () => {
+    const { doc } = load("countersign.yml");
+    const steps = stepsOf(doc);
+    const gi = steps.findIndex((s) => s.name === "Refuse to sign from any branch but main");
+    assert.ok(gi >= 0, "the branch guard step is missing");
+    const login = steps.findIndex((s) => /docker\/login-action/.test(s.uses ?? ""));
+    const sign = steps.findIndex((s) => /cosign sign --yes/.test(runOf(s)));
+    assert.ok(login >= 0 && sign >= 0, "login or sign step not found");
+    assert.ok(gi < login && gi < sign, "the guard must precede login and signing");
+    const run = (ref) =>
+      spawnSync("bash", ["-e", "-c", runOf(steps[gi])], {
+        env: { PATH: process.env.PATH, GITHUB_REF: ref },
+        encoding: "utf8",
+      });
+    assert.equal(run("refs/heads/main").status, 0, "refs/heads/main must pass");
+    for (const ref of ["refs/heads/dev", "refs/tags/main", "refs/heads/main2", ""]) {
+      const r = run(ref);
+      assert.notEqual(r.status, 0, `GITHUB_REF=${JSON.stringify(ref)} must be refused`);
+    }
+  });
   it("verifies signature and attestation on the GHCR digest before the keyless sign, then verifies keyless", () => {
     const { doc, header } = load("countersign.yml");
     const t = joinCont(stepsOf(doc).map(runOf).join("\n"));
@@ -383,7 +403,17 @@ describe("#1563 countersign.yml: GHCR verify, then keyless signature", () => {
     assert.match(lineAt(sg), /cosign sign --yes "\$\{IMAGE\}@\$\{DIGEST\}"/, "the keyless sign targets another reference than the one verified");
     const kl = t.slice(sg).split("\n").find((l) => /cosign verify (?!-)/.test(l) && !/--key/.test(l));
     assert.ok(kl, "no keyless cosign verify after the sign");
-    assert.match(kl, /--certificate-identity-regexp '\^https:\/\/github\.com\/tomlawesome\/mikroview\/'/);
+    // The exact workflow and branch (#1478): a signature from any other
+    // workflow of this repository is not the countersignature.
+    const identity = "--certificate-identity https://github.com/tomlawesome/mikroview/.github/workflows/countersign.yml@refs/heads/main ";
+    assert.ok(kl.includes(identity), "the check accepts more than the countersignature");
+    for (const doc of ["docs/install.md", "SECURITY.md"]) {
+      const text = readFileSync(join(root, doc), "utf8");
+      assert.ok(text.includes(identity), `${doc} does not name the countersign workflow and branch`);
+      assert.doesNotMatch(text, /--certificate-identity-regexp/);
+    }
+    const guard = t.search(/"\$GITHUB_REF" != "refs\/heads\/main"/);
+    assert.ok(guard >= 0 && guard < sg, "nothing refuses to sign from a branch other than main");
     assert.match(kl, /--certificate-oidc-issuer https:\/\/token\.actions\.githubusercontent\.com/);
     assert.doesNotMatch(header, /cosign copy/);
     assert.match(header, /publish-from-gitlab|release-on-tag|publish:ghcr/);
@@ -412,7 +442,7 @@ describe("#1563: no oras, cosign copy or crane in any workflow", () => {
 describe("#1563: cosign-installer pinned to the version ensure-cosign.sh uses", () => {
   const ensure = readFileSync(join(root, "scripts/ensure-cosign.sh"), "utf8");
   const ver = ensure.match(/COSIGN_VERSION="([^"]+)"/)?.[1];
-  it("ensure-cosign.sh's COSIGN_VERSION is v3.1.3", () => assert.equal(`v${ver}`, "v3.1.3"));
+  it("ensure-cosign.sh's COSIGN_VERSION is v3.1.7", () => assert.equal(`v${ver}`, "v3.1.7"));
   for (const f of wfFiles()) {
     it(`${f}: every sigstore/cosign-installer step has cosign-release: v${ver}`, () => {
       const steps = stepsOf(load(f).doc).filter((s) => /^sigstore\/cosign-installer@/.test(s.uses ?? ""));
@@ -443,7 +473,7 @@ describe("#1563 docs: verify at GHCR, no copy tooling", () => {
     assert.ok(b, "no sh block with gh attestation verify");
     assert.match(b, /gh attestation verify oci:\/\/ghcr\.io\/tomlawesome\/mikroview@/);
     assert.match(b, /cosign verify --key cosign\.pub ghcr\.io\/tomlawesome\/mikroview@/);
-    assert.match(b, /cosign verify ghcr\.io\/tomlawesome\/mikroview@\S+ --certificate-identity-regexp/);
+    assert.match(b, /cosign verify ghcr\.io\/tomlawesome\/mikroview@\S+ --certificate-identity https/);
   });
   it("docs/release-signing.md explains how the digest reaches GHCR", () => {
     assert.match(readRepo("docs/release-signing.md"), /How the digest reaches GHCR/);

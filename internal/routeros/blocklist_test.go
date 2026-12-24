@@ -516,11 +516,13 @@ func TestBlocklistLoaderAvoidsTheTrapsMetOnTheRouter(t *testing.T) {
 }
 
 // The parse recipes' assumptions about each source, checked against a
-// real header and three real lines of each, fetched 2026-10-01 -- the
-// way TestParseEmergingThreatsCompromised checks internal/blocklist's.
-// recipe is the loader's per-line logic restated in Go; the loader
-// itself is proven only on the CHR (docs/routeros-verification-logs).
-func TestBlocklistParseRecipesAgainstRealSamples(t *testing.T) {
+// sample body in that source's format: its header and line layout, and
+// three lines. These are samples, not fetched feed lines -- most addresses
+// are RFC 5737 documentation ones -- so this proves the recipe handles the
+// layout, not that a live feed still has it. recipe is the loader's
+// per-line logic restated in Go; the loader itself is proven only on the
+// CHR (docs/routeros-verification-logs).
+func TestBlocklistParseRecipesAgainstSampleBodies(t *testing.T) {
 	samples := map[string]struct {
 		body string
 		want []string

@@ -64,10 +64,10 @@ Usage: coverage-floor.py [--section SECTION] <coverage.out> [floors.yml]
 
 YAML parsing: hand-rolled, not PyYAML, the same choice
 scripts/ci-changed-paths-guard.py makes for .gitlab-ci.yml's own lists --
-coverage-floors.yml only ever has one flat `floors:` mapping of
-`package: integer  # comment`, and a dozen lines of hand-parsing that shape
-is simpler to read and audit than pulling in a parser for a format this
-file never uses.
+coverage-floors.yml holds flat sections (`floors:` and `postgres-floors:`),
+each a mapping of `package: integer  # comment`, and a few dozen lines of
+hand-parsing that shape is simpler to read and audit than pulling in a
+parser for a format this file never uses.
 """
 import math
 import os

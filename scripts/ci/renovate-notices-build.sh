@@ -439,8 +439,14 @@ mapfile -t branches <"$private/branches"
 mkdir -p "$notices_dir"
 failed=0
 for branch in "${branches[@]}"; do
-  fetch "+refs/heads/$branch:refs/remotes/origin/$branch"
-  tip="$(git rev-parse --verify "refs/remotes/origin/$branch^{commit}")"
+  # Renovate can delete or replace a branch after it was listed: one that cannot
+  # be read fails the run at the end, not the branches after it.
+  if ! fetch "+refs/heads/$branch:refs/remotes/origin/$branch" ||
+    ! tip="$(git rev-parse --verify "refs/remotes/origin/$branch^{commit}")"; then
+    echo "$branch: could not be fetched; skipped"
+    failed=1
+    continue
+  fi
   if ! reason="$(bash "$private/ci/renovate-branch-guard.sh" "$base_ref" "$tip")"; then
     echo "$branch: not built: $reason"
     continue

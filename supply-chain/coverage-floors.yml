@@ -98,7 +98,7 @@
 # rather than diverging from it. First CI run on this branch is the
 # confirmation that a real GitLab checkout agrees.
 #
-# Measured with: go1.27.2 (the golang image pinned in .gitlab-ci.yml).
+# Measured with: the golang image pinned in .gitlab-ci.yml (see there for the version).
 #
 # Total: 84.4% on 2026-10-11 on go1.27.2 with the real program's runs
 # merged in (86.0% on go1.27.1; #1451; `go tool cover -func` over the
@@ -112,11 +112,10 @@
 #
 # scripts/coverage-floor.py also fails on any package present in the coverage
 # profile but missing from this file: a new package must get a floor added
-# here as a reviewed change, not slip in unmeasured. Five packages have no
-# test files at all and never appear in the profile (go test does not build
-# a test binary, so there is no coverage block to attribute) -- listed below
-# anyway rather than silently absent, per the same rule birdcage's file
-# follows.
+# here as a reviewed change, not slip in unmeasured. The other way round fails
+# too (#1775): a package with a floor here but no entry in the profile means
+# no chunk ran it. That includes packages with no test files: go test still
+# writes them to the profile, at 0%.
 
 floors:
   # --- inside the 70-85% band, once the real program's runs count ---

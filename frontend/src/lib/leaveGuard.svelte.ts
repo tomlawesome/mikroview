@@ -34,6 +34,24 @@ class LeaveGuardState {
   release(id: string): void {
     this.holders.delete(id)
   }
+
+  // #1547: the quieter hold, for a secret shown once that can be minted
+  // again (a reset code, a drop-list key). Freshness must not reload the
+  // page under it, but leaving the page raises no browser prompt, so it
+  // stays out of `held`, which the listener below reads.
+  private reloadHolders = new SvelteSet<string>()
+
+  get reloadHeld(): boolean {
+    return this.reloadHolders.size > 0
+  }
+
+  holdReload(id: string): void {
+    this.reloadHolders.add(id)
+  }
+
+  releaseReload(id: string): void {
+    this.reloadHolders.delete(id)
+  }
 }
 
 export const leaveGuard = new LeaveGuardState()

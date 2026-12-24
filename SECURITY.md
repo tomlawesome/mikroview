@@ -304,7 +304,9 @@ See [docs/security-by-design.md](docs/security-by-design.md).
   a non-`localhost` `http` scheme both leave passkeys unavailable
   (`CFG-0101`, `CFG-0102`) rather than refusing to boot, and a path,
   query or fragment on the value is stripped with a warning rather than
-  breaking anything (`CFG-0103`). Each stored passkey records the
+  breaking anything (`CFG-0103`). A host that is not a full domain name,
+  such as the single word `nas`, also leaves passkeys unavailable; the
+  start-up log says so, without a CFG code. Each stored passkey records the
   relying-party ID it was registered under; if `publicUrl` later changes,
   a passkey registered under the old value is *stale* -- excluded from
   login, shown in the account menu with which address it was made for,
@@ -573,7 +575,7 @@ See [docs/security-by-design.md](docs/security-by-design.md).
 
   # 2. the owner's keyless countersignature (releases only)
   cosign verify ghcr.io/tomlawesome/mikroview@sha256:... \
-    --certificate-identity-regexp '^https://github.com/tomlawesome/mikroview/' \
+    --certificate-identity https://github.com/tomlawesome/mikroview/.github/workflows/countersign.yml@refs/heads/main \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
   # 3. GitLab's key-based signature and SBOM attestation, on the same
@@ -1011,7 +1013,7 @@ damage a hostile or misbehaving LAN device can do:
   explicit ceiling — a scan using many spoofed or ephemeral source IPs
   can't grow that state without bound; the least-recently-active source
   is evicted first once the cap is reached.
-- The container image is built on `distroless/static-debian12:nonroot`:
+- The container image is built on `distroless/static-debian13:nonroot`:
   no shell, no package manager, and it runs as a non-root user.
 - Passwords are hashed with Argon2id (64 MiB memory, per-user random
   salt), never stored or logged in plaintext. Login failures are rate-
@@ -1089,16 +1091,20 @@ damage a hostile or misbehaving LAN device can do:
   besides router names/IPs, it may also hold your AbuseIPDB API key
   (`reputation.abuseIPDBKey`) if you've configured one; prefer the
   `MIKROVIEW_ABUSEIPDB_KEY` env var over the YAML field if the file
-  itself might be more widely readable than your environment. The same
-  applies to any credentials configured under `notify` -- SMTP's
-  `notify.smtp.password`, Pushover's `notify.pushover.token`, and any
-  auth header set under `notify.webhook.headers` (e.g. a bearer token
-  for ntfy/Home Assistant/n8n) -- `notify.smtp.password` and
-  `notify.pushover.token`/`.user` have env var equivalents (see
-  [docs/configuration.md](docs/configuration.md)) for the same reason;
-  `notify.webhook.headers` is YAML-only, so if it holds a real secret,
-  that's one more reason to keep `config.yaml` itself off a shared
-  filesystem.
+  itself might be more widely readable than your environment.
+- **Give the other secrets as files, not as values**: the SMTP password in
+  `notify.smtp.passwordFile`, the Pushover token in
+  `notify.pushover.tokenFile`, each secret webhook header in
+  `notify.webhook.headerFiles`, and the single sign-on client secret in
+  `oidc.clientSecretFile`. A value in `config.yaml` or an environment
+  variable is copied into backups, process listings and support bundles.
+  MikroView refuses to start if such a file is open to every account on the
+  machine, or if the same secret is also given as a value. It never logs a
+  file's content, or shows it in the config editor. A plain value still
+  works, with a warning in the log at every start. Kubernetes and Docker
+  Swarm mount secrets readable by everyone unless told otherwise; see
+  [Secrets in files](docs/configuration.md#secrets-in-files) for the
+  settings to use.
 - The same applies to `flags.storePath`'s default file under
   `/var/lib/mikroview` — it holds real IP addresses and short
   descriptions of what they triggered, so keep it off a shared

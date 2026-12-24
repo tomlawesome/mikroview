@@ -204,9 +204,11 @@ check(blockLines[0] === '{' && blockLines.at(-1) === '}', 'the block is wrapped 
 check(blockLines[1] === '# 1 · Trust the certificate', 'the certificate section is numbered first, inside the braces')
 const enrolAt = blockLines.indexOf(enrolBlockLine)
 const step2At = blockLines.findIndex((l) => l.startsWith('# 2 '))
-const step3At = blockLines.findIndex((l) => l.startsWith('# 3 '))
+// Push and backup are both No in this walk, so the logs part is the last
+// one and runs to the closing brace.
+check(!blockLines.some((l) => l.startsWith('# 3 ')), 'the block has two parts and no third')
 check(
-  step2At >= 0 && step3At > step2At && enrolAt > step2At && enrolAt < step3At,
+  step2At >= 0 && enrolAt > step2At && enrolAt < blockLines.length - 1,
   'and the enrol line, with the minted token, is in the logs part, inside the braces',
 )
 // The Paste-stage hint (#1585) names both parts, in order, and no longer

@@ -122,6 +122,25 @@ func newConfigEditor(log *slog.Logger, st *storage, cfg config.Config, configPat
 	}
 }
 
+// ignoredListenLine says that the config editor is not where the file asked
+// for it, when the section that says where could not be read (#1547): the
+// operator would otherwise look for it on their own port and find nothing.
+// It names the listening address, not publicUrl, which may point at the port
+// the file asked for. Empty when both sections were read.
+func ignoredListenLine(broken map[string]bool, scheme, addr string) string {
+	var names []string
+	for _, name := range []string{"listen", "tls"} {
+		if broken[name] {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("could not read %s in the config, so what the file sets there is ignored -- the config editor is listening on %s (%s)",
+		strings.Join(names, " or "), addr, scheme)
+}
+
 // runSetupOnly is what a refused config starts instead of exiting
 // (#1347, owner's "13a"): the UI shell, /api/auth/*, /api/healthz and the
 // config editor, and nothing else -- no ingest, no syslog, no other
@@ -390,6 +409,9 @@ func runSetupOnly(result config.Result, problems int) int {
 		_ = httpServer.Shutdown(shutdownCtx)
 	}()
 
+	if line := ignoredListenLine(salvage.Broken, scheme, cfg.Listen.HTTP); line != "" {
+		log.Warn(line)
+	}
 	log.Warn(fmt.Sprintf("config refused (%d problems) -- serving the config editor only at %s; nothing else is running until the config is fixed and MikroView restarted",
 		problems, setupOnlyURL(scheme, cfg)))
 

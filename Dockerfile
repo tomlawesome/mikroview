@@ -64,7 +64,7 @@ RUN mkdir -p /var/lib/mikroview-migrate
 # docker-compose.yml maps the conventional 443/80 to them. Syslog needs
 # no such remap: mikroview's only syslog listener is RouterOS
 # remote-protocol=tls on 6514, which is already unprivileged.
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=backend /out/mikroview /mikroview
 COPY --from=backend --chown=1000:1000 /var/lib/mikroview /var/lib/mikroview
 COPY --from=backend --chown=1000:1000 /var/lib/mikroview-migrate /var/lib/mikroview-migrate

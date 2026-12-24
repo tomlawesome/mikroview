@@ -80,43 +80,56 @@ check((await push(token, { kind: 'dhcp-lease', page: 1, pages: 1, records: lease
 // labels this scenario measures for collisions would never be there to
 // collide. Guest is deliberately left with no outbound log rule, so one
 // lane really is dark.
-check(
-  (await push(token, {
-    kind: 'filter-rule',
-    page: 1,
-    pages: 1,
-    routerosVersion: '7.23.3 (stable)',
-    records: [
-      ...LANES.flatMap((l, i) => [
-        {
-          ordinal: i * 2,
-          comment: `${l.comment} out to the web`,
-          chain: 'forward',
-          action: 'accept',
-          srcAddressList: '',
-          logPrefix: l.iface === 'bridge-guest' ? '' : `A|topo-layout|`,
-          log: l.iface !== 'bridge-guest',
-          inInterface: l.iface,
-          outInterface: 'ether1',
-          dstPort: 443,
-          protocol: 'tcp',
-        },
-        {
-          ordinal: i * 2 + 1,
-          comment: 'nothing unsolicited comes in',
-          chain: 'forward',
-          action: 'drop',
-          srcAddressList: '',
-          logPrefix: `D|topo-layout-drop|`,
-          log: true,
-          inInterface: 'ether1',
-          outInterface: l.iface,
-        },
-      ]),
-    ],
-  })) === 200,
-  'the filter-rule table is pushed',
-)
+// Guest alone is unlogged here #1812's check below adds rules for unused pairs, and puts this table back.
+const ruleTable = (unlogged, unexercised = []) => ({
+  kind: 'filter-rule',
+  page: 1,
+  pages: 1,
+  routerosVersion: '7.23.3 (stable)',
+  records: [
+    ...LANES.flatMap((l, i) => [
+      {
+        ordinal: i * 2,
+        comment: `${l.comment} out to the web`,
+        chain: 'forward',
+        action: 'accept',
+        srcAddressList: '',
+        logPrefix: unlogged.includes(l.iface) ? '' : `A|topo-layout|`,
+        log: !unlogged.includes(l.iface),
+        inInterface: l.iface,
+        outInterface: 'ether1',
+        dstPort: 443,
+        protocol: 'tcp',
+      },
+      {
+        ordinal: i * 2 + 1,
+        comment: 'nothing unsolicited comes in',
+        chain: 'forward',
+        action: 'drop',
+        srcAddressList: '',
+        logPrefix: `D|topo-layout-drop|`,
+        log: true,
+        inInterface: 'ether1',
+        outInterface: l.iface,
+      },
+    ]),
+    // rules for pairs nothing has crossed yet: each draws a "never exercised" badge on its own line
+    ...unexercised.map(([from, to], i) => ({
+      ordinal: 20 + i,
+      comment: `${from} to ${to}`,
+      chain: 'forward',
+      action: 'accept',
+      srcAddressList: '',
+      logPrefix: 'A|topo-layout-idle|',
+      log: true,
+      inInterface: from,
+      outInterface: to,
+      dstPort: 22,
+      protocol: 'tcp',
+    })),
+  ],
+})
+check((await push(token, ruleTable(['bridge-guest']))) === 200, 'the filter-rule table is pushed')
 
 // Traffic on every lane, both ways past the waist, so each card has a
 // count and the reality overlay has pairs to draw.
@@ -361,6 +374,52 @@ for (const width of WIDTHS) {
   check(lb === 0, `${at}: no coverage label is buried under an island (${lb})`)
   check(!lm.texts.some((t) => /pairs? not drawn/.test(t)), `${at}: the map draws no "pairs not drawn" caption`)
   if (width === 1600) await page.screenshot({ path: `${OUT}/coverage-${width}.png` })
+}
+
+// #1812: the key that explains the dark area (a theme draws it from the topography.boundary layer) is never drawn over an
+// edge badge or any other words on the map, at desktop and phone width. Measured as the page lays it out: the key's slip
+// and words against every plate and every other text, strict overlap more than a pixel deep. Only a leg whose pack draws
+// that layer has a key to measure; the picture of each width goes to MV_KEY_SHOTS.
+const KEY_OUT = process.env.MV_KEY_SHOTS || '/tmp/mv-gate/1812'
+if (leg?.traits.layers?.includes('topography.boundary')) {
+  // Rules no traffic has used yet, so "never exercised" badges sit on the lines around the dark lane's key.
+  check((await push(token, ruleTable(['bridge-guest'], [['bridge-lab', 'bridge-guest'], ['bridge-iot', 'bridge-guest'], ['bridge-lan', 'bridge-guest']]))) === 200, 'a rule table with unexercised rules into the dark lane is pushed')
+  await page.reload()
+  await dockOut(page)
+  await page.click('.rail-name >> text=Topography')
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 800 : 900 })
+    await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
+    await page.locator('.card[data-card="topography"] .altitude input[type="range"]').fill('1')
+    await page.waitForSelector('.card[data-card="topography"] .camera', { timeout: 15000 })
+    await waitForSettle(page, '.card[data-card="topography"] .camera')
+    const k = await page.evaluate(() => {
+      const card = document.querySelector('.card[data-card="topography"]')
+      const box = (el) => {
+        const r = el.getBoundingClientRect()
+        return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, w: r.width, h: r.height }
+      }
+      const shown = (el) => Number(getComputedStyle(el).opacity) > 0.05 && el.getBoundingClientRect().width > 0
+      const keyEls = [...card.querySelectorAll('.stage svg .dark-key-slip, .stage svg .dark-key-t, .stage svg .dark-key-m')].filter(shown)
+      const keySet = new Set(keyEls)
+      const words = [...card.querySelectorAll('.stage svg text, .stage svg .edge-plate')]
+        .filter((e) => !keySet.has(e) && shown(e) && (e.tagName !== 'text' || e.textContent.trim() !== ''))
+        .map((e) => ({ what: e.tagName === 'text' ? e.textContent.trim() : 'edge plate', ...box(e) }))
+      return { dark: card.querySelectorAll('.cedge.dark').length, key: keyEls.map(box), words }
+    })
+    const at = `at ${width} wide`
+    await page.screenshot({ path: `${KEY_OUT}/key-${width}.png` })
+    check(k.dark > 0, `${at}: a dark boundary is on the map (${k.dark})`)
+    check(k.key.length >= 3, `${at}: the key keeps its slip and both its lines (${k.key.length} parts)`)
+    const hit = []
+    for (const kb of k.key) {
+      for (const w of k.words) {
+        if (kb.x < w.right - 1 && w.x < kb.right - 1 && kb.y < w.bottom - 1 && w.y < kb.bottom - 1) hit.push(w.what)
+      }
+    }
+    check(hit.length === 0, `${at}: the dark key covers no badge or other words (${[...new Set(hit)].slice(0, 4).join(' | ')})`)
+  }
+  check((await push(token, ruleTable(['bridge-guest']))) === 200, 'the one-lane-dark rule table is back')
 }
 
 // #972: leave the shared instance as found -- the two watches this
