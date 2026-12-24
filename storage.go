@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	gpersist "github.com/tomlawesome/gauntlet/persist"
 
@@ -62,6 +63,16 @@ type storage struct {
 	// re-seal deferred (PROP-R1); appended on the boot goroutine only,
 	// read by finishSchemaUpgrade.
 	sealedFiles []*persist.EncryptedFileBackend
+	// sealedRows is every auth store's Postgres row this process opened;
+	// appended on the boot goroutine only, read by resealSignInRows.
+	sealedRows []sealedRow
+}
+
+// sealedRow is one auth store's row and the backend that store reads and
+// writes it through.
+type sealedRow struct {
+	name string
+	b    *gpersist.Encrypted
 }
 
 // openStorage connects to Postgres if configured, and applies the schema.
@@ -341,7 +352,46 @@ func (s *storage) authBackendFor(ctx context.Context, name, filePath string) (gp
 			return nil, err
 		}
 	}
+	s.sealedRows = append(s.sealedRows, sealedRow{name: name, b: b})
 	return b, nil
+}
+
+// resealTimeout bounds resealSignInRows, which runs with the ports bound
+// and nothing answering on them yet.
+const resealTimeout = 30 * time.Second
+
+// resealSignInRows moves the four sign-in rows to gauntlet's version 2
+// seal, so that a later release can stop accepting version 1, which any old
+// copy of a row is in (#1807). main calls it last, once nothing else can refuse the start, because an
+// earlier release cannot open a row afterwards; setup-only mode and the
+// command-line tools never call it. No rows, so nothing done, on the file
+// backend.
+//
+// Every row is opened before any is written, so one that does not open
+// leaves the others alone too. Each write is one UPDATE against the
+// version read, so a second server starting at the same moment finds the
+// row already moved, and a crash between two rows leaves both kinds
+// readable for the next start to finish. The stores already open hold the
+// version from before: their next save conflicts, and gauntlet reloads and
+// applies it again, as it does after any other process's write.
+func (s *storage) resealSignInRows(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, resealTimeout)
+	defer cancel()
+	for _, r := range s.sealedRows {
+		if _, err := r.b.Load(ctx); err != nil {
+			return fmt.Errorf("the %s store could not be opened, so no sign-in store was moved to the newer sealed format: %w", r.name, err)
+		}
+	}
+	for _, r := range s.sealedRows {
+		resealed, err := r.b.Reseal(ctx)
+		if err != nil {
+			return fmt.Errorf("moving the %s store to the newer sealed format failed; the next start tries again: %w", r.name, err)
+		}
+		if resealed {
+			s.log.Info(fmt.Sprintf("re-sealed the %s store in the newer sealed format -- an earlier release can no longer open it", r.name))
+		}
+	}
+	return nil
 }
 
 // emptyTokensDocument is the tokens document writeTokensRow seals: the

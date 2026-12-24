@@ -188,7 +188,7 @@ const clipTop = (c: HTMLElement) => {
 }
 /** Where the plan's cards sit, as drawn. */
 const cardPlaces = (c: HTMLElement) => [...c.querySelectorAll('.gf-card')].map((g) => g.getAttribute('transform') ?? '')
-const cardScale = (c: HTMLElement) => [...c.querySelectorAll('.gf-card')].map((g) => g.innerHTML.length)
+const cardScale = (c: HTMLElement) => [...c.querySelectorAll('.gf-card')].map((g) => new XMLSerializer().serializeToString(g).length)
 
 const DIALS_CLOSED = 10 + 90 // the dials' lower edge with no trace
 const DIALS_OPEN = 10 + 60 + 90 // and with the trace line up
