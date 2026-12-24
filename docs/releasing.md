@@ -50,7 +50,7 @@ Words this guide uses:
    and run the readiness check for `preview` (below) on `dev`.
 5. Promote `dev` to `preview`: open the merge request only when the readiness
    check ends "Ready". Its pipeline runs `release_readiness` first, then the
-   preview bar (all three browser engines, `perf:promotion`, the upgrade-fixture
+   preview bar (the browser gate, `perf:promotion`, the upgrade-fixture
    recorder). The owner approves; merge it when the pipeline is green.
 6. Check the preview was published. The push pipeline on `preview` must pass
    `publish:image`, `sign:release-digest`, `publish:channel` and
