@@ -53,6 +53,9 @@ rewritten.
 
 ### Fixed
 
+- **The memory control's figures no longer print over each other** (#1814).
+  With a theme that shows them larger, such as Glass, the middle figure ran
+  into what the host can spare; it now steps aside by its size as drawn.
 - **A large background picture can be uploaded over a slow connection**
   (#1800). The server gave every request 15 seconds, which a full-size picture
   needs about 2.2 Mbit/s to meet. Uploading a background picture now gets 120
