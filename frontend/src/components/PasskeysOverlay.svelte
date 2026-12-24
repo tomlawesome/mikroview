@@ -79,9 +79,9 @@
 
   // Whichever server status makes passkeys unusable here -- absent
   // (null) is "carry on to the list". Computed from authState alone: the
-  // four copy blocks below key off the server's own `status` plus a
+  // copy blocks below key off the server's own `status` plus a
   // client-side origin comparison, never a guess.
-  const unavailableReason = $derived.by((): 'unset' | 'ip' | 'insecure' | 'wrong-address' | null => {
+  const unavailableReason = $derived.by((): 'unset' | 'ip' | 'insecure' | 'host-refused' | 'wrong-address' | null => {
     if (authState.passkeyStatus !== 'ready') return authState.passkeyStatus
     if (location.origin !== authState.passkeyOrigin) return 'wrong-address'
     return null
@@ -399,6 +399,15 @@
               https. Set <code>publicUrl</code> in your config (or <code>MIKROVIEW_PUBLIC_URL</code>)
               to the https address you reach MikroView on and restart. Your authenticator app works
               everywhere, IP addresses included.
+            </p>
+          {:else if unavailableReason === 'host-refused'}
+            <p>
+              The host name in <code>publicUrl</code> cannot be used for passkeys. Browsers need a
+              full domain name, such as <code>mikroview.example.com</code>: not a single word like
+              <code>nas</code>, no dot at the end, and any accented or non-Latin letters in their
+              <code>xn--</code> form. Set it in your config (or <code>MIKROVIEW_PUBLIC_URL</code>)
+              to an https address with one and restart. Your authenticator app works everywhere, IP
+              addresses included.
             </p>
           {:else}
             <p>

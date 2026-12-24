@@ -74,7 +74,7 @@ check "$([ "$rc" -ne 0 ] && [ ! -e "$TMP/dest-none" ] && grep -q 'no sha256 for 
 # 5. A two-part version is refused.
 r="$(setup short "go 9.9\n" "$GOOD  go9.9.9.linux-amd64.tar.gz\n")"
 out="$(run "$r" "$TMP/dest-short")"; rc=$?
-check "$([ "$rc" -ne 0 ] && echo true || echo false)" "a go.mod without a full X.Y.Z version is refused (exit $rc)"
+check "$([ "$rc" -ne 0 ] && grep -q 'full Go version' <<<"$out" && echo true || echo false)" "a go.mod without a full X.Y.Z version is refused for that reason (exit $rc)"
 
 # 6. The real files: go.mod's version has a checksum line.
 ver="$(sed -n 's/^go[[:space:]]\{1,\}\([0-9.]*\)[[:space:]]*$/\1/p' "$HERE/../../go.mod" | head -n 1)"

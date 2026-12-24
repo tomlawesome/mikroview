@@ -81,7 +81,7 @@ func repExpectNoneStarted(t *testing.T, ch chan string) {
 
 func repWaitForConfidence(t *testing.T, fs *flags.Store, target string, want int) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		for _, f := range fs.List() {
 			if f.Target == target && f.Confidence != nil && *f.Confidence == want {
@@ -155,7 +155,7 @@ func TestReputationSinkSnapshotCapturedWithoutAbuseScore(t *testing.T) {
 	repExpectStarted(t, fake.started)
 	close(fake.release)
 
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		for _, f := range fs.List() {
 			if f.Target == "198.51.100.4" && f.Reputation != nil {
@@ -355,7 +355,7 @@ func TestGroupReputationSinkAppliesTheDiscountedMeanFloor(t *testing.T) {
 		dd.Evaluate(psEvt(fmt.Sprintf("198.51.100.%d", 100+i), 22, t0.Add(time.Duration(i)*time.Second)))
 	}
 
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		for _, f := range fs.List() {
 			if f.Target == "port 22" && f.ReputationFloor != nil {

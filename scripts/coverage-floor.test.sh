@@ -144,8 +144,17 @@ $(block internal/ok 79 21)" \
 $clean_floor
   internal/ok: 79"
 
+# #1775: coverage:go adds up five chunks, so a package dropped from its chunk's
+# list would leave the profile without a word.
+expect 1 "a package with a floor but no coverage in the profile is caught" \
+"mode: set
+$clean_block" \
+"floors:
+$clean_floor
+  internal/gone: 80"
+
 # #1290: postgres-floors:, the second section test:postgres checks instead
-# of test:go. Four cases, one per rule the build notes name.
+# of coverage:go. Four cases, one per rule the build notes name.
 
 expect 0 "default mode skips packages listed under postgres-floors, even ones that would otherwise fail" \
 "mode: set

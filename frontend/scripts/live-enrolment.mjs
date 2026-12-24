@@ -203,8 +203,12 @@ const enrolBlockLine = `/log info "mikroview-enrol ${token}"`
 check(blockLines[0] === '{' && blockLines.at(-1) === '}', 'the block is wrapped whole in { ... } (#1589)')
 check(blockLines[1] === '# 1 · Trust the certificate', 'the certificate section is numbered first, inside the braces')
 const enrolAt = blockLines.indexOf(enrolBlockLine)
+const step2At = blockLines.findIndex((l) => l.startsWith('# 2 '))
+// Push and backup are both No in this walk, so the logs part is the last
+// one and runs to the closing brace.
+check(!blockLines.some((l) => l.startsWith('# 3 ')), 'the block has two parts and no third')
 check(
-  enrolAt > blockLines.findIndex((l) => l.startsWith('# 2 ')) && enrolAt < blockLines.length - 1,
+  step2At >= 0 && enrolAt > step2At && enrolAt < blockLines.length - 1,
   'and the enrol line, with the minted token, is in the logs part, inside the braces',
 )
 // The Paste-stage hint (#1585) names both parts, in order, and no longer

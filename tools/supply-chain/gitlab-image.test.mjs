@@ -325,9 +325,9 @@ describe("publish:channel head check", () => {
   it("publishes when the exact ref is this commit and nothing else matches", () => {
     assert.deepEqual(run(`${SHA}\trefs/heads/preview\n`), { status: 0, published: true });
   });
-  it("refuses when the exact ref is at a different commit", () => {
+  it("publishes nothing, but passes, when the exact ref is at a different commit (#1578)", () => {
     const r = run(`${OTHER}\trefs/heads/preview\n${SHA}\trefs/heads/zz/refs/heads/preview\n`);
-    assert.deepEqual(r, { status: 1, published: false });
+    assert.deepEqual(r, { status: 0, published: false });
   });
   it("refuses when the exact ref is missing", () => {
     const r = run(`${SHA}\trefs/heads/zz/refs/heads/preview\n`);

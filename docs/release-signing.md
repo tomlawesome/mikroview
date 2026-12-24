@@ -57,9 +57,11 @@ Preview images are signed as well as releases (owner, #1472).
 `publish:channel` holds the `publish-channel` resource group, so two
 publishing pipelines never retag at once. GitLab does not run that group's
 jobs in pipeline order, so a preview push also checks that its commit is still
-`preview`'s head (`git ls-remote`) and fails, publishing nothing, when a newer
-push has superseded it. That is how an older pipeline is kept from rolling
-`:preview` back. Tags skip the check: a tag names one commit for good.
+`preview`'s head (`git ls-remote`). When a newer push has superseded it, the
+job leaves `:preview` alone and still passes, so `publish:ghcr` runs and copies
+`preview-<short7>`, which GitHub is waiting for. If the head cannot be read,
+the job fails and publishes nothing. That is how an older pipeline is kept from
+rolling `:preview` back. Tags skip the check: a tag names one commit for good.
 `latest` is not a GitLab registry tag: it stays GHCR's, moved by GitLab's `publish:ghcr` job on the highest
 release tag (below).
 
@@ -92,9 +94,11 @@ signing runner's read-only mount (#1569); there is no CI/CD variable. Then it:
    with `docker buildx imagetools create --prefer-index=false`, so the GHCR
    digest is the GitLab digest, under its immutable tag: `preview-<short7>`
    or `vX.Y.Z`. It is read back and must resolve to the recorded digest;
-3. signs the GHCR digest with the fenced key and attests the SPDX SBOM to it,
-   leaving an existing signature or attestation that verifies alone, as
-   `sign:release-digest` does in the GitLab registry;
+3. signs the GHCR digest with the fenced key, attests its
+   [build provenance](#build-provenance), then attests the SPDX SBOM. An
+   existing signature or SBOM attestation that verifies is left alone, as
+   `sign:release-digest` does in the GitLab registry. Existing provenance is
+   left alone only if it names this same commit and version;
 4. only then moves the floating tag, read back the same way: `preview` while
    the commit is still `preview`'s head, or `latest` when the tag is the
    highest `vX.Y.Z`. The job reads the head and the tag list with
@@ -107,8 +111,10 @@ Each waits, bounded at two hours, for `preview-<short7>` or `vX.Y.Z` to
 resolve on GHCR to one image manifest carrying its attestation; verifies on
 that GHCR digest, against `cosign.pub`, exactly one key-based signature
 (`scripts/verify-release-signature.sh`) and exactly one SPDX attestation,
-whose predicate becomes the SBOM GitHub attests; then attests provenance and
-that SBOM (`actions/attest`) and verifies both with `gh attestation verify`.
+whose predicate becomes the SBOM GitHub attests; checks that the digest was
+built from the commit it is running for (`scripts/verify-image-commit.sh`,
+below); then attests provenance and that SBOM (`actions/attest`) and verifies
+both with `gh attestation verify`.
 
 `countersign.yml` verifies the key-based signature and SBOM attestation on
 the GHCR digest, adds the keyless signature there and verifies it.
@@ -134,6 +140,50 @@ Owner steps, none of which an assistant can do:
 - check the registry cleanup policy keeps `sha-*` for 7 days and `v*` and
   `preview` for good, and keeps `sha256-[0-9a-f]{64}.*` (signatures and
   attestations) for as long as the digests they sign.
+
+## Build provenance
+
+A signature says GitLab signed a digest. It does not say which commit the
+digest came from, so a signed digest could be offered under another commit's
+or another release's tag (#1789). `publish:ghcr` therefore attests SLSA v1 build
+provenance to the GHCR digest with the same key
+(`cosign attest --type slsaprovenance1`). It says:
+
+- `buildDefinition.buildType`: the address of this section;
+- `buildDefinition.externalParameters`: `ref`, which is `refs/heads/preview`
+  or `refs/tags/vX.Y.Z`, and on a tag only, `version`, which is `vX.Y.Z`;
+- `buildDefinition.resolvedDependencies`: one entry, this repository
+  (`git+https://github.com/tomlawesome/mikroview`) with the full commit as
+  `gitCommit`;
+- `runDetails.builder.id`: the GitLab project.
+
+The order is signature, provenance, SBOM, floating tag. The GitHub workflows
+wait for the SBOM, so once they start checking, the provenance is there too.
+If the provenance cannot be attested, the job stops before the SBOM and the
+floating tag.
+
+Each build puts its commit in an image label, so two commits do not normally
+build the same digest. If they ever did, the digest would carry provenance for
+both. The check passes if one attestation has everything right by
+itself: this digest, this repository, this commit and this version. Without a
+version it accepts only provenance that carries none, so a release's evidence
+does not pass for a preview. It refuses if any verified attestation cannot be
+read.
+
+To run the check by hand, from a checkout of this repository (cosign and
+python3 needed):
+
+```sh
+# a preview
+scripts/verify-image-commit.sh ghcr.io/tomlawesome/mikroview@sha256:<digest> <40-hex commit>
+# a release
+scripts/verify-image-commit.sh ghcr.io/tomlawesome/mikroview@sha256:<digest> \
+  "$(git rev-parse 'vX.Y.Z^{commit}')" vX.Y.Z
+```
+
+An image published before this check existed (v0.9.0 and earlier) has no such
+provenance, so the script refuses it. Re-running its old GitHub workflow does
+not make this check: GitHub runs the workflow as it was at that commit.
 
 ## The signature goes in the transparency log
 

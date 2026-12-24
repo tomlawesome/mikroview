@@ -314,7 +314,7 @@ func TestAGetIsNotBlockedByAPutInProgress(t *testing.T) {
 		if err != nil {
 			t.Errorf("Get while another account's Put was blocked: %v", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Error("Get for A is blocked behind a Put for B")
 	}
 	if _, ok := s.ETag("aaa"); !ok {

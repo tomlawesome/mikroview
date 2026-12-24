@@ -209,7 +209,7 @@ type Registry struct {
 //
 // This comment used to justify the cap by UDP source spoofing. That is
 // no longer the shape of it: #189 removed every plaintext listener, and
-// syslog.ListenTLS is the only one left, so minting an entry now costs
+// syslog.ServeTLS is the only one left, so minting an entry now costs
 // a completed TCP+TLS handshake from the address in question -- an
 // attacker cannot forge arbitrary sources, only their own. What has not
 // changed is that it takes *no credentials*: the listener sets no

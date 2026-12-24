@@ -486,6 +486,8 @@
   // The height the move in progress is heading for; equals S when none
   // runs. A pan during a zoom keeps this, not the half-way S (#1625).
   let targetS = STOP_HEIGHT.city
+  // Where the running move will end; read only while `anim` is set.
+  let targetCentre: Pt = [0, 0]
   let centre = $state<Pt>([0, 0])
   let started = false
   let lastStop: Stop | null = null
@@ -552,6 +554,7 @@
   function moveCamera(toS: number, to: Pt) {
     const target = clampCentre(to, ground.bounds)
     targetS = toS
+    targetCentre = target
     if (anim !== null) cancelAnimationFrame(anim)
     anim = null
     if (reducedMotion() || typeof requestAnimationFrame !== 'function') {
@@ -775,7 +778,9 @@
     // stood before the first click, not to whichever subject you last
     // passed through.
     const savedS = stand ? stand.savedS : targetS
-    const savedCentre = stand ? stand.savedCentre : centre
+    // Mid-move, that is where the camera is heading, not the frame it
+    // happens to be on (#1756).
+    const savedCentre = stand ? stand.savedCentre : anim !== null ? targetCentre : centre
     stand = { ...subject, savedS, savedCentre }
     // Standing clears the port filter, exactly as it does on the flat
     // map (#1018's own rule, kept here by #1055). Two answers layered on
@@ -2638,6 +2643,10 @@
    * explaining why (round 49's item 7, ratified as drawn). */
   let declareBoth = $state(true)
   let declareBusy = $state(false)
+  /** The last refused declare or undeclare on the open card, in the
+   * server's words (#1784). It belongs to that card as it stands: another
+   * boundary, a pin or a cancel clears it. */
+  let wallRefused = $state<{ action: 'declare' | 'undeclare'; said: string } | null>(null)
 
   const openWall = $derived(pinnedWall ?? hoverWall)
   const wallPinned = $derived(pinnedWall !== null)
@@ -2711,7 +2720,6 @@
     // Pinned, the card opens the declare form with whatever reason is
     // already on record, so an existing declaration is edited rather
     // than silently replaced by an empty one.
-    coverageState.error = null
     declareReason = wallCard?.declaration?.reason ?? ''
     declareBoth = true
   }
@@ -2725,11 +2733,30 @@
     return declareBoth ? dirs.map((x) => x.edgeKey) : dirs.slice(0, 1).map((x) => x.edgeKey)
   }
 
+  const wallCardKey = $derived(wallCard?.gate.key)
+  $effect(() => {
+    void wallCardKey
+    void wallPinned
+    wallRefused = null
+  })
+
+  /** The card may have moved to another boundary while this was saving;
+   * the refusal is not that one's. */
+  function noteRefusal(action: 'declare' | 'undeclare', key: string) {
+    if (wallCard?.gate.key === key) wallRefused = { action, said: coverageState.error ?? '' }
+  }
+
   async function submitDeclaration() {
-    if (!declareReason.trim() || declareBusy) return
+    const c = wallCard
+    if (!c || !declareReason.trim() || declareBusy) return
     declareBusy = true
+    wallRefused = null
     let ok = true
-    for (const key of declareKeys()) ok = (await coverageState.declare(key, declareReason.trim())) && ok
+    for (const key of declareKeys()) {
+      if (await coverageState.declare(key, declareReason.trim())) continue
+      ok = false
+      noteRefusal('declare', c.gate.key)
+    }
     declareBusy = false
     if (ok) pinnedWall = null
   }
@@ -2738,8 +2765,13 @@
     const c = wallCard
     if (!c || declareBusy) return
     declareBusy = true
+    wallRefused = null
     let ok = true
-    for (const dir of c.gate.directions) if (coverageState.byKey.has(dir.edgeKey)) ok = (await coverageState.undeclare(dir.edgeKey)) && ok
+    for (const dir of c.gate.directions) {
+      if (!coverageState.byKey.has(dir.edgeKey) || (await coverageState.undeclare(dir.edgeKey))) continue
+      ok = false
+      noteRefusal('undeclare', c.gate.key)
+    }
     declareBusy = false
     if (ok) pinnedWall = null
   }
@@ -3917,7 +3949,7 @@
         {/each}
         {#each scene.portTallies as ch (ch.id)}
           <g transform="translate({ch.x} {ch.y})">
-            <rect x={R2(-ch.w / 2)} y="-9" width={ch.w} height="18" rx="9" fill="var(--city-label-fill)" fill-opacity="0.9" stroke="var(--hair, var(--border))" />
+            <rect x={R2(-ch.w / 2)} y="-9" width={ch.w} height="18" rx="9" fill="var(--city-label-fill)" fill-opacity="0.9" stroke="var(--border)" />
             <text x="0" y="3.5" text-anchor="middle" class="chip-t">{ch.t}</text>
           </g>
         {/each}
@@ -4316,15 +4348,20 @@
             <input type="checkbox" bind:checked={declareBoth} />
             both directions
           </label>
-          {#if coverageState.error}
-            <FailureLine verb="load" thing="the coverage" said={coverageState.error} />
-          {/if}
           <div class="btns">
             <button type="button" class="go" disabled={declareBusy || !declareReason.trim()} onclick={submitDeclaration}>Declare</button>
             <button type="button" class="no" onclick={() => (pinnedWall = null)}>cancel</button>
             <span class="who">as {authState.username}</span>
           </div>
         </div>
+      {/if}
+
+      {#if wallRefused}
+        <FailureLine
+          verb={wallRefused.action}
+          thing={wallRefused.action === 'declare' ? 'this boundary quiet' : 'this boundary'}
+          said={wallRefused.said}
+        />
       {/if}
 
       <div class="acts">
@@ -5160,7 +5197,7 @@
   .bcard table.off th,
   .bcard table.ports th {
     padding: var(--space-2) var(--space-4) var(--space-2) 0;
-    border-bottom: var(--stroke-1) solid var(--hair, var(--border));
+    border-bottom: var(--stroke-1) solid var(--border);
     color: var(--fg-dim);
     font-weight: 600;
     letter-spacing: var(--tracking-04);
@@ -5230,7 +5267,7 @@
   .bcard .allof {
     margin-top: var(--space-6);
     padding-top: var(--space-6);
-    border-top: var(--stroke-1) solid var(--hair, var(--border));
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   .bcard .linkact.all {
@@ -5266,7 +5303,7 @@
     gap: var(--space-12);
     margin-top: var(--space-8);
     padding-top: var(--space-7);
-    border-top: var(--stroke-1) solid var(--hair, var(--border));
+    border-top: var(--stroke-1) solid var(--border);
     flex-wrap: wrap;
   }
 
@@ -5712,7 +5749,7 @@
     font: var(--text-100)/1.55 var(--font-mono);
     color: var(--accept);
     background: var(--city-label-fill);
-    border: var(--stroke-1) solid var(--hair, var(--border));
+    border: var(--stroke-1) solid var(--border);
     border-radius: var(--radius-7);
     padding: var(--space-7) var(--space-9);
     /* Wraps within the composer's fixed 300px width, the same as the 2D

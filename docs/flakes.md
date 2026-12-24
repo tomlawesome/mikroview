@@ -42,6 +42,7 @@ above still applies to them.
 ## City.pan1625 test fails under a loaded host
 
 - 2026-12-13 · 5a48aca9e · local `npm test`, load average about 43 · both fail; each passes alone.
+- 2026-12-23 · chore/gauntlet-0.4.11 · local full `npx vitest run`, load average about 47 · the Shift+arrow case timed out at 5 s; the file passed alone straight after.
 
 ## live-preferences-roam: a 401 on `/api/events` during sign-out counts as a console error (#1640)
 
@@ -61,6 +62,7 @@ above still applies to them.
 ## EngineRoom.adminPassword.svelte.test.ts: a test passes vitest's 5 s limit on a loaded host
 
 - 2026-12-08 · c76af36ed (design/1486-home-networks) · local `npx vitest run` on the workstation, load 33 to 42 · one test timed out at 5 s. It passed alone and in the next full run on the same code.
+- 2026-12-23 · chore/gauntlet-0.4.11 · local full `npx vitest run`, load average about 47 · the same limit, in `EngineRoom.tokenPassword.svelte.test.ts` ("an api key is created with the typed password"); passed alone straight after.
 
 ## Wizard.svelte.test.ts: "on the way out, the bar gives up its wordmark" waits past waitFor's 1 s for the live page
 
@@ -117,19 +119,9 @@ above still applies to them.
 
 - 2026-12-04 · ea2a6ed5 (batch-a into dev MR !1363) · pipeline 6419, `gate:scenarios 3/4` retry (job 77484), chromium · `live-journey.mjs:99 locator.waitFor: Timeout 30000ms exceeded … waiting for locator('.page.wiz') to be detached`; the page stayed as `.page.wiz.live`. The first run on the same commit (job 77384) passed it. First sighting.
 
-## live-waterfall: the cap band has no carriers on first read
-
-- 2026-12-08 · cb1023fe (chore/1525-live-helpers) · local `scripts/gate-local.sh --shards 4`, Chromium, shard 4/4 · `at most 8 carriers render per band -- got 0`. `live-waterfall.mjs` waits for the `ether6 → bridge6` band and then counts its `.carrier-hit` marks once, with no wait for the marks themselves. Passed in the next full run, at e0a1a00b, which changes only `live-engine-room.mjs`.
-- 2026-12-15 · c776d882 (dev, v0.8.0 promotion !1424) · pipeline of !1424, job 90235 · the same count taken once with no wait for the marks, now on Firefox. Second sighting; fixed on fix/v080-engine-scenarios (#1735).
-
 ## CityHosts.test.ts: "dismisses a host through the register, with no reason needed" times out (20 s)
 
 - 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `test:frontend` (job 88187) · `Test timed out in 20000ms` (CityHosts.test.ts:435); 1 of 5,559 failed, the run took 1,004 s on a host at load about 37 on 32 cores. Both retries (jobs 88343 and 88357) passed it on the same commit. First sighting.
-
-## security:gitleaks: the scan runs past the job's 5 minute cap
-
-- 2026-12-13 · 52a315f2f (batch-a into dev MR !1413) · pipeline 7408, `security:gitleaks` (jobs 88201 and its retry 88344) · `execution took longer than 5m0s` after `no leaks found`: the scan took 3m38s, twice pipeline 7400's 1m48s on more history, plus about 2 minutes of job setup. The runner host's load was about 37 on 32 cores. The second retry (job 88358) passed in 115 s. First sighting.
-- 2026-12-19 · 39053d55f (fix/v090-audit, MR !1437) · pipeline 7822, `security:gitleaks` (job 93392) · `execution took longer than 5m0s` after `no leaks found` again: the scan itself took 2m46s over 3,851 commits, and fetching the sources took 1m53s before it, so the job's own clock ran out although the scan finished cleanly. Passed on retry (job 93550). Second sighting. The cap counts setup, so a slow fetch alone can fail a scan that passed.
 
 ## live-smoke: the live table does not refill (5 s) after the rule filter is cleared
 
@@ -160,3 +152,12 @@ against a limit of 18, so the limit is tighter than the spread the author
 already observed.
 
 - 2026-12-20 · 66f1cc53f (batch-a into dev, MR !1445) · pipeline 7889, `test:frontend:no-pack` (job 94294) · `AssertionError: expected 18.030211461519762 to be less than 18` at `src/components/LiveTable.svelte.test.ts:374`, over by 0.17 per cent. The other 6,253 tests passed. Passed on retry (job 94320) on the same commit. First sighting of this symptom.
+
+## blocklist_test.go: `TestSearchRangesIsFastAtCap` growth ratio over its limit
+
+- 2026-12-23 · feature/1657-sealing, local full Go run · no job · `per-lookup cost grew 15.9x from a 1000-entry table (34.026559ms) to a 100000-entry table (539.531019ms), want under 10x` at `internal/blocklist/blocklist_test.go:428`, on a busy host. Passed alone straight after, and in the next full run. Nothing in `internal/blocklist` changes on that branch. First sighting; the two timings run one after the other, so load arriving between them inflates only the second.
+- 2026-12-23 · chore/gauntlet-0.4.11, local full Go run · no job · same line, `grew 14.8x from a 1000-entry table (34.627424ms) to a 100000-entry table (512.649447ms), want under 10x`, on a busy host. Passed alone five times straight after. Nothing in `internal/blocklist` changes on that branch. Second sighting.
+
+## tokenRefs.test.ts: "reads every var() against a declared name" passes vitest's 5 s limit on a loaded host
+
+- 2026-12-23 · chore/gauntlet-0.4.11 · local full `npx vitest run`, load average about 47 · timed out at 5 s; passed alone straight after. First sighting.

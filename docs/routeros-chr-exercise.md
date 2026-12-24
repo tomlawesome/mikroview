@@ -127,7 +127,8 @@ Both already exist:
    merge request through GitLab's own API. It is read once from the
    job's environment and never written to disk, the same pattern
    `sync:mirror-to-github` already uses for its own token in
-   `.gitlab-ci.yml`.
+   `.gitlab-ci.yml`. Its Environment scope may be `chr-bot`, which this job
+   and `chr-watch:run` declare, and no other (#1798).
 
 The daily `chr-watch:run` job (above) needs one more, not yet created:
 

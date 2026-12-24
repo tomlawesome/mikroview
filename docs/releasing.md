@@ -25,7 +25,8 @@ Words this guide uses:
    checked off on the promote issue. Moving an issue out is the owner's call.
 2. On the open batch, before the audit freezes it: set `VERSION` to `X.Y.Z`
    and the `written-by:` line in `deploy/config.example.yaml` to match (a
-   Go test refuses a mismatch), and refresh the release surfaces. Read `README.md` (its claims and screenshots),
+   Go test refuses a mismatch), set `info.version` in `docs/api/openapi.yaml` to
+   the same version, and refresh the release surfaces. Read `README.md` (its claims and screenshots),
    `site/index.html`, `SECURITY.md` and `docs/development.md` against the
    changelog; recapture any `docs/screenshots/*.png` whose components changed,
    from a seeded demo of this version; if the wizard's router commands
@@ -49,7 +50,7 @@ Words this guide uses:
    and run the readiness check for `preview` (below) on `dev`.
 5. Promote `dev` to `preview`: open the merge request only when the readiness
    check ends "Ready". Its pipeline runs `release_readiness` first, then the
-   preview bar (all three browser engines, `perf:promotion`, the upgrade-fixture
+   preview bar (the browser gate, `perf:promotion`, the upgrade-fixture
    recorder). The owner approves; merge it when the pipeline is green.
 6. Check the preview was published. The push pipeline on `preview` must pass
    `publish:image`, `sign:release-digest`, `publish:channel` and

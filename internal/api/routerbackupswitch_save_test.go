@@ -500,6 +500,12 @@ func TestRouterBackupSwitchOpenAndCloseAtOnceLeaveLiveAndStoredInAgreement(t *te
 	}
 }
 
+// switchHangGuard bounds the waits below for a step that first queues for a
+// password re-check (gauntlet's four hash slots, shared with every other
+// test). A busy runner has taken over 30 s for it, so this only catches a
+// hang, never a slow run.
+const switchHangGuard = 3 * time.Minute
+
 // gatedSwitch opens, then holds Start there until a Stop has been and gone,
 // or gives up waiting for one after a second.
 type gatedSwitch struct {
@@ -543,7 +549,7 @@ func TestRouterBackupSwitchCloseDuringAnOpenWaitsForIt(t *testing.T) {
 			select {
 			case <-sw.opened:
 				putRouterBackupSwitch(t, admin, ts, false, "")
-			case <-time.After(30 * time.Second):
+			case <-time.After(switchHangGuard):
 				t.Error("the open never reached the switch")
 			}
 		},
@@ -573,8 +579,8 @@ func (n *slowNotifier) SendNotice(string, string) error {
 // A mail server that does not answer must not stop another admin moving the
 // switch.
 //
-// Not parallel (#1698): its 10 s wait covers a password re-check, which
-// queues for gauntlet's four hash slots behind every parallel test's.
+// Not parallel (#1698): its wait covers a password re-check, which queues
+// for gauntlet's four hash slots behind every parallel test's.
 func TestRouterBackupSwitchIsNotHeldWhileAnEmailIsSent(t *testing.T) {
 	sw := &fakeRouterBackupSwitch{port: "47022"}
 	s, _, ts, admin, _ := failableSwitchServer(t, sw)
@@ -591,7 +597,7 @@ func TestRouterBackupSwitchIsNotHeldWhileAnEmailIsSent(t *testing.T) {
 		}()
 		select {
 		case <-n.sending:
-		case <-time.After(10 * time.Second):
+		case <-time.After(switchHangGuard):
 			t.Errorf("a change to open=%v did not get as far as its email", open)
 		}
 	}

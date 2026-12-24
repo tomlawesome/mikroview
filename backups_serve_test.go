@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"log/slog"
@@ -17,6 +18,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/tomlawesome/gauntlet"
+	gpersist "github.com/tomlawesome/gauntlet/persist"
 
 	"github.com/tomlawesome/mikroview/internal/backupvault"
 	"github.com/tomlawesome/mikroview/internal/persist"
@@ -282,7 +284,7 @@ func TestBackupRuntimeStopRefusesAnUploadOnALoggedInConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tokens, err := gauntlet.OpenTokenStore(persist.NewFileBackend(filepath.Join(t.TempDir(), "tokens.json")),
+	tokens, err := gauntlet.OpenTokenStore(sealedTokensBackend(t, persist.NewFileBackend(filepath.Join(t.TempDir(), "tokens.json"))),
 		gauntlet.TokenOptions{Kinds: []gauntlet.TokenKind{gauntlet.TokenKindAPI, gauntlet.TokenKindIngest}})
 	if err != nil {
 		t.Fatal(err)
@@ -341,4 +343,15 @@ func TestBackupRuntimeStopRefusesAnUploadOnALoggedInConnection(t *testing.T) {
 	if got := len(vault.Generations("rb5009")); got != 0 {
 		t.Errorf("%d generations stored after the box closed, want 0", got)
 	}
+}
+
+// sealedTokensBackend seals a token-store backend under a test key:
+// gauntlet refuses a token store that holds its document in the clear.
+func sealedTokensBackend(t *testing.T, inner gpersist.Backend) gpersist.Backend {
+	t.Helper()
+	b, err := gpersist.Encrypt(inner, bytes.Repeat([]byte("k"), gpersist.MinKeyBytes), gpersist.EncryptOptions{Label: "tokens"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }

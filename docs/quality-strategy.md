@@ -58,7 +58,7 @@ not stop at the first red job.
 | `gate:scenarios 1/4` … `4/4`                         | the Go tree, `frontend/`, `scripts/`, `.gitlab-ci.yml`, `Makefile`, `live-check.Dockerfile`, `deploy/`, `internal/`, `THIRD-PARTY-NOTICES.md` (#1391) -- own shard's scripts content-hashed, other listed scenarios by name only (#1350) |
 | `gate:image`, `test:container`, `test:postgres`      | the above, plus `Dockerfile` |
 | `test:install-line`                                  | the above, plus `install.sh` (#1242 -- root-level, so none of the other lists' globs see it) |
-| `test:go`, `test:frontend`                           | not covered -- already cheap enough (#1066) |
+| the five `test:go:*` chunks, `coverage:go`, `test:frontend` | not covered -- already cheap enough (#1066) |
 
 Each `gate:scenarios` shard's hash is name-aware (#1350): shared inputs
 (`SCENARIOS_PATHS`, minus every scenario script) content-hashed, that
@@ -90,6 +90,28 @@ marks `theme`), Chromium only, on `dev` -> `preview` merge requests and `dev`
 landings. Its Firefox and WebKit copies went with the 2026-12-18 ruling. The
 jobs set `MV_THEME_LEG: pack` and name no theme. They have no `JOB_INPUTS`
 entry, so they never reuse an earlier pass.
+
+The pack check tries a packed theme pack that is not released yet
+(#1794): the pack's own pipeline runs `scripts/pack-check.sh` against a pinned
+commit of this repository. No pipeline here is started by another project and
+no job or rule here changes for it. The script takes a mode and a folder
+holding `engine.tgz`, `mikroview.tgz` and `manifest.json`. `quick` installs
+with the lock, puts the packed files over the locked ones
+(`scripts/pack-override.mjs install`), type checks, runs the skin's app tests
+at the packed commit (`MV_SKIN_REF`) and builds. `scenarios` installs the same
+way, names the quarantined scenarios it skips, and runs `make live-check` with
+`MV_SCENARIOS=pack` and `MV_SHARD=1/1`: the pack's own scenarios only, and a
+run that drives none exits non-zero. Both end with `pack-override.mjs verify`,
+which compares the installed files with the packed ones, so a run never passes
+on the published pack. The script sets `GOFLAGS`, `GOPRIVATE` and
+`GLASS_REQUIRED` as `.gitlab-ci.yml` does, writes the registry npmrc when
+`CI_JOB_TOKEN` is set, reads no other CI variable and uses no cache. By hand:
+
+```sh
+export PACK_NPM_REGISTRY=<the pack registry, as in .gitlab-ci.yml>
+scripts/pack-check.sh quick "$DIR"
+scripts/pack-check.sh scenarios "$DIR"
+```
 
 On a hash mismatch, if the evidence being compared against names a
 `commit` (added by #1350), the gate prints `git diff --name-only <that
@@ -139,7 +161,8 @@ and `README.md` together.
 Four jobs stay outside the lane on purpose, and each says so in a comment
 where it is defined:
 
-- `test:go` -- five tests read and assert on `docs/configuration.md`.
+- the five `test:go:*` chunks (`ci/chunks-jobs.yml`, #1775) -- five tests
+  read and assert on `docs/configuration.md`.
 - `test:build-checks` -- runs the markdown anchor and link check.
 - `security:gitleaks` -- a secret pastes into prose as easily as into code.
 - `gate:image` -- near-free when `live-check.Dockerfile` is unchanged, and
@@ -160,8 +183,8 @@ skipping one that did costs a green pipeline that tested nothing.
 
 ## Upgrade fixtures (`testdata/upgrade/`, #1239, #1247)
 
-Two jobs open real recordings before running their tests. `test:go`
-opens one recorded data directory per released version; `test:postgres`
+Two jobs open real recordings before running their tests. `test:go:storage`
+(which fails if the fetch left none) opens one recorded data directory per released version; `test:postgres`
 restores one `pg_dump` per *schema* version into its own fresh database
 and opens that. See `internal/persist/upgrade_test.go`,
 `internal/persist/upgrade_postgres_test.go` and `docs/upgrades.md`, "How
@@ -190,7 +213,7 @@ What lives where:
 - `scripts/fetch-upgrade-fixtures.sh` -- downloads every version with a
   committed manifest *and* every version the registry holds, skipping a
   file already present. A missing Postgres dump is expected and logged,
-  not a failure. `test:go` and `test:postgres` both run it first.
+  not a failure. `test:go:storage` and `test:postgres` both run it first.
 - `scripts/record-upgrade-fixture.sh [--postgres] <version>` -- the other
   half: boots the released image, drives
   `scripts/upgrade-fixture-session.py` against its own API, and keeps

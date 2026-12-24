@@ -16,15 +16,75 @@ rewritten.
 
 ## [Unreleased]
 
+### Added
+
+- **You can check which commit an image was built from** (#1789). Every image
+  published to GHCR after v0.9.0 carries signed build provenance naming its
+  commit and, for a release, its version, and GitHub attests nothing until it
+  matches. v0.9.0 and earlier images have none, so the check refuses them.
+  [docs/install.md](docs/install.md) has the command.
+
 ### Changed
 
 - **The Glass theme moves to its version 0.3.0** (#492). There are 36
   backgrounds to pick from, in four groups you open one at a time: Dark, Mid,
   Light and Yours. Scrolling is smoother, and the picker shows its pictures
   again. The built-in look is unchanged.
+- **Sign-in library moves to gauntlet v0.4.11** (#1657). Passkeys work when
+  `publicUrl` is written with capitals or an explicit `:443`. A `publicUrl`
+  whose host is a single word, such as `https://nas`, no longer stops the
+  start unless `auth.adminPasskey` is `required` or an account already holds a
+  passkey: passkeys are off, and the log and the passkey panel say why. A
+  password stored at an older, cheaper hashing cost is strengthened the next
+  time its owner signs in. **On Postgres, take a `pg_dump` before you upgrade
+  if you may want to go back:** the first start rewrites the four sign-in
+  stores (accounts, API tokens, sign-in history and recovery keys) in a newer
+  sealed format (#1807), and an earlier release refuses to start on them. The
+  log has one line for each. This runs last, after the ports are open, so most
+  refused starts come before it. A refused start can still have converted some
+  of them, so go back with the `pg_dump` even then.
 
 ### Fixed
 
+- **A large background picture can be uploaded over a slow connection**
+  (#1800). The server gave every request 15 seconds, which a full-size picture
+  needs about 2.2 Mbit/s to meet. Uploading a background picture now gets 120
+  seconds to send and 120 more to be answered, once you are signed in. Every
+  other route keeps its own limit: 15 seconds, or 60 seconds to reply for
+  the password routes.
+- **A flag from your own detection shows the detection's name** (#1799). The
+  Docket, its filter and sorting, the Fall, the engine room's chips and the
+  audit log showed the detection's 32-character id. A flag whose detection has
+  since been deleted reads "Deleted detection".
+- **The trace list is no longer covered by the map's dials** (#1801). With a
+  trace open on the map, a dial lay over the list's top right corner and took
+  the clicks there.
+- **The zones pane follows at once when a trace opens or closes** (#1805). In
+  a theme that draws a pane behind the zones, closing a trace left the pane too
+  low for a few seconds.
+- **Escape on the city map returns to the right place** (#1756). Pressing
+  Enter, or clicking, while the map was still moving made Escape come back to
+  a spot partway through that move. It now returns to where the map was
+  heading.
+- **Two failure messages say what failed** (#1784). When marking a boundary
+  as quiet on purpose is refused, or taking that mark off, the map and the
+  city now name the action. The city used to say nothing at all when taking
+  it off was refused.
+- **"Not now" on the setup wizard's blocking step** (#1784) no longer shows
+  the step as skipped when the choice could not be saved. It says so and lets
+  you try again.
+- **Signing out finishes even if its animation fails** (#1606). A fault in
+  the effect could leave the page covered.
+- **The setup wizard no longer says the router is still trying** (#1606) once
+  the three minutes it tries for have passed.
+- **The block to copy stays readable in a narrower window** (#1793). On
+  "Block known-bad addresses", in the setup wizard and on the blocklist page,
+  a window about 1024 wide squeezed it to a sliver. The two columns now stack
+  there.
+- **The Copy buttons on that step say whether the copy worked** (#1795), as
+  the wizard's other steps do. With no key made yet, the one in the footer
+  also brings the prompt for it into view: without a key the block has no
+  push part.
 - **The Glass background controls work again after a server that never
   answers** (#492). Saving, removing or reading your own picture now gives up
   after a minute at most, where the controls used to stay locked until you
@@ -39,6 +99,9 @@ rewritten.
   drawn background you pick from, panes that bend what is behind them, a dock
   that tucks away when you are not using it, and your own background picture
   if you would rather. The built-in look is unchanged and stays the default.
+  A build from the public source does not include the theme package: it
+  offers the built-in look alone and fetches nothing of a theme it does not
+  have.
 
   The theme is not part of MikroView. It is a separate package the release
   bundles, under its own licence, so nothing about it is covered by
@@ -49,8 +112,19 @@ rewritten.
   rough edge: under this theme the line-detail panel stutters briefly as it
   opens and closes, where the built-in look does not (#1758).
 
-- **A background picture of your own** (#1684, #1685). Upload one in
-  Settings; it is stored per account and served from `/api/me/background`.
+- **A background picture of your own** (#1684, #1685). MikroView stores one
+  picture per account and serves it from `/api/me/background`. The upload
+  control in Settings comes with the Glass theme. A build from the public
+  source has no such control; there, a picture is set by sending a `PUT` to
+  that address.
+
+- **Backups carry each account's background picture** (#1684). `-backup` now
+  writes every account's picture into the backup file, and `-restore` puts
+  them back. A backup file therefore holds uploaded images: it is larger,
+  and more sensitive. A picture that is damaged or
+  unreadable is left out of the backup with a warning naming its account. A
+  deleted account's picture is deleted with it, and any left behind are
+  removed at the next start.
 
 ### Changed
 
@@ -95,13 +169,6 @@ rewritten.
 
 ### Added
 
-- **Themes can arrive as a package** (#1692, #1765). Settings offers Atlas II
-  and whatever theme pack the build has installed, each applying at once with
-  no reload; a pack brings its own screens, its own controls under Theme and
-  its own places dock, and keeps your choice and your background picture with
-  your account. A build from the public source installs no pack, offers Atlas
-  II alone, and fetches nothing of a theme it does not have. Atlas II stays
-  the default.
 - **Firewall and port-forward rules scoped by `in-interface-list` are now judged
   by the doors panel** (#1548). The push carries `/interface/list/member`
   (re-paste the script to send it). A rule whose list holds the WAN interface
@@ -204,6 +271,12 @@ rewritten.
   to open a router-backup drop box that is already open, or to close one that
   is already closed, no longer adds a second audit entry or sends a second
   email. Opening still asks for your password.
+
+- **A flag verdict can now be refused while saves are failing** (#1705). A
+  verdict that also changes what the watchlist permits saves its two parts in
+  order, so a power cut cannot leave permitted destinations that no flag
+  records. If an earlier verdict still could not be saved, the next one answers
+  503 and changes nothing; try again once the disk is writable.
 
 ### Removed
 

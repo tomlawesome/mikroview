@@ -23,6 +23,23 @@ class Loader(yaml.SafeLoader):
 Loader.add_constructor("!reference", lambda l, n: {"__ref__": l.construct_sequence(n)})
 doc = yaml.load(open(ci_path), Loader)
 
+# Jobs may live in a file the main one brings in with a local `include:`
+# (#1775: ci/chunks-jobs.yml). Merge those in, the main file winning, so that
+# no check below goes quiet because a job moved.
+def merge_local_includes(d, root):
+    inc = d.get("include", [])
+    inc = [inc] if isinstance(inc, (str, dict)) else (inc or [])
+    for i in inc:
+        loc = i if isinstance(i, str) else (i.get("local") if isinstance(i, dict) else None)
+        if not loc or loc.startswith("http"):
+            continue
+        sub = yaml.load(open(os.path.join(root, loc.lstrip("/"))), Loader) or {}
+        merge_local_includes(sub, root)
+        for k, v in sub.items():
+            if k != "include" and k not in d:
+                d[k] = v
+merge_local_includes(doc, os.path.dirname(os.path.abspath(ci_path)))
+
 # The included agent-infra templates cannot be fetched in CI, so their rules
 # are copied here, pinned by the include refs checked below. When a local
 # agent-infra clone exists the copies are checked against the real files.
@@ -121,6 +138,12 @@ def job(name):
         j = merged
     return j
 
+# #1797: the secret scan reads the whole history, and its limit counts the
+# fetch too. The 5 minutes it would inherit failed clean scans on a busy runner.
+check(job("security:gitleaks").get("timeout") == "15m", "the secret scan has 15 minutes, not the landing check's 5",
+      "got %s" % job("security:gitleaks").get("timeout"))
+check(str(job("security:gitleaks").get("variables", {}).get("GIT_DEPTH")) == "0", "the secret scan still reads the whole history")
+
 # ---- evaluating rules -------------------------------------------------------
 def make_eval(vars_):
     def V(n):
@@ -167,7 +190,8 @@ jobs = [k for k, v in doc.items() if isinstance(v, dict) and not k.startswith(".
         and k not in ("default", "workflow", "variables") and ("script" in job(k) or "trigger" in job(k) or "extends" in job(k))]
 
 CHEAP = ["test:build-checks"]
-HEAVY = ["test:go", "test:postgres", "test:frontend", "security:fuzz",
+HEAVY = ["test:go:authe2e", "test:go:api", "test:go:storage", "test:go:app", "test:go:repo", "coverage:go",
+         "test:postgres", "test:frontend", "security:fuzz",
          "gate:scripts", "gate:scenarios", "gate:scenarios:quarantined",
          # skipped on purpose: they need the built image (plan, 2026-11-20)
          "build:image", "gate:image", "test:install-line", "security:trivy-image", "test:container"]
@@ -188,6 +212,35 @@ for target in ("batch-a", "batch-b"):
         for n in running:
             check("needs" in job(n), "%s %s has explicit needs:" % (tag, n),
                   "no needs: key, so it waits for every earlier stage")
+
+# ai/mikroview#1794 (item 6): no pipeline another project starts. No job, workflow
+# rule or job rule here mentions one: not the `pipeline` or `parent_pipeline`
+# source, not an upstream project or pipeline variable, not a `trigger:` job, and
+# no job or template left over from the retired pack-check pipeline.
+import json
+# The text searched is json.dumps output, where a double quote inside a rule is
+# written \" , so each quote is matched with an optional backslash before it.
+Q = r'\\?["\']'
+FOREIGN = re.compile(r'CI_UPSTREAM|CI_PIPELINE_SOURCE\s*(==|!=|=~)\s*(' + Q + r')?/?(parent_)?pipeline\b|' + Q + r'(parent_)?pipeline' + Q + r'\s*(==|!=)|pack-check:|\.pack-check\b|\.pack_check_job')
+for rule, caught in (
+    ('$CI_PIPELINE_SOURCE == "pipeline"', True),
+    ("$CI_PIPELINE_SOURCE == 'pipeline'", True),
+    ('"pipeline" == $CI_PIPELINE_SOURCE', True),
+    ('$CI_PIPELINE_SOURCE == "parent_pipeline"', True),
+    ('$CI_PIPELINE_SOURCE == "push"', False),
+    ('$CI_PIPELINE_SOURCE == "merge_request_event"', False),
+):
+    check(bool(FOREIGN.search(json.dumps({"rules": [{"if": rule}]}))) == caught,
+          "the foreign-pipeline pattern %s: %s" % ("catches" if caught else "ignores", rule))
+def mentions(label, node):
+    hit = FOREIGN.search(json.dumps(node, default=str))
+    check(not hit, "%s names no pipeline another project started" % label, hit.group(0) if hit else "")
+mentions("the workflow rules", doc.get("workflow", {}))
+for n, v in doc.items():
+    if isinstance(v, dict) and n not in ("variables", "workflow", "default"):
+        mentions("%s (rules, needs and the rest of the job)" % n, v)
+        check("trigger" not in v, "%s is not a trigger job" % n)
+check(not any(re.match(r"\.?pack[-_]check", str(k)) for k in doc), "no job or template is named for pack-check")
 
 sys.exit(1 if fails else 0)
 PY

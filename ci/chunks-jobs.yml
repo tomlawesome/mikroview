@@ -1,0 +1,139 @@
+# The five Go test chunks (#1775), brought in by .gitlab-ci.yml's local include.
+# ci/chunks-manifest.yml says which packages each one runs; scripts/ci-chunks.test.sh
+# (lint:script-tests) fails when a Go package is in no chunk, in two, or when a
+# job's GO_PACKAGES differ from the manifest. coverage:go (in .gitlab-ci.yml)
+# merges the chunks' profiles and runs the coverage floor. YAML anchors do not
+# cross files, so what the jobs share is the hidden jobs below, reached by
+# `extends` and `!reference`; what they take from .gitlab-ci.yml
+# (.dev_or_mr_heavy, .upgrade_fixtures_cache) is named with `!reference`.
+
+.go-chunk:
+  stage: test
+  # Longer than the -timeout below, so a hang is reported by Go, with stacks.
+  timeout: 60m
+  # Stays on big: the whole suite peaked at ~7.2 GB, over the light lane's 6 GB cap.
+  image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
+  tags: [big]
+  # Not gated by #1038, and must not be: tests read docs/configuration.md and
+  # assert on its contents, so a prose edit can fail a chunk for real. Skipped
+  # on a merge into batch-a/batch-b (batch intake), as test:go was.
+  rules: !reference [.dev_or_mr_heavy, rules]
+  # Starts at once, not after the lint stage (#1537); waits only for the
+  # release-readiness check where a pipeline has one.
+  needs:
+    - {job: release_readiness, optional: true}
+  variables:
+    # What a chunk adds before `go test` in the su line below; empty here.
+    GO_TEST_ENV: ""
+  # The runner reuses its build directory between pipelines, so leaving the
+  # checkout owned by ci-test hands the next pipeline's root-run jobs a
+  # repository git will not touch. Give it back (#908).
+  after_script:
+    - chown -R root:root "$CI_PROJECT_DIR" || true
+  artifacts:
+    expire_in: 1 week
+  # GitLab's docker executor runs this container as root; GitHub's ci.yml runs
+  # the same tests as an unprivileged user. Tests that chmod a directory
+  # unwritable and expect a real permission error fail as root (CAP_DAC_OVERRIDE),
+  # not because the code is wrong. So `go test` runs as uid 10001, matching
+  # mikroview's own posture (docs/decisions/gitlab-ci-root-in-container-test-failure.md).
+  script:
+    - useradd -m -u 10001 ci-test
+    - chown -R ci-test:ci-test "$CI_PROJECT_DIR"
+    # #1783: the Go tests scripts/quarantine.txt names are left out here and run
+    # in gate:scenarios:quarantined. Set and exported in two steps, so a bad
+    # line in that file fails the job.
+    - GO_QUARANTINE=$(scripts/quarantine-args.sh go)
+    - export GO_QUARANTINE
+    # -timeout is per package and only there to catch a hang; 40m, not 20m,
+    # because internal/authe2e's tests really wait out idle limits (724-977 s
+    # on passes, twice 20m on a busy runner). -parallel 8 (#1739), not one per
+    # CPU: 32 tests at once in one package under -race starved tests in other
+    # packages past their time limits. -count=1: never a cached result.
+    # The profile is coverage-<chunk>.out; coverage:go merges them.
+    - |
+      su ci-test -c "cd '$CI_PROJECT_DIR' && HOME=/home/ci-test $GO_TEST_ENV go test $GO_PACKAGES -race -parallel 8 -timeout 40m -count=1 -coverprofile=coverage-${CI_JOB_NAME#test:go:}.out \$GO_QUARANTINE"
+
+# #1451: MIKROVIEW_COVERDIR (GO_TEST_ENV, below) makes every test that starts the
+# real program (internal/authe2e's binary, internal/api's `go run` of
+# scripts/routeroscommands) build it with -cover and leave its counts there;
+# covdata turns them into a text profile (https://go.dev/doc/build-cover) and
+# coverage:go adds it to the chunk's profile block by block. No counts at all
+# means the switch broke: fail, rather than call the unit tests the whole figure.
+.go-chunk-counts:
+  script:
+    - |
+      covdir="$CI_PROJECT_DIR/.coverdata/go"
+      if ! ls "$covdir"/covcounters.* >/dev/null 2>&1; then
+        echo "no coverage counts from the real program in $covdir (#1451)"
+        exit 1
+      fi
+      go tool covdata textfmt -i="$covdir" -o=coverage-program-${CI_JOB_NAME#test:go:}.out
+
+# 13.6 min; one package, so it stays whole for now
+"test:go:authe2e":
+  extends: .go-chunk
+  variables:
+    GO_PACKAGES: "./internal/authe2e"
+    GO_TEST_ENV: "MIKROVIEW_COVERDIR='$CI_PROJECT_DIR/.coverdata/go'"
+  script:
+    - !reference [.go-chunk, script]
+    - !reference [.go-chunk-counts, script]
+  artifacts:
+    paths: [coverage-authe2e.out, coverage-program-authe2e.out]
+
+# 8.1 min
+"test:go:api":
+  extends: .go-chunk
+  variables:
+    GO_PACKAGES: "./internal/api"
+    GO_TEST_ENV: "MIKROVIEW_COVERDIR='$CI_PROJECT_DIR/.coverdata/go'"
+  script:
+    - !reference [.go-chunk, script]
+    - !reference [.go-chunk-counts, script]
+  artifacts:
+    paths: [coverage-api.out, coverage-program-api.out]
+
+# 4.4 min for its longest package, 15 min if none ran side by side
+"test:go:storage":
+  extends: .go-chunk
+  # #1304 item E8: shared with test:postgres, so a fixture one of them fetched
+  # on an earlier pipeline is not fetched again. fetch-upgrade-fixtures.sh
+  # skips a file already present, so this only ever saves a download.
+  cache: !reference [.upgrade_fixtures_cache, cache]
+  variables:
+    GO_PACKAGES: "./internal/persist ./internal/persist/persisttest ./internal/store ./internal/baseline ./internal/retention ./internal/retention/retentiontest ./internal/recoverykeys ./internal/watchlist ./internal/atomicfile ./internal/backupvault ./internal/backupslice ./internal/backup ./internal/settings ./internal/snapshot ./internal/seen ./internal/hosts ./internal/device"
+  script:
+    # Every recorded upgrade fixture (#1239) into .upgrade-fixtures/ (gitignored)
+    # for internal/persist/upgrade_test.go, authenticated by CI_JOB_TOKEN against
+    # the generic package registry (scripts/record-upgrade-fixture.sh). Before
+    # the chown, so the files end up owned by ci-test with everything else.
+    - scripts/fetch-upgrade-fixtures.sh
+    # The tests skip when no recording is there, so an empty folder would pass
+    # having tested nothing: fail, and say so.
+    - |
+      if ! ls "$CI_PROJECT_DIR"/.upgrade-fixtures/upgrade-fixture-*.tar.gz >/dev/null 2>&1; then
+        echo "no upgrade-fixture-*.tar.gz in .upgrade-fixtures/: the recordings were not fetched"
+        exit 1
+      fi
+    - !reference [.go-chunk, script]
+  artifacts:
+    paths: [coverage-storage.out]
+
+# about 5 min if none ran side by side; also the two script packages that have
+# no tests, so coverage counts them
+"test:go:app":
+  extends: .go-chunk
+  variables:
+    GO_PACKAGES: "./cmd/demo-history ./internal/acctimage ./internal/audit ./internal/backupsftp ./internal/blcatalogue ./internal/blocklist ./internal/clamp ./internal/configsnap ./internal/coverage ./internal/decommission ./internal/dossier ./internal/droplist ./internal/entities ./internal/evict ./internal/flags ./internal/geoip ./internal/hub ./internal/ingest ./internal/ipscope ./internal/logging ./internal/matchlog ./internal/naming ./internal/notify ./internal/oui ./internal/portspec ./internal/prefs ./internal/reputation ./internal/rules ./internal/servertls ./internal/suggest ./internal/syslog ./internal/textcheck ./internal/tlssniff ./web ./scripts/routerosfreshness ./scripts/routerosreference"
+  artifacts:
+    paths: [coverage-app.out]
+
+# 4.2 min for its longest package, 8.5 min if none ran side by side; the
+# packages whose tests read files all over the repository
+"test:go:repo":
+  extends: .go-chunk
+  variables:
+    GO_PACKAGES: ". ./internal/engine ./internal/config ./internal/routeros ./internal/routeros/export ./internal/setup ./internal/netclass ./internal/routerstate ./scripts/apitypes ./scripts/routerosappendrow ./scripts/routeroscommands"
+  artifacts:
+    paths: [coverage-repo.out]

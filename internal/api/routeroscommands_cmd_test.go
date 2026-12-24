@@ -61,7 +61,7 @@ func runRouterosCommandsCmd(t *testing.T, step, address, syslogPort string) stri
 		t.Fatal(err)
 	}
 	args := []string{"run"}
-	// #1451: with MIKROVIEW_COVERDIR set (CI's test:go), the command is
+	// #1451: with MIKROVIEW_COVERDIR set (CI's test:go:api), the command is
 	// built for coverage and its counts land there, merged later into the
 	// profile coverage-floor.py reads -- as internal/authe2e does for the
 	// mikroview binary (its coverDir). Unset, `go run` is unchanged.
