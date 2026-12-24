@@ -358,6 +358,26 @@ describe("#1563 countersign.yml: GHCR verify, then keyless signature", () => {
     assert.doesNotMatch(text, /gitlab\.tomlawson\.io|registry\.tomlawson\.io|GITLAB_READ_TOKEN/);
     assert.match(text, /ghcr\.io/);
   });
+  it("the branch guard really runs: main passes, any other ref is refused, and it comes before login and signing", () => {
+    const { doc } = load("countersign.yml");
+    const steps = stepsOf(doc);
+    const gi = steps.findIndex((s) => s.name === "Refuse to sign from any branch but main");
+    assert.ok(gi >= 0, "the branch guard step is missing");
+    const login = steps.findIndex((s) => /docker\/login-action/.test(s.uses ?? ""));
+    const sign = steps.findIndex((s) => /cosign sign --yes/.test(runOf(s)));
+    assert.ok(login >= 0 && sign >= 0, "login or sign step not found");
+    assert.ok(gi < login && gi < sign, "the guard must precede login and signing");
+    const run = (ref) =>
+      spawnSync("bash", ["-e", "-c", runOf(steps[gi])], {
+        env: { PATH: process.env.PATH, GITHUB_REF: ref },
+        encoding: "utf8",
+      });
+    assert.equal(run("refs/heads/main").status, 0, "refs/heads/main must pass");
+    for (const ref of ["refs/heads/dev", "refs/tags/main", "refs/heads/main2", ""]) {
+      const r = run(ref);
+      assert.notEqual(r.status, 0, `GITHUB_REF=${JSON.stringify(ref)} must be refused`);
+    }
+  });
   it("verifies signature and attestation on the GHCR digest before the keyless sign, then verifies keyless", () => {
     const { doc, header } = load("countersign.yml");
     const t = joinCont(stepsOf(doc).map(runOf).join("\n"));
