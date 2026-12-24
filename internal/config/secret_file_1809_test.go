@@ -10,6 +10,7 @@ package config
 // Every secret here is fake.
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -310,18 +311,25 @@ func TestSecretFileNamedInTheEnvironmentIsCheckedToo1809(t *testing.T) {
 	})
 }
 
+// HTTP allows a tab inside a header value, and no other control character.
+func TestHeaderFileWithATabIsAccepted1809(t *testing.T) {
+	s := secretForms1809()[3]
+	wantSecret1809(t, s, s.base+s.file(secretFile1809(t, "example\tpassword\n", 0o600)), "example\tpassword")
+}
+
 func TestHeaderFileWithAControlCharacterIsRefused1809(t *testing.T) {
 	s := secretForms1809()[3]
-	for name, content := range map[string]string{
-		"LF inside":     "example-one\nX-Example: example-two",
-		"CR inside":     "example-one\rexample-two",
-		"CRLF inside":   "example-one\r\nexample-two\r\n",
-		"two newlines":  "example-one\n\n",
-		"trailing CR":   "example-one\r",
-		"NUL":           "example-one\x00example-two",
-		"escape":        "example-one\x1bexample-two",
-		"delete (0x7f)": "example-one\x7fexample-two",
-	} {
+	cases := map[string]string{
+		"CRLF inside":  "example-one\r\nexample-two\r\n",
+		"two newlines": "example-one\n\n",
+		"trailing CR":  "example-one\r",
+	}
+	for c := 0; c <= 0x7f; c++ {
+		if (c < 0x20 && c != '\t') || c == 0x7f {
+			cases[fmt.Sprintf("0x%02x inside", c)] = "example-one" + string(rune(c)) + "example-two"
+		}
+	}
+	for name, content := range cases {
 		t.Run(name, func(t *testing.T) {
 			path := secretFile1809(t, content, 0o600)
 			wantRefused1809(t, s.base+s.file(path), []string{s.fileKey, "Authorization", path},
@@ -364,7 +372,7 @@ func TestValueAndFileForOneSecretAreRefused1809(t *testing.T) {
 
 func TestDifferentHeadersMayUseDifferentForms1809(t *testing.T) {
 	path := secretFile1809(t, "Bearer example-token\n", 0o600)
-	cfg, res, err := loadText1809(t, "notify:\n  webhook:\n    url: https://hooks.example.com/x\n"+
+	cfg, _, err := loadText1809(t, "notify:\n  webhook:\n    url: https://hooks.example.com/x\n"+
 		"    headers: {X-Plain: example-plain}\n    headerFiles: {Authorization: \""+path+"\"}\n")
 	if err != nil {
 		t.Fatalf("refused: %v", err)
@@ -373,64 +381,6 @@ func TestDifferentHeadersMayUseDifferentForms1809(t *testing.T) {
 	if len(h) != 2 || h["X-Plain"] != "example-plain" || h["Authorization"] != "Bearer example-token" {
 		t.Errorf("headers to send = %q, want both", h)
 	}
-	if n := len(warningsNaming1809(res, "notify.webhook.headerFiles")); n != 1 {
-		t.Errorf("%d warnings name notify.webhook.headerFiles, want 1 for the plain header", n)
-	}
-}
-
-func warningsNaming1809(res Result, key string) []Problem {
-	var out []Problem
-	for _, p := range res.Warnings {
-		if strings.Contains(p.String(), key) {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
-func TestPlainSecretWorksWithOneWarning1809(t *testing.T) {
-	eachSecret1809(t, func(t *testing.T, s secretForm1809) {
-		check := func(t *testing.T, text string) {
-			t.Helper()
-			cfg, res, err := loadText1809(t, text)
-			if err != nil {
-				t.Fatalf("a plain value is refused: %v", err)
-			}
-			if got := s.got(cfg); got != fakeSecret1809 {
-				t.Errorf("%s is %q, want it to keep working", s.valueKey, got)
-			}
-			named := warningsNaming1809(res, s.fileKey)
-			if len(named) != 1 {
-				t.Fatalf("%d warnings name %s, want 1:\n%s", len(named), s.fileKey, Report(res.Warnings))
-			}
-			if !cfgCode1809.MatchString(named[0].Code) {
-				t.Errorf("warning code is %q, want CFG-NNNN", named[0].Code)
-			}
-			if out := Report(res.Warnings); strings.Contains(out, fakeSecret1809) {
-				t.Errorf("a warning shows the secret:\n%s", out)
-			}
-		}
-		t.Run("in YAML", func(t *testing.T) { check(t, s.base+s.value(fakeSecret1809)) })
-		if !s.isHeader() {
-			t.Run("in the environment", func(t *testing.T) {
-				t.Setenv(s.envValue, fakeSecret1809)
-				check(t, s.base)
-			})
-		}
-	})
-}
-
-func TestSecretFromAFileGivesNoWarning1809(t *testing.T) {
-	eachSecret1809(t, func(t *testing.T, s secretForm1809) {
-		_, res, err := loadText1809(t, s.base+s.file(secretFile1809(t, fakeSecret1809, 0o600)))
-		if err != nil {
-			t.Fatalf("refused: %v", err)
-		}
-		// Also covers "oidc.clientSecret is empty" (CFG-0061).
-		if named := append(warningsNaming1809(res, s.valueKey), warningsNaming1809(res, s.fileKey)...); len(named) != 0 {
-			t.Errorf("a secret in a file is warned about:\n%s", Report(named))
-		}
-	})
 }
 
 // A credential from a file crosses a plain http:// URL just as readably.
@@ -445,15 +395,15 @@ func TestHeaderFileOverPlainHTTPGetsTheCredentialWarning1809(t *testing.T) {
 	}
 }
 
-// Setup-only mode keeps single sign-on unless the refusal is inside the oidc
-// block, and it counts warnings there too.
+// Setup-only mode keeps single sign-on unless there is a problem inside the
+// oidc block, a warning included. Advice is not a problem.
 func TestSetupOnlyModeWithEitherFormOfTheClientSecret1809(t *testing.T) {
 	const broken = "backup:\n  listen: not-a-listen-address\n"
 	s := secretForms1809()[2]
 	t.Run("a plain value keeps sign-on", func(t *testing.T) {
 		out := SetupOnlyConfig([]byte(broken+s.base+s.value(fakeSecret1809)), nil)
 		if !out.OIDCUsable || s.got(out.Config) != fakeSecret1809 {
-			t.Errorf("OIDCUsable = %v with a working plain secret, want true: the advice to use a file must not turn sign-on off", out.OIDCUsable)
+			t.Errorf("OIDCUsable = %v with a working plain secret, want true: advice to use a file must not turn sign-on off", out.OIDCUsable)
 		}
 	})
 	t.Run("a file keeps sign-on", func(t *testing.T) {

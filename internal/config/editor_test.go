@@ -550,12 +550,63 @@ store:
 // auth.signInsStorePath, geoip.cachePath and networks.home were added and
 // geoip.dbPath was removed. The schema goes up by one in any release whose
 // key set changed, so v0.7.0 reads schema 8.
-func TestCurrentSchemaCoversEveryKeyChangeSinceV061(t *testing.T) {
-	if CurrentSchema != 8 {
-		t.Errorf("CurrentSchema = %d, want 8: v0.7.0 added auth.adminPasskey, auth.signInsStorePath, geoip.cachePath and networks.home and removed geoip.dbPath since v0.6.1 (schema 7)", CurrentSchema)
-	}
+func TestSchemaEightCoversEveryKeyChangeSinceV061(t *testing.T) {
 	if got, ok := SchemaForVersion("v0.7.0"); !ok || got != 8 {
 		t.Errorf("SchemaForVersion(v0.7.0) = %d, %v, want 8, true", got, ok)
+	}
+}
+
+// Four keys were added after schema 8, one per secret that can now be read
+// from a file (#1809), so this build reads schema 9.
+func TestCurrentSchemaCoversTheSecretFileKeys(t *testing.T) {
+	if CurrentSchema != 9 {
+		t.Errorf("CurrentSchema = %d, want 9: notify.smtp.passwordFile, notify.pushover.tokenFile, notify.webhook.headerFiles and oidc.clientSecretFile were added since schema 8", CurrentSchema)
+	}
+}
+
+func TestGuessSchemaDatesSecretFileKeysToNine(t *testing.T) {
+	cases := []struct {
+		name, text string
+		want       int
+	}{
+		{"notify.smtp.passwordFile", "notify:\n  smtp:\n    passwordFile: /x\n", 9},
+		{"notify.pushover.tokenFile", "notify:\n  pushover:\n    tokenFile: /x\n", 9},
+		{"notify.webhook.headerFiles", "notify:\n  webhook:\n    headerFiles:\n      Authorization: /x\n", 9},
+		{"oidc.clientSecretFile", "oidc:\n  clientSecretFile: /x\n", 9},
+		{"the plain password is no newer than before", "notify:\n  smtp:\n    password: x\n", 1},
+	}
+	for _, c := range cases {
+		if got := GuessSchema(c.text); got != c.want {
+			t.Errorf("%s: GuessSchema = %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+// A schema 8 file keeps its meaning: nothing was removed or renamed, so only
+// the header moves on, and a plain secret stays the plain secret it was.
+func TestCarryForwardFromSchemaEightChangesOnlyTheHeader(t *testing.T) {
+	old := WriteHeader("listen:\n  http: \":9090\"   # mine\n"+secretsConfig, Header{Schema: 8, WrittenBy: "v0.9.0", Layout: 1})
+	out, changes, problems := CarryForward(old, "v0.9.1")
+	if hasFatal(problems) {
+		t.Fatalf("the carried-forward file is refused: %+v", problems)
+	}
+	if h, _ := ParseHeader(out); h.Schema != 9 {
+		t.Errorf("header says schema %d, want 9", h.Schema)
+	}
+	noted := false
+	for _, c := range changes {
+		switch c.Kind {
+		case "header":
+			noted = strings.Contains(c.Note, "schema 8 -> 9")
+		case "removed", "renamed":
+			t.Errorf("a setting was changed: %+v", c)
+		}
+	}
+	if !noted {
+		t.Errorf("no change notes schema 8 -> 9: %+v", changes)
+	}
+	if before, after := decode1658(t, "the old file", old), decode1658(t, "the new file", out); !reflect.DeepEqual(before, after) {
+		t.Errorf("the settings changed:\n%v\nwant\n%v", after, before)
 	}
 }
 
@@ -578,21 +629,21 @@ func TestGuessSchemaDatesV070KeysToEight(t *testing.T) {
 	}
 }
 
-func TestStampHeaderWritesSchemaEight(t *testing.T) {
+func TestStampHeaderWritesTheCurrentSchema(t *testing.T) {
 	text := "auth:\n  adminPasskey: not-a-real-passkey\nlisten:\n  http: \":8080\"\n"
-	if h, _ := ParseHeader(StampHeader(text, "0.7.0")); h != (Header{Schema: 8, WrittenBy: "v0.7.0", Layout: 0}) {
-		t.Errorf("stamped %+v, want schema 8 written by v0.7.0", h)
+	if h, _ := ParseHeader(StampHeader(text, "0.7.0")); h != (Header{Schema: 9, WrittenBy: "v0.7.0", Layout: 0}) {
+		t.Errorf("stamped %+v, want schema 9 written by v0.7.0", h)
 	}
 	old := WriteHeader("listen:\n  http: \":8080\"\n", Header{Schema: 7, WrittenBy: "v0.6.1", Layout: 1})
 	_, changes, _ := CarryForward(old, "v0.7.0")
 	found := false
 	for _, c := range changes {
-		if c.Kind == "header" && strings.Contains(c.Note, "schema 7 -> 8") {
+		if c.Kind == "header" && strings.Contains(c.Note, "schema 7 -> 9") {
 			found = true
 		}
 	}
 	if !found {
-		t.Errorf("carry forward from a v0.6.1 header did not note schema 7 -> 8: %+v", changes)
+		t.Errorf("carry forward from a v0.6.1 header did not note schema 7 -> 9: %+v", changes)
 	}
 }
 
