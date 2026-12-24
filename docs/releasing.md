@@ -169,8 +169,8 @@ beside this one, at the commit `.gitlab-ci.yml` pins, so it is the script the
 job runs. Use the commit from the `ref:` of the `release-record` include:
 
 ```sh
-git -C ../agent-infra show f1562302d231378e6d11187ae096b95a150cfda4:scripts/release-record/release-record.sh >/tmp/release-record.sh
-sh /tmp/release-record.sh check --version X.Y.Z --ref HEAD --steps 'What you do, in short'
+git -C ../agent-infra show f1562302d231378e6d11187ae096b95a150cfda4:scripts/release-record/release-record.sh |
+  sh -s -- check --version X.Y.Z --ref HEAD --steps 'What you do, in short'
 ```
 
 It needs the full history of the branch, not a shallow clone. Exit 0 means the
