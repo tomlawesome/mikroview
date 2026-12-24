@@ -18,6 +18,14 @@ rewritten.
 
 ### Added
 
+- **Notification and sign-in secrets can be read from files** (#1809). Name a
+  file in `notify.smtp.passwordFile`, `notify.pushover.tokenFile`,
+  `notify.webhook.headerFiles` or `oidc.clientSecretFile`, instead of writing
+  the secret in the config file or the environment. A file open to every
+  account, or a secret given both ways, stops the start. Plain values keep
+  working, with one warning each in the log at start. The config schema is now
+  9. [docs/configuration.md](docs/configuration.md#secrets-in-files) has the
+  steps, Kubernetes and Docker Swarm included.
 - **You can check which commit an image was built from** (#1789). Every image
   on GHCR now carries signed build provenance naming its commit and, for a
   release, its version, and GitHub attests nothing until it matches.

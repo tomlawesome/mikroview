@@ -3,11 +3,19 @@
 package config
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
+	"maps"
 	"net"
 	"net/netip"
 	"net/url"
+	"os"
+	"regexp"
+	"slices"
 	"strings"
+	"syscall"
 
 	goidc "github.com/tomlawesome/gauntlet/oidc"
 
@@ -63,6 +71,166 @@ func (c *Config) Validate() Result {
 	c.validateAdminPasskey(fatal)
 
 	return r
+}
+
+// readSecretsAndValidate is Validate with the secrets that are given as
+// files read in first, so everything after sees them in the same field a
+// plain value lands in. open false leaves the files alone; see
+// LoadWithoutSecretFiles.
+func (c *Config) readSecretsAndValidate(open bool) Result {
+	fatal, advice := c.readSecretFiles(open)
+	r := c.Validate()
+	r.Fatal = append(fatal, r.Fatal...)
+	r.Advice = advice
+	return r
+}
+
+// credentialHeader matches the name of a webhook header that suggests its
+// value is a credential. Others, such as Content-Type, are fine as values.
+var credentialHeader = regexp.MustCompile(`(?i)^cookie$|auth|token|secret|password|key`)
+
+// readSecretFiles puts the content of each secret's file in the field for
+// its value (#1809). It refuses a secret given both ways and a file that
+// cannot be used, and advises on every secret given as a plain value. No
+// message holds a secret. With open false no file is opened or refused.
+func (c *Config) readSecretFiles(open bool) (fatal, advice []Problem) {
+	refuse := func(code, key, msg, fix string) {
+		fatal = append(fatal, Problem{Code: code, Severity: SeverityFatal, Key: key, Message: msg,
+			Remediation: fix, Example: examplesByCode[code], Docs: docsAnchor(code)})
+	}
+	advise := func(key, fileKey string) {
+		// Without the example: this can be said once per header.
+		advice = append(advice, Problem{Code: "CFG-0112", Severity: SeverityAdvice, Key: key,
+			Message: "is given as a plain value, which every copy of the config file or environment also holds; " +
+				"put it in a file and give the file's path in " + fileKey,
+			Docs: docsAnchor("CFG-0112")})
+	}
+	both := func(key, fileKey, what string) {
+		refuse("CFG-0110", fileKey, what+" is set twice, by "+key+" and "+fileKey,
+			"keep the file and remove the other, from the config file or the environment")
+	}
+	read := func(fileKey, path string, header bool) string {
+		if !open {
+			return ""
+		}
+		secret, err := readSecretFile(path, header)
+		if err != nil {
+			refuse("CFG-0111", fileKey, err.Error(),
+				"give the path of a regular file that MikroView's account can read and other accounts cannot: mode 0600, or 0440 with the right group")
+		}
+		return secret
+	}
+
+	for _, s := range []struct {
+		key   string
+		value *string
+		path  string
+	}{
+		{"notify.smtp.password", &c.Notify.SMTP.Password, c.Notify.SMTP.PasswordFile},
+		{"notify.pushover.token", &c.Notify.Pushover.Token, c.Notify.Pushover.TokenFile},
+		{"oidc.clientSecret", &c.OIDC.ClientSecret, c.OIDC.ClientSecretFile},
+	} {
+		fileKey := s.key + "File"
+		switch {
+		case s.path != "" && *s.value != "":
+			both(s.key, fileKey, "the secret")
+		case s.path != "":
+			*s.value = read(fileKey, s.path, false)
+		case *s.value != "":
+			advise(s.key, fileKey)
+		}
+	}
+
+	const headers, headerFiles = "notify.webhook.headers", "notify.webhook.headerFiles"
+	w := &c.Notify.Webhook
+	for _, name := range slices.Sorted(maps.Keys(w.Headers)) {
+		if w.Headers[name] != "" && credentialHeader.MatchString(name) {
+			advise(headers+"."+name, headerFiles)
+		}
+	}
+	// HTTP does not tell header names apart by case.
+	filed := map[string]bool{}
+	for _, name := range slices.Sorted(maps.Keys(w.HeaderFiles)) {
+		path := w.HeaderFiles[name]
+		if path == "" {
+			continue
+		}
+		if filed[strings.ToLower(name)] {
+			refuse("CFG-0110", headerFiles+"."+name,
+				fmt.Sprintf("header %q is in %s twice, in different capitals", name, headerFiles),
+				"keep one of the two entries")
+			continue
+		}
+		filed[strings.ToLower(name)] = true
+		// An empty value is not set, and must not be sent beside the file's.
+		clash := false
+		maps.DeleteFunc(w.Headers, func(other, value string) bool {
+			same := strings.EqualFold(other, name)
+			clash = clash || same && value != ""
+			return same && value == ""
+		})
+		if clash {
+			both(headers, headerFiles, fmt.Sprintf("header %q", name))
+			continue
+		}
+		if w.Headers == nil {
+			w.Headers = map[string]string{}
+		}
+		w.Headers[name] = read(headerFiles+"."+name, path, true)
+	}
+	return fatal, advice
+}
+
+// maxSecretFileBytes is far above any password, token or header a server
+// accepts, and stops a wrong path from being read into memory whole.
+const maxSecretFileBytes = 64 << 10
+
+// readSecretFile is the secret in the file at path: its content less one
+// final newline. The file is opened once and checked through that handle,
+// so it cannot be swapped between the check and the read, and without
+// blocking, so a named pipe cannot hang the start. No error holds any of
+// the content.
+func readSecretFile(path string, header bool) (string, error) {
+	unreadable := func(err error) (string, error) {
+		var pe *fs.PathError
+		if errors.As(err, &pe) {
+			err = pe.Err // the path is said once, below
+		}
+		return "", fmt.Errorf("file %q cannot be read: %w", path, err)
+	}
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return unreadable(err)
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return unreadable(err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("%q is not a regular file", path)
+	}
+	if perm := info.Mode().Perm(); perm&0o007 != 0 {
+		return "", fmt.Errorf("file %q is open to every account on the machine (mode %04o)", path, perm)
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, maxSecretFileBytes+1))
+	if err != nil {
+		return unreadable(err)
+	}
+	if len(raw) > maxSecretFileBytes {
+		return "", fmt.Errorf("file %q is larger than %d KiB, too large for a secret", path, maxSecretFileBytes>>10)
+	}
+	secret, cut := strings.CutSuffix(string(raw), "\n")
+	if cut {
+		secret = strings.TrimSuffix(secret, "\r")
+	}
+	if secret == "" {
+		return "", fmt.Errorf("file %q is empty", path)
+	}
+	if header && strings.ContainsFunc(secret, func(r rune) bool { return r < ' ' && r != '\t' || r == 0x7f }) {
+		return "", fmt.Errorf("file %q holds a line break or another control character, which a header cannot carry", path)
+	}
+	return secret, nil
 }
 
 type problemFunc func(code, key, msg, fix string)
@@ -181,8 +349,8 @@ auth:
 	"CFG-0050": `notify:
   webhook:
     url: "https://ntfy.example.com/mikroview"   # https, so the header below is not sent in the clear
-    headers:
-      Authorization: "Bearer <token>"`,
+    headerFiles:
+      Authorization: /run/secrets/mikroview-webhook   # the file holds: Bearer <token>`,
 
 	"CFG-0051": `notify:
   webhook:
@@ -192,7 +360,7 @@ auth:
   publicBaseUrl: "https://mikroview.example.com"`,
 	"CFG-0061": `oidc:
   clientId: "mikroview"
-  clientSecret: "<from your provider>"`,
+  clientSecretFile: /run/secrets/mikroview-oidc   # holds the secret from your provider`,
 	"CFG-0062": `oidc:
   # a self-hosted provider, not a multi-tenant one
   issuerUrl: "https://id.example.com"`,
@@ -225,7 +393,22 @@ auth:
 	"CFG-0103": `publicUrl: "https://mikroview.example.com:8443"  # scheme, host and port only -- no path, query or fragment`,
 	"CFG-0104": `publicUrl: "https://mikroview.example.com:8443"  # match oidc.publicBaseUrl, unless they genuinely differ`,
 	"CFG-0105": "networks:\n  home:\n    - 198.51.100.0/24  # each inside network as a CIDR prefix, never /0",
+	"CFG-0110": secretFilesExample,
+	"CFG-0111": secretFilesExample,
+	"CFG-0112": secretFilesExample,
 }
+
+const secretFilesExample = `# the settings that take a secret from a file; use the ones you need
+notify:
+  smtp:
+    passwordFile: /run/secrets/mikroview-smtp
+  pushover:
+    tokenFile: /run/secrets/mikroview-pushover
+  webhook:
+    headerFiles:
+      Authorization: /run/secrets/mikroview-webhook
+oidc:
+  clientSecretFile: /run/secrets/mikroview-oidc`
 
 // validateUI checks ui.allow (issue #1287).
 //
@@ -584,7 +767,7 @@ func (c *Config) validateNotify(warn warnFunc) {
 	}
 	if len(c.Notify.Webhook.Headers) > 0 {
 		warn("CFG-0050", "notify.webhook.url",
-			"is a plain http:// URL while notify.webhook.headers is set, so the credential in those headers and every flag's contents cross the network in cleartext",
+			"is a plain http:// URL while notify.webhook.headers or notify.webhook.headerFiles is set, so the credential in those headers and every flag's contents cross the network in cleartext",
 			"sending anyway",
 			"use an https:// URL, or accept this deliberately if the receiver is on a network you control end to end")
 		return
@@ -633,11 +816,12 @@ func (c *Config) validateOIDC(warn warnFunc) {
 			"SSO login disabled; local login unaffected",
 			"set oidc.publicBaseUrl to the URL your users reach MikroView on, exactly as registered with the provider")
 	}
-	if c.OIDC.ClientID == "" || c.OIDC.ClientSecret == "" {
+	// A file that could not be used has its own refusal (CFG-0111).
+	if c.OIDC.ClientID == "" || (c.OIDC.ClientSecret == "" && c.OIDC.ClientSecretFile == "") {
 		warn("CFG-0061", "oidc.clientId",
-			"oidc.clientId and/or oidc.clientSecret are empty while oidc.issuerUrl is set",
+			"oidc.clientId is empty, or neither oidc.clientSecretFile nor oidc.clientSecret is set, while oidc.issuerUrl is set",
 			"SSO login disabled; local login unaffected",
-			"set both from the client your provider issued, or remove oidc.issuerUrl to turn SSO off deliberately")
+			"set the ID and the secret from the client your provider issued, or remove oidc.issuerUrl to turn SSO off deliberately")
 	}
 	if goidc.IsMultiTenantIssuer(c.OIDC.IssuerURL) {
 		warn("CFG-0062", "oidc.issuerUrl",

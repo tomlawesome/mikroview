@@ -1990,6 +1990,11 @@ func main() {
 		})
 	}
 
+	// Advice is not a problem, so it is logged and kept out of that list.
+	for _, p := range configResult.Advice {
+		configLog.Warn(fmt.Sprintf("%s: %s", p.Key, p.Message))
+	}
+
 	// persistenceInfo (issue #677's settings persistence row) states
 	// which backend the storage decision above (persistence.pool) actually
 	// resolved to, rather than re-deriving a guess from cfg.Postgres.DSNFile
@@ -2524,7 +2529,7 @@ func startOIDC(ctx context.Context, cfg config.Config, authStore *gauntlet.Store
 	case cfg.OIDC.PublicBaseURL == "":
 		oidcLog.Error("oidc.issuerUrl is set but oidc.publicBaseUrl is not -- SSO login is unavailable until it's configured (see docs/configuration.md)")
 	case cfg.OIDC.ClientID == "" || cfg.OIDC.ClientSecret == "":
-		oidcLog.Error("oidc.issuerUrl is set but oidc.clientId/oidc.clientSecret are not -- SSO login is unavailable until both are configured")
+		oidcLog.Error("oidc.issuerUrl is set but oidc.clientId, or the client secret (oidc.clientSecretFile or oidc.clientSecret), is not -- SSO login is unavailable until both are configured")
 	case goidc.IsMultiTenantIssuer(cfg.OIDC.IssuerURL):
 		// Refused outright, not warned about, and deliberately not
 		// rescuable by configuration -- docs/decisions/multi-tenant-oidc.md
@@ -2710,6 +2715,8 @@ func runValidateConfig(args []string) int {
 		}
 		fmt.Println("  (see deploy/config.example.yaml, or Settings ▸ Upgrade once running, for the exact YAML to paste)")
 	}
+
+	fmt.Print(config.Report(result.Advice)) // never a reason to fail either
 
 	if !result.HasProblems() {
 		if result.ConfigPath == "" {
@@ -3261,7 +3268,7 @@ const healthcheckTimeout = 3 * time.Second
 
 func runHealthcheck(timeout time.Duration) int {
 	logger := logging.New("healthcheck")
-	cfg, err := config.Load(os.Getenv("MIKROVIEW_CONFIG"), nil)
+	cfg, err := config.LoadWithoutSecretFiles(os.Getenv("MIKROVIEW_CONFIG"))
 	if err != nil {
 		logger.Error(fmt.Sprintf("loading config: %v", err))
 		return 1
