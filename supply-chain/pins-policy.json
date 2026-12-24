@@ -341,7 +341,7 @@
       "reviewBy": "2027-02-02"
     },
     {
-      "name": "buildpack-deps scm (sync:mirror-to-github job image, #1613)",
+      "name": "buildpack-deps scm (sync:mirror-to-github, renovate:notices-commit and release:version job image, #1613, #1564)",
       "reference": "buildpack-deps:trixie-scm@sha256:23479f0336f9f8dca3bc45bb0d5ad61c47993892cc31248455e08f43117fb682",
       "shipped": false,
       "license": "MIT",
@@ -351,6 +351,18 @@
       ],
       "reviewedOn": "2026-12-02",
       "reviewBy": "2027-02-02"
+    },
+    {
+      "name": "GitLab release-cli (release:gitlab job image, makes the release tag, #1564)",
+      "reference": "registry.gitlab.com/gitlab-org/release-cli:v0.24.0@sha256:3f52d526f48e8d10625c722fa6d6423ee82aadeae1b1aa91f07b62551d96dacf",
+      "shipped": false,
+      "license": "MIT",
+      "source": "https://gitlab.com/gitlab-org/release-cli",
+      "locations": [
+        ".gitlab-ci.yml"
+      ],
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "Semgrep static analysis scanner, pinned by digest #1615",

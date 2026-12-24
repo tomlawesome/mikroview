@@ -103,6 +103,7 @@ stages:
   - security
   - gate
   - sync
+  - release
   - chr-exercise
   - renovate
 
@@ -3720,6 +3721,78 @@ check:upgrade-fixture-recorded:
     - apk add --no-cache bash git curl
   script:
     - bash scripts/check-upgrade-fixtures-recorded.sh
+
+# ---------------------------------------------------------------------------
+# RELEASE BUTTON (#1564). On `main`'s push pipeline only. A person presses
+# release:version; it checks that VERSION may be released from this commit
+# (scripts/release-tag-check.sh) and hands the tag's name to release:gitlab,
+# which checks again, then makes the tag and the GitLab release. The tag
+# starts its own pipeline, and that one builds, tests, signs and publishes.
+#
+# The tag is made as whoever pressed the button: the `release:` keyword uses
+# the job's own short-lived identity, so no token or key is stored for it.
+# Playing the job needs merge rights on the protected `main`, and `v*` tags
+# are protected too. Nothing here may read a stored secret, or install or
+# download anything. What to do when one refuses: docs/releasing.md, step 9.
+#
+# The tag is lightweight on purpose (no `tag_message`): an annotated one would
+# store the presser's name and address.
+# ---------------------------------------------------------------------------
+
+release:version:
+  stage: release
+  tags: [light]
+  # The image sync:mirror-to-github uses: it already holds git.
+  image: buildpack-deps:trixie-scm@sha256:23479f0336f9f8dca3bc45bb0d5ad61c47993892cc31248455e08f43117fb682
+  # No `needs:`, so the button waits for every earlier stage. On main that is
+  # the mirror alone: preview's pipeline tested these files, and the tag's
+  # pipeline tests them again before it publishes.
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
+      when: manual
+      # Or every main pipeline would read "blocked" until someone released.
+      allow_failure: true
+  interruptible: false
+  cache: []
+  <<: *git_safe
+  script:
+    # `>`, not a pipe: a pipe would hide the check's failure.
+    - sh scripts/release-tag-check.sh > release.env
+    - cat release.env
+  artifacts:
+    reports:
+      dotenv: release.env
+    expire_in: 1 week
+
+release:gitlab:
+  stage: release
+  tags: [light]
+  # Tag and digest, because this job makes the protected tag. It holds git
+  # and a busybox shell, which is all the check needs.
+  image: registry.gitlab.com/gitlab-org/release-cli:v0.24.0@sha256:3f52d526f48e8d10625c722fa6d6423ee82aadeae1b1aa91f07b62551d96dacf
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
+  needs:
+    - job: release:version
+      artifacts: true
+  interruptible: false
+  resource_group: release-gitlab
+  cache: []
+  <<: *git_safe
+  script:
+    # release:version is allow_failure, so this job starts even when that one
+    # refused; it then has no tag name.
+    - 'test -n "${RELEASE_TAG:-}" || { echo "release:gitlab: no tag to make, because release:version refused. Its log says why." >&2; exit 1; }'
+    # Again, because main or the tags can have changed since the press, and
+    # because the release step updates a release that already exists.
+    - sh scripts/release-tag-check.sh > release-again.env
+    - 'test "$(cat release-again.env)" = "RELEASE_TAG=$RELEASE_TAG" || { echo "release:gitlab: release:version handed on $RELEASE_TAG, but this commit is $(cat release-again.env). Nothing was tagged; press release:version again." >&2; exit 1; }'
+    - echo "tagging $CI_COMMIT_SHA as $RELEASE_TAG"
+  release:
+    tag_name: $RELEASE_TAG
+    ref: $CI_COMMIT_SHA
+    name: $RELEASE_TAG
+    description: "MikroView $RELEASE_TAG. What changed is in CHANGELOG.md at this tag."
 
 # ---------------------------------------------------------------------------
 # CHR-EXERCISE — #894: weekly, boots MikroTik's own CHR image under
