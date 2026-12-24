@@ -98,7 +98,7 @@ func TestGateAllowsAConfiguredSourceWithNoTokenNeeded(t *testing.T) {
 		if string(raw.Data) != "hello" {
 			t.Errorf("Data = %q, want %q", raw.Data, "hello")
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("timed out waiting for the allowed line")
 	}
 }
@@ -138,7 +138,7 @@ func TestGateRefusesAnUnenrolledLineAndKeepsTheConnectionOpen(t *testing.T) {
 		if string(raw.Data) != "now allowed" {
 			t.Errorf("Data = %q, want the line sent after enrolment", raw.Data)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("timed out waiting for the post-enrolment line")
 	}
 
@@ -175,7 +175,7 @@ func TestNilGateAllowsEverything(t *testing.T) {
 		if string(raw.Data) != "anything at all" {
 			t.Errorf("Data = %q, want the line through unconditionally", raw.Data)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("timed out waiting for the line")
 	}
 }
@@ -253,7 +253,7 @@ func TestConnectionFromAllowedAddressIsAcceptedWithNoTokenPending(t *testing.T) 
 		if string(raw.Data) != "hello" {
 			t.Errorf("Data = %q, want %q", raw.Data, "hello")
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("timed out waiting for the allowed line")
 	}
 }

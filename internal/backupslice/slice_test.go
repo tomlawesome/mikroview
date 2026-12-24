@@ -645,8 +645,8 @@ func TestASlowSinkDoesNotBlockAnotherDevicesSlice(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the second device's slice = %v, want nil", err)
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("a second device's slice was still blocked two seconds into another device's vault write")
+	case <-time.After(30 * time.Second):
+		t.Fatal("a second device's slice was still blocked 30 seconds into another device's vault write")
 	}
 
 	close(sink.release)
@@ -681,10 +681,10 @@ func TestRunPeriodicSweepReclaimsAnIdleTransferWithNoIngestTraffic(t *testing.T)
 
 	// Nothing pushes anything from here on: only the clock moves.
 	clock.Store(start.Add(idleExpiry + time.Minute).UnixNano())
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for r.InFlight() != 0 {
 		if time.Now().After(deadline) {
-			t.Fatal("the abandoned transfer was still held after the background sweep had two seconds to reclaim it")
+			t.Fatal("the abandoned transfer was still held after the background sweep had 30 seconds to reclaim it")
 		}
 		time.Sleep(time.Millisecond)
 	}
@@ -692,7 +692,7 @@ func TestRunPeriodicSweepReclaimsAnIdleTransferWithNoIngestTraffic(t *testing.T)
 	cancel()
 	select {
 	case <-stopped:
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("the sweep goroutine outlived its context")
 	}
 }

@@ -1157,11 +1157,11 @@
               <th role="columnheader" class="vc">{canEdit ? 'call it' : ''}</th>
             </tr>
             <tr role="row" class="filters">
-              <td role="cell"><input bind:value={filters.type} placeholder="filter" aria-label="Filter by flag type" /></td>
-              <td role="cell"><input bind:value={filters.where} placeholder="filter" aria-label="Filter by where" /></td>
-              <td role="cell"><input bind:value={filters.evidence} placeholder="filter" aria-label="Filter by evidence" /></td>
-              <td role="cell"><input bind:value={filters.count} placeholder="filter" aria-label="Filter by count" /></td>
-              <td role="cell"><input bind:value={filters.age} placeholder="filter" aria-label="Filter by age" /></td>
+              <td role="cell"><input bind:value={filters.type} placeholder={viewportState.isMobile ? 'flag type' : 'filter'} aria-label="Filter by flag type" /></td>
+              <td role="cell"><input bind:value={filters.where} placeholder={viewportState.isMobile ? 'where' : 'filter'} aria-label="Filter by where" /></td>
+              <td role="cell"><input bind:value={filters.evidence} placeholder={viewportState.isMobile ? 'evidence' : 'filter'} aria-label="Filter by evidence" /></td>
+              <td role="cell"><input bind:value={filters.count} placeholder={viewportState.isMobile ? 'count' : 'filter'} aria-label="Filter by count" /></td>
+              <td role="cell"><input bind:value={filters.age} placeholder={viewportState.isMobile ? 'age' : 'filter'} aria-label="Filter by age" /></td>
               <td role="cell"></td>
             </tr>
           </thead>

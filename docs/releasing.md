@@ -131,20 +131,51 @@ agent signs a record for each release. Copy
 [releases/TEMPLATE.md](releases/TEMPLATE.md) to `docs/releases/vX.Y.Z.md` and
 fill it in:
 
-- `version:` the release, `vX.Y.Z`, matching `VERSION`.
+- `version:` the release, `vX.Y.Z` (the `v` may be left off), matching
+  `VERSION`. It appears once.
 - `guide-blob:` this guide's git blob id,
-  `git rev-parse HEAD:docs/releasing.md`. Any later edit to this guide makes
-  the record stale: read the guide again and write a new record.
+  `git rev-parse HEAD:docs/releasing.md`. It appears once. Any later edit to
+  this guide makes the record stale: read the guide again and write a new
+  record.
 - `guide-commit:` the last commit that changed this guide,
-  `git log -1 --format=%H -- docs/releasing.md`, for people to read.
-- `promote-issue:` the promote issue, `#N`.
+  `git log -1 --format=%H -- docs/releasing.md`, for people to read. Seven to
+  64 lowercase hex characters. It is not compared with anything.
+- `promote-issue:` the promote issue, `#N`. MikroView's own readiness check
+  reads it; the shared check ignores it.
 - One `step N:` line for every numbered step above, in order, each one of
   `done: <link, commit or job id>`, `not-needed: <the owner decision that
-  says so>`, or `after-merge` for a step that comes after the promotion.
-- `Signed-off-by: <name>`: a name only, no email, equal to the commit's
-  author name. Commit with `git commit --trailer "Signed-off-by: <name>"`,
-  which adds the same line as a trailer (`git commit -s` would add an email,
-  which the private-details check refuses).
+  says so>`, or `after-merge` for a step that comes after the promotion
+  (`after-merge: some text` is also fine). A value is refused when it is
+  empty, `-`, `...` or `none`, starts with `TODO`, `TBD`, `TBC` or `N/A`, is
+  only the letter `x`, or still holds a `<...>` placeholder.
+- `Signed-off-by: <name>`: appears once, a name only, no email, equal to the
+  author name of the last commit that changed the record. Commit with
+  `git commit --trailer "Signed-off-by: <name>"`, which adds the same line as
+  a trailer in the message's last paragraph (`git commit -s` would add an
+  email, which the private-details check refuses).
+
+Other lines in the record are ignored.
+
+The shared release-record check reads the record. It is the `release-record`
+job, from ai/agent-infra (#261), on the merge request into `preview`. The one
+into `main` gets no pipeline, and changes no file. The job reads the record and this guide at the head commit of the source
+branch, and refuses a record that does not follow the rules above. The
+release-readiness check keeps only two things for itself: the record file
+exists, and it has a `promote-issue:` line.
+
+At step 4, once the record is signed and committed, run the shared check by
+hand before the promotion. It reads the script from an agent-infra checkout
+beside this one, at the commit `.gitlab-ci.yml` pins, so it is the script the
+job runs. Use the commit from the `ref:` of the `release-record` include:
+
+```sh
+git -C ../agent-infra show f1562302d231378e6d11187ae096b95a150cfda4:scripts/release-record/release-record.sh |
+  sh -s -- check --version X.Y.Z --ref HEAD --steps 'What you do, in short'
+```
+
+It needs the full history of the branch, not a shallow clone. Exit 0 means the
+record is allowed. Exit 1 means it is refused, and every problem is listed.
+Exit 2 means it could not check.
 
 The record is written once, before step 5, and the `main` leg reads the same
 record from `preview`. The evidence for the `after-merge` steps goes on the

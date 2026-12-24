@@ -153,7 +153,7 @@ var coverBuildFlags = []string{"-cover", "-covermode=atomic", "-coverpkg=github.
 // is built with coverBuildFlags and every run writes its counts there
 // (GOCOVERDIR; one file per process, so parallel runs never collide).
 // Unset, the build and the runs are exactly as without it. CI sets it in
-// test:go and test:postgres. It must be absolute: each run starts in its
+// test:go:authe2e, test:go:api and test:postgres. It must be absolute: each run starts in its
 // own temp directory.
 func coverDir() (string, error) {
 	dir := os.Getenv("MIKROVIEW_COVERDIR")

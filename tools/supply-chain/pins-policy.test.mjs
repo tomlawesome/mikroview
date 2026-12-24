@@ -25,6 +25,7 @@ import {
   extractGoVersionPins,
   extractImagePins,
   loadPolicy,
+  localIncludes,
 } from "./pins-policy.mjs";
 import { scratchDir as makeScratchDir } from "./test-support.mjs";
 
@@ -323,6 +324,51 @@ describe("collectRepositoryPins", () => {
 
     const { goVersionPins } = collectRepositoryPins(dir);
     assert.deepEqual(diffGoVersionPins(goVersionPins), []);
+  });
+
+  // #1775: the Go chunks moved to ci/chunks-jobs.yml, brought in by a local
+  // include. A check that reads only .gitlab-ci.yml would go quiet on them.
+  describe("a file .gitlab-ci.yml includes locally (#1775)", () => {
+    const sha = "d".repeat(64);
+    const withInclude = (dir, jobs) => {
+      mkdirSync(join(dir, "ci"), { recursive: true });
+      writeFileSync(join(dir, ".gitlab-ci.yml"), "include:\n  - local: /ci/chunks-jobs.yml\nlint:go:\n  image: golang:1.27.1\n", "utf8");
+      writeFileSync(join(dir, "ci", "chunks-jobs.yml"), jobs, "utf8");
+    };
+
+    it("reads its image pins", () => {
+      const dir = scratchDir();
+      withInclude(dir, `.go-chunk:\n  image: golang:1.27.1@sha256:${sha}\n`);
+      const { imagePins } = collectRepositoryPins(dir);
+      assert.deepEqual(imagePins.get(`golang:1.27.1@sha256:${sha}`), new Set(["ci/chunks-jobs.yml"]));
+    });
+
+    it("fails a Go version there that disagrees with go.mod", () => {
+      const dir = scratchDir();
+      writeFileSync(join(dir, "go.mod"), "module example\n\ngo 1.27.1\n", "utf8");
+      withInclude(dir, "test:go:api:\n  image: golang:1.27.0\n");
+      const problems = diffGoVersionPins(collectRepositoryPins(dir).goVersionPins);
+      assert.equal(problems.length, 1);
+      assert.match(problems[0], /ci\/chunks-jobs\.yml:2=1\.27\.0/);
+    });
+
+    it("fails an inline Go download there", () => {
+      const dir = scratchDir();
+      writeFileSync(join(dir, "go.mod"), "module example\n\ngo 1.27.1\n", "utf8");
+      withInclude(dir, "test:go:api:\n  script:\n    - curl -O https://go.dev/dl/go1.27.1.linux-amd64.tar.gz\n");
+      const problems = diffGoToolchainChecksum(collectRepositoryPins(dir).goChecksumInputs);
+      assert.ok(problems.some((p) => /ci\/chunks-jobs\.yml:3 downloads a Go tarball inline/.test(p)), problems.join("; "));
+    });
+
+    it("ignores a project include and a missing file", () => {
+      assert.deepEqual(
+        localIncludes("include:\n  - project: ai/x\n    file: a.yml\n  - local: /ci/a.yml\n  - local: ci/b.yml\n"),
+        ["ci/a.yml", "ci/b.yml"],
+      );
+      const dir = scratchDir();
+      writeFileSync(join(dir, ".gitlab-ci.yml"), "include:\n  - local: /ci/gone.yml\n", "utf8");
+      assert.equal(collectRepositoryPins(dir).imagePins.size, 0);
+    });
   });
 });
 

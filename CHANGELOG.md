@@ -33,6 +33,7 @@ rewritten.
   now a component the app mounts once and feeds with its places, counts and
   status; while one is supplied the app draws neither its rail nor its bottom
   bar. Other themes look and behave as before.
+- **A removed theme no longer leaves the page without colours at start-up** (#1784). If the remembered theme is no longer installed, the page starts in the default theme's colours until the app loads.
 - **The Glass theme moves to its version 0.3.0** (#492). There are 36
   backgrounds to pick from, in four groups you open one at a time: Dark, Mid,
   Light and Yours. Scrolling is smoother, and the picker shows its pictures
@@ -56,6 +57,7 @@ rewritten.
 - **The memory control's figures no longer print over each other** (#1814).
   With a theme that shows them larger, such as Glass, the middle figure ran
   into what the host can spare; it now steps aside by its size as drawn.
+- **Four small faults on Topography and the docket** (#1818). The unplanned card's first line stays inside the card, and "dropped" at the router has the same outline as the other words there. On a phone each docket filter box says what it filters. A theme can leave the land beyond the river clear.
 - **A large background picture can be uploaded over a slow connection**
   (#1800). The server gave every request 15 seconds, which a full-size picture
   needs about 2.2 Mbit/s to meet. Uploading a background picture now gets 120

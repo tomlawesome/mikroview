@@ -177,6 +177,11 @@ func (b *failingSaveBackend) count() int {
 	return b.saves
 }
 
+// stallHangGuard bounds the polls below for the writer goroutine to react to
+// the fake clock. The clock is driven by hand, so the wait is only scheduling:
+// the limit catches a hang, not a slow runner (2 s was missed under load).
+const stallHangGuard = 2 * time.Minute
+
 // waitForSaveCount polls (real time, bounded) until b has recorded want
 // attempts, or fails the test -- synchronising with the writer goroutine
 // picking up a fake-clock advance, not measuring the property under
@@ -184,7 +189,7 @@ func (b *failingSaveBackend) count() int {
 // is asserted by the caller once this returns.
 func waitForSaveCount(t *testing.T, b *failingSaveBackend, want int) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(stallHangGuard)
 	for time.Now().Before(deadline) {
 		if b.count() >= want {
 			return
@@ -200,7 +205,7 @@ func waitForSaveCount(t *testing.T, b *failingSaveBackend, want int) {
 // point races the writer stamping lastAttempt from the same clock.
 func waitForPendingTimer(t *testing.T, clk *fakeClock) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(stallHangGuard)
 	for time.Now().Before(deadline) {
 		if clk.pending() > 0 {
 			return

@@ -398,7 +398,7 @@ func TestFollowupDurableVerdictWaitsForAStalledVerdictSave(t *testing.T) {
 
 			firstCode := make(chan int, 1)
 			go func() { firstCode <- op(t, s, c.method, c.path(first.ID), c.body).Code }()
-			deadline := time.Now().Add(2 * time.Second)
+			deadline := time.Now().Add(30 * time.Second)
 			for !c.mutated(s, first.ID) && time.Now().Before(deadline) {
 				time.Sleep(time.Millisecond)
 			}

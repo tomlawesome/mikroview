@@ -229,7 +229,7 @@ export const INSTALL_GO_SCRIPT = "scripts/ci/install-go.sh";
  *    install-go.sh.
  * Each input is `{file, text}` or undefined (not present in this tree).
  */
-export function diffGoToolchainChecksum({ goMod, sums, liveCheckDockerfile, installScript, gitlabCi }) {
+export function diffGoToolchainChecksum({ goMod, sums, liveCheckDockerfile, installScript, gitlabCi, extraGitlabCi = [] }) {
   const problems = [];
   if (goMod === undefined) return problems;
   const version = (GO_MOD_TOOLCHAIN.exec(goMod.text) ?? GO_MOD_DIRECTIVE.exec(goMod.text))?.[1];
@@ -274,15 +274,31 @@ export function diffGoToolchainChecksum({ goMod, sums, liveCheckDockerfile, inst
       problems.push(`${installScript.file} does not check the tarball with sha256sum`);
     }
   }
-  if (gitlabCi !== undefined) {
-    gitlabCi.text.split("\n").forEach((line, index) => {
+  for (const ci of [gitlabCi, ...extraGitlabCi]) {
+    if (ci === undefined) continue;
+    ci.text.split("\n").forEach((line, index) => {
       if (/^\s*#/.test(line)) return;
       if (/go\.dev\/dl/.test(line)) {
-        problems.push(`${gitlabCi.file}:${index + 1} downloads a Go tarball inline; call ${INSTALL_GO_SCRIPT} instead`);
+        problems.push(`${ci.file}:${index + 1} downloads a Go tarball inline; call ${INSTALL_GO_SCRIPT} instead`);
       }
     });
   }
   return problems;
+}
+
+/**
+ * The files a GitLab CI file brings in with `include: - local: /path` (#1775:
+ * ci/chunks-jobs.yml holds jobs that used to be in .gitlab-ci.yml). Their
+ * `image:` lines and Go downloads count as the main file's own. One level, in
+ * order of appearance; project and remote includes are not files of this tree.
+ */
+export function localIncludes(text) {
+  const found = [];
+  for (const line of text.split("\n")) {
+    const match = /^\s*(?:-\s*)?local:\s*['"]?\/?([^'"\s#]+)/.exec(line);
+    if (match && !found.includes(match[1])) found.push(match[1]);
+  }
+  return found;
 }
 
 function readIfExists(path) {
@@ -312,11 +328,23 @@ export function collectRepositoryPins(root = repositoryRoot) {
   const liveCheckDockerfileText = readIfExists(join(root, "live-check.Dockerfile"));
   const gitlabCiText = readIfExists(join(root, ".gitlab-ci.yml"));
   const goModText = readIfExists(join(root, "go.mod"));
+  const extraGitlabCi = [];
+  for (const file of gitlabCiText === undefined ? [] : localIncludes(gitlabCiText)) {
+    const text = readIfExists(join(root, file));
+    // A listed include that is not there is GitLab's error to give; no pins to read.
+    if (text !== undefined) extraGitlabCi.push({ file, text });
+  }
 
   const imagePins = extractImagePins({
     dockerfile: dockerfileText === undefined ? undefined : { file: "Dockerfile", text: dockerfileText },
     gitlabCi: gitlabCiText === undefined ? undefined : { file: ".gitlab-ci.yml", text: gitlabCiText },
   });
+  for (const ci of extraGitlabCi) {
+    for (const [reference, locations] of extractImagePins({ gitlabCi: ci })) {
+      if (!imagePins.has(reference)) imagePins.set(reference, new Set());
+      for (const location of locations) imagePins.get(reference).add(location);
+    }
+  }
 
   // Every other *.Dockerfile at the repo root -- live-check.Dockerfile (the
   // gate image, #1004) and ci-tools-signing.Dockerfile (the signing jobs'
@@ -347,6 +375,9 @@ export function collectRepositoryPins(root = repositoryRoot) {
     gitlabCi: gitlabCiText === undefined ? undefined : { file: ".gitlab-ci.yml", text: gitlabCiText },
     workflows: fileTexts,
   });
+  for (const ci of extraGitlabCi) {
+    for (const [label, version] of extractGoVersionPins({ gitlabCi: ci })) goVersionPins.set(label, version);
+  }
 
   const present = (file, text) => (text === undefined ? undefined : { file, text });
   const goChecksumInputs = {
@@ -355,6 +386,7 @@ export function collectRepositoryPins(root = repositoryRoot) {
     liveCheckDockerfile: present("live-check.Dockerfile", liveCheckDockerfileText),
     installScript: present(INSTALL_GO_SCRIPT, readIfExists(join(root, INSTALL_GO_SCRIPT))),
     gitlabCi: present(".gitlab-ci.yml", gitlabCiText),
+    extraGitlabCi,
   };
 
   return {

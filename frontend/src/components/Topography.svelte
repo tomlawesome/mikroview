@@ -5922,7 +5922,7 @@
                  16 and 30 down (the-whole.html:941-944). -->
             <rect class="uc-box" x={c.x - c.w / 2} y={c.y - 10} width={c.w} height={CARD_H} rx="9" fill="var(--alarm-card-fill)" stroke="var(--alarm)" stroke-opacity="0.8" />
             <circle cx={c.x - c.w / 2 + 14} cy={c.y + 3} r="3" fill="var(--alarm)" />
-            <text class="alarm-t" x={c.x - c.w / 2 + CARD_PAD} y={c.y + 6}>{line1}</text>
+            <text class="alarm-t uc-head" x={c.x - c.w / 2 + CARD_PAD} y={c.y + 6}>{line1}</text>
             <text class="chip-t" x={c.x - c.w / 2 + CARD_PAD} y={c.y + 20}>{line2}</text>
           </g>
           <!-- The trace opens from the flag's own chip (#1018, round
@@ -9432,6 +9432,11 @@
 
   .alarm-t {
     fill: var(--alarm);
+  }
+
+  /* The unplanned card's first line, in the face plateW sizes the card for. */
+  .uc-head {
+    font: var(--text-95) var(--font-mono);
   }
 
   .ok-t {

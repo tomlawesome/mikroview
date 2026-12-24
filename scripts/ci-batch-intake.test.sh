@@ -23,6 +23,23 @@ class Loader(yaml.SafeLoader):
 Loader.add_constructor("!reference", lambda l, n: {"__ref__": l.construct_sequence(n)})
 doc = yaml.load(open(ci_path), Loader)
 
+# Jobs may live in a file the main one brings in with a local `include:`
+# (#1775: ci/chunks-jobs.yml). Merge those in, the main file winning, so that
+# no check below goes quiet because a job moved.
+def merge_local_includes(d, root):
+    inc = d.get("include", [])
+    inc = [inc] if isinstance(inc, (str, dict)) else (inc or [])
+    for i in inc:
+        loc = i if isinstance(i, str) else (i.get("local") if isinstance(i, dict) else None)
+        if not loc or loc.startswith("http"):
+            continue
+        sub = yaml.load(open(os.path.join(root, loc.lstrip("/"))), Loader) or {}
+        merge_local_includes(sub, root)
+        for k, v in sub.items():
+            if k != "include" and k not in d:
+                d[k] = v
+merge_local_includes(doc, os.path.dirname(os.path.abspath(ci_path)))
+
 # The included agent-infra templates cannot be fetched in CI, so their rules
 # are copied here, pinned by the include refs checked below. When a local
 # agent-infra clone exists the copies are checked against the real files.
@@ -173,7 +190,8 @@ jobs = [k for k, v in doc.items() if isinstance(v, dict) and not k.startswith(".
         and k not in ("default", "workflow", "variables") and ("script" in job(k) or "trigger" in job(k) or "extends" in job(k))]
 
 CHEAP = ["test:build-checks"]
-HEAVY = ["test:go", "test:postgres", "test:frontend", "security:fuzz",
+HEAVY = ["test:go:authe2e", "test:go:api", "test:go:storage", "test:go:app", "test:go:repo", "coverage:go",
+         "test:postgres", "test:frontend", "security:fuzz",
          "gate:scripts", "gate:scenarios", "gate:scenarios:quarantined",
          # skipped on purpose: they need the built image (plan, 2026-11-20)
          "build:image", "gate:image", "test:install-line", "security:trivy-image", "test:container"]
