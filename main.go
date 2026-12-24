@@ -566,19 +566,23 @@ func passkeyStartupRefusal(status gauntlet.PasskeyStatus, anyPasskeysExist bool)
 	}
 	return fmt.Sprintf(
 		"passkeys are off (%s) but at least one account already holds a passkey -- "+
-			"set publicUrl in the configuration to the https address people reach MikroView on, "+
+			"set publicUrl in the configuration to %s, "+
 			"or run `mikroview -clear-second-factor <username>` for each affected account to remove them",
-		status)
+		status, publicURLAdvice(status))
+}
+
+// publicURLAdvice says what publicUrl must be for passkeys to work.
+func publicURLAdvice(status gauntlet.PasskeyStatus) string {
+	if status == gauntlet.PasskeyStatusHostRefused {
+		return "an https address with a full domain name, such as https://mikroview.example.com"
+	}
+	return "the https address people reach MikroView on"
 }
 
 // passkeysOffLine is the start-up line for passkeys being off: the
 // status, gauntlet's sentence saying why, and what to set.
 func passkeysOffLine(status gauntlet.PasskeyStatus, reason string) string {
-	address := "the https address people reach MikroView on"
-	if status == gauntlet.PasskeyStatusHostRefused {
-		address = "an https address with a full domain name, such as https://mikroview.example.com"
-	}
-	return fmt.Sprintf("passkeys off: %s (%s) -- set publicUrl to %s", status, reason, address)
+	return fmt.Sprintf("passkeys off: %s (%s) -- set publicUrl to %s", status, reason, publicURLAdvice(status))
 }
 
 // installHomeScope builds the networks.home scope and hands it to the

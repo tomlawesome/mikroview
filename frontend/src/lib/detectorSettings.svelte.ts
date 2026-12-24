@@ -63,24 +63,30 @@ class DetectorSettingsState {
 
   // loadNames is the load App makes at sign-in and for an unknown id: the
   // same list as refresh, but a failure is silent and leaves the wording at
-  // "Custom detection".
-  async loadNames(): Promise<void> {
+  // "Custom detection". Answers whether the request succeeded.
+  async loadNames(): Promise<boolean> {
     try {
       await this.refresh()
+      return true
     } catch {
       // nothing to show: the register keeps reading "Custom detection"
+      return false
     }
   }
 
   // ensureNamesFor reloads the definitions once for the unknown detection
   // ids among `types`, one load for all that arrive together. An id is asked
-  // about once; still unknown after that it reads "Deleted detection".
-  ensureNamesFor(types: Iterable<string>): Promise<void> {
-    const ids = unregisteredCustomIds(types).filter((id) => !this.asked.has(id))
-    if (ids.length === 0) return Promise.resolve()
-    for (const id of ids) this.asked.add(id)
+  // about until one load succeeds; still unknown after that it reads
+  // "Deleted detection".
+  async ensureNamesFor(types: Iterable<string>): Promise<void> {
+    // A sign-out replaces the set, so a failure that arrives after one
+    // forgets nothing that was asked since.
+    const asked = this.asked
+    const ids = unregisteredCustomIds(types).filter((id) => !asked.has(id))
+    if (ids.length === 0) return
+    for (const id of ids) asked.add(id)
     markLabelsPending(ids)
-    return this.loadNames()
+    if (!(await this.loadNames())) for (const id of ids) asked.delete(id)
   }
 
   // forgetNames drops the names and the list, for a sign-out.
