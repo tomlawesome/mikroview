@@ -787,7 +787,7 @@ describe('register: the first admin with a setup code (#1415)', () => {
   })
 
   it('returns the server text unchanged on a wrong code', async () => {
-    const body = "that setup code didn't match -- the current one is in MikroView's log; restart MikroView for a new one"
+    const body = "invalid setup code -- the current one is in the server's log"
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 401, text: async () => body })))
     expect(await register('alex', 'hunter2222', 'wrong')).toBe(body)
   })

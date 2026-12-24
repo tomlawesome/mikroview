@@ -5099,9 +5099,9 @@
     return { at: { x, y: 470 }, lines }
   })
 
-  /** Opening one filter closes the others, and all three close the
-   * reach: three answers layered on one map would leave nobody able to
-   * say which of them a dim rib was dim because of. */
+  /** Opening one filter closes the others: three answers layered on one
+   * map would leave nobody able to say which of them a dim rib was dim
+   * because of. Only openTrace also surfaces from the reach. */
   async function openPortPicker() {
     mapTraceState.clear()
     servingState.clear()

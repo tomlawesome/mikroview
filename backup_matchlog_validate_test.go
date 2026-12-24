@@ -70,11 +70,8 @@ func TestRestoreOfABadMatchLogLineChangesNothing(t *testing.T) {
 	if fi, err := os.Stat(sugPath); err != nil || !fi.ModTime().Equal(old) {
 		t.Errorf("the live suggestions file was rewritten (mtime %v, %v)", fi.ModTime(), err)
 	}
-	if parent, err := os.ReadDir(filepath.Dir(dst)); err == nil {
-		for _, e := range parent {
-			if strings.Contains(e.Name(), "restore") {
-				t.Errorf("a restore marker %s was left beside the data directory", e.Name())
-			}
-		}
+	// restoreMarkerPath puts the marker inside the data directory.
+	if _, err := os.Stat(filepath.Join(dst, restoreMarkerName)); err == nil {
+		t.Errorf("a restore marker %s was left in the data directory", restoreMarkerName)
 	}
 }

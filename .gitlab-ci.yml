@@ -390,20 +390,6 @@ workflow:
     - if: $CI_COMMIT_BRANCH == "dev"
       exists: ["frontend/package.json"]
 
-# Every job that shells out to git needs this. `go build` stamps VCS metadata
-# by running git, and git refuses a repository owned by another user unless it
-# is marked safe — which failed the whole lint stage with nothing but
-# "error obtaining VCS status: exit status 128" to go on (#908).
-#
-# The likely owner mismatch is our own doing: the Go chunks chown $CI_PROJECT_DIR
-# to ci-test, and the runner reuses its build directory between pipelines, so a
-# later job running as root meets a checkout owned by uid 10001. The chunks now
-# hand ownership back, but marking the directory safe is the durable half —
-# it costs nothing and does not depend on that cleanup having run.
-#
-# The check below exists because the Go wrapper swallows git's actual message.
-# If git is still unusable, fail here with the real error rather than three
-# stages later with a riddle.
 # Batch intake (ai/agent-infra#114, decision 60a): heavy jobs skip an MR into
 # batch-a/batch-b; the full pipeline runs once, on batch to dev.
 .dev_or_mr_heavy: &dev_or_mr_heavy
@@ -439,6 +425,20 @@ workflow:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "preview"'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG =~ /^v[0-9]/'
 
+# Every job that shells out to git needs this. `go build` stamps VCS metadata
+# by running git, and git refuses a repository owned by another user unless it
+# is marked safe — which failed the whole lint stage with nothing but
+# "error obtaining VCS status: exit status 128" to go on (#908).
+#
+# The likely owner mismatch is our own doing: the Go chunks chown $CI_PROJECT_DIR
+# to ci-test, and the runner reuses its build directory between pipelines, so a
+# later job running as root meets a checkout owned by uid 10001. The chunks now
+# hand ownership back, but marking the directory safe is the durable half —
+# it costs nothing and does not depend on that cleanup having run.
+#
+# The check below exists because the Go wrapper swallows git's actual message.
+# If git is still unusable, fail here with the real error rather than three
+# stages later with a riddle.
 .git_safe: &git_safe
   before_script:
     - git config --global --add safe.directory "$CI_PROJECT_DIR"
@@ -1790,7 +1790,7 @@ test:container:
     # From v0.7.0 the server refuses to start without a key (#1202, ruling
     # 2), so the job makes a throwaway one the way install.sh does: in a
     # volume, written by a helper container, mounted read-only. A volume
-    # rather than a bind mount because this socket is the host's daemon,
+    # rather than a bind mount because the daemon is the dind service's,
     # which cannot see the job's own filesystem.
     - docker volume create "$APP-etc" >/dev/null
     - >-
