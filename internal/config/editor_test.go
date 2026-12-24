@@ -162,8 +162,9 @@ func TestSchemaKeysExist(t *testing.T) {
 
 func TestSecretKeysExist(t *testing.T) {
 	paths := configPaths()
-	if len(secretKeys) != 11 {
-		t.Errorf("secretKeys has %d entries; #1347's facts note lists eleven -- update this count only with a reason", len(secretKeys))
+	// Eleven from #1347's facts note, and the four file settings of #1809.
+	if len(secretKeys) != 15 {
+		t.Errorf("secretKeys has %d entries, want 15 -- update this count only with a reason", len(secretKeys))
 	}
 	for _, sk := range secretKeys {
 		if !paths[sk.Key] {
