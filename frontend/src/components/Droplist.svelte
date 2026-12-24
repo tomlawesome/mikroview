@@ -32,6 +32,7 @@
   import { copyToClipboard } from '../lib/clipboard'
   import { CopyFlash } from '../lib/copyFlash.svelte'
   import { formatRelative } from '../lib/format'
+  import { leaveGuard } from '../lib/leaveGuard.svelte'
   import type { DroplistResponse, SetupCommandsResponse } from '../lib/types'
   import UpgradeWarnings from './UpgradeWarnings.svelte'
   import FailureLine from './FailureLine.svelte'
@@ -61,6 +62,12 @@
   let submittingKey = $state(false)
   let keyError = $state<string | null>(null)
   let justMinted = $state<{ key: string; scheduler: string } | null>(null)
+  // #1547: no automatic reload while the key is on screen.
+  $effect(() => {
+    if (!justMinted) return
+    leaveGuard.holdReload('droplist-key')
+    return () => leaveGuard.releaseReload('droplist-key')
+  })
   let armedRevokeKey = $state(false)
   let armedReplaceKey = $state(false)
 

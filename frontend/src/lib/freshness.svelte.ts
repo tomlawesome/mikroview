@@ -20,6 +20,7 @@ import { dossierState } from './dossier.svelte'
 import { leaveGuard } from './leaveGuard.svelte'
 import { activateWaitingWorker } from './serviceWorker'
 import { appState } from './state.svelte'
+import { tokensState } from './tokens.svelte'
 import { wanDoorsState } from './wanDoors.svelte'
 import { wizardState } from './wizard.svelte'
 import { wizardJourney } from './wizardJourney.svelte'
@@ -174,6 +175,8 @@ class FreshnessState {
     return (
       appState.streamHeld ||
       leaveGuard.held ||
+      leaveGuard.reloadHeld ||
+      tokensState.justCreated !== null ||
       focusedFieldHasContent() ||
       dossierState.isOpen ||
       wanDoorsState.isOpen ||
