@@ -82,5 +82,59 @@ if [ "$rc" -eq 0 ]; then ok "a pack with scenarios: --leg exits 0"; else bad "pa
 run MV_SCENARIOS=pack MV_QUARANTINE=only -- --list
 if [ "$rc" -eq 0 ] && [ -z "$out" ]; then ok "a pack with scenarios, none quarantined: the quarantine listing is empty and exits 0"; else bad "quarantine listing" "rc=$rc" "$out"; fi
 
+# --- parts of a pack (ai/glass#23 item 15) ------------------------------------------------------------------------------
+# MV_SCENARIOS=pack cuts between groups named by the first two words after `live-` (split at - or .); without it the cut
+# stays by the first word. A made-up pack of twelve files, all with the first word `glass`, in several multi-file groups.
+rm -f "$tree"/packfiles/live-*.mjs
+for n in glass-fall-beads glass-fall glass-hail glass-mist-a glass-mist-b glass-rain-a glass-rain-b glass-rain-c \
+         glass-snow glass-wind-x glass-wind glass; do : > "$tree/packfiles/live-$n.mjs"; done
+group_of() { local g="${1##*/live-}"; g="${g%.mjs}"; g="$(printf '%s' "$g" | awk -F'[-.]' '{ print ($2 == "" ? $1 : $1 "-" $2) }')"; printf '%s' "$g"; }
+
+run MV_SCENARIOS=pack -- --list
+whole_pack="$out"
+if [ "$rc" -eq 0 ] && [ "$(printf '%s\n' "$whole_pack" | grep -c .)" -eq 12 ]; then ok "pack parts: the made-up pack lists twelve files"; else bad "pack list of twelve" "rc=$rc" "$out"; fi
+if [ "$(group_of packfiles/live-glass-fall-beads.mjs)" = glass-fall ] && [ "$(group_of packfiles/live-glass-fall.mjs)" = glass-fall ] \
+   && [ "$(group_of packfiles/live-glass.mjs)" = glass ]; then ok "pack parts: (the test's own reading of a group name)"; else bad "group_of"; fi
+
+for n in 1 2 3 4 5 6 7 8; do
+  joined=""; empty=0; split=""; declare -A seen=(); prev_part=""
+  for i in $(seq 1 "$n"); do
+    run MV_SCENARIOS=pack MV_SHARD="$i/$n" -- --list
+    [ "$rc" -eq 0 ] || { split="$split rc=$rc at $i/$n"; continue; }
+    [ -n "$out" ] || empty=$((empty + 1))
+    joined="$joined$out"$'\n'
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      g="$(group_of "$f")"
+      if [ -n "${seen[$g]-}" ] && [ "${seen[$g]}" != "$i" ]; then split="$split $g(parts ${seen[$g]},$i)"; fi
+      seen[$g]="$i"
+    done <<< "$out"
+  done
+  unset seen
+  joined="$(printf '%s' "$joined" | grep .)"
+  if [ "$joined" = "$whole_pack" ]; then ok "pack parts N=$n: every scenario is in exactly one part, in order"; else bad "pack N=$n coverage and order" "$joined"; fi
+  if [ -z "$split" ]; then ok "pack parts N=$n: no group is split between parts"; else bad "pack N=$n split groups" "$split"; fi
+  [ "$n" -gt 3 ] || { [ "$empty" -eq 0 ] && ok "pack parts N=$n: no part is empty" || bad "pack N=$n has $empty empty part(s)"; }
+done
+
+# the point of the finer cut: the files of one first word reach more than one part
+spread=""
+for i in 1 2 3; do run MV_SCENARIOS=pack MV_SHARD="$i/3" -- --list; spread="$spread$(printf '%s\n' "$out" | grep -c .) "; done
+case "$spread" in "12 0 0 "|"0 12 0 "|"0 0 12 ") bad "pack N=3: all twelve files of one first word sit in one part" "$spread" ;; *) ok "pack N=3: files of one first word are spread over parts ($spread)" ;; esac
+run MV_SCENARIOS=pack MV_SHARD=1/3 -- --list; p1="$out"
+if printf '%s\n' "$p1" | grep -q 'live-glass-fall-beads' && printf '%s\n' "$p1" | grep -q 'live-glass-fall.mjs'; then ok "pack N=3: glass-fall-beads and glass-fall are in the same part"; else bad "glass-fall group" "$p1"; fi
+
+# without MV_SCENARIOS=pack: by the first word only, so the pack's files (one first word) stay together
+for n in 2 3; do
+  holders=0; count=0
+  for i in $(seq 1 "$n"); do
+    run MV_SHARD="$i/$n" -- --list
+    c="$(printf '%s\n' "$out" | grep -c 'packfiles/live-glass')"
+    if [ "$c" -gt 0 ]; then holders=$((holders + 1)); count=$((count + c)); fi
+  done
+  if [ "$holders" -eq 1 ] && [ "$count" -eq 12 ]; then ok "MV_SCENARIOS unset, N=$n: the pack's twelve files (one first word) stay in one part"
+  else bad "unset N=$n keeps a first word together" "parts holding them: $holders, files: $count"; fi
+done
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

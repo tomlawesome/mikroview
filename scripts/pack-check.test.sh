@@ -199,6 +199,42 @@ if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then ok "scenarios: a run with no scenari
 SCEN_LINE="SCENARIOS shard 1/1: 2 run, 0 failed" run scenarios "$dir"
 if [ "$rc" -eq 0 ]; then ok "scenarios: a run that drove two exits 0"; else bad "scenarios drove two" "rc=$rc" "$err"; fi
 
+# --- 4b. the part of the scenarios (MV_SHARD, ai/glass#23 item 15) ------------------------------------------------------
+# unset or empty means 1/1; the value is what `make live-check` receives; a malformed one exits 2 before anything runs
+# (no npm, node or make call, no npmrc written); quick does not use it.
+for v in "" "unset"; do
+  if [ "$v" = unset ]; then run scenarios "$dir"; else EXTRA="MV_SHARD=" run scenarios "$dir"; fi
+  if [ "$rc" -eq 0 ] && printf '%s\n' "$rec" | grep '^make|' | grep -qF 'MV_SHARD=1/1|'; then ok "scenarios: MV_SHARD ${v:-empty} runs the whole as 1/1 (exit 0)"
+  else bad "scenarios MV_SHARD ${v:-empty}" "rc=$rc" "$rec" "$err"; fi
+done
+for part in 1/3 2/3 3/3 5/8; do
+  SCEN_LINE="SCENARIOS shard $part: 4 run, 0 failed" EXTRA="MV_SHARD=$part" run scenarios "$dir"
+  if [ "$rc" -eq 0 ] && printf '%s\n' "$rec" | grep '^make|' | grep -qF "MV_SHARD=$part|" && printf '%s\n' "$rec" | grep '^make|' | grep -qF 'MV_SCENARIOS=pack|'; then
+    ok "scenarios: MV_SHARD=$part reaches make live-check, and its own summary line passes"
+  else bad "scenarios MV_SHARD=$part" "rc=$rc" "$rec" "$err"; fi
+done
+for bad_value in 0/3 4/3 3 a/b 1/9 1/3x; do
+  EXTRA="MV_SHARD=$bad_value CI_JOB_TOKEN=$FAKE_TOKEN" run scenarios "$dir"
+  if [ "$rc" -eq 2 ] && [ -z "$rec" ] && [ ! -e "$home/.npmrc" ]; then ok "scenarios: MV_SHARD=$bad_value is refused, exit 2, nothing recorded, no npmrc"
+  else bad "scenarios MV_SHARD=$bad_value" "rc=$rc recorded=[$rec] npmrc=$([ -e "$home/.npmrc" ] && echo yes || echo no)"; fi
+done
+# the summary has to be the one for the same part
+SCEN_LINE="SCENARIOS shard 1/3: 4 run, 0 failed" EXTRA="MV_SHARD=2/3" run scenarios "$dir"
+if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then ok "scenarios: a summary for another part (1/3 when 2/3 ran) does not count, non-zero exit"; else bad "other part's summary" "rc=$rc" "$out"; fi
+SCEN_LINE="SCENARIOS shard 1/1: 4 run, 0 failed" EXTRA="MV_SHARD=2/3" run scenarios "$dir"
+if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then ok "scenarios: the whole run's summary (1/1) does not count for 2/3, non-zero exit"; else bad "1/1 summary for 2/3" "rc=$rc" "$out"; fi
+SCEN_LINE="SCENARIOS shard 2/3: 0 run, 0 failed" EXTRA="MV_SHARD=2/3" run scenarios "$dir"
+if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then ok "scenarios: a part that drove none (2/3, 0 run) exits non-zero"; else bad "2/3 drove none" "rc=$rc" "$out"; fi
+SCEN_LINE="SCENARIOS: 4 run, 0 failed" EXTRA="MV_SHARD=2/3" run scenarios "$dir"
+if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then ok "scenarios: a summary with no part in it does not count for 2/3"; else bad "unsharded summary for 2/3" "rc=$rc" "$out"; fi
+SCEN_LINE="SCENARIOS shard 2/3: 1 run, 0 failed" EXTRA="MV_SHARD=2/3" run scenarios "$dir"
+if [ "$rc" -eq 0 ]; then ok "scenarios: a part that drove one (2/3, 1 run) exits 0"; else bad "2/3 drove one" "rc=$rc" "$err"; fi
+# quick has no part
+for v in 2/3 0/3 junk; do
+  EXTRA="MV_SHARD=$v" run quick "$dir"
+  if [ "$rc" -eq 0 ] && [ "$(steps)" = "$quick_steps" ]; then ok "quick: MV_SHARD=$v is not read (six steps, exit 0)"; else bad "quick MV_SHARD=$v" "rc=$rc" "$(steps)" "$err"; fi
+done
+
 # --- 2. exported values, registry, npmrc -----------------------------------------------------------------------------
 for mode in quick scenarios; do
   EXTRA="GOFLAGS=-mod=mod GOPRIVATE=elsewhere GLASS_REQUIRED=0" run "$mode" "$dir"
