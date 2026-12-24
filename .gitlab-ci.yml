@@ -1435,6 +1435,10 @@ test:build-checks:
 test:postgres:
   stage: test
   tags: [light]
+  # As test:go (#1739): Go's own 10m limit is per package, and a busy runner
+  # took internal/authe2e's part past it with nothing stuck. 40m only catches
+  # a hang, and the job outlasts it so Go reports the stacks.
+  timeout: 60m
   image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
   <<: *dev_or_mr_code_heavy
   # #1304 item E8: shared with test:go above -- see
@@ -1498,7 +1502,7 @@ test:postgres:
     # Postgres-backed statements (see supply-chain/coverage-floors.yml's
     # header), and this run, with MIKROVIEW_TEST_POSTGRES set above, is a
     # strict superset of what test:go covers for them.
-    - go test -race -count=1 -coverprofile=coverage-unit.out ./internal/persist/... ./internal/matchlog/...
+    - go test -race -timeout 40m -count=1 -coverprofile=coverage-unit.out ./internal/persist/... ./internal/matchlog/...
     # internal/authe2e's Postgres tests (#1202): the real binary against
     # this job's database. They skip without MIKROVIEW_TEST_POSTGRES, so
     # until now they ran nowhere in CI. Only those tests, by -run, not the
@@ -1512,7 +1516,7 @@ test:postgres:
     # (#1451, MIKROVIEW_COVERDIR as in test:go), merged into
     # coverage-postgres.out below -- only persist's and matchlog's share
     # of it is checked here.
-    - MIKROVIEW_COVERDIR="$CI_PROJECT_DIR/.coverdata/go" go test -race -count=1 -run 'Postgres|TokensRow' ./internal/authe2e/...
+    - MIKROVIEW_COVERDIR="$CI_PROJECT_DIR/.coverdata/go" go test -race -timeout 40m -count=1 -run 'Postgres|TokensRow' ./internal/authe2e/...
     - *merge_program_coverage
     - mv coverage.out coverage-postgres.out
     # The ratchet against postgres-floors: in supply-chain/coverage-floors.yml
