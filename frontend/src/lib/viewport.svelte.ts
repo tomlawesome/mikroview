@@ -18,17 +18,18 @@ const MOBILE_BREAKPOINT = 700
 // being pushed off the right edge.
 const NARROW_BREAKPOINT = 1300
 
+// An environment with no matchMedia (a bare test DOM) reads as wide, with nothing to listen to.
+const media = (width: number) => (typeof window.matchMedia === 'function' ? window.matchMedia(`(max-width: ${width}px)`) : null)
+
 class ViewportState {
-  isMobile = $state(window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT}px)`).matches)
-  isNarrow = $state(window.matchMedia(`(max-width: ${NARROW_BREAKPOINT}px)`).matches)
+  isMobile = $state(media(MOBILE_BREAKPOINT)?.matches ?? false)
+  isNarrow = $state(media(NARROW_BREAKPOINT)?.matches ?? false)
 
   constructor() {
-    const mq = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT}px)`)
-    mq.addEventListener('change', (e) => {
+    media(MOBILE_BREAKPOINT)?.addEventListener('change', (e) => {
       this.isMobile = e.matches
     })
-    const narrow = window.matchMedia(`(max-width: ${NARROW_BREAKPOINT}px)`)
-    narrow.addEventListener('change', (e) => {
+    media(NARROW_BREAKPOINT)?.addEventListener('change', (e) => {
       this.isNarrow = e.matches
     })
   }

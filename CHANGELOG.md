@@ -18,6 +18,12 @@ rewritten.
 
 ### Added
 
+- **The map's zoom figure shows the real size, and the fit button goes back to where the map opened** (#1808). The
+  figure beside the fit button is now the map's true scale (screen pixels per map unit) in every theme and at every
+  width, so a phone shows about 28% for the whole map, not 100%. The button takes any other view to the whole map, and
+  from the whole map back to the opening view. A theme may set `openScaleMin` (beside `pane`) in its topography
+  options: at phone width, if the whole map would be drawn smaller than that, the map opens at that scale, centred on
+  the router.
 - **Notification and sign-in secrets can be read from files** (#1809). Name a
   file in `notify.smtp.passwordFile`, `notify.pushover.tokenFile`,
   `notify.webhook.headerFiles` or `oidc.clientSecretFile`, instead of writing
