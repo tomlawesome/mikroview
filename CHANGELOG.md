@@ -25,6 +25,7 @@ rewritten.
 
 ### Changed
 
+- **A removed theme no longer leaves the page without colours at start-up** (#1784). If the remembered theme is no longer installed, the page starts in the default theme's colours until the app loads.
 - **The Glass theme moves to its version 0.3.0** (#492). There are 36
   backgrounds to pick from, in four groups you open one at a time: Dark, Mid,
   Light and Yours. Scrolling is smoother, and the picker shows its pictures

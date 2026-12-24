@@ -1,4 +1,5 @@
 [data-theme="atlas"],
+:where(:root),
 [data-theme="water"],
 [data-void] {
   /* The Atlas II refined identity (owner ratification, 2026-08-29: the
@@ -15,8 +16,10 @@
      exact tokens fixed.
 
      This rule is Atlas's token block and holds nothing else (#1782). It
-     does not match :root, so a theme pack inherits no token from it: a
-     pack declares every custom property listed here, in a rule of its own
+     matches :root only through :where(), at zero specificity, so a page
+     whose saved theme id has no rule (a removed pack) still gets these
+     colours (#1784). Any theme's own rule wins whatever order the
+     sheets load in, and a pack inherits nothing: it declares every custom property listed here, in a rule of its own
      whose selector is exactly [data-theme="<id>"] (theme-pack contract,
      section 1, Tokens). The list is read from this rule by
      frontend/themeTokens.ts, in the tests and at the start of every
