@@ -1986,6 +1986,11 @@ func main() {
 		})
 	}
 
+	// Advice is not a problem, so it is logged and kept out of that list.
+	for _, p := range configResult.Advice {
+		configLog.Warn(fmt.Sprintf("%s: %s", p.Key, p.Message))
+	}
+
 	// persistenceInfo (issue #677's settings persistence row) states
 	// which backend the storage decision above (persistence.pool) actually
 	// resolved to, rather than re-deriving a guess from cfg.Postgres.DSNFile
@@ -2706,6 +2711,8 @@ func runValidateConfig(args []string) int {
 		}
 		fmt.Println("  (see deploy/config.example.yaml, or Settings ▸ Upgrade once running, for the exact YAML to paste)")
 	}
+
+	fmt.Print(config.Report(result.Advice)) // never a reason to fail either
 
 	if !result.HasProblems() {
 		if result.ConfigPath == "" {

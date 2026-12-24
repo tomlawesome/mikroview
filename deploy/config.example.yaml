@@ -1,5 +1,5 @@
 # MikroView configuration -- keep these four lines; MikroView reads them.
-# schema: 8            (which settings this file should have; goes up when keys change)
+# schema: 9            (which settings this file should have; goes up when keys change)
 # written-by: mikroview v0.9.0
 # layout: 1            (the order and banners below)
 
@@ -232,23 +232,33 @@ devices:
 # batched rather than one message per flag. See docs/configuration.md's
 # "Notifications" section for the full field reference and the
 # reasoning behind batchWindow being a fixed interval, not a debounce.
+#
+# Put each secret in a file of its own and give the file's path here. The
+# file must be readable by uid 1000 (the container's user) and not by
+# everyone (chmod 600). A plain value in password, token or headers still
+# works, with a warning in the log; setting both forms is refused.
 # notify:
 #   batchWindow: 60s
-#   # Any HTTP endpoint -- the batch is POSTed as JSON. headers is for
-#   # whatever the receiver needs to authenticate the call.
+#   # Any HTTP endpoint -- the batch is POSTed as JSON. headerFiles is for
+#   # whatever the receiver needs to authenticate the call, one file per
+#   # header, e.g. Authorization: /etc/mikroview/webhook-authorization.
+#   # headers is for the ones that are not secret.
 #   webhook:
 #     url: ""
+#     headerFiles: {}
 #     headers: {}
 #   smtp:
 #     host: ""
 #     port: 587
 #     username: ""
-#     password: ""
+#     passwordFile: ""           # e.g. /etc/mikroview/smtp-password
+#     password: ""               # leave empty: use passwordFile
 #     tlsMode: "starttls"
 #     from: ""
 #     to: []
 #   pushover:
-#     token: ""
+#     tokenFile: ""              # e.g. /etc/mikroview/pushover-token
+#     token: ""                  # leave empty: use tokenFile
 #     user: ""
 
 # Optional: sign in with your own identity provider instead of (or
@@ -259,7 +269,10 @@ devices:
 # oidc:
 #   issuerUrl: "https://id.example.com"
 #   clientId: ""
-#   clientSecret: ""
+#   # The path of a file holding the client secret, with the same rules as
+#   # the notify files above.
+#   clientSecretFile: ""         # e.g. /etc/mikroview/oidc-client-secret
+#   clientSecret: ""             # leave empty: use clientSecretFile
 #   publicBaseUrl: "https://mikroview.example.com"
 #   scopes: ["openid", "profile", "email"]
 #   # Everything below is an access policy. With none of it set, anyone

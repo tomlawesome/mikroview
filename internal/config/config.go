@@ -333,6 +333,9 @@ type SMTP struct {
 	// relay (e.g. a Postfix instance on the same host/network).
 	Username string `yaml:"username"`
 	Password string `yaml:"password"`
+	// PasswordFile is a file holding Password, and the way to give it
+	// (#1809): readSecretFiles puts the content in Password.
+	PasswordFile string `yaml:"passwordFile"`
 	// TLSMode is "" (plaintext, local relay only), "starttls" (upgrade
 	// after connecting, typically port 587), or "implicit" (TLS from the
 	// first byte, typically port 465).
@@ -348,7 +351,9 @@ type SMTP struct {
 // a user/group key.
 type Pushover struct {
 	Token string `yaml:"token"`
-	User  string `yaml:"user"`
+	// TokenFile is a file holding Token; see SMTP.PasswordFile.
+	TokenFile string `yaml:"tokenFile"`
+	User      string `yaml:"user"`
 }
 
 // Webhook configures a generic JSON-POST notification channel on
@@ -362,6 +367,9 @@ type Pushover struct {
 type Webhook struct {
 	URL     string            `yaml:"url"`
 	Headers map[string]string `yaml:"headers"`
+	// HeaderFiles names a file for each header whose value is a secret;
+	// see SMTP.PasswordFile. The content is added to Headers.
+	HeaderFiles map[string]string `yaml:"headerFiles"`
 }
 
 // Notify is entirely optional -- see internal/notify. Each channel
@@ -709,6 +717,9 @@ type OIDC struct {
 	IssuerURL    string `yaml:"issuerUrl"`
 	ClientID     string `yaml:"clientId"`
 	ClientSecret string `yaml:"clientSecret"`
+	// ClientSecretFile is a file holding ClientSecret; see
+	// SMTP.PasswordFile.
+	ClientSecretFile string `yaml:"clientSecretFile"`
 	// PublicBaseURL is the externally-reachable origin used to build the
 	// redirect_uri registered at the provider (PublicBaseURL +
 	// "/api/auth/oidc/callback") -- required whenever IssuerURL is set.
@@ -1618,7 +1629,7 @@ func finishLoad(cfg Config, configPath string, folder []AppFolderLookup, args []
 	// Validate last, after every source has been merged -- an env var or
 	// a flag can fix a bad yaml value, so checking earlier would reject
 	// configurations that are actually fine.
-	result := cfg.Validate()
+	result := cfg.readSecretsAndValidate()
 	result.ConfigPath = configPath
 	result.AppFolder = folder
 	if err := result.Err(); err != nil {
@@ -1799,21 +1810,22 @@ func applyEnv(cfg *Config) {
 	envString(os.Getenv("MIKROVIEW_NOTIFY_SMTP_HOST"), &cfg.Notify.SMTP.Host)
 	envInt(os.Getenv("MIKROVIEW_NOTIFY_SMTP_PORT"), &cfg.Notify.SMTP.Port)
 	envString(os.Getenv("MIKROVIEW_NOTIFY_SMTP_USERNAME"), &cfg.Notify.SMTP.Username)
-	// Password is the one field here worth a secret-via-env path even
-	// with a config file in play, same reasoning MIKROVIEW_ABUSEIPDB_KEY
-	// already establishes -- a credential doesn't have to sit in
-	// config.yaml just because the rest of the block does.
+	// A credential doesn't have to sit in config.yaml just because the
+	// rest of the block does; the _FILE form keeps it out of the
+	// environment as well (#1809).
 	envString(os.Getenv("MIKROVIEW_NOTIFY_SMTP_PASSWORD"), &cfg.Notify.SMTP.Password)
+	envString(os.Getenv("MIKROVIEW_NOTIFY_SMTP_PASSWORD_FILE"), &cfg.Notify.SMTP.PasswordFile)
 	envString(os.Getenv("MIKROVIEW_NOTIFY_SMTP_TLS_MODE"), &cfg.Notify.SMTP.TLSMode)
 	envString(os.Getenv("MIKROVIEW_NOTIFY_SMTP_FROM"), &cfg.Notify.SMTP.From)
 	if v := os.Getenv("MIKROVIEW_NOTIFY_SMTP_TO"); v != "" {
 		cfg.Notify.SMTP.To = parseStringList(v)
 	}
 	envString(os.Getenv("MIKROVIEW_NOTIFY_PUSHOVER_TOKEN"), &cfg.Notify.Pushover.Token)
+	envString(os.Getenv("MIKROVIEW_NOTIFY_PUSHOVER_TOKEN_FILE"), &cfg.Notify.Pushover.TokenFile)
 	envString(os.Getenv("MIKROVIEW_NOTIFY_PUSHOVER_USER"), &cfg.Notify.Pushover.User)
 	envString(os.Getenv("MIKROVIEW_NOTIFY_WEBHOOK_URL"), &cfg.Notify.Webhook.URL)
-	// Headers is deliberately not env-configurable: it's a map, not a
-	// scalar, same "structured value doesn't map cleanly onto one env
+	// Headers and HeaderFiles are deliberately not env-configurable: each
+	// is a map, not a scalar, same "structured value doesn't map cleanly onto one env
 	// var" reasoning Flags.Detectors/Devices/RuleNames/HostNames already
 	// give for staying YAML-only.
 	envBool(os.Getenv("MIKROVIEW_TLS_ENABLED"), &cfg.TLS.Enabled)
@@ -1831,10 +1843,9 @@ func applyEnv(cfg *Config) {
 	envString(os.Getenv("MIKROVIEW_PUBLIC_URL"), &cfg.PublicURL)
 	envString(os.Getenv("MIKROVIEW_OIDC_ISSUER_URL"), &cfg.OIDC.IssuerURL)
 	envString(os.Getenv("MIKROVIEW_OIDC_CLIENT_ID"), &cfg.OIDC.ClientID)
-	// Secret-via-env, same precedent as MIKROVIEW_NOTIFY_SMTP_PASSWORD/
-	// MIKROVIEW_ABUSEIPDB_KEY -- a credential doesn't have to sit in
-	// config.yaml just because the rest of the block does.
+	// Value or file, as MIKROVIEW_NOTIFY_SMTP_PASSWORD above.
 	envString(os.Getenv("MIKROVIEW_OIDC_CLIENT_SECRET"), &cfg.OIDC.ClientSecret)
+	envString(os.Getenv("MIKROVIEW_OIDC_CLIENT_SECRET_FILE"), &cfg.OIDC.ClientSecretFile)
 	envString(os.Getenv("MIKROVIEW_OIDC_PUBLIC_BASE_URL"), &cfg.OIDC.PublicBaseURL)
 	if v := os.Getenv("MIKROVIEW_OIDC_SCOPES"); v != "" {
 		cfg.OIDC.Scopes = parseStringList(v)
