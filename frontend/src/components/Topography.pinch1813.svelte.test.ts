@@ -22,6 +22,7 @@ const FRAME_W = 1400
 type VB = { x: number; y: number; w: number; h: number }
 
 beforeEach(() => {
+  touching.clear()
   appState.devices = []
   appState.events = []
   appState.filters = emptyFilters()
@@ -56,8 +57,16 @@ const vbOf = (svg: SVGSVGElement): VB => {
 /** The map point under a client position, for a viewBox that fills the rectangle. */
 const mapAt = (vb: VB, cx: number, cy: number): [number, number] => [vb.x + (cx * vb.w) / W, vb.y + (cy * vb.h) / H]
 
-function ptr(target: Element, type: string, id: number, x: number, y: number, pointerType = 'touch') {
-  target.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType, isPrimary: id === 1, clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true }))
+/** Touch pointers down, with their isPrimary: true only for the first finger of a gesture, as a browser sets it. */
+const touching = new Map<number, boolean>()
+function ptr(target: Element, type: string, id: number, x: number, y: number, pointerType = 'touch', primary?: boolean) {
+  let isPrimary = true // a mouse is always primary
+  if (pointerType === 'touch') {
+    if (type === 'pointerdown') touching.set(id, primary ?? touching.size === 0)
+    isPrimary = touching.get(id) ?? false
+    if (type === 'pointerup' || type === 'pointercancel') touching.delete(id)
+  }
+  target.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType, isPrimary, clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true }))
   flushSync()
 }
 
@@ -292,5 +301,30 @@ describe('what does not change (#1813)', () => {
     svg.dispatchEvent(new WheelEvent('wheel', { deltaY: -240, clientX: 700, clientY: 360, bubbles: true, cancelable: true }))
     flushSync()
     expect(vbOf(svg).w).toBeLessThan(FRAME_W)
+  })
+})
+
+describe('a touch whose end never arrived leaves no ghost finger (#1813)', () => {
+  it('a new primary touch is one finger: it pans by its travel and does not zoom', () => {
+    const { svg } = mount()
+    ptr(svg, 'pointerdown', 1, 300, 300) // its pointerup never reaches the map
+    ptr(svg, 'pointerdown', 2, 600, 300, 'touch', true)
+    ptr(svg, 'pointermove', 2, 660, 330)
+    const vb = vbOf(svg)
+    expect(vb.w).toBeCloseTo(FRAME_W, 3)
+    expect(vb.x).toBeCloseTo(-60, 0)
+    expect(vb.y).toBeCloseTo(-30, 0)
+  })
+
+  it('a plain tap done the same way still reaches what is under the finger', () => {
+    const { svg } = mount()
+    const under = svg.querySelector('.camera') as Element
+    const opened = vi.fn()
+    under.addEventListener('click', opened)
+    ptr(svg, 'pointerdown', 1, 300, 300)
+    ptr(under, 'pointerdown', 2, 700, 360, 'touch', true)
+    ptr(under, 'pointerup', 2, 700, 360)
+    under.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(opened).toHaveBeenCalledTimes(1)
   })
 })

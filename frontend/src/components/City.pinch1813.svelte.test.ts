@@ -19,6 +19,7 @@ const S_MIN = cityFitS(ground.townBounds)
 const S_MAX = STOP_HEIGHT.street
 
 beforeEach(() => {
+  touching.clear()
   window.matchMedia = ((q: string) => ({ matches: true, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false }) as MediaQueryList) as typeof window.matchMedia
 })
 afterEach(() => {
@@ -40,8 +41,16 @@ function mount() {
 /** The ground point under a client position, for a camera. */
 const groundAt = (S: number, c: Pt, x: number, y: number): Pt => [c[0] + (x - 700) / (IK * S), c[1] + (y - 350) / (VK * S)]
 
-function ptr(target: Element, type: string, id: number, x: number, y: number, pointerType = 'touch') {
-  target.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType, isPrimary: id === 1, clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true }))
+/** Touch pointers down, with their isPrimary: true only for the first finger of a gesture, as a browser sets it. */
+const touching = new Map<number, boolean>()
+function ptr(target: Element, type: string, id: number, x: number, y: number, pointerType = 'touch', primary?: boolean) {
+  let isPrimary = true // a mouse is always primary
+  if (pointerType === 'touch') {
+    if (type === 'pointerdown') touching.set(id, primary ?? touching.size === 0)
+    isPrimary = touching.get(id) ?? false
+    if (type === 'pointerup' || type === 'pointercancel') touching.delete(id)
+  }
+  target.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType, isPrimary, clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true }))
   flushSync()
 }
 function twoDown(t: Element, mx = 700, my = 350, d = 200) {
@@ -172,21 +181,22 @@ describe('two fingers zoom the city (#1813)', () => {
   it('pointercancel on either finger ends the pinch without a jump, and a later pinch works', () => {
     const { svg, cam } = mount()
     twoDown(svg, 700, 350, 200)
-    twoMove(svg, 700, 350, 300)
+    twoMove(svg, 700, 350, 240)
     const zoomed = { S: cam.S, centre: [...cam.centre] }
-    expect(zoomed.S).toBeCloseTo(STOP_HEIGHT.district * 1.5, 3)
-    ptr(svg, 'pointercancel', 1, 550, 350)
+    expect(zoomed.S).toBeCloseTo(STOP_HEIGHT.district * 1.2, 3)
+    ptr(svg, 'pointercancel', 1, 580, 350)
     expect(cam.S).toBe(zoomed.S)
     expect(cam.centre).toEqual(zoomed.centre)
     ptr(svg, 'pointermove', 1, 100, 100)
     expect(cam.S).toBe(zoomed.S)
     expect(cam.centre).toEqual(zoomed.centre)
-    ptr(svg, 'pointercancel', 2, 850, 350)
+    ptr(svg, 'pointercancel', 2, 820, 350)
+    // Inside the limits: 13.2 x 1.25 = 16.5, under the largest scale of 17.
     ptr(svg, 'pointerdown', 3, 600, 350)
     ptr(svg, 'pointerdown', 4, 800, 350)
-    ptr(svg, 'pointermove', 3, 550, 350)
-    ptr(svg, 'pointermove', 4, 850, 350)
-    expect(cam.S).toBeCloseTo(zoomed.S * 1.5, 3)
+    ptr(svg, 'pointermove', 3, 575, 350)
+    ptr(svg, 'pointermove', 4, 825, 350)
+    expect(cam.S).toBeCloseTo(zoomed.S * 1.25, 3)
   })
 
   it('a pinch is never a click: nothing under either finger is stood on', async () => {
@@ -263,5 +273,32 @@ describe('what does not change (#1813)', () => {
     flushSync()
     expect(cam.centre).not.toEqual(c0)
     expect(stopOf(container)).toBe('district')
+  })
+})
+
+describe('a touch whose end never arrived leaves no ghost finger (#1813)', () => {
+  it('a new primary touch is one finger: it pans by its travel and does not zoom', () => {
+    const { svg, cam } = mount()
+    const s0 = cam.S
+    const c0: Pt = [...cam.centre] as Pt
+    ptr(svg, 'pointerdown', 1, 300, 300) // its pointerup never reaches the map
+    ptr(svg, 'pointerdown', 2, 600, 300, 'touch', true)
+    ptr(svg, 'pointermove', 2, 660, 300)
+    expect(cam.S).toBe(s0)
+    const want = clampCentre([c0[0] - 60 / (IK * s0), c0[1]], ground.bounds)
+    expect(cam.centre[0]).toBeCloseTo(want[0], 4)
+    expect(cam.centre[1]).toBeCloseTo(want[1], 4)
+    expect(cam.centre).not.toEqual(c0)
+  })
+
+  it('a plain tap done the same way still stands on what it taps', async () => {
+    const { svg, container } = mount()
+    const building = container.querySelector('[data-cid="' + LAN1 + '"]') as Element
+    ptr(svg, 'pointerdown', 1, 300, 300)
+    ptr(building, 'pointerdown', 2, 700, 350, 'touch', true)
+    ptr(building, 'pointerup', 2, 700, 350)
+    await fireEvent.click(building)
+    flushSync()
+    expect(stopOf(container)).toBe('street')
   })
 })

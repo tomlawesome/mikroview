@@ -5,9 +5,13 @@
 // touch -- the same route a phone's take. Covers the zones map and the city: two fingers apart zoom in, two
 // together zoom out, and lifting one finger neither jumps the map nor stops the other finger panning.
 //
-// Read as the reader sees it: the 2D map's viewBox, and the city group's transform scale.
+// Read as the reader sees it: the 2D map's viewBox, and in the city the screen distance between two fixed places
+// (a pinch there also moves the stop, so the slider is read too).
 
 import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+
+// MV_PINCH_SHOTS=<dir> saves, at a phone size, a screenshot of each map with the fingers still down.
+const SHOTS = process.env.MV_PINCH_SHOTS
 
 const { page, consoleErrors } = await session({ cityView: true, hasTouch: true, viewport: { width: 1600, height: 900 } })
 
@@ -43,6 +47,8 @@ await dockOut(page)
 await page.click('.rail-name >> text=Topography')
 const slider = page.locator('.card[data-card="topography"] .altitude input[type="range"]')
 await slider.waitFor({ timeout: 15000 })
+// Signed in and docked at desktop width (the sign-in screens assume it); a phone-sized look is for the screenshots.
+if (SHOTS) await page.setViewportSize({ width: 390, height: 844 })
 
 const cdp = await page.context().newCDPSession(page)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -71,13 +77,22 @@ const zonesView = () =>
     const r = svg.getBoundingClientRect()
     return { x, y, w, h, rect: { left: r.left, top: r.top, width: r.width, height: r.height } }
   })
+// The city, as a person sees it: how far apart two fixed places are on screen. A place is a building the city
+// draws (data-cid), the first and the last; their centres are the same two places before and after a pinch.
 const cityView = () =>
   page.evaluate(() => {
-    const g = document.querySelector('.card[data-card="topography"] .city > svg > g')
-    const m = /translate\(([-\d.]+) ([-\d.]+)\) scale\(([-\d.]+)\)/.exec(g?.getAttribute('transform') ?? '')
-    const r = document.querySelector('.card[data-card="topography"] .city > svg').getBoundingClientRect()
-    return { ox: Number(m?.[1]), oy: Number(m?.[2]), k: Number(m?.[3]), rect: { left: r.left, top: r.top, width: r.width, height: r.height } }
+    const svg = document.querySelector('.card[data-card="topography"] .city > svg')
+    const places = [...svg.querySelectorAll('[data-cid]')]
+    const centre = (el) => {
+      const b = el.getBoundingClientRect()
+      return { x: b.left + b.width / 2, y: b.top + b.height / 2 }
+    }
+    const a = centre(places[0])
+    const z = centre(places[places.length - 1])
+    const r = svg.getBoundingClientRect()
+    return { a, z, gap: Math.hypot(a.x - z.x, a.y - z.y), places: places.length, rect: { left: r.left, top: r.top, width: r.width, height: r.height } }
   })
+const sliderValue = async () => Number(await slider.inputValue())
 
 async function walkTo(stop) {
   await slider.focus()
@@ -86,31 +101,36 @@ async function walkTo(stop) {
   await sleep(900) // the stop change is a 620ms camera tween
 }
 
-async function scenario(name, stop, read, size) {
+async function scenario(name, stop, read, size, follows) {
   await walkTo(stop)
   const r0 = await read()
   const mx = r0.rect.left + r0.rect.width / 2
   const my = r0.rect.top + r0.rect.height / 2
 
   // Pinch out: two fingers apart zoom in.
+  const stopBefore = await sliderValue()
   let up = await pinchBetween(mx, my, 80, 240)
-  await touch('touchEnd', [])
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/pinch-${name}.png` })
+  await touch('touchEnd', up)
   await sleep(100)
   const out = await read()
   check(size(out) > size(r0) * 1.5, `${name}: two fingers moving apart zoom in (${size(r0).toFixed(2)} -> ${size(out).toFixed(2)})`)
+  if (follows) check((await sliderValue()) > stopBefore, `${name}: the slider follows the pinch in (${stopBefore} -> ${await sliderValue()})`)
+  const stopOut = await sliderValue()
 
   // Pinch in: two fingers together zoom out.
   up = await pinchBetween(mx, my, 240, 80)
-  await touch('touchEnd', [])
+  await touch('touchEnd', up)
   await sleep(100)
   const back = await read()
   check(size(back) < size(out) / 1.5, `${name}: two fingers moving together zoom out (${size(out).toFixed(2)} -> ${size(back).toFixed(2)})`)
+  if (follows) check((await sliderValue()) < stopOut, `${name}: the slider follows the pinch out (${stopOut} -> ${await sliderValue()})`)
 
   // Lift one finger: no jump, and the other finger goes on panning.
   const held = await pinchBetween(mx, my, 80, 200)
   await sleep(100)
   const zoomed = await read()
-  await touch('touchEnd', [held[0]]) // finger 2 lifts, finger 1 stays down
+  await touch('touchEnd', [held[1]]) // Chromium lifts the fingers listed: finger 2 lifts, finger 1 stays down
   await sleep(100)
   const lifted = await read()
   check(
@@ -124,13 +144,13 @@ async function scenario(name, stop, read, size) {
   }
   await sleep(100)
   const panned = await read()
-  check(size(panned) === size(zoomed), `${name}: the finger left down pans, it does not zoom`)
+  check(Math.abs(size(panned) - size(zoomed)) < 0.5, `${name}: the finger left down pans, it does not zoom`)
   check(JSON.stringify(panned) !== JSON.stringify(zoomed), `${name}: the finger left down moves the map`)
-  await touch('touchEnd', [])
+  await touch('touchEnd', [f])
 }
 
-await scenario('zones', 2, zonesView, (v) => 1400 / v.w)
-await scenario('city', 3, cityView, (v) => v.k)
+await scenario('zones', 2, zonesView, (v) => 1400 / v.w, false)
+await scenario('city', 3, cityView, (v) => v.gap, true)
 
 check(consoleErrors.length === 0, `no console errors (${consoleErrors.join(' | ')})`)
 done()
