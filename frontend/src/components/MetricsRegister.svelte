@@ -81,6 +81,10 @@
   // neighbour's -- the reach above, plus a margin.
   const FLAG_COL_MIN = Math.ceil(FLAG_LABEL_REACH) + 14
   const GROUP_GAP = 14
+  // #1717: the FLAG EPISODES heading starts at flagsX0 and must end inside
+  // the drawing; 9px bold capitals plus the heading's letter-spacing, on
+  // the wide side, like the label estimates above.
+  const FLAG_HEADING_W = 107
   const BOTTOM = 26
 
   const dpr = $derived(dprState.value)
@@ -117,14 +121,17 @@
   // leaving a blank strip.
   const flagGap = $derived(firedFlags.length > 0 ? GROUP_GAP : 0)
   const flagsWidth = $derived(firedFlags.length * FLAG_COL_MIN)
-  const dataMinWidth = $derived(GUTTER + hour.traffic.length * COL_MIN + flagGap + flagsWidth + 12)
+  // What the flag columns and the right margin leave after flagsX0: never
+  // less than the heading needs, so one column does not cut it off.
+  const flagsTail = $derived(firedFlags.length > 0 ? Math.max(flagsWidth + 12, FLAG_HEADING_W) : 12)
+  const dataMinWidth = $derived(GUTTER + hour.traffic.length * COL_MIN + flagGap + flagsTail)
   const width = $derived(Math.max(dataMinWidth, boxWidth || dataMinWidth))
 
   // Every traffic column grows to fill what the flag columns and gutter
   // leave behind -- "columns spaced across the frame" (round 21). Flag
   // columns stay narrow, as ratified; only the traffic ribbons spread.
   const COL_W = $derived(
-    hour.traffic.length > 0 ? Math.max(COL_MIN, (width - GUTTER - flagGap - flagsWidth - 12) / hour.traffic.length) : COL_MIN,
+    hour.traffic.length > 0 ? Math.max(COL_MIN, (width - GUTTER - flagGap - flagsTail) / hour.traffic.length) : COL_MIN,
   )
   const FLAG_COL_W = FLAG_COL_MIN
   // A ribbon at "full breadth" (round 22) fills nearly its whole column
