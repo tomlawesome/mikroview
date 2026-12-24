@@ -83,7 +83,7 @@ jobs:
 
       - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
         with:
-          cosign-release: v3.1.3
+          cosign-release: v3.1.7
 
       - name: Check the digest is on GHCR
         run: |
@@ -105,8 +105,8 @@ jobs:
       - name: Countersign keyless
         run: cosign sign --yes "${IMAGE}@${DIGEST}"
 
-      # The exact identity, so a signature made by any other workflow or
-      # branch of this repository does not count as the countersignature.
+      # The exact identity: cosign before 3.1.6 also counts an attestation as
+      # a signature, and release-on-tag.yml attests every release.
       - name: Verify the countersignature
         run: |
           cosign verify "${IMAGE}@${DIGEST}" \

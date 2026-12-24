@@ -422,7 +422,7 @@ describe("#1563: no oras, cosign copy or crane in any workflow", () => {
 describe("#1563: cosign-installer pinned to the version ensure-cosign.sh uses", () => {
   const ensure = readFileSync(join(root, "scripts/ensure-cosign.sh"), "utf8");
   const ver = ensure.match(/COSIGN_VERSION="([^"]+)"/)?.[1];
-  it("ensure-cosign.sh's COSIGN_VERSION is v3.1.3", () => assert.equal(`v${ver}`, "v3.1.3"));
+  it("ensure-cosign.sh's COSIGN_VERSION is v3.1.7", () => assert.equal(`v${ver}`, "v3.1.7"));
   for (const f of wfFiles()) {
     it(`${f}: every sigstore/cosign-installer step has cosign-release: v${ver}`, () => {
       const steps = stepsOf(load(f).doc).filter((s) => /^sigstore\/cosign-installer@/.test(s.uses ?? ""));

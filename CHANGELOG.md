@@ -34,8 +34,10 @@ rewritten.
 ### Changed
 
 - The documented check for the owner's countersignature on a release now
-  names the one workflow and branch that make it, instead of accepting a
-  signature from any workflow in the repository (#1478).
+  names the one workflow and branch that make it (#1478). Before version
+  3.1.6, cosign also accepted GitHub's automatic release attestation for the
+  old command, so it could pass on a release that was not countersigned. Use
+  the new command in SECURITY.md or docs/install.md, and cosign 3.1.6 or later.
 - **The Glass theme moves to its version 0.3.0** (#492). There are 36
   backgrounds to pick from, in four groups you open one at a time: Dark, Mid,
   Light and Yours. Scrolling is smoother, and the picker shows its pictures
