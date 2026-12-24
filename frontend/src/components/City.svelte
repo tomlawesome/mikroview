@@ -993,6 +993,12 @@
   function onPointerDown(e: PointerEvent) {
     if (e.button !== 0) return
     if (e.pointerType === 'touch') {
+      // The first finger of a new gesture: one whose end never reached the
+      // map (what it touched was redrawn away) is not still down.
+      if (e.isPrimary) {
+        touches.clear()
+        pinch = null
+      }
       if (touches.size >= 2) return
       if (touches.size === 0) {
         pinched = false

@@ -4338,6 +4338,12 @@
   function onMapPointerDown(e: PointerEvent) {
     if (e.button !== 0) return
     if (e.pointerType === 'touch') {
+      // The first finger of a new gesture: one whose end never reached the
+      // map (what it touched was redrawn away) is not still down.
+      if (e.isPrimary) {
+        mapTouches.clear()
+        mapPinch = null
+      }
       if (mapTouches.size >= 2) return
       if (mapTouches.size === 0) mapPinched = false
       mapTouches.set(e.pointerId, { x: e.clientX, y: e.clientY })
