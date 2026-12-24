@@ -407,7 +407,7 @@ def check_go_toolchain(c):
 
 def check_release_record(c):
     # The record's other rules (version, guide blob, steps, sign-off) are read by
-    # the shared release-record job on the merge requests into preview and main
+    # the shared release-record job on the merge request into preview
     # (ai/agent-infra#261, #1815). Only what other checks depend on stays here.
     v = c.need_version()
     path = f"docs/releases/v{v}.md"

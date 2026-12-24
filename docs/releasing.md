@@ -157,8 +157,8 @@ fill it in:
 Other lines in the record are ignored.
 
 The shared release-record check reads the record. It is the `release-record`
-job, from ai/agent-infra (#261), on the merge requests into `preview` and
-`main`. It reads the record and this guide at the head commit of the source
+job, from ai/agent-infra (#261), on the merge request into `preview`. The one
+into `main` gets no pipeline, and changes no file. The job reads the record and this guide at the head commit of the source
 branch, and refuses a record that does not follow the rules above. The
 release-readiness check keeps only two things for itself: the record file
 exists, and it has a `promote-issue:` line.

@@ -250,8 +250,8 @@ Both legs run all twelve. Where a check reads differently per leg it says so.
 ### 12. `release-record`
 
 Most of the record's rules moved to the shared `release-record` job from
-ai/agent-infra (#261, #1815), which runs on the merge requests into `preview`
-and `main`. This check keeps the two rules other checks depend on.
+ai/agent-infra (#261, #1815), which runs on the merge request into `preview`.
+This check keeps the two rules other checks depend on.
 
 - Reads: `docs/releases/v<version>.md` at the source commit.
 - Passes, both of:

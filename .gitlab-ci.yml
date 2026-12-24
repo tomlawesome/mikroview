@@ -43,10 +43,11 @@ include:
     ref: 7430d171259104c4623040c2360699585d601bf5  # private-details/v4
     file: scripts/private-details/ci-template.yml
   # The shared check of the signed release record (ai/agent-infra#261, #1815):
-  # job `release-record` on merge requests into preview and main. Same rule as
+  # job `release-record` on the merge request into preview. Same rule as
   # above: the ref is a commit, and the input `sha` is the same commit: the job
   # takes the script from it. scripts/release-readiness.test.sh fails when the
-  # two differ or the include is gone. Adopt a new version by moving both together.
+  # two, or the one docs/releasing.md names, differ, or the include is gone. Adopt
+  # a new version by moving all three together.
   # policy 'off': the policy job is for projects that merge release branches
   # into dev under their own rules; this one does not use it.
   - project: ai/agent-infra
