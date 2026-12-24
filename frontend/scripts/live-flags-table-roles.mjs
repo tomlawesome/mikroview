@@ -41,8 +41,11 @@ if (raised.ok) {
   check(before.table >= 1 && before.heads === dom.heads, `laid out as a table: ${dom.heads} headings in the tree (got ${before.heads})`)
   check(before.rows === dom.rows && before.cells === dom.cells, `and ${dom.rows} rows, ${dom.cells} cells (got ${before.rows}, ${before.cells})`)
 
-  await page.addStyleTag({
-    content: '.ftable, .ftable thead, .ftable tbody, .ftable tr, .ftable th, .ftable td { display: block !important; }',
+  // through the style object model: the page's content policy refuses a style tag
+  await page.evaluate(() => {
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync('.ftable, .ftable thead, .ftable tbody, .ftable tr, .ftable th, .ftable td { display: block !important; }')
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
   })
   check((await table.locator('tr.frow').first().evaluate((e) => getComputedStyle(e).display)) === 'block', 'the rows are laid out as blocks')
 
