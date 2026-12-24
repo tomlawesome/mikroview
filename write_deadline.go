@@ -34,7 +34,8 @@ var slowAuthPaths = map[string]bool{
 
 // slowAuthWriteDeadline gives requests isSlowAuthPath names d to write their
 // reply, set before next runs; every other request keeps the server's
-// WriteTimeout. Method-agnostic: any other method on such a path answers
+// WriteTimeout, except the account background upload, which sets its own
+// longer limits once signed in (internal/api/accountbackground.go). Method-agnostic: any other method on such a path answers
 // quickly, so the longer deadline costs nothing.
 func slowAuthWriteDeadline(next http.Handler, d time.Duration) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

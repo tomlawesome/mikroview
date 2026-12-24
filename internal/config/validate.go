@@ -494,9 +494,10 @@ func (c *Config) validateAdminPasskey(fatal problemFunc) {
 // PasskeysPossible reports whether a browser can make a passkey for
 // publicURL: an absolute URL whose host is a name rather than an IP
 // address, over https -- or plain http on localhost, which browsers
-// count as a secure context. The same test gauntlet/passkey applies
-// when it builds the relying party, written out here so a config can be
-// judged without building one.
+// count as a secure context. Written out here so a config can be judged
+// without building gauntlet's relying party, which also refuses some
+// host names, such as the single word "nas"; gate.New refuses to start
+// on one of those when auth.adminPasskey is required.
 func PasskeysPossible(publicURL string) bool {
 	u, err := url.Parse(strings.TrimSpace(publicURL))
 	if err != nil || !u.IsAbs() || u.Host == "" {
@@ -657,7 +658,7 @@ func (c *Config) validateOIDC(warn warnFunc) {
 // reached only by IP address, or with this unset entirely, keeps working
 // exactly as it does today; it simply cannot offer passkeys, in the
 // specific way each check below names. internal/api computes the actual
-// ready/unset/ip/insecure status a boot-time RP construction needs from
+// ready/unset/ip/insecure/host-refused status a boot-time RP construction needs from
 // the value this leaves behind -- this function's job stops at warning
 // the operator and leaving publicUrl in a state that value can trust.
 func (c *Config) validatePublicURL(warn warnFunc) {

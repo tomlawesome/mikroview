@@ -14,11 +14,11 @@ const SRC = resolve(__dirname, '..', 'src')
 const read = (f: string) => readFileSync(join(SRC, f), 'utf8')
 
 describe('--bg-veil, Atlas II\'s veil (#1764)', () => {
-  it('app.css defines --bg-veil in the :root block, at the veil\'s value', () => {
+  it('app.css defines --bg-veil in the Atlas block, at the veil\'s value', () => {
     const css = read('app.css')
-    // #1780 6a: the Atlas block's selector list is `:root, [data-theme="atlas"], [data-void]`
-    // (guards/atlasTheme1780.test.ts pins the list itself); this matches the block by that list.
-    const root = css.match(/:root,\s*\[data-theme="atlas"\],\s*\[data-void\]\s*\{([^}]*)\}/)
+    // #1782: the Atlas block's selector list is `[data-theme="atlas"], [data-theme="water"], [data-void]`
+    // (guards/atlasTheme1780.test.ts pins the list itself); this finds the block by `[data-theme="atlas"]`.
+    const root = css.match(/\[data-theme="atlas"\][^{]*\{([^}]*)\}/)
     expect(root).not.toBeNull()
     const m = root![1].match(/--bg-veil:\s*([^;]+);/)
     expect(m).not.toBeNull()

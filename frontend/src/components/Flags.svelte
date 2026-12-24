@@ -369,8 +369,10 @@
   // record sets the flag column in caps; that is done in CSS, so the
   // label a filter matches on stays the label everything else in the
   // app uses.
-  // labelFor (lib/metricsSeries.ts) gives a custom detection's type back
-  // as its author's own name for it -- the honest label.
+  // labelFor (lib/metricsSeries.ts) turns a custom detection's type -- its
+  // definition id -- into the detection's name once the definitions have
+  // loaded ("Deleted detection" if it is gone), and gives any other type the
+  // record does not hold back unchanged.
 
   // Ids this visit judged, kept in the settled or shelf table -- dimmed,
   // carrying their stamp -- rather than dropped the instant the server
@@ -668,13 +670,29 @@
   // never also keeps "Low-and-slow port scan".
   let pickedType = $state<FlagType | null>(null)
 
+  // The label the picked cell last wrote into the filter. Not reactive: it
+  // only tells the effect below whether the text is still the pick's own.
+  let pickedLabel = ''
+
   function pickType(t: FlagType) {
     pickedType = pickedType === t ? null : t
-    filters.type = pickedType ? labelFor(pickedType) : ''
+    pickedLabel = pickedType ? labelFor(pickedType) : ''
+    filters.type = pickedLabel
   }
 
+  // Typing over the filter unpicks; the pick's own label changing under it
+  // (a custom detection's name arriving) moves the text along instead.
   $effect(() => {
-    if (pickedType && filters.type !== labelFor(pickedType)) pickedType = null
+    if (!pickedType) return
+    if (filters.type !== pickedLabel) {
+      pickedType = null
+      return
+    }
+    const now = labelFor(pickedType)
+    if (now !== pickedLabel) {
+      pickedLabel = now
+      filters.type = now
+    }
   })
 
   // The last of a picked type judged away: nothing left to show, so the
@@ -1176,10 +1194,9 @@
          flags, below the settled table -- an untrusted item never
          outranks a trusted one -- and never a fourth docket tab, which
          would hide the learning state from the very person reviewing
-         flags. Present when it has contents or while any baseline is
-         warming (#768: the flags response says so, and says it to a
-         viewer too); absent otherwise, as everywhere else in the app
-         (#653). -->
+         flags. Present when it has rows, or, once no baseline is
+         warming, while the ledger is thin (showShelf); absent
+         otherwise, as everywhere else in the app (#653). -->
     {#if showShelf}
       <section class="shelf" id="learning-shelf" aria-label="Learning shelf ({provisionalActive.length} provisional)">
         <h2 class="shelf-head">
@@ -2964,9 +2981,8 @@
     color: var(--fg);
   }
 
-  /* The early-noise honesty line (#640): same shape as .shelf-warm --
-     it sits in the same spot for the same reason, just while the
-     ledger rather than the baseline is what is still thin. */
+  /* The early-noise honesty line (#640), shown while the ledger is
+     still thin. */
   .shelf-honest {
     margin: var(--space-8) 0 0;
     max-width: 62ch;

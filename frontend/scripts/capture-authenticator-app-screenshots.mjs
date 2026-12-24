@@ -54,10 +54,11 @@
 // in this instance. The secret, its QR code and the ten recovery codes are
 // real, so blank-secrets.mjs covers them before each picture (#1725).
 //
-// Usage:
-//   eval "$(scripts/live-env.sh up)"
-//   scripts/live-env.sh syslog 50   # a little background traffic, not required
-//   cd frontend && node scripts/capture-authenticator-app-screenshots.mjs
+// Usage, from the repo root, against a seeded demo:
+//   MV_BIND=127.0.0.1 scripts/demo-up.sh   # 127.0.0.1: passkeys work nowhere else
+//   . <the "Capture env" file it names>   # MV_URL, MV_USER, MV_DIR and the rest
+//   (cd frontend && node scripts/capture-authenticator-app-screenshots.mjs)
+//   kill "$(cat "$MV_DIR/feed.pid")"
 //   scripts/live-env.sh down   (from the repo root)
 //
 // Since #1253/m19 (second factors, every local account), live-env.sh's

@@ -1,5 +1,5 @@
-:root,
 [data-theme="atlas"],
+[data-theme="water"],
 [data-void] {
   /* The Atlas II refined identity (owner ratification, 2026-08-29: the
      app's common identity now, pulled forward from #492's theme rounds).
@@ -14,19 +14,21 @@
      the whole screen", ratified against the dark ground -- keeps these
      exact tokens fixed.
 
-     [data-theme="atlas"] is here as well (#1780 step 6a): boot.js now
-     always sets an attribute, so Atlas is selected the way every other
-     theme is instead of by the absence of one. Under Atlas <html> matches
-     both it and :root, which are this one rule, so the values are the same.
+     This rule is Atlas's token block and holds nothing else (#1782). It
+     does not match :root, so a theme pack inherits no token from it: a
+     pack declares every custom property listed here, in a rule of its own
+     whose selector is exactly [data-theme="<id>"] (theme-pack contract,
+     section 1, Tokens). The list is read from this rule by
+     frontend/themeTokens.ts, in the tests and at the start of every
+     build, which fails a pack that leaves one out; nothing else copies it.
+     The seven ordinary declarations that used to close it are the next
+     rule.
 
-     :root is still here, and that is the half of decision 9.4 left to do
-     (#1782). While it stays, a theme pack inherits every colour token it
-     does not itself declare -- which is what lets a pack ship an override
-     block rather than a complete one, and what stops Atlas's palette being
-     a seam. Removing it is a deletion from this list, and it needs a pack
-     that declares the full set and a check that it does; take it out
-     before that and every token a pack leaves unstated resolves to nothing,
-     silently, because nothing in a build resolves custom properties. */
+     [data-theme="water"] is here until water has a block of its own. It
+     is a registered theme that ships none, and a stored choice of it is
+     applied, so the page has to find tokens under that name. Give water
+     its own block and take it out of this list; the built-in check in
+     src/themes/themeTokens1782.test.ts then holds it to the full set. */
   --bg: #06080e;
   --bg-elevated: #0f1422;
   --bg-hover: rgba(160, 185, 230, 0.08);
@@ -319,6 +321,14 @@
   --font-mono-system: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --font-serif-caption: Georgia, serif;
 
+}
+
+/* The ordinary declarations every theme shares, which a pack does not restate
+   (#1782): they are not tokens, so they stay on :root, and on [data-void] so
+   the door keeps them as it always has. Directly after the token block, at the
+   same specificity, so the order is the one the single rule had. */
+:root,
+[data-void] {
   color-scheme: dark;
   color: var(--fg);
   background: var(--bg);

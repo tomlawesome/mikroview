@@ -473,6 +473,49 @@ describe('City', () => {
     authState.username = ''
   })
 
+  // #1784 L2: the same two sentences as the 2D map's card.
+  it('says "Could not declare this boundary quiet: ..." when a declare is refused (#1784)', async () => {
+    authState.role = 'admin'
+    authState.username = 'alex'
+    vi.spyOn(coverageState, 'declare').mockImplementation(async () => {
+      coverageState.error = 'the reason is too long'
+      return false
+    })
+    const { container } = render(City, { props: { stop: 'district', ground } })
+    await fireEvent.click(await openDeclareForm(container, 'noise'))
+    await tick()
+    const alert = container.querySelector('.bcard [role="alert"]')
+    expect(alert?.textContent).toBe('Could not declare this boundary quiet: the reason is too long')
+    expect(container.querySelector('.bcard')).not.toBeNull()
+    coverageState.error = null
+    authState.role = ''
+    authState.username = ''
+  })
+
+  it('says "Could not undeclare this boundary: ..." when an undeclare is refused (#1784)', async () => {
+    authState.role = 'admin'
+    coverageState.declarations = [
+      { key: 'bridge-lan|vlan-srv', reason: 'noise', declaredBy: 'alex', declaredAt: '2026-09-01T14:20:00Z' },
+      { key: 'vlan-srv|bridge-lan', reason: 'noise', declaredBy: 'alex', declaredAt: '2026-09-01T14:20:00Z' },
+    ]
+    vi.spyOn(coverageState, 'undeclare').mockImplementation(async () => {
+      coverageState.error = 'not allowed right now'
+      return false
+    })
+    const { container } = render(City, { props: { stop: 'district', ground } })
+    const wall = [...container.querySelectorAll('[data-wall]')].find((w) => w.getAttribute('aria-label')?.includes('dark'))
+    await fireEvent.pointerEnter(wall!)
+    flushSync()
+    await fireEvent.click(container.querySelector('.bcard .acts button.hot') as HTMLButtonElement)
+    await tick()
+    const alert = container.querySelector('.bcard [role="alert"]')
+    expect(alert?.textContent).toBe('Could not undeclare this boundary: not allowed right now')
+    expect(container.querySelector('.bcard')).not.toBeNull()
+    coverageState.error = null
+    coverageState.declarations = []
+    authState.role = ''
+  })
+
   it('sends one undeclare when undeclare is fired again before the first answers (#1521)', async () => {
     authState.role = 'admin'
     coverageState.declarations = [

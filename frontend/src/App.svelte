@@ -4,6 +4,7 @@
   import { subscribe as subscribeVisibility } from './lib/visibility'
   import { liveSocket } from './lib/ws'
   import { flagsState } from './lib/flags.svelte'
+  import { detectorSettingsState } from './lib/detectorSettings.svelte'
   import { watchlistState } from './lib/watchlist.svelte'
   import { authState, wireForcedAuthGate } from './lib/auth.svelte'
   import { buildQuery, ApiError } from './lib/api'
@@ -293,6 +294,18 @@
     }
   })
 
+  // #1799: the detection names every flag is read by, loaded once a session
+  // is authenticated whatever the role, without any card being opened, and
+  // forgotten on sign-out so the next person is never handed these.
+  $effect(() => {
+    if (authState.state !== 'authenticated') {
+      detectorSettingsState.forgetNames()
+      return
+    }
+    if (!serverModeState.loaded || serverModeState.setupOnly) return
+    void detectorSettingsState.loadNames()
+  })
+
   $effect(() => {
     // Reading authState.state here is what makes this effect re-run the
     // moment it flips to or from 'authenticated' (login, logout, or a
@@ -329,6 +342,9 @@
         .refresh()
         .then(() => {
           appState.refreshError = null
+          // #1799: a flag from a detection the register lacks asks for the
+          // definitions again, once per id; failures stay silent.
+          void detectorSettingsState.ensureNamesFor(flagsState.list.map((f) => f.type))
         })
         .catch((err) => handleApiError(err, 'flags'))
     }

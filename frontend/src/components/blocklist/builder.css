@@ -48,7 +48,7 @@
 .wiz.bl-page .foot { padding: var(--space-12) 36px; }
 
 /* ---- the body: two columns under a head (builder.html .body, tail.html .body.wide) ---- */
-.wiz .body.wide { max-width: none; align-self: stretch; overflow: hidden; padding: var(--space-20) 32px var(--space-16) 36px; display: grid; grid-template-columns: minmax(0, 620px) minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 30px; row-gap: var(--space-10); align-items: stretch; }
+.wiz .body.wide { max-width: none; align-self: stretch; overflow: hidden; padding: var(--space-20) 32px var(--space-16) 36px; display: grid; grid-template-columns: minmax(0, 620px) minmax(380px, 1fr); grid-template-rows: auto 1fr; column-gap: 30px; row-gap: var(--space-10); align-items: stretch; }
 .wiz .body.wide.one { grid-template-columns: minmax(0, 720px); }
 .wiz .body.wide .head { grid-column: 1 / -1; display: flex; flex-direction: column; gap: var(--space-4); }
 .wiz .body.wide h3 .sel { position: relative; font-size: var(--text-150); font-weight: 500; color: var(--accent); border-bottom: var(--stroke-1) dashed var(--hair-2); margin-left: var(--space-6); }
@@ -60,6 +60,16 @@
 .wiz .body.wide .col { min-height: 0; display: flex; flex-direction: column; gap: var(--space-10); }
 .wiz .body.wide .col.left { overflow-y: auto; padding-right: var(--space-4); gap: var(--space-8); }
 .wiz .body.wide .col.right { overflow-y: auto; gap: var(--space-8); }
+/* ---- narrow steps (#1793): the right column never drops under 380 (above);
+   under 440 + 30 + 380 + 68 of padding the columns stack and the body scrolls.
+   A container query on the step, so the rail's width is not baked in. ---- */
+.wiz .main:has(> .body.wide) { container: bl-step / inline-size; }
+@container bl-step (width < 918px) {
+  .wiz .body.wide { grid-template-columns: minmax(0, 720px); grid-template-rows: none; align-content: start; overflow-x: hidden; overflow-y: auto; }
+  .wiz .body.wide .col.left, .wiz .body.wide .col.right { min-height: auto; overflow: visible; }
+  .wiz .body.wide .col.left { padding-right: 0; }
+  .wiz .body.wide .col.right { margin-top: var(--space-10); }
+}
 
 /* ---- the list cards ---- */
 .wiz .body.wide .lcard { border: var(--stroke-1) solid var(--border); border-radius: var(--radius-8); background: transparent; padding: var(--space-10) var(--space-14) var(--space-11); display: flex; flex-direction: column; gap: var(--space-6); flex: none; }

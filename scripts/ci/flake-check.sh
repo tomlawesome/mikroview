@@ -1,6 +1,6 @@
 #!/bin/sh
-# Copied from ai/agent-infra scripts/flake-check/flake-check.sh at commit dc4500d
-# (branch feature/flake-check-host, MR !17). Changes go there first, then a new copy here.
+# Copied from ai/agent-infra scripts/flake-check/flake-check.sh at commit 0887b57a.
+# Changes go there first, then a new copy here.
 # Reads a project's flake log (docs/flakes.md) and fails the pipeline when the
 # flake rule is broken: a flake with three sightings needs an issue and has to
 # leave the merge gate for quarantine. Source of truth lives in agent-infra
@@ -13,7 +13,13 @@
 #
 # Defaults: threshold 3, stale-days 60, today from the clock. FILE lists the
 # quarantined checks, one per line (blank lines and lines starting # ignored);
-# a flake heading is quarantined when any listed line is a substring of it.
+# a flake heading is quarantined when a listed line equals its check name
+# exactly (case-sensitive). The check name is the heading text up to the first
+# space, or up to a ":" followed by a space or ending the heading: "TestX
+# (internal/enrol) -- #170" is TestX, "lint:go: runner out of disk" is lint:go.
+# A listed line matching no heading is an error (quarantined-unlogged): a test
+# is skipped with no record of why -- unless FILE marks it as a known defect
+# with a line "# known-defect: <check name> <issue link>" (#250). Subtests are not supported (README.md).
 # Derive FILE from whatever actually skips the test (see README.md), never by
 # hand beside it.
 #
@@ -26,8 +32,9 @@
 #
 # Prints one finding per line, tab-separated: LEVEL, rule, heading (or -),
 # detail. ERROR rules: unparsed, needs-issue, not-quarantined,
-# host-needs-infra-issue. WARN rules:
-# stale, quarantined-unlogged. NOTE: quarantine-unchecked, then summary last.
+# host-needs-infra-issue, quarantined-unlogged, defect-malformed,
+# defect-unlisted. WARN rules: stale. NOTE: quarantined-defect,
+# quarantine-unchecked, then summary last.
 # Exit 1 if any ERROR was printed, else 0. A missing or unreadable log, or an
 # unknown option, is exit 2 with a message on stderr.
 #
@@ -108,11 +115,36 @@ function realdate(s,    y, m, d, dim) {
     if (m == 2 && (y % 4 == 0 && (y % 100 != 0 || y % 400 == 0))) dim = 29
     return d <= dim
 }
+# The check name of a heading: its text up to the first space, or up to a ":" that is
+# followed by a space or ends the heading.
+function checkname(h,    i, n, c) {
+    sub(/^[ \t]+/, "", h)
+    n = length(h)
+    for (i = 1; i <= n; i++) {
+        c = substr(h, i, 1)
+        if (c == " ") return substr(h, 1, i - 1)
+        if (c == ":" && (i == n || substr(h, i + 1, 1) == " ")) return substr(h, 1, i - 1)
+    }
+    return h
+}
 function finding(level, rule, heading, detail) {
     gsub(/\t/, " ", heading)
     gsub(/\t/, " ", detail)
     printf "%s\t%s\t%s\t%s\n", level, rule, heading, detail
     if (level == "ERROR") errors++
+}
+# A "# known-defect:" line of the quarantine file: a check name, then an issue
+# link. The first line for a check is the one reported.
+function defect(text, n,    f) {
+    split(text, f, /[ \t]+/)
+    if (f[1] == "") { f[1] = f[2]; f[2] = f[3] }
+    if (f[1] == "" || !(f[2] ~ /^([^#]+\/[^#]+)?#[0-9]+$/ || f[2] ~ /^https?:\/\/.*\/(issues|work_items)\/[0-9]+/)) {
+        finding("ERROR", "defect-malformed", "-", n)
+        return
+    }
+    if (f[1] in link) return
+    link[f[1]] = f[2]
+    dname[++nd] = f[1]
 }
 BEGIN {
     quar = ENVIRON["FLAKE_QUAR"]
@@ -122,6 +154,8 @@ BEGIN {
         while ((getline line < quar) > 0) {
             gsub(/^[ \t\r]+/, "", line)
             gsub(/[ \t\r]+$/, "", line)
+            nl++
+            if (index(line, "# known-defect:") == 1) { defect(substr(line, 16), nl); continue }
             if (line == "" || substr(line, 1, 1) == "#") continue
             q[++nq] = line
         }
@@ -192,7 +226,7 @@ END {
                 finding("ERROR", "host-needs-infra-issue", h, count[i] " sightings, host flake with no agent-infra issue link in the heading")
             if (quar != "" && !host) {
                 inq = 0
-                for (j = 1; j <= nq; j++) if (index(h, q[j]) > 0) { inq = 1; break }
+                for (j = 1; j <= nq; j++) if (checkname(h) == q[j]) { inq = 1; break }
                 if (!inq)
                     finding("ERROR", "not-quarantined", h, count[i] " sightings, matches no line of " quar)
             }
@@ -201,11 +235,19 @@ END {
             finding("WARN", "stale", h, "newest sighting " newestd[i] ", " (todayn - newest[i]) " days ago: fix it, delete the heading, or let the test back into the gate")
     }
     for (j = 1; j <= nq; j++) {
+        if (q[j] in link) {
+            if (!(q[j] in listed)) finding("NOTE", "quarantined-defect", "-", q[j] ": known defect, " link[q[j]])
+            listed[q[j]] = 1
+            continue
+        }
         found = 0
-        for (i = 1; i <= nh; i++) if (index(head[i], q[j]) > 0) { found = 1; break }
+        for (i = 1; i <= nh; i++) if (checkname(head[i]) == q[j]) { found = 1; break }
         if (!found)
-            finding("WARN", "quarantined-unlogged", "-", q[j] ": quarantined but matches no heading in the log")
+            finding("ERROR", "quarantined-unlogged", "-", q[j] ": quarantined but matches no heading in the log")
     }
+    for (j = 1; j <= nd; j++)
+        if (!(dname[j] in listed))
+            finding("ERROR", "defect-unlisted", "-", dname[j] ": marked as a known defect but not listed; remove the mark")
     if (quar == "")
         finding("NOTE", "quarantine-unchecked", "-", "--quarantined not given, so not-quarantined was not evaluated")
     finding("NOTE", "summary", "-", nh " flakes, " sightings " sightings, " atthr " at threshold")

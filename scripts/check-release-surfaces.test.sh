@@ -93,6 +93,7 @@ EOF
   # in the fixture's history, or the "all-good fixture passes" baseline
   # itself would fail check 6.
   printf 'export const Fall = 1;\n' >"$dir/frontend/src/components/Fall.svelte"
+  printf 'export const FallRig = 1;\n' >"$dir/frontend/src/components/FallRig.svelte"
   printf 'export const fall = 1;\n' >"$dir/frontend/src/lib/fall.svelte.ts"
   cat >"$dir/docs/reviews/2026-01-01-v0.1.0.md" <<'EOF'
 # Pre-release review: v0.1.0
@@ -229,6 +230,16 @@ check_true "$(case "$out" in *"DRIFT: docs/screenshots/fall-dark.png -- frontend
 check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "and a stale screenshot alone does not fail the check (rc=$rc)"
 check_true "$(case "$out" in *"-- reported, not blocking"*) echo true;; *) echo false;; esac)" \
   "and the summary says the drift is reported rather than blocking"
+
+# #1716: the drawing lives in FallRig.svelte, so changing only that file
+# after the capture is reported as drift, naming it, as Fall.svelte is.
+c6r="$TMP/case6r-fallrig"
+cp -r "$good" "$c6r"
+printf 'export const FallRig = 2;\n' >"$c6r/frontend/src/components/FallRig.svelte"
+commit "$c6r" "2026-01-02T00:00:00" "change FallRig.svelte"
+run_surfaces "$c6r"
+check_true "$(case "$out" in *"DRIFT: docs/screenshots/fall-dark.png -- frontend/src/components/FallRig.svelte changed at"*) echo true;; *) echo false;; esac)" \
+  "a change to only FallRig.svelte is reported as drift for fall-dark.png, naming that file"
 
 # an unrelated component changing does NOT flag this screenshot (the old
 # blanket frontend/src diff would have) -- based on $good, not $shots,

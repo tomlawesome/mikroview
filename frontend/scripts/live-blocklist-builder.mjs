@@ -13,6 +13,7 @@
 // TestDecodeRealRawRulePush and TestDecodeRealAddressListCountPush). The
 // block itself is proven on real CHRs by scripts/live-blocklist-chr.sh.
 
+import { checkBlocklistLayout } from './blocklist-layout-probe.mjs'
 import { check, done, enrolDevice, goTo, grantClipboard, mintBlocklistKey, pushFrom, session, tokenMint, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
 const DEVICE = 'bl-rb5009'
@@ -65,6 +66,8 @@ await builder.locator('.vline').filter({ hasText: 'written for RouterOS 7.24.4' 
 // safe: the wait on the line above throws on timeout, so reaching here proves it
 check(true, 'the version line is the one the router pushed: RouterOS 7.24.4')
 
+// #1793: two lists on, no key yet: the key prompt is on screen.
+await checkBlocklistLayout(page, 'blocklist page')
 // The page no longer mints a key on open: answer its prompt, which adds
 // the push part back to the block (#1202).
 await mintBlocklistKey(page)

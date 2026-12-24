@@ -36,17 +36,13 @@
 // were removed wholesale in #708, so a "light" capture would just be a
 // second copy of the same dark UI.
 //
-// Usage:
-//   eval "$(scripts/live-env.sh up)"   # MV_DEMO_DEVICES=1 MV_DEMO_BUILD=1, and
-//                                      # exports MV_SYSLOG_TLS_PORT -- feed's
-//                                      # --syslog-port default reads that, not
-//                                      # the old plaintext MV_SYSLOG_PORT (#1272)
-//   scripts/seed-demo.py push / entities / accounts, then feed &
-//     # `feed` now exits loudly (non-zero, "connection refused" x N on
-//     # stderr) if every router's connection keeps getting refused --
-//     # check it is still running before capturing, or the shots come
-//     # out of an empty instance and look plausible anyway
-//   cd frontend && node scripts/capture-release-screenshots.mjs   # while feed is still running
+// Usage, from the repo root, against a seeded demo:
+//   MV_BIND=127.0.0.1 scripts/demo-up.sh
+//   . <the "Capture env" file it names>   # MV_URL, MV_USER, MV_DIR and the rest
+//   # its feed must still be running (log in $MV_DIR/feed.log), or the shots
+//   # come out of an empty instance and look plausible anyway
+//   (cd frontend && node scripts/capture-release-screenshots.mjs)
+//   kill "$(cat "$MV_DIR/feed.pid")"
 //   scripts/live-env.sh down   (from the repo root)
 
 import { chromium } from 'playwright'

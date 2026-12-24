@@ -235,7 +235,7 @@ func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
 
 // Serve accepts connections on an already-bound listener until ctx is
 // done or the listener closes, whichever comes first -- the same
-// shutdown contract as main.go's other listeners (see syslog.ListenTLS):
+// shutdown contract as main.go's other listeners (see syslog.ServeTLS):
 // it returns nil on a clean context cancellation. Any other accept error
 // is retried, with a delay doubling from 5 ms to 1 s, rather than ending
 // the drop box: running out of file descriptors or buffers passes. The

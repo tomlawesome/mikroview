@@ -24,10 +24,16 @@
 #      digest is the GitLab digest) -- preview-<short7> on a push to
 #      preview, vX.Y.Z on a release tag -- and reads it back, refusing
 #      unless it resolves to the recorded digest;
-#   3. signs the GHCR digest with the fenced key and attests the SPDX SBOM
-#      to it, idempotently, as scripts/sign-release-digest.sh does in the
-#      GitLab registry: an existing signature or attestation that verifies
-#      against cosign.pub is left alone;
+#   3. signs the GHCR digest with the fenced key, then attests to it, in
+#      this order, SLSA v1 provenance naming this commit and, on a tag, the
+#      version (#1789), and the SPDX SBOM. The SBOM is last because the
+#      GitHub workflows wait for it: once it is there, so is the
+#      provenance. Idempotent, as scripts/sign-release-digest.sh is in the
+#      GitLab registry: an existing signature or SBOM attestation that
+#      verifies against cosign.pub is left alone, and so is provenance that
+#      also names this commit and version (scripts/verify-image-commit.sh).
+#      Provenance for another commit stays, and ours is added. That should
+#      not arise: build:image labels each image with its commit;
 #   4. only then moves the floating tag, the same way: preview while this
 #      commit is still preview's head, latest when this is the highest
 #      vX.Y.Z tag. A failed copy, sign or attest exits before this, so
@@ -92,6 +98,7 @@ short="${commit:0:7}"
 
 immutable=""
 floating=""
+version=""
 if [[ -n "${CI_COMMIT_TAG:-}" ]]; then
   version="$CI_COMMIT_TAG"
   [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
@@ -100,6 +107,7 @@ if [[ -n "${CI_COMMIT_TAG:-}" ]]; then
   [[ "$highest" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
     fail "MV_HIGHEST_TAG is not vX.Y.Z ('${highest}') -- cannot tell whether latest should move"
   immutable="$version"
+  git_ref="refs/tags/${version}"
   if [[ "$highest" == "$version" ]]; then
     floating="latest"
   else
@@ -110,6 +118,7 @@ elif [[ "${CI_COMMIT_BRANCH:-}" == "preview" ]]; then
   [[ "$head" =~ ^[0-9a-f]{40}$ ]] ||
     fail "MV_PREVIEW_HEAD is not a 40-hex commit ('${head}') -- cannot tell whether preview should move"
   immutable="preview-${short}"
+  git_ref="refs/heads/preview"
   if [[ "$head" == "$commit" ]]; then
     floating="preview"
   else
@@ -166,10 +175,14 @@ printf '%s' "$ghcr_token" |
   "$docker_cmd" login "$ghcr_registry" -u "$ghcr_user" --password-stdin ||
   fail "docker login to ${ghcr_registry} failed"
 unset ghcr_token
-# Log out however the script ends from here; a failed logout does not
-# change the exit status.
-ghcr_logout() { "$docker_cmd" logout "$ghcr_registry" >/dev/null 2>&1 || true; }
-trap ghcr_logout EXIT
+# Log out and remove the predicate file however the script ends from here;
+# a failed logout does not change the exit status.
+predicate=""
+cleanup() {
+  "$docker_cmd" logout "$ghcr_registry" >/dev/null 2>&1 || true
+  if [[ -n "$predicate" ]]; then rm -f "$predicate"; fi
+}
+trap cleanup EXIT
 
 copy_tag() {
   local dest="${ghcr_image}:$1" inspect_out got
@@ -229,12 +242,56 @@ sys.exit(0 if n > 0 else 1)
 ' <<< "$out"
 }
 
+# Only provenance for this same commit and version counts. Anything else,
+# unreadable output included, means ours is attested as well.
+already_proven() {
+  MV_COSIGN="$cosign_cmd" bash scripts/verify-image-commit.sh \
+    "$target" "$commit" ${version:+"$version"} >/dev/null 2>&1
+}
+
+# The SLSA v1 predicate; docs/release-signing.md describes each field.
+write_predicate() {
+  python3 -I -c '
+import json, sys
+ref, version, commit = sys.argv[1:4]
+external = {"ref": ref}
+if version:
+    external["version"] = version
+json.dump({
+    "buildDefinition": {
+        "buildType": "https://github.com/tomlawesome/mikroview/blob/main/docs/release-signing.md#build-provenance",
+        "externalParameters": external,
+        "resolvedDependencies": [{
+            "uri": "git+https://github.com/tomlawesome/mikroview",
+            "digest": {"gitCommit": commit},
+        }],
+    },
+    "runDetails": {"builder": {"id": "https://gitlab.tomlawson.io/ai/mikroview"}},
+}, sys.stdout)
+' "$git_ref" "$version" "$commit"
+}
+
 if already_signed; then
   say "${target} already signed, skipping"
 else
   "$cosign_cmd" sign --key "$key_path" --yes "$target" ||
     fail "cosign could not sign ${target}"
   say "signed ${target}"
+fi
+
+if already_proven; then
+  say "${target} already has provenance for ${commit}, skipping"
+else
+  predicate="$(mktemp)"
+  write_predicate > "$predicate" || fail "could not write the provenance predicate"
+  "$cosign_cmd" attest \
+    --key "$key_path" \
+    --yes \
+    --type slsaprovenance1 \
+    --predicate "$predicate" \
+    "$target" ||
+    fail "cosign could not attest provenance to ${target}"
+  say "attested provenance (slsaprovenance1) for ${commit} to ${target}"
 fi
 
 if already_attested; then

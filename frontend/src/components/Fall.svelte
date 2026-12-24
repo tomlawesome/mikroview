@@ -41,6 +41,7 @@
   import { flagsBySource } from '../lib/grouping'
   import LineDetail from './LineDetail.svelte'
   import type { ClientEvent } from '../lib/types'
+  import { flagTypeWords } from '../lib/metricsSeries'
   import { geoipState } from '../lib/geoip.svelte'
   import { DBIP_URL } from '../lib/geo'
   import { formatHM } from '../lib/format'
@@ -188,7 +189,7 @@
     return shownTheme().chipCase === 'sentence'
   })
   function chipType(type: string): string {
-    const words = type.replace(/_/g, ' ')
+    const words = flagTypeWords(type)
     return chipSentence ? words.charAt(0).toUpperCase() + words.slice(1) : words.toUpperCase()
   }
   // the stage's width; until it has been read once (stageKnown) no panel is mounted, so a line chosen at the first paint

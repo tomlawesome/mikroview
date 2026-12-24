@@ -600,8 +600,13 @@
    * plan is fitted into, and the clip that keeps the map svg inside the pane however it is zoomed or panned. */
   let zonesPane = $state<{ x: number; y: number; w: number; h: number; k: number } | null>(null)
   let zonesClip = $state<string | null>(null)
+  /** #1805: bumped when the controls the zones pane hangs under change size; the trace line opening or closing is read
+   * straight off `mapTraceState.active` in the measuring effect, since it moves the dials without resizing them. */
+  let paneTick = $state(0)
   $effect(() => {
     void stageTick
+    void paneTick
+    void mapTraceState.active
     const box = mapBox
     const frame = mapFrame
     const atZones = altitude === ZONES
@@ -1738,6 +1743,8 @@
    * direction's success wiped the first's refusal; this keeps it, outside
    * the form so it survives the card turning quiet or dark again. */
   let boundaryError = $state<string | null>(null)
+  /** Which of the card's two actions boundaryError refused (#1784). */
+  let boundaryRefused = $state<'declare' | 'undeclare'>('declare')
 
   const reverseKey = (from: string, to: string) => `${to}|${from}`
 
@@ -2044,6 +2051,19 @@
     if (!host || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(() => stageTick++)
     ro.observe(host)
+    return () => ro.disconnect()
+  })
+
+  // #1805: at zones under a pane, the controls the pane hangs under can change size (a second row of chips). One
+  // observer on both, only while that is the case; a move without a resize is the trace line's, read above.
+  $effect(() => {
+    const host = topoEl
+    if (!host || !topoPane || altitude !== ZONES || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => paneTick++)
+    for (const sel of ['.pills', '.dials']) {
+      const el = host.querySelector(`:scope > ${sel}`)
+      if (el) ro.observe(el)
+    }
     return () => ro.disconnect()
   })
 
@@ -2498,6 +2518,7 @@
     // arriving later then lands on a gap already accounted for.
     // Every direction is tried even after a refusal, as the city does.
     boundaryError = null
+    boundaryRefused = 'declare'
     let ok = true
     for (const key of declareKeys()) {
       if (await coverageState.declare(key, reason)) continue
@@ -2515,6 +2536,7 @@
     if (!c || declareBusy) return
     declareBusy = true
     boundaryError = null
+    boundaryRefused = 'undeclare'
     let ok = true
     for (const key of [c.key, reverseKey(c.from, c.to)]) {
       if (!coverageState.byKey.has(key) || (await coverageState.undeclare(key))) continue
@@ -7582,7 +7604,7 @@
       {/if}
 
       {#if boundaryError}
-        <FailureLine verb="load" thing="the coverage" said={boundaryError} />
+        <FailureLine verb={boundaryRefused} thing={boundaryRefused === 'declare' ? 'this boundary quiet' : 'this boundary'} said={boundaryError} />
       {/if}
 
       <div class="acts">
@@ -8806,7 +8828,7 @@
     margin-top: var(--space-5);
     border-radius: var(--radius-2);
     overflow: hidden;
-    background: var(--hair, var(--border));
+    background: var(--border);
   }
 
   .line-card .protobar i {

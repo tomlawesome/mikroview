@@ -50,15 +50,9 @@
 
   // The wait for the enrol line (#1594, round 17 AV): a bar from the
   // certificate fetch, 0 to ENROL_USUAL_SECONDS. The clock only ticks
-  // while it is running; landed, the bar stops where it is.
+  // while it is running; landed, the bar stops where it is, and the clock
+  // runs on only until the router gives up (gaveUp below).
   let nowMs = $state(Date.now())
-  const waiting = $derived(live && !!ev.cert && !ev.enrol && !arrived)
-  $effect(() => {
-    if (!waiting) return
-    nowMs = Date.now()
-    const tick = setInterval(() => (nowMs = Date.now()), 1000)
-    return () => clearInterval(tick)
-  })
   // The token's own expiry (#1578): the line turns to "Token expired" by
   // itself when the time passes, off one timer cleared with the component.
   let expiryNow = $state(new Date())
@@ -81,6 +75,16 @@
     ev.cert && wizardRun.copiedAt && Date.parse(wizardRun.copiedAt) > Date.parse(ev.cert) ? wizardRun.copiedAt : ev.cert,
   )
   const timer = $derived(live ? enrolTimer(timerFrom, ev.enrol, nowMs) : enrolTimer('', '', nowMs))
+  // The router tries its push and backup for the usual time, whether or not
+  // the enrol line landed inside it (#1606).
+  const gaveUp = $derived(nowMs - Date.parse(timerFrom) > ENROL_USUAL_SECONDS * 1000)
+  const waiting = $derived(live && !!ev.cert && !arrived && (!ev.enrol || !gaveUp))
+  $effect(() => {
+    if (!waiting) return
+    nowMs = Date.now()
+    const tick = setInterval(() => (nowMs = Date.now()), 1000)
+    return () => clearInterval(tick)
+  })
   const timerInk = $derived(enrolTimerInk(timer.fraction, timer.state))
   // The bar's minute marks and every sentence about the usual wait read
   // the one figure.
@@ -102,6 +106,8 @@
           ? 'its first backup'
           : '',
   )
+
+  const restComes = $derived(rest.includes(' and ') ? 'they will come on their schedule' : 'it will come on its schedule')
 
   // The block shows in full until the certificate lights, then folds to
   // one line under the timer (round 17); Show the block opens it again.
@@ -248,14 +254,14 @@
       {#if timer.state === 'landed'}
         <b>The enrol line arrived after {timer.label}.</b>
         <span>
-          {wizardRun.name} is enrolled and its lines are flowing.{rest
-            ? ` The router is still trying ${rest} by itself; that station lights when it lands.`
-            : ''}
+          {wizardRun.name} is enrolled and its lines are flowing.
+          {#if rest && gaveUp}The router has stopped trying {rest}; {restComes}.
+          {:else if rest}The router is still trying {rest} by itself; that station lights when it lands.{/if}
         </span>
       {:else if timer.state === 'over'}
         <b>{usualMinutes} minutes have passed, and no enrol line.</b>
         <span>
-          {#if rest}The router has stopped trying {rest}; {rest.includes(' and ') ? 'they' : 'it'} will come on {rest.includes(' and ') ? 'their' : 'its'} schedule once the router is enrolled. {/if}This page
+          {#if rest}The router has stopped trying {rest}; {restComes} once the router is enrolled. {/if}This page
           keeps waiting.
         </span>
       {:else}

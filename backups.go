@@ -148,7 +148,7 @@ type backupRuntime struct {
 
 // newBackupRuntime brings the drop box up as this instance's stored
 // switch position leaves it. ctx is main's own shutdown context: a
-// listener this opens is tied to it exactly like syslog.ListenTLS is, so
+// listener this opens is tied to it exactly like syslog.ServeTLS is, so
 // it closes on an ordinary shutdown with no separate join needed, on top
 // of whatever an admin's own Stop does later.
 //

@@ -38,7 +38,8 @@ the config slice, not the docs slice.
 **RP construction** (`internal/api/webauthn.go`): `webauthn.New(&Config{RPID:
 <hostname of publicUrl>, RPDisplayName: "MikroView", RPOrigins:
 [<exact origin of publicUrl>]})`. Server-side availability is one of `ready`,
-`unset`, `ip`, `insecure`, computed once at boot from the validated setting.
+`unset`, `ip`, `insecure`, `host-refused`, computed once at boot from the
+validated setting.
 
 **When `publicUrl` is set but later changes**: each stored passkey records the
 `RPID` it was registered under. A passkey whose stored RPID differs from the
@@ -215,6 +216,8 @@ why:
   address, and browsers refuse to create a passkey for an IP."
 - status `insecure`: "…is set to an http address. Browsers only offer passkeys
   over https."
+- status `host-refused`: "The host name in `publicUrl` cannot be used for
+  passkeys. Browsers need a full domain name…" (a single word such as `nas`).
 - ready but wrong address (server fine, browser on the IP): "You're viewing
   MikroView at <current origin>, but passkeys live at <link to
   `passkeys.origin`>. Open MikroView there to add or use one. Your

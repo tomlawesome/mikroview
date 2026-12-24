@@ -236,7 +236,7 @@ class AuthState {
   // lib/passkeys.svelte.ts's passkeysUsableAt) to catch a capable
   // browser sitting at the wrong address.
   passkeyCount = $state(0);
-  passkeyStatus = $state<"ready" | "unset" | "ip" | "insecure">("unset");
+  passkeyStatus = $state<"ready" | "unset" | "ip" | "insecure" | "host-refused">("unset");
   passkeyOrigin = $state<string | undefined>(undefined);
   // Set by login() below when the account holds at least one usable
   // factor of either kind -- which kinds are still owed for *this*

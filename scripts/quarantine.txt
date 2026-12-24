@@ -1,8 +1,16 @@
-# Scenarios skipped by the blocking gate, one per line (live-<thing>, no
-# directory or .mjs). scripts/run-scenarios.sh skips them and
-# scripts/ci/flake-check.sh --quarantined reads this same file. A scenario
-# belongs here once its docs/flakes.md heading has a third sighting and an
-# issue; MV_QUARANTINE=only runs just these.
+# Checks the blocking jobs leave out, one per line. The name says whose it is:
+#   live-<thing>                 a live scenario, no directory or .mjs
+#   TestThing or TestThing/case  a Go test, in every package that has the name
+#   frontend/src/x.test.ts       a frontend test file, the whole of it
+# scripts/run-scenarios.sh and scripts/quarantine-args.sh skip them, and
+# scripts/ci/flake-check.sh --quarantined reads this same file. A check belongs
+# here once its docs/flakes.md heading has a third sighting and an issue; the
+# heading must start with the name exactly as it is written here.
+# gate:scenarios:quarantined still runs just these, and blocks nothing.
+#
+# One that fails every run is a known defect, not a flake, and has no heading.
+# It carries a mark instead: `known-defect:`, the scenario, its issue. Take the
+# mark out together with the scenario; the check fails on either one alone.
 live-city-reach
 live-preferences-roam
 
@@ -27,6 +35,7 @@ live-preferences-roam
 # fixes this scenario too, but the only thing that shows it is a run with the
 # scenario back in, so this line stays for v0.9.0 and comes out on the first
 # gate that proves it rather than on the assumption. Noted on ai/glass #33.
+# known-defect: live-glass-stream ai/glass#33
 live-glass-stream
 
 # Not a flake either, and not a measuring artefact: a known defect, out by the
@@ -35,9 +44,10 @@ live-glass-stream
 # for 52 ms and 113 ms and closing it for 64 ms, against a 30 ms budget, where
 # the plain theme measures no long task at all in the same run -- so runner
 # load does not account for it. The user sees a stutter as the panel opens and
-# closes. #1758 has it, open and reproducible, and the fix is in the pack. The
+# closes. #1714 has it, and the fix is in the pack. The
 # scenario's other checks -- focus order, the panel's canvas, the sheet on
 # narrow screens, reduced motion -- go out with it, which is the cost of
 # skipping by scenario; they pass today and nothing in this release touches
-# them. This line comes out with the pack release that fixes #1758.
+# them. This line comes out with the pack release that fixes #1714.
+# known-defect: live-glass-linedetail #1714
 live-glass-linedetail

@@ -450,7 +450,8 @@ const BODY_CLASSES = ['signing-out', 'signing-out-fade', 'signed-out']
  * playSignOut lays the faulty tiles over the app for EXIT_MS and leaves the
  * screen dark (body.signed-out: the app hidden, only the dark ground) until
  * the page reloads; then `done` resolves. cancel() takes everything down at
- * once, shows the app again and resolves `done`. A later call starts clean.
+ * once, shows the app again and resolves `done`. A fault in the effect does
+ * the same; it never throws. A later call starts clean.
  */
 export function playSignOut(): Play {
   current?.cancel()
@@ -470,68 +471,7 @@ export function playSignOut(): Play {
     canvas = null
   }
 
-  let timer: ReturnType<typeof setTimeout>
-  if (reducedMotion()) {
-    // no canvas, no sign: the app fades to the dark ground (app.css)
-    body.classList.add('signing-out-fade')
-    timer = setTimeout(() => {
-      live = false
-      resolve()
-    }, FADE_MS)
-  } else {
-    body.classList.add('signing-out')
-    canvas = document.createElement('canvas')
-    canvas.id = 'signout-fx'
-    canvas.setAttribute('aria-hidden', 'true')
-    body.appendChild(canvas)
-    const fx = open(canvas)
-    if (fx) {
-      // exitStage: the canvas, and the sign waiting unlit at the door's place
-      const I = readInks(voidSurface())
-      const ground = cssToken('--bg', voidSurface())
-      const s = makeSign()
-      sign = s
-      const c = doorBoxCentre(window.innerWidth, window.innerHeight)
-      const scale = s.wmW > 0 ? doorMeasure().wmW / s.wmW : 1
-      const at = s.put(c.x, c.y, scale)
-      s.el.style.opacity = '0'
-      s.letters.forEach(unlit)
-      const S: Stage = {
-        cx: fx.cx,
-        CW: fx.W,
-        CH: fx.H,
-        x: at.cx,
-        y: at.cy,
-        sign: s,
-        onAt: Infinity,
-        strike(t) {
-          if (S.onAt < Infinity) return
-          S.onAt = t
-          s.letters.forEach((L, i) => schedule(L, I.now, 'stutter', t, 60 + i * 40 + rnd(0, 30)))
-        },
-      }
-      const draw = faulty(S, I, ground)
-      const cx = fx.cx
-      loop((t) => {
-        if (!live) return false
-        cx.globalCompositeOperation = 'source-over'
-        cx.globalAlpha = 1
-        cx.shadowBlur = 0
-        cx.clearRect(0, 0, fx.W, fx.H)
-        draw(t)
-        s.el.style.opacity = String(tubeOn((t - S.onAt) / 420) * (t < EXIT.DIE_ON ? 1 : tubeOff((t - EXIT.DIE_ON) / EXIT.DIE)))
-        runLetters(s.letters, t)
-        return t < EXIT.END
-      })
-    }
-    // The end is a timer, not the last frame: a hidden tab gets no frames.
-    timer = setTimeout(() => {
-      takeDown()
-      body.classList.add('signed-out')
-      resolve()
-    }, EXIT_MS)
-  }
-
+  let timer: ReturnType<typeof setTimeout> | undefined
   const play: Play = {
     done,
     cancel() {
@@ -543,5 +483,77 @@ export function playSignOut(): Play {
     },
   }
   current = play
+
+  // The effect is decoration: if any of it throws, now or in a later frame,
+  // take it all down and let the sign-out go on (#1606).
+  try {
+    if (reducedMotion()) {
+      // no canvas, no sign: the app fades to the dark ground (app.css)
+      body.classList.add('signing-out-fade')
+      timer = setTimeout(() => {
+        live = false
+        resolve()
+      }, FADE_MS)
+    } else {
+      body.classList.add('signing-out')
+      canvas = document.createElement('canvas')
+      canvas.id = 'signout-fx'
+      canvas.setAttribute('aria-hidden', 'true')
+      body.appendChild(canvas)
+      const fx = open(canvas)
+      if (fx) {
+        // exitStage: the canvas, and the sign waiting unlit at the door's place
+        const I = readInks(voidSurface())
+        const ground = cssToken('--bg', voidSurface())
+        const s = makeSign()
+        sign = s
+        const c = doorBoxCentre(window.innerWidth, window.innerHeight)
+        const scale = s.wmW > 0 ? doorMeasure().wmW / s.wmW : 1
+        const at = s.put(c.x, c.y, scale)
+        s.el.style.opacity = '0'
+        s.letters.forEach(unlit)
+        const S: Stage = {
+          cx: fx.cx,
+          CW: fx.W,
+          CH: fx.H,
+          x: at.cx,
+          y: at.cy,
+          sign: s,
+          onAt: Infinity,
+          strike(t) {
+            if (S.onAt < Infinity) return
+            S.onAt = t
+            s.letters.forEach((L, i) => schedule(L, I.now, 'stutter', t, 60 + i * 40 + rnd(0, 30)))
+          },
+        }
+        const draw = faulty(S, I, ground)
+        const cx = fx.cx
+        loop((t) => {
+          if (!live) return false
+          try {
+            cx.globalCompositeOperation = 'source-over'
+            cx.globalAlpha = 1
+            cx.shadowBlur = 0
+            cx.clearRect(0, 0, fx.W, fx.H)
+            draw(t)
+            s.el.style.opacity = String(tubeOn((t - S.onAt) / 420) * (t < EXIT.DIE_ON ? 1 : tubeOff((t - EXIT.DIE_ON) / EXIT.DIE)))
+            runLetters(s.letters, t)
+            return t < EXIT.END
+          } catch {
+            play.cancel()
+            return false
+          }
+        })
+      }
+      // The end is a timer, not the last frame: a hidden tab gets no frames.
+      timer = setTimeout(() => {
+        takeDown()
+        body.classList.add('signed-out')
+        resolve()
+      }, EXIT_MS)
+    }
+  } catch {
+    play.cancel()
+  }
   return play
 }

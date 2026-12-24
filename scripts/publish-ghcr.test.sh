@@ -76,7 +76,23 @@ printf '%s\n' "$*" >> "${STUB_COSIGN_CALLS:-/dev/null}"
 printf 'cosign %s\n' "$*" >> "${STUB_ORDER_LOG:-/dev/null}"
 case "$1" in
   verify) printf '%s' "${STUB_VERIFY_OUTPUT:-}"; exit "${STUB_VERIFY_EXIT:-1}" ;;
-  verify-attestation) printf '%s' "${STUB_VERIFY_ATT_OUTPUT:-}"; exit "${STUB_VERIFY_ATT_EXIT:-1}" ;;
+  verify-attestation)
+    # Provenance (#1789) and SBOM answer separately, as cosign's --type does.
+    if [[ " $* " == *" --type slsaprovenance1 "* ]]; then
+      printf '%s' "${STUB_VERIFY_PROV_OUTPUT:-}"; exit "${STUB_VERIFY_PROV_EXIT:-1}"
+    fi
+    printf '%s' "${STUB_VERIFY_ATT_OUTPUT:-}"; exit "${STUB_VERIFY_ATT_EXIT:-1}" ;;
+  attest)
+    if [[ " $* " == *" --type slsaprovenance1 "* ]]; then
+      while [ $# -gt 0 ]; do
+        if [ "$1" = --predicate ]; then
+          cp "$2" "$STUB_PREDICATE_COPY"; printf '%s\n' "$2" > "$STUB_PREDICATE_COPY.path"
+        fi
+        shift
+      done
+      exit "${STUB_PROV_EXIT:-${STUB_COSIGN_EXIT:-0}}"
+    fi
+    exit "${STUB_SBOM_EXIT:-${STUB_COSIGN_EXIT:-0}}" ;;
 esac
 exit "${STUB_COSIGN_EXIT:-0}"
 STUB
@@ -84,7 +100,8 @@ chmod +x "$COSIGN_STUB"
 
 LAST_OUT=""
 run() {  # run <name>=<value>...  (fresh logs each time)
-  rm -f "$TMP/docker.log" "$TMP/cosign.log" "$TMP/stdin.log" "$TMP/order.log"
+  rm -f "$TMP/docker.log" "$TMP/cosign.log" "$TMP/stdin.log" "$TMP/order.log" "$TMP/predicate.json" "$TMP/predicate.json.path"
+  rm -rf "$TMP/scratch"; mkdir "$TMP/scratch"
   : > "$TMP/docker.log"; : > "$TMP/cosign.log"; : > "$TMP/stdin.log"
   # shellcheck disable=SC2034  # kept for debugging a failing case
   LAST_OUT="$(env -i PATH="/usr/bin:/bin" \
@@ -101,6 +118,8 @@ run() {  # run <name>=<value>...  (fresh logs each time)
     MV_COSIGN="$COSIGN_STUB" \
     MV_EVIDENCE="$EVIDENCE" \
     MV_SBOM="$SBOM" \
+    TMPDIR="$TMP/scratch" \
+    STUB_PREDICATE_COPY="$TMP/predicate.json" \
     STUB_ORDER_LOG="$TMP/order.log" \
     STUB_DOCKER_CALLS="$TMP/docker.log" \
     STUB_COSIGN_CALLS="$TMP/cosign.log" \
@@ -203,12 +222,12 @@ check_eq "$(wc -l < "$TMP/cosign.log" | tr -d ' ')" "0" "failed imagetools creat
 run CI_COMMIT_BRANCH=preview MV_PREVIEW_HEAD="$COMMIT" STUB_VERIFY_EXIT=0 STUB_VERIFY_OUTPUT='[{"critical":{}}]'; status=$?
 check_eq "$status" "0" "already signed: exits 0"
 check_eq "$(count '^sign ' "$TMP/cosign.log")" "0" "already signed: no second signature"
-check_eq "$(count '^attest ' "$TMP/cosign.log")" "1" "already signed: still attests"
+check_eq "$(count '^attest .*--type spdxjson ' "$TMP/cosign.log")" "1" "already signed: still attests the SBOM"
 
 run CI_COMMIT_BRANCH=preview MV_PREVIEW_HEAD="$COMMIT" STUB_VERIFY_ATT_EXIT=0 STUB_VERIFY_ATT_OUTPUT='{"payload":"x"}'; status=$?
 check_eq "$status" "0" "already attested: exits 0"
 check_eq "$(count '^sign ' "$TMP/cosign.log")" "1" "already attested: still signs"
-check_eq "$(count '^attest ' "$TMP/cosign.log")" "0" "already attested: no second attestation"
+check_eq "$(count '^attest .*--type spdxjson ' "$TMP/cosign.log")" "0" "already attested: no second SBOM attestation"
 check_eq "$(has "verify --key" "$TMP/cosign.log")" "yes" "skip check uses cosign verify --key"
 check_eq "$(has "verify-attestation --key" "$TMP/cosign.log")" "yes" "skip check uses cosign verify-attestation --key"
 
@@ -311,5 +330,112 @@ else
     "unreadable token file: a publish-ghcr message names the path and says it cannot be read (got: $unreadable_out)"
   check_eq "$(printf '%s' "$unreadable_out" | grep -cF -- "$UNREADABLE_TOKEN" || true)" "0" "unreadable token file: token absent from script output"
 fi
+
+# 15. Provenance (#1789): a SLSA v1 predicate naming the ref, the version (on
+# a tag only) and exactly one source, this commit of the public repository.
+PROV='^attest .*--type slsaprovenance1 '
+SBOM_ATT='^attest .*--type spdxjson '
+predicate() {  # predicate <python expression over p>: "missing" if none was attested
+  if [ ! -s "$TMP/predicate.json" ]; then echo missing; return; fi
+  python3 -I -c '
+import json, re, sys
+p = json.load(open(sys.argv[1]))
+b = p["buildDefinition"]
+print(json.dumps(eval(sys.argv[2]), sort_keys=True))
+' "$TMP/predicate.json" "$1" 2>&1
+}
+SOURCE='[{"digest": {"gitCommit": "'"$COMMIT"'"}, "uri": "git+https://github.com/tomlawesome/mikroview"}]'
+predicate_ok() {  # predicate_ok <label> <externalParameters JSON>
+  check_eq "$(predicate 'b["externalParameters"]')" "$2" "$1: externalParameters are exactly the ref and any version"
+  check_eq "$(predicate 'b["resolvedDependencies"]')" "$SOURCE" "$1: one resolved dependency, this commit"
+  check_eq "$(predicate 'bool(re.fullmatch(r"https://github\.com/tomlawesome/mikroview/\S*docs/release-signing\.md\S*", b["buildType"]))')" "true" "$1: buildType points at docs/release-signing.md"
+  check_eq "$(predicate 'bool(re.fullmatch(r"https://\S+/ai/mikroview\S*", p["runDetails"]["builder"]["id"]))')" "true" "$1: builder id names the GitLab project"
+  check_eq "$(predicate 'p' | grep -cF -e "$TOKEN" -e "$KEYPASS" -e dummy-job-token || true)" "0" "$1: no secret in the predicate"
+  check_eq "$(count "${PROV}.*${GHCR}@${DIGEST}\$" "$TMP/cosign.log")" "1" "$1: provenance attested once, to the GHCR digest"
+  check_eq "$(count "^attest .*--key ${KEYDIR}/cosign.key .*slsaprovenance1" "$TMP/cosign.log")" "1" "$1: provenance attested with the fenced key"
+  check_eq "$(find "$TMP/scratch" -mindepth 1 | wc -l | tr -d ' ')" "0" "$1: no temporary file left"
+  if [ -s "$TMP/predicate.json.path" ] && [ ! -e "$(cat "$TMP/predicate.json.path")" ]; then gone=yes; else gone=no; fi
+  check_eq "$gone" "yes" "$1: the predicate file is removed on exit"
+}
+run CI_COMMIT_BRANCH=preview MV_PREVIEW_HEAD="$COMMIT"; status=$?
+check_eq "$status" "0" "provenance, preview: exits 0"
+predicate_ok "provenance, preview" '{"ref": "refs/heads/preview"}'
+fixed="$(predicate '[b["buildType"], p["runDetails"]["builder"]["id"]]')"
+run CI_COMMIT_BRANCH=preview MV_PREVIEW_HEAD="$OTHER_COMMIT"
+predicate_ok "provenance, stale preview" '{"ref": "refs/heads/preview"}'
+run CI_COMMIT_TAG=v1.2.3 MV_HIGHEST_TAG=v1.3.0; status=$?
+check_eq "$status" "0" "provenance, tag: exits 0"
+predicate_ok "provenance, tag" '{"ref": "refs/tags/v1.2.3", "version": "v1.2.3"}'
+check_eq "$(predicate '[b["buildType"], p["runDetails"]["builder"]["id"]]')" "$fixed" "provenance: buildType and builder id are fixed"
+
+# 16. Order: sign, provenance, SBOM, floating tag. The GitHub workflows wait
+# for the SBOM attestation, so the provenance must already be there.
+order_ok() {  # order_ok <label> <floating tag>
+  local sgn prov sbm flo
+  sgn="$(line_of "cosign sign ")"
+  prov="$(grep -nE '^cosign attest .*--type slsaprovenance1 ' "$TMP/order.log" | cut -d: -f1 | grep . || echo 0)"
+  sbm="$(grep -nE '^cosign attest .*--type spdxjson ' "$TMP/order.log" | cut -d: -f1 | grep . || echo 0)"
+  flo="$(line_of "-t ${GHCR}:$2 ")"
+  check_eq "$(before "$sgn" "$prov")" "yes" "$1: signed before the provenance"
+  check_eq "$(before "$prov" "$sbm")" "yes" "$1: provenance before the SBOM"
+  check_eq "$(before "$sbm" "$flo")" "yes" "$1: SBOM before the floating tag"
+}
+run CI_COMMIT_BRANCH=preview MV_PREVIEW_HEAD="$COMMIT"
+order_ok "order, preview" preview
+run CI_COMMIT_TAG=v1.2.3 MV_HIGHEST_TAG=v1.2.3
+order_ok "order, tag" latest
+
+# 17. A failed provenance attest stops before the SBOM and the floating tag;
+# a failed SBOM attest after good provenance stops before the floating tag.
+run CI_COMMIT_BRANCH=preview MV_PREVIEW_HEAD="$COMMIT" STUB_PROV_EXIT=1; status=$?
+check_eq "$([ "$status" -ne 0 ] && echo refused)" "refused" "provenance failure (preview): refuses"
+check_eq "$(count "$PROV" "$TMP/cosign.log")" "1" "provenance failure (preview): it was tried"
+check_eq "$(count "$SBOM_ATT" "$TMP/cosign.log")" "0" "provenance failure (preview): SBOM not attested"
+check_eq "$(has "-t ${GHCR}:preview ${SRC}" "$TMP/order.log")" "no" "provenance failure (preview): no floating tag"
+check_eq "$(find "$TMP/scratch" -mindepth 1 | wc -l | tr -d ' ')" "0" "provenance failure (preview): no temporary file left"
+check_eq "$(count '^logout ghcr.io$' "$TMP/docker.log")" "1" "provenance failure (preview): still logs out"
+run CI_COMMIT_TAG=v1.2.3 MV_HIGHEST_TAG=v1.2.3 STUB_PROV_EXIT=1; status=$?
+check_eq "$([ "$status" -ne 0 ] && echo refused)" "refused" "provenance failure (tag): refuses"
+check_eq "$(count "$SBOM_ATT" "$TMP/cosign.log")" "0" "provenance failure (tag): SBOM not attested"
+check_eq "$(has "-t ${GHCR}:latest " "$TMP/order.log")" "no" "provenance failure (tag): latest not moved"
+run CI_COMMIT_BRANCH=preview MV_PREVIEW_HEAD="$COMMIT" STUB_SBOM_EXIT=1; status=$?
+check_eq "$([ "$status" -ne 0 ] && echo refused)" "refused" "SBOM failure: refuses"
+check_eq "$(count "$PROV" "$TMP/cosign.log")" "1" "SBOM failure: provenance was attested first"
+check_eq "$(has "-t ${GHCR}:preview ${SRC}" "$TMP/order.log")" "no" "SBOM failure: no floating tag"
+
+# 18. Retry: provenance is skipped only when one verified attestation names
+# this commit and this version; any other leads to attesting ours as well.
+env_line() { python3 -I "$HERE/lib/provenance-envelope.py" "digest=$DIGEST" "$@"; }
+retry() {  # retry <label> <expected provenance attests> <verified output> <verify exit> <ref vars...>
+  local label="$1" want="$2" verified="$3" vexit="$4"; shift 4
+  run "$@" STUB_VERIFY_PROV_OUTPUT="$verified" STUB_VERIFY_PROV_EXIT="$vexit"; status=$?
+  check_eq "$status" "0" "$label: exits 0"
+  check_eq "$(count "$PROV" "$TMP/cosign.log")" "$want" "$label: provenance attested $want time(s)"
+  check_eq "$(count "$SBOM_ATT" "$TMP/cosign.log")" "1" "$label: SBOM still attested"
+  check_eq "$(count '^verify-attestation .*--key .*cosign\.pub .*--type slsaprovenance1 .*'"${GHCR}@${DIGEST}" "$TMP/cosign.log" | sed 's/^[1-9].*/yes/')" "yes" "$label: checked against cosign.pub first"
+  if [ "$want" = 1 ]; then
+    check_eq "$(predicate 'b["resolvedDependencies"]')" "$SOURCE" "$label: the one attested names our commit"
+  fi
+}
+ON_PREVIEW=(CI_COMMIT_BRANCH=preview MV_PREVIEW_HEAD="$COMMIT")
+ON_TAG=(CI_COMMIT_TAG=v1.2.3 MV_HIGHEST_TAG=v1.2.3)
+ours="$(env_line "commit=$COMMIT")"
+ours_v="$(env_line "commit=$COMMIT" version=v1.2.3)"
+theirs="$(env_line "commit=$OTHER_COMMIT")"
+theirs_v="$(env_line "commit=$OTHER_COMMIT" version=v1.2.3)"
+retry "retry, preview, same commit" 0 "$ours" 0 "${ON_PREVIEW[@]}"
+retry "retry, preview, another commit" 1 "$theirs" 0 "${ON_PREVIEW[@]}"
+retry "retry, preview, same commit but a release's" 1 "$ours_v" 0 "${ON_PREVIEW[@]}"
+retry "retry, preview, another commit and ours" 0 "$theirs"$'\n'"$ours" 0 "${ON_PREVIEW[@]}"
+retry "retry, preview, ours does not verify" 1 "$ours" 1 "${ON_PREVIEW[@]}"
+retry "retry, preview, empty output" 1 "" 0 "${ON_PREVIEW[@]}"
+retry "retry, tag, same commit and version" 0 "$ours_v" 0 "${ON_TAG[@]}"
+retry "retry, tag, same commit, no version" 1 "$ours" 0 "${ON_TAG[@]}"
+retry "retry, tag, same commit, other version" 1 "$(env_line "commit=$COMMIT" version=v1.2.4)" 0 "${ON_TAG[@]}"
+retry "retry, tag, commit and version in different attestations" 1 "$ours"$'\n'"$theirs_v" 0 "${ON_TAG[@]}"
+# Output that cannot be read never counts as done: attest ours, or stop.
+run "${ON_PREVIEW[@]}" STUB_VERIFY_PROV_OUTPUT='not json' STUB_VERIFY_PROV_EXIT=0; status=$?
+if [ "$status" -ne 0 ] || [ "$(count "$PROV" "$TMP/cosign.log")" = 1 ]; then got=safe; else got=skipped; fi
+check_eq "$got" "safe" "retry, unreadable output: not taken as already attested"
 
 exit "$fail"

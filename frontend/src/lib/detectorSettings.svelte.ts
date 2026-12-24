@@ -12,6 +12,7 @@ import {
   type DefinitionUpdate,
 } from './api'
 import { rememberCustomFamilies } from './flagPalette'
+import { forgetCustomLabels, markLabelsPending, rememberCustomLabels, unregisteredCustomIds } from './metricsSeries'
 import type {
   DefinitionParamSchema,
   DetectorScope,
@@ -19,7 +20,9 @@ import type {
   ReplayResult,
 } from './types'
 
-// Live per-detector on/off + scope settings -- admin-only, mirrors
+// Live per-detector on/off + scope settings. Every signed-in role loads the
+// list (App.svelte, for the names flags read by); only editing is admin's.
+// Mirrors
 // flags.svelte.ts's shape.
 //
 // Sourced from GET /api/definitions since issue #407 replaced
@@ -50,8 +53,49 @@ class DetectorSettingsState {
   // copy stays because #677's port-scan window row already reads it.
   schema = $state<Record<string, DefinitionParamSchema[]>>({})
 
+  // Bumped by every refresh and by forgetNames: an answer is applied only if
+  // no newer request, and no sign-out, has begun since it was asked, so the
+  // latest request wins and a load in flight across a sign-out puts nothing
+  // back.
+  private generation = 0
+  // Unknown detection ids already asked about once (#1799).
+  private asked = new Set<string>()
+
+  // loadNames is the load App makes at sign-in and for an unknown id: the
+  // same list as refresh, but a failure is silent and leaves the wording at
+  // "Custom detection".
+  async loadNames(): Promise<void> {
+    try {
+      await this.refresh()
+    } catch {
+      // nothing to show: the register keeps reading "Custom detection"
+    }
+  }
+
+  // ensureNamesFor reloads the definitions once for the unknown detection
+  // ids among `types`, one load for all that arrive together. An id is asked
+  // about once; still unknown after that it reads "Deleted detection".
+  ensureNamesFor(types: Iterable<string>): Promise<void> {
+    const ids = unregisteredCustomIds(types).filter((id) => !this.asked.has(id))
+    if (ids.length === 0) return Promise.resolve()
+    for (const id of ids) this.asked.add(id)
+    markLabelsPending(ids)
+    return this.loadNames()
+  }
+
+  // forgetNames drops the names and the list, for a sign-out.
+  forgetNames() {
+    this.generation++
+    this.asked = new Set()
+    this.list = []
+    this.schema = {}
+    forgetCustomLabels()
+  }
+
   async refresh() {
+    const gen = ++this.generation
     const { definitions } = await fetchDefinitions()
+    if (gen !== this.generation) return
     this.list = definitions
       .filter((d) => d.intent === 'detection' && d.available)
       .map((d) => ({
@@ -78,6 +122,8 @@ class DetectorSettingsState {
     rememberCustomFamilies(
       Object.fromEntries(definitions.map((d) => [d.id, d.family])),
     )
+    // The same list gives a custom detection's flags their name (#1799).
+    rememberCustomLabels(Object.fromEntries(definitions.map((d) => [d.id, d.name])))
   }
 
   // refreshSchema is separate from refresh, and failure is survivable: the

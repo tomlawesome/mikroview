@@ -149,7 +149,12 @@ const outOfView = await trigger.evaluate((el) => {
   if (!el.isConnected) return true
   const r = el.getBoundingClientRect()
   return r.bottom < 0 || r.top > window.innerHeight
-}).catch(() => true)
+}).catch((e) => {
+  // Only the (i) leaving the page counts as "gone"; any other failure
+  // (a crash, a bad selector) must fail the run, not pass this check.
+  if (/detached|not attached|no node found|Target closed|Execution context was destroyed/i.test(String(e?.message ?? e))) return true
+  throw e
+})
 await flush()
 check(outOfView, 'the (i) has been scrolled out of view')
 await page.locator(BOX).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})

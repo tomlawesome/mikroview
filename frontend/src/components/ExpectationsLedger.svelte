@@ -20,7 +20,8 @@
   import { fetchExpectations, forgetExpectation } from '../lib/api'
   import { detectorSettingsState } from '../lib/detectorSettings.svelte'
   import { formatDayMonth } from '../lib/format'
-  import type { Exclusion } from '../lib/types'
+  import type { Exclusion, FlagType } from '../lib/types'
+  import { isBuiltInFlagType, labelFor } from '../lib/metricsSeries'
 
   // canEdit is the station's own tier gate (#653), passed straight
   // through: a viewer reads the ledger -- an expectation is the reason
@@ -89,10 +90,11 @@
   // The detector's display name where the definitions list has one --
   // an expectation's type is the definition id (flagID's own first
   // half), so a row reads "Port scan" rather than "port_scan" as soon
-  // as the bench above it has loaded. Falls back to the id, which is
-  // still a true answer, rather than blanking the column.
+  // as the bench above it has loaded. A built-in type with no row keeps its
+  // key; any other reads labelFor's wording, so a custom detection's id
+  // never shows (#1799).
   function detectorName(type: string): string {
-    return detectorSettingsState.list.find((d) => d.name === type)?.label ?? type
+    return detectorSettingsState.list.find((d) => d.name === type)?.label ?? (isBuiltInFlagType(type) ? type : labelFor(type as FlagType))
   }
 
   // "any size" is not a formatting nicety: a detector that declares no

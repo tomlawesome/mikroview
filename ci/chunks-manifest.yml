@@ -1,0 +1,138 @@
+# Test chunks (#1775). Times are medians of passed CI jobs, 16 to 23 December 2026.
+version: 1
+jobs_file: ci/chunks-jobs.yml
+chunks:
+  # 13.6 min; one package, so it stays whole for now
+  "test:go:authe2e":
+    tests:
+      go:
+        - "./internal/authe2e"
+      paths: []
+    inputs:
+      go:
+        - "."
+      paths:
+        - "docs/configuration.md"
+        - "internal/acctimage/testdata/**"
+        - "web/**"
+        - "scripts/quarantine*"
+    tools: [go]
+    release: true
+  # 8.1 min
+  "test:go:api":
+    tests:
+      go:
+        - "./internal/api"
+      paths: []
+    inputs:
+      go:
+        - "./scripts/routeroscommands"
+      paths:
+        - "docs/configuration.md"
+        - "docs/api/openapi.yaml"
+        - "main.go"
+        - "frontend/src/lib/fleet.ts"
+        - "frontend/src/lib/api.gen.ts"
+        - "internal/routeros/export/testdata/**"
+        - "internal/decommission/*.go"
+        - "scripts/quarantine*"
+    tools: [go]
+    release: true
+  # 4.4 min for its longest package, 15 min if none ran side by side
+  "test:go:storage":
+    tests:
+      go:
+        - "./internal/persist"
+        - "./internal/persist/persisttest"
+        - "./internal/store"
+        - "./internal/baseline"
+        - "./internal/retention"
+        - "./internal/retention/retentiontest"
+        - "./internal/recoverykeys"
+        - "./internal/watchlist"
+        - "./internal/atomicfile"
+        - "./internal/backupvault"
+        - "./internal/backupslice"
+        - "./internal/backup"
+        - "./internal/settings"
+        - "./internal/snapshot"
+        - "./internal/seen"
+        - "./internal/hosts"
+        - "./internal/device"
+      paths: []
+    inputs:
+      paths:
+        - "testdata/upgrade/**"
+        - "scripts/fetch-upgrade-fixtures.sh"
+        - "scripts/quarantine*"
+    tools: [go]
+    release: true
+  # about 5 min if none ran side by side; also runs the two script packages that have no tests, so coverage counts them
+  "test:go:app":
+    tests:
+      go:
+        - "./cmd/demo-history"
+        - "./internal/acctimage"
+        - "./internal/audit"
+        - "./internal/backupsftp"
+        - "./internal/blcatalogue"
+        - "./internal/blocklist"
+        - "./internal/clamp"
+        - "./internal/configsnap"
+        - "./internal/coverage"
+        - "./internal/decommission"
+        - "./internal/dossier"
+        - "./internal/droplist"
+        - "./internal/entities"
+        - "./internal/evict"
+        - "./internal/flags"
+        - "./internal/geoip"
+        - "./internal/hub"
+        - "./internal/ingest"
+        - "./internal/ipscope"
+        - "./internal/logging"
+        - "./internal/matchlog"
+        - "./internal/naming"
+        - "./internal/notify"
+        - "./internal/oui"
+        - "./internal/portspec"
+        - "./internal/prefs"
+        - "./internal/reputation"
+        - "./internal/rules"
+        - "./internal/servertls"
+        - "./internal/suggest"
+        - "./internal/syslog"
+        - "./internal/textcheck"
+        - "./internal/tlssniff"
+        - "./web"
+      paths: []
+    inputs:
+      go:
+        - "./scripts/routerosfreshness"
+        - "./scripts/routerosreference"
+      paths:
+        - "scripts/quarantine*"
+    tools: [go]
+    release: true
+  # 4.2 min for its longest package, 8.5 min if none ran side by side
+  # the packages whose tests read files all over the repository
+  "test:go:repo":
+    tests:
+      go:
+        - "."
+        - "./internal/engine"
+        - "./internal/config"
+        - "./internal/routeros"
+        - "./internal/routeros/export"
+        - "./internal/setup"
+        - "./internal/netclass"
+        - "./internal/routerstate"
+        - "./scripts/apitypes"
+        - "./scripts/routerosappendrow"
+        - "./scripts/routeroscommands"
+      paths: []
+    inputs:
+      paths:
+        - "**"
+    tools: [go, git]
+    release: true

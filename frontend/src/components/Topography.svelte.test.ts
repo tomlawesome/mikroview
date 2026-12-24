@@ -3721,6 +3721,47 @@ describe('the boundary card and the declare path (round 49, #1016)', () => {
     expect(declare.mock.calls.map((c) => c[0])).toEqual(['bridge4|ether1', 'ether1|bridge4'])
   })
 
+  // #1784 L2: the failure line names the action that failed.
+  function refuseWith(method: 'declare' | 'undeclare', words: string) {
+    return vi.spyOn(coverageState, method).mockImplementation(async () => {
+      coverageState.error = words
+      return false
+    })
+  }
+
+  it('says "Could not declare this boundary quiet: ..." when a declare is refused, and keeps the card open (#1784)', async () => {
+    guestDark()
+    refuseWith('declare', 'the reason is too long')
+    const { container } = render(Topography)
+    flushSync()
+
+    openDeclareForm(container, 'noise').click()
+    await settle()
+
+    const alert = container.querySelector('.card [role="alert"]')
+    expect(alert?.textContent).toBe('Could not declare this boundary quiet: the reason is too long')
+    expect(container.querySelector('.card')).not.toBeNull()
+  })
+
+  it('says "Could not undeclare this boundary: ..." when an undeclare is refused, and keeps the card open (#1784)', async () => {
+    guestDark()
+    coverageState.declarations = [
+      { key: 'bridge4|ether1', reason: 'noise', declaredBy: 'alex', declaredAt: '2026-09-01T14:20:00Z' },
+      { key: 'ether1|bridge4', reason: 'noise', declaredBy: 'alex', declaredAt: '2026-09-01T14:20:00Z' },
+    ]
+    refuseWith('undeclare', 'not allowed right now')
+    const { container } = render(Topography)
+    flushSync()
+
+    openCard(container)
+    container.querySelector<HTMLButtonElement>('.card .acts button.hot')!.click()
+    await settle()
+
+    const alert = container.querySelector('.card [role="alert"]')
+    expect(alert?.textContent).toBe('Could not undeclare this boundary: not allowed right now')
+    expect(container.querySelector('.card')).not.toBeNull()
+  })
+
   // #1578 A5-R1: the store clears its error at the start of every write, so
   // a refusal on one direction was wiped by the next direction's success.
   // These run the real store against a stubbed network, per direction.

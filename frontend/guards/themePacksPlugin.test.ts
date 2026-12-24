@@ -11,7 +11,7 @@
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 
 const FILE = resolve(import.meta.dirname, '../themePacks.ts')
@@ -128,6 +128,49 @@ describe('themePacks.ts', () => {
     const v = virtualSource(dir)
     expect(v.status, v.stderr).toBe(0)
     expect(v.stdout).toContain("id: 'made-up'")
+  })
+
+  // #1782: `packDir` is where the pack's stylesheets are, for the build's token check (themeTokens.ts): the
+  // MV_PACK_SOURCE folder when that is set, else the package folder the lookup found, else null.
+  describe('packDir (#1782)', () => {
+    const dirOf = (dir: string, env: Record<string, string> = {}) => {
+      const r = run(dir, failing(`(m) => console.log('packDir=' + JSON.stringify(m.packDir))`), env)
+      expect(r.status, r.stderr).toBe(0)
+      return JSON.parse(/packDir=(.*)/.exec(r.stdout)![1]) as string | null
+    }
+
+    it('is null without the package', () => {
+      expect(dirOf(app())).toBeNull()
+    })
+
+    it('ends with node_modules/@glass/mikroview with the package, and is an absolute path', () => {
+      const dir = app(PKG)
+      door(dir, DOOR)
+      const got = dirOf(dir)
+      expect(got).not.toBeNull()
+      expect(isAbsolute(got!)).toBe(true)
+      expect(got!.split('\\').join('/').endsWith('node_modules/@glass/mikroview')).toBe(true)
+    })
+
+    it('is the source folder under MV_PACK_SOURCE, with or without a package installed', () => {
+      const src = mkdtempSync(join(tmpdir(), 'mv-theme-pack-source-'))
+      try {
+        writeFileSync(join(src, 'vite.ts'), DOOR)
+        expect(dirOf(app(), { MV_PACK_SOURCE: src })).toBe(resolve(src))
+        const dir = app(PKG)
+        door(dir, "throw new Error('the installed package was read')\n")
+        expect(dirOf(dir, { MV_PACK_SOURCE: src })).toBe(resolve(src))
+      } finally {
+        rmSync(src, { recursive: true, force: true })
+      }
+    })
+
+    it('resolves a relative MV_PACK_SOURCE against the working folder', () => {
+      const dir = app()
+      mkdirSync(join(dir, 'pack-src'))
+      writeFileSync(join(dir, 'pack-src', 'vite.ts'), DOOR)
+      expect(dirOf(dir, { MV_PACK_SOURCE: 'pack-src' })).toBe(resolve(dir, 'pack-src'))
+    })
   })
 
   describe('MV_PACK_SOURCE (a checkout of the skin\'s own source, spec 1763 section 12 ruling 5a)', () => {

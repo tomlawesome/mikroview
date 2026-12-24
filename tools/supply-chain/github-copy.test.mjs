@@ -8,75 +8,14 @@
 // scripts/github-workflows-ghcr-only.test.sh; only a cheap guard repeats here.
 // Run with `node --test tools/supply-chain/github-copy.test.mjs`.
 //
-// YAML reading: text only, no dependency (the lint job's node:26-alpine image
-// has no python or YAML library). parseYaml() below reads the small block-YAML
-// subset GitHub workflows use (maps, sequences of maps, flow lists, quoted
-// and plain scalars, | and > block scalars) by indentation, in the style of
-// gitlab-image.test.mjs's block(): `on` stays the plain key "on".
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { root, scratchDir } from "./test-support.mjs";
+import { parseYaml, root, scratchDir } from "./test-support.mjs";
 
 const WF = ".github/workflows";
-
-function scalar(v) {
-  v = v.trim();
-  if (/^["']/.test(v)) return v.replace(/^(["'])(.*?)\1(\s+#.*)?$/, "$2");
-  v = v.replace(/\s+#.*$/, "");
-  if (v === "{}") return {};
-  if (v === "[]") return [];
-  if (/^\[.*\]$/.test(v)) return v.slice(1, -1).split(",").map((x) => x.trim()).filter(Boolean).map(scalar);
-  if (v === "true") return true;
-  if (v === "false") return false;
-  return v;
-}
-function parseYaml(text) {
-  const raw = text.split("\n").map((t) => ({ t, ind: t.length - t.trimStart().length }));
-  const skippable = (l) => !l.t.trim() || l.t.trim().startsWith("#");
-  let i = 0;
-  const skip = () => { while (i < raw.length && skippable(raw[i])) i++; };
-  function blockScalar(parent, fold) {
-    const body = [];
-    while (i < raw.length && (!raw[i].t.trim() || raw[i].ind > parent)) body.push(raw[i++].t);
-    const ind = Math.min(...body.filter((x) => x.trim()).map((x) => x.length - x.trimStart().length), 1e9);
-    return body.map((x) => x.slice(Math.min(ind, x.length))).join(fold ? " " : "\n").trimEnd();
-  }
-  function parse(indent) {
-    skip();
-    return raw[i].t.trim().startsWith("- ") ? parseSeq(raw[i].ind) : parseMap(raw[i].ind);
-  }
-  function parseSeq(indent) {
-    const out = [];
-    for (skip(); i < raw.length && raw[i].ind === indent && raw[i].t.trim().startsWith("- "); skip()) {
-      const rest = raw[i].t.trim().slice(2);
-      raw[i] = { t: " ".repeat(indent + 2) + rest, ind: indent + 2 };
-      out.push(/^("[^"]*"|'[^']*'|[\w.\-]+):(\s|$)/.test(rest) ? parseMap(indent + 2) : (i++, scalar(rest)));
-    }
-    return out;
-  }
-  function parseMap(indent) {
-    const out = {};
-    for (skip(); i < raw.length && raw[i].ind === indent; skip()) {
-      const m = raw[i].t.trim().match(/^("[^"]*"|'[^']*'|[^\s:][^:]*?):(?:\s+(.*))?$/);
-      if (!m) throw new Error(`cannot read YAML line: ${raw[i].t}`);
-      const key = m[1].replace(/^["']|["']$/g, "");
-      const val = (m[2] ?? "").trim();
-      i++;
-      if (/^[|>][+-]?$/.test(val)) out[key] = blockScalar(indent, val[0] === ">");
-      else if (val && !val.startsWith("#")) out[key] = scalar(val);
-      else {
-        skip();
-        const nxt = raw[i];
-        out[key] = nxt && (nxt.ind > indent || (nxt.ind === indent && nxt.t.trim().startsWith("- "))) ? parse() : null;
-      }
-    }
-    return out;
-  }
-  return parse();
-}
 
 function load(name) {
   const p = join(root, WF, name);

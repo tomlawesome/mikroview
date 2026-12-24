@@ -18,6 +18,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/tomlawesome/gauntlet"
+	gpersist "github.com/tomlawesome/gauntlet/persist"
 
 	"github.com/tomlawesome/mikroview/internal/backupvault"
 	"github.com/tomlawesome/mikroview/internal/logging"
@@ -43,7 +44,7 @@ func testHostKey(t *testing.T) ssh.Signer {
 
 func testTokens(t *testing.T) *gauntlet.TokenStore {
 	t.Helper()
-	ts, err := gauntlet.OpenTokenStore(persist.NewFileBackend(filepath.Join(t.TempDir(), "tokens.json")),
+	ts, err := gauntlet.OpenTokenStore(sealedTokensBackend(t, persist.NewFileBackend(filepath.Join(t.TempDir(), "tokens.json"))),
 		gauntlet.TokenOptions{Kinds: []gauntlet.TokenKind{gauntlet.TokenKindAPI, gauntlet.TokenKindIngest}})
 	if err != nil {
 		t.Fatal(err)
@@ -467,4 +468,15 @@ func TestUploadStillSucceedsWithinTheLimitsAndReleasesItsSlot(t *testing.T) {
 	if gens := h.vault.Generations("r1"); len(gens) != 2 {
 		t.Fatalf("got %d generations, want 2", len(gens))
 	}
+}
+
+// sealedTokensBackend seals a token-store backend under a test key:
+// gauntlet refuses a token store that holds its document in the clear.
+func sealedTokensBackend(t *testing.T, inner gpersist.Backend) gpersist.Backend {
+	t.Helper()
+	b, err := gpersist.Encrypt(inner, bytes.Repeat([]byte("k"), gpersist.MinKeyBytes), gpersist.EncryptOptions{Label: "tokens"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }

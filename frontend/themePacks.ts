@@ -27,11 +27,12 @@ type PackVite = {
 
 const PACKAGE = '@glass/mikroview'
 
-/** Whether a @glass/mikroview folder is reachable from this file, as Node looks for a package. */
-function packagePresent(): boolean {
+/** The @glass/mikroview folder reachable from this file, as Node looks for a package, or null. */
+function packageFolder(): string | null {
   for (let dir = dirname(fileURLToPath(import.meta.url)); ; dir = dirname(dir)) {
-    if (existsSync(join(dir, 'node_modules', ...PACKAGE.split('/'), 'package.json'))) return true
-    if (dirname(dir) === dir) return false
+    const folder = join(dir, 'node_modules', ...PACKAGE.split('/'))
+    if (existsSync(join(folder, 'package.json'))) return folder
+    if (dirname(dir) === dir) return null
   }
 }
 
@@ -45,7 +46,7 @@ let found = true
 export const packVite: PackVite = await import(/* @vite-ignore */ DOOR).catch((e: { code?: string }) => {
   // Node's code, or the CommonJS one where a tool loads this file through require (knip does)
   if (e.code !== 'ERR_MODULE_NOT_FOUND' && e.code !== 'MODULE_NOT_FOUND') throw e
-  if (SOURCE || packagePresent()) throw e
+  if (SOURCE || packageFolder()) throw e
   if (process.env.GLASS_REQUIRED) throw new Error(`GLASS_REQUIRED is set but ${PACKAGE} is not installed`)
   found = false
   return {
@@ -58,6 +59,12 @@ export const packVite: PackVite = await import(/* @vite-ignore */ DOOR).catch((e
     cacheOnUse: /(?!)/,
   }
 })
+
+/**
+ * #1782: the folder whose stylesheets the token gate (themeTokens.ts) reads: the MV_PACK_SOURCE folder when that is set,
+ * else the package folder the lookup above found, else null (no pack).
+ */
+export const packDir: string | null = SOURCE ? resolve(SOURCE) : packageFolder()
 
 /** Whether the pack resolved here (the same answer `virtual:theme-packs` gives the app: a list of one, or none). */
 export const packsAvailable: boolean = found

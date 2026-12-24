@@ -60,6 +60,19 @@ cosign verify ghcr.io/tomlawesome/mikroview@sha256:... \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
+To see which commit an image was built from, and for a release which version
+(images after v0.9.0; needs `jq` and this repository's `cosign.pub`):
+
+```sh
+cosign verify-attestation --key cosign.pub --type slsaprovenance1 \
+    ghcr.io/tomlawesome/mikroview@sha256:... |
+  jq -r '.payload | @base64d | fromjson | .predicate.buildDefinition
+    | "\(.resolvedDependencies[0].digest.gitCommit) \(.externalParameters.version // "preview")"'
+```
+
+It prints one line per commit that built this exact image, and an error if
+there is none. A release's line must show the commit its tag points at.
+
 Treat a release whose attestations or countersignature fail to verify, or
 are missing, as a reason not to trust it. GitHub checks GitLab's
 key-based signature on GHCR before it attests anything;

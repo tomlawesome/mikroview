@@ -35,6 +35,14 @@ function resolve(value: unknown): string {
 
 const bootId = resolve(typeof document === 'undefined' ? undefined : document.documentElement.getAttribute('data-theme'))
 
+// #1782 (F2): boot.js writes any id-shaped stored value, with no registry to check it against, and only the preferences
+// answer wrote the attribute back. With no pack token falling back to :root, an id no theme has would leave the page
+// with no tokens until that answer came (or for good, if it failed): name the resolved theme on <html> now. The local
+// copy, themeState, the meta colour and the pack hooks are left alone.
+if (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') !== bootId) {
+  document.documentElement.setAttribute('data-theme', bootId)
+}
+
 /** #1686: `id` is the applied theme, for what shows only under one theme.
  * #1704: `chosen` is the wanted one; it differs from `id` while the chosen
  * theme's chunk loads. */
