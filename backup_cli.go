@@ -735,6 +735,15 @@ func writeBackup(dest string, force bool, stores map[string][]byte) error {
 // maxBackupLinks bounds a chain of links, as the kernel's own limit does.
 const maxBackupLinks = 40
 
+// backupLinkOwner reports the uid that owns a link, from its Lstat. A variable so tests can stand in another owner.
+var backupLinkOwner = func(fi os.FileInfo) (uid uint32, ok bool) {
+	st, isStat := fi.Sys().(*syscall.Stat_t)
+	if !isStat {
+		return 0, false
+	}
+	return st.Uid, true
+}
+
 // resolveBackupLink returns the file dest leads to when dest is a symlink,
 // through a chain of them if need be, and dest itself when it is not. The
 // last link may point at a file that does not exist yet, which is why
@@ -775,6 +784,18 @@ func resolveBackupLink(dest string) (string, error) {
 				return "", fmt.Errorf("%s is a link to %s, whose folder cannot be reached; nothing has been changed: %w", dest, cur, err)
 			}
 			return filepath.Join(realDir, base), nil
+		}
+		// Only a link the operator or root owns is followed, in any folder.
+		// fs.protected_symlinks is similar but covers only sticky
+		// world-writable folders, and a host can turn it off.
+		uid, ok := backupLinkOwner(fi)
+		if !ok {
+			return "", fmt.Errorf("%s is a link whose owner cannot be read, so it may be owned by another user; "+
+				"nothing has been changed", cur)
+		}
+		if uid != 0 && int64(uid) != int64(os.Geteuid()) {
+			return "", fmt.Errorf("%s is a link owned by another user, so it is not followed; nothing has been changed. "+
+				"Check where it points, then name that file instead", cur)
 		}
 		next, err := os.Readlink(cur)
 		if err != nil {

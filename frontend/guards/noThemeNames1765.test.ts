@@ -105,8 +105,8 @@ describe('the no-theme-names guard (#1765)', () => {
     // 6 until 2026-12-18, when cutting v0.9.0 added two: CHANGELOG.md, which
     // has to name the theme to announce it, and scripts/quarantine.txt, which
     // has to name the pack's scenario files to skip them. The second is
-    // temporary -- its two lines come out with the pack release carrying
-    // ai/glass #32, and then this entry and this allowance go back to 6. The
+    // temporary: once that file skips none of the pack's scenarios, take its
+    // entry out and put this allowance back to 6. The
     // cap is here so the allowlist cannot creep; raise it only with the same
     // kind of reason written down beside the entry.
     expect(ok.length).toBeLessThanOrEqual(7)

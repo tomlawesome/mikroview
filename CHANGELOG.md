@@ -33,10 +33,10 @@ rewritten.
   now a component the app mounts once and feeds with its places, counts and
   status; while one is supplied the app draws neither its rail nor its bottom
   bar. Other themes look and behave as before.
-- **The Glass theme moves to its version 0.2.0** (#1782). Scrolling is
-  smoother, the background picker shows its pictures again, and on a light
-  background thin lines take the theme's own darker colour. The built-in look
-  is unchanged.
+- **The Glass theme moves to its version 0.3.0** (#492). There are 36
+  backgrounds to pick from, in four groups you open one at a time: Dark, Mid,
+  Light and Yours. Scrolling is smoother, and the picker shows its pictures
+  again. The built-in look is unchanged.
 - **Sign-in library moves to gauntlet v0.4.11** (#1657). Passkeys work when
   `publicUrl` is written with capitals or an explicit `:443`. A `publicUrl`
   whose host is a single word, such as `https://nas`, no longer stops the
@@ -95,6 +95,10 @@ rewritten.
   the wizard's other steps do. With no key made yet, the one in the footer
   also brings the prompt for it into view: without a key the block has no
   push part.
+- **The Glass background controls work again after a server that never
+  answers** (#492). Saving, removing or reading your own picture now gives up
+  after a minute at most, where the controls used to stay locked until you
+  reloaded the page.
 
 ## [0.9.0] - 2026-12-18
 

@@ -15,7 +15,8 @@
 #
 #   scripts/sweep-equivalence.py <base-commit>
 #
-# Exits non-zero, naming the declarations, if any file differs. Not a CI job: it
+# Exits 1, naming the declarations, if any file differs, and 2 if the base cannot
+# be read or no file was compared: that proves nothing. Not a CI job: it
 # compares a branch against the commit its sweep started from, which is a
 # question only during that branch's review.
 
@@ -78,9 +79,18 @@ def main() -> int:
     tokens = scale_tokens(app)
     print(f"{len(tokens)} scale tokens read from app.css")
 
+    known = subprocess.run(
+        [GIT, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{base}^{{commit}}"],
+        check=False,
+        capture_output=True,
+    )
+    if known.returncode != 0:
+        print(f"base commit {base} cannot be read", file=sys.stderr)
+        return 2
+
     changed = subprocess.run(
         [GIT, "diff", "--name-only", f"{base}..HEAD", "--", "frontend/src"],
-        check=False,
+        check=True,
         capture_output=True,
         text=True,
     ).stdout.split()
@@ -109,6 +119,9 @@ def main() -> int:
             print(f"  now:  {line[:150]}")
 
     print(f"\nidentical after expansion: {same}   differs: {differ}   not compared: {skipped}")
+    if same + differ == 0:
+        print(f"nothing was compared between {base} and HEAD", file=sys.stderr)
+        return 2
     return 1 if differ else 0
 
 

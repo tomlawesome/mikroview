@@ -835,9 +835,14 @@ func tcpIdleTimeout() time.Duration {
 func ServeTCP(ctx context.Context, ln net.Listener, out chan<- RawMessage) error {
 	defer func() { _ = ln.Close() }()
 
+	// closed is closed once the listener's socket really is. Accept fails as
+	// soon as Close begins, a moment before the system releases the port, so
+	// returning then would let one more connection in after "stopped".
+	closed := make(chan struct{})
 	go func() {
 		<-ctx.Done()
 		_ = ln.Close()
+		close(closed)
 	}()
 
 	// A buffered channel used purely as a counting semaphore: acquiring a
@@ -859,6 +864,7 @@ func ServeTCP(ctx context.Context, ln net.Listener, out chan<- RawMessage) error
 		conn, err := ln.Accept()
 		if err != nil {
 			if ctx.Err() != nil {
+				<-closed
 				return nil
 			}
 			if tempDelay == 0 {
