@@ -31,6 +31,9 @@ rewritten.
   commit and, for a release, its version, and GitHub attests nothing until it
   matches. v0.9.0 and earlier images have none, so the check refuses them.
   [docs/install.md](docs/install.md) has the command.
+- **Pinch to zoom on the map** (#1813). On a touch screen, two fingers now zoom
+  the zones map and the city about the point between them. One finger still
+  pans.
 
 ### Changed
 
@@ -75,7 +78,6 @@ rewritten.
 - **A blocklist file over 15,000 entries or 1 MiB is refused whole** (#1547).
   The router's loader now stops, leaves the list it has, and logs which limit
   it passed, rather than reading an oversized file to the end.
-
 - **A large background picture can be uploaded over a slow connection**
   (#1800). The server gave every request 15 seconds, which a full-size picture
   needs about 2.2 Mbit/s to meet. Uploading a background picture now gets 120
@@ -119,6 +121,35 @@ rewritten.
   answers** (#492). Saving, removing or reading your own picture now gives up
   after a minute at most, where the controls used to stay locked until you
   reloaded the page.
+- **A flag change could be answered as saved when it was not.** After
+  one failed save, later verdicts and notes on flags could queue behind it and be
+  lost at a restart. The change is now refused with an error, so you can try
+  again.
+- **Alerts still waiting when MikroView shuts down are sent** (#1786), instead
+  of being dropped.
+- **A new version no longer reloads the page over a secret shown once** (#1547).
+  With a new token, reset code or drop-list key on screen, you now see a line
+  saying a new version is ready, and reload when you have copied it.
+- **`-backup -force` onto a link replaces the file it points to** (#1578), not
+  the link. It follows a link only if it belongs to the account running the
+  command, or to root.
+- **Live updates start again after you sign out and back in** (#1578) without a
+  page reload.
+- **An older watchlist entry can be edited again** (#1578) when its text holds
+  something that is refused today.
+- **The setup wizard says when its token has expired** (#1578, #1606), and offers
+  a new one. The Undo box for tagged rules says when the rules could not be read,
+  with Try again, instead of staying blank (#1547).
+- **The rules tab leaves out the router's own fasttrack counter row** (#1606). It
+  is not a rule anyone can change.
+- **The config editor says when it ignores the file's listen settings** (#1547)
+  because it cannot read them.
+- **Words on the map and in Metrics no longer run into each other** (#1812,
+  #1717, #1718). The dark area's key keeps clear of the badges at the map's edge,
+  the "FLAG EPISODES" heading shows in full, and the two labels under the
+  seismograph no longer overlap just after a start.
+- **The map rests when it is not on show** (#1720). It kept animating behind
+  other pages.
 
 ## [0.9.0] - 2026-12-18
 
