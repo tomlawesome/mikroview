@@ -11,6 +11,7 @@
   // check: if in and out are the same interface, that is one count.
   import FailureLine from './FailureLine.svelte'
   import type { ClientEvent } from '../lib/types'
+  import { pinchDistance, pinchMiddle, pinchScale, type PinchPoint } from '../lib/pinch'
   import { restoreFocus } from '../lib/focusTrap'
   import { copyToClipboard } from '../lib/clipboard'
 
@@ -4261,20 +4262,107 @@
     return { x: b.x + (b.w - w) / 2, y: b.y + (b.h - h) / 2, w, h }
   }
 
-  let mapDrag: { x: number; y: number; box: Box; moved: boolean } | null = null
+  let mapDrag: { id: number; x: number; y: number; box: Box; moved: boolean } | null = null
   /** A drag ends with a click on whatever is under the pointer; that
    * click must not also open the thing the pan happened to finish over. */
   let mapDragged = false
 
+  // Two fingers zoom (#1813): the touch pointers being followed (at most
+  // two; a third is ignored), and the pinch they make. A pinch holds the
+  // box and the map point under the fingers' middle from when the second
+  // finger landed, so the view is always a function of where the fingers
+  // are now, and a lift or a cancel leaves nothing behind to jump back to.
+  const mapTouches = new Map<number, PinchPoint>()
+  let mapPinch: { a: number; b: number; d0: number; box: Box; at: [number, number]; captured: boolean } | null = null
+  /** A pinch happened in this gesture, so its clicks are not clicks. */
+  let mapPinched = false
+
+  /** Map units at a client position under `box`, and back: `xMidYMid
+   * meet` centres the drawn map in the element. */
+  function mapFrameOf(box: Box, r: DOMRect) {
+    const k = Math.max(box.w / r.width, box.h / r.height)
+    return { k, ox: (r.width - box.w / k) / 2, oy: (r.height - box.h / k) / 2 }
+  }
+
+  function startMapPinch() {
+    if (!mapSvgEl) return
+    const r = mapSvgEl.getBoundingClientRect()
+    const [a, b] = [...mapTouches.keys()]
+    mapDrag = null
+    mapPinched = true
+    if (!r.width || !r.height) return
+    const box = { ...mapBox }
+    const m = pinchMiddle(mapTouches.get(a)!, mapTouches.get(b)!)
+    const f = mapFrameOf(box, r)
+    mapPinch = {
+      a,
+      b,
+      d0: pinchDistance(mapTouches.get(a)!, mapTouches.get(b)!),
+      box,
+      at: [box.x + (m.x - r.left - f.ox) * f.k, box.y + (m.y - r.top - f.oy) * f.k],
+      captured: false,
+    }
+  }
+
+  function moveMapPinch(svg: Element) {
+    if (!mapPinch || !mapSvgEl) return
+    const r = mapSvgEl.getBoundingClientRect()
+    if (!r.width || !r.height) return
+    const pa = mapTouches.get(mapPinch.a)!
+    const pb = mapTouches.get(mapPinch.b)!
+    // Scale is zoom (1 / box width), so apart is more.
+    const lo = mapFrame.w * MAP_ZOOM_IN
+    const hi = mapFrame.w * MAP_ZOOM_OUT
+    const { scale, limited } = pinchScale(1 / mapPinch.box.w, mapPinch.d0, pinchDistance(pa, pb), 1 / hi, 1 / lo)
+    const w = 1 / scale
+    // Pushing on at a limit does nothing, the middle's travel included.
+    if (limited && Math.abs(mapBox.w - w) < 1e-6) return
+    if (!mapPinch.captured) {
+      mapPinch.captured = true
+      // Late, as a drag does (see onMapPointerMove): only once a pinch is
+      // really moving, so a finger that lands and lifts still clicks.
+      for (const id of [mapPinch.a, mapPinch.b]) {
+        try {
+          svg.setPointerCapture(id)
+        } catch {
+          // the pointer is already gone; its own end event follows
+        }
+      }
+    }
+    const box = { x: 0, y: 0, w, h: mapPinch.box.h * (w / mapPinch.box.w) }
+    const f = mapFrameOf(box, r)
+    const m = pinchMiddle(pa, pb)
+    mapView = { ...box, x: mapPinch.at[0] - (m.x - r.left - f.ox) * f.k, y: mapPinch.at[1] - (m.y - r.top - f.oy) * f.k }
+  }
+
   function onMapPointerDown(e: PointerEvent) {
     if (e.button !== 0) return
+    if (e.pointerType === 'touch') {
+      if (mapTouches.size >= 2) return
+      if (mapTouches.size === 0) mapPinched = false
+      mapTouches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    } else mapPinched = false
     mapDragged = false
     stopMapAnim()
-    mapDrag = { x: e.clientX, y: e.clientY, box: { ...mapBox }, moved: false }
+    if (mapTouches.size === 2) {
+      startMapPinch()
+      return
+    }
+    mapDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, box: { ...mapBox }, moved: false }
   }
 
   function onMapPointerMove(e: PointerEvent) {
-    if (!mapDrag) return
+    if (e.pointerType === 'touch') {
+      const t = mapTouches.get(e.pointerId)
+      if (!t) return
+      t.x = e.clientX
+      t.y = e.clientY
+      if (mapPinch) {
+        moveMapPinch(e.currentTarget as Element)
+        return
+      }
+    }
+    if (!mapDrag || mapDrag.id !== e.pointerId) return
     const k = mapScale()
     const dx = (e.clientX - mapDrag.x) * k
     const dy = (e.clientY - mapDrag.y) * k
@@ -4289,8 +4377,20 @@
     mapView = { ...mapDrag.box, x: mapDrag.box.x - dx, y: mapDrag.box.y - dy }
   }
 
-  function onMapPointerUp() {
-    mapDragged = mapDrag?.moved ?? false
+  /** A pointer is gone: lifted, cancelled, or its capture lost. */
+  function onMapPointerUp(e: PointerEvent) {
+    const id = e.pointerId
+    mapTouches.delete(id)
+    if (mapPinch && (mapPinch.a === id || mapPinch.b === id)) {
+      mapPinch = null
+      mapDragged = true
+      // The finger that is left goes on panning from where it is.
+      const rest = mapTouches.entries().next().value
+      if (rest) mapDrag = { id: rest[0], x: rest[1].x, y: rest[1].y, box: { ...mapBox }, moved: false }
+      return
+    }
+    if (!mapDrag || mapDrag.id !== id) return
+    mapDragged = mapDrag.moved || mapPinched
     mapDrag = null
   }
 
@@ -5507,6 +5607,11 @@
       onpointermove={onMapPointerMove}
       onpointerup={onMapPointerUp}
       onpointercancel={onMapPointerUp}
+      onlostpointercapture={(e) => {
+        // A child that held the touch implicitly lets go of it when the map
+        // captures it; that bubbles here and is not the pointer going.
+        if (e.target === e.currentTarget) onMapPointerUp(e)
+      }}
       onclickcapture={onMapClickCapture}
     >
       <defs>
@@ -6893,6 +6998,7 @@
       initialS={cityView?.S}
       initialCentre={cityView?.centre}
       onCameraChange={(s, centre) => (cityView = { S: s, centre })}
+      onStopChange={(st) => altitudeStopState.set(ALTITUDE_LABELS[CENTRE_ALTITUDE + STOPS.indexOf(st)])}
       onStandChange={(b) => (cityStandBuilding = b)}
     />
   {/if}

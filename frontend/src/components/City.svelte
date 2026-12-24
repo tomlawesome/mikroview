@@ -16,6 +16,7 @@
   import FailureLine from './FailureLine.svelte'
   import { tick, untrack } from 'svelte'
   import { restoreFocus } from '../lib/focusTrap'
+  import { pinchDistance, pinchMiddle, pinchScale, type PinchPoint } from '../lib/pinch'
   import { appState } from '../lib/state.svelte'
   import { useMinuteClock } from '../lib/minuteClock.svelte'
   import { dossierState } from '../lib/dossier.svelte'
@@ -45,6 +46,7 @@
     SREF,
     STAGE_H,
     STAGE_W,
+    STOPS,
     STOP_HEIGHT,
     VK,
     ZK,
@@ -130,6 +132,7 @@
     initialS,
     initialCentre,
     onCameraChange,
+    onStopChange,
     onStandChange,
   }: {
     stop: Stop
@@ -141,6 +144,10 @@
     initialS?: number
     initialCentre?: Pt
     onCameraChange?: (s: number, centre: Pt) => void
+    /** A pinch took the scale nearer another stop (#1813): the slider
+     * follows it. The stop prop changing to this is then not a request to
+     * move the camera to that stop's own height. */
+    onStopChange?: (stop: Stop) => void
     /** Which building (if any) the city currently stands on, so a
      * crossing back to the 2D side can open the same host's reach there
      * (#869) -- null when nothing is stood on. */
@@ -597,6 +604,10 @@
       // surfacing lands on the position it actually saved rather than
       // wherever the prop drifted to meanwhile.
       if (stand) return
+      if (pinchStop === s) {
+        pinchStop = null
+        return
+      }
       if (!started) {
         started = true
         S = initialS ?? (s === 'city' ? cityFitS(g.townBounds) : STOP_HEIGHT[s])
@@ -885,7 +896,7 @@
 
   /* ---------------- pan: drag, keys, minimap ---------------- */
 
-  let drag: { x: number; y: number; c: Pt; moved: boolean } | null = null
+  let drag: { id: number; x: number; y: number; c: Pt; moved: boolean } | null = null
   /** A drag ends with a click on whatever is under the pointer; that
    * click must not refocus and undo the pan. */
   let dragged = false
@@ -898,14 +909,117 @@
     return 1 / k
   }
 
+  // Two fingers zoom (#1813): the touch pointers being followed (at most
+  // two; a third is ignored) and the pinch they make. The pinch holds the
+  // scale and the ground point under the fingers' middle from when the
+  // second finger landed, so the camera is a function of where the
+  // fingers are now and a lift or a cancel leaves nothing to jump back to.
+  const touches = new Map<number, PinchPoint>()
+  let pinch: { a: number; b: number; d0: number; S0: number; at: Pt; captured: boolean } | null = null
+  /** A pinch happened in this gesture, so its clicks are not clicks. */
+  let pinched = false
+  /** The stop last reported to onStopChange for a pinch, so the stop
+   * effect does not take the camera back to that stop's own height. */
+  let pinchStop: Stop | null = null
+
+  /** The stop whose height the scale is nearest to. */
+  function nearestStop(s: number): Stop {
+    let best: Stop = 'city'
+    let bd = Infinity
+    for (const st of STOPS) {
+      const d = Math.abs(Math.log(s / stopS(st)))
+      if (d < bd) {
+        bd = d
+        best = st
+      }
+    }
+    return best
+  }
+
+  /** A client position as a stage offset from the stage's centre. */
+  function fromStageCentre(p: PinchPoint): Pt {
+    if (!svgEl) return [0, 0]
+    const r = svgEl.getBoundingClientRect()
+    const k = stageScale()
+    return [(p.x - (r.left + r.width / 2)) * k, (p.y - (r.top + r.height / 2)) * k]
+  }
+
+  function startPinch() {
+    const [a, b] = [...touches.keys()]
+    const pa = touches.get(a)!
+    const pb = touches.get(b)!
+    drag = null
+    pinched = true
+    // Stop where the camera is, rather than where it was going.
+    if (anim !== null) cancelAnimationFrame(anim)
+    anim = null
+    targetS = S
+    targetCentre = centre
+    const m = fromStageCentre(pinchMiddle(pa, pb))
+    pinch = { a, b, d0: pinchDistance(pa, pb), S0: S, at: [centre[0] + m[0] / (IK * S), centre[1] + m[1] / (VK * S)], captured: false }
+  }
+
+  function movePinch(svg: Element) {
+    if (!pinch) return
+    const pa = touches.get(pinch.a)!
+    const pb = touches.get(pinch.b)!
+    const { scale, limited } = pinchScale(pinch.S0, pinch.d0, pinchDistance(pa, pb), cityFitS(ground.townBounds), STOP_HEIGHT.street)
+    // Pushing on at a limit does nothing, the middle's travel included.
+    if (limited && Math.abs(S - scale) < 1e-9) return
+    if (!pinch.captured) {
+      pinch.captured = true
+      // Late, as a drag does (see onPointerMove, #977).
+      for (const id of [pinch.a, pinch.b]) {
+        try {
+          svg.setPointerCapture(id)
+        } catch {
+          // the pointer is already gone; its own end event follows
+        }
+      }
+    }
+    const m = fromStageCentre(pinchMiddle(pa, pb))
+    S = targetS = scale
+    centre = targetCentre = clampCentre([pinch.at[0] - m[0] / (IK * scale), pinch.at[1] - m[1] / (VK * scale)], ground.bounds)
+    // The slider and the stop follow the scale, once the parent has said it listens.
+    if (onStopChange && !stand) {
+      const near = nearestStop(scale)
+      if (near !== (pinchStop ?? stop)) {
+        pinchStop = near
+        onStopChange(near)
+      }
+    }
+  }
+
   function onPointerDown(e: PointerEvent) {
     if (e.button !== 0) return
-    drag = { x: e.clientX, y: e.clientY, c: centre, moved: false }
+    if (e.pointerType === 'touch') {
+      if (touches.size >= 2) return
+      if (touches.size === 0) {
+        pinched = false
+        pinchStop = null
+      }
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    } else pinched = false
+    if (touches.size === 2) {
+      startPinch()
+      return
+    }
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, c: centre, moved: false }
     // Capture is taken lazily in onPointerMove, once a real drag is
     // under way -- not here. See the comment there for why (#977).
   }
   function onPointerMove(e: PointerEvent) {
-    if (!drag) return
+    if (e.pointerType === 'touch') {
+      const t = touches.get(e.pointerId)
+      if (!t) return
+      t.x = e.clientX
+      t.y = e.clientY
+      if (pinch) {
+        movePinch(e.currentTarget as Element)
+        return
+      }
+    }
+    if (!drag || drag.id !== e.pointerId) return
     const k = stageScale()
     const dx = (e.clientX - drag.x) * k
     const dy = (e.clientY - drag.y) * k
@@ -931,8 +1045,20 @@
     S = targetS
     centre = clampCentre([drag.c[0] - dx / (IK * S), drag.c[1] - dy / (VK * S)], ground.bounds)
   }
-  function onPointerUp() {
-    dragged = drag?.moved ?? false
+  /** A pointer is gone: lifted, cancelled, or its capture lost. */
+  function onPointerUp(e: PointerEvent) {
+    const id = e.pointerId
+    touches.delete(id)
+    if (pinch && (pinch.a === id || pinch.b === id)) {
+      pinch = null
+      dragged = true
+      // The finger that is left goes on panning from where it is.
+      const rest = touches.entries().next().value
+      if (rest) drag = { id: rest[0], x: rest[1].x, y: rest[1].y, c: centre, moved: false }
+      return
+    }
+    if (!drag || drag.id !== id) return
+    dragged = drag.moved || pinched
     drag = null
   }
   function onItemClick(f: Focus) {
@@ -3656,6 +3782,11 @@
     onpointermove={onPointerMove}
     onpointerup={onPointerUp}
     onpointercancel={onPointerUp}
+    onlostpointercapture={(e) => {
+        // A child that held the touch implicitly lets go of it when the map
+        // captures it; that bubbles here and is not the pointer going.
+        if (e.target === e.currentTarget) onPointerUp(e)
+      }}
   >
     <CityDeviceDefs prefix={DEVICE_PREFIX} />
     <g transform={viewTransform}>
