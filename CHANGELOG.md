@@ -58,6 +58,9 @@ rewritten.
   automatic release signature, so it could not show that a release had been
   countersigned. Use the new command in SECURITY.md or docs/install.md
   (#1478).
+- **Setting up a required sign-in method no longer ends in a sign-out**
+  (#1547). If the connection dropped just after the method was turned on,
+  the person was sent back to the sign-in page. They now go on into the app.
 - **A push no longer stops because a rule went while it ran** (#1547). A
   filter rule, raw rule, address-list entry or service deleted between the
   router listing it and reading its counters ended the whole table's push.
