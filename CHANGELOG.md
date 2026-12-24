@@ -29,7 +29,7 @@ rewritten.
   backgrounds to pick from, in four groups you open one at a time: Dark, Mid,
   Light and Yours. Scrolling is smoother, and the picker shows its pictures
   again. The built-in look is unchanged.
-- **Sign-in library moves to gauntlet v0.4.11** (#1657). Passkeys work when
+- **Sign-in library moves to gauntlet v0.4.12** (#1657). Passkeys work when
   `publicUrl` is written with capitals or an explicit `:443`. A `publicUrl`
   whose host is a single word, such as `https://nas`, no longer stops the
   start unless `auth.adminPasskey` is `required` or an account already holds a
