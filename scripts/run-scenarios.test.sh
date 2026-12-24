@@ -68,6 +68,10 @@ run MV_SCENARIOS=pack -- --list
 if [ "$rc" -eq 2 ] && [ -z "$out" ]; then ok "an empty pack: --list exits 2"; else bad "empty pack --list" "rc=$rc" "$out"; fi
 run MV_SCENARIOS=pack -- --leg
 if [ "$rc" -eq 2 ]; then ok "an empty pack: --leg exits 2, before any build"; else bad "empty pack --leg" "rc=$rc" "$out"; fi
+# never.sh stands in for the feed: if a plain run gets as far as feeding the instance it leaves $work/fed behind.
+printf '#!/bin/sh\n: > "%s/fed"\nexit 1\n' "$work" > "$work/never.sh"
+chmod +x "$work/never.sh"
+rm -f "$work/fed"
 run MV_SCENARIOS=pack MV_ENV_SCRIPT="$work/never.sh" -- 
 if [ "$rc" -eq 2 ] && [ ! -e "$work/fed" ]; then ok "an empty pack: a plain run exits 2 before it feeds the instance"; else bad "empty pack plain run" "rc=$rc" "$err"; fi
 run -- --leg
