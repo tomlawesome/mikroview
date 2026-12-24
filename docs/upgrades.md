@@ -410,6 +410,13 @@ check. It is stopped only because it cannot read the tokens row, which
 your copy instead. Every build from 0.7.0 on refuses a database newer than
 itself.
 
+One change on Postgres does not alter the schema number. The first start on
+a release after 0.9.0 rewrites the four sign-in rows (accounts, API tokens, sign-in
+history and recovery keys) in a newer sealed format. 0.9.0 and earlier cannot
+read that format, so they refuse to start with "unsupported sealed-document
+version 2" instead of the message about versions. The way back is the same:
+restore the `pg_dump` you took before upgrading.
+
 ## How this is tested
 
 For every released version there is a recorded data directory — what

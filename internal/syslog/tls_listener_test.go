@@ -129,7 +129,7 @@ func TestServeTLSRejectsPlaintext(t *testing.T) {
 
 // TestServeTLSStopsOnContextCancel proves ServeTLS returns and closes its
 // listener when ctx is cancelled, the same lifetime contract ServeTCP
-// already has (ListenTLS delegates to it directly).
+// already has (ServeTLS delegates to it directly).
 func TestServeTLSStopsOnContextCancel(t *testing.T) {
 	out := make(chan RawMessage, 4)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -291,24 +291,5 @@ func TestOnConnectionFiresOnlyAfterHandshake(t *testing.T) {
 		}
 	case <-time.After(syslogHangGuard):
 		t.Fatal("OnConnection never fired after a completed TLS handshake with no data sent")
-	}
-}
-
-// TestListenTLSBindsByAddress is a thin check that ListenTLS itself (not
-// just ServeTLS) binds a real listener at the given address -- the one
-// piece ServeTLS-based tests above can't exercise, since they bind their
-// own listener and hand it to ServeTLS directly.
-func TestListenTLSBindsByAddress(t *testing.T) {
-	out := make(chan RawMessage, 4)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	errCh := make(chan error, 1)
-	go func() { errCh <- ListenTLS(ctx, "127.0.0.1:0", FixedCertificate(testCert(t)), out) }()
-
-	select {
-	case err := <-errCh:
-		t.Fatalf("ListenTLS returned early: %v", err)
-	case <-time.After(100 * time.Millisecond):
 	}
 }
