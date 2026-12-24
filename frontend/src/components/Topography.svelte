@@ -244,6 +244,9 @@
   // once as the thing that says it is gone.
   const zones = $derived(zonesState.zones.filter((z) => !ghostLanes.some((g) => g.iface === z.id)))
   const eps = $derived(appState.stats?.eventsPerSecond ?? 0)
+  /** #1720: the deck keeps a neighbour mounted a margin off screen, so this can be alive while another scene is on show,
+   * and appState.view then names that scene (it changes once a scene is mostly in view). Nothing endless runs off show. */
+  const onShow = $derived(appState.view === 'topography')
 
   /* ---------------- the ghost lanes (#460, round 55) ---------------- */
 
@@ -1210,6 +1213,15 @@
 
   const PLATE_H = 14
   const PLATE_CLEAR = 3
+
+  /** A plate's centre height: its box hangs from its anchor, y-10 to y-10+h. */
+  const centreOf = (b: { y: number; h?: number }) => b.y - 10 + (b.h ?? PLATE_H) / 2
+
+  /** Two boxes clash when they come within PLATE_CLEAR of each other on both axes: the measure the badges keep apart by
+   * (placeBadges) and the dark key keeps clear by (#1812). */
+  const covers = (d: PlacedBadge, b: PlacedBadge) =>
+    Math.abs(d.x - b.x) < (d.w + b.w) / 2 + PLATE_CLEAR &&
+    Math.abs(centreOf(d) - centreOf(b)) < ((d.h ?? PLATE_H) + (b.h ?? PLATE_H)) / 2 + PLATE_CLEAR
   /** The escalated card's own box, ported from the-whole.html:941 --
    * a 40-tall rect with the mockup's 12-unit left inset. */
   const CARD_H = 40
@@ -1275,8 +1287,6 @@
     // which are the same thing only while every plate is the same
     // height, as they were before the escalated card (#715 item 4).
     // For two ordinary plates this is exactly the old arithmetic.
-    const centreOf = (b: { y: number; h?: number }) => b.y - 10 + (b.h ?? PLATE_H) / 2
-
     for (const side of [-1, 1]) {
       const col = raw.filter((b) => inCorridor(b) && (b.x < WAIST.x ? -1 : 1) === side).sort((a, b) => b.y - a.y)
       // A card holding this side's floor pushes the whole stack above
@@ -1290,9 +1300,6 @@
       })
     }
 
-    const covers = (d: PlacedBadge, b: { x: number; y: number; w: number }) =>
-      Math.abs(d.x - b.x) < (d.w + b.w) / 2 + PLATE_CLEAR &&
-      Math.abs(centreOf(d) - centreOf(b)) < ((d.h ?? PLATE_H) + PLATE_H) / 2 + PLATE_CLEAR
     // Solve centreOf(b) for b.y: the anchor sits 10 above its box.
     const below = (d: PlacedBadge) => centreOf(d) + ((d.h ?? PLATE_H) + PLATE_H) / 2 + PLATE_CLEAR + 10 - PLATE_H / 2
     const above = (d: PlacedBadge) => centreOf(d) - ((d.h ?? PLATE_H) + PLATE_H) / 2 - PLATE_CLEAR + 10 - PLATE_H / 2
@@ -1839,6 +1846,74 @@
       svcFloors,
     ),
   )
+
+  /** The slip a theme pack draws for the dark key, from the point the map hands it (the pack's own arithmetic: no pack
+   * states its size): it starts DARK_KEY_LEFT right of the point, DARK_KEY_UP above it and DARK_KEY_DOWN below, and is
+   * DARK_KEY_BODY plus the wider of its two lines (6 and 5.6 a character) across. These must cover the largest slip any
+   * pack draws, or the key can land over words again (#1812). */
+  const DARK_KEY_LEFT = 2
+  const DARK_KEY_UP = 14
+  const DARK_KEY_DOWN = 16
+  const DARK_KEY_BODY = 46
+
+  /** Where the key sits, as a plate's own box. */
+  function darkKeyBox(at: Pt, words: string, pair: string): PlacedBadge {
+    const w = DARK_KEY_BODY + Math.max(words.length * 6, pair.length * 5.6)
+    return { x: at.x + DARK_KEY_LEFT + w / 2, y: at.y - DARK_KEY_UP + 10, w, h: DARK_KEY_UP + DARK_KEY_DOWN }
+  }
+
+  /** A point t of the way along the half actually drawn. */
+  function halfPoint(l: Line, t: number): Pt {
+    const c = cubicOf(l)
+    const u = 1 - t
+    if (!c) {
+      const [a, b, cc] = quadOf(l)
+      return { x: u * u * a.x + 2 * u * t * b.x + t * t * cc.x, y: u * u * a.y + 2 * u * t * b.y + t * t * cc.y }
+    }
+    const [p0, p1, p2, p3] = halfCubic(l) ?? c
+    const k = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]
+    return { x: k[0] * p0.x + k[1] * p1.x + k[2] * p2.x + k[3] * p3.x, y: k[0] * p0.y + k[1] * p1.y + k[2] * p2.y + k[3] * p3.y }
+  }
+
+  /** The map's words the key keeps clear of, besides the plates: the services rows, the waist card, the internet's card and
+   * doors above the corridor, the lanes' cards and port labels below it, and the ground view's labels. */
+  const darkKeyKeepClear = $derived.by((): PlacedBadge[] => {
+    const wide = 4000
+    const out: PlacedBadge[] = [
+      ...trafficBadges.filter((b) => b.w > plateW('')),
+      ...svcFloors,
+      { x: WAIST.x, y: WAIST_RIM_Y - 34 + 10, w: 256, h: degradedStatement ? 100 : 68 },
+      { x: WAIST.x, y: CORRIDOR_TOP - 400 + 10, w: wide, h: 400 },
+      { x: WAIST.x, y: SVC_BASELINE - 24 + 10, w: wide, h: 400 },
+    ]
+    if (worstUnplannedCard) out.push(worstUnplannedCard)
+    for (const n of ground.nodes) {
+      const nr = Math.max(4, n.R * flatCam.S * 0.6)
+      out.push({ x: FX(flatCam, n.u), y: FY(flatCam, n.v) - nr - 4, w: n.name.length * BADGE_CH, h: 12 })
+    }
+    return out
+  })
+
+  /** Along each of this fraction of a dark half, in the order tried: the middle first. */
+  const DARK_KEY_TRIES = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9]
+
+  /** The dark key's place (#1812): placed after the badges, which never move for it. The first point that clears every plate
+   * and every other word, trying the half that carries it and then the other dark halves; nothing where none clears. */
+  const darkKeyPlace = $derived.by((): { key: string; at: Pt; pair: string } | null => {
+    if (!darkKeyWords || coverageState.unreadable) return null
+    const dark = drawnCoverage.drawn.filter((d) => d.cov === 'dark')
+    const first = dark.findIndex((d) => d.edge.key === darkKeyWords)
+    const order = [...dark.slice(first), ...dark.slice(0, first)]
+    for (const d of order) {
+      const pair = pairName(d.edge.from, d.edge.to)
+      for (const t of DARK_KEY_TRIES) {
+        const at = halfPoint(d.line, t)
+        const box = darkKeyBox(at, DARK_KEY_WORDS, pair)
+        if (!darkKeyKeepClear.some((o) => covers(o, box))) return { key: d.edge.key, at, pair }
+      }
+    }
+    return null
+  })
 
   /** The card's grace period (#1027), the same object the city uses:
    * the pointer gets CARD_GRACE_MS to travel from a boundary to its own
@@ -5094,7 +5169,7 @@
 
 <svelte:window onkeydown={onKeydown} onclick={onWindowClick} />
 
-<div class="topo" bind:this={topoEl} style:--pane-top={topoPane && paneTop !== null ? `${paneTop}px` : undefined}>
+<div class="topo" class:off-show={!onShow} bind:this={topoEl} style:--pane-top={topoPane && paneTop !== null ? `${paneTop}px` : undefined}>
   {#if !appState.initialLoadDone}<p class="first-load" role="status">Mapping the network…</p>{/if}
   <!-- The aggregate bar (#648, round 23): absent, purple-only, red-only,
        or split with a centre divider -- reused under every zone island
@@ -5719,14 +5794,14 @@
                  the words -->
             <BoundaryLayer
               key={d.edge.key}
-              mid={halfMid(d.line)}
-              label={darkKeyWords === d.edge.key && !coverageState.unreadable ? { words: DARK_KEY_WORDS, pair: pairName(d.edge.from, d.edge.to) } : null}
+              mid={darkKeyPlace?.key === d.edge.key ? darkKeyPlace.at : halfMid(d.line)}
+              label={darkKeyPlace?.key === d.edge.key ? { words: DARK_KEY_WORDS, pair: darkKeyPlace.pair } : null}
             />
           {/if}
         </g>
       {/each}
 
-      {#if eps > 0}
+      {#if eps > 0 && onShow}
         <circle class="mote" r="2.5" fill="var(--accent)" />
       {/if}
 
@@ -9363,6 +9438,14 @@
     opacity: 0.9;
     offset-path: path('M700 104 V 232');
     animation: travel 1.8s var(--ease-linear) infinite;
+  }
+
+  /* #1720: off show the endless animations stop; the marks stay where they are. */
+  .off-show .h-halo,
+  .off-show .nb-ring,
+  .off-show .h-nb,
+  .off-show .flow {
+    animation: none;
   }
 
   @keyframes travel {
