@@ -200,6 +200,40 @@ describe('AuthEnrolFactor arms the way in on every exit into the app (#1573, 14a
     expect(calls).toEqual(['signingIn', 'reread', 'signedIn', 'signInSettled'])
   })
 
+  it('the codes-lost "Enter" when the session read fails: the person is let in, settled once, state agrees with factorAdded (#1547)', async () => {
+    vi.mocked(enrolTOTP).mockResolvedValue({
+      uri: 'otpauth://totp/MikroView:meredith?secret=GQ4TMNZVG5UWK2LNMFRGYZLBOR2WCZ3F&issuer=MikroView',
+    })
+    vi.mocked(confirmTOTP).mockResolvedValue('the passkey is now active, but recovery codes could not be saved')
+    checkSpy.mockImplementation(async () => {
+      authState.mustEnrolSecondFactor = false
+      authState.mustEnrolPasskey = false
+    })
+    render(AuthEnrolFactor)
+    await fireEvent.click(screen.getByRole('button', { name: /authenticator app/i }))
+    await fireEvent.input(screen.getByLabelText('Password'), { target: { value: 'hunter2' } })
+    await fireEvent.click(screen.getByRole('button', { name: /^continue$/i }))
+    await screen.findByLabelText('Code from the app')
+    await fireEvent.input(screen.getByLabelText('Code from the app'), { target: { value: '123456' } })
+    await fireEvent.click(screen.getByRole('button', { name: /^confirm$/i }))
+    await screen.findByRole('button', { name: /^enter$/i })
+    expect(calls).toEqual([])
+
+    // The person presses Enter and the session read now fails: the
+    // factor is on all the same, so they are not stranded.
+    calls.length = 0
+    const addedSpy = vi.spyOn(authState, 'factorAdded')
+    checkThrows()
+    await fireEvent.click(screen.getByRole('button', { name: /^enter$/i }))
+    await vi.waitFor(() => expect(calls).toContain('signInSettled'))
+    expect(calls).toEqual(['signingIn', 'reread', 'signedIn', 'signInSettled'])
+    expect(calls.filter((c) => c === 'signInSettled')).toHaveLength(1)
+    expect(addedSpy).toHaveBeenCalledTimes(1)
+    expect(addedSpy).toHaveBeenCalledWith('totp')
+    expect(authState.state).toBe('authenticated')
+    expect(authState.mustEnrolSecondFactor).toBe(false)
+  })
+
   it('the passkey path that finishes straight into the app (nothing to show) arms the way in', async () => {
     checkLands()
     vi.mocked(registerPasskey).mockResolvedValue({
