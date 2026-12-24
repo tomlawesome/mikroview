@@ -45,6 +45,7 @@ rewritten.
 
 ### Fixed
 
+- **Four small faults on Topography and the docket** (#1818). The unplanned card's first line stays inside the card, and "dropped" at the router has the same outline as the other words there. On a phone each docket filter box says what it filters. A theme can leave the land beyond the river clear.
 - **A large background picture can be uploaded over a slow connection**
   (#1800). The server gave every request 15 seconds, which a full-size picture
   needs about 2.2 Mbit/s to meet. Uploading a background picture now gets 120

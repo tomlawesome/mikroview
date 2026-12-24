@@ -1156,11 +1156,11 @@
               <th class="vc">{canEdit ? 'call it' : ''}</th>
             </tr>
             <tr class="filters">
-              <td><input bind:value={filters.type} placeholder="filter" aria-label="Filter by flag type" /></td>
-              <td><input bind:value={filters.where} placeholder="filter" aria-label="Filter by where" /></td>
-              <td><input bind:value={filters.evidence} placeholder="filter" aria-label="Filter by evidence" /></td>
-              <td><input bind:value={filters.count} placeholder="filter" aria-label="Filter by count" /></td>
-              <td><input bind:value={filters.age} placeholder="filter" aria-label="Filter by age" /></td>
+              <td><input bind:value={filters.type} placeholder={viewportState.isMobile ? 'flag type' : 'filter'} aria-label="Filter by flag type" /></td>
+              <td><input bind:value={filters.where} placeholder={viewportState.isMobile ? 'where' : 'filter'} aria-label="Filter by where" /></td>
+              <td><input bind:value={filters.evidence} placeholder={viewportState.isMobile ? 'evidence' : 'filter'} aria-label="Filter by evidence" /></td>
+              <td><input bind:value={filters.count} placeholder={viewportState.isMobile ? 'count' : 'filter'} aria-label="Filter by count" /></td>
+              <td><input bind:value={filters.age} placeholder={viewportState.isMobile ? 'age' : 'filter'} aria-label="Filter by age" /></td>
               <td></td>
             </tr>
           </thead>
