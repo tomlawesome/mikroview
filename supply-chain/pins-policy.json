@@ -52,6 +52,7 @@
       "source": "https://github.com/actions/checkout",
       "locations": [
         ".github/workflows/codeql.yml",
+        ".github/workflows/countersign.yml",
         ".github/workflows/live-check-image.yml",
         ".github/workflows/routeros-freshness.yml",
         ".github/workflows/pages.yml",
