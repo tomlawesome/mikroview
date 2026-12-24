@@ -86,6 +86,9 @@ export interface DockController {
 export interface TopographyOptions {
   /** One pane behind the router; px. `clipRadius`: the zones clip's corner radius (absent: square). */
   pane?: { zonesInset: { top: number; right: number; bottom: number; left: number }; zonesGap: number; clipRadius?: number }
+  /** Phone width only: the smallest opening scale, in screen px per map unit. If the whole map would be smaller, the map opens
+   * at this scale, centred across on the router. Absent, zero, negative or not finite: no option. */
+  openScaleMin?: number
   /** Strategy; absent: the app's row of dots. */
   hostRow?(dots: HostRowDot[], box: { x0: number; x1: number; more: number }): HostPlace[]
   /** The host's card has no leader line. */

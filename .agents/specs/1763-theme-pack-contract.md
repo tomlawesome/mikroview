@@ -93,6 +93,7 @@ EngineRoom: no theme has asked for them apart, and four options would be four wa
 ```ts
 interface TopographyOptions {
   pane?: { zonesInset: { top: number; right: number; bottom: number; left: number }; zonesGap: number } // one pane behind the router; px
+  openScaleMin?: number // phone width only: opens at this scale (screen px per map unit), centred on the router, if the whole map would be smaller
   hostRow?(dots: HostRowDot[], box: { x0: number; x1: number; more: number }): HostPlace[] // strategy; absent: the app's row of dots
   leader?: false                                                                           // the host's card has no leader line
 }
