@@ -1,0 +1,284 @@
+# Upgrade matrix: five real updates on the promotion merge request
+
+Date: 2026-12-24. Issue #1580. Design only; nothing here is built yet. The
+changes to `docs/releasing.md` are proposals for the owner (see "Step 7").
+
+## The problem
+
+Release step 7 says "upgrade to it from the last release". It is done by
+hand, and on v0.7.1 it could not be done by the release agent at all (#1567).
+
+The recorded fixtures (`internal/persist/upgrade*_test.go`,
+[upgrade-framework](upgrade-framework.md)) prove that old *data* opens. They
+unpack a data directory, or restore a dump, and open it through the storage
+code in a Go test. They never start the program, so they cannot see:
+
+- the install: volumes, mounts, ownership, the read-only root, the key file
+  `install.sh` made, the certificate, `config.yaml`;
+- the start order in `main.go`, which is where 0.7.0's refusals and the
+  Postgres re-seal of #1807 live;
+- that the install line and the shipped Compose file, run again, still fit
+  what the old ones left behind (0.6.0 broke exactly this, by hand-written
+  warning only);
+- that an old `config.yaml` is still accepted. The loader refuses any key it
+  does not know (`KnownFields(true)`, `internal/config/config.go`), removals
+  are wholesale, and `example_config_test.go` reads only the current example.
+
+## The decision
+
+**Pattern:** build once, deploy many, with an ephemeral environment per test:
+one candidate image, and each cell installs an old release fresh, seeds it,
+updates it on the same storage and prints one verdict line. It follows
+orbit's ADR-0040, cut down to what MikroView's install can differ in.
+
+This amends upgrade-framework's "the gate never boots an old image". That
+rejected a matrix on every merge request, growing with every release. This
+one is five cells, at promotion only, and does not grow. The fixtures stay
+the proof for data, for every release, on every merge request.
+
+### Which releases, and where the images come from
+
+The last three stable releases (today v0.9.0, v0.8.0, v0.7.1). Releases are
+days apart, so an operator who updates monthly skips some; the last one alone
+is not enough. Older releases are covered for data by the fixtures and not
+for install shape.
+
+Images are pulled **by digest from this project's GitLab registry**, from a
+committed pin file (`ci/upgrade-matrix.yml`: version and `sha256` digest).
+The pattern is verify once, pin, pull by digest:
+
+- a tag in that registry can be moved by any job token
+  ([release-signing.md](../release-signing.md)), so a tag is never trusted;
+- a script writes a pin only after the digest's key-based signature verifies
+  against `cosign.pub` (`scripts/verify-release-signature.sh`) and the
+  image's version and revision labels equal the tag and its commit. Preview
+  images carry the same signature, so the labels are what say "this is that
+  release";
+- cells then need no cosign and no outside network.
+
+Rejected: GHCR (v0.7.0 never reached it, and it is an outside dependency in
+a gate); tags resolved when the pipeline runs (mutable, or else a cosign
+download and check in every cell); a recorded snapshot per release instead of
+a fresh install (the shape lives in the install, not the data: ADR-0040).
+This is not the `FROM` question of [base-images-on-tags](base-images-on-tags.md):
+a released image never gets patches, so a digest costs nothing.
+
+A new release needs one new pin. The readiness check for `preview` fails,
+with the command to run, when one of the last three stable tags has no pin.
+
+### Which shapes, and which cells
+
+Three shapes, each a way the documentation tells operators to run MikroView:
+
+| Shape | Old side | Update | What only this catches |
+|---|---|---|---|
+| `install` | the old tag's `install.sh`, old image: named volumes, its own key and certificate, file backend | the candidate's `install.sh` | the install line as the upgrade line across two real images; the old key found; mounts and hardening flags that moved |
+| `compose` | the old tag's `deploy/docker-compose.yml` and `deploy/config.example.yaml`: bind-mounted app folder, hand-made key, a certificate pair in `certs/` | the candidate's compose file, same folder | a compose file that no longer fits the old folder; an old config key the candidate refuses; bind-mount ownership; the operator's certificate replaced |
+| `postgres` | as `install`, with a Postgres container and the DSN in a mounted secret file | the candidate image, same database | migrations and the sign-in re-seal on a database the old program wrote live, in real start order; the secret file still readable |
+
+Five cells:
+
+- `install` from each of the three releases: the shape most operators have,
+  and the only one where the release's own installer differs.
+- `compose` and `postgres` from the newest release only. Their old-version
+  differences are data, which the fixtures cover per release and per schema.
+
+Rejected: the full 3 x 3 (four more cells for differences the fixtures
+already see); an OIDC shape (surviving configuration is the `compose` cell's
+config check, sign-in needs an identity provider and is tested in
+`internal/authe2e`, and an unreachable issuer logs ERROR lines by design);
+a separate TLS-files cell (folded into `compose`: that is how the Compose
+guide says to supply a certificate); releases before the window.
+
+### What a cell seeds and checks
+
+Seed: `scripts/upgrade-fixture-session.py`, the session the recorder already
+runs against every release (admin with a second factor, viewer, API token,
+entity, watchlist entry, flag, coverage, host mark, declared router, one
+syslog line), plus one setting changed through Settings. Reusing it means
+one session to keep working, and `check:upgrade-fixture-recorder` already
+proves it against the candidate.
+
+Checks after the update are in the build specification. In short: it starts
+and stays up, says "upgraded from" the old version, is at the candidate's
+schema, both accounts sign in over HTTPS and no setup code is offered, the
+old API token works, everything seeded reads back, the old event is in
+history, the certificate and the key are the same, a new syslog line from
+the declared router is accepted, and the log has no unexpected ERROR line.
+
+**Documented operator steps.** When a release needs the operator to do
+something before the new build starts (0.6.0's chown, 0.7.0's key), the cell
+does it too, and only from a list in `ci/upgrade-matrix.yml`: the release
+that needs it, the shapes, the script, and the heading in
+`docs/upgrades.md` that tells operators the same thing. A step with no such
+heading fails the cell. Steps apply for every release after the old one up
+to the candidate. Expected ERROR lines are listed the same way, each with
+its heading. So a candidate that needs a new setting is red until the step
+is written down for operators, which is the point. The list starts empty:
+nothing in 0.8.0, 0.9.0 or Unreleased has to be done before the start
+(`CHANGELOG.md`: backups are advice, the rest is router-side or API).
+
+### Rollback
+
+Not checked. There is no downgrade ([upgrades.md](../upgrades.md), "Going
+back"): the way back is the operator's own copy and the old image, neither
+of which the candidate can break. What an old build does on newer data
+differs per pair of releases (a schema refusal, a sealed-format error, or
+nothing where the schema did not move), so no one assertion fits, and the
+refusal itself is tested in `internal/persist`.
+
+### Runner, concurrency, time, and when it is skipped
+
+- The `docker` runner (`.dind`): each cell gets a throwaway daemon, so
+  nothing is shared and nothing needs cleaning up.
+- One cell at a time, by one `resource_group`. In stage `gate` with
+  `needs: build:image`, so the cells run beside the test stage and finish
+  long before the browser gate; running them side by side would buy nothing.
+- One job per cell, each a small named job in the sense of #1775. Target
+  five minutes (`test:install-line`, two installs, takes one to four);
+  job timeout ten; the script gives up at eight so it can still report.
+  About 25 runner-minutes per promotion.
+- Runs only on a merge request into `preview`. Never on merge requests into
+  a batch or `dev`, on pushes, or on tags. The price is that a break shows
+  late; `scripts/upgrade-cell.sh` runs by hand for anyone who wants it early.
+- Skipped only by the existing reuse gate (#1066): a later push to the same
+  merge request stands on the cell's earlier pass when none of its inputs
+  moved. Every fault in that gate reruns the cell.
+
+Rejected: orbit's diff-against-last-promotion skip rule (a promotion carries
+every commit since the last one, so it would almost never skip); a nightly
+run (cost, on runners that are already full).
+
+### How it fails
+
+A cell that cannot run is a failure. There is no SKIP verdict, no
+`allow_failure`, no tolerated exit code and no `retry`. A missing pin, a
+failed pull, a daemon that never came up, a session that could not seed and
+a timeout all end `FAIL` with the step named. A failed cell blocks the
+merge request like any gate job.
+
+### Step 7: a proposal for the owner
+
+Only the owner waives step 7, so this is a proposal, and until it is
+accepted step 7 stays as written and the matrix is extra evidence.
+
+Proposed: step 7 keeps "deploy that digest the way an operator would" and
+"do every operator step named on the promote issue". "Upgrade to it from
+the last release" becomes: link the five verdict lines from the promotion
+pipeline on the promote issue. Step 12 gains "pin the new release".
+
+What a person still does, because the matrix cannot:
+
+- deploy the *published* preview digest from GHCR, signature checks
+  included. The matrix tests the merge request's build, before publication;
+- anything on a router or a host: pasting the setup block, host scripts;
+- look at it in a browser, the upgrade notice included;
+- upgrade by hand whenever a cell stood on an earlier run that predates a
+  change they are unsure of, or a release adds a step the list cannot run.
+
+## Risks
+
+- **R1** Bind mounts and `docker compose` under the per-job daemon are
+  unproven here. The build's first step checks both. Fallback: `docker run`
+  with the compose file's mounts on named volumes; the ownership check is
+  then lost and the doc must say so.
+- **R2** An older release may not verify in the GitLab registry (signing
+  there began with #1472). Its pin then needs the owner to confirm the
+  digest; it is not pinned unverified.
+- **R3** The session's second factor has to be kept for the sign-in after
+  the update. It stays in the job's memory and never reaches an artefact.
+- **R4** The registry cleanup policy must keep `v*` for good
+  (release-signing.md asks the owner to check it). A deleted release image
+  turns its cell red.
+
+## Build specification
+
+`<slot>` is `latest`, `latest-1` or `latest-2`; `<shape>` is `install`,
+`compose` or `postgres`.
+
+**Pins and plan**
+
+1. `ci/upgrade-matrix.yml` holds the window size (3), the pins, the operator
+   steps and the expected ERROR lines. The number 3 appears nowhere else; a
+   test fails when the CI job list and the file disagree on the cells.
+2. The cells are exactly: `install` for all three slots, `compose` and
+   `postgres` for `latest`.
+3. A slot resolves to the n-th newest pinned stable version below the
+   candidate's `VERSION`. Pre-release versions are never used.
+4. The pin script refuses a tag whose digest has no single valid key-based
+   signature under `cosign.pub`, or whose version label is not the tag, or
+   whose revision label is not the tag's commit. It prints one pin line and
+   changes nothing else.
+5. The readiness check for `preview` fails, naming the tag and the pin
+   command, when any of the three newest stable tags has no pin.
+6. A cell pulls the old image only as `<registry image>@sha256:<pin>`, and
+   fails if that image's version label is not the pinned version.
+
+**A cell**
+
+7. The candidate is `build:image`'s `image.tar`; a cell never builds.
+8. The old side uses files from the old release's tag (`install.sh`,
+   `deploy/docker-compose.yml`, `deploy/config.example.yaml`), never the
+   candidate's tree. The update uses the candidate's.
+9. The update reuses the old side's volumes, folder or database unchanged,
+   apart from listed operator steps.
+10. An operator step runs only if it is listed for a release after the old
+    one and up to the candidate, for this shape. A listed step or expected
+    ERROR line whose `docs/upgrades.md` heading does not exist fails the
+    cell at step `steps`.
+11. The seeded credentials are the fixture placeholders; the second-factor
+    secret is not written to any artefact or log line.
+
+**Checks after the update** (each has this name in the verdict line)
+
+12. `start`: health answers within 60 seconds and the container has not
+    restarted 10 seconds later.
+13. `upgraded-from`: the candidate's log has `upgraded from <old version> to
+    <candidate version>`, and `GET /api/upgrade` names the old version.
+14. `schema`: the stored schema number (`schema.json`, or `schema_version`
+    on Postgres) equals the one the candidate stamps on empty storage. The
+    expected number is read from the candidate, never written in a file.
+15. `no-setup-code`: the candidate's log offers no setup code.
+16. `sign-in`: the admin signs in over HTTPS with password and second
+    factor; the viewer signs in.
+17. `token`: the API token made before the update is accepted.
+18. `kept`: every item in the session's manifest reads back through the API
+    with the same value, and so does the changed setting.
+19. `history`: the event sent before the update is returned from history.
+20. `certificate`: the served certificate's fingerprint equals the one
+    before the update; on `compose`, the one supplied in `certs/`.
+21. `key`: the key file's checksum is unchanged.
+22. `ingest`: a syslog line sent after the update from the declared router
+    is accepted.
+23. `errors`: the candidate's log has no line at level ERROR other than
+    listed expected ones. The old release's log is not checked.
+24. `config` (`compose` only): the candidate starts on the old release's
+    example config unchanged, and `GET /api/config/upgrade` answers.
+
+**Verdict and failure**
+
+25. Every exit ends with exactly one line,
+    `upgrade-cell PASS|FAIL from=<version> shape=<shape> seconds=<n>`. FAIL
+    adds `step=<pin|pull|install|seed|steps|update|check|timeout>`,
+    `check=<name>` when the step is `check`, and one line of detail with no
+    secret in it.
+26. The line is also written to `upgrade-cells/<slot>-<shape>.line`, kept
+    as an artefact whether the job passed or failed, and is the JUnit
+    failure message.
+27. The script exits non-zero on FAIL and never prints a third verdict. A
+    missing pin, failed pull, unreachable daemon, failed seed or the
+    eight-minute limit is a FAIL.
+28. The jobs have no `allow_failure` and no `retry`, are interruptible, use
+    the `docker` runner, share one `resource_group`, and have a ten-minute
+    timeout.
+29. The jobs exist only in pipelines for a merge request into `preview`.
+30. The reuse gate's inputs for a cell are everything that goes into the
+    image, `install.sh`, `deploy/`, the cell script, the session script,
+    `ci/upgrade-matrix.yml` and `docs/upgrades.md`. A change to any of them
+    reruns the cell.
+
+**Docs, with the build**
+
+31. `docs/upgrades.md`, "How this is tested", says what the matrix adds and
+    no longer says the gate never boots an old image.
+32. `docs/releasing.md` changes only as the owner accepts under "Step 7".
