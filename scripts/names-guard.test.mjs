@@ -30,8 +30,12 @@ const SKIP = new Set(["frontend/package-lock.json"]);
 
 /** @type {Map<string, boolean>} */
 const seen = new Map();
-/** @param {string} word */
-export function banned(word) {
+/**
+ * @param {string} word
+ * @param {Set<string>} [set] the hashes to test against; tests inject their own
+ */
+export function banned(word, set = BANNED) {
+  if (set !== BANNED) return set.has(createHash("sha256").update(word).digest("hex"));
   let hit = seen.get(word);
   if (hit === undefined) {
     hit = BANNED.has(createHash("sha256").update(word).digest("hex"));
@@ -95,6 +99,27 @@ describe("no real names (#1456)", () => {
       }
     }
     assert.deepEqual(hits, [], "use an invented name instead (#1456)");
+  });
+});
+
+describe("banned() says true for a guarded word (#1534)", () => {
+  // A made-up word and a set built here, so no guarded word is written in
+  // this file and the real hashes are not needed to see the matcher say yes.
+  const made = "zzquuxlet";
+  const injected = new Set([createHash("sha256").update(made).digest("hex")]);
+
+  it("is true for the word whose hash is in the set", () => {
+    assert.equal(banned(made, injected), true);
+  });
+  it("is true for it when it is found in a line, through wordsOf", () => {
+    assert.ok([...wordsOf("the Zzquuxlets' boiler")].some((w) => banned(w, injected)));
+  });
+  it("is false for other words, and for the made-up word under the real set", () => {
+    assert.equal(banned("another", injected), false);
+    assert.equal(banned(made), false);
+  });
+  it("holds exactly two real hashes", () => {
+    assert.equal(BANNED.size, 2);
   });
 });
 

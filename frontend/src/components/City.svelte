@@ -818,6 +818,10 @@
     const { savedS, savedCentre } = stand
     stand = null
     composerOpen = false
+    // "Draft the rule" pinned its road; left pinned, no other road's card
+    // would open (#1534).
+    hoverRoad = null
+    pinnedRoad = null
     moveCamera(savedS, savedCentre)
   }
 
