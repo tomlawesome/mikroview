@@ -181,7 +181,7 @@ floors:
   internal/servertls: 81
   internal/tlssniff: 77
   # new on batch-a for v0.8.0, measured 2026-11-28 (statements covered/total):
-  internal/atomicfile: 75             # 22/29, 75.9% (#1511)
+  internal/atomicfile: 84             # 42/50, 84.0% (#1578); was 75
   internal/persist/persisttest: 75    # 39/52, test helper package (#1514)
   internal/portspec: 75               # 33/44 (#1509)
   internal/retention/retentiontest: 80  # 4/5, test helper package

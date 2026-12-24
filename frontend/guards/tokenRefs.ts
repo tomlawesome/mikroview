@@ -8,7 +8,7 @@
 // It proves a name is declared somewhere, not that it is in scope where it
 // is read.
 
-import { closeParen, lineOf, stripComments, styleRegions, type FileKind } from './tokenFloor.js'
+import { closeParen, stripComments, styleRegions, type FileKind } from './tokenFloor.js'
 
 // `prefix`: the name is finished by interpolation (`var(--ink-${x})`,
 // `var(--ink-{x})`), and `name` is the fixed part before it.
@@ -27,11 +27,16 @@ export function collect(text: string, kind: FileKind): { declared: Set<string>; 
   if (kind !== 'css') declare(src, /\.setProperty\(\s*["'`](--[\w-]+)["'`]/g)
 
   const references: TokenRef[] = []
+  // Lines are counted on from the last match: starting again from the top for
+  // each one took over 20 s in CI on the largest components.
+  let line = 1
+  let at = 0
   for (const m of src.matchAll(/(?<![\w-])var\(\s*(--[\w-]*)/g)) {
     const end = m.index + m[0].length
+    for (; at < m.index; at++) if (src.charCodeAt(at) === 10) line++
     references.push({
       name: m[1],
-      line: lineOf(src, m.index),
+      line,
       fallback: hasComma(src.slice(end, closeParen(src, end))),
       prefix: /^\$?\{/.test(src.slice(end, end + 2)),
     })
