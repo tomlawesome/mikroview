@@ -18,9 +18,9 @@
      This rule is Atlas's token block and holds nothing else (#1782). It
      matches :root only through :where(), at zero specificity, so a page
      whose saved theme id has no rule (a removed pack) still gets these
-     colours (#1784). Any theme's own rule wins whatever order the
-     sheets load in, and a pack inherits nothing: it declares every custom property listed here, in a rule of its own
-     whose selector is exactly [data-theme="<id>"] (theme-pack contract,
+     colours (#1784). Any theme's own rule wins whatever order the sheets
+     load in, and a pack inherits nothing: it declares every custom
+     property listed here, in a rule of its own whose selector is exactly [data-theme="<id>"] (theme-pack contract,
      section 1, Tokens). The list is read from this rule by
      frontend/themeTokens.ts, in the tests and at the start of every
      build, which fails a pack that leaves one out; nothing else copies it.

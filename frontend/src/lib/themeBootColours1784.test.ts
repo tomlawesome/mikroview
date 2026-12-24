@@ -10,9 +10,9 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { requiredTokens } from '../themeTokens'
+import { requiredTokens } from '../../themeTokens'
 
-const ROOT = resolve(__dirname, '..')
+const ROOT = resolve(__dirname, '../..')
 const appCss = readFileSync(resolve(ROOT, 'src/app.css'), 'utf8')
 const bootJs = readFileSync(resolve(ROOT, 'public/boot.js'), 'utf8')
 const required = requiredTokens(appCss)
