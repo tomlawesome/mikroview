@@ -1460,6 +1460,9 @@ async function applyLeg(page) {
  * `cityView: true` turns the city view on for the account first. It is an
  * opt-in, off for a new account (#1623), and the reset below clears it, so
  * a scenario that drives a city stop has to ask for it.
+ *
+ * `hasTouch: true` gives the page a touch screen (#1813), for a scenario that
+ * drives real touch points through CDP's Input.dispatchTouchEvent.
  */
 export async function session({
   dismissSetup = true,
@@ -1470,6 +1473,7 @@ export async function session({
   mocksApi = false,
   routes = [],
   cityView = false,
+  hasTouch = false,
 } = {}) {
   browser = await launchBrowser()
   // ignoreHTTPSErrors, because the certificate under test is one
@@ -1501,6 +1505,8 @@ export async function session({
     ignoreHTTPSErrors: true,
     ...(viewport ? { viewport } : {}),
     ...(mocksApi ? { serviceWorkers: 'block' } : {}),
+    // A touch screen (#1813): the context reports touch points and sends pointer events of type touch.
+    ...(hasTouch ? { hasTouch: true } : {}),
   })
   const consoleErrors = []
   // completeSecondFactor's own comment ("Deliberately not retried") is
