@@ -22,6 +22,7 @@
   import { wizardRun } from '../../lib/wizardRun.svelte'
   import { taggedInPush, undoBlock } from '../../lib/wizardTune'
   import { taggedStands, type LedgerRowId } from '../../lib/wizardRun'
+  import FailureLine from '../FailureLine.svelte'
   import Track from './Track.svelte'
 
   const ev = $derived(wizardRun.evidence)
@@ -38,14 +39,19 @@
   // tagged row to undo.
   const device = $derived(wizardRun.rulesDevice)
   let table = $state<RouterTable<RouterFilterRule> | null>(null)
+  let readFailed = $state(false)
+  let attempt = $state(0)
   $effect(() => {
+    void attempt
     if (!device || !taggedStands(ev)) return
     let stale = false
     fetchRouterRules(device)
       .then((t) => {
         if (!stale) table = t
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!stale) readFailed = true
+      })
     return () => {
       stale = true
     }
@@ -57,6 +63,17 @@
         : taggedInPush(table?.rules ?? []).map((r) => r.logPrefix),
     ),
   )
+
+  // #1547: nothing to take the tags from. A table read earlier still
+  // serves when a later read fails, and one the server does not hold
+  // (available: false) is as unread as a failed request.
+  const rulesUnread = $derived(!wizardRun.tuneChosen.length && (table ? !table.available : readFailed))
+
+  function readAgain() {
+    table = null
+    readFailed = false
+    attempt += 1
+  }
 
   function undoTextFor(id: LedgerRowId): string {
     return id === 'tune' ? tuneUndoText : wizardRun.undoTextFor(id)
@@ -88,6 +105,13 @@
     forgetting = false
   }
 </script>
+
+{#snippet unreadNotice()}
+  <div class="unread">
+    <FailureLine text="Could not read the rules from the router, so there is nothing to undo from yet." />
+    <button type="button" onclick={readAgain}>Try again</button>
+  </div>
+{/snippet}
 
 <svelte:window
   onclick={() => (armed = false)}
@@ -124,8 +148,12 @@
       {/if}
       {#if r.u && wizardRun.undoOpen === r.u}
         <div class="undo">
-          <pre>{undoTextFor(r.u as LedgerRowId)}</pre>
-          <p class="note">Paste on the router. MikroView notices when the lines stop and this row goes back to waiting.</p>
+          {#if r.u === 'tune' && rulesUnread}
+            {@render unreadNotice()}
+          {:else}
+            <pre>{undoTextFor(r.u as LedgerRowId)}</pre>
+            <p class="note">Paste on the router. MikroView notices when the lines stop and this row goes back to waiting.</p>
+          {/if}
         </div>
       {/if}
     </div>
@@ -139,6 +167,9 @@
 </p>
 {#if wizardRun.showUndoAll}
   <pre>{undoAllText}</pre>
+  {#if rulesUnread && wizardRun.undoOrder.includes('tune')}
+    {@render unreadNotice()}
+  {/if}
   <p class="note">
     Then
     <button type="button" class="linkish" class:armed disabled={forgetting} onclick={onForgetClick}>
@@ -149,3 +180,13 @@
     <p class="note" aria-live="polite">{forgetError}</p>
   {/if}
 {/if}
+
+<style>
+  .unread {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-8);
+    font-size: var(--text-130);
+  }
+</style>
