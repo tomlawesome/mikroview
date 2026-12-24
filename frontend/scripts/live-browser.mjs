@@ -1545,8 +1545,8 @@ export async function session({
 
   for (const [pattern, handler] of routes) await page.route(pattern, handler)
 
-  // Here as well as in completeSecondFactor: an admin without a second
-  // factor (live-container.sh's) is judged at the password.
+  // Here as well as in completeSecondFactor: an account without a
+  // second factor is judged at the password.
   await carryKnownBrowser(page.context(), URL_BASE)
   await page.goto(URL_BASE, { waitUntil: 'networkidle' })
   await page.fill('input[autocomplete="username"]', USER)
