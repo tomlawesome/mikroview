@@ -35,6 +35,11 @@ run_stdin 0 "docs mockup is listed (as code)" docs/design/concepts/round-46/inde
 run_stdin 0 "a CHR verification log is listed (as docs)" docs/routeros-verification-logs/7.24.4.log
 run_stdin 1 "a log outside that tree still fails" some/other/place.log
 run_stdin 0 "cosign.pub is listed (as code)" cosign.pub
+# #1775: the chunks live in ci/, a tree of their own. Any file there is code, so
+# a note beside them paired with a README edit is not read as documentation.
+run_stdin 0 "ci/chunks-jobs.yml is listed (as code)" ci/chunks-jobs.yml
+run_stdin 0 "a file of any extension in ci/ is listed (as code)" ci/notes.txt
+run_stdin 0 "ci/ paired with a doc edit is still code" README.md ci/notes.txt
 # Paired with a README edit it must still be code: reading a signing-key
 # change as documentation would skip most of the pipeline (#1309).
 run_stdin 0 "cosign.pub paired with a doc edit is still code" README.md cosign.pub

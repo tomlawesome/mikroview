@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Keep the test:go-docs job (#1645) in step with the Go tests that read docs.
 
-A merge request into batch-a or batch-b skips test:go (batch intake), so a
+A merge request into batch-a or batch-b skips the Go chunks (batch intake), so a
 README or docs/ edit can break a Go test that asserts on that text and nobody
 sees it until the batch merges. test:go-docs runs just those tests on such a
 merge request. Its package list (DOCS_TEST_PACKAGES) and -run pattern

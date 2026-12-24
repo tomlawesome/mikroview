@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Merge Go text coverage profiles into one (#1451).
 
-test:go and test:postgres measure coverage twice: `go test -coverprofile`
+The Go chunks (merged by coverage:go, #1775) and test:postgres measure coverage
+twice: `go test -coverprofile`
 for code the tests call directly, and `go tool covdata textfmt` for code
 run by the real program the tests start (built with -cover, see
 internal/authe2e's coverDir). The same block appears in both, and

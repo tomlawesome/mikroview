@@ -21,6 +21,10 @@
   "gomod": {
     "postUpdateOptions": ["gomodTidy"]
   },
+  "gitlabci": {
+    "description": "#1775: the Go test chunks' jobs (and their golang image pin) are in ci/chunks-jobs.yml, which .gitlab-ci.yml includes locally. Listed beside the default pattern so a bump reaches them whether or not Renovate follows the include.",
+    "managerFilePatterns": ["/(^|/)\\.gitlab-ci\\.ya?ml$/", "/^ci/chunks-jobs\\.yml$/"]
+  },
   "customManagers": [
     {
       "customType": "regex",

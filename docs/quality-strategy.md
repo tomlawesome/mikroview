@@ -58,7 +58,7 @@ not stop at the first red job.
 | `gate:scenarios 1/4` … `4/4`                         | the Go tree, `frontend/`, `scripts/`, `.gitlab-ci.yml`, `Makefile`, `live-check.Dockerfile`, `deploy/`, `internal/`, `THIRD-PARTY-NOTICES.md` (#1391) -- own shard's scripts content-hashed, other listed scenarios by name only (#1350) |
 | `gate:image`, `test:container`, `test:postgres`      | the above, plus `Dockerfile` |
 | `test:install-line`                                  | the above, plus `install.sh` (#1242 -- root-level, so none of the other lists' globs see it) |
-| `test:go`, `test:frontend`                           | not covered -- already cheap enough (#1066) |
+| the five `test:go:*` chunks, `coverage:go`, `test:frontend` | not covered -- already cheap enough (#1066) |
 
 Each `gate:scenarios` shard's hash is name-aware (#1350): shared inputs
 (`SCENARIOS_PATHS`, minus every scenario script) content-hashed, that
@@ -161,7 +161,8 @@ and `README.md` together.
 Four jobs stay outside the lane on purpose, and each says so in a comment
 where it is defined:
 
-- `test:go` -- five tests read and assert on `docs/configuration.md`.
+- the five `test:go:*` chunks (`ci/chunks-jobs.yml`, #1775) -- five tests
+  read and assert on `docs/configuration.md`.
 - `test:build-checks` -- runs the markdown anchor and link check.
 - `security:gitleaks` -- a secret pastes into prose as easily as into code.
 - `gate:image` -- near-free when `live-check.Dockerfile` is unchanged, and
@@ -182,8 +183,8 @@ skipping one that did costs a green pipeline that tested nothing.
 
 ## Upgrade fixtures (`testdata/upgrade/`, #1239, #1247)
 
-Two jobs open real recordings before running their tests. `test:go`
-opens one recorded data directory per released version; `test:postgres`
+Two jobs open real recordings before running their tests. `test:go:storage`
+(which fails if the fetch left none) opens one recorded data directory per released version; `test:postgres`
 restores one `pg_dump` per *schema* version into its own fresh database
 and opens that. See `internal/persist/upgrade_test.go`,
 `internal/persist/upgrade_postgres_test.go` and `docs/upgrades.md`, "How
@@ -212,7 +213,7 @@ What lives where:
 - `scripts/fetch-upgrade-fixtures.sh` -- downloads every version with a
   committed manifest *and* every version the registry holds, skipping a
   file already present. A missing Postgres dump is expected and logged,
-  not a failure. `test:go` and `test:postgres` both run it first.
+  not a failure. `test:go:storage` and `test:postgres` both run it first.
 - `scripts/record-upgrade-fixture.sh [--postgres] <version>` -- the other
   half: boots the released image, drives
   `scripts/upgrade-fixture-session.py` against its own API, and keeps

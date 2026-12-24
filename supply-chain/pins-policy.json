@@ -13,7 +13,7 @@
     "Two kinds of pin live here, because that is what mikroview actually has:",
     "ciActions (GitHub Actions `uses:` lines, pinned to a 40-character commit",
     "SHA) and containerImages (the `FROM`/`image:` lines in the Dockerfile and",
-    ".gitlab-ci.yml, pinned to a tag plus an @sha256 digest since #1615; the",
+    ".gitlab-ci.yml and the file it includes, ci/chunks-jobs.yml, pinned to a tag plus an @sha256 digest since #1615; the",
     "Dockerfile and live-check.Dockerfile FROM lines stay on tags, per",
     "docs/decisions/base-images-on-tags.md, and the project's own live-check",
     "image has no fixed digest. This file records what is actually pinned).",
@@ -248,7 +248,8 @@
       "license": "BSD-3-Clause",
       "source": "https://github.com/docker-library/golang",
       "locations": [
-        ".gitlab-ci.yml"
+        ".gitlab-ci.yml",
+        "ci/chunks-jobs.yml"
       ],
       "reviewedOn": "2026-12-11",
       "reviewBy": "2027-02-11"
