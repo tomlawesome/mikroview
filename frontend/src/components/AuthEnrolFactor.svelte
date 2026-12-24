@@ -254,16 +254,37 @@
   // re-read, the way in is armed only if it ends authenticated, and the
   // door is released either way. Every exit that goes on into the app
   // comes through here.
+  let added: 'totp' | 'passkey' = 'totp'
   const wayIn = $derived(wizardJourney.phase === 'in')
 
   async function enter() {
     wizardJourney.signingIn()
     try {
-      await authState.check()
+      // #1547: the factor is on whatever becomes of this read, so only a
+      // dead session signs the person out.
+      try {
+        await authState.reread()
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) authState.handleUnauthorized()
+        else authState.factorAdded(added)
+      }
       if (authState.state === 'authenticated') wizardJourney.signedIn()
     } finally {
       wizardJourney.signInSettled()
     }
+  }
+
+  // Whether a refused step turned the factor on all the same (FR2-F1). A
+  // read that fails says nothing either way, so the refusal stands; a dead
+  // session is the caller's to handle.
+  async function committedAnyway(): Promise<boolean> {
+    try {
+      await authState.reread()
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) throw err
+      return false
+    }
+    return !stillHeld()
   }
 
   async function confirm(e: Event) {
@@ -284,8 +305,7 @@
         // FR2-F1: tell a ceremony refusal apart from "the factor is on,
         // the codes aren't" by re-reading the session -- see codesLost's
         // own comment above.
-        await authState.check()
-        if (!stillHeld()) {
+        if (await committedAnyway()) {
           codesLost = true
         } else {
           error = result
@@ -293,6 +313,7 @@
         return
       }
       // A held factor is not on yet: finish() below turns it on.
+      added = 'totp'
       if (result.pendingConfirmation !== true) authState.hasTOTP = true
       // Codes are minted once, by whichever factor activates first
       // (#1250). On this door that is almost always now -- but an account
@@ -344,8 +365,7 @@
       }
       if (typeof result === 'string') {
         // FR2-F1: same reasoning as confirm() above.
-        await authState.check()
-        if (!stillHeld()) {
+        if (await committedAnyway()) {
           codesLost = true
         } else {
           error = result
@@ -354,6 +374,7 @@
       }
       password = ''
       // A held passkey is not counted until finish() confirms it.
+      added = 'passkey'
       if (result.pendingConfirmation !== true) authState.passkeyCount += 1
       if (result.recoveryCodes) {
         recoveryCodes = result.recoveryCodes

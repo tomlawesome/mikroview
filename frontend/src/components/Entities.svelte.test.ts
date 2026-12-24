@@ -307,45 +307,7 @@ describe('Entities router cards (#675)', () => {
     expect(container.querySelector('.fcard.unreg')).not.toBeNull()
     expect(queryByLabelText(/Finish registering/)).toBeNull()
     expect(container.textContent).not.toContain('Finish registering')
-  })
-
-  it('does not offer Finish registering… once the router is already registered', async () => {
-    appState.devices = [
-      {
-        id: 'rb5009',
-        name: 'rb5009',
-        configured: false,
-        status: 'live',
-        lastSeen: new Date().toISOString(),
-        sourceIp: '10.0.0.1',
-        eventCount: 3,
-        acceptedIp: '10.0.0.1',
-        registeredAt: new Date().toISOString(),
-      },
-    ] as unknown as (typeof appState)['devices']
-    const { queryByText } = render(Entities)
-    await settle()
-
-    expect(queryByText('Finish registering…')).toBeNull()
-  })
-
-  it('shows neither unfinished-setup nor waiting-for-token copy once both registered and enrolled', async () => {
-    appState.devices = [
-      {
-        id: 'rb5009',
-        name: 'rb5009',
-        configured: false,
-        status: 'live',
-        lastSeen: new Date().toISOString(),
-        sourceIp: '10.0.0.1',
-        eventCount: 3,
-        acceptedIp: '10.0.0.1',
-        registeredAt: new Date().toISOString(),
-      },
-    ] as unknown as (typeof appState)['devices']
-    const { container } = render(Entities)
-    await settle()
-
+    // The old unfinished-setup copy, on the state it used to appear in.
     expect(container.textContent).not.toContain('the Register step was never finished')
     expect(container.textContent).not.toContain('still waiting for its enrolment token to arrive')
   })

@@ -149,10 +149,26 @@ describe("#1798: the checks pass on a good file and each rule bites (scratch cop
     assert.ok(ours(check(variant(text))).exact.some((m) => m.startsWith(WATCH)));
   });
 
-  it("fails when the environment has another name or action", () => {
-    const wrong = good.replace(/name: chr-bot\n {4}action: access/, "name: chr-bot\n    action: deploy");
-    assert.ok(ours(check(variant(wrong))).exact.length > 0);
-  });
+  // One job gets the wrong declaration, the other keeps the right one, so the
+  // finding must be about that job and nothing else.
+  const withOtherEnv = (job, name, action) => {
+    const other = job === EXERCISE ? WATCH : EXERCISE;
+    return withEnv(real, other).replace(`\n${job}:\n`, `\n${job}:\n  environment:\n    name: ${name}\n    action: ${action}\n`);
+  };
+
+  for (const job of [EXERCISE, WATCH]) {
+    it(`fails when ${job} declares another environment name`, () => {
+      const exact = ours(check(variant(withOtherEnv(job, "chr-other", "access")))).exact;
+      assert.equal(exact.length, 1);
+      assert.ok(exact[0].startsWith(job), exact[0]);
+    });
+
+    it(`fails when ${job} declares another action`, () => {
+      const exact = ours(check(variant(withOtherEnv(job, "chr-bot", "deploy")))).exact;
+      assert.equal(exact.length, 1);
+      assert.ok(exact[0].startsWith(job), exact[0]);
+    });
+  }
 
   it("fails when another job names chr-bot", () => {
     const text = addJob(good, "other:job", `  environment:\n    name: chr-bot\n    action: access\n  script:\n    - echo hi\n`);

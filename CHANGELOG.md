@@ -18,18 +18,36 @@ rewritten.
 
 ### Added
 
+- **Notification and sign-in secrets can be read from files** (#1809). Name a
+  file in `notify.smtp.passwordFile`, `notify.pushover.tokenFile`,
+  `notify.webhook.headerFiles` or `oidc.clientSecretFile`, instead of writing
+  the secret in the config file or the environment. A file open to every
+  account, or a secret given both ways, stops the start. Plain values keep
+  working, with one warning each in the log at start. The config schema is now
+  9. [docs/configuration.md](docs/configuration.md#secrets-in-files) has the
+  steps, Kubernetes and Docker Swarm included.
 - **You can check which commit an image was built from** (#1789). Every image
-  on GHCR now carries signed build provenance naming its commit and, for a
-  release, its version, and GitHub attests nothing until it matches.
+  published to GHCR after v0.9.0 carries signed build provenance naming its
+  commit and, for a release, its version, and GitHub attests nothing until it
+  matches. v0.9.0 and earlier images have none, so the check refuses them.
   [docs/install.md](docs/install.md) has the command.
 
 ### Changed
 
+- **The container image is now based on Debian 13** (#1819), on Google's
+  `distroless/static-debian13:nonroot`. Google stopped updating the Debian 12
+  one in September 2026. Nothing to do when you upgrade: the image still has
+  no shell and no package manager, and still runs as user 1000.
+- The documented check for the owner's countersignature on a release now
+  names the one workflow and branch that make it (#1478). Before version
+  3.1.6, cosign also accepted GitHub's automatic release attestation for the
+  old command, so it could pass on a release that was not countersigned. Use
+  the new command in SECURITY.md or docs/install.md, and cosign 3.1.6 or later.
 - **The Glass theme moves to its version 0.3.0** (#492). There are 36
   backgrounds to pick from, in four groups you open one at a time: Dark, Mid,
   Light and Yours. Scrolling is smoother, and the picker shows its pictures
   again. The built-in look is unchanged.
-- **Sign-in library moves to gauntlet v0.4.11** (#1657). Passkeys work when
+- **Sign-in library moves to gauntlet v0.4.12** (#1657). Passkeys work when
   `publicUrl` is written with capitals or an explicit `:443`. A `publicUrl`
   whose host is a single word, such as `https://nas`, no longer stops the
   start unless `auth.adminPasskey` is `required` or an account already holds a
@@ -44,6 +62,19 @@ rewritten.
   of them, so go back with the `pg_dump` even then.
 
 ### Fixed
+
+- **Setting up a required sign-in method no longer ends in a sign-out**
+  (#1547). If the connection dropped just after the method was turned on,
+  the person was sent back to the sign-in page. They now go on into the app.
+- **A push no longer stops because a rule went while it ran** (#1547). A
+  filter rule, raw rule, address-list entry or service deleted between the
+  router listing it and reading its counters ended the whole table's push.
+  That row is now left out and the rest arrive; a row that is still there but
+  cannot be read still stops the script. The blocklist counts survive a list
+  being loaded at that moment too. Paste the push script again to pick it up.
+- **A blocklist file over 15,000 entries or 1 MiB is refused whole** (#1547).
+  The router's loader now stops, leaves the list it has, and logs which limit
+  it passed, rather than reading an oversized file to the end.
 
 - **A large background picture can be uploaded over a slow connection**
   (#1800). The server gave every request 15 seconds, which a full-size picture

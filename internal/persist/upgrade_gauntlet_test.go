@@ -312,15 +312,15 @@ func TestGauntletRefusesMikroviewsPlainFileBackendButOpensTheEncryptedOne(t *tes
 func productionStoreName(t *testing.T, file string) string {
 	t.Helper()
 	names := map[string]string{
-		"users.json":       "auth",
-		"tokens.json":      "tokens",
-		"recovery.json":    "recovery_keys",
-		"signins.json":     "signins",
-		"flags.json":       "flags",
-		"entities.json":    "entities",
-		"definitions.json": "definitions",
-		"coverage.json":    "coverage",
-		"hosts.json":       "hosts",
+		"users.json":         "auth",
+		"tokens.json":        "tokens",
+		"recovery-keys.json": "recovery_keys",
+		"signins.json":       "signins",
+		"flags.json":         "flags",
+		"entities.json":      "entities",
+		"definitions.json":   "definitions",
+		"coverage.json":      "coverage",
+		"hosts.json":         "hosts",
 	}
 	n, ok := names[file]
 	if !ok {

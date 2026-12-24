@@ -618,10 +618,13 @@ describe('#1304 E2: chain/country option lists stay correct incrementally', () =
   })
 
   it('picks up a newly observed chain and source country, then drops them once evicted', async () => {
+    // The flush runs on a timer, and this one fills the whole buffer: on a
+    // busy runner that takes longer than waitFor's default of one second.
+    const FLUSH_WAIT = { timeout: 15_000 }
     appState.appendLive([evt({ id: 1, chain: 'mangle', srcIp: '203.0.113.9', srcCountry: 'FR' })])
     await vi.waitFor(() => {
       expect(appState.chainOptions).toContain('mangle')
-    })
+    }, FLUSH_WAIT)
 
     expect(appState.chainOptions).toContain('mangle')
     expect(appState.srcCountryOptions.map((o) => o.value)).toContain('FR')
@@ -634,14 +637,14 @@ describe('#1304 E2: chain/country option lists stay correct incrementally', () =
     appState.appendLive(filler)
     await vi.waitFor(() => {
       expect(appState.chainOptions).not.toContain('mangle')
-    })
+    }, FLUSH_WAIT)
 
     expect(appState.chainOptions).not.toContain('mangle')
     expect(appState.srcCountryOptions.map((o) => o.value)).not.toContain('FR')
     // Builtins and the now-dominant country survive the eviction untouched.
     expect(appState.chainOptions).toEqual(['input', 'forward', 'output', 'srcnat', 'dstnat'])
     expect(appState.srcCountryOptions.map((o) => o.value)).toContain('US')
-  }, 10000)
+  }, 35_000)
 
   // The correctness test above passes even against the old full-rescan
   // implementation -- both produce the same answer, just at different

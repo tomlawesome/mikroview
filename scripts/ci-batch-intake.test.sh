@@ -218,7 +218,20 @@ for target in ("batch-a", "batch-b"):
 # source, not an upstream project or pipeline variable, not a `trigger:` job, and
 # no job or template left over from the retired pack-check pipeline.
 import json
-FOREIGN = re.compile(r'CI_UPSTREAM|CI_PIPELINE_SOURCE\s*(==|!=|=~)\s*["\']?/?(parent_)?pipeline\b|["\'](parent_)?pipeline["\']\s*==|pack-check:|\.pack-check\b|\.pack_check_job')
+# The text searched is json.dumps output, where a double quote inside a rule is
+# written \" , so each quote is matched with an optional backslash before it.
+Q = r'\\?["\']'
+FOREIGN = re.compile(r'CI_UPSTREAM|CI_PIPELINE_SOURCE\s*(==|!=|=~)\s*(' + Q + r')?/?(parent_)?pipeline\b|' + Q + r'(parent_)?pipeline' + Q + r'\s*(==|!=)|pack-check:|\.pack-check\b|\.pack_check_job')
+for rule, caught in (
+    ('$CI_PIPELINE_SOURCE == "pipeline"', True),
+    ("$CI_PIPELINE_SOURCE == 'pipeline'", True),
+    ('"pipeline" == $CI_PIPELINE_SOURCE', True),
+    ('$CI_PIPELINE_SOURCE == "parent_pipeline"', True),
+    ('$CI_PIPELINE_SOURCE == "push"', False),
+    ('$CI_PIPELINE_SOURCE == "merge_request_event"', False),
+):
+    check(bool(FOREIGN.search(json.dumps({"rules": [{"if": rule}]}))) == caught,
+          "the foreign-pipeline pattern %s: %s" % ("catches" if caught else "ignores", rule))
 def mentions(label, node):
     hit = FOREIGN.search(json.dumps(node, default=str))
     check(not hit, "%s names no pipeline another project started" % label, hit.group(0) if hit else "")

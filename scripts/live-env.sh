@@ -35,6 +35,9 @@ set -euo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/live-stop.sh"
 # The first admin needs the setup code from the server's log (#1415).
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/setup-code.sh"
+# mv_enrol_totp: the admin's second factor.
+# shellcheck source=lib/live-totp.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib/live-totp.sh"
 
 # Defaults are derived per checkout, not fixed, because two live checks
 # running at once used to destroy each other rather than merely clash.
@@ -431,54 +434,14 @@ EOF
   # The secret is exported rather than kept, because enrolling a factor
   # also puts a second step in front of every sign-in: live-browser.mjs
   # needs it to finish the login it starts with MV_PASS.
-  # #1418/#1422: totp/enrol now needs the account's own password in the
-  # body, re-checked server-side on the same budget handleTOTPDelete
-  # uses -- sent over stdin, same as the register call above, so it
-  # never sits in this process's argv.
-  totp_secret="$(printf '{"password":"%s"}' "$MV_PASS" |
-    curl -fsS "${CURL_TLS[@]+"${CURL_TLS[@]}"}" -b "$jar" -c "$jar" -X POST \
-      -H 'Content-Type: application/json' -H 'X-Requested-With: mikroview' \
-      --data-binary @- \
-      "$MV_SCHEME://$MV_BIND:$HTTP_PORT/api/auth/totp/enrol" \
-    | python3 -c 'import json,sys; print(json.load(sys.stdin)["secret"])')"
-
-  # RFC 6238 over the standard library: HMAC-SHA1 of the big-endian
-  # 30-second counter, dynamic truncation, six digits -- the same thing
-  # gauntlet's totp.go does, checked against GenerateTOTPCode for
-  # matching secrets and counters rather than assumed compatible.
-  # Prints the counter alongside the code, because confirming enrolment
-  # spends that counter: VerifyTOTP's replay guard refuses it ever after,
-  # so the first scenario to sign in has to know not to try it. The
-  # counter is left in $MV_DIR for live-browser.mjs to read (see
-  # freshTotpCode there).
-  totp_pair="$(python3 -c '
-import base64, hmac, hashlib, struct, sys, time
-secret = sys.argv[1]
-raw = base64.b32decode(secret + "=" * (-len(secret) % 8), casefold=True)
-counter = int(time.time()) // 30
-mac = hmac.new(raw, struct.pack(">Q", counter), hashlib.sha1).digest()
-o = mac[-1] & 0x0F
-print(counter, "%06d" % ((struct.unpack(">I", mac[o:o + 4])[0] & 0x7FFFFFFF) % 1000000))
-' "$totp_secret")"
-  totp_counter="${totp_pair%% *}"
-  totp_code="${totp_pair##* }"
-
-  totp_confirm="$(curl -fsS "${CURL_TLS[@]+"${CURL_TLS[@]}"}" -b "$jar" -c "$jar" -X POST \
-    -H 'Content-Type: application/json' -H 'X-Requested-With: mikroview' \
-    -d "{\"code\":\"$totp_code\"}" \
-    "$MV_SCHEME://$MV_BIND:$HTTP_PORT/api/auth/totp/confirm")"
-  # The first second factor is held until its recovery codes are
-  # confirmed (#1202): the answer says pendingConfirmation: true and the
-  # door stays shut until POST /api/auth/recovery-codes/confirm (empty
-  # object body). The codes themselves are not kept. The cookie jar
-  # carries the session, and the confirm hands this browser a fresh one.
-  if printf '%s' "$totp_confirm" | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("pendingConfirmation") is True else 1)'; then
-    curl -fsS "${CURL_TLS[@]+"${CURL_TLS[@]}"}" -b "$jar" -c "$jar" -X POST \
-      -H 'Content-Type: application/json' -H 'X-Requested-With: mikroview' \
-      -d '{}' \
-      "$MV_SCHEME://$MV_BIND:$HTTP_PORT/api/auth/recovery-codes/confirm" >/dev/null
-  fi
-  echo "$totp_counter" > "$MV_DIR/totp-last-counter"
+  # The steps are in lib/live-totp.sh, shared with live-container.sh. The
+  # counter that confirming spends is left in $MV_DIR for live-browser.mjs
+  # to read (see freshTotpCode there).
+  totp_secret="$(mv_enrol_totp "$MV_SCHEME://$MV_BIND:$HTTP_PORT" "$jar" "$MV_PASS" \
+    "$MV_DIR/totp-last-counter" "${CURL_TLS[@]+"${CURL_TLS[@]}"}")" || {
+    echo "live-env: could not give the admin a second factor" >&2
+    exit 1
+  }
   trap - EXIT
 
   echo "export MV_URL=$MV_SCHEME://$MV_BIND:$HTTP_PORT"
