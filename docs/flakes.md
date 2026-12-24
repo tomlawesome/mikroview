@@ -88,6 +88,15 @@ above still applies to them.
 
 - 2026-12-08 · cb1023fe (chore/1525-live-helpers) · local `scripts/gate-local.sh --shards 4`, Chromium, shard 1/4 · `Escape restores the exact pan position (10.1 -> 9.7)`, every other check in the scenario passed. The host's load average was about 38 near the end of the run. The next full run, at e0a1a00b, passed; the only change between them is the group list in `live-engine-room.mjs`.
 - 2026-12-13 · dae290f15 (batch-a into dev MR !1413) · pipeline 7437, `gate:scenarios:quarantined` (job 88647, allowed to fail) · `FAIL Escape restores the exact pan position (36.2 -> 33.6)`.
+  - The lines it printed (Firefox): `.city group transform: translate(1553.8 192.5) scale(1)`; `viewport x, 300 ms apart: 33.6 then 32.4`; `mini-map plate before Enter` and `after Escape` both `{"x":"0","y":"0","width":"264","height":"148"}`.
+  - The plate lines say nothing about the map's bounds: that rectangle is the estate map's fixed background, the same size whatever the bounds are.
+
+Diagnosis (2026-12-24): the scenario's wait took a move that had not been drawn yet for one that had ended. The camera move starts on `performance.now()` and is drawn from each frame's own timestamp. On a busy host the browser hands out timestamps older than the real time (up to 919 ms in five Firefox runs of this scenario and 617 ms in one Chromium run, nothing altered), so the camera is drawn at its start until they catch up. The wait asked for an unchanged drawing across 200 ms of those same timestamps, so it could end there and read x early in the move, either before Enter or after Escape.
+
+- Reproduced by handing the page timestamps 450 or 600 ms old: the old wait failed 5 of 8 Chromium runs, for example `31.7 -> 35.6` after Escape and `44.4 -> 31.7` from a reading taken during the keyboard walk. The old wait passed both Firefox runs treated the same way. The estate map's shapes did not change in any of them. With the fix, 8 of 8 Chromium and 2 of 2 Firefox runs passed.
+- Ruled out: the key handled late. In 60 key presses under Firefox, half with the page kept busy, the handler had always run before `press()` returned.
+- Fixed: the city element carries `data-camera`, `moving` or `still`, and the scenario waits on that. The failure lines now compare the estate map's shapes instead of its background.
+- Not shown: that the 2026-12-13 run had old timestamps, since it did not record them. The three sightings before it used a fixed 900 ms wait, which is a different wait. Until #1756, Enter pressed during a move also saved a part-way view, which could make either kind of early reading worse.
 
 ## frontend: City.svelte.test.ts and perf-compare.test.mjs time out together under full-suite load
 
