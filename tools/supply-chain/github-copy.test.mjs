@@ -383,7 +383,17 @@ describe("#1563 countersign.yml: GHCR verify, then keyless signature", () => {
     assert.match(lineAt(sg), /cosign sign --yes "\$\{IMAGE\}@\$\{DIGEST\}"/, "the keyless sign targets another reference than the one verified");
     const kl = t.slice(sg).split("\n").find((l) => /cosign verify (?!-)/.test(l) && !/--key/.test(l));
     assert.ok(kl, "no keyless cosign verify after the sign");
-    assert.match(kl, /--certificate-identity-regexp '\^https:\/\/github\.com\/tomlawesome\/mikroview\/'/);
+    // release-on-tag.yml signs every release too (#1478): only the exact
+    // workflow and branch show that this one was countersigned.
+    const identity = "--certificate-identity https://github.com/tomlawesome/mikroview/.github/workflows/countersign.yml@refs/heads/main ";
+    assert.ok(kl.includes(identity), "the check accepts more than the countersignature");
+    for (const doc of ["docs/install.md", "SECURITY.md"]) {
+      const text = readFileSync(join(root, doc), "utf8");
+      assert.ok(text.includes(identity), `${doc} does not name the countersign workflow and branch`);
+      assert.doesNotMatch(text, /--certificate-identity-regexp/);
+    }
+    const guard = t.search(/"\$GITHUB_REF" != "refs\/heads\/main"/);
+    assert.ok(guard >= 0 && guard < sg, "nothing refuses to sign from a branch other than main");
     assert.match(kl, /--certificate-oidc-issuer https:\/\/token\.actions\.githubusercontent\.com/);
     assert.doesNotMatch(header, /cosign copy/);
     assert.match(header, /publish-from-gitlab|release-on-tag|publish:ghcr/);
@@ -443,7 +453,7 @@ describe("#1563 docs: verify at GHCR, no copy tooling", () => {
     assert.ok(b, "no sh block with gh attestation verify");
     assert.match(b, /gh attestation verify oci:\/\/ghcr\.io\/tomlawesome\/mikroview@/);
     assert.match(b, /cosign verify --key cosign\.pub ghcr\.io\/tomlawesome\/mikroview@/);
-    assert.match(b, /cosign verify ghcr\.io\/tomlawesome\/mikroview@\S+ --certificate-identity-regexp/);
+    assert.match(b, /cosign verify ghcr\.io\/tomlawesome\/mikroview@\S+ --certificate-identity https/);
   });
   it("docs/release-signing.md explains how the digest reaches GHCR", () => {
     assert.match(readRepo("docs/release-signing.md"), /How the digest reaches GHCR/);

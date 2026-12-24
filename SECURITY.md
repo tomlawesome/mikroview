@@ -573,7 +573,7 @@ See [docs/security-by-design.md](docs/security-by-design.md).
 
   # 2. the owner's keyless countersignature (releases only)
   cosign verify ghcr.io/tomlawesome/mikroview@sha256:... \
-    --certificate-identity-regexp '^https://github.com/tomlawesome/mikroview/' \
+    --certificate-identity https://github.com/tomlawesome/mikroview/.github/workflows/countersign.yml@refs/heads/main \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
   # 3. GitLab's key-based signature and SBOM attestation, on the same

@@ -64,6 +64,16 @@ jobs:
             exit 1
           fi
 
+      # The signature carries this workflow's path and branch, and that is
+      # what the check in SECURITY.md asks for, so one made from any other
+      # branch would be refused by everyone who follows it.
+      - name: Refuse to sign from any branch but main
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::run this workflow from main, not ${GITHUB_REF} -- refusing"
+            exit 1
+          fi
+
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -95,8 +105,10 @@ jobs:
       - name: Countersign keyless
         run: cosign sign --yes "${IMAGE}@${DIGEST}"
 
+      # The exact identity: release-on-tag.yml signs every release from this
+      # repository too, so a looser match passes with no countersignature.
       - name: Verify the countersignature
         run: |
           cosign verify "${IMAGE}@${DIGEST}" \
-            --certificate-identity-regexp '^https://github.com/tomlawesome/mikroview/' \
+            --certificate-identity https://github.com/tomlawesome/mikroview/.github/workflows/countersign.yml@refs/heads/main \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null

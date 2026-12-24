@@ -56,7 +56,7 @@ gh attestation verify oci://ghcr.io/tomlawesome/mikroview@sha256:... \
 
 # a release, once countersigned
 cosign verify ghcr.io/tomlawesome/mikroview@sha256:... \
-    --certificate-identity-regexp '^https://github.com/tomlawesome/mikroview/' \
+    --certificate-identity https://github.com/tomlawesome/mikroview/.github/workflows/countersign.yml@refs/heads/main \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 

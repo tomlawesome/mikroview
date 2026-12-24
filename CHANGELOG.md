@@ -53,6 +53,11 @@ rewritten.
 
 ### Fixed
 
+- The documented check for the owner's countersignature on a release now
+  accepts only that signature. The old command also passed on GitHub's
+  automatic release signature, so it could not show that a release had been
+  countersigned. Use the new command in SECURITY.md or docs/install.md
+  (#1478).
 - **A push no longer stops because a rule went while it ran** (#1547). A
   filter rule, raw rule, address-list entry or service deleted between the
   router listing it and reading its counters ended the whole table's push.
