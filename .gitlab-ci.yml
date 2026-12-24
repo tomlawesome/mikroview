@@ -903,6 +903,9 @@ lint:script-tests:
     - bash scripts/coverage-floor.test.sh
     - bash scripts/ci-cgroup-sample.test.sh
     - bash scripts/release-readiness.test.sh
+    # #1564: the release button's check script, then its two jobs.
+    - bash scripts/release-tag-check.test.sh
+    - bash scripts/ci-release-button.test.sh
     - bash scripts/ci-batch-intake.test.sh
     # #1775: the five Go chunks, their manifest and coverage:go.
     - bash scripts/ci-chunks.test.sh
