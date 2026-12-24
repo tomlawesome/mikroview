@@ -70,8 +70,8 @@
         ".github/workflows/publish-from-gitlab.yml",
         ".github/workflows/release-on-tag.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "actions/deploy-pages",
@@ -82,8 +82,8 @@
       "locations": [
         ".github/workflows/pages.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "actions/setup-go",
@@ -94,8 +94,8 @@
       "locations": [
         ".github/workflows/routeros-freshness.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "actions/download-artifact",
@@ -132,8 +132,8 @@
       "locations": [
         ".github/workflows/pages.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "docker/build-push-action",
@@ -144,8 +144,8 @@
       "locations": [
         ".github/workflows/live-check-image.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "docker/login-action",
@@ -159,8 +159,8 @@
         ".github/workflows/release-on-tag.yml",
         ".github/workflows/countersign.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "docker/metadata-action",
@@ -171,8 +171,8 @@
       "locations": [
         ".github/workflows/live-check-image.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "docker/setup-buildx-action",
@@ -185,8 +185,8 @@
         ".github/workflows/publish-from-gitlab.yml",
         ".github/workflows/release-on-tag.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "github/codeql-action/analyze",
@@ -224,8 +224,8 @@
         ".github/workflows/release-on-tag.yml",
         ".github/workflows/countersign.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     }
   ],
   "containerImages": [
@@ -275,8 +275,8 @@
       "locations": [
         "Dockerfile"
       ],
-      "reviewedOn": "2026-09-10",
-      "reviewBy": "2026-11-10"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "Node.js (frontend build stage and the Alpine CI jobs, #1106, pinned by digest #1615)",
@@ -299,8 +299,8 @@
       "locations": [
         "live-check.Dockerfile"
       ],
-      "reviewedOn": "2026-09-10",
-      "reviewBy": "2026-11-10"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "Node.js (live-check base image and the Debian CI jobs, #1078, #1106, pinned by digest #1615)",
