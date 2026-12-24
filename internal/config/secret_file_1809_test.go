@@ -218,11 +218,70 @@ func TestSecretFileFromTheEnvironment1809(t *testing.T) {
 // `clientSecret: ""` of the example file does not clash with a file.
 func TestEmptyValueBesideASecretFileIsNotAClash1809(t *testing.T) {
 	eachSecret1809(t, func(t *testing.T, s secretForm1809) {
-		if s.isHeader() {
-			t.Skip("an empty header value is not specified")
-		}
 		wantSecret1809(t, s, s.base+s.value("")+s.file(secretFile1809(t, fakeSecret1809, 0o600)), fakeSecret1809)
 	})
+}
+
+// The same for a header name that differs only in case: one header is sent.
+func TestEmptyHeaderInAnotherCaseIsNotAClash1809(t *testing.T) {
+	s := secretForms1809()[3]
+	cfg, _, err := loadText1809(t, s.base+"    headers: {authorization: \"\"}\n"+s.file(secretFile1809(t, fakeSecret1809, 0o600)))
+	if err != nil {
+		t.Fatalf("refused: %v", err)
+	}
+	if h := cfg.Notify.Webhook.Headers; len(h) != 1 || h["Authorization"] != fakeSecret1809 {
+		t.Errorf("headers to send = %q, want only the one from the file", h)
+	}
+}
+
+func TestSecretFileSizeLimit1809(t *testing.T) {
+	const limit = 65536
+	eachSecret1809(t, func(t *testing.T, s secretForm1809) {
+		t.Run("at the limit", func(t *testing.T) {
+			want := strings.Repeat("x", limit)
+			cfg, _, err := loadText1809(t, s.base+s.file(secretFile1809(t, want, 0o600)))
+			if err != nil {
+				t.Fatalf("%d bytes are refused: %v", limit, err)
+			}
+			if got := s.got(cfg); got != want {
+				t.Errorf("the secret is %d bytes long, want all %d", len(got), limit)
+			}
+		})
+		// The last byte is a newline in one, so the secret itself would fit.
+		for name, last := range map[string]string{"one byte over": "x", "one newline over": "\n"} {
+			t.Run(name, func(t *testing.T) {
+				path := secretFile1809(t, strings.Repeat("x", limit)+last, 0o600)
+				wantRefused1809(t, s.base+s.file(path), []string{s.fileKey, path}, []string{"xxxxxxxx"})
+			})
+		}
+	})
+}
+
+// Both come from headerFiles, so that is the only setting to look at.
+func TestTwoHeaderFilesDifferingInCaseAreRefused1809(t *testing.T) {
+	s := secretForms1809()[3]
+	text := s.base + "    headerFiles:\n      Authorization: " + secretFile1809(t, "example-one\n", 0o600) +
+		"\n      authorization: " + secretFile1809(t, "example-two\n", 0o600) + "\n"
+	wantRefused1809(t, text, []string{s.fileKey}, []string{"example-one", "example-two"})
+	_, res, _ := loadText1809(t, text)
+	if out := Report(res.Fatal); strings.Contains(out, s.valueKey) {
+		t.Errorf("the refusal sends the operator to %s, which is not set:\n%s", s.valueKey, out)
+	}
+}
+
+func TestMissingClientSecretNamesBothSettings1809(t *testing.T) {
+	_, res, err := loadText1809(t, secretForms1809()[2].base)
+	if err != nil {
+		t.Fatalf("refused: %v", err)
+	}
+	p := has(res.Warnings, "CFG-0061")
+	if p == nil {
+		t.Fatalf("warnings = %v, want CFG-0061", codes(res.Warnings))
+	}
+	// Not the example, which names the file setting already.
+	if !says1809(p.Message, "oidc.clientSecret") || !strings.Contains(p.Message, "oidc.clientSecretFile") {
+		t.Errorf("the message does not name both oidc.clientSecret and oidc.clientSecretFile: %s", p.Message)
+	}
 }
 
 func TestSecretFileMayBeALinkOrGroupReadable1809(t *testing.T) {

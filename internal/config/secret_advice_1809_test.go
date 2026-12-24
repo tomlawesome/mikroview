@@ -72,24 +72,47 @@ func TestPlainSecretWorksWithOnePieceOfAdvice1809(t *testing.T) {
 	})
 }
 
-// Each plain header gets its own entry, naming it; one from a file gets none.
-func TestEachPlainHeaderGetsItsOwnAdvice1809(t *testing.T) {
-	_, res, err := loadText1809(t, "notify:\n  webhook:\n    url: https://hooks.example.com/x\n"+
-		"    headers: {X-Second: example-two, X-First: example-one}\n"+
-		"    headerFiles: {X-Filed: \""+secretFile1809(t, fakeSecret1809, 0o600)+"\"}\n")
+// Each plain header whose name suggests a credential gets its own entry,
+// naming it. Any other plain header, and one from a file, gets none.
+func TestPlainHeaderAdviceGoesByName1809(t *testing.T) {
+	credentials := []string{
+		"Authorization", "Proxy-Authorization", "cOOKIE",
+		"X-Gotify-Token", "x-client-secret", "X-PASSWORD", "X-Api-Key", "X-Auth-User",
+	}
+	others := []string{"Content-Type", "X-Priority", "Title"}
+	text := "notify:\n  webhook:\n    url: https://hooks.example.com/x\n" +
+		"    headerFiles: {X-Filed-Token: \"" + secretFile1809(t, fakeSecret1809, 0o600) + "\"}\n    headers:\n"
+	for _, name := range append(credentials[:len(credentials):len(credentials)], others...) {
+		text += "      " + name + ": example-value\n"
+	}
+	cfg, res, err := loadText1809(t, text)
 	if err != nil {
 		t.Fatalf("refused: %v", err)
 	}
-	advice := advice1809(t, res)
-	if len(advice) != 2 {
-		t.Errorf("%d pieces of advice, want 2:\n%s", len(advice), Report(advice))
+	if got, want := len(cfg.Notify.Webhook.Headers), len(credentials)+len(others)+1; got != want {
+		t.Errorf("%d headers to send, want all %d", got, want)
 	}
-	for name, want := range map[string]int{"X-First": 1, "X-Second": 1, "X-Filed": 0, "notify.webhook.headerFiles": 2} {
-		if got := len(naming1809(advice, name)); got != want {
-			t.Errorf("%d pieces of advice name %s, want %d:\n%s", got, name, want, Report(advice))
+	advice := advice1809(t, res)
+	for _, name := range credentials {
+		n := 0
+		for _, p := range advice {
+			if strings.HasSuffix(p.Key, "."+name) && strings.Contains(p.Message, "notify.webhook.headerFiles") {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Errorf("%d pieces of advice on %s that name notify.webhook.headerFiles, want 1", n, name)
 		}
 	}
-	if out := Report(advice); strings.Contains(out, "example-one") || strings.Contains(out, "example-two") {
+	for _, name := range append(others, "X-Filed-Token") {
+		if named := naming1809(advice, name); len(named) != 0 {
+			t.Errorf("%s gives advice, want none:\n%s", name, Report(named))
+		}
+	}
+	if len(advice) != len(credentials) {
+		t.Errorf("%d pieces of advice, want %d", len(advice), len(credentials))
+	}
+	if out := Report(advice); strings.Contains(out, "example-value") {
 		t.Errorf("the advice shows a header's value:\n%s", out)
 	}
 }
