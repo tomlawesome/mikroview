@@ -1565,11 +1565,20 @@ func defaults() Config {
 // precedence). configPath and args are taken as parameters (rather than
 // read from os.Args/env directly) so tests can call this deterministically.
 func Load(configPath string, args []string) (Config, error) {
-	cfg, _, err := load(configPath, args)
+	cfg, _, err := load(configPath, args, true)
 	return cfg, err
 }
 
-func load(configPath string, args []string) (Config, Result, error) {
+// LoadWithoutSecretFiles is Load for -healthcheck, which needs only the
+// server's address: the files holding secrets are not opened and their
+// fields stay empty, so replacing one does not make a running server look
+// ill (#1809). Every other fault is refused as usual.
+func LoadWithoutSecretFiles(configPath string) (Config, error) {
+	cfg, _, err := load(configPath, nil, false)
+	return cfg, err
+}
+
+func load(configPath string, args []string, openSecrets bool) (Config, Result, error) {
 	cfg := defaults()
 
 	// With nothing naming a config file, the app folder's own
@@ -1595,7 +1604,7 @@ func load(configPath string, args []string) (Config, Result, error) {
 		}
 	}
 
-	return finishLoad(cfg, configPath, folder, args)
+	return finishLoad(cfg, configPath, folder, args, openSecrets)
 }
 
 // finishLoad is everything load does after the YAML file: environment,
@@ -1603,7 +1612,7 @@ func load(configPath string, args []string) (Config, Result, error) {
 // Split out so the config editor's ValidateText (#1347) checks a text
 // against exactly the pipeline start-up would put it through, rather
 // than a second copy of it that could drift.
-func finishLoad(cfg Config, configPath string, folder []AppFolderLookup, args []string) (Config, Result, error) {
+func finishLoad(cfg Config, configPath string, folder []AppFolderLookup, args []string, openSecrets bool) (Config, Result, error) {
 	applyEnv(&cfg)
 
 	if err := applyFlags(&cfg, args); err != nil {
@@ -1629,7 +1638,7 @@ func finishLoad(cfg Config, configPath string, folder []AppFolderLookup, args []
 	// Validate last, after every source has been merged -- an env var or
 	// a flag can fix a bad yaml value, so checking earlier would reject
 	// configurations that are actually fine.
-	result := cfg.readSecretsAndValidate()
+	result := cfg.readSecretsAndValidate(openSecrets)
 	result.ConfigPath = configPath
 	result.AppFolder = folder
 	if err := result.Err(); err != nil {
@@ -1655,7 +1664,7 @@ func finishLoad(cfg Config, configPath string, folder []AppFolderLookup, args []
 // operator would get a silently substituted default and no warning,
 // which is precisely the failure this feature exists to prevent.
 func LoadWithProblems(configPath string, args []string) (Config, Result, error) {
-	return load(configPath, args)
+	return load(configPath, args, true)
 }
 
 func loadYAML(path string, cfg *Config) error {

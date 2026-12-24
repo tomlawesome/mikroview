@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -74,20 +75,25 @@ func (c *Config) Validate() Result {
 
 // readSecretsAndValidate is Validate with the secrets that are given as
 // files read in first, so everything after sees them in the same field a
-// plain value lands in.
-func (c *Config) readSecretsAndValidate() Result {
-	fatal, advice := c.readSecretFiles()
+// plain value lands in. open false leaves the files alone; see
+// LoadWithoutSecretFiles.
+func (c *Config) readSecretsAndValidate(open bool) Result {
+	fatal, advice := c.readSecretFiles(open)
 	r := c.Validate()
 	r.Fatal = append(fatal, r.Fatal...)
 	r.Advice = advice
 	return r
 }
 
+// credentialHeader matches the name of a webhook header that suggests its
+// value is a credential. Others, such as Content-Type, are fine as values.
+var credentialHeader = regexp.MustCompile(`(?i)^cookie$|auth|token|secret|password|key`)
+
 // readSecretFiles puts the content of each secret's file in the field for
 // its value (#1809). It refuses a secret given both ways and a file that
 // cannot be used, and advises on every secret given as a plain value. No
-// message holds a secret.
-func (c *Config) readSecretFiles() (fatal, advice []Problem) {
+// message holds a secret. With open false no file is opened or refused.
+func (c *Config) readSecretFiles(open bool) (fatal, advice []Problem) {
 	refuse := func(code, key, msg, fix string) {
 		fatal = append(fatal, Problem{Code: code, Severity: SeverityFatal, Key: key, Message: msg,
 			Remediation: fix, Example: examplesByCode[code], Docs: docsAnchor(code)})
@@ -100,10 +106,13 @@ func (c *Config) readSecretFiles() (fatal, advice []Problem) {
 			Docs: docsAnchor("CFG-0112")})
 	}
 	both := func(key, fileKey, what string) {
-		refuse("CFG-0110", fileKey, what+" is set more than once, by "+key+" and "+fileKey,
+		refuse("CFG-0110", fileKey, what+" is set twice, by "+key+" and "+fileKey,
 			"keep the file and remove the other, from the config file or the environment")
 	}
 	read := func(fileKey, path string, header bool) string {
+		if !open {
+			return ""
+		}
 		secret, err := readSecretFile(path, header)
 		if err != nil {
 			refuse("CFG-0111", fileKey, err.Error(),
@@ -135,17 +144,25 @@ func (c *Config) readSecretFiles() (fatal, advice []Problem) {
 	const headers, headerFiles = "notify.webhook.headers", "notify.webhook.headerFiles"
 	w := &c.Notify.Webhook
 	for _, name := range slices.Sorted(maps.Keys(w.Headers)) {
-		if w.Headers[name] != "" {
+		if w.Headers[name] != "" && credentialHeader.MatchString(name) {
 			advise(headers+"."+name, headerFiles)
 		}
 	}
+	// HTTP does not tell header names apart by case.
+	filed := map[string]bool{}
 	for _, name := range slices.Sorted(maps.Keys(w.HeaderFiles)) {
 		path := w.HeaderFiles[name]
 		if path == "" {
 			continue
 		}
-		// HTTP does not tell header names apart by case. An empty value is
-		// not set, and must not be sent beside the file's.
+		if filed[strings.ToLower(name)] {
+			refuse("CFG-0110", headerFiles+"."+name,
+				fmt.Sprintf("header %q is in %s twice, in different capitals", name, headerFiles),
+				"keep one of the two entries")
+			continue
+		}
+		filed[strings.ToLower(name)] = true
+		// An empty value is not set, and must not be sent beside the file's.
 		clash := false
 		maps.DeleteFunc(w.Headers, func(other, value string) bool {
 			same := strings.EqualFold(other, name)
@@ -802,9 +819,9 @@ func (c *Config) validateOIDC(warn warnFunc) {
 	// A file that could not be used has its own refusal (CFG-0111).
 	if c.OIDC.ClientID == "" || (c.OIDC.ClientSecret == "" && c.OIDC.ClientSecretFile == "") {
 		warn("CFG-0061", "oidc.clientId",
-			"oidc.clientId and/or oidc.clientSecret are empty while oidc.issuerUrl is set",
+			"oidc.clientId is empty, or neither oidc.clientSecretFile nor oidc.clientSecret is set, while oidc.issuerUrl is set",
 			"SSO login disabled; local login unaffected",
-			"set both from the client your provider issued, or remove oidc.issuerUrl to turn SSO off deliberately")
+			"set the ID and the secret from the client your provider issued, or remove oidc.issuerUrl to turn SSO off deliberately")
 	}
 	if goidc.IsMultiTenantIssuer(c.OIDC.IssuerURL) {
 		warn("CFG-0062", "oidc.issuerUrl",

@@ -2525,7 +2525,7 @@ func startOIDC(ctx context.Context, cfg config.Config, authStore *gauntlet.Store
 	case cfg.OIDC.PublicBaseURL == "":
 		oidcLog.Error("oidc.issuerUrl is set but oidc.publicBaseUrl is not -- SSO login is unavailable until it's configured (see docs/configuration.md)")
 	case cfg.OIDC.ClientID == "" || cfg.OIDC.ClientSecret == "":
-		oidcLog.Error("oidc.issuerUrl is set but oidc.clientId/oidc.clientSecret are not -- SSO login is unavailable until both are configured")
+		oidcLog.Error("oidc.issuerUrl is set but oidc.clientId, or the client secret (oidc.clientSecretFile or oidc.clientSecret), is not -- SSO login is unavailable until both are configured")
 	case goidc.IsMultiTenantIssuer(cfg.OIDC.IssuerURL):
 		// Refused outright, not warned about, and deliberately not
 		// rescuable by configuration -- docs/decisions/multi-tenant-oidc.md
@@ -3264,7 +3264,7 @@ const healthcheckTimeout = 3 * time.Second
 
 func runHealthcheck(timeout time.Duration) int {
 	logger := logging.New("healthcheck")
-	cfg, err := config.Load(os.Getenv("MIKROVIEW_CONFIG"), nil)
+	cfg, err := config.LoadWithoutSecretFiles(os.Getenv("MIKROVIEW_CONFIG"))
 	if err != nil {
 		logger.Error(fmt.Sprintf("loading config: %v", err))
 		return 1

@@ -53,7 +53,7 @@ func SetupOnlyConfig(raw []byte, args []string) SetupOnly {
 	_ = applyFlags(&cfg, args)
 	_, _ = applyAppFolder(&cfg)
 	cfg.normaliseDevices()
-	result := cfg.readSecretsAndValidate()
+	result := cfg.readSecretsAndValidate(true)
 
 	out.OIDCUsable = !out.Broken["oidc"] && !out.Broken["(whole file)"]
 	for _, p := range append(result.Fatal, result.Warnings...) {

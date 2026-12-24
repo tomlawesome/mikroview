@@ -1750,7 +1750,10 @@ oidc:
 
 A secret is given as a plain value. This is advice, not a problem: MikroView
 starts and uses it, and `-validate-config` prints it without failing. It is
-logged at every start, once for each secret and each webhook header.
+logged at every start, once for each secret. A plain webhook header is
+mentioned only when its name suggests a credential: `Authorization`,
+`Proxy-Authorization`, `Cookie`, or any name containing `token`, `secret`,
+`password`, `key` or `auth`, in any capitals.
 
 Put the secret in a file, name the file in the setting the message gives, and
 remove the plain value. See [Secrets in files](#secrets-in-files).
@@ -3969,7 +3972,8 @@ notify:
 `notify.pushover.tokenFile` and `notify.webhook.headerFiles`, as
 [Secrets in files](#secrets-in-files) explains. `password`, `token` and
 `headers` take the plain value instead. They still work, with a line in the
-log at every start ([CFG-0112](#cfg-0112)).
+log at every start for each one that looks like a secret
+([CFG-0112](#cfg-0112)).
 
 Left with an empty `smtp.host`/`pushover.token`/`webhook.url` (the
 default), that channel is simply never dispatched to -- no relay, app,
