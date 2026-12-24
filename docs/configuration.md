@@ -4047,7 +4047,8 @@ what follows is its behaviour, described here as MikroView uses it.
   `optional` otherwise, because a browser can only make a passkey for a
   domain name (see [Public URL](#public-url-publicurl-optional-for-passkeys)).
   `required` without such a `publicUrl` stops MikroView starting
-  ([CFG-0023](#cfg-0023)); an unknown value does too
+  ([CFG-0023](#cfg-0023)), and so does a host that is not a full domain
+  name, such as `https://nas`; an unknown value does too
   ([CFG-0022](#cfg-0022)). While the rule is `required`, an admin cannot
   remove their last working passkey. The env var is
   `MIKROVIEW_AUTH_ADMIN_PASSKEY`. **If you set `publicUrl` to a domain
@@ -5415,12 +5416,15 @@ publicUrl: "https://mikroview.home.lan:8443"
 ```
 
 Left unset -- the default -- MikroView starts and runs exactly as it
-always has; passkeys are simply unavailable. Most problems here are a
+always has; passkeys are simply unavailable. They are also unavailable when
+the host is not a full domain name: `https://nas` does not work,
+`https://nas.home.lan` does. The log then says `passkeys off: host-refused`
+with the reason. Most problems here are a
 warning, not a startup refusal: a security monitor that will not boot
 has cost you all visibility, which is worse than one login method
 staying off. The one exception is an install where an account already
-holds a passkey: if `publicUrl` is unset, an IP address, or anything
-other than `https://` (aside from `http://localhost`), MikroView
+holds a passkey: if `publicUrl` is unset, an IP address, not a full domain
+name, or anything other than `https://` (aside from `http://localhost`), MikroView
 refuses to start rather than boot with that passkey silently unable to
 sign anyone in, since the account would otherwise lose its second
 factor without warning. It logs:
@@ -5668,8 +5672,8 @@ ERROR storage │ postgres: reading DSN file /etc/mikroview/postgres-dsn: permis
 Keep the tight mode and hand it to that user:
 
 ```sh
-sudo chown 1000:1000 postgres-dsn
-chmod 600 postgres-dsn
+sudo chown 1000:1000 mikroview/postgres-dsn
+sudo chmod 600 mikroview/postgres-dsn
 ```
 
 (Found by the containerised end-to-end harness in #273 — following these

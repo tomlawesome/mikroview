@@ -19,8 +19,9 @@ rewritten.
 ### Added
 
 - **You can check which commit an image was built from** (#1789). Every image
-  on GHCR now carries signed build provenance naming its commit and, for a
-  release, its version, and GitHub attests nothing until it matches.
+  published to GHCR after v0.9.0 carries signed build provenance naming its
+  commit and, for a release, its version, and GitHub attests nothing until it
+  matches. v0.9.0 and earlier images have none, so the check refuses them.
   [docs/install.md](docs/install.md) has the command.
 
 ### Changed
