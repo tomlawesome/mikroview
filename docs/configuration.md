@@ -4048,8 +4048,9 @@ what follows is its behaviour, described here as MikroView uses it.
   domain name (see [Public URL](#public-url-publicurl-optional-for-passkeys)).
   `required` without such a `publicUrl` stops MikroView starting
   ([CFG-0023](#cfg-0023)); an unknown value does too
-  ([CFG-0022](#cfg-0022)). A host that is not a full domain name, such as
-  `https://nas`, also stops it, with an error that carries no CFG code. While the rule is `required`, an admin cannot
+  ([CFG-0022](#cfg-0022)). `required` with a host that is not a full
+  domain name, such as `https://nas`, stops it as well, with an error that
+  carries no CFG code. While the rule is `required`, an admin cannot
   remove their last working passkey. The env var is
   `MIKROVIEW_AUTH_ADMIN_PASSKEY`. **If you set `publicUrl` to a domain
   name and have not set this, an admin without a passkey meets the
