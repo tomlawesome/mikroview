@@ -227,7 +227,8 @@
     // (#1202) goes live only when the server is told so: that call comes
     // first, and the session is read again so the menu shows the factor
     // on. If the hold is gone the person goes back to the status screen
-    // with "start again"; if the session is gone they are signed out; any
+    // with "start again", unless the session read again says the app is on
+    // (#1547: an earlier confirm whose answer was lost); if the session is gone they are signed out; any
     // other failure stays on this screen with the button usable, so
     // pressing it again is the retry. Otherwise nothing is left to do but
     // the same field reset every other close path takes.
@@ -237,11 +238,23 @@
       try {
         const gone = await confirmRecoveryCodes()
         if (gone) {
-          startAgain(startAgainText(gone))
+          if (gone !== STEP_EXPIRED) await authState.reread()
+          startAgain(
+            gone !== STEP_EXPIRED && authState.hasTOTP
+              ? 'Your authenticator app is already set up, so there is no need to set it up again.'
+              : startAgainText(gone),
+          )
           void focusWhenReady(firstControl)
           return
         }
-        await authState.check()
+        // #1547: the factor is on whatever becomes of this read, so only a
+        // dead session changes the way out.
+        try {
+          await authState.reread()
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 401) authState.handleUnauthorized()
+          else authState.hasTOTP = true
+        }
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
           authState.handleUnauthorized()
