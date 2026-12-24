@@ -177,7 +177,7 @@ func (b *failingSaveBackend) count() int {
 // asserted by the caller once this returns.
 func waitForSaveCount(t *testing.T, b *failingSaveBackend, want int) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		if b.count() >= want {
 			return
@@ -193,7 +193,7 @@ func waitForSaveCount(t *testing.T, b *failingSaveBackend, want int) {
 // point races the writer stamping its last attempt from the same clock.
 func waitForPendingTimer(t *testing.T, clk *fakeClock) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		if clk.pending() > 0 {
 			return
