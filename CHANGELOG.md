@@ -33,6 +33,9 @@ rewritten.
 
 ### Changed
 
+- The documented check for the owner's countersignature on a release now
+  names the one workflow and branch that make it, instead of accepting a
+  signature from any workflow in the repository (#1478).
 - **The Glass theme moves to its version 0.3.0** (#492). There are 36
   backgrounds to pick from, in four groups you open one at a time: Dark, Mid,
   Light and Yours. Scrolling is smoother, and the picker shows its pictures
@@ -53,11 +56,6 @@ rewritten.
 
 ### Fixed
 
-- The documented check for the owner's countersignature on a release now
-  accepts only that signature. The old command also passed on GitHub's
-  automatic release signature, so it could not show that a release had been
-  countersigned. Use the new command in SECURITY.md or docs/install.md
-  (#1478).
 - **Setting up a required sign-in method no longer ends in a sign-out**
   (#1547). If the connection dropped just after the method was turned on,
   the person was sent back to the sign-in page. They now go on into the app.

@@ -383,8 +383,8 @@ describe("#1563 countersign.yml: GHCR verify, then keyless signature", () => {
     assert.match(lineAt(sg), /cosign sign --yes "\$\{IMAGE\}@\$\{DIGEST\}"/, "the keyless sign targets another reference than the one verified");
     const kl = t.slice(sg).split("\n").find((l) => /cosign verify (?!-)/.test(l) && !/--key/.test(l));
     assert.ok(kl, "no keyless cosign verify after the sign");
-    // release-on-tag.yml signs every release too (#1478): only the exact
-    // workflow and branch show that this one was countersigned.
+    // The exact workflow and branch (#1478): a signature from any other
+    // workflow of this repository is not the countersignature.
     const identity = "--certificate-identity https://github.com/tomlawesome/mikroview/.github/workflows/countersign.yml@refs/heads/main ";
     assert.ok(kl.includes(identity), "the check accepts more than the countersignature");
     for (const doc of ["docs/install.md", "SECURITY.md"]) {

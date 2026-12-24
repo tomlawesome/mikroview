@@ -105,8 +105,8 @@ jobs:
       - name: Countersign keyless
         run: cosign sign --yes "${IMAGE}@${DIGEST}"
 
-      # The exact identity: release-on-tag.yml signs every release from this
-      # repository too, so a looser match passes with no countersignature.
+      # The exact identity, so a signature made by any other workflow or
+      # branch of this repository does not count as the countersignature.
       - name: Verify the countersignature
         run: |
           cosign verify "${IMAGE}@${DIGEST}" \
