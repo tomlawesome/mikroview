@@ -302,10 +302,11 @@ See [docs/security-by-design.md](docs/security-by-design.md).
   already holds a passkey (then start-up stops, #1334): an absolute URL is
   required or the setting is ignored (`CFG-0100`), an IP-literal host or
   a non-`localhost` `http` scheme both leave passkeys unavailable
-  (`CFG-0101`, `CFG-0102`) rather than refusing to boot, so does a host
-  that is not a full domain name, such as the single word `nas`, and a path,
+  (`CFG-0101`, `CFG-0102`) rather than refusing to boot, and a path,
   query or fragment on the value is stripped with a warning rather than
-  breaking anything (`CFG-0103`). Each stored passkey records the
+  breaking anything (`CFG-0103`). A host that is not a full domain name,
+  such as the single word `nas`, also leaves passkeys unavailable; the
+  start-up log says so, without a CFG code. Each stored passkey records the
   relying-party ID it was registered under; if `publicUrl` later changes,
   a passkey registered under the old value is *stale* -- excluded from
   login, shown in the account menu with which address it was made for,
