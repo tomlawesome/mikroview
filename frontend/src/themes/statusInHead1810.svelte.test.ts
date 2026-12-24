@@ -267,7 +267,7 @@ describe('a theme with no dock component', () => {
       noDock()
       mount(w)
       const without = drawn()
-      document.body.innerHTML = ''
+      document.body.replaceChildren()
       mqs.clear()
       noDock({ statusInHeadQuery: QUERY })
       mount(w)

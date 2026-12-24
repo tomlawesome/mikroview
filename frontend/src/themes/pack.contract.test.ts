@@ -131,13 +131,13 @@ describe('TopographyOptions and the dock part', () => {
     expect(b).toMatch(/\bexpanded\?:\s*boolean\b/)
   })
 
-  it('DockPartProps: label, items(narrow), icon, go(id), status', () => {
+  it('DockPartProps: label, items(narrow), icon, go(id), status (optional, #1810)', () => {
     const b = body(packText(), 'DockPartProps')
     expect(b).toMatch(/\blabel:\s*string\b/)
     expect(b).toMatch(/\bitems\(\s*narrow:\s*boolean\s*\):\s*readonly DockItem\[\]/)
     expect(b).toMatch(/\bicon:\s*Component<\{\s*id:\s*string\s*\}>/)
     expect(b).toMatch(/\bgo\(\s*id:\s*string\s*\):\s*void/)
-    expect(b).toMatch(/\bstatus:\s*Component\b/)
+    expect(b).toMatch(/\bstatus\?:\s*Component\b/)
   })
 
   it('there is no DockController interface any more', () => {

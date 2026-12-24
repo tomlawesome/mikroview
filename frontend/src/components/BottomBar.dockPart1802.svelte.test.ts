@@ -31,7 +31,7 @@ import type { ThemeParts } from '../themes/parts'
 const { default: ThemeDock } = await import('../themes/ThemeDock.svelte')
 const { default: BottomBar } = await import('./BottomBar.svelte')
 
-const oldDock = { place: { name: 'Glass', pane: 'glass', icon: 'drop' }, attach: () => () => {}, fit() {}, paneOpen: false, togglePane() {} }
+const oldDock = { place: { name: 'Theme', pane: 'theme', icon: 'drop' }, attach: () => () => {}, fit() {}, paneOpen: false, togglePane() {} }
 const bar = () => document.querySelector('nav.bottom-bar')
 const sheet = () => document.querySelector('[role="dialog"]')
 

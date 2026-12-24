@@ -103,7 +103,7 @@ describe('the rail while the theme supplies a dock', () => {
   })
 
   it('stays when the dock is an old controller object, not a component (#1802 review)', () => {
-    themeLoader.parts = { dock: { place: { name: 'Glass' }, attach: () => () => {} } as unknown as ThemeParts['dock'] }
+    themeLoader.parts = { dock: { place: { name: 'Theme' }, attach: () => () => {} } as unknown as ThemeParts['dock'] }
     render(Deck)
     flushSync()
     expect(rail()).not.toBeNull()
