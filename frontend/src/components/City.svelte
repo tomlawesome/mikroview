@@ -499,6 +499,14 @@
   let started = false
   let lastStop: Stop | null = null
   let anim: number | null = null
+  // The same fact as `anim !== null`, for the markup: data-camera on the
+  // city element says whether a camera move is running (#1624). Written
+  // only here and never read by the logic, so no effect follows the frames.
+  let cameraMoving = $state(false)
+  function setAnim(id: number | null) {
+    anim = id
+    cameraMoving = id !== null
+  }
   let svgEl: SVGSVGElement | undefined = $state()
 
   /** The height a stop's camera moves to: the city stop opens wide
@@ -563,7 +571,7 @@
     targetS = toS
     targetCentre = target
     if (anim !== null) cancelAnimationFrame(anim)
-    anim = null
+    setAnim(null)
     if (reducedMotion() || typeof requestAnimationFrame !== 'function') {
       S = toS
       centre = target
@@ -577,9 +585,9 @@
       const c = lerpCam(from, dest, t)
       S = c.S
       centre = [c.ox, c.oy]
-      anim = t < 1 ? requestAnimationFrame(step) : null
+      setAnim(t < 1 ? requestAnimationFrame(step) : null)
     }
-    anim = requestAnimationFrame(step)
+    setAnim(requestAnimationFrame(step))
   }
 
   $effect(() => {
@@ -956,7 +964,7 @@
     pinched = true
     // Stop where the camera is, rather than where it was going.
     if (anim !== null) cancelAnimationFrame(anim)
-    anim = null
+    setAnim(null)
     targetS = S
     targetCentre = centre
     const m = fromStageCentre(pinchMiddle(pa, pb))
@@ -1051,7 +1059,7 @@
     }
     if (!drag.moved) return
     if (anim !== null) cancelAnimationFrame(anim)
-    anim = null
+    setAnim(null)
     S = targetS
     centre = clampCentre([drag.c[0] - dx / (IK * S), drag.c[1] - dy / (VK * S)], ground.bounds)
   }
@@ -3774,7 +3782,7 @@
   {/each}
 {/snippet}
 
-<div class="city" data-stop={effectiveStop} bind:this={cityEl}>
+<div class="city" data-stop={effectiveStop} data-camera={cameraMoving ? 'moving' : 'still'} bind:this={cityEl}>
   {#if !appState.initialLoadDone}<p class="first-load" role="status">Mapping the network…</p>{/if}
   <!-- The traced line's own crumb, plus its list (#1018 round 53, #1050
        round 56 A1) -- the same component Topography mounts, so the same
