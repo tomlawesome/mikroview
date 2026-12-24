@@ -369,8 +369,10 @@
   // record sets the flag column in caps; that is done in CSS, so the
   // label a filter matches on stays the label everything else in the
   // app uses.
-  // labelFor (lib/metricsSeries.ts) gives a custom detection's type back
-  // as its author's own name for it -- the honest label.
+  // labelFor (lib/metricsSeries.ts) turns a custom detection's type -- its
+  // definition id -- into the detection's name once the definitions have
+  // loaded ("Deleted detection" if it is gone), and gives any other type the
+  // record does not hold back unchanged.
 
   // Ids this visit judged, kept in the settled or shelf table -- dimmed,
   // carrying their stamp -- rather than dropped the instant the server
@@ -668,13 +670,29 @@
   // never also keeps "Low-and-slow port scan".
   let pickedType = $state<FlagType | null>(null)
 
+  // The label the picked cell last wrote into the filter. Not reactive: it
+  // only tells the effect below whether the text is still the pick's own.
+  let pickedLabel = ''
+
   function pickType(t: FlagType) {
     pickedType = pickedType === t ? null : t
-    filters.type = pickedType ? labelFor(pickedType) : ''
+    pickedLabel = pickedType ? labelFor(pickedType) : ''
+    filters.type = pickedLabel
   }
 
+  // Typing over the filter unpicks; the pick's own label changing under it
+  // (a custom detection's name arriving) moves the text along instead.
   $effect(() => {
-    if (pickedType && filters.type !== labelFor(pickedType)) pickedType = null
+    if (!pickedType) return
+    if (filters.type !== pickedLabel) {
+      pickedType = null
+      return
+    }
+    const now = labelFor(pickedType)
+    if (now !== pickedLabel) {
+      pickedLabel = now
+      filters.type = now
+    }
   })
 
   // The last of a picked type judged away: nothing left to show, so the

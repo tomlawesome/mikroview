@@ -43,7 +43,7 @@
   import { appState } from '../lib/state.svelte'
   import { authState } from '../lib/auth.svelte'
   import { flagsState } from '../lib/flags.svelte'
-  import { FLAG_TYPE_ORDER, FLAG_WORDING } from '../lib/metricsSeries'
+  import { FLAG_TYPE_ORDER, FLAG_WORDING, labelFor } from '../lib/metricsSeries'
   import { watchlistState } from '../lib/watchlist.svelte'
   import { detectorSettingsState } from '../lib/detectorSettings.svelte'
   import { deckCards } from '../lib/deckCards'
@@ -1566,7 +1566,7 @@
           <div class="stflags">
             {#each fired as [type, n] (type)}
               <span class="stf" style="color: {familyOf(type).ink}">
-                {familyOf(type).mark} {CHIP_LABELS[type] ?? type} · {n}
+                {familyOf(type).mark} {CHIP_LABELS[type] ?? labelFor(type)} · {n}
               </span>
             {/each}
             {#if quietTypes > 0}

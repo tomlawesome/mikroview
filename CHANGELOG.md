@@ -36,12 +36,31 @@ rewritten.
   passkey: passkeys are off, and the log and the passkey panel say why. A
   password stored at an older, cheaper hashing cost is strengthened the next
   time its owner signs in. **On Postgres, take a `pg_dump` before you upgrade
-  if you may want to go back:** the four sign-in stores are written in a newer
-  sealed format at their next save, and an earlier release refuses to start on
-  them.
+  if you may want to go back:** the first start rewrites the four sign-in
+  stores (accounts, API tokens, sign-in history and recovery keys) in a newer
+  sealed format (#1807), and an earlier release refuses to start on them. The
+  log has one line for each. This runs last, after the ports are open, so most
+  refused starts come before it. A refused start can still have converted some
+  of them, so go back with the `pg_dump` even then.
 
 ### Fixed
 
+- **A large background picture can be uploaded over a slow connection**
+  (#1800). The server gave every request 15 seconds, which a full-size picture
+  needs about 2.2 Mbit/s to meet. Uploading a background picture now gets 120
+  seconds to send and 120 more to be answered, once you are signed in. Every
+  other route keeps its own limit: 15 seconds, or 60 seconds to reply for
+  the password routes.
+- **A flag from your own detection shows the detection's name** (#1799). The
+  Docket, its filter and sorting, the Fall, the engine room's chips and the
+  audit log showed the detection's 32-character id. A flag whose detection has
+  since been deleted reads "Deleted detection".
+- **The trace list is no longer covered by the map's dials** (#1801). With a
+  trace open on the map, a dial lay over the list's top right corner and took
+  the clicks there.
+- **The zones pane follows at once when a trace opens or closes** (#1805). In
+  a theme that draws a pane behind the zones, closing a trace left the pane too
+  low for a few seconds.
 - **Escape on the city map returns to the right place** (#1756). Pressing
   Enter, or clicking, while the map was still moving made Escape come back to
   a spot partway through that move. It now returns to where the map was

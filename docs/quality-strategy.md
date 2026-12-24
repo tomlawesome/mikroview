@@ -91,8 +91,8 @@ landings. Its Firefox and WebKit copies went with the 2026-12-18 ruling. The
 jobs set `MV_THEME_LEG: pack` and name no theme. They have no `JOB_INPUTS`
 entry, so they never reuse an earlier pass.
 
-The pack check tries a packed theme pack that is not released yet (ai/glass#23,
-#1794): the pack's own pipeline runs `scripts/pack-check.sh` against a pinned
+The pack check tries a packed theme pack that is not released yet
+(#1794): the pack's own pipeline runs `scripts/pack-check.sh` against a pinned
 commit of this repository. No pipeline here is started by another project and
 no job or rule here changes for it. The script takes a mode and a folder
 holding `engine.tgz`, `mikroview.tgz` and `manifest.json`. `quick` installs
