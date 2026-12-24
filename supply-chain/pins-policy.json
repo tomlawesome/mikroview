@@ -190,27 +190,27 @@
     },
     {
       "name": "github/codeql-action/analyze",
-      "commit": "33d7b85da1a04171e211befe2c739303b9a4c066",
-      "version": "v4.39.3",
+      "commit": "536ab0cf61cdc964bbc218ac93b5274e7c297b2c",
+      "version": "v4.39.7",
       "license": "MIT",
       "source": "https://github.com/github/codeql-action",
       "locations": [
         ".github/workflows/codeql.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "github/codeql-action/init",
-      "commit": "33d7b85da1a04171e211befe2c739303b9a4c066",
-      "version": "v4.39.3",
+      "commit": "536ab0cf61cdc964bbc218ac93b5274e7c297b2c",
+      "version": "v4.39.7",
       "license": "MIT",
       "source": "https://github.com/github/codeql-action",
       "locations": [
         ".github/workflows/codeql.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "sigstore/cosign-installer",
