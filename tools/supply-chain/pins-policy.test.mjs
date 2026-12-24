@@ -42,6 +42,13 @@ describe("extractActionPins", () => {
       commit: "3d3c42e5aac5ba805825da76410c181273ba90b1",
       version: "v7.0.1",
       locations: new Set(["workflow.yml"]),
+      pinsByFile: [
+        {
+          file: "workflow.yml",
+          commit: "3d3c42e5aac5ba805825da76410c181273ba90b1",
+          version: "v7.0.1",
+        },
+      ],
     });
   });
 
@@ -229,6 +236,19 @@ describe("diffPolicy", () => {
     const imagePins = new Map([["golang:1.27", new Set([".gitlab-ci.yml"])]]);
     const problems = diffPolicy(basePolicy(), { actionPins, imagePins });
     assert.ok(problems.some((p) => p.includes("v8.0.0")));
+  });
+
+  it("still flags a file pinned to a different commit after the entry is copied with a spread", () => {
+    const good = "3d3c42e5aac5ba805825da76410c181273ba90b1";
+    const stale = "1111111111111111111111111111111111111111";
+    const extracted = extractActionPins({
+      "a.yml": `uses: actions/checkout@${good} # v7.0.1\n`,
+      "b.yml": `uses: actions/checkout@${stale} # v7.0.1\n`,
+    });
+    const actionPins = new Map([["actions/checkout", { ...extracted.get("actions/checkout") }]]);
+    const imagePins = new Map([["golang:1.27", new Set([".gitlab-ci.yml"])]]);
+    const problems = diffPolicy(basePolicy(), { actionPins, imagePins });
+    assert.ok(problems.some((p) => p.includes("b.yml") && p.includes(stale)), problems.join("\n"));
   });
 
   it("flags a policy entry for a pin that has since been removed", () => {

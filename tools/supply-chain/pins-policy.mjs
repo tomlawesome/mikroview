@@ -73,13 +73,11 @@ export function extractActionPins(fileTexts) {
       if (!match) continue;
       const [, name, commit, version] = match;
       if (!pins.has(name)) {
-        const entry = { commit, version, locations: new Set() };
-        // Every file's own pin, not just the first one seen: two files can pin
-        // the same action to different commits, and keeping only the first
-        // let a stale pin in a later file pass unchecked. Non-enumerable so
-        // the entry's public shape ({commit, version, locations}) is unchanged.
-        Object.defineProperty(entry, "pinsByFile", { value: [] });
-        pins.set(name, entry);
+        // pinsByFile holds every file's own pin, not just the first one seen:
+        // two files can pin the same action to different commits, and keeping
+        // only the first let a stale pin in a later file pass unchecked. An
+        // ordinary property, so a copy of the entry (a spread) keeps it.
+        pins.set(name, { commit, version, locations: new Set(), pinsByFile: [] });
       }
       pins.get(name).locations.add(file);
       const byFile = pins.get(name).pinsByFile;
