@@ -630,7 +630,7 @@ func TestGuessSchemaDatesV070KeysToEight(t *testing.T) {
 }
 
 func TestStampHeaderWritesTheCurrentSchema(t *testing.T) {
-	text := "auth:\n  adminPasskey: not-a-real-passkey\nlisten:\n  http: \":8080\"\n"
+	text := "auth:\n  adminPasskey: optional\nlisten:\n  http: \":8080\"\n"
 	if h, _ := ParseHeader(StampHeader(text, "0.7.0")); h != (Header{Schema: 9, WrittenBy: "v0.7.0", Layout: 0}) {
 		t.Errorf("stamped %+v, want schema 9 written by v0.7.0", h)
 	}
