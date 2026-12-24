@@ -45,7 +45,13 @@
   // agreeing to.
   const keepsPassword = $derived(authState.isAdmin)
 
+  // Which request the dialog is waiting for. Closing moves it on, so an
+  // answer that comes after that sends nobody anywhere and touches nothing in
+  // the dialog opened next. Not reactive: only confirm() reads it.
+  let attempt = 0
+
   function close() {
+    attempt++
     authState.showSSOLink = false
     error = null
     submitting = false
@@ -69,6 +75,7 @@
     password = ''
     error = null
     submitting = true
+    const mine = ++attempt
     // startSSOLink answers a refusal as a string, and since api.ts's
     // send() a dropped connection too; a body that is not JSON can
     // still throw outright. Left to propagate, it escapes confirm() with
@@ -83,6 +90,7 @@
     } catch (err) {
       result = err instanceof Error ? err.message : String(err)
     }
+    if (mine !== attempt) return
     if (typeof result === 'string') {
       error = result
       submitting = false
@@ -162,7 +170,7 @@
       </div>
 
       <div class="actions">
-        <button type="button" class="cancel" onclick={close} disabled={submitting}>Cancel</button>
+        <button type="button" class="cancel" onclick={close}>Cancel</button>
         <!-- The label names the consequence rather than saying "OK", so
              it cannot be clicked through unread -- and the consequence
              is not the same for the admin, so neither is the label. -->
