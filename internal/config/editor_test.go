@@ -586,7 +586,7 @@ func TestGuessSchemaDatesSecretFileKeysToNine(t *testing.T) {
 // the header moves on, and a plain secret stays the plain secret it was.
 func TestCarryForwardFromSchemaEightChangesOnlyTheHeader(t *testing.T) {
 	old := WriteHeader("listen:\n  http: \":9090\"   # mine\n"+secretsConfig, Header{Schema: 8, WrittenBy: "v0.9.0", Layout: 1})
-	out, changes, problems := CarryForward(old, "v0.9.1")
+	out, changes, problems := CarryForward(old, "v0.10.0")
 	if hasFatal(problems) {
 		t.Fatalf("the carried-forward file is refused: %+v", problems)
 	}

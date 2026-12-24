@@ -993,14 +993,14 @@ does `deploy/config.example.yaml`:
 ```
 # MikroView configuration -- keep these four lines; MikroView reads them.
 # schema: 9            (which settings this file should have; goes up when keys change)
-# written-by: mikroview v0.9.0
+# written-by: mikroview v0.10.0
 # layout: 1            (the order and banners below)
 ```
 
 - **schema** is the set of settings the file was written for. It goes up
   by one in any release that adds, removes or renames a setting:
   v0.1.0 is 1, v0.2.0 is 2, v0.3.x is 3, v0.4.0 is 4, v0.5.x is 5, v0.6.0
-  is 6, v0.6.1 is 7, v0.7.0 to v0.9.0 are 8 and v0.9.1 is 9.
+  is 6, v0.6.1 is 7, v0.7.0 to v0.9.0 are 8 and v0.10.0 is 9.
 - **written-by** is the MikroView release that wrote the file.
 - **layout** is the order the file is in: the header, the settings you
   must set, the optional features, then -- under a large banner --

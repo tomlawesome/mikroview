@@ -23,7 +23,7 @@ import (
 // any release whose key set changed -- a key added, removed or renamed
 // -- and is the number the editor writes into every file it produces.
 //
-// 9 for v0.9.1: notify.smtp.passwordFile, notify.pushover.tokenFile,
+// 9 for v0.10.0: notify.smtp.passwordFile, notify.pushover.tokenFile,
 // notify.webhook.headerFiles and oidc.clientSecretFile arrived (#1809).
 // 8 for v0.7.0: geoip.dbPath went (#1352, country data is fetched at
 // run time) and geoip.cachePath, networks.home (#1481),
@@ -56,7 +56,7 @@ var schemaByVersion = []struct {
 	{"v0.6.0", 6},
 	{"v0.6.1", 7},
 	{"v0.7.0", 8},
-	{"v0.9.1", 9},
+	{"v0.10.0", 9},
 }
 
 // SchemaForVersion reports the schema a release reads, false for a
