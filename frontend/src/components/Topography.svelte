@@ -2128,6 +2128,8 @@
     if (!host || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(() => stageTick++)
     ro.observe(host)
+    // The map's own box too (#1808): it can change size while the host does not, and the zoom figure reads it.
+    if (mapSvgEl) ro.observe(mapSvgEl)
     return () => ro.disconnect()
   })
 
