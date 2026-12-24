@@ -33,6 +33,10 @@ rewritten.
 
 ### Changed
 
+- **The container image is now based on Debian 13** (#1819), on Google's
+  `distroless/static-debian13:nonroot`. Google stopped updating the Debian 12
+  one in September 2026. Nothing to do when you upgrade: the image still has
+  no shell and no package manager, and still runs as user 1000.
 - The documented check for the owner's countersignature on a release now
   names the one workflow and branch that make it (#1478). Before version
   3.1.6, cosign also accepted GitHub's automatic release attestation for the

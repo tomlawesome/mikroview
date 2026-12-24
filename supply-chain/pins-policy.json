@@ -436,15 +436,15 @@
     },
     {
       "name": "Distroless static runtime (production base image)",
-      "reference": "gcr.io/distroless/static-debian12:nonroot",
+      "reference": "gcr.io/distroless/static-debian13:nonroot",
       "shipped": true,
       "license": "Apache-2.0",
       "source": "https://github.com/GoogleContainerTools/distroless",
       "locations": [
         "Dockerfile"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "Docker-in-Docker daemon (CI service on the docker runner, #1457)",

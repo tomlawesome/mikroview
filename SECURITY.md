@@ -1011,7 +1011,7 @@ damage a hostile or misbehaving LAN device can do:
   explicit ceiling — a scan using many spoofed or ephemeral source IPs
   can't grow that state without bound; the least-recently-active source
   is evicted first once the cap is reached.
-- The container image is built on `distroless/static-debian12:nonroot`:
+- The container image is built on `distroless/static-debian13:nonroot`:
   no shell, no package manager, and it runs as a non-root user.
 - Passwords are hashed with Argon2id (64 MiB memory, per-user random
   salt), never stored or logged in plaintext. Login failures are rate-
