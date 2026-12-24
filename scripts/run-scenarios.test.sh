@@ -84,17 +84,17 @@ if [ "$rc" -eq 0 ] && [ -z "$out" ]; then ok "a pack with scenarios, none quaran
 
 # --- parts of a pack (ai/glass#23 item 15) ------------------------------------------------------------------------------
 # MV_SCENARIOS=pack cuts between groups named by the first two words after `live-` (split at - or .); without it the cut
-# stays by the first word. A made-up pack of twelve files, all with the first word `glass`, in several multi-file groups.
+# stays by the first word. A made-up pack of twelve files, all with the first word `alpha`, in several multi-file groups.
 rm -f "$tree"/packfiles/live-*.mjs
-for n in glass-fall-beads glass-fall glass-hail glass-mist-a glass-mist-b glass-rain-a glass-rain-b glass-rain-c \
-         glass-snow glass-wind-x glass-wind glass; do : > "$tree/packfiles/live-$n.mjs"; done
+for n in alpha-fall-beads alpha-fall alpha-hail alpha-mist-a alpha-mist-b alpha-rain-a alpha-rain-b alpha-rain-c \
+         alpha-snow alpha-wind-x alpha-wind alpha; do : > "$tree/packfiles/live-$n.mjs"; done
 group_of() { local g="${1##*/live-}"; g="${g%.mjs}"; g="$(printf '%s' "$g" | awk -F'[-.]' '{ print ($2 == "" ? $1 : $1 "-" $2) }')"; printf '%s' "$g"; }
 
 run MV_SCENARIOS=pack -- --list
 whole_pack="$out"
 if [ "$rc" -eq 0 ] && [ "$(printf '%s\n' "$whole_pack" | grep -c .)" -eq 12 ]; then ok "pack parts: the made-up pack lists twelve files"; else bad "pack list of twelve" "rc=$rc" "$out"; fi
-if [ "$(group_of packfiles/live-glass-fall-beads.mjs)" = glass-fall ] && [ "$(group_of packfiles/live-glass-fall.mjs)" = glass-fall ] \
-   && [ "$(group_of packfiles/live-glass.mjs)" = glass ]; then ok "pack parts: (the test's own reading of a group name)"; else bad "group_of"; fi
+if [ "$(group_of packfiles/live-alpha-fall-beads.mjs)" = alpha-fall ] && [ "$(group_of packfiles/live-alpha-fall.mjs)" = alpha-fall ] \
+   && [ "$(group_of packfiles/live-alpha.mjs)" = alpha ]; then ok "pack parts: (the test's own reading of a group name)"; else bad "group_of"; fi
 
 for n in 1 2 3 4 5 6 7 8; do
   joined=""; empty=0; split=""; declare -A seen=(); prev_part=""
@@ -122,14 +122,14 @@ spread=""
 for i in 1 2 3; do run MV_SCENARIOS=pack MV_SHARD="$i/3" -- --list; spread="$spread$(printf '%s\n' "$out" | grep -c .) "; done
 case "$spread" in "12 0 0 "|"0 12 0 "|"0 0 12 ") bad "pack N=3: all twelve files of one first word sit in one part" "$spread" ;; *) ok "pack N=3: files of one first word are spread over parts ($spread)" ;; esac
 run MV_SCENARIOS=pack MV_SHARD=1/3 -- --list; p1="$out"
-if printf '%s\n' "$p1" | grep -q 'live-glass-fall-beads' && printf '%s\n' "$p1" | grep -q 'live-glass-fall.mjs'; then ok "pack N=3: glass-fall-beads and glass-fall are in the same part"; else bad "glass-fall group" "$p1"; fi
+if printf '%s\n' "$p1" | grep -q 'live-alpha-fall-beads' && printf '%s\n' "$p1" | grep -q 'live-alpha-fall.mjs'; then ok "pack N=3: alpha-fall-beads and alpha-fall are in the same part"; else bad "alpha-fall group" "$p1"; fi
 
 # without MV_SCENARIOS=pack: by the first word only, so the pack's files (one first word) stay together
 for n in 2 3; do
   holders=0; count=0
   for i in $(seq 1 "$n"); do
     run MV_SHARD="$i/$n" -- --list
-    c="$(printf '%s\n' "$out" | grep -c 'packfiles/live-glass')"
+    c="$(printf '%s\n' "$out" | grep -c 'packfiles/live-alpha')"
     if [ "$c" -gt 0 ]; then holders=$((holders + 1)); count=$((count + c)); fi
   done
   if [ "$holders" -eq 1 ] && [ "$count" -eq 12 ]; then ok "MV_SCENARIOS unset, N=$n: the pack's twelve files (one first word) stay in one part"
