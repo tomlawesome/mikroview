@@ -82,5 +82,26 @@ if [ "$rc" -eq 0 ]; then ok "a pack with scenarios: --leg exits 0"; else bad "pa
 run MV_SCENARIOS=pack MV_QUARANTINE=only -- --list
 if [ "$rc" -eq 0 ] && [ -z "$out" ]; then ok "a pack with scenarios, none quarantined: the quarantine listing is empty and exits 0"; else bad "quarantine listing" "rc=$rc" "$out"; fi
 
+# ai/glass#33: a scenario that exits 3 (the browser tab crashed) is a failure like any other, and the script's
+# own RESULT line is not followed by a second one. Real runs, with a stand-in feeder and made-up scenarios.
+rm -f "$tree"/packfiles/live-*.mjs "$tree"/frontend/scripts/live-app-*.mjs
+printf '#!/bin/sh\nexit 0\n' > "$work/feed.sh"; chmod +x "$work/feed.sh"
+crash_line='RESULT: FAIL (the browser tab crashed; this is not a failed check)'
+printf 'console.log(%s)\nprocess.exit(3)\n' "'$crash_line'" > "$tree/frontend/scripts/live-app-one.mjs"
+run MV_ENV_SCRIPT="$work/feed.sh" -- 
+n=$(printf '%s\n' "$out" | grep -c '^RESULT: ')
+if [ "$rc" -ne 0 ]; then ok "a scenario exiting 3: the overall exit code is non-zero"; else bad "exit 3 overall code" "rc=$rc" "$out"; fi
+if [ "$n" -eq 1 ] && printf '%s\n' "$out" | grep -qxF "$crash_line"; then ok "a scenario exiting 3: only its own RESULT line, no second one"; else bad "exit 3 RESULT lines" "count=$n" "$out"; fi
+if printf '%s\n' "$out" | grep -q 'without printing a result'; then bad "exit 3 gets the 'without printing a result' line" "$out"; else ok "a scenario exiting 3: no 'without printing a result' line"; fi
+if printf '%s\n' "$out" | grep -qx 'SCENARIOS: 1 run, 1 failed'; then ok "a scenario exiting 3 is counted as failed"; else bad "exit 3 counted" "$out"; fi
+# exit 3 with several scenarios: the others still run and count
+printf 'console.log("RESULT: PASS")\n' > "$tree/frontend/scripts/live-app-two.mjs"
+run MV_ENV_SCRIPT="$work/feed.sh" -- 
+if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -qx 'SCENARIOS: 2 run, 1 failed'; then ok "a crash in one scenario does not stop the next, and the run still fails"; else bad "exit 3 then pass" "rc=$rc" "$out"; fi
+# a silent exit 3 still gets the line the script has always printed for a scenario with no result
+printf 'process.exit(3)\n' > "$tree/frontend/scripts/live-app-one.mjs"
+run MV_ENV_SCRIPT="$work/feed.sh" -- 
+if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -qxF 'RESULT: FAIL (frontend/scripts/live-app-one.mjs exited 3 without printing a result)'; then ok "exit 3 with no result printed: the usual line, naming code 3"; else bad "silent exit 3" "rc=$rc" "$out"; fi
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
