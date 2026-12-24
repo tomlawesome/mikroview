@@ -164,12 +164,12 @@ describe('MetricsSeismograph', () => {
 // #1718: the foot's two labels -- "counting since HH:MM — nothing before"
 // and "the brink" -- printed over each other when counting began close to
 // the brink. jsdom has no text layout, so each label is a box whose width
-// is characters times a cautious advance for the 9.5px mono face (wider
-// than a mono face's usual 0.6em, so a pass here means a browser passes
+// is characters times a cautious advance for a mono face at 11px, the
+// most a theme may lift this 9.5px step to (the widest common face takes 0.602em, so a pass here means a browser passes
 // too) and whose height is one line. Positions are not pinned: a label may
 // move to its own line; the boxes only must not meet.
 describe('MetricsSeismograph foot labels (#1718)', () => {
-  const MONO_ADVANCE = 6.2
+  const MONO_ADVANCE = 6.65
   const LINE_H = 12
 
   type Box = { left: number; right: number; top: number; bottom: number }
@@ -218,20 +218,25 @@ describe('MetricsSeismograph foot labels (#1718)', () => {
     // 59 minutes before the brink is the hour's oldest minute: nothing is
     // before it, so there is nothing to note.
     if (minutesBefore < 59) expect(note?.textContent).toBe(`counting since ${formatHM(minute(59 - minutesBefore))} — nothing before`)
-    const boxes = [brink!, ...(note ? [note] : [])].map(boxOf)
+    const oldest = Array.from(container.querySelectorAll('text.time')).find((t) => t.textContent === formatHM(minute(0)))
+    expect(oldest).toBeTruthy()
+    const boxes = [brink!, oldest!, ...(note ? [note] : [])].map(boxOf)
     for (const b of boxes) {
       expect(b.left).toBeGreaterThanOrEqual(0)
       expect(b.right).toBeLessThanOrEqual(svgWidth)
     }
-    if (boxes.length === 2) expect(meet(boxes[0], boxes[1])).toBe(false)
+    if (note) {
+      expect(meet(boxes[0], boxes[2])).toBe(false)
+      expect(meet(boxes[1], boxes[2])).toBe(false)
+    }
     unmount()
   }
 
-  it.each([0, 1, 2, 5, 15, 30, 59])('keeps both labels apart and on the drawing, counting from %i min before the brink', (m) => {
+  it.each([0, 1, 2, 5, 15, 30, 57, 58, 59])('keeps both labels apart and on the drawing, counting from %i min before the brink', (m) => {
     check(m)
   })
 
-  it.each([0, 1, 2, 5, 15, 30, 59])('does the same in a wide drum, counting from %i min before the brink', (m) => {
+  it.each([0, 1, 2, 5, 15, 30, 57, 58, 59])('does the same in a wide drum, counting from %i min before the brink', (m) => {
     withDrumWidth(1440, () => check(m))
   })
 })

@@ -82,9 +82,9 @@
   const FLAG_COL_MIN = Math.ceil(FLAG_LABEL_REACH) + 14
   const GROUP_GAP = 14
   // #1717: the FLAG EPISODES heading starts at flagsX0 and must end inside
-  // the drawing; 9px bold capitals plus the heading's letter-spacing, on
-  // the wide side, like the label estimates above.
-  const FLAG_HEADING_W = 107
+  // the drawing. Bold capitals plus the heading's letter-spacing, on the
+  // wide side, at 11px: a theme may lift this 9px step that far.
+  const FLAG_HEADING_W = 131
   const BOTTOM = 26
 
   const dpr = $derived(dprState.value)

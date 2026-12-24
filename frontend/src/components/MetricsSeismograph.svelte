@@ -54,7 +54,7 @@
   const TOP = 34
   const BOTTOM = 26
   // The extra foot a second line for the note needs (#1718).
-  const NOTE_LINE = 14
+  const NOTE_LINE = 16
   // The record's left gutter, which the drum had been drawing empty
   // (#1192): "series name, now-value and declared scale sit in the left
   // gutter" -- that is this view's axis and its legend, and why the
@@ -171,33 +171,31 @@
   const firstCounted = $derived(counted.indexOf(true))
   const note = $derived(liveSince && firstCounted > 0 ? countingNote(liveSince) : null)
   const noteX = $derived(firstCounted > 0 ? xOf(firstCounted) : 0)
-  // Average advance of the foot labels' mono face at 9.5px -- enough to
-  // know which side of the first counted minute the note fits on.
-  const NOTE_CHAR_W = 5.7
   // Written into the blank paper, ending at the minute counting began,
   // whenever that stretch is wide enough to hold it clear of the oldest
   // minute's own label; otherwise it starts there and runs across the
   // counted paper's foot, which in that case is the wide side.
-  const noteFitsLeft = $derived(note !== null && noteX - plotX0 > note.length * NOTE_CHAR_W + 32)
   // #1718: the note must clear "the brink", which is centred on the brink
-  // edge, and the oldest minute's label. Cautious advance for the mono
-  // face, so a browser fits whatever this estimate fits. The note keeps
+  // edge, and the oldest minute's label. Cautious advance for a mono
+  // face at 11px, the most a theme may lift this 9.5px step to, so a
+  // browser fits whatever this estimate fits. The note keeps
   // its place when it has room; otherwise it shifts inwards (left), and
   // only when that is not enough does it take its own line below.
-  const FOOT_CHAR_W = 6.2
+  const FOOT_CHAR_W = 6.8
   const FOOT_GAP = 8
   const noteW = $derived(note === null ? 0 : note.length * FOOT_CHAR_W)
   const noteLimit = $derived(plotX1 - ('the brink'.length * FOOT_CHAR_W) / 2 - FOOT_GAP)
   const oldestLabel = $derived(n === 0 ? '' : formatHM(hour.axis[0]))
   const noteMinLeft = $derived(plotX0 + oldestLabel.length * FOOT_CHAR_W + FOOT_GAP)
-  const noteNaturalStart = $derived(noteFitsLeft ? noteX - 6 - noteW : noteX + 6)
+  const noteFitsLeft = $derived(note !== null && noteX - 6 - noteW >= noteMinLeft)
+  const noteNaturalStart = $derived(noteFitsLeft ? noteX - 6 - noteW : Math.max(noteX + 6, noteMinLeft))
   const noteShifted = $derived(note !== null && noteNaturalStart + noteW > noteLimit)
   const noteStacked = $derived(noteShifted && noteLimit - noteW < noteMinLeft)
   const bottom = $derived(BOTTOM + (noteStacked ? NOTE_LINE : 0))
   const footY = $derived(height - bottom + 18)
   const noteY = $derived(noteStacked ? footY + NOTE_LINE : footY)
   const noteDrawX = $derived(
-    noteStacked ? plotX0 : noteShifted ? noteLimit - noteW : noteFitsLeft ? noteX - 6 : noteX + 6,
+    noteStacked ? plotX0 : noteShifted ? noteLimit - noteW : noteFitsLeft ? noteX - 6 : noteNaturalStart,
   )
   const noteAnchorEnd = $derived(noteFitsLeft && !noteShifted)
   // (declared after the foot: a stacked note takes a line off the drum)

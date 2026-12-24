@@ -172,11 +172,13 @@ describe('MetricsRegister episode-count annotations', () => {
 // columns' own width (plus the right margin) to run in, so a heading wider
 // than that was cut off at the drawing's edge ("FLAG EPISOD"). jsdom has no
 // text layout, so the heading's width is estimated, deliberately on the
-// wide side: 9px bold capitals at 0.75em (wider than any common sans
+// wide side: bold capitals at 0.75em (wider than any common sans
 // face's average capital) plus the 0.16em letter-spacing the style adds
-// after every character. A pass here means a browser's heading fits too.
+// after every character. Sized at 11px, not this step's own 9px, because
+// a theme may lift its smallest words that far. A pass here means a
+// browser's heading fits too.
 describe('MetricsRegister FLAG EPISODES heading (#1717)', () => {
-  const GROUP_FONT_PX = 9
+  const GROUP_FONT_PX = 11
   const GROUP_CAP_EM = 0.75
   const GROUP_TRACKING_EM = 0.16
   const headingWidth = (text: string) => text.length * GROUP_FONT_PX * (GROUP_CAP_EM + GROUP_TRACKING_EM)
