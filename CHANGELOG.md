@@ -25,6 +25,10 @@ rewritten.
 
 ### Changed
 
+- **A theme can keep the status parts in the page's title row** (#1810). Beside
+  its dock it may name a media query under which the connection, the watch
+  mark and the account button are drawn there and not in the dock. Other themes
+  look and behave as before.
 - **A theme can draw the app's navigation itself** (#1802). A theme's dock is
   now a component the app mounts once and feeds with its places, counts and
   status; while one is supplied the app draws neither its rail nor its bottom

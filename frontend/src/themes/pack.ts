@@ -88,8 +88,8 @@ export interface DockPartProps {
   icon: Component<{ id: string }>
   /** the place was pressed */
   go(id: string): void
-  /** the live word, the watch count and the account, at the wide dock's right end */
-  status: Component
+  /** the live word, the watch count and the account, at the wide dock's right end; absent while the theme's `statusInHeadQuery` matches */
+  status?: Component
 }
 
 /** Topography's options for a theme (section 3). */

@@ -19,10 +19,12 @@
   import { themeDockPart } from './dockPart'
   import DockIcon from './DockIcon.svelte'
   import DockStatus from './DockStatus.svelte'
+  import { statusInHead } from './statusInHead.svelte'
 
   // the half-sheet it raised goes with the dock
   onDestroy(() => navSheet.close())
   const Dock = $derived(themeDockPart())
+  const inHead = statusInHead()
   const cards = $derived(deckOrderState.apply(deckCards(authState.isAdmin, authState.canEdit)))
   // as BottomBar.svelte asks for them
   const signedIn = $derived(authState.state === 'authenticated')
@@ -75,5 +77,5 @@
 </script>
 
 {#if Dock}
-  <Dock label={viewportState.isMobile ? 'Main' : 'The deck'} {items} icon={DockIcon} {go} status={DockStatus} />
+  <Dock label={viewportState.isMobile ? 'Main' : 'The deck'} {items} icon={DockIcon} {go} status={inHead.value ? undefined : DockStatus} />
 {/if}

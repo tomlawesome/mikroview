@@ -161,6 +161,8 @@ export interface ThemeParts {
   lineDetail?: 'aside'
   /** ai/mikroview#1802: the theme's own dock, drawn by ThemeDock.svelte in place of the rail and the bottom bar. */
   dock?: Component<DockPartProps>
+  /** #1810: with a dock, a media query under which the status parts ride in the title row and the dock is not handed them. */
+  statusInHeadQuery?: string
   /**
    * #1747 (round 86): 'one' shows one scene at a time: the deck mounts only the current card, in `[data-scene]`, with
    * no rolling between cards, and the dock is the way between scenes; the scene's own bar gives way to its title row,

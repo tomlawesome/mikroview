@@ -124,7 +124,7 @@ dark zone: each of the eight layers mounts with the props above; a `hostRow` ret
 ### Deck and BottomBar (one slot: the dock component; #1802 replaced the controller)
 `ThemeParts.dock` is a `Component<DockPartProps>` (`pack.ts`: `DockItem`, `DockPartProps`), no longer a controller object. `ThemeDock.svelte` mounts it
 once, after the bottom bar and before `.shell`, and hands it `label`, `items(narrow)` (deck cards wide, nav groups narrow, read from live state when
-called), `icon`, `go(id)` and `status`. While a function is supplied (`themes/dockPart.ts` decides, for all three readers; an object, as the old
+called), `icon`, `go(id)` and `status` (the live word, the watch mark and the account). A theme may add `statusInHeadQuery`, a media query: while it matches the app draws those three in the page's title row, at any width, and `status` is `undefined` (`themes/statusInHead.svelte.ts` decides; with no dock component it changes nothing). While a function is supplied (`themes/dockPart.ts` decides, for all three readers; an object, as the old
 controller was, counts as none) the Deck draws no rail and BottomBar no nav; its half-sheet stays (`lib/navSheet.svelte.ts`). With none, or before the
 parts load, both are the app's own. The theme draws the blob, the lozenge, counts, the D key, tucking and the Glass place with its pane. The layer
 `dock.tucked` is gone. The earlier controller design (`attach`, `fit`, `paneOpen`, `togglePane`, `place`) and its testTheme spies are retired; the

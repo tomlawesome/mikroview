@@ -38,5 +38,5 @@
       {/each}
     </ul>
   {/each}
-  <div data-test-dock-status><Status /></div>
+  <div data-test-dock-status>{#if Status}<Status />{/if}</div>
 </nav>
