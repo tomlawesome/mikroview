@@ -75,7 +75,9 @@ notify:
   missing, empty, larger than 64 KiB, not a regular file, not readable by
   MikroView, or open to every account on the machine
   ([CFG-0111](#cfg-0111)). Mode `0600` and mode `0440` with the right group
-  both work, and so does a link to such a file.
+  both work, and so does a link to such a file. Commands that run once and
+  need none of these secrets do not open the files: `-healthcheck`, `-backup`,
+  `-restore`, `-migrate-data` and the account recovery commands.
 - **Give each secret once.** A value and a file for the same secret stop the
   start ([CFG-0110](#cfg-0110)), wherever each one is set. An empty value
   counts as not set. A path in the environment replaces one in
@@ -1734,7 +1736,8 @@ A file named for a secret cannot be used, and MikroView does not start. The
 message gives the setting, the path and the reason: the file is missing, empty,
 larger than 64 KiB, not a regular file, not readable by MikroView, or open to
 every account on the machine. A webhook header's file must also hold one line
-only.
+only. `-backup`, `-restore`, `-migrate-data`, `-healthcheck` and the account
+recovery commands do not open these files, so they still run.
 
 If the reason is the mode, hand the file to MikroView's account and close it to
 others: `sudo chown 1000:1000 the-file && chmod 600 the-file`. On Kubernetes and
@@ -4463,6 +4466,10 @@ is still caught. In plain terms:
 mikroview -backup /secure/place/mikroview-backup.json.gz
 mikroview -restore /secure/place/mikroview-backup.json.gz
 ```
+
+Neither command needs the [files holding notification and sign-in
+secrets](#secrets-in-files), so you can restore on a new machine before you
+put them back. MikroView itself does not start without them.
 
 One gzipped file holding every store: accounts, API tokens, recovery-key
 digests, flags, rule usage, detector settings, entities, the MAC
