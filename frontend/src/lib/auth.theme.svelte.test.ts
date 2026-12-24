@@ -54,7 +54,8 @@ beforeEach(() => {
 })
 
 describe('authState.logout() and the theme (#1660)', () => {
-  it('removes data-theme and the mikroview.theme entry', async () => {
+  // #1780 6a: sign-out leaves data-theme="atlas" (it was: no attribute); the stored local copy is still removed.
+  it('leaves data-theme="atlas" and removes the mikroview.theme entry', async () => {
     await preferencesState.ensureLoaded()
     applyTheme('water')
     expect(document.documentElement.getAttribute('data-theme')).toBe('water')
@@ -63,7 +64,7 @@ describe('authState.logout() and the theme (#1660)', () => {
     const err = await authState.logout()
 
     expect(err).toBeNull()
-    expect(document.documentElement.getAttribute('data-theme')).toBeNull()
+    expect(document.documentElement.getAttribute('data-theme')).toBe('atlas')
     expect(localStorage.getItem('mikroview.theme')).toBeNull()
   })
 })
@@ -87,11 +88,12 @@ describe('authState.check() with no session and the theme (#1660)', () => {
     vi.mocked(fetchAuthSession).mockResolvedValue({ setupRequired: false, authenticated: false, ssoAvailable: false })
   })
 
-  it('removes data-theme and the mikroview.theme entry', async () => {
+  // #1780 6a: the door shows data-theme="atlas", not no attribute; the local copy is still removed.
+  it('sets data-theme="atlas" and removes the mikroview.theme entry', async () => {
     await authState.check()
 
     expect(authState.state).toBe('unauthenticated')
-    expect(document.documentElement.getAttribute('data-theme')).toBeNull()
+    expect(document.documentElement.getAttribute('data-theme')).toBe('atlas')
     expect(localStorage.getItem('mikroview.theme')).toBeNull()
   })
 

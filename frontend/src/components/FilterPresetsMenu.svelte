@@ -172,7 +172,7 @@
     background: transparent;
     border: none;
     padding: 0;
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-dim);
     cursor: pointer;
     white-space: nowrap;
@@ -184,7 +184,7 @@
   }
 
   .fsaved:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
   }
 
@@ -198,26 +198,26 @@
     right: 0;
     min-width: 220px;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 2px 0;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-10);
+    padding: var(--space-2) 0;
     z-index: 40;
     box-shadow: 0 10px 30px var(--shadow-menu);
     cursor: default;
   }
 
   .mg {
-    padding: 6px 0;
+    padding: var(--space-6) 0;
   }
 
   .mg + .mg {
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   .fprow {
     display: flex;
     align-items: baseline;
-    gap: 18px;
+    gap: var(--space-18);
   }
 
   .fpname,
@@ -226,9 +226,9 @@
     border: 0;
     text-align: left;
     cursor: pointer;
-    font: 12px var(--font-mono);
+    font: var(--text-120) var(--font-mono);
     color: var(--fg-muted);
-    padding: 6px 14px;
+    padding: var(--space-6) var(--space-14);
   }
 
   .fpname {
@@ -242,7 +242,7 @@
   .fpsave {
     width: 100%;
     font-family: var(--font-sans);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--accent);
   }
 
@@ -256,9 +256,9 @@
     background: none;
     border: 0;
     cursor: pointer;
-    font: 12px var(--font-mono);
+    font: var(--text-120) var(--font-mono);
     color: var(--fg-dim);
-    padding: 6px 14px 6px 0;
+    padding: var(--space-6) var(--space-14) var(--space-6) 0;
   }
 
   .fpx:hover,
@@ -273,7 +273,7 @@
   .fpname:focus-visible,
   .fpsave:focus-visible,
   .fpx:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: -2px;
   }
 
@@ -281,8 +281,8 @@
      bare "save this filter as…" with no explanation of what is missing. */
   .fpnone {
     margin: 0;
-    padding: 6px 14px;
-    font: 12px var(--font-mono);
+    padding: var(--space-6) var(--space-14);
+    font: var(--text-120) var(--font-mono);
     color: var(--fg-dim);
   }
 </style>

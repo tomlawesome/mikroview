@@ -265,11 +265,11 @@
     width: 100%;
     height: auto;
     display: block;
-    margin: 10px 0 0;
+    margin: var(--space-10) 0 0;
   }
 
   .stmemctl:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
   }
 
@@ -307,7 +307,7 @@
 
   .sp-n {
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
     fill: var(--fg-dim);
   }
 
@@ -317,19 +317,19 @@
 
   .sp-k {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--text-100);
     fill: var(--fg-muted);
   }
 
   .oghint {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
-    margin: 2px 0 8px;
+    margin: var(--space-2) 0 var(--space-8);
   }
 
   .memnote {
     color: var(--fg-muted);
-    margin-top: 2px;
+    margin-top: var(--space-2);
   }
 
   .oghint.err {

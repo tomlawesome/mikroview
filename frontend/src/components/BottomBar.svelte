@@ -308,7 +308,7 @@
     z-index: 40;
     display: flex;
     background: var(--bg-elevated);
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
     padding-bottom: env(safe-area-inset-bottom);
   }
 
@@ -319,11 +319,11 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
+    gap: var(--space-2);
     /* 44px minimum touch target (issue #85's convention, carried
        forward). */
     min-height: 52px;
-    padding: 6px 2px;
+    padding: var(--space-6) var(--space-2);
     border: 0;
     background: none;
     color: var(--fg-muted);
@@ -333,7 +333,7 @@
   }
 
   .group-btn:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: -2px;
     color: var(--fg);
   }
@@ -356,9 +356,9 @@
      The bar does not scroll, so unlike the rail there is no overflow
      container to clip the 5px the outline extends past the glyph. */
   .icon-slot.broken {
-    outline: 2px solid var(--alarm);
+    outline: var(--stroke-2) solid var(--alarm);
     outline-offset: 3px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
   }
 
   .label {
@@ -372,8 +372,8 @@
     position: absolute;
     top: 2px;
     right: calc(50% - 20px);
-    border-radius: 8px;
-    padding: 1px 5px;
+    border-radius: var(--radius-8);
+    padding: var(--space-1) var(--space-5);
     background: var(--alarm);
     color: var(--bg);
     font-size: 0.62rem;
@@ -402,9 +402,9 @@
     bottom: 0;
     overflow-y: auto;
     background: var(--bg-elevated);
-    border-top: 1px solid var(--border);
-    border-radius: 16px 16px 0 0;
-    padding: 10px 14px calc(14px + env(safe-area-inset-bottom));
+    border-top: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-16) var(--radius-16) 0 0;
+    padding: var(--space-10) var(--space-14) calc(14px + env(safe-area-inset-bottom));
     box-shadow: 0 -20px 50px var(--shadow-popover);
     z-index: 51;
   }
@@ -412,24 +412,24 @@
   .handle {
     width: 36px;
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     background: var(--border);
-    margin: 0 auto 10px;
+    margin: 0 auto var(--space-10);
   }
 
   .sheet-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-bottom: 8px;
-    margin-bottom: 4px;
-    border-bottom: 1px solid var(--border);
+    padding-bottom: var(--space-8);
+    margin-bottom: var(--space-4);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .sheet-title {
     font-size: 0.68rem;
     font-weight: 600;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-08);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -440,7 +440,7 @@
     color: var(--fg-muted);
     cursor: pointer;
     font-size: 1rem;
-    padding: 8px;
+    padding: var(--space-8);
   }
 
   .close:hover {
@@ -457,12 +457,12 @@
     position: relative;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-10);
     width: 100%;
     min-height: 44px;
-    padding: 8px 6px;
+    padding: var(--space-8) var(--space-6);
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-6);
     background: none;
     color: var(--fg-muted);
     font: inherit;
@@ -477,7 +477,7 @@
      still shows the ordinary focus ring rather than two rules fighting
      over the same property. */
   .sheet-item.broken {
-    outline: 2px solid var(--alarm);
+    outline: var(--stroke-2) solid var(--alarm);
     outline-offset: 3px;
   }
 
@@ -487,7 +487,7 @@
   }
 
   .sheet-item:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: -2px;
     color: var(--fg);
   }

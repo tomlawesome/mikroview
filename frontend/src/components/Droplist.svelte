@@ -524,8 +524,8 @@
   }
 
   .oghint {
-    margin: 4px 0 0;
-    font-size: 11.5px;
+    margin: var(--space-4) 0 0;
+    font-size: var(--text-115);
     font-style: italic;
     color: var(--fg-dim);
   }
@@ -538,13 +538,13 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 14px;
-    padding: 7px 0;
-    font-size: 12px;
+    gap: var(--space-14);
+    padding: var(--space-7) 0;
+    font-size: var(--text-120);
   }
 
   .orow + .orow {
-    margin-top: 3px;
+    margin-top: var(--space-3);
   }
 
   .orow > span:first-child {
@@ -565,31 +565,31 @@
      (copied from EngineRoom.svelte's own token reveal -- Svelte scopes
      styles per component, so this component draws its own copy). */
   .reveal {
-    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    border: var(--stroke-1) solid color-mix(in srgb, var(--accent) 45%, transparent);
     background: color-mix(in srgb, var(--accent) 6%, transparent);
-    border-radius: 8px;
-    padding: 9px 14px 8px;
-    margin: 6px 0 4px;
+    border-radius: var(--radius-8);
+    padding: var(--space-9) var(--space-14) var(--space-8);
+    margin: var(--space-6) 0 var(--space-4);
   }
 
   .reveal .rk {
     display: flex;
     align-items: center;
-    gap: 10px;
-    font-size: 12.5px;
+    gap: var(--space-10);
+    font-size: var(--text-125);
     color: var(--fg-muted);
     flex-wrap: wrap;
   }
 
   .reveal code {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg);
     background: var(--bg);
-    border-radius: 5px;
-    padding: 3px 9px;
+    border-radius: var(--radius-5);
+    padding: var(--space-3) var(--space-9);
     user-select: all;
-    letter-spacing: 0.02em;
+    letter-spacing: var(--tracking-02);
     word-break: break-all;
   }
 
@@ -598,35 +598,35 @@
   }
 
   .rnote {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
-    margin-top: 6px;
+    margin-top: var(--space-6);
   }
 
   .setupcard {
-    margin-top: 4px;
-    padding-top: 4px;
+    margin-top: var(--space-4);
+    padding-top: var(--space-4);
   }
 
   .setupblock {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    margin-top: 8px;
+    gap: var(--space-4);
+    margin-top: var(--space-8);
   }
 
   .setupblock .sblab {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
   }
 
   .setupblock code {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg);
     background: var(--bg-hover);
-    border-radius: 5px;
-    padding: 6px 9px;
+    border-radius: var(--radius-5);
+    padding: var(--space-6) var(--space-9);
     white-space: pre-wrap;
     word-break: break-all;
   }
@@ -638,21 +638,21 @@
   .dform {
     display: flex;
     align-items: flex-end;
-    gap: 14px;
+    gap: var(--space-14);
     flex-wrap: wrap;
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--border);
+    padding-bottom: var(--space-8);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .dform.passform {
-    margin-top: 4px;
+    margin-top: var(--space-4);
   }
 
   .dform .lab {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    font-size: 11px;
+    gap: var(--space-4);
+    font-size: var(--text-110);
     color: var(--fg-dim);
     flex: 1;
     min-width: 140px;
@@ -661,11 +661,11 @@
   .dform input {
     background: transparent;
     border: 0;
-    border-bottom: 1px dashed var(--border);
+    border-bottom: var(--stroke-1) dashed var(--border);
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg);
-    padding: 3px 0;
+    padding: var(--space-3) 0;
     outline: none;
   }
 
@@ -674,19 +674,19 @@
   }
 
   .drow {
-    padding: 6px 0;
+    padding: var(--space-6) 0;
   }
 
   .drow + .drow {
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   .dline {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 10px;
-    font-size: 12px;
+    gap: var(--space-10);
+    font-size: var(--text-120);
   }
 
   .dline b {

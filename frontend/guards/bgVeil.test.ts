@@ -16,7 +16,9 @@ const read = (f: string) => readFileSync(join(SRC, f), 'utf8')
 describe('--bg-veil, Atlas II\'s veil (#1764)', () => {
   it('app.css defines --bg-veil in the :root block, at the veil\'s value', () => {
     const css = read('app.css')
-    const root = css.match(/:root,\s*\[data-void\]\s*\{([^}]*)\}/)
+    // #1780 6a: the Atlas block's selector list is `:root, [data-theme="atlas"], [data-void]`
+    // (guards/atlasTheme1780.test.ts pins the list itself); this matches the block by that list.
+    const root = css.match(/:root,\s*\[data-theme="atlas"\],\s*\[data-void\]\s*\{([^}]*)\}/)
     expect(root).not.toBeNull()
     const m = root![1].match(/--bg-veil:\s*([^;]+);/)
     expect(m).not.toBeNull()

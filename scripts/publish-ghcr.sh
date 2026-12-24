@@ -129,6 +129,8 @@ else
   token_path="${signing_dir}/ghcr-token"
   [[ -f "$token_path" ]] ||
     fail "no GHCR push token at ${token_path} -- the signing runner mounts it read-only alongside cosign.key; set MV_SIGNING_DIR if it lives elsewhere"
+  [[ -r "$token_path" ]] ||
+    fail "the GHCR push token at ${token_path} exists but this job's user cannot read it -- check its owner and mode on the signing host"
   ghcr_token="$(<"$token_path")"
   [[ -n "$ghcr_token" ]] || fail "the GHCR push token at ${token_path} is empty"
 fi

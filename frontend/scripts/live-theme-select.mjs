@@ -14,9 +14,10 @@
 //  - The real /boot.js is served by the real server under its real
 //    Content-Security-Policy (default-src 'self'), so a script the policy
 //    refuses would show up as a missing attribute.
-//  - Signing out reloads the page; the attribute and the local copy must
-//    be gone afterwards, which is what the sign-in door and the next
-//    person on this browser see.
+//  - Signing out reloads the page; the local copy must be gone afterwards
+//    and the attribute back to the default, which is what the sign-in door
+//    and the next person on this browser see. (#1780 step 6a: the default
+//    is the attribute "atlas", not the absence of one.)
 //
 // The preferences are written through PATCH /api/me/preferences, the same
 // route the app itself uses; the page is reloaded afterwards because the
@@ -60,11 +61,14 @@ async function reload() {
 
 // Wait for the document and the local copy to reach [attribute, stored]; on a
 // timeout carry on, so the check that follows reports what is actually there.
-async function settleTheme(want) {
+// The two are given separately because since #1780 step 6a they differ for the
+// default: the attribute is always set, "atlas" included, while the local copy
+// is removed rather than written as "atlas".
+async function settleTheme(attrWant, storedWant = attrWant) {
   await page
     .waitForFunction(
       ([k, a, s]) => document.documentElement.getAttribute('data-theme') === a && localStorage.getItem(k) === s,
-      [KEY, want, want],
+      [KEY, attrWant, storedWant],
       { timeout: 5000 },
     )
     .catch(() => {})
@@ -96,7 +100,9 @@ await reload()
 await page.waitForTimeout(500)
 
 const baseColor = await themeColor()
-check((await attr()) === null, `no uiTheme stored: no data-theme attribute -- got ${JSON.stringify(await attr())}`)
+// #1780 step 6a: the default is named on the document rather than being the
+// absence of a name, so "nothing stored" now reads as data-theme="atlas".
+check((await attr()) === 'atlas', `no uiTheme stored: data-theme="atlas" -- got ${JSON.stringify(await attr())}`)
 check(baseColor === '#2f6fe0', `no uiTheme stored: theme-color is today's #2f6fe0 -- got ${baseColor}`)
 check((await stored()) === null, `no uiTheme stored: no ${KEY} in localStorage -- got ${JSON.stringify(await stored())}`)
 
@@ -159,13 +165,15 @@ check((await themeColor()) !== baseColor, `uiTheme "water": theme-color changes 
 
 await removeRoute()
 
-// --- 3. An id the registry does not have: no attribute --------------------
+// --- 3. An id the registry does not have: the default ---------------------
 
 await savePref('teal')
 await reload()
-// boot.js first sets "water" from the local copy; the answer then removes it.
-await settleTheme(null)
-check((await attr()) === null, `uiTheme "teal" (unknown): no data-theme attribute -- got ${JSON.stringify(await attr())}`)
+// boot.js first sets "water" from the local copy; the answer then puts the
+// default back -- as the attribute "atlas" since #1780 step 6a, and as no
+// local copy at all.
+await settleTheme('atlas', null)
+check((await attr()) === 'atlas', `uiTheme "teal" (unknown): data-theme="atlas" -- got ${JSON.stringify(await attr())}`)
 check((await themeColor()) === baseColor, `uiTheme "teal": theme-color is the default -- got ${await themeColor()}`)
 check((await stored()) === null, `uiTheme "teal": no ${KEY} in localStorage -- got ${JSON.stringify(await stored())}`)
 
@@ -182,7 +190,10 @@ await page.click('.account .menu button.row:text-is("Sign out")')
 await reloaded
 await page.waitForSelector('.screen', { timeout: 15000 })
 
-check((await attr()) === null, `after sign-out: no data-theme attribute on the sign-in door -- got ${JSON.stringify(await attr())}`)
+// The sign-in door reloads the page with nothing stored, so boot.js names the
+// default there (#1780 step 6a). The door's own colours do not come from this
+// attribute anyway: app.css pins them under [data-void] (#645).
+check((await attr()) === 'atlas', `after sign-out: data-theme="atlas" on the sign-in door -- got ${JSON.stringify(await attr())}`)
 check((await stored()) === null, `after sign-out: no ${KEY} in localStorage -- got ${JSON.stringify(await stored())}`)
 
 } finally {

@@ -82,7 +82,7 @@ scenarios() {
   while IFS= read -r scenario; do
     name=${scenario##*/}
     name=${name%.mjs}
-    if printf '%s\n' "$quarantined" | grep -qxF -- "$name"; then
+    if printf '%s\n' "$quarantined" | grep -xF -- "$name" >/dev/null; then
       [ "${MV_QUARANTINE:-}" = "only" ] || continue
     else
       [ "${MV_QUARANTINE:-}" != "only" ] || continue

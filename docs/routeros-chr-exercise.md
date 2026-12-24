@@ -60,6 +60,18 @@ The job then:
 covers the newest release. The job passes quietly — no merge request,
 nothing to review.
 
+## A new RouterOS version
+
+The job only downloads a CHR image whose checksum is committed here, so its
+first run after each RouterOS release fails, saying that no checksum is
+committed. Someone then adds it by hand:
+
+1. Download `chr-<version>.img.zip` and `chr-<version>.img.zip.sha256` from
+   `https://download.mikrotik.com/routeros/<version>/`.
+2. Run `sha256sum` on the zip and check that it matches MikroTik's file.
+3. Commit the hash as `scripts/lib/chr-<version>.sha256`, in the shape of the
+   files already there.
+
 ## The report, and what watches it (#929, moved to GitLab by #943)
 
 Every run of this job, pass or fail, ends by writing `chr/last-run.json`
@@ -129,15 +141,13 @@ enable, because it has no Docker at all — see `.gitlab-ci.yml`'s
 `chr-exercise` stage comment and `scripts/routeros-chr-boot.sh` for why
 software-emulated QEMU (`-accel tcg`) needs no privileged runner.
 
-## What has not been run
+## What has been run, and what has not
 
-Nobody has run this job. Building it happened without touching
-GitLab, starting QEMU, downloading a CHR image, or running the live
-gate. Verified without running it: the Go command's output is
-byte-identical to what the wizard serves (`go test ./internal/api`),
-every touched script passes shellcheck, and the CI file parses. Not
-verified until the first real run: that `qemu-system-x86` installs and
-boots cleanly on the shared runner's `golang:1.27` image, the boot and
-run time under software emulation, and the refusal-detection pattern in
-`scripts/routeros-chr-exercise.sh`, which must be calibrated against
-the first real transcript. Record the first run's timing on #894.
+The job has run. The dialect table (`internal/routeros/dialects.go`) records
+CHR exercises from 7.23.3 through 7.25.2, dated 2026-09-04 to 2026-11-30.
+`scripts/lib/chr-7.25.3.sha256` pins the 7.25.3 image, but no table row
+records an exercise of it. 7.24.1 and 7.24.3 were read, not run. The
+repository records no boot times and no calibration of the refusal-detection
+pattern in `scripts/routeros-chr-exercise.sh`; the timing asked for on #894 is
+not on file here. The Go command's output is byte-identical to what the wizard
+serves (`go test ./internal/api`).

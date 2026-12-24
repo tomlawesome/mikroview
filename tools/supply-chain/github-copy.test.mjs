@@ -13,11 +13,12 @@
 // subset GitHub workflows use (maps, sequences of maps, flow lists, quoted
 // and plain scalars, | and > block scalars) by indentation, in the style of
 // gitlab-image.test.mjs's block(): `on` stays the plain key "on".
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { root } from "./test-support.mjs";
+import { root, scratchDir } from "./test-support.mjs";
 
 const WF = ".github/workflows";
 
@@ -102,6 +103,54 @@ const doc0 = (name) => load(name).doc;
 const jobText = (job) => joinCont((job?.steps ?? []).map(stepText).join("\n"));
 
 const NEW = ["publish-from-gitlab.yml", "release-on-tag.yml"];
+
+// Runs the wait step of a workflow under bash with fake docker, cosign, jq, date
+// and sleep on PATH (nothing reaches a network). The clock only moves when the
+// script sleeps, so a long limit costs no time; a script that never gives up is
+// stopped by the fake sleep after 300 pauses (exit 99) rather than hanging.
+const IMAGE_MANIFEST = "application/vnd.oci.image.manifest.v1+json";
+const DIGEST = `sha256:${"a".repeat(64)}`;
+function runWait(name, { manifest, waitMinutes, cosignExit = 0 }) {
+  const step = stepsOf(load(name).doc).find((s) => s.id === "wait");
+  assert.ok(step, "no step with id wait");
+  const dir = scratchDir("wait-step-");
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  const stub = (n, body) => {
+    writeFileSync(join(bin, n), `#!/usr/bin/env bash\n${body}\n`);
+    chmodSync(join(bin, n), 0o755);
+  };
+  stub("docker", `[ -f "${dir}/manifest.json" ] && cat "${dir}/manifest.json" || exit 1`);
+  stub("cosign", `echo "$*" >> "${dir}/cosign.log"; exit ${cosignExit}`);
+  stub("date", `cat "${dir}/clock"`);
+  stub("sleep", `n=$(( $(cat "${dir}/sleeps") + 1 )); echo $n > "${dir}/sleeps"; [ $n -gt 300 ] && exit 99; echo $(( $(cat "${dir}/clock") + $1 )) > "${dir}/clock"`);
+  writeFileSync(join(bin, "jq"), `#!${process.execPath}\nconst j = JSON.parse(require("fs").readFileSync(0, "utf8"));\nconsole.log(j[process.argv[3].slice(1)]);\n`);
+  chmodSync(join(bin, "jq"), 0o755);
+  writeFileSync(join(dir, "clock"), "1000000\n");
+  writeFileSync(join(dir, "sleeps"), "0\n");
+  writeFileSync(join(dir, "out"), "");
+  if (manifest) writeFileSync(join(dir, "manifest.json"), JSON.stringify(manifest));
+  const script = join(dir, "step.sh");
+  writeFileSync(script, runOf(step));
+  const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", script], {
+    encoding: "utf8",
+    timeout: 30000,
+    env: {
+      PATH: `${bin}:${process.env.PATH}`,
+      IMAGE: "ghcr.io/example/image",
+      WAIT_MINUTES: waitMinutes,
+      GITHUB_SHA: "1".repeat(40),
+      VERSION: "v1.2.3",
+      GITHUB_OUTPUT: join(dir, "out"),
+    },
+  });
+  const cosign = existsSync(join(dir, "cosign.log")) ? readFileSync(join(dir, "cosign.log"), "utf8") : "";
+  return {
+    status: r.status, stdout: r.stdout, stderr: r.stderr, cosign,
+    sleeps: Number(readFileSync(join(dir, "sleeps"), "utf8")),
+    output: readFileSync(join(dir, "out"), "utf8"),
+  };
+}
 
 // Why a run block would let a failing check pass, or null. Review finding 4:
 // `|| true` alone was not enough; `|| :` and `set +e` fail open too.
@@ -198,31 +247,49 @@ for (const name of NEW) {
       assert.match(text, /ghcr\.io\/tomlawesome\/mikroview/);
       assert.doesNotMatch(text, /gitlab\.tomlawson\.io|registry\.tomlawson\.io|GITLAB_READ_TOKEN|gitlab-await-tested-image/);
     });
-    it("waits for the tag on GHCR to resolve, with a bounded wait", () => {
-      const step = stepsOf(load(name).doc).find((s) => s.id === "wait");
-      assert.ok(step, "no step with id wait");
-      const run = joinCont(runOf(step));
-      assert.match(run, /imagetools inspect|manifest inspect|crane digest/, "the GHCR tag is never resolved");
-      assert.match(run, /deadline=\$\(\( \$\(date \+%s\) \+ WAIT_MINUTES \* 60 \)\)/, "no WAIT_MINUTES deadline");
-      const loop = run.match(/\bwhile\b[^\n]*; do\n([\s\S]*)\ndone\b/);
-      assert.ok(loop, "no while loop");
-      // The give-up check: a deadline comparison whose block exits 1, inside the loop.
-      assert.match(loop[1], /if \[ "\$\(date \+%s\)" -ge "\$\{deadline\}" \]; then[^]*?\bexit 1\b[^]*?\bfi\b/, "the wait never gives up at the deadline");
-      assert.match(loop[1], /\bsleep \d+\b/, "wait loop does not pause between tries");
-      assert.ok(loop[1].search(/-ge "\$\{deadline\}"/) < loop[1].search(/\bsleep\b/), "sleep must follow the deadline check");
-    });
-    it("fails when the tag resolves to more than one digest or none (one digest only)", () => {
-      const step = stepsOf(load(name).doc).find((s) => s.id === "wait");
-      assert.ok(step, "no step with id wait");
-      const run = joinCont(runOf(step));
-      // Only one image manifest is accepted: any other mediaType (an index) exits 1.
-      const cs = run.match(/case "\$\{media\}" in([\s\S]*?)\besac\b/);
-      assert.ok(cs, "no mediaType case");
-      assert.match(cs[1], /application\/vnd\.oci\.image\.manifest\.v1\+json[^\n]*\) ;;/, "single manifest type not accepted");
-      assert.doesNotMatch(cs[1], /image\.index|manifest\.list/, "an index type is accepted");
-      assert.match(cs[1], /\*\) [^\n]*exit 1 ;;/, "any other mediaType does not exit 1");
-      // An empty or malformed digest never breaks out of the loop.
-      assert.match(run, /if \[\[ "\$\{digest\}" =~ \^sha256:\[0-9a-f\]\{64\}\$ \]\] &&[^\n]*\n[^\n]*; then\n\s*break\b/, "the digest regex does not guard the break");
+    // Behaviour, not text (#1578): the wait step's own script runs under bash with
+    // fake docker, cosign, jq, date and sleep, so a reword or re-layout of the
+    // workflow still passes and a missing limit or a second accepted digest fails.
+    describe("the wait step, run for real against fakes", () => {
+      it("gives up with exit 1 after WAIT_MINUTES when the tag never resolves", () => {
+        const r = runWait(name, { manifest: null, waitMinutes: "2" });
+        assert.equal(r.status, 1, `exit ${r.status}: ${r.stderr}${r.stdout}`);
+        assert.ok(r.sleeps >= 1 && r.sleeps <= 6, `${r.sleeps} pauses for a 2 minute limit`);
+        assert.match(r.stdout + r.stderr, /2 minutes/);
+        assert.equal(r.output, "");
+      });
+      it("gives up too when the digest is empty or malformed, or never attested", () => {
+        const bad = [
+          { manifest: { mediaType: IMAGE_MANIFEST, digest: "" } },
+          { manifest: { mediaType: IMAGE_MANIFEST, digest: "sha256:abc" } },
+          { manifest: { mediaType: IMAGE_MANIFEST, digest: DIGEST }, cosignExit: 1 },
+        ];
+        for (const c of bad) {
+          const r = runWait(name, { ...c, waitMinutes: "2" });
+          assert.equal(r.status, 1, `exit ${r.status} for ${JSON.stringify(c)}: ${r.stderr}${r.stdout}`);
+          assert.equal(r.output, "", "an output was written for a digest that did not qualify");
+        }
+      });
+      it("resolves a single image manifest with a verified attestation and records its digest", () => {
+        for (const mediaType of [IMAGE_MANIFEST, "application/vnd.docker.distribution.manifest.v2+json"]) {
+          const r = runWait(name, { manifest: { mediaType, digest: DIGEST }, waitMinutes: "2" });
+          assert.equal(r.status, 0, `exit ${r.status}: ${r.stderr}${r.stdout}`);
+          assert.match(r.output, new RegExp(`^digest=${DIGEST}$`, "m"));
+          assert.match(r.cosign, new RegExp(`verify-attestation .*${DIGEST}`));
+        }
+      });
+      it("refuses a tag that resolves to an index (more than one digest) at once", () => {
+        for (const mediaType of [
+          "application/vnd.oci.image.index.v1+json",
+          "application/vnd.docker.distribution.manifest.list.v2+json",
+          "application/something.else",
+        ]) {
+          const r = runWait(name, { manifest: { mediaType, digest: DIGEST }, waitMinutes: "2" });
+          assert.equal(r.status, 1, `${mediaType}: exit ${r.status}: ${r.stderr}${r.stdout}`);
+          assert.equal(r.sleeps, 0, `${mediaType}: waited instead of refusing`);
+          assert.equal(r.output, "", `${mediaType}: a digest was recorded`);
+        }
+      });
     });
   });
 

@@ -140,7 +140,7 @@ func TestOversizedMessageYieldsOneEventNotSeveral(t *testing.T) {
 	}
 
 	var got []string
-	deadline := time.After(3 * time.Second)
+	deadline := time.After(syslogHangGuard)
 	for len(got) < 2 {
 		select {
 		case m := <-out:

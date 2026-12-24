@@ -261,7 +261,7 @@ for h in "$CONTSH" "$ENVSH"; do
     "$n: found the dispatch labels and the usage text"
   for l in $labels; do
     # shellcheck disable=SC2016
-    check_true "$(tf bash -c 'printf "%s" "$1" | grep -Eq "[{|]$2([ |}])"' _ "$usage" "$l")" \
+    check_true "$(tf bash -c 'printf "%s" "$1" | grep -E "[{|]$2([ |}])" >/dev/null' _ "$usage" "$l")" \
       "$n: usage lists '$l'"
   done
 done

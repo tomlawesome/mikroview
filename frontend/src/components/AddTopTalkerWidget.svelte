@@ -134,10 +134,10 @@
     justify-content: center;
     min-height: 80px;
     background: transparent;
-    border: 1px dashed var(--border);
-    border-radius: 8px;
+    border: var(--stroke-1) dashed var(--border);
+    border-radius: var(--radius-8);
     color: var(--fg-muted);
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .trigger:hover {
@@ -148,15 +148,15 @@
   .form {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-10);
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 14px 16px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-8);
+    padding: var(--space-14) var(--space-16);
   }
 
   .header {
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 600;
     color: var(--fg);
   }
@@ -164,11 +164,11 @@
   input,
   select {
     background: var(--bg);
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg);
-    border-radius: 5px;
-    padding: 7px 9px;
-    font-size: 13px;
+    border-radius: var(--radius-5);
+    padding: var(--space-7) var(--space-9);
+    font-size: var(--text-130);
     width: 100%;
   }
 
@@ -185,8 +185,8 @@
   .field {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 12px;
+    gap: var(--space-8);
+    font-size: var(--text-120);
     color: var(--fg-muted);
   }
 
@@ -197,13 +197,13 @@
   .filters {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .rule-group {
     grid-column: 1 / -1;
     display: flex;
-    gap: 4px;
+    gap: var(--space-4);
   }
 
   .rule-group input {
@@ -212,12 +212,12 @@
 
   .regex-toggle {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-dim);
-    border-radius: 5px;
-    padding: 0 10px;
+    border-radius: var(--radius-5);
+    padding: 0 var(--space-10);
     font-family: var(--font-mono);
-    font-size: 13px;
+    font-size: var(--text-130);
     flex: none;
   }
 
@@ -230,19 +230,19 @@
   .actions {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .cancel,
   .save {
-    border-radius: 5px;
-    padding: 7px 14px;
-    font-size: 13px;
+    border-radius: var(--radius-5);
+    padding: var(--space-7) var(--space-14);
+    font-size: var(--text-130);
   }
 
   .cancel {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
   }
 
@@ -253,7 +253,7 @@
 
   .save {
     background: var(--accent);
-    border: 1px solid var(--accent);
+    border: var(--stroke-1) solid var(--accent);
     color: var(--bg);
     font-weight: 600;
   }

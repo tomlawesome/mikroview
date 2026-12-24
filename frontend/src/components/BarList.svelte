@@ -50,37 +50,37 @@
   .bar-list {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-10);
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 14px 16px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-8);
+    padding: var(--space-14) var(--space-16);
   }
 
   .header {
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 600;
     color: var(--fg);
   }
 
   .empty {
     color: var(--fg-dim);
-    font-size: 13px;
-    padding: 10px 0;
+    font-size: var(--text-130);
+    padding: var(--space-10) 0;
   }
 
   .rows {
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: var(--space-7);
   }
 
   .row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 80px auto;
     align-items: center;
-    gap: 10px;
-    font-size: 13px;
+    gap: var(--space-10);
+    font-size: var(--text-130);
   }
 
   .label {
@@ -93,7 +93,7 @@
 
   .bar-track {
     height: 7px;
-    border-radius: 3px;
+    border-radius: var(--radius-3);
     background: var(--bg-hover);
     overflow: hidden;
   }
@@ -101,7 +101,7 @@
   .bar {
     display: block;
     height: 100%;
-    border-radius: 3px;
+    border-radius: var(--radius-3);
   }
 
   .count {

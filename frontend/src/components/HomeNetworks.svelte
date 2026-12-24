@@ -164,13 +164,13 @@
   .intro {
     margin: 0;
     max-width: 92ch;
-    font-size: 13px;
+    font-size: var(--text-130);
     color: var(--fg-muted);
     line-height: 1.5;
   }
 
   .intro + .intro {
-    margin-top: 8px;
+    margin-top: var(--space-8);
   }
 
   .intro b {
@@ -181,24 +181,24 @@
   .nrow,
   .ncols {
     display: grid;
-    column-gap: 18px;
+    column-gap: var(--space-18);
     align-items: baseline;
     grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
-    padding: 6px 0;
-    font-size: 12.5px;
+    padding: var(--space-6) 0;
+    font-size: var(--text-125);
   }
 
   .ncols {
-    padding: 3px 0 8px;
-    margin-bottom: 4px;
-    border-bottom: 1px solid var(--border);
+    padding: var(--space-3) 0 var(--space-8);
+    margin-bottom: var(--space-4);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .lab {
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-14);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -210,7 +210,7 @@
 
   .nm {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     font-weight: 700;
     color: var(--fg);
     overflow-wrap: anywhere;
@@ -222,23 +222,23 @@
 
   .wh code {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg);
   }
 
   .retry {
-    margin-top: 8px;
-    padding: 5px 10px;
+    margin-top: var(--space-8);
+    padding: var(--space-5) var(--space-10);
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 5px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-5);
     color: var(--fg);
     cursor: pointer;
   }
 
   .nnote {
-    margin: 10px 0 0;
-    font-size: 11.5px;
+    margin: var(--space-10) 0 0;
+    font-size: var(--text-115);
     color: var(--fg-dim);
     line-height: 1.5;
     max-width: 72ch;
@@ -246,12 +246,12 @@
 
   .nnote code {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-muted);
   }
 
   .nnote + .nnote {
-    margin-top: 6px;
+    margin-top: var(--space-6);
   }
 
   /* EngineRoom stacks the two columns here. */
@@ -262,7 +262,7 @@
     }
 
     .wrows {
-      margin-top: 14px;
+      margin-top: var(--space-14);
     }
   }
 
@@ -272,11 +272,11 @@
     .nrow,
     .ncols {
       grid-template-columns: minmax(0, 1fr);
-      row-gap: 2px;
+      row-gap: var(--space-2);
     }
 
     .nrow {
-      padding: 7px 0;
+      padding: var(--space-7) 0;
     }
 
     .ncols .lab + .lab {

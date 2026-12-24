@@ -79,10 +79,20 @@ func (b *failingSaveBackend) count() int {
 // TestSustainedFailuresCostOneAttemptPerBackoffWindow is #377's proof
 // for this store: a permanently failing backend under a sustained
 // stream of Touch calls must not be attempted once per event.
+//
+// #1739: this used to sleep through real 200 ms windows and bound the
+// attempts by the elapsed wall time, which a busy runner can stretch.
+// It now drives persist.WriteBehind's back-off clock (persistClock) by
+// hand, as flags' copy does (#941): exactly one attempt per window
+// advanced, whatever the runner's load.
 func TestSustainedFailuresCostOneAttemptPerBackoffWindow(t *testing.T) {
 	orig := persistMinInterval
-	persistMinInterval = 200 * time.Millisecond
+	persistMinInterval = time.Second
 	defer func() { persistMinInterval = orig }()
+
+	clk := newFakeClock()
+	persistClock = clk
+	defer func() { persistClock = nil }()
 
 	b := &failingSaveBackend{}
 	s, err := OpenWithBackend(b)
@@ -90,7 +100,7 @@ func TestSustainedFailuresCostOneAttemptPerBackoffWindow(t *testing.T) {
 		t.Fatalf("OpenWithBackend: %v", err)
 	}
 	defer func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		s.Close(ctx)
 	}()
@@ -100,18 +110,152 @@ func TestSustainedFailuresCostOneAttemptPerBackoffWindow(t *testing.T) {
 		s.Touch("r1", now)
 	}
 
-	// time.Sleep only guarantees a floor: a starved runner sleeps longer
-	// than asked, fitting more 200ms windows into the same wait, and one
-	// attempt per window is still the property under test. Bound saves by
-	// the windows that actually elapsed, not the requested duration, the
-	// same shape as flags' copy of this test (#941).
-	sleepStart := time.Now()
-	time.Sleep(3 * persistMinInterval)
-	elapsed := time.Since(sleepStart)
+	// The first Touch wakes the writer straight into its first attempt:
+	// lastAttempt starts zero, so there is no wait.
+	waitForSaveCount(t, b, 1)
 
-	const slack = 2
-	maxSaves := int(elapsed/persistMinInterval) + slack
-	if saves := b.count(); saves > maxSaves {
-		t.Errorf("500 Touches over %s (~%d back-off windows) against a permanently failing backend produced %d attempts, want at most one per window plus slack (%d)", elapsed, int(elapsed/persistMinInterval), saves, maxSaves)
+	// One further attempt per advanced window, exactly. Wait for the
+	// writer's next timer first so it has stamped lastAttempt from the
+	// clock as it stands (see fakeClock.pending).
+	for window := 2; window <= 4; window++ {
+		waitForPendingTimer(t, clk)
+		clk.advance(persistMinInterval)
+		waitForSaveCount(t, b, window)
 	}
+
+	// A brief real moment to show the writer does not attempt again on
+	// its own before the next advance; scheduler slack, not assertion
+	// slack: the count is exact.
+	time.Sleep(20 * time.Millisecond)
+	if saves := b.count(); saves != 4 {
+		t.Errorf("500 Touches against a permanently failing backend produced %d attempts over 3 back-off windows (plus the first immediate one), want exactly 4 -- one per window", saves)
+	}
+}
+
+// fakeClock is a persist.Clock a test drives by hand -- no sleeps, so
+// none of the timing flakiness #941 traces to (internal/logging's own
+// fakeClock, internal/logging/limiter_test.go, is the same "now advances
+// only when told to" idea; this one also fakes the timer run's back-off
+// wait blocks on, since unlike Limiter, WriteBehind's run loop actually
+// waits rather than just comparing timestamps). All fakeTimer state is
+// guarded by the clock's own mutex, since Stop (called from the writer
+// goroutine) and advance (called from the test goroutine) touch the same
+// timer concurrently.
+type fakeClock struct {
+	mu      sync.Mutex
+	now     time.Time
+	waiting []*fakeTimer
+}
+
+type fakeTimer struct {
+	clock    *fakeClock
+	deadline time.Time
+	c        chan time.Time
+	fired    bool
+	stopped  bool
+}
+
+func newFakeClock() *fakeClock {
+	return &fakeClock{now: time.Unix(1_700_000_000, 0)}
+}
+
+func (c *fakeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *fakeClock) NewTimer(d time.Duration) persist.ClockTimer {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	t := &fakeTimer{clock: c, deadline: c.now.Add(d), c: make(chan time.Time, 1)}
+	c.waiting = append(c.waiting, t)
+	return t
+}
+
+// advance moves the fake clock forward by d and fires, in deadline
+// order, every pending timer whose deadline the new time has reached --
+// exactly what a real clock would do over that span, without spending
+// any real wall-clock time doing it. Timers already fired or stopped are
+// dropped rather than kept, so pending (below) reflects only what's
+// genuinely still waiting.
+func (c *fakeClock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+	var remaining []*fakeTimer
+	for _, t := range c.waiting {
+		if t.stopped || t.fired {
+			continue
+		}
+		if !t.deadline.After(c.now) {
+			t.fired = true
+			t.c <- c.now
+			continue
+		}
+		remaining = append(remaining, t)
+	}
+	c.waiting = remaining
+}
+
+// pending reports how many timers are currently registered and still
+// waiting (neither fired nor stopped) -- a test's synchronisation point
+// for "the writer goroutine has finished handling its last attempt and
+// settled into its next wait" (see waitForPendingTimer), needed because
+// otherwise advance can race ahead of the writer stamping lastAttempt
+// from this same clock, pushing the next deadline a whole window later
+// than the test expects.
+func (c *fakeClock) pending() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	n := 0
+	for _, t := range c.waiting {
+		if !t.stopped && !t.fired {
+			n++
+		}
+	}
+	return n
+}
+
+func (t *fakeTimer) C() <-chan time.Time { return t.c }
+
+func (t *fakeTimer) Stop() bool {
+	t.clock.mu.Lock()
+	defer t.clock.mu.Unlock()
+	already := t.fired
+	t.stopped = true
+	return !already
+}
+
+// waitForSaveCount polls (real time; the 30 s limit only guards against a hang) until b has recorded want
+// attempts, or fails the test -- synchronising with the writer goroutine
+// picking up a fake-clock advance, not measuring the property under
+// test. The property itself (exactly one attempt per advanced window)
+// is asserted by the caller once this returns.
+func waitForSaveCount(t *testing.T, b *failingSaveBackend, want int) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		if b.count() >= want {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %d save attempts, got %d", want, b.count())
+}
+
+// waitForPendingTimer polls (real time; the 30 s limit only guards against a hang) until the writer
+// goroutine has registered its next back-off wait on clk -- see
+// fakeClock.pending's own doc comment for why advancing before this
+// point races the writer stamping lastAttempt from the same clock.
+func waitForPendingTimer(t *testing.T, clk *fakeClock) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		if clk.pending() > 0 {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("timed out waiting for the writer to register its back-off timer")
 }

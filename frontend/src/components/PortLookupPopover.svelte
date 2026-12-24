@@ -79,20 +79,20 @@
     position: fixed;
     width: 260px;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    padding: 10px 12px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-7);
+    padding: var(--space-10) var(--space-12);
     box-shadow: 0 12px 32px -8px var(--shadow-popover);
     z-index: 40;
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 8px;
+    gap: var(--space-8);
+    margin-bottom: var(--space-8);
   }
 
   .port {
@@ -103,12 +103,12 @@
 
   .close {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     width: 20px;
     height: 20px;
-    font-size: 11px;
+    font-size: var(--text-110);
     line-height: 1;
   }
 
@@ -119,25 +119,25 @@
 
   .status {
     color: var(--fg-dim);
-    padding: 4px 0;
+    padding: var(--space-4) 0;
   }
 
   .entries {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-10);
   }
 
   .entry + .entry {
-    border-top: 1px solid var(--border);
-    padding-top: 8px;
+    border-top: var(--stroke-1) solid var(--border);
+    padding-top: var(--space-8);
   }
 
   .entry-header {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .name {
@@ -147,13 +147,13 @@
 
   .badge {
     flex: none;
-    font-size: 10px;
+    font-size: var(--text-100);
     text-transform: uppercase;
-    letter-spacing: 0.02em;
-    padding: 1px 6px;
-    border-radius: 4px;
+    letter-spacing: var(--tracking-02);
+    padding: var(--space-1) var(--space-6);
+    border-radius: var(--radius-4);
     color: var(--fg-muted);
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
   }
 
   .badge.cat-suspicious {
@@ -164,13 +164,13 @@
   .proto {
     font-family: var(--font-mono);
     color: var(--fg-dim);
-    font-size: 11px;
-    margin-top: 2px;
+    font-size: var(--text-110);
+    margin-top: var(--space-2);
   }
 
   .desc {
     color: var(--fg-muted);
-    margin-top: 4px;
+    margin-top: var(--space-4);
     overflow-wrap: anywhere;
   }
 </style>

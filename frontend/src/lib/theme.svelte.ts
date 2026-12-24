@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // #1660: selecting and remembering a theme. The choice is the `uiTheme` key
-// of the preferences record; it shows as data-theme on <html> (none for the
-// default), and a local copy under mikroview.theme lets public/boot.js set
-// the attribute before first paint.
+// of the preferences record; it shows as data-theme on <html>, and a local
+// copy under mikroview.theme lets public/boot.js set the attribute before
+// first paint.
+//
+// #1780 step 6a: the attribute is always set, the default included. A missing
+// one still resolves to the default, which is the state before boot.js runs.
 
 import { DEFAULT_THEME, THEMES } from '../themes/index'
 import { themeLoader } from '../themes/loader.svelte'
@@ -18,7 +21,7 @@ const LOCAL_KEY = 'mikroview.theme'
 function showAtlas(): void {
   themeState.id = DEFAULT_THEME
   themeState.chosen = DEFAULT_THEME
-  document.documentElement.removeAttribute('data-theme')
+  document.documentElement.setAttribute('data-theme', DEFAULT_THEME)
   const color = THEMES.find((t) => t.id === DEFAULT_THEME)?.themeColor
   if (color) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color)
   packHooks.applied(DEFAULT_THEME)
@@ -45,9 +48,11 @@ function shown(): string {
 /** #1704: the switch, everything applying a theme does to the document. */
 function commit(id: string): void {
   themeState.id = id
-  const root = document.documentElement
-  if (id === DEFAULT_THEME) root.removeAttribute('data-theme')
-  else root.setAttribute('data-theme', id)
+  // #1780 step 6a: always set, the default included. The attribute is how a
+  // theme is selected, so the default is selected by naming it rather than by
+  // the absence of a name. A missing attribute still reads as the default
+  // (resolve below) -- it is missing only before boot.js has run.
+  document.documentElement.setAttribute('data-theme', id)
 
   const color = THEMES.find((t) => t.id === id)?.themeColor
   if (color) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color)
@@ -55,7 +60,7 @@ function commit(id: string): void {
   packHooks.applied(id)
 }
 
-/** Applies any stored value: unknown or default means no attribute.
+/** Applies any stored value; anything unknown is the default.
  * #1704: two-phase stage then switch. The choice and the local copy are
  * taken at once; the document switches (commit) at once for a theme with
  * no chunk or one already loaded, else when its chunk lands (#1663).

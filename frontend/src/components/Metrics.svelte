@@ -283,8 +283,8 @@
      a screen with no room for ghost rows. */
   .first-load {
     margin: 0;
-    padding: 8px 16px;
-    font-size: 12.5px;
+    padding: var(--space-8) var(--space-16);
+    font-size: var(--text-125);
     color: var(--fg-muted);
   }
 
@@ -294,7 +294,7 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-12);
     overflow-y: auto;
     /* #1189: a scroll that runs out here stops here. Without this,
        over-scrolling the minute table past its last row chained into
@@ -307,17 +307,17 @@
        content runs under it -- the register's own scroll and the table's
        right-hand column both did (#743). Padding lives on the scrolling
        element itself, so it holds whether or not the track is showing. */
-    padding-right: 14px;
-    padding-bottom: 10px;
+    padding-right: var(--space-14);
+    padding-bottom: var(--space-10);
   }
 
   .hourline {
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;
-    gap: 10px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid var(--border);
+    gap: var(--space-10);
+    padding-bottom: var(--space-10);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .big {
@@ -330,10 +330,10 @@
 
   .big .unit {
     font-family: var(--font-sans);
-    font-size: 11.5px;
+    font-size: var(--text-115);
     font-weight: 500;
     color: var(--fg-dim);
-    margin-left: 6px;
+    margin-left: var(--space-6);
   }
 
   .sep {
@@ -342,7 +342,7 @@
   }
 
   .fact {
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-muted);
   }
 
@@ -377,13 +377,13 @@
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: var(--space-10);
   }
 
   .brinkmark {
     font-family: var(--font-mono);
-    font-size: 10px;
-    letter-spacing: 0.08em;
+    font-size: var(--text-100);
+    letter-spacing: var(--tracking-08);
     color: var(--now);
   }
 
@@ -394,9 +394,9 @@
   }
 
   .surface:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 4px;
-    border-radius: 4px;
+    border-radius: var(--radius-4);
   }
 
   /* Clipped rather than hidden -- display:none would remove the live
