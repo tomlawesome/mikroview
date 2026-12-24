@@ -72,6 +72,11 @@ git config --global user.email "ra@example.org"
 git config --global commit.gpgsign false
 git config --global init.defaultBranch main
 git config --global advice.detachedHead false
+# Git tidies a repository in the background after a push or commit. A clone taken
+# while that runs can meet a file that vanishes and fail, so no tidying here.
+git config --global maintenance.auto false
+git config --global gc.auto 0
+git config --global receive.autogc false
 
 fail=0
 COUNT=0
