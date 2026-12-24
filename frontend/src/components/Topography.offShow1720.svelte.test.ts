@@ -64,6 +64,8 @@ afterEach(() => {
 })
 
 const map = (c: HTMLElement) => c.querySelector('.stage svg')!
+/** The map as drawn, to compare before and after. */
+const drawn = (c: HTMLElement) => new XMLSerializer().serializeToString(map(c))
 const motes = (c: HTMLElement) => c.querySelectorAll('.mote').length
 
 function mount() {
@@ -84,11 +86,11 @@ describe('Topography off show keeps still (#1720)', () => {
     const c = mount()
     appState.view = 'fall'
     flushSync()
-    const before = map(c).innerHTML
+    const before = drawn(c)
     appState.stats = stats(5)
     flushSync()
     expect(motes(c), 'no mote is dropped').toBe(0)
-    expect(map(c).innerHTML).toBe(before)
+    expect(drawn(c)).toBe(before)
   })
 
   it('off show from the start, with traffic flowing, draws no mote', () => {
@@ -105,7 +107,7 @@ describe('Topography off show keeps still (#1720)', () => {
     const raf = vi.spyOn(window, 'requestAnimationFrame')
     const timeout = vi.spyOn(globalThis, 'setTimeout')
     const interval = vi.spyOn(globalThis, 'setInterval')
-    const before = map(c).innerHTML
+    const before = drawn(c)
     const timers = vi.getTimerCount()
     for (let i = 1; i <= 6; i++) {
       appState.stats = stats(i % 2 ? 7 : 0)
@@ -117,7 +119,7 @@ describe('Topography off show keeps still (#1720)', () => {
     expect(timeout).not.toHaveBeenCalled()
     expect(interval).not.toHaveBeenCalled()
     expect(vi.getTimerCount()).toBeLessThanOrEqual(timers)
-    expect(map(c).innerHTML).toBe(before)
+    expect(drawn(c)).toBe(before)
   })
 
   it('back on show it carries on with current data, not the data it last drew', () => {
