@@ -120,7 +120,10 @@ anyway. Offered for routers that expose SSH, a VPN or a web service.
   to a file and read in 32 KiB chunks with `/file read` (RouterOS
   7.13 and later; MikroView's floor is 7.18, owner, question 18).
 - Address-list entries are added one at a time from the script;
-  15,000 is the largest list offered and is off by default.
+  15,000 is the largest list offered and is off by default. The loader
+  holds to it: a file over 15,000 entries, or over 1 MiB (15,000 lines
+  of the longest format, rounded up), is refused whole and the list in
+  place stands, with one warning in the log (#1547).
 - The router's push sends address lists entry by entry within a
   64 KB envelope, so the builder's lists (`mv-bl-*`) are sent as a
   count, never entry by entry — part 1 of the block updates the push

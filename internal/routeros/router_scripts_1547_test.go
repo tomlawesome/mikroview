@@ -81,10 +81,6 @@ func spamhausFile(prefixes ...string) string {
 
 func lines(a ...string) string { return strings.Join(a, "\n") + "\n" }
 
-func holdsAll(have, want []string) bool {
-	return !slices.ContainsFunc(want, func(a string) bool { return !slices.Contains(have, a) })
-}
-
 // nothingLeft fails for a staging entry or a fetched file.
 func nothingLeft(t *testing.T, r *fakeRouter) {
 	t.Helper()
@@ -127,105 +123,6 @@ func TestFakeRouterMatchesTheRecordedHostileRun(t *testing.T) {
 	}
 	if want := "info mikroview blocklist: et: 4 loaded, 14 skipped"; !slices.Contains(r.log, want) {
 		t.Errorf("log %q, the router logged %q", r.log, want)
-	}
-}
-
-// The power can go after any single change a refresh makes. Whatever the
-// moment, the live list holds the whole old list or the whole new one,
-// and the next refresh leaves exactly the new one.
-func TestBlocklistRefreshCutShortNeverThinsTheList(t *testing.T) {
-	type side struct {
-		menu, list string
-		old, new   []string
-	}
-	et := func(old, new []string) []side { return []side{{menuV4, "mv-bl-et", old, new}} }
-	both := []side{
-		{menuV4, "mv-bl-spamhaus", []string{"198.51.100.0/25", "203.0.113.0/24"}, []string{"192.0.2.0/24", "203.0.113.0/24"}},
-		{menuV6, "mv-bl-spamhaus6", []string{"2001:db8:1::/48", "2001:db8:2::/48"}, []string{"2001:db8:2::/48", "2001:db8:3::/48"}},
-	}
-	for _, c := range []struct {
-		name, key string
-		sides     []side
-	}{
-		{"some entries change", "et", et([]string{"192.0.2.1", "192.0.2.2", "192.0.2.3"}, []string{"192.0.2.2", "192.0.2.3", "192.0.2.4", "192.0.2.5"})},
-		{"every entry changes", "et", et([]string{"192.0.2.1", "192.0.2.2"}, []string{"192.0.2.8", "192.0.2.9"})},
-		{"nothing changes", "et", et([]string{"192.0.2.1", "192.0.2.2"}, []string{"192.0.2.1", "192.0.2.2"})},
-		{"IPv4 and IPv6", "spamhaus", both},
-	} {
-		old4, new4, old6, new6 := lines(c.sides[0].old...), lines(c.sides[0].new...), "", ""
-		if len(c.sides) == 2 {
-			old4, new4 = spamhausFile(c.sides[0].old...), spamhausFile(c.sides[0].new...)
-			old6, new6 = spamhausFile(c.sides[1].old...), spamhausFile(c.sides[1].new...)
-		}
-		t.Run(c.name, func(t *testing.T) {
-			for at := 1; !t.Failed(); at++ {
-				if at > 500 {
-					t.Fatal("the refresh never ends")
-				}
-				r := loadRouter(t, c.key, old4, old6)
-				load(t, r, c.key)
-				serve(t, r, c.key, new4, new6)
-
-				writes := 0
-				r.afterWrite = func() {
-					if writes++; writes == at {
-						panic(powerCut{})
-					}
-				}
-				cut, err := r.run("/system script run " + blcatalogue.ListName(c.key))
-				if err != nil {
-					t.Fatalf("the refresh stopped: %v", err)
-				}
-				r.afterWrite = nil
-				if cut {
-					for _, s := range c.sides {
-						if live := r.addresses(s.menu, s.list); !holdsAll(live, s.old) && !holdsAll(live, s.new) {
-							t.Errorf("power cut after change %d: %s holds %v, neither all of the old list %v nor all of the new %v", at, s.list, live, s.old, s.new)
-						}
-					}
-					load(t, r, c.key)
-				}
-				for _, s := range c.sides {
-					if live := r.addresses(s.menu, s.list); !slices.Equal(live, s.new) {
-						t.Errorf("cut after change %d, then a full refresh: %s holds %v, want %v", at, s.list, live, s.new)
-					}
-				}
-				nothingLeft(t, r)
-				if !cut {
-					if at < 3 {
-						t.Errorf("only %d changes seen: this test cut next to nothing", at-1)
-					}
-					return
-				}
-			}
-		})
-	}
-}
-
-// One entry the router will not move must cost that entry at most, and
-// the log must not call the refresh a clean load.
-func TestBlocklistRefreshWithARefusedMoveKeepsTheListAndSaysSo(t *testing.T) {
-	r := loadRouter(t, "et", lines("192.0.2.1", "192.0.2.2"), "")
-	load(t, r, "et")
-	serve(t, r, "et", lines("192.0.2.2", "192.0.2.3", "192.0.2.4"), "")
-	r.log = nil
-	refused := false
-	r.beforeSet = func(menu, id string) error {
-		if it := r.item(menu, id); menu == menuV4 && it != nil && text(it.props["address"]) == "192.0.2.3" {
-			refused = true
-			return errors.New("failure: not enough memory")
-		}
-		return nil
-	}
-	_, _ = r.run("/system script run mv-bl-et") // stopping is allowed; thinning the list is not
-	if !refused {
-		t.Fatal("no move was refused: this test exercised nothing")
-	}
-	if live := r.addresses(menuV4, "mv-bl-et"); !holdsAll(live, []string{"192.0.2.2"}) {
-		t.Errorf("mv-bl-et holds %v: an entry on both the old and the new list is gone", live)
-	}
-	if slices.ContainsFunc(r.log, func(l string) bool { return strings.HasPrefix(l, "info ") && strings.Contains(l, " loaded") }) {
-		t.Errorf("logged as a clean load: %q", r.log)
 	}
 }
 

@@ -23,9 +23,14 @@ import (
 //     that is not an address or prefix, anything wider than /8 (IPv4) or
 //     /16 (IPv6) as a corrupted line, and anything that overlaps private,
 //     loopback, link-local or multicast space; add the rest to -next.
-//  4. Only if at least one entry went in: remove the live list and
-//     rename -next onto it (the swap internal/droplist/rsc.go makes). An
-//     empty load is a failure, and yesterday's list stands.
+//     The file's size is checked before any read, and entries are counted
+//     as they are added: over 1 MiB, or over 15,000 entries, stops the
+//     load, removes -next and leaves the live list as it was, with one
+//     warning saying which limit it was (#1547).
+//  4. Only if at least one entry went in, and neither limit was passed:
+//     remove the live list and rename -next onto it (the swap
+//     internal/droplist/rsc.go makes). An empty load is a failure, and
+//     yesterday's list stands.
 //  5. Remove the fetched file: the counts the ledger shows come from the
 //     address list, so the file need not hold flash (BUILD.md,
 //     Decisions).
@@ -125,6 +130,7 @@ func loadSection(l blcatalogue.List, url, family, list string) string {
 	}
 	code.step(fmt.Sprintf(":onerror e in={ %s } do={ %s }", add, code.reject(true)))
 	code.step(":set n ($n + 1)")
+	code.step(`:if ($n > 15000) do={ :set over "the file holds over 15,000 entries" }`)
 
 	locals := `      :local a ""; :local cmt ""; :local ip; :local len 0; :local bad false`
 
@@ -143,13 +149,15 @@ func loadSection(l blcatalogue.List, url, family, list string) string {
   :local carry ""
   :local n 0
   :local skipped 0
-  :while ($off < $size) do={
+  :local over ""
+  :if ($size > 1048576) do={ :set over "the file is over 1 MiB ($size bytes)" }
+  :while (($off < $size) && ([:len $over] = 0)) do={
     :local buf ($carry . ([/file read file=$blFile offset=$off chunk-size=32768 as-value]->"data"))
     :set off ($off + 32768)
     :if ($off >= $size) do={ :set buf ($buf . "\n") }
     :local pos 0
     :local nl [:find $buf "\n" -1]
-    :while ([:typeof $nl] = "num") do={
+    :while (([:typeof $nl] = "num") && ([:len $over] = 0)) do={
       :local line [:pick $buf $pos $nl]
       :set pos ($nl + 1)
       :set nl [:find $buf "\n" $nl]
@@ -158,13 +166,18 @@ func loadSection(l blcatalogue.List, url, family, list string) string {
     }
     :set carry [:pick $buf $pos [:len $buf]]
   }
-  :if ($n > 0) do={
-    %[5]s remove [find list=$blList]
-    %[5]s set [find list=$blNext] list=$blList
-    :log info "mikroview blocklist: %[4]s: $n loaded, $skipped skipped"
-  } else={
+  :if ([:len $over] > 0) do={
     %[5]s remove [find list=$blNext]
-    :log warning "mikroview blocklist: %[4]s: nothing could be read from the file; the list stands as it was"
+    :log warning "mikroview blocklist: %[4]s: $over; the list stands as it was"
+  } else={
+    :if ($n > 0) do={
+      %[5]s remove [find list=$blList]
+      %[5]s set [find list=$blNext] list=$blList
+      :log info "mikroview blocklist: %[4]s: $n loaded, $skipped skipped"
+    } else={
+      %[5]s remove [find list=$blNext]
+      :log warning "mikroview blocklist: %[4]s: nothing could be read from the file; the list stands as it was"
+    }
   }
 }
 :onerror e in={ /file remove [find name=$blFile] } do={ }
