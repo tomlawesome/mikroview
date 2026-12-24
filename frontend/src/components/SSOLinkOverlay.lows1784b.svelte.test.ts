@@ -115,6 +115,18 @@ describe.each(closers)('closing with %s while the request runs (#1784 L11)', (_n
   })
 })
 
+describe('the dialog removed while the request runs, as signing out does (#1784 L11)', () => {
+  it('a url answered afterwards sends the browser nowhere', async () => {
+    const answer = hold()
+    const { unmount } = render(SSOLinkOverlay)
+    await startRequest()
+    unmount()
+    answer({ url: 'https://idp.example/authorize' })
+    await settle()
+    expect(location.href).toBe('')
+  })
+})
+
 describe('the cancel button while the request runs (#1784 L11)', () => {
   it('is usable, so closing is possible there', async () => {
     hold()

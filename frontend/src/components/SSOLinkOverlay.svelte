@@ -18,7 +18,7 @@
   // dialog: what is gained, not what is destroyed. Warning somebody
   // about a deletion that will not happen is how real warnings stop
   // being read.
-  import { tick } from 'svelte'
+  import { onDestroy, tick } from 'svelte'
   import { trapFocus } from '../lib/focusTrap'
   import { authState } from '../lib/auth.svelte'
   import { startSSOLink } from '../lib/api'
@@ -47,8 +47,10 @@
 
   // Which request the dialog is waiting for. Closing moves it on, so an
   // answer that comes after that sends nobody anywhere and touches nothing in
-  // the dialog opened next. Not reactive: only confirm() reads it.
+  // the dialog opened next. So does being removed, as signing out does. Not
+  // reactive: only confirm() reads it.
   let attempt = 0
+  onDestroy(() => attempt++)
 
   function close() {
     attempt++
