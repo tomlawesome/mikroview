@@ -37,23 +37,12 @@
       "license": "MIT",
       "source": "https://github.com/actions/attest",
       "locations": [
+        ".github/workflows/live-check-image.yml",
         ".github/workflows/publish-from-gitlab.yml",
         ".github/workflows/release-on-tag.yml"
       ],
-      "reviewedOn": "2026-11-15",
-      "reviewBy": "2027-01-15"
-    },
-    {
-      "name": "actions/attest-build-provenance",
-      "commit": "4d101475d8b20a2381f78447822ac1eab6504dd8",
-      "version": "v4.2.2",
-      "license": "MIT",
-      "source": "https://github.com/actions/attest-build-provenance",
-      "locations": [
-        ".github/workflows/live-check-image.yml"
-      ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "actions/checkout",
