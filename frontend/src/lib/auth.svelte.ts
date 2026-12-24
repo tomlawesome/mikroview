@@ -407,6 +407,13 @@ class AuthState {
     }
   }
 
+  // #1547: check() for a caller that knows the person is signed in and
+  // must not sign them out over one failed read. Throws what
+  // fetchAuthSession throws and leaves everything here as it was.
+  async reread() {
+    this.apply(await fetchAuthSession());
+  }
+
   // #1362: no longer private -- api.ts's forced-auth-gate handler
   // (registered below) calls this straight off a fresh
   // GET /api/auth/session the moment a 403 comes back carrying that
