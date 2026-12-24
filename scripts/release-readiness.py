@@ -406,85 +406,19 @@ def check_go_toolchain(c):
 
 
 def check_release_record(c):
+    # The record's other rules (version, guide blob, steps, sign-off) are read by
+    # the shared release-record job on the merge requests into preview and main
+    # (ai/agent-infra#261, #1815). Only what other checks depend on stays here.
     v = c.need_version()
     path = f"docs/releases/v{v}.md"
     rec = c.show(path)
     if rec is None:
         raise Fail(f"{path} does not exist -- copy docs/releases/TEMPLATE.md to {path} and fill it in "
                    "(docs/releasing.md step 4)")
-    guide = c.show("docs/releasing.md")
-    if guide is None:
-        raise CouldNot("docs/releasing.md is missing at the source commit")
-    blob = git("rev-parse", f"{c.sha}:docs/releasing.md").strip()
-    lines = [ln.strip() for ln in rec.splitlines()]
-    blob_p, sign_p, other_p = [], [], []
-
-    def field(name):
-        for ln in lines:
-            m = re.fullmatch(rf"{re.escape(name)}:\s*(.*)", ln)
-            if m:
-                return m.group(1).strip()
-        return None
-
-    if field("version") != "v" + v:
-        other_p.append(f"version: is not v{v}")
-    if field("guide-blob") != blob:
-        blob_p.append(f"guide-blob: is not the guide's blob {blob[:12]}")
-    if not field("guide-commit"):
-        other_p.append("guide-commit: is missing")
-    if not re.fullmatch(r"#\d+", field("promote-issue") or ""):
-        other_p.append("promote-issue: is missing or not #N")
-
-    # N: numbered steps under "What you do, in short"
-    n = 0
-    inside = False
-    for ln in guide.splitlines():
-        if ln.startswith("## "):
-            inside = ln.strip() == "## What you do, in short"
-            continue
-        if inside and re.match(r"\d+\. ", ln):
-            n += 1
-    steps = []
-    for ln in lines:
-        m = re.fullmatch(r"step\s+(\S+):\s*(.*)", ln)
-        if m:
-            steps.append((m.group(1), m.group(2)))
-    if [s[0] for s in steps] != [str(i) for i in range(1, n + 1)]:
-        other_p.append(f"step lines are not exactly 1 to {n} in order")
-    for num, val in steps:
-        m = re.fullmatch(r"(done|not-needed):\s*(.*\S)", val)
-        if val == "after-merge":
-            continue
-        if not m or "<" in m.group(2) or ">" in m.group(2):
-            other_p.append(f"step {num} has no valid value (done: / not-needed: with text, "
-                           "no < or >, or after-merge)")
-
-    commit = git("log", "-1", "--format=%H", c.sha, "--", path).strip()
-    author = git("log", "-1", "--format=%an", c.sha, "--", path).strip()
-    trailers = [t.strip() for t in git(
-        "log", "-1", "--format=%(trailers:key=Signed-off-by,valueonly)", commit).splitlines()
-        if t.strip()]
-    name = field("Signed-off-by")
-    if name is None:
-        sign_p.append("no Signed-off-by: line")
-    else:
-        if not name or re.search(r"[@<>]", name):
-            sign_p.append(f"the Signed-off-by name '{name}' must be a name only")
-        elif name != author:
-            sign_p.append(f"the Signed-off-by name '{name}' differs from the commit author '{author}'")
-        elif name not in trailers:
-            sign_p.append("the record's last commit has no matching Signed-off-by trailer")
-    problems = blob_p + sign_p + other_p
-    if problems:
-        if blob_p:
-            fix = "guide changed; re-read docs/releasing.md and write a new record"
-        elif sign_p:
-            fix = ('commit the record with git commit --trailer "Signed-off-by: <your name>", '
-                   'the name only, and do not squash its merge request')
-        else:
-            fix = 'fix the record to match docs/releasing.md "The signed release record"'
-        raise Fail("{} -- {}".format("; ".join(problems), fix))
-    return f"{path} is complete and signed by {name}"
+    if not re.search(r"^promote-issue:[ \t]*#\d+[ \t]*$", rec, re.MULTILINE):
+        raise Fail(f"{path} has no 'promote-issue: #N' line -- add a line 'promote-issue: #N' naming "
+                   "the promote issue (docs/releasing.md, The signed release record)")
+    return f"{path} names its promote issue; the release-record job checks the rest of the record"
 
 
 CHECKS = [

@@ -249,32 +249,23 @@ Both legs run all twelve. Where a check reads differently per leg it says so.
 
 ### 12. `release-record`
 
-- Reads: `docs/releases/v<version>.md`; `docs/releasing.md`; the last commit
-  that changed the record (`git log -1 --format=%H <source> --
-  docs/releases/v<version>.md`), its author name and its `Signed-off-by`
-  trailers (`git log -1 --format='%(trailers:key=Signed-off-by,valueonly)'`).
-- Passes, all of:
+Most of the record's rules moved to the shared `release-record` job from
+ai/agent-infra (#261, #1815), which runs on the merge requests into `preview`
+and `main`. This check keeps the two rules other checks depend on.
+
+- Reads: `docs/releases/v<version>.md` at the source commit.
+- Passes, both of:
   - the file exists;
-  - `version:` is `v<version>`;
-  - `guide-blob:` equals `git rev-parse <source>:docs/releasing.md`;
-  - `guide-commit:` and `promote-issue:` (`#<digits>`) are present;
-  - its `step N:` lines are exactly 1 to N in order, N being the number of
-    numbered steps in the guide's "What you do, in short" section (lines
-    starting `<digits>. ` at column 0 between that heading and the next `## `);
-  - each step's value is `done: <text>`, `not-needed: <text>` or
-    `after-merge`, the text non-empty and without `<` or `>`;
-  - a `Signed-off-by: <name>` line whose name has no `@`, `<` or `>`, equals
-    the commit's author name, and is one of that commit's `Signed-off-by`
-    trailers.
-- Fails: any of these. One FAIL line names every problem found.
-- Message: `FAIL: release-record: {problems} -- {fix}`, where `{fix}` is the
-  first that applies:
+  - it has a line `promote-issue: #<digits>` at column 0 (check 9 reads it).
+- Fails: either is not so.
+- Message: `FAIL: release-record: {problem} -- {fix}`, where the fix is:
   - missing: `copy docs/releases/TEMPLATE.md to docs/releases/v{version}.md and fill it in (docs/releasing.md step 4)`
-  - guide-blob differs: `guide changed; re-read docs/releasing.md and write a new record`
-  - unsigned or the name differs: `commit the record with git commit --trailer "Signed-off-by: <your name>", the name only, and do not squash its merge request`
-  - otherwise: `fix the record to match docs/releasing.md "The signed release record"`
-- Past failure: none; it is new with #1504. On the `main` leg it reads the
-  same record from `preview`, as the promotion into `main` changes no file.
+  - no promote line: `add a line 'promote-issue: #N' naming the promote issue (docs/releasing.md, The signed release record)`
+- Ok message: `docs/releases/v{version}.md names its promote issue; the release-record job checks the rest of the record`.
+  It does not say the record is complete or signed: this check no longer
+  reads the version, the guide blob, the step lines or the sign-off.
+- Past failure: none. On the `main` leg it reads the same record from
+  `preview`, as the promotion into `main` changes no file.
 
 ## Which past failures it covers
 

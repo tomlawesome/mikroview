@@ -42,6 +42,20 @@ include:
   - project: ai/agent-infra
     ref: 7430d171259104c4623040c2360699585d601bf5  # private-details/v4
     file: scripts/private-details/ci-template.yml
+  # The shared check of the signed release record (ai/agent-infra#261, #1815):
+  # job `release-record` on merge requests into preview and main. Same rule as
+  # above: the ref is a commit, and the input `sha` is the same commit: the job
+  # takes the script from it. scripts/release-readiness.test.sh fails when the
+  # two differ or the include is gone. Adopt a new version by moving both together.
+  # policy 'off': the policy job is for projects that merge release branches
+  # into dev under their own rules; this one does not use it.
+  - project: ai/agent-infra
+    ref: f1562302d231378e6d11187ae096b95a150cfda4
+    file: scripts/release-record/ci-template.yml
+    inputs:
+      sha: f1562302d231378e6d11187ae096b95a150cfda4
+      steps: 'What you do, in short'
+      policy: 'off'
   # The five Go test chunks (#1775). Jobs only; the rules and the cache they use
   # stay here (.dev_or_mr_heavy, .upgrade_fixtures_cache), reached by !reference.
   - local: /ci/chunks-jobs.yml
@@ -818,6 +832,12 @@ lint:names-guard:
     - apk add --no-cache git nodejs >/dev/null
     - !reference [.git_safe, before_script]
     - node --test scripts/names-guard.test.mjs
+
+# The shared release-record check (included above) is a git read and a shell
+# script: light lane, like the other short scanners. The template sets the
+# rest (stage, rules, image).
+release-record:
+  tags: [light]
 
 # The shared check for personal details (ai/agent-infra#32, #1460): one set of
 # rules for every project, kept on the agent host and mounted read-only into
