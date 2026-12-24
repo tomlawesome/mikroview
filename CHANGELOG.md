@@ -53,6 +53,16 @@ rewritten.
 
 ### Fixed
 
+- **A push no longer stops because a rule went while it ran** (#1547). A
+  filter rule, raw rule, address-list entry or service deleted between the
+  router listing it and reading its counters ended the whole table's push.
+  That row is now left out and the rest arrive; a row that is still there but
+  cannot be read still stops the script. The blocklist counts survive a list
+  being loaded at that moment too. Paste the push script again to pick it up.
+- **A blocklist file over 15,000 entries or 1 MiB is refused whole** (#1547).
+  The router's loader now stops, leaves the list it has, and logs which limit
+  it passed, rather than reading an oversized file to the end.
+
 - **A large background picture can be uploaded over a slow connection**
   (#1800). The server gave every request 15 seconds, which a full-size picture
   needs about 2.2 Mbit/s to meet. Uploading a background picture now gets 120
