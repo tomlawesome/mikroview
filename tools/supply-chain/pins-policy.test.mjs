@@ -26,6 +26,7 @@ import {
   extractImagePins,
   loadPolicy,
   localIncludes,
+  overdueReviews,
 } from "./pins-policy.mjs";
 import { scratchDir as makeScratchDir } from "./test-support.mjs";
 
@@ -539,5 +540,90 @@ describe("every pin of an action is compared with the policy", () => {
       }
     }
     assert.deepEqual(drift, []);
+  });
+});
+
+// #1547: a review date passing is a reminder, never a broken build.
+describe("overdueReviews", () => {
+  const policy = (actions, images = []) => ({ ciActions: actions, containerImages: images });
+
+  it("names an action whose reviewBy is before today, with that date", () => {
+    const out = overdueReviews(policy([{ name: "actions/checkout", reviewBy: "2026-11-05" }]), "2026-12-24");
+    assert.equal(out.length, 1);
+    assert.ok(out[0].includes("actions/checkout") && out[0].includes("2026-11-05"), out[0]);
+  });
+
+  it("names an overdue container image too", () => {
+    const out = overdueReviews(
+      policy([], [{ name: "Alpine tooling", reference: "alpine:3", reviewBy: "2026-01-31" }]),
+      "2026-12-24",
+    );
+    assert.equal(out.length, 1);
+    assert.ok(out[0].includes("Alpine tooling") && out[0].includes("2026-01-31"), out[0]);
+  });
+
+  it("the day itself is not overdue; the day after is", () => {
+    const p = policy([{ name: "a/b", reviewBy: "2026-12-24" }]);
+    assert.deepEqual(overdueReviews(p, "2026-12-24"), []);
+    assert.deepEqual(overdueReviews(p, "2026-12-23"), []);
+    assert.equal(overdueReviews(p, "2026-12-25").length, 1);
+  });
+
+  it("returns one string per overdue entry and none for entries not yet due", () => {
+    const out = overdueReviews(
+      policy(
+        [
+          { name: "a/old", reviewBy: "2026-01-01" },
+          { name: "a/fresh", reviewBy: "2027-01-01" },
+        ],
+        [{ name: "img-old", reviewBy: "2025-06-30" }],
+      ),
+      "2026-12-24",
+    );
+    assert.equal(out.length, 2);
+    assert.ok(out.some((m) => m.includes("a/old")));
+    assert.ok(out.some((m) => m.includes("img-old")));
+    assert.ok(!out.some((m) => m.includes("a/fresh")));
+  });
+
+  it("returns one string for an entry with no reviewBy, or one that is not a real date", () => {
+    for (const reviewBy of [undefined, "", "soon", "2026-13-01", "2026-02-30", "2026-1-5", 20261105]) {
+      const out = overdueReviews(policy([{ name: "a/odd", reviewBy }]), "2026-12-24");
+      assert.equal(out.length, 1, `reviewBy ${JSON.stringify(reviewBy)}`);
+      assert.ok(out[0].includes("a/odd"), out[0]);
+    }
+  });
+
+  it("returns nothing for a policy with nothing overdue", () => {
+    assert.deepEqual(overdueReviews(policy([{ name: "a/b", reviewBy: "2999-01-01" }]), "2026-12-24"), []);
+  });
+});
+
+describe("pins-policy.mjs as a command: an overdue review warns and does not fail", () => {
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+  const withDates = (pick) => {
+    const policy = JSON.parse(readFileSync(join(repoRoot, "supply-chain/pins-policy.json"), "utf8"));
+    policy.ciActions.forEach((entry, i) => (entry.reviewBy = pick(entry, i)));
+    policy.containerImages.forEach((entry) => (entry.reviewBy = "2999-01-01"));
+    const path = join(scratchDir(), "policy.json");
+    writeFileSync(path, JSON.stringify(policy), "utf8");
+    return path;
+  };
+  const run = (path) =>
+    spawnSync(process.execPath, ["tools/supply-chain/pins-policy.mjs", path], { cwd: repoRoot, encoding: "utf8" });
+
+  it("prints a WARNING: line on stderr naming the entry, and exits 0", () => {
+    const path = withDates((_, i) => (i === 0 ? "2000-01-01" : "2999-01-01"));
+    const first = JSON.parse(readFileSync(path, "utf8")).ciActions[0].name;
+    const r = run(path);
+    assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, /^WARNING:/m);
+    assert.ok(r.stderr.includes(first) && r.stderr.includes("2000-01-01"), r.stderr);
+  });
+
+  it("prints no WARNING: when nothing is overdue", () => {
+    const r = run(withDates(() => "2999-01-01"));
+    assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+    assert.doesNotMatch(r.stderr, /WARNING:/);
   });
 });

@@ -200,3 +200,67 @@ describe('a pan during the stop zoom keeps the zoom target (#1625)', () => {
     expect(c.cam.S).toBeCloseTo(STOP_HEIGHT.district, 6)
   })
 })
+
+// #1547: the .city element says whether the camera is moving, for anything
+// that waits on it. Frames are stepped by hand, never waited for.
+describe('data-camera says whether the camera is moving (#1547)', () => {
+  const cameraOf = (c: HTMLElement) => c.querySelector('.city')?.getAttribute('data-camera')
+
+  it('is still at rest, moving from the moment a move is asked for, still on the frame that draws its end', async () => {
+    const c = camera()
+    const r = render(City, { props: { stop: 'district', ground, onCameraChange: c.onCameraChange } })
+    flushSync()
+    expect(cameraOf(r.container)).toBe('still')
+    await r.rerender({ stop: 'street', ground, onCameraChange: c.onCameraChange })
+    flushSync()
+    expect(cameraOf(r.container)).toBe('moving') // before any frame has run
+    runFrame(300)
+    expect(cameraOf(r.container)).toBe('moving')
+    runFrame(100)
+    expect(c.cam.S).toBeLessThan(STOP_HEIGHT.street) // 400 ms of 620: not yet the end
+    expect(cameraOf(r.container)).toBe('moving')
+    runFrame(300) // past the end: this frame draws it
+    expect(c.cam.S).toBeCloseTo(STOP_HEIGHT.street, 6)
+    expect(cameraOf(r.container)).toBe('still')
+  })
+
+  it('is still straight away under reduced motion', async () => {
+    matchMedia(true)
+    const c = camera()
+    const r = render(City, { props: { stop: 'district', ground, onCameraChange: c.onCameraChange } })
+    flushSync()
+    await r.rerender({ stop: 'street', ground, onCameraChange: c.onCameraChange })
+    flushSync()
+    expect(c.cam.S).toBeCloseTo(STOP_HEIGHT.street, 6)
+    expect(cameraOf(r.container)).toBe('still')
+  })
+
+  it('a drag that interrupts a move makes it still', async () => {
+    const { container } = await midZoom()
+    expect(cameraOf(container)).toBe('moving')
+    const svg = container.querySelector('svg') as unknown as EventTarget
+    ;(svg as unknown as { setPointerCapture: () => void }).setPointerCapture = () => {}
+    svg.dispatchEvent(new PointerEvent('pointerdown', { clientX: 0, clientY: 0, button: 0, pointerId: 1, bubbles: true }))
+    svg.dispatchEvent(new PointerEvent('pointermove', { clientX: 80, clientY: 50, pointerId: 1, bubbles: true }))
+    flushSync()
+    expect(cameraOf(container)).toBe('still')
+  })
+
+  it('a pinch that interrupts a move makes it still', async () => {
+    const { container } = await midZoom()
+    expect(cameraOf(container)).toBe('moving')
+    const svg = container.querySelector('svg') as SVGSVGElement
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1400, height: 700, right: 1400, bottom: 700, x: 0, y: 0 }) as DOMRect
+    svg.setPointerCapture = () => {}
+    svg.releasePointerCapture = () => {}
+    const ptr = (type: string, id: number, x: number, primary: boolean) => {
+      svg.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: primary, clientX: x, clientY: 350, button: 0, bubbles: true, cancelable: true }))
+      flushSync()
+    }
+    ptr('pointerdown', 1, 600, true)
+    ptr('pointerdown', 2, 800, false)
+    ptr('pointermove', 1, 550, true)
+    ptr('pointermove', 2, 850, false)
+    expect(cameraOf(container)).toBe('still')
+  })
+})
