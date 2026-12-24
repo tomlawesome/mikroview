@@ -197,14 +197,34 @@ export async function launchBrowser() {
   }
 }
 
-let failed = false
+let failed = 0
 let browser
 
 /** check records a failure without aborting, so one run reports everything. */
 export function check(ok, message) {
   console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${message}`)
-  if (!ok) failed = true
+  if (!ok) failed++
 }
+
+/** reportCrashedTab says whether an error, or one it was caused by, means the browser tab died. */
+export function reportCrashedTab(error) {
+  const seen = new Set()
+  for (let e = error; e && !seen.has(e); e = e.cause) {
+    seen.add(e)
+    if (/(target|page) crashed/i.test(String(e.message ?? ''))) return true
+  }
+  return false
+}
+
+// A dead tab is not a failed check, so a script that ends on one says so and
+// exits 3 (ai/glass#33). The monitor event only looks: any other error goes on
+// to Node's own handling, stack trace and exit code 1.
+process.on('uncaughtExceptionMonitor', (error) => {
+  if (!reportCrashedTab(error)) return
+  const why = failed ? `${failed} ${failed === 1 ? 'check' : 'checks'} had already failed` : 'this is not a failed check'
+  console.log(`RESULT: FAIL (the browser tab crashed; ${why})`)
+  process.exit(3)
+})
 
 /**
  * ENV_SCRIPT is the harness driving the instance under test.
