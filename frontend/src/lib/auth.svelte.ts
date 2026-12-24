@@ -414,6 +414,17 @@ class AuthState {
     this.apply(await fetchAuthSession());
   }
 
+  // #1547: a sign-in method was just turned on, and the read that would
+  // have said so failed. Lets go of the hold it satisfies; the server still
+  // refuses anything it is holding, and its 403 brings the door back.
+  factorAdded(kind: "totp" | "passkey") {
+    this.mustEnrolSecondFactor = false;
+    this.passwordFresh = false;
+    if (kind === "passkey") this.mustEnrolPasskey = false;
+    this.state = this.mustEnrolPasskey ? "must-enrol-passkey" : "authenticated";
+    if (this.state === "authenticated" && !serverModeState.setupOnly) void preferencesState.ensureLoaded();
+  }
+
   // #1362: no longer private -- api.ts's forced-auth-gate handler
   // (registered below) calls this straight off a fresh
   // GET /api/auth/session the moment a 403 comes back carrying that

@@ -452,9 +452,36 @@ export function diffPolicy(policy, { actionPins, imagePins }) {
   return problems;
 }
 
+/**
+ * The entries whose review is overdue: reviewBy before `today`
+ * ("YYYY-MM-DD"), missing, or not a date (#1547). Reported as a warning and
+ * never a failure, so that no build breaks because a day went by.
+ */
+export function overdueReviews(policy, today) {
+  const overdue = [];
+  for (const entry of [...policy.ciActions, ...policy.containerImages]) {
+    const by = entry.reviewBy;
+    if (!isDate(by)) overdue.push(`${entry.name}: reviewBy is not a date (${by ?? "missing"})`);
+    else if (by < today) overdue.push(`${entry.name}: review was due by ${by}`);
+  }
+  return overdue;
+}
+
+function isDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
+}
+
 function runCli() {
   const policyPath = process.argv[2] ?? "supply-chain/pins-policy.json";
   const policy = loadPolicy(policyPath);
+  const overdue = overdueReviews(policy, new Date().toISOString().slice(0, 10));
+  if (overdue.length > 0) {
+    process.stderr.write(
+      `WARNING: ${overdue.length} pin review(s) overdue:\n` + overdue.map((o) => `  - ${o}\n`).join(""),
+    );
+  }
   const { actionPins, imagePins, goVersionPins, goChecksumInputs } = collectRepositoryPins();
   const problems = [
     ...diffPolicy(policy, { actionPins, imagePins }),
