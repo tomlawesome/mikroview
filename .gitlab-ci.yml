@@ -42,6 +42,21 @@ include:
   - project: ai/agent-infra
     ref: 7430d171259104c4623040c2360699585d601bf5  # private-details/v4
     file: scripts/private-details/ci-template.yml
+  # The shared check of the signed release record (ai/agent-infra#261, #1815):
+  # job `release-record` on the merge request into preview. Same rule as
+  # above: the ref is a commit, and the input `sha` is the same commit: the job
+  # takes the script from it. scripts/release-readiness.test.sh fails when the
+  # two, or the one docs/releasing.md names, differ, or the include is gone. Adopt
+  # a new version by moving all three together.
+  # policy 'off': the policy job is for projects that merge release branches
+  # into dev under their own rules; this one does not use it.
+  - project: ai/agent-infra
+    ref: f1562302d231378e6d11187ae096b95a150cfda4
+    file: scripts/release-record/ci-template.yml
+    inputs:
+      sha: f1562302d231378e6d11187ae096b95a150cfda4
+      steps: 'What you do, in short'
+      policy: 'off'
   # The five Go test chunks (#1775). Jobs only; the rules and the cache they use
   # stay here (.dev_or_mr_heavy, .upgrade_fixtures_cache), reached by !reference.
   - local: /ci/chunks-jobs.yml
@@ -375,20 +390,6 @@ workflow:
     - if: $CI_COMMIT_BRANCH == "dev"
       exists: ["frontend/package.json"]
 
-# Every job that shells out to git needs this. `go build` stamps VCS metadata
-# by running git, and git refuses a repository owned by another user unless it
-# is marked safe — which failed the whole lint stage with nothing but
-# "error obtaining VCS status: exit status 128" to go on (#908).
-#
-# The likely owner mismatch is our own doing: the Go chunks chown $CI_PROJECT_DIR
-# to ci-test, and the runner reuses its build directory between pipelines, so a
-# later job running as root meets a checkout owned by uid 10001. The chunks now
-# hand ownership back, but marking the directory safe is the durable half —
-# it costs nothing and does not depend on that cleanup having run.
-#
-# The check below exists because the Go wrapper swallows git's actual message.
-# If git is still unusable, fail here with the real error rather than three
-# stages later with a riddle.
 # Batch intake (ai/agent-infra#114, decision 60a): heavy jobs skip an MR into
 # batch-a/batch-b; the full pipeline runs once, on batch to dev.
 .dev_or_mr_heavy: &dev_or_mr_heavy
@@ -424,6 +425,20 @@ workflow:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "preview"'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG =~ /^v[0-9]/'
 
+# Every job that shells out to git needs this. `go build` stamps VCS metadata
+# by running git, and git refuses a repository owned by another user unless it
+# is marked safe — which failed the whole lint stage with nothing but
+# "error obtaining VCS status: exit status 128" to go on (#908).
+#
+# The likely owner mismatch is our own doing: the Go chunks chown $CI_PROJECT_DIR
+# to ci-test, and the runner reuses its build directory between pipelines, so a
+# later job running as root meets a checkout owned by uid 10001. The chunks now
+# hand ownership back, but marking the directory safe is the durable half —
+# it costs nothing and does not depend on that cleanup having run.
+#
+# The check below exists because the Go wrapper swallows git's actual message.
+# If git is still unusable, fail here with the real error rather than three
+# stages later with a riddle.
 .git_safe: &git_safe
   before_script:
     - git config --global --add safe.directory "$CI_PROJECT_DIR"
@@ -819,6 +834,12 @@ lint:names-guard:
     - !reference [.git_safe, before_script]
     - node --test scripts/names-guard.test.mjs
 
+# The shared release-record check (included above) is a git read and a shell
+# script: light lane, like the other short scanners. The template sets the
+# rest (stage, rules, image).
+release-record:
+  tags: [light]
+
 # The shared check for personal details (ai/agent-infra#32, #1460): one set of
 # rules for every project, kept on the agent host and mounted read-only into
 # the job (/etc/private-details/rules.toml); no project carries its own copy.
@@ -971,7 +992,7 @@ lint:go:
 lint:pack-lock:
   stage: lint
   tags: [light]
-  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+  image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
   needs:
     - {job: release_readiness, optional: true}
   <<: *dev_or_mr_code_frontend
@@ -987,9 +1008,11 @@ lint:frontend:
     - {job: release_readiness, optional: true}
   # Light lane (#949): svelte-check and a few node:test files fit in 2 GB.
   tags: [light]
-  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+  image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
   <<: [*dev_or_mr_code_frontend, *npm_cache]
   script:
+    # git: a guard below asks it which files are tracked.
+    - apk add --no-cache git
     # The CHR watch suites (scripts/chr-watch) and #1066's reuse gate have
     # node:test suites that no other job runs, so they run here.
     - node --test scripts/chr-watch/*.test.js scripts/ci-reuse-inputs.test.js scripts/ci-reuse-gate.test.js
@@ -1004,6 +1027,10 @@ lint:frontend:
     # need it are left out of the type check (tsconfig.app.nopack.json),
     # as vitest.config.ts leaves them out of the run; check:svelte picks.
     - npm run check:svelte
+    # #1804: test:frontend runs the guards too, but not on a merge into a
+    # batch, so a broken guard was first seen when the batch went to dev.
+    # The timeout is the one test:frontend gives them (#1555).
+    - npx vitest run guards --testTimeout=20000
 
 # The approved scanners (#1462, #1463; owner answer 13, 2026-11-15), all
 # CI-only and never shipped: shellcheck (GPL-3.0), golangci-lint (GPL-3.0),
@@ -1092,7 +1119,7 @@ lint:knip:
   # report-only: findings here are not worth blocking a release (owner, 2026-12-18)
   allow_failure: true
   extends: .lint_report
-  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+  image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
   <<: [*dev_or_mr_code_frontend, *npm_cache]
   # findings reached zero (#1463); report-only again since 2026-12-18, see above
   script:
@@ -1125,7 +1152,7 @@ lint:jscpd:
   allow_failure:
     exit_codes: [3]
   extends: .lint_report
-  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+  image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
   <<: [*dev_or_mr_code_frontend, *npm_cache]
   script:
     - cd frontend
@@ -1164,7 +1191,7 @@ lint:supply-chain-pins:
     - {job: release_readiness, optional: true}
   # Light lane (#949): reads files and a policy; installs only bash and git.
   tags: [light]
-  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+  image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
   <<: *dev_or_mr_code
   script:
     # #711: every action SHA and image tag CI uses must be in
@@ -1239,7 +1266,7 @@ test:go-docs:
   <<: *git_safe
   variables:
     DOCS_TEST_PACKAGES: ". ./internal/api ./internal/authe2e ./internal/config ./internal/routeros ./internal/routeros/export"
-    DOCS_TEST_RUN: "^(TestCACertDocRowDoesNotExcludeTLSDisabled|TestDockerfileShipsTheMigrationMountPoint|TestDocsSpellForceWithOneDash1542|TestInstallDocComposeConfigIsOptional|TestRestoreWithoutForceAdvisesCopyingTheDataDirectoryFirst|TestBearerTokenRouteListMatchesReadOnlyRoutes|TestEveryRegisteredRouteIsInTheAPIReference|TestOpenAPIDescribesTheSignInTokenAndCARoutes|TestOpenAPIDescriptionIsOpenAPI31|TestOpenAPIDescriptionMatchesTheRouteTable|TestOpenAPIErrorResponseIsProblemJSON|TestOpenAPIExternalOperationsAreComplete|TestOpenAPISignInAndTokenErrorsAreProblemJSON|TestAdminPasskeyRequiredWithoutAPublicURLIsRefusedAtValidation|TestNoKeyRefusesStartUpWithACFGCodeAndHowToMountOne|TestEveryEnvOverrideIsDocumented|TestEveryProblemCodeIsDocumented|TestMissingSettingsDescriptionsAreInTheConfigurationReference|TestUpgradeNotesTableInConfigurationReference|TestDocBackupScriptIsOneLine|TestDocBlocklistPushBlocksMatchGenerators|TestDocCarriesTheWrappedBlocksNewLines|TestDocHandEscapeRuleMatchesGenerators|TestDocSchedulerAndRuleBlocksMatchGenerators|TestDocsStateTheMinimumRouterOS|TestSetupDocAddsAreAllGuarded|TestRedactMvPushScriptFromDocs1633|TestRulesVersionPinsTheSecretRuleReclean1633)$"
+    DOCS_TEST_RUN: "^(TestCACertDocRowDoesNotExcludeTLSDisabled|TestDockerfileShipsTheMigrationMountPoint|TestDocsSpellForceWithOneDash1542|TestInstallDocComposeConfigIsOptional|TestRestoreWithoutForceAdvisesCopyingTheDataDirectoryFirst|TestBearerTokenRouteListMatchesReadOnlyRoutes|TestEveryRegisteredRouteIsInTheAPIReference|TestOpenAPIDescribesTheSignInTokenAndCARoutes|TestOpenAPIDescriptionIsOpenAPI31|TestOpenAPIDescriptionMatchesTheRouteTable|TestOpenAPIErrorResponseIsProblemJSON|TestOpenAPIExternalOperationsAreComplete|TestOpenAPISignInAndTokenErrorsAreProblemJSON|TestAdminPasskeyRequiredWithoutAPublicURLIsRefusedAtValidation|TestNoKeyRefusesStartUpWithACFGCodeAndHowToMountOne|TestEveryEnvOverrideIsDocumented|TestEveryProblemCodeIsDocumented|TestMissingSettingsDescriptionsAreInTheConfigurationReference|TestSecretFileSettingsAreDocumented1809|TestUpgradeNotesTableInConfigurationReference|TestDocBackupScriptIsOneLine|TestDocBlocklistPushBlocksMatchGenerators|TestDocCarriesTheWrappedBlocksNewLines|TestDocHandEscapeRuleMatchesGenerators|TestDocSchedulerAndRuleBlocksMatchGenerators|TestDocsStateTheMinimumRouterOS|TestSetupDocAddsAreAllGuarded|TestRedactMvPushScriptFromDocs1633|TestRulesVersionPinsTheSecretRuleReclean1633)$"
   rules:
     - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
@@ -1258,7 +1285,7 @@ test:go-docs:
 test:frontend:
   stage: test
   tags: [light]
-  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+  image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
   <<: [*dev_or_mr_code_frontend_heavy, *npm_cache]
   # The other half of #684. lint:frontend above proves the frontend compiles;
   # nothing here proved it behaves, so this lane had the same hole GitHub did
@@ -1360,7 +1387,7 @@ test:build-checks:
   needs:
     - {job: release_readiness, optional: true}
   tags: [light]
-  image: node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d
+  image: node:26-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
   # Not gated by #1038: the last line below is tools/docs/check-anchors.mjs,
   # the markdown link and anchor check, and generate-notices --check reads
   # THIRD-PARTY-NOTICES.md. This job's whole reason to exist includes prose,
@@ -1763,7 +1790,7 @@ test:container:
     # From v0.7.0 the server refuses to start without a key (#1202, ruling
     # 2), so the job makes a throwaway one the way install.sh does: in a
     # volume, written by a helper container, mounted read-only. A volume
-    # rather than a bind mount because this socket is the host's daemon,
+    # rather than a bind mount because the daemon is the dind service's,
     # which cannot see the job's own filesystem.
     - docker volume create "$APP-etc" >/dev/null
     - >-
@@ -2745,7 +2772,7 @@ security:zizmor:
   # Promoted to blocking on #1462 once it reached zero findings; that decision
   # stands under the 2026-12-18 rule rather than against it.
   tags: [light]
-  image: node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d
+  image: node:26-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
   needs:
     - {job: release_readiness, optional: true}
   <<: *dev_or_mr
@@ -2788,7 +2815,7 @@ security:npm-audit:
   needs:
     - {job: release_readiness, optional: true}
   tags: [light]
-  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+  image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
   <<: [*dev_or_mr_code_frontend, *npm_cache]
   script:
     - cd frontend
@@ -2864,7 +2891,7 @@ security:licence-policy:
   needs:
     - {job: release_readiness, optional: true}
   tags: [light]
-  image: node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d
+  image: node:26-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
   <<: [*dev_or_mr_code, *git_safe]
   # #1304 item E6: same reasoning as test:build-checks above -- a job
   # cannot merge two `cache:`-defining anchors, so both entries are
@@ -3851,7 +3878,7 @@ chr-watch:run:
   stage: chr-exercise
   # Light lane (#949): reads one report and calls the API.
   tags: [light]
-  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+  image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
   # #952: opens, comments on or closes a tracking issue via the GitLab API
   # -- never cut mid-write.
   interruptible: false
@@ -3955,7 +3982,7 @@ renovate:notices:
   tags: [light]
   # node plus Go in one image, as test:build-checks: generate-notices.mjs
   # runs `go list` and a vite build. Go comes from install-go.sh.
-  image: node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d
+  image: node:26-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
   needs:
     - {job: renovate:run, artifacts: false}
   rules: *renovate_rules

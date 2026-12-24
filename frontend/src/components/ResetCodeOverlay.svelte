@@ -15,11 +15,19 @@
   // SSOLinkOverlay: the account actions look like siblings.
   import { copyToClipboard } from '../lib/clipboard'
   import { trapFocus } from '../lib/focusTrap'
+  import { leaveGuard } from '../lib/leaveGuard.svelte'
   import type { PasswordResetCode } from '../lib/types'
 
   let { reset, onclose }: { reset: PasswordResetCode; onclose: () => void } = $props()
 
   let copied = $state(false)
+
+  // #1547: no automatic reload for as long as the code is on screen,
+  // which is as long as this dialog is mounted.
+  $effect(() => {
+    leaveGuard.holdReload('reset-code')
+    return () => leaveGuard.releaseReload('reset-code')
+  })
 
   function onKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') onclose()

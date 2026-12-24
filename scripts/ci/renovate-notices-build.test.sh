@@ -1129,6 +1129,32 @@ log "len(installs) == 2 and installs[1]['alive'] == []" "R5: it is ended before 
 exits 0 "R5: and both branches build"
 stops job-environment-readable "$HELD(env)" leaky-environ
 
+# #1784 L9: a branch the script cannot take must not end the loop for those after it.
+# broken <case> <branch> <object>: after the checkout, origin lists <branch> with a ref that fetch cannot use.
+broken() {
+  start "$1"
+  branch renovate/b-good ok
+  branch renovate/c-good ok
+  check_out
+  mkdir -p "$C/origin/.git/refs/heads/renovate"
+  printf '%s\n' "$3" >"$C/origin/.git/refs/heads/$2"
+  start_script
+}
+unbuilt() { # unbuilt <label> <broken branch>: it is named, the later ones are built, nothing is written for it
+  exits 1 "$1"
+  says "$2" "$1: the branch is named"
+  same "$(cat "$(notices renovate/b-good $FILE)" 2>/dev/null)" "notices from the build" "$1: the branch before it in order is built"
+  same "$(cat "$(notices renovate/c-good $FILE)" 2>/dev/null)" "notices from the build" "$1: the branches after it are built"
+  same "$(built)" "renovate__b-good renovate__c-good " "$1: nothing is written for the broken one"
+}
+
+echo "== L9: a branch whose fetch fails, or whose commit cannot be found"
+broken fetch-gone renovate/a-gone 1111111111111111111111111111111111111111
+unbuilt "L9: listed by ls-remote, gone by the fetch" '^renovate/a-gone: '
+tree="$(git -C "$C/origin" rev-parse 'dev^{tree}')"
+broken no-commit renovate/a-tree "$tree"
+unbuilt "L9: fetched, but not a commit" '^renovate/a-tree: '
+
 log "not [r for r in R if 'stray' in r]" "no real folder above a CI checkout was to be changed"
 
 [ "$fails" -eq 0 ]

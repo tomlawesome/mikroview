@@ -42,8 +42,19 @@
 #      after its `FAIL:` marker is what is tested, in order, joined by '; ').
 #   6. With no token no API request is sent at all (fail closed).
 #
-# Not covered here: the .gitlab-ci.yml wiring test (spec, last section); it
-# belongs with the CI change that adds the release_readiness job.
+#   7. Check 12 (release-record) reads only two things: that
+#      docs/releases/v<version>.md exists, and that it has a `promote-issue: #N`
+#      line (a missing or malformed one fails). Everything else in the record
+#      (version, guide blob, step lines, sign-off) is the shared release-record
+#      job's (ai/agent-infra#261, #1815), so the cases here assert that a record
+#      broken in those ways still passes this check. The ok line must say the
+#      promote issue is there and that the release-record job checks the rest,
+#      not that the record is complete or signed.
+#   8. The last section reads .gitlab-ci.yml: the shared release-record include
+#      is there, and its `ref:` and its input `sha` are the same commit.
+#
+# Not covered here: the .gitlab-ci.yml wiring test of the release_readiness job
+# (spec, last section).
 set -uo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
@@ -61,6 +72,11 @@ git config --global user.email "ra@example.org"
 git config --global commit.gpgsign false
 git config --global init.defaultBranch main
 git config --global advice.detachedHead false
+# Git tidies a repository in the background after a push or commit. A clone taken
+# while that runs can meet a file that vanishes and fail, so no tidying here.
+git config --global maintenance.auto false
+git config --global gc.auto 0
+git config --global receive.autogc false
 
 fail=0
 COUNT=0
@@ -570,83 +586,33 @@ new preview; printf 'FROM alpine:3.24\n' | set_file Dockerfile; commit_push "no 
 chk "11 go-toolchain: Dockerfile without a golang FROM fails" has_fail go-toolchain
 
 # ------------------------------------------------------------ 12 release-record
+# Only two rules stay here (#1815): the record exists, and it has a
+# `promote-issue: #N` line. The rest of the record is read by the shared
+# release-record job (ai/agent-infra#261); the pin test at the end of this file
+# checks that job is wired in.
 FIX12_MISSING="copy docs/releases/TEMPLATE.md to docs/releases/v1.2.3.md and fill it in (docs/releasing.md step 4)"
-FIX12_BLOB="guide changed; re-read docs/releasing.md and write a new record"
-FIX12_SIGN='commit the record with git commit --trailer "Signed-off-by: <your name>", the name only, and do not squash its merge request'
-FIX12_OTHER='fix the record to match docs/releasing.md "The signed release record"'
+FIX12_PROMOTE="add a line 'promote-issue: #N' naming the promote issue (docs/releasing.md, The signed release record)"
 rr12() { glob "$(failline release-record)" "FAIL: release-record: ?* -- $1"; }
-new preview; git -C "$WORK" rm -q docs/releases/v1.2.3.md; commit_push "no record"; run_rr
-chk "12 release-record: missing file, fix names the template" rr12 "$FIX12_MISSING"
-new preview; rec_commit 's/^version: .*/version: v1.2.4/'; run_rr
-chk "12 release-record: wrong version" rr12 "$FIX12_OTHER"
-chk "12 release-record: wrong version, only that fails" only_fail release-record
-new preview; echo "A new paragraph." >>"$WORK/docs/releasing.md"; commit_push "guide edited after the record"; run_rr
-chk "12 release-record: older guide blob" rr12 "$FIX12_BLOB"
-chk "12 release-record: older guide blob, only that fails" only_fail release-record
+for leg in preview main; do
+  new $leg; git -C "$WORK" rm -q docs/releases/v1.2.3.md; commit_push "no record"; run_rr
+  chk "12 release-record ($leg leg): missing file, fix names the template" rr12 "$FIX12_MISSING"
+  new $leg; rec_commit '/^promote-issue:/d'; run_rr
+  chk "12 release-record ($leg leg): promote-issue missing" rr12 "$FIX12_PROMOTE"
+  new $leg; rec_commit 's/^promote-issue: .*/promote-issue: 1500/'; run_rr
+  chk "12 release-record ($leg leg): promote-issue without # fails" rr12 "$FIX12_PROMOTE"
+  new $leg; rec_commit 's/^promote-issue: .*/promote-issue: <#N>/'; run_rr
+  chk "12 release-record ($leg leg): placeholder promote-issue fails" rr12 "$FIX12_PROMOTE"
+  new $leg; run_rr
+  chk "12 release-record ($leg leg): a record with the line passes, and does not claim more" glob "$(grep -m1 '^ok: release-record: ' <<<"$OUT")" "ok: release-record: * names its promote issue; the release-record job checks the rest*"
+done
+# The rules that moved to the shared job are not read here: a stale guide-blob,
+# a missing step line and an unsigned record all pass this check.
 new preview; rec_commit 's/^guide-blob: .*/guide-blob: 0000000000000000000000000000000000000000/'; run_rr
-chk "12 release-record: guide-blob that is not the guide's" rr12 "$FIX12_BLOB"
-new preview; echo "later edit" >>"$WORK/docs/releasing.md"; commit_push "guide edit"; RC_TRAILER=""; rec_commit 's/^(guide-blob: ).*/\10000/'; run_rr
-chk "12 release-record: blob fix wins over the unsigned fix" rr12 "$FIX12_BLOB"
-new preview; rec_commit '/^guide-commit:/d'; run_rr
-chk "12 release-record: guide-commit missing" rr12 "$FIX12_OTHER"
-new preview; rec_commit '/^promote-issue:/d'; run_rr
-chk "12 release-record: promote-issue missing" rr12 "$FIX12_OTHER"
-new preview; rec_commit 's/^promote-issue: .*/promote-issue: 1500/'; run_rr
-chk "12 release-record: promote-issue without # fails" rr12 "$FIX12_OTHER"
-new preview; rec_commit 's/^promote-issue: .*/promote-issue: <#N>/'; run_rr
-chk "12 release-record: placeholder promote-issue fails" rr12 "$FIX12_OTHER"
+chk "12 release-record: a stale guide-blob is the shared job's to refuse" has_ok release-record
 new preview; rec_commit '/^step 3:/d'; run_rr
-chk "12 release-record: a skipped step line (3 of 4)" rr12 "$FIX12_OTHER"
-new preview; rec_commit 's/^step 3: .*/step 3: skipped/'; run_rr
-chk "12 release-record: a step value that is not done/not-needed/after-merge" rr12 "$FIX12_OTHER"
-new preview; rec_commit 's/^step 2: .*/step 2: done: <the merge request that bumped VERSION>/'; run_rr
-chk "12 release-record: a placeholder value" rr12 "$FIX12_OTHER"
-chk "12 release-record: placeholder, only that fails" only_fail release-record
-new preview; rec_commit 's/^step 2: .*/step 2: done:/'; run_rr
-chk "12 release-record: done with empty text" rr12 "$FIX12_OTHER"
-new preview; rec_commit 's/^step 2: .*/step 2: not-needed:   /'; run_rr
-chk "12 release-record: not-needed with empty text" rr12 "$FIX12_OTHER"
-new preview; rec_commit 's/^step 2: .*/step 2: done/'; run_rr
-chk "12 release-record: bare done" rr12 "$FIX12_OTHER"
-new preview; rec_commit 's/^step 2: .*/step 2: done: link>/'; run_rr
-chk "12 release-record: a > in the text" rr12 "$FIX12_OTHER"
-new preview; rec_commit 's/^step 2: .*/step 2: not-needed: the owner said so in #1500/'; run_rr
-chk "12 release-record: not-needed with text passes" eq "$RC" 0
-new preview; rec_commit 's/^step 2:/step X:/;s/^step 3:/step 2:/;s/^step X:/step 3:/'; run_rr
-chk "12 release-record: steps out of order" rr12 "$FIX12_OTHER"
-new preview; rec_commit 's/^step 3: .*/step 2: done: again\n&/'; run_rr
-chk "12 release-record: a duplicated step number" rr12 "$FIX12_OTHER"
-new preview; rec_commit '$a step 5: after-merge'; run_rr
-chk "12 release-record: more step lines than the guide has" rr12 "$FIX12_OTHER"
-new preview; guide_n 6; commit_push "guide with six steps"; run_rr
-chk "12 release-record: the guide grew (stale blob) fails" rr12 "$FIX12_BLOB"
-new preview; guide_n 6; git -C "$WORK" add -A; git -C "$WORK" commit -q -m "guide six"; rec_commit 's/^(step [56]: ).*/\1after-merge/' 6; run_rr
-chk "12 release-record: N comes from the guide (6 steps, 6 lines) passes" has_ok release-record
-new preview; guide_n 6; git -C "$WORK" add -A; git -C "$WORK" commit -q -m "guide six"; rec_commit '' 4; run_rr
-chk "12 release-record: 6-step guide, 4-step record fails" rr12 "$FIX12_OTHER"
+chk "12 release-record: a missing step line is the shared job's to refuse" has_ok release-record
 new preview; RC_TRAILER=""; rec_commit "$HARMLESS"; run_rr
-chk "12 release-record: record line present but commit has no trailer" rr12 "$FIX12_SIGN"
-chk "12 release-record: unsigned, only that fails" only_fail release-record
-new preview; rec_commit '/^Signed-off-by:/d'; run_rr
-chk "12 release-record: no Signed-off-by line in the record" rr12 "$FIX12_SIGN"
-new preview; rec_commit 's/^Signed-off-by: .*/Signed-off-by: Release Agent <ra@example.org>/'; RC_TRAILER=""; run_rr
-chk "12 release-record: name with an email in it" has_fail release-record
-new preview; rec_commit 's/^Signed-off-by: .*/Signed-off-by: <your name, as git config user.name>/'; run_rr
-chk "12 release-record: placeholder name" has_fail release-record
-new preview; RC_TRAILER="Someone Else"; rec_commit 's/^Signed-off-by: .*/Signed-off-by: Someone Else/'; run_rr
-chk "12 release-record: signed name differs from the author name" rr12 "$FIX12_SIGN"
-new preview; RC_TRAILER="Other Person"; rec_commit "$HARMLESS"; run_rr
-chk "12 release-record: record's name is not one of the commit's trailers" rr12 "$FIX12_SIGN"
-new preview; RC_AUTHOR="Other Author"; RC_TRAILER="Release Agent"; rec_commit "$HARMLESS"; run_rr
-chk "12 release-record: author name differs from the signed name" rr12 "$FIX12_SIGN"
-new preview; RC_AUTHOR="Other Author"; RC_TRAILER="Other Author"; rec_commit 's/^Signed-off-by: .*/Signed-off-by: Other Author/'; run_rr
-chk "12 release-record: a different author who signs as themselves passes" has_ok release-record
-new preview; echo unrelated >"$WORK/unrelated.txt"; commit_push "unrelated, no trailer"; run_rr
-chk "12 release-record: a later commit not touching the record may be unsigned" has_ok release-record
-new preview; RC_TRAILER=""; rec_commit 's/$/ /'; run_rr
-chk "12 release-record: the last commit that touched the record decides" rr12 "$FIX12_SIGN"
-new main; run_rr
-chk "12 release-record: main leg reads it from preview and passes" has_ok release-record
+chk "12 release-record: an unsigned record is the shared job's to refuse" has_ok release-record
 
 # ---------------------------------------------------- several fail, all reported
 new preview
@@ -864,6 +830,35 @@ chk "CI wiring (#1581): release_readiness:main script passes --target main" glob
 chk "CI wiring (#1581): release_readiness:main script passes --in-source-pipeline" glob "$(wmget main_script)" "*--in-source-pipeline*"
 chk "CI wiring (#1581): release_readiness still matches dev -> preview" glob ",$(wmget rr_hits)," "*,mr:dev->preview,*"
 chk "CI wiring (#1581): release_readiness no longer matches preview -> main" nglob ",$(wmget rr_hits)," "*,mr:preview->main,*"
+
+# The shared release-record job (#1815): the include is there, and its `ref:` and
+# its input `sha` are the same 40-hex commit (ai/agent-infra's release-record
+# README asks every consumer to check this): the job fetches the script at
+# `sha`, so a `ref:` that moved alone would run a template from one commit and a
+# script from another. Plain text, so it needs no YAML library.
+cat >"$TMP/rr-pin.py" <<'PY'
+import re, sys
+text = open(sys.argv[1]).read()
+m = re.search(r"^include:\n((?:[ \t]+.*\n|[ \t]*\n|#.*\n)*)", text, re.MULTILINE)
+block = m.group(1) if m else ""
+entries = re.split(r"^  - ", block, flags=re.MULTILINE)
+found = [e for e in entries if re.search(r"^\s*file:\s*scripts/release-record/ci-template\.yml\s*$", e, re.MULTILINE)]
+print("count=%d" % len(found))
+if found:
+    e = found[0]
+    ref = re.search(r"^\s*ref:\s*([0-9a-f]{40})\b", e, re.MULTILINE)
+    sha = re.search(r"^\s*sha:\s*([0-9a-f]{40})\s*(#.*)?$", e, re.MULTILINE)
+    print("ref=%s" % (ref.group(1) if ref else ""))
+    print("sha=%s" % (sha.group(1) if sha else ""))
+PY
+rrp="$(python3 -I "$TMP/rr-pin.py" "${RR_CI_FILE:-$HERE/../.gitlab-ci.yml}" 2>&1)"; rrprc=$?
+rrpget() { sed -n "s/^$1=//p" <<<"$rrp"; }
+chk "release-record include (#1815): the probe runs" eq "$rrprc" 0
+chk "release-record include (#1815): the include is in .gitlab-ci.yml" eq "$(rrpget count)" 1
+chk "release-record include (#1815): ref is a 40-hex commit" glob "$(rrpget ref)" "????????????????????????????????????????"
+chk "release-record include (#1815): input sha is a 40-hex commit" glob "$(rrpget sha)" "????????????????????????????????????????"
+chk "release-record include (#1815): ref and input sha are the same commit" test -n "$(rrpget ref)" -a "$(rrpget ref)" = "$(rrpget sha)"
+chk "release-record include (#1815): docs/releasing.md runs the script at the same commit" eq "$(grep -oE '[0-9a-f]{40}:scripts/release-record/release-record.sh' "$HERE/../docs/releasing.md")" "$(rrpget ref):scripts/release-record/release-record.sh"
 
 echo "# $COUNT checks"
 exit "$fail"

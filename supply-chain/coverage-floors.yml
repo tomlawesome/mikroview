@@ -98,7 +98,7 @@
 # rather than diverging from it. First CI run on this branch is the
 # confirmation that a real GitLab checkout agrees.
 #
-# Measured with: go1.27.2 (the golang image pinned in .gitlab-ci.yml).
+# Measured with: the golang image pinned in .gitlab-ci.yml (see there for the version).
 #
 # Total: 84.4% on 2026-10-11 on go1.27.2 with the real program's runs
 # merged in (86.0% on go1.27.1; #1451; `go tool cover -func` over the

@@ -248,7 +248,9 @@
     // A held passkey (#1202) goes live only when the server is told the
     // codes were saved: that call comes first, and the session is read
     // again so the count is the server's. If the hold is gone the person
-    // goes back to the list with "start again"; if the session is gone
+    // goes back to the list with "start again", unless the list read again
+    // has the passkey on it (#1547: an earlier confirm whose answer was
+    // lost); if the session is gone
     // they are signed out; any other failure stays on this screen with the
     // button usable, so pressing it again is the retry.
     if (heldPasskey) {
@@ -257,11 +259,25 @@
       try {
         const gone = await confirmRecoveryCodes()
         if (gone) {
-          startAgain(startAgainText(gone))
+          let live = false
+          if (gone !== STEP_EXPIRED) {
+            const heldId = heldPasskey.id
+            passkeys = await fetchPasskeys()
+            authState.passkeyCount = passkeys.length
+            live = passkeys.some((p) => p.id === heldId)
+          }
+          startAgain(live ? 'Your passkey is already set up, so there is no need to add it again.' : startAgainText(gone))
           void focusWhenReady(firstControl)
           return
         }
-        await authState.check()
+        // #1547: the passkey is on whatever becomes of this read, so only a
+        // dead session changes the way out.
+        try {
+          await authState.reread()
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 401) authState.handleUnauthorized()
+          else authState.passkeyCount += 1
+        }
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
           authState.handleUnauthorized()

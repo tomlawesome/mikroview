@@ -173,6 +173,12 @@ var excludedFromMigration = map[string]string{
 	"Postgres.DSNFile": "a mounted secret carrying a database password. It is deliberately not in the " +
 		"data directory (storage.go's readDSNFile explains why it is a file at all), and copying a " +
 		"credential into a freshly created volume during a migration would spread it, not move it.",
+	"Notify.SMTP.PasswordFile": "a mounted secret, supplied by the operator and never written by MikroView, " +
+		"for the reason Postgres.DSNFile gives.",
+	"Notify.Pushover.TokenFile": "a mounted secret, supplied by the operator and never written by MikroView, " +
+		"for the reason Postgres.DSNFile gives.",
+	"OIDC.ClientSecretFile": "a mounted secret, supplied by the operator and never written by MikroView, " +
+		"for the reason Postgres.DSNFile gives.",
 	"Snapshot.Dir": "the rotated warm-restart snapshots (#795), a directory like event_history above " +
 		"but -- unlike it -- deliberately not carried: a snapshot is derived, disposable state (see " +
 		"config.Snapshot's own doc comment) whose loss costs one cold start of re-learning counters, " +

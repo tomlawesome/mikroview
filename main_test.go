@@ -186,17 +186,18 @@ func TestPasskeyStartupRefusal(t *testing.T) {
 		status           gauntlet.PasskeyStatus
 		anyPasskeysExist bool
 		wantRefusal      bool
+		wantFullDomain   bool
 	}{
-		{"ready, none registered", gauntlet.PasskeyStatusReady, false, false},
-		{"ready, some registered", gauntlet.PasskeyStatusReady, true, false},
-		{"unset, none registered", gauntlet.PasskeyStatusUnset, false, false},
-		{"unset, some registered", gauntlet.PasskeyStatusUnset, true, true},
-		{"ip, none registered", gauntlet.PasskeyStatusIP, false, false},
-		{"ip, some registered", gauntlet.PasskeyStatusIP, true, true},
-		{"insecure, none registered", gauntlet.PasskeyStatusInsecure, false, false},
-		{"insecure, some registered", gauntlet.PasskeyStatusInsecure, true, true},
-		{"host-refused, none registered", gauntlet.PasskeyStatusHostRefused, false, false},
-		{"host-refused, some registered", gauntlet.PasskeyStatusHostRefused, true, true},
+		{"ready, none registered", gauntlet.PasskeyStatusReady, false, false, false},
+		{"ready, some registered", gauntlet.PasskeyStatusReady, true, false, false},
+		{"unset, none registered", gauntlet.PasskeyStatusUnset, false, false, false},
+		{"unset, some registered", gauntlet.PasskeyStatusUnset, true, true, false},
+		{"ip, none registered", gauntlet.PasskeyStatusIP, false, false, false},
+		{"ip, some registered", gauntlet.PasskeyStatusIP, true, true, false},
+		{"insecure, none registered", gauntlet.PasskeyStatusInsecure, false, false, false},
+		{"insecure, some registered", gauntlet.PasskeyStatusInsecure, true, true, false},
+		{"host-refused, none registered", gauntlet.PasskeyStatusHostRefused, false, false, false},
+		{"host-refused, some registered", gauntlet.PasskeyStatusHostRefused, true, true, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -207,6 +208,9 @@ func TestPasskeyStartupRefusal(t *testing.T) {
 				}
 				if !strings.Contains(got, "publicUrl") || !strings.Contains(got, "-clear-second-factor") {
 					t.Errorf("refusal message = %q, want it to name both publicUrl and -clear-second-factor", got)
+				}
+				if has := strings.Contains(got, "full domain name"); has != c.wantFullDomain {
+					t.Errorf("refusal message = %q, contains \"full domain name\" = %v, want %v", got, has, c.wantFullDomain)
 				}
 			} else if got != "" {
 				t.Errorf("wanted no refusal, got %q", got)
