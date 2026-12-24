@@ -160,3 +160,78 @@ describe('MetricsSeismograph', () => {
     expect(withCursor.querySelector('.time.cursor-label')?.textContent).toBe(formatHM(minute(1)))
   })
 })
+
+// #1718: the foot's two labels -- "counting since HH:MM — nothing before"
+// and "the brink" -- printed over each other when counting began close to
+// the brink. jsdom has no text layout, so each label is a box whose width
+// is characters times a cautious advance for the 9.5px mono face (wider
+// than a mono face's usual 0.6em, so a pass here means a browser passes
+// too) and whose height is one line. Positions are not pinned: a label may
+// move to its own line; the boxes only must not meet.
+describe('MetricsSeismograph foot labels (#1718)', () => {
+  const MONO_ADVANCE = 6.2
+  const LINE_H = 12
+
+  type Box = { left: number; right: number; top: number; bottom: number }
+
+  function boxOf(el: Element): Box {
+    const w = (el.textContent ?? '').length * MONO_ADVANCE
+    const x = Number(el.getAttribute('x'))
+    const y = Number(el.getAttribute('y'))
+    const anchor = el.getAttribute('text-anchor') ?? 'start'
+    const left = anchor === 'end' ? x - w : anchor === 'middle' ? x - w / 2 : x
+    return { left, right: left + w, top: y - LINE_H, bottom: y + 3 }
+  }
+
+  const meet = (a: Box, b: Box) =>
+    a.left <= b.right && b.left <= a.right && a.top <= b.bottom && b.top <= a.bottom
+
+  // The drum measures its box once at mount from clientWidth; jsdom reports
+  // zero, so a wide drum is simulated by answering for it.
+  function withDrumWidth(px: number, run: () => void) {
+    const saved = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => px })
+    try {
+      run()
+    } finally {
+      if (saved) Object.defineProperty(HTMLElement.prototype, 'clientWidth', saved)
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth
+    }
+  }
+
+  function check(minutesBefore: number) {
+    const minutes = Array.from({ length: 60 }, (_, m) => m)
+    const hour = buildHour(
+      minutes.map((m) => ({ time: minute(m), byAction: { accept: 400 } })),
+      [],
+    )
+    const { container, unmount } = render(MetricsSeismograph, {
+      hour,
+      cursor: -1,
+      onselect: () => {},
+      liveSince: minute(59 - minutesBefore),
+    })
+    const svgWidth = Number(container.querySelector('svg')?.getAttribute('width'))
+    const brink = Array.from(container.querySelectorAll('text.time')).find((t) => t.textContent === 'the brink')
+    const note = container.querySelector('.note')
+    expect(brink).toBeTruthy()
+    // 59 minutes before the brink is the hour's oldest minute: nothing is
+    // before it, so there is nothing to note.
+    if (minutesBefore < 59) expect(note?.textContent).toBe(`counting since ${formatHM(minute(59 - minutesBefore))} — nothing before`)
+    const boxes = [brink!, ...(note ? [note] : [])].map(boxOf)
+    for (const b of boxes) {
+      expect(b.left).toBeGreaterThanOrEqual(0)
+      expect(b.right).toBeLessThanOrEqual(svgWidth)
+    }
+    if (boxes.length === 2) expect(meet(boxes[0], boxes[1])).toBe(false)
+    unmount()
+  }
+
+  it.each([0, 1, 2, 5, 15, 30, 59])('keeps both labels apart and on the drawing, counting from %i min before the brink', (m) => {
+    check(m)
+  })
+
+  it.each([0, 1, 2, 5, 15, 30, 59])('does the same in a wide drum, counting from %i min before the brink', (m) => {
+    withDrumWidth(1440, () => check(m))
+  })
+})
