@@ -42,7 +42,7 @@ export interface PackRuntime {      // observer: every member optional
   `install` parameter. It is the one source file that names the package.
 - **Tokens (#1782).** The first rule of `frontend/src/app.css`,
   `[data-theme="atlas"], [data-theme="water"], [data-void]`, is Atlas II's token block and
-  holds nothing else. It does not match `:root`, so a pack inherits no token from it. The
+  holds nothing else. It matches `:root` only through `:where()`, at zero specificity, for a saved theme that is no longer installed (#1784); a pack's own rule always wins and declares every token in it, so a pack inherits none. The
   custom properties that rule declares are the **required tokens**; the list is read from
   the file and is not copied anywhere in the app. A pack declares every one of them, each
   with a value, in a rule whose selector is exactly `[data-theme="<its id>"]`, at the top
