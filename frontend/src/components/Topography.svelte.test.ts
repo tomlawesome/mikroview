@@ -30,6 +30,7 @@ import { wizardState } from '../lib/wizard.svelte'
 import { altitudeStopState } from '../lib/altitudeStop.svelte'
 import { cityViewState } from '../lib/cityView.svelte'
 import { hostsState } from '../lib/hosts.svelte'
+import { decommissionsState } from '../lib/decommission.svelte'
 import { baselineState } from '../lib/baseline.svelte'
 import { portFilterState } from '../lib/portFilter.svelte'
 import { servingState } from '../lib/serving.svelte'
@@ -3502,6 +3503,140 @@ describe('the boundary card and the declare path (round 49, #1016)', () => {
     const card = openInternetCard(container)
     expect(doorsRow(card)!.textContent!.trim()).toBe('Doors from the internet · none')
     restoreWanDoors()
+  })
+
+  // #1826: the effect that reads the map's tables must follow the device
+  // list, not the event buffer. zonesState.deviceWans is rebuilt from every
+  // batch of events, so reading it inside that effect re-ran every read.
+  describe('the map reads its tables when it should (#1826)', () => {
+    const device = (id = 'router1'): Device => ({
+      id,
+      name: id,
+      sourceIp: '10.0.0.1',
+      configured: true,
+      firstSeen: '2026-01-01T00:00:00Z',
+      lastSeen: '2026-09-03T00:00:00Z',
+      eventCount: 10,
+      acceptedIp: '',
+      nameSource: 'none',
+      enrolment: { pending: false },
+      status: 'live',
+    })
+    // n public inbound lines on iface: the doors' interface stays the same
+    // while the event count moves.
+    const batch = (iface: string, n: number): ClientEvent[] =>
+      Array.from({ length: n }, () => event({ inInterface: iface, srcIp: '192.0.2.8' }))
+    // Lets already-resolved promise chains finish; no timer is waited on.
+    const flush = async () => {
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+      flushSync()
+    }
+    const spyTables = () => [
+      vi.spyOn(zonesState, 'refresh').mockResolvedValue(undefined),
+      vi.spyOn(policyState, 'refresh').mockResolvedValue(undefined),
+      vi.spyOn(coverageState, 'refresh').mockResolvedValue(undefined),
+      vi.spyOn(tunnelsState, 'refresh').mockResolvedValue(undefined),
+      vi.spyOn(hostsState, 'refresh').mockResolvedValue(undefined),
+      vi.spyOn(baselineState, 'refresh').mockResolvedValue(undefined),
+      vi.spyOn(decommissionsState, 'refresh').mockResolvedValue(undefined),
+    ]
+    const mount = async (events: ClientEvent[]) => {
+      const spies = spyTables()
+      vi.mocked(fetchWanDoors).mockClear()
+      appState.devices = [device()]
+      appState.events = events
+      const view = render(Topography)
+      flushSync()
+      await flush()
+      return { ...view, spies }
+    }
+    const clear = (spies: ReturnType<typeof spyTables>) => {
+      spies.forEach((s) => s.mockClear())
+      vi.mocked(fetchWanDoors).mockClear()
+    }
+    const calls = (spies: ReturnType<typeof spyTables>) => spies.map((s) => s.mock.calls.length)
+
+    afterEach(() => restoreWanDoors())
+
+    it('1826: new event batches alone read no table again', async () => {
+      const { spies } = await mount(batch('ether1', 2))
+      clear(spies)
+      for (const n of [3, 5, 8, 13]) {
+        appState.events = batch('ether1', n)
+        flushSync()
+        await flush()
+      }
+      expect(calls(spies)).toEqual([0, 0, 0, 0, 0, 0, 0])
+      expect(fetchWanDoors).not.toHaveBeenCalled()
+    })
+
+    it('1826: changing the device list reads every table once', async () => {
+      const { spies } = await mount(batch('ether1', 2))
+      clear(spies)
+      appState.devices = [device(), device('router2')]
+      flushSync()
+      await flush()
+      expect(calls(spies)).toEqual([1, 1, 1, 1, 1, 1, 1])
+      expect(fetchWanDoors).toHaveBeenCalledTimes(1)
+    })
+
+    it('1826: an internet-facing interface appearing reads the doors again and nothing else', async () => {
+      const { spies } = await mount([])
+      clear(spies)
+      appState.events = batch('ether1', 2)
+      flushSync()
+      await flush()
+      expect(calls(spies)).toEqual([0, 0, 0, 0, 0, 0, 0])
+      expect(fetchWanDoors).toHaveBeenCalledTimes(1)
+      expect(fetchWanDoors).toHaveBeenLastCalledWith('router1', 'ether1')
+    })
+
+    it('1826: an internet-facing interface changing to another reads the doors again and nothing else', async () => {
+      const { spies } = await mount(batch('ether1', 2))
+      clear(spies)
+      appState.events = batch('ether2', 3)
+      flushSync()
+      await flush()
+      expect(calls(spies)).toEqual([0, 0, 0, 0, 0, 0, 0])
+      expect(fetchWanDoors).toHaveBeenCalledTimes(1)
+      expect(fetchWanDoors).toHaveBeenLastCalledWith('router1', 'ether2')
+    })
+
+    it('1826: with no internet-facing interface known no doors are asked for, and they appear once one is', async () => {
+      vi.mocked(fetchWanDoors).mockResolvedValue({
+        devices: [{ id: 'router1', name: 'router1', wan: 'ether1', doors: [{ label: '#5', ordinal: 5, dstPort: '22' }], services: null, unjudged: [] }],
+      })
+      const { container } = await mount([event({ inInterface: 'bridge4', srcIp: '10.0.40.9' })])
+      expect(fetchWanDoors).not.toHaveBeenCalled()
+      expect(wanDoorsState.devices).toEqual([])
+
+      appState.events = [...batch('ether1', 2), event({ inInterface: 'bridge4', srcIp: '10.0.40.9' })]
+      flushSync()
+      await flush()
+      expect(fetchWanDoors).toHaveBeenCalledTimes(1)
+      expect(wanDoorsState.devices).toHaveLength(1)
+      expect(container.querySelector('.isl-card .doors-anchor-t')?.textContent).toBe('Doors from the internet · 1')
+    })
+
+    it('1826: the label leaves "reading…" when a slow doors read lands while batches keep arriving', async () => {
+      const pending: Array<(r: { devices: import('../lib/api').WanDeviceDoors[] }) => void> = []
+      vi.mocked(fetchWanDoors).mockImplementation(() => new Promise((res) => { pending.push(res) }))
+      const { container } = await mount(batch('ether1', 2))
+      expect(anchorText(container)).toBe('Doors from the internet · reading…')
+
+      // Batches arrive while the first read is still in flight.
+      for (const n of [3, 4, 5]) {
+        appState.events = batch('ether1', n)
+        flushSync()
+        await flush()
+      }
+      pending[0]({
+        devices: [{ id: 'router1', name: 'router1', wan: 'ether1', doors: [{ label: '#5', ordinal: 5, dstPort: '22' }], services: null, unjudged: [] }],
+      })
+      await flush()
+
+      expect(anchorText(container)).toBe('Doors from the internet · 1')
+    })
   })
 
   // A4-C1: rules the endpoint could not judge are counted apart, so "none"
