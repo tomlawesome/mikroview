@@ -102,7 +102,7 @@
 
   // The fall's model (lib/fallModel.svelte.ts, #1697 step 12a): the span,
   // the window, the bands and their paging. The rig draws them.
-  const model = createFallModel({ capacity: () => capacity })
+  const model = createFallModel({ capacity: () => capacity, chosen: () => chosenLine })
   const span = $derived(model.span)
   const buckets = $derived(model.buckets)
   const windowStart = $derived(model.windowStart)

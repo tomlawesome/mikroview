@@ -78,6 +78,7 @@ rewritten.
 
 ### Fixed
 
+- **A chosen line no longer drops out of its band for a refresh** (#1825). On the Fall, when many newer ports crowded the band, the chosen line's port could be left out for one refresh; it now keeps a place.
 - **The memory control's figures no longer print over each other** (#1814).
   With a theme that shows them larger, such as Glass, the middle figure ran
   into what the host can spare; it now steps aside by its size as drawn.
