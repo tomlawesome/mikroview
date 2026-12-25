@@ -181,8 +181,13 @@
   // table draws the policy edges, and #874's tunnel tables give the
   // city's footbridges their state (#866); all refreshed whenever the
   // device list itself changes (it loads after mount).
+  //
+  // The reads run untracked: a refresh reads its own store before its
+  // first await, and tracking that made every batch of events run this
+  // again (#1826).
   $effect(() => {
-    if (appState.devices.length > 0) {
+    if (appState.devices.length === 0) return
+    untrack(() => {
       zonesState.refresh()
       policyState.refresh()
       coverageState.refresh()
@@ -199,13 +204,22 @@
       // own timer: an offer appears on a push, and a push is what moves
       // every other table here too.
       decommissionsState.refresh()
-      // The doors panel's own standing count (#1319), so the boundary
-      // card's "Doors from the internet · N" row and the internet
-      // anchor beside it have a number without the sheet being open --
-      // refreshed with the rest rather than only on open, the same
-      // reasoning decommissionsState just gave above.
-      wanDoorsState.refresh()
-    }
+    })
+  })
+
+  /** Which interface faces the internet on each device, as one string:
+   * deviceWans is a new Map for every batch of events, and only a change
+   * of interface is a reason to read the doors again (#1826). */
+  const wanKey = $derived(
+    JSON.stringify([...zonesState.deviceWans].map(([id, w]) => [id, w.iface]).sort(([a], [b]) => (a < b ? -1 : 1))),
+  )
+
+  // The doors panel's own standing count (#1319), so the boundary card's
+  // "Doors from the internet · N" row and the internet anchor beside it
+  // have a number without the sheet being open.
+  $effect(() => {
+    void wanKey
+    if (appState.devices.length > 0) untrack(() => wanDoorsState.refresh())
   })
 
   const isAdmin = $derived(authState.role === 'admin')
