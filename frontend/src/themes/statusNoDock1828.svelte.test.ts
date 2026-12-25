@@ -272,7 +272,7 @@ describe('a dock that throws while it is drawn is treated as no dock', () => {
         expect(rail()!.querySelectorAll('button.rail-name').length).toBeGreaterThan(1)
         inTitleOnly()
         // still usable: the rail moves the page
-        ;(rail()!.querySelector('button[data-card="flags"]') as HTMLElement).click()
+        ;(rail()!.querySelector('button[data-card="docket"]') as HTMLElement).click()
         flushSync()
         expect(appState.view).toBe('flags')
         expect(title()!.querySelector('h1')).not.toBeNull()
