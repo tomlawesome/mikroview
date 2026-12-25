@@ -22,7 +22,7 @@
 // and a standalone run -- the third suite run failed exactly here, on
 // an inherited table that drew no coverage edges at all.
 
-import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, hoverShape, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, hoverShape, REQUESTED_WITH, dockOut, clickPlace } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -129,7 +129,7 @@ async function waitForCameraSettle(timeoutMs = 2000) {
 const CARD = '.card[data-card="topography"] .card[role="dialog"]'
 
 await dockOut(page)
-await page.click('.rail-name >> text=Topography')
+await clickPlace(page, 'Topography')
 // #869: the altitude now defaults to the city, its centre, which hides
 // the 2D map stage the coverage material draws into
 // (`hidden={cityStop !== null}` in Topography.svelte). Off the default

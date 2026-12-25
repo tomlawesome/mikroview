@@ -40,7 +40,7 @@
 //
 // MV_SHOT=<path> saves a screenshot of the offer over the fall, for
 // looking at it against the fall's design.
-import { session, check, done, goTo, dockOut, feedSyslog, openAccountMenu, URL_BASE } from './live-browser.mjs'
+import { session, check, done, goTo, dockOut, feedSyslog, openAccountMenu, URL_BASE, navOpacity, dockTucked } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session({ dismissSetup: false, landing: 'fall' })
 
@@ -143,14 +143,14 @@ check((await offer.count()) === 0, '"not now" takes the offer down')
 // `svg > :not(.band)` fades the group, not the mark. What is read is
 // therefore what shows: each mark's opacity times its ancestors' up to
 // the svg, either rig.
-// Under Glass the rail is also the dock, which goes away on its own
-// (glass/dock.css, opacity 0 while away); it is brought out the way a
-// person does (dockOut, a no-op under Atlas II) and held out before every
-// read, and each read carries the dock's state: a rail read 0 counts only
-// with the dock out (or no dock), so what is judged is the journey's hold
-// on it, not the dock's own hiding.
-const readFall = () =>
-  page.evaluate(() => {
+// Under a theme's dock the navigation is the dock, which goes away on its own
+// (opacity 0 while away); it is brought out the way a person does (dockOut, a
+// no-op under Atlas II) and held out before every read, and each read carries
+// the dock's state: a rail read 0 counts only with the dock out (or no dock),
+// so what is judged is the journey's hold on it, not the dock's own hiding.
+const readFall = async () => {
+  const [rail, tucked] = [await navOpacity(page), await dockTucked(page)]
+  const seen = await page.evaluate(() => {
     const op = (sel) => {
       const el = document.querySelector(sel)
       if (!el) return 'missing'
@@ -158,15 +158,14 @@ const readFall = () =>
       for (let e = el; e && e.tagName.toLowerCase() !== 'svg'; e = e.parentElement) o *= Number(getComputedStyle(e).opacity)
       return String(Math.round(o * 1000) / 1000)
     }
-    const rail = document.querySelector('.deck-shell .roll-rail')
     return {
       axis: op('.fall .rig svg .tlab, .fall .rig svg .mt'),
       now: op('.fall .rig svg .nowline'),
       dot: op('.fall .rig svg .now-dot, .fall .rig svg .nowt'),
-      rail: rail ? getComputedStyle(rail).opacity : 'missing',
-      dock: document.documentElement.getAttribute('data-dock-state') ?? 'none',
     }
   })
+  return { ...seen, rail, dock: tucked ? 'away' : 'out' }
+}
 const bodyClasses = (add, remove) => page.evaluate(([a, r]) => { document.body.classList.add(...a); document.body.classList.remove(...r) }, [add, remove])
 await dockOut(page)
 const still = await readFall()

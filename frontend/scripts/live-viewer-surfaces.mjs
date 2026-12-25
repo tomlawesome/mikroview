@@ -18,7 +18,7 @@
 // Rows go absent, never disabled, so every check below also proves that
 // grammar: no menu row renders greyed out for a tier that cannot use it.
 
-import { session, check, done, goTo, openAccountMenu, launchBrowser, enrolFactorAndSignIn, removePerson, URL_BASE } from './live-browser.mjs'
+import { session, check, done, goTo, openAccountMenu, launchBrowser, enrolFactorAndSignIn, removePerson, URL_BASE, placeNames } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -54,7 +54,7 @@ const OPERATE_ROWS = ['Settings', 'Fleet', 'Entities', 'Audit log', 'Run setupâ€
  * absent-not-disabled without a second pass through the menu.
  */
 async function visibleSurfaces(p) {
-  const railNames = await p.$$eval('.roll-rail button.rail-name', (els) => els.map((e) => e.textContent.trim()))
+  const railNames = await placeNames(p)
   const scenes = railNames.filter((n) => n !== 'The docket')
 
   await goTo(p, 'Flags')

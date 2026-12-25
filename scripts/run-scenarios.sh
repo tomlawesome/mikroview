@@ -219,6 +219,10 @@ fi
 # `live-before-*` pair, which asserts nothing has been pushed yet, keeps
 # sorting first in the first slice, where nothing ahead of it pushes.
 #
+# With MV_SCENARIOS=pack the family is the first two words (`glass-fall`,
+# `glass-stream`): every scenario of a pack shares the first, so by that word
+# alone a pack could never be cut (ai/glass#23).
+#
 # The cut points are chosen by count, so the slices differ by at most one
 # family. Time per scenario is printed below (`-- <scenario> Ns`) so the
 # balance can be read off a run rather than guessed at.
@@ -240,11 +244,14 @@ plan() {
     scenarios
     return
   fi
-  scenarios | awk -v i="${MV_SHARD%/*}" -v n="${MV_SHARD#*/}" '
+  scenarios | awk -v i="${MV_SHARD%/*}" -v n="${MV_SHARD#*/}" -v pack="${MV_SCENARIOS:-}" '
     {
       family = $0
       sub(/^.*\/live-/, "", family)
-      sub(/[-.].*$/, "", family)
+      sub(/\.mjs$/, "", family)
+      words = split(family, word, /[-.]/)
+      family = word[1]
+      if (pack == "pack" && words > 1) family = family "-" word[2]
       fam[NR] = family; file[NR] = $0
     }
     END {

@@ -50,6 +50,7 @@
   import { SPANS, describeReach, reachSeconds, spanAvailable, unavailableReason } from '../lib/spans'
   import { flagsState } from '../lib/flags.svelte'
   import { themeLoader } from '../themes/loader.svelte'
+  import { statusInHead } from '../themes/statusInHead.svelte'
 
   // #1727 item 2: under Glass (round 76) the bar is the dark glass bar across the top, and under it a heading row
   // names the screen in large type with its slips and the page's switcher -- the mock-up's `.mb` and `.title`. Atlas II
@@ -76,6 +77,7 @@
     mq.addEventListener?.('change', follow)
     return () => mq.removeEventListener?.('change', follow)
   })
+  const inHead = statusInHead()
   // a theme's own head (Glass's fall.head) brings its row's content: it always has the row
   const titled = $derived(headingRow || !!heading)
   // the screen's name, the deck's own word for its card
@@ -197,7 +199,7 @@
       {@render switcher()}
       {#if isDocket && docketTab === 'flags'}<span class="sub">by type · {flagsState.activeCount} open</span>{/if}
       {@render heading?.()}
-      {#if oneScene && narrow}
+      {#if oneScene && (narrow || inHead.value)}
         <div class="status-cluster">
           <ConnectionIndicator showRate={false} />
           <AlarmCluster flags={false} />

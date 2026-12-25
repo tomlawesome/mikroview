@@ -48,7 +48,7 @@
 import { chromium } from 'playwright'
 import { fileURLToPath } from 'url'
 import path from 'path'
-import { api, completeSecondFactor, turnOnCityView } from './live-browser.mjs'
+import { api, completeSecondFactor, turnOnCityView, dockOut, clickPlace } from './live-browser.mjs'
 import { captureBlanked } from './blank-secrets.mjs'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -117,7 +117,8 @@ const browser = await chromium.launch()
   await turnOnCityView(page)
   await page.reload({ waitUntil: 'networkidle' })
   await page.waitForSelector('#main-content', { timeout: 15000 })
-  await page.click('.roll-rail button.rail-name:text-is("Topography")')
+  await dockOut(page)
+  await clickPlace(page, 'Topography')
   await page.waitForTimeout(2000)
   await captureBlanked(page, { path: path.join(outDir, 'topography-dark.png') })
   console.log('captured topography-dark.png')
@@ -138,7 +139,8 @@ const browser = await chromium.launch()
   await page.reload({ waitUntil: 'networkidle' })
   await page.waitForSelector('#main-content', { timeout: 15000 })
   await waitForArrivalOver(page)
-  await page.click('.roll-rail button.rail-name:text-is("Topography")')
+  await dockOut(page)
+  await clickPlace(page, 'Topography')
   await page.waitForTimeout(2500)
   await captureBlanked(page, { path: path.join(outDir, 'topography-map-dark.png') })
   console.log('captured topography-map-dark.png')
@@ -150,7 +152,8 @@ const browser = await chromium.launch()
 // Stream.
 {
   const { context, page } = await signedInPage(browser)
-  await page.click('.roll-rail button.rail-name:text-is("Stream")')
+  await dockOut(page)
+  await clickPlace(page, 'Stream')
   await page.waitForTimeout(2000)
   await captureBlanked(page, { path: path.join(outDir, 'stream-dark.png') })
   console.log('captured stream-dark.png')

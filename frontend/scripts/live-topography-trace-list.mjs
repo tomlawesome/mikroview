@@ -27,7 +27,7 @@
 // every pair already on record other than the one this scenario means
 // to escalate gets an explicit forward accept of its own, named rather
 // than left to fall to 'unplanned' by default.
-import { session, check, done, feedRaw, eventsTotal, waitForEventsTotal, clickSvgText, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { session, check, done, feedRaw, eventsTotal, waitForEventsTotal, clickSvgText, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH, dockOut, clickPlace } from './live-browser.mjs'
 import { mkdirSync } from 'node:fs'
 
 const OUT = process.env.TRACE_LIST_SHOTS || '/tmp/1050-shots'
@@ -197,7 +197,7 @@ await page.setViewportSize({ width: 1600, height: 900 })
 // this first navigation -- no reload needed to see the tables and events
 // pushed above.
 await dockOut(page)
-await page.click('.rail-name >> text=Topography')
+await clickPlace(page, 'Topography')
 await page.waitForSelector(`${CARD} .altitude input[type="range"]`, { timeout: 15000 })
 await page.locator(`${CARD} .altitude input[type="range"]`).fill('1') // the zone stop, the flat map's own
 await page.waitForSelector(`${CARD} .zone`, { state: 'attached', timeout: 15000 })

@@ -7,7 +7,7 @@
 // pushed here -- so the honest "state not pushed" path is what a real
 // browser renders when nothing named the tunnel's state, and the river
 // itself carries no dash of any kind.
-import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut, clickPlace } from './live-browser.mjs'
 import { mkdirSync } from 'node:fs'
 
 const OUT = process.env.CITY_SHOTS || '/tmp/city866'
@@ -56,7 +56,7 @@ await feedAndSettle(page, ...riverLines)
 
 await page.setViewportSize({ width: 1600, height: 900 })
 await dockOut(page)
-await page.click('.rail-name >> text=Topography')
+await clickPlace(page, 'Topography')
 await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
 
 const slider = page.locator('.card[data-card="topography"] .altitude input[type="range"]')

@@ -40,8 +40,9 @@
   import { wizardState } from '../lib/wizard.svelte'
   import { trapFocus } from '../lib/focusTrap'
   import RailIcon from './RailIcon.svelte'
-  import { untrack } from 'svelte'
-  import { themeLoader } from '../themes/loader.svelte'
+  import { navSheet } from '../lib/navSheet.svelte'
+  import { themeDockPart } from '../themes/dockPart'
+  import { onDestroy } from 'svelte'
 
   const isAdmin = $derived(authState.state === 'authenticated' && authState.role === 'admin')
   // #653: the user tier reaches Watchlist and Entities; the owner-level
@@ -112,44 +113,27 @@
     return spokenLabel(item.label, bits)
   }
 
-  // The half-sheet's open group, or null when none is raised. Only a
-  // group with more than one page ever sets this -- a single-page group
-  // navigates straight to its page instead (see activateGroup below).
-  let openGroupName = $state<string | null>(null)
-  const openGroup = $derived(groups.find((g) => g.name === openGroupName) ?? null)
+  // The half-sheet's open group, or null when none is raised (lib/navSheet.svelte.ts: a theme's dock raises it too).
+  // Only a group with more than one page ever sets this -- a single-page group navigates straight to its page instead
+  // (see activateGroup below).
+  const openGroup = $derived(groups.find((g) => g.name === navSheet.open) ?? null)
 
-  // Browser back closes the sheet, per the record. One pushed history
-  // entry per open sheet: opening a second group while one is already
-  // open replaces that entry rather than stacking another, so one Back
-  // press is always enough to leave the sheet, however many groups were
-  // tapped along the way.
-  function raiseSheet(name: string) {
-    openGroupName = name
-    if (history.state?.mvSheet) {
-      history.replaceState({ mvSheet: name }, '')
-    } else {
-      history.pushState({ mvSheet: name }, '')
-    }
-  }
+  // The sheet is the bar's own: it goes with the bar (crossing to the wide layout) and at sign-out.
+  onDestroy(() => navSheet.close())
+  let wasSignedIn = false
+  $effect(() => {
+    const now = authState.state === 'authenticated'
+    if (wasSignedIn && !now) navSheet.close()
+    wasSignedIn = now
+  })
 
-  // Called for every way the sheet closes except the browser's own Back
-  // (onPopState below): Esc, the backdrop, the close button, or picking
-  // an item. Consumes the history entry raiseSheet pushed so Back does
-  // not need pressing twice, once to leave the sheet and once more to
-  // leave the page it was raised from.
-  function closeSheet() {
-    if (openGroupName === null) return
-    openGroupName = null
-    if (history.state?.mvSheet) history.back()
-  }
-
-  // Fires either because closeSheet() above called history.back() itself,
+  // Fires either because navSheet.close() above called history.back() itself,
   // or because the operator pressed the browser/hardware Back button
   // directly. Either way the sheet is already meant to be gone here, so
   // this only clears the state -- calling history.back() again would
   // consume a second, unrelated entry.
   function onPopState() {
-    openGroupName = null
+    navSheet.open = null
   }
 
   function activateGroup(group: NavGroup) {
@@ -157,12 +141,12 @@
       runItem(group.items[0])
       return
     }
-    raiseSheet(group.name)
+    navSheet.raise(group.name)
   }
 
   function selectItem(item: NavItem) {
     runItem(item)
-    closeSheet()
+    navSheet.close()
   }
 
   // A row is either a page or an action (#487's "Run setup…"): the
@@ -176,48 +160,30 @@
     if (item.view) appState.view = item.view
   }
 
-  // #1700 (round 83 B), #1694: under a theme that asks for it, the bar is the dock at 700 px and under: it
-  // shrinks to a blob when not in use, ends with the theme's own place, and carries the sliding lozenge.
-  // #1764: the theme's dock controller (ThemeParts.dock) does the hiding; the bar keeps the structure it needs. Each place is
-  // named in aria-label, so the names can go under 480 px (icons only) and still be read out.
-  const dockParts = $derived(themeLoader.parts?.dock)
-  const currentGroup = $derived(groups.findIndex(groupHasCurrent))
-  let navEl = $state<HTMLElement>()
-  let blobEl = $state<HTMLElement>()
-  $effect(() => {
-    const nav = navEl
-    const blob = blobEl
-    const ctl = dockParts
-    if (!nav || !blob || !ctl) return
-    return untrack(() => ctl.attach(nav, blob))
-  })
-  $effect(() => {
-    void currentGroup
-    void groups
-    const ctl = dockParts
-    if (ctl) untrack(() => ctl.fit())
-  })
+  // ai/mikroview#1802: a theme's own dock (themes/ThemeDock.svelte) stands in for the bar; the half-sheet stays here
+  const themeDock = $derived(!!themeDockPart())
 
   function onKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') closeSheet()
+    if (e.key === 'Escape') navSheet.close()
   }
 
   function onBackdropClick(e: MouseEvent) {
-    if (e.target === e.currentTarget) closeSheet()
+    if (e.target === e.currentTarget) navSheet.close()
   }
 </script>
 
 <svelte:window onkeydown={onKeydown} onpopstate={onPopState} />
 
-<nav class="bottom-bar" aria-label="Main" bind:this={navEl}>
+{#if !themeDock}
+<nav class="bottom-bar" aria-label="Main">
   {#each groups as group (group.name)}
     <button
       class="group-btn"
       class:current={groupHasCurrent(group)}
       aria-current={group.items.length === 1 && isCurrent(group.items[0]) ? 'page' : undefined}
       aria-haspopup={group.items.length > 1 ? 'dialog' : undefined}
-      aria-expanded={group.items.length > 1 ? openGroupName === group.name : undefined}
-      aria-label={groupCount(group) > 0 || groupHasRing(group) ? spokenGroup(group) : dockParts ? group.name : undefined}
+      aria-expanded={group.items.length > 1 ? navSheet.open === group.name : undefined}
+      aria-label={groupCount(group) > 0 || groupHasRing(group) ? spokenGroup(group) : undefined}
       onclick={() => activateGroup(group)}
     >
       <!-- The ring goes around the icon alone here, not icon + label:
@@ -232,31 +198,11 @@
       {#if groupCount(group) > 0}
         <!-- aria-hidden: the button's own aria-label already speaks the
              count in words, same convention as NavRail's badge. -->
-        <span class="count" data-dock-badge={dockParts ? '' : undefined} aria-hidden="true">{groupCount(group)}</span>
+        <span class="count" aria-hidden="true">{groupCount(group)}</span>
       {/if}
     </button>
   {/each}
-  {#if dockParts}
-    <button
-      class="group-btn dock-place"
-      type="button"
-      aria-label={dockParts.place.name}
-      aria-controls={dockParts.place.pane}
-      aria-expanded={dockParts.paneOpen}
-      onclick={() => dockParts?.togglePane()}
-    >
-      <span class="icon-slot"><RailIcon name={dockParts.place.icon} /></span>
-      <span class="label">{dockParts.place.name}</span>
-    </button>
-    <span class="dock-loz" data-dock-loz data-at={currentGroup} aria-hidden="true"></span>
-  {/if}
 </nav>
-{#if dockParts}
-  <!-- what is left of the dock while it is away: for the pointer and touch only, so hidden from assistive tech -->
-  <div class="dock-blob" data-dock-blob aria-hidden="true" bind:this={blobEl}>
-    {#if groups[currentGroup]}<RailIcon name={groups[currentGroup].items[0].icon} />{/if}
-    {#if flagsState.activeCount > 0}<b data-dock-count>{flagsState.activeCount}</b>{/if}
-  </div>
 {/if}
 
 {#if openGroup}
@@ -272,7 +218,7 @@
     <div class="handle" aria-hidden="true"></div>
     <div class="sheet-header">
       <span id="sheet-heading" class="sheet-title">{openGroup.name}</span>
-      <button type="button" class="close" onclick={closeSheet} aria-label="Close">✕</button>
+      <button type="button" class="close" onclick={() => navSheet.close()} aria-label="Close">✕</button>
     </div>
     <ul class="sheet-items">
       {#each openGroup.items as item (item.label)}
