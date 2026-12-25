@@ -204,12 +204,12 @@ if [ "$rc" -eq 0 ]; then ok "scenarios: a run that drove two exits 0"; else bad 
 # (no npm, node or make call, no npmrc written); quick does not use it.
 for v in "" "unset"; do
   if [ "$v" = unset ]; then run scenarios "$dir"; else EXTRA="MV_SHARD=" run scenarios "$dir"; fi
-  if [ "$rc" -eq 0 ] && printf '%s\n' "$rec" | grep '^make|' | grep -qF 'MV_SHARD=1/1|'; then ok "scenarios: MV_SHARD ${v:-empty} runs the whole as 1/1 (exit 0)"
+  if [ "$rc" -eq 0 ] && printf '%s\n' "$rec" | grep '^make|' | grep -F 'MV_SHARD=1/1|' >/dev/null; then ok "scenarios: MV_SHARD ${v:-empty} runs the whole as 1/1 (exit 0)"
   else bad "scenarios MV_SHARD ${v:-empty}" "rc=$rc" "$rec" "$err"; fi
 done
 for part in 1/3 2/3 3/3 5/8; do
   SCEN_LINE="SCENARIOS shard $part: 4 run, 0 failed" EXTRA="MV_SHARD=$part" run scenarios "$dir"
-  if [ "$rc" -eq 0 ] && printf '%s\n' "$rec" | grep '^make|' | grep -qF "MV_SHARD=$part|" && printf '%s\n' "$rec" | grep '^make|' | grep -qF 'MV_SCENARIOS=pack|'; then
+  if [ "$rc" -eq 0 ] && printf '%s\n' "$rec" | grep '^make|' | grep -F "MV_SHARD=$part|" >/dev/null && printf '%s\n' "$rec" | grep '^make|' | grep -F 'MV_SCENARIOS=pack|' >/dev/null; then
     ok "scenarios: MV_SHARD=$part reaches make live-check, and its own summary line passes"
   else bad "scenarios MV_SHARD=$part" "rc=$rc" "$rec" "$err"; fi
 done

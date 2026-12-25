@@ -101,7 +101,7 @@ if [ "$(group_of packfiles/live-alpha-fall-beads.mjs)" = alpha-fall ] && [ "$(gr
    && [ "$(group_of packfiles/live-alpha.mjs)" = alpha ]; then ok "pack parts: (the test's own reading of a group name)"; else bad "group_of"; fi
 
 for n in 1 2 3 4 5 6 7 8; do
-  joined=""; empty=0; split=""; declare -A seen=(); prev_part=""
+  joined=""; empty=0; split=""; declare -A seen=()
   for i in $(seq 1 "$n"); do
     run MV_SCENARIOS=pack MV_SHARD="$i/$n" -- --list
     [ "$rc" -eq 0 ] || { split="$split rc=$rc at $i/$n"; continue; }
@@ -126,7 +126,7 @@ spread=""
 for i in 1 2 3; do run MV_SCENARIOS=pack MV_SHARD="$i/3" -- --list; spread="$spread$(printf '%s\n' "$out" | grep -c .) "; done
 case "$spread" in "12 0 0 "|"0 12 0 "|"0 0 12 ") bad "pack N=3: all twelve files of one first word sit in one part" "$spread" ;; *) ok "pack N=3: files of one first word are spread over parts ($spread)" ;; esac
 run MV_SCENARIOS=pack MV_SHARD=1/3 -- --list; p1="$out"
-if printf '%s\n' "$p1" | grep -q 'live-alpha-fall-beads' && printf '%s\n' "$p1" | grep -q 'live-alpha-fall.mjs'; then ok "pack N=3: alpha-fall-beads and alpha-fall are in the same part"; else bad "alpha-fall group" "$p1"; fi
+if printf '%s\n' "$p1" | grep 'live-alpha-fall-beads' >/dev/null && printf '%s\n' "$p1" | grep 'live-alpha-fall.mjs' >/dev/null; then ok "pack N=3: alpha-fall-beads and alpha-fall are in the same part"; else bad "alpha-fall group" "$p1"; fi
 
 # without MV_SCENARIOS=pack: by the first word only, so the pack's files (one first word) stay together
 for n in 2 3; do
@@ -148,17 +148,17 @@ printf 'console.log(%s)\nprocess.exit(3)\n' "'$crash_line'" > "$tree/frontend/sc
 run MV_ENV_SCRIPT="$work/feed.sh" -- 
 n=$(printf '%s\n' "$out" | grep -c '^RESULT: ')
 if [ "$rc" -ne 0 ]; then ok "a scenario exiting 3: the overall exit code is non-zero"; else bad "exit 3 overall code" "rc=$rc" "$out"; fi
-if [ "$n" -eq 1 ] && printf '%s\n' "$out" | grep -qxF "$crash_line"; then ok "a scenario exiting 3: only its own RESULT line, no second one"; else bad "exit 3 RESULT lines" "count=$n" "$out"; fi
-if printf '%s\n' "$out" | grep -q 'without printing a result'; then bad "exit 3 gets the 'without printing a result' line" "$out"; else ok "a scenario exiting 3: no 'without printing a result' line"; fi
-if printf '%s\n' "$out" | grep -qx 'SCENARIOS: 1 run, 1 failed'; then ok "a scenario exiting 3 is counted as failed"; else bad "exit 3 counted" "$out"; fi
+if [ "$n" -eq 1 ] && printf '%s\n' "$out" | grep -xF "$crash_line" >/dev/null; then ok "a scenario exiting 3: only its own RESULT line, no second one"; else bad "exit 3 RESULT lines" "count=$n" "$out"; fi
+if printf '%s\n' "$out" | grep 'without printing a result' >/dev/null; then bad "exit 3 gets the 'without printing a result' line" "$out"; else ok "a scenario exiting 3: no 'without printing a result' line"; fi
+if printf '%s\n' "$out" | grep -x 'SCENARIOS: 1 run, 1 failed' >/dev/null; then ok "a scenario exiting 3 is counted as failed"; else bad "exit 3 counted" "$out"; fi
 # exit 3 with several scenarios: the others still run and count
 printf 'console.log("RESULT: PASS")\n' > "$tree/frontend/scripts/live-app-two.mjs"
 run MV_ENV_SCRIPT="$work/feed.sh" -- 
-if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -qx 'SCENARIOS: 2 run, 1 failed'; then ok "a crash in one scenario does not stop the next, and the run still fails"; else bad "exit 3 then pass" "rc=$rc" "$out"; fi
+if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -x 'SCENARIOS: 2 run, 1 failed' >/dev/null; then ok "a crash in one scenario does not stop the next, and the run still fails"; else bad "exit 3 then pass" "rc=$rc" "$out"; fi
 # a silent exit 3 still gets the line the script has always printed for a scenario with no result
 printf 'process.exit(3)\n' > "$tree/frontend/scripts/live-app-one.mjs"
 run MV_ENV_SCRIPT="$work/feed.sh" -- 
-if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -qxF 'RESULT: FAIL (frontend/scripts/live-app-one.mjs exited 3 without printing a result)'; then ok "exit 3 with no result printed: the usual line, naming code 3"; else bad "silent exit 3" "rc=$rc" "$out"; fi
+if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -xF 'RESULT: FAIL (frontend/scripts/live-app-one.mjs exited 3 without printing a result)' >/dev/null; then ok "exit 3 with no result printed: the usual line, naming code 3"; else bad "silent exit 3" "rc=$rc" "$out"; fi
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
