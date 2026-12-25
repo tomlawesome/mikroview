@@ -3782,11 +3782,11 @@ release:gitlab:
   script:
     # release:version is allow_failure, so this job starts even when that one
     # refused; it then has no tag name.
-    - 'test -n "${RELEASE_TAG:-}" || { echo "release:gitlab: no tag to make, because release:version refused. Its log says why." >&2; exit 1; }'
+    - 'test -n "${RELEASE_TAG:-}" || { echo "release:gitlab: no tag to make, because release:version refused. Its log says why. Once it passes, retry this job." >&2; exit 1; }'
     # Again, because main or the tags can have changed since the press, and
     # because the release step updates a release that already exists.
     - sh scripts/release-tag-check.sh > release-again.env
-    - 'test "$(cat release-again.env)" = "RELEASE_TAG=$RELEASE_TAG" || { echo "release:gitlab: release:version handed on $RELEASE_TAG, but this commit is $(cat release-again.env). Nothing was tagged; press release:version again." >&2; exit 1; }'
+    - 'test "$(cat release-again.env)" = "RELEASE_TAG=$RELEASE_TAG" || { echo "release:gitlab: release:version handed on $RELEASE_TAG, but this commit is $(cat release-again.env). Nothing was tagged; press release:version again, then retry this job." >&2; exit 1; }'
     - echo "tagging $CI_COMMIT_SHA as $RELEASE_TAG"
   release:
     tag_name: $RELEASE_TAG

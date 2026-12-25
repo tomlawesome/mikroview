@@ -106,11 +106,12 @@ and what to do. No tag has been made, unless the line says the tag exists.
 - **The commit is not the tip of `main`.** `main` has moved on. Use the newest
   pipeline on `main`.
 - **The remote could not be read.** Press `release:version` again: it changes
-  nothing, so it is always safe to repeat.
+  nothing, so it is always safe to repeat. Once it passes, retry
+  `release:gitlab`: it failed the first time, and may not restart by itself.
 - **The tag already exists.** The version is released. Do not press again; if
   its tag pipeline failed, re-run that pipeline.
 - **`release:gitlab` says there is no tag to make.** `release:version` refused;
-  read its log.
+  read its log. After a later press passes, retry `release:gitlab`.
 - **`release:gitlab` passed its checks but failed to make the release.** Look
   for the tag under Code > Tags. If it is not there, the account that pressed
   may not be allowed to create `v*` tags (Settings > Repository > Protected

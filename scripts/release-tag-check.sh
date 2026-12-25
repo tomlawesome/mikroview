@@ -35,7 +35,7 @@ version=$(awk -v shape="^${number}[.]${number}[.]${number}\$" '
 tag="v$version"
 
 refs=$(git ls-remote -- "$remote" refs/heads/main 'refs/tags/v*') ||
-  stop 2 "could not read the tags and main from '$remote' (git's error is above); nothing was tagged, so try again"
+  stop 2 "could not read the tags and main from '$remote' (git's error is above); nothing was tagged, so press release:version again, then retry release:gitlab"
 
 if printf '%s\n' "$refs" | awk -v ref="refs/tags/$tag" '$2 == ref { found = 1 } END { exit !found }'; then
   stop 1 "tag $tag already exists, so this version is already released; do not press again. If its tag pipeline failed, re-run that pipeline; for a new release, bump VERSION and promote it to main"
