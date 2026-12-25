@@ -4,7 +4,7 @@
 // matches they ride in the page's title row (SceneBar) and the dock is not handed them (ThemeDock). Call during a
 // component's setup: it listens with matchMedia and lets go when the theme changes or the component ends.
 import { themeLoader } from './loader.svelte'
-import { themeDockPart } from './dockPart'
+import { themeDockPart } from './dockPart.svelte'
 
 export function statusInHead(): { readonly value: boolean } {
   let matches = $state(false)

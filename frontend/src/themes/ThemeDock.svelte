@@ -3,7 +3,7 @@
   //
   // ai/mikroview#1802: the theme's dock (ThemeParts.dock), drawn once, ahead of the main content, in place of the deck's
   // rail and the bottom bar. The app hands over its places; the theme draws them. No theme dock: nothing is drawn, and
-  // the rail and the bar are the app's own.
+  // the rail and the bar are the app's own. A dock that throws counts as none (#1828).
   import { appState } from '../lib/state.svelte'
   import { authState } from '../lib/auth.svelte'
   import { deckCards } from '../lib/deckCards'
@@ -16,7 +16,7 @@
   import { watchlistState } from '../lib/watchlist.svelte'
   import { wizardState } from '../lib/wizard.svelte'
   import { onDestroy } from 'svelte'
-  import { themeDockPart } from './dockPart'
+  import { dockFailed, themeDockPart } from './dockPart.svelte'
   import DockIcon from './DockIcon.svelte'
   import DockStatus from './DockStatus.svelte'
   import { statusInHead } from './statusInHead.svelte'
@@ -77,5 +77,8 @@
 </script>
 
 {#if Dock}
-  <Dock label={viewportState.isMobile ? 'Main' : 'The deck'} {items} icon={DockIcon} {go} status={inHead.value ? undefined : DockStatus} />
+  <!-- a dock that throws is dropped: themeDockPart() then answers none, so the app's own parts come back -->
+  <svelte:boundary onerror={(e) => dockFailed(Dock, e)}>
+    <Dock label={viewportState.isMobile ? 'Main' : 'The deck'} {items} icon={DockIcon} {go} status={inHead.value ? undefined : DockStatus} />
+  </svelte:boundary>
 {/if}

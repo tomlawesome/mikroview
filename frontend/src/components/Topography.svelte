@@ -7089,9 +7089,10 @@
       </g>
     </svg>
     <!-- The fit chip (round 51, carried into 52): how far out the frame
-         is, and the way back to it. `NN%` is this view's scale against
-         the map's nominal frame, so a fitted map that needed no extra
-         frame reads 100 %; clicking returns to the fitted frame. Hidden
+         is, and the way back to it. `NN%` is the map's real scale (screen
+         px per map unit), so a phone reads about 28 % for the whole map
+         (#1808); clicking goes to the whole map, and from there back
+         to the opening view. Hidden
          under a reach, where the map is a blurred backdrop whose one
          affordance is surfacing. -->
     {#if !topoPane}{@render fitChip()}{/if}
