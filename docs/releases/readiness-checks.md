@@ -53,14 +53,14 @@ ok: <id>: <what passed>
 FAIL: <id>: <what is wrong> -- <what to do>
 WAIVED: <id>: <why it was set aside>
 ...
-release-readiness: Ready (10 of 12 checks passed, waived: <id>, <id>)
+release-readiness: Ready (11 of 13 checks passed, waived: <id>, <id>)
 ```
 
 or, when any check failed, the failures again in one block so the list is
 complete at the end of the log:
 
 ```
-release-readiness: 2 of 12 checks failed:
+release-readiness: 2 of 13 checks failed:
   FAIL: <id>: ...
   FAIL: <id>: ...
 ```
@@ -81,7 +81,7 @@ time.
 
 ## The checks
 
-Both legs run all twelve. Where a check reads differently per leg it says so.
+Both legs run all thirteen. Where a check reads differently per leg it says so.
 
 ### 1. `source-tip`
 
@@ -266,6 +266,21 @@ This check keeps the two rules other checks depend on.
   reads the version, the guide blob, the step lines or the sign-off.
 - Past failure: none. On the `main` leg it reads the same record from
   `preview`, as the promotion into `main` changes no file.
+
+### 13. `upgrade-pins`
+
+The upgrade matrix (#1580, [upgrade-matrix](../decisions/upgrade-matrix.md))
+updates for real from the last few releases, by pinned image. A release with
+no pin would turn its cell red late in the pipeline; this says so first, with
+the command.
+
+- Reads: `window:` and the lines under `pins:` in `ci/upgrade-matrix.yml` at
+  the source commit; the remote's `vX.Y.Z` tags. Pre-release tags are ignored.
+- Passes: each of the newest `window` tags has a pin line in the form that
+  file prescribes.
+- Fails: one has none, or the file is missing.
+- Message: `FAIL: upgrade-pins: no pinned image for {tags}, which the upgrade matrix updates from -- print the line with scripts/upgrade-matrix-pin.sh <tag> <digest> and add it under pins: in ci/upgrade-matrix.yml (docs/decisions/upgrade-matrix.md)`
+- Past failure: none; new with the matrix.
 
 ## Which past failures it covers
 

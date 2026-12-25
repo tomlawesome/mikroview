@@ -421,6 +421,31 @@ def check_release_record(c):
     return f"{path} names its promote issue; the release-record job checks the rest of the record"
 
 
+def check_upgrade_pins(c):
+    """Has every release the upgrade matrix updates from a pinned image (#1580)?
+
+    The file is read by pattern, not as YAML: this script is standard library
+    only. The form of a pin line is fixed (see the file's own comments), and a
+    line in any other form counts as no pin, which fails.
+    """
+    path = "ci/upgrade-matrix.yml"
+    fix = ("print the line with scripts/upgrade-matrix-pin.sh <tag> <digest> and add it under pins: "
+           f"in {path} (docs/decisions/upgrade-matrix.md)")
+    tags = sorted((t for t in c.tags() if re.fullmatch(r"v\d+\.\d+\.\d+", t)), key=lambda t: vtuple(t[1:]), reverse=True)
+    text = c.show(path)
+    if text is None:
+        raise Fail(f"{path} does not exist, so no release has a pinned image: {', '.join(tags) or 'no tag yet'} -- {fix}")
+    size = re.search(r"^window:[ \t]*([1-9]\d*)[ \t]*$", text, re.MULTILINE)
+    if not size:
+        raise CouldNot(f"{path} has no 'window: N' line")
+    pinned = re.findall(r'^[ \t]*- \{version: (v\d+\.\d+\.\d+), digest: "sha256:[0-9a-f]{64}"\}[ \t]*$', text, re.MULTILINE)
+    wanted = tags[:int(size.group(1))]
+    missing = [t for t in wanted if t not in pinned]
+    if missing:
+        raise Fail(f"no pinned image for {', '.join(missing)}, which the upgrade matrix updates from -- {fix}")
+    return f"the upgrade matrix has a pin for {', '.join(wanted) or 'every release (there is none yet)'}"
+
+
 CHECKS = [
     ("source-tip", check_source_tip),
     ("contains-target", check_contains_target),
@@ -434,6 +459,7 @@ CHECKS = [
     ("source-pipeline", check_source_pipeline),
     ("go-toolchain", check_go_toolchain),
     ("release-record", check_release_record),
+    ("upgrade-pins", check_upgrade_pins),
 ]
 
 
