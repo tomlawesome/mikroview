@@ -67,9 +67,14 @@ Words this guide uses:
    tested on `preview`. Its reviewer checks the changelog section against the
    issues merged since the last release. The owner approves; merge it when the
    pipeline is green.
-9. Tag the release, only on the owner's explicit instruction for this
-   release: `git tag vX.Y.Z <main's merge commit>` and
-   `git push gitlab vX.Y.Z`. The tag pipeline checks the tag equals
+9. Press the release button, which is the owner's explicit instruction for
+   this release: Build > Pipelines > the newest pipeline on `main` > stage
+   `release` > play `release:version`. It checks that `VERSION` is a new
+   version above the newest tag and that the commit is `main`'s tip. Then
+   `release:gitlab` starts by itself, checks again, and makes the tag
+   `vX.Y.Z` and the GitLab release. If either job refuses, see
+   [When the release button refuses](#when-the-release-button-refuses).
+   The tag pipeline checks the tag equals
    `v<VERSION>` and the binary reports it (`release:check-version`), then
    publishes and signs, pushes the signed digest to GHCR as `vX.Y.Z`
    (moving `latest` when it is the highest release; `publish:ghcr`), and
@@ -90,6 +95,31 @@ Words this guide uses:
     sign it again, and close the promote issue and the milestone.
 
 The rest of this guide says what is checked for you and what is not.
+
+## When the release button refuses
+
+The job's log has a line starting `release-tag-check:` that says what is wrong
+and what to do. No tag has been made, unless the line says the tag exists.
+
+- **`VERSION` is malformed, or not above the newest tag.** Correct `VERSION`
+  on `dev`, promote it to `main`, and press the button on the new pipeline.
+- **The commit is not the tip of `main`.** `main` has moved on. Use the newest
+  pipeline on `main`.
+- **The remote could not be read.** Press `release:version` again: it changes
+  nothing, so it is always safe to repeat. Once it passes, retry
+  `release:gitlab`: it failed the first time, and may not restart by itself.
+- **The tag already exists.** The version is released. Do not press again; if
+  its tag pipeline failed, re-run that pipeline.
+- **`release:gitlab` says there is no tag to make.** `release:version` refused;
+  read its log. After a later press passes, retry `release:gitlab`.
+- **`release:gitlab` passed its checks but failed to make the release.** Look
+  for the tag under Code > Tags. If it is not there, the account that pressed
+  may not be allowed to create `v*` tags (Settings > Repository > Protected
+  tags); fix that and retry `release:gitlab`. If it is there, the release is
+  real and its pipeline has started: do not press again. Add the missing page
+  with Deploy > Releases > New release, choosing the existing tag.
+
+There is no play button for an account that may not merge into `main`.
 
 ## The readiness check
 
@@ -196,8 +226,8 @@ These stay manual. The record names each one's evidence:
 - Trying the preview (step 7): the release agent; only the owner waives it.
 - Checking the changelog against the merged issues (step 8): the `main` merge
   request's reviewer.
-- Making the tag (step 9): the owner, or the release agent on the owner's
-  explicit instruction for that release.
+- Pressing the release button (step 9): the owner. The press is the explicit
+  instruction for that release, and the tag is made as the person who pressed.
 - The countersignature (step 10): the owner.
 - The GitHub side (steps 6 and 9): the release agent reads the runs. The
   mirror, the GitHub secrets and the registry cleanup policy are the owner's
