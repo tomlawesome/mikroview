@@ -3452,7 +3452,7 @@ describe('the boundary card and the declare path (round 49, #1016)', () => {
     wanDoorsState.devices = []
     const { container } = render(Topography)
     flushSync()
-    void wanDoorsState.refresh()
+    const read = wanDoorsState.refresh()
     flushSync()
 
     expect(anchorText(container)).toBe('Doors from the internet · reading…')
@@ -3460,7 +3460,10 @@ describe('the boundary card and the declare path (round 49, #1016)', () => {
     expect(doorsRow(card)!.textContent!.trim()).toBe('Doors from the internet · reading…')
 
     land({ devices: [{ id: 'router1', name: 'router1', wan: 'ether1', doors: [{ label: '#5', ordinal: 5, dstPort: '22' }], services: null, unjudged: [] }] })
-    await vi.waitFor(() => expect(wanDoorsState.loading).toBe(false))
+    // The read itself, not vi.waitFor: on a stalled worker its 1 s limit can
+    // fire before its first 50 ms re-check, failing a read that has landed.
+    await read
+    expect(wanDoorsState.loading).toBe(false)
     flushSync()
     expect(anchorText(container)).toBe('Doors from the internet · 1')
     expect(doorsRow(card)!.textContent!.trim()).toBe('Doors from the internet · 1')
