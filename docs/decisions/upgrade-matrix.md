@@ -1,7 +1,7 @@
 # Upgrade matrix: five real updates on the promotion merge request
 
-Date: 2026-12-24. Issue #1580. Design only; nothing here is built yet. The
-changes to `docs/releasing.md` are proposals for the owner (see "Step 7").
+Date: 2026-12-24, built 2026-12-25. Issue #1580. The changes to
+`docs/releasing.md` are proposals for the owner (see "Step 7").
 
 ## The problem
 
@@ -94,8 +94,12 @@ guide says to supply a certificate); releases before the window.
 
 Seed: `scripts/upgrade-fixture-session.py`, the session the recorder already
 runs against every release (admin with a second factor, viewer, API token,
-entity, watchlist entry, flag, coverage, host mark, declared router, one
-syslog line), plus one setting changed through Settings. Reusing it means
+entity, watchlist entry, flag, coverage, host mark, router, one syslog line),
+plus one setting changed through Settings. The router is enrolled with a token
+here, not declared in `config.yaml` as in a recording: a cell cannot know
+beforehand from which address the server will see it, and the `compose` cell
+must leave the example config as it was. A declared router is still covered:
+the example's own must be listed after the update (`config`). Reusing it means
 one session to keep working, and `check:upgrade-fixture-recorder` already
 proves it against the candidate.
 
@@ -104,7 +108,7 @@ and stays up, says "upgraded from" the old version, is at the candidate's
 schema, both accounts sign in over HTTPS and no setup code is offered, the
 old API token works, everything seeded reads back, the old event is in
 history, the certificate and the key are the same, a new syslog line from
-the declared router is accepted, and the log has no unexpected ERROR line.
+the enrolled router is accepted, and the log has no unexpected ERROR line.
 
 **Documented operator steps.** When a release needs the operator to do
 something before the new build starts (0.6.0's chown, 0.7.0's key), the cell
@@ -178,18 +182,43 @@ What a person still does, because the matrix cannot:
 
 ## Risks
 
-- **R1** Bind mounts and `docker compose` under the per-job daemon are
-  unproven here. The build's first step checks both. Fallback: `docker run`
+- **R1** Bind mounts and `docker compose` under the per-job daemon. The cell
+  writes the app folder on the daemon's side, through a helper container, and
+  first checks that a second container sees it. Proven on a workstation's
+  daemon; the per-job one only a pipeline can prove. Fallback: `docker run`
   with the compose file's mounts on named volumes; the ownership check is
   then lost and the doc must say so.
-- **R2** An older release may not verify in the GitLab registry (signing
-  there began with #1472). Its pin then needs the owner to confirm the
-  digest; it is not pinned unverified.
+- **R2** Did not happen: v0.7.1, v0.8.0 and v0.9.0 all verify against
+  `cosign.pub` in the GitLab registry, with the right labels. A release that
+  ever does not is not pinned unverified.
 - **R3** The session's second factor has to be kept for the sign-in after
   the update. It stays in the job's memory and never reaches an artefact.
 - **R4** The registry cleanup policy must keep `v*` for good
   (release-signing.md asks the owner to check it). A deleted release image
   turns its cell red.
+
+- **R5** The Compose files of v0.7.1, v0.8.0 and v0.9.0 cannot be used as
+  shipped: they end in an `environment:` with only comments under it, and
+  Compose refuses that ("must be a mapping"; seen with 5.3.1, which the job
+  image has, and 5.8.1). The cell takes that one line out of the *old* file,
+  as whoever runs those releases had to, and says so in its output. The
+  candidate's file is used as shipped, so `latest-compose` is red at step
+  `update` until `deploy/docker-compose.yml` is mended.
+
+## Names
+
+What the specification below leaves open, as built:
+
+| What | Name |
+|---|---|
+| Plan and pins | `ci/upgrade-matrix.yml`: `window`, `pins`, `steps`, `errors`; the file explains its fields. A pin is one line, `- {version: vX.Y.Z, digest: "sha256:..."}`, because the readiness check reads it by pattern |
+| Pin script | `scripts/upgrade-matrix-pin.sh <tag> <sha256:digest>`, with `CI_REGISTRY_IMAGE` set; prints the line, writes nothing |
+| Cell | `scripts/upgrade-cell.sh <slot> <shape>` from the repository root; needs `image.tar`, the release tags and `CI_REGISTRY_IMAGE`. `UPGRADE_CELL_TIMEOUT` is the limit in seconds (480) |
+| Checks | `scripts/upgrade-cell-checks.py`, run by the cell; one function per check name |
+| Jobs | `gate:upgrade:<slot>-<shape>` in `.gitlab-ci.yml`; `resource_group: upgrade-cells` |
+| Readiness check | 13, `upgrade-pins` |
+| Artefacts | `upgrade-cells/<slot>-<shape>.line` and `.xml` (JUnit) |
+| Operator steps | scripts under `ci/upgrade-steps/`, given `UPGRADE_SHAPE`, `MIKROVIEW_CONTAINER` and, for compose, `UPGRADE_FOLDER` |
 
 ## Build specification
 
@@ -219,7 +248,8 @@ What a person still does, because the matrix cannot:
 7. The candidate is `build:image`'s `image.tar`; a cell never builds.
 8. The old side uses files from the old release's tag (`install.sh`,
    `deploy/docker-compose.yml`, `deploy/config.example.yaml`), never the
-   candidate's tree. The update uses the candidate's.
+   candidate's tree. The update uses the candidate's. The one change to an
+   old file is in R5.
 9. The update reuses the old side's volumes, folder or database unchanged,
    apart from listed operator steps.
 10. An operator step runs only if it is listed for a release after the old
@@ -240,15 +270,21 @@ What a person still does, because the matrix cannot:
     expected number is read from the candidate, never written in a file.
 15. `no-setup-code`: the candidate's log offers no setup code.
 16. `sign-in`: the admin signs in over HTTPS with password and second
-    factor; the viewer signs in.
+    factor, from the browser it used before (a new one may be refused by the
+    unusual-sign-in policy); the viewer signs in.
 17. `token`: the API token made before the update is accepted.
 18. `kept`: every item in the session's manifest reads back through the API
     with the same value, and so does the changed setting.
 19. `history`: the event sent before the update is returned from history.
+    The API has no list of past events (the live list is in memory and ends
+    with the container), so this reads them the way MikroView does: a replay
+    of the watchlist entry over the history on disk must start at that
+    event's time and count exactly the lines sent. A replay needs events a
+    minute apart, so a cell waits for that and takes about 80 seconds.
 20. `certificate`: the served certificate's fingerprint equals the one
     before the update; on `compose`, the one supplied in `certs/`.
 21. `key`: the key file's checksum is unchanged.
-22. `ingest`: a syslog line sent after the update from the declared router
+22. `ingest`: a syslog line sent after the update from the enrolled router
     is accepted.
 23. `errors`: the candidate's log has no line at level ERROR other than
     listed expected ones. The old release's log is not checked.
@@ -274,8 +310,8 @@ What a person still does, because the matrix cannot:
 29. The jobs exist only in pipelines for a merge request into `preview`.
 30. The reuse gate's inputs for a cell are everything that goes into the
     image, `install.sh`, `deploy/`, the cell script, the session script,
-    `ci/upgrade-matrix.yml` and `docs/upgrades.md`. A change to any of them
-    reruns the cell.
+    `ci/upgrade-matrix.yml`, `.gitlab-ci.yml`, `VERSION` and
+    `docs/upgrades.md`. A change to any of them reruns the cell.
 
 **Docs, with the build**
 
