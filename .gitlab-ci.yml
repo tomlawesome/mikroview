@@ -928,6 +928,8 @@ lint:script-tests:
     - bash scripts/run-scenarios.test.sh
     - bash scripts/skin-app-tests.test.sh
     - bash scripts/sweep-equivalence.test.sh
+    # #1580: the upgrade matrix's pin script, cell script, readiness check, jobs and docs.
+    - bash scripts/upgrade-matrix.test.sh
     - node --test scripts/jscpd-baseline.test.mjs
     - node --test scripts/pack-override.test.mjs
 

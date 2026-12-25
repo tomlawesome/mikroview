@@ -1,0 +1,579 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Tests for the upgrade matrix (#1580), written from the "Build specification"
+# in docs/decisions/upgrade-matrix.md alone (32 numbered points). Each test's
+# name starts with the point number(s) it proves, as "[n]". Nothing here
+# contacts a registry, runs the real cosign or starts a container: `docker`,
+# `cosign`, `curl`, `wget` and `gl` are recording stand-ins in a temporary
+# folder placed first on PATH, and every case runs in a throwaway git repository.
+#
+# POINTS ONLY A REAL PIPELINE CAN PROVE (not tested here):
+#   9   the old side's volumes, folder or database survive the update (needs a
+#       real daemon and real storage)
+#   12-24  the checks after the update (start, upgraded-from, schema,
+#       no-setup-code, sign-in, token, kept, history, certificate, key, ingest,
+#       errors, config): each needs a running MikroView, its API, HTTPS and
+#       syslog. A fake docker cannot say whether the program stayed up.
+#   14  also: "the expected schema is read from the candidate, never written in
+#       a file" is a property of real behaviour
+#   11  in part: only "the second-factor secret is in no log line or artefact"
+#       is tested (a stand-in session prints one); the placeholders themselves
+#       are the session script's, tested in upgrade-fixture-session.test.sh
+#   7   in part: only "never builds, loads image.tar" is tested
+#   8   in part: only the order and source of install.sh is tested; the compose
+#       file and the example config from the old tag are not (needs compose)
+#   20  see 12-24; 28 "interruptible"/"docker runner" are tested; 32 (releasing.md
+#       changes only as the owner accepts) is a review matter, not a test
+#   R1-R4 (bind mounts under dind, old releases verifying, the cleanup policy)
+#
+# CONTRACT (what the specification leaves open; chosen here, the build must meet it):
+#   a. Cell:  `bash scripts/upgrade-cell.sh <slot> <shape>`, run from the
+#      repository root. It reads ci/upgrade-matrix.yml, VERSION, image.tar and
+#      docs/upgrades.md there, takes old files from `git show <tag>:<path>`
+#      of that repository, runs `sh install.sh` for the install shape, and the
+#      seed as `python3 scripts/upgrade-fixture-session.py ...`. Env:
+#      CI_REGISTRY_IMAGE (the registry image), UPGRADE_CELL_TIMEOUT (seconds;
+#      default 480, the eight-minute limit of point 27). It keeps its
+#      temporary files under $TMPDIR and removes them on every exit.
+#   b. ci/upgrade-matrix.yml:
+#        window: 3
+#        pins:   [{version: v0.9.0, digest: "sha256:<64 hex>"}, ...]
+#        steps:  [{release: v0.9.5, shapes: [install], script: ci/s.sh,
+#                  heading: "A heading in docs/upgrades.md"}, ...]
+#        errors: [{release: v..., shapes: [...], pattern: "...", heading: "..."}]
+#      Versions are tags with the leading v, which is also what the image's
+#      org.opencontainers.image.version label holds. A heading is a markdown
+#      heading line `#`..`######` followed by the text exactly.
+#   c. Pin script: `scripts/upgrade-matrix-pin.sh <tag> <sha256:digest>`, run
+#      from the repository root with CI_REGISTRY_IMAGE set. It verifies with
+#      scripts/verify-release-signature.sh (cosign via MV_COSIGN), pulls the
+#      digest and reads labels with `docker inspect`, finds the tag's commit
+#      with git, prints one YAML line `- {version: <tag>, digest: <digest>}`
+#      on stdout and writes no file. On refusal: non-zero, nothing on stdout.
+#   d. Readiness: release-readiness.py gains a check whose FAIL line, for a
+#      missing pin, names the tag and the command `scripts/upgrade-matrix-pin.sh`.
+#      The "newest stable tags" are the `vX.Y.Z` tags on the remote.
+#   e. Jobs: gate:upgrade:<slot>-<shape> in .gitlab-ci.yml or a local include.
+#   f. Reuse gate: those names are keys of JOB_INPUTS in ci-reuse-inputs.js.
+#   g. The verdict's FAIL detail is on the same line or the next one; the
+#      artefact's first line equals the verdict line.
+#   h. A pin version of the old release shows as `from=<version>` with or
+#      without the leading v.
+set -uo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(dirname "$HERE")"
+TMP="$(mktemp -d)"
+trap cleanup EXIT
+SYSPATH="/usr/bin:/bin"
+export GIT_CONFIG_GLOBAL="$TMP/gitconfig" GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
+git config --global user.name "Test Agent"
+git config --global user.email "ta@example.org"
+git config --global commit.gpgsign false
+git config --global init.defaultBranch main
+git config --global maintenance.auto false
+git config --global gc.auto 0
+
+fail=0
+chk() { local n="$1"; shift
+  if "$@"; then echo "ok - $n"
+  else echo "FAIL - $n"; fail=1
+    [ -n "${cout:-}" ] && printf '    last cell output (exit %s): %s\n' "${crc:-?}" "$(head -c 600 <<<"$cout" | tr '\n' '|')"
+  fi; }
+eq() { [ "$1" = "$2" ]; }
+has() { grep -F -- "$2" <<<"$1" >/dev/null; }
+hasnt() { ! grep -F -- "$2" <<<"$1" >/dev/null; }
+matches() { grep -E -- "$2" <<<"$1" >/dev/null; }
+nonzero() { [ "$1" != 0 ]; }
+
+REG="registry.example.org/ai/mikroview"
+hex() { printf "$1%.0s" $(seq 1 64); }
+D9="sha256:$(hex a)"; D8="sha256:$(hex b)"; D7="sha256:$(hex c)"
+
+# ------------------------------------------------------------- fake commands
+BIN="$TMP/bin"; mkdir -p "$BIN"
+# docker: records every call (one line, arguments joined by spaces) in
+# $FAKE_LOG. Succeeds silently unless asked: FAKE_INFO_FAIL, FAKE_PULL_FAIL,
+# FAKE_PULL_HANG (sleeps), FAKE_LABEL_VERSION (forces the version label).
+# `inspect` answers labels: the version comes from $FAKE_DIGEST_MAP
+# ("<digest> <tag>" lines) for a reference ending @<digest>, else from
+# FAKE_LABEL_VERSION; a --format containing "version" or "revision" prints that
+# value, one containing "json" prints the labels object, else a JSON array.
+cat >"$BIN/docker" <<'EOF'
+#!/bin/sh
+echo "docker $*" >>"${FAKE_LOG:?}"
+sub="$1"; [ "$sub" = image ] && sub="$2"
+case "$sub" in
+  info|version) [ -n "${FAKE_INFO_FAIL:-}" ] && { echo "Cannot connect to the Docker daemon" >&2; exit 1; } ;;
+  pull) [ -n "${FAKE_PULL_HANG:-}" ] && sleep 20
+        [ -n "${FAKE_PULL_FAIL:-}" ] && { echo "Error response from daemon: manifest unknown" >&2; exit 1; } ;;
+  inspect)
+    ver="${FAKE_LABEL_VERSION:-}"; rev="${FAKE_LABEL_REVISION:-}"; fmt=""; prev=""
+    for a in "$@"; do
+      case "$a" in *@sha256:*) d="${a##*@}"
+        if [ -z "${FAKE_LABEL_VERSION:-}" ] && [ -f "${FAKE_DIGEST_MAP:-/nonexistent}" ]; then
+          ver="$(while read -r dd tt; do [ "$dd" = "$d" ] && echo "$tt"; done <"$FAKE_DIGEST_MAP")"
+        fi ;; esac
+      [ "$prev" = "--format" ] || [ "$prev" = "-f" ] && fmt="$a"
+      case "$a" in --format=*) fmt="${a#--format=}";; esac
+      prev="$a"
+    done
+    labels="{\"org.opencontainers.image.version\":\"$ver\",\"org.opencontainers.image.revision\":\"$rev\"}"
+    case "$fmt" in
+      "") echo "[{\"Config\":{\"Labels\":$labels}}]" ;;
+      *json*) echo "$labels" ;;
+      *revision*) echo "$rev" ;;
+      *version*) echo "$ver" ;;
+      *) echo "$labels" ;;
+    esac ;;
+esac
+exit 0
+EOF
+# cosign: FAKE_COSIGN = ok (default) | none | two | bad
+cat >"$BIN/cosign" <<'EOF'
+#!/bin/sh
+echo "cosign $*" >>"${FAKE_LOG:?}"
+S='{"critical":{"type":"https://sigstore.dev/cosign/sign/v1"}}'
+case "${FAKE_COSIGN:-ok}" in
+  ok) echo "[$S]" ;;
+  two) echo "[$S,$S]" ;;
+  none) echo "Error: no matching signatures" >&2; exit 1 ;;
+  bad) echo "Error: invalid signature" >&2; exit 1 ;;
+esac
+EOF
+for c in curl wget gl; do
+  printf '#!/bin/sh\necho "%s $*" >>"${FAKE_LOG:?}"\necho "{}"\nexit 0\n' "$c" >"$BIN/$c"
+done
+chmod +x "$BIN"/*
+export FAKE_LOG="$TMP/fake.log"
+calls() { cat "$FAKE_LOG" 2>/dev/null; true; }
+
+# =================================================== pin script (points 4)
+PIN_SRC="$REPO/scripts/upgrade-matrix-pin.sh"
+mk_pin_root() {  # mk_pin_root <dir>: repo with tag v0.9.0 on a known commit
+  new_repo "$1"
+  mkdir -p "$1/scripts" "$1/ci"
+  cp "$REPO/scripts/verify-release-signature.sh" "$1/scripts/" 2>/dev/null
+  [ -f "$PIN_SRC" ] && cp "$PIN_SRC" "$1/scripts/"
+  echo "fake public key, not a key" >"$1/cosign.pub"
+  printf 'window: 3\npins: []\nsteps: []\nerrors: []\n' >"$1/ci/upgrade-matrix.yml"
+  echo one >"$1/f"; git -C "$1" add -A; git -C "$1" commit -q -m one
+  git -C "$1" tag v0.9.0
+  PIN_COMMIT="$(git -C "$1" rev-parse 'v0.9.0^{commit}')"
+}
+run_pin() {  # run_pin <root> <tag> <digest>; knobs: FAKE_*; sets pout perr prc
+  : >"$FAKE_LOG"
+  pout="$(cd "$1" && env -i PATH="$BIN:$SYSPATH" HOME="$TMP" FAKE_LOG="$FAKE_LOG" \
+    CI_REGISTRY_IMAGE="$REG" MV_COSIGN="$BIN/cosign" \
+    FAKE_COSIGN="${FAKE_COSIGN:-ok}" FAKE_LABEL_VERSION="${PL_VERSION-v0.9.0}" \
+    FAKE_LABEL_REVISION="${PL_REV-$PIN_COMMIT}" \
+    bash scripts/upgrade-matrix-pin.sh "$2" "$3" </dev/null 2>"$TMP/perr")"
+  prc=$?
+}
+snapshot() { (cd "$1" && git status --porcelain; find . -path ./.git -prune -o -type f -exec cksum {} + | sort); }
+
+PR="$TMP/pinroot"; mk_pin_root "$PR"
+chk "[4] pin script scripts/upgrade-matrix-pin.sh exists" test -f "$PIN_SRC"
+before="$(snapshot "$PR")"
+run_pin "$PR" v0.9.0 "$D9"
+chk "[4] good tag, digest, signature and labels: exit 0" eq "$prc" 0
+chk "[4] prints exactly one line" eq "$(printf '%s\n' "$pout" | grep -c .)" 1
+chk "[4] the line names the tag and the digest" bash -c '[[ "$1" == *v0.9.0* && "$1" == *"$2"* ]]' _ "$pout" "$D9"
+chk "[4] changes nothing else: files and git status as before" bash -c '[ -n "$3" ] && [ "$1" = "$2" ]' _ "$(snapshot "$PR")" "$before" "$pout"
+chk "[4] asks cosign about the digest reference, never the tag" bash -c '
+  c="$1"; case "$c" in *"cosign verify"*"'"$REG"'@'"$D9"'"*) ;; *) exit 1;; esac
+  case "$c" in *"'"$REG"':v0.9.0"*) exit 1;; esac' _ "$(calls)"
+chk "[4] verifies with the key cosign.pub" has "$(calls)" "cosign.pub"
+
+FAKE_COSIGN=none run_pin "$PR" v0.9.0 "$D9"
+chk "[4] unsigned image: refused, non-zero" bash -c '[ -f "$1" ] && [ "$2" != 0 ]' _ "$PIN_SRC" "$prc"
+chk "[4] unsigned image: no pin line on stdout, cosign was asked" bash -c '[ -f "$1" ] && [ -z "$2" ] && [[ "$3" == *cosign* ]]' _ "$PIN_SRC" "$pout" "$(calls)"
+chk "[4] unsigned image: nothing changed" bash -c '[ -f "$1" ] && [ "$2" = "$3" ]' _ "$PIN_SRC" "$(snapshot "$PR")" "$before"
+FAKE_COSIGN=bad run_pin "$PR" v0.9.0 "$D9"
+chk "[4] signature that does not verify: refused, nothing printed" bash -c '[ -f "$3" ] && [ "$1" != 0 ] && [ -z "$2" ]' _ "$prc" "$pout" "$PIN_SRC"
+FAKE_COSIGN=two run_pin "$PR" v0.9.0 "$D9"
+chk "[4] two signatures (not a single one): refused, nothing printed" bash -c '[ -f "$3" ] && [ "$1" != 0 ] && [ -z "$2" ]' _ "$prc" "$pout" "$PIN_SRC"
+PL_VERSION=v0.8.0 run_pin "$PR" v0.9.0 "$D9"
+chk "[4] version label is not the tag: refused, nothing printed" bash -c '[ -f "$3" ] && [ "$1" != 0 ] && [ -z "$2" ]' _ "$prc" "$pout" "$PIN_SRC"
+PL_REV="$(hex 9 | cut -c1-40)" run_pin "$PR" v0.9.0 "$D9"
+chk "[4] revision label is not the tag's commit: refused, nothing printed" bash -c '[ -f "$3" ] && [ "$1" != 0 ] && [ -z "$2" ]' _ "$prc" "$pout" "$PIN_SRC"
+run_pin "$PR" v0.9.9 "$D9"
+chk "[4] a tag that does not exist in git: refused, nothing printed" bash -c '[ -f "$3" ] && [ "$1" != 0 ] && [ -z "$2" ]' _ "$prc" "$pout" "$PIN_SRC"
+run_pin "$PR" v0.9.0 "sha256:short"
+chk "[4] a digest that is not sha256:<64 hex>: refused, nothing printed" bash -c '[ -f "$3" ] && [ "$1" != 0 ] && [ -z "$2" ]' _ "$prc" "$pout" "$PIN_SRC"
+chk "[4] no pin run asks the network: fake curl, wget and gl never called" bash -c '[ -f "$1" ] && [ "$2" = 0 ]' _ "$PIN_SRC" "$(calls | grep -cE '^(curl|wget|gl) ')"
+
+# ============================================= readiness for preview (point 5, 1)
+RR="$REPO/scripts/release-readiness.py"
+mk_rr() {  # mk_rr <name> <pinned versions...>: remote with tags, work repo
+  local name="$1"; shift
+  RRW="$TMP/$name/work"; local remote="$TMP/$name/remote.git"
+  mkdir -p "$TMP/$name"; git init -q --bare "$remote"; new_repo "$RRW"
+  git -C "$RRW" remote add origin "$remote"
+  echo 0.9.0 >"$RRW/VERSION"; mkdir -p "$RRW/ci" "$RRW/docs"
+  git -C "$RRW" add -A; git -C "$RRW" commit -q -m base
+  for t in v0.6.0 v0.7.1 v0.8.0 v0.9.0 v0.9.1-rc1; do git -C "$RRW" tag "$t"; done
+  git -C "$RRW" push -q origin HEAD:main HEAD:preview --tags
+  git -C "$RRW" checkout -q -b dev
+  echo 0.10.0 >"$RRW/VERSION"
+  { echo "window: ${WINDOW:-3}"; echo "pins:"
+    for v in "$@"; do echo "  - {version: $v, digest: \"sha256:$(hex d)\"}"; done
+    [ $# = 0 ] && echo "  []"; echo "steps: []"; echo "errors: []"; } >"$RRW/ci/upgrade-matrix.yml"
+  [ "${NOFILE:-}" = 1 ] && rm "$RRW/ci/upgrade-matrix.yml"
+  git -C "$RRW" add -A; git -C "$RRW" commit -q -m batch; git -C "$RRW" push -q origin dev
+}
+run_rr() {
+  rrout="$(cd "$RRW" && env -u GITLAB_TOKEN -u CI_REUSE_TOKEN PATH="$BIN:$SYSPATH" HOME="$TMP" \
+    CI_API_V4_URL="http://127.0.0.1:9/api/v4" python3 "$RR" --target "${1:-preview}" --remote origin \
+    </dev/null 2>/dev/null)"
+  rrc=$?
+  pinfails="$(grep '^FAIL: ' <<<"$rrout" | grep -F 'upgrade-matrix-pin.sh')"
+}
+mk_rr rr1 v0.9.0 v0.8.0; run_rr
+chk "[5] a newest-three tag with no pin fails readiness for preview" bash -c '[ "$1" = 1 ] && [ -n "$2" ]' _ "$rrc" "$pinfails"
+chk "[5] the FAIL line names the tag v0.7.1" has "$pinfails" "v0.7.1"
+chk "[5] the FAIL line gives the pin command scripts/upgrade-matrix-pin.sh" has "$pinfails" "scripts/upgrade-matrix-pin.sh"
+chk "[5] pinned tags are not named in that FAIL line" bash -c '[ -n "$1" ] && [[ "$1" != *v0.9.0* && "$1" != *v0.8.0* ]]' _ "$pinfails"
+chk "[5] pre-release and older stable tags are not demanded" bash -c '[ -n "$1" ] && [[ "$1" != *rc1* && "$1" != *v0.6.0* ]]' _ "$pinfails"
+mk_rr rr2 v0.9.0 v0.8.0 v0.7.1; run_rr
+chk "[5] all three newest stable tags pinned: no pin FAIL line and an ok line for the pins" bash -c '[ -z "$1" ] && grep -E "^ok: .*pin" <<<"$2" >/dev/null' _ "$pinfails" "$rrout"
+NOFILE=1 mk_rr rr3; run_rr
+chk "[5] no ci/upgrade-matrix.yml at all: fails naming every missing tag" bash -c '[[ "$1" == *v0.9.0* && "$1" == *v0.8.0* && "$1" == *v0.7.1* ]]' _ "$pinfails"
+WINDOW=2 mk_rr rr4 v0.9.0 v0.8.0; run_rr
+chk "[1] the window in the file decides: window 2, two pins, passes the pin check (ok line)" bash -c '[ -z "$1" ] && grep -E "^ok: .*pin" <<<"$2" >/dev/null' _ "$pinfails" "$rrout"
+WINDOW=2 mk_rr rr5 v0.9.0; run_rr
+chk "[1] window 2 with one pin: names v0.8.0 and not v0.7.1" bash -c '[[ "$1" == *v0.8.0* && "$1" != *v0.7.1* ]]' _ "$pinfails"
+
+# ==================================================== the cell (points 3,6-8,10,11,25-27)
+CELL_SRC="$REPO/scripts/upgrade-cell.sh"
+CELLRE='^upgrade-cell (PASS|FAIL) from=[^ ]+ shape=(install|compose|postgres) seconds=[0-9]+'
+mk_cell() {  # mk_cell <dir> [extra yaml appended to the matrix file]
+  local d="$1"; new_repo "$d"; mkdir -p "$d/scripts" "$d/ci" "$d/deploy" "$d/docs"
+  local v
+  for v in v0.7.1 v0.8.0 v0.9.0; do
+    printf '#!/bin/sh\necho "install-old %s" >>"$MV_TEST_LOG"\nexit "${OLD_INSTALL_RC:-0}"\n' "$v" >"$d/install.sh"
+    printf 'services: {}\n# %s\n' "$v" >"$d/deploy/docker-compose.yml"
+    git -C "$d" add -A; git -C "$d" commit -q -m "release $v"; git -C "$d" tag "$v"
+  done
+  printf '#!/bin/sh\necho "install-candidate" >>"$MV_TEST_LOG"\nexit "${NEW_INSTALL_RC:-0}"\n' >"$d/install.sh"
+  echo 0.10.0 >"$d/VERSION"
+  [ -f "$CELL_SRC" ] && cp "$CELL_SRC" "$d/scripts/"
+  cat >"$d/scripts/upgrade-fixture-session.py" <<'EOF'
+import os, sys
+print("session args:", " ".join(sys.argv[1:]))
+print("second factor secret: FAKESECRETJBSWY3DPEHPK3PXP")
+sys.exit(int(os.environ.get("SESSION_RC", "0")))
+EOF
+  printf '# Upgrading\n\n## Documented step heading\n\n## How this is tested\n' >"$d/docs/upgrades.md"
+  : >"$d/image.tar"
+  { printf 'window: 3\npins:\n'
+    printf '  - {version: v0.9.0, digest: "%s"}\n  - {version: v0.8.0, digest: "%s"}\n  - {version: v0.7.1, digest: "%s"}\n' "$D9" "$D8" "$D7"
+    printf '  - {version: v0.9.1-rc1, digest: "sha256:%s"}\n  - {version: v0.10.0, digest: "sha256:%s"}\n  - {version: v0.11.0, digest: "sha256:%s"}\n' "$(hex 1)" "$(hex 2)" "$(hex 3)"
+    printf 'steps: []\nerrors: []\n'
+    [ -n "${2:-}" ] && printf '%s\n' "$2"; } >"$d/ci/upgrade-matrix.yml"
+  [ -n "${2:-}" ] && sed -i '/^steps: \[\]$/d;/^errors: \[\]$/d' "$d/ci/upgrade-matrix.yml"
+  printf '%s %s\n%s %s\n%s %s\n' "$D9" v0.9.0 "$D8" v0.8.0 "$D7" v0.7.1 >"$d/digest-map"
+  git -C "$d" add -A; git -C "$d" commit -q -m candidate
+}
+run_cell() {  # run_cell <root> <slot> <shape>; sets cout crc; keeps $TMP/tmpdir
+  local d="$1"; : >"$FAKE_LOG"; : >"$TMP/mv.log"
+  rm -rf "$TMP/tmpdir" "$d/upgrade-cells"; mkdir -p "$TMP/tmpdir"
+  (cd "$d" && env -i PATH="$BIN:$SYSPATH" HOME="$TMP" TMPDIR="$TMP/tmpdir" \
+    FAKE_LOG="$FAKE_LOG" MV_TEST_LOG="$TMP/mv.log" FAKE_DIGEST_MAP="$d/digest-map" \
+    CI_REGISTRY_IMAGE="$REG" UPGRADE_CELL_TIMEOUT="${CELL_TIMEOUT:-60}" \
+    FAKE_INFO_FAIL="${FAKE_INFO_FAIL:-}" FAKE_PULL_FAIL="${FAKE_PULL_FAIL:-}" FAKE_PULL_HANG="${FAKE_PULL_HANG:-}" \
+    FAKE_LABEL_VERSION="${FAKE_LABEL_VERSION:-}" SESSION_RC="${SESSION_RC:-0}" \
+    OLD_INSTALL_RC="${OLD_INSTALL_RC:-0}" NEW_INSTALL_RC="${NEW_INSTALL_RC:-0}" \
+    timeout 90 bash scripts/upgrade-cell.sh "$2" "$3" </dev/null >"$TMP/cell.out" 2>&1)
+  crc=$?; cout="$(cat "$TMP/cell.out")"
+  verdicts="$(grep -E '^upgrade-cell (PASS|FAIL)' <<<"$cout")"
+  LINEFILE="$d/upgrade-cells/$2-$3.line"
+}
+failed_any() { one_verdict && matches "$verdicts" "^upgrade-cell FAIL " && nonzero "$crc"; }
+one_verdict() { [ "$(grep -c . <<<"$verdicts")" = 1 ] && matches "$verdicts" "$CELLRE"; }
+failed_at() { one_verdict && matches "$verdicts" "^upgrade-cell FAIL " && nonzero "$crc" && has "$verdicts" "step=$1"; }
+tmpclean() { one_verdict && [ -z "$(ls -A "$TMP/tmpdir")" ]; }
+nolog() { one_verdict && ! grep -F -- "$1" "$TMP/mv.log" >/dev/null; }
+log_has() { grep -F -- "$1" "$TMP/mv.log" >/dev/null; }
+
+C="$TMP/cell"; mk_cell "$C"
+chk "[25] scripts/upgrade-cell.sh exists" test -f "$CELL_SRC"
+
+# 3: slots resolve to the n-th newest pinned stable version below VERSION
+for pair in "latest:v0.9.0:$D9" "latest-1:v0.8.0:$D8" "latest-2:v0.7.1:$D7"; do
+  slot="${pair%%:*}"; rest="${pair#*:}"; ver="${rest%%:*}"; dig="${rest#*:}"
+  run_cell "$C" "$slot" install
+  chk "[3] slot $slot is $ver: the verdict says from=$ver" matches "$verdicts" "from=v?${ver#v} "
+  chk "[3,6] slot $slot pulls $REG@$dig" has "$(calls)" "$REG@$dig"
+  chk "[3] slot $slot: pre-release, same and newer pins are never pulled" bash -c '
+    case "$1" in *"docker pull"*) ;; *) exit 1;; esac
+    for x in 1 2 3; do d=sha256:$(printf "$x%.0s" $(seq 1 64)); case "$1" in *"$d"*) exit 1;; esac; done' _ "$(calls)"
+done
+run_cell "$C" latest install
+# 6: by digest only, never a tag, no cosign in a cell
+chk "[6] the old image is pulled by digest" has "$(calls)" "docker pull $REG@$D9"
+chk "[6] no docker call names the registry image by tag" bash -c '
+  case "$1" in *"docker pull"*) ;; *) exit 1;; esac
+  while read -r l; do case "$l" in *"'"$REG"':"*) exit 1;; esac; done <<<"$1"' _ "$(calls)"
+chk "[6] a cell needs no cosign: never called" bash -c '[ "$1" = 1 ] && [ "$2" = 0 ]' _ "$(grep -c . <<<"$verdicts")" "$(calls | grep -c '^cosign ')"
+chk "[6] a cell uses no outside network tool: wget/gl never called" bash -c '[ "$1" = 1 ] && [ "$2" = 0 ]' _ "$(grep -c . <<<"$verdicts")" "$(calls | grep -cE '^(wget|gl) ')"
+FAKE_LABEL_VERSION=v0.1.0 run_cell "$C" latest install
+chk "[6] old image whose version label is not the pinned version: FAIL" failed_at pull
+chk "[6] ... and the candidate is never installed" nolog install-candidate
+
+# 7, 8: candidate image.tar, old files from the old tag
+run_cell "$C" latest install
+chk "[7] the candidate is loaded from image.tar" bash -c 'case "$1" in *"docker load"*image.tar*|*"docker image load"*image.tar*) ;; *) exit 1;; esac' _ "$(calls)"
+chk "[7] a cell never builds: no docker build or buildx" bash -c '[ "$1" = 1 ] && [ "$2" = 0 ]' _ "$(grep -c . <<<"$verdicts")" "$(calls | grep -cE '^docker (build|buildx|image build)')"
+chk "[8] the old install.sh (from tag v0.9.0) runs first, the candidate's after it" bash -c '
+  [ "$(sed -n 1p "$1")" = "install-old v0.9.0" ] && grep -F install-candidate "$1" >/dev/null && [ "$(grep -n install-candidate "$1" | head -1 | cut -d: -f1)" -gt 1 ]' _ "$TMP/mv.log"
+chk "[8] the old side never uses another release's install.sh" bash -c '[ -s "$1" ] && ! grep -E "install-old v0\.(7\.1|8\.0)" "$1" >/dev/null' _ "$TMP/mv.log"
+run_cell "$C" latest-2 install
+chk "[8] slot latest-2 runs the install.sh of v0.7.1" bash -c '[ "$(sed -n 1p "$1")" = "install-old v0.7.1" ]' _ "$TMP/mv.log"
+
+# 25-27: the verdict, the artefact, the exit code
+run_cell "$C" latest install
+chk "[25,27] exactly one verdict line, whatever the outcome" one_verdict
+chk "[27] a verdict of FAIL exits non-zero, PASS exits zero" bash -c '
+  case "$1" in "upgrade-cell PASS"*) [ "$2" = 0 ];; "upgrade-cell FAIL"*) [ "$2" != 0 ];; *) exit 1;; esac' _ "$verdicts" "$crc"
+chk "[25] a FAIL line carries a step= from the allowed list" bash -c '
+  case "$1" in "upgrade-cell PASS"*) exit 0;; esac
+  [[ "$1" =~ step=(pin|pull|install|seed|steps|update|check|timeout)( |$) ]]' _ "$verdicts"
+chk "[25] check= appears only with step=check, and then holds a name" bash -c '
+  v="$1"; [ -n "$v" ] || exit 1; if [[ "$v" == *step=check* ]]; then [[ "$v" =~ check=[a-z-]+ ]]; else [[ "$v" != *check=* ]]; fi' _ "$verdicts"
+chk "[26] upgrade-cells/latest-install.line exists" test -f "$LINEFILE"
+chk "[26] its first line is the verdict line" bash -c '[ -n "$2" ] && [ "$1" = "$2" ]' _ "$(sed -n 1p "$LINEFILE" 2>/dev/null)" "$(grep -E '^upgrade-cell (PASS|FAIL)' <<<"$verdicts" | head -1)"
+
+# failures, each with its step; all with one verdict line, a non-zero exit and an artefact
+fail_case() {  # fail_case <label> <step>
+  chk "[25,27] $1: FAIL at step=$2, one verdict, non-zero" failed_at "$2"
+  chk "[26] $1: the .line artefact is written on failure" test -s "$LINEFILE"
+  chk "[11] $1: the second-factor secret is in no output and no artefact" bash -c '
+    [ -d "$2" ] && ! grep -rF FAKESECRET "$2" >/dev/null 2>&1 && [[ "$1" != *FAKESECRET* ]]' _ "$cout" "$C/upgrade-cells"
+  chk "[27] $1: nothing left in TMPDIR" tmpclean
+}
+mk_cell "$C"
+sed -i '/v0.9.0, digest/d' "$C/ci/upgrade-matrix.yml"; sed -i '/v0.8.0, digest/d' "$C/ci/upgrade-matrix.yml"
+sed -i '/v0.7.1, digest/d' "$C/ci/upgrade-matrix.yml"
+run_cell "$C" latest install; fail_case "no pin for the slot" pin
+chk "[27] no pin: nothing was pulled" bash -c '[ "$1" = 1 ] && [ "$2" = 0 ]' _ "$(grep -c . <<<"$verdicts")" "$(calls | grep -c '^docker pull')"
+mk_cell "$C"; FAKE_PULL_FAIL=1 run_cell "$C" latest install; fail_case "failed pull" pull
+chk "[27] failed pull: nothing was installed" nolog install
+mk_cell "$C"; FAKE_INFO_FAIL=1 run_cell "$C" latest install
+chk "[27] unreachable daemon: FAIL, one verdict, non-zero" failed_any
+chk "[27] unreachable daemon: verdict is FAIL and single" one_verdict
+chk "[27] unreachable daemon: nothing left in TMPDIR" tmpclean 
+mk_cell "$C"; git -C "$C" tag -d v0.9.0 >/dev/null
+run_cell "$C" latest install
+chk "[27] a pinned release whose tag is missing from git: FAIL, one verdict, non-zero" bash -c '[ "$2" != 0 ] && [ "$(grep -c . <<<"$1")" = 1 ] && [[ "$1" == "upgrade-cell FAIL"* ]]' _ "$verdicts" "$crc"
+mk_cell "$C"; rm "$C/image.tar"; run_cell "$C" latest install
+chk "[7] no image.tar: FAIL, one verdict, non-zero (the cell never builds instead)" bash -c '[ "$2" != 0 ] && [ "$(grep -c . <<<"$1")" = 1 ]' _ "$verdicts" "$crc"
+chk "[7] no image.tar: still no docker build" bash -c '[ "$1" = 1 ] && [ "$2" = 0 ]' _ "$(grep -c . <<<"$verdicts")" "$(calls | grep -cE '^docker (build|buildx)')"
+mk_cell "$C"; OLD_INSTALL_RC=1 run_cell "$C" latest install; fail_case "old install.sh fails" install
+chk "[27] a failed old install: the candidate is never installed" bash -c "[ -s \"$TMP/mv.log\" ]" ; chk "[27] ... (candidate)" nolog install-candidate
+mk_cell "$C"; SESSION_RC=1 run_cell "$C" latest install; fail_case "seed fails halfway" seed
+chk "[9,27] a failed seed: the candidate's install.sh never runs (old one did)" bash -c "grep -F install-old \"$TMP/mv.log\" >/dev/null"; chk "[9,27] ... (candidate)" nolog install-candidate
+mk_cell "$C"; NEW_INSTALL_RC=1 run_cell "$C" latest install; fail_case "the update fails" update
+mk_cell "$C"; CELL_TIMEOUT=2 FAKE_PULL_HANG=1 run_cell "$C" latest install; fail_case "eight-minute limit (2 s here, UPGRADE_CELL_TIMEOUT)" timeout
+pkill -f "$BIN/docker" 2>/dev/null; true
+
+# 10: operator steps
+step_yaml() {  # step_yaml <release> <shapes> <heading>
+  printf 'steps:\n  - {release: %s, shapes: [%s], script: ci/step.sh, heading: "%s"}\nerrors: []' "$1" "$2" "$3"
+}
+mk_step_cell() {  # mk_step_cell <release> <shapes> <heading>
+  mk_cell "$C" "$(step_yaml "$1" "$2" "$3")"
+  printf '#!/bin/sh\necho "operator-step" >>"$MV_TEST_LOG"\n' >"$C/ci/step.sh"
+  git -C "$C" add -A; git -C "$C" commit -q -m step
+}
+mk_step_cell v0.9.5 install "Documented step heading"; run_cell "$C" latest install
+chk "[10] a listed step (release after the old one, up to the candidate, this shape) runs" log_has operator-step
+chk "[10] the step runs before the candidate's install.sh" bash -c '
+  a="$(grep -n operator-step "$1" | head -1 | cut -d: -f1)"; b="$(grep -n install-candidate "$1" | head -1 | cut -d: -f1)"
+  [ -n "$a" ] && { [ -z "$b" ] || [ "$a" -lt "$b" ]; }' _ "$TMP/mv.log"
+mk_step_cell v0.10.0 install "Documented step heading"; run_cell "$C" latest install
+chk "[10] a step for the candidate's own release runs (up to and including)" log_has operator-step
+mk_step_cell v0.9.0 install "Documented step heading"; run_cell "$C" latest install
+chk "[10] a step for the old release itself does not run (only releases after it)" nolog operator-step
+mk_step_cell v0.11.0 install "Documented step heading"; run_cell "$C" latest install
+chk "[10] a step for a release newer than the candidate does not run" nolog operator-step
+mk_step_cell v0.9.5 compose "Documented step heading"; run_cell "$C" latest install
+chk "[10] a step listed only for another shape does not run" nolog operator-step
+mk_step_cell v0.9.5 install "A heading nobody wrote"; run_cell "$C" latest install
+chk "[10] a listed step whose heading is not in docs/upgrades.md: FAIL at step=steps" failed_at steps
+chk "[10] ... one verdict, and the .line artefact is written" test -s "$LINEFILE"
+mk_cell "$C" "$(printf 'steps: []\nerrors:\n  - {release: v0.9.5, shapes: [install], pattern: "boom", heading: "No such heading"}')"
+run_cell "$C" latest install
+chk "[10] an expected ERROR line whose heading does not exist: FAIL at step=steps" failed_at steps
+
+# =================================================== CI jobs (points 1, 28, 29, 30, 31)
+python3 -I - "$REPO" <<'PY' || fail=1
+import os, re, sys
+import yaml
+
+root = sys.argv[1]
+class L(yaml.SafeLoader): pass
+L.add_constructor("!reference", lambda l, n: {"__ref__": l.construct_sequence(n)})
+bad = 0
+def chk(ok, label):
+    global bad
+    print(("ok - " if ok else "FAIL - ") + label)
+    bad += 0 if ok else 1
+
+def load(rel):
+    p = os.path.join(root, rel)
+    return yaml.load(open(p), L) or {}
+def merged(rel="gitlab-ci"):
+    d = load(".gitlab-ci.yml")
+    inc = d.get("include", [])
+    inc = [inc] if isinstance(inc, (str, dict)) else inc
+    for i in inc:
+        loc = i if isinstance(i, str) else (i or {}).get("local")
+        if loc and os.path.exists(os.path.join(root, loc.lstrip("/"))):
+            for k, v in load(loc.lstrip("/")).items():
+                d.setdefault(k, v)
+    return d
+D = merged()
+def deref(v):
+    if isinstance(v, dict) and "__ref__" in v:
+        cur = D
+        for k in v["__ref__"]:
+            cur = cur[k]
+        return deref(cur)
+    if isinstance(v, list):
+        out = []
+        for x in v:
+            r = deref(x)
+            if isinstance(x, dict) and "__ref__" in x and isinstance(r, list): out += r
+            else: out.append(r)
+        return out
+    if isinstance(v, dict):
+        return {k: deref(x) for k, x in v.items()}
+    return v
+def job(name):
+    j = D.get(name)
+    if j is None: return None
+    ext = j.get("extends", [])
+    ext = [ext] if isinstance(ext, str) else ext
+    base = {}
+    for e in ext:
+        base.update(job(e) or {})
+    base.update(j)
+    return deref(base)
+
+CELLS = ["latest-install", "latest-1-install", "latest-2-install", "latest-compose", "latest-postgres"]
+names = [f"gate:upgrade:{c}" for c in CELLS]
+found = sorted(n for n in D if isinstance(n, str) and n.startswith("gate:upgrade:"))
+chk(found == sorted(names), "[2] the CI job list is exactly install x3 slots, compose and postgres for latest (%s)" % found)
+M = os.path.join(root, "ci/upgrade-matrix.yml")
+chk(os.path.exists(M), "[1] ci/upgrade-matrix.yml exists")
+if os.path.exists(M):
+    m = yaml.safe_load(open(M))
+    chk(m.get("window") == 3, "[1] the window size 3 is in ci/upgrade-matrix.yml")
+    chk(all(k in m for k in ("pins", "steps", "errors")), "[1] it holds pins, steps and errors")
+    pins = m.get("pins") or []
+    chk(len(pins) >= 3 and all(re.fullmatch(r"sha256:[0-9a-f]{64}", str(p.get("digest", ""))) and re.fullmatch(r"v\d+\.\d+\.\d+", str(p.get("version", ""))) for p in pins),
+        "[1] at least three pins, each a stable v-tag with a sha256 digest")
+    chk(len({p.get("version") for p in pins}) == len(pins), "[1] no version is pinned twice")
+for f in ("scripts/upgrade-cell.sh", "scripts/release-readiness.py", "scripts/upgrade-matrix-pin.sh"):
+    p = os.path.join(root, f)
+    t = open(p).read() if os.path.exists(p) else None
+    chk(t is not None and (f.endswith("release-readiness.py") is False or "upgrade-matrix" in t) and not re.search(r"(?<![\w.$-])window\s*[=:]\s*3\b|\bslots?\s*=\s*3\b|range\(3\)|\[:3\]|-gt 3|-ge 3", t),
+        f"[1] {f} carries no second copy of the window size 3")
+
+# scenarios: (name, variables, runs?)
+MR = "merge_request_event"
+def mr(src, tgt): return {"CI_PIPELINE_SOURCE": MR, "CI_MERGE_REQUEST_SOURCE_BRANCH_NAME": src, "CI_MERGE_REQUEST_TARGET_BRANCH_NAME": tgt}
+SC = [
+    ("MR dev into preview", mr("dev", "preview"), True),
+    ("MR feature into preview", mr("feature/x", "preview"), True),
+    ("MR into dev", mr("feature/x", "dev"), False),
+    ("MR into batch-a", mr("feature/x", "batch-a"), False),
+    ("MR into batch-b", mr("feature/x", "batch-b"), False),
+    ("MR into main", mr("preview", "main"), False),
+    ("push to dev", {"CI_PIPELINE_SOURCE": "push", "CI_COMMIT_BRANCH": "dev"}, False),
+    ("push to preview", {"CI_PIPELINE_SOURCE": "push", "CI_COMMIT_BRANCH": "preview"}, False),
+    ("push to main", {"CI_PIPELINE_SOURCE": "push", "CI_COMMIT_BRANCH": "main"}, False),
+    ("tag pipeline", {"CI_PIPELINE_SOURCE": "push", "CI_COMMIT_TAG": "v0.10.0"}, False),
+    ("schedule", {"CI_PIPELINE_SOURCE": "schedule", "CI_COMMIT_BRANCH": "dev"}, False),
+]
+def ev(cond, V):
+    e = re.sub(r"\$(\w+)", lambda m: 'V.get("%s")' % m.group(1), cond)
+    e = re.sub(r'(V\.get\("\w+"\)) =~ /([^/]*)/', r'bool(re.search(r"\2", \1 or ""))', e)
+    e = re.sub(r'(V\.get\("\w+"\)) !~ /([^/]*)/', r'(not re.search(r"\2", \1 or ""))', e)
+    e = e.replace("== null", "is None").replace("!= null", "is not None").replace("&&", " and ").replace("||", " or ")
+    try:
+        return bool(eval(e, {"V": V, "re": re}))
+    except Exception:
+        return None
+def runs(j, V):
+    for r in j.get("rules", []):
+        if "if" in r and ev(r["if"], V) is not True:
+            continue
+        return r.get("when", "on_success") != "never"
+    return False
+
+for n in names:
+    j = job(n)
+    if j is None:
+        chk(False, f"[28] job {n} exists")
+        continue
+    mark = n.split(":", 2)[2]
+    s = j.get("script") or []
+    s = " ".join(x if isinstance(x, str) else "" for x in (s if isinstance(s, list) else [s]))
+    slot, shape = mark.rsplit("-", 1)
+    chk(f"scripts/upgrade-cell.sh {slot} {shape}" in re.sub(r"\s+", " ", s), f"[2] {n} runs scripts/upgrade-cell.sh {slot} {shape}")
+    af = j.get("allow_failure")
+    chk(af in (None, False), f"[28] {n}: no allow_failure")
+    chk(j.get("retry") in (None, 0, {"max": 0}), f"[28] {n}: no retry")
+    chk(j.get("interruptible") is True, f"[28] {n}: interruptible")
+    chk("docker" in (j.get("tags") or []), f"[28] {n}: on the docker runner")
+    chk(str(j.get("timeout", "")).replace(" ", "") in ("10m", "10minutes", "600", "600s", "10minute", "10min"), f"[28] {n}: ten-minute timeout (got {j.get('timeout')})")
+    chk(j.get("stage") == "gate", f"[28] {n}: stage gate")
+    nd = j.get("needs") or []
+    chk(any((x == "build:image") or (isinstance(x, dict) and x.get("job") == "build:image" and x.get("artifacts", True)) for x in nd), f"[7] {n}: needs build:image with its artefacts (image.tar)")
+    art = j.get("artifacts") or {}
+    chk(art.get("when") == "always" and any("upgrade-cells" in str(p) for p in art.get("paths", [])) and "junit" in (art.get("reports") or {}),
+        f"[26] {n}: keeps upgrade-cells/ as an artefact when passed or failed, and reports JUnit")
+    for sn, V, want in SC:
+        got = runs(j, V)
+        chk(got == want, f"[29] {n}: {sn} -> {'runs' if want else 'does not run'}")
+groups = {job(n).get("resource_group") for n in names if job(n)}
+chk(len(groups) == 1 and None not in groups, f"[28] all five cells share one resource_group ({groups})")
+sys.exit(1 if bad else 0)
+PY
+
+# 30: the reuse gate's inputs
+node - "$REPO" <<'JS' || fail=1
+const path = require('node:path');
+const root = process.argv[2];
+let bad = 0;
+const chk = (ok, l) => { console.log((ok ? 'ok - ' : 'FAIL - ') + l); if (!ok) bad++; };
+const m = require(path.join(root, 'scripts/ci-reuse-inputs.js'));
+const cells = ['latest-install', 'latest-1-install', 'latest-2-install', 'latest-compose', 'latest-postgres'];
+const covers = (globs, p) => globs.some((g) => g === p ||
+  (g.endsWith('/**') && p.startsWith(g.slice(0, -2))) ||
+  (g.startsWith('**/*.') && p.endsWith(g.slice(4))) ||
+  (g === '**' || g === '**/*'));
+for (const c of cells) {
+  const name = 'gate:upgrade:' + c;
+  const globs = m.JOB_INPUTS[name];
+  chk(Array.isArray(globs), `[30] ${name} is a key of JOB_INPUTS`);
+  if (!Array.isArray(globs)) continue;
+  for (const p of ['install.sh', 'deploy/docker-compose.yml', 'scripts/upgrade-cell.sh', 'scripts/upgrade-fixture-session.py',
+                   'ci/upgrade-matrix.yml', 'docs/upgrades.md', 'Dockerfile', 'internal/app/main.go']) {
+    chk(covers(globs, p), `[30] ${name}: a change to ${p} reruns the cell`);
+  }
+  for (const g of m.JOB_INPUTS['test:install-line']) chk(globs.includes(g), `[30] ${name}: keeps image input ${g}`);
+}
+process.exit(bad ? 1 : 0);
+JS
+
+# 31: docs
+sect="$(awk '/^## How this is tested/{f=1;next} /^## /{f=0} f' "$REPO/docs/upgrades.md")"
+chk "[31] \"How this is tested\" mentions the upgrade matrix" matches "$sect" '[Uu]pgrade[ -][Mm]atrix'
+chk "[31] \"How this is tested\" no longer says the gate never boots an old image" bash -c 'grep -iE "upgrade[ -]matrix" <<<"$1" >/dev/null && ! grep -iE "never boots an old image|never boot an old image" <<<"$1" >/dev/null' _ "$sect"
+
+exit "$fail"
