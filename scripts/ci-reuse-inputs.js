@@ -93,6 +93,18 @@ const IMAGE_PATHS = [
 // under.
 const INSTALL_LINE_PATHS = [...IMAGE_PATHS, 'install.sh'];
 
+// The upgrade cells (#1580) boot the same image and run install.sh or the
+// compose file (deploy/**), with scripts and old files read from the release
+// tags, which do not move. Beyond that they read the plan, VERSION
+// (which release is "the last") and the headings of docs/upgrades.md.
+const UPGRADE_CELL_PATHS = [
+  ...INSTALL_LINE_PATHS,
+  'ci/upgrade-matrix.yml',
+  'ci/upgrade-steps/**',
+  'VERSION',
+  'docs/upgrades.md',
+];
+
 const JOB_INPUTS = {
   'gate:scenarios 1/4': SCENARIOS_PATHS,
   'gate:scenarios 2/4': SCENARIOS_PATHS,
@@ -102,6 +114,11 @@ const JOB_INPUTS = {
   'test:container': IMAGE_PATHS,
   'test:postgres': IMAGE_PATHS,
   'test:install-line': INSTALL_LINE_PATHS,
+  'gate:upgrade:latest-install': UPGRADE_CELL_PATHS,
+  'gate:upgrade:latest-1-install': UPGRADE_CELL_PATHS,
+  'gate:upgrade:latest-2-install': UPGRADE_CELL_PATHS,
+  'gate:upgrade:latest-compose': UPGRADE_CELL_PATHS,
+  'gate:upgrade:latest-postgres': UPGRADE_CELL_PATHS,
 };
 
 function candidateJobs() {

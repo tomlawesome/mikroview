@@ -1927,6 +1927,85 @@ test:install-line:
     expire_in: 1 week
 
 # ---------------------------------------------------------------------------
+# UPGRADE MATRIX (#1580): on a merge request into preview, really update from
+# each of the last releases to this pipeline's image, one cell per job.
+# Specification: docs/decisions/upgrade-matrix.md. Plan and pins:
+# ci/upgrade-matrix.yml. scripts/upgrade-matrix.test.sh fails when a job here is
+# missing, extra or loosened.
+# ---------------------------------------------------------------------------
+.upgrade-cell:
+  extends: .dind
+  stage: gate
+  # A cell that cannot run is a failure: no allow_failure, no retry.
+  interruptible: true
+  timeout: 10m
+  # One at a time, across pipelines too: beside each other they would only
+  # slow the scenario shards down.
+  resource_group: upgrade-cells
+  needs:
+    - job: build:image
+      artifacts: true
+  # The dev-landing and catch-up rules other jobs start with are about pushes to
+  # dev and merge requests into a batch. This rule matches neither.
+  rules:
+    - if: *on_preview_mr
+  variables:
+    GIT_DEPTH: "0" # the old release's files are read from its tag
+  artifacts:
+    when: always
+    paths:
+      - upgrade-cells/
+      - ci-reuse-evidence/
+    reports:
+      junit: upgrade-cells/*.xml
+    expire_in: 4 weeks
+
+# What every cell runs before its own line. The reuse gate comes first, so a
+# cell that stands on an earlier pass does nothing else.
+.upgrade-cell-setup:
+  script:
+    - !reference [.reuse_prelude, script]
+    - apk add --no-cache bash coreutils git openssl python3 py3-yaml >/dev/null
+    - !reference [.git_safe, before_script]
+    - git fetch --quiet origin '+refs/tags/v*:refs/tags/v*'
+    - !reference [.registry_login, script]
+
+gate:upgrade:latest-install:
+  extends: .upgrade-cell
+  script:
+    - !reference [.upgrade-cell-setup, script]
+    - bash scripts/upgrade-cell.sh latest install
+    - *reuse_evidence
+
+gate:upgrade:latest-1-install:
+  extends: .upgrade-cell
+  script:
+    - !reference [.upgrade-cell-setup, script]
+    - bash scripts/upgrade-cell.sh latest-1 install
+    - *reuse_evidence
+
+gate:upgrade:latest-2-install:
+  extends: .upgrade-cell
+  script:
+    - !reference [.upgrade-cell-setup, script]
+    - bash scripts/upgrade-cell.sh latest-2 install
+    - *reuse_evidence
+
+gate:upgrade:latest-compose:
+  extends: .upgrade-cell
+  script:
+    - !reference [.upgrade-cell-setup, script]
+    - bash scripts/upgrade-cell.sh latest compose
+    - *reuse_evidence
+
+gate:upgrade:latest-postgres:
+  extends: .upgrade-cell
+  script:
+    - !reference [.upgrade-cell-setup, script]
+    - bash scripts/upgrade-cell.sh latest postgres
+    - *reuse_evidence
+
+# ---------------------------------------------------------------------------
 # GATE — the live-check gate, sharded (#1004).
 #
 # `make live-check` drives 85 browser scenarios one at a time against one

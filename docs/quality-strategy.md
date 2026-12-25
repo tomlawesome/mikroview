@@ -58,6 +58,7 @@ not stop at the first red job.
 | `gate:scenarios 1/4` … `4/4`                         | the Go tree, `frontend/`, `scripts/`, `.gitlab-ci.yml`, `Makefile`, `live-check.Dockerfile`, `deploy/`, `internal/`, `THIRD-PARTY-NOTICES.md` (#1391) -- own shard's scripts content-hashed, other listed scenarios by name only (#1350) |
 | `gate:image`, `test:container`, `test:postgres`      | the above, plus `Dockerfile` |
 | `test:install-line`                                  | the above, plus `install.sh` (#1242 -- root-level, so none of the other lists' globs see it) |
+| the five `gate:upgrade:*` cells (#1580)              | the above, plus `ci/upgrade-matrix.yml`, `ci/upgrade-steps/`, `VERSION`, `docs/upgrades.md` |
 | the five `test:go:*` chunks, `coverage:go`, `test:frontend` | not covered -- already cheap enough (#1066) |
 
 Each `gate:scenarios` shard's hash is name-aware (#1350): shared inputs
