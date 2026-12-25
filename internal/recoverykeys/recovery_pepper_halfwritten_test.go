@@ -101,7 +101,7 @@ func (f *slowFinalFile) WriteString(s string) (int, error) {
 		return n, err
 	}
 	// Flush so a reader really sees the short file.
-	if err := f.pepperFile.Sync(); err != nil {
+	if err := f.Sync(); err != nil {
 		return n, err
 	}
 	f.once.Do(func() { close(f.half) })

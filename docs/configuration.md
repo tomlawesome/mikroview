@@ -5584,6 +5584,10 @@ people reach MikroView on, or run `mikroview -clear-second-factor
 <username>` for each affected account to remove them
 ```
 
+When `publicUrl` is a single word such as `https://nas`, the line asks for
+"an https address with a full domain name, such as
+https://mikroview.example.com" instead.
+
 An install where nobody has registered a passkey yet still only gets
 the warning. See [CFG-0100](#cfg-0100) through [CFG-0104](#cfg-0104)
 above for exactly what each one catches and what happens as a result.
