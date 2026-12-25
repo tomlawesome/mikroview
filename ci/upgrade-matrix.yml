@@ -1,0 +1,35 @@
+# The upgrade matrix (#1580): which released images the merge request into
+# preview really updates from, and what an operator has to do on the way. Read
+# by scripts/upgrade-cell.sh and by the upgrade-pins check of
+# scripts/release-readiness.py. Why: docs/decisions/upgrade-matrix.md.
+
+# How many of the newest stable releases are updated from. One install job per
+# release in .gitlab-ci.yml; scripts/upgrade-matrix.test.sh fails when the
+# two disagree.
+window: 3
+
+# One line per release, in exactly this form (the readiness check reads it
+# with a pattern). The line comes from scripts/upgrade-matrix-pin.sh, which
+# prints it only for an image whose signature and labels say it is that
+# release: never write or edit a digest by hand. A pin older than the window
+# is harmless and can go.
+pins:
+  - {version: v0.9.0, digest: "sha256:e5689b1a30c6742c8dad67a93422f6d0ef810d1a4341762787337c690ba23837"}
+  - {version: v0.8.0, digest: "sha256:073ff94b9110c7411eee104dd4e61f166eb1166e1efacc6364f319e60c87e283"}
+  - {version: v0.7.1, digest: "sha256:37ff978b66a23010afddb672ebefc64558ed82f0c540b55fa841d14914ac66a8"}
+
+# What an operator must do before the new build starts. Each entry:
+#   {release: v0.11.0, shapes: [install, compose, postgres],
+#    script: ci/upgrade-steps/name.sh, heading: "A heading in docs/upgrades.md"}
+# It runs, as `sh <script>` from the repository root, when the update crosses
+# that release, after the old side is seeded and while it is still up. The
+# script gets UPGRADE_SHAPE, MIKROVIEW_CONTAINER and, for compose,
+# UPGRADE_FOLDER (the folder on the Docker daemon's side that holds
+# mikroview/). The heading is where docs/upgrades.md tells operators the same
+# thing; without it every cell fails.
+steps: []
+
+# ERROR lines the new build may log on its first start. Each entry:
+#   {release: v0.11.0, shapes: [install], pattern: "a regular expression",
+#    heading: "A heading in docs/upgrades.md"}
+errors: []
