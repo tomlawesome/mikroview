@@ -79,6 +79,7 @@ rewritten.
 ### Fixed
 
 - **A chosen line no longer drops out of its band for a refresh** (#1825). On the Fall, when many newer ports crowded the band, the chosen line's port could be left out for one refresh; it now keeps a place.
+- **With a theme that shows one scene at a time and has no dock, or whose dock fails, the account button, connection word and watch mark are back** (#1828). They are drawn once, in the title row; a dock that throws is dropped and the app's own rail or bottom bar returns.
 - **The memory control's figures no longer print over each other** (#1814).
   With a theme that shows them larger, such as Glass, the middle figure ran
   into what the host can spare; it now steps aside by its size as drawn.

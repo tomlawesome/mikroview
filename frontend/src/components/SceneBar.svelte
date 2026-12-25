@@ -51,6 +51,7 @@
   import { flagsState } from '../lib/flags.svelte'
   import { themeLoader } from '../themes/loader.svelte'
   import { statusInHead } from '../themes/statusInHead.svelte'
+  import { themeDockPart } from '../themes/dockPart.svelte'
 
   // #1727 item 2: under Glass (round 76) the bar is the dark glass bar across the top, and under it a heading row
   // names the screen in large type with its slips and the page's switcher -- the mock-up's `.mb` and `.title`. Atlas II
@@ -63,8 +64,8 @@
   const headingRow = $derived(themeLoader.parts?.sceneHeading === 'row')
   const Mark = $derived(themeLoader.layer('bar.mark'))
   // #1747 (round 86): one scene at a time (Glass) has no top bar: the title row is the scene's top, and the bar's status
-  // cluster rides at the dock's right end (Deck.svelte) -- or, at 700 px and under where the bottom bar is the dock and
-  // carries no status, at the title row's right end
+  // cluster rides at the theme dock's right end (ThemeDock.svelte, DockStatus.svelte) -- or in the title row's right end
+  // at 700 px and under, where the bottom bar carries no status, and wherever no theme dock is drawn (#1828)
   const oneScene = $derived(themeLoader.parts?.scenes === 'one')
   // viewportState's line (700 px), watched here rather than imported: this module rides in Glass's chunk (GlassFallHead),
   // which must load where the page has no matchMedia
@@ -199,7 +200,7 @@
       {@render switcher()}
       {#if isDocket && docketTab === 'flags'}<span class="sub">by type · {flagsState.activeCount} open</span>{/if}
       {@render heading?.()}
-      {#if oneScene && (narrow || inHead.value)}
+      {#if oneScene && (narrow || inHead.value || !themeDockPart())}
         <div class="status-cluster">
           <ConnectionIndicator showRate={false} />
           <AlarmCluster flags={false} />

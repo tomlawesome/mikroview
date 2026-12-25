@@ -37,7 +37,7 @@
   import { deckCardMounted } from '../lib/deckMount'
   import { LazyPage } from '../lib/lazyPage.svelte'
   import { themeLoader } from '../themes/loader.svelte'
-  import { themeDockPart } from '../themes/dockPart'
+  import { themeDockPart } from '../themes/dockPart.svelte'
   import SceneBar from './SceneBar.svelte'
   import Fall from './Fall.svelte'
   import Metrics from './Metrics.svelte'
