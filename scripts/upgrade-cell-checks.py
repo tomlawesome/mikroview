@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+"""The checks one upgrade cell makes after the update (#1580).
+
+Run by scripts/upgrade-cell.sh only, with its work folder as the one argument
+and the session's secrets as JSON on standard input. Each function below is
+one check, named as in docs/decisions/upgrade-matrix.md, points 12 to 24. The
+first that fails ends the run: its name goes to <work>/check and one line to
+<work>/detail, neither ever holding a secret. Standard library only.
+"""
+import datetime
+import hashlib
+import importlib.util
+import io
+import json
+import os
+import re
+import ssl
+import subprocess
+import sys
+import tarfile
+import time
+import urllib.error
+import urllib.request
+
+START_WITHIN = 60  # seconds, point 12
+STAYS_UP = 10
+
+spec = importlib.util.spec_from_file_location(
+    "session", os.path.join(os.path.dirname(os.path.abspath(__file__)), "upgrade-fixture-session.py"))
+session = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(session)
+
+
+class Failed(Exception):
+    """A check that did not hold; the message is the detail."""
+
+
+def docker(*args):
+    r = subprocess.run(["docker", *args], capture_output=True, check=False)
+    if r.returncode != 0:
+        raise Failed(f"docker {args[0]} failed: {r.stderr.decode(errors='replace').strip()[-200:]}")
+    return r.stdout
+
+
+def copied_file(container, path):
+    """A file from a container that has no shell. `docker cp` sends a tar."""
+    with tarfile.open(fileobj=io.BytesIO(docker("cp", f"{container}:{path}", "-"))) as tar:
+        return tar.extractfile(tar.getmembers()[0]).read()
+
+
+class Cell:
+    def __init__(self, work, secrets):
+        with open(os.path.join(work, "cell.json")) as f:
+            self.__dict__.update(json.load(f))
+        with open(os.path.join(work, "manifest.json")) as f:
+            self.manifest = json.load(f)
+        self.work = work
+        self.secrets = secrets
+        self.base = f"https://{self.host}:{self.httpsPort}"
+        self.admin = session.API(self.base)
+
+    def log(self):
+        r = subprocess.run(["docker", "logs", self.name], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+        return r.stdout.decode(errors="replace")
+
+    def state(self, container):
+        return json.loads(docker("inspect", container))[0]
+
+    def item(self, path, field, what, match):
+        """The one entry of a list that satisfies match."""
+        got = self.admin.get(path)
+        for entry in got[field] or []:
+            if match(entry):
+                return entry
+        raise Failed(f"{what} is not in {path}")
+
+
+def start(c):
+    deadline = time.monotonic() + START_WITHIN
+    while True:
+        try:
+            if c.admin._req("GET", "/api/healthz")[0] == 200:
+                break
+        except OSError:
+            pass
+        if time.monotonic() > deadline:
+            state = c.state(c.name)["State"]
+            raise Failed(f"health did not answer within {START_WITHIN} seconds (container {state['Status']}, "
+                         f"exit code {state['ExitCode']})")
+        time.sleep(1)
+    before = c.state(c.name)
+    want = c.state(c.candidate)["Id"]
+    if before["Image"] != want:
+        raise Failed("the running container is not the candidate image")
+    time.sleep(STAYS_UP)
+    after = c.state(c.name)
+    if not after["State"]["Running"] or after["RestartCount"] or after["State"]["StartedAt"] != before["State"]["StartedAt"]:
+        raise Failed(f"it stopped or restarted within {STAYS_UP} seconds of answering")
+
+
+def no_setup_code(c):
+    # The code itself must not reach the detail.
+    if "create the first admin with setup code" in c.log():
+        raise Failed("the log offers a setup code, so it found no accounts")
+
+
+def sign_in(c):
+    # The same browser as before the update, signed out. A new one may be
+    # refused: that is the sign-in policy for unusual sign-ins, not a loss.
+    c.admin.cookies.update(c.secrets["browser"])
+    login = {"username": session.FIXTURE_ADMIN, "password": session.FIXTURE_PASSWORD}
+    asked = c.admin.post("/api/auth/login", login)
+    if "totp" not in (asked.get("secondFactor") or []):
+        raise Failed("the admin was not asked for the second factor that was enrolled")
+    # A code works once, and the session spent one: wait for a later step.
+    while time.time() // 30 <= c.secrets["totpStep"]:
+        time.sleep(1)
+    c.admin.post("/api/auth/login/factor", {"code": session.totp_code_now(c.secrets["totpSecret"])})
+    c.admin.get("/api/stats")
+    viewer = session.API(c.base)
+    viewer.post("/api/auth/login", {"username": session.FIXTURE_VIEWER, "password": session.FIXTURE_PASSWORD})
+    if not viewer.cookies:
+        raise Failed("the viewer's sign-in opened no session")
+
+
+def upgraded_from(c):
+    new = docker("run", "--rm", "--entrypoint", "/mikroview", c.candidate, "-version").decode().strip()
+    if not c.oldVersion or not new:
+        raise Failed("could not read both versions")
+    want = f"upgraded from {c.oldVersion} to {new}"
+    if not re.search(re.escape(want) + r"\s*$", c.log(), re.MULTILINE):
+        raise Failed(f"the log has no line '{want}'")
+    previous = c.admin.get("/api/upgrade").get("previous")
+    if previous != c.oldVersion:
+        raise Failed(f"/api/upgrade names '{previous}' as the previous version, not {c.oldVersion}")
+
+
+def schema(c):
+    fresh = f"{c.name}-fresh"
+    for _ in range(120):
+        if subprocess.run(["docker", "exec", fresh, "/mikroview", "-healthcheck"], capture_output=True, check=False).returncode == 0:
+            break
+        time.sleep(0.5)
+    else:
+        raise Failed("the candidate never answered on empty storage")
+
+    def stamped(container, database):
+        if c.shape == "postgres":
+            return int(docker("exec", f"{c.name}-pg", "psql", "-U", "mikroview", "-d", database, "-Atc",
+                              "select max(version) from schema_version"))
+        return json.loads(copied_file(container, "/var/lib/mikroview/schema.json"))["schema"]
+
+    want, got = stamped(fresh, "fresh"), stamped(c.name, "mikroview")
+    if got != want:
+        raise Failed(f"the storage is at schema {got}; a new install is at {want}")
+
+
+def token(c):
+    req = urllib.request.Request(c.base + "/api/events", headers={"Authorization": f"Bearer {c.secrets['apiToken']}"})
+    try:
+        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- the cell's own https address
+        urllib.request.urlopen(req, context=session.ssl_ctx, timeout=15).close()
+    except urllib.error.HTTPError as e:
+        raise Failed(f"the API token made before the update is answered with {e.code}") from None
+
+
+def same(got, want, what):
+    if got != want:
+        raise Failed(f"{what} is {got!r} now, and was {want!r}")
+
+
+def kept(c):
+    m = c.manifest
+    users = {u["username"]: u.get("role") for u in c.admin.get("/api/auth/users")}
+    same(users.get(m["adminUsername"]), "admin", "the admin's role")
+    same(users.get(m["viewerUsername"]), "viewer", "the viewer's role")
+    c.item("/api/tokens", "tokens", "the API token", lambda t: t["name"] == m["apiTokenName"])
+    entity = c.item("/api/entities", "entities", "the named entity",
+                    lambda e: (e["type"], e["key"]) == (m["entity"]["type"], m["entity"]["key"]))
+    same(entity["label"], m["entity"]["label"], "the entity's label")
+    same(entity["tags"], ["fixture"], "the entity's tags")
+    watch = c.item("/api/definitions", "definitions", "the watchlist entry", lambda d: d["name"] == m["watchlist"]["name"])
+    same(watch["expectation"]["ports"], m["watchlist"]["ports"], "the watchlist entry's ports")
+    c.item("/api/flags", "flags", "the flag",
+           lambda f: (f["type"], f["target"]) == (m["flag"]["type"], m["flag"]["target"]))
+    coverage = c.item("/api/coverage/declarations", "declarations", "the coverage declaration",
+                      lambda d: d["key"] == m["coverage"]["key"])
+    same(coverage["reason"], m["coverage"]["reason"], "the coverage reason")
+    host = c.item("/api/hosts", "hosts", "the marked host", lambda h: h["key"] == m["hostMark"]["key"])
+    for field in ("kind", "reason"):
+        same(host["mark"][field], m["hostMark"][field], f"the host mark's {field}")
+    router = c.item("/api/devices", "devices", "the enrolled router", lambda d: d["id"] == m["declaredRouter"]["id"])
+    same(router["acceptedIp"], m["declaredRouter"]["sourceIp"], "the router's address")
+    same(c.admin.get("/api/stats")["memory"]["maxMemory"], m["setting"]["value"], "the changed setting")
+
+
+def event(c, rule, source_port):
+    for e in c.admin.get("/api/events")["events"]:
+        if e.get("ruleLabel") == rule and e.get("srcPort") == source_port:
+            same(e["srcIp"], session.HOST_IP, "the event's source")
+            same(e["dstIp"], session.DEST_IP, "the event's destination")
+            same(e["deviceId"], session.DECLARED_ROUTER_ID, "the event's router")
+            return True
+    return False
+
+
+def certificate(c):
+    der = session.served_certificate(c.host, int(c.httpsPort))
+    same(hashlib.sha256(der).hexdigest(), c.manifest["certificate"], "the certificate's fingerprint")
+    if c.shape == "compose":
+        with open(os.path.join(c.work, "folder/mikroview/certs/tls.crt")) as f:
+            if ssl.PEM_cert_to_DER_cert(f.read()) != der:
+                raise Failed("the served certificate is not the one in certs/")
+
+
+def key(c):
+    now = copied_file(c.name, "/etc/mikroview/keys/history.key")
+    if not now or hashlib.sha256(now).hexdigest() != c.keySum:
+        raise Failed("the key file changed")
+
+
+def send_and_wait(c, rule, source_port):
+    session.send_syslog(c.host, int(c.syslogPort), "tls", session.firewall_line(rule, source_port))
+    for _ in range(20):
+        if event(c, rule, source_port):
+            return
+        time.sleep(0.5)
+    raise Failed("a line sent after the update from the enrolled router never became an event")
+
+
+def ingest(c):
+    send_and_wait(c, "upgrade-after", 40001)
+
+
+def history(c):
+    # The live list is in memory and starts empty after every restart, by
+    # design. The history on disk is read by one thing, replaying a definition
+    # over it, which answers with the span and the number of the events it
+    # read. It needs a minute's span, so: wait that long since the line sent
+    # before the update, send one more, and the replay has to start at the old
+    # line and count all three (that one, `ingest`'s and this one).
+    sent = c.manifest["eventSentAt"]
+    time.sleep(max(0.0, sent + 62 - time.time()))
+    send_and_wait(c, "upgrade-replay", 40002)
+    watch = c.item("/api/definitions", "definitions", "the watchlist entry",
+                   lambda d: d["name"] == c.manifest["watchlist"]["name"])
+    receipt = c.admin.post(f"/api/definitions/{watch['id']}/replay", {}).get("receipt")
+    if not receipt:
+        raise Failed("the event sent before the update is not in the event history: a replay finds too little to read")
+    window = receipt["window"]
+    first = datetime.datetime.fromisoformat(window["start"][:19] + "+00:00").timestamp()
+    if abs(first - sent) > 15 or window["eventCount"] != 3:
+        raise Failed(f"the event history holds {window['eventCount']} events from {window['start']}, "
+                     "not 3 from the one sent before the update")
+
+
+def errors(c):
+    expected = [re.compile(p) for p in c.errors]
+    for line in c.log().splitlines():
+        plain = re.sub(r"\x1b\[[0-9;]*m", "", line)
+        if re.match(r"(\S+\s+)?ERROR\b", plain) and not any(p.search(plain) for p in expected):
+            raise Failed(f"unexpected line in the log: {plain.strip()}")
+
+
+def config(c):
+    with open(os.path.join(c.work, "folder/mikroview/config.yaml"), "rb") as f:
+        if copied_file(c.name, "/etc/mikroview/config.yaml") != f.read():
+            raise Failed("the update changed config.yaml")
+    c.admin.get("/api/config/upgrade")
+    # Declared in the old release's example, so it shows the file was read.
+    c.item("/api/devices", "devices", "the example config's router", lambda d: d["id"] == "core-router")
+
+
+CHECKS = [start, no_setup_code, sign_in, upgraded_from, schema, token, kept, certificate, key, ingest, history, errors]
+
+
+def main():
+    work = sys.argv[1]
+    name = "start"
+    try:
+        c = Cell(work, json.load(sys.stdin))
+        for check in CHECKS + ([config] if c.shape == "compose" else []):
+            name = check.__name__.replace("_", "-")
+            check(c)
+            print(f"upgrade-cell: ok {name}", flush=True)
+    except Exception as e:  # noqa: BLE001 -- whatever went wrong, this check did not hold
+        detail = str(e) if isinstance(e, (Failed, RuntimeError, OSError)) else f"{type(e).__name__}: {e}"
+        for path, text in (("check", name), ("detail", detail)):
+            with open(os.path.join(work, path), "w") as f:
+                f.write(text)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
