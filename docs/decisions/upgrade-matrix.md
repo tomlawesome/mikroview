@@ -115,8 +115,8 @@ beforehand from which address the server will see it, and the `compose` cell
 must leave the example config as it was. A declared router is still covered:
 the example's own must be listed after the update (`config`). Reusing it means
 one session to keep working. Only a cell proves the parts that are its own
-(enrolling the router, the changed setting, the records of the audit log and
-the seen values): `check:upgrade-fixture-recorder` runs the session against
+(enrolling the router, the changed setting, the records of what `kept`
+compares entry by entry): `check:upgrade-fixture-recorder` runs the session against
 the candidate with a declared router and without those parts, and it may fail
 without blocking.
 
@@ -134,9 +134,13 @@ line and no warning that something kept could not be read.
 | Kept data | When it cannot be read, the server | Seen by |
 |---|---|---|
 | Every document store: accounts, tokens, recovery keys, sign-ins, flags, devices, MACs, rule use, entities, coverage, hosts, seen values, baseline, audit, suggestions, drop list, prefs, engine state, definitions, decommission, setup, settings | logs ERROR and stops | `start` |
-| The same stores on the start that first moves them onto Postgres (the four account stores and the drop list stop the server there too) | warns, `persist: ...`, and runs with that store in memory only | `errors`. For flags, devices, entities, coverage, hosts, definitions, settings, audit and seen values `kept` reads the data too |
+| The same stores on the start that first moves them onto Postgres (the four account stores and the drop list stop the server there too) | warns, `persist: ...`, and runs with that store in memory only | `errors`. For flags, devices, entities, coverage, hosts, definitions, settings, audit, seen values, MACs, rule use, baseline and setup `kept` reads the data too |
 | Audit log that opens empty or short, without a word in the log | runs on | `kept`: every entry the seed caused is still there, unchanged |
 | Seen values that open empty or short | runs on | `kept`: every value the seed caused is still there with the same first-seen time. Its last-seen time is not compared, because it may rightly change: later when a new line arrives, and up to a minute earlier after a restart, since the server does not save a move of less than a minute |
+| MACs that open empty or short | runs on | `kept`, from `GET /api/devices/macs`: every MAC is still there with the same `firstSeen` and `lastIp`. Not `lastSeen`, which moves with every line |
+| Rule use that opens empty or short | runs on, and begins to count from now | `kept`, from `GET /api/rules`: the same `recordingSince`, and every rule with the same `firstSeen` and a `count` no lower than before. The count may rise and `lastSeen` may move, with every line |
+| Baseline that opens empty or short | runs on | `kept`, from `GET /api/baseline/off`: every line with the same `key`, `srcIp`, `dstIp`, `port`, `proto`, `firstSeenToday` and `outcome`, and a `count` no lower than before. Not `config` and `hostQuietAfterMs`, which are settings, nor the total `count` and `generatedAt`. The answer holds only lines seen today, by the server's date, so after midnight it says nothing about yesterday's: the cell then fails and says that the day changed |
+| Setup state that opens empty or short | runs on, and notes the finished steps again as of now | `kept`, from `GET /api/setup/status`: every entry of `witnesses` with the same `step`, `receipt` and `at`. The time is what shows a loss, because the server makes a lost entry again when it is asked. Not `sources` and `devices`, which are counted anew from the traffic after every start and are not kept, nor `instance`, `marks` and `pushKinds`, which the seed does not fill or which are not data |
 | Event history | warns and keeps nothing, or stops at the damaged day | `history` reads the data; `errors` |
 | Warm-restart snapshots | warns, or only says "no snapshot -- cold start" at INFO, and starts those counters cold | `snapshot` reads what came back; `errors` |
 | Match log | logs ERROR, or on Postgres warns about a file left behind | `errors`: no cell seeds a match, nor a match log file beside Postgres |
@@ -147,15 +151,16 @@ line and no warning that something kept could not be read.
 What `kept` reads back is exactly this: both accounts and their roles, the
 API token, the entity, the watchlist entry, the flag, the coverage
 declaration, the host mark, the router and its address, the changed setting,
-the audit log and the seen values. `sign-in`, `token` and `history` use their
-data. Nothing else is read back, and that is not for want of a way to:
+the audit log, the seen values, the MACs, the rule use, the baseline and the
+finished setup steps. `sign-in`, `token` and `history` use their data. Nothing
+else is read back:
 
-- the seed's one line also leaves an entry in the MACs, the rule use and the
-  baseline, and marks its sender in the setup state. The API shows all four
-  (`/api/devices/macs`, `/api/rules`, `/api/baseline/off`,
-  `/api/setup/status`), but no check asks;
 - the seed also leaves recovery codes, sign-in history and engine state that
   no check reads;
+- of the baseline, the days before today and the first time a line was ever
+  seen are in no answer of the API, so a cell cannot compare them;
+- the seed skips no setup step and sets no address or way to send backups, so
+  that part of the setup state is empty before the update as well;
 - the seed puts nothing in the suggestions, the prefs, the drop list, the
   decommission watches, the match log, the images and the vault.
 
@@ -374,7 +379,20 @@ What the specification below leaves open, as built:
    candidate's tree. The update uses the candidate's. The one change to an
    old file is in R5.
 9. The update reuses the old side's volumes, folder or database unchanged,
-   apart from listed operator steps.
+   apart from listed operator steps. The old release is still running when the
+   update begins, and the operator's own step replaces it: `install.sh` stops
+   and removes the container (`install`, `postgres`), `docker compose up -d`
+   replaces it (`compose`). `docs/upgrades.md` tells nobody to stop it by hand
+   first for any of the three shapes; it does so only for 0.6.0's chown and
+   for the copy to take before 0.7.0, both older than the window. So the cell
+   never stops, kills or removes it itself: that would hide a stop that is
+   broken or too short, and cost a real operator what the server saves while
+   it ends. The cell proves both sides, and fails at step `update` when either
+   does not hold: just before the update the old container is running, or the
+   candidate is not installed at all; and after it that container, by its id,
+   is gone, not only stopped or renamed. A Docker daemon that does not answer
+   proves neither. Should a later release have to be stopped by hand first,
+   this point changes together with the listed step.
 10. An operator step runs only if it is listed for a release after the old
     one and up to the candidate, for this shape. A listed step or expected
     ERROR line whose `docs/upgrades.md` heading does not exist fails the
@@ -402,12 +420,22 @@ one more)
 17. `token`: the API token made before the update is accepted.
 18. `kept`: every item in the session's manifest reads back through the API
     with the same value, and so does the changed setting. The manifest also
-    holds, for a cell only, what the session reads as its last step: `audit`,
-    the entries of `GET /api/audit`, and `seenValues`, the `fields` of
-    `GET /api/seen-values`. Each of those audit entries must be there after
-    the update with every field unchanged, and each seen value with the same
-    `firstSeen`. New entries, new values and new fields are allowed. A
-    manifest with no audit entry or no seen value fails, since it proves
+    holds, for a cell only, what the session reads as its last steps:
+
+    - `macs`, the list `macs` of `GET /api/devices/macs`;
+    - `ruleUse`, the whole answer of `GET /api/rules`;
+    - `baseline`, the whole answer of `GET /api/baseline/off`;
+    - `setupWitnesses`, the list `witnesses` of `GET /api/setup/status`, with
+      steps 2 (logs arrive) and 3 (rules log) in it;
+    - `seenValues`, the `fields` of `GET /api/seen-values`;
+    - `audit`, the entries of `GET /api/audit`, last of all.
+
+    The session waits until the one line it sent shows in the first five. Each
+    recorded audit entry must be there after the update with every field
+    unchanged, each seen value with the same `firstSeen`, and each entry of the
+    other four with the fields named in "A store that could not be read" the
+    same. New entries, new values and new fields are allowed. A manifest in
+    which any of the six is missing or has no entry fails, since it proves
     nothing.
 19. `history`: the event sent before the update is returned from history.
     The API has no list of past events (the live list is in memory and ends
@@ -464,10 +492,8 @@ one more)
     start`, one that restored nothing or only some parts, or no such line at
     all, fails, unless a pattern under `errors:` matches it; the check then
     prints that line. A named part proves that it was read, not how much was
-    in it: no API says what a snapshot held. So that all three can be asked
-    for, the cell stops the old release itself, just before the update: it
-    has 60 seconds to end by itself, where the installer and Compose give it
-    ten, and an end by force fails the cell at step `update`. The cell then
-    looks for the snapshot file and prints whether it is there. The update
-    therefore always finds the old container stopped; that `install.sh` or
-    Compose stops a running one is not tested here.
+    in it: no API says what a snapshot held. The old release writes it while
+    the operator's step stops it (point 9), in the ten seconds Docker gives by
+    default. When that is too short, or the stop is broken, an operator loses
+    the last snapshot, and this check is where it shows. The cell does not
+    help with a longer stop.
