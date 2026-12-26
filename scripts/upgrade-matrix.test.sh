@@ -11,10 +11,14 @@
 # POINTS ONLY A REAL PIPELINE CAN PROVE (not tested here):
 #   9   the old side's volumes, folder or database survive the update (needs a
 #       real daemon and real storage)
-#   12-24  (but for point 23's reading of the log) the checks after the update (start, upgraded-from, schema,
+#   12-24, 33  the checks after the update (start, upgraded-from, schema,
 #       no-setup-code, sign-in, token, kept, history, certificate, key, ingest,
-#       errors, config): each needs a running MikroView, its API, HTTPS and
-#       syslog. A fake docker cannot say whether the program stayed up.
+#       errors, config, snapshot): each needs a running MikroView, its API,
+#       HTTPS and syslog. A fake docker cannot say whether the program stayed
+#       up. Tested here is only how `errors` and `snapshot` read a log, and how
+#       `kept` compares the audit log and the seen values. That an old release
+#       writes a whole snapshot before it is replaced, and that both lists
+#       survive on files and on Postgres, only a real cell shows.
 #   14  also: "the expected schema is read from the candidate, never written in
 #       a file" is a property of real behaviour
 #   11  in part: only "the second-factor secret is in no log line or artefact"
@@ -23,6 +27,8 @@
 #   7   in part: only "never builds, loads image.tar" is tested
 #   8   in part: only the order and source of install.sh is tested; the compose
 #       file and the example config from the old tag are not (needs compose)
+#   5   that an unpublished tag's image is looked for in the registry: tested in
+#       release-readiness.test.sh, which has a stand-in for the GitLab API
 #   20  see 12-24; 28 "interruptible"/"docker runner" are tested; 32 (releasing.md
 #       changes only as the owner accepts) is a review matter, not a test
 #   R1-R4 (bind mounts under dind, old releases verifying, the cleanup policy)
@@ -62,6 +68,12 @@
 #      artefact's first line equals the verdict line.
 #   h. A pin version of the old release shows as `from=<version>` with or
 #      without the leading v.
+#   i. Checks: scripts/upgrade-cell-checks.py is a module with one function per
+#      check, listed in CHECKS, that takes the cell and raises Failed. The cell
+#      has `log()`, `manifest`, `admin`, `item()` and `errors` (the patterns
+#      listed for this update). `snapshot` prints a listed line it lets through.
+#      The manifest's `audit` is the list of entries, `seenValues` the `fields`
+#      object, as the API answers them.
 set -uo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
@@ -126,13 +138,24 @@ case "$sub" in
     case "$fmt" in
       "") echo "[{\"Config\":{\"Labels\":$labels}}]" ;;
       *json*) echo "$labels" ;;
+      *IPAddress*) echo 192.0.2.5 ;;
       *revision*) echo "$rev" ;;
       *version*) echo "$ver" ;;
       *) echo "$labels" ;;
     esac ;;
+  run)  # what is written to a container's input has to be read
+    case "$*" in *postgres-dsn*)
+        [ "${FAKE_PG:-}" = dsn ] && { printf '%s' "${FAKE_PAD:-}" >&2; cat >&2; exit 1; } ;; esac
+    case " $* " in *" -i "*) cat >/dev/null ;; esac ;;
+  exec)
+    case "$*" in *createdb*)
+      [ "${FAKE_PG:-}" = createdb ] && { echo "createdb: password $PGPASS_FAKE refused" >&2; exit 1; } ;; esac ;;
 esac
 exit 0
 EOF
+# openssl: the password it makes is known, so a test can look for it.
+PGPASS_FAKE="$(printf 'c0de%.0s' 1 2 3 4 5 6 7 8)"  # made up; 32 hex digits, as the real one
+printf '#!/bin/sh\ncase "$1 $2" in "rand -hex") echo %s ;; esac\nexit 0\n' "$PGPASS_FAKE" >"$BIN/openssl"
 # cosign: FAKE_COSIGN = ok (default) | none | two | bad
 cat >"$BIN/cosign" <<'EOF'
 #!/bin/sh
@@ -252,11 +275,11 @@ chk "[1] window 2 with one pin: names v0.8.0 and not v0.7.1" bash -c '[[ "$1" ==
 
 # A tag whose image was never published or signed has nothing to pin.
 unpub() { printf '  - {version: %s, reason: "%s"}' "$1" "$2"; }
+# Whether that is so is asked of the registry; there is none here, so nothing is
+# accepted. What is, and the next older release that takes the place, is in
+# release-readiness.test.sh.
 UNPUB="$(unpub v0.9.0 "the release job failed before it signed")" mk_rr rr6 v0.8.0 v0.7.1 v0.6.0; run_rr
-chk "[5] an unpublished tag needs no pin: the next older release takes its place" matches "$pinline" '^ok: .*v0\.8\.0, v0\.7\.1, v0\.6\.0'
-chk "[5] ... and the reason is printed" matches "$pinline" 'v0\.9\.0.*the release job failed before it signed'
-UNPUB="$(unpub v0.9.0 "never signed")" mk_rr rr7 v0.8.0 v0.7.1; run_rr
-chk "[5] with one tag unpublished, the next older release is asked for" bash -c '[[ "$1" == FAIL:*"no pinned image for v0.6.0,"* && "$1" == *"never signed"* ]]' _ "$pinline"
+chk "[5] an unpublished tag is refused when the registry cannot be read" bash -c '[[ "$1" == "FAIL: upgrade-pins: could not run: "* ]]' _ "$pinline"
 UNPUB="$(unpub v0.9.0 "")" mk_rr rr8 v0.8.0 v0.7.1 v0.6.0; run_rr
 chk "[5] an empty reason is refused" bash -c '[[ "$1" == FAIL:*v0.9.0*reason* ]]' _ "$pinline"
 UNPUB="$(unpub v0.9.0 "  ")" mk_rr rr9 v0.8.0 v0.7.1 v0.6.0; run_rr
@@ -308,6 +331,7 @@ run_cell() {  # run_cell <root> <slot> <shape>; sets cout crc; keeps $TMP/tmpdir
     FAKE_INFO_FAIL="${FAKE_INFO_FAIL:-}" FAKE_PULL_FAIL="${FAKE_PULL_FAIL:-}" FAKE_PULL_HANG="${FAKE_PULL_HANG:-}" \
     FAKE_LABEL_VERSION="${FAKE_LABEL_VERSION:-}" SESSION_RC="${SESSION_RC:-0}" \
     OLD_INSTALL_RC="${OLD_INSTALL_RC:-0}" NEW_INSTALL_RC="${NEW_INSTALL_RC:-0}" \
+    FAKE_PG="${FAKE_PG:-}" FAKE_PAD="${FAKE_PAD:-}" PGPASS_FAKE="$PGPASS_FAKE" \
     timeout 90 bash scripts/upgrade-cell.sh "$2" "$3" </dev/null >"$TMP/cell.out" 2>&1)
   crc=$?; cout="$(cat "$TMP/cell.out")"
   verdicts="$(grep -E '^upgrade-cell (PASS|FAIL)' <<<"$cout")"
@@ -401,6 +425,20 @@ mk_cell "$C"; NEW_INSTALL_RC=1 run_cell "$C" latest install; fail_case "the upda
 mk_cell "$C"; CELL_TIMEOUT=2 FAKE_PULL_HANG=1 run_cell "$C" latest install; fail_case "eight-minute limit (2 s here, UPGRADE_CELL_TIMEOUT)" timeout
 pkill -f "$BIN/docker" 2>/dev/null; true
 
+# 11: the database password of the postgres cell, quoted back by a tool
+pg_hidden() { [ -s "$LINEFILE" ] && hasnt "$cout" c0dec0de && ! grep -r c0dec0de "$C/upgrade-cells" >/dev/null; }
+mk_cell "$C"; FAKE_PG=dsn run_cell "$C" latest postgres
+chk "[11] a tool quotes the address of the database: FAIL at step=install, with that text" bash -c '[[ "$1" == *step=install*postgres://mikroview:* ]]' _ "$verdicts"
+chk "[11] ... and its password is in no output and no artefact" pg_hidden
+# 39 characters of the cell's own and 21 of the address come before the
+# password: this puts its first half before character 400 and the rest after.
+FAKE_PAD="$(printf 'pad %.0s' $(seq 1 81))"; FAKE_PG=dsn run_cell "$C" latest postgres; FAKE_PAD=""
+chk "[11] a long text is still cut to 400 characters" bash -c 'd="${1#* -- }"; [[ "$d" == *"pad pad"* ]] && [ "${#d}" -le 400 ]' _ "$verdicts"
+chk "[11] a password the cut would halve is hidden first: no half of it is left" pg_hidden
+FAKE_PG=createdb run_cell "$C" latest postgres
+chk "[11] a tool that fails on Postgres quotes the password: FAIL, with that text" bash -c '[[ "$1" == *step=install*createdb:* ]]' _ "$verdicts"
+chk "[11] ... and it is hidden in the printed log and the artefacts" pg_hidden
+
 # 10: operator steps
 step_yaml() {  # step_yaml <release> <shapes> <heading>
   printf 'steps:\n  - {release: %s, shapes: [%s], script: ci/step.sh, heading: "%s"}\nerrors: []' "$1" "$2" "$3"
@@ -455,55 +493,301 @@ for (const name of ['HELPER', 'PG_IMAGE']) {
 process.exit(bad ? 1 : 0);
 JS
 
-# 23: the errors check, on made-up logs. The real log is a real cell's to show.
+# 4, 11, 18, 23, 33: the checks that read the log or the seeded data, on a
+# made-up cell. The real log and the real data are a real cell's to show. The
+# log lines are not typed here: they are taken out of the Go source, so they
+# are always what the server says.
 python3 -I - "$REPO" <<'PY' || fail=1
-import glob, importlib.util, os, sys, types
+import contextlib, copy, importlib.util, io, json, os, re, sys, tempfile, types
+sys.dont_write_bytecode = True
 root = sys.argv[1]
-spec = importlib.util.spec_from_file_location("checks", os.path.join(root, "scripts/upgrade-cell-checks.py"))
-checks = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(checks)
+def load(name, rel):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(root, rel))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+checks = load("checks", "scripts/upgrade-cell-checks.py")
 bad = 0
 def chk(ok, label):
     global bad
     print(("ok - " if ok else "FAIL - ") + label)
     bad += 0 if ok else 1
-def refused(line, expected=()):
-    cell = types.SimpleNamespace(errors=list(expected), log=lambda: "20:00:00 INFO  mikroview    │ up\n" + line + "\n")
+def why(check, cell):
+    """What the check refused the cell for; empty when it passed."""
+    out = io.StringIO()
+    cell.said = out
     try:
-        checks.errors(cell)
+        with contextlib.redirect_stdout(out):
+            check(cell)
     except checks.Failed as e:
-        return str(e)
+        return str(e) or "refused"
     return ""
-chk(refused("20:00:00 ERROR storage      │ boom"), "[23] an ERROR line fails")
-lost = {
-    "a document store that did not move onto Postgres": 'flags        │ persist: migrating /var/lib/mikroview/flags.json: the file did not open',
-    "a move onto Postgres that did not finish": "storage      │ moving the JSON files onto Postgres did not finish on this start -- it is tried again at the next start",
-    "a file left behind beside an empty store": "storage      │ /var/lib/mikroview/hosts.json holds data but postgres store \"hosts\" is empty, and this deployment has already adopted Postgres",
-    "a key that could not be used": "storage      │ history.keyFile is set but could not be used (short) -- the state store runs memory-only",
-    "an event history that did not open": "history      │ on-disk event history is off: it could not be opened -- MikroView runs normally and retains nothing",
-    "an event history that could not be read": "history      │ could not read what the on-disk event history holds",
-    "a day of history that stopped short": "engine       │ stopped reading the retained history day=2026-01-01",
-    "a snapshot that was passed over": "snapshot     │ skipping snapshot counters.json: not readable as a snapshot (EOF)",
-    "a snapshot that loaded in part": 'snapshot     │ restoring "flags" from snapshot counters.json failed: bad -- that part starts cold',
-    "a snapshot folder that could not be read": "snapshot     │ reading snapshots in /var/lib/mikroview/snapshots failed: denied -- starting cold",
-    "a drop list entry that was dropped": "droplist     │ dropping a droplist entry loaded from disk that no longer validates (x): y",
-    "a match log this build cannot read": "matchlog     │ /x (9 bytes) is not a match log this build can read (y).",
-}
-for what, rest in lost.items():
-    for line in (f"20:00:00 WARN  {rest}", f"\x1b[2m20:00:00\x1b[0m \x1b[33mWARN \x1b[0m {rest}"):
-        chk(refused(line), f"[23] {what} fails{' (coloured log)' if line[0] != '2' else ''}")
-chk(not refused("20:00:00 WARN  snapshot     │ skipping snapshot counters.json: schema version 1, this build reads version 2",
-                ["skipping snapshot .* schema version"]), "[23] a listed line passes, a warning as much as an error")
-for rest in ("auth         │ no accounts yet -- create the first admin with setup code",
-             "storage      │ this only separates your data from this host if Postgres is on a DIFFERENT machine",
-             "blocklist    │ refreshing the feed failed: no such host"):
-    chk(not refused(f"20:00:00 WARN  {rest}"), f"[23] an ordinary warning passes ({rest.split()[0]})")
-chk(not refused("20:00:00 INFO  storage      │ persist: moved"), "[23] an INFO line passes whatever it says")
-go = "".join(open(f, encoding="utf-8").read() for f in glob.glob(root + "/**/*.go", recursive=True) if not f.endswith("_test.go") and "node_modules" not in f)
-phrases = getattr(checks, "STORE_LOST", ())
-chk(len(phrases) > 5, "[23] upgrade-cell-checks.py lists the warnings that mean a store was not read (STORE_LOST)")
-for p in phrases:
-    chk(p in go, f"[23] the server still says '{p}'")
+
+# ---- what the server says, read out of its source
+TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|`[^`]*`|\'(?:\\.|[^\'\\])*\'|//[^\n]*|/\*.*?\*/|[(),]|[^"`\'/(),]+|/', re.S)
+def literal(tokens):
+    """The text of a call's first argument, and what it is when not a text."""
+    depth, text, other = 0, "", ""
+    for i, t in enumerate(tokens):
+        if t == "(":
+            depth += 1
+        elif t == ")":
+            depth -= 1
+            if depth == 0:
+                break
+        elif t == "," and depth == 1:
+            break
+        elif depth == 1 and t.strip() == "fmt.Sprintf" and not text:
+            return literal(tokens[i + 1:])
+        elif depth == 1 and t[0] in "\"`":
+            text += t[1:-1].replace('\\"', '"') if t[0] == '"' else t[1:-1]
+        elif depth == 1 and not t.startswith(("//", "/*")):
+            other += t.strip()
+    return text, other
+def said(source, call=r"\.Warn"):
+    """The format of every line the source logs with that call."""
+    found = []
+    tokens = [(m.start(), m[0]) for m in TOKEN.finditer(source)]
+    for i, (at, t) in enumerate(tokens):
+        if t != "(" or i == 0 or not re.search(call + "$", tokens[i - 1][1]):
+            continue
+        text, other = literal([u for _, u in tokens[i:]])
+        if not text and re.fullmatch(r"\w+", other):
+            # The line was put together in a variable first, in the same function.
+            made = source.rfind(f"{other} := ", source.rfind("\nfunc ", 0, at) + 1, at)
+            text = "".join(u[1:-1].replace('\\"', '"') for p, u in tokens if made < p < at and u[0] in "\"`") if made >= 0 else ""
+        if text:
+            found.append(text)
+    return found
+def line(text, level="WARN ", coloured=False):
+    text = re.sub(r"%[-+#0-9.]*[a-zA-Z]", "x", text)
+    if coloured:
+        return f"\x1b[2m20:00:00\x1b[0m \x1b[33m{level}\x1b[0m storage      │ {text}"
+    return f"20:00:00 {level} storage      │ {text}"
+def source(rel):
+    p = os.path.join(root, rel)
+    return open(p, encoding="utf-8").read() if os.path.isfile(p) else ""
+def server_says(rel, start, call=r"\.Warn"):
+    for text in said(source(rel), call):
+        if start in text:
+            return text
+    chk(False, f"[23] this test finds '{start}' in a log call of {rel}")
+    return start
+
+# ---- the table of warnings in the decision record
+doc = source("docs/decisions/upgrade-matrix.md")
+rows = re.findall(r"^\| `([^`]+\.go)` \| `([^`]+)` \| (\d+) \| (fails|harmless) \| ([^|]*?) \|$", doc, re.M)
+files = sorted({r[0] for r in rows})
+written = len(re.findall(r"^\| `[^`]+\.go` \|", doc, re.M))
+chk(len(rows) > 20 and len(rows) == written, f"[23] every row of the table of warnings can be read ({len(rows)} of {written})")
+chk(all(r[4] for r in rows), "[23] every row gives its reason")
+# An error `backendFor` made is logged as it is, so its text is not in a Warn.
+MADE_BY = {"internal/persist/migrate.go": r"(fmt\.Errorf|\.Warn)"}
+for rel in ("main.go", "store_settings.go"):
+    chk(".Warn(err.Error())" in source(rel), f"[23] {rel} logs a store's own error as a warning")
+chk("persist: " in "".join(said(source("internal/persist/migrate.go"), r"fmt\.Errorf")), "[23] ... whose text begins 'persist: '")
+
+def errors_cell(text, expected=()):
+    return types.SimpleNamespace(errors=list(expected), log=lambda: "20:00:00 INFO  mikroview    │ up\n" + text + "\n")
+def refused(text, expected=()):
+    return why(checks.errors, errors_cell(text, expected))
+phrases = tuple(getattr(checks, "STORE_LOST", ()))
+fails = {r[1] for r in rows if r[3] == "fails"}
+for p in sorted(fails - set(phrases)):
+    chk(False, f"[23] STORE_LOST has '{p}', which the table says fails")
+chk(not set(phrases) - fails, f"[23] STORE_LOST has nothing the table does not list as 'fails' ({sorted(set(phrases) - fails)})")
+def lines_with(rel, phrase, text=None):
+    return [t for t in said(source(rel) if text is None else text, MADE_BY.get(rel, r"\.Warn")) if phrase in t]
+for rel, phrase, count, verdict, _ in rows:
+    real = lines_with(rel, phrase)
+    chk(len(real) == int(count), f"[23] {rel} says '{phrase}' in {count} log call(s) (found {len(real)})")
+    for text in real:
+        if verdict == "fails":
+            chk(refused(line(text)) and refused(line(text, coloured=True)), f"[23] '{phrase}' ({rel}) fails, plain and coloured")
+        else:
+            chk(not refused(line(text)), f"[23] '{phrase}' ({rel}) is harmless and passes")
+
+# The guard: a warning in those files that reads like lost data is in the table.
+LOST = re.compile(r"(could not|cannot|did not|will not|not) (be )?(read|open|load|restor|import|decod|decrypt|unseal|pars|mov|migrat|adopt|list|recover|finish|used?\b)"
+                  r"|unreadable|\bcold\b|\bskipping\b|\bdropp(ed|ing)\b|\blost\b|\bmissing\b|holds data but", re.I)
+def unlisted(rel, text=None):
+    known = [r[1] for r in rows if r[0] == rel]
+    return [t for t in said(source(rel) if text is None else text, MADE_BY.get(rel, r"\.Warn"))
+            if LOST.search(t) and not any(p in t for p in known)]
+for rel in files:
+    new = unlisted(rel)
+    chk(not new, f"[23] {rel}: every warning about data that was not read, restored or moved is in the table"
+        + "".join(f"\n    not listed: {t[:160]}" for t in new))
+# ... and that these two tests can fail:
+for rel in files:
+    text = source(rel)
+    chk(len(unlisted(rel, text + '\nfunc f() { log.Warn(fmt.Sprintf("the beacon list %s could not be restored: %v", p, err)) }\n')) == 1,
+        f"[23] a new warning in {rel} is noticed")
+vault = source("internal/backupvault/vault.go")
+phrase = "was missing at start-up: rebuilt it from backup files on disk"
+chk(not lines_with("internal/backupvault/vault.go", phrase, vault.replace("was missing at start-up: rebuilt", "was gone at start-up: rebuilt") + f"\n// {phrase}\n"),
+    "[23] a log line that was reworded is noticed, though a comment still has the old words")
+
+chk(refused(line(server_says("main.go", "invalid configuration:", r"\.Error"), "ERROR")), "[23] an ERROR line fails")
+version = server_says("internal/snapshot/load.go", "schema version")
+chk(not refused(line(version), ["skipping snapshot .* schema version"]), "[23] a listed line passes, a warning as much as an error")
+for rel, start in (("storage.go", "this only separates your data from this host"), ("internal/blocklist/blocklist.go", "initial fetch failed")):
+    chk(not refused(line(server_says(rel, start))), f"[23] an ordinary warning passes ('{start}')")
+
+# ---- 33: the warm-restart snapshot
+warm = server_says("snapshot.go", "warm start from", r"\.Info")
+none = server_says("snapshot.go", "no snapshot -- cold start", r"\.Info")
+off = server_says("snapshot.go", "warm-restart snapshots are off: no history.keyFile", r"\.Info")
+chk(warm.endswith("restored %s, cold %s") and re.search(r'strings\.Join\(names, "\+"\)', source("snapshot.go")) and 'return "nothing"' in source("snapshot.go"),
+    "[33] this test knows how the server writes the parts it restored")
+parts = [re.search(r'(?:snapshotPartName = |Name\(\) string \{ return )"(\w+)"', source(f))[1]
+         for f in ("internal/store/snapshot.go", "internal/device/snapshot.go", "snapshot.go")]
+chk(parts == ["store", "devices", "engine"], f"[33] the server's snapshot parts are store, devices and engine ({parts})")
+def started(restored, cold):
+    return line(warm.replace("restored %s, cold %s", f"restored {restored}, cold {cold}"), "INFO ")
+snapshot = getattr(checks, "snapshot", None)
+chk(snapshot is not None and snapshot in checks.CHECKS, "[33] upgrade-cell-checks.py has the check `snapshot` and runs it")
+def came_back(text, expected=()):
+    cell = errors_cell(text, expected)
+    return (why(snapshot, cell) if snapshot else None), cell
+NOT_BUILT = "there is no such check"
+def cold(text, label, expected=()):
+    got = came_back(text, expected)[0]
+    chk(bool(got), f"[33] {label} fails" + (f" ({NOT_BUILT})" if got is None else ""))
+def fine(text, label, expected=()):
+    got, cell = came_back(text, expected)
+    chk(got == "", f"[33] {label} passes" + (f" ({NOT_BUILT})" if got is None else f" ({got})" if got else ""))
+    return cell
+fine(started("store+devices+engine", "nothing"), "a warm start with all three parts")
+fine(re.sub("INFO ", "\x1b[32mINFO \x1b[0m", started("store+devices+engine", "nothing")), "... in a coloured log")
+cold(line(none, "INFO "), "'no snapshot -- cold start'")
+cold(started("nothing", "store+devices+engine"), "a warm start that restored nothing")
+for gone in ("store", "devices", "engine"):
+    cold(started("+".join(p for p in ("store", "devices", "engine") if p != gone), gone), f"a warm start with {gone} left cold")
+cold(line(off, "INFO "), "'warm-restart snapshots are off'")
+cold("20:00:00 INFO  mikroview    │ up", "a log that says nothing about a snapshot")
+cold(line(none, "INFO "), "a cold start where only the warning before it is listed", ["skipping snapshot .* schema version"])
+listed = fine(line(none, "INFO "), "a cold start that is listed under errors:", ["skipping snapshot .* schema version|no snapshot -- cold start"])
+chk("no snapshot -- cold start" in (listed.said.getvalue() if snapshot else ""), "[33] ... and the line let through is printed")
+
+# ---- 23, 11: a `docker logs` that failed, and text cut before it is scrubbed
+with tempfile.TemporaryDirectory() as tmp:
+    with open(os.path.join(tmp, "docker"), "w") as f:
+        f.write('#!/bin/sh\necho "20:00:00 INFO  mikroview    | up"\necho "$FAKE_STDERR" >&2\nexit "$FAKE_RC"\n')
+    os.chmod(f.name, 0o755)
+    os.environ.update(PATH=tmp + ":" + os.environ["PATH"], FAKE_RC="1", FAKE_STDERR="Error response from daemon: can not get logs from container")
+    cell = types.SimpleNamespace(name="mv-x", errors=[], oldVersion="v0.9.0", candidate="x")
+    cell.log = lambda: checks.Cell.log(cell)
+    for check in (checks.no_setup_code, checks.errors, snapshot):
+        got = why(check, cell) if check else ""
+        chk("logs" in got, f"[23] {check.__name__ if check else 'snapshot'} fails when Docker does not hand over the log ({' '.join(got.split()) or 'it passed'})")
+    os.environ["FAKE_RC"] = "0"
+    chk("INFO" in cell.log() and "daemon" in cell.log(), "[23] a log Docker hands over is read whole, both streams")
+    # A made-up password that begins before the last 200 characters.
+    secret = "c0de" * 8
+    os.environ.update(FAKE_RC="1", FAKE_STDERR=f"cannot connect to postgres://mikroview:{secret}@192.0.2.10:5432/db " + "x " * 80)
+    try:
+        checks.docker("exec")
+        got = ""
+    except checks.Failed as e:
+        got = str(e)
+    chk(secret in got, "[11] the checks hand over a tool's error whole, for the cell to scrub: half a password is not recognised")
+
+# ---- 18: the audit log and the seen values
+S = checks.session
+def entry(n, action, target, **more):
+    return {"id": n, "timestamp": f"2026-01-01T10:00:{n:02d}.123456789Z", "actor": S.FIXTURE_ADMIN, "action": action, "target": target, **more}
+AUDIT = [entry(1, "entity.upsert", "host " + S.HOST_IP, detail="upgrade-fixture-host"), entry(2, "definition.create", "upgrade-fixture-watch"),
+         entry(3, "device.created", S.DECLARED_ROUTER_ID), entry(4, "hosts.mark", f"{S.IFACE}|{S.HOST_IP}")]
+def value(name, first="2026-01-01T10:00:02.5Z", last="2026-01-01T10:00:02.5Z"):
+    return {"value": name, "firstSeen": first, "lastSeen": last}
+SEEN = {"proto": [value("tcp")], "interface": [value("bridge1"), value("ether1")]}
+MANIFEST = {
+    "adminUsername": "a", "viewerUsername": "v", "apiTokenName": "t", "entity": {"type": "host", "key": "k", "label": "l"},
+    "watchlist": {"name": "w", "ports": [443]}, "flag": {"type": "new_device", "target": "m"}, "coverage": {"key": "c", "reason": "r"},
+    "hostMark": {"key": "h", "kind": "intended", "reason": "r"}, "declaredRouter": {"id": "d", "sourceIp": "192.0.2.10"},
+    "setting": {"name": "store.maxMemory", "value": 1}, "audit": AUDIT, "seenValues": SEEN}
+def kept(audit=AUDIT, seen=SEEN, **manifest):
+    answers = {
+        "/api/auth/users": [{"username": "a", "role": "admin"}, {"username": "v", "role": "viewer"}], "/api/tokens": {"tokens": [{"name": "t"}]},
+        "/api/entities": {"entities": [{"type": "host", "key": "k", "label": "l", "tags": ["fixture"]}]},
+        "/api/definitions": {"definitions": [{"name": "w", "expectation": {"ports": [443]}}]},
+        "/api/flags": {"flags": [{"type": "new_device", "target": "m"}]},
+        "/api/coverage/declarations": {"declarations": [{"key": "c", "reason": "r"}]},
+        "/api/hosts": {"hosts": [{"key": "h", "mark": {"kind": "intended", "reason": "r"}}]},
+        "/api/devices": {"devices": [{"id": "d", "acceptedIp": "192.0.2.10"}]}, "/api/stats": {"memory": {"maxMemory": 1}},
+        "/api/audit": {"entries": audit, "hasMore": False}, "/api/seen-values": {"fields": seen}}
+    m = {k: v for k, v in {**MANIFEST, **manifest}.items() if v is not None}
+    cell = types.SimpleNamespace(manifest=m, admin=types.SimpleNamespace(get=lambda path: copy.deepcopy(answers[path.partition("?")[0]])))
+    cell.item = types.MethodType(checks.Cell.item, cell)
+    return why(checks.kept, cell)
+later = entry(9, "auth.login", "a", actor="a", timestamp="2026-01-01T11:00:00Z")
+def loses(label, **case):
+    got = kept(**case)
+    chk(bool(got), f"[18] {label} fails" + ("" if got else " (it passed)"))
+def keeps(label, **case):
+    got = kept(**case)
+    chk(not got, f"[18] {label} passes" + (f" ({got})" if got else ""))
+keeps("an update that kept everything")
+loses("an audit log that opened empty", audit=[])
+loses("an audit log that opened empty and has entries of after the update", audit=[later])
+loses("one audit entry gone", audit=AUDIT[:1] + AUDIT[2:])
+for field, other in (("target", "x"), ("actor", "x"), ("action", "x"), ("timestamp", "2026-01-01T10:59:59Z"), ("detail", "x")):
+    loses(f"an audit entry whose {field} changed", audit=[{**AUDIT[0], field: other}] + AUDIT[1:])
+keeps("a new audit entry, and a field a new release added", audit=[{**e, "origin": "web"} for e in AUDIT] + [later])
+loses("seen values that opened empty", seen={"proto": [], "interface": []})
+loses("a seen field gone", seen={"proto": SEEN["proto"]})
+loses("one seen value gone", seen={**SEEN, "interface": SEEN["interface"][:1]})
+loses("a seen value first seen after the update", seen={**SEEN, "proto": [value("tcp", first="2026-01-01T11:00:00Z")]})
+keeps("a last-seen time that moved, either way", seen={"proto": [value("tcp", last="2026-01-01T11:00:00Z")],
+      "interface": [value("bridge1", last="2026-01-01T09:59:30Z"), value("ether1")]})
+keeps("a new seen value and a new seen field", seen={"proto": [value("udp")] + SEEN["proto"], "interface": SEEN["interface"], "service": [value("https")]})
+for what, name in (("audit log", "audit"), ("seen values", "seenValues")):
+    for state, held in (("no", None), ("an empty", type(MANIFEST[name])())):
+        m = {**MANIFEST, name: held}
+        saved, MANIFEST = MANIFEST, m
+        loses(f"a session that recorded {state} {what}")
+        MANIFEST = saved
+
+# ... and what the session records of them, against a stand-in server
+def session_run(router, keep):
+    s = load("session_under_test", "scripts/upgrade-fixture-session.py")
+    log = []
+    class API:
+        def __init__(self, base): self.cookies = {}
+        def did(self, method, path): log.append(entry(len(log) + 1, method, path))
+        def _req(self, method, path, body=None): return 200, json.dumps({"secret": "A" * 16}).encode(), {}
+        def post(self, path, body, ok=()):
+            self.did("POST", path)
+            return {"token": "x", "value": "x"}
+        def put(self, path, body, ok=()):
+            self.did("PUT", path)
+            return {}
+        def get(self, path):
+            return copy.deepcopy({"/api/devices/refused": [{"ip": "192.0.2.10"}], "/api/devices": {"devices": [{"id": s.DECLARED_ROUTER_ID, "acceptedIp": "192.0.2.10"}]},
+                                  "/api/audit": {"entries": log, "hasMore": False}, "/api/seen-values": {"fields": SEEN}}[path.partition("?")[0]])
+    s.API, s.wait_for_health, s.send_syslog = API, (lambda *a: None), (lambda *a: None)
+    s.served_certificate = lambda *a: b"der"
+    s.time = types.SimpleNamespace(**{k: getattr(s.time, k) for k in ("time", "strftime", "gmtime")}, sleep=lambda *_: None)
+    os.environ.pop("MV_SESSION_KEEP_FD", None)
+    r = w = None
+    if keep:
+        r, w = os.pipe()
+        os.environ["MV_SESSION_KEEP_FD"] = str(w)
+    sys.argv = ["session", "https://192.0.2.1:1", "192.0.2.1", "2", "C", "v0.9.0", "tls", router]
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        s.main()
+    os.environ.pop("MV_SESSION_KEEP_FD", None)
+    if keep:
+        os.close(r)
+    return json.loads(out.getvalue()), log
+got, log = session_run("enrol", True)
+chk(got.get("audit") == log and "/api/settings/store" in log[-1]["target"],
+    f"[18] the session records the whole audit log, after its last change ({len(got.get('audit') or [])} of {len(log)} entries)")
+chk(got.get("seenValues") == SEEN, "[18] the session records the seen values")
+got, _ = session_run("yes", False)
+chk("audit" not in got and "seenValues" not in got, "[18] a recording records neither: old releases have no such list")
 sys.exit(1 if bad else 0)
 PY
 

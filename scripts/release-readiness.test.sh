@@ -50,7 +50,18 @@
 #      broken in those ways still passes this check. The ok line must say the
 #      promote issue is there and that the release-record job checks the rest,
 #      not that the record is complete or signed.
-#   8. The last section reads .gitlab-ci.yml: the shared release-record include
+#   8. Check 13 (upgrade-pins) asks, only when ci/upgrade-matrix.yml lists a tag
+#      as unpublished:
+#        registry/repositories          -> [{"id","name","path",...}]; the
+#                                          release images are in the one with
+#                                          an empty name (docs/decisions/
+#                                          upgrade-matrix.md, point 5)
+#        registry/repositories/<id>/tags/<tag>
+#                                       -> 200 when the image exists, 404 when
+#                                          it does not
+#      The Ready line's list is `waived: ...` first, then
+#      `unpublished: <tag> (<reason>)`.
+#   9. The last section reads .gitlab-ci.yml: the shared release-record include
 #      is there, and its `ref:` and its input `sha` are the same commit.
 #
 # Not covered here: the .gitlab-ci.yml wiring test of the release_readiness job
@@ -122,12 +133,19 @@ apilog() { grep "/api/v4/" "$STUB/log"; true; }   # GitLab requests only (go.dev
 API="http://127.0.0.1:$PORT/api/v4"
 
 PID=42
+# The project's image repositories, as GitLab lists them: the release images are
+# in the one without a name, and it is not the first.
+REG_OTHER='{"id":31,"name":"live-check","path":"ai/mikroview/live-check","project_id":42,"location":"registry.example.org/ai/mikroview/live-check"}'
+REG_ROOT='{"id":30,"name":"","path":"ai/mikroview","project_id":42,"location":"registry.example.org/ai/mikroview"}'
+reg_tag() {  # reg_tag <repository id> <tag> <status>: what the stub answers for one tag
+  REG_TAGS="$REG_TAGS \"/api/v4/projects/$PID/registry/repositories/$1/tags/$2\":{\"status\":$3,\"body\":{\"name\":\"$2\"}},"; }
 reset_stub() {
   PID=42
   ISSUE_STATUS=200; ISSUE_BODY='{"iid":1426,"state":"closed"}'
   MS_BODY='[{"id":7,"title":"v'"$V"'"}]'
   ISSUES_BODY='[{"iid":1500,"state":"opened"}]'
   PIPE_STATUS=200; PIPE_BODY='[{"id":9,"status":"success","web_url":"http://gl.example.org/p/9"}]'
+  REG_STATUS=200; REG_BODY="[$REG_OTHER,$REG_ROOT]"; REG_TAGS=""
   GO_STATUS=200; GO_BODY='[{"version":"go1.27.4","stable":true},{"version":"go1.26.9","stable":true}]'
 }
 write_routes() {
@@ -137,6 +155,8 @@ write_routes() {
  "/api/v4/projects/$PID/milestones":{"status":200,"body":$MS_BODY},
  "/api/v4/projects/$PID/issues":{"status":200,"body":$ISSUES_BODY},
  "/api/v4/projects/$PID/pipelines":{"status":$PIPE_STATUS,"body":$PIPE_BODY},
+ "/api/v4/projects/$PID/registry/repositories":{"status":$REG_STATUS,"body":$REG_BODY},
+$REG_TAGS
  "/dl/":{"status":$GO_STATUS,"body":$GO_BODY}}
 EOF
 }
@@ -173,6 +193,7 @@ guide_n() {  # guide_n <count>: a guide whose short list has <count> steps
 pins_file() {  # pins_file <window> <tags...>: ci/upgrade-matrix.yml with a pin for each
   { printf 'window: %s\npins:\n' "$1"; shift
     for t in "$@"; do printf '  - {version: %s, digest: "sha256:%064d"}\n' "$t" 7; done
+    [ -z "${UNPUB:-}" ] || printf 'unpublished:\n  - {version: %s, reason: "%s"}\n' "$UNPUB" "$WHYNOT"
     printf 'steps: []\nerrors: []\n'; } | set_file ci/upgrade-matrix.yml
 }
 
@@ -636,6 +657,47 @@ new preview; pins_file 1 v1.2.2; sed 's/  - {/  # - {/' "$WORK/ci/upgrade-matrix
 chk "13 upgrade-pins: a pin in a comment is no pin" glob "$(failline upgrade-pins)" "FAIL: upgrade-pins: no pinned image for v1.2.2, *"
 new preview; pins_file three v1.2.2; commit_push "no window"; run_rr
 chk "13 upgrade-pins: no readable window fails, it is not taken as none" glob "$(failline upgrade-pins)" "FAIL: upgrade-pins: could not run: *window*"
+
+# A tag listed as unpublished is believed only when the project's own registry
+# says its image is not there: a release operators can pull would go untested.
+WHYNOT="the release job failed before it signed"
+new_unpub() {  # new_unpub <leg>: v1.2.1 has no image, v1.2.0 takes its place
+  TAGS="v1.2.0 v1.2.1 v1.2.2" new "$1"; UNPUB=v1.2.1 pins_file 2 v1.2.2 v1.2.0; commit_push "one unpublished"; }
+for leg in preview main; do
+  new_unpub "$leg"; run_rr
+  chk "13 upgrade-pins ($leg leg): an unpublished tag with no image is accepted, exit 0" eq "$RC" 0
+  chk "13 upgrade-pins ($leg leg): the next older release takes its place, and the reason is printed" glob "$(grep -m1 '^ok: upgrade-pins: ' <<<"$OUT")" "ok: upgrade-pins: *v1.2.2, v1.2.0*v1.2.1*$WHYNOT*"
+  chk "13 upgrade-pins ($leg leg): the Ready line names the skipped tag and its reason" has "$OUT" "release-readiness: Ready (13 of 13 checks passed, unpublished: v1.2.1 ($WHYNOT))"
+  chk "13 upgrade-pins ($leg leg): the project's own repository was asked for that tag, with the token" glob "$(apilog | grep '/tags/')" "*/projects/42/registry/repositories/30/tags/v1.2.1?*	tok-gl-SECRET1234"
+done
+new_unpub preview; rec_commit "$WAIVE"; no_audit; run_rr
+chk "13 upgrade-pins: a waived check and a skipped tag are both on the Ready line" has "$OUT" "release-readiness: Ready (11 of 13 checks passed, waived: release-audit, review-issue, unpublished: v1.2.1 ($WHYNOT))"
+new_unpub preview; reg_tag 31 v1.2.1 200; run_rr
+chk "13 upgrade-pins: an image of that tag in another repository of the project does not count" has_ok upgrade-pins
+chk "13 upgrade-pins: ... and the project's own repository was asked" has "$(apilog)" "/registry/repositories/30/tags/v1.2.1"
+new_unpub preview; reg_tag 30 v1.2.1 200; run_rr
+chk "13 upgrade-pins: an unpublished tag whose image exists is refused, by name" glob "$(failline upgrade-pins)" "FAIL: upgrade-pins: *v1.2.1*registry*"
+chk "13 upgrade-pins: ... and only that fails" only_fail upgrade-pins
+TAGS="v1.2.0 v1.2.1 v1.2.2" new preview; UNPUB=v1.2.0 pins_file 1 v1.2.2; commit_push "an old one unpublished"; reg_tag 30 v1.2.0 200; run_rr
+chk "13 upgrade-pins: so is one older than the window" glob "$(failline upgrade-pins)" "FAIL: upgrade-pins: *v1.2.0*registry*"
+TAGS="v1.2.0 v1.2.1 v1.2.2" new preview; UNPUB=v1.2.1 pins_file 2 v1.2.2; commit_push "no pin for the next one"; run_rr
+chk "13 upgrade-pins: the next older release without a pin is asked for, the reason is printed" glob "$(failline upgrade-pins)" "FAIL: upgrade-pins: no pinned image for v1.2.0,*v1.2.1*$WHYNOT*"
+chk "13 upgrade-pins: ... after the registry was asked" has "$(apilog)" "/registry/repositories/30/tags/v1.2.1"
+# cannot be read: never taken as "not there"
+unread() { chk "13 upgrade-pins: $1: could not run" glob "$(failline upgrade-pins)" "FAIL: upgrade-pins: could not run: ?*"; }
+for st in 401 403 404 500; do
+  new_unpub preview; REG_STATUS=$st; REG_BODY='{"message":"no"}'; run_rr; unread "the list of repositories answered with $st"
+done
+for st in 403 500; do
+  new_unpub preview; reg_tag 30 v1.2.1 $st; run_rr; unread "the tag answered with $st"
+done
+new_unpub preview; REG_BODY="[$REG_OTHER]"; run_rr; unread "the project's own repository is not in the list"
+new_unpub preview; REG_BODY='[]'; run_rr; unread "a list with no repository"
+new_unpub preview; TOKEN_ENV=(); run_rr; unread "no token"
+new_unpub preview; API_URL="http://127.0.0.1:1/api/v4"; run_rr; unread "no answer at all"
+API_URL=""
+new preview; run_rr
+chk "13 upgrade-pins: with no tag listed the registry is not asked" hasnt "$(apilog)" "/registry/"
 
 # ---------------------------------------------------- several fail, all reported
 new preview
