@@ -114,34 +114,97 @@ here, not declared in `config.yaml` as in a recording: a cell cannot know
 beforehand from which address the server will see it, and the `compose` cell
 must leave the example config as it was. A declared router is still covered:
 the example's own must be listed after the update (`config`). Reusing it means
-one session to keep working, and `check:upgrade-fixture-recorder` already
-proves it against the candidate.
+one session to keep working. Only a cell proves the parts that are its own
+(enrolling the router, the changed setting, the records of the audit log and
+the seen values): `check:upgrade-fixture-recorder` runs the session against
+the candidate with a declared router and without those parts, and it may fail
+without blocking.
 
 Checks after the update are in the build specification. In short: it starts
 and stays up, says "upgraded from" the old version, is at the candidate's
 schema, both accounts sign in over HTTPS and no setup code is offered, the
-old API token works, everything seeded reads back, the old event is in
-history, the certificate and the key are the same, a new syslog line from
-the enrolled router is accepted, and the log has no unexpected ERROR line
-and no warning that something kept could not be read.
+old API token works, everything seeded reads back, the audit log of before
+the update included, the old event is in history, the warm-restart snapshot
+came back whole, the certificate and the key are the same, a new syslog line
+from the enrolled router is accepted, and the log has no unexpected ERROR
+line and no warning that something kept could not be read.
 
 **A store that could not be read.** Which check sees it:
 
 | Kept data | When it cannot be read, the server | Seen by |
 |---|---|---|
 | Every document store: accounts, tokens, recovery keys, sign-ins, flags, devices, MACs, rule use, entities, coverage, hosts, seen values, baseline, audit, suggestions, drop list, prefs, engine state, definitions, decommission, setup, settings | logs ERROR and stops | `start` |
-| The same stores on the start that first moves them onto Postgres (the four account stores and the drop list stop the server there too) | warns, `persist: ...`, and runs with that store in memory only | `errors`. For flags, devices, entities, coverage, hosts, definitions and settings `kept` reads the data too |
+| The same stores on the start that first moves them onto Postgres (the four account stores and the drop list stop the server there too) | warns, `persist: ...`, and runs with that store in memory only | `errors`. For flags, devices, entities, coverage, hosts, definitions, settings, audit and seen values `kept` reads the data too |
+| Audit log that opens empty or short, without a word in the log | runs on | `kept`: every entry the seed caused is still there, unchanged |
+| Seen values that open empty or short | runs on | `kept`: every value the seed caused is still there with the same first-seen time. Its last-seen time is not compared, because it may rightly change: later when a new line arrives, and up to a minute earlier after a restart, since the server does not save a move of less than a minute |
 | Event history | warns and keeps nothing, or stops at the damaged day | `history` reads the data; `errors` |
-| Warm-restart snapshots | warns and starts those counters cold | `errors`: no API says what a snapshot held |
-| Match log | logs ERROR, or on Postgres warns about a file left behind | `errors`: the seed makes no match |
+| Warm-restart snapshots | warns, or only says "no snapshot -- cold start" at INFO, and starts those counters cold | `snapshot` reads what came back; `errors` |
+| Match log | logs ERROR, or on Postgres warns about a file left behind | `errors`: no cell seeds a match, nor a match log file beside Postgres |
 | Account background images | on Postgres, warns and leaves the file | `errors`: the seed uploads none |
 | Router backups' key | warns and refuses every login to the drop box | `errors`, and `key` |
+| Router backup vault | warns that its index was missing and rebuilds it from the files, that a folder could not be read, or that a file is gone | `errors`: no cell seeds a vault |
 
-The data is read back wherever the seed put some and the API shows it. For
-the rest the log is matched, by the phrases in `STORE_LOST` in
-`scripts/upgrade-cell-checks.py`; a test fails when the server no longer says
-one of them. A warning an upgrade is meant to give (a new snapshot format) is
-listed under `errors:` like an expected ERROR line.
+The data is read back wherever the seed put some and the API shows it. A
+store that is neither (MACs, rule use, baseline, suggestions, prefs) would
+have to open empty without a word to get past; the log is all a cell has for
+those, for the match log, the images and the vault. It is matched by the
+phrases in `STORE_LOST` in `scripts/upgrade-cell-checks.py`, which are the
+ones marked "fails" here:
+
+<!-- Read by scripts/upgrade-matrix.test.sh. "Lines" is how many log calls of
+that file say the phrase. -->
+
+| File | Phrase | Lines | Verdict | Why |
+|---|---|---|---|---|
+| `internal/persist/migrate.go` | `persist: ` | 9 | fails | a document store that did not move onto Postgres; the error's text, which `main.go` and `store_settings.go` log as it is |
+| `internal/persist/collection.go` | `listing it stopped there and the rest is not read` | 1 | fails | part of a folder of records was not read |
+| `storage.go` | `history.keyFile is set but could not be used` | 1 | fails | nothing kept can be opened |
+| `storage.go` | `moving the JSON files onto Postgres did not finish` | 1 | fails | a move that stopped |
+| `storage.go` | `holds data but` | 1 | fails | a file left behind beside an empty Postgres store |
+| `storage.go` | `could not be listed to move onto Postgres` | 1 | fails | account background images |
+| `storage.go` | `could not be moved onto Postgres` | 1 | fails | one account background image |
+| `storage.go` | `not recording schema` | 1 | harmless | said only after "moving the JSON files onto Postgres did not finish", which fails |
+| `history.go` | `on-disk event history is off: ` | 2 | fails | event history that did not open |
+| `history.go` | `could not read what the on-disk event history holds` | 1 | fails | event history that did not read |
+| `history_runtime.go` | `could not read what the on-disk event history holds` | 1 | fails | the same, when it is switched on later |
+| `internal/engine/corpus_retained.go` | `could not list the retained history` | 1 | fails | event history that did not read |
+| `internal/engine/corpus_retained.go` | `stopped reading the retained history` | 1 | fails | a damaged day |
+| `snapshot.go` | `history.keyFile is set but could not be used` | 1 | fails | no snapshot can be opened |
+| `snapshot.go` | `reading snapshots in ` | 1 | fails | the snapshot folder did not read |
+| `snapshot.go` | `no snapshot directory resolved` | 1 | fails | no snapshot is read or written |
+| `snapshot.go` | `nothing is written and the next restart starts cold` | 2 | fails | the folder cannot be created, or cannot be written |
+| `snapshot.go` | `the final snapshot did not finish within` | 1 | harmless | said while stopping, and a cell reads the log of a running server |
+| `internal/snapshot/load.go` | `skipping snapshot ` | 7 | fails | a snapshot passed over |
+| `internal/snapshot/load.go` | `that part starts cold` | 1 | fails | a snapshot that came back in part |
+| `internal/engine/engine_export.go` | `could not restore its state from the snapshot` | 1 | fails | one definition starts cold although its snapshot part counts as restored |
+| `internal/droplist/entry.go` | `dropping a droplist entry loaded from disk` | 1 | fails | a drop list entry gone |
+| `main.go` | `is a plaintext match log written before v0.7.0` | 1 | fails | a match log left behind on Postgres |
+| `main.go` | `is not a match log this build can read` | 1 | fails | the same, for a file it cannot open |
+| `main.go` | `will NOT be migrated into Postgres` | 1 | fails | the same, for a file it could open |
+| `internal/matchlog/postgres.go` | `counting matches failed` | 1 | fails | the match log did not read |
+| `backups.go` | `the retention key could not be used` | 1 | fails | the vault cannot be opened |
+| `internal/backupvault/vault.go` | `was missing at start-up: rebuilt it from backup files on disk` | 1 | fails | the vault's index was gone, with the notes it held |
+| `internal/backupvault/vault.go` | `to rebuild the vault index` | 1 | fails | a router's folder was not read |
+| `internal/backupvault/vault.go` | `to check for unreferenced files` | 2 | fails | the vault, or a router's folder in it, was not read |
+| `internal/backupvault/vault.go` | `repaired the vault index: ` | 3 | fails | a file the index names is gone |
+| `internal/backupvault/vault.go` | `no space for ` | 1 | harmless | a push that made room for itself, not a start |
+| `internal/backupvault/vault.go` | `pushed again: re-associated its recovered backups` | 1 | harmless | backups that became readable again |
+
+A test looks for each phrase in the log calls of the file named beside it, so
+rewording one of those lines turns it red. The same test reads every other
+warning in these files: one that says something could not be read, opened,
+restored, moved or the like, and is not in the table, fails until it is added
+as "fails" or as "harmless" with the reason. It goes by a list of words and
+knows only the files above, so a new file that warns about lost data has to be
+added by whoever writes it.
+
+A warning an upgrade is meant to give is listed under `errors:` like an
+expected ERROR line. So is a cold start, when a release changes the snapshot
+format and old snapshots are deliberately not read: the entry's pattern must
+match the server's "no snapshot -- cold start" line too, its heading in
+`docs/upgrades.md` tells operators why the counters start again, and the cell
+prints the line it let through. None is listed today: v0.7.1, v0.8.0, v0.9.0
+and the candidate all write and read snapshot version 1.
 
 **Documented operator steps.** When a release needs the operator to do
 something before the new build starts (0.6.0's chown, 0.7.0's key), the cell
@@ -277,7 +340,15 @@ What the specification below leaves open, as built:
    command, when any of the three newest stable tags has no pin. A tag
    listed as unpublished is passed over for the next older one, and its
    reason is printed. An empty reason, or a tag both pinned and unpublished,
-   is refused.
+   is refused. So is, by name, any tag listed as unpublished whose image does
+   exist in the project's registry: its upgrade would go untested. The check
+   asks the GitLab API for the project's own repository (the one with an empty
+   name among `registry/repositories`) and then for that tag in it. Only "not
+   found" for the tag means there is no image. No token, any other answer, or
+   no such repository in the list is "could not run", which fails. When no tag
+   is listed the registry is not asked. The final "Ready" line names each tag
+   passed over with its reason: `unpublished: vX.Y.Z (<reason>)`, after the
+   waivers.
 6. A cell pulls the old image only as `<registry image>@sha256:<pin>`, and
    fails if that image's version label is not the pinned version. The images
    it runs beside MikroView are pinned by the digest
@@ -297,9 +368,13 @@ What the specification below leaves open, as built:
     ERROR line whose `docs/upgrades.md` heading does not exist fails the
     cell at step `steps`. A step is given no input.
 11. The seeded credentials are the fixture placeholders; the second-factor
-    secret is not written to any artefact or log line.
+    secret is not written to any artefact or log line. Nor is the password
+    the `postgres` cell makes for its database. Text from a server or a tool
+    is searched for secrets whole, and only then cut to length: a secret cut
+    in half is no longer recognised.
 
-**Checks after the update** (each has this name in the verdict line)
+**Checks after the update** (each has this name in the verdict line; 33 is
+one more)
 
 12. `start`: health answers within 60 seconds and the container has not
     restarted 10 seconds later.
@@ -314,7 +389,14 @@ What the specification below leaves open, as built:
     unusual-sign-in policy); the viewer signs in.
 17. `token`: the API token made before the update is accepted.
 18. `kept`: every item in the session's manifest reads back through the API
-    with the same value, and so does the changed setting.
+    with the same value, and so does the changed setting. The manifest also
+    holds, for a cell only, what the session reads as its last step: `audit`,
+    the entries of `GET /api/audit`, and `seenValues`, the `fields` of
+    `GET /api/seen-values`. Each of those audit entries must be there after
+    the update with every field unchanged, and each seen value with the same
+    `firstSeen`. New entries, new values and new fields are allowed. A
+    manifest with no audit entry or no seen value fails, since it proves
+    nothing.
 19. `history`: the event sent before the update is returned from history.
     The API has no list of past events (the live list is in memory and ends
     with the container), so this reads them the way MikroView does: a replay
@@ -329,7 +411,8 @@ What the specification below leaves open, as built:
 23. `errors`: the candidate's log has no line at level ERROR other than
     listed expected ones, and no warning that something kept could not be
     read ("A store that could not be read"). The old release's log is not
-    checked.
+    checked. When Docker does not hand over the log, every check that reads it
+    fails.
 24. `config` (`compose` only): the candidate starts on the old release's
     example config unchanged, and `GET /api/config/upgrade` answers.
 
@@ -360,3 +443,13 @@ What the specification below leaves open, as built:
 31. `docs/upgrades.md`, "How this is tested", says what the matrix adds and
     no longer says the gate never boots an old image.
 32. `docs/releasing.md` changes only as the owner decided under "Step 7".
+
+**One more check after the update**
+
+33. `snapshot`: the candidate's log has a line `warm start from ...` that names
+    `store`, `devices` and `engine` as restored, the three parts every old
+    release in the window writes when it stops. A line `no snapshot -- cold
+    start`, one that restored nothing or only some parts, or no such line at
+    all, fails, unless a pattern under `errors:` matches it; the check then
+    prints that line. A named part proves that it was read, not how much was
+    in it: no API says what a snapshot held.
