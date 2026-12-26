@@ -46,6 +46,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import socket
 import ssl
 import struct
@@ -308,14 +309,22 @@ def enrol_router(api, host, port):
 
 def read_back(api):
     """What the session left in the stores a cell compares entry by entry. The
-    line sent takes a moment to show in the first five, so each is asked for
-    until it does. The audit log comes last, to hold all the session did."""
+    line sent takes a moment to show in the flags and in the first five, so each
+    is asked for until it does. The audit log comes last, to hold all the session
+    did."""
 
     def when(path, what, field, shows):
         def probe():
             answer = api.get(path)
             return answer if shows(answer[field]) else None
         return wait_for(f"the line sent to show in {what}", probe)
+
+    def one(entries, **fields):
+        """The entry with these fields, whole."""
+        found = [e for e in entries or [] if fields.items() <= e.items()]
+        if len(found) != 1:
+            raise RuntimeError(f"expected one entry with {fields}, the server lists {len(found)}")
+        return found[0]
 
     def flow(line):
         return (line["srcIp"], line["dstIp"], line["port"]) == (HOST_IP, DEST_IP, 443)
@@ -329,11 +338,40 @@ def read_back(api):
                                lambda steps: {2, 3} <= {s["step"] for s in steps})["witnesses"],
         "seenValues": when("/api/seen-values", "the seen values", "fields", lambda fields: any(fields.values()))["fields"],
     }
+    flag = {"type": "new_device", "target": HOST_MAC}
+    flags = when("/api/flags", "the flags", "flags", lambda flags: any(flag.items() <= f.items() for f in flags or []))["flags"]
+    users = api.get("/api/auth/users")
+    left["seeded"] = {
+        "admin": one(users, username=FIXTURE_ADMIN),
+        "viewer": one(users, username=FIXTURE_VIEWER),
+        "token": one(api.get("/api/tokens")["tokens"], name="upgrade-fixture-token"),
+        "entity": one(api.get("/api/entities")["entities"], type="host", key=HOST_IP),
+        "watchlist": one(api.get("/api/definitions")["definitions"], name="upgrade-fixture-watch"),
+        "flag": one(flags, **flag),
+        "coverage": one(api.get("/api/coverage/declarations")["declarations"], key="upgrade-fixture-boundary"),
+        "host": one(api.get("/api/hosts")["hosts"], key=f"{IFACE}|{HOST_IP}"),
+        "router": one(api.get("/api/devices")["devices"], id=DECLARED_ROUTER_ID),
+        "memory": when("/api/stats", "the changed setting", "memory", lambda m: m["maxMemory"] == CHANGED_MAX_MEMORY)["memory"],
+    }
     audit = api.get(AUDIT_PATH)
     if audit["hasMore"]:
         raise RuntimeError("the audit log is longer than one answer holds")
     left["audit"] = audit["entries"]
     return left
+
+
+def refuse_secrets(manifest, secrets):
+    """The manifest holds accounts and tokens as the API lists them, which is
+    without any secret. Should a server ever list one, the session ends here,
+    and says only where it was."""
+    text = json.dumps(manifest)
+    for name, value in secrets.items():
+        if value and (value in text or hashlib.sha256(value.encode()).hexdigest() in text):
+            raise RuntimeError(f"the server's answers hold the {name}, or its hash")
+    for item in ("admin", "viewer", "token"):
+        for field in manifest["seeded"][item]:
+            if field == "value" or re.search("hash|secret|code", field, re.IGNORECASE):
+                raise RuntimeError(f"the server lists a field {field!r} of the seeded {item}, which may be a secret")
 
 
 def main():
@@ -439,6 +477,8 @@ def main():
         manifest["eventSentAt"] = event_sent_at
         manifest["certificate"] = hashlib.sha256(served_certificate(web.hostname, web.port)).hexdigest()
         manifest.update(read_back(api))
+        refuse_secrets(manifest, {"API token": token["value"], "second factor's secret": secret,
+                                  "password": FIXTURE_PASSWORD, **{f"cookie {k}": v for k, v in api.cookies.items()}})
         with os.fdopen(int(keep_fd), "w") as keep:
             json.dump({"totpSecret": secret, "totpStep": step, "apiToken": token["value"],
                        "browser": {k: v for k, v in api.cookies.items() if k != SESSION_COOKIE}}, keep)

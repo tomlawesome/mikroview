@@ -115,7 +115,7 @@ class Cell:
     def item(self, path, field, what, match):
         """The one entry of a list that satisfies match."""
         got = self.admin.get(path)
-        for entry in got[field] or []:
+        for entry in (got[field] if field else got) or []:
             if match(entry):
                 return entry
         raise Failed(f"{what} is not in {path}")
@@ -215,35 +215,67 @@ def same(got, want, what):
         raise Failed(f"{what} is {got!r} now, and was {want!r}")
 
 
+# What the session seeded, each item whole in the manifest's `seeded`: where the
+# API lists it, the fields that find it there, and the fields that must stay
+# ("The seeded items" in the decision record, which also says what may change).
+# "in.side" is a field of an object in the item.
+ACCOUNT = ("/api/auth/users", None, ("username",),
+           "id username role createdAt hasLocalPassword sso hasTOTP passkeyCount")
+SEEDED = {
+    "admin": ACCOUNT,
+    "viewer": ACCOUNT,
+    "token": ("/api/tokens", "tokens", ("name",), "id name kind device createdAt expiresAt"),
+    "entity": ("/api/entities", "entities", ("type", "key"), "type key label tags"),
+    "watchlist": ("/api/definitions", "definitions", ("name",),
+                  ("id name description intent kind enabled scope params provenance available family detection "
+                   "expectation.id expectation.name expectation.source expectation.destIp expectation.ports "
+                   "expectation.sourceList expectation.invert expectation.observing expectation.includeStructuralNoise "
+                   "expectation.permitted expectation.window expectation.boundary expectation.createdAt")),
+    "flag": ("/api/flags", "flags", ("type", "target"),
+             ("id type target detail firstSeen cleared clearedAt confidence reputationFloor reputation country evidence "
+              "provisional size expectedSize verdict verdictBy verdictAt note priorVerdict priorVerdictAt priorNote")),
+    "coverage": ("/api/coverage/declarations", "declarations", ("key",), "key reason declaredBy declaredAt"),
+    "host": ("/api/hosts", "hosts", ("key",), "key iface ip label firstSeen mark.kind mark.reason mark.by mark.at"),
+    "router": ("/api/devices", "devices", ("id",), "id name configured acceptedIp enrolledAt registeredAt firstSeen"),
+    "memory": ("/api/stats", "memory", (), "maxMemory stored"),
+}
+MAY_RISE = {"flag": "count", "host": "events", "router": "eventCount"}
+# Of the router, these are in the warm-restart snapshot and nowhere else.
+IN_SNAPSHOT = {"firstSeen", "eventCount"}
+ABSENT = type("Absent", (), {"__repr__": lambda self: "absent"})()
+
+
 def kept(c):
-    m = c.manifest
-    users = {u["username"]: u.get("role") for u in c.admin.get("/api/auth/users")}
-    same(users.get(m["adminUsername"]), "admin", "the admin's role")
-    same(users.get(m["viewerUsername"]), "viewer", "the viewer's role")
-    c.item("/api/tokens", "tokens", "the API token", lambda t: t["name"] == m["apiTokenName"])
-    entity = c.item("/api/entities", "entities", "the named entity",
-                    lambda e: (e["type"], e["key"]) == (m["entity"]["type"], m["entity"]["key"]))
-    same(entity["label"], m["entity"]["label"], "the entity's label")
-    same(entity["tags"], ["fixture"], "the entity's tags")
-    watch = c.item("/api/definitions", "definitions", "the watchlist entry", lambda d: d["name"] == m["watchlist"]["name"])
-    same(watch["expectation"]["ports"], m["watchlist"]["ports"], "the watchlist entry's ports")
-    c.item("/api/flags", "flags", "the flag",
-           lambda f: (f["type"], f["target"]) == (m["flag"]["type"], m["flag"]["target"]))
-    coverage = c.item("/api/coverage/declarations", "declarations", "the coverage declaration",
-                      lambda d: d["key"] == m["coverage"]["key"])
-    same(coverage["reason"], m["coverage"]["reason"], "the coverage reason")
-    host = c.item("/api/hosts", "hosts", "the marked host", lambda h: h["key"] == m["hostMark"]["key"])
-    for field in ("kind", "reason"):
-        same(host["mark"][field], m["hostMark"][field], f"the host mark's {field}")
-    router = c.item("/api/devices", "devices", "the enrolled router", lambda d: d["id"] == m["declaredRouter"]["id"])
-    same(router["acceptedIp"], m["declaredRouter"]["sourceIp"], "the router's address")
-    same(c.admin.get("/api/stats")["memory"]["maxMemory"], m["setting"]["value"], "the changed setting")
+    before = c.manifest.get("seeded") or {}
+    cold = cold_start_meant(log_lines(c), c.errors)
+    for name, (path, field, found_by, stay) in SEEDED.items():
+        recorded(before.get(name), f"seeded {name}")
+        kept_item(c, name, before[name], path, field, found_by, [f for f in stay.split() if not (cold and name == "router" and f in IN_SNAPSHOT)],
+                  None if cold and name == "router" else MAY_RISE.get(name))
     kept_audit(c)
     kept_seen_values(c)
     kept_macs(c)
     kept_rule_use(c)
     kept_baseline(c)
     kept_setup_steps(c)
+
+
+def kept_item(c, name, before, path, field, found_by, stay, counted):
+    what = f"the seeded {name}"
+    if found_by:
+        now = c.item(path, field, what, lambda e: all(e.get(f) == before[f] for f in found_by))
+    else:
+        now = c.admin.get(path)[field]
+    for full in stay:
+        inside, _, last = full.rpartition(".")
+        held, holds = (before.get(inside), now.get(inside) or {}) if inside else (before, now)
+        recorded(held, f"{inside} of {what}")
+        # The API leaves out what is empty, so a field that appeared is a change.
+        same(holds.get(last, ABSENT), held.get(last, ABSENT), f"the {' of the '.join(filter(None, (last, inside)))} of {what}")
+    if counted:
+        recorded(before.get(counted), f"{counted} of {what}")
+        if (now.get(counted) or 0) < before[counted]:
+            raise Failed(f"the {counted} of {what} is {now.get(counted, ABSENT)!r} now, and was {before[counted]!r}")
 
 
 def recorded(there, what):
@@ -395,29 +427,63 @@ def log_lines(c):
     return [re.sub(r"\x1b\[[0-9;]*m", "", line) for line in c.log().splitlines()]
 
 
+def listed(line, patterns):
+    return any(re.search(p, line) for p in patterns)
+
+
+def let_through(line):
+    """An exception is seen each time it is used. The line goes out whole, and
+    upgrade-cell.sh hides secrets in it."""
+    print(f"upgrade-cell: let through, as listed under errors: {line.strip()}", flush=True)
+
+
 def errors(c):
-    expected = [re.compile(p) for p in c.errors]
     for plain in log_lines(c):
         level = re.match(r"(?:\S+\s+)?(ERROR|WARN)\b", plain)
-        if not level or any(p.search(plain) for p in expected):
+        if not level:
             continue
-        if level[1] == "ERROR" or any(phrase in plain for phrase in STORE_LOST):
+        if listed(plain, c.errors):
+            let_through(plain)
+        elif level[1] == "ERROR" or any(phrase in plain for phrase in STORE_LOST):
             raise Failed(f"unexpected line in the log: {plain.strip()}")
 
 
+def cold_start_meant(lines, patterns):
+    """The warnings that excuse a cold start, or nothing when it is not excused:
+    every snapshot passed over was of another version, and each warning is
+    listed. The words "no snapshot -- cold start" give no reason ("A cold start
+    that is meant" in the decision record)."""
+    if not any("no snapshot -- cold start" in line for line in lines):
+        return []
+    skipped = [line for line in lines if "skipping snapshot" in line]
+    by_version = re.compile(r"skipping snapshot [^:\s]+: schema version \d+, this build reads version \d+\s*$")
+    return skipped if all(by_version.search(line) and listed(line, patterns) for line in skipped) else []
+
+
 def snapshot(c):
+    lines = log_lines(c)
+    # A dropped part of `engine`, which still counts as restored.
+    for line in lines:
+        if "engine state snapshot holds state for definition" not in line:
+            continue
+        name = re.search(r'holds state for definition "(.+)", which ', line)
+        if not name or not any(name[1] in p and re.search(p, line) for p in c.errors):
+            raise Failed(f"part of the warm-restart snapshot was dropped: {line.strip()}")
+        let_through(line)
     # The server says once, at INFO, how it came back, and says something else
     # when snapshots are off: that is why a missing line fails.
-    said = [line for line in log_lines(c) if "warm start from " in line or "no snapshot -- cold start" in line]
+    said = [line for line in lines if "warm start from " in line or "no snapshot -- cold start" in line]
     if not said:
         raise Failed("the log does not say that a warm-restart snapshot was read")
+    reasons = cold_start_meant(lines, c.errors)
     for line in said:
         restored = re.search(r"warm start from .*, restored (\S+), cold \S+\s*$", line)
         if restored and SNAPSHOT_PARTS <= set(restored[1].split("+")):
             continue
-        if not any(re.search(p, line) for p in c.errors):
+        if "warm start from " in line or not reasons:
             raise Failed(f"the warm-restart snapshot did not come back whole: {line.strip()}")
-        print(f"upgrade-cell: let through, as listed under errors: {line.strip()}", flush=True)
+        for through in (*reasons, line):
+            let_through(through)
 
 
 def config(c):

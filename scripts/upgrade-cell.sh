@@ -322,7 +322,7 @@ fresh() {
 }
 
 body() {
-  local old new loaded script
+  local old new loaded script line
 
   step pin
   plan || { [ -s "$WORK/detail" ] || fail "could not read $MATRIX"; exit 1; }
@@ -400,8 +400,11 @@ out, plan, *values = sys.argv[1:]
 names = ["shape", "name", "host", "httpsPort", "syslogPort", "oldVersion", "candidate", "keySum"]
 json.dump(dict(zip(names, values), errors=json.load(open(plan))["errors"]), open(out, "w"))
 PY
-  # The secrets go by standard input, never by argument or file.
-  printf '%s' "$KEEP" | python3 scripts/upgrade-cell-checks.py "$WORK" || {
+  # The secrets go by standard input, never by argument or file. What the checks
+  # print has lines of the server's log in it, so it is scrubbed, line by line:
+  # a cell that is ended on time still shows how far it came.
+  printf '%s' "$KEEP" | python3 scripts/upgrade-cell-checks.py "$WORK" |
+    while IFS= read -r line; do printf '%s\n' "$line" | scrub; done || {
     say "the end of the candidate's log:"
     docker logs --tail 40 "$NAME" 2>&1 | scrub | sed 's/^/upgrade-cell:   /'
     [ -s "$WORK/check" ] || printf start >"$WORK/check"
