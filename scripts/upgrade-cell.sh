@@ -283,24 +283,26 @@ seed() {
   KEEP="$keep"
 }
 
-# stop_old: ends the old release before it is replaced. While it stops it
-# writes its warm-restart snapshot, the last of the event history and the
-# sign-in history, and the checks ask for those afterwards. The installer and
-# Compose give it ten seconds; on a busy runner that may be too few, and the
-# candidate would be blamed for the loss. So it gets a minute and has to end by
-# itself, and the snapshot is looked for. Without one the check `snapshot`
-# fails; the line printed here then says that the old release left none.
-stop_old() {
-  local code
-  quiet "$FROM did not stop" docker stop -t 60 "$NAME"
-  code="$(docker inspect --format '{{.State.ExitCode}}' "$NAME" 2>/dev/null)"
-  [[ ! "$code" =~ ^[1-9] ]] ||
-    fail "$FROM did not stop cleanly within 60 seconds (exit code $code), so it may not have saved everything"
-  docker cp "$NAME:/var/lib/mikroview/snapshots" - 2>/dev/null | tar -tf - >"$WORK/snapshots" 2>/dev/null
-  if grep '/snapshot-' "$WORK/snapshots" >/dev/null; then
-    say "$FROM stopped and left its last snapshot"
-  else
-    say "$FROM stopped and left no warm-restart snapshot"
+# old_runs: the old release has to be running when the update begins (point 9).
+# The cell never stops it: the operator's own step does, install.sh or `docker
+# compose up -d`, with the ten seconds Docker gives, and what is lost in that
+# is lost for an operator too.
+old_runs() {
+  local state
+  state="$(docker inspect --format '{{.Id}} {{.State.Running}}' "$NAME" 2>"$WORK/out")" ||
+    fail "$FROM is not running just before the update: $(tail -n 1 "$WORK/out")"
+  OLD_ID="${state% *}"
+  printf '%s' "$OLD_ID" >"$WORK/old-id"  # for clean_up, should it be left under another name
+  [ -n "$OLD_ID" ] && [ "${state##* }" = true ] || fail "$FROM is not running just before the update"
+}
+
+# old_gone: and after it that container no longer exists, under any name. The
+# list has to be read whole: a daemon that does not answer proves nothing.
+old_gone() {
+  docker ps -a --no-trunc --format '{{.ID}}' >"$WORK/containers" 2>"$WORK/out" && [ -s "$WORK/containers" ] ||
+    fail "cannot tell whether the container of $FROM is gone: $(tail -n 1 "$WORK/out")"
+  if grep -F "$OLD_ID" "$WORK/containers" >/dev/null; then
+    fail "the update left the container of $FROM in place"
   fi
 }
 
@@ -385,8 +387,9 @@ PY
   quiet "could not load image.tar" docker load -i image.tar
   new="$(sed -n 's/^Loaded image: //p' "$WORK/out" | tail -n 1)"
   new="${new:-mikroview-ci:${CI_COMMIT_SHA:-local}}"
-  stop_old
+  old_runs
   side new "$new"
+  old_gone
 
   step check
   fresh "$new"
@@ -413,6 +416,7 @@ PY
 clean_up() {
   say "cleaning up"
   timeout 60 docker rm -f -v "$NAME" "$NAME-fresh" "$NAME-pg" >/dev/null 2>&1
+  [ ! -s "$WORK/old-id" ] || timeout 60 docker rm -f -v "$(cat "$WORK/old-id")" >/dev/null 2>&1
   timeout 60 docker volume rm -f "$NAME-data" "$NAME-etc" "$NAME-fresh-data" "$NAME-fresh-etc" "$NAME-pg-conf" >/dev/null 2>&1
   if [ "$SHAPE" = compose ]; then
     timeout 60 docker network rm "${NAME}_default" >/dev/null 2>&1

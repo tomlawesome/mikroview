@@ -240,11 +240,72 @@ def kept(c):
     same(c.admin.get("/api/stats")["memory"]["maxMemory"], m["setting"]["value"], "the changed setting")
     kept_audit(c)
     kept_seen_values(c)
+    kept_macs(c)
+    kept_rule_use(c)
+    kept_baseline(c)
+    kept_setup_steps(c)
+
+
+def recorded(there, what):
+    if not there:
+        raise Failed(f"the session recorded no {what}, so nothing shows that it was kept")
+
+
+def survived(before, now, key, what, fields, counted=False):
+    """Every entry of before is in now, found by its key, with the same fields
+    and, when it is counted, a count no lower. Which fields must survive, and
+    why not the others: "A store that could not be read" in the decision record."""
+    now = {e.get(key): e for e in now or []}
+    for entry in before:
+        name = f"{what} {entry[key]!r} of before the update"
+        after = now.get(entry[key])
+        if after is None:
+            raise Failed(f"the {name} is gone")
+        for field in fields:
+            same(after.get(field), entry[field], f"the {field} of the {name}")
+        if counted and (after.get("count") or 0) < entry["count"]:
+            raise Failed(f"the count of the {name} is {after.get('count')} now, and was {entry['count']}")
+
+
+def kept_macs(c):
+    before = c.manifest.get("macs")
+    recorded(before, "MAC")
+    survived(before, c.admin.get("/api/devices/macs")["macs"], "mac", "MAC", ("firstSeen", "lastIp"))
+
+
+def kept_rule_use(c):
+    before = c.manifest.get("ruleUse") or {}
+    recorded(before.get("rules") and before.get("recordingSince"), "rule use")
+    now = c.admin.get("/api/rules")
+    same(now.get("recordingSince"), before["recordingSince"], "the start of the rule use")
+    survived(before["rules"], now["rules"], "rule", "rule", ("firstSeen",), counted=True)
+
+
+def kept_baseline(c):
+    before = c.manifest.get("baseline") or {}
+    recorded(before.get("lines"), "baseline line")
+    now = c.admin.get("/api/baseline/off")
+    try:
+        survived(before["lines"], now["lines"], "key", "baseline line",
+                 ("srcIp", "dstIp", "port", "proto", "firstSeenToday", "outcome"), counted=True)
+    except Failed as e:
+        # Only lines seen today are in the answer, by the server's date; the
+        # image has no time zone, so that is UTC.
+        days = [datetime.datetime.fromtimestamp(a["generatedAt"] / 1000, datetime.UTC).date() for a in (before, now)]
+        if days[0] != days[1]:
+            raise Failed(f"the day changed from {days[0]} to {days[1]} during the cell, so the baseline says nothing about "
+                         f"the lines of before the update; run the cell again ({e})") from None
+        raise
+
+
+def kept_setup_steps(c):
+    before = c.manifest.get("setupWitnesses")
+    recorded(before, "finished setup step")
+    survived(before, c.admin.get("/api/setup/status")["witnesses"], "step", "finished setup step", ("receipt", "at"))
 
 
 def kept_audit(c):
-    if not c.manifest.get("audit"):
-        raise Failed("the session recorded no audit entry, so nothing shows that the audit log was kept")
+    recorded(c.manifest.get("audit"), "audit entry")
     now = {e["id"]: e for e in c.admin.get(session.AUDIT_PATH)["entries"]}
     for before in c.manifest["audit"]:
         what = f"the audit entry {before['id']} ({before['action']}) of before the update"
@@ -257,8 +318,7 @@ def kept_audit(c):
 
 def kept_seen_values(c):
     before = c.manifest.get("seenValues") or {}
-    if not any(before.values()):
-        raise Failed("the session recorded no seen value, so nothing shows that the seen values were kept")
+    recorded(any(before.values()), "seen value")
     now = c.admin.get("/api/seen-values")["fields"]
     for field, values in before.items():
         first = {v["value"]: v["firstSeen"] for v in now.get(field) or []}

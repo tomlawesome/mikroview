@@ -36,8 +36,8 @@
 #
 # MV_SESSION_KEEP_FD (upgrade-cell.sh only) names an open file descriptor.
 # With it the session also changes one setting, notes the certificate it was
-# served, reads back the seen values and, last, the audit log, and writes to
-# that descriptor what a later sign-in needs, as one JSON
+# served, reads back what upgrade-cell-checks.py compares entry by entry (see
+# read_back), and writes to that descriptor what a later sign-in needs, as one JSON
 # object: the second factor's secret, the time step its last code spent, the
 # API token, and the cookies a signed-out browser keeps. Nothing else ever prints those.
 
@@ -306,10 +306,34 @@ def enrol_router(api, host, port):
     return address
 
 
-def seen_values(api):
-    """The seen values, or None while the event sent has left none."""
-    fields = api.get("/api/seen-values")["fields"]
-    return fields if any(fields.values()) else None
+def read_back(api):
+    """What the session left in the stores a cell compares entry by entry. The
+    line sent takes a moment to show in the first five, so each is asked for
+    until it does. The audit log comes last, to hold all the session did."""
+
+    def when(path, what, field, shows):
+        def probe():
+            answer = api.get(path)
+            return answer if shows(answer[field]) else None
+        return wait_for(f"the line sent to show in {what}", probe)
+
+    def flow(line):
+        return (line["srcIp"], line["dstIp"], line["port"]) == (HOST_IP, DEST_IP, 443)
+
+    # Steps of the setup wizard: 2 is "logs arrive", 3 is "rules log".
+    left = {
+        "macs": when("/api/devices/macs", "the MACs", "macs", lambda macs: any(m["mac"] == HOST_MAC for m in macs))["macs"],
+        "ruleUse": when("/api/rules", "the rule use", "rules", lambda rules: any(r["rule"] == "upgrade-fixture" for r in rules)),
+        "baseline": when("/api/baseline/off", "the baseline", "lines", lambda lines: any(map(flow, lines))),
+        "setupWitnesses": when("/api/setup/status", "the setup state", "witnesses",
+                               lambda steps: {2, 3} <= {s["step"] for s in steps})["witnesses"],
+        "seenValues": when("/api/seen-values", "the seen values", "fields", lambda fields: any(fields.values()))["fields"],
+    }
+    audit = api.get(AUDIT_PATH)
+    if audit["hasMore"]:
+        raise RuntimeError("the audit log is longer than one answer holds")
+    left["audit"] = audit["entries"]
+    return left
 
 
 def main():
@@ -414,12 +438,7 @@ def main():
         web = urlsplit(base_url)
         manifest["eventSentAt"] = event_sent_at
         manifest["certificate"] = hashlib.sha256(served_certificate(web.hostname, web.port)).hexdigest()
-        manifest["seenValues"] = wait_for("the seen values", lambda: seen_values(api))
-        # Last, so that it holds everything the session did.
-        audit = api.get(AUDIT_PATH)
-        if audit["hasMore"]:
-            raise RuntimeError("the audit log is longer than one answer holds")
-        manifest["audit"] = audit["entries"]
+        manifest.update(read_back(api))
         with os.fdopen(int(keep_fd), "w") as keep:
             json.dump({"totpSecret": secret, "totpStep": step, "apiToken": token["value"],
                        "browser": {k: v for k, v in api.cookies.items() if k != SESSION_COOKIE}}, keep)
