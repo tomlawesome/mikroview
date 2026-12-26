@@ -19,10 +19,11 @@
 #       errors, config, snapshot): each needs a running MikroView, its API,
 #       HTTPS and syslog. A fake docker cannot say whether the program stayed
 #       up. Tested here is only how `errors` and `snapshot` read a log, and how
-#       `kept` compares the audit log, the seen values, the MACs, the rule use,
-#       the baseline and the setup steps. That an old release writes a whole
-#       snapshot in the ten seconds the operator's step gives it, and that these
-#       six survive on files and on Postgres, only a real cell shows.
+#       `kept` compares the seeded items, the audit log, the seen values, the
+#       MACs, the rule use, the baseline and the setup steps. That an old release
+#       writes a whole snapshot in the ten seconds the operator's step gives it,
+#       that these seven survive on files and on Postgres, and that no field
+#       `kept` compares moves by itself in a real update, only a real cell shows.
 #   14  also: "the expected schema is read from the candidate, never written in
 #       a file" is a property of real behaviour
 #   11  in part: only "the second-factor secret is in no log line or artefact"
@@ -75,8 +76,12 @@
 #   i. Checks: scripts/upgrade-cell-checks.py is a module with one function per
 #      check, listed in CHECKS, that takes the cell and raises Failed. The cell
 #      has `log()`, `manifest`, `admin`, `item()` and `errors` (the patterns
-#      listed for this update). `snapshot` prints a listed line it lets through.
-#      The manifest's `audit` is the list of entries, `seenValues` the `fields`
+#      listed for this update). `errors` and `snapshot` print each listed line
+#      they let through. The manifest's `seeded` is an object with one whole
+#      entry of the API for each of admin, viewer, token, entity, watchlist, flag,
+#      coverage, host, router, and `memory` of /api/stats; the detail of a field
+#      that changed names the field.
+#      `audit` is the list of entries, `seenValues` the `fields`
 #      object, `macs` and `setupWitnesses` lists, `ruleUse` and `baseline` whole
 #      answers, as the API gives them (point 18). A baseline that is empty
 #      because the date changed is refused with "the day changed" in the detail.
@@ -762,6 +767,19 @@ chk(not lines_with("internal/backupvault/vault.go", phrase, vault.replace("was m
 chk(refused(line(server_says("main.go", "invalid configuration:", r"\.Error"), "ERROR")), "[23] an ERROR line fails")
 version = server_says("internal/snapshot/load.go", "schema version")
 chk(not refused(line(version), ["skipping snapshot .* schema version"]), "[23] a listed line passes, a warning as much as an error")
+def let_through(check, text, expected):
+    """Which of the lines the check printed, when it passed."""
+    cell = errors_cell("\n".join(text), expected)
+    got = why(check, cell)
+    out = "" if got else cell.said.getvalue()
+    return [l for l in text if l.split("│ ")[1] in out]
+stopped = line(server_says("main.go", "invalid configuration:", r"\.Error"), "ERROR")
+ordinary = line(server_says("storage.go", "this only separates your data from this host"))
+for text, pattern, what in ((stopped, "invalid configuration", "an ERROR line"), (line(version), "skipping snapshot .* schema version", "a warning about lost data"),
+                            (ordinary, "separates your data", "an ordinary warning")):
+    chk(let_through(checks.errors, [text], [pattern]) == [text], f"[23] {what} that an exception lets through is printed")
+chk(let_through(checks.errors, [stopped, line(version), ordinary], ["invalid configuration", "schema version"]) == [stopped, line(version)],
+    "[23] ... each of them, and not a warning that no exception names")
 for rel, start in (("storage.go", "this only separates your data from this host"), ("internal/blocklist/blocklist.go", "initial fetch failed")):
     chk(not refused(line(server_says(rel, start))), f"[23] an ordinary warning passes ('{start}')")
 
@@ -797,9 +815,81 @@ for gone in ("store", "devices", "engine"):
     cold(started("+".join(p for p in ("store", "devices", "engine") if p != gone), gone), f"a warm start with {gone} left cold")
 cold(line(off, "INFO "), "'warm-restart snapshots are off'")
 cold("20:00:00 INFO  mikroview    │ up", "a log that says nothing about a snapshot")
-cold(line(none, "INFO "), "a cold start where only the warning before it is listed", ["skipping snapshot .* schema version"])
-listed = fine(line(none, "INFO "), "a cold start that is listed under errors:", ["skipping snapshot .* schema version|no snapshot -- cold start"])
-chk("no snapshot -- cold start" in (listed.said.getvalue() if snapshot else ""), "[33] ... and the line let through is printed")
+# The line as the server prints it: each verb of the format gets a value.
+def filled(text, *values):
+    values = list(values)
+    done = re.sub(r"%[-+#0-9.]*([a-zA-Z])", lambda m: f'"{values.pop(0)}"' if m[1] == "q" else str(values.pop(0)), text)
+    assert not values, text
+    return done
+name = lambda what: re.search(rf'{what}\s*= "([^"]+)"', source("internal/snapshot/snapshot.go"))[1]
+FILE, OLDER = (f"{name('filePrefix')}{stamp}{name('fileSuffix')}" for stamp in ("20260101T100000Z", "20260101T090000Z"))
+START = line(filled(none, "/var/lib/mikroview/snapshots"), "INFO ")
+def version_of(file, was=1): return line(filled(version, file, was, 2))
+FORMAT = version_of(FILE)
+def reason(start, *values): return line(filled(server_says("internal/snapshot/load.go", start), FILE, *values))
+open_error = re.search(r'"(retention: did not decrypt[^"]*?)(?:: %w)?"', source("internal/retention/seal.go"))[1]
+envelope = re.search(r'"(retention: unsupported sealed-document version %d)"', source("internal/retention/seal.go"))[1]
+raw = [text for text in said(source("internal/snapshot/load.go")) if text == "skipping snapshot %s: %v"]
+chk(len(raw) == 2, f"[33] the server gives a read error and a decrypt error as they are (found {len(raw)} of 2)")
+OTHER = {
+    "that could not be read from disk": line(filled(raw[0], FILE, f"open /var/lib/mikroview/snapshots/{FILE}: permission denied")),
+    "that did not decrypt": line(filled(raw[1], FILE, open_error)),
+    "sealed in another version": line(filled(raw[1], FILE, filled(envelope, 2))),
+    "that is damaged": reason("not readable as a snapshot", "unexpected end of JSON input"),
+    "without a time": reason("no taken time"),
+    "from the future": reason("ahead of this host's clock", "2026-01-02T10:00:00Z"),
+    "that expired": reason("starting those counters cold", "25h0m0s")}
+# What the plan file tells the next author to write.
+plan = source("ci/upgrade-matrix.yml")
+def advised(start):
+    found = re.search(rf'^# +"({start}[^"]*)"', plan, re.M)
+    chk(bool(found), f"[33] ci/upgrade-matrix.yml shows a pattern that begins '{start}'")
+    return found[1] if found else "^$"
+BY_VERSION, BY_ID, WIDE = advised("skipping snapshot"), advised("holds state for"), "skipping snapshot|no snapshot -- cold start|warm start from|restoring "
+def passes_through(text, label, expected):
+    got, cell = came_back("\n".join(text), expected)
+    chk(got == "", f"[33] {label} passes" + (f" ({got})" if got else ""))
+    out = cell.said.getvalue()
+    chk(got == "" and all(l.split("│ ")[1] in out for l in text), f"[33] ... and each line let through is printed ({label})")
+passes_through([FORMAT, START], "a cold start whose reason, another snapshot version, is listed", [BY_VERSION])
+passes_through([FORMAT, version_of(OLDER), START], "... with two old snapshots passed over", [BY_VERSION])
+cold("\n".join([FORMAT, START]), "a cold start for the version that nothing lists")
+cold("\n".join([FORMAT, START]), "... for which only 'no snapshot -- cold start' is listed", ["no snapshot -- cold start"])
+cold("\n".join([FORMAT, version_of(OLDER, 0), START]), "... with a second snapshot whose version the pattern does not match", [BY_VERSION])
+for pattern in ("no snapshot -- cold start", "skipping snapshot .* schema version|no snapshot -- cold start", WIDE):
+    cold(START, f"a cold start without a reason in the log, with '{pattern}' listed", [pattern])
+for what, warned in OTHER.items():
+    cold("\n".join([warned, START]), f"a cold start for a snapshot {what}, with every line listed", [WIDE])
+    cold("\n".join([FORMAT, warned, START]), f"... beside one of another version, with every line listed ({what})", [WIDE])
+cold(started("nothing", "store+devices+engine"), "a warm start that restored nothing, with every line listed", [WIDE])
+part = server_says("internal/snapshot/load.go", "that part starts cold")
+for gone in ("store", "devices", "engine"):
+    left = started("+".join(p for p in ("store", "devices", "engine") if p != gone), gone)
+    cold(left, f"a warm start with {gone} left cold without a word, with every line listed", [WIDE])
+    cold("\n".join([line(filled(part, gone, FILE, "unexpected end of JSON input")), left]), f"a warm start whose {gone} refused its data, with every line listed", [WIDE])
+
+# ... and a definition's state that was dropped, though `engine` came back
+WARM = started("store+devices+engine", "nothing")
+DROPPED = [server_says("internal/engine/engine_export.go", start, r"\.Info") for start in ("which is not registered", "which no longer carries state")]
+chk(len([l for l in said(source("internal/engine/engine_export.go"), r"\.Info") if "skipping" in l]) == 2
+    and not said(source("internal/store/snapshot.go"), r"\.Info") + said(source("internal/device/snapshot.go"), r"\.Info"),
+    "[33] these two are the only lines at INFO that say part of a snapshot was dropped")
+chk("port_scan" in BY_ID and re.search(r'TypePortScan\s+Type = "port_scan"', source("internal/flags/store.go")), "[33] the pattern the plan file shows names a real detector")
+OWN = "3f2a9c1e5b7d4860"
+for text in DROPPED:
+    short = text.split("definition %q, ")[1].split(" -- ")[0]
+    lost, other, own = (line(filled(text, i), "INFO ") for i in ("port_scan", "rule_spike", OWN))
+    pattern = f"holds state for definition .port_scan., {short}"
+    cold("\n".join([lost, WARM]), f"a definition '{short}'")
+    cold("\n".join([lost.replace("INFO ", "\x1b[32mINFO \x1b[0m"), WARM]), "... in a coloured log")
+    got, cell = came_back("\n".join([lost, WARM]), [pattern])
+    chk(got == "", f"[33] a definition '{short}', listed by its id, passes" + (f" ({got})" if got else ""))
+    chk(got == "" and lost.split("│ ")[1] in cell.said.getvalue(), f"[33] ... and the line let through is printed ('{short}')")
+    cold("\n".join([other, WARM]), f"a definition '{short}' where another one is listed", [pattern])
+    cold("\n".join([lost, other, WARM]), f"two definitions '{short}' of which one is listed", [pattern])
+    cold("\n".join([own, WARM]), f"an operator's own definition '{short}', with a pattern that names none", ["engine state snapshot holds state"])
+    cold("\n".join([lost, WARM]), f"a shipped definition '{short}', with a pattern that names none", ["engine state snapshot holds state"])
+cold("\n".join([line(filled(DROPPED[1], "port_scan"), "INFO "), WARM]), "a definition that no longer keeps state, listed as one that is not registered", [BY_ID])
 
 # ---- 23, 11: a `docker logs` that failed, and text cut before it is scrubbed
 with tempfile.TemporaryDirectory() as tmp:
@@ -848,28 +938,60 @@ MACS = [mac(S.HOST_MAC, S.HOST_IP), mac("aa:bb:cc:00:ff:11", "192.0.2.41")]
 RULES = use(rule("upgrade-fixture"), rule("other"))
 BASELINE = off(flow(443), flow(444))
 STEPS = [{"step": 2, "receipt": "enrolled at 192.0.2.10", "at": BEFORE}, {"step": 3, "receipt": "1 of 1 events carried a decoded action", "at": BEFORE}]
+# The seeded items, with the fields internal/api gives them at the seed.
+EARLY = "2026-01-01T09:59:30.25Z"
+ACCEPTED = "192.0.2.10"
+def account(n, username, role, **more):
+    return {"id": f"user-{n}", "username": username, "role": role, "createdAt": EARLY, "lastLogin": EARLY, "hasLocalPassword": True, "sso": False,
+            "hasTOTP": role == "admin", "passkeyCount": 0, "heldForPasskey": False, **more}
+SEEDED = {
+    "admin": account(1, S.FIXTURE_ADMIN, "admin"), "viewer": account(2, S.FIXTURE_VIEWER, "viewer"),
+    "token": {"id": "tok-1", "name": "upgrade-fixture-token", "kind": "api", "createdAt": EARLY},
+    "entity": {"type": "host", "key": S.HOST_IP, "label": "upgrade-fixture-host", "tags": ["fixture"]},
+    "watchlist": {"id": "watch-1", "name": "upgrade-fixture-watch", "intent": "expectation", "kind": "declarative", "enabled": True,
+                  "params": {"sourceIp": S.HOST_IP, "ports": [443], "createdAt": EARLY}, "paramSchema": [{"name": "ports"}], "provenance": {"origin": "custom"},
+                  "available": True, "replay": {"known": True, "replayable": True}, "coverage": "unknown",
+                  "expectation": {"id": "watch-1", "name": "upgrade-fixture-watch", "source": {"ip": S.HOST_IP}, "ports": [443], "createdAt": EARLY}},
+    "flag": {"id": f"new_device:{S.HOST_MAC}", "type": "new_device", "target": S.HOST_MAC, "detail": f"first traffic seen from MAC {S.HOST_MAC} (source IP {S.HOST_IP})", "count": 2,
+             "firstSeen": BEFORE, "lastSeen": BEFORE, "cleared": False},
+    "coverage": {"key": "upgrade-fixture-boundary", "reason": "upgrade-fixture-coverage-reason", "declaredBy": S.FIXTURE_ADMIN, "declaredAt": BEFORE},
+    "host": {"key": f"{S.IFACE}|{S.HOST_IP}", "iface": S.IFACE, "ip": S.HOST_IP, "firstSeen": BEFORE, "lastSeen": BEFORE, "events": 2,
+             "mark": {"kind": "intended", "reason": "upgrade-fixture-host-reason", "by": S.FIXTURE_ADMIN, "at": BEFORE}},
+    "router": {"id": S.DECLARED_ROUTER_ID, "name": S.DECLARED_ROUTER_ID, "sourceIp": ACCEPTED, "configured": False, "firstSeen": BEFORE, "lastSeen": BEFORE,
+               "eventCount": 2, "acceptedIp": ACCEPTED, "enrolledAt": EARLY, "registeredAt": EARLY, "status": "live", "nameSource": "config",
+               "enrolment": {"pending": False}},
+    "memory": {"maxMemory": S.CHANGED_MAX_MEMORY, "min": 1, "max": 2, "hostTotal": 3, "bytesPerEvent": 4, "resident": 5, "stored": True}}
 MANIFEST = {
-    "adminUsername": "a", "viewerUsername": "v", "apiTokenName": "t", "entity": {"type": "host", "key": "k", "label": "l"},
-    "watchlist": {"name": "w", "ports": [443]}, "flag": {"type": "new_device", "target": "m"}, "coverage": {"key": "c", "reason": "r"},
-    "hostMark": {"key": "h", "kind": "intended", "reason": "r"}, "declaredRouter": {"id": "d", "sourceIp": "192.0.2.10"},
-    "setting": {"name": "store.maxMemory", "value": 1}, "audit": AUDIT, "seenValues": SEEN,
+    "adminUsername": S.FIXTURE_ADMIN, "viewerUsername": S.FIXTURE_VIEWER, "apiTokenName": "upgrade-fixture-token",
+    "entity": {k: SEEDED["entity"][k] for k in ("type", "key", "label")}, "watchlist": {"name": "upgrade-fixture-watch", "ports": [443]},
+    "flag": {"type": "new_device", "target": S.HOST_MAC}, "coverage": {k: SEEDED["coverage"][k] for k in ("key", "reason")},
+    "hostMark": {"key": SEEDED["host"]["key"], "kind": "intended", "reason": "upgrade-fixture-host-reason"},
+    "declaredRouter": {"id": S.DECLARED_ROUTER_ID, "sourceIp": ACCEPTED}, "setting": {"name": "store.maxMemory", "value": S.CHANGED_MAX_MEMORY},
+    "seeded": SEEDED, "audit": AUDIT, "seenValues": SEEN,
     "macs": MACS, "ruleUse": RULES, "baseline": BASELINE, "setupWitnesses": STEPS}
-def kept(audit=AUDIT, seen=SEEN, macs=MACS, rules=RULES, baseline=BASELINE, steps=STEPS, **manifest):
+def lists(items):
+    """Each list the API answers with; one more entry stands before the seed's."""
+    some = lambda item, **other: [e for e in ({**SEEDED[item], **other}, items[item]) if e is not None]
+    return {
+        "/api/auth/users": [u for u in (items["admin"], items["viewer"]) if u is not None],
+        "/api/tokens": {"tokens": some("token", id="tok-0", name="other")}, "/api/entities": {"entities": some("entity", key="192.0.2.77", label="other")},
+        "/api/definitions": {"definitions": some("watchlist", id="watch-0", name="other")},
+        "/api/flags": {"flags": some("flag", id="new_device:other", target="aa:bb:cc:00:ff:11")},
+        "/api/coverage/declarations": {"declarations": some("coverage", key="other")}, "/api/hosts": {"hosts": some("host", key="ether1|192.0.2.77")},
+        "/api/devices": {"devices": some("router", id="core-router", acceptedIp="")}, "/api/stats": {"memory": items["memory"] or {}}}
+def kept(audit=AUDIT, seen=SEEN, macs=MACS, rules=RULES, baseline=BASELINE, steps=STEPS, now=None, log=WARM, expected=()):
     answers = {
-        "/api/auth/users": [{"username": "a", "role": "admin"}, {"username": "v", "role": "viewer"}], "/api/tokens": {"tokens": [{"name": "t"}]},
-        "/api/entities": {"entities": [{"type": "host", "key": "k", "label": "l", "tags": ["fixture"]}]},
-        "/api/definitions": {"definitions": [{"name": "w", "expectation": {"ports": [443]}}]},
-        "/api/flags": {"flags": [{"type": "new_device", "target": "m"}]},
-        "/api/coverage/declarations": {"declarations": [{"key": "c", "reason": "r"}]},
-        "/api/hosts": {"hosts": [{"key": "h", "mark": {"kind": "intended", "reason": "r"}}]},
-        "/api/devices": {"devices": [{"id": "d", "acceptedIp": "192.0.2.10"}]}, "/api/stats": {"memory": {"maxMemory": 1}},
-        "/api/audit": {"entries": audit, "hasMore": False}, "/api/seen-values": {"fields": seen},
+        **lists({**SEEDED, **(now or {})}), "/api/audit": {"entries": audit, "hasMore": False}, "/api/seen-values": {"fields": seen},
         "/api/devices/macs": {"macs": macs}, "/api/rules": rules, "/api/baseline/off": baseline,
         "/api/setup/status": {"instance": {}, "sources": [], "devices": [], "pushKinds": [], "marks": [], "witnesses": steps}}
-    m = {k: v for k, v in {**MANIFEST, **manifest}.items() if v is not None}
-    cell = types.SimpleNamespace(manifest=m, admin=types.SimpleNamespace(get=lambda path: copy.deepcopy(answers[path.partition("?")[0]])))
+    m = {k: v for k, v in MANIFEST.items() if v is not None}
+    cell = types.SimpleNamespace(manifest=m, admin=types.SimpleNamespace(get=lambda path: copy.deepcopy(answers[path.partition("?")[0]])),
+                                 errors=list(expected), log=lambda: log + "\n")
     cell.item = types.MethodType(checks.Cell.item, cell)
-    return why(checks.kept, cell)
+    try:
+        return why(checks.kept, cell)
+    except KeyError as e:  # the cell fails on this too, with this detail
+        return f"KeyError: {e}"
 later = entry(9, "auth.login", "a", actor="a", timestamp="2026-01-01T11:00:00Z")
 def loses(label, **case):
     got = kept(**case)
@@ -931,6 +1053,90 @@ loses("one finished setup step gone", steps=STEPS[:1])
 loses("setup steps the server noted again after a loss", steps=[with_(s, at=LATE) for s in STEPS])
 each_changed("setup step", "steps", some, STEPS[0], STEPS[1:], (("receipt", "enrolled at 192.0.2.99"), ("at", MOVED)))
 keeps("a new finished setup step and a new field", steps=[with_(s, by="x") for s in STEPS] + [{"step": 4, "receipt": "arrived: x", "at": LATE}])
+# The seeded items (the table "The seeded items"): what must be the same, with
+# another value for each, and what may move. A field the seed does not have must
+# not appear.
+EXPECTATION = {"id": "watch-9", "name": "x", "source": {"ip": "192.0.2.99"}, "destIp": "192.0.2.99", "ports": [443, 444], "sourceList": {"device": "d", "list": "l"},
+               "invert": True, "observing": True, "includeStructuralNoise": True, "permitted": [{"destIp": "192.0.2.99", "port": 1}],
+               "window": {"from": "22:00", "to": "06:00"}, "boundary": {"chain": "forward"}, "createdAt": LATE}
+ACCOUNT = {"id": "user-9", "username": "x", "role": "x", "createdAt": LATE, "hasLocalPassword": False, "sso": True, "hasTOTP": None, "passkeyCount": 1}
+SAME = {
+    "admin": ACCOUNT, "viewer": ACCOUNT,
+    "token": {"id": "tok-9", "name": "x", "kind": "ingest", "device": "x", "createdAt": LATE, "expiresAt": LATE},
+    "entity": {"type": "x", "key": "x", "label": "x", "tags": []},
+    "watchlist": {"id": "watch-9", "name": "x", "description": "x", "intent": "detection", "kind": "programmatic", "enabled": False, "scope": {"ports": [1]},
+                  "params": {"ports": [443], "createdAt": EARLY}, "provenance": {"origin": "shipped"}, "available": False, "family": "scan", "detection": {"window": "1m"},
+                  "expectation": None},
+    "flag": {"id": "x", "type": "x", "target": "x", "detail": "", "firstSeen": LATE, "cleared": True, "clearedAt": LATE, "confidence": 0, "reputationFloor": 1,
+             "reputation": {"abuseScore": 1}, "country": "XX", "evidence": {"ports": [443]}, "provisional": True, "size": 1, "expectedSize": 1, "verdict": "expected",
+             "verdictBy": "x", "verdictAt": LATE, "note": "x", "priorVerdict": "expected", "priorVerdictAt": LATE, "priorNote": "x"},
+    "coverage": {"key": "x", "reason": "x", "declaredBy": "x", "declaredAt": LATE},
+    "host": {"key": "x", "iface": "x", "ip": "192.0.2.99", "label": "x", "firstSeen": LATE, "mark": None},
+    "router": {"id": "x", "name": "x", "configured": True, "acceptedIp": "192.0.2.99", "enrolledAt": LATE, "registeredAt": LATE, "firstSeen": LATE},
+    "memory": {"maxMemory": 1, "stored": False}}
+IN_ITEM = {("watchlist", "expectation"): EXPECTATION, ("host", "mark"): {"kind": "dismissed", "reason": "x", "by": "x", "at": LATE}}
+SAID_AS = {"acceptedIp": "address", "maxMemory": "setting"}
+FOUND_BY = {"username", "name", "type", "key", "target"}  # the check may look for the item by these, and then says that it is not there
+def item_loses(item, field, label, now):
+    got = kept(now={item: now})
+    chk(bool(got) and (field in got or SAID_AS.get(field, field) in got or field in FOUND_BY or (item, field) == ("router", "id")),
+        f"[18] the seeded {item} {label} fails and names the field" + ("" if not got else f" ({got})") + ("" if got else " (it passed)"))
+def every_field(item, held, others, whole, inside=""):
+    for field, other in others.items():
+        if field not in held:
+            item_loses(item, field, f"with {inside}{field}, which it did not have,", whole({**held, field: other}))
+            continue
+        if other is None and isinstance(held[field], bool):
+            other = not held[field]
+        if other is not None:
+            item_loses(item, field, f"whose {inside}{field} changed", whole({**held, field: other}))
+        if inside or not (field in FOUND_BY or (item, field) == ("router", "id")):  # the API always gives those
+            item_loses(item, field, f"without its {inside}{field}", whole(without(held, field)))
+for item, others in SAME.items():
+    if item != "memory":
+        loses(f"the seeded {item} gone", now={item: None})
+    every_field(item, SEEDED[item], others, lambda now: now)
+for (item, field), others in IN_ITEM.items():
+    every_field(item, SEEDED[item][field], others, lambda now: {**SEEDED[item], field: now}, f"{field}'s ")
+for item, field in (("flag", "count"), ("host", "events"), ("router", "eventCount")):
+    item_loses(item, field, f"whose {field} began again", {**SEEDED[item], field: 1})
+    item_loses(item, field, f"without its {field}", without(SEEDED[item], field))
+W, F = SEEDED["watchlist"], SEEDED["flag"]
+loses("a watchlist entry without its source address, inverted and switched off",
+      now={"watchlist": {**W, "enabled": False, "expectation": {**without(W["expectation"], "source"), "invert": True}}})
+loses("a flag that was cleared, without its detail and first seen after the update",
+      now={"flag": {**F, "cleared": True, "clearedAt": LATE, "detail": "", "firstSeen": LATE}})
+MOVES = {
+    "admin": {"lastLogin": LATE, "heldForPasskey": True, "holds": ["x"]}, "viewer": {"lastLogin": LATE}, "token": {"lastUsedAt": LATE}, "entity": {},
+    "watchlist": {"paramSchema": [], "replay": {"known": False}, "structure": {"window": "1m"}, "dispatch": {"alwaysConsulted": True}, "distance": {"x": {}},
+                  "coverage": "covered", "learning": {"keys": 1},
+                  "expectation": {**W["expectation"], "observed": [{"port": 1}], "nights": [{}], "ring": {"at": 1}, "silentOccurrences": [LATE]}},
+    "flag": {"lastSeen": LATE, "count": 3}, "coverage": {}, "host": {"lastSeen": LATE, "events": 3},
+    "router": {"lastSeen": LATE, "eventCount": 3, "sourceIp": "", "status": "stale", "nameSource": "entity", "setup": {"x": 1}, "loggingLeftovers": [{}],
+               "multihomedCandidates": ["x"], "routerosVersion": "7.20", "routerosStanding": "current", "enrolment": {"pending": True, "expiresAt": LATE}},
+    "memory": {"min": 9, "max": 9, "hostTotal": 9, "bytesPerEvent": 9, "resident": 9}}
+for item, moved in MOVES.items():
+    keeps(f"the seeded {item} with only what may change, and a field a new release added", now={item: {**SEEDED[item], **moved, "addedLater": "x"}})
+# The router's first line and count live in the snapshot alone.
+ZERO = "0001-01-01T00:00:00Z"
+fresh = {**SEEDED["router"], "sourceIp": "", "firstSeen": ZERO, "lastSeen": ZERO, "eventCount": 0, "status": "never_seen"}
+CAUSE = FORMAT + "\n" + START
+loses("a router first seen after the update, though the snapshot came back", now={"router": fresh})
+loses("... after a cold start that nothing lists", now={"router": fresh}, log=CAUSE)
+loses("... after a cold start without a reason, with every line listed", now={"router": fresh}, log=START, expected=[WIDE])
+loses("... after a warm start without `devices`, with every line listed", now={"router": fresh}, log=started("store+engine", "devices"), expected=[WIDE])
+keeps("a router first seen after the update, after a cold start that is listed with its reason", now={"router": fresh}, log=CAUSE, expected=[BY_VERSION])
+loses("a router that lost its address, after a cold start that is listed with its reason", now={"router": {**fresh, "acceptedIp": ""}}, log=CAUSE, expected=[BY_VERSION])
+def manifest_loses(label, **other):
+    global MANIFEST
+    saved, MANIFEST = MANIFEST, {**MANIFEST, **other}
+    loses(label)
+    MANIFEST = saved
+manifest_loses("a session that recorded no seeded items", seeded=None)
+manifest_loses("a session that recorded an empty list of seeded items", seeded={})
+for item in SEEDED:
+    manifest_loses(f"a session that did not record the seeded {item}", seeded=without(SEEDED, item))
+    manifest_loses(f"a session that recorded an empty {item}", seeded={**SEEDED, item: {}})
 for what, name in (("audit log", "audit"), ("seen values", "seenValues"), ("MACs", "macs"), ("rule use", "ruleUse"), ("baseline", "baseline"), ("setup steps", "setupWitnesses")):
     states = [("no", None), ("an empty", type(MANIFEST[name])())]
     states += {"ruleUse": [("a start time but no", use())], "baseline": [("no line in its", off())]}.get(name, [])
@@ -941,6 +1147,7 @@ for what, name in (("audit log", "audit"), ("seen values", "seenValues"), ("MACs
         MANIFEST = saved
 
 # ... and what the session records of them, against a stand-in server
+MADE_UP = "made-up-token-value"
 def session_run(router, keep):
     s = load("session_under_test", "scripts/upgrade-fixture-session.py")
     log, asked = [], []
@@ -948,13 +1155,20 @@ def session_run(router, keep):
     status = lambda steps: {"instance": {}, "sources": [], "devices": [], "pushKinds": [], "marks": [], "witnesses": steps}
     slow = {"/api/devices/macs": [{"macs": MACS[1:]}, {"macs": MACS}], "/api/rules": [use(R[1]), RULES],
             "/api/baseline/off": [off(), BASELINE], "/api/setup/status": [status([]), status(STEPS[:1]), status(STEPS)]}
+    # The setting and the mark are the seed's last changes: before them the answers lack them.
+    def seeded(path):
+        done = {e["target"] for e in log}
+        items = {**SEEDED, "memory": SEEDED["memory"] if "/api/settings/store" in done else {**SEEDED["memory"], "maxMemory": 1, "stored": False},
+                 "host": SEEDED["host"] if any(p.endswith("/mark") for p in done) else without(SEEDED["host"], "mark")}
+        return lists(items)[path]
+    slow["/api/flags"] = [lists({**SEEDED, "flag": None})["/api/flags"], lists(SEEDED)["/api/flags"]]
     class API:
         def __init__(self, base): self.cookies = {}
         def did(self, method, path): log.append(entry(len(log) + 1, method, path))
         def _req(self, method, path, body=None): return 200, json.dumps({"secret": "A" * 16}).encode(), {}
         def post(self, path, body, ok=()):
             self.did("POST", path)
-            return {"token": "x", "value": "x"}
+            return {"token": "x", "value": MADE_UP}
         def put(self, path, body, ok=()):
             self.did("PUT", path)
             return {}
@@ -963,8 +1177,8 @@ def session_run(router, keep):
             asked.append(path)
             if path in slow:
                 return copy.deepcopy(slow[path].pop(0) if len(slow[path]) > 1 else slow[path][0])
-            return copy.deepcopy({"/api/devices/refused": [{"ip": "192.0.2.10"}], "/api/devices": {"devices": [{"id": s.DECLARED_ROUTER_ID, "acceptedIp": "192.0.2.10"}]},
-                                  "/api/audit": {"entries": log, "hasMore": False}, "/api/seen-values": {"fields": SEEN}}[path.partition("?")[0]])
+            own = {"/api/devices/refused": [{"ip": ACCEPTED}], "/api/audit": {"entries": log, "hasMore": False}, "/api/seen-values": {"fields": SEEN}}
+            return copy.deepcopy(own[path] if path in own else seeded(path))
     s.API, s.wait_for_health, s.send_syslog = API, (lambda *a: None), (lambda *a: None)
     s.served_certificate = lambda *a: b"der"
     s.time = types.SimpleNamespace(**{k: getattr(s.time, k) for k in ("time", "strftime", "gmtime")}, sleep=lambda *_: None)
@@ -987,11 +1201,15 @@ chk(got.get("audit") == log and "/api/settings/store" in log[-1]["target"],
 chk(got.get("seenValues") == SEEN, "[18] the session records the seen values")
 for name in ("macs", "ruleUse", "baseline", "setupWitnesses"):
     chk(got.get(name) == MANIFEST[name], f"[18] the session records `{name}`, once the line it sent shows there ({'not recorded' if name not in got else 'recorded'})")
+for item in SEEDED:
+    held = (got.get("seeded") or {}).get(item)
+    chk(held == SEEDED[item], f"[18] the session records the seeded `{item}` whole ({'not recorded' if held is None else 'recorded'})")
+chk(MADE_UP not in json.dumps(got), "[11] the token's value is not in the manifest")
 chk(asked[-1] == "/api/audit", "[18] ... and reads the audit log last of all")
 got, _, asked = session_run("yes", False)
-own = {"audit", "seenValues", "macs", "ruleUse", "baseline", "setupWitnesses"}
-chk(not own & set(got) and not {"/api/audit", "/api/seen-values", "/api/devices/macs", "/api/rules", "/api/baseline/off", "/api/setup/status"} & set(asked),
-    "[18] a recording asks for none of the six and records none: old releases have no such list")
+own = {"seeded", "audit", "seenValues", "macs", "ruleUse", "baseline", "setupWitnesses"}
+chk(not own & set(got) and not {*lists(SEEDED), "/api/audit", "/api/seen-values", "/api/devices/macs", "/api/rules", "/api/baseline/off", "/api/setup/status"} & set(asked),
+    "[18] a recording asks for none of the seven and records none: old releases have no such list")
 sys.exit(1 if bad else 0)
 PY
 
