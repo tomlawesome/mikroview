@@ -144,12 +144,24 @@ line and no warning that something kept could not be read.
 | Router backups' key | warns and refuses every login to the drop box | `errors`, and `key` |
 | Router backup vault | warns that its index was missing and rebuilds it from the files, that a folder could not be read, or that a file is gone | `errors`: no cell seeds a vault |
 
-The data is read back wherever the seed put some and the API shows it. A
-store that is neither (MACs, rule use, baseline, suggestions, prefs) would
-have to open empty without a word to get past; the log is all a cell has for
-those, for the match log, the images and the vault. It is matched by the
-phrases in `STORE_LOST` in `scripts/upgrade-cell-checks.py`, which are the
-ones marked "fails" here:
+What `kept` reads back is exactly this: both accounts and their roles, the
+API token, the entity, the watchlist entry, the flag, the coverage
+declaration, the host mark, the router and its address, the changed setting,
+the audit log and the seen values. `sign-in`, `token` and `history` use their
+data. Nothing else is read back, and that is not for want of a way to:
+
+- the seed's one line also leaves an entry in the MACs, the rule use and the
+  baseline, and marks its sender in the setup state. The API shows all four
+  (`/api/devices/macs`, `/api/rules`, `/api/baseline/off`,
+  `/api/setup/status`), but no check asks;
+- the seed also leaves recovery codes, sign-in history and engine state that
+  no check reads;
+- the seed puts nothing in the suggestions, the prefs, the drop list, the
+  decommission watches, the match log, the images and the vault.
+
+One of these that opens empty without a word gets past a cell. For them the
+log is all there is. It is matched by the phrases in `STORE_LOST` in
+`scripts/upgrade-cell-checks.py`, which are the ones marked "fails" here:
 
 <!-- Read by scripts/upgrade-matrix.test.sh. "Lines" is how many log calls of
 that file say the phrase. -->
@@ -452,4 +464,10 @@ one more)
     start`, one that restored nothing or only some parts, or no such line at
     all, fails, unless a pattern under `errors:` matches it; the check then
     prints that line. A named part proves that it was read, not how much was
-    in it: no API says what a snapshot held.
+    in it: no API says what a snapshot held. So that all three can be asked
+    for, the cell stops the old release itself, just before the update: it
+    has 60 seconds to end by itself, where the installer and Compose give it
+    ten, and an end by force fails the cell at step `update`. The cell then
+    looks for the snapshot file and prints whether it is there. The update
+    therefore always finds the old container stopped; that `install.sh` or
+    Compose stops a running one is not tested here.

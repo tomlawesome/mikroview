@@ -62,9 +62,13 @@ say() { echo "upgrade-cell: $*"; }
 
 # Nothing that is printed or kept may carry a credential (point 11). The cell
 # never prints one on purpose; this is for what a server or a tool might quote
-# back: setup codes, base32 secrets, and long tokens.
+# back: setup codes, base32 secrets, long tokens, the password in a database
+# address, and that password alone (32 hex digits, see pg_start). Always before
+# a text is cut to length: half a password is not recognised.
 scrub() {
   sed -E \
+    -e 's#(://[^:/@ ]*:)[^@ ]+@#\1[hidden]@#g' \
+    -e 's/[0-9a-fA-F]{32,}/[hidden]/g' \
     -e 's/[A-Za-z0-9]{4}(-[A-Za-z0-9]{4}){3}/[hidden]/g' \
     -e 's/[A-Z2-7]{16,}/[hidden]/g' \
     -e 's/[A-Za-z0-9_-]{40,}/[hidden]/g'
@@ -279,6 +283,27 @@ seed() {
   KEEP="$keep"
 }
 
+# stop_old: ends the old release before it is replaced. While it stops it
+# writes its warm-restart snapshot, the last of the event history and the
+# sign-in history, and the checks ask for those afterwards. The installer and
+# Compose give it ten seconds; on a busy runner that may be too few, and the
+# candidate would be blamed for the loss. So it gets a minute and has to end by
+# itself, and the snapshot is looked for. Without one the check `snapshot`
+# fails; the line printed here then says that the old release left none.
+stop_old() {
+  local code
+  quiet "$FROM did not stop" docker stop -t 60 "$NAME"
+  code="$(docker inspect --format '{{.State.ExitCode}}' "$NAME" 2>/dev/null)"
+  [[ ! "$code" =~ ^[1-9] ]] ||
+    fail "$FROM did not stop cleanly within 60 seconds (exit code $code), so it may not have saved everything"
+  docker cp "$NAME:/var/lib/mikroview/snapshots" - 2>/dev/null | tar -tf - >"$WORK/snapshots" 2>/dev/null
+  if grep '/snapshot-' "$WORK/snapshots" >/dev/null; then
+    say "$FROM stopped and left its last snapshot"
+  else
+    say "$FROM stopped and left no warm-restart snapshot"
+  fi
+}
+
 # fresh <image>: the candidate on empty storage, for the schema number it
 # stamps there (point 14).
 fresh() {
@@ -360,6 +385,7 @@ PY
   quiet "could not load image.tar" docker load -i image.tar
   new="$(sed -n 's/^Loaded image: //p' "$WORK/out" | tail -n 1)"
   new="${new:-mikroview-ci:${CI_COMMIT_SHA:-local}}"
+  stop_old
   side new "$new"
 
   step check
@@ -416,7 +442,7 @@ finish() {
     [ "$step" != check ] || line="$line check=$(cat "$WORK/check" 2>/dev/null || echo start)"
     detail="$(tr '\n\r\t' '   ' <"$WORK/detail" 2>/dev/null)"
     [ "$step" != timeout ] || detail="gave up after $LIMIT seconds, at step $(cat "$WORK/step" 2>/dev/null)"
-    line="$line -- $(printf '%s' "${detail:-ended without saying why}" | cut -c1-400 | scrub)"
+    line="$line -- $(printf '%s' "${detail:-ended without saying why}" | scrub | cut -c1-400)"
   fi
   clean_up
   mkdir -p upgrade-cells
@@ -427,7 +453,8 @@ from xml.sax.saxutils import quoteattr
 path, name, seconds, rc, line = sys.argv[1:]
 line = "".join(c for c in line if c >= " ")
 failure = "" if rc == "0" else f"<failure message={quoteattr(line)}/>"
-open(path, "w").write(
+# A line cut in the middle of a character must not cost the file.
+open(path, "w", encoding="utf-8", errors="replace").write(
     f'<testsuite name="upgrade-cell" tests="1" failures="{int(rc != "0")}">'
     f'<testcase classname="upgrade-cell" name={quoteattr(name)} time="{seconds}">{failure}</testcase></testsuite>\n')
 PY

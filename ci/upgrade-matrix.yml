@@ -23,7 +23,9 @@ pins:
 # nothing to pin. The next older release takes the place in the window. One
 # line each, in exactly this form; the reason is shown at every promotion:
 #   - {version: v0.11.0, reason: "the release job failed before it signed"}
-# Never for a release operators can pull: its upgrade would go untested.
+# Never for a release operators can pull: its upgrade would go untested. The
+# readiness check looks for the image of each tag listed here in the project's
+# registry, and fails when it is there or when it cannot find out.
 unpublished: []
 
 # What an operator must do before the new build starts. Each entry:
@@ -37,9 +39,17 @@ unpublished: []
 # thing; without it every cell fails.
 steps: []
 
-# ERROR lines the new build may log on its first start, and warnings that it
-# could not read something it keeps (STORE_LOST in
-# scripts/upgrade-cell-checks.py). Each entry:
+# Lines the new build may log on its first start although they fail a cell:
+#   - ERROR lines;
+#   - warnings that it could not read something it keeps (STORE_LOST in
+#     scripts/upgrade-cell-checks.py);
+#   - a cold start, or one that restores only part of the warm-restart
+#     snapshot. That is a line of its own, beside any warning that says why a
+#     snapshot was passed over: the pattern has to match both, as in
+#     "skipping snapshot .* schema version|no snapshot -- cold start".
+# Each entry:
 #   {release: v0.11.0, shapes: [install], pattern: "a regular expression",
 #    heading: "A heading in docs/upgrades.md"}
+# The heading is where docs/upgrades.md tells operators about it; without it
+# every cell fails.
 errors: []

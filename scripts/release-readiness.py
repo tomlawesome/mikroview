@@ -40,6 +40,7 @@ class Ctx:
         self.version_raw = raw.strip() if raw is not None else None
         v = self.version_raw
         self.version = v if v is not None and re.fullmatch(r"\d+\.\d+\.\d+", v) else None
+        self.unpublished = []  # "vX.Y.Z (reason)", for the Ready line; check 13 fills it
 
     def show(self, path, sha=None):
         r = subprocess.run(["git", "show", f"{sha or self.sha}:{path}"],
@@ -106,7 +107,11 @@ def token():
     return os.environ.get("CI_REUSE_TOKEN") or os.environ.get("GITLAB_TOKEN") or ""
 
 
-def api(path):
+NOT_FOUND = object()  # unlike any JSON, so an odd answer is not taken for it
+
+
+def api(path, absent_ok=False):
+    """The JSON GitLab answers with; NOT_FOUND for a 404 when absent_ok."""
     tok = token()
     if not tok:
         raise CouldNot(NO_TOKEN_HINT)
@@ -121,6 +126,8 @@ def api(path):
         with urllib.request.urlopen(req, timeout=30) as resp:
             return read_json(resp)
     except urllib.error.HTTPError as e:
+        if absent_ok and e.code == 404:
+            return NOT_FOUND
         raise CouldNot("GitLab API {} answered HTTP {}".format(path.split("?")[0], e.code))
     except (urllib.error.URLError, OSError, ValueError) as e:
         raise CouldNot("GitLab API {} unreachable or unreadable ({})".format(path.split("?")[0], type(e).__name__))
@@ -441,6 +448,17 @@ def unpublished_releases(text, path):
     return found
 
 
+def published(tags):
+    """Those of the tags that have an image in the project's own repository of
+    the registry (the one without a name). Only "not found" for the tag itself
+    means that it has none; anything else unexpected is CouldNot."""
+    repos = api("registry/repositories?per_page=100")
+    own = [r.get("id") for r in repos if isinstance(r, dict) and r.get("name") == ""] if isinstance(repos, list) else []
+    if len(own) != 1 or not isinstance(own[0], int):
+        raise CouldNot("GitLab does not list the project's own image repository, so nothing says which releases have an image")
+    return [t for t in tags if api(f"registry/repositories/{own[0]}/tags/{t}", absent_ok=True) is not NOT_FOUND]
+
+
 def check_upgrade_pins(c):
     """Has every release the upgrade matrix updates from a pinned image (#1580)?
 
@@ -448,6 +466,7 @@ def check_upgrade_pins(c):
     only. The form of a pin line is fixed (see the file's own comments), and a
     line in any other form counts as no pin, which fails. A tag listed as
     unpublished has no image to pin; the next older release takes its place.
+    The registry is asked whether that is so.
     """
     path = "ci/upgrade-matrix.yml"
     fix = ("print the line with scripts/upgrade-matrix-pin.sh <tag> <digest> and add it under pins: "
@@ -464,9 +483,14 @@ def check_upgrade_pins(c):
     both = [t for t in pinned if t in unpublished]
     if both:
         raise Fail(f"{path} lists {', '.join(both)} both under pins: and under unpublished: -- remove one of the two")
+    there = published(unpublished) if unpublished else []
+    if there:
+        raise Fail(f"{path} lists {', '.join(there)} under unpublished:, but the image is in the project's registry, "
+                   f"so its upgrade would go untested -- remove it there; {fix}")
     wanted = [t for t in tags if t not in unpublished][:int(size.group(1))]
     # Only those that would have been asked for are worth a word.
     passed = [t for t in tags if t in unpublished and (not wanted or vtuple(t[1:]) > vtuple(wanted[-1][1:]))]
+    c.unpublished = [f"{t} ({unpublished[t]})" for t in passed]
     note = "".join(f"; {t} is passed over as unpublished: {unpublished[t]}" for t in passed)
     missing = [t for t in wanted if t not in pinned]
     if missing:
@@ -560,6 +584,9 @@ def main(argv):
         # Named, not folded into a count: a waived check is the owner setting
         # something aside, and whoever reads this line should see which.
         note += ", waived: " + ", ".join(waived)
+    if c.unpublished:
+        # Named for the same reason: a release whose upgrade nobody tested.
+        note += ", unpublished: " + ", ".join(c.unpublished)
     print(f"release-readiness: Ready ({passed} of {len(CHECKS)} checks passed{note})")
     return 0
 

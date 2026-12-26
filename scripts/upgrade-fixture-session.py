@@ -36,7 +36,8 @@
 #
 # MV_SESSION_KEEP_FD (upgrade-cell.sh only) names an open file descriptor.
 # With it the session also changes one setting, notes the certificate it was
-# served, and writes to that descriptor what a later sign-in needs, as one JSON
+# served, reads back the seen values and, last, the audit log, and writes to
+# that descriptor what a later sign-in needs, as one JSON
 # object: the second factor's secret, the time step its last code spent, the
 # API token, and the cookies a signed-out browser keeps. Nothing else ever prints those.
 
@@ -91,6 +92,10 @@ DECLARED_ROUTER_SOURCE_IP = "127.0.0.1"
 # the default nor what the example config names.
 CHANGED_MAX_MEMORY = 64 << 20
 
+# The most entries one answer holds (internal/audit, maxLimit). A session makes
+# some twenty.
+AUDIT_PATH = "/api/audit?limit=2000"
+
 ssl_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
 ssl_ctx.check_hostname = False
 ssl_ctx.verify_mode = ssl.CERT_NONE
@@ -130,19 +135,19 @@ class API:
     def post(self, path, body, ok=(200, 201)):
         sc, b, _ = self._req("POST", path, body)
         if sc not in ok:
-            raise RuntimeError(f"POST {path}: {sc} {b[:300]!r}")
+            raise RuntimeError(f"POST {path}: {sc} {b!r}")
         return json.loads(b) if b else {}
 
     def get(self, path):
         sc, b, _ = self._req("GET", path)
         if sc != 200:
-            raise RuntimeError(f"GET {path}: {sc} {b[:300]!r}")
+            raise RuntimeError(f"GET {path}: {sc} {b!r}")
         return json.loads(b)
 
     def put(self, path, body, ok=(200,)):
         sc, b, _ = self._req("PUT", path, body)
         if sc not in ok:
-            raise RuntimeError(f"PUT {path}: {sc} {b[:300]!r}")
+            raise RuntimeError(f"PUT {path}: {sc} {b!r}")
         return json.loads(b) if b else {}
 
 
@@ -218,7 +223,7 @@ def enrol_second_factor_if_required(api):
     if status == 404:
         return None, 0
     if status != 200:
-        raise RuntimeError(f"POST /api/auth/totp/enrol: {status} {body[:300]!r}")
+        raise RuntimeError(f"POST /api/auth/totp/enrol: {status} {body!r}")
     secret = json.loads(body)["secret"]
     step = int(time.time() // 30)
     confirmed = api.post("/api/auth/totp/confirm", {"code": totp_code_now(secret)})
@@ -299,6 +304,12 @@ def enrol_router(api, host, port):
         lambda: any(d["id"] == DECLARED_ROUTER_ID and d.get("acceptedIp") for d in api.get("/api/devices")["devices"]),
     )
     return address
+
+
+def seen_values(api):
+    """The seen values, or None while the event sent has left none."""
+    fields = api.get("/api/seen-values")["fields"]
+    return fields if any(fields.values()) else None
 
 
 def main():
@@ -403,6 +414,12 @@ def main():
         web = urlsplit(base_url)
         manifest["eventSentAt"] = event_sent_at
         manifest["certificate"] = hashlib.sha256(served_certificate(web.hostname, web.port)).hexdigest()
+        manifest["seenValues"] = wait_for("the seen values", lambda: seen_values(api))
+        # Last, so that it holds everything the session did.
+        audit = api.get(AUDIT_PATH)
+        if audit["hasMore"]:
+            raise RuntimeError("the audit log is longer than one answer holds")
+        manifest["audit"] = audit["entries"]
         with os.fdopen(int(keep_fd), "w") as keep:
             json.dump({"totpSecret": secret, "totpStep": step, "apiToken": token["value"],
                        "browser": {k: v for k, v in api.cookies.items() if k != SESSION_COOKIE}}, keep)

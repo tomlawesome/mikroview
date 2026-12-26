@@ -4,7 +4,7 @@
 
 Run by scripts/upgrade-cell.sh only, with its work folder as the one argument
 and the session's secrets as JSON on standard input. Each function below is
-one check, named as in docs/decisions/upgrade-matrix.md, points 12 to 24. The
+one check, named as in docs/decisions/upgrade-matrix.md, points 12 to 24 and 33. The
 first that fails ends the run: its name goes to <work>/check and one line to
 <work>/detail, neither ever holding a secret. Standard library only.
 """
@@ -29,9 +29,12 @@ STAYS_UP = 10
 # What the server says in a WARN line when it could not read something it
 # keeps, and runs on without it (point 23). A document store that does not
 # open stops the server instead, which `start` sees. Literal text from the Go
-# source: scripts/upgrade-matrix.test.sh fails when one is no longer there.
+# source: these are the phrases marked "fails" in the table of
+# docs/decisions/upgrade-matrix.md, which says which file logs each and why.
+# scripts/upgrade-matrix.test.sh fails when the three do not agree.
 STORE_LOST = (
     "persist: ",  # every document store moving onto Postgres, by any logger
+    "listing it stopped there and the rest is not read",
     "moving the JSON files onto Postgres did not finish",
     "holds data but",
     "history.keyFile is set but could not be used",
@@ -40,15 +43,28 @@ STORE_LOST = (
     "stopped reading the retained history",
     "could not list the retained history",
     "reading snapshots in ",
+    "no snapshot directory resolved",
+    "nothing is written and the next restart starts cold",
     "skipping snapshot ",
     "that part starts cold",
+    "could not restore its state from the snapshot",
     "dropping a droplist entry loaded from disk",
+    "is a plaintext match log written before v0.7.0",
     "is not a match log this build can read",
+    "will NOT be migrated into Postgres",
     "counting matches failed",
     "could not be moved onto Postgres",
     "could not be listed to move onto Postgres",
     "the retention key could not be used",
+    "was missing at start-up: rebuilt it from backup files on disk",
+    "to rebuild the vault index",
+    "to check for unreferenced files",
+    "repaired the vault index: ",
 )
+
+# The parts of a warm-restart snapshot every old release in the window writes
+# when it stops (point 33).
+SNAPSHOT_PARTS = {"store", "devices", "engine"}
 
 spec = importlib.util.spec_from_file_location(
     "session", os.path.join(os.path.dirname(os.path.abspath(__file__)), "upgrade-fixture-session.py"))
@@ -57,13 +73,15 @@ spec.loader.exec_module(session)
 
 
 class Failed(Exception):
-    """A check that did not hold; the message is the detail."""
+    """A check that did not hold; the message is the detail. Text of a server or
+    a tool goes in whole: upgrade-cell.sh hides secrets in it and then cuts it,
+    and would not recognise half a secret (point 11)."""
 
 
 def docker(*args):
     r = subprocess.run(["docker", *args], capture_output=True, check=False)
     if r.returncode != 0:
-        raise Failed(f"docker {args[0]} failed: {r.stderr.decode(errors='replace').strip()[-200:]}")
+        raise Failed(f"docker {args[0]} failed: {r.stderr.decode(errors='replace').strip()}")
     return r.stdout
 
 
@@ -86,7 +104,10 @@ class Cell:
 
     def log(self):
         r = subprocess.run(["docker", "logs", self.name], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
-        return r.stdout.decode(errors="replace")
+        text = r.stdout.decode(errors="replace")
+        if r.returncode != 0:  # half a log, or none, would pass every check that looks for a bad line
+            raise Failed(f"docker logs failed: {text.strip()}")
+        return text
 
     def state(self, container):
         return json.loads(docker("inspect", container))[0]
@@ -217,6 +238,36 @@ def kept(c):
     router = c.item("/api/devices", "devices", "the enrolled router", lambda d: d["id"] == m["declaredRouter"]["id"])
     same(router["acceptedIp"], m["declaredRouter"]["sourceIp"], "the router's address")
     same(c.admin.get("/api/stats")["memory"]["maxMemory"], m["setting"]["value"], "the changed setting")
+    kept_audit(c)
+    kept_seen_values(c)
+
+
+def kept_audit(c):
+    if not c.manifest.get("audit"):
+        raise Failed("the session recorded no audit entry, so nothing shows that the audit log was kept")
+    now = {e["id"]: e for e in c.admin.get(session.AUDIT_PATH)["entries"]}
+    for before in c.manifest["audit"]:
+        what = f"the audit entry {before['id']} ({before['action']}) of before the update"
+        after = now.get(before["id"])
+        if after is None:
+            raise Failed(f"{what} is gone")
+        for field, value in before.items():
+            same(after.get(field), value, f"the {field} of {what}")
+
+
+def kept_seen_values(c):
+    before = c.manifest.get("seenValues") or {}
+    if not any(before.values()):
+        raise Failed("the session recorded no seen value, so nothing shows that the seen values were kept")
+    now = c.admin.get("/api/seen-values")["fields"]
+    for field, values in before.items():
+        first = {v["value"]: v["firstSeen"] for v in now.get(field) or []}
+        for v in values or []:
+            if v["value"] not in first:
+                raise Failed(f"the seen {field} {v['value']!r} of before the update is gone")
+            # Not lastSeen, which may rightly move either way (the decision
+            # record says why).
+            same(first[v["value"]], v["firstSeen"], f"the first-seen time of the {field} {v['value']!r}")
 
 
 def event(c, rule, source_port):
@@ -279,15 +330,34 @@ def history(c):
                      "not 3 from the one sent before the update")
 
 
+def log_lines(c):
+    """The candidate's log without its colours."""
+    return [re.sub(r"\x1b\[[0-9;]*m", "", line) for line in c.log().splitlines()]
+
+
 def errors(c):
     expected = [re.compile(p) for p in c.errors]
-    for line in c.log().splitlines():
-        plain = re.sub(r"\x1b\[[0-9;]*m", "", line)
+    for plain in log_lines(c):
         level = re.match(r"(?:\S+\s+)?(ERROR|WARN)\b", plain)
         if not level or any(p.search(plain) for p in expected):
             continue
         if level[1] == "ERROR" or any(phrase in plain for phrase in STORE_LOST):
             raise Failed(f"unexpected line in the log: {plain.strip()}")
+
+
+def snapshot(c):
+    # The server says once, at INFO, how it came back, and says something else
+    # when snapshots are off: that is why a missing line fails.
+    said = [line for line in log_lines(c) if "warm start from " in line or "no snapshot -- cold start" in line]
+    if not said:
+        raise Failed("the log does not say that a warm-restart snapshot was read")
+    for line in said:
+        restored = re.search(r"warm start from .*, restored (\S+), cold \S+\s*$", line)
+        if restored and SNAPSHOT_PARTS <= set(restored[1].split("+")):
+            continue
+        if not any(re.search(p, line) for p in c.errors):
+            raise Failed(f"the warm-restart snapshot did not come back whole: {line.strip()}")
+        print(f"upgrade-cell: let through, as listed under errors: {line.strip()}", flush=True)
 
 
 def config(c):
@@ -299,7 +369,7 @@ def config(c):
     c.item("/api/devices", "devices", "the example config's router", lambda d: d["id"] == "core-router")
 
 
-CHECKS = [start, no_setup_code, sign_in, upgraded_from, schema, token, kept, certificate, key, ingest, history, errors]
+CHECKS = [start, no_setup_code, sign_in, upgraded_from, schema, token, kept, certificate, key, ingest, history, errors, snapshot]
 
 
 def main():
