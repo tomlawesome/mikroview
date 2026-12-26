@@ -2,23 +2,27 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 #
 # Tests for the upgrade matrix (#1580), written from the "Build specification"
-# in docs/decisions/upgrade-matrix.md alone (32 numbered points). Each test's
+# in docs/decisions/upgrade-matrix.md alone (33 numbered points). Each test's
 # name starts with the point number(s) it proves, as "[n]". Nothing here
 # contacts a registry, runs the real cosign or starts a container: `docker`,
 # `cosign`, `curl`, `wget` and `gl` are recording stand-ins in a temporary
 # folder placed first on PATH, and every case runs in a throwaway git repository.
 #
 # POINTS ONLY A REAL PIPELINE CAN PROVE (not tested here):
-#   9   the old side's volumes, folder or database survive the update (needs a
-#       real daemon and real storage)
+#   9   in part: the old side's volumes, folder or database survive the update
+#       (needs a real daemon and real storage), and the real install.sh and the
+#       real Compose replace a running container. Tested here, on a stand-in
+#       that keeps count of containers, is that the cell leaves the old release
+#       running for them, and fails when it did not run or is still there
 #   12-24, 33  the checks after the update (start, upgraded-from, schema,
 #       no-setup-code, sign-in, token, kept, history, certificate, key, ingest,
 #       errors, config, snapshot): each needs a running MikroView, its API,
 #       HTTPS and syslog. A fake docker cannot say whether the program stayed
 #       up. Tested here is only how `errors` and `snapshot` read a log, and how
-#       `kept` compares the audit log and the seen values. That an old release
-#       writes a whole snapshot before it is replaced, and that both lists
-#       survive on files and on Postgres, only a real cell shows.
+#       `kept` compares the audit log, the seen values, the MACs, the rule use,
+#       the baseline and the setup steps. That an old release writes a whole
+#       snapshot in the ten seconds the operator's step gives it, and that these
+#       six survive on files and on Postgres, only a real cell shows.
 #   14  also: "the expected schema is read from the candidate, never written in
 #       a file" is a property of real behaviour
 #   11  in part: only "the second-factor secret is in no log line or artefact"
@@ -73,7 +77,12 @@
 #      has `log()`, `manifest`, `admin`, `item()` and `errors` (the patterns
 #      listed for this update). `snapshot` prints a listed line it lets through.
 #      The manifest's `audit` is the list of entries, `seenValues` the `fields`
-#      object, as the API answers them.
+#      object, `macs` and `setupWitnesses` lists, `ruleUse` and `baseline` whole
+#      answers, as the API gives them (point 18). A baseline that is empty
+#      because the date changed is refused with "the day changed" in the detail.
+#   j. The old container (point 9): the cell reads its id and whether it runs
+#      with `docker inspect` or `docker ps`. A detail that it did not run before
+#      the update has the word "running" in it.
 set -uo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/test-lib.sh"
 
@@ -115,15 +124,77 @@ BIN="$TMP/bin"; mkdir -p "$BIN"
 # ("<digest> <tag>" lines) for a reference ending @<digest>, else from
 # FAKE_LABEL_VERSION; a --format containing "version" or "revision" prints that
 # value, one containing "json" prints the labels object, else a JSON array.
+# Containers are folders in $FAKE_STATE, named by id, with the files `name` and
+# `running`: `run -d --name`, stop, kill, rm, rename, inspect, ps and compose up
+# keep to them, so a cell can ask what became of one. FAKE_STATE/gone makes the
+# daemon stop answering.
 cat >"$BIN/docker" <<'EOF'
 #!/bin/sh
 echo "docker $*" >>"${FAKE_LOG:?}"
-sub="$1"; [ "$sub" = image ] && sub="$2"
+S="${FAKE_STATE:-/nonexistent}"
+[ -f "$S/gone" ] && { echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" >&2; exit 1; }
+sub="$1"; case "$sub" in image|container) sub="$2" ;; esac
+for last in "$@"; do :; done
+find_it() {  # find_it <name or id>: sets id
+  for id in "$S"/*/; do
+    id="${id%/}"; id="${id##*/}"
+    [ -f "$S/$id/name" ] || continue
+    [ "$(cat "$S/$id/name")" = "$1" ] && return 0
+    [ "${#1}" -ge 12 ] && case "$id" in "$1"*) return 0 ;; esac
+  done
+  return 1
+}
+is_run() { [ "$(cat "$S/$1/running")" = true ]; }
 case "$sub" in
+  logs) find_it "$last" && echo "no account exists yet -- create the first admin with setup code FAKE-CODE-FAKE-CODE (valid until an account exists or this process restarts)" ;;
+  stop|kill)
+    find_it "$last" || { echo "Error response from daemon: No such container: $last" >&2; exit 1; }
+    echo false >"$S/$id/running" ;;
+  rename)
+    for from in "$@"; do [ "$from" = "$last" ] && break; old="$from"; done
+    find_it "$old" || exit 1
+    printf '%s' "$last" >"$S/$id/name" ;;
+  rm)
+    case " $* " in *" -f "*) force=1 ;; *) force="" ;; esac
+    for a in "$@"; do case "$a" in rm|container|-*) continue ;; esac
+      find_it "$a" || { [ -n "$force" ] && continue; echo "Error response from daemon: No such container: $a" >&2; exit 1; }
+      [ -z "$force" ] && is_run "$id" && { echo "Error response from daemon: cannot remove container: container is running" >&2; exit 1; }
+      rm -r "${S:?}/$id"
+    done ;;
+  ps|ls)
+    case " $* " in *" -a"*|*" --all "*) all=1 ;; *) all="" ;; esac
+    want=""; for a in "$@"; do case "$a" in *name=*|*id=*) want="${a##*=}" ;; esac; done
+    for id in "$S"/*/; do
+      id="${id%/}"; id="${id##*/}"; [ -f "$S/$id/name" ] || continue
+      [ -n "$all" ] || is_run "$id" || continue
+      name="$(cat "$S/$id/name")"
+      case "$want" in "") ;; *) case "$name $id" in *"${want#^}"*) ;; *) continue ;; esac ;; esac
+      case "$*" in *Names*) echo "$name" ;; *) echo "$id" ;; esac
+    done ;;
+  compose)
+    case " $* " in
+      *" config "*) echo '{"services":{"mikroview":{"ports":[{"target":8080},{"target":6514},{"target":47022}]}}}' ;;
+      *" up "*)
+        file=""; prev=""; for a in "$@"; do [ "$prev" = -f ] && file="$a"; prev="$a"; done
+        echo "compose-up" >>"$MV_TEST_LOG"
+        replace-container "$(sed -n 's/^ *container_name: *//p' "$file")" ;;
+    esac ;;
   info|version) [ -n "${FAKE_INFO_FAIL:-}" ] && { echo "Cannot connect to the Docker daemon" >&2; exit 1; } ;;
   pull) [ -n "${FAKE_PULL_HANG:-}" ] && sleep 20
         [ -n "${FAKE_PULL_FAIL:-}" ] && { echo "Error response from daemon: manifest unknown" >&2; exit 1; } ;;
   inspect)
+    case "$last" in *[:@]*) ;; *)  # not an image
+      [ -d "$S" ] && {
+        find_it "$last" || { echo "Error response from daemon: No such object: $last" >&2; echo "[]"; exit 1; }
+        run="$(cat "$S/$id/running")"; [ "$run" = true ] && status=running || status=exited
+        case "$*" in
+          *IPAddress*) echo 192.0.2.5 ;;
+          *{{*) fmt=""; for a in "$@"; do case "$a" in *{{*) fmt="${a#--format=}" ;; esac; done
+            printf '%s\n' "$fmt" | sed "s/{{ *\.Id *}}/$id/g;s/{{ *\.State\.Running *}}/$run/g;s/{{ *\.State\.Status *}}/$status/g;s/{{ *\.State\.ExitCode *}}/0/g;s/{{ *\.Name *}}/\/$last/g" ;;
+          *) echo "[{\"Id\":\"$id\",\"State\":{\"Running\":$run,\"Status\":\"$status\",\"ExitCode\":0}}]" ;;
+        esac
+        exit 0; } ;;
+    esac
     ver="${FAKE_LABEL_VERSION:-}"; rev="${FAKE_LABEL_REVISION:-}"; fmt=""; prev=""
     for a in "$@"; do
       case "$a" in *@sha256:*) d="${a##*@}"
@@ -146,12 +217,39 @@ case "$sub" in
   run)  # what is written to a container's input has to be read
     case "$*" in *postgres-dsn*)
         [ "${FAKE_PG:-}" = dsn ] && { printf '%s' "${FAKE_PAD:-}" >&2; cat >&2; exit 1; } ;; esac
-    case " $* " in *" -i "*) cat >/dev/null ;; esac ;;
+    case "$*" in *"cat /folder/mikroview/config.yaml"*) echo "example: old" ;; esac
+    case " $* " in *" -i "*) cat >/dev/null ;; esac
+    case " $* " in *" -d "*)
+      name=""; prev=""; for a in "$@"; do [ "$prev" = --name ] && name="$a"; prev="$a"; done
+      [ -d "$S" ] && [ -n "$name" ] && {
+        find_it "$name" && { echo "docker: Error response from daemon: Conflict. The container name \"/$name\" is already in use" >&2; exit 125; }
+        n="$(cat "$S/count" 2>/dev/null)"; n=$((${n:-0} + 1)); echo "$n" >"$S/count"
+        id="$(printf 'c%011d%052d' "$n" 0)"; mkdir "$S/$id"; printf '%s' "$name" >"$S/$id/name"; echo true >"$S/$id/running"; echo "$id"; } ;;
+    esac ;;
   exec)
     case "$*" in *createdb*)
       [ "${FAKE_PG:-}" = createdb ] && { echo "createdb: password $PGPASS_FAKE refused" >&2; exit 1; } ;; esac ;;
 esac
 exit 0
+EOF
+# replace-container <name>: what install.sh and `docker compose up -d` both do,
+# start a container under that name in place of the one that is there. It says
+# in $MV_TEST_LOG whether that one was running, and marks the place in $FAKE_LOG.
+# UPDATE_FAULT: keeps (leaves the old one alone and reports success), renames
+# (stops it but keeps it, under another name), daemon (then nothing answers).
+cat >"$BIN/replace-container" <<'EOF'
+#!/bin/sh
+echo "# operator" >>"$FAKE_LOG"
+if docker container inspect "$1" >/dev/null 2>&1; then
+  echo "found the old one running=$(docker inspect --format '{{.State.Running}}' "$1")" >>"$MV_TEST_LOG"
+  [ "${UPDATE_FAULT:-}" = keeps ] && exit 0
+  docker stop "$1" >/dev/null
+  if [ "${UPDATE_FAULT:-}" = renames ]; then docker rename "$1" "$1-before"; else docker rm "$1" >/dev/null; fi
+  docker run -d --name "$1" image >/dev/null
+  [ "${UPDATE_FAULT:-}" = daemon ] && : >"$FAKE_STATE/gone"
+  exit 0
+fi
+docker run -d --name "$1" image >/dev/null
 EOF
 # openssl: the password it makes is known, so a test can look for it.
 PGPASS_FAKE="$(printf 'c0de%.0s' 1 2 3 4 5 6 7 8)"  # made up; 32 hex digits, as the real one
@@ -298,16 +396,22 @@ mk_cell() {  # mk_cell <dir> [extra yaml appended to the matrix file]
   local d="$1"; new_repo "$d"; mkdir -p "$d/scripts" "$d/ci" "$d/deploy" "$d/docs"
   local v
   for v in v0.7.1 v0.8.0 v0.9.0; do
-    printf '#!/bin/sh\necho "install-old %s" >>"$MV_TEST_LOG"\nexit "${OLD_INSTALL_RC:-0}"\n' "$v" >"$d/install.sh"
-    printf 'services: {}\n# %s\n' "$v" >"$d/deploy/docker-compose.yml"
+    printf '#!/bin/sh\necho "install-old %s" >>"$MV_TEST_LOG"\n[ "${OLD_INSTALL_RC:-0}" = 0 ] || exit 1\nreplace-container "$MIKROVIEW_CONTAINER"\n' "$v" >"$d/install.sh"
+    printf 'services:\n  mikroview:\n    image: example\n# %s\n' "$v" >"$d/deploy/docker-compose.yml"
+    echo "example: old" >"$d/deploy/config.example.yaml"
     git -C "$d" add -A; git -C "$d" commit -q -m "release $v"; git -C "$d" tag "$v"
   done
-  printf '#!/bin/sh\necho "install-candidate" >>"$MV_TEST_LOG"\nexit "${NEW_INSTALL_RC:-0}"\n' >"$d/install.sh"
+  printf '#!/bin/sh\necho "install-candidate" >>"$MV_TEST_LOG"\n[ "${NEW_INSTALL_RC:-0}" = 0 ] || exit 1\nreplace-container "$MIKROVIEW_CONTAINER"\n' >"$d/install.sh"
   echo 0.10.0 >"$d/VERSION"
   [ -f "$CELL_SRC" ] && cp "$CELL_SRC" "$d/scripts/"
   cat >"$d/scripts/upgrade-fixture-session.py" <<'EOF'
-import os, sys
+import glob, os, sys
 print("session args:", " ".join(sys.argv[1:]))
+if os.environ.get("SESSION_STOPS"):  # the old release ends by itself after the seed
+    for name in glob.glob(os.environ["FAKE_STATE"] + "/*/name"):
+        if not open(name).read().endswith("-pg"):
+            open(os.path.join(os.path.dirname(name), "running"), "w").write("false")
+open(os.environ["FAKE_LOG"], "a").write("# seeded\n")
 print("second factor secret: FAKESECRETJBSWY3DPEHPK3PXP")
 sys.exit(int(os.environ.get("SESSION_RC", "0")))
 EOF
@@ -324,9 +428,10 @@ EOF
 }
 run_cell() {  # run_cell <root> <slot> <shape>; sets cout crc; keeps $TMP/tmpdir
   local d="$1"; : >"$FAKE_LOG"; : >"$TMP/mv.log"
-  rm -rf "$TMP/tmpdir" "$d/upgrade-cells"; mkdir -p "$TMP/tmpdir"
+  rm -rf "$TMP/tmpdir" "$TMP/state" "$d/upgrade-cells"; mkdir -p "$TMP/tmpdir" "$TMP/state"
   (cd "$d" && env -i PATH="$BIN:$SYSPATH" HOME="$TMP" TMPDIR="$TMP/tmpdir" \
-    FAKE_LOG="$FAKE_LOG" MV_TEST_LOG="$TMP/mv.log" FAKE_DIGEST_MAP="$d/digest-map" \
+    FAKE_LOG="$FAKE_LOG" MV_TEST_LOG="$TMP/mv.log" FAKE_DIGEST_MAP="$d/digest-map" FAKE_STATE="$TMP/state" \
+    SESSION_STOPS="${SESSION_STOPS:-}" UPDATE_FAULT="${UPDATE_FAULT:-}" \
     CI_REGISTRY_IMAGE="$REG" UPGRADE_CELL_TIMEOUT="${CELL_TIMEOUT:-60}" \
     FAKE_INFO_FAIL="${FAKE_INFO_FAIL:-}" FAKE_PULL_FAIL="${FAKE_PULL_FAIL:-}" FAKE_PULL_HANG="${FAKE_PULL_HANG:-}" \
     FAKE_LABEL_VERSION="${FAKE_LABEL_VERSION:-}" SESSION_RC="${SESSION_RC:-0}" \
@@ -424,6 +529,32 @@ chk "[9,27] a failed seed: the candidate's install.sh never runs (old one did)" 
 mk_cell "$C"; NEW_INSTALL_RC=1 run_cell "$C" latest install; fail_case "the update fails" update
 mk_cell "$C"; CELL_TIMEOUT=2 FAKE_PULL_HANG=1 run_cell "$C" latest install; fail_case "eight-minute limit (2 s here, UPGRADE_CELL_TIMEOUT)" timeout
 pkill -f "$BIN/docker" 2>/dev/null; true
+
+# 9: the old release runs until the operator's own step replaces it, and then
+# it is gone. What the cell itself asked of docker is what $FAKE_LOG holds
+# between the seed and that step.
+own_calls() { sed -n '/^# seeded$/,/^# operator$/p' "$FAKE_LOG"; }
+left_alone() {
+  own_calls | grep '^# operator$' >/dev/null || return 1  # the step was never reached
+  ! own_calls | grep -E '^docker (container )?(stop|kill|rm|rename|pause|restart|update) |^docker compose .* (stop|down|rm|kill|pause|restart)( |$)' >/dev/null
+}
+not_updated() { ! own_calls | grep '^# operator$' >/dev/null; }
+past_update() { one_verdict && has "$verdicts" "step=check"; }
+for shape in install postgres compose; do
+  mk_cell "$C"; run_cell "$C" latest "$shape"
+  chk "[9] $shape: an old release that runs and is replaced gets the cell to its checks" past_update
+  chk "[9] $shape: the cell does not stop, kill or remove the old release itself" left_alone
+  chk "[9] $shape: the operator's step finds the old release running" log_has "found the old one running=true"
+  SESSION_STOPS=1 run_cell "$C" latest "$shape"
+  chk "[9] $shape: an old release that no longer runs just before the update: FAIL at step=update, which says so" bash -c '[[ "$1" == *step=update*running* ]]' _ "$verdicts"
+  chk "[9] ... and the update is not begun" not_updated
+  UPDATE_FAULT=keeps run_cell "$C" latest "$shape"
+  chk "[9] $shape: an update that leaves the old container in place: FAIL at step=update" failed_at update
+  UPDATE_FAULT=renames run_cell "$C" latest "$shape"
+  chk "[9] $shape: an old container that is stopped but kept under another name: FAIL at step=update" failed_at update
+  UPDATE_FAULT=daemon run_cell "$C" latest "$shape"
+  chk "[9] $shape: a daemon that no longer answers is no proof that the old container is gone: FAIL at step=update" failed_at update
+done
 
 # 11: the database password of the postgres cell, quoted back by a tool
 pg_hidden() { [ -s "$LINEFILE" ] && hasnt "$cout" c0dec0de && ! grep -r c0dec0de "$C/upgrade-cells" >/dev/null; }
@@ -693,7 +824,7 @@ with tempfile.TemporaryDirectory() as tmp:
         got = str(e)
     chk(secret in got, "[11] the checks hand over a tool's error whole, for the cell to scrub: half a password is not recognised")
 
-# ---- 18: the audit log and the seen values
+# ---- 18: the records `kept` compares entry by entry
 S = checks.session
 def entry(n, action, target, **more):
     return {"id": n, "timestamp": f"2026-01-01T10:00:{n:02d}.123456789Z", "actor": S.FIXTURE_ADMIN, "action": action, "target": target, **more}
@@ -702,12 +833,28 @@ AUDIT = [entry(1, "entity.upsert", "host " + S.HOST_IP, detail="upgrade-fixture-
 def value(name, first="2026-01-01T10:00:02.5Z", last="2026-01-01T10:00:02.5Z"):
     return {"value": name, "firstSeen": first, "lastSeen": last}
 SEEN = {"proto": [value("tcp")], "interface": [value("bridge1"), value("ether1")]}
+BEFORE, MOVED, LATE = "2026-01-01T10:00:02.5Z", "2026-01-01T10:59:59Z", "2026-01-01T11:00:00Z"
+# The answers as internal/api gives them: the seed's own entry, and one more, so
+# that a short list is not an empty one.
+def mac(address, ip, **more): return {"mac": address, "firstSeen": BEFORE, "lastSeen": BEFORE, "lastIp": ip, **more}
+def rule(label, **more): return {"rule": label, "firstSeen": BEFORE, "lastSeen": BEFORE, "count": 2, **more}
+def flow(port, **more):
+    return {"key": f"{S.HOST_IP}|{S.DEST_IP}|{port}|TCP", "srcIp": S.HOST_IP, "dstIp": S.DEST_IP, "port": port, "proto": "TCP",
+            "count": 2, "firstSeenToday": 1767261602500, "outcome": "accept", **more}
+def off(*lines, at=1767261603000):  # 2026-01-01T10:00:03Z
+    return {"config": {"days": 3, "of": 14}, "generatedAt": at, "count": len(lines), "lines": list(lines), "hostQuietAfterMs": 86400000}
+def use(*rules, since="2026-01-01T09:59:00.25Z"): return {"rules": list(rules), "recordingSince": since}
+MACS = [mac(S.HOST_MAC, S.HOST_IP), mac("aa:bb:cc:00:ff:11", "192.0.2.41")]
+RULES = use(rule("upgrade-fixture"), rule("other"))
+BASELINE = off(flow(443), flow(444))
+STEPS = [{"step": 2, "receipt": "enrolled at 192.0.2.10", "at": BEFORE}, {"step": 3, "receipt": "1 of 1 events carried a decoded action", "at": BEFORE}]
 MANIFEST = {
     "adminUsername": "a", "viewerUsername": "v", "apiTokenName": "t", "entity": {"type": "host", "key": "k", "label": "l"},
     "watchlist": {"name": "w", "ports": [443]}, "flag": {"type": "new_device", "target": "m"}, "coverage": {"key": "c", "reason": "r"},
     "hostMark": {"key": "h", "kind": "intended", "reason": "r"}, "declaredRouter": {"id": "d", "sourceIp": "192.0.2.10"},
-    "setting": {"name": "store.maxMemory", "value": 1}, "audit": AUDIT, "seenValues": SEEN}
-def kept(audit=AUDIT, seen=SEEN, **manifest):
+    "setting": {"name": "store.maxMemory", "value": 1}, "audit": AUDIT, "seenValues": SEEN,
+    "macs": MACS, "ruleUse": RULES, "baseline": BASELINE, "setupWitnesses": STEPS}
+def kept(audit=AUDIT, seen=SEEN, macs=MACS, rules=RULES, baseline=BASELINE, steps=STEPS, **manifest):
     answers = {
         "/api/auth/users": [{"username": "a", "role": "admin"}, {"username": "v", "role": "viewer"}], "/api/tokens": {"tokens": [{"name": "t"}]},
         "/api/entities": {"entities": [{"type": "host", "key": "k", "label": "l", "tags": ["fixture"]}]},
@@ -716,7 +863,9 @@ def kept(audit=AUDIT, seen=SEEN, **manifest):
         "/api/coverage/declarations": {"declarations": [{"key": "c", "reason": "r"}]},
         "/api/hosts": {"hosts": [{"key": "h", "mark": {"kind": "intended", "reason": "r"}}]},
         "/api/devices": {"devices": [{"id": "d", "acceptedIp": "192.0.2.10"}]}, "/api/stats": {"memory": {"maxMemory": 1}},
-        "/api/audit": {"entries": audit, "hasMore": False}, "/api/seen-values": {"fields": seen}}
+        "/api/audit": {"entries": audit, "hasMore": False}, "/api/seen-values": {"fields": seen},
+        "/api/devices/macs": {"macs": macs}, "/api/rules": rules, "/api/baseline/off": baseline,
+        "/api/setup/status": {"instance": {}, "sources": [], "devices": [], "pushKinds": [], "marks": [], "witnesses": steps}}
     m = {k: v for k, v in {**MANIFEST, **manifest}.items() if v is not None}
     cell = types.SimpleNamespace(manifest=m, admin=types.SimpleNamespace(get=lambda path: copy.deepcopy(answers[path.partition("?")[0]])))
     cell.item = types.MethodType(checks.Cell.item, cell)
@@ -742,8 +891,50 @@ loses("a seen value first seen after the update", seen={**SEEN, "proto": [value(
 keeps("a last-seen time that moved, either way", seen={"proto": [value("tcp", last="2026-01-01T11:00:00Z")],
       "interface": [value("bridge1", last="2026-01-01T09:59:30Z"), value("ether1")]})
 keeps("a new seen value and a new seen field", seen={"proto": [value("udp")] + SEEN["proto"], "interface": SEEN["interface"], "service": [value("https")]})
-for what, name in (("audit log", "audit"), ("seen values", "seenValues")):
-    for state, held in (("no", None), ("an empty", type(MANIFEST[name])())):
+
+def with_(entry, **more): return {**entry, **more}
+def without(entry, field): return {k: v for k, v in entry.items() if k != field}
+def each_changed(what, argument, whole, entry, others, fields):
+    for field, other in fields:
+        for state, now in ((f"whose {field} changed", with_(entry, **{field: other})), (f"without its {field}", without(entry, field))):
+            loses(f"a {what} {state}", **{argument: whole(now, *others)})
+some = lambda *entries: list(entries)
+loses("a MAC registry that opened empty", macs=[])
+loses("one MAC gone", macs=MACS[1:])
+loses("a MAC registry that opened empty and has a MAC of after the update", macs=[mac("aa:bb:cc:00:ff:12", "192.0.2.42")])
+each_changed("MAC", "macs", some, MACS[0], MACS[1:], (("firstSeen", LATE), ("lastIp", "192.0.2.99")))
+keeps("a MAC that was seen again, a new MAC and a new field", macs=[with_(m, lastSeen=LATE, vendor="x") for m in MACS] + [mac("aa:bb:cc:00:ff:12", "192.0.2.42")])
+R = RULES["rules"]
+loses("rule use that opened empty", rules=use(since=LATE))
+loses("rule use that lost its rules but not its start", rules=use())
+loses("one rule gone", rules=use(R[0]))
+loses("rule use that says it began after the update", rules=use(*R, since=LATE))
+loses("rule use that no longer says since when", rules=use(*R, since=None))
+loses("a rule counted again from the start", rules=use(rule("upgrade-fixture", count=1), R[1]))
+each_changed("rule", "rules", use, R[0], R[1:], (("firstSeen", LATE),))
+loses("a rule without its count", rules=use(without(R[0], "count"), R[1]))
+keeps("a rule that logged again, a new rule and a new field", rules=use(*[with_(r, count=3, lastSeen=LATE, chain="x") for r in R], rule("new")))
+B = BASELINE["lines"]
+loses("a baseline that opened empty", baseline=off())
+loses("one baseline line gone", baseline=off(B[1]))
+loses("a baseline line counted again from the start", baseline=off(flow(443, count=1), B[1]))
+loses("a baseline line without its count", baseline=off(without(B[0], "count"), B[1]))
+each_changed("baseline line", "baseline", off, B[0], B[1:], (("srcIp", "192.0.2.99"), ("dstIp", "198.51.100.99"), ("port", 445), ("proto", "UDP"),
+             ("firstSeenToday", 1767265200000), ("outcome", "drop")))
+keeps("a baseline line seen again, a new line, a new field and another setting", baseline={**off(*[with_(l, count=3, iface="x") for l in B], flow(445), at=1767261700000),
+      "config": {"days": 4, "of": 20}, "hostQuietAfterMs": 1})
+chk("the day changed" not in kept(baseline=off()), "[18] a baseline lost on the same day is not put down to midnight")
+midnight = kept(baseline=off(at=1767312001000))  # 2026-01-02T00:00:01Z
+chk("the day changed" in midnight, f"[18] a baseline that is empty because it is past midnight fails, and says that the day changed ({midnight or 'it passed'})")
+loses("setup state that opened empty", steps=[])
+loses("one finished setup step gone", steps=STEPS[:1])
+loses("setup steps the server noted again after a loss", steps=[with_(s, at=LATE) for s in STEPS])
+each_changed("setup step", "steps", some, STEPS[0], STEPS[1:], (("receipt", "enrolled at 192.0.2.99"), ("at", MOVED)))
+keeps("a new finished setup step and a new field", steps=[with_(s, by="x") for s in STEPS] + [{"step": 4, "receipt": "arrived: x", "at": LATE}])
+for what, name in (("audit log", "audit"), ("seen values", "seenValues"), ("MACs", "macs"), ("rule use", "ruleUse"), ("baseline", "baseline"), ("setup steps", "setupWitnesses")):
+    states = [("no", None), ("an empty", type(MANIFEST[name])())]
+    states += {"ruleUse": [("a start time but no", use())], "baseline": [("no line in its", off())]}.get(name, [])
+    for state, held in states:
         m = {**MANIFEST, name: held}
         saved, MANIFEST = MANIFEST, m
         loses(f"a session that recorded {state} {what}")
@@ -752,7 +943,11 @@ for what, name in (("audit log", "audit"), ("seen values", "seenValues")):
 # ... and what the session records of them, against a stand-in server
 def session_run(router, keep):
     s = load("session_under_test", "scripts/upgrade-fixture-session.py")
-    log = []
+    log, asked = [], []
+    # The line sent takes a moment to show: each of these answers without it first.
+    status = lambda steps: {"instance": {}, "sources": [], "devices": [], "pushKinds": [], "marks": [], "witnesses": steps}
+    slow = {"/api/devices/macs": [{"macs": MACS[1:]}, {"macs": MACS}], "/api/rules": [use(R[1]), RULES],
+            "/api/baseline/off": [off(), BASELINE], "/api/setup/status": [status([]), status(STEPS[:1]), status(STEPS)]}
     class API:
         def __init__(self, base): self.cookies = {}
         def did(self, method, path): log.append(entry(len(log) + 1, method, path))
@@ -764,6 +959,10 @@ def session_run(router, keep):
             self.did("PUT", path)
             return {}
         def get(self, path):
+            path = path.partition("?")[0]
+            asked.append(path)
+            if path in slow:
+                return copy.deepcopy(slow[path].pop(0) if len(slow[path]) > 1 else slow[path][0])
             return copy.deepcopy({"/api/devices/refused": [{"ip": "192.0.2.10"}], "/api/devices": {"devices": [{"id": s.DECLARED_ROUTER_ID, "acceptedIp": "192.0.2.10"}]},
                                   "/api/audit": {"entries": log, "hasMore": False}, "/api/seen-values": {"fields": SEEN}}[path.partition("?")[0]])
     s.API, s.wait_for_health, s.send_syslog = API, (lambda *a: None), (lambda *a: None)
@@ -781,13 +980,18 @@ def session_run(router, keep):
     os.environ.pop("MV_SESSION_KEEP_FD", None)
     if keep:
         os.close(r)
-    return json.loads(out.getvalue()), log
-got, log = session_run("enrol", True)
+    return json.loads(out.getvalue()), log, asked
+got, log, asked = session_run("enrol", True)
 chk(got.get("audit") == log and "/api/settings/store" in log[-1]["target"],
     f"[18] the session records the whole audit log, after its last change ({len(got.get('audit') or [])} of {len(log)} entries)")
 chk(got.get("seenValues") == SEEN, "[18] the session records the seen values")
-got, _ = session_run("yes", False)
-chk("audit" not in got and "seenValues" not in got, "[18] a recording records neither: old releases have no such list")
+for name in ("macs", "ruleUse", "baseline", "setupWitnesses"):
+    chk(got.get(name) == MANIFEST[name], f"[18] the session records `{name}`, once the line it sent shows there ({'not recorded' if name not in got else 'recorded'})")
+chk(asked[-1] == "/api/audit", "[18] ... and reads the audit log last of all")
+got, _, asked = session_run("yes", False)
+own = {"audit", "seenValues", "macs", "ruleUse", "baseline", "setupWitnesses"}
+chk(not own & set(got) and not {"/api/audit", "/api/seen-values", "/api/devices/macs", "/api/rules", "/api/baseline/off", "/api/setup/status"} & set(asked),
+    "[18] a recording asks for none of the six and records none: old releases have no such list")
 sys.exit(1 if bad else 0)
 PY
 
