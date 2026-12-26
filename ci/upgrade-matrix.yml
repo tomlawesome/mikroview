@@ -43,10 +43,16 @@ steps: []
 #   - ERROR lines;
 #   - warnings that it could not read something it keeps (STORE_LOST in
 #     scripts/upgrade-cell-checks.py);
-#   - a cold start, or one that restores only part of the warm-restart
-#     snapshot. That is a line of its own, beside any warning that says why a
-#     snapshot was passed over: the pattern has to match both, as in
-#     "skipping snapshot .* schema version|no snapshot -- cold start".
+#   - a cold start because this release does not read the old snapshot format.
+#     The pattern has to match the warning that gives that reason, as in
+#     "skipping snapshot .* schema version 1, this build reads version 2".
+#     No other reason can be excused, nor a plain "no snapshot -- cold start",
+#     nor a start that restored only some parts;
+#   - "engine state snapshot holds state for definition ...", when this release
+#     renames a detector or ends its state on purpose. The pattern has to have
+#     the detector's id in it, as in
+#     "holds state for definition .port_scan., which is not registered".
+# The cell prints each line that an entry lets through.
 # Each entry:
 #   {release: v0.11.0, shapes: [install], pattern: "a regular expression",
 #    heading: "A heading in docs/upgrades.md"}

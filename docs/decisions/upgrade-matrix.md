@@ -142,17 +142,39 @@ line and no warning that something kept could not be read.
 | Baseline that opens empty or short | runs on | `kept`, from `GET /api/baseline/off`: every line with the same `key`, `srcIp`, `dstIp`, `port`, `proto`, `firstSeenToday` and `outcome`, and a `count` no lower than before. Not `config` and `hostQuietAfterMs`, which are settings, nor the total `count` and `generatedAt`. The answer holds only lines seen today, by the server's date, so after midnight it says nothing about yesterday's: the cell then fails and says that the day changed |
 | Setup state that opens empty or short | runs on, and notes the finished steps again as of now | `kept`, from `GET /api/setup/status`: every entry of `witnesses` with the same `step`, `receipt` and `at`. The time is what shows a loss, because the server makes a lost entry again when it is asked. Not `sources` and `devices`, which are counted anew from the traffic after every start and are not kept, nor `instance`, `marks` and `pushKinds`, which the seed does not fill or which are not data |
 | Event history | warns and keeps nothing, or stops at the damaged day | `history` reads the data; `errors` |
-| Warm-restart snapshots | warns, or only says "no snapshot -- cold start" at INFO, and starts those counters cold | `snapshot` reads what came back; `errors` |
+| Warm-restart snapshots | warns, or only says "no snapshot -- cold start" at INFO, and starts those counters cold | `snapshot` reads what came back; `errors`; `kept` reads the enrolled router's `firstSeen` and `eventCount`, which only the snapshot holds |
+| One detector's part of the snapshot, when a release renamed the detector or it no longer keeps state | says so at INFO, drops that state, and still counts `engine` as restored | `snapshot` |
 | Match log | logs ERROR, or on Postgres warns about a file left behind | `errors`: no cell seeds a match, nor a match log file beside Postgres |
 | Account background images | on Postgres, warns and leaves the file | `errors`: the seed uploads none |
 | Router backups' key | warns and refuses every login to the drop box | `errors`, and `key` |
 | Router backup vault | warns that its index was missing and rebuilds it from the files, that a folder could not be read, or that a file is gone | `errors`: no cell seeds a vault |
 
-What `kept` reads back is exactly this: both accounts and their roles, the
-API token, the entity, the watchlist entry, the flag, the coverage
-declaration, the host mark, the router and its address, the changed setting,
-the audit log, the seen values, the MACs, the rule use, the baseline and the
-finished setup steps. `sign-in`, `token` and `history` use their data. Nothing
+**The seeded items.** The session records each one whole, as the API gives it
+before the update, and `kept` compares the fields that must survive. A field
+that was not there before must not be there after either: the API leaves out
+what is empty, so an entry that was inverted, or a flag that was cleared,
+shows as a field that appeared. Fields that are in neither column are new in a
+later release, and pass.
+
+| Item, from | Must be the same | May rightly change |
+|---|---|---|
+| Both accounts, `GET /api/auth/users` | `id`, `username`, `role`, `createdAt`, `hasLocalPassword`, `sso`, `hasTOTP`, `passkeyCount` | `lastLogin`: `sign-in` runs first. `heldForPasskey`, `holds`: worked out from the sign-in policy when asked |
+| API token, `GET /api/tokens` | `id`, `name`, `kind`, `device`, `createdAt`, `expiresAt` | `lastUsedAt`: `token` uses it first |
+| Entity, `GET /api/entities` | `type`, `key`, `label`, `tags` | nothing |
+| Watchlist entry, `GET /api/definitions` | `id`, `name`, `description`, `intent`, `kind`, `enabled`, `scope`, `params`, `provenance`, `available`, `family`, `detection` | `paramSchema`, `replay`, `structure`, `dispatch`: the build's own. `distance`, `coverage`, `learning`: worked out when asked, `coverage` from what the router pushed |
+| Its `expectation` | `id`, `name`, `source`, `destIp`, `ports`, `sourceList`, `invert`, `observing`, `includeStructuralNoise`, `permitted`, `window`, `boundary`, `createdAt` | `observed`, `nights`, `ring`, `silentOccurrences`: written by traffic and time, and only for an inverted entry or one with a window, which the seed's is not |
+| Flag, `GET /api/flags` | `id`, `type`, `target`, `detail`, `firstSeen`, `cleared`, `clearedAt`, `confidence`, `reputationFloor`, `reputation`, `country`, `evidence`, `provisional`, `size`, `expectedSize`, `verdict`, `verdictBy`, `verdictAt`, `note`, `priorVerdict`, `priorVerdictAt`, `priorNote` | `lastSeen`; `count`, which may rise and not fall. A reputation lookup may change three of the others, but only for a public address, and the seed's target is a MAC |
+| Coverage declaration, `GET /api/coverage/declarations` | `key`, `reason`, `declaredBy`, `declaredAt` | nothing |
+| Marked host, `GET /api/hosts` | `key`, `iface`, `ip`, `label`, `firstSeen`, and `mark` whole (`kind`, `reason`, `by`, `at`) | `lastSeen`; `events`, which may rise and not fall |
+| Enrolled router, `GET /api/devices` | `id`, `name`, `configured`, `acceptedIp`, `enrolledAt`, `registeredAt`, `firstSeen` | `lastSeen`; `eventCount`, which may rise and not fall. `sourceIp`: for an enrolled router it is the address of the first line after a start, and is not kept. `status`, `nameSource`, `setup`, `loggingLeftovers`, `multihomedCandidates`, `routerosVersion`, `routerosStanding`, `enrolment`: worked out when asked, from the build, the clock and what the router pushed since the start |
+| Changed setting, `memory` of `GET /api/stats` | `maxMemory`, and `stored`, which says that the value came from the store and not from the config | the rest: the host's memory and what is in use |
+
+The router's `firstSeen` and `eventCount` are in the warm-restart snapshot and
+nowhere else. When `snapshot` accepts a cold start (below) they are not
+compared; in every other case they are.
+
+What `kept` reads back is exactly these items and the audit log, the seen
+values, the MACs, the rule use, the baseline and the finished setup steps. `sign-in`, `token` and `history` use their data. Nothing
 else is read back:
 
 - the seed also leaves recovery codes, sign-in history and engine state that
@@ -216,12 +238,43 @@ knows only the files above, so a new file that warns about lost data has to be
 added by whoever writes it.
 
 A warning an upgrade is meant to give is listed under `errors:` like an
-expected ERROR line. So is a cold start, when a release changes the snapshot
-format and old snapshots are deliberately not read: the entry's pattern must
-match the server's "no snapshot -- cold start" line too, its heading in
-`docs/upgrades.md` tells operators why the counters start again, and the cell
-prints the line it let through. None is listed today: v0.7.1, v0.8.0, v0.9.0
-and the candidate all write and read snapshot version 1.
+expected ERROR line. The cell prints every ERROR and WARN line that an entry
+lets through, so an exception is seen each time it is used.
+
+**A cold start that is meant.** A release may change the snapshot format and
+deliberately not read old snapshots. The server gives the reason in a warning
+per file, "skipping snapshot <file>: <reason>", and then says "no snapshot --
+cold start" whatever the reason was. So an exception holds for the reason,
+never for the cold start:
+
+| Reason in the log | Can be told apart | Exception |
+|---|---|---|
+| `schema version N, this build reads version M` | yes, and only a release that changed the format causes it | allowed, when an entry's pattern matches this warning |
+| `not readable as a snapshot`, `no taken time, so its age is unknown`, `taken ..., which is ahead of this host's clock`, `expired ... ago` | yes | none: damage, or a wrong clock. No release means to cause it |
+| `retention: unsupported sealed-document version N` | yes | none: every other sealed file has the same envelope, so such a release would lose far more than its counters |
+| any other raw error of reading or decrypting the file | no: it is the error's own text, and a wrong key reads like a damaged file | none |
+| nothing: only "no snapshot -- cold start" | no: no folder, an empty folder, and an old release that wrote nothing at its stop look the same | none |
+
+Every "skipping snapshot" warning of that start has to give the version as its
+reason. One file with another reason refuses the exception, because that file
+might have been the one that this build could read.
+
+A warm start that restored only some parts has no exception either. A part
+that is not in the snapshot is not explained in the log at all, and a part that
+refused its data gives a raw error, in which a changed format and damage look
+the same. A release that means to change one part has to say so in the server's
+log first, and in this table.
+
+**A detector's state that was dropped.** The server says at INFO "engine state
+snapshot holds state for definition "<id>", which is not registered" or "...
+which no longer carries state across a restart", and goes on. Either line fails
+the cell, unless an entry's pattern matches it and has that definition's id in
+it as it is written in the log. So a release that renames one detector does not
+excuse the loss of another, nor of an operator's own, whose id nobody knows
+beforehand. The heading in `docs/upgrades.md` gives the reason.
+
+None of these is listed today: v0.7.1, v0.8.0, v0.9.0 and the candidate all
+write and read snapshot version 1, and have the same detectors that keep state.
 
 **Documented operator steps.** When a release needs the operator to do
 something before the new build starts (0.6.0's chown, 0.7.0's key), the cell
@@ -418,10 +471,13 @@ one more)
     factor, from the browser it used before (a new one may be refused by the
     unusual-sign-in policy); the viewer signs in.
 17. `token`: the API token made before the update is accepted.
-18. `kept`: every item in the session's manifest reads back through the API
-    with the same value, and so does the changed setting. The manifest also
-    holds, for a cell only, what the session reads as its last steps:
+18. `kept`: every item the session seeded reads back through the API with the
+    same value, and so does the changed setting. The manifest holds, for a cell
+    only, what the session reads as its last steps:
 
+    - `seeded`, the seeded items, each whole as the API gives it: `admin`,
+      `viewer`, `token`, `entity`, `watchlist`, `flag`, `coverage`, `host`,
+      `router` and `memory`. A token's value is in none of them;
     - `macs`, the list `macs` of `GET /api/devices/macs`;
     - `ruleUse`, the whole answer of `GET /api/rules`;
     - `baseline`, the whole answer of `GET /api/baseline/off`;
@@ -430,13 +486,16 @@ one more)
     - `seenValues`, the `fields` of `GET /api/seen-values`;
     - `audit`, the entries of `GET /api/audit`, last of all.
 
-    The session waits until the one line it sent shows in the first five. Each
+    The session waits until the one line it sent shows in the flags and in the
+    `macs`, `ruleUse`, `baseline`, `setupWitnesses` and `seenValues`. Each
+    seeded item must have the fields named for it in "The seeded items" the
+    same: neither changed, nor gone, nor new. Each
     recorded audit entry must be there after the update with every field
     unchanged, each seen value with the same `firstSeen`, and each entry of the
     other four with the fields named in "A store that could not be read" the
     same. New entries, new values and new fields are allowed. A manifest in
-    which any of the six is missing or has no entry fails, since it proves
-    nothing.
+    which any of the seven, or any one seeded item, is missing or empty fails,
+    since it proves nothing.
 19. `history`: the event sent before the update is returned from history.
     The API has no list of past events (the live list is in memory and ends
     with the container), so this reads them the way MikroView does: a replay
@@ -450,8 +509,8 @@ one more)
     is accepted.
 23. `errors`: the candidate's log has no line at level ERROR other than
     listed expected ones, and no warning that something kept could not be
-    read ("A store that could not be read"). The old release's log is not
-    checked. When Docker does not hand over the log, every check that reads it
+    read ("A store that could not be read"). It prints each ERROR and WARN line
+    that a listed entry lets through. The old release's log is not checked. When Docker does not hand over the log, every check that reads it
     fails.
 24. `config` (`compose` only): the candidate starts on the old release's
     example config unchanged, and `GET /api/config/upgrade` answers.
@@ -488,11 +547,17 @@ one more)
 
 33. `snapshot`: the candidate's log has a line `warm start from ...` that names
     `store`, `devices` and `engine` as restored, the three parts every old
-    release in the window writes when it stops. A line `no snapshot -- cold
-    start`, one that restored nothing or only some parts, or no such line at
-    all, fails, unless a pattern under `errors:` matches it; the check then
-    prints that line. A named part proves that it was read, not how much was
-    in it: no API says what a snapshot held. The old release writes it while
+    release in the window writes when it stops. A line that restored nothing or
+    only some parts, or no such line at all, fails. So does `no snapshot --
+    cold start`, unless at least one warning `skipping snapshot` is in the log,
+    each of them gives `schema version N, this build reads version M` as its
+    reason, and a pattern under `errors:` matches each. A pattern that matches
+    only the words `no snapshot -- cold start` excuses nothing. The check also
+    fails on either INFO line that says a definition's state was dropped,
+    unless a pattern matches it and has the definition's id in it ("A
+    detector's state that was dropped"). It prints each line it lets through. A
+    named part proves that it was read, not how much was in it; only of
+    `devices` does `kept` see something. The old release writes it while
     the operator's step stops it (point 9), in the ten seconds Docker gives by
     default. When that is too short, or the stop is broken, an operator loses
     the last snapshot, and this check is where it shows. The cell does not
