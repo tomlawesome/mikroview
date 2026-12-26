@@ -32,7 +32,9 @@ Words this guide uses:
    from a seeded demo of this version; if the wizard's router commands
    changed, ship the cleanup for what they replace
    ([routeros-setup.md](routeros-setup.md), "Cleaning up an earlier setup").
-   `make release-surfaces` names what is stale.
+   `make release-surfaces` names what is stale. Check that
+   `ci/upgrade-matrix.yml` has a pin for the last release (step 12 adds it);
+   later is too late, because the release branch may not change that file.
 3. Run the pre-release audit on the frozen batch. It leaves
    `.agents/reviews/<date>-vX.Y.Z-record.md` with an `Audited-through:` line
    and its review issue on the first line, and the public review record
@@ -51,17 +53,20 @@ Words this guide uses:
 5. Promote `dev` to `preview`: open the merge request only when the readiness
    check ends "Ready". Its pipeline runs `release_readiness` first, then the
    preview bar (the browser gate, `perf:promotion`, the upgrade-fixture
-   recorder). The owner approves; merge it when the pipeline is green.
+   recorder, the five `gate:upgrade:*` cells). The owner approves; merge it when the pipeline is green.
 6. Check the preview was published. The push pipeline on `preview` must pass
    `publish:image`, `sign:release-digest`, `publish:channel` and
    `publish:ghcr`, which puts `preview-<short sha>` (and `preview`) on GHCR,
    signed; then GitHub's `publish-from-gitlab` run must verify that GHCR
    digest and attest it. Link both runs on the promote issue.
 7. Try the preview. Deploy that digest the way an operator would
-   ([install.md](install.md)), upgrade to it from the last release
-   ([upgrades.md](upgrades.md)), and do every operator step named on the
-   promote issue (host scripts, config, secrets). Record what you saw on the
-   promote issue. Only the owner waives this step.
+   ([install.md](install.md)), do every operator step named on the promote
+   issue (router, host scripts, config, secrets), and check it in a browser.
+   Upgrading from earlier releases is not done by hand: the five
+   `gate:upgrade:*` cells of step 5's pipeline did it
+   ([upgrade-matrix](decisions/upgrade-matrix.md)). Copy their
+   `upgrade-cell PASS` lines to the promote issue, with what you saw. Only
+   the owner waives this step.
 8. Run the readiness check for `main` on `preview`, then promote `preview` to
    `main`. The merge request changes no file: `main` gets exactly the files
    tested on `preview`. Its reviewer checks the changelog section against the
@@ -85,9 +90,14 @@ Words this guide uses:
     prints.
 12. Back-merge `main` into `dev` by merge request (`main` -> `preview` is
     refused; the next `dev` -> `preview` carries it). Without it the next
-    promotion fails the readiness check. Then, on a new `release/vX.Y.Z`
-    branch, replace the record's `after-merge` lines with their evidence and
-    sign it again, and close the promote issue and the milestone.
+    promotion fails the readiness check. On the next open batch, pin the
+    release: `scripts/upgrade-matrix-pin.sh vX.Y.Z <digest>`, with the digest
+    the tag pipeline signed, prints the line for `pins:` in
+    `ci/upgrade-matrix.yml`. If its image was never published or signed, name
+    it under `unpublished:` there, with the reason. Then, on a new
+    `release/vX.Y.Z` branch, replace the record's `after-merge` lines with
+    their evidence and sign it again, and close the promote issue and the
+    milestone.
 
 The rest of this guide says what is checked for you and what is not.
 
@@ -194,6 +204,7 @@ These stay manual. The record names each one's evidence:
 - Approving the promotion merge requests into `preview` and `main` (steps 5
   and 8): the owner.
 - Trying the preview (step 7): the release agent; only the owner waives it.
+  The upgrade itself is the `gate:upgrade:*` cells' to check.
 - Checking the changelog against the merged issues (step 8): the `main` merge
   request's reviewer.
 - Making the tag (step 9): the owner, or the release agent on the owner's

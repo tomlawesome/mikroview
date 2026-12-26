@@ -41,8 +41,10 @@ case "$SHAPE" in
 esac
 
 MATRIX=ci/upgrade-matrix.yml
-HELPER=alpine:3.24                  # what install.sh itself runs
-PG_IMAGE=postgres:18-alpine         # as record-upgrade-fixture.sh --postgres
+# The digests supply-chain/pins-policy.json records for these two;
+# scripts/upgrade-matrix.test.sh fails when they differ.
+HELPER=alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+PG_IMAGE=postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
 LIMIT="${UPGRADE_CELL_TIMEOUT:-480}"
 ID="${CI_JOB_ID:-$$}"
 NAME="mv-upgrade-$ID"
@@ -351,7 +353,7 @@ PY
     [ -n "$script" ] || continue
     say "operator step $script"
     quiet "the operator step $script failed" env UPGRADE_SHAPE="$SHAPE" UPGRADE_FOLDER="$FOLDER" \
-      MIKROVIEW_CONTAINER="$NAME" sh "$script"
+      MIKROVIEW_CONTAINER="$NAME" sh "$script" </dev/null  # its input is the list
   done <"$WORK/steps"
 
   step update

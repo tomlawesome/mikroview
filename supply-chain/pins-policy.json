@@ -226,7 +226,8 @@
       "license": "MIT",
       "source": "https://github.com/alpinelinux/docker-alpine",
       "locations": [
-        ".gitlab-ci.yml"
+        ".gitlab-ci.yml",
+        "scripts/upgrade-cell.sh"
       ],
       "reviewedOn": "2026-12-02",
       "reviewBy": "2027-02-02"
@@ -407,7 +408,8 @@
       "license": "MIT",
       "source": "https://github.com/docker-library/postgres",
       "locations": [
-        ".gitlab-ci.yml"
+        ".gitlab-ci.yml",
+        "scripts/upgrade-cell.sh"
       ],
       "reviewedOn": "2026-12-02",
       "reviewBy": "2027-02-02"

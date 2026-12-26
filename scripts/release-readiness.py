@@ -421,12 +421,33 @@ def check_release_record(c):
     return f"{path} names its promote issue; the release-record job checks the rest of the record"
 
 
+def unpublished_releases(text, path):
+    """{tag: reason} from the lines under `unpublished:`. Unlike a pin, a line
+    in any other form is refused: passed over in silence, it would ask for a
+    pin that cannot exist."""
+    found, inside = {}, False
+    for line in text.splitlines():
+        if re.match(r"[A-Za-z]", line):
+            inside = line.startswith("unpublished:")
+            continue
+        entry = line.strip()
+        if not inside or not entry or entry.startswith("#"):
+            continue
+        m = re.fullmatch(r'- \{version: (v\d+\.\d+\.\d+), reason: "([^"]*)"\}', entry)
+        if not m or not m[2].strip():
+            raise Fail(f"{path}: '{entry}' under unpublished: gives no reason -- the form is "
+                       '- {version: vX.Y.Z, reason: "why its image was never published or signed"}')
+        found[m[1]] = m[2].strip()
+    return found
+
+
 def check_upgrade_pins(c):
     """Has every release the upgrade matrix updates from a pinned image (#1580)?
 
     The file is read by pattern, not as YAML: this script is standard library
     only. The form of a pin line is fixed (see the file's own comments), and a
-    line in any other form counts as no pin, which fails.
+    line in any other form counts as no pin, which fails. A tag listed as
+    unpublished has no image to pin; the next older release takes its place.
     """
     path = "ci/upgrade-matrix.yml"
     fix = ("print the line with scripts/upgrade-matrix-pin.sh <tag> <digest> and add it under pins: "
@@ -439,11 +460,18 @@ def check_upgrade_pins(c):
     if not size:
         raise CouldNot(f"{path} has no 'window: N' line")
     pinned = re.findall(r'^[ \t]*- \{version: (v\d+\.\d+\.\d+), digest: "sha256:[0-9a-f]{64}"\}[ \t]*$', text, re.MULTILINE)
-    wanted = tags[:int(size.group(1))]
+    unpublished = unpublished_releases(text, path)
+    both = [t for t in pinned if t in unpublished]
+    if both:
+        raise Fail(f"{path} lists {', '.join(both)} both under pins: and under unpublished: -- remove one of the two")
+    wanted = [t for t in tags if t not in unpublished][:int(size.group(1))]
+    # Only those that would have been asked for are worth a word.
+    passed = [t for t in tags if t in unpublished and (not wanted or vtuple(t[1:]) > vtuple(wanted[-1][1:]))]
+    note = "".join(f"; {t} is passed over as unpublished: {unpublished[t]}" for t in passed)
     missing = [t for t in wanted if t not in pinned]
     if missing:
-        raise Fail(f"no pinned image for {', '.join(missing)}, which the upgrade matrix updates from -- {fix}")
-    return f"the upgrade matrix has a pin for {', '.join(wanted) or 'every release (there is none yet)'}"
+        raise Fail(f"no pinned image for {', '.join(missing)}, which the upgrade matrix updates from -- {fix}{note}")
+    return f"the upgrade matrix has a pin for {', '.join(wanted) or 'every release (there is none yet)'}{note}"
 
 
 CHECKS = [

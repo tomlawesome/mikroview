@@ -11,7 +11,7 @@
 # POINTS ONLY A REAL PIPELINE CAN PROVE (not tested here):
 #   9   the old side's volumes, folder or database survive the update (needs a
 #       real daemon and real storage)
-#   12-24  the checks after the update (start, upgraded-from, schema,
+#   12-24  (but for point 23's reading of the log) the checks after the update (start, upgraded-from, schema,
 #       no-setup-code, sign-in, token, kept, history, certificate, key, ingest,
 #       errors, config): each needs a running MikroView, its API, HTTPS and
 #       syslog. A fake docker cannot say whether the program stayed up.
@@ -42,6 +42,8 @@
 #        steps:  [{release: v0.9.5, shapes: [install], script: ci/s.sh,
 #                  heading: "A heading in docs/upgrades.md"}, ...]
 #        errors: [{release: v..., shapes: [...], pattern: "...", heading: "..."}]
+#        unpublished: one line per tag whose image was never published or
+#                signed, `  - {version: v0.9.0, reason: "why"}`
 #      Versions are tags with the leading v, which is also what the image's
 #      org.opencontainers.image.version label holds. A heading is a markdown
 #      heading line `#`..`######` followed by the text exactly.
@@ -220,7 +222,8 @@ mk_rr() {  # mk_rr <name> <pinned versions...>: remote with tags, work repo
   echo 0.10.0 >"$RRW/VERSION"
   { echo "window: ${WINDOW:-3}"; echo "pins:"
     for v in "$@"; do echo "  - {version: $v, digest: \"sha256:$(hex d)\"}"; done
-    [ $# = 0 ] && echo "  []"; echo "steps: []"; echo "errors: []"; } >"$RRW/ci/upgrade-matrix.yml"
+    [ $# = 0 ] && echo "  []"; [ -n "${UNPUB:-}" ] && printf 'unpublished:\n%s\n' "$UNPUB"
+    echo "steps: []"; echo "errors: []"; } >"$RRW/ci/upgrade-matrix.yml"
   [ "${NOFILE:-}" = 1 ] && rm "$RRW/ci/upgrade-matrix.yml"
   git -C "$RRW" add -A; git -C "$RRW" commit -q -m batch; git -C "$RRW" push -q origin dev
 }
@@ -230,6 +233,7 @@ run_rr() {
     </dev/null 2>/dev/null)"
   rrc=$?
   pinfails="$(grep '^FAIL: ' <<<"$rrout" | grep -F 'upgrade-matrix-pin.sh')"
+  pinline="$(grep -E '^(ok|FAIL): upgrade-pins: ' <<<"$rrout")"
 }
 mk_rr rr1 v0.9.0 v0.8.0; run_rr
 chk "[5] a newest-three tag with no pin fails readiness for preview" bash -c '[ "$1" = 1 ] && [ -n "$2" ]' _ "$rrc" "$pinfails"
@@ -245,6 +249,24 @@ WINDOW=2 mk_rr rr4 v0.9.0 v0.8.0; run_rr
 chk "[1] the window in the file decides: window 2, two pins, passes the pin check (ok line)" bash -c '[ -z "$1" ] && grep -E "^ok: .*pin" <<<"$2" >/dev/null' _ "$pinfails" "$rrout"
 WINDOW=2 mk_rr rr5 v0.9.0; run_rr
 chk "[1] window 2 with one pin: names v0.8.0 and not v0.7.1" bash -c '[[ "$1" == *v0.8.0* && "$1" != *v0.7.1* ]]' _ "$pinfails"
+
+# A tag whose image was never published or signed has nothing to pin.
+unpub() { printf '  - {version: %s, reason: "%s"}' "$1" "$2"; }
+UNPUB="$(unpub v0.9.0 "the release job failed before it signed")" mk_rr rr6 v0.8.0 v0.7.1 v0.6.0; run_rr
+chk "[5] an unpublished tag needs no pin: the next older release takes its place" matches "$pinline" '^ok: .*v0\.8\.0, v0\.7\.1, v0\.6\.0'
+chk "[5] ... and the reason is printed" matches "$pinline" 'v0\.9\.0.*the release job failed before it signed'
+UNPUB="$(unpub v0.9.0 "never signed")" mk_rr rr7 v0.8.0 v0.7.1; run_rr
+chk "[5] with one tag unpublished, the next older release is asked for" bash -c '[[ "$1" == FAIL:*"no pinned image for v0.6.0,"* && "$1" == *"never signed"* ]]' _ "$pinline"
+UNPUB="$(unpub v0.9.0 "")" mk_rr rr8 v0.8.0 v0.7.1 v0.6.0; run_rr
+chk "[5] an empty reason is refused" bash -c '[[ "$1" == FAIL:*v0.9.0*reason* ]]' _ "$pinline"
+UNPUB="$(unpub v0.9.0 "  ")" mk_rr rr9 v0.8.0 v0.7.1 v0.6.0; run_rr
+chk "[5] a reason of spaces is refused" bash -c '[[ "$1" == FAIL:*v0.9.0*reason* ]]' _ "$pinline"
+UNPUB="  - {version: v0.9.0}" mk_rr rr10 v0.8.0 v0.7.1 v0.6.0; run_rr
+chk "[5] an entry without a reason is refused" bash -c '[[ "$1" == FAIL:*v0.9.0*reason* ]]' _ "$pinline"
+UNPUB="$(unpub v0.9.0 "never signed")" mk_rr rr11 v0.9.0 v0.8.0 v0.7.1; run_rr
+chk "[5] a tag both pinned and unpublished is refused, by name" bash -c '[[ "$1" == FAIL:*v0.9.0*both* ]]' _ "$pinline"
+UNPUB="  # $(unpub v0.9.0 "never signed")" mk_rr rr12 v0.8.0 v0.7.1 v0.6.0; run_rr
+chk "[5] an entry in a comment does not count" bash -c '[[ "$1" == FAIL:*"no pinned image for v0.9.0,"* ]]' _ "$pinline"
 
 # ==================================================== the cell (points 3,6-8,10,11,25-27)
 CELL_SRC="$REPO/scripts/upgrade-cell.sh"
@@ -404,9 +426,86 @@ chk "[10] a step listed only for another shape does not run" nolog operator-step
 mk_step_cell v0.9.5 install "A heading nobody wrote"; run_cell "$C" latest install
 chk "[10] a listed step whose heading is not in docs/upgrades.md: FAIL at step=steps" failed_at steps
 chk "[10] ... one verdict, and the .line artefact is written" test -s "$LINEFILE"
+mk_cell "$C" "$(printf 'steps:\n  - {release: v0.9.5, shapes: [install], script: ci/step.sh, heading: "Documented step heading"}\n  - {release: v0.9.6, shapes: [install], script: ci/step2.sh, heading: "Documented step heading"}\nerrors: []')"
+printf '#!/bin/sh\ncat >"$MV_TEST_LOG.stdin"\necho "operator-step" >>"$MV_TEST_LOG"\n' >"$C/ci/step.sh"
+printf '#!/bin/sh\necho "second-step" >>"$MV_TEST_LOG"\n' >"$C/ci/step2.sh"
+git -C "$C" add -A; git -C "$C" commit -q -m steps; run_cell "$C" latest install
+chk "[10] a step that reads its input does not swallow the steps after it" bash -c '
+  [ "$(grep -E "operator-step|second-step" "$1" | tr "\n" " ")" = "operator-step second-step " ]' _ "$TMP/mv.log"
+chk "[10] ... and it is given nothing to read" bash -c '[ -f "$1" ] && [ ! -s "$1" ]' _ "$TMP/mv.log.stdin"
 mk_cell "$C" "$(printf 'steps: []\nerrors:\n  - {release: v0.9.5, shapes: [install], pattern: "boom", heading: "No such heading"}')"
 run_cell "$C" latest install
 chk "[10] an expected ERROR line whose heading does not exist: FAIL at step=steps" failed_at steps
+
+# 6: the images a cell runs beside MikroView are pinned, as the project pins
+# others: the digest the policy file records, so the two cannot drift apart.
+node - "$REPO" <<'JS' || fail=1
+const fs = require('node:fs');
+const path = require('node:path');
+const root = process.argv[2];
+let bad = 0;
+const chk = (ok, l) => { console.log((ok ? 'ok - ' : 'FAIL - ') + l); if (!ok) bad++; };
+const cell = fs.readFileSync(path.join(root, 'scripts/upgrade-cell.sh'), 'utf8');
+const policy = JSON.stringify(JSON.parse(fs.readFileSync(path.join(root, 'supply-chain/pins-policy.json'), 'utf8')));
+for (const name of ['HELPER', 'PG_IMAGE']) {
+  const ref = (cell.match(new RegExp(`^${name}=(\\S+)`, 'm')) || [])[1] || '';
+  chk(/^[a-z]+:[\w.-]+@sha256:[0-9a-f]{64}$/.test(ref), `[6] ${name} is pinned by digest (${ref})`);
+  chk(ref !== '' && policy.includes(`"${ref}"`), `[6] ${name} is the reference supply-chain/pins-policy.json records`);
+}
+process.exit(bad ? 1 : 0);
+JS
+
+# 23: the errors check, on made-up logs. The real log is a real cell's to show.
+python3 -I - "$REPO" <<'PY' || fail=1
+import glob, importlib.util, os, sys, types
+root = sys.argv[1]
+spec = importlib.util.spec_from_file_location("checks", os.path.join(root, "scripts/upgrade-cell-checks.py"))
+checks = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(checks)
+bad = 0
+def chk(ok, label):
+    global bad
+    print(("ok - " if ok else "FAIL - ") + label)
+    bad += 0 if ok else 1
+def refused(line, expected=()):
+    cell = types.SimpleNamespace(errors=list(expected), log=lambda: "20:00:00 INFO  mikroview    │ up\n" + line + "\n")
+    try:
+        checks.errors(cell)
+    except checks.Failed as e:
+        return str(e)
+    return ""
+chk(refused("20:00:00 ERROR storage      │ boom"), "[23] an ERROR line fails")
+lost = {
+    "a document store that did not move onto Postgres": 'flags        │ persist: migrating /var/lib/mikroview/flags.json: the file did not open',
+    "a move onto Postgres that did not finish": "storage      │ moving the JSON files onto Postgres did not finish on this start -- it is tried again at the next start",
+    "a file left behind beside an empty store": "storage      │ /var/lib/mikroview/hosts.json holds data but postgres store \"hosts\" is empty, and this deployment has already adopted Postgres",
+    "a key that could not be used": "storage      │ history.keyFile is set but could not be used (short) -- the state store runs memory-only",
+    "an event history that did not open": "history      │ on-disk event history is off: it could not be opened -- MikroView runs normally and retains nothing",
+    "an event history that could not be read": "history      │ could not read what the on-disk event history holds",
+    "a day of history that stopped short": "engine       │ stopped reading the retained history day=2026-01-01",
+    "a snapshot that was passed over": "snapshot     │ skipping snapshot counters.json: not readable as a snapshot (EOF)",
+    "a snapshot that loaded in part": 'snapshot     │ restoring "flags" from snapshot counters.json failed: bad -- that part starts cold',
+    "a snapshot folder that could not be read": "snapshot     │ reading snapshots in /var/lib/mikroview/snapshots failed: denied -- starting cold",
+    "a drop list entry that was dropped": "droplist     │ dropping a droplist entry loaded from disk that no longer validates (x): y",
+    "a match log this build cannot read": "matchlog     │ /x (9 bytes) is not a match log this build can read (y).",
+}
+for what, rest in lost.items():
+    for line in (f"20:00:00 WARN  {rest}", f"\x1b[2m20:00:00\x1b[0m \x1b[33mWARN \x1b[0m {rest}"):
+        chk(refused(line), f"[23] {what} fails{' (coloured log)' if line[0] != '2' else ''}")
+chk(not refused("20:00:00 WARN  snapshot     │ skipping snapshot counters.json: schema version 1, this build reads version 2",
+                ["skipping snapshot .* schema version"]), "[23] a listed line passes, a warning as much as an error")
+for rest in ("auth         │ no accounts yet -- create the first admin with setup code",
+             "storage      │ this only separates your data from this host if Postgres is on a DIFFERENT machine",
+             "blocklist    │ refreshing the feed failed: no such host"):
+    chk(not refused(f"20:00:00 WARN  {rest}"), f"[23] an ordinary warning passes ({rest.split()[0]})")
+chk(not refused("20:00:00 INFO  storage      │ persist: moved"), "[23] an INFO line passes whatever it says")
+go = "".join(open(f, encoding="utf-8").read() for f in glob.glob(root + "/**/*.go", recursive=True) if not f.endswith("_test.go") and "node_modules" not in f)
+phrases = getattr(checks, "STORE_LOST", ())
+chk(len(phrases) > 5, "[23] upgrade-cell-checks.py lists the warnings that mean a store was not read (STORE_LOST)")
+for p in phrases:
+    chk(p in go, f"[23] the server still says '{p}'")
+sys.exit(1 if bad else 0)
+PY
 
 # =================================================== CI jobs (points 1, 28, 29, 30, 31)
 python3 -I - "$REPO" <<'PY' || fail=1
@@ -472,7 +571,7 @@ chk(os.path.exists(M), "[1] ci/upgrade-matrix.yml exists")
 if os.path.exists(M):
     m = yaml.safe_load(open(M))
     chk(m.get("window") == 3, "[1] the window size 3 is in ci/upgrade-matrix.yml")
-    chk(all(k in m for k in ("pins", "steps", "errors")), "[1] it holds pins, steps and errors")
+    chk(all(k in m for k in ("pins", "unpublished", "steps", "errors")), "[1] it holds pins, unpublished, steps and errors")
     pins = m.get("pins") or []
     chk(len(pins) >= 3 and all(re.fullmatch(r"sha256:[0-9a-f]{64}", str(p.get("digest", ""))) and re.fullmatch(r"v\d+\.\d+\.\d+", str(p.get("version", ""))) for p in pins),
         "[1] at least three pins, each a stable v-tag with a sha256 digest")

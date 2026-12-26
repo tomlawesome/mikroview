@@ -26,6 +26,30 @@ import urllib.request
 START_WITHIN = 60  # seconds, point 12
 STAYS_UP = 10
 
+# What the server says in a WARN line when it could not read something it
+# keeps, and runs on without it (point 23). A document store that does not
+# open stops the server instead, which `start` sees. Literal text from the Go
+# source: scripts/upgrade-matrix.test.sh fails when one is no longer there.
+STORE_LOST = (
+    "persist: ",  # every document store moving onto Postgres, by any logger
+    "moving the JSON files onto Postgres did not finish",
+    "holds data but",
+    "history.keyFile is set but could not be used",
+    "on-disk event history is off: ",
+    "could not read what the on-disk event history holds",
+    "stopped reading the retained history",
+    "could not list the retained history",
+    "reading snapshots in ",
+    "skipping snapshot ",
+    "that part starts cold",
+    "dropping a droplist entry loaded from disk",
+    "is not a match log this build can read",
+    "counting matches failed",
+    "could not be moved onto Postgres",
+    "could not be listed to move onto Postgres",
+    "the retention key could not be used",
+)
+
 spec = importlib.util.spec_from_file_location(
     "session", os.path.join(os.path.dirname(os.path.abspath(__file__)), "upgrade-fixture-session.py"))
 session = importlib.util.module_from_spec(spec)
@@ -259,7 +283,10 @@ def errors(c):
     expected = [re.compile(p) for p in c.errors]
     for line in c.log().splitlines():
         plain = re.sub(r"\x1b\[[0-9;]*m", "", line)
-        if re.match(r"(\S+\s+)?ERROR\b", plain) and not any(p.search(plain) for p in expected):
+        level = re.match(r"(?:\S+\s+)?(ERROR|WARN)\b", plain)
+        if not level or any(p.search(plain) for p in expected):
+            continue
+        if level[1] == "ERROR" or any(phrase in plain for phrase in STORE_LOST):
             raise Failed(f"unexpected line in the log: {plain.strip()}")
 
 

@@ -274,12 +274,18 @@ updates for real from the last few releases, by pinned image. A release with
 no pin would turn its cell red late in the pipeline; this says so first, with
 the command.
 
-- Reads: `window:` and the lines under `pins:` in `ci/upgrade-matrix.yml` at
-  the source commit; the remote's `vX.Y.Z` tags. Pre-release tags are ignored.
+- Reads: `window:` and the lines under `pins:` and `unpublished:` in
+  `ci/upgrade-matrix.yml` at the source commit; the remote's `vX.Y.Z` tags.
+  Pre-release tags are ignored.
 - Passes: each of the newest `window` tags has a pin line in the form that
-  file prescribes.
-- Fails: one has none, or the file is missing.
+  file prescribes. A tag under `unpublished:` (its image was never published
+  or signed) does not count: the next older one takes its place, and the
+  message gives the reason.
+- Fails: one has none, or the file is missing; a line under `unpublished:`
+  has no reason or another form; a tag is listed in both places.
 - Message: `FAIL: upgrade-pins: no pinned image for {tags}, which the upgrade matrix updates from -- print the line with scripts/upgrade-matrix-pin.sh <tag> <digest> and add it under pins: in ci/upgrade-matrix.yml (docs/decisions/upgrade-matrix.md)`
+- Message: `FAIL: upgrade-pins: ci/upgrade-matrix.yml: '{line}' under unpublished: gives no reason -- the form is - {version: vX.Y.Z, reason: "why its image was never published or signed"}`
+- Message: `FAIL: upgrade-pins: ci/upgrade-matrix.yml lists {tags} both under pins: and under unpublished: -- remove one of the two`
 - Past failure: none; new with the matrix.
 
 ## Which past failures it covers

@@ -1,11 +1,12 @@
 # Upgrade matrix: five real updates on the promotion merge request
 
-Date: 2026-12-24, built 2026-12-25. Issue #1580. The changes to
-`docs/releasing.md` are proposals for the owner (see "Step 7").
+Date: 2026-12-24, built 2026-12-25. Issue #1580. On 2026-12-25 the owner
+decided that these cells replace the upgrade done by hand in release step 7
+(see "Step 7").
 
 ## The problem
 
-Release step 7 says "upgrade to it from the last release". It is done by
+Release step 7 said "upgrade to it from the last release". It was done by
 hand, and on v0.7.1 it could not be done by the release agent at all (#1567).
 
 The recorded fixtures (`internal/persist/upgrade*_test.go`,
@@ -54,7 +55,16 @@ The pattern is verify once, pin, pull by digest:
   image's version and revision labels equal the tag and its commit. Preview
   images carry the same signature, so the labels are what say "this is that
   release";
-- cells then need no cosign and no outside network.
+- cells then need no cosign, and never ask a tag which release it means.
+
+What a cell still fetches from outside: the job's own tools from Alpine's
+package mirror (no image the project already uses has them all), and `alpine`
+and `postgres` from Docker Hub through the project's cache, by the digests
+`supply-chain/pins-policy.json` records. `install.sh`, old and new, runs its
+own `alpine:3.24` by tag, as it does for an operator. When one of these
+cannot be fetched the cell fails, and that says nothing about the upgrade.
+MikroView itself fetches its block lists and country data as in any install;
+a failed fetch is a warning there and fails no check.
 
 Rejected: GHCR (v0.7.0 never reached it, and it is an outside dependency in
 a gate); tags resolved when the pipeline runs (mutable, or else a cosign
@@ -65,6 +75,10 @@ a released image never gets patches, so a digest costs nothing.
 
 A new release needs one new pin. The readiness check for `preview` fails,
 with the command to run, when one of the last three stable tags has no pin.
+A tag whose image was never published or signed has nothing to pin, and would
+block the very release that mends it: it goes under `unpublished:` with a
+reason, and the next older release takes its place. The check prints the
+reason at every promotion.
 
 ### Which shapes, and which cells
 
@@ -108,7 +122,26 @@ and stays up, says "upgraded from" the old version, is at the candidate's
 schema, both accounts sign in over HTTPS and no setup code is offered, the
 old API token works, everything seeded reads back, the old event is in
 history, the certificate and the key are the same, a new syslog line from
-the enrolled router is accepted, and the log has no unexpected ERROR line.
+the enrolled router is accepted, and the log has no unexpected ERROR line
+and no warning that something kept could not be read.
+
+**A store that could not be read.** Which check sees it:
+
+| Kept data | When it cannot be read, the server | Seen by |
+|---|---|---|
+| Every document store: accounts, tokens, recovery keys, sign-ins, flags, devices, MACs, rule use, entities, coverage, hosts, seen values, baseline, audit, suggestions, drop list, prefs, engine state, definitions, decommission, setup, settings | logs ERROR and stops | `start` |
+| The same stores on the start that first moves them onto Postgres (the four account stores and the drop list stop the server there too) | warns, `persist: ...`, and runs with that store in memory only | `errors`. For flags, devices, entities, coverage, hosts, definitions and settings `kept` reads the data too |
+| Event history | warns and keeps nothing, or stops at the damaged day | `history` reads the data; `errors` |
+| Warm-restart snapshots | warns and starts those counters cold | `errors`: no API says what a snapshot held |
+| Match log | logs ERROR, or on Postgres warns about a file left behind | `errors`: the seed makes no match |
+| Account background images | on Postgres, warns and leaves the file | `errors`: the seed uploads none |
+| Router backups' key | warns and refuses every login to the drop box | `errors`, and `key` |
+
+The data is read back wherever the seed put some and the API shows it. For
+the rest the log is matched, by the phrases in `STORE_LOST` in
+`scripts/upgrade-cell-checks.py`; a test fails when the server no longer says
+one of them. A warning an upgrade is meant to give (a new snapshot format) is
+listed under `errors:` like an expected ERROR line.
 
 **Documented operator steps.** When a release needs the operator to do
 something before the new build starts (0.6.0's chown, 0.7.0's key), the cell
@@ -161,24 +194,26 @@ failed pull, a daemon that never came up, a session that could not seed and
 a timeout all end `FAIL` with the step named. A failed cell blocks the
 merge request like any gate job.
 
-### Step 7: a proposal for the owner
+### Step 7
 
-Only the owner waives step 7, so this is a proposal, and until it is
-accepted step 7 stays as written and the matrix is extra evidence.
+Decided by the owner on 2026-12-25: the cells replace "upgrade to it from the
+last release". A person still installs the preview, does the router steps and
+checks it in a browser. Nobody repeats the upgrade by hand, so nothing the
+cells miss is caught by hand.
 
-Proposed: step 7 keeps "deploy that digest the way an operator would" and
-"do every operator step named on the promote issue". "Upgrade to it from
-the last release" becomes: link the five verdict lines from the promotion
-pipeline on the promote issue. Step 12 gains "pin the new release".
+In `docs/releasing.md`: step 7 asks for the five verdict lines on the promote
+issue; step 12 pins the new release, on the next open batch, because the
+release branch may not change `ci/upgrade-matrix.yml`; step 2 checks that the
+pin is there before the audit freezes the batch.
 
 What a person still does, because the matrix cannot:
 
 - deploy the *published* preview digest from GHCR, signature checks
   included. The matrix tests the merge request's build, before publication;
 - anything on a router or a host: pasting the setup block, host scripts;
-- look at it in a browser, the upgrade notice included;
-- upgrade by hand whenever a cell stood on an earlier run that predates a
-  change they are unsure of, or a release adds a step the list cannot run.
+- look at it in a browser. The upgrade notice shows only after an upgrade,
+  so a fresh preview does not show it; `upgraded-from` checks what it is
+  made from.
 
 ## Risks
 
@@ -211,7 +246,7 @@ What the specification below leaves open, as built:
 
 | What | Name |
 |---|---|
-| Plan and pins | `ci/upgrade-matrix.yml`: `window`, `pins`, `steps`, `errors`; the file explains its fields. A pin is one line, `- {version: vX.Y.Z, digest: "sha256:..."}`, because the readiness check reads it by pattern |
+| Plan and pins | `ci/upgrade-matrix.yml`: `window`, `pins`, `unpublished`, `steps`, `errors`; the file explains its fields. A pin is one line, `- {version: vX.Y.Z, digest: "sha256:..."}`, and an unpublished release `- {version: vX.Y.Z, reason: "..."}`, because the readiness check reads them by pattern |
 | Pin script | `scripts/upgrade-matrix-pin.sh <tag> <sha256:digest>`, with `CI_REGISTRY_IMAGE` set; prints the line, writes nothing |
 | Cell | `scripts/upgrade-cell.sh <slot> <shape>` from the repository root; needs `image.tar`, the release tags and `CI_REGISTRY_IMAGE`. `UPGRADE_CELL_TIMEOUT` is the limit in seconds (480) |
 | Checks | `scripts/upgrade-cell-checks.py`, run by the cell; one function per check name |
@@ -227,8 +262,8 @@ What the specification below leaves open, as built:
 
 **Pins and plan**
 
-1. `ci/upgrade-matrix.yml` holds the window size (3), the pins, the operator
-   steps and the expected ERROR lines. The number 3 appears nowhere else; a
+1. `ci/upgrade-matrix.yml` holds the window size (3), the pins, the
+   unpublished releases, the operator steps and the expected ERROR lines. The number 3 appears nowhere else; a
    test fails when the CI job list and the file disagree on the cells.
 2. The cells are exactly: `install` for all three slots, `compose` and
    `postgres` for `latest`.
@@ -239,9 +274,14 @@ What the specification below leaves open, as built:
    whose revision label is not the tag's commit. It prints one pin line and
    changes nothing else.
 5. The readiness check for `preview` fails, naming the tag and the pin
-   command, when any of the three newest stable tags has no pin.
+   command, when any of the three newest stable tags has no pin. A tag
+   listed as unpublished is passed over for the next older one, and its
+   reason is printed. An empty reason, or a tag both pinned and unpublished,
+   is refused.
 6. A cell pulls the old image only as `<registry image>@sha256:<pin>`, and
-   fails if that image's version label is not the pinned version.
+   fails if that image's version label is not the pinned version. The images
+   it runs beside MikroView are pinned by the digest
+   `supply-chain/pins-policy.json` records.
 
 **A cell**
 
@@ -255,7 +295,7 @@ What the specification below leaves open, as built:
 10. An operator step runs only if it is listed for a release after the old
     one and up to the candidate, for this shape. A listed step or expected
     ERROR line whose `docs/upgrades.md` heading does not exist fails the
-    cell at step `steps`.
+    cell at step `steps`. A step is given no input.
 11. The seeded credentials are the fixture placeholders; the second-factor
     secret is not written to any artefact or log line.
 
@@ -287,7 +327,9 @@ What the specification below leaves open, as built:
 22. `ingest`: a syslog line sent after the update from the enrolled router
     is accepted.
 23. `errors`: the candidate's log has no line at level ERROR other than
-    listed expected ones. The old release's log is not checked.
+    listed expected ones, and no warning that something kept could not be
+    read ("A store that could not be read"). The old release's log is not
+    checked.
 24. `config` (`compose` only): the candidate starts on the old release's
     example config unchanged, and `GET /api/config/upgrade` answers.
 
@@ -317,4 +359,4 @@ What the specification below leaves open, as built:
 
 31. `docs/upgrades.md`, "How this is tested", says what the matrix adds and
     no longer says the gate never boots an old image.
-32. `docs/releasing.md` changes only as the owner accepts under "Step 7".
+32. `docs/releasing.md` changes only as the owner decided under "Step 7".

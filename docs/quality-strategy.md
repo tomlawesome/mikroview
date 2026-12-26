@@ -218,8 +218,9 @@ What lives where:
 - `scripts/record-upgrade-fixture.sh [--postgres] <version>` -- the other
   half: boots the released image, drives
   `scripts/upgrade-fixture-session.py` against its own API, and keeps
-  either the data directory (a tarball) or a `pg_dump`. Booting an old
-  image happens here and nowhere else in the gate.
+  either the data directory (a tarball) or a `pg_dump`. The only other
+  place in the gate that boots an old image is the five `gate:upgrade:*`
+  cells (`scripts/upgrade-cell.sh`), on a merge request into `preview`.
 - `record:upgrade-fixture` in `.gitlab-ci.yml` -- runs both of those on
   every `v*` tag, against the digest that tag's own pipeline built,
   signed and published to the GitLab registry (#1472; the script's
