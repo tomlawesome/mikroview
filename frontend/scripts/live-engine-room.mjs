@@ -95,7 +95,9 @@ check(
 // by a visible top border (owner ratified, 2026-08-31): that line is what
 // makes the stacked boxes read as one card. Asserted on what is drawn -- the
 // computed top border width -- so the log names the pair that ran together
-// (#1774: theme and account).
+// (#1774: theme and account). With a theme, a pack may draw each section as
+// a pane of its own and separate them by a gap instead; then a visible
+// vertical gap between the two boxes counts. Touching with no line fails.
 const dividers = await page.$$eval('.stsection', (els) => {
   // A divider belongs between two sections a person sees stacked in one
   // column -- not between the last section of one column and the first of
@@ -128,6 +130,7 @@ const dividers = await page.$$eval('.stsection', (els) => {
       name: name(el),
       above: above ? name(above) : null,
       width: parseFloat(getComputedStyle(el).borderTopWidth) || 0,
+      gap: above ? el.getBoundingClientRect().top - above.getBoundingClientRect().bottom : 0,
     }
   })
 })
@@ -142,8 +145,9 @@ check(
 )
 for (const s of dividers.filter((d) => d.above !== null)) {
   check(
-    s.width > 0,
-    `the "${s.name}" section has a divider above it, separating it from "${s.above}" -- computed top border width is ${s.width}px`,
+    s.width > 0 || (leg && s.gap >= 1),
+    `the "${s.name}" section has a divider above it, separating it from "${s.above}" -- computed top border width is ${s.width}px` +
+      (leg ? `, gap between the two boxes is ${s.gap}px` : ''),
   )
 }
 check(
