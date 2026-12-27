@@ -116,6 +116,10 @@ Diagnosis (2026-12-24): the scenario's wait took a move that had not been drawn 
 
 - 2026-11-26 · 8240f1a6 (!1286, batch-a into dev) · CI pipeline 5594, `gate:scenarios 3/4` (job 67776) · the scenario crashed with `locator.waitFor: Timeout 30000ms exceeded` after its journey checks passed; the retry (job 67827) passed.
 
+## state.svelte.test.ts: "costs about the same to append a handful of events whether the buffer holds hundreds or tens of thousands"
+
+- 2026-12-27 · e74bba8a8 (batch-a into dev MR !1492) · pipeline 8692, `test:frontend` (job 104244) · `expected 401.444356684815 to be less than 25`. `test:frontend:no-pack` passed it on the same commit, and so did the retry (job 104273). The test adds up 40 timings of well under a millisecond, so one pause of about 0.2 s gives this figure, and the log shows heavy CPU throttling. First sighting.
+
 ## live-sign-in-motion.mjs: the sign-in box is visible by 5.5 s after sign-out
 
 - 2026-12-27 · 0600240cd (dev into preview MR !1489) · pipeline 8679, `gate:scenarios 3/4` (job 104134) · `FAIL sign out: the sign-in screen box is visible by 5.5 s (5799 ms)`. The retry on the same commit (job 104173) had it at 4200 ms. First sighting.
