@@ -66,6 +66,10 @@ rewritten.
 
 ### Fixed
 
+- **Docker Compose accepts the shipped `docker-compose.yml` again** (#1827).
+  It stopped with "environment must be a mapping", because that section held
+  only comments. If you set no variables in your own copy, put a `#` in front
+  of its `environment:` line, or take the new file.
 - **Setting up a required sign-in method no longer ends in a sign-out**
   (#1547). If the connection dropped just after the method was turned on,
   the person was sent back to the sign-in page. They now go on into the app.
