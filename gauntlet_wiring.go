@@ -281,7 +281,7 @@ func runTokenSweep(ctx context.Context, g *gate.Gate, log *slog.Logger) {
 // does, so a command never rewrites newer data in this build's older
 // shapes; checking writes nothing.
 func cliRequireKey(log *slog.Logger, cmd string) bool {
-	cfg, err := config.Load(os.Getenv("MIKROVIEW_CONFIG"), nil)
+	cfg, err := config.LoadWithoutSecretFiles(os.Getenv("MIKROVIEW_CONFIG"))
 	if err != nil {
 		// Reported, with the config's own words, by the store opener
 		// that runs next.

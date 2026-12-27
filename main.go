@@ -2753,7 +2753,7 @@ func runValidateConfig(args []string) int {
 // a database dump yields digests nothing can test, and this host yields a
 // pepper with no digests to apply it to.
 func openRecoveryStoreForCLI() (*recoverykeys.RecoveryStore, func(), error) {
-	cfg, err := config.Load(os.Getenv("MIKROVIEW_CONFIG"), nil)
+	cfg, err := config.LoadWithoutSecretFiles(os.Getenv("MIKROVIEW_CONFIG"))
 	if err != nil {
 		return nil, nil, fmt.Errorf("config: %w", err)
 	}
@@ -3320,7 +3320,7 @@ func runHealthcheck(timeout time.Duration) int {
 // authorisation to escalate). CLI is the only route, so it has to work
 // in every deployment shape.
 func openAuthStoreForCLI(cmd string) (*gauntlet.Store, func(), error) {
-	cfg, err := config.Load(os.Getenv("MIKROVIEW_CONFIG"), nil)
+	cfg, err := config.LoadWithoutSecretFiles(os.Getenv("MIKROVIEW_CONFIG"))
 	if err != nil {
 		return nil, nil, fmt.Errorf("config: %w", err)
 	}
