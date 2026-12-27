@@ -120,6 +120,14 @@ Diagnosis (2026-12-24): the scenario's wait took a move that had not been drawn 
 
 - 2026-12-27 · e74bba8a8 (batch-a into dev MR !1492) · pipeline 8692, `test:frontend` (job 104244) · `expected 401.444356684815 to be less than 25`. `test:frontend:no-pack` passed it on the same commit, and so did the retry (job 104273). The test adds up 40 timings of well under a millisecond, so one pause of about 0.2 s gives this figure, and the log shows heavy CPU throttling. First sighting.
 
+## apitypes TestRepoOutputIsCurrent: "go list: timed out after 2m0s"
+
+- 2026-12-27 · bcc90ffe8 (dev into preview MR !1489) · pipeline 8699, `test:go:repo` (job 104330) · same overloaded runner as the LiveTable sighting of this date; pipeline 8692 passed it on the same tree. The retry passed. First sighting.
+
+## flags_holdclear_test.go TestFlagsOnlyWriteClearsAStaleHoldPromptly/note_edit
+
+- 2026-12-27 · bcc90ffe8 (dev into preview MR !1489) · pipeline 8699, `test:go:api` (job 104327) · `flags-only write took 2.204902838s, want well under SaveTimeout (3s)`; same overloaded runner, and pipeline 8692 passed it on the same tree. The retry passed. First sighting.
+
 ## live-sign-in-motion.mjs: the sign-in box is visible by 5.5 s after sign-out
 
 - 2026-12-27 · 0600240cd (dev into preview MR !1489) · pipeline 8679, `gate:scenarios 3/4` (job 104134) · `FAIL sign out: the sign-in screen box is visible by 5.5 s (5799 ms)`. The retry on the same commit (job 104173) had it at 4200 ms. First sighting.
@@ -168,6 +176,7 @@ comparison. The test's own comment records loaded runs measuring 18.3 to 22.5
 against a limit of 18, so the limit is tighter than the spread the author
 already observed.
 
+- 2026-12-27 · bcc90ffe8 (dev into preview MR !1489) · pipeline 8699, `test:frontend:no-pack` (job 104334) · `expected 22.948163691447938 to be less than 18`. The runner's 15-minute load was 43 shortly afterwards, and the job took 1,535 s against 876 s in pipeline 8692, which passed on the same tree. The retry (job 104389) passed. Second sighting.
 - 2026-12-20 · 66f1cc53f (batch-a into dev, MR !1445) · pipeline 7889, `test:frontend:no-pack` (job 94294) · `AssertionError: expected 18.030211461519762 to be less than 18` at `src/components/LiveTable.svelte.test.ts:374`, over by 0.17 per cent. The other 6,253 tests passed. Passed on retry (job 94320) on the same commit. First sighting of this symptom.
 
 ## blocklist_test.go: `TestSearchRangesIsFastAtCap` growth ratio over its limit
