@@ -58,6 +58,7 @@ not stop at the first red job.
 | `gate:scenarios 1/4` … `4/4`                         | the Go tree, `frontend/`, `scripts/`, `.gitlab-ci.yml`, `Makefile`, `live-check.Dockerfile`, `deploy/`, `internal/`, `THIRD-PARTY-NOTICES.md` (#1391) -- own shard's scripts content-hashed, other listed scenarios by name only (#1350) |
 | `gate:image`, `test:container`, `test:postgres`      | the above, plus `Dockerfile` |
 | `test:install-line`                                  | the above, plus `install.sh` (#1242 -- root-level, so none of the other lists' globs see it) |
+| the five `gate:upgrade:*` cells (#1580)              | the above, plus `ci/upgrade-matrix.yml`, `ci/upgrade-steps/`, `VERSION`, `docs/upgrades.md` |
 | the five `test:go:*` chunks, `coverage:go`, `test:frontend` | not covered -- already cheap enough (#1066) |
 
 Each `gate:scenarios` shard's hash is name-aware (#1350): shared inputs
@@ -218,8 +219,9 @@ What lives where:
 - `scripts/record-upgrade-fixture.sh [--postgres] <version>` -- the other
   half: boots the released image, drives
   `scripts/upgrade-fixture-session.py` against its own API, and keeps
-  either the data directory (a tarball) or a `pg_dump`. Booting an old
-  image happens here and nowhere else in the gate.
+  either the data directory (a tarball) or a `pg_dump`. The only other
+  place in the gate that boots an old image is the five `gate:upgrade:*`
+  cells (`scripts/upgrade-cell.sh`), on a merge request into `preview`.
 - `record:upgrade-fixture` in `.gitlab-ci.yml` -- runs both of those on
   every `v*` tag, against the digest that tag's own pipeline built,
   signed and published to the GitLab registry (#1472; the script's

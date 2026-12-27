@@ -25,5 +25,7 @@ extend-select = ["S"]
 "scripts/release-readiness.py" = ["S603", "S607", "S310", "S105"]
 # URL is the script's own https://127.0.0.1 base; the password is an obvious placeholder
 "scripts/upgrade-fixture-session.py" = ["S310", "S105"]
+# fixed `docker` calls with list arguments, no shell; the URL is the cell's own https address
+"scripts/upgrade-cell-checks.py" = ["S603", "S607", "S310"]
 "**/test_*.py" = ["S101"] # test asserts are the assertions
 "**/*_test.py" = ["S101"] # test asserts are the assertions
