@@ -1744,9 +1744,6 @@ export async function session({
     if (isNavigationCancelledFetch(text)) return
     if (isScreenshotStyleRefusal(text)) return
     if (isResizeObserverLoopNotice(text)) return
-    // The own-picture 404 allowance (#1692): a theme asks for the account's own
-    // background picture and none uploaded answers 404. That URL and status only.
-    if (url && /status of 404\b/.test(text) && /\/api\/me\/background(\?|$)/.test(url)) return
     consoleErrors.push(url ? `${text} [${failedUrls.get(url) ?? url}]` : text)
   }
   page.on('pageerror', (e) => record(String(e)))

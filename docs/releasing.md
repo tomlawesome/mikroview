@@ -32,7 +32,9 @@ Words this guide uses:
    from a seeded demo of this version; if the wizard's router commands
    changed, ship the cleanup for what they replace
    ([routeros-setup.md](routeros-setup.md), "Cleaning up an earlier setup").
-   `make release-surfaces` names what is stale.
+   `make release-surfaces` names what is stale. Check that
+   `ci/upgrade-matrix.yml` has a pin for the last release (step 12 adds it);
+   later is too late, because the release branch may not change that file.
 3. Run the pre-release audit on the frozen batch. It leaves
    `.agents/reviews/<date>-vX.Y.Z-record.md` with an `Audited-through:` line
    and its review issue on the first line, and the public review record
@@ -51,25 +53,33 @@ Words this guide uses:
 5. Promote `dev` to `preview`: open the merge request only when the readiness
    check ends "Ready". Its pipeline runs `release_readiness` first, then the
    preview bar (the browser gate, `perf:promotion`, the upgrade-fixture
-   recorder). The owner approves; merge it when the pipeline is green.
+   recorder, the five `gate:upgrade:*` cells). The owner approves; merge it when the pipeline is green.
 6. Check the preview was published. The push pipeline on `preview` must pass
    `publish:image`, `sign:release-digest`, `publish:channel` and
    `publish:ghcr`, which puts `preview-<short sha>` (and `preview`) on GHCR,
    signed; then GitHub's `publish-from-gitlab` run must verify that GHCR
    digest and attest it. Link both runs on the promote issue.
 7. Try the preview. Deploy that digest the way an operator would
-   ([install.md](install.md)), upgrade to it from the last release
-   ([upgrades.md](upgrades.md)), and do every operator step named on the
-   promote issue (host scripts, config, secrets). Record what you saw on the
-   promote issue. Only the owner waives this step.
+   ([install.md](install.md)), do every operator step named on the promote
+   issue (router, host scripts, config, secrets), and check it in a browser.
+   Upgrading from earlier releases is not done by hand: the five
+   `gate:upgrade:*` cells of step 5's pipeline did it
+   ([upgrade-matrix](decisions/upgrade-matrix.md)). Copy their
+   `upgrade-cell PASS` lines to the promote issue, with what you saw. Only
+   the owner waives this step.
 8. Run the readiness check for `main` on `preview`, then promote `preview` to
    `main`. The merge request changes no file: `main` gets exactly the files
    tested on `preview`. Its reviewer checks the changelog section against the
    issues merged since the last release. The owner approves; merge it when the
    pipeline is green.
-9. Tag the release, only on the owner's explicit instruction for this
-   release: `git tag vX.Y.Z <main's merge commit>` and
-   `git push gitlab vX.Y.Z`. The tag pipeline checks the tag equals
+9. Press the release button, which is the owner's explicit instruction for
+   this release: Build > Pipelines > the newest pipeline on `main` > stage
+   `release` > play `release:version`. It checks that `VERSION` is a new
+   version above the newest tag and that the commit is `main`'s tip. Then
+   `release:gitlab` starts by itself, checks again, and makes the tag
+   `vX.Y.Z` and the GitLab release. If either job refuses, see
+   [When the release button refuses](#when-the-release-button-refuses).
+   The tag pipeline checks the tag equals
    `v<VERSION>` and the binary reports it (`release:check-version`), then
    publishes and signs, pushes the signed digest to GHCR as `vX.Y.Z`
    (moving `latest` when it is the highest release; `publish:ghcr`), and
@@ -85,11 +95,41 @@ Words this guide uses:
     prints.
 12. Back-merge `main` into `dev` by merge request (`main` -> `preview` is
     refused; the next `dev` -> `preview` carries it). Without it the next
-    promotion fails the readiness check. Then, on a new `release/vX.Y.Z`
-    branch, replace the record's `after-merge` lines with their evidence and
-    sign it again, and close the promote issue and the milestone.
+    promotion fails the readiness check. On the next open batch, pin the
+    release: `scripts/upgrade-matrix-pin.sh vX.Y.Z <digest>`, with the digest
+    the tag pipeline signed, prints the line for `pins:` in
+    `ci/upgrade-matrix.yml`. If its image was never published or signed, name
+    it under `unpublished:` there, with the reason. Then, on a new
+    `release/vX.Y.Z` branch, replace the record's `after-merge` lines with
+    their evidence and sign it again, and close the promote issue and the
+    milestone.
 
 The rest of this guide says what is checked for you and what is not.
+
+## When the release button refuses
+
+The job's log has a line starting `release-tag-check:` that says what is wrong
+and what to do. No tag has been made, unless the line says the tag exists.
+
+- **`VERSION` is malformed, or not above the newest tag.** Correct `VERSION`
+  on `dev`, promote it to `main`, and press the button on the new pipeline.
+- **The commit is not the tip of `main`.** `main` has moved on. Use the newest
+  pipeline on `main`.
+- **The remote could not be read.** Press `release:version` again: it changes
+  nothing, so it is always safe to repeat. Once it passes, retry
+  `release:gitlab`: it failed the first time, and may not restart by itself.
+- **The tag already exists.** The version is released. Do not press again; if
+  its tag pipeline failed, re-run that pipeline.
+- **`release:gitlab` says there is no tag to make.** `release:version` refused;
+  read its log. After a later press passes, retry `release:gitlab`.
+- **`release:gitlab` passed its checks but failed to make the release.** Look
+  for the tag under Code > Tags. If it is not there, the account that pressed
+  may not be allowed to create `v*` tags (Settings > Repository > Protected
+  tags); fix that and retry `release:gitlab`. If it is there, the release is
+  real and its pipeline has started: do not press again. Add the missing page
+  with Deploy > Releases > New release, choosing the existing tag.
+
+There is no play button for an account that may not merge into `main`.
 
 ## The readiness check
 
@@ -194,10 +234,11 @@ These stay manual. The record names each one's evidence:
 - Approving the promotion merge requests into `preview` and `main` (steps 5
   and 8): the owner.
 - Trying the preview (step 7): the release agent; only the owner waives it.
+  The upgrade itself is the `gate:upgrade:*` cells' to check.
 - Checking the changelog against the merged issues (step 8): the `main` merge
   request's reviewer.
-- Making the tag (step 9): the owner, or the release agent on the owner's
-  explicit instruction for that release.
+- Pressing the release button (step 9): the owner. The press is the explicit
+  instruction for that release, and the tag is made as the person who pressed.
 - The countersignature (step 10): the owner.
 - The GitHub side (steps 6 and 9): the release agent reads the runs. The
   mirror, the GitHub secrets and the registry cleanup policy are the owner's

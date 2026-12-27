@@ -50,7 +50,18 @@
 #      broken in those ways still passes this check. The ok line must say the
 #      promote issue is there and that the release-record job checks the rest,
 #      not that the record is complete or signed.
-#   8. The last section reads .gitlab-ci.yml: the shared release-record include
+#   8. Check 13 (upgrade-pins) asks, only when ci/upgrade-matrix.yml lists a tag
+#      as unpublished:
+#        registry/repositories          -> [{"id","name","path",...}]; the
+#                                          release images are in the one with
+#                                          an empty name (docs/decisions/
+#                                          upgrade-matrix.md, point 5)
+#        registry/repositories/<id>/tags/<tag>
+#                                       -> 200 when the image exists, 404 when
+#                                          it does not
+#      The Ready line's list is `waived: ...` first, then
+#      `unpublished: <tag> (<reason>)`.
+#   9. The last section reads .gitlab-ci.yml: the shared release-record include
 #      is there, and its `ref:` and its input `sha` are the same commit.
 #
 # Not covered here: the .gitlab-ci.yml wiring test of the release_readiness job
@@ -122,12 +133,19 @@ apilog() { grep "/api/v4/" "$STUB/log"; true; }   # GitLab requests only (go.dev
 API="http://127.0.0.1:$PORT/api/v4"
 
 PID=42
+# The project's image repositories, as GitLab lists them: the release images are
+# in the one without a name, and it is not the first.
+REG_OTHER='{"id":31,"name":"live-check","path":"ai/mikroview/live-check","project_id":42,"location":"registry.example.org/ai/mikroview/live-check"}'
+REG_ROOT='{"id":30,"name":"","path":"ai/mikroview","project_id":42,"location":"registry.example.org/ai/mikroview"}'
+reg_tag() {  # reg_tag <repository id> <tag> <status>: what the stub answers for one tag
+  REG_TAGS="$REG_TAGS \"/api/v4/projects/$PID/registry/repositories/$1/tags/$2\":{\"status\":$3,\"body\":{\"name\":\"$2\"}},"; }
 reset_stub() {
   PID=42
   ISSUE_STATUS=200; ISSUE_BODY='{"iid":1426,"state":"closed"}'
   MS_BODY='[{"id":7,"title":"v'"$V"'"}]'
   ISSUES_BODY='[{"iid":1500,"state":"opened"}]'
   PIPE_STATUS=200; PIPE_BODY='[{"id":9,"status":"success","web_url":"http://gl.example.org/p/9"}]'
+  REG_STATUS=200; REG_BODY="[$REG_OTHER,$REG_ROOT]"; REG_TAGS=""
   GO_STATUS=200; GO_BODY='[{"version":"go1.27.4","stable":true},{"version":"go1.26.9","stable":true}]'
 }
 write_routes() {
@@ -137,6 +155,8 @@ write_routes() {
  "/api/v4/projects/$PID/milestones":{"status":200,"body":$MS_BODY},
  "/api/v4/projects/$PID/issues":{"status":200,"body":$ISSUES_BODY},
  "/api/v4/projects/$PID/pipelines":{"status":$PIPE_STATUS,"body":$PIPE_BODY},
+ "/api/v4/projects/$PID/registry/repositories":{"status":$REG_STATUS,"body":$REG_BODY},
+$REG_TAGS
  "/dl/":{"status":$GO_STATUS,"body":$GO_BODY}}
 EOF
 }
@@ -168,6 +188,13 @@ guide_n() {  # guide_n <count>: a guide whose short list has <count> steps
   { printf '# Guide\n\n## What you do, in short\n\n'
     for i in $(seq 1 "$1"); do printf '%s. Step text.\n' "$i"; done
     printf '\n## Later section\n\n99. Not a step.\n'; } | set_file docs/releasing.md
+}
+
+pins_file() {  # pins_file <window> <tags...>: ci/upgrade-matrix.yml with a pin for each
+  { printf 'window: %s\npins:\n' "$1"; shift
+    for t in "$@"; do printf '  - {version: %s, digest: "sha256:%064d"}\n' "$t" 7; done
+    [ -z "${UNPUB:-}" ] || printf 'unpublished:\n  - {version: %s, reason: "%s"}\n' "$UNPUB" "$WHYNOT"
+    printf 'steps: []\nerrors: []\n'; } | set_file ci/upgrade-matrix.yml
 }
 
 good_record() {  # good_record [steps]
@@ -210,6 +237,9 @@ new() {  # new <preview|main> ; knobs: VER, TAGS, REMOTE_NAME
   printf '%s' "$GUIDE" | set_file docs/releasing.md
   printf '#!/bin/sh\n[ -f VERSION ] || { echo "FAIL: not run from the repository root"; exit 1; }\nexit 0\n' | set_file scripts/check-release-surfaces.sh
   echo readme | set_file README.md
+  # This version and the next too: some cases tag them, about something else.
+  # shellcheck disable=SC2086 # a list of tags
+  pins_file 2 ${TAGS-v1.2.2} "v$V" v1.2.4
   git -C "$WORK" add -A && git -C "$WORK" commit -q -m base
   for t in ${TAGS-v1.2.2}; do git -C "$WORK" tag "$t"; done
   git -C "$WORK" push -q "$REMOTE" HEAD:main HEAD:preview
@@ -247,15 +277,15 @@ run_rr() {  # run_rr [args...]; default args come from the leg
   ERR="$(cat "$TMP/err")"
 }
 
-IDS="source-tip contains-target version tag-free changelog release-surfaces release-audit review-issue milestone source-pipeline go-toolchain release-record"
+IDS="source-tip contains-target version tag-free changelog release-surfaces release-audit review-issue milestone source-pipeline go-toolchain release-record upgrade-pins"
 failline() { grep -m1 "^FAIL: $1: " <<<"$OUT"; }
 okcount() { grep -c '^ok: ' <<<"$OUT"; }
 has_fail() { [ -n "$(failline "$1")" ]; }
 has_ok() { grep -q "^ok: $1: " <<<"$OUT"; }
 fails_in_block() { grep -c '^  FAIL: ' <<<"$OUT"; }
-only_fail() {  # only_fail <id>: the one check that failed, 11 others ok, exit 1
-  [ "$RC" = 1 ] && [ "$(okcount)" = 11 ] && has_fail "$1" \
-    && has "$OUT" "release-readiness: 1 of 12 checks failed:" \
+only_fail() {  # only_fail <id>: the one check that failed, 12 others ok, exit 1
+  [ "$RC" = 1 ] && [ "$(okcount)" = 12 ] && has_fail "$1" \
+    && has "$OUT" "release-readiness: 1 of 13 checks failed:" \
     && has "$OUT" "  $(failline "$1")" && ! has "$OUT" "Ready ("
 }
 
@@ -267,8 +297,8 @@ for leg in preview main; do
   new $leg; run_rr
   chk "$leg leg: all pass, exit 0" eq "$RC" 0
   chk "$leg leg: header line" has "$OUT" "release-readiness: target $T, source $SRC at $(head12), version 1.2.3"
-  chk "$leg leg: Ready summary" has "$OUT" "release-readiness: Ready (12 of 12 checks passed)"
-  chk "$leg leg: twelve ok lines in spec order" eq "$(sed -nE 's/^ok: ([a-z0-9-]+):.*/\1/p' <<<"$OUT" | tr '\n' ' ')" "$IDS "
+  chk "$leg leg: Ready summary" has "$OUT" "release-readiness: Ready (13 of 13 checks passed)"
+  chk "$leg leg: thirteen ok lines in spec order" eq "$(sed -nE 's/^ok: ([a-z0-9-]+):.*/\1/p' <<<"$OUT" | tr '\n' ' ')" "$IDS "
   chk "$leg leg: no FAIL line" hasnt "$OUT" "FAIL:"
   for id in $IDS; do chk "$leg leg: ok line for $id" has_ok "$id"; done
 done
@@ -365,7 +395,7 @@ new preview; add_tag v1.2.3; run_rr
 chk "4 tag-free: existing tag fails" eq "$(failline tag-free)" "FAIL: tag-free: tag v1.2.3 already exists -- this version is released; bump VERSION for a new release"
 chk "4 tag-free: exit 1 (version fails too: not above its own tag)" eq "$RC" 1
 chk "4 tag-free: version also fails" has_fail version
-chk "4 tag-free: two checks fail" has "$OUT" "release-readiness: 2 of 12 checks failed:"
+chk "4 tag-free: two checks fail" has "$OUT" "release-readiness: 2 of 13 checks failed:"
 
 # ------------------------------------------------------------------ 5 changelog
 FIX5=" -- rename '## [Unreleased]' to '## [1.2.3] - YYYY-MM-DD' and add an empty '## [Unreleased]' above it, on the release branch (docs/releasing.md step 4)"
@@ -407,7 +437,7 @@ commit_push surfaces; run_rr
 chk "6 release-surfaces: one failure" glob "$(failline release-surfaces)" "FAIL: release-surfaces: 1 surface check(s) failed: *one$FIX6"
 new preview; git -C "$WORK" rm -q scripts/check-release-surfaces.sh; commit_push "no surfaces script"; run_rr
 chk "6 release-surfaces: missing script is could not run" glob "$(failline release-surfaces)" "FAIL: release-surfaces: could not run:*"
-chk "6 release-surfaces: missing script does not stop the run (11 others ran)" eq "$(( $(okcount) + $(grep -c '^FAIL: ' <<<"$OUT") ))" 12
+chk "6 release-surfaces: missing script does not stop the run (12 others ran)" eq "$(( $(okcount) + $(grep -c '^FAIL: ' <<<"$OUT") ))" 13
 
 # ------------------------------------------------------------- 7 release-audit
 FIX7=" -- the pre-release audit for v1.2.3 must land on dev with its record before promoting (docs/releasing.md step 3)"
@@ -441,7 +471,7 @@ new preview; TOKEN_ENV=(); run_rr
 chk "8 review-issue: no token, exact message" eq "$(failline review-issue)" "FAIL: review-issue: could not run: no GitLab token -- set GITLAB_TOKEN to a read_api token (CI: CI_REUSE_TOKEN)"
 new preview; ISSUE_STATUS=500; ISSUE_BODY='{"message":"boom"}'; run_rr
 chk "8 review-issue: API error is could not run" glob "$(failline review-issue)" "FAIL: review-issue: could not run: *"
-chk "8 review-issue: API error, other 11 checks still ran" eq "$(( $(okcount) + $(grep -c '^FAIL: ' <<<"$OUT") ))" 12
+chk "8 review-issue: API error, other 12 checks still ran" eq "$(( $(okcount) + $(grep -c '^FAIL: ' <<<"$OUT") ))" 13
 
 # ------------------------------------------------ audit waiver (checks 7 and 8)
 WAIVE='/^promote-issue:/a audit-waived-for: v1.2.3'
@@ -451,7 +481,7 @@ chk "waiver: no audit record, run exits 0" eq "$RC" 0
 chk "waiver: release-audit prints WAIVED" has "$OUT" "WAIVED: release-audit: "
 chk "waiver: review-issue prints WAIVED" has "$OUT" "WAIVED: review-issue: "
 chk "waiver: no FAIL line" hasnt "$OUT" "FAIL:"
-chk "waiver: summary names both and the reduced count" has "$OUT" "release-readiness: Ready (10 of 12 checks passed, waived: release-audit, review-issue)"
+chk "waiver: summary names both and the reduced count" has "$OUT" "release-readiness: Ready (11 of 13 checks passed, waived: release-audit, review-issue)"
 # The API assertion needs the audit record left in place: with it deleted,
 # check 8 fails before it would call the API, so it would pass either way.
 new preview; rec_commit "$WAIVE"; run_rr
@@ -483,7 +513,7 @@ chk "waiver: the audit checks stay waived" has "$OUT" "WAIVED: release-audit: "
 new preview; TOKEN_ENV=(); run_rr
 chk "token: missing token exits 1" eq "$RC" 1
 for id in review-issue milestone source-pipeline; do chk "token: missing token fails $id as could not run" glob "$(failline $id)" "FAIL: $id: could not run:*"; done
-chk "token: only the three API checks fail" has "$OUT" "release-readiness: 3 of 12 checks failed:"
+chk "token: only the three API checks fail" has "$OUT" "release-readiness: 3 of 13 checks failed:"
 chk "token: no API request is sent without a token" eq "$(apilog | wc -l | tr -d ' ')" 0
 new preview; TOKEN_ENV=(GITLAB_TOKEN=tok-gl-AAAA CI_REUSE_TOKEN=tok-reuse-BBBB); run_rr
 chk "token: CI_REUSE_TOKEN wins over GITLAB_TOKEN" eq "$(apilog | cut -f2 | sort -u | tr '\n' ' ')" "tok-reuse-BBBB "
@@ -551,8 +581,8 @@ for leg in preview main; do
   chk "10 source-pipeline: --in-source-pipeline, a SKIP does not fail the run ($leg leg, #1581)" eq "$RC" 0
   chk "10 source-pipeline: --in-source-pipeline, no FAIL line ($leg leg, #1581)" hasnt "$OUT" "FAIL:"
   chk "10 source-pipeline: --in-source-pipeline, no ok line for it ($leg leg, #1581)" eq "$(grep -c '^ok: source-pipeline:' <<<"$OUT")" 0
-  chk "10 source-pipeline: --in-source-pipeline, the other checks still run ($leg leg, #1581)" eq "$(sed -nE 's/^ok: ([a-z0-9-]+):.*/\1/p' <<<"$OUT" | tr '\n' ' ')" "source-tip contains-target version tag-free changelog release-surfaces release-audit review-issue milestone go-toolchain release-record "
-  chk "10 source-pipeline: --in-source-pipeline, the Ready line counts the skip ($leg leg, #1581)" has "$OUT" "release-readiness: Ready (11 of 12 checks passed, 1 skipped)"
+  chk "10 source-pipeline: --in-source-pipeline, the other checks still run ($leg leg, #1581)" eq "$(sed -nE 's/^ok: ([a-z0-9-]+):.*/\1/p' <<<"$OUT" | tr '\n' ' ')" "source-tip contains-target version tag-free changelog release-surfaces release-audit review-issue milestone go-toolchain release-record upgrade-pins "
+  chk "10 source-pipeline: --in-source-pipeline, the Ready line counts the skip ($leg leg, #1581)" has "$OUT" "release-readiness: Ready (12 of 13 checks passed, 1 skipped)"
   chk "10 source-pipeline: --in-source-pipeline, the API checks still ask the API ($leg leg, #1581)" has "$(cat "$STUB/log")" "/issues/1426"
 done
 new preview; PIPE_BODY='[{"id":9,"status":"failed","web_url":"http://gl.example.org/p/9"}]'; run_rr --target preview --remote "$REMOTE" --in-source-pipeline
@@ -614,6 +644,61 @@ chk "12 release-record: a missing step line is the shared job's to refuse" has_o
 new preview; RC_TRAILER=""; rec_commit "$HARMLESS"; run_rr
 chk "12 release-record: an unsigned record is the shared job's to refuse" has_ok release-record
 
+# ------------------------------------------------------------ 13 upgrade-pins (#1580)
+# scripts/upgrade-matrix.test.sh has the window and the newest-tags rule; here
+# is what a pin line may look like, and that the check never passes unread.
+for leg in preview main; do
+  TAGS="v1.2.1 v1.2.2" new "$leg"; pins_file 2 v1.2.2; commit_push "one pin gone"; run_rr
+  chk "13 upgrade-pins ($leg leg): names the tag with no pin and the script" glob "$(failline upgrade-pins)" "FAIL: upgrade-pins: no pinned image for v1.2.1, * -- *scripts/upgrade-matrix-pin.sh*"
+done
+new preview; pins_file 1 v1.2.2; sed -E 's/0{50}//' "$WORK/ci/upgrade-matrix.yml" >"$TMP/short"; set_file ci/upgrade-matrix.yml <"$TMP/short"; commit_push "short digest"; run_rr
+chk "13 upgrade-pins: a digest that is not 64 hex digits is no pin" glob "$(failline upgrade-pins)" "FAIL: upgrade-pins: no pinned image for v1.2.2, *"
+new preview; pins_file 1 v1.2.2; sed 's/  - {/  # - {/' "$WORK/ci/upgrade-matrix.yml" >"$TMP/off"; set_file ci/upgrade-matrix.yml <"$TMP/off"; commit_push "pin commented out"; run_rr
+chk "13 upgrade-pins: a pin in a comment is no pin" glob "$(failline upgrade-pins)" "FAIL: upgrade-pins: no pinned image for v1.2.2, *"
+new preview; pins_file three v1.2.2; commit_push "no window"; run_rr
+chk "13 upgrade-pins: no readable window fails, it is not taken as none" glob "$(failline upgrade-pins)" "FAIL: upgrade-pins: could not run: *window*"
+
+# A tag listed as unpublished is believed only when the project's own registry
+# says its image is not there: a release operators can pull would go untested.
+WHYNOT="the release job failed before it signed"
+new_unpub() {  # new_unpub <leg>: v1.2.1 has no image, v1.2.0 takes its place
+  TAGS="v1.2.0 v1.2.1 v1.2.2" new "$1"; UNPUB=v1.2.1 pins_file 2 v1.2.2 v1.2.0; commit_push "one unpublished"; }
+for leg in preview main; do
+  new_unpub "$leg"; run_rr
+  chk "13 upgrade-pins ($leg leg): an unpublished tag with no image is accepted, exit 0" eq "$RC" 0
+  chk "13 upgrade-pins ($leg leg): the next older release takes its place, and the reason is printed" glob "$(grep -m1 '^ok: upgrade-pins: ' <<<"$OUT")" "ok: upgrade-pins: *v1.2.2, v1.2.0*v1.2.1*$WHYNOT*"
+  chk "13 upgrade-pins ($leg leg): the Ready line names the skipped tag and its reason" has "$OUT" "release-readiness: Ready (13 of 13 checks passed, unpublished: v1.2.1 ($WHYNOT))"
+  chk "13 upgrade-pins ($leg leg): the project's own repository was asked for that tag, with the token" glob "$(apilog | grep '/tags/')" "*/projects/42/registry/repositories/30/tags/v1.2.1?*	tok-gl-SECRET1234"
+done
+new_unpub preview; rec_commit "$WAIVE"; no_audit; run_rr
+chk "13 upgrade-pins: a waived check and a skipped tag are both on the Ready line" has "$OUT" "release-readiness: Ready (11 of 13 checks passed, waived: release-audit, review-issue, unpublished: v1.2.1 ($WHYNOT))"
+new_unpub preview; reg_tag 31 v1.2.1 200; run_rr
+chk "13 upgrade-pins: an image of that tag in another repository of the project does not count" has_ok upgrade-pins
+chk "13 upgrade-pins: ... and the project's own repository was asked" has "$(apilog)" "/registry/repositories/30/tags/v1.2.1"
+new_unpub preview; reg_tag 30 v1.2.1 200; run_rr
+chk "13 upgrade-pins: an unpublished tag whose image exists is refused, by name" glob "$(failline upgrade-pins)" "FAIL: upgrade-pins: *v1.2.1*registry*"
+chk "13 upgrade-pins: ... and only that fails" only_fail upgrade-pins
+TAGS="v1.2.0 v1.2.1 v1.2.2" new preview; UNPUB=v1.2.0 pins_file 1 v1.2.2; commit_push "an old one unpublished"; reg_tag 30 v1.2.0 200; run_rr
+chk "13 upgrade-pins: so is one older than the window" glob "$(failline upgrade-pins)" "FAIL: upgrade-pins: *v1.2.0*registry*"
+TAGS="v1.2.0 v1.2.1 v1.2.2" new preview; UNPUB=v1.2.1 pins_file 2 v1.2.2; commit_push "no pin for the next one"; run_rr
+chk "13 upgrade-pins: the next older release without a pin is asked for, the reason is printed" glob "$(failline upgrade-pins)" "FAIL: upgrade-pins: no pinned image for v1.2.0,*v1.2.1*$WHYNOT*"
+chk "13 upgrade-pins: ... after the registry was asked" has "$(apilog)" "/registry/repositories/30/tags/v1.2.1"
+# cannot be read: never taken as "not there"
+unread() { chk "13 upgrade-pins: $1: could not run" glob "$(failline upgrade-pins)" "FAIL: upgrade-pins: could not run: ?*"; }
+for st in 401 403 404 500; do
+  new_unpub preview; REG_STATUS=$st; REG_BODY='{"message":"no"}'; run_rr; unread "the list of repositories answered with $st"
+done
+for st in 403 500; do
+  new_unpub preview; reg_tag 30 v1.2.1 $st; run_rr; unread "the tag answered with $st"
+done
+new_unpub preview; REG_BODY="[$REG_OTHER]"; run_rr; unread "the project's own repository is not in the list"
+new_unpub preview; REG_BODY='[]'; run_rr; unread "a list with no repository"
+new_unpub preview; TOKEN_ENV=(); run_rr; unread "no token"
+new_unpub preview; API_URL="http://127.0.0.1:1/api/v4"; run_rr; unread "no answer at all"
+API_URL=""
+new preview; run_rr
+chk "13 upgrade-pins: with no tag listed the registry is not asked" hasnt "$(apilog)" "/registry/"
+
 # ---------------------------------------------------- several fail, all reported
 new preview
 add_tag v1.2.4
@@ -623,12 +708,12 @@ PIPE_BODY='[{"id":9,"status":"failed","web_url":"http://gl.example.org/p/9"}]'
 GO_BODY='[{"version":"go1.27.5","stable":true}]'
 run_rr
 chk "several: exit 1" eq "$RC" 1
-chk "several: five of twelve failed" has "$OUT" "release-readiness: 5 of 12 checks failed:"
+chk "several: five of thirteen failed" has "$OUT" "release-readiness: 5 of 13 checks failed:"
 for id in version changelog review-issue source-pipeline go-toolchain; do
   chk "several: $id reported in the closing block" has "$OUT" "  $(failline $id)"
 done
 chk "several: closing block has exactly five lines" eq "$(fails_in_block)" 5
-chk "several: seven others still ran and passed" eq "$(okcount)" 7
+chk "several: eight others still ran and passed" eq "$(okcount)" 8
 chk "several: closing block is in check order" eq "$(grep '^  FAIL: ' <<<"$OUT" | sed -E 's/^  FAIL: ([a-z0-9-]+):.*/\1/' | tr '\n' ' ')" "version changelog review-issue source-pipeline go-toolchain "
 chk "several: no Ready line" hasnt "$OUT" "Ready ("
 chk "several: header line present" has "$OUT" "release-readiness: target preview, source dev at $(head12), version 1.2.3"
@@ -638,8 +723,8 @@ chk "several: the block comes after the per-check lines" eq "$(grep -n 'checks f
 new preview; API_URL="http://127.0.0.1:1/api/v4"; run_rr
 chk "cannot run: API unreachable, exit 1" eq "$RC" 1
 for id in review-issue milestone source-pipeline; do chk "cannot run: $id says could not run" glob "$(failline $id)" "FAIL: $id: could not run: *"; done
-chk "cannot run: the nine other checks still ran and passed" eq "$(okcount)" 9
-chk "cannot run: three failed" has "$OUT" "release-readiness: 3 of 12 checks failed:"
+chk "cannot run: the ten other checks still ran and passed" eq "$(okcount)" 10
+chk "cannot run: three failed" has "$OUT" "release-readiness: 3 of 13 checks failed:"
 API_URL=""
 
 # ------------------------------------------------- CI wiring (spec, last section)

@@ -445,5 +445,16 @@ recording and the tests read it from there until someone commits it.
 That keeps the next change tested against the release that just
 shipped, with nothing to remember.
 
-The gate never boots an old image; that happens once, when the
-recording is made.
+Recordings prove that old data opens. They do not prove that an old
+*installation* updates, so before a release the **upgrade matrix** does
+that for real: on the merge request that promotes `dev` to `preview`, CI
+installs an older release the way its own documentation said to, signs
+in, adds a viewer, a token, a router and some traffic, then runs the
+documented update to the new build on the same storage. It does this
+from each of the last three releases with `install.sh`, and from the
+newest one with the Compose file and on Postgres. Afterwards both
+accounts must sign in, everything must read back, the certificate and
+the key must be the same, a new line from the router must arrive, and
+the log must have no error that this page does not announce. Any cell
+that fails, or cannot run, blocks the release. Going back is not tested:
+there is no downgrade (see "Going back" above).
