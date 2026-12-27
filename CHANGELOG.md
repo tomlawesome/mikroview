@@ -16,6 +16,8 @@ rewritten.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-27
+
 ### Added
 
 - **Notification and sign-in secrets can be read from files** (#1809). Name a
