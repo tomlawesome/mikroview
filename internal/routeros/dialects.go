@@ -53,6 +53,7 @@ var Rows = []Row{ //nolint:dupl // TestRowsMatchTheContract copies this table on
 	{From: "7.25", To: "7.25", Dialect: "a", VerifiedBy: "exercised on CHR 7.25, 2026-10-26", Note: ""},
 	{From: "7.25.1", To: "7.25.1", Dialect: "a", VerifiedBy: "exercised on CHR 7.25.1, 2026-11-09", Note: ""},
 	{From: "7.25.2", To: "7.25.2", Dialect: "a", VerifiedBy: "exercised on CHR 7.25.2, 2026-11-30", Note: ""},
+	{From: "7.25.3", To: "7.25.3", Dialect: "a", VerifiedBy: "exercised on CHR 7.25.3, 2026-12-27", Note: ""},
 }
 
 // RowFor returns the row whose [From, To] range contains version, and
