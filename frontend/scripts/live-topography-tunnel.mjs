@@ -26,7 +26,7 @@
 // plausible in isolation, and the same interface drawn twice in one
 // scene is the fault this guards.
 
-import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH, dockOut, clickPlace } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -125,7 +125,7 @@ async function waitForTunnelNode() {
 // on this first navigation -- no reload needed to see the tables pushed
 // above.
 await dockOut(page)
-await page.click('.rail-name >> text=Topography')
+await clickPlace(page, 'Topography')
 // Round 49 deleted the lens row; the overlay pills are what is left of
 // it, and they mount with the map's own furniture, so waiting on them
 // is the same "the map is up" signal the lens row used to give.
@@ -214,7 +214,7 @@ check(
 // a reload to see the router's changed answer.
 await page.reload()
 await dockOut(page)
-await page.click('.rail-name >> text=Topography')
+await clickPlace(page, 'Topography')
 await page.waitForSelector('.card[data-card="topography"] [aria-label="Map overlays"]', { timeout: 10000 })
 await waitForSettle(page, '.card[data-card="topography"] .camera')
 await waitForTunnelNode()

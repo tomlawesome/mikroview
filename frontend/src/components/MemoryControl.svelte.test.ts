@@ -4,8 +4,9 @@
 // viewer cannot move the handle and is not told with a lock icon, and
 // the server's refusal is shown in its own words.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/svelte'
+import { tick } from 'svelte'
 
 const setStoreMaxMemory = vi.fn()
 vi.mock('../lib/api', () => ({
@@ -13,7 +14,8 @@ vi.mock('../lib/api', () => ({
 }))
 
 import MemoryControl from './MemoryControl.svelte'
-import { MIB } from '../lib/memory'
+import { MIB, TRACK_X1, ceilingCaption, formatSize, midLabel, midLabelFits, trackX } from '../lib/memory'
+import { themeState } from '../lib/theme.svelte'
 import type { Stats, StoreMemory } from '../lib/types'
 
 
@@ -137,5 +139,162 @@ describe('a viewer', () => {
     expect(text).not.toMatch(/🔒|lock|admin only|read.only|permission/i)
     expect(container.querySelector('[disabled]')).toBeNull()
     expect(container.querySelector('[aria-disabled]')).toBeNull()
+  })
+})
+
+// The middle figure is placed from the width of a character as drawn, not
+// from the app's own 9.5px estimate (spec: mv-memory-label).
+describe('the middle figure and the drawn character width', () => {
+  const ESTIMATE = 9.5 * 0.55
+  const proto = SVGElement.prototype as unknown as Record<string, unknown>
+  const had = Object.getOwnPropertyDescriptor(SVGElement.prototype, 'getComputedTextLength')
+  const savedTheme = themeState.id
+
+  // Length of a text element = characters x width; the width may depend on
+  // the text, so one test can draw two right-hand figures differently.
+  function drawWith(widthFor: (text: string) => number | undefined) {
+    const spy = vi.fn(function (this: SVGElement) {
+      const text = this.textContent ?? ''
+      const w = widthFor(text)
+      return w === undefined ? 0 : text.length * w
+    })
+    Object.defineProperty(SVGElement.prototype, 'getComputedTextLength', {
+      value: spy,
+      configurable: true,
+      writable: true,
+    })
+    return spy
+  }
+
+  afterEach(() => {
+    if (had) Object.defineProperty(SVGElement.prototype, 'getComputedTextLength', had)
+    else delete proto.getComputedTextLength
+    themeState.id = savedTheme
+  })
+
+  function figures(container: HTMLElement) {
+    const all = Array.from(container.querySelectorAll('text[y="46"]'))
+    return {
+      left: all.find((t) => !t.classList.contains('quiet') && t.getAttribute('text-anchor') !== 'end'),
+      mid: all.find((t) => t.classList.contains('quiet')),
+      right: all.find((t) => t.getAttribute('text-anchor') === 'end'),
+    }
+  }
+
+  // The widest character that still leaves the middle figure clear of the
+  // right-hand one, by the same sum as midLabelFits but at width w.
+  function widthLimit(m: StoreMemory): number {
+    const mid = midLabel(m.min, m.max)!
+    const cap = ceilingCaption(m.max, m.hostTotal)
+    return (TRACK_X1 - trackX(mid, m.min, m.max)) / (cap.length + formatSize(mid).length / 2)
+  }
+
+  it('shows the arithmetic: the estimate fits, a wide character does not', () => {
+    expect(midLabelFits(midLabel(mem.min, mem.max)!, mem.min, mem.max, ceilingCaption(mem.max, mem.hostTotal))).toBe(true)
+    expect(widthLimit(mem)).toBeGreaterThan(ESTIMATE)
+    const wide = widthLimit(mem) * 1.5
+    const cap = ceilingCaption(mem.max, mem.hostTotal)
+    const mid = midLabel(mem.min, mem.max)!
+    expect(trackX(mid, mem.min, mem.max) + (formatSize(mid).length * wide) / 2).toBeGreaterThan(TRACK_X1 - cap.length * wide)
+  })
+
+  it('drops the middle figure when the drawn character is wide; the ends stay', async () => {
+    drawWith(() => widthLimit(mem) * 1.5)
+    const { container } = render(MemoryControl, { props: { mem, stats, canEdit: false } })
+    await tick()
+    const f = figures(container)
+    expect(f.mid).toBeUndefined()
+    expect(f.left?.textContent).toBe(formatSize(mem.min))
+    expect(f.right?.textContent).toBe(ceilingCaption(mem.max, mem.hostTotal))
+  })
+
+  it('shows the middle figure when the drawn character is narrow', async () => {
+    drawWith(() => ESTIMATE)
+    const { container } = render(MemoryControl, { props: { mem, stats, canEdit: false } })
+    await tick()
+    const f = figures(container)
+    expect(f.mid?.textContent).toBe(formatSize(midLabel(mem.min, mem.max)!))
+    expect(f.left).toBeTruthy()
+    expect(f.right).toBeTruthy()
+  })
+
+  it('follows a change of drawn width and theme: gone when wide, back when narrow', async () => {
+    let w = ESTIMATE
+    drawWith(() => w)
+    const { container } = render(MemoryControl, { props: { mem, stats, canEdit: false } })
+    await tick()
+    expect(figures(container).mid).toBeTruthy()
+
+    w = widthLimit(mem) * 1.5
+    themeState.id = `${savedTheme}-wide-test`
+    await tick()
+    await tick()
+    expect(figures(container).mid).toBeUndefined()
+
+    w = ESTIMATE
+    themeState.id = savedTheme
+    await tick()
+    await tick()
+    expect(figures(container).mid).toBeTruthy()
+  })
+
+  it('measures again when the right-hand figure changes', async () => {
+    const other: StoreMemory = { ...mem, max: 2048 * MIB }
+    const midOther = midLabel(other.min, other.max)!
+    // Both ranges fit by today's estimate, so only a measurement can tell them apart.
+    expect(midLabelFits(midLabel(mem.min, mem.max)!, mem.min, mem.max, ceilingCaption(mem.max, mem.hostTotal))).toBe(true)
+    expect(midLabelFits(midOther, other.min, other.max, ceilingCaption(other.max, other.hostTotal))).toBe(true)
+
+    const wide = widthLimit(other) * 1.5
+    const otherCaption = ceilingCaption(other.max, other.hostTotal)
+    const spy = drawWith((text) => (text === otherCaption ? wide : ESTIMATE))
+    const view = render(MemoryControl, { props: { mem, stats, canEdit: false } })
+    await tick()
+    expect(figures(view.container).mid).toBeTruthy()
+    const before = spy.mock.calls.length
+
+    await view.rerender({ mem: other })
+    await tick()
+    expect(spy.mock.calls.length).toBeGreaterThan(before)
+    expect(figures(view.container).right?.textContent).toBe(otherCaption)
+    expect(figures(view.container).mid).toBeUndefined()
+  })
+
+  describe('with no usable length, today’s estimate decides', () => {
+    // 174 MiB can be spared above a 32 MiB floor: the estimate hides the middle (#1143).
+    const tight: StoreMemory = { ...mem, min: 32 * MIB, max: 174 * MIB, hostTotal: 1024 * MIB, maxMemory: 64 * MIB }
+
+    it('has sizes where the estimate fits and where it hides', () => {
+      expect(midLabelFits(midLabel(mem.min, mem.max)!, mem.min, mem.max, ceilingCaption(mem.max, mem.hostTotal))).toBe(true)
+      expect(midLabelFits(midLabel(tight.min, tight.max)!, tight.min, tight.max, ceilingCaption(tight.max, tight.hostTotal))).toBe(false)
+    })
+
+    it('no getComputedTextLength at all: shown where it fits, hidden where it does not', async () => {
+      delete proto.getComputedTextLength
+      const a = render(MemoryControl, { props: { mem, stats, canEdit: false } })
+      await tick()
+      expect(figures(a.container).mid).toBeTruthy()
+      a.unmount()
+      const b = render(MemoryControl, { props: { mem: tight, stats, canEdit: false } })
+      await tick()
+      expect(figures(b.container).mid).toBeUndefined()
+      expect(figures(b.container).left).toBeTruthy()
+      expect(figures(b.container).right).toBeTruthy()
+    })
+
+    it('a length of 0: the same answers', async () => {
+      Object.defineProperty(SVGElement.prototype, 'getComputedTextLength', {
+        value: () => 0,
+        configurable: true,
+        writable: true,
+      })
+      const a = render(MemoryControl, { props: { mem, stats, canEdit: false } })
+      await tick()
+      expect(figures(a.container).mid).toBeTruthy()
+      a.unmount()
+      const b = render(MemoryControl, { props: { mem: tight, stats, canEdit: false } })
+      await tick()
+      expect(figures(b.container).mid).toBeUndefined()
+    })
   })
 })

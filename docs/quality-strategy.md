@@ -100,8 +100,9 @@ with the lock, puts the packed files over the locked ones
 (`scripts/pack-override.mjs install`), type checks, runs the skin's app tests
 at the packed commit (`MV_SKIN_REF`) and builds. `scenarios` installs the same
 way, names the quarantined scenarios it skips, and runs `make live-check` with
-`MV_SCENARIOS=pack` and `MV_SHARD=1/1`: the pack's own scenarios only, and a
-run that drives none exits non-zero. Both end with `pack-override.mjs verify`,
+`MV_SCENARIOS=pack`: the pack's own scenarios only, and a run that drives none
+exits non-zero. `MV_SHARD=2/3` runs the second of three parts, so a pack's
+pipeline can keep each job under the runner's 60 minutes; unset runs them all. Both end with `pack-override.mjs verify`,
 which compares the installed files with the packed ones, so a run never passes
 on the published pack. The script sets `GOFLAGS`, `GOPRIVATE` and
 `GLASS_REQUIRED` as `.gitlab-ci.yml` does, writes the registry npmrc when

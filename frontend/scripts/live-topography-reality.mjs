@@ -13,7 +13,7 @@
 // Self-contained: pushes its own address and filter-rule tables whole,
 // including the extra lane and the never-exercised rule the ghost needs.
 
-import { session, check, done, feedRaw, feedSyslog as syslog, eventsTotal, waitForEventsTotal, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { session, check, done, feedRaw, feedSyslog as syslog, eventsTotal, waitForEventsTotal, tokenMint, push, URL_BASE, waitForSettle, REQUESTED_WITH, dockOut, clickPlace } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -117,7 +117,7 @@ await waitForEventsTotal(page, beforeFeed + allLines.length)
 // this first navigation -- the honest "first load" path, with no reload
 // needed to see the tables and events pushed above.
 await dockOut(page)
-await page.click('.rail-name >> text=Topography')
+await clickPlace(page, 'Topography')
 // #869: off the city default and onto zones before waiting on anything
 // the 2D map draws -- see the coverage scenario for the full note.
 await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 10000 })

@@ -36,6 +36,7 @@
     trackX,
     type Proposal,
   } from '../lib/memory'
+  import { themeState } from '../lib/theme.svelte'
   import type { StoreMemory, Stats } from '../lib/types'
 
   let {
@@ -83,10 +84,23 @@
 
   const ticks = $derived(doublingTicks(mem.min, mem.max))
   const midTick = $derived(midLabel(mem.min, mem.max))
+  const ceiling = $derived(ceilingCaption(mem.max, mem.hostTotal))
+
+  // One character's drawn width, in the drawing's units, taken from the
+  // right-hand caption: the type is the theme's (#1814). undefined, so
+  // the estimate, where the browser gives no length.
+  let ceilingEl = $state<SVGTextElement>()
+  let glyphW = $state<number>()
+  $effect(() => {
+    void themeState.id
+    const drawn = ceilingEl?.getComputedTextLength?.() ?? 0
+    glyphW = drawn > 0 ? drawn / ceiling.length : undefined
+  })
+
   // null both when there is no middle mark and when its label would be
   // printed over the right-hand caption (#1143).
   const mid = $derived(
-    midTick !== null && midLabelFits(midTick, mem.min, mem.max, ceilingCaption(mem.max, mem.hostTotal))
+    midTick !== null && midLabelFits(midTick, mem.min, mem.max, ceiling, glyphW)
       ? midTick
       : null,
   )
@@ -208,7 +222,7 @@
       >{formatSize(mid)}</text
     >
   {/if}
-  <text x={TRACK_X1} y="46" text-anchor="end" class="sp-n">{ceilingCaption(mem.max, mem.hostTotal)}</text>
+  <text bind:this={ceilingEl} x={TRACK_X1} y="46" text-anchor="end" class="sp-n">{ceiling}</text>
 {/snippet}
 
 {#if canEdit}

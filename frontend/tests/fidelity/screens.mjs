@@ -103,9 +103,12 @@ async function shootApp(ctx, screen, c) {
     await page.fill('input[name="username"], input[type="text"]', c.MV_USER)
     await page.fill('input[type="password"]', c.MV_PASS)
     await page.click('button[type="submit"]')
-    await page.waitForSelector('.roll-rail', { timeout: 20000 })
   }
-  await page.click(`.roll-rail button.rail-name:text-is("${screen.rail}")`).catch(() => {})
+  // dynamic: live-browser.mjs checks MV_URL and the rest the moment it is imported
+  const { dockOut, dockAway, clickPlace } = await import('../../scripts/live-browser.mjs')
+  await dockOut(page)
+  await clickPlace(page, screen.rail).catch(() => {})
+  await dockAway(page, { wait: false })
   await page.waitForTimeout(1800)
   if (screen.tab) {
     await page.click(`.card[aria-hidden="false"] [role="tab"]:has(.tlabel:text-is("${screen.tab}"))`).catch(() => {})

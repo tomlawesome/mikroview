@@ -1,7 +1,7 @@
 # #1763: the theme-pack contract (ai/glass ADR-0008 step M2)
 What M3's builders build to. Read at feat/1761-switch ff9abce9e with the M1 inventory (`1762-glass-inventory.md`). Nothing here was built or run.
 Patterns: **plug-in with host-provided extension points**, **dependency inversion** (the pack imports nothing of the app), **slot with a default**
-(the existing `layers`), **strategy** (host-row layout, dock controller), **observer** (pack lifecycle), **branch by abstraction** (M3 before the
+(the existing `layers`), **strategy** (host-row layout, dock component), **observer** (pack lifecycle), **branch by abstraction** (M3 before the
 lift), **lint baseline** (the guard's design-history list).
 
 (noted 2026-12-22) M3 and M4 have shipped, so this file is history of what the builders built to, not a description of today's tree. The in-tree `themes/glass/` folder that sections 1, 3, 7, 8, 9, 10 and 11 name is gone: the pack is the published package, reached through `frontend/themePacks.ts` and `frontend/src/themes/packs.ts`. Only section 12 ruling 5a is marked as amended at M4. Section 5 point 4 ("the audit records stay on the feature branch only") no longer holds: the records are in `.agents/reviews/`.
@@ -42,7 +42,7 @@ export interface PackRuntime {      // observer: every member optional
   `install` parameter. It is the one source file that names the package.
 - **Tokens (#1782).** The first rule of `frontend/src/app.css`,
   `[data-theme="atlas"], [data-theme="water"], [data-void]`, is Atlas II's token block and
-  holds nothing else. It does not match `:root`, so a pack inherits no token from it. The
+  holds nothing else. It matches `:root` only through `:where()`, at zero specificity, for a saved theme that is no longer installed (#1784); a pack's own rule always wins and declares every token in it, so a pack inherits none. The
   custom properties that rule declares are the **required tokens**; the list is read from
   the file and is not copied anywhere in the app. A pack declares every one of them, each
   with a value, in a rule whose selector is exactly `[data-theme="<its id>"]`, at the top
@@ -84,8 +84,8 @@ export interface MikroviewHost {
 - `themes/host.test.ts`: the key list is pinned (a new member is a contract change, a skin minor), `record` reaches only its own key, and each
   installed pack's `checkHost(host)` passes.
 ## 3. Hooks per site
-New `ThemeParts` members: `settings`, `dock` (a controller, replacing `{ name, pane }`), `surfaces?: 'separate'`, `sceneHeading?: 'row'`,
-`topography?: TopographyOptions`. New layer ids: `dock.tucked`, `bar.mark`, `device.rate`, eight `topography.*`. `testTheme` grows a file per area and
+New `ThemeParts` members: `settings`, `dock` (a component, #1802; first a controller, replacing `{ name, pane }`), `surfaces?: 'separate'`, `sceneHeading?: 'row'`,
+`topography?: TopographyOptions`. New layer ids: `bar.mark`, `device.rate`, eight `topography.*`. `testTheme` grows a file per area and
 `TestMark.svelte`, which renders `<g|span data-test-layer={id}>` with its props and counts mounts. **`surfaces: 'separate'`**: each card, table or
 column is a surface of its own (`panel`) on a bare stage, not inside one shared panel (`opanel`). One option for Entities, Fleet, LogEveryRule and
 EngineRoom: no theme has asked for them apart, and four options would be four ways to half-apply a look.
@@ -93,6 +93,7 @@ EngineRoom: no theme has asked for them apart, and four options would be four wa
 ```ts
 interface TopographyOptions {
   pane?: { zonesInset: { top: number; right: number; bottom: number; left: number }; zonesGap: number } // one pane behind the router; px
+  openScaleMin?: number // phone width only: opens at this scale (screen px per map unit), centred on the router, if the whole map would be smaller
   hostRow?(dots: HostRowDot[], box: { x0: number; x1: number; more: number }): HostPlace[] // strategy; absent: the app's row of dots
   leader?: false                                                                           // the host's card has no leader line
 }
@@ -121,25 +122,14 @@ Layer components declare `<svelte:options namespace="svg" />`, add nothing focus
 `Topography.packHooks.svelte.test.ts`, its fixture a dark boundary, a tunnel, a second router, an open and a shut door, a named flagged host and a
 dark zone: each of the eight layers mounts with the props above; a `hostRow` returning fixed places moves the dots there; `pane` yields
 `.topo-under`, `--pane-top`, a plan inside the inset and the key; `leader: false` drops the leader. With no parts, none of these elements exists.
-### Deck and BottomBar (one slot: the dock controller)
-```ts
-interface DockController {
-  place: { name: string; pane: string; icon: RailIconName } // the extra last place; `pane` is an id the overlay mounts
-  attach(nav: HTMLElement, blob: HTMLElement): () => void   // makes `nav` the dock; returns how to let go
-  fit(): void                                               // after the current place or the layout changes
-  readonly paneOpen: boolean                                // reactive
-  togglePane(): void
-}
-```
-- `lib/dock.svelte.ts`, `DockKeySwitch.svelte` and `dock.css` are the pack's; `ThemeParts.dock` is its `dock` object with `place`. Deck and BottomBar
-  import no dock module. Hover intent, tuck, pin, the D key and focus after a page change are the controller's.
-- Kept under `parts.dock` (structure the controller needs): the blob element, `data-dock-blob`, `data-dock-count`, `data-dock-badge`, the place
-  button (`aria-controls`, `aria-expanded`), `data-dock-loz`. Where the dock is stays the app's layout: rail above 700 px, bottom bar under; at the
-  top with `scenes: 'one'`, then `dock-sep` and `data-dock-status`.
-- The top dock's three-line mark is a drawing: layer `dock.tucked` `{}`; absent, the blob shows the current place's icon as the other two blobs do.
-- **testTheme:** a controller of spies, in Deck and in BottomBar: `attach` gets the nav and blob once, its release runs on unmount and when the dock
-  changes side at 700 px; `fit` runs on a change of place; the place button toggles and `aria-expanded` follows `paneOpen`; `dock.tucked` mounts in
-  the top dock only. The hide and pin cases of `Deck.dockHide` move with the controller.
+### Deck and BottomBar (one slot: the dock component; #1802 replaced the controller)
+`ThemeParts.dock` is a `Component<DockPartProps>` (`pack.ts`: `DockItem`, `DockPartProps`), no longer a controller object. `ThemeDock.svelte` mounts it
+once, after the bottom bar and before `.shell`, and hands it `label`, `items(narrow)` (deck cards wide, nav groups narrow, read from live state when
+called), `icon`, `go(id)` and `status` (the live word, the watch mark and the account). A theme may add `statusInHeadQuery`, a media query: while it matches the app draws those three in the page's title row, at any width, and `status` is `undefined` (`themes/statusInHead.svelte.ts` decides; with no dock component it changes nothing). While a function is supplied (`themes/dockPart.ts` decides, for all three readers; an object, as the old
+controller was, counts as none) the Deck draws no rail and BottomBar no nav; its half-sheet stays (`lib/navSheet.svelte.ts`). With none, or before the
+parts load, both are the app's own. The theme draws the blob, the lozenge, counts, the D key, tucking and the Glass place with its pane. The layer
+`dock.tucked` is gone. The earlier controller design (`attach`, `fit`, `paneOpen`, `togglePane`, `place`) and its testTheme spies are retired; the
+specification is issue #1802 and `ThemeDock.svelte.test.ts`.
 ### Entities (6)
 - 480-482: `const glass` goes: `surfaces === 'separate'`.
 - 776-778: layer `device.rate` `{ rate: number | null }` (events a second; null when not live) at a router card's edge. `RateStrip` and `rateLevel`
@@ -209,7 +199,7 @@ the guard's report is empty outside the MOVES and RENAME lists; that commit is t
 | # | Chunk | Shared files | After |
 |---|---|---|---|
 | 1 | The seam: every type in sections 1 to 3, placed as section 7 says (so 2 to 4 do not collide in `parts.ts`), `themePacks.ts`, `virtual:theme-packs`, registry, `host.ts`, `packs.ts`, `packDrift.ts`, `main.ts`, boot hook, `chipCase`, `startAltitude`, `settings`; the Glass folder imports the app only through the host (section 7, rule 5); `--bg-veil` | index, theme.svelte, App, ThemeSettings, ActionBadge, altitudeStop, boot.js, boot.css, vite and vitest configs | - |
-| 2 | The dock: controller slot, `dock.tucked`; `dock.svelte.ts` and `DockKeySwitch` into the Glass folder; `Deck.dockHide` and `ThemeHost.fab` split | Deck, BottomBar | 1 |
+| 2 | The dock: controller slot (a component since #1802); `dock.svelte.ts` and `DockKeySwitch` into the Glass folder; `Deck.dockHide` and `ThemeHost.fab` split | Deck, BottomBar | 1 |
 | 3 | Surfaces and small slots: `surfaces`, `device.rate`, `sceneHeading`, `bar.mark`; `RateStrip`, `rateLevel` move | Entities, Fleet, LogEveryRule, EngineRoom, SceneBar | 1 |
 | 4 | Topography: three options, eight layers, the Glass drawing into layer components | Topography | 1 |
 | 5 | Tests and live: the remaining SPLIT files, `live-kit.mjs`, `legs.json`, `run-scenarios.sh`, CI job and variable names, comments reworded; the no-Glass guard in report mode, failing only outside the MOVES and RENAME lists | scripts, guards, CI | 2, 3, 4 |
@@ -223,7 +213,7 @@ the guard's report is empty outside the MOVES and RENAME lists; that commit is t
    and `boot.js` that registers `themeBoot.glass`. M4 changes that one specifier to the package's. Missing-versus-broken still turns on the
    engine's folder.
 4. **Where types live.** `ThemeParts`, `LayerId` and `LayerProps` stay in `parts.ts` and gain the new members and ids. `pack.ts` declares
-   `ThemePack`, `PackRuntime`, `MikroviewHost`, `DockController`, `TopographyOptions`, `HostRowDot`, `HostPlace`; `parts.ts` imports them by type.
+   `ThemePack`, `PackRuntime`, `MikroviewHost`, `DockItem`, `DockPartProps` (first `DockController`), `TopographyOptions`, `HostRowDot`, `HostPlace`; `parts.ts` imports them by type.
 5. **The import rule.** A file under `themes/glass` that is not a test (`*.test.ts`) or a test kit (`*Kit.ts`) has no relative *value* import
    that leaves the folder, except `../pack`. Type-only imports may leave it. A target under `frontend/guards/glass*` is not the app (it moves
    too): `elementRules1730.ts` is exempt. `pack.ts`'s `install` keeps the host in `themes/glass/host.ts`; the folder's files read it there. Chunk 1
@@ -236,6 +226,7 @@ the guard's report is empty outside the MOVES and RENAME lists; that commit is t
    `guards/glassBoot.test.ts`: its app cases deleted (`themeBootHook.test`, which gains "storage that throws on the theme"); its Glass cases
    become `themes/glass/themeBoot.test.ts`, run through `themeBoot.glass`.
 ## 8. Chunk 2 rulings (the dock)
+Historical: these rulings are for the controller, which #1802 replaced (see section 3).
 1. **The blob exists whenever the dock is on** (`parts.dock` and above 700 px), not only under `scenes: 'one'`: inside the nav at the top dock,
    a sibling after the rail otherwise. `attach` runs in both; it is released and run again when the blob element changes between the two
    forms. Only `dock.tucked` is tied to the top dock.

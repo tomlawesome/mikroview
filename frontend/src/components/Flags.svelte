@@ -1119,25 +1119,26 @@
         <!-- #1727 item 4: the table's own page, so a theme can set it
              beside the by-type strip as a pane of its own -->
         <div class="flags-page">
-        <table class="ftable">
-          <thead>
-            <tr>
-              <th>
+        <!-- svelte-ignore a11y_no_redundant_roles (a theme that lays rows out as blocks makes browsers drop the table semantics) -->
+        <table role="table" class="ftable">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">
                 <button class="sorth" class:on={sortKey === 'type'} onclick={() => toggleSort('type')}>
                   flag <span class="dir">{dirGlyph('type')}</span>
                 </button>
               </th>
-              <th>
+              <th role="columnheader">
                 <button class="sorth" class:on={sortKey === 'where'} onclick={() => toggleSort('where')}>
                   where <span class="dir">{dirGlyph('where')}</span>
                 </button>
               </th>
-              <th>
+              <th role="columnheader">
                 <button class="sorth" class:on={sortKey === 'evidence'} onclick={() => toggleSort('evidence')}>
                   evidence <span class="dir">{dirGlyph('evidence')}</span>
                 </button>
               </th>
-              <th class="num">
+              <th role="columnheader" class="num">
                 <button class="sorth" class:on={sortKey === 'count'} onclick={() => toggleSort('count')}>
                   count <span class="dir">{dirGlyph('count')}</span>
                 </button>
@@ -1145,7 +1146,7 @@
               <!-- class="age" only so the head can carry #1150's width
                    floor beside COUNT's; it says nothing about alignment,
                    which is why it is not `num`. -->
-              <th class="age">
+              <th role="columnheader" class="age">
                 <button class="sorth" class:on={sortKey === 'age'} onclick={() => toggleSort('age')}>
                   age <span class="dir">{dirGlyph('age')}</span>
                 </button>
@@ -1153,22 +1154,22 @@
               <!-- CALL IT (#780 item 1): no filter input under this head --
                    verdicts are given, not searched. Blank for a viewer,
                    who gets no chips to call anything with. -->
-              <th class="vc">{canEdit ? 'call it' : ''}</th>
+              <th role="columnheader" class="vc">{canEdit ? 'call it' : ''}</th>
             </tr>
-            <tr class="filters">
-              <td><input bind:value={filters.type} placeholder="filter" aria-label="Filter by flag type" /></td>
-              <td><input bind:value={filters.where} placeholder="filter" aria-label="Filter by where" /></td>
-              <td><input bind:value={filters.evidence} placeholder="filter" aria-label="Filter by evidence" /></td>
-              <td><input bind:value={filters.count} placeholder="filter" aria-label="Filter by count" /></td>
-              <td><input bind:value={filters.age} placeholder="filter" aria-label="Filter by age" /></td>
-              <td></td>
+            <tr role="row" class="filters">
+              <td role="cell"><input bind:value={filters.type} placeholder={viewportState.isMobile ? 'flag type' : 'filter'} aria-label="Filter by flag type" /></td>
+              <td role="cell"><input bind:value={filters.where} placeholder={viewportState.isMobile ? 'where' : 'filter'} aria-label="Filter by where" /></td>
+              <td role="cell"><input bind:value={filters.evidence} placeholder={viewportState.isMobile ? 'evidence' : 'filter'} aria-label="Filter by evidence" /></td>
+              <td role="cell"><input bind:value={filters.count} placeholder={viewportState.isMobile ? 'count' : 'filter'} aria-label="Filter by count" /></td>
+              <td role="cell"><input bind:value={filters.age} placeholder={viewportState.isMobile ? 'age' : 'filter'} aria-label="Filter by age" /></td>
+              <td role="cell"></td>
             </tr>
           </thead>
           {#if active.length > 0}
-            <tbody>
+            <tbody role="rowgroup">
               {#if shownCount === 0}
-                <tr>
-                  <td class="empty" colspan="6">No flags match these filters.</td>
+                <tr role="row">
+                  <td role="cell" class="empty" colspan="6">No flags match these filters.</td>
                 </tr>
               {/if}
               {#each rows as r (r.kind === 'flag' ? r.flag.id : r.campaign.id)}
@@ -1220,18 +1221,19 @@
           <!-- The same five ratified columns as the settled table, so
                the two read as one surface; no sort or filter row -- a
                shelf is a holding area, not a second ledger. -->
-          <table class="ftable">
-            <thead>
-              <tr class="shelf-heads">
-                <th>flag</th>
-                <th>where</th>
-                <th>evidence</th>
-                <th class="num">count</th>
-                <th class="age">age</th>
-                <th class="vc">{canEdit ? 'call it' : ''}</th>
+          <!-- svelte-ignore a11y_no_redundant_roles (a theme that lays rows out as blocks makes browsers drop the table semantics) -->
+          <table role="table" class="ftable">
+            <thead role="rowgroup">
+              <tr role="row" class="shelf-heads">
+                <th role="columnheader">flag</th>
+                <th role="columnheader">where</th>
+                <th role="columnheader">evidence</th>
+                <th role="columnheader" class="num">count</th>
+                <th role="columnheader" class="age">age</th>
+                <th role="columnheader" class="vc">{canEdit ? 'call it' : ''}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {#each provisionalActive as f (f.id)}
                 {@render flagRows(f, true)}
               {/each}
@@ -1305,7 +1307,8 @@
   <!-- A campaign's member (#988) is this same row, one step in, with a
        dash where the step is; its drawer is the round 29 drawer
        verbatim. -->
-  <tr
+  <!-- svelte-ignore a11y_no_redundant_roles (a theme that lays rows out as blocks makes browsers drop the table semantics) -->
+  <tr role="row"
     class="frow"
     data-fam={famId(family)}
     class:mem={member}
@@ -1328,10 +1331,10 @@
          away from COUNT's "26x". It is a rating, so it now lives in the
          drawer where there is room to say so and colour it (see the
          `.conf` block under the sparkline below). -->
-    <td class="fmark" title="{family.mark} {labelFor(f.type)}"
+    <td role="cell" class="fmark" title="{family.mark} {labelFor(f.type)}"
       >{family.mark} {labelFor(f.type)}{#if provisional}<span class="ptag">provisional</span>{/if}</td
     >
-    <td class="k">
+    <td role="cell" class="k">
       {#if isFilterable(f)}
         <button
           class="wl"
@@ -1348,7 +1351,7 @@
       {/if}
       {#if flagEmoji}<span class="geo">{flagEmoji}</span>{/if}
     </td>
-    <td class="ev">
+    <td role="cell" class="ev">
       {f.detail}
       {#if returning}
         <!-- A flag that has been here before says so where its evidence
@@ -1359,9 +1362,9 @@
         <span class="returned">{returning}</span>
       {/if}
     </td>
-    <td class="num">{f.count}×</td>
-    <td class="t">{formatFlagAge(f.lastSeen, appState.now)}</td>
-    <td class="vc">
+    <td role="cell" class="num">{f.count}×</td>
+    <td role="cell" class="t">{formatFlagAge(f.lastSeen, appState.now)}</td>
+    <td role="cell" class="vc">
       <!-- CALL IT (#780, #640): a stamp and its undo once the flag has
            been judged and cleared, chips while it is still open. A fresh
            flag offers expected · checked · investigate; one already
@@ -1432,8 +1435,9 @@
          lines down the left, the episode's shape on the
          right, the actions across the foot. The type's
          stripe runs on through it unbroken. -->
-    <tr class="drawer" class:provisional class:inc={member} style="--ft: {family.ink}">
-      <td colspan="6">
+    <!-- svelte-ignore a11y_no_redundant_roles (a theme that lays rows out as blocks makes browsers drop the table semantics) -->
+    <tr role="row" class="drawer" class:provisional class:inc={member} style="--ft: {family.ink}">
+      <td role="cell" colspan="6">
         <div class="dwr-in">
           {#if provisional}
             <!-- The label's meaning, in a sentence (#616:
@@ -1660,7 +1664,8 @@
   {@const kind = campaignKind(c.flags)}
   {@const done = campaignDone(c.flags)}
   {@const why = campaignRules.get(c.id) ?? { rule: '', outsider: null }}
-  <tr
+  <!-- svelte-ignore a11y_no_redundant_roles (a theme that lays rows out as blocks makes browsers drop the table semantics) -->
+  <tr role="row"
     class="frow camp"
     data-fam={famId(family)}
     class:open
@@ -1670,8 +1675,8 @@
     aria-label="Campaign: {c.flags.length} flags from {c.ip} inside one 30-minute window"
     onclick={() => toggleCampaign(c)}
   >
-    <td class="fmark"><i class="cm">⁂</i> campaign<span class="cn">{c.flags.length} flags</span></td>
-    <td class="k">
+    <td role="cell" class="fmark"><i class="cm">⁂</i> campaign<span class="cn">{c.flags.length} flags</span></td>
+    <td role="cell" class="k">
       <button
         class="wl"
         title="Open {c.ip} in the topography"
@@ -1683,15 +1688,15 @@
         {c.ip}
       </button>
     </td>
-    <td class="ev">
+    <td role="cell" class="ev">
       {#each types as t (t)}
         <span class="tchip" style="color: {familyOf(t).ink}">{labelFor(t)}</span>
       {/each}
       <span class="cspan">{campaignSpan(c)}</span>
     </td>
-    <td class="num">{c.count}×</td>
-    <td class="t">{formatFlagAge(c.firstSeen, appState.now)}</td>
-    <td class="vc">
+    <td role="cell" class="num">{c.count}×</td>
+    <td role="cell" class="t">{formatFlagAge(c.firstSeen, appState.now)}</td>
+    <td role="cell" class="vc">
       <!-- The trio on a campaign row calls every flag inside it; the
            stamp then reads for the set (`all N`), and undo undoes them
            all. Opened, each member still carries its own trio, so one
@@ -1762,8 +1767,9 @@
     </td>
   </tr>
   {#if open}
-    <tr class="crule" style="--ft: {family.ink}">
-      <td colspan="6"
+    <!-- svelte-ignore a11y_no_redundant_roles (a theme that lays rows out as blocks makes browsers drop the table semantics) -->
+    <tr role="row" class="crule" style="--ft: {family.ink}">
+      <td role="cell" colspan="6"
         >{why.rule} — <b>one campaign</b>.{#if members.length < c.flags.length}
           Showing the {members.length === 1 ? 'one' : spellCount(members.length)} that {members.length === 1
             ? 'matches'

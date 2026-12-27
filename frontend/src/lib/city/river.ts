@@ -30,7 +30,8 @@ import { bezAt, bezTangent, segsOf } from './roads'
 import type { River } from './types'
 import { between, curvePath, type Paint } from './paint'
 
-const VOID = 'var(--city-ground)'
+/** The land beyond the river. A theme whose map has no ground of its own may set --city-far-bank. */
+const FAR_BANK = 'var(--city-far-bank, var(--city-ground))'
 
 /** Perpendicular unit normal to the run from a to b. */
 function normal(a: Pt, b: Pt): Pt {
@@ -97,7 +98,7 @@ export function riverScene(c: Cam, river: River): Paint[] {
   const midW = bankN.map((p): Pt => [p[0] - width * 0.28, p[1] - width * 0.72])
 
   return [
-    { d: curvePath(c, bankFDrawn.map((p): Pt => [p[0], p[1] - 58])), fill: VOID },
+    { d: curvePath(c, bankFDrawn.map((p): Pt => [p[0], p[1] - 58])), fill: FAR_BANK },
     { d: area, fill: 'var(--city-river-fill)', fo: 0.94 },
     { d: area, fill: 'var(--accent)', fo: 0.05 },
     ...rippleArcs(c, mid, 1, 9, 1.6),

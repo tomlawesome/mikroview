@@ -18,6 +18,12 @@ rewritten.
 
 ### Added
 
+- **The map's zoom figure shows the real size, and the fit button goes back to where the map opened** (#1808). The
+  figure beside the fit button is now the map's true scale (screen pixels per map unit) in every theme and at every
+  width, so a phone shows about 28% for the whole map, not 100%. The button takes any other view to the whole map, and
+  from the whole map back to the opening view. A theme may set `openScaleMin` (beside `pane`) in its topography
+  options: at phone width, if the whole map would be drawn smaller than that, the map opens at that scale, centred on
+  the router.
 - **Notification and sign-in secrets can be read from files** (#1809). Name a
   file in `notify.smtp.passwordFile`, `notify.pushover.tokenFile`,
   `notify.webhook.headerFiles` or `oidc.clientSecretFile`, instead of writing
@@ -34,6 +40,15 @@ rewritten.
 
 ### Changed
 
+- **A theme can keep the status parts in the page's title row** (#1810). Beside
+  its dock it may name a media query under which the connection, the watch
+  mark and the account button are drawn there and not in the dock. Other themes
+  look and behave as before.
+- **A theme can draw the app's navigation itself** (#1802). A theme's dock is
+  now a component the app mounts once and feeds with its places, counts and
+  status; while one is supplied the app draws neither its rail nor its bottom
+  bar. Other themes look and behave as before.
+- **A removed theme no longer leaves the page without colours at start-up** (#1784). If the remembered theme is no longer installed, the page starts in the default theme's colours until the app loads.
 - **The container image is now based on Debian 13** (#1819), on Google's
   `distroless/static-debian13:nonroot`. Google stopped updating the Debian 12
   one in September 2026. Nothing to do when you upgrade: the image still has
@@ -63,6 +78,10 @@ rewritten.
 
 ### Fixed
 
+- **The memory control's figures no longer print over each other** (#1814).
+  With a theme that shows them larger, such as Glass, the middle figure ran
+  into what the host can spare; it now steps aside by its size as drawn.
+- **Four small faults on Topography and the docket** (#1818). The unplanned card's first line stays inside the card, and "dropped" at the router has the same outline as the other words there. On a phone each docket filter box says what it filters. A theme can leave the land beyond the river clear.
 - **Setting up a required sign-in method no longer ends in a sign-out**
   (#1547). If the connection dropped just after the method was turned on,
   the person was sent back to the sign-in page. They now go on into the app.

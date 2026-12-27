@@ -130,6 +130,7 @@
   import { cardSize, drawnPathRects, drawnRect, drawnRects, grace, mapRect, placeCard, stageRect, unitMapper, watchCardSize, type Placement, type Rect } from '../lib/cardAnchor'
   import { altitudeStopState } from '../lib/altitudeStop.svelte'
   import { cityViewState } from '../lib/cityView.svelte'
+  import { viewportState } from '../lib/viewport.svelte'
   // Living hosts (#1016). The register is the source of presence, not
   // the event buffer: zonesState derives its host list from the lines
   // still in the buffer, so a machine that stops talking scrolls out and
@@ -2141,6 +2142,8 @@
     if (!host || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(() => stageTick++)
     ro.observe(host)
+    // The map's own box too (#1808): it can change size while the host does not, and the zoom figure reads it.
+    if (mapSvgEl) ro.observe(mapSvgEl)
     return () => ro.disconnect()
   })
 
@@ -4283,14 +4286,55 @@
 
   const mapFrame = $derived(topographyFrame(mapNodeBoxes))
 
-  /** Where the operator has zoomed and panned to, or null for the
-   * fitted frame -- the same viewBox by another route. */
+  /** Where the operator has zoomed and panned to, or null for no view of their own: then the map shows the whole map
+   * (`mapWhole`) or the opening view. */
   let mapView = $state<Box | null>(null)
-  const mapBox = $derived(mapView ?? mapFrame)
+  /** The fit button has taken the map to the whole map, off an opening view that is not it. */
+  let mapWhole = $state(false)
+
+  /** The stage's size in screen pixels, or null before it is measured. */
+  function stageSize(): { w: number; h: number } | null {
+    void stageTick
+    const r = mapSvgEl?.getBoundingClientRect()
+    return r && r.width && r.height ? { w: r.width, h: r.height } : null
+  }
+
+  /** The opening view (#1808): at phone width, if the whole map would be drawn smaller than the theme's `openScaleMin`
+   * (screen px per map unit), a box at that scale centred across on the router, else the whole map. One place, used
+   * by the first open and the fit button; it follows the stage's size until the map is moved. */
+  const mapOpening = $derived.by((): Box => {
+    const min = topoOptions?.openScaleMin
+    const s = stageSize()
+    if (!viewportState.isMobile || !s || typeof min !== 'number' || !Number.isFinite(min) || min <= 0) return mapFrame
+    if (Math.min(s.w / mapFrame.w, s.h / mapFrame.h) >= min) return mapFrame
+    const w = s.w / min
+    const h = s.h / min
+    return { x: WAIST.x - w / 2, y: mapFrame.y + (mapFrame.h - h) / 2, w, h }
+  })
+  const openingIsWhole = $derived(boxesEqual(mapOpening, mapFrame))
+  const mapBox = $derived(mapView ?? (mapWhole ? mapFrame : mapOpening))
   const mapViewBox = $derived(viewBoxOf(mapBox))
-  /** The fit chip's percentage: this box's scale against the nominal
-   * frame's, so a fitted map that needed no extra frame reads 100 %. */
-  const mapZoom = $derived(zoomPercent(mapBox))
+  /** What the fit button does next: to the whole map, to the opening view, or nothing (they are the same). */
+  const fitGoes = $derived<'whole' | 'opening' | 'none'>(
+    mapView !== null || (!mapWhole && !openingIsWhole) ? 'whole' : mapWhole && !openingIsWhole ? 'opening' : 'none',
+  )
+  /** The zoom figure: the real scale, screen px per map unit; before the stage is measured, the box's scale against
+   * the nominal frame's, so a fitted map that needed no extra frame reads 100 %. */
+  const mapZoom = $derived.by(() => {
+    const s = stageSize()
+    return s ? Math.round(Math.min(s.w / mapBox.w, s.h / mapBox.h) * 100) : zoomPercent(mapBox)
+  })
+
+  function boxesEqual(a: Box, b: Box) {
+    return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h
+  }
+
+  const fitLabel = $derived(
+    mapView !== null ? 'Zoomed by hand — fit the whole map' : fitGoes === 'whole' ? 'The opening view — show the whole map' : fitGoes === 'opening' ? 'The whole map — back to the opening view' : 'The whole map, fitted',
+  )
+  const fitTitle = $derived(
+    mapView !== null ? 'zoomed by hand — click to fit the whole map' : fitGoes === 'whole' ? 'the opening view — click to show the whole map' : fitGoes === 'opening' ? 'the whole map — click to go back to the opening view' : 'the whole map, fitted',
+  )
 
   let mapAnim: number | null = null
 
@@ -4299,22 +4343,28 @@
     mapAnim = null
   }
 
-  /** Back to the fitted frame. Eased, unless the reader has asked for
-   * reduced motion -- the city's own decision, read from the one place
-   * that makes it (project.ts's reducedMotion). */
+  /** The fit button: from any view of the reader's own, or the opening view, to the whole map; from the whole map to
+   * the opening view; where they are the same, nowhere. Eased, unless the reader has asked for reduced motion -- the
+   * city's own decision, read from the one place that makes it (project.ts's reducedMotion). */
   function fitMap() {
     stopMapAnim()
-    const from = mapView
-    if (!from || reducedMotion() || typeof requestAnimationFrame !== 'function') {
+    const goWhole = fitGoes !== 'opening'
+    const from = mapBox
+    const to = goWhole ? mapFrame : mapOpening
+    const land = () => {
       mapView = null
+      mapWhole = goWhole && !openingIsWhole
+    }
+    if (fitGoes === 'none' && mapView === null) return
+    if (boxesEqual(from, to) || reducedMotion() || typeof requestAnimationFrame !== 'function') {
+      land()
       return
     }
-    const to = mapFrame
     const t0 = performance.now()
     const step = (now: number) => {
       const t = ease((now - t0) / 240)
       if (t >= 1) {
-        mapView = null
+        land()
         mapAnim = null
         return
       }
@@ -6122,7 +6172,7 @@
                  16 and 30 down (the-whole.html:941-944). -->
             <rect class="uc-box" x={c.x - c.w / 2} y={c.y - 10} width={c.w} height={CARD_H} rx="9" fill="var(--alarm-card-fill)" stroke="var(--alarm)" stroke-opacity="0.8" />
             <circle cx={c.x - c.w / 2 + 14} cy={c.y + 3} r="3" fill="var(--alarm)" />
-            <text class="alarm-t" x={c.x - c.w / 2 + CARD_PAD} y={c.y + 6}>{line1}</text>
+            <text class="alarm-t uc-head" x={c.x - c.w / 2 + CARD_PAD} y={c.y + 6}>{line1}</text>
             <text class="chip-t" x={c.x - c.w / 2 + CARD_PAD} y={c.y + 20}>{line2}</text>
           </g>
           <!-- The trace opens from the flag's own chip (#1018, round
@@ -7989,8 +8039,8 @@
         class="fitchip"
         bind:this={fitChipEl}
         class:hand={mapView !== null}
-        aria-label={mapView !== null ? 'Zoomed by hand — fit the whole map' : 'The whole map, fitted'}
-        title={mapView !== null ? 'zoomed by hand — click to fit the whole map' : 'the whole map, fitted'}
+        aria-label={fitLabel}
+        title={fitTitle}
         onclick={(e) => {
           e.stopPropagation()
           fitMap()
@@ -9641,6 +9691,11 @@
 
   .alarm-t {
     fill: var(--alarm);
+  }
+
+  /* The unplanned card's first line, in the face plateW sizes the card for. */
+  .uc-head {
+    font: var(--text-95) var(--font-mono);
   }
 
   .ok-t {

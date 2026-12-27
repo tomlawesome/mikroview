@@ -141,6 +141,8 @@ export function midLabel(min: number, max: number): number | null {
 // The families in --font-mono advance between 0.55em and 0.6em; the
 // narrow end is used deliberately, so midLabelFits only ever calls a
 // collision that happens whichever family the stack lands on.
+// The estimate for where nothing is drawn to measure: a theme may set
+// the labels larger, so MemoryControl passes the drawn width (#1814).
 const LABEL_GLYPH_W = 9.5 * 0.55
 
 /**
@@ -153,9 +155,15 @@ const LABEL_GLYPH_W = 9.5 * 0.55
  * host can spare" (#1143). A track that short is legible with a figure
  * at each end, so the middle one is dropped rather than overprinted.
  */
-export function midLabelFits(mid: number, min: number, max: number, ceiling: string): boolean {
-  const half = (formatSize(mid).length * LABEL_GLYPH_W) / 2
-  const ceilingLeft = TRACK_X1 - ceiling.length * LABEL_GLYPH_W
+export function midLabelFits(
+  mid: number,
+  min: number,
+  max: number,
+  ceiling: string,
+  glyphW: number = LABEL_GLYPH_W,
+): boolean {
+  const half = (formatSize(mid).length * glyphW) / 2
+  const ceilingLeft = TRACK_X1 - ceiling.length * glyphW
   return trackX(mid, min, max) + half <= ceilingLeft
 }
 
