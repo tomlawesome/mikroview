@@ -198,7 +198,7 @@ export interface AuthSession {
   hasTOTP?: boolean
   // #1250: this account's passkeys, and whether this deployment can use
   // them at all. `status` mirrors the server's own availability check
-  // (`publicUrl` unset/an IP/http -- see docs/plans/passkeys-second-
+  // (`publicUrl` unset/an IP/http/an unusable host name -- see docs/plans/passkeys-second-
   // factor.md), computed once at boot rather than per-account, so it is
   // the same for every session. `origin` is present only when `status`
   // is `ready` -- PasskeysOverlay compares it against `location.origin`
@@ -208,7 +208,7 @@ export interface AuthSession {
   // register one either.
   passkeys?: {
     count: number
-    status: 'ready' | 'unset' | 'ip' | 'insecure'
+    status: 'ready' | 'unset' | 'ip' | 'insecure' | 'host-refused'
     origin?: string
     // #1202: whether passkey-alone sign-in is on (off in v0.7.0, #1443).
     signIn?: boolean

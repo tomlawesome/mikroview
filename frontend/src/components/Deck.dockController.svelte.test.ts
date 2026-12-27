@@ -176,9 +176,14 @@ describe('fit: after the current place or the layout changes', () => {
   })
 
   it('does not run without a dock', () => {
-    themeLoader.parts = {}
+    // The spy is wired in first, so a Deck that kept calling a dock after the theme dropped it would be seen.
+    give()
     render(Deck)
     flushSync()
+    expect(dock.fit.mock.calls.length).toBeGreaterThan(0)
+    themeLoader.parts = { scenes: 'one' } as ThemeParts
+    flushSync()
+    dock.fit.mockClear()
     appState.view = 'metrics'
     flushSync()
     expect(dock.fit).not.toHaveBeenCalled()

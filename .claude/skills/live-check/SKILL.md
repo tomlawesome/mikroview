@@ -1,6 +1,6 @@
 ---
 name: live-check
-description: Stand up a real mikroview and drive it in a real browser. CI runs it as the blocking gate on every MR and dev pipeline; run it by hand to reproduce a red gate job or to try another browser engine.
+description: Stand up a real mikroview and drive it in a real browser. CI runs it as the blocking gate on every MR and dev pipeline; run it by hand to reproduce a red gate job.
 ---
 
 # Live check
@@ -18,10 +18,8 @@ gate in CI", has the rule and the reasoning.
 
 **It does not have to run here.** `make live-check-remote` runs the same gate
 on the second host, so this machine stays free for the 35-50 minutes it takes.
-Same suite, and `MV_BROWSER=firefox` or `webkit` drives an engine the local
-run never does -- which is how #659 shipped a static style attribute Chromium
-tolerates and Firefox refuses. Peer sessions share this workstation, so prefer
-the remote form when someone else may want the machine.
+Same suite. Peer sessions share this workstation, so prefer the remote form
+when someone else may want the machine.
 
 **The remote gate serializes: one run on the second host at a time.**
 `scripts/gate-remote.sh` takes a lock on the host before it pushes and
@@ -38,7 +36,8 @@ standalone scripts once. Same scenarios, same core-minutes, about a
 quarter of the wall time -- a shorter window on a host CI shares, not more
 capacity. `MV_SHARDS=4 make live-check-remote` does it on the second host,
 and CI's `gate` stage runs the same slices as `gate:scenarios 1/4`..`4/4`
-plus `gate:scripts`, `allow_failure` until it has proven itself. Slices
+plus `gate:scripts`, all blocking (they were `allow_failure` until
+2026-09-08). Slices
 are cut only between scenario *families* (the word after `live-`), so a
 scenario that needs what a sibling left behind must share its family;
 `MV_SHARD=2/4 scripts/run-scenarios.sh --list` shows a slice. Every run,
@@ -82,19 +81,20 @@ scripts/live-env.sh down
 `webkit`. It applies to the whole suite, including the handful of
 scenarios that open a second browser for a second signed-in session.
 
+The owner ruled on 2026-12-18 that there are no Firefox or WebKit checks:
+CI drives Chromium only, and a UI change does not need a Firefox or WebKit
+run before it is trusted. The variable stays for anyone who wants to
+reproduce an engine-specific problem by hand (#659 was a static
+`style="..."` attribute that Chromium tolerates and Firefox refuses under
+this app's CSP):
+
 ```sh
 MV_BROWSER=firefox make live-check
 ```
 
-Run it under Firefox before believing a UI change is safe. The gate has
-only ever driven Chromium, and that is how #659 shipped: a static
-`style="..."` attribute Chromium tolerates and Firefox refuses under this
-app's CSP passed live-check, vitest and every screenshot, and was found
-by the owner opening the app. An unrecognised value refuses to start
-rather than falling back, because a run that reports PASS believing it
-exercised Firefox is worse than no run. Locally the engine must be
-installed (`npx playwright install firefox`); the CI image carries all
-three.
+An unrecognised value refuses to start rather than falling back, because a
+run that reports PASS believing it exercised another engine is worse than no
+run. Locally the engine must be installed (`npx playwright install firefox`).
 
 ### The pack leg (#1692, #1764)
 
@@ -113,7 +113,7 @@ it on dev -> preview merge requests and dev landings (`gate:scenarios:pack*`), C
 Spec: `.agents/specs/1763-theme-pack-contract.md` section 11.
 
 ```sh
-MV_THEME_LEG=pack MV_THEME_VARIANT=<name> MV_BROWSER=firefox make live-check
+MV_THEME_LEG=pack MV_THEME_VARIANT=<name> make live-check
 ```
 
 ## Reading a run

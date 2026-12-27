@@ -24,7 +24,7 @@ done
 
 for f in publish-from-gitlab.yml release-on-tag.yml; do
   ok=no
-  if [ -f "$WF/$f" ] && grep -E 'verify-release-signature\.sh' "$WF/$f" | grep -qF 'ghcr.io/'; then ok=yes
+  if [ -f "$WF/$f" ] && grep -E 'verify-release-signature\.sh' "$WF/$f" | grep -F 'ghcr.io/' >/dev/null; then ok=yes
   elif [ -f "$WF/$f" ] && grep -qF 'verify-release-signature.sh' "$WF/$f" &&
        python3 -I - "$WF/$f" <<'PY'
 import re, sys
@@ -38,6 +38,17 @@ sys.exit(1)
 PY
   then ok=yes; fi
   check_eq "$ok" "yes" "$f runs verify-release-signature.sh against a ghcr.io/ reference"
+done
+
+# #1789: the commit check runs after the signature check and before the first
+# attest step. tools/supply-chain/image-commit.test.mjs runs it for real.
+first_line() { grep -nE -- "$1" "$2" 2>/dev/null | grep -vE '^[0-9]+:[[:space:]]*#' | head -1 | cut -d: -f1 | grep . || echo 0; }
+for f in publish-from-gitlab.yml release-on-tag.yml; do
+  sig="$(first_line 'verify-release-signature\.sh' "$WF/$f")"
+  com="$(first_line 'verify-image-commit\.sh' "$WF/$f")"
+  att="$(first_line 'uses: actions/attest@' "$WF/$f")"
+  if [ "$sig" -gt 0 ] && [ "$com" -gt "$sig" ] && [ "$att" -gt "$com" ]; then ok=yes; else ok=no; fi
+  check_eq "$ok" "yes" "$f runs verify-image-commit.sh after the signature check and before attesting"
 done
 
 # --- .gitlab-ci.yml: the publish:ghcr job ---

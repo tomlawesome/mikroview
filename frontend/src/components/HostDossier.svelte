@@ -411,10 +411,10 @@
     display: flex;
     flex-direction: column;
     background: var(--bg-elevated);
-    border-left: 1px solid var(--border);
+    border-left: var(--stroke-1) solid var(--border);
     box-shadow: -12px 0 32px -12px var(--shadow-card);
     z-index: 51;
-    font-size: 13px;
+    font-size: var(--text-130);
     color: var(--fg);
     overflow: hidden;
   }
@@ -430,17 +430,17 @@
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 8px;
-    padding: 12px 14px;
-    border-bottom: 1px solid var(--border);
+    gap: var(--space-8);
+    padding: var(--space-12) var(--space-14);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .head h2 {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-2);
     margin: 0;
-    font-size: 14px;
+    font-size: var(--text-140);
     font-weight: 600;
   }
 
@@ -461,18 +461,18 @@
   .head-acts {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-4);
   }
 
   .edit,
   .close {
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     width: 22px;
     height: 22px;
-    font-size: 11px;
+    font-size: var(--text-110);
     line-height: 1;
     cursor: pointer;
   }
@@ -486,29 +486,29 @@
   .body {
     flex: 1;
     overflow-y: auto;
-    padding: 12px 14px 18px;
+    padding: var(--space-12) var(--space-14) var(--space-18);
   }
 
   .seen-line {
-    margin: 0 0 10px;
+    margin: 0 0 var(--space-10);
     color: var(--fg-muted);
   }
 
   section {
-    margin: 0 0 14px;
+    margin: 0 0 var(--space-14);
   }
 
   h3 {
-    margin: 0 0 4px;
-    font-size: 11px;
+    margin: 0 0 var(--space-4);
+    font-size: var(--text-110);
     font-weight: 700;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-08);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
 
   p {
-    margin: 0 0 3px;
+    margin: 0 0 var(--space-3);
   }
 
   /* Identity is text: the confidence is a word, in the same ink as the
@@ -527,19 +527,19 @@
 
   .sub {
     color: var(--fg-dim);
-    margin-top: 6px;
+    margin-top: var(--space-6);
   }
 
   .laa {
-    margin: 4px 0;
-    padding: 6px 8px;
-    border: 1px solid var(--border);
-    border-radius: 5px;
+    margin: var(--space-4) 0;
+    padding: var(--space-6) var(--space-8);
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-5);
     font-weight: 600;
   }
 
   ul {
-    margin: 0 0 4px;
+    margin: 0 0 var(--space-4);
     padding: 0;
     list-style: none;
   }
@@ -548,8 +548,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 6px;
-    padding: 1px 0;
+    gap: var(--space-6);
+    padding: var(--space-1) 0;
   }
 
   .sig {
@@ -562,36 +562,36 @@
   }
 
   .absent {
-    margin: 10px 0;
+    margin: var(--space-10) 0;
     color: var(--fg-muted);
   }
 
   .probe {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-6);
     word-break: break-all;
   }
 
   .honesty {
-    margin: 14px 0 0;
-    padding-top: 10px;
-    border-top: 1px solid var(--border);
+    margin: var(--space-14) 0 0;
+    padding-top: var(--space-10);
+    border-top: var(--stroke-1) solid var(--border);
     color: var(--fg-dim);
   }
 
   .footer {
-    margin-top: 12px;
+    margin-top: var(--space-12);
   }
 
   .name-it {
     width: 100%;
-    padding: 8px 10px;
+    padding: var(--space-8) var(--space-10);
     background: transparent;
-    border: 1px solid var(--accent);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--accent);
+    border-radius: var(--radius-6);
     color: var(--accent);
-    font-size: 13px;
+    font-size: var(--text-130);
     cursor: pointer;
   }
 
@@ -600,15 +600,15 @@
   }
 
   .failed {
-    padding: 16px 14px;
+    padding: var(--space-16) var(--space-14);
   }
 
   .retry {
-    margin-top: 8px;
-    padding: 5px 10px;
+    margin-top: var(--space-8);
+    padding: var(--space-5) var(--space-10);
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 5px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-5);
     color: var(--fg);
     cursor: pointer;
   }

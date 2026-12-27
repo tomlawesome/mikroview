@@ -33,6 +33,7 @@
 //   scripts/live-env.sh down   (from the repo root)
 
 import { launchBrowser, dismissSetupWizard, goTo, completeSecondFactor } from './live-browser.mjs'
+import { captureBlanked } from './blank-secrets.mjs'
 import { mkdirSync } from 'fs'
 import path from 'path'
 
@@ -106,7 +107,7 @@ await goTo(page, 'Stream')
 
 async function shoot(name) {
   const file = path.join(OUT_DIR, `${name}.png`)
-  await page.screenshot({ path: file })
+  await captureBlanked(page, { path: file })
   console.log(`wrote ${file}`)
 }
 

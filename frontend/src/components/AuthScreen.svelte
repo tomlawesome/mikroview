@@ -717,7 +717,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 20px;
+    padding: var(--space-20);
     background: var(--bg);
     overflow: hidden;
   }
@@ -729,7 +729,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    animation: rise 0.3s ease-out;
+    animation: rise var(--motion-300) var(--ease-out);
   }
 
   @keyframes rise {
@@ -741,20 +741,20 @@
 
   .wm-box {
     display: inline-block;
-    margin: 0 auto 22px;
-    padding: 12px 30px;
+    margin: 0 auto var(--space-22);
+    padding: var(--space-12) 30px;
     border: 1.5px solid var(--now);
-    border-radius: 4px;
+    border-radius: var(--radius-4);
     box-shadow:
       0 0 14px color-mix(in srgb, var(--now) 22%, transparent),
       inset 0 0 10px color-mix(in srgb, var(--now) 6%, transparent);
-    animation: kindle 0.5s ease-out;
+    animation: kindle 0.5s var(--ease-out);
   }
 
   .wm {
     font-size: 34px;
     font-weight: 800;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     color: var(--fg);
   }
 
@@ -781,15 +781,15 @@
   }
 
   .screen.reverse .wm-box {
-    animation: box-strike 420ms linear both;
+    animation: box-strike 420ms var(--ease-linear) both;
   }
 
   .screen.reverse .col {
-    animation: rise 300ms ease-out 240ms backwards;
+    animation: rise var(--motion-300) var(--ease-out) 240ms backwards;
   }
 
   .screen.reverse :global(.fullfall) {
-    animation: fade 700ms ease-out 240ms backwards;
+    animation: fade 700ms var(--ease-out) 240ms backwards;
   }
 
   @keyframes box-strike {
@@ -831,7 +831,7 @@
     .screen.reverse .wm-box,
     .screen.reverse .col,
     .screen.reverse :global(.fullfall) {
-      animation: fade 200ms linear backwards !important;
+      animation: fade var(--motion-200) var(--ease-linear) backwards !important;
     }
   }
 
@@ -848,7 +848,7 @@
     position: absolute;
     left: 0;
     top: 0;
-    padding: 0 20px;
+    padding: 0 var(--space-20);
     box-sizing: border-box;
   }
 
@@ -858,14 +858,14 @@
     max-width: 260px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-12);
   }
 
   .form-body {
     width: 100%;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--space-14);
   }
 
   h1 {
@@ -878,8 +878,8 @@
   }
 
   .subtitle {
-    margin: -6px 0 14px;
-    font-size: 13px;
+    margin: -6px 0 var(--space-14);
+    font-size: var(--text-130);
     color: var(--fg-dim);
     text-align: center;
   }
@@ -892,7 +892,7 @@
   .subtitle-note {
     width: 100%;
     margin: 0;
-    font-size: 12px;
+    font-size: var(--text-120);
     line-height: 1.5;
     color: var(--fg-dim);
     text-align: left;
@@ -906,10 +906,10 @@
      the error's red: everything entered was right. */
   .held {
     width: 100%;
-    margin: 0 0 2px;
-    padding: 2px 0 2px 12px;
-    border-left: 2px solid var(--now);
-    font-size: 12.5px;
+    margin: 0 0 var(--space-2);
+    padding: var(--space-2) 0 var(--space-2) var(--space-12);
+    border-left: var(--stroke-2) solid var(--now);
+    font-size: var(--text-125);
     line-height: 1.5;
     color: var(--fg-muted);
     text-align: left;
@@ -919,19 +919,19 @@
     display: block;
     color: var(--fg);
     font-weight: 600;
-    margin-bottom: 3px;
+    margin-bottom: var(--space-3);
   }
 
   .escape {
     width: 100%;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--space-14);
   }
 
   .escape code {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-115);
     color: var(--fg-muted);
   }
 
@@ -939,7 +939,7 @@
     width: 100%;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-6);
   }
 
   /* The label exists for assistive tech only; the field's visible word
@@ -967,11 +967,11 @@
   input {
     background: transparent;
     border: 0;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     color: var(--fg);
     border-radius: 0;
-    padding: 7px 4px;
-    font-size: 13.5px;
+    padding: var(--space-7) var(--space-4);
+    font-size: var(--text-135);
     text-align: center;
   }
 
@@ -986,13 +986,13 @@
     width: 100%;
     margin: 0;
     color: var(--reject);
-    font-size: 13px;
+    font-size: var(--text-130);
     line-height: 1.5;
     text-align: center;
     overflow: hidden;
     animation:
-      error-room 220ms cubic-bezier(0.2, 0, 0, 1),
-      fade 220ms ease-out 100ms backwards;
+      error-room var(--motion-220) cubic-bezier(0.2, 0, 0, 1),
+      fade var(--motion-220) var(--ease-out) 100ms backwards;
   }
 
   @keyframes error-room {
@@ -1020,7 +1020,7 @@
     top: 0;
     width: 100%;
     pointer-events: none;
-    animation: ghost-out 120ms linear forwards;
+    animation: ghost-out var(--motion-120) var(--ease-linear) forwards;
   }
 
   @keyframes ghost-out {
@@ -1030,7 +1030,7 @@
   }
 
   .form-body.entering > :not(.error) {
-    animation: fade 220ms ease-out 120ms backwards;
+    animation: fade var(--motion-220) var(--ease-out) 120ms backwards;
   }
 
   /* The round-29 scene's Enter: a quiet outlined pill, centred -- not a
@@ -1038,19 +1038,19 @@
      control defers to them. */
   .submit-btn {
     align-self: center;
-    margin-top: 12px;
+    margin-top: var(--space-12);
     background: transparent;
-    border: 1px solid var(--hair-2);
+    border: var(--stroke-1) solid var(--hair-2);
     color: var(--accent);
     font-weight: 600;
-    letter-spacing: 0.04em;
-    border-radius: 999px;
-    padding: 7px 30px;
-    font-size: 13px;
+    letter-spacing: var(--tracking-04);
+    border-radius: var(--radius-pill);
+    padding: var(--space-7) 30px;
+    font-size: var(--text-130);
     cursor: pointer;
     transition:
-      opacity 120ms linear,
-      border-color 120ms linear;
+      opacity var(--motion-120) var(--ease-linear),
+      border-color var(--motion-120) var(--ease-linear);
   }
 
   .submit-btn:hover {
@@ -1066,12 +1066,12 @@
     width: 100%;
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-top: 4px;
+    gap: var(--space-10);
+    margin-top: var(--space-4);
     color: var(--fg-dim);
-    font-size: 11px;
+    font-size: var(--text-110);
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: var(--tracking-05);
   }
 
   .divider::before,
@@ -1087,11 +1087,11 @@
     box-sizing: border-box;
     text-align: center;
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 8px;
-    padding: 10px;
-    font-size: 14px;
+    border-radius: var(--radius-8);
+    padding: var(--space-10);
+    font-size: var(--text-140);
     text-decoration: none;
   }
 
@@ -1107,10 +1107,10 @@
     background: transparent;
     border: 0;
     color: var(--fg-dim);
-    font-size: 12px;
+    font-size: var(--text-120);
     text-decoration: underline;
     text-underline-offset: 2px;
-    padding: 2px;
+    padding: var(--space-2);
   }
 
   .link-btn:hover {

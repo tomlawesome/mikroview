@@ -37,11 +37,11 @@ PASS: handshake failures are explained, actionable, and not repeated.
 EOF
 
 clean_out="$(mv_gate_summary "$clean_log")"
-check_true "$(echo "$clean_out" | grep -q 'started: 4   reported: 4' && echo true || echo false)" \
+check_true "$(echo "$clean_out" | grep 'started: 4   reported: 4' >/dev/null && echo true || echo false)" \
   "a clean run counts equal started and reported"
-check_true "$(echo "$clean_out" | grep -q 'may exceed reported' && echo false || echo true)" \
+check_true "$(echo "$clean_out" | grep 'may exceed reported' >/dev/null && echo false || echo true)" \
   "a clean run's summary carries no excuse clause"
-check_true "$(echo "$clean_out" | grep -q 'died without reporting' && echo false || echo true)" \
+check_true "$(echo "$clean_out" | grep 'died without reporting' >/dev/null && echo false || echo true)" \
   "a clean run is not accused of a silent death"
 
 # The nested "-- migrate-data --" line above is deliberately not "== ",
@@ -61,9 +61,9 @@ TypeError: cannot read properties of undefined (reading 'foo')
 EOF
 
 dying_out="$(mv_gate_summary "$dying_log")"
-check_true "$(echo "$dying_out" | grep -q 'started: 2   reported: 1' && echo true || echo false)" \
+check_true "$(echo "$dying_out" | grep 'started: 2   reported: 1' >/dev/null && echo true || echo false)" \
   "a scenario that throws is still counted as started without reporting"
-check_true "$(echo "$dying_out" | grep -q '^==> 1 scenario(s) died without reporting' && echo true || echo false)" \
+check_true "$(echo "$dying_out" | grep '^==> 1 scenario(s) died without reporting' >/dev/null && echo true || echo false)" \
   "the summary names exactly one silent death"
 
 # #1419: a scenario that skips itself (live-passkeys.mjs outside
@@ -80,9 +80,9 @@ RESULT: SKIP (needs Chromium's CDP WebAuthn domain, MV_BROWSER=firefox)
 EOF
 
 skipping_out="$(mv_gate_summary "$skipping_log")"
-check_true "$(echo "$skipping_out" | grep -q 'started: 2   reported: 2' && echo true || echo false)" \
+check_true "$(echo "$skipping_out" | grep 'started: 2   reported: 2' >/dev/null && echo true || echo false)" \
   "a skipped scenario's RESULT line counts as reported"
-check_true "$(echo "$skipping_out" | grep -q 'died without reporting' && echo false || echo true)" \
+check_true "$(echo "$skipping_out" | grep 'died without reporting' >/dev/null && echo false || echo true)" \
   "a skipped scenario is not accused of a silent death"
 
 echo

@@ -8,7 +8,15 @@ html {
 
 /* #1678, #1764: a themed page's first frame: the ground's flat colour a
    theme pack's first-paint function set from its local copy, the void when
-   there is none. */
-html[data-theme] {
+   there is none.
+
+   Not Atlas (#1780 step 6a). boot.js now sets data-theme under Atlas too,
+   so without the :not() this rule would start matching there -- and it is
+   (0,1,1) against app.css's (0,1,0), so it would BEAT `background: var(--bg)`
+   on <html> for the whole life of the page, not just the first frame.
+   Measured in a browser, not argued: with --boot-ground left over from a
+   pack the root painted that colour instead of Atlas's. Excluding Atlas
+   here restores exactly what happened before 6a. */
+html[data-theme]:not([data-theme="atlas"]) {
   background: var(--boot-ground, #06080e);
 }

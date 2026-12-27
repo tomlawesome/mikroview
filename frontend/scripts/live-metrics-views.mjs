@@ -52,9 +52,9 @@ await waitForFlag(page, '203.0.113.44')
 // 'register', 'table', lowercase throughout.
 const VIEW_SWITCH = '.switch[aria-label="Metrics view"]'
 const VIEW_BUTTON = (name) => `${VIEW_SWITCH} button.sw:text-is("${name}")`
-// #1749: under Glass the seismograph is the theme's own layer (themes/glass/GlassSeismograph.svelte, round 76):
-// smoothed lines in one `.seis` pane, a scrub line for the cursor and a capsule reading its minute, with the hour's
-// figures beside it in place of the hourline. The drum-specific claims below branch on SEIS_LAYER; the shared ones
+// #1749: under Glass the seismograph is the theme's own layer (the pack's GlassSeismograph.svelte, round 76):
+// smoothed lines in one `.seis` pane, a scrub line for the cursor and a capsule reading its minute; its header holds
+// no figures. The drum-specific claims below branch on SEIS_LAYER; the shared ones
 // (real-pixel sizing, the cursor surviving a switch, the minute it reads) hold for both.
 // #1764: the leg's pack draws the seismograph (its `metrics.seismograph` layer)
 const SEIS_LAYER = leg?.traits.layers?.includes('metrics.seismograph') ?? false
@@ -323,23 +323,54 @@ await page
 await waitForSeisCursor(page, 5000)
 const pointerMinute = await seisMinute(page)
 check(/^\d\d:\d\d$/.test(pointerMinute), `clicking the drum's paper selects a minute -- got "${pointerMinute}"`)
-// Under Glass the seismograph has no hourline: the capsule above is its reading of the minute, and the
-// cursor-survives-a-switch check below proves the table and the capsule read the same one.
-if (!SEIS_LAYER) {
+if (SEIS_LAYER) {
+  // The themed chart's header holds no figures; the chosen minute is on its capsule, which is also where
+  // pointerMinute was read, so that proves nothing. Compare with the minute the clicked x stands for, read off the
+  // chart's own time axis: two labelled ticks (HH:MM at an x) give minutes per pixel. A minute either side is
+  // allowed for rounding.
+  const axis = await page.$$eval(`${SEISMOGRAPH} text.gt`, (els) =>
+    els
+      .filter((e) => /^\d\d:\d\d$/.test(e.textContent.trim()))
+      .map((e) => {
+        const r = e.getBoundingClientRect()
+        const [h, m] = e.textContent.trim().split(':').map(Number)
+        return { x: r.x + r.width / 2, min: h * 60 + m }
+      }),
+  )
+  check(axis.length >= 2, `the chart's time axis has two labelled minutes to read the click against -- saw ${axis.length}`)
+  if (axis.length >= 2) {
+    const [a, b] = axis
+    const perPx = (((b.min - a.min) % 1440) + 1440) % 1440 / (b.x - a.x)
+    const clickX = drumBox.x + Math.round(drumBox.width * 0.4)
+    const want = Math.round(a.min + (clickX - a.x) * perPx)
+    const [ph, pm] = pointerMinute.split(':').map(Number)
+    const off = Math.abs((((ph * 60 + pm - want) % 1440) + 2160) % 1440 - 720)
+    const wantText = `${String(Math.floor((((want % 1440) + 1440) % 1440) / 60)).padStart(2, '0')}:${String(((want % 60) + 60) % 60).padStart(2, '0')}`
+    check(
+      off <= 1,
+      `the chart's capsule reads the minute that was clicked -- clicked x stands for about ${wantText}, capsule reads "${pointerMinute}"`,
+    )
+  }
+} else {
   // .hourline holds two .big spans (Metrics.svelte:146-167): the reading's own time
   // (formatHM(reading.time), a zero-padded HH:MM -- Metrics.svelte:148) and the rate
   // summary's events/s-now figure (formatEps(...), no colon -- Metrics.svelte:156,
   // lib/format.ts:56-65). This assertion is about the minute the drum's click landed
   // on, so it means the first one -- selected here by what it renders (a clock-shaped
   // string), not by DOM position, which is not what distinguishes the two.
-  // Under Glass the seismograph draws the hour line's facts as the first row
-  // of the drum's own card instead of a line above it (#1727 round 2,
-  // Metrics.svelte's figuresBeside): the same hourFacts, so the same .big.
-  const hourlineBig = (await page.locator('.metrics :is(.hourline, .drum > header) .big', { hasText: /^\d\d:\d\d/ }).textContent()).trim()
+  const hourlineFigures = page.locator('.metrics :is(.hourline, .drum > header) .big', { hasText: /^\d\d:\d\d/ })
+  const hourlineCount = await hourlineFigures.count()
   check(
-    hourlineBig.startsWith(pointerMinute),
-    `the hourline reflects the minute clicked on the drum -- got "${hourlineBig}" for "${pointerMinute}"`,
+    hourlineCount >= 1,
+    `the hour figures are drawn: no clock-shaped .big under .hourline or .drum > header (${hourlineCount})`,
   )
+  if (hourlineCount >= 1) {
+    const hourlineBig = (await hourlineFigures.first().textContent()).trim()
+    check(
+      hourlineBig.startsWith(pointerMinute),
+      `the hourline reflects the minute clicked on the drum -- got "${hourlineBig}" for "${pointerMinute}"`,
+    )
+  }
 }
 
 // --- The old surfaces are gone, not hidden -------------------------------

@@ -114,6 +114,10 @@ class WizardRun {
   // and tailSkipped is this walk's Not now.
   tailOffered = $state(false)
   tailSkipped = $state(false)
+  // Not now could not be saved (#1784): the stage stays, says so with the
+  // server's words when there are any, and Not now tries again.
+  blockNotNowFailed = $state(false)
+  blockNotNowError = $state('')
 
   // decodedAtCopy is how many lines carried a decoded action when the
   // tagging block was copied: the rules step counts upward from there,
@@ -498,6 +502,7 @@ class WizardRun {
     this.copiedAt = ''
     this.tailOffered = false
     this.tailSkipped = false
+    this.clearNotNowFailure()
     this.tuneChosen = []
     this.pushed = null
     this.pushedFor = ''
@@ -604,7 +609,15 @@ class WizardRun {
   gotoStep(i: number) {
     // From the tail's stage, Where setup stands is Back.
     if (this.stage === 'block' && i === STEPS.findIndex((d) => d.id === 'stand')) return this.blockBack()
-    if (this.stage !== 'ask' && this.stage !== 'paste') return
+    // The paste step is also where Reroll from the long wait goes back to
+    // (#1606): only while the enrol line has not arrived, and the Copy it
+    // follows is undone, so the next Copy starts the router's turn again.
+    const waiting = i === 2 && this.stage === 'watch' && !this.evidence.enrol
+    if (this.stage !== 'ask' && this.stage !== 'paste' && !waiting) return
+    if (waiting) {
+      this.copied = false
+      this.copiedAt = ''
+    }
     this.stage = 'ask'
     this.q = i === 0 ? 0 : 4
     if (i === 2) this.stage = 'paste'
@@ -750,24 +763,42 @@ class WizardRun {
   // same router (blocklistState.token).
   toBlock() {
     if (!this.tailOffered || !this.tailDevice) return
+    this.clearNotNowFailure()
     this.stage = 'block'
     void blocklistState.load(this.tailDevice, true)
   }
 
   blockBack() {
+    this.clearNotNowFailure()
     if (this.stage === 'block') this.stage = 'done'
   }
 
   // Not now sets the tail aside under record 8; the ledger row reads
   // "not now · Settings ▸ drop list" for the rest of this walk.
   async blockNotNow() {
-    await markSetupStep(BLOCK_RECORD, 'skipped', 'not now · Settings ▸ drop list').catch(() => '')
+    // A refusal comes back as the server's words; a lost connection throws.
+    const res = await markSetupStep(BLOCK_RECORD, 'skipped', 'not now · Settings ▸ drop list').catch((e: unknown) =>
+      e instanceof Error ? e.message : '',
+    )
+    if (typeof res === 'string') {
+      // Back was pressed while this was saving: the line is not wanted.
+      if (this.stage !== 'block') return
+      this.blockNotNowFailed = true
+      this.blockNotNowError = res
+      return
+    }
+    this.clearNotNowFailure()
     this.tailSkipped = true
     this.stage = 'done'
   }
 
-  async blockCopy() {
-    await blocklistState.copy()
+  private clearNotNowFailure() {
+    this.blockNotNowFailed = false
+    this.blockNotNowError = ''
+  }
+
+  blockCopy(): Promise<boolean> {
+    return blocklistState.copy()
   }
 
   // Two ways in (#1608): Paste once's Next, and the ledger's Tag them on a

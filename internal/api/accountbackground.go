@@ -130,6 +130,28 @@ func readBackgroundBody(r *http.Request) (body []byte, tooBig bool, err error) {
 	return buf[:n], false, nil
 }
 
+// The server-wide 15 s limits would stop a 4 MiB upload on an uplink under
+// about 2.2 Mbit/s (#1800). Only this route lengthens them, and only once
+// the sign-in and concurrency checks have passed, so a stranger cannot hold
+// a connection open with them. Reading gets 120 s; the write deadline sits
+// 120 s after that, so the reply still has 120 s once the body is in.
+const (
+	backgroundReadLimit  = 120 * time.Second
+	backgroundWriteLimit = 240 * time.Second
+)
+
+func extendBackgroundUploadLimits(w http.ResponseWriter, now time.Time) {
+	rc := http.NewResponseController(w)
+	if err := rc.SetReadDeadline(now.Add(backgroundReadLimit)); err != nil {
+		// Only a ResponseWriter that does not support deadlines fails here
+		// (as in write_deadline.go); the request keeps the server default.
+		apiLog.Debug("extending the upload read deadline: " + err.Error())
+	}
+	if err := rc.SetWriteDeadline(now.Add(backgroundWriteLimit)); err != nil {
+		apiLog.Debug("extending the upload write deadline: " + err.Error())
+	}
+}
+
 func (s *Server) handleAccountBackgroundPut(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.sessionUser(r, time.Now())
 	if !ok {
@@ -157,6 +179,8 @@ func (s *Server) handleAccountBackgroundPut(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	defer s.backgroundUploads.release()
+
+	extendBackgroundUploadLimits(w, time.Now())
 
 	r.Body = http.MaxBytesReader(w, r.Body, acctimage.MaxBytes)
 	body, tooBig, err := readBackgroundBody(r)

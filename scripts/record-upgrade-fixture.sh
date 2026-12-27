@@ -378,7 +378,7 @@ log "waiting for the server to open its accounts store"
 SETUP_CODE=""
 for _ in $(seq 1 240); do
   server_log="$(docker logs "$CONTAINER_NAME" 2>&1 || true)"
-  if printf '%s\n' "$server_log" | grep -qE 'account\(s\) registered|no account yet'; then
+  if printf '%s\n' "$server_log" | grep -E 'account\(s\) registered|no account yet' >/dev/null; then
     SETUP_CODE="$(printf '%s\n' "$server_log" | mv_setup_code_in)"
     break
   fi
@@ -415,7 +415,7 @@ log "session recorded: $(cat "$WORKDIR/session.json")"
 # Catching it here means a config.yaml mistake fails loudly at the
 # point it happened, rather than surfacing later as "the session
 # claimed success but the new_device flag never landed."
-if docker logs "$CONTAINER_NAME" 2>&1 | grep -q "neither a declared/enrolled router"; then
+if docker logs "$CONTAINER_NAME" 2>&1 | grep "neither a declared/enrolled router" >/dev/null; then
   log "the syslog connection was refused by #1281's gate -- config.yaml's devices: entry did not take. Container log:"
   docker logs "$CONTAINER_NAME" 2>&1 | tail -40 >&2
   exit 1

@@ -200,8 +200,8 @@
        fixed cyan (app.css), never the app's ordinary --accent, at full
        opacity with a heavier border and a glow so it reads as
        unmistakable rather than blending into the chrome. */
-    border: 2px solid var(--tour-ring);
-    border-radius: 8px;
+    border: var(--stroke-2) solid var(--tour-ring);
+    border-radius: var(--radius-8);
     box-shadow: 0 0 16px 2px color-mix(in srgb, var(--tour-ring) 55%, transparent);
   }
 
@@ -209,8 +209,8 @@
     position: absolute;
     top: -20px;
     left: 0;
-    font: 600 10.5px var(--font-mono);
-    letter-spacing: 0.02em;
+    font: 600 var(--text-105) var(--font-mono);
+    letter-spacing: var(--tracking-02);
     /* Matches the ring it labels (#1215 item 1), not the app's ordinary
        --accent -- the tag is part of the same spotlight, not chrome. */
     color: var(--tour-ring);
@@ -235,13 +235,13 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 10px;
+    gap: var(--space-10);
     margin: 0 auto;
     width: fit-content;
     max-width: min(90vw, 760px);
-    padding: 12px 18px;
+    padding: var(--space-12) var(--space-18);
     background: var(--bg-elevated);
-    border: 1px solid var(--hair-2, var(--border));
+    border: var(--stroke-1) solid var(--hair-2, var(--border));
     border-radius: 14px;
     box-shadow: 0 12px 32px -8px var(--shadow-tour);
   }
@@ -258,13 +258,13 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-4);
   }
 
   .says li {
     position: relative;
-    padding-left: 14px;
-    font: 400 12px/1.4 var(--font-sans);
+    padding-left: var(--space-14);
+    font: 400 var(--text-120)/1.4 var(--font-sans);
     color: var(--fg);
     text-align: left;
   }
@@ -276,7 +276,7 @@
     top: 0.55em;
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     background: var(--tour-ring);
   }
 
@@ -289,31 +289,31 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 10px 16px;
+    gap: var(--space-10) var(--space-16);
   }
 
   @media (max-width: 700px) {
     .bar {
       max-width: calc(100vw - 24px);
-      padding: 10px 14px;
+      padding: var(--space-10) var(--space-14);
     }
   }
 
   .progress {
-    font: 600 10.5px var(--font-mono);
-    letter-spacing: 0.1em;
+    font: 600 var(--text-105) var(--font-mono);
+    letter-spacing: var(--tracking-10);
     color: var(--fg-muted);
     white-space: nowrap;
   }
 
   .next {
-    font: 600 11px var(--font-mono);
-    letter-spacing: 0.04em;
+    font: 600 var(--text-110) var(--font-mono);
+    letter-spacing: var(--tracking-04);
     color: var(--accent);
     background: transparent;
-    border: 1px solid var(--accent);
-    border-radius: 999px;
-    padding: 4px 14px;
+    border: var(--stroke-1) solid var(--accent);
+    border-radius: var(--radius-pill);
+    padding: var(--space-4) var(--space-14);
     cursor: pointer;
     white-space: nowrap;
   }
@@ -323,7 +323,7 @@
   }
 
   .leave {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
     background: transparent;
     border: 0;

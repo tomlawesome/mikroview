@@ -280,6 +280,24 @@ func validText(s string) bool {
 // this is the same function body, exported so the one store that now
 // holds entries calls it rather than re-deriving it.
 func ValidateEntry(e Entry) error {
+	return validateEntry(e, nil)
+}
+
+// ValidateEntryUpdate is ValidateEntry for a change to stored: a text
+// field left exactly as stored has it is not held to the text rule, so an
+// entry an older version accepted can still be edited (#1578). Everything
+// else is checked as for a new entry.
+func ValidateEntryUpdate(stored, e Entry) error {
+	return validateEntry(e, &stored)
+}
+
+// textFields lists the fields ErrInvalidText covers, in a fixed order so
+// two entries can be compared field by field.
+func (e Entry) textFields() [8]string {
+	return [8]string{e.Name, e.DestIP, e.Source.MAC, e.Source.IP, e.Boundary.Chain, e.Boundary.InInterface, e.Boundary.OutInterface, e.Window.Zone}
+}
+
+func validateEntry(e Entry, stored *Entry) error {
 	if e.ID == "" {
 		return ErrInvalidEntry
 	}
@@ -290,13 +308,13 @@ func ValidateEntry(e Entry) error {
 	} else if len(e.Ports) == 0 {
 		return ErrNoPorts
 	}
-	for _, text := range []string{e.Name, e.DestIP, e.Source.MAC, e.Source.IP, e.Boundary.Chain, e.Boundary.InInterface, e.Boundary.OutInterface} {
+	for i, text := range e.textFields() {
+		if stored != nil && text == stored.textFields()[i] {
+			continue
+		}
 		if !validText(text) {
 			return ErrInvalidText
 		}
-	}
-	if !validText(e.Window.Zone) {
-		return ErrInvalidText
 	}
 	if err := e.Window.Validate(); err != nil {
 		return err

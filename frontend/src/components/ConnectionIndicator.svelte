@@ -36,8 +36,8 @@
   .conn {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    font-size: 11px;
+    gap: var(--space-6);
+    font-size: var(--text-110);
     font-weight: 400;
     color: var(--fg-muted);
   }
@@ -45,7 +45,7 @@
   .dot {
     width: 7px;
     height: 7px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
   }
 
   .conn-open .dot {
@@ -54,7 +54,7 @@
 
   .conn-connecting .dot {
     background: var(--drop-tinted);
-    animation: pulse 1s ease-in-out infinite;
+    animation: pulse 1s var(--ease-in-out) infinite;
   }
 
   .conn-closed .dot {

@@ -633,9 +633,9 @@
 <style>
   .whisper {
     display: flex;
-    gap: 14px;
+    gap: var(--space-14);
     align-items: center;
-    padding: 2px 0 6px;
+    padding: var(--space-2) 0 var(--space-6);
     /* #1197's own move: neither .card nor .card-body (the shared
        ancestor of this row and LiveTable's .table-wrap) is itself a
        stacking context, so a descendant's z-index and .table-wrap's
@@ -668,9 +668,9 @@
   }
 
   .wsvg:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
-    border-radius: 3px;
+    border-radius: var(--radius-3);
   }
 
   .wline {
@@ -698,14 +698,14 @@
   .wtimes {
     display: flex;
     justify-content: space-between;
-    margin-top: 2px;
-    font: 9px var(--font-mono);
+    margin-top: var(--space-2);
+    font: var(--text-90) var(--font-mono);
     color: var(--fg-dim);
   }
 
   .wstat {
     flex: none;
-    font: 11px var(--font-mono);
+    font: var(--text-110) var(--font-mono);
     color: var(--fg-dim);
     white-space: nowrap;
   }
@@ -730,17 +730,17 @@
   .spans {
     flex: none;
     display: flex;
-    gap: 2px;
-    font: 10.5px var(--font-mono);
+    gap: var(--space-2);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-dim);
   }
 
   .hand-btn {
-    padding: 3px 9px;
-    border-radius: 6px;
+    padding: var(--space-3) var(--space-9);
+    border-radius: var(--radius-6);
     /* Transparent at rest rather than absent, so a pill lighting up
        does not shove its neighbours a pixel sideways. */
-    border: 1px solid transparent;
+    border: var(--stroke-1) solid transparent;
     background: transparent;
     font: inherit;
     color: inherit;
@@ -776,20 +776,20 @@
   }
 
   .hand-btn:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
   }
 
   /* `wipe` and `csv ↓`: quiet pills, from the drawing's own `.wfence`. */
   .wpill {
     flex: none;
-    font: 600 10px var(--font-mono);
-    letter-spacing: 0.06em;
+    font: 600 var(--text-100) var(--font-mono);
+    letter-spacing: var(--tracking-06);
     color: var(--fg-dim);
     background: transparent;
-    border: 1px solid var(--hair-2);
-    border-radius: 999px;
-    padding: 3px 12px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-pill);
+    padding: var(--space-3) var(--space-12);
     cursor: pointer;
     white-space: nowrap;
   }
@@ -830,10 +830,10 @@
     z-index: 40;
     width: 320px;
     max-width: 80vw;
-    padding: 10px 14px;
+    padding: var(--space-10) var(--space-14);
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-10);
     box-shadow: 0 10px 30px var(--shadow-menu);
     cursor: default;
   }
@@ -841,7 +841,7 @@
   .col-toggles {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 14px;
+    gap: var(--space-4) var(--space-14);
   }
 
   /* .col-toggle/.col-group-heading are ColumnToggles.svelte's own
@@ -854,13 +854,13 @@
   .col-reset {
     display: block;
     width: 100%;
-    margin-top: 8px;
-    padding: 8px 0 0;
+    margin-top: var(--space-8);
+    padding: var(--space-8) 0 0;
     border: none;
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
     background: none;
     color: var(--fg-dim);
-    font: 11px var(--font-mono);
+    font: var(--text-110) var(--font-mono);
     text-align: left;
     cursor: pointer;
   }
@@ -875,7 +875,7 @@
   }
 
   .col-reset:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: 2px;
   }
 

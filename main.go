@@ -554,8 +554,8 @@ func reportListenerFailure(log *slog.Logger, err error, failed *atomic.Bool, sto
 // -- an install that has never registered a passkey is unaffected by
 // whatever publicUrl says, on any status.
 //
-// A pure function rather than inlined in main so the four combinations
-// (three non-ready statuses x passkeys-exist or not) are each one direct
+// A pure function rather than inlined in main so the combinations
+// (each non-ready status x passkeys-exist or not) are each one direct
 // call in main_test.go, without driving the whole of main() -- including
 // the both-remedies wording, since a caller who only sees "passkeys are
 // off" from the log line above this has no way to know a CLI command is
@@ -566,9 +566,23 @@ func passkeyStartupRefusal(status gauntlet.PasskeyStatus, anyPasskeysExist bool)
 	}
 	return fmt.Sprintf(
 		"passkeys are off (%s) but at least one account already holds a passkey -- "+
-			"set publicUrl in the configuration to the https address people reach MikroView on, "+
+			"set publicUrl in the configuration to %s, "+
 			"or run `mikroview -clear-second-factor <username>` for each affected account to remove them",
-		status)
+		status, publicURLAdvice(status))
+}
+
+// publicURLAdvice says what publicUrl must be for passkeys to work.
+func publicURLAdvice(status gauntlet.PasskeyStatus) string {
+	if status == gauntlet.PasskeyStatusHostRefused {
+		return "an https address with a full domain name, such as https://mikroview.example.com"
+	}
+	return "the https address people reach MikroView on"
+}
+
+// passkeysOffLine is the start-up line for passkeys being off: the
+// status, gauntlet's sentence saying why, and what to set.
+func passkeysOffLine(status gauntlet.PasskeyStatus, reason string) string {
+	return fmt.Sprintf("passkeys off: %s (%s) -- set publicUrl to %s", status, reason, publicURLAdvice(status))
 }
 
 // installHomeScope builds the networks.home scope and hands it to the
@@ -611,7 +625,7 @@ func main() {
 	// is loaded from file/env only here (not os.Args) since this runs as a
 	// standalone HEALTHCHECK CMD with no other flags to parse.
 	if len(os.Args) > 1 && os.Args[1] == "-healthcheck" {
-		os.Exit(runHealthcheck())
+		os.Exit(runHealthcheck(healthcheckTimeout))
 	}
 	// -recover-admin-account: the account-recovery path (see
 	// docs/configuration.md's "Authentication" section) -- container/
@@ -1734,7 +1748,7 @@ func main() {
 	// beside history's above, moved into the settings store and off the
 	// config file. Built here, once settingsStore, routerBackupVault and
 	// tokenStore all exist, and tied to ctx so an ordinary shutdown closes
-	// it exactly like syslog.ListenTLS above -- see backups.go.
+	// it exactly like syslog.ServeTLS below -- see backups.go.
 	backups := newBackupRuntime(ctx, logging.New("backupsftp"), cfg, settingsStore, routerBackupVault, tokenStore)
 
 	go ingest(ctx, raw, st, devices, macRegistry, fs, h, geo, ru, names, eng, setupStore, hist, hostRegister, baselineRegister, seenRegister)
@@ -1976,6 +1990,11 @@ func main() {
 		})
 	}
 
+	// Advice is not a problem, so it is logged and kept out of that list.
+	for _, p := range configResult.Advice {
+		configLog.Warn(fmt.Sprintf("%s: %s", p.Key, p.Message))
+	}
+
 	// persistenceInfo (issue #677's settings persistence row) states
 	// which backend the storage decision above (persistence.pool) actually
 	// resolved to, rather than re-deriving a guess from cfg.Postgres.DSNFile
@@ -2024,7 +2043,7 @@ func main() {
 	default:
 		// Said once, at boot, because the alternative is an operator
 		// discovering it from an empty panel in the account menu.
-		passkeyLog.Info(fmt.Sprintf("passkeys off: %s -- set publicUrl to the https address people reach MikroView on", relyingParty.Status()))
+		passkeyLog.Info(passkeysOffLine(relyingParty.Status(), relyingParty.StatusReason()))
 
 		// Owner ruling: booting past this point with a passkey already
 		// registered would be worse than saying nothing -- that account
@@ -2361,16 +2380,6 @@ func main() {
 	} else {
 		tlsLog.Warn(fmt.Sprintf("disabled (tls.enabled=false) -- MikroView is serving plain HTTP on %s. Safe ONLY if this listener is unreachable except from your own reverse proxy over an isolated network -- never expose this port to a LAN or the internet in this mode.", cfg.Listen.HTTP))
 	}
-	if cfg.Listen.SyslogTLS != "" {
-		// RouterOS's remote-protocol=tls (issue #188), presenting the
-		// same certificate loaded above -- started independently of
-		// cfg.TLS.Enabled, see that block's comment for why.
-		go func() {
-			if err := syslog.ListenTLS(ctx, cfg.Listen.SyslogTLS, certReloader, raw); err != nil && ctx.Err() == nil {
-				reportListenerFailure(logging.New("syslog-tls"), err, &listenFailed, stop)
-			}
-		}()
-	}
 
 	// Router-backup SFTP drop box (#394, #1361): backups above already
 	// started it, or not, as the stored switch position (or a seeded
@@ -2384,25 +2393,61 @@ func main() {
 	if cfg.Listen.SyslogTLS != "" {
 		syslogSummary = fmt.Sprintf("syslog tls on %s", cfg.Listen.SyslogTLS)
 	}
-	logging.New("mikroview").Info(fmt.Sprintf("%s on %s, %s", scheme, cfg.Listen.HTTP, syslogSummary))
+	// A port already taken refuses the start, so both are bound first; then
+	// the sign-in rows are re-sealed (#1807), the last thing that can refuse
+	// it; then both are served. In between, a router or browser that connects
+	// waits in the kernel's queue, no longer than the re-seal takes.
+	bind := func(component, addr string) net.Listener {
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			reportListenerFailure(logging.New(component), err, &listenFailed, stop)
+			return nil
+		}
+		return ln
+	}
+	var syslogLn net.Listener
+	if cfg.Listen.SyslogTLS != "" {
+		syslogLn = bind("syslog-tls", cfg.Listen.SyslogTLS)
+	}
+	webLn := bind("http", httpServer.Addr)
+	if ctx.Err() == nil {
+		// An error once ctx has ended is a shutdown signal cutting it short,
+		// not a refusal: the next start finishes it.
+		if err := persistence.resealSignInRows(ctx); err != nil && ctx.Err() == nil {
+			reportListenerFailure(logging.New("storage"), err, &listenFailed, stop)
+		}
+	}
 	var serveErr error
-	if cfg.TLS.Enabled {
-		// One published port has to answer both a TLS client and a
-		// browser given "host:8080", which tries http:// first -- see
-		// internal/tlssniff (#325).
-		ln, lnErr := net.Listen("tcp", httpServer.Addr)
-		if lnErr != nil {
-			reportListenerFailure(logging.New("http"), lnErr, &listenFailed, stop)
-		} else {
-			sniffLog := logging.New("http")
-			serveErr = httpServer.ServeTLS(
-				tlssniff.Listener(ln, sniffLog, func(requested string) string {
-					return samePortRedirectHost(requested, cfg.TLS.Hosts, ln.Addr().String())
-				}),
-				"", "")
+	if ctx.Err() != nil {
+		for _, ln := range []net.Listener{syslogLn, webLn} {
+			if ln != nil {
+				_ = ln.Close()
+			}
 		}
 	} else {
-		serveErr = httpServer.ListenAndServe()
+		logging.New("mikroview").Info(fmt.Sprintf("%s on %s, %s", scheme, cfg.Listen.HTTP, syslogSummary))
+		if syslogLn != nil {
+			// RouterOS's remote-protocol=tls (issue #188), presenting the
+			// same certificate loaded above -- started independently of
+			// cfg.TLS.Enabled, see that block's comment for why.
+			go func() {
+				if err := syslog.ServeTLS(ctx, syslogLn, certReloader, raw); err != nil && ctx.Err() == nil {
+					reportListenerFailure(logging.New("syslog-tls"), err, &listenFailed, stop)
+				}
+			}()
+		}
+		if cfg.TLS.Enabled {
+			// One published port has to answer both a TLS client and a
+			// browser given "host:8080", which tries http:// first -- see
+			// internal/tlssniff (#325).
+			serveErr = httpServer.ServeTLS(
+				tlssniff.Listener(webLn, logging.New("http"), func(requested string) string {
+					return samePortRedirectHost(requested, cfg.TLS.Hosts, webLn.Addr().String())
+				}),
+				"", "")
+		} else {
+			serveErr = httpServer.Serve(webLn)
+		}
 	}
 	if serveErr != nil && serveErr != http.ErrServerClosed {
 		reportListenerFailure(logging.New("http"), serveErr, &listenFailed, stop)
@@ -2484,7 +2529,7 @@ func startOIDC(ctx context.Context, cfg config.Config, authStore *gauntlet.Store
 	case cfg.OIDC.PublicBaseURL == "":
 		oidcLog.Error("oidc.issuerUrl is set but oidc.publicBaseUrl is not -- SSO login is unavailable until it's configured (see docs/configuration.md)")
 	case cfg.OIDC.ClientID == "" || cfg.OIDC.ClientSecret == "":
-		oidcLog.Error("oidc.issuerUrl is set but oidc.clientId/oidc.clientSecret are not -- SSO login is unavailable until both are configured")
+		oidcLog.Error("oidc.issuerUrl is set but oidc.clientId, or the client secret (oidc.clientSecretFile or oidc.clientSecret), is not -- SSO login is unavailable until both are configured")
 	case goidc.IsMultiTenantIssuer(cfg.OIDC.IssuerURL):
 		// Refused outright, not warned about, and deliberately not
 		// rescuable by configuration -- docs/decisions/multi-tenant-oidc.md
@@ -2670,6 +2715,8 @@ func runValidateConfig(args []string) int {
 		}
 		fmt.Println("  (see deploy/config.example.yaml, or Settings ▸ Upgrade once running, for the exact YAML to paste)")
 	}
+
+	fmt.Print(config.Report(result.Advice)) // never a reason to fail either
 
 	if !result.HasProblems() {
 		if result.ConfigPath == "" {
@@ -3214,9 +3261,14 @@ func runClearSecondFactor(args []string) int {
 	return 0
 }
 
-func runHealthcheck() int {
+// healthcheckTimeout is how long the container's healthcheck waits for an
+// answer. It has to stay under the 5 s the Dockerfile's HEALTHCHECK allows,
+// so that a slow server is reported here rather than killed by Docker.
+const healthcheckTimeout = 3 * time.Second
+
+func runHealthcheck(timeout time.Duration) int {
 	logger := logging.New("healthcheck")
-	cfg, err := config.Load(os.Getenv("MIKROVIEW_CONFIG"), nil)
+	cfg, err := config.LoadWithoutSecretFiles(os.Getenv("MIKROVIEW_CONFIG"))
 	if err != nil {
 		logger.Error(fmt.Sprintf("loading config: %v", err))
 		return 1
@@ -3226,7 +3278,7 @@ func runHealthcheck() int {
 		addr = "127.0.0.1" + addr
 	}
 	scheme := "http"
-	client := http.Client{Timeout: 3 * time.Second}
+	client := http.Client{Timeout: timeout}
 	if cfg.TLS.Enabled {
 		scheme = "https"
 		// Checking itself, from inside the same container -- there's no

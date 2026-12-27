@@ -83,6 +83,9 @@ takes no issues or pull requests.
 - `Closes #N` goes in the MR description and the commit message. GitLab
   closes only on a merge into the default branch, `dev`; check the issue
   after every merge anyway.
+- `lint:mr-reverts` fails an MR that puts a file back to an old version or
+  deletes one added in the last 30 days (#1771). If that is meant, add
+  `Reverts-file: <path>` to a commit message on the branch.
 - `.gitlab/issue_templates/Work item.md` puts the current plan at the top of
   new issues; fix existing issues as you pick them up.
 - The agent's `glab` config is `~/.config/glab-claude/` (`GLAB_CONFIG_DIR`).
@@ -97,11 +100,11 @@ takes no issues or pull requests.
 ## Verify before you push
 
 Run `make precheck`: gofmt (with the empty-list guard CI uses),
-`go test ./...` and `svelte-check --tsconfig ./tsconfig.app.json`. Traps it
+the `api.gen.ts` check, `go test ./...` and `npm run check:svelte`. Traps it
 exists for:
 
 - `svelte-check --tsconfig ./tsconfig.json` reports 0 errors even with real
-  type errors; CI uses `tsconfig.app.json`.
+  type errors; CI runs `npm run check:svelte`, which picks the config.
 - Run `go test ./...` even for a frontend-only change:
   `injection_sinks_test.go` scans `frontend/src` as text, so a comment naming
   `innerHTML` fails it.
@@ -129,9 +132,9 @@ finding here were found only by running the real binary in a real browser.
 - Add a `frontend/scripts/live-<thing>.mjs` scenario for the change in the
   same MR (`.claude/skills/live-check/SKILL.md`). Say plainly when something
   cannot be exercised (no RouterOS device, no identity provider).
-- `MV_BROWSER` picks `chromium` (default), `firefox` or `webkit`; Chromium
-  is not the safe choice just for being the default (#659 shipped a
-  `style` attribute Firefox refuses under our CSP).
+- `MV_BROWSER` picks `chromium` (default), `firefox` or `webkit`. CI runs
+  Chromium only (owner, 2026-12-18); engine-specific failures (#659: a
+  `style` attribute Firefox refuses under our CSP) show only in a by-hand run.
 - Run WebKit only through the container
   (`scripts/gate-local.sh --browser webkit`), never a bare host checkout.
 - Run the second host with `make live-check-remote`; reach it as the ssh alias

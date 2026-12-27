@@ -46,7 +46,9 @@ func noKeepAliveClient() *http.Client {
 func TestWriteDeadline_ListedPathGetsFullReply(t *testing.T) {
 	t.Parallel()
 	ts := slowDeadlineServer(t)
-	for _, p := range []string{"/api/auth/totp/confirm", "/api/auth/login/factor", "/api/auth/users/abc/reset-password"} {
+	for _, p := range []string{"/api/auth/totp/confirm", "/api/auth/login/factor", "/api/auth/users/abc/reset-password",
+		// #1578: an {id} may hold a "/", sent as %2F.
+		"/api/devices/a%2Fb/enrolment"} {
 		resp, err := noKeepAliveClient().Post(ts.URL+p, "application/json", nil)
 		if err != nil {
 			t.Fatalf("POST %s: want a reply, got %v", p, err)

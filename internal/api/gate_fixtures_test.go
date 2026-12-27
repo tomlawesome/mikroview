@@ -324,6 +324,16 @@ func rememberTOTPFactor(base, username string, secret []byte, counter uint64) {
 // remembered factor that the server has not accepted yet: the next step
 // after the last one used, within the one step either side of now the
 // server accepts.
+//
+// It starts at the oldest step the server still accepts, deliberately: that
+// is what makes three codes available inside one 30-second window rather
+// than two, and several tests sign in three times in a row. The cost is that
+// the first code has no slack -- if a step elapses between minting it here
+// and the server checking it against its own clock, it falls outside the
+// window and the server answers 401 "invalid code", which reads as a wrong
+// code rather than as slowness. That is what a loaded shared runner did
+// (#1777). Rather than spend a code to buy slack, the caller re-mints: see
+// loggedInClient, which retries the second step once with a fresh code.
 func totpFixtureCode(base, username string) (string, bool) {
 	totpFixtureFactorsMu.Lock()
 	defer totpFixtureFactorsMu.Unlock()
@@ -603,16 +613,38 @@ func loggedInClient(t *testing.T, base, username, password string) *http.Client 
 	}
 	resp.Body.Close()
 	if _, pending := out["secondFactor"]; pending {
-		code, ok := totpFixtureCode(base, username)
-		if !ok {
-			t.Fatalf("login as %q stopped at the second step, and the fixture has no unused code for it", username)
+		// Twice, not once (#1777). totpFixtureCode mints at the oldest step the
+		// server still accepts, so if a 30-second step elapses between minting
+		// and this POST -- which a loaded runner does -- the code is outside
+		// the window by the time the server checks it and the answer is 401.
+		// The second attempt mints against the clock as it is by then, so it
+		// is inside the window unless a step passes again inside one HTTP
+		// round trip. This is not retrying a flaky assertion: the server was
+		// right to refuse a code that had expired, and a person with an
+		// authenticator would read the next one off it and type that.
+		var lastStatus int
+		var lastBody []byte
+		for attempt := range 2 {
+			code, ok := totpFixtureCode(base, username)
+			if !ok {
+				if attempt == 0 {
+					t.Fatalf("login as %q stopped at the second step, and the fixture has no unused code for it", username)
+				}
+				break
+			}
+			factorResp := postJSON(t, c, base+"/api/auth/login/factor", loginFactorRequest{Code: code})
+			lastStatus = factorResp.StatusCode
+			if factorResp.StatusCode == http.StatusOK {
+				factorResp.Body.Close()
+				return c
+			}
+			lastBody, _ = io.ReadAll(factorResp.Body)
+			factorResp.Body.Close()
+			if factorResp.StatusCode != http.StatusUnauthorized {
+				break // not a stale code: report it as it is
+			}
 		}
-		factorResp := postJSON(t, c, base+"/api/auth/login/factor", loginFactorRequest{Code: code})
-		defer factorResp.Body.Close()
-		if factorResp.StatusCode != http.StatusOK {
-			body, _ := io.ReadAll(factorResp.Body)
-			t.Fatalf("completing the second step for %q failed with %d: %s", username, factorResp.StatusCode, body)
-		}
+		t.Fatalf("completing the second step for %q failed with %d: %s", username, lastStatus, lastBody)
 	}
 	return c
 }

@@ -240,8 +240,8 @@
     width: 92%;
     max-width: 1480px;
     min-width: 0;
-    padding-bottom: 18px;
-    border-bottom: 1px solid var(--hair-2);
+    padding-bottom: var(--space-18);
+    border-bottom: var(--stroke-1) solid var(--hair-2);
   }
 
   .figures,
@@ -251,8 +251,8 @@
   }
 
   h3 {
-    margin: 0 0 10px;
-    font-size: 11px;
+    margin: 0 0 var(--space-10);
+    font-size: var(--text-110);
     font-weight: 650;
     color: var(--fg-muted);
   }
@@ -265,11 +265,11 @@
   .figures-head {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-10);
   }
 
   .figures-head h3 {
-    margin-bottom: 10px;
+    margin-bottom: var(--space-10);
   }
 
   /* #716: was `margin-left: auto`, pushing this button to the far right
@@ -277,13 +277,13 @@
      the "Every minute" heading beside it, so it now just sits next in
      the flex row, spaced by .figures-head's own gap. */
   .copy {
-    margin-bottom: 10px;
+    margin-bottom: var(--space-10);
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
     color: var(--fg-muted);
-    font-size: 11px;
-    padding: 3px 9px;
+    font-size: var(--text-110);
+    padding: var(--space-3) var(--space-9);
   }
 
   .copy:hover {
@@ -293,7 +293,7 @@
 
   .empty {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-dim);
   }
 
@@ -324,12 +324,12 @@
     min-width: 0;
     border-collapse: collapse;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   th,
   td {
-    padding: 5px 18px;
+    padding: var(--space-5) var(--space-18);
     text-align: right;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
@@ -354,11 +354,11 @@
     top: 0;
     z-index: 1;
     background: var(--bg-elevated);
-    border-bottom: 1px solid var(--hair-2);
+    border-bottom: var(--stroke-1) solid var(--hair-2);
     text-align: right;
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 600;
-    letter-spacing: 0.12em;
+    letter-spacing: var(--tracking-12);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -379,7 +379,7 @@
      keyboard-reachable sort controls, so put it back in the app's own
      focus ink rather than leaving them silently unfocusable. */
   thead th button:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--stroke-2) solid var(--accent);
     outline-offset: -2px;
   }
 
@@ -399,7 +399,7 @@
     padding: 0;
     text-align: left;
     font-weight: 400;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   tbody th button.minute {
@@ -407,8 +407,8 @@
     border: none;
     color: var(--fg-muted);
     font-family: var(--font-mono);
-    font-size: 12px;
-    padding: 4px 10px;
+    font-size: var(--text-120);
+    padding: var(--space-4) var(--space-10);
     width: 100%;
     text-align: left;
   }
@@ -416,7 +416,7 @@
   /* Round 30 drops the zebra striping and the sticky elevated header
      band for a hairline under every row (#716). */
   tbody td {
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   /* Amber is time: the cursor's minute, the same colour it wears on the
@@ -451,15 +451,15 @@
 
   tfoot th,
   tfoot td {
-    border-top: 1px solid var(--hair-2);
+    border-top: var(--stroke-1) solid var(--hair-2);
     font-weight: 600;
     color: var(--fg);
   }
 
   tfoot th {
     text-align: left;
-    font-size: 9.5px;
-    letter-spacing: 0.12em;
+    font-size: var(--text-95);
+    letter-spacing: var(--tracking-12);
     text-transform: uppercase;
     color: var(--fg-dim);
   }
@@ -467,7 +467,7 @@
   .widgets {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 14px;
+    gap: var(--space-14);
     align-items: start;
   }
 </style>

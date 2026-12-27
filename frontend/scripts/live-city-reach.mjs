@@ -12,50 +12,36 @@ import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUEST
 
 const { page, consoleErrors } = await session({ cityView: true })
 
-// Wait for the camera to stop, from real state rather than a sleep (#1624).
-// Settled means the mini-map viewport rect's x (what this scenario compares)
-// and the main view's group transform are both unchanged across frames
-// at least 200 ms apart (frame timestamps). The first 100 ms is a fixed wait so a move that has not
-// started yet (the key press or Escape not yet handled) is not mistaken for
-// one that has finished.
 const MINI_VIEWPORT = '.card[data-card="topography"] .mini rect.viewport'
-const MINI_PLATE = '.card[data-card="topography"] .mini svg > rect:first-child'
 const CITY_GROUP = '.card[data-card="topography"] .city svg > g[transform]'
-const settleCamera = async () => {
-  await new Promise((r) => setTimeout(r, 100))
-  // Each reading is taken inside a requestAnimationFrame callback and carries
-  // that frame's timestamp, because the camera only moves when a frame is
-  // painted: on a busy host one frame can take 1 s, and two setTimeout reads
-  // can both land inside that one stall. Settled means the reading is unchanged
-  // across frames whose timestamps are at least 200 ms apart.
-  const settled = await page.evaluate(
-    ([vp, grp, quietMs, timeoutMs]) =>
-      new Promise((resolve) => {
-        const read = () => `${document.querySelector(vp)?.getAttribute('x')}|${document.querySelector(grp)?.getAttribute('transform')}`
-        let ref = null // { value, t }: the reading and the frame time it was first seen
-        let start = null
-        const frame = (t) => {
-          start ??= t
-          const value = read()
-          if (ref === null || ref.value !== value) ref = { value, t }
-          else if (t - ref.t >= quietMs) return resolve(true)
-          if (t - start > timeoutMs) return resolve(false)
-          requestAnimationFrame(frame)
-        }
-        requestAnimationFrame(frame)
-      }),
-    [MINI_VIEWPORT, CITY_GROUP, 200, 15000],
+// Wait until the camera is at rest at the given stop (#1624). The city says
+// so itself: data-camera is "moving" from the moment a move is asked for
+// until the frame that draws its end. The key handlers set it in the same
+// update as the stop or the focus they change, and press() returns after
+// they have run, so "still" cannot be the moment before the move began.
+// Do not go back to watching for a drawing that has stopped changing: a busy
+// browser hands out frame timestamps that are hundreds of ms old, the move
+// is drawn at its start until they catch up, and that looks like rest.
+const cameraAtRest = (stop) =>
+  page.waitForFunction(
+    (want) => {
+      const city = document.querySelector('.card[data-card="topography"] .city')
+      return city?.getAttribute('data-stop') === want && city.getAttribute('data-camera') === 'still'
+    },
+    stop,
+    { timeout: 15000 },
   )
-  if (!settled) throw new Error('the camera did not settle within 15000 ms')
-}
-// Everything needed to tell a camera that has not arrived from a map whose
-// bounds (and so scale) changed: the group transform, the viewport x twice
-// 300 ms apart, and the plate's extents.
-const plateRect = () =>
-  page.evaluate((sel) => {
-    const el = document.querySelector(sel)
-    return el ? { x: el.getAttribute('x'), y: el.getAttribute('y'), width: el.getAttribute('width'), height: el.getAttribute('height') } : null
-  }, MINI_PLATE)
+// For the failure lines: the camera, and the estate map's own shapes, whose
+// paths change if the map's bounds (and so its scale) did.
+const cameraState = () =>
+  page.evaluate(
+    ([vp, grp]) => ({
+      x: document.querySelector(vp)?.getAttribute('x'),
+      transform: document.querySelector(grp)?.getAttribute('transform'),
+      map: [...document.querySelectorAll('.card[data-card="topography"] .mini svg path')].map((p) => p.getAttribute('d')).join('|'),
+    }),
+    [MINI_VIEWPORT, CITY_GROUP],
+  )
 
 let DEVICE
 for (let i = 0; i < 40 && !DEVICE; i++) {
@@ -179,17 +165,10 @@ check(stoodOnLan1, 'the keyboard walk reaches LAN1 among the four districts')
 // The keyboard walk itself pans the camera as it goes (ArrowRight and
 // ArrowDown each recentre, same as every focus move); the position Esc
 // must restore is wherever that walk actually left it the instant
-// before Enter, not wherever the district stop first landed. City.svelte's
-// moveCamera tweens each of those recentres over 620ms
-// (MOVE_MS) via requestAnimationFrame, so reading the viewport straight
-// off the last key press samples it mid-flight -- standOn (fired by Enter)
-// then saves a *later* point on the same tween as savedCentre, and Escape
-// restores that later point rather than the one this scenario compared
-// against. Settle before reading, same wait this file already uses after
-// every other camera-moving step below.
-await settleCamera()
-const viewportBefore = await page.locator(MINI_VIEWPORT).getAttribute('x')
-const plateBefore = await plateRect()
+// before Enter, not wherever the district stop first landed. Each of those
+// recentres is a 620ms move, so wait for the last one to end.
+await cameraAtRest('district')
+const before = await cameraState()
 await page.keyboard.press('Enter')
 await page.waitForFunction(() => document.querySelector('.card[data-card="topography"] .city')?.getAttribute('data-stop') === 'street', { timeout: 10000 })
 
@@ -251,6 +230,9 @@ check(arrivalMark?.loose === 0, `nothing but a building wears the arrival mark (
 // draft nobody wanted. Hovering the building opens that card whether or
 // not the keyboard walk left the focus on it, which is what
 // live-city-walls.mjs's `draftFrom` does for the same door.
+// At rest first: a building still sliding under the pointer takes its card
+// along, or off the page, and the door on it cannot be clicked (#1624).
+await cameraAtRest('street')
 await page.locator(`.card[data-card="topography"] .city [data-cid="${lan1Cid}"]`).first().hover()
 const draftDoor = page.locator('.card[data-card="topography"] .city .bcard.hcard [data-draft-rule]')
 await page.waitForSelector('.card[data-card="topography"] .city .bcard.hcard [data-draft-rule]', { timeout: 10000 })
@@ -272,22 +254,17 @@ check((cmd ?? '').includes('action=accept') && (cmd ?? '').includes('log=yes'), 
 // --- Escape surfaces to the exact camera standing started from --------
 
 await page.keyboard.press('Escape')
-// Escape's surface is the same 620ms camera tween as the walk above, and
-// viewportAfter below reads the mini's raw geometry, so this has to
-// settle rather than being polled for.
-await settleCamera()
+await cameraAtRest('district')
 check((await cityRoot.getAttribute('data-stop')) === 'district', 'Escape surfaces back to the district stop')
-const viewportAfter = await page.locator('.card[data-card="topography"] .mini rect.viewport').getAttribute('x')
-if (viewportAfter !== viewportBefore) {
-  const sample1 = await page.locator(MINI_VIEWPORT).getAttribute('x')
+const after = await cameraState()
+if (after.x !== before.x) {
   await new Promise((r) => setTimeout(r, 300))
-  const sample2 = await page.locator(MINI_VIEWPORT).getAttribute('x')
-  console.log(`  diag .city group transform: ${await page.locator(CITY_GROUP).getAttribute('transform')}`)
-  console.log(`  diag viewport x, 300 ms apart: ${sample1} then ${sample2}`)
-  console.log(`  diag mini-map plate before Enter: ${JSON.stringify(plateBefore)}`)
-  console.log(`  diag mini-map plate after Escape: ${JSON.stringify(await plateRect())}`)
+  const later = await cameraState()
+  console.log(`  diag viewport x: before Enter ${before.x}, after Escape ${after.x}, 300 ms later ${later.x}`)
+  console.log(`  diag .city group transform: before Enter ${before.transform}, after Escape ${after.transform}, 300 ms later ${later.transform}`)
+  console.log(`  diag estate map shapes: ${before.map === after.map && after.map === later.map ? 'unchanged' : 'changed, so its scale may have too'}`)
 }
-check(viewportAfter === viewportBefore, `Escape restores the exact pan position (${viewportBefore} -> ${viewportAfter})`)
+check(after.x === before.x, `Escape restores the exact pan position (${before.x} -> ${after.x})`)
 
 check(consoleErrors.length === 0, `no console errors (${consoleErrors.join(' | ')})`)
 done()

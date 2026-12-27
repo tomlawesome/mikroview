@@ -128,7 +128,11 @@ describe('while a theme chunk loads (#1663 point 3)', () => {
     applyTheme('tt')
     await settle()
     expect(body('topography')).toBe(b)
-    expect(document.documentElement.getAttribute('data-theme')).toBeNull()
+    // The old theme is Atlas, applied by the beforeEach above, and #1780 step
+    // 6a names it on the document rather than leaving no attribute. So this
+    // now says what the test's own title says: the OLD theme is still the one
+    // applied while the new theme's chunk is in flight.
+    expect(document.documentElement.getAttribute('data-theme')).toBe('atlas')
     expect(ground()).toBe(0)
 
     release({ default: testParts })

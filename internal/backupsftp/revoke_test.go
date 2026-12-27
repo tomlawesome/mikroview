@@ -8,6 +8,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -44,6 +45,12 @@ func (l *lockedBuf) String() string {
 // loggedHarness is newHarness with the server's log captured.
 func loggedHarness(t *testing.T) (*harness, *lockedBuf) {
 	t.Helper()
+	return loggedHarnessAt(t, time.Now)
+}
+
+// loggedHarnessAt is loggedHarness with the server reading the time from now.
+func loggedHarnessAt(t *testing.T, now func() time.Time) (*harness, *lockedBuf) {
+	t.Helper()
 	v, err := backupvault.Open(t.TempDir(), retentiontest.TestKey(t), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -52,6 +59,7 @@ func loggedHarness(t *testing.T) (*harness, *lockedBuf) {
 	srv := New(v, tokens, testHostKey(t))
 	buf := &lockedBuf{}
 	srv.log = slog.New(slog.NewTextHandler(buf, nil))
+	srv.now = now
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -135,7 +143,7 @@ func requireSessionClosed(t *testing.T, l *loggedIn) {
 	go func() { l.conn.Wait(); close(waited) }()
 	select {
 	case <-waited:
-	case <-time.After(3 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("the SSH connection stayed open after the server refused the upload")
 	}
 	if _, err := l.conn.NewSession(); err == nil {
@@ -213,26 +221,25 @@ func TestTokenRevokedAfterAFileIsWrittenCannotCommitIt(t *testing.T) {
 }
 
 func TestExpiredTokenCannotUploadOnAConnectionAlreadyOpen(t *testing.T) {
-	expire := func(t *testing.T, h *harness) (token string, wait func()) {
+	// setup logs in on a token good for an hour of the server's clock, which
+	// only expire moves: however long the login takes, the token is live for
+	// it and dead after.
+	setup := func(t *testing.T) (h *harness, logs *lockedBuf, tok string, l *loggedIn, expire func()) {
 		t.Helper()
-		now := time.Now()
-		exp := now.Add(1500 * time.Millisecond)
-		raw, _, err := h.tokens.CreateWithExpiry("test", gauntlet.TokenKindIngest, "rb5009", nil, now, exp)
+		start := time.Now()
+		var elapsed atomic.Int64
+		h, logs = loggedHarnessAt(t, func() time.Time { return start.Add(time.Duration(elapsed.Load())) })
+		tok, _, err := h.tokens.CreateWithExpiry("test", gauntlet.TokenKindIngest, "rb5009", nil, start, start.Add(time.Hour))
 		if err != nil {
 			t.Fatal(err)
 		}
-		return raw, func() {
-			for time.Now().Before(exp.Add(50 * time.Millisecond)) {
-				time.Sleep(20 * time.Millisecond)
-			}
-		}
+		l = h.login(t, "rb5009", tok)
+		return h, logs, tok, l, func() { elapsed.Store(int64(time.Hour + time.Second)) }
 	}
 
 	t.Run("before a file is opened", func(t *testing.T) {
-		h, logs := loggedHarness(t)
-		tok, wait := expire(t, h)
-		l := h.login(t, "rb5009", tok)
-		wait()
+		h, logs, tok, l, expire := setup(t)
+		expire()
 		if _, err := l.upload("rb5009.backup", backupBody); err == nil {
 			t.Fatal("an upload with an expired token succeeded")
 		}
@@ -241,11 +248,14 @@ func TestExpiredTokenCannotUploadOnAConnectionAlreadyOpen(t *testing.T) {
 		}
 		requireSessionClosed(t, l)
 		requireOneWarnNamingDevice(t, logs, "rb5009", tok)
+		// A new login goes by the same clock.
+		if conn, err := h.dial(t, "rb5009", tok); err == nil {
+			conn.Close()
+			t.Error("an expired token logged in again")
+		}
 	})
 	t.Run("after a file is written", func(t *testing.T) {
-		h, logs := loggedHarness(t)
-		tok, wait := expire(t, h)
-		l := h.login(t, "rb5009", tok)
+		h, logs, tok, l, expire := setup(t)
 		f, err := l.client.Create("rb5009.backup")
 		if err != nil {
 			t.Fatalf("create: %v", err)
@@ -253,7 +263,7 @@ func TestExpiredTokenCannotUploadOnAConnectionAlreadyOpen(t *testing.T) {
 		if _, err := f.Write(backupBody); err != nil {
 			t.Fatalf("write: %v", err)
 		}
-		wait()
+		expire()
 		if err := f.Close(); err == nil {
 			t.Fatal("closing a file after its token expired reported success")
 		}
@@ -278,7 +288,7 @@ func requireOneWarnNamingDevice(t *testing.T, logs *lockedBuf, device, token str
 		}
 		return n
 	}
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(hangGuard)
 	for count() == 0 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}

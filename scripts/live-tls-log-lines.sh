@@ -108,7 +108,7 @@ fi
 
 # The source port is per-retry noise; its absence is what stops a
 # reconnect loop reading as a port scan.
-if grep "refused our certificate" "$DIR/server.log" | grep -qE '127\.0\.0\.1:[0-9]+ refused'; then
+if grep "refused our certificate" "$DIR/server.log" | grep -E '127\.0\.0\.1:[0-9]+ refused' >/dev/null; then
   say FAIL "the ephemeral source port is still in the message"
   fail=1
 else

@@ -21,6 +21,7 @@
 
 import http from 'http'
 import https from 'https'
+import { checkBlocklistLayout } from './blocklist-layout-probe.mjs'
 import { check, done, enrolDevice, goTo, mintBlocklistKey, pushFrom, session, tokenMint, URL_BASE, REQUESTED_WITH } from './live-browser.mjs'
 
 const DEVICE = 'bl-tail'
@@ -99,6 +100,9 @@ check(
 
 await wizard.locator('.foot button', { hasText: 'Block known-bad addresses' }).click()
 await wizard.locator('.body.wide h3', { hasText: `Block known-bad addresses on ${DEVICE}.` }).waitFor({ timeout: 10000 })
+// #1793: two lists on, no key yet: the key prompt is on screen. Measure the
+// body at the narrow window widths (the switch is checked here only).
+await checkBlocklistLayout(page, 'wizard stage', { withSwitch: true })
 // The stage opens without a key (#1202): answer its prompt, which adds the
 // push part back to the block.
 await mintBlocklistKey(page)

@@ -208,7 +208,7 @@ check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" \
 # MV_DIR is taken from the environment (MV_DIR="${MV_DIR:-...}"), so down
 # runs against a temp directory with no edit to live-env.sh.
 down_body="$(awk '/^down\(\) *\{/{on=1} on{print} on&&/^\}/{exit}' "$HERE/live-env.sh")"
-check_true "$([ -n "$down_body" ] && ! printf '%s\n' "$down_body" | grep -Eq '(^|[^[:alnum:]_])sleep[[:space:]]' && echo true || echo false)" \
+check_true "$([ -n "$down_body" ] && ! printf '%s\n' "$down_body" | grep -E '(^|[^[:alnum:]_])sleep[[:space:]]' >/dev/null && echo true || echo false)" \
   "live-env.sh down(): no fixed sleep standing in for the wait"
 
 run_down() {

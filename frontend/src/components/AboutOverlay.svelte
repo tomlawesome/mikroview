@@ -138,8 +138,8 @@
 
   .modal {
     background: var(--bg-elevated, var(--bg));
-    border: 1px solid var(--border);
-    border-radius: 8px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-8);
     max-width: 32rem;
     width: calc(100% - 2rem);
     max-height: calc(100vh - 4rem);
@@ -151,7 +151,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 0.75rem 1rem;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .title {

@@ -99,6 +99,14 @@ describe('the skin is an optional dependency, and the only one (#1765)', () => {
     }
   })
 
+  it('the svelte check uses the no-pack tsconfig when the skin is absent, and never the plain tsconfig.json', () => {
+    const script: string = JSON.parse(read('package.json')).scripts['check:svelte']
+    expect(script).toMatch(/else c=tsconfig\.app\.nopack\.json; fi/)
+    expect(script).toMatch(/then c=tsconfig\.app\.json;/)
+    expect(script).toMatch(/--tsconfig \.\/\$c\b/)
+    expect(script).not.toMatch(/tsconfig\.json/)
+  })
+
   it('the drift check is the one source file that imports the package, and does not reach into a folder of the app', () => {
     const drift = read('src/themes/packDrift.ts')
     expect(drift).toMatch(new RegExp(`from\\s+['"]${SKIN}`))

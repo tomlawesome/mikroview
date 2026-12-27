@@ -68,7 +68,7 @@ for f in "$HERE"/live-*.sh "$HERE"/lib/live-standalone.sh; do
     else
       echo "  ok   $name: $fn() stops through the helper, no bare kill before rm -rf"
     fi
-    if printf '%s\n' "$b" | grep -Eq '\<live_stop_(pid|matching)\>'; then uses_helper=1; fi
+    if printf '%s\n' "$b" | grep -E '\<live_stop_(pid|matching)\>' >/dev/null; then uses_helper=1; fi
   done
   if [ "$uses_helper" -eq 1 ]; then
     if grep -Eq '^[[:space:]]*(\.|source)[[:space:]].*live-stop\.sh' "$f"; then

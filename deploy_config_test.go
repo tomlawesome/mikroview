@@ -3,8 +3,12 @@
 package main
 
 import (
+	"go.yaml.in/yaml/v4"
 	"os"
+	"path/filepath"
 	"regexp"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -45,5 +49,188 @@ func TestDockerComposeConfigIsOptional(t *testing.T) {
 	}
 	if regexp.MustCompile(`(?m)^\s*-\s*MIKROVIEW_CONFIG=`).Match(data) {
 		t.Error("deploy/docker-compose.yml sets MIKROVIEW_CONFIG unconditionally, making config.yaml mandatory and crash-looping a first run with an empty app folder -- leave it unset so the app folder's own config.yaml (or its absence) is what decides, the same as internal/config.DefaultConfigPath already does")
+	}
+}
+
+// The Compose file issue: `environment:` held only comments, so it was
+// null, and Compose refuses that ("services.mikroview.environment must be
+// a mapping"). These tests need no Docker: they read the YAML itself.
+
+type composeBlock struct {
+	src, text string
+	line      int
+}
+
+// composeDocBlocks returns every fenced yaml block in the docs and README
+// that has a top-level services: key, indented exactly as in the document.
+func composeDocBlocks(t *testing.T) []composeBlock {
+	t.Helper()
+	files, err := filepath.Glob("docs/*.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []composeBlock
+	for _, f := range append(files, "README.md") {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var cur []string
+		start := 0
+		for i, l := range strings.Split(string(data), "\n") {
+			switch s := strings.TrimSpace(l); {
+			case cur == nil && strings.HasPrefix(s, "```yaml"):
+				cur, start = []string{}, i+2
+			case cur != nil && strings.HasPrefix(s, "```"):
+				text := strings.Join(cur, "\n") + "\n"
+				if regexp.MustCompile(`(?m)^\s*services:\s*$`).MatchString(text) {
+					out = append(out, composeBlock{f, text, start})
+				}
+				cur = nil
+			case cur != nil:
+				cur = append(cur, l)
+			}
+		}
+	}
+	return out
+}
+
+// composeNullKeys parses text and lists the paths of keys with a null value,
+// minus the two cases Compose allows: a named volume or network declared
+// bare, and NAME: in an environment mapping (pass the value through).
+func composeNullKeys(t *testing.T, text string) (nulls []string, services int) {
+	t.Helper()
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
+		t.Fatalf("does not parse: %v", err)
+	}
+	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		t.Fatal("not a mapping at the top level")
+	}
+	var walk func(n *yaml.Node, path []string)
+	walk = func(n *yaml.Node, path []string) {
+		if n.Kind != yaml.MappingNode && n.Kind != yaml.SequenceNode {
+			return
+		}
+		step := 1
+		if n.Kind == yaml.MappingNode {
+			step = 2
+		}
+		for i := 0; i < len(n.Content); i += step {
+			name, v := strconv.Itoa(i), n.Content[i]
+			if step == 2 {
+				name, v = n.Content[i].Value, n.Content[i+1]
+			}
+			p := append(append([]string{}, path...), name)
+			if v.Tag == "!!null" {
+				top := len(path) == 1 && (path[0] == "volumes" || path[0] == "networks")
+				env := len(path) > 0 && path[len(path)-1] == "environment"
+				if !top && !env {
+					nulls = append(nulls, strings.Join(p, "."))
+				}
+			}
+			walk(v, p)
+		}
+	}
+	top := doc.Content[0]
+	walk(top, nil)
+	for i := 0; i+1 < len(top.Content); i += 2 {
+		if top.Content[i].Value == "services" {
+			services = len(top.Content[i+1].Content) / 2
+		}
+	}
+	return nulls, services
+}
+
+func TestShippedComposeFileHasNoEmptyKey(t *testing.T) {
+	data, err := os.ReadFile("deploy/docker-compose.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nulls, services := composeNullKeys(t, string(data))
+	if services == 0 {
+		t.Error("deploy/docker-compose.yml has no service")
+	}
+	for _, k := range nulls {
+		t.Errorf("deploy/docker-compose.yml: %s is empty (null); Compose refuses it -- give it a value or leave the whole key commented out", k)
+	}
+}
+
+func TestDocsComposeExamplesHaveNoEmptyKey(t *testing.T) {
+	blocks := composeDocBlocks(t)
+	if len(blocks) == 0 {
+		t.Fatal("found no fenced yaml block with a top-level services: in docs/*.md or README.md; the test would check nothing")
+	}
+	for _, b := range blocks {
+		nulls, services := composeNullKeys(t, b.text)
+		if services == 0 {
+			t.Errorf("%s:%d: Compose example has no service", b.src, b.line)
+		}
+		for _, k := range nulls {
+			t.Errorf("%s:%d: %s is empty (null); Compose refuses it -- give it a value or leave the whole key commented out", b.src, b.line, k)
+		}
+	}
+}
+
+// composeUncomment takes the # off the commented `environment:` line and off
+// the first commented `- NAME=value` line below it.
+func composeUncomment(t *testing.T, where, text string) (string, string) {
+	t.Helper()
+	lines := strings.Split(text, "\n")
+	env := regexp.MustCompile(`^(\s*)# ?(environment:)\s*$`)
+	item := regexp.MustCompile(`^(\s*)# ?(- ([A-Z][A-Z0-9_]*=.*))$`)
+	for i, l := range lines {
+		if m := env.FindStringSubmatch(l); m != nil {
+			lines[i] = m[1] + m[2]
+			for j := i + 1; j < len(lines); j++ {
+				if m := item.FindStringSubmatch(lines[j]); m != nil {
+					lines[j] = m[1] + m[2]
+					return strings.Join(lines, "\n"), m[3]
+				}
+			}
+			t.Fatalf("%s: no commented '- NAME=value' line below the environment line", where)
+		}
+	}
+	t.Fatalf("%s: no commented-out 'environment:' line, so a reader cannot switch settings on by uncommenting", where)
+	return "", ""
+}
+
+func TestComposeSettingsUncommentCleanly(t *testing.T) {
+	texts := map[string]string{}
+	for _, f := range []string{"deploy/docker-compose.yml", "docs/install.md"} {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		texts[f] = string(data)
+		if f == "docs/install.md" {
+			for _, b := range composeDocBlocks(t) {
+				if b.src == f && strings.Contains(b.text, "environment:") {
+					texts[f] = b.text
+					break
+				}
+			}
+		}
+	}
+	for f, text := range texts {
+		t.Run(f, func(t *testing.T) {
+			changed, want := composeUncomment(t, f, text)
+			var doc struct {
+				Services map[string]struct {
+					Environment []string `yaml:"environment"`
+				} `yaml:"services"`
+			}
+			if err := yaml.Unmarshal([]byte(changed), &doc); err != nil {
+				t.Fatalf("%s no longer parses once uncommented: %v", f, err)
+			}
+			for _, s := range doc.Services {
+				for _, e := range s.Environment {
+					if e == want {
+						return
+					}
+				}
+			}
+			t.Errorf("%s: after uncommenting, no service's environment list holds %q", f, want)
+		})
 	}
 }

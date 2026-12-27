@@ -39,6 +39,8 @@ type fakeIdP struct {
 	username string
 	groups   []string
 	nonce    string
+	// secret is the client secret the last token request carried.
+	secret string
 }
 
 func newFakeIdP(t *testing.T) *fakeIdP {
@@ -63,6 +65,13 @@ func newFakeIdP(t *testing.T) *fakeIdP {
 		}})
 	})
 	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		_, secret, ok := r.BasicAuth()
+		if !ok {
+			secret = r.PostFormValue("client_secret")
+		}
+		f.mu.Lock()
+		f.secret = secret
+		f.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"access_token": "test-access-token", "token_type": "Bearer", "id_token": f.idToken(), "expires_in": 3600,

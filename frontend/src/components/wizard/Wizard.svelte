@@ -30,12 +30,14 @@
   import { wizardJourney } from '../../lib/wizardJourney.svelte'
   import { wizardRun } from '../../lib/wizardRun.svelte'
   import { announce, chipsFor, footSpec, railRows, stageOf, stripFor, type FootAction } from '../../lib/wizardRun'
+  import FailureLine from '../FailureLine.svelte'
   import StepRouter from './StepRouter.svelte'
   import StepMint from './StepMint.svelte'
   import StepPaste from './StepPaste.svelte'
   import StepTune from './StepTune.svelte'
   import StepStand from './StepStand.svelte'
-  import { blocklistState } from '../../lib/blocklist.svelte'
+  import { blocklistState, showKeyPrompt } from '../../lib/blocklist.svelte'
+  import { CopyFlash } from '../../lib/copyFlash.svelte'
   import { partsSummary } from '../../lib/blocklistBuild'
   import './wizard.css'
 
@@ -44,6 +46,7 @@
   // the wizard is open.
   const POLL_MS = 5000
 
+  const flash = new CopyFlash()
   const isAdmin = $derived(authState.state === 'authenticated' && authState.role === 'admin')
 
   // One read of the ledger on sign-in, whether or not the wizard is
@@ -58,7 +61,7 @@
   // sending, after the shell has painted (appState.initialLoadDone).
   $effect(() => {
     if (!isAdmin) return
-    if (!appState.initialLoadDone) return
+    if (!appState.initialLoadDone || appState.fetchFailed) return
     // A sign-in's way in (#1386) decides the launch itself while it is
     // pending or playing; this rule resumes once it has let the door down.
     if (wizardJourney.pending || wizardJourney.active) return
@@ -243,7 +246,8 @@
         wizardRun.blockNotNow()
         break
       case 'block-copy':
-        wizardRun.blockCopy()
+        showKeyPrompt()
+        flash.run('block-copy', () => wizardRun.blockCopy())
         break
       case 'router-next':
         wizardRun.routerNext()
@@ -384,10 +388,14 @@
             {b.label}
           </button>
         {/each}
-        <span class="fhint">{foot.hint}</span>
+        {#if step === 'block' && wizardRun.blockNotNowFailed}
+          <div class="fhint"><FailureLine verb="save" thing="your choice" said={wizardRun.blockNotNowError} /></div>
+        {:else}
+          <span class="fhint">{foot.hint}</span>
+        {/if}
         {#each foot.right as b (b.action + b.label)}
           <button type="button" class:primary={b.primary} disabled={b.disabled} onclick={() => act(b.action)}>
-            {b.label}
+            {flash.label(b.action, b.label, { copied: 'Copied', failed: 'copy failed' })}
           </button>
         {/each}
       </div>
@@ -398,13 +406,13 @@
 
 <style>
   .chunk-failed {
-    padding: 24px;
+    padding: var(--space-24);
     color: var(--fg);
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .chunk-failed p {
-    margin: 0 0 8px;
+    margin: 0 0 var(--space-8);
     color: var(--reject);
   }
 </style>

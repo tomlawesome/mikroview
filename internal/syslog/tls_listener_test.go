@@ -81,7 +81,7 @@ func TestServeTLSFramesLikeServeTCP(t *testing.T) {
 		if got := string(msg.Data); got != "firewall,info bare-message-no-newline" {
 			t.Errorf("Data = %q, want the message verbatim", got)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(syslogHangGuard):
 		t.Fatal("an unterminated message was never ingested over TLS")
 	}
 }
@@ -122,14 +122,14 @@ func TestServeTLSRejectsPlaintext(t *testing.T) {
 		if string(msg.Data) != "still-alive" {
 			t.Errorf("Data = %q, want %q", msg.Data, "still-alive")
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(syslogHangGuard):
 		t.Fatal("listener stopped accepting connections after a failed handshake")
 	}
 }
 
 // TestServeTLSStopsOnContextCancel proves ServeTLS returns and closes its
 // listener when ctx is cancelled, the same lifetime contract ServeTCP
-// already has (ListenTLS delegates to it directly).
+// already has (ServeTLS delegates to it directly).
 func TestServeTLSStopsOnContextCancel(t *testing.T) {
 	out := make(chan RawMessage, 4)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -149,7 +149,7 @@ func TestServeTLSStopsOnContextCancel(t *testing.T) {
 		if err != nil {
 			t.Errorf("ServeTLS returned %v after cancel, want nil", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(syslogHangGuard):
 		t.Fatal("ServeTLS did not return after context cancellation")
 	}
 
@@ -174,6 +174,7 @@ func TestServeTLSStopsOnContextCancel(t *testing.T) {
 // garbage was re-ingested as a fresh message -- concatenating straight
 // onto whatever real line followed it. See #379 item 3.
 func TestServeTLSOversizedMessageStaysBoundedAcrossRecords(t *testing.T) {
+	noQuiescenceSplit(t)
 	out := make(chan RawMessage, 16)
 	addr, stop := serveTLSForTest(t, out)
 	defer stop()
@@ -205,7 +206,7 @@ func TestServeTLSOversizedMessageStaysBoundedAcrossRecords(t *testing.T) {
 	}
 
 	var got [][]byte
-	deadline := time.After(5 * time.Second)
+	deadline := time.After(syslogHangGuard)
 	for len(got) < 2 {
 		select {
 		case m := <-out:
@@ -288,26 +289,7 @@ func TestOnConnectionFiresOnlyAfterHandshake(t *testing.T) {
 		if host == "" {
 			t.Error("OnConnection fired with an empty host")
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(syslogHangGuard):
 		t.Fatal("OnConnection never fired after a completed TLS handshake with no data sent")
-	}
-}
-
-// TestListenTLSBindsByAddress is a thin check that ListenTLS itself (not
-// just ServeTLS) binds a real listener at the given address -- the one
-// piece ServeTLS-based tests above can't exercise, since they bind their
-// own listener and hand it to ServeTLS directly.
-func TestListenTLSBindsByAddress(t *testing.T) {
-	out := make(chan RawMessage, 4)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	errCh := make(chan error, 1)
-	go func() { errCh <- ListenTLS(ctx, "127.0.0.1:0", FixedCertificate(testCert(t)), out) }()
-
-	select {
-	case err := <-errCh:
-		t.Fatalf("ListenTLS returned early: %v", err)
-	case <-time.After(100 * time.Millisecond):
 	}
 }

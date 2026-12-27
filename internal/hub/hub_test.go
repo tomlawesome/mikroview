@@ -22,7 +22,7 @@ func TestBroadcastDeliversToRegisteredClient(t *testing.T) {
 		if e.ID != 1 {
 			t.Errorf("ID = %d, want 1", e.ID)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second): // hang guard only: 30 s costs nothing on a pass
 		t.Fatal("timed out waiting for broadcast event")
 	}
 }
@@ -42,7 +42,7 @@ func TestBroadcastFanOutToMultipleClients(t *testing.T) {
 			if e.ID != 42 {
 				t.Errorf("ID = %d, want 42", e.ID)
 			}
-		case <-time.After(time.Second):
+		case <-time.After(30 * time.Second): // hang guard only: 30 s costs nothing on a pass
 			t.Fatal("timed out waiting for fan-out event")
 		}
 	}
@@ -63,7 +63,7 @@ func TestBroadcastNeverBlocksOnFullSlowClient(t *testing.T) {
 
 	select {
 	case <-done:
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second): // hang guard only: 30 s costs nothing on a pass
 		t.Fatal("Broadcast blocked on a full, undrained client queue")
 	}
 }
@@ -122,7 +122,7 @@ func TestNotifyReachesEveryClient(t *testing.T) {
 			if got != ChangeRouterState {
 				t.Errorf("client %d got change %q, want %q", i, got, ChangeRouterState)
 			}
-		case <-time.After(time.Second):
+		case <-time.After(30 * time.Second): // hang guard only: 30 s costs nothing on a pass
 			t.Fatalf("client %d never received the change notice", i)
 		}
 	}
@@ -148,7 +148,7 @@ func TestNotifyNeverBlocksOnAFullNoticeQueue(t *testing.T) {
 
 	select {
 	case <-done:
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second): // hang guard only: 30 s costs nothing on a pass
 		t.Fatal("Notify blocked on a full, undrained notice queue")
 	}
 

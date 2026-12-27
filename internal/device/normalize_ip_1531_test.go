@@ -33,7 +33,7 @@ func TestNormalizeIPVerdicts(t *testing.T) {
 
 // #1531: the registry's key now trims, as ipscope.Canonical does and as
 // syslog.normaliseHost already did while claiming to match the registry.
-// Today normalizeIP returns " 192.0.2.1 " unchanged, so these rows fail.
+// Before #1531 normalizeIP returned " 192.0.2.1 " unchanged.
 func TestNormalizeIPTrimsSurroundingSpace(t *testing.T) {
 	for _, in := range []string{" 192.0.2.1 ", "\t192.0.2.1\n", " ::ffff:192.0.2.1 "} {
 		if got := normalizeIP(in); got != "192.0.2.1" {

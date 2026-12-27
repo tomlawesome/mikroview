@@ -102,6 +102,7 @@ func OpenWithBackend(b persist.Backend) (*Store, error) {
 
 	wb, existed, err := persist.OpenWriteBehind(context.Background(), b, "the rule-usage store", persist.WriteBehindOptions{
 		MinInterval: persistMinInterval,
+		Clock:       persistClock,
 		OnSaveError: func(msg string) { persistLog.Error(msg) },
 		OnConflict:  func(msg string) { persistLog.Warn(msg) },
 	}, func(data []byte) error {
@@ -249,6 +250,12 @@ func (s *Store) Stale(maxAge time.Duration, now time.Time) []Usage {
 // logic that used to live here, and its #377 stall-under-load defect,
 // both moved to that type (issue #400).
 var persistMinInterval = time.Second
+
+// persistClock is a test seam for the write-behind back-off's own clock,
+// nil meaning persist's real one (same as flags.persistClock, #941). A
+// test that sets it to a fake persist.Clock drives the back-off window by
+// hand instead of inferring window counts from elapsed wall-clock time.
+var persistClock persist.Clock
 
 // maxRuleEntries bounds byRule, which is keyed on the rule label parsed
 // straight out of a syslog line -- an entirely unauthenticated input.

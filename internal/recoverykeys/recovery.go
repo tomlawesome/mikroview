@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/tomlawesome/mikroview/internal/persist"
 )
@@ -180,6 +181,36 @@ func OpenRecoveryWithBackend(b persist.Backend, pepperPath string) (*RecoverySto
 	return s, nil
 }
 
+// How long a pepper shorter than a whole one is given to be finished, and how
+// often it is read again meanwhile (#1534).
+const (
+	shortPepperWait = 2 * time.Second
+	shortPepperPoll = 20 * time.Millisecond
+)
+
+// readPepper reads the pepper at path. A file too short to be one may be
+// another first-time command's, seen half written where hard links are not
+// supported, so it is read again until it is whole or shortPepperWait is up.
+// If that command fails and removes its file, the error is "not exist", as
+// for a pepper that was never there.
+func readPepper(path string) ([]byte, error) {
+	deadline := time.Now().Add(shortPepperWait)
+	for {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		p, decErr := hex.DecodeString(string(raw))
+		if decErr == nil && len(p) == recoveryPepperBits/8 {
+			return p, nil
+		}
+		if len(raw) >= hex.EncodedLen(recoveryPepperBits/8) || !time.Now().Before(deadline) {
+			return nil, fmt.Errorf("%w: recovery pepper is unreadable", ErrInvalidRecoveryKey)
+		}
+		time.Sleep(shortPepperPoll)
+	}
+}
+
 func loadOrCreatePepper(path string) ([]byte, error) {
 	return loadOrCreatePepperOnce(path, false)
 }
@@ -191,16 +222,9 @@ func loadOrCreatePepperOnce(path string, retried bool) ([]byte, error) {
 	if path == "" {
 		return nil, errors.New("auth: recovery pepper path is not configured")
 	}
-	raw, err := os.ReadFile(path)
-	if err == nil {
-		p, decErr := hex.DecodeString(string(raw))
-		if decErr != nil || len(p) != recoveryPepperBits/8 {
-			return nil, fmt.Errorf("%w: recovery pepper is unreadable", ErrInvalidRecoveryKey)
-		}
-		return p, nil
-	}
-	if !os.IsNotExist(err) {
-		return nil, err
+	existing, err := readPepper(path)
+	if err == nil || !os.IsNotExist(err) {
+		return existing, err
 	}
 
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

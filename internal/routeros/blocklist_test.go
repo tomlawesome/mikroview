@@ -482,47 +482,47 @@ func TestBlocklistLogPrefixesFitAndParse(t *testing.T) {
 
 // The loader's own pitfalls, each met on a real CHR.
 func TestBlocklistLoaderAvoidsTheTrapsMetOnTheRouter(t *testing.T) {
-	for _, v := range []string{"7.23", "7.24.4"} {
-		for _, l := range blcatalogue.Lists() {
-			src := loaderScript(l, BlocklistChoice{Key: l.Key, IPv6: l.IPv6})
-			// Inside [find ...], $list is the item's own list property,
-			// not the script's local: [find list=$list] matched every
-			// entry on the router and the swap removed them all (7.24.4).
-			for _, m := range regexp.MustCompile(`\[find [^\]]*\$(\w+)`).FindAllStringSubmatch(src, -1) {
-				if !strings.HasPrefix(m[1], "bl") {
-					t.Errorf("%s on %s: [find ... $%s] -- a find reads $%s as the item's own property", l.Key, v, m[1], m[1])
-				}
+	for _, l := range blcatalogue.Lists() {
+		src := loaderScript(l, BlocklistChoice{Key: l.Key, IPv6: l.IPv6})
+		// Inside [find ...], $list is the item's own list property,
+		// not the script's local: [find list=$list] matched every
+		// entry on the router and the swap removed them all (7.24.4).
+		for _, m := range regexp.MustCompile(`\[find [^\]]*\$(\w+)`).FindAllStringSubmatch(src, -1) {
+			if !strings.HasPrefix(m[1], "bl") {
+				t.Errorf("%s: [find ... $%s] -- a find reads $%s as the item's own property", l.Key, m[1], m[1])
 			}
-			// :pick over an empty range is nil, not "" (7.24.4).
-			if strings.Contains(src, `$line = ""`) {
-				t.Errorf("%s on %s: tests a blank line with = \"\"", l.Key, v)
-			}
-			// 7.18.2 could not shift an IPv6 value; kept out of the loader.
-			if strings.Contains(src, "ffff:ffff") {
-				t.Errorf("%s on %s: shifts an IPv6 mask", l.Key, v)
-			}
-			// Every supported release has :continue, and the loop uses it.
-			if !strings.Contains(src, ":continue") || strings.Contains(src, ":set ok false") {
-				t.Errorf("%s on %s: the loop does not skip a bad line with :continue", l.Key, v)
-			}
-			// Nothing a list holds is ever run as script.
-			if strings.Contains(src, ":parse") || strings.Contains(src, ":execute") {
-				t.Errorf("%s on %s: the loader evaluates text", l.Key, v)
-			}
-			// The swap happens only on a load that found something.
-			if !strings.Contains(src, ":if ($n > 0) do={") {
-				t.Errorf("%s on %s: the swap is not guarded by a non-empty load", l.Key, v)
-			}
+		}
+		// :pick over an empty range is nil, not "" (7.24.4).
+		if strings.Contains(src, `$line = ""`) {
+			t.Errorf("%s: tests a blank line with = \"\"", l.Key)
+		}
+		// 7.18.2 could not shift an IPv6 value; kept out of the loader.
+		if strings.Contains(src, "ffff:ffff") {
+			t.Errorf("%s: shifts an IPv6 mask", l.Key)
+		}
+		// Every supported release has :continue, and the loop uses it.
+		if !strings.Contains(src, ":continue") || strings.Contains(src, ":set ok false") {
+			t.Errorf("%s: the loop does not skip a bad line with :continue", l.Key)
+		}
+		// Nothing a list holds is ever run as script.
+		if strings.Contains(src, ":parse") || strings.Contains(src, ":execute") {
+			t.Errorf("%s: the loader evaluates text", l.Key)
+		}
+		// The swap happens only on a load that found something.
+		if !strings.Contains(src, ":if ($n > 0) do={") {
+			t.Errorf("%s: the swap is not guarded by a non-empty load", l.Key)
 		}
 	}
 }
 
 // The parse recipes' assumptions about each source, checked against a
-// real header and three real lines of each, fetched 2026-10-01 -- the
-// way TestParseEmergingThreatsCompromised checks internal/blocklist's.
-// recipe is the loader's per-line logic restated in Go; the loader
-// itself is proven only on the CHR (docs/routeros-verification-logs).
-func TestBlocklistParseRecipesAgainstRealSamples(t *testing.T) {
+// sample body in that source's format: its header and line layout, and
+// three lines. These are samples, not fetched feed lines -- most addresses
+// are RFC 5737 documentation ones -- so this proves the recipe handles the
+// layout, not that a live feed still has it. recipe is the loader's
+// per-line logic restated in Go; the loader itself is proven only on the
+// CHR (docs/routeros-verification-logs).
+func TestBlocklistParseRecipesAgainstSampleBodies(t *testing.T) {
 	samples := map[string]struct {
 		body string
 		want []string

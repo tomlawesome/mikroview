@@ -173,7 +173,7 @@ fi
 screenshot_sources() {
   case "$1" in
     docs/screenshots/fall-dark.png)
-      echo "frontend/src/components/Fall.svelte frontend/src/lib/fall.svelte.ts" ;;
+      echo "frontend/src/components/Fall.svelte frontend/src/components/FallRig.svelte frontend/src/lib/fall.svelte.ts" ;;
     docs/screenshots/stream-dark.png)
       echo "frontend/src/components/EventRow.svelte frontend/src/components/LiveTable.svelte frontend/src/components/FilterBar.svelte frontend/src/lib/columns.svelte.ts frontend/src/lib/tokenBar.ts" ;;
     docs/screenshots/topography-map-dark.png)

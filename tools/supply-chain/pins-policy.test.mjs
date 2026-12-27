@@ -25,6 +25,8 @@ import {
   extractGoVersionPins,
   extractImagePins,
   loadPolicy,
+  localIncludes,
+  overdueReviews,
 } from "./pins-policy.mjs";
 import { scratchDir as makeScratchDir } from "./test-support.mjs";
 
@@ -40,6 +42,13 @@ describe("extractActionPins", () => {
       commit: "3d3c42e5aac5ba805825da76410c181273ba90b1",
       version: "v7.0.1",
       locations: new Set(["workflow.yml"]),
+      pinsByFile: [
+        {
+          file: "workflow.yml",
+          commit: "3d3c42e5aac5ba805825da76410c181273ba90b1",
+          version: "v7.0.1",
+        },
+      ],
     });
   });
 
@@ -229,6 +238,19 @@ describe("diffPolicy", () => {
     assert.ok(problems.some((p) => p.includes("v8.0.0")));
   });
 
+  it("still flags a file pinned to a different commit after the entry is copied with a spread", () => {
+    const good = "3d3c42e5aac5ba805825da76410c181273ba90b1";
+    const stale = "1111111111111111111111111111111111111111";
+    const extracted = extractActionPins({
+      "a.yml": `uses: actions/checkout@${good} # v7.0.1\n`,
+      "b.yml": `uses: actions/checkout@${stale} # v7.0.1\n`,
+    });
+    const actionPins = new Map([["actions/checkout", { ...extracted.get("actions/checkout") }]]);
+    const imagePins = new Map([["golang:1.27", new Set([".gitlab-ci.yml"])]]);
+    const problems = diffPolicy(basePolicy(), { actionPins, imagePins });
+    assert.ok(problems.some((p) => p.includes("b.yml") && p.includes(stale)), problems.join("\n"));
+  });
+
   it("flags a policy entry for a pin that has since been removed", () => {
     const actionPins = new Map();
     const imagePins = new Map();
@@ -323,6 +345,51 @@ describe("collectRepositoryPins", () => {
 
     const { goVersionPins } = collectRepositoryPins(dir);
     assert.deepEqual(diffGoVersionPins(goVersionPins), []);
+  });
+
+  // #1775: the Go chunks moved to ci/chunks-jobs.yml, brought in by a local
+  // include. A check that reads only .gitlab-ci.yml would go quiet on them.
+  describe("a file .gitlab-ci.yml includes locally (#1775)", () => {
+    const sha = "d".repeat(64);
+    const withInclude = (dir, jobs) => {
+      mkdirSync(join(dir, "ci"), { recursive: true });
+      writeFileSync(join(dir, ".gitlab-ci.yml"), "include:\n  - local: /ci/chunks-jobs.yml\nlint:go:\n  image: golang:1.27.1\n", "utf8");
+      writeFileSync(join(dir, "ci", "chunks-jobs.yml"), jobs, "utf8");
+    };
+
+    it("reads its image pins", () => {
+      const dir = scratchDir();
+      withInclude(dir, `.go-chunk:\n  image: golang:1.27.1@sha256:${sha}\n`);
+      const { imagePins } = collectRepositoryPins(dir);
+      assert.deepEqual(imagePins.get(`golang:1.27.1@sha256:${sha}`), new Set(["ci/chunks-jobs.yml"]));
+    });
+
+    it("fails a Go version there that disagrees with go.mod", () => {
+      const dir = scratchDir();
+      writeFileSync(join(dir, "go.mod"), "module example\n\ngo 1.27.1\n", "utf8");
+      withInclude(dir, "test:go:api:\n  image: golang:1.27.0\n");
+      const problems = diffGoVersionPins(collectRepositoryPins(dir).goVersionPins);
+      assert.equal(problems.length, 1);
+      assert.match(problems[0], /ci\/chunks-jobs\.yml:2=1\.27\.0/);
+    });
+
+    it("fails an inline Go download there", () => {
+      const dir = scratchDir();
+      writeFileSync(join(dir, "go.mod"), "module example\n\ngo 1.27.1\n", "utf8");
+      withInclude(dir, "test:go:api:\n  script:\n    - curl -O https://go.dev/dl/go1.27.1.linux-amd64.tar.gz\n");
+      const problems = diffGoToolchainChecksum(collectRepositoryPins(dir).goChecksumInputs);
+      assert.ok(problems.some((p) => /ci\/chunks-jobs\.yml:3 downloads a Go tarball inline/.test(p)), problems.join("; "));
+    });
+
+    it("ignores a project include and a missing file", () => {
+      assert.deepEqual(
+        localIncludes("include:\n  - project: ai/x\n    file: a.yml\n  - local: /ci/a.yml\n  - local: ci/b.yml\n"),
+        ["ci/a.yml", "ci/b.yml"],
+      );
+      const dir = scratchDir();
+      writeFileSync(join(dir, ".gitlab-ci.yml"), "include:\n  - local: /ci/gone.yml\n", "utf8");
+      assert.equal(collectRepositoryPins(dir).imagePins.size, 0);
+    });
   });
 });
 
@@ -493,5 +560,90 @@ describe("every pin of an action is compared with the policy", () => {
       }
     }
     assert.deepEqual(drift, []);
+  });
+});
+
+// #1547: a review date passing is a reminder, never a broken build.
+describe("overdueReviews", () => {
+  const policy = (actions, images = []) => ({ ciActions: actions, containerImages: images });
+
+  it("names an action whose reviewBy is before today, with that date", () => {
+    const out = overdueReviews(policy([{ name: "actions/checkout", reviewBy: "2026-11-05" }]), "2026-12-24");
+    assert.equal(out.length, 1);
+    assert.ok(out[0].includes("actions/checkout") && out[0].includes("2026-11-05"), out[0]);
+  });
+
+  it("names an overdue container image too", () => {
+    const out = overdueReviews(
+      policy([], [{ name: "Alpine tooling", reference: "alpine:3", reviewBy: "2026-01-31" }]),
+      "2026-12-24",
+    );
+    assert.equal(out.length, 1);
+    assert.ok(out[0].includes("Alpine tooling") && out[0].includes("2026-01-31"), out[0]);
+  });
+
+  it("the day itself is not overdue; the day after is", () => {
+    const p = policy([{ name: "a/b", reviewBy: "2026-12-24" }]);
+    assert.deepEqual(overdueReviews(p, "2026-12-24"), []);
+    assert.deepEqual(overdueReviews(p, "2026-12-23"), []);
+    assert.equal(overdueReviews(p, "2026-12-25").length, 1);
+  });
+
+  it("returns one string per overdue entry and none for entries not yet due", () => {
+    const out = overdueReviews(
+      policy(
+        [
+          { name: "a/old", reviewBy: "2026-01-01" },
+          { name: "a/fresh", reviewBy: "2027-01-01" },
+        ],
+        [{ name: "img-old", reviewBy: "2025-06-30" }],
+      ),
+      "2026-12-24",
+    );
+    assert.equal(out.length, 2);
+    assert.ok(out.some((m) => m.includes("a/old")));
+    assert.ok(out.some((m) => m.includes("img-old")));
+    assert.ok(!out.some((m) => m.includes("a/fresh")));
+  });
+
+  it("returns one string for an entry with no reviewBy, or one that is not a real date", () => {
+    for (const reviewBy of [undefined, "", "soon", "2026-13-01", "2026-02-30", "2026-1-5", 20261105]) {
+      const out = overdueReviews(policy([{ name: "a/odd", reviewBy }]), "2026-12-24");
+      assert.equal(out.length, 1, `reviewBy ${JSON.stringify(reviewBy)}`);
+      assert.ok(out[0].includes("a/odd"), out[0]);
+    }
+  });
+
+  it("returns nothing for a policy with nothing overdue", () => {
+    assert.deepEqual(overdueReviews(policy([{ name: "a/b", reviewBy: "2999-01-01" }]), "2026-12-24"), []);
+  });
+});
+
+describe("pins-policy.mjs as a command: an overdue review warns and does not fail", () => {
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+  const withDates = (pick) => {
+    const policy = JSON.parse(readFileSync(join(repoRoot, "supply-chain/pins-policy.json"), "utf8"));
+    policy.ciActions.forEach((entry, i) => (entry.reviewBy = pick(entry, i)));
+    policy.containerImages.forEach((entry) => (entry.reviewBy = "2999-01-01"));
+    const path = join(scratchDir(), "policy.json");
+    writeFileSync(path, JSON.stringify(policy), "utf8");
+    return path;
+  };
+  const run = (path) =>
+    spawnSync(process.execPath, ["tools/supply-chain/pins-policy.mjs", path], { cwd: repoRoot, encoding: "utf8" });
+
+  it("prints a WARNING: line on stderr naming the entry, and exits 0", () => {
+    const path = withDates((_, i) => (i === 0 ? "2000-01-01" : "2999-01-01"));
+    const first = JSON.parse(readFileSync(path, "utf8")).ciActions[0].name;
+    const r = run(path);
+    assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, /^WARNING:/m);
+    assert.ok(r.stderr.includes(first) && r.stderr.includes("2000-01-01"), r.stderr);
+  });
+
+  it("prints no WARNING: when nothing is overdue", () => {
+    const r = run(withDates(() => "2999-01-01"));
+    assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+    assert.doesNotMatch(r.stderr, /WARNING:/);
   });
 });

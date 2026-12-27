@@ -88,7 +88,8 @@ doc.
 
 ## Relevant files
 
-- `.gitlab-ci.yml` — `test:go` job, root of repo
+- `ci/chunks-jobs.yml` — the five `test:go:*` chunks (since #1775; they were one
+  `test:go` job in `.gitlab-ci.yml`). Each still runs `go test` as uid 10001.
 - `internal/servertls/servertls_test.go:178` — the failing test
 - `Dockerfile` — confirms production runs `USER nonroot:nonroot`
 - Pipeline run: https://gitlab.tomlawson.io/ai/mikroview/-/pipelines/7

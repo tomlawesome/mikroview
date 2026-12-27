@@ -158,6 +158,8 @@ on a machine without one. CI runs them against a Postgres started with
 TLS via docker -- not a `services:` block, which cannot provision the
 certificate the code requires.
 
+(noted 2026-12-22) CI now runs them against a `services:` block. The Postgres service overrides the entrypoint to make a self-signed certificate with openssl, then starts the server with `ssl=on`, and `MIKROVIEW_TEST_POSTGRES` points at it with `sslmode=require` (`.gitlab-ci.yml`, the job that sets `MIKROVIEW_TEST_POSTGRES`). A service can provision the certificate this way.
+
 A mock would test that the code calls the functions it calls. The things
 worth testing here — that the CAS actually rejects a stale write, that
 the migration is byte-identical, that a partially applied migration

@@ -14,7 +14,8 @@
 
   import { untrack } from 'svelte'
   import { trapFocus } from '../../lib/focusTrap'
-  import { blocklistState } from '../../lib/blocklist.svelte'
+  import { blocklistState, showKeyPrompt } from '../../lib/blocklist.svelte'
+  import { CopyFlash } from '../../lib/copyFlash.svelte'
   import { formatHM } from '../../lib/format'
   import { FOOT_HINT, FOOT_HINT_BELOW, FOOT_HINT_NO_PUSH, RAIL_NOTE, inkFor, num, partsSummary, railRows } from '../../lib/blocklistBuild'
   import { fallState, laneColors } from '../../lib/fall.svelte'
@@ -27,6 +28,7 @@
   // page re-reads it while open, and the live rate on the bar with it.
   const POLL_MS = 10000
 
+  const flash = new CopyFlash()
   const data = $derived(blocklistState.data)
   const choices = $derived(blocklistState.choices)
   const rows = $derived(data ? railRows(data, choices) : [])
@@ -77,6 +79,11 @@
 
   function pick(device: string) {
     blocklistState.load(device, false)
+  }
+
+  function footCopy() {
+    showKeyPrompt()
+    flash.run('foot', () => blocklistState.copy())
   }
 
   function point(key: string) {
@@ -163,7 +170,7 @@
         {:else}
           <button type="button" onclick={() => blocklistState.toggleUndoAll()}>{blocklistState.showUndoAll ? 'Hide the undo lines' : `Undo everything on ${data?.deviceName ?? ''}`}</button>
           <span class="fhint">{FOOT_HINT}</span>
-          <button type="button" class="primary" disabled={!blocklistState.block?.copyText || onCount === 0} onclick={() => blocklistState.copy()}>{partsSummary(onCount, partCount)}</button>
+          <button type="button" class="primary" disabled={!blocklistState.block?.copyText || onCount === 0} onclick={footCopy}>{flash.label('foot', partsSummary(onCount, partCount), { copied: 'Copied', failed: 'copy failed' })}</button>
         {/if}
       </div>
     </div>

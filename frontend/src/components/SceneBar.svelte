@@ -214,8 +214,8 @@
   .scene-bar {
     display: flex;
     align-items: baseline;
-    gap: 16px;
-    padding: 12px 20px 4px;
+    gap: var(--space-16);
+    padding: var(--space-12) var(--space-20) var(--space-4);
     flex-wrap: wrap;
   }
   /* Round 30's `.wordmark`, ported field-for-field: MIKRO tight in the
@@ -223,9 +223,9 @@
      wide-tracked, uniformly dim reading a stale letter-spacing value
      drew here before. */
   .wm {
-    font-size: 15px;
+    font-size: var(--text-150);
     font-weight: 800;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     color: var(--fg);
   }
   .wm em {
@@ -236,17 +236,17 @@
      labels, the active one in full ink over an accent rule. */
   .switch {
     display: flex;
-    gap: 16px;
+    gap: var(--space-16);
     align-items: baseline;
   }
   .sw {
     background: transparent;
     border: none;
-    padding: 0 0 2px;
-    font: 500 11px var(--font-sans);
+    padding: 0 0 var(--space-2);
+    font: 500 var(--text-110) var(--font-sans);
     color: var(--fg-dim);
     cursor: pointer;
-    border-bottom: 1px solid transparent;
+    border-bottom: var(--stroke-1) solid transparent;
   }
   .sw:hover {
     color: var(--fg);
@@ -259,7 +259,7 @@
   .status-cluster {
     margin-left: auto;
     display: flex;
-    gap: 16px;
+    gap: var(--space-16);
     align-items: center;
   }
 </style>

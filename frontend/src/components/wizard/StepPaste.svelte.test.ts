@@ -197,7 +197,13 @@ describe('StepPaste: the block and Copy', () => {
     // the enrol line stays last of the logging section.
     expect(lines[0]).toBe('{')
     expect(lines.at(-1)).toBe('}')
-    expect(lines.indexOf(ENROL_LINE)).toBeLessThan(lines.findIndex((l) => l.startsWith('# 3 ·')))
+    // Present, and the very last line of the "# 2" section: the line just
+    // before the "# 3" heading (a missing line is -1, which must not pass).
+    const enrolAt = lines.indexOf(ENROL_LINE)
+    const step3At = lines.findIndex((l) => l.startsWith('# 3 ·'))
+    expect(enrolAt).toBeGreaterThan(lines.findIndex((l) => l.startsWith('# 2 ·')))
+    expect(step3At).toBeGreaterThan(-1)
+    expect(enrolAt).toBe(step3At - 1)
     // "not a script" is the ratified wording (#1368) -- nowhere in the
     // step's own prose (outside the pasted RouterOS commands themselves,
     // which legitimately use RouterOS's own "/system script" feature)

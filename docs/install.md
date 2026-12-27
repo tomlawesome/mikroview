@@ -56,9 +56,22 @@ gh attestation verify oci://ghcr.io/tomlawesome/mikroview@sha256:... \
 
 # a release, once countersigned
 cosign verify ghcr.io/tomlawesome/mikroview@sha256:... \
-    --certificate-identity-regexp '^https://github.com/tomlawesome/mikroview/' \
+    --certificate-identity https://github.com/tomlawesome/mikroview/.github/workflows/countersign.yml@refs/heads/main \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
+
+To see which commit an image was built from, and for a release which version
+(images after v0.9.0; needs `jq` and this repository's `cosign.pub`):
+
+```sh
+cosign verify-attestation --key cosign.pub --type slsaprovenance1 \
+    ghcr.io/tomlawesome/mikroview@sha256:... |
+  jq -r '.payload | @base64d | fromjson | .predicate.buildDefinition
+    | "\(.resolvedDependencies[0].digest.gitCommit) \(.externalParameters.version // "preview")"'
+```
+
+It prints one line per commit that built this exact image, and an error if
+there is none. A release's line must show the commit its tag points at.
 
 Treat a release whose attestations or countersignature fail to verify, or
 are missing, as a reason not to trust it. GitHub checks GitLab's
@@ -206,7 +219,9 @@ services:
       # named volume for data -- is the old way and still works: a path
       # set in config.yaml or the environment always wins over the
       # folder default. See docs/configuration.md.
-    environment:
+    # To set one of these, take the "# " off this line and off the line you
+    # want. Compose refuses `environment:` with nothing set under it.
+    # environment:
       # Not needed: MikroView finds ./mikroview/config.yaml on its own
       # and works fine without it too (defaults alone are a working
       # deployment). Naming it here explicitly would make that file

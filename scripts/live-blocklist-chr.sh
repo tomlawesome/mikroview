@@ -26,7 +26,14 @@
 #   5. a loader fed a hostile file -- private space, over-wide prefixes,
 #      a host name, junk -- loads only the public addresses in it. The
 #      file is served from a throwaway nginx container on the Docker
-#      network, never from a list's source.
+#      network, never from a list's source;
+#   6. a weekdays schedule fires on weekdays (where the version has one);
+#   7. (#1547) a 15,000-entry list loads whole; then 15,001 entries, and a
+#      file a byte over 1 MiB, are refused with the list in place left
+#      standing;
+#   8. (#1547) a push block whose table loses a row while the block runs
+#      sends the other rows; one that cannot read a row still there sends
+#      nothing; the count block says when a list last loaded.
 #
 # The transcript goes to docs/routeros-verification-logs/<version>-blocklist.log
 # (or $2). The lists' own addresses appear in it: they are the lists'
@@ -60,7 +67,7 @@ PROBE_CONTAINER="${MVCHR_CONTAINER}-probe"
 cleanup() {
   "$REPO/scripts/live-routeros.sh" down >/dev/null 2>&1 || true
   docker rm -f "$PROBE_CONTAINER" >/dev/null 2>&1 || true
-  rm -rf "${PROBE_DIR:-}"
+  rm -rf "${PROBE_DIR:-}" "${PUSH_DIR:-}"
 }
 trap cleanup EXIT
 
@@ -73,6 +80,13 @@ trap 'cleanup; rm -f "$BLOCK" "$UNDO_ET" "$UNDO_ALL"' EXIT
 go run ./scripts/routeroscommands -step=blocklist -version="$VERSION" -nul >"$BLOCK"
 go run ./scripts/routeroscommands -step=blocklist -undo=et -nul >"$UNDO_ET"
 go run ./scripts/routeroscommands -step=blocklist -undo=all -nul >"$UNDO_ALL"
+
+# The push blocks section 10 runs, one file per table.
+PUSH_DIR="$(mktemp -d)"
+for kind in filter-rule raw-rule address-list address-list-count; do
+  MV_INGEST_TOKEN=mv-placeholder-token go run ./scripts/routeroscommands -step=push \
+    -address=mikroview.invalid:8443 -kinds="$kind" >"$PUSH_DIR/$kind"
+done
 
 # The probe: a hostile list served on the Docker network.
 PROBE_DIR="$(mktemp -d)"
@@ -108,8 +122,8 @@ eval "$("$REPO/scripts/live-routeros.sh" up)"
 
 mkdir -p "$(dirname "$LOG")"
 PYTHONDONTWRITEBYTECODE=1 MVBL_MIRROR="${MVBL_MIRROR:-}" BLOCK="$BLOCK" UNDO_ET="$UNDO_ET" UNDO_ALL="$UNDO_ALL" LOG="$LOG" VERSION="$VERSION" \
-  PROBE_URL="http://$PROBE_ADDR/hostile.txt" PROBE_FILE="$PROBE_DIR/hostile.txt" REPO="$REPO" python3 - <<'PY'
-import importlib.util, os, re, sys, time, datetime
+  PROBE_URL="http://$PROBE_ADDR/hostile.txt" PROBE_FILE="$PROBE_DIR/hostile.txt" PUSH_DIR="$PUSH_DIR" REPO="$REPO" python3 - <<'PY'
+import importlib.util, os, re, subprocess, sys, time, datetime
 
 spec = importlib.util.spec_from_file_location('console', os.path.join(os.environ['REPO'], 'scripts/live-routeros-console.py'))
 console = importlib.util.module_from_spec(spec)
@@ -302,6 +316,104 @@ if 'days=mon,tue,wed,thu,fri' in ''.join(block):
     check((thursday, friday, saturday) == ('1', '2', '2'), f'it fired on Thursday and Friday and not on Saturday (run-count {thursday}, {friday}, {saturday})')
     check(value('[/system scheduler get [find name=probe-weekdays] next-run]').startswith('2026-10-05'), 'the next run is Monday')
     check(value('[:len [/system scheduler find where name=probe-weekdays and comment~"not supported"]]') == '0', 'no RouterOS warning on interval=0s with days=')
+
+out('\n## 7. A list over a limit (#1547)\n')
+probe_dir = os.path.dirname(os.environ['PROBE_FILE'])
+def serve(name, text):
+    path = os.path.join(probe_dir, name)
+    with open(path, 'w') as f:
+        f.write(text)
+    os.chmod(path, 0o644)
+def block_of(prefix, first):
+    return [f'{prefix}.{first + i // 250}.{i % 250}' for i in range(7500)]
+only_a, shared, only_b = block_of('198.18', 0), block_of('198.18', 100), block_of('198.19', 0)
+serve('a.txt', '\n'.join(only_a + shared) + '\n')
+serve('b.txt', '\n'.join(shared + only_b) + '\n')
+serve('over-entries.txt', '\n'.join(only_a + shared + ['192.0.2.9']) + '\n')
+serve('over-size.txt', '#' + 'x' * (1048577 - 12) + '\n192.0.2.9\n')
+assert os.path.getsize(os.path.join(probe_dir, 'over-size.txt')) == 1048577
+
+def point_et_at(name):
+    run(probe.replace(os.environ['PROBE_URL'], os.environ['PROBE_URL'].replace('hostile.txt', name)), quiet=True)
+    out(f'# the ET loader now reads {name}')
+
+def held_ab():
+    n = lambda rx: int(value(f'[:len [/ip firewall address-list find where list=mv-bl-et and address~"{rx}"]]'))
+    both = n('^198.18.1[0-9][0-9][.]')
+    return {'a': n('^198.18.') - both, 'both': both, 'b': n('^198.19.')}
+
+point_et_at('a.txt')
+run('/system script run mv-bl-et')
+check(held_ab() == {'a': 7500, 'both': 7500, 'b': 0}, 'a 15,000-entry list loads whole')
+run('/system resource print')
+on = 'a'
+standing = held_ab()
+for name, said in (('over-entries.txt', 'the file holds over 15,000 entries'), ('over-size.txt', 'the file is over 1 MiB (1048577 bytes)')):
+    point_et_at(name)
+    run('/system script run mv-bl-et')
+    check(held_ab() == standing, f'{name}: the list in place stands: {standing}')
+    check(value(f'[:len [/log find where message="mikroview blocklist: et: {said}; the list stands as it was"]]') == '1', f'{name}: the log says so')
+    check(value('[:len [/ip firewall address-list find where list=mv-bl-et-next]]') == '0' and value('[:len [/file find where name~"^mv-bl-"]]') == '0', f'{name}: nothing staged and no file left')
+
+out('\n## 8. A push while its tables change (#1547)\n')
+out('# Each block as generated, with its fetch replaced by a :global holding the payload, and')
+out('# one line added at the top of each read loop: remove the row commented "mv-probe 1".')
+def push_probe(kind, change):
+    src = open(os.path.join(os.environ['PUSH_DIR'], kind)).read().strip()
+    src, n = re.subn(r'/tool fetch url=.* http-data=(\$\w+) .*', r':global mvProbe; :set mvProbe \1', src)
+    assert n == 1, f'{kind}: no fetch line to replace'
+    src = change(src)
+    source = src.replace('\\', '\\\\').replace('"', '\\"').replace('$', '\\$').replace('\n', '\\n')
+    run('/system script remove [find name=mv-probe-push]', quiet=True)
+    run(f'/system script add name=mv-probe-push source="{source}"')
+    run(':global mvProbe; :set mvProbe "unset"')
+    run('/system script run mv-probe-push')
+def dropping(src):
+    src, n = re.subn(r'(:foreach i,v in=\[(\S+) print as-value[^\n]*do=\{)\n', r'\1\n  :if (($v->"comment") = "mv-probe 1") do={ \2 remove ($v->".id") }' + '\n', src)
+    assert n, 'no read loop to change'
+    return src
+def unreadable(src):
+    src, n = re.subn(r'(get \(\$v->"\.id"\)) \w+\]', r'\1 mv-no-such]', src)
+    assert n, 'no get to break'
+    return src
+def sent(text):
+    return value(f'[:typeof [:find $mvProbe "{text}"]]') == 'num'
+tables = {
+    'filter-rule': [('/ip firewall filter', 'chain=forward action=passthrough')],
+    'raw-rule': [('/ip firewall raw', 'chain=prerouting action=passthrough'), ('/ipv6 firewall raw', 'chain=prerouting action=passthrough')],
+    'address-list': [('/ip firewall address-list', 'list=mv-probe address=203.0.113.{i}')],
+}
+for kind, menus in tables.items():
+    for menu, props in menus:
+        for i in range(3):
+            run(f'{menu} add {props.format(i=i)} comment="mv-probe {i}"')
+    push_probe(kind, dropping)
+    for menu, _ in menus:
+        check(value(f'[:len [{menu} find where comment="mv-probe 1"]]') == '0', f'{kind}: the row went while the block ran ({menu})')
+    check(sent('mv-probe 0') and sent('mv-probe 2') and not sent('mv-probe 1'), f'{kind}: the other rows were sent without it')
+    push_probe(kind, unreadable)
+    check(value('$mvProbe') == 'unset', f'{kind}: a row that is there and cannot be read stops the block, and nothing is sent')
+    for menu, _ in menus:
+        run(f'{menu} remove [find where comment~"^mv-probe "]')
+
+def loaded_at():
+    push_probe('address-list-count', lambda src: src)
+    reply = run(':foreach r in=([:deserialize from=json value=$mvProbe]->"records") do={ :if ((($r->"list") = "mv-bl-et") && (($r->"family") = "ip")) do={ :put ("loadedAt " . [:tostr ($r->"loadedAt")]) } }')
+    got = [l for l in reply.split('\n') if l.startswith('loadedAt ')]
+    return got[-1][len('loadedAt '):].strip() if got else ''
+point_et_at(on + '.txt')
+earlier = loaded_at()
+run(':delay 2s')
+run('/system script run mv-bl-et')
+later = loaded_at()
+check(earlier != '' and later != '' and later != earlier, f'an unchanged refresh moves loadedAt: {earlier!r} then {later!r}')
+point_et_at('no-such-file.txt')
+run('/system script run mv-bl-et')
+check(loaded_at() == later, 'a failed fetch leaves loadedAt alone')
+run('/system script remove [find name=mv-probe-push]')
+for cmd in undo_all:
+    run(cmd, quiet=True)
+check(value('[:len [/ip firewall address-list find where list~"^mv-"]]') == '0', 'the undo leaves no entry behind')
 
 out()
 out('RESULT: ' + ('PASS' if not failures else 'FAIL -- ' + '; '.join(failures)))

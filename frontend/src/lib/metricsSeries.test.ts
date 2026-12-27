@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import * as metricsSeries from './metricsSeries'
 import {
   beforeCounting,
@@ -9,6 +9,7 @@ import {
   FLAG_TYPE_ORDER,
   inkFor,
   labelFor,
+  rememberCustomLabels,
   METRIC_ACTION_ORDER,
   minuteIndexOf,
   readMinute,
@@ -273,5 +274,47 @@ describe('labelFor (#1519)', () => {
     expect(odd).toBe(labelFor('odd_custom_type' as FlagType))
     // It still names the type -- a blank would hide an author's detector.
     expect(odd.toLowerCase().replace(/[_\s-]+/g, ' ')).toContain('odd custom type')
+  })
+})
+
+// #1799: a custom detection's flag type is its definition id (32 lowercase
+// hex characters, engine.newDefinitionID); its name is held in a register
+// that labelFor reads, replaced wholesale like flagPalette's.
+describe('labelFor reads a custom detection\'s name (#1799)', () => {
+  const ID = '0123456789abcdef0123456789abcdef'
+  const OTHER = 'fedcba9876543210fedcba9876543210'
+  afterEach(() => rememberCustomLabels({}))
+
+  it('gives a registered definition id its name', () => {
+    rememberCustomLabels({ [ID]: 'Night-time printer chatter' })
+    expect(labelFor(ID as FlagType)).toBe('Night-time printer chatter')
+  })
+
+  it('replaces the register wholesale, so a dropped definition stops answering', () => {
+    rememberCustomLabels({ [ID]: 'First', [OTHER]: 'Second' })
+    rememberCustomLabels({ [OTHER]: 'Second' })
+    expect(labelFor(OTHER as FlagType)).toBe('Second')
+    expect(labelFor(ID as FlagType)).toBe('Deleted detection')
+  })
+
+  it('ignores a blank or missing name', () => {
+    rememberCustomLabels({ [ID]: '', [OTHER]: undefined })
+    expect(labelFor(ID as FlagType)).toBe('Deleted detection')
+    expect(labelFor(OTHER as FlagType)).toBe('Deleted detection')
+  })
+
+  it('never changes a built-in type\'s label, even if the register holds its key', () => {
+    rememberCustomLabels({ port_scan: 'Hijacked' })
+    expect(labelFor('port_scan')).toBe(WORDING.port_scan.label)
+  })
+
+  it('reads "Deleted detection" for an unregistered definition-id-shaped type', () => {
+    expect(labelFor(ID as FlagType)).toBe('Deleted detection')
+  })
+
+  it('returns any other unknown type unchanged', () => {
+    expect(labelFor('live-custom-detection watch' as FlagType)).toBe('live-custom-detection watch')
+    expect(labelFor('0123456789ABCDEF0123456789ABCDEF' as FlagType)).toBe('0123456789ABCDEF0123456789ABCDEF')
+    expect(labelFor((ID + '0') as FlagType)).toBe(ID + '0')
   })
 })

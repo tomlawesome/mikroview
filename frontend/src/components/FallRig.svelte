@@ -41,6 +41,8 @@
     type Carrier,
     type BandView,
   } from '../lib/fallModel.svelte'
+  import { flagTypeWords, isBuiltInFlagType, labelFor } from '../lib/metricsSeries'
+  import type { FlagType } from '../lib/types'
   import { formatHM } from '../lib/format'
   import type { FallRigProps } from '../themes/parts'
 
@@ -585,7 +587,7 @@
               {:else if marksOf(b).length > 0}
                 {@const fired = marksOf(b).reduce((a, m) => (m.idx > a.idx ? m : a), marksOf(b)[0])}
                 <text class="chip ch-bad band-caption bad" x={slot.bx + 6} y="50"
-                  >✱ {fired.type.replace(/_/g, ' ').toUpperCase()}</text
+                  >✱ {flagTypeWords(fired.type).toUpperCase()}</text
                 >
               {:else}
                 <!-- Round 30 reads a quiet-but-covered band the same as
@@ -750,7 +752,7 @@
                 <circle cx={slot.bx + 8} cy={fy} r="5" class="flag-ring" />
                 <circle cx={slot.bx + 8} cy={fy} r="1.8" class="flag-core" />
                 <text class="anno bad-anno" x={slot.bx + 18} y={fy - 5}
-                  >◉ {m.type}{m.n > 1 ? ` ×${m.n}` : ''} · {m.hm}</text>
+                  >◉ {isBuiltInFlagType(m.type) ? m.type : labelFor(m.type as FlagType)}{m.n > 1 ? ` ×${m.n}` : ''} · {m.hm}</text>
               </g>
             {/each}
           </g>
@@ -797,24 +799,24 @@
 
   .tlab {
     fill: var(--o-ink3);
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
   .tlab.now-t {
     fill: var(--now);
   }
   .blab {
     fill: var(--o-ink);
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 700;
     font-family: inherit;
   }
   .bsub {
     fill: var(--o-ink3);
-    font-size: 10px;
+    font-size: var(--text-100);
     font-family: inherit;
   }
   .chip {
-    font-size: 9.5px;
+    font-size: var(--text-95);
     font-weight: 800;
     letter-spacing: 0.07em;
     font-family: inherit;
@@ -873,7 +875,7 @@
   }
   .plab {
     fill: var(--o-ink2);
-    font-size: 10px;
+    font-size: var(--text-100);
   }
   .plab.accept {
     fill: var(--o-acc);
@@ -895,7 +897,7 @@
   }
   .now-caption {
     fill: var(--now);
-    font-size: 12px;
+    font-size: var(--text-120);
     font-weight: 700;
   }
   .now-dot {
@@ -904,7 +906,7 @@
   @media (prefers-reduced-motion: no-preference) {
     .nowline,
     .now-dot {
-      animation: fall-pulse 1.4s ease-in-out infinite;
+      animation: fall-pulse 1.4s var(--ease-in-out) infinite;
     }
   }
   @keyframes fall-pulse {
@@ -959,7 +961,7 @@
   }
   .anno {
     fill: var(--o-ink3);
-    font-size: 10.5px;
+    font-size: var(--text-105);
   }
   .anno.bad-anno {
     fill: var(--o-drop);
@@ -1020,7 +1022,7 @@
      used here, so hover and keyboard focus now answer alike. */
   .quieter {
     fill: var(--o-ink3);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     cursor: pointer;
   }
   .quieter:hover {

@@ -4,6 +4,8 @@ Patterns: **plug-in with host-provided extension points**, **dependency inversio
 (the existing `layers`), **strategy** (host-row layout, dock controller), **observer** (pack lifecycle), **branch by abstraction** (M3 before the
 lift), **lint baseline** (the guard's design-history list).
 
+(noted 2026-12-22) M3 and M4 have shipped, so this file is history of what the builders built to, not a description of today's tree. The in-tree `themes/glass/` folder that sections 1, 3, 7, 8, 9, 10 and 11 name is gone: the pack is the published package, reached through `frontend/themePacks.ts` and `frontend/src/themes/packs.ts`. Only section 12 ruling 5a is marked as amended at M4. Section 5 point 4 ("the audit records stay on the feature branch only") no longer holds: the records are in `.agents/reviews/`.
+
 Rules for every hook: it is read from the *applied* theme's parts (`themeLoader.parts`), except the descriptor's fields, which must be right before
 the chunk lands; it names a behaviour, never a theme; `testTheme` exercises it in mikroview's own tests. A class that only names an element for a
 stylesheet, and that no Atlas II rule selects, is emitted under every theme (kept markup, no branch); a class Atlas II styles is switched by an
@@ -38,6 +40,25 @@ export interface PackRuntime {      // observer: every member optional
   runtime that throws is caught and logged.
 - Drift: `themes/packDrift.ts`, type-only, left out of the no-pack tsconfig, assigns the installed pack to `ThemePack` and `MikroviewHost` to its
   `install` parameter. It is the one source file that names the package.
+- **Tokens (#1782).** The first rule of `frontend/src/app.css`,
+  `[data-theme="atlas"], [data-theme="water"], [data-void]`, is Atlas II's token block and
+  holds nothing else. It does not match `:root`, so a pack inherits no token from it. The
+  custom properties that rule declares are the **required tokens**; the list is read from
+  the file and is not copied anywhere in the app. A pack declares every one of them, each
+  with a value, in a rule whose selector is exactly `[data-theme="<its id>"]`, at the top
+  level of a stylesheet file it ships: not inside `@media`, `@supports` or `@layer`, and
+  not in a component's style block. A rule that adds a condition on the same element
+  (`[data-theme="<id>"][data-side="light"]`) restates only what it changes: both rules
+  apply to `<html>`, and a `var()` in the first is worked out against that element's final
+  values. A rule lower in the page that redeclares a required token redeclares, in the
+  same rule, every required token built from it; `[data-void]` does so by restating the
+  whole block. A required token's value may point, without a fallback, only at properties
+  the same block declares or at the scales in `app.css`'s `:root` rule. Shared by every
+  theme and not asked of a pack: those scales, and the seven ordinary declarations in
+  `:root, [data-void]`. Checked from one source: `frontend/themeTokens.ts` reads `app.css`
+  and the installed pack's stylesheets, in the tests and at the start of every build,
+  which fails; a pack checks itself before a release against a generated copy of the
+  list. The app's check decides.
 - One Svelte runtime: the pack ships source (`.svelte`, `.svelte.ts`) with `svelte` as a peer dependency, so a `$state` read across the boundary
   (`dock.paneOpen`) is reactive.
 ## 2. `MikroviewHost`
@@ -285,6 +306,7 @@ the guard's report is empty outside the MOVES and RENAME lists; that commit is t
    (`theme`, label `shade=90 ground=terrazzo`). They are named in the pack only.
 
 **The guard**
+(noted 2026-12-22) Rules 8 to 10 below describe the guard as planned. The shipped guard (`frontend/guards/noThemeNames1765.test.ts`) allowlists `CHANGELOG.md` and `docs/decisions/themes.md` for good (ALLOWED_DOCS) and `scripts/quarantine.txt` (ALLOWED_SKIP_LIST), so a theme name added to those files passes unnoticed. There is no `until-m4.txt`; the guard fails if it exists, and `frontend/guards/fixtures/` holds only `design-history.txt` and `scope-policy.txt`.
 7. Right as guessed: `break-glass` excepted; comments stripped by file type; a mock-up skipped only when `design-history.txt` names it.
 8. **Two more words are excepted, anywhere:** `GLASS_REQUIRED` (ADR-0002 fixed it) and a package under the scope (`@glass/<name>`,
    `@glass:registry`). That is "the package name" of the ADR's allowlist, by word and not by file. **No file is allowlisted for good:**
@@ -316,7 +338,8 @@ the guard's report is empty outside the MOVES and RENAME lists; that commit is t
     `run-scenarios.sh`, `quality-strategy.md`: renamed and reworded per rules 1 and 2.
 16. **Found by rule 9: the two token blocks still in `app.css`** (`[data-theme="glass"]`, lines 437 and 525) move to `themes/glass/tokens.css`,
     imported by the folder's `pack.ts`, so they stay in the main bundle and the first paint is unchanged. `main.ts` imports `app.css` before
-    the packs, which keeps the blocks after `:root` (equal specificity, so order decides). Done-check: the pixel gate, no baseline moved.
+    the packs, which keeps the blocks after `:root` (equal specificity, so order decides). Done-check: the pixel gate, no baseline moved. (#1782: `:root` has
+    left that block, so order no longer decides between it and a pack's; section 1, Tokens.)
 17. **M4's, not chunk 5's:** everything on `until-m4.txt`, deleting the in-tree folder, the README's one note, the licence-list entry.
 
 **11a. Rulings during the build**

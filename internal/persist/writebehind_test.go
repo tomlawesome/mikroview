@@ -10,6 +10,10 @@ import (
 	"time"
 )
 
+// Real-time limits below that are not a measurement (Close/Flush contexts,
+// waits for the writer) only guard against a hang: 30 s costs nothing on
+// a pass and a busy runner cannot exhaust it (#1739).
+
 // countingBackend is an in-memory Backend that counts Save calls and can
 // be told to block every call (Load and Save alike) until released --
 // the same "stall until armed/released" shape internal/auth's own
@@ -43,7 +47,8 @@ func (b *countingBackend) waitUntilBlocked(t *testing.T) {
 	t.Helper()
 	select {
 	case <-b.entered:
-	case <-time.After(3 * time.Second):
+	// Hang guard only: 30 s costs nothing on a pass.
+	case <-time.After(30 * time.Second):
 		t.Fatal("Save never reached its blocking wait")
 	}
 }
@@ -117,7 +122,7 @@ func (b *countingBackend) setBlocking(blocking bool) {
 // reasoning as waitUntilBlocked above.
 func waitForSaves(t *testing.T, b *countingBackend, n int) {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		if saves, _, _, _ := b.stats(); saves >= n {
 			return
@@ -182,7 +187,7 @@ func TestWriteBehindMarkDirtyNeverBlocksOnAStuckBackend(t *testing.T) {
 		// only affects the *next* call, since an in-flight Save already
 		// captured the old value.
 		close(b.release)
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		wb.Close(ctx)
 	}()
@@ -197,7 +202,7 @@ func TestWriteBehindMarkDirtyNeverBlocksOnAStuckBackend(t *testing.T) {
 
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("MarkDirty blocked -- a stuck backend must never reach the caller")
 	}
 }
@@ -220,13 +225,13 @@ func TestWriteBehindSaveDeadline(t *testing.T) {
 	}
 	defer func() {
 		close(b.release)
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		wb.Close(ctx)
 	}()
 	wb.MarkDirty([]byte(`{"n":1}`))
 
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		if _, _, _, sawDeadline := b.stats(); sawDeadline {
 			return
@@ -236,67 +241,149 @@ func TestWriteBehindSaveDeadline(t *testing.T) {
 	t.Fatal("no Save call ever carried a context deadline")
 }
 
+// handClock is a Clock driven by hand: time moves only when the test
+// advances it, and advance fires every timer whose deadline it reaches.
+// Same shape as dl1514Clock (an external-package test, so not shared).
+type handClock struct {
+	mu      sync.Mutex
+	now     time.Time
+	waiting []*handTimer
+}
+
+type handTimer struct {
+	clock    *handClock
+	deadline time.Time
+	c        chan time.Time
+	fired    bool
+	stopped  bool
+}
+
+func newHandClock() *handClock { return &handClock{now: time.Unix(1_700_000_000, 0)} }
+
+func (c *handClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *handClock) NewTimer(d time.Duration) ClockTimer {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	t := &handTimer{clock: c, deadline: c.now.Add(d), c: make(chan time.Time, 1)}
+	c.waiting = append(c.waiting, t)
+	return t
+}
+
+func (c *handClock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+	var remaining []*handTimer
+	for _, t := range c.waiting {
+		if t.stopped || t.fired {
+			continue
+		}
+		if !t.deadline.After(c.now) {
+			t.fired = true
+			t.c <- c.now
+			continue
+		}
+		remaining = append(remaining, t)
+	}
+	c.waiting = remaining
+}
+
+// pending counts timers neither fired nor stopped: the writer is parked
+// on one exactly when this is non-zero, having stamped its last attempt.
+func (c *handClock) pending() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	n := 0
+	for _, t := range c.waiting {
+		if !t.stopped && !t.fired {
+			n++
+		}
+	}
+	return n
+}
+
+func (t *handTimer) C() <-chan time.Time { return t.c }
+
+func (t *handTimer) Stop() bool {
+	t.clock.mu.Lock()
+	defer t.clock.mu.Unlock()
+	already := t.fired
+	t.stopped = true
+	return !already
+}
+
 // TestWriteBehindBackoffCostsOneAttemptPerWindow is the #377 proof: a
 // backend that fails every call must not be attempted once per MarkDirty
 // -- a sustained outage costs one attempt per back-off window.
+//
+// #1739: this used to sleep through real three-second windows (about ten
+// seconds a run) and judge attempts against a count that a busy runner,
+// or a burst slower than the window, could break. The back-off clock is
+// now driven by hand: no sleeping through windows, and the count is
+// exact -- one attempt per window advanced.
 func TestWriteBehindBackoffCostsOneAttemptPerWindow(t *testing.T) {
 	b := &failingBackend{}
-	// Three seconds, not 200 ms. Every number below is a fraction or multiple
-	// of this one, so the shape the test proves -- a burst inside one window
-	// costs one attempt, and attempts stay at roughly one per window after --
-	// is unchanged by its size. What the size has to clear is the burst
-	// itself: 500 MarkDirty calls take well under a millisecond on a quiet
-	// host, but CI runs every package's tests at once on a runner shared with
-	// other projects, and there the burst took 1.56 s -- past the old window,
-	// so the setup check below failed the test for a reason the test is not
-	// about (#1766). The cost is about ten seconds of sleeping in a package
-	// that already takes six minutes.
-	interval := 3 * time.Second
+	interval := time.Second
+	clk := newHandClock()
 
-	var errs int
-	var mu sync.Mutex
 	wb, _, err := OpenWriteBehind(context.Background(), b, "test store", WriteBehindOptions{
 		MinInterval: interval,
-		OnSaveError: func(string) { mu.Lock(); errs++; mu.Unlock() },
+		Clock:       clk,
+		OnSaveError: func(string) {},
 	}, func([]byte) error { return nil })
 	if err != nil {
 		t.Fatalf("OpenWriteBehind: %v", err)
 	}
 	defer func() {
-		// Scaled with the window above, not a flat second: Close waits for the
-		// writer to settle, and a timeout shorter than one window ends it on
-		// its deadline instead of its ordinary path.
-		ctx, cancel := context.WithTimeout(context.Background(), 2*interval)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		wb.Close(ctx)
 	}()
 
-	// A burst of 500 events during less than one back-off window --
-	// simulating a sustained-rate hot path hitting a stalled backend.
-	start := time.Now()
+	// waitFor polls real time; the 30 s limit only guards against a hang.
+	waitFor := func(what string, ok func() bool) {
+		t.Helper()
+		deadline := time.Now().Add(30 * time.Second)
+		for time.Now().Before(deadline) {
+			if ok() {
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+		t.Fatalf("timed out waiting for %s (attempts so far: %d)", what, b.count())
+	}
+
+	// A burst of 500 events inside one back-off window (the clock never
+	// moves during it). The first wakes the writer straight into its first
+	// attempt, as nothing has been stamped yet.
 	for i := 0; i < 500; i++ {
 		wb.MarkDirty([]byte(`{"n":1}`))
 	}
-	elapsed := time.Since(start)
-	if elapsed >= interval {
-		t.Fatalf("test setup: marking 500 events took %v, want well under the %v window", elapsed, interval)
+	waitFor("the first attempt", func() bool { return b.count() >= 1 })
+
+	// Three windows, advanced by the test: exactly one further attempt
+	// each. Wait for the writer's next timer first, so it has stamped
+	// its attempt from the clock as it stands; advancing earlier races
+	// that stamp and pushes the next deadline a window later.
+	for window := 2; window <= 4; window++ {
+		waitFor("the writer's back-off timer", func() bool { return clk.pending() > 0 })
+		if saves := b.count(); saves != window-1 {
+			t.Fatalf("%d attempts before window %d, want exactly %d -- the burst must cost one attempt per window", saves, window, window-1)
+		}
+		clk.advance(interval)
+		waitFor("the next attempt", func() bool { return b.count() >= window })
 	}
 
-	time.Sleep(interval / 2)
-	saves := b.count()
-	if saves > 1 {
-		t.Errorf("500 events inside one back-off window produced %d attempts, want at most 1", saves)
-	}
-
-	// Give it a few more windows and confirm attempts stay bounded to
-	// "roughly one per window", not "one per event".
-	time.Sleep(3 * interval)
-	saves = b.count()
-	if saves > 6 {
-		t.Errorf("got %d attempts over ~4 back-off windows against a permanently failing backend -- want roughly one per window, not one per event", saves)
-	}
-	if saves < 2 {
-		t.Errorf("got %d attempts -- expected the writer to keep retrying across windows, not give up", saves)
+	// A brief real moment to show the writer does not attempt again on
+	// its own before the next advance: scheduler slack, not assertion slack.
+	time.Sleep(20 * time.Millisecond)
+	if saves := b.count(); saves != 4 {
+		t.Errorf("got %d attempts over 3 windows against a permanently failing backend, want exactly 4 (the first, then one per window)", saves)
 	}
 }
 
@@ -314,7 +401,7 @@ func TestWriteBehindStampsAfterNotBefore(t *testing.T) {
 		t.Fatalf("OpenWriteBehind: %v", err)
 	}
 	defer func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		wb.Close(ctx)
 	}()
@@ -342,7 +429,7 @@ func TestWriteBehindStampsAfterNotBefore(t *testing.T) {
 	b.setBlocking(false)
 	wb.MarkDirty([]byte(`{"n":2}`))
 
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		if saves, _, _, _ := b.stats(); saves >= 2 {
 			break
@@ -416,7 +503,7 @@ func TestWriteBehindCloseFlushesFinalDirtyState(t *testing.T) {
 
 	wb.MarkDirty([]byte(`{"final":true}`))
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := wb.Close(ctx); err != nil {
 		t.Fatalf("Close: %v", err)
@@ -441,12 +528,12 @@ func TestWriteBehindFlushForcesAnAttemptNow(t *testing.T) {
 		t.Fatalf("OpenWriteBehind: %v", err)
 	}
 	defer func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		wb.Close(ctx)
 	}()
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	// The very first MarkDirty ever, on a freshly-opened WriteBehind,
@@ -492,7 +579,7 @@ func TestWriteBehindFlushDoesNotRaceTheWriterGoroutine(t *testing.T) {
 		t.Fatalf("OpenWriteBehind: %v", err)
 	}
 	defer func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		wb.Close(ctx)
 	}()
@@ -502,7 +589,7 @@ func TestWriteBehindFlushDoesNotRaceTheWriterGoroutine(t *testing.T) {
 	// same instant used to spawn a second, independent attempt() racing
 	// it for the same backend write.
 	wb.MarkDirty([]byte(`{"n":1}`))
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := wb.Flush(ctx); err != nil {
 		t.Fatalf("Flush: %v", err)
@@ -564,7 +651,7 @@ func TestWriteBehindFlushSatisfiedByInFlightAttemptDoesNotArmTheNextWrite(t *tes
 		t.Fatalf("OpenWriteBehind: %v", err)
 	}
 	defer func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		wb.Close(ctx)
 	}()
@@ -577,14 +664,14 @@ func TestWriteBehindFlushSatisfiedByInFlightAttemptDoesNotArmTheNextWrite(t *tes
 	b.waitUntilBlocked(t)
 	flushDone := make(chan error, 1)
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		flushDone <- wb.Flush(ctx)
 	}()
 	// Same package, so the test can wait for Flush to have armed the
 	// flag before releasing Save -- otherwise the release can land before
 	// Flush even looks, and Flush sees nothing dirty at all.
-	armedBy := time.Now().Add(3 * time.Second)
+	armedBy := time.Now().Add(30 * time.Second)
 	for {
 		wb.mu.Lock()
 		armed := wb.forceNow

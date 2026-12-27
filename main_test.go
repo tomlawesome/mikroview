@@ -186,15 +186,18 @@ func TestPasskeyStartupRefusal(t *testing.T) {
 		status           gauntlet.PasskeyStatus
 		anyPasskeysExist bool
 		wantRefusal      bool
+		wantFullDomain   bool
 	}{
-		{"ready, none registered", gauntlet.PasskeyStatusReady, false, false},
-		{"ready, some registered", gauntlet.PasskeyStatusReady, true, false},
-		{"unset, none registered", gauntlet.PasskeyStatusUnset, false, false},
-		{"unset, some registered", gauntlet.PasskeyStatusUnset, true, true},
-		{"ip, none registered", gauntlet.PasskeyStatusIP, false, false},
-		{"ip, some registered", gauntlet.PasskeyStatusIP, true, true},
-		{"insecure, none registered", gauntlet.PasskeyStatusInsecure, false, false},
-		{"insecure, some registered", gauntlet.PasskeyStatusInsecure, true, true},
+		{"ready, none registered", gauntlet.PasskeyStatusReady, false, false, false},
+		{"ready, some registered", gauntlet.PasskeyStatusReady, true, false, false},
+		{"unset, none registered", gauntlet.PasskeyStatusUnset, false, false, false},
+		{"unset, some registered", gauntlet.PasskeyStatusUnset, true, true, false},
+		{"ip, none registered", gauntlet.PasskeyStatusIP, false, false, false},
+		{"ip, some registered", gauntlet.PasskeyStatusIP, true, true, false},
+		{"insecure, none registered", gauntlet.PasskeyStatusInsecure, false, false, false},
+		{"insecure, some registered", gauntlet.PasskeyStatusInsecure, true, true, false},
+		{"host-refused, none registered", gauntlet.PasskeyStatusHostRefused, false, false, false},
+		{"host-refused, some registered", gauntlet.PasskeyStatusHostRefused, true, true, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -206,8 +209,41 @@ func TestPasskeyStartupRefusal(t *testing.T) {
 				if !strings.Contains(got, "publicUrl") || !strings.Contains(got, "-clear-second-factor") {
 					t.Errorf("refusal message = %q, want it to name both publicUrl and -clear-second-factor", got)
 				}
+				if has := strings.Contains(got, "full domain name"); has != c.wantFullDomain {
+					t.Errorf("refusal message = %q, contains \"full domain name\" = %v, want %v", got, has, c.wantFullDomain)
+				}
 			} else if got != "" {
 				t.Errorf("wanted no refusal, got %q", got)
+			}
+		})
+	}
+}
+
+// TestPasskeysOffLine covers the start-up log line for passkeys being
+// off: it always names the status, the reason and publicUrl, and for
+// host-refused also says the host needs a full domain name.
+func TestPasskeysOffLine(t *testing.T) {
+	cases := []struct {
+		name   string
+		status gauntlet.PasskeyStatus
+		reason string
+		full   bool
+	}{
+		{"unset", gauntlet.PasskeyStatusUnset, "publicUrl is not set", false},
+		{"ip", gauntlet.PasskeyStatusIP, "publicUrl host 192.0.2.10 is an IP address", false},
+		{"insecure", gauntlet.PasskeyStatusInsecure, "publicUrl scheme is http, passkeys need https", false},
+		{"host-refused", gauntlet.PasskeyStatusHostRefused, "host name \"nas\" has no dot and cannot be a passkey relying party id", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := passkeysOffLine(c.status, c.reason)
+			for _, want := range []string{string(c.status), c.reason, "publicUrl"} {
+				if !strings.Contains(got, want) {
+					t.Errorf("passkeysOffLine = %q, want it to contain %q", got, want)
+				}
+			}
+			if has := strings.Contains(got, "full domain name"); has != c.full {
+				t.Errorf("passkeysOffLine = %q, contains \"full domain name\" = %v, want %v", got, has, c.full)
 			}
 		})
 	}

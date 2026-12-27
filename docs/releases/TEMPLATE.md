@@ -12,7 +12,10 @@ for what each line must say, and keep one `step N:` line per numbered step of
 - `not-needed: <the owner decision that says so>`
 - `after-merge` (the step comes after this promotion)
 
-An empty value or a `<...>` placeholder fails the check.
+The shared `release-record` job refuses an empty value, `-`, `...`, `none`, a
+value that starts with `TODO`, `TBD`, `TBC` or `N/A`, a lone `x`, and any
+`<...>` placeholder left in. The release-readiness check also needs the
+`promote-issue:` line to be `#N`.
 
 ---
 

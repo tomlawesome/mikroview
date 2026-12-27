@@ -39,10 +39,10 @@ const COLOUR_PROP =
 const SVG_PAINT_ATTR = /(?<![\w:-])(fill|stroke|stop-color|flood-color|color)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
 const COLOUR_FN = /(?<![\w-])(rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch)\(|(?<![\w-])color\(\s*(?=(?:srgb|srgb-linear|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz|xyz-d50|xyz-d65)\b)/g
 
-const blank = (s: string) => s.replace(/[^\n]/g, ' ')
+export const blank = (s: string) => s.replace(/[^\n]/g, ' ')
 
 // Comments become spaces (newlines kept so line numbers hold).
-function stripComments(text: string, kind: FileKind): string {
+export function stripComments(text: string, kind: FileKind): string {
   let out = text.replace(/\/\*[\s\S]*?\*\//g, blank)
   if (kind !== 'css') {
     out = out.replace(/<!--[\s\S]*?-->/g, blank)
@@ -52,7 +52,7 @@ function stripComments(text: string, kind: FileKind): string {
 }
 
 // Index of the paren closing the one opened just before `from`.
-function closeParen(s: string, from: number): number {
+export function closeParen(s: string, from: number): number {
   let depth = 1
   for (let i = from; i < s.length; i++) {
     if (s[i] === '(') depth++
@@ -62,7 +62,7 @@ function closeParen(s: string, from: number): number {
 }
 
 // Remove every balanced `name(...)` call whose name is in `names`.
-function dropCalls(s: string, names: RegExp): string {
+export function dropCalls(s: string, names: RegExp): string {
   let out = ''
   let i = 0
   const re = new RegExp(`(?<![\\w-])(?:${names.source})\\(`, 'g')
@@ -76,7 +76,7 @@ function dropCalls(s: string, names: RegExp): string {
 
 // Svelte: keep only the text where CSS declarations live (<style> blocks
 // and style="" attributes); everything else is blanked.
-function styleRegions(text: string, kind: FileKind): string {
+export function styleRegions(text: string, kind: FileKind): string {
   if (kind === 'css') return text
   if (kind === 'ts') return ''
   const keep = new Array<boolean>(text.length).fill(false)
@@ -92,7 +92,7 @@ function styleRegions(text: string, kind: FileKind): string {
   return text.replace(/[^\n]/g, (c, i: number) => (keep[i] ? c : ' '))
 }
 
-function lineOf(text: string, index: number): number {
+export function lineOf(text: string, index: number): number {
   let n = 1
   for (let i = 0; i < index; i++) if (text.charCodeAt(i) === 10) n++
   return n

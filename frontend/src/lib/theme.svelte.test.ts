@@ -43,45 +43,58 @@ beforeEach(() => {
   document.head.appendChild(m)
 })
 
+// #1780 6a: the default theme is an attribute like any other. Applying it, or
+// anything that resolves to it (absent, unknown, non-string), sets
+// data-theme="atlas"; the attribute is never removed by the app. A MISSING
+// attribute (before boot.js, or after a test clears it) still resolves to
+// Atlas. Before 6a these assertions read "no attribute".
 describe('applyTheme: selecting', () => {
   it('sets data-theme for a registered id other than atlas, even one not ready', () => {
     applyTheme('water')
     expect(attr()).toBe('water')
   })
 
-  it('sets no attribute for atlas', () => {
+  it('sets data-theme="atlas" for atlas', () => {
     applyTheme('atlas')
-    expect(attr()).toBeNull()
+    expect(attr()).toBe('atlas')
   })
 
-  it('sets no attribute when absent', () => {
+  it('sets data-theme="atlas" when the value is absent', () => {
     applyTheme(undefined)
-    expect(attr()).toBeNull()
+    expect(attr()).toBe('atlas')
   })
 
-  it('sets no attribute for an id the registry does not have', () => {
+  it('sets data-theme="atlas" for an id the registry does not have', () => {
     applyTheme('teal')
-    expect(attr()).toBeNull()
+    expect(attr()).toBe('atlas')
   })
 
-  it.each([[7], [null], [{ id: 'water' }], [true], [['water']]])('sets no attribute for the non-string value %j', (v) => {
+  it.each([[7], [null], [{ id: 'water' }], [true], [['water']]])('sets data-theme="atlas" for the non-string value %j', (v) => {
     applyTheme(v)
-    expect(attr()).toBeNull()
+    expect(attr()).toBe('atlas')
   })
 
-  it('removes an attribute left by an earlier theme when the new value is the default or unknown', () => {
+  it('replaces an attribute left by an earlier theme with atlas when the new value is the default or unknown', () => {
     for (const v of ['atlas', undefined, 'teal', 7, null]) {
       applyTheme('water')
       expect(attr()).toBe('water')
       applyTheme(v)
-      expect(attr()).toBeNull()
+      expect(attr()).toBe('atlas')
     }
   })
 
-  it('removes an attribute set before the app started (by boot.js) when the record says nothing', () => {
+  it('replaces an attribute set before the app started (by boot.js) with atlas when the record says nothing', () => {
     document.documentElement.setAttribute('data-theme', 'water')
     applyTheme(undefined)
+    expect(attr()).toBe('atlas')
+  })
+
+  // Spec point 5: no attribute at all still means Atlas, not an error. It is
+  // the state before boot.js runs. Selecting the default from there sets it.
+  it('a missing attribute is Atlas: applying atlas from it does not throw and sets atlas', () => {
     expect(attr()).toBeNull()
+    expect(() => applyTheme('atlas')).not.toThrow()
+    expect(attr()).toBe('atlas')
   })
 })
 
@@ -133,7 +146,7 @@ describe('applyTheme: the local copy', () => {
       expect(() => applyTheme('water')).not.toThrow()
       expect(attr()).toBe('water')
       expect(() => applyTheme('atlas')).not.toThrow()
-      expect(attr()).toBeNull()
+      expect(attr()).toBe('atlas')
     } finally {
       get.mockRestore()
       set.mockRestore()
@@ -151,21 +164,21 @@ describe('preferences load corrects the page', () => {
     expect(localStorage.getItem(KEY)).toBe('water')
   })
 
-  it('removes the attribute and the local copy when the record has no uiTheme', async () => {
+  it('sets atlas and removes the local copy when the record has no uiTheme', async () => {
     document.documentElement.setAttribute('data-theme', 'water')
     localStorage.setItem(KEY, 'water')
     await preferencesState.ensureLoaded()
-    expect(attr()).toBeNull()
+    expect(attr()).toBe('atlas')
     expect(localStorage.getItem(KEY)).toBeNull()
     expect(meta()).toBe(TODAY)
   })
 
-  it.each([['atlas'], ['teal'], [7], [null], [{ a: 1 }]])('sets no attribute for a stored uiTheme of %j', async (v) => {
+  it.each([['atlas'], ['teal'], [7], [null], [{ a: 1 }]])('sets atlas (and drops the local copy) for a stored uiTheme of %j', async (v) => {
     document.documentElement.setAttribute('data-theme', 'water')
     localStorage.setItem(KEY, 'water')
     vi.mocked(fetchMyPreferences).mockResolvedValue({ version: 1, prefs: { uiTheme: v } })
     await preferencesState.ensureLoaded()
-    expect(attr()).toBeNull()
+    expect(attr()).toBe('atlas')
     expect(localStorage.getItem(KEY)).toBeNull()
     expect(meta()).toBe(TODAY)
   })
@@ -186,11 +199,11 @@ describe('a failed preferences load changes nothing (#1660, point 8)', () => {
     expect(localStorage.getItem(KEY)).toBe('water')
   })
 
-  it('a later success with no uiTheme removes both', async () => {
+  it('a later success with no uiTheme sets atlas and removes the local copy', async () => {
     await attempt()
     vi.mocked(fetchMyPreferences).mockResolvedValue({ version: 1, prefs: {} })
     await attempt()
-    expect(attr()).toBeNull()
+    expect(attr()).toBe('atlas')
     expect(localStorage.getItem(KEY)).toBeNull()
   })
 
@@ -226,7 +239,7 @@ describe('setTheme: changing', () => {
     expect(vi.mocked(saveMyPreferences).mock.calls[0][0]).toEqual({ version: 1, prefs: { uiTheme: 'water' } })
   })
 
-  it('setting the default stores atlas and removes the attribute and the local copy', async () => {
+  it('setting the default stores atlas, sets data-theme="atlas" and removes the local copy', async () => {
     await setTheme('water')
     await preferencesState.flush()
     vi.mocked(saveMyPreferences).mockClear()
@@ -234,7 +247,7 @@ describe('setTheme: changing', () => {
     await setTheme('atlas')
     await preferencesState.flush()
 
-    expect(attr()).toBeNull()
+    expect(attr()).toBe('atlas')
     expect(localStorage.getItem(KEY)).toBeNull()
     expect(meta()).toBe(TODAY)
     expect(preferencesState.get('uiTheme')).toBe('atlas')
@@ -243,17 +256,17 @@ describe('setTheme: changing', () => {
 })
 
 describe('clearTheme: signing out', () => {
-  it('removes the attribute, the local copy and restores the theme-color', () => {
+  it('leaves data-theme="atlas", removes the local copy and restores the theme-color', () => {
     applyTheme('water')
     clearTheme()
-    expect(attr()).toBeNull()
+    expect(attr()).toBe('atlas')
     expect(localStorage.getItem(KEY)).toBeNull()
     expect(meta()).toBe(TODAY)
   })
 
   it('is harmless when nothing was applied', () => {
     expect(() => clearTheme()).not.toThrow()
-    expect(attr()).toBeNull()
+    expect(attr()).toBe('atlas')
     expect(localStorage.getItem(KEY)).toBeNull()
   })
 

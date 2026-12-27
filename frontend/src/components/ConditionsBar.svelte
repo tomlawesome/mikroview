@@ -371,8 +371,8 @@
   /* FilterBar.svelte's .fbox: the one boxed input on the whole surface. */
   .box {
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 7px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-7);
   }
   .box.on {
     border-color: var(--accent);
@@ -386,11 +386,11 @@
   .bar {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 10px;
+    gap: var(--space-6) var(--space-10);
     align-items: center;
     min-height: 34px;
-    padding: 5px 11px;
-    font: 12px var(--font-mono);
+    padding: var(--space-5) var(--space-11);
+    font: var(--text-120) var(--font-mono);
     color: var(--fg-muted);
     cursor: text;
   }
@@ -400,7 +400,7 @@
   }
   .bar .placeholder {
     color: var(--fg-dim);
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
 
   /* GitLab's token, undressed: field, verb and value in one quiet pill on
@@ -409,11 +409,11 @@
   .tok {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 3px 5px 3px 9px;
-    border-radius: 4px;
+    gap: var(--space-6);
+    padding: var(--space-3) var(--space-5) var(--space-3) var(--space-9);
+    border-radius: var(--radius-4);
     background: var(--bg-hover);
-    font: 11px var(--font-mono);
+    font: var(--text-110) var(--font-mono);
     white-space: nowrap;
     line-height: 15px;
   }
@@ -430,8 +430,8 @@
   .tok .tx {
     cursor: pointer;
     color: var(--fg-dim);
-    padding: 0 3px;
-    font-size: 11px;
+    padding: 0 var(--space-3);
+    font-size: var(--text-110);
     background: none;
     border: none;
     font-family: inherit;
@@ -446,7 +446,7 @@
   .pick {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-6);
     background: none;
     border: none;
     padding: 0;
@@ -467,7 +467,7 @@
     padding: 0;
   }
   .tok.bare .tv {
-    font: 700 11px var(--font-mono);
+    font: 700 var(--text-110) var(--font-mono);
     color: var(--fg);
     caret-color: var(--accent);
   }
@@ -477,22 +477,22 @@
     outline: none;
     padding: 0;
     min-width: 1ch;
-    font: 700 11px var(--font-mono);
+    font: 700 var(--text-110) var(--font-mono);
   }
 
   /* The list: rows of text inside the same box, under one hairline. No
      breadcrumb above, no note below -- the token being built shows the
      step. */
   .dd {
-    border-top: 1px solid var(--hair-2);
-    padding: 5px 0 6px;
+    border-top: var(--stroke-1) solid var(--hair-2);
+    padding: var(--space-5) 0 var(--space-6);
   }
   .ddrow {
     display: flex;
-    gap: 14px;
+    gap: var(--space-14);
     align-items: baseline;
-    padding: 5px 13px;
-    font: 11.5px var(--font-mono);
+    padding: var(--space-5) var(--space-13);
+    font: var(--text-115) var(--font-mono);
     color: var(--fg);
     cursor: pointer;
   }
@@ -503,7 +503,7 @@
   }
   .ddrow .hint {
     color: var(--fg-dim);
-    font-size: 10.5px;
+    font-size: var(--text-105);
   }
   .ddrow:hover {
     background: var(--bg-hover);

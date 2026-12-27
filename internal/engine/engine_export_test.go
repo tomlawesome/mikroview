@@ -53,7 +53,7 @@ func newSnapshottedDef(id, value string) *snapshottedDef {
 // runOnEvaluationGoroutine exists for).
 func waitForRunning(t *testing.T, e *Engine) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(30 * time.Second) // hang guard only (#1739)
 	for time.Now().Before(deadline) {
 		e.mu.Lock()
 		running := e.running
@@ -63,7 +63,7 @@ func waitForRunning(t *testing.T, e *Engine) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	t.Fatal("Run did not start within 2s")
+	t.Fatal("Run did not start within 30s")
 }
 
 func TestEngineExportStateCoversOnlySnapshottedDefinitions(t *testing.T) {

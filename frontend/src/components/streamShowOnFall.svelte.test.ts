@@ -146,6 +146,7 @@ describe('"show on the fall" in Stream\'s panel', () => {
     const panel = fall.container.querySelector<HTMLElement>('aside[aria-label="Line detail"]')
     expect(panel, 'the fall opened with the line chosen').toBeTruthy()
     expect(panel!.textContent).toContain('the line under test')
+    expect(panel!.textContent).toMatch(/Line 1 of 1 held/)
     expect(fall.container.querySelector('.rng.on')?.textContent).toMatch(/15\s*m/i)
   })
 
@@ -167,7 +168,10 @@ describe('"show on the fall" in Stream\'s panel', () => {
     const panel = fall.container.querySelector<HTMLElement>('aside[aria-label="Line detail"]')
     expect(panel, 'the panel still opens on the line').toBeTruthy()
     expect(panel!.textContent).toContain('the line under test')
-    for (const sel of ['.selline', '.selring', '.selcap']) { const e = fall.container.querySelector(sel); expect(!!e && e.getAttribute('display') !== 'none', sel).toBe(false) }
+    // The test rig draws no selection marks, so the mark the fall itself makes is the one to look for: the panel's place
+    // ("Line n of m held"), written only when the window holds the line. Here it must be absent.
+    expect(panel!.textContent).not.toMatch(/Line \d+ of \d+ held/)
+    expect(panel!.textContent).toMatch(/no longer in the window/i)
     expect(err).not.toHaveBeenCalled()
   })
 })
