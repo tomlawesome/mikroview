@@ -239,7 +239,7 @@ while :; do
   consistent=$(consistent_failing "$sha")
   nfail=$(printf '%s\n' "$consistent" | sed '/^$/d' | wc -l)
 
-  if [ -n "$prev_sha" ] && find "$LOGDIR" -maxdepth 1 -name "gate-$prev_sha-*.log" -print -quit 2>/dev/null | grep -q .; then
+  if [ -n "$prev_sha" ] && find "$LOGDIR" -maxdepth 1 -name "gate-$prev_sha-*.log" -print -quit 2>/dev/null | grep . >/dev/null; then
     prev_consistent=$(consistent_failing "$prev_sha")
     new=$(comm -13 <(nz "$prev_consistent" | sort -u) <(nz "$consistent" | sort -u) | tr '\n' ' ')
     fixed=$(comm -23 <(nz "$prev_consistent" | sort -u) <(nz "$consistent" | sort -u) | tr '\n' ' ')

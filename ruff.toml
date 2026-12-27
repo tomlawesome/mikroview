@@ -18,6 +18,9 @@ extend-select = ["S"]
 "scripts/ci-changed-paths-guard.py" = ["S603", "S607"]
 # one fixed `git ls-files` call with list arguments, no shell
 "scripts/ci-docs-tests-guard.py" = ["S603", "S607"]
+# fixed `git show`/`git diff` calls with list arguments, no shell; the only
+# input is a commit the reviewer names on the command line
+"scripts/sweep-equivalence.py" = ["S603"]
 # fixed `git` calls with list arguments, no shell; the URLs are the GitLab API base from CI and go.dev (or a test stub)
 "scripts/release-readiness.py" = ["S603", "S607", "S310", "S105"]
 # URL is the script's own https://127.0.0.1 base; the password is an obvious placeholder

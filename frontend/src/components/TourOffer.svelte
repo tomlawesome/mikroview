@@ -68,13 +68,13 @@
     max-width: 340px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 16px 18px;
+    gap: var(--space-10);
+    padding: var(--space-16) var(--space-18);
     background: var(--bg-elevated);
-    border: 1px solid var(--hair-2, var(--border));
-    border-radius: 12px;
+    border: var(--stroke-1) solid var(--hair-2, var(--border));
+    border-radius: var(--radius-12);
     box-shadow: 0 12px 32px -8px var(--shadow-tour);
-    animation: rise 360ms ease-out both;
+    animation: rise 360ms var(--ease-out) both;
   }
 
   @keyframes rise {
@@ -90,26 +90,26 @@
 
   .big {
     margin: 0;
-    font: 600 13px var(--font-mono);
+    font: 600 var(--text-130) var(--font-mono);
     color: var(--fg);
   }
 
   .story {
     margin: 0;
-    font-size: 12.5px;
+    font-size: var(--text-125);
     line-height: 1.5;
     color: var(--fg-muted);
   }
 
   .begin {
     align-self: flex-start;
-    font: 600 10.5px var(--font-mono);
-    letter-spacing: 0.05em;
+    font: 600 var(--text-105) var(--font-mono);
+    letter-spacing: var(--tracking-05);
     color: var(--accent);
     background: transparent;
-    border: 1px solid var(--accent);
-    border-radius: 999px;
-    padding: 5px 16px;
+    border: var(--stroke-1) solid var(--accent);
+    border-radius: var(--radius-pill);
+    padding: var(--space-5) var(--space-16);
     cursor: pointer;
   }
 
@@ -119,7 +119,7 @@
 
   .later {
     align-self: flex-start;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
     background: transparent;
     border: 0;

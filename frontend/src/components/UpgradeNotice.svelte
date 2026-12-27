@@ -68,7 +68,7 @@
        uses. */
     background: var(--bg-elevated);
     color: var(--accent);
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     font-size: 0.8rem;
     line-height: 1.45;
   }
@@ -97,8 +97,8 @@
 
   .done {
     background: none;
-    border: 1px solid var(--border);
-    border-radius: 4px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-4);
     padding: 0.15rem 0.6rem;
     color: var(--fg);
     cursor: pointer;

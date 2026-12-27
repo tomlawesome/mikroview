@@ -5,7 +5,7 @@
 // file's name, and no tracked file's text outside comments, names the theme pack (`glass`, `data-glass`, `--gx-`, any
 // case), outside a short allowlist. Excepted words, anywhere: `break-glass`, `GLASS_REQUIRED`, a package under the
 // scope (`@glass/<name>`, `@glass:registry`) -- the package name is allowed by word, not by file. Allowlisted files,
-// all of them named here: the two the scope-policy list names (owner decision 69a), the README's one note, the
+// all of them named here: the two the scope-policy list names (owner decision 69a), the changelog, the
 // theme record's note (ADR-0008, "the package name, themePacks.ts, the licence list, one docs note"), and the gate's
 // skip list, which must spell the pack's own scenario filenames to skip them. Skipped: `.agents/`
 // (the specs and inventory), this file, and the files design-history.txt names (history that stays as written, spec
@@ -25,11 +25,11 @@ const HISTORY = 'frontend/guards/fixtures/design-history.txt'
 const WORD = 'gl' + 'ass'
 const PATTERN = new RegExp(`(?<!break-)${WORD}|--gx-`, 'i')
 const EXCEPTED = new RegExp(`break-${WORD}|${WORD.toUpperCase()}_REQUIRED|@${WORD}[/:][\\w.-]*`, 'gi')
-// CHANGELOG.md for the same reason as README.md: a release has to be able to
-// tell a reader the theme exists and how to choose it. Naming it is the point
-// of the entry, and the name is already public in the README. Still no Glass
+// CHANGELOG.md: a release has to be able to tell a reader the theme exists and
+// how to choose it. Naming it is the point of the entry. README.md was here too
+// until its link to the theme's page went with the page (#1776). Still no Glass
 // code -- prose about the pack was never what this guard is for.
-const ALLOWED_DOCS = ['README.md', 'CHANGELOG.md', 'docs/decisions/themes.md']
+const ALLOWED_DOCS = ['CHANGELOG.md', 'docs/decisions/themes.md']
 // The blocking gate's skip list. It has to spell the scenario file names it
 // skips, and those files belong to the pack, so the names come with them:
 // scripts/run-scenarios.sh matches a line against the scenario's own filename,
@@ -105,8 +105,8 @@ describe('the no-theme-names guard (#1765)', () => {
     // 6 until 2026-12-18, when cutting v0.9.0 added two: CHANGELOG.md, which
     // has to name the theme to announce it, and scripts/quarantine.txt, which
     // has to name the pack's scenario files to skip them. The second is
-    // temporary -- its two lines come out with the pack release carrying
-    // ai/glass #32, and then this entry and this allowance go back to 6. The
+    // temporary: once that file skips none of the pack's scenarios, take its
+    // entry out and put this allowance back to 6. The
     // cap is here so the allowlist cannot creep; raise it only with the same
     // kind of reason written down beside the entry.
     expect(ok.length).toBeLessThanOrEqual(7)

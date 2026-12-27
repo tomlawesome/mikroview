@@ -17,6 +17,7 @@
 
   import type { BlocklistCatalogueEntry, BlocklistPart } from '../../lib/api'
   import { blocklistState } from '../../lib/blocklist.svelte'
+  import { CopyFlash } from '../../lib/copyFlash.svelte'
   import { formatHM } from '../../lib/format'
   import {
     blockHead,
@@ -35,6 +36,7 @@
 
   let { variant = 'page', onpick }: { variant?: 'page' | 'tail'; onpick?: (device: string) => void } = $props()
 
+  const flash = new CopyFlash()
   const data = $derived(blocklistState.data)
   const choices = $derived(blocklistState.choices)
   const block = $derived(blocklistState.block)
@@ -242,7 +244,7 @@
         </div>
       {/if}
       <div class="copyrow">
-        <button type="button" class="primary" disabled={!block?.copyText || onCount === 0} onclick={() => blocklistState.copy()}>{partsSummary(onCount, parts.length)}</button>
+        <button type="button" class="primary" disabled={!block?.copyText || onCount === 0} onclick={() => flash.run('block', () => blocklistState.copy())}>{flash.label('block', partsSummary(onCount, parts.length), { copied: 'Copied', failed: 'copy failed' })}</button>
         <span class="note">{onCount === 0 ? 'Turn a list on above; the block is empty.' : note}</span>
       </div>
       {#if waiting.length && anyHeld}

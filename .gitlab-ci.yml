@@ -42,6 +42,24 @@ include:
   - project: ai/agent-infra
     ref: 7430d171259104c4623040c2360699585d601bf5  # private-details/v4
     file: scripts/private-details/ci-template.yml
+  # The shared check of the signed release record (ai/agent-infra#261, #1815):
+  # job `release-record` on the merge request into preview. Same rule as
+  # above: the ref is a commit, and the input `sha` is the same commit: the job
+  # takes the script from it. scripts/release-readiness.test.sh fails when the
+  # two, or the one docs/releasing.md names, differ, or the include is gone. Adopt
+  # a new version by moving all three together.
+  # policy 'off': the policy job is for projects that merge release branches
+  # into dev under their own rules; this one does not use it.
+  - project: ai/agent-infra
+    ref: f1562302d231378e6d11187ae096b95a150cfda4
+    file: scripts/release-record/ci-template.yml
+    inputs:
+      sha: f1562302d231378e6d11187ae096b95a150cfda4
+      steps: 'What you do, in short'
+      policy: 'off'
+  # The five Go test chunks (#1775). Jobs only; the rules and the cache they use
+  # stay here (.dev_or_mr_heavy, .upgrade_fixtures_cache), reached by !reference.
+  - local: /ci/chunks-jobs.yml
 
 # What blocks a merge is what would be genuinely bad to release, and the test
 # for each is harm rather than tidiness: secrets and personal data, because the
@@ -58,9 +76,19 @@ include:
 # Paperwork does not block, however well-intentioned: a stale notices file, a
 # broken docs anchor, an unrecorded CI image pin, duplicate code, unused
 # exports, lint, the flake log's bookkeeping. Nor do static-analysis advisories
-# with false positives (semgrep, gosec, npm-audit, trivy over the filesystem and
-# config) -- govulncheck and trivy over the published image are the two that
-# fire only on a real, fixable hole in what ships, and those two block.
+# with false positives (semgrep, gosec, trivy over the filesystem and config) --
+# govulncheck, trivy over the published image and npm-audit are the three that
+# fire only on a real, fixable hole in what ships, and those three block.
+# npm-audit joined them on 2026-12-20 (owner): it does not report raw advisory
+# output, it runs them through a script that fails only on a high or critical
+# advisory with no unexpired exemption. What it audits is the frontend's whole
+# installed tree, which is build and test tooling throughout -- package.json
+# declares no runtime dependencies at all -- so some of it (svelte, vite)
+# compiles the bundle users are served and some of it (vitest, eslint) never
+# touches it. A hole in the tooling that emits the bundle is a real hole in
+# what ships, which is why this one blocks; `--omit=dev` is deliberately not
+# passed, because with no runtime dependencies it would leave the job auditing
+# nothing.
 #
 # Two blocking jobs here are genuinely borderline and are kept deliberately:
 # gate:scripts mixes live-app checks with unit tests of this repo's own
@@ -273,6 +301,7 @@ workflow:
   # runs the full set on its own, and a diff pairing it with a README
   # edit would be read as documentation.
   - "brand/**/*"
+  - "ci/**/*"
   - "cmd/**/*"
   - "deploy/**/*"
   - "frontend/**/*"
@@ -361,20 +390,6 @@ workflow:
     - if: $CI_COMMIT_BRANCH == "dev"
       exists: ["frontend/package.json"]
 
-# Every job that shells out to git needs this. `go build` stamps VCS metadata
-# by running git, and git refuses a repository owned by another user unless it
-# is marked safe — which failed the whole lint stage with nothing but
-# "error obtaining VCS status: exit status 128" to go on (#908).
-#
-# The likely owner mismatch is our own doing: test:go chowns $CI_PROJECT_DIR to
-# ci-test, and the runner reuses its build directory between pipelines, so a
-# later job running as root meets a checkout owned by uid 10001. test:go now
-# hands ownership back, but marking the directory safe is the durable half —
-# it costs nothing and does not depend on that cleanup having run.
-#
-# The check below exists because the Go wrapper swallows git's actual message.
-# If git is still unusable, fail here with the real error rather than three
-# stages later with a riddle.
 # Batch intake (ai/agent-infra#114, decision 60a): heavy jobs skip an MR into
 # batch-a/batch-b; the full pipeline runs once, on batch to dev.
 .dev_or_mr_heavy: &dev_or_mr_heavy
@@ -410,6 +425,20 @@ workflow:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "preview"'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG =~ /^v[0-9]/'
 
+# Every job that shells out to git needs this. `go build` stamps VCS metadata
+# by running git, and git refuses a repository owned by another user unless it
+# is marked safe — which failed the whole lint stage with nothing but
+# "error obtaining VCS status: exit status 128" to go on (#908).
+#
+# The likely owner mismatch is our own doing: the Go chunks chown $CI_PROJECT_DIR
+# to ci-test, and the runner reuses its build directory between pipelines, so a
+# later job running as root meets a checkout owned by uid 10001. The chunks now
+# hand ownership back, but marking the directory safe is the durable half —
+# it costs nothing and does not depend on that cleanup having run.
+#
+# The check below exists because the Go wrapper swallows git's actual message.
+# If git is still unusable, fail here with the real error rather than three
+# stages later with a riddle.
 .git_safe: &git_safe
   before_script:
     - git config --global --add safe.directory "$CI_PROJECT_DIR"
@@ -480,7 +509,7 @@ workflow:
     - .go-toolchain-cache/
   policy: $NPM_CACHE_POLICY
 
-# #1304 item E8: test:go and test:postgres each run
+# #1304 item E8: test:go:storage and test:postgres each run
 # scripts/fetch-upgrade-fixtures.sh, which downloads every recorded
 # upgrade fixture from the generic package registry. The script already
 # skips a file already present, so caching .upgrade-fixtures/ turns a
@@ -495,6 +524,11 @@ workflow:
     - .upgrade-fixtures/
   policy: $NPM_CACHE_POLICY
 
+# The same entry for ci/chunks-jobs.yml, which cannot reach the anchor above.
+.upgrade_fixtures_cache:
+  cache:
+    - *upgrade_fixtures_cache_entry
+
 # Standing on an earlier run instead of repeating it (#1066, ported from
 # Orbit's reuse gate, orbit #898). A push that only touched one shard's
 # scenario files used to rerun all four gate:scenarios shards plus
@@ -502,7 +536,7 @@ workflow:
 # hashes what scripts/ci-reuse-inputs.js's JOB_INPUTS says it reads, and
 # stands on an earlier successful run of the same job on this same merge
 # request when the hash has not moved. docs/quality-strategy.md, "What
-# stands on what", has the job-by-job reasoning; test:go and test:frontend
+# stands on what", has the job-by-job reasoning; the Go chunks and test:frontend
 # are deliberately left out (#1066: cheap enough already).
 #
 # Merge requests only -- .gitlab-ci.yml is itself one of every job's
@@ -544,14 +578,14 @@ workflow:
 # did, including a failure before this line.
 .reuse_evidence: &reuse_evidence node scripts/ci-reuse-gate.js evidence "$CI_JOB_NAME"
 
-# #1451: coverage of the real program, merged into the unit-test profile.
-# test:go and test:postgres run tests with MIKROVIEW_COVERDIR set, so every
-# binary those tests start is built with -cover and writes its counts
-# there (internal/authe2e's coverDir); this turns them into a text profile
-# (Go's documented method, https://go.dev/doc/build-cover) and merges it
-# with coverage-unit.out into coverage.out, each block once, covered if
-# either side covered it. No counts at all means the switch broke: fail,
-# rather than measure the unit tests alone and call it the whole figure.
+# #1451: coverage of the real program, merged into the unit-test profile, for
+# test:postgres (the Go chunks do the same in ci/chunks-jobs.yml). It runs
+# tests with MIKROVIEW_COVERDIR set, so every binary they start is built with
+# -cover and writes its counts there (internal/authe2e's coverDir); this turns
+# them into a text profile (Go's documented method, https://go.dev/doc/build-cover)
+# and merges it with coverage-unit.out into coverage.out, each block once,
+# covered if either side covered it. No counts at all means the switch broke:
+# fail, rather than measure the unit tests alone and call it the whole figure.
 .merge_program_coverage: &merge_program_coverage |
   covdir="$CI_PROJECT_DIR/.coverdata/go"
   if ! ls "$covdir"/covcounters.* >/dev/null 2>&1; then
@@ -590,7 +624,7 @@ release_readiness:
     - apk add --no-cache git python3 >/dev/null
     - !reference [.git_safe, before_script]
   script:
-    - git fetch --quiet --tags origin "+refs/heads/$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" "+refs/heads/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+    - git fetch --quiet --tags origin "+refs/heads/$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" "+refs/heads/main:refs/remotes/origin/main" "+refs/heads/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
     - git checkout --quiet --detach "$CI_COMMIT_SHA"
     - python3 scripts/release-readiness.py --target "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" --remote origin
 
@@ -737,6 +771,28 @@ lint:changed-paths-guard:
     - !reference [.git_safe, before_script]
     - python3 scripts/ci-changed-paths-guard.py --git
 
+# #1771: fails a merge request whose branch undoes work its target already
+# has: VERSION going down, a file back at an older version, or a recently
+# added file deleted. A meant one is declared in a commit message
+# (Reverts-file: <path>). GIT_DEPTH 0: it reads the files' history. A dev
+# push has no target to compare with, so this runs on merge requests only.
+lint:mr-reverts:
+  stage: lint
+  tags: [light]
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+  needs:
+    - {job: release_readiness, optional: true}
+  rules:
+    - !reference [.dev-landing, job_rule]
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  variables:
+    GIT_DEPTH: 0
+  script:
+    - apk add --no-cache bash git python3 >/dev/null
+    - !reference [.git_safe, before_script]
+    - git fetch --quiet origin "+refs/heads/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+    - bash scripts/check-mr-reverts.sh "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+
 # #1459: reads docs/flakes.md and goes red on a malformed sighting or a
 # flake at its third sighting with no issue link in its heading. Runs on
 # every MR and dev pipeline, outside the docs-only lane, because the log is
@@ -777,6 +833,12 @@ lint:names-guard:
     - apk add --no-cache git nodejs >/dev/null
     - !reference [.git_safe, before_script]
     - node --test scripts/names-guard.test.mjs
+
+# The shared release-record check (included above) is a git read and a shell
+# script: light lane, like the other short scanners. The template sets the
+# rest (stage, rules, image).
+release-record:
+  tags: [light]
 
 # The shared check for personal details (ai/agent-infra#32, #1460): one set of
 # rules for every project, kept on the agent host and mounted read-only into
@@ -842,22 +904,32 @@ lint:script-tests:
     - bash scripts/ci-cgroup-sample.test.sh
     - bash scripts/release-readiness.test.sh
     - bash scripts/ci-batch-intake.test.sh
+    # #1775: the five Go chunks, their manifest and coverage:go.
+    - bash scripts/ci-chunks.test.sh
+    - bash scripts/quarantine-args.test.sh
     - bash scripts/merge-coverprofiles.test.sh
     - bash scripts/routeros-chr-open-mr.test.sh
     - bash scripts/chr-image.test.sh
+    - bash scripts/grep-q-pipe.test.sh
+    - bash scripts/check-mr-reverts.test.sh
     - bash scripts/ci/install-go.test.sh
     - bash scripts/ci/renovate-notices-commit.test.sh
     - bash scripts/ci/renovate-branch-guard.test.sh
+    - node --test scripts/ci/renovate-content-check.test.mjs
+    - bash scripts/ci/renovate-notices-build.test.sh
     - bash scripts/live-cleanup-wait.test.sh
     - bash scripts/live-stop.test.sh
     - bash scripts/live-feed.test.sh
     - bash scripts/routeros-chr-paste.test.sh
     - bash scripts/ci-key-jobs-install-nothing.test.sh
     - bash scripts/ci-trivy-db-download.test.sh
-    # #1550: the allow file in the shape the private-details hook accepts,
-    # checked by the hook's own allow-shape.awk (fetched from ai/agent-config
-    # at a pinned commit) against the mounted rules' ids.
+    - bash scripts/publish-channel-overtaken.test.sh
+    - bash scripts/pack-check.test.sh
+    - bash scripts/run-scenarios.test.sh
+    - bash scripts/skin-app-tests.test.sh
+    - bash scripts/sweep-equivalence.test.sh
     - node --test scripts/jscpd-baseline.test.mjs
+    - node --test scripts/pack-override.test.mjs
 
 lint:go:
   stage: lint
@@ -920,7 +992,7 @@ lint:go:
 lint:pack-lock:
   stage: lint
   tags: [light]
-  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+  image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
   needs:
     - {job: release_readiness, optional: true}
   <<: *dev_or_mr_code_frontend
@@ -936,9 +1008,11 @@ lint:frontend:
     - {job: release_readiness, optional: true}
   # Light lane (#949): svelte-check and a few node:test files fit in 2 GB.
   tags: [light]
-  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+  image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
   <<: [*dev_or_mr_code_frontend, *npm_cache]
   script:
+    # git: a guard below asks it which files are tracked.
+    - apk add --no-cache git
     # The CHR watch suites (scripts/chr-watch) and #1066's reuse gate have
     # node:test suites that no other job runs, so they run here.
     - node --test scripts/chr-watch/*.test.js scripts/ci-reuse-inputs.test.js scripts/ci-reuse-gate.test.js
@@ -953,6 +1027,10 @@ lint:frontend:
     # need it are left out of the type check (tsconfig.app.nopack.json),
     # as vitest.config.ts leaves them out of the run; check:svelte picks.
     - npm run check:svelte
+    # #1804: test:frontend runs the guards too, but not on a merge into a
+    # batch, so a broken guard was first seen when the batch went to dev.
+    # The timeout is the one test:frontend gives them (#1555).
+    - npx vitest run guards --testTimeout=20000
 
 # The approved scanners (#1462, #1463; owner answer 13, 2026-11-15), all
 # CI-only and never shipped: shellcheck (GPL-3.0), golangci-lint (GPL-3.0),
@@ -987,7 +1065,7 @@ lint:shellcheck:
   extends: .lint_report
   image: ${CI_IMAGE_CACHE_DOCKERHUB}/koalaman/shellcheck-alpine:v0.11.0@sha256:9955be09ea7f0dbf7ae942ac1f2094355bb30d96fffba0ec09f5432207544002
   <<: *dev_or_mr_code
-  # blocking since its findings reached zero (#1462)
+  # findings reached zero (#1462); report-only again since 2026-12-18, see above
   script:
     - rc=0
     - find . -name '*.sh' -not -path './.git/*' -not -path '*/node_modules/*' -print0 | xargs -0 shellcheck --severity=warning --format=gcc > shellcheck-report.txt || rc=$?
@@ -1006,7 +1084,7 @@ lint:golangci:
   extends: .lint_report
   image: ${CI_IMAGE_CACHE_DOCKERHUB}/golangci/golangci-lint:v2.15.0@sha256:fbfcfd12a6f8d7f1b97b3362ca80fc2a244d46863148c73cb88e7793af96c481
   <<: [*dev_or_mr_code, *git_safe]
-  # blocking since its findings reached zero (#1462)
+  # findings reached zero (#1462); report-only again since 2026-12-18, see above
   script:
     - rc=0
     - golangci-lint run --output.text.path=golangci-report.txt ./... || rc=$?
@@ -1025,7 +1103,7 @@ lint:ruff:
   extends: .lint_report
   image: ${CI_IMAGE_CACHE_GHCR}/astral-sh/ruff:0.17.4-alpine@sha256:7a717be3a7cfbef698a9b99e1555add93ec6b195242fe273997683e49b051f51
   <<: *dev_or_mr_code
-  # blocking since its findings reached zero (#1462)
+  # findings reached zero (#1462); report-only again since 2026-12-18, see above
   script:
     - rc=0
     - ruff check --no-cache --output-format=concise . > ruff-report.txt || rc=$?
@@ -1041,9 +1119,9 @@ lint:knip:
   # report-only: findings here are not worth blocking a release (owner, 2026-12-18)
   allow_failure: true
   extends: .lint_report
-  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+  image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
   <<: [*dev_or_mr_code_frontend, *npm_cache]
-  # blocking since its findings reached zero (#1463)
+  # findings reached zero (#1463); report-only again since 2026-12-18, see above
   script:
     - cd frontend
     - !reference [.pack_registry, script]
@@ -1056,7 +1134,8 @@ lint:knip:
     paths:
       - knip-report.txt
 
-# jscpd on frontend/src (.jscpd.json). Blocking on new findings (#1463):
+# jscpd on frontend/src (.jscpd.json). Fails on new findings (#1463), though a
+# duplication finding does not block (see allow_failure below):
 # jscpd runs with exit code 0 and scripts/jscpd-baseline.mjs compares its
 # report with frontend/.jscpd-baseline.txt, failing on a clone not listed and
 # on a listed entry that no longer matches, so the baseline only shrinks. Also
@@ -1073,7 +1152,7 @@ lint:jscpd:
   allow_failure:
     exit_codes: [3]
   extends: .lint_report
-  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+  image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
   <<: [*dev_or_mr_code_frontend, *npm_cache]
   script:
     - cd frontend
@@ -1112,7 +1191,7 @@ lint:supply-chain-pins:
     - {job: release_readiness, optional: true}
   # Light lane (#949): reads files and a policy; installs only bash and git.
   tags: [light]
-  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+  image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
   <<: *dev_or_mr_code
   script:
     # #711: every action SHA and image tag CI uses must be in
@@ -1128,90 +1207,49 @@ lint:supply-chain-pins:
 # TEST
 # ---------------------------------------------------------------------------
 
-test:go:
+# The Go tests are five chunks in ci/chunks-jobs.yml (#1775), one per group of
+# packages in ci/chunks-manifest.yml; this job merges what they measured.
+# It runs no Go test: only the merge and the floor, in the pipelines the chunks
+# run in (the same rules, so every `needs` below exists wherever this does).
+coverage:go:
   stage: test
-  # Stays on big: peaks at ~7.2 GB, over the light lane's 6 GB cap.
+  # Merging and a ratchet over text files: the light lane is enough.
+  tags: [light]
   image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
-  # Not gated by #1038, and must not be: five tests read
-  # docs/configuration.md and assert on its contents (ca_docs_test.go,
-  # migrate_cli_test.go, internal/api/route_docs_test.go,
-  # internal/config/env_docs_test.go and problem_docs_test.go). A prose
-  # edit can fail this job for real, so it runs for prose.
   <<: *dev_or_mr_heavy
-  # #1304 item E8: shared with test:postgres below, so a fixture already
-  # fetched by either job on an earlier pipeline is not fetched again --
-  # see upgrade_fixtures_cache_entry above. fetch-upgrade-fixtures.sh
-  # already skips a file it finds present, so this only ever saves a
-  # download, never risks serving something stale.
-  cache:
-    - *upgrade_fixtures_cache_entry
-  # GitLab's docker executor runs this container as root by default; GitHub's
-  # ci.yml runs the same test directly on the runner VM as an unprivileged
-  # user. That mismatch makes permission-enforcement tests (e.g.
-  # TestUnwritableStorePathSurfacesPersistErrButStillLoads, which chmods a
-  # directory unwritable and expects the code under test to see a real
-  # permission error) fail here specifically, since root bypasses Unix
-  # permission bits (CAP_DAC_OVERRIDE) — not because the code is wrong.
-  # Dropping to a non-root user for the actual `go test` run matches both
-  # GitHub's environment and mikroview's own production posture (its
-  # Dockerfile runs USER 1000:1000). See
-  # docs/decisions/gitlab-ci-root-in-container-test-failure.md.
+  needs:
+    - {job: "test:go:authe2e", artifacts: true}
+    - {job: "test:go:api", artifacts: true}
+    - {job: "test:go:storage", artifacts: true}
+    - {job: "test:go:app", artifacts: true}
+    - {job: "test:go:repo", artifacts: true}
   script:
-    # Every recorded upgrade fixture (#1239) into .upgrade-fixtures/,
-    # gitignored, so internal/persist/upgrade_test.go has something to
-    # open -- CI_JOB_TOKEN authenticates against the generic package
-    # registry the fixtures were recorded and uploaded to (see
-    # scripts/record-upgrade-fixture.sh). Run before the chown below so
-    # the fetched files end up owned by ci-test along with everything
-    # else, and before the useradd/su split so a fetch failure fails the
-    # job at the step that actually failed rather than inside `su`.
-    - scripts/fetch-upgrade-fixtures.sh
-    - useradd -m -u 10001 ci-test
-    - chown -R ci-test:ci-test "$CI_PROJECT_DIR"
-    # #1392: -timeout 20m, not the 10m default. internal/api reached
-    # 430-600s under -race on the shared runner before #1392 cut its
-    # password-hashing cost; the timeout is here to catch a hang, not to
-    # time the suite. By #1698 it had grown to 830-1,086 s here (387 s
-    # serial on a 20-core workstation) and hit the 20 minutes on a busy
-    # runner; its independent tests now run with t.Parallel() and the
-    # fixture admin's password is hashed once per run, which took it to
-    # 124-250 s on that workstation (186 s with -cpu 4).
-    #
-    # #1451: MIKROVIEW_COVERDIR makes every test that starts the real
-    # program (internal/authe2e's binary, internal/api's `go run` of
-    # scripts/routeroscommands) build it with -cover and leave its counts
-    # there; covdata turns them into a text profile, and the merge adds
-    # them to the unit-test profile block by block, so coverage.out counts
-    # code run from outside as well as code called directly. Unset (a
-    # plain local `go test`), nothing changes.
-    - su ci-test -c "cd '$CI_PROJECT_DIR' && HOME=/home/ci-test MIKROVIEW_COVERDIR='$CI_PROJECT_DIR/.coverdata/go' go test ./... -race -timeout 20m -coverprofile=coverage-unit.out"
-    - *merge_program_coverage
-    # #1333: the ratchet against supply-chain/coverage-floors.yml. Runs as
-    # root (back from `su` above), which is fine -- the profiles are
-    # ci-test-owned but world-readable, and the merge writes coverage.out
-    # beside them as root (after_script hands everything back).
+    # Every profile or none: a chunk that left one out (a failed counts step,
+    # an artifact that expired) would otherwise merge into a smaller total
+    # that the floor still passes. authe2e and api also save the counts of the
+    # real program (#1451); the merge adds them block by block.
+    - |
+      profiles="coverage-authe2e.out coverage-program-authe2e.out coverage-api.out coverage-program-api.out coverage-storage.out coverage-app.out coverage-repo.out"
+      for f in $profiles; do
+        [ -s "$f" ] || { echo "missing profile $f: the chunk that writes it did not leave it"; exit 1; }
+      done
+      python3 scripts/merge-coverprofiles.py coverage.out $profiles
+    # #1333: the ratchet against supply-chain/coverage-floors.yml.
     - python3 scripts/coverage-floor.py coverage.out
-  # The runner reuses its build directory between pipelines, so leaving the
-  # checkout owned by ci-test hands the next pipeline's root-run jobs a
-  # repository git will not touch. Give it back (#908).
-  after_script:
-    - chown -R root:root "$CI_PROJECT_DIR" || true
   artifacts:
     paths:
       - coverage.out
-      - coverage-unit.out
-      - coverage-program.out
     expire_in: 1 week
 
 test:go-docs:
   stage: test
   allow_failure: true
-  # #1645: a merge request into batch-a or batch-b skips test:go (batch
+  # #1645: a merge request into batch-a or batch-b skips the Go chunks (batch
   # intake: the heavy jobs run once, on the batch-to-dev merge request), so
   # a README or docs/ edit could break a Go test that asserts on that text
   # and nobody saw it until the batch merged (!1385 and TestDocsState-
   # TheMinimumRouterOS). This job runs just those tests, and only there:
-  # everywhere else test:go already runs them. It starts when a file such a
+  # everywhere else the chunks already run them. It starts when a file such a
   # test reads has changed. light, no `-race` and no coverage: it is a few
   # packages compiled once, not the suite.
   #
@@ -1228,7 +1266,7 @@ test:go-docs:
   <<: *git_safe
   variables:
     DOCS_TEST_PACKAGES: ". ./internal/api ./internal/authe2e ./internal/config ./internal/routeros ./internal/routeros/export"
-    DOCS_TEST_RUN: "^(TestCACertDocRowDoesNotExcludeTLSDisabled|TestDockerfileShipsTheMigrationMountPoint|TestDocsSpellForceWithOneDash1542|TestInstallDocComposeConfigIsOptional|TestRestoreWithoutForceAdvisesCopyingTheDataDirectoryFirst|TestBearerTokenRouteListMatchesReadOnlyRoutes|TestEveryRegisteredRouteIsInTheAPIReference|TestOpenAPIDescribesTheSignInTokenAndCARoutes|TestOpenAPIDescriptionIsOpenAPI31|TestOpenAPIDescriptionMatchesTheRouteTable|TestOpenAPIErrorResponseIsProblemJSON|TestOpenAPIExternalOperationsAreComplete|TestOpenAPISignInAndTokenErrorsAreProblemJSON|TestAdminPasskeyRequiredWithoutAPublicURLIsRefusedAtValidation|TestNoKeyRefusesStartUpWithACFGCodeAndHowToMountOne|TestEveryEnvOverrideIsDocumented|TestEveryProblemCodeIsDocumented|TestMissingSettingsDescriptionsAreInTheConfigurationReference|TestUpgradeNotesTableInConfigurationReference|TestDocBackupScriptIsOneLine|TestDocBlocklistPushBlocksMatchGenerators|TestDocCarriesTheWrappedBlocksNewLines|TestDocHandEscapeRuleMatchesGenerators|TestDocSchedulerAndRuleBlocksMatchGenerators|TestDocsStateTheMinimumRouterOS|TestSetupDocAddsAreAllGuarded|TestRedactMvPushScriptFromDocs1633|TestRulesVersionPinsTheSecretRuleReclean1633)$"
+    DOCS_TEST_RUN: "^(TestCACertDocRowDoesNotExcludeTLSDisabled|TestDockerfileShipsTheMigrationMountPoint|TestDocsSpellForceWithOneDash1542|TestInstallDocComposeConfigIsOptional|TestDocsComposeExamplesHaveNoEmptyKey|TestComposeSettingsUncommentCleanly|TestRestoreWithoutForceAdvisesCopyingTheDataDirectoryFirst|TestBearerTokenRouteListMatchesReadOnlyRoutes|TestEveryRegisteredRouteIsInTheAPIReference|TestOpenAPIDescribesTheSignInTokenAndCARoutes|TestOpenAPIDescriptionIsOpenAPI31|TestOpenAPIDescriptionMatchesTheRouteTable|TestOpenAPIErrorResponseIsProblemJSON|TestOpenAPIExternalOperationsAreComplete|TestOpenAPISignInAndTokenErrorsAreProblemJSON|TestAdminPasskeyRequiredWithoutAPublicURLIsRefusedAtValidation|TestNoKeyRefusesStartUpWithACFGCodeAndHowToMountOne|TestEveryEnvOverrideIsDocumented|TestEveryProblemCodeIsDocumented|TestMissingSettingsDescriptionsAreInTheConfigurationReference|TestSecretFileSettingsAreDocumented1809|TestUpgradeNotesTableInConfigurationReference|TestDocBackupScriptIsOneLine|TestDocBlocklistPushBlocksMatchGenerators|TestDocCarriesTheWrappedBlocksNewLines|TestDocHandEscapeRuleMatchesGenerators|TestDocSchedulerAndRuleBlocksMatchGenerators|TestDocsStateTheMinimumRouterOS|TestSetupDocAddsAreAllGuarded|TestRedactMvPushScriptFromDocs1633|TestRulesVersionPinsTheSecretRuleReclean1633)$"
   rules:
     - !reference [.dev-landing, job_rule]
     - !reference [.catchup-check, job_rule]
@@ -1240,12 +1278,14 @@ test:go-docs:
         - "docs/api/openapi.yaml"
         - "site/index.html"
   script:
-    - go test -count=1 -timeout 10m -run "$DOCS_TEST_RUN" $DOCS_TEST_PACKAGES
+    # #1783: without the quarantined tests, as in the Go chunks.
+    - GO_QUARANTINE=$(scripts/quarantine-args.sh go)
+    - go test -count=1 -timeout 10m -run "$DOCS_TEST_RUN" $GO_QUARANTINE $DOCS_TEST_PACKAGES
 
 test:frontend:
   stage: test
   tags: [light]
-  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+  image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
   <<: [*dev_or_mr_code_frontend_heavy, *npm_cache]
   # The other half of #684. lint:frontend above proves the frontend compiles;
   # nothing here proved it behaves, so this lane had the same hole GitHub did
@@ -1278,9 +1318,12 @@ test:frontend:
     # mem_some_usec or pgmajfault memory pressure, in io_some_usec disk. A rise
     # in cpu_some_usec with throttled_usec flat means the host itself is short
     # of CPU, not this job's quota.
+    # #1783: the test files scripts/quarantine.txt names are left out here and
+    # run in gate:scenarios:quarantined.
+    - FRONTEND_QUARANTINE=$(sh ../scripts/quarantine-args.sh frontend)
     - |
       rc=0
-      npm test -- --coverage --testTimeout=20000 || rc=$?
+      npm test -- --coverage --testTimeout=20000 $FRONTEND_QUARANTINE || rc=$?
       sh ../scripts/ci-cgroup-sample.sh end
       exit $rc
 
@@ -1316,7 +1359,8 @@ test:frontend:no-pack:
     - npm ci --ignore-scripts
     - test ! -e node_modules/@glass/mikroview
     - npm run check
-    - npx vitest run --testTimeout=20000
+    - FRONTEND_QUARANTINE=$(sh ../scripts/quarantine-args.sh frontend)
+    - npx vitest run --testTimeout=20000 $FRONTEND_QUARANTINE
     - npm run build
 
 # The checks that need the frontend actually built, moved here from GitHub's
@@ -1343,7 +1387,7 @@ test:build-checks:
   needs:
     - {job: release_readiness, optional: true}
   tags: [light]
-  image: node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d
+  image: node:26-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
   # Not gated by #1038: the last line below is tools/docs/check-anchors.mjs,
   # the markdown link and anchor check, and generate-notices --check reads
   # THIRD-PARTY-NOTICES.md. This job's whole reason to exist includes prose,
@@ -1394,10 +1438,14 @@ test:build-checks:
 test:postgres:
   stage: test
   tags: [light]
+  # As the Go chunks (#1739): Go's own 10m limit is per package, and a busy
+  # runner took internal/authe2e's part past it with nothing stuck. 40m only
+  # catches a hang, and the job outlasts it so Go reports the stacks.
+  timeout: 60m
   image: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
   <<: *dev_or_mr_code_heavy
-  # #1304 item E8: shared with test:go above -- see
-  # upgrade_fixtures_cache_entry and the comment on test:go's cache.
+  # #1304 item E8: shared with test:go:storage -- see
+  # upgrade_fixtures_cache_entry.
   cache:
     - *upgrade_fixtures_cache_entry
   services:
@@ -1441,8 +1489,8 @@ test:postgres:
       [ "$ready" = 1 ] || { echo "postgres never became ready"; false; }
   script:
     - *reuse_gate
-    # The recorded upgrade fixtures (#1247), exactly as test:go fetches
-    # them: the pg_dump per schema version this job restores lives in the
+    # The recorded upgrade fixtures (#1247), exactly as test:go:storage
+    # fetches them: the pg_dump per schema version this job restores lives in the
     # same generic package as the file backend's tarballs, and
     # internal/persist/upgrade_postgres_test.go has nothing to open
     # without it. After the reuse gate, so a reused run does not pay for
@@ -1453,29 +1501,31 @@ test:postgres:
     # table and needs the same real-database coverage.
     #
     # #1290: -coverprofile, now that this job owns these two packages'
-    # coverage outright -- test:go's own profile never runs their
+    # coverage outright -- coverage:go's profile never runs their
     # Postgres-backed statements (see supply-chain/coverage-floors.yml's
     # header), and this run, with MIKROVIEW_TEST_POSTGRES set above, is a
-    # strict superset of what test:go covers for them.
-    - go test -race -count=1 -coverprofile=coverage-unit.out ./internal/persist/... ./internal/matchlog/...
+    # strict superset of what the Go chunks cover for them.
+    # #1783: without the quarantined tests, as in the Go chunks.
+    - GO_QUARANTINE=$(scripts/quarantine-args.sh go)
+    - go test -race -timeout 40m -count=1 -coverprofile=coverage-unit.out $GO_QUARANTINE ./internal/persist/... ./internal/matchlog/...
     # internal/authe2e's Postgres tests (#1202): the real binary against
     # this job's database. They skip without MIKROVIEW_TEST_POSTGRES, so
     # until now they ran nowhere in CI. Only those tests, by -run, not the
-    # whole package: test:go already runs the rest, and the whole package
+    # whole package: test:go:authe2e already runs the rest, and the whole package
     # took about 4.6 minutes here without -race against about 2 with it
     # for these alone. 'Postgres|TokensRow' matches every test in the
     # package that opens the database (newPG); a new one has to carry
     # one of those words to run here. Its own line, so -run does not
     # filter the two packages above. No -coverprofile of its own: these
     # test the binary from outside, so what they cover is the binary's run
-    # (#1451, MIKROVIEW_COVERDIR as in test:go), merged into
+    # (#1451, MIKROVIEW_COVERDIR as in the Go chunks), merged into
     # coverage-postgres.out below -- only persist's and matchlog's share
     # of it is checked here.
-    - MIKROVIEW_COVERDIR="$CI_PROJECT_DIR/.coverdata/go" go test -race -count=1 -run 'Postgres|TokensRow' ./internal/authe2e/...
+    - MIKROVIEW_COVERDIR="$CI_PROJECT_DIR/.coverdata/go" go test -race -timeout 40m -count=1 -run 'Postgres|TokensRow' $GO_QUARANTINE ./internal/authe2e/...
     - *merge_program_coverage
     - mv coverage.out coverage-postgres.out
     # The ratchet against postgres-floors: in supply-chain/coverage-floors.yml
-    # -- the same mechanism test:go's coverage-floor.py call uses, scoped to
+    # -- the same mechanism coverage:go's coverage-floor.py call uses, scoped to
     # just the two packages this job measures.
     - python3 scripts/coverage-floor.py --section postgres-floors coverage-postgres.out
     - *reuse_evidence
@@ -1740,7 +1790,7 @@ test:container:
     # From v0.7.0 the server refuses to start without a key (#1202, ruling
     # 2), so the job makes a throwaway one the way install.sh does: in a
     # volume, written by a helper container, mounted read-only. A volume
-    # rather than a bind mount because this socket is the host's daemon,
+    # rather than a bind mount because the daemon is the dind service's,
     # which cannot see the job's own filesystem.
     - docker volume create "$APP-etc" >/dev/null
     - >-
@@ -1862,7 +1912,7 @@ test:install-line:
       id2="$(docker container inspect --format '{{.Id}}' "$APP")"
       [ "$id1" != "$id2" ] || { echo "test:install-line: container was not re-created on the second run"; exit 1; }
       for vol in "${APP}-data" "${APP}-etc"; do
-        if ! docker volume ls --format '{{.Name}}' | grep -Fxq "$vol"; then
+        if ! docker volume ls --format '{{.Name}}' | grep -Fx "$vol" >/dev/null; then
           echo "test:install-line: missing volume $vol after re-create"
           exit 1
         fi
@@ -2223,7 +2273,9 @@ gate:scenarios:pack:variants:
 # `parallel: 4` and CI_NODE_INDEX script cannot be undone. MV_SHARD=1/1 keeps
 # `make live-check` to the browser scenarios only, as in a shard. An empty
 # list is the normal state once every flake is fixed, so it exits 0 with a
-# message rather than driving a whole instance for nothing.
+# message rather than driving a whole instance for nothing. #1783: the Go and
+# frontend tests the same file names run here too, first, for the same reason;
+# each suite runs whatever the others did.
 gate:scenarios:quarantined:
   <<: [*dev_or_mr_code_heavy, *git_safe]
   stage: gate
@@ -2244,14 +2296,29 @@ gate:scenarios:quarantined:
     - *live_check_npm_cache_entry
   script:
     - set -o pipefail
+    - go_tests=$(scripts/quarantine-args.sh go --only)
+    - frontend_tests=$(scripts/quarantine-args.sh frontend --only)
+    - scenarios=$(scripts/run-scenarios.sh --list)
     - |
-      if [ -z "$(scripts/run-scenarios.sh --list)" ]; then
-        echo "gate:scenarios:quarantined: scripts/quarantine.txt lists no scenarios -- nothing to run"
+      if [ -z "$go_tests$frontend_tests$scenarios" ]; then
+        echo "gate:scenarios:quarantined: scripts/quarantine.txt lists nothing -- nothing to run"
         exit 0
       fi
     - !reference [.pack_registry, script]
     - (cd frontend && npm ci --ignore-scripts)
-    - make live-check 2>&1 | tee gate-quarantined.log
+    - |
+      rc=0
+      : > gate-quarantined.log
+      if [ -n "$go_tests" ]; then
+        go test ./... -count=1 -timeout 20m $go_tests 2>&1 | tee -a gate-quarantined.log || rc=1
+      fi
+      if [ -n "$frontend_tests" ]; then
+        (cd frontend && npx vitest run --testTimeout=20000 $frontend_tests) 2>&1 | tee -a gate-quarantined.log || rc=1
+      fi
+      if [ -n "$scenarios" ]; then
+        make live-check 2>&1 | tee -a gate-quarantined.log || rc=1
+      fi
+      exit $rc
   artifacts:
     when: always
     paths:
@@ -2288,6 +2355,7 @@ gate:scripts:
     - scripts/ensure-cosign.test.sh
     - scripts/sign-release-digest.test.sh
     - scripts/verify-release-signature.test.sh
+    - scripts/verify-image-commit.test.sh
     - scripts/govulncheck-gate.test.sh
     - scripts/publish-ghcr.test.sh
     - scripts/github-workflows-ghcr-only.test.sh
@@ -2307,8 +2375,9 @@ gate:scripts:
       - gate-scripts.log
     expire_in: 1 week
 
-# perf:promotion (#1003) -- the dev -> preview promotion gate refuses a
-# regression rather than merely recording one. It runs probe-perf.mjs
+# perf:promotion (#1003) -- the dev -> preview promotion check flags a
+# regression rather than merely recording one, but does not hold the
+# promotion: allow_failure since 2026-12-18. It runs probe-perf.mjs
 # (frontend/scripts/probe-perf.mjs -- deck-to-deck roll times, long-task
 # totals per phase, docket-scroll mean frame time) against a fresh instance
 # from scripts/live-env.sh, exactly as `make live-check` starts one, then
@@ -2408,9 +2477,9 @@ perf:promotion:
       optional: true
       artifacts: false
   # This is the only `big` job that runs as a non-root user (the image's
-  # `node`, uid 1000), and it shares its per-slot checkout with test:go,
+  # `node`, uid 1000), and it shares its per-slot checkout with the Go chunks,
   # whose after_script hands the whole tree to root:root (#908). Whenever
-  # two pipelines' big jobs overlap, test:go lands in the slot this job
+  # two pipelines' big jobs overlap, a chunk lands in the slot this job
   # reuses and live-env.sh can no longer clear web/dist (#1048: jobs 8292
   # and 8477, red twice in one afternoon). This flag makes the runner
   # chown the build directory to the image's uid at job start instead of
@@ -2666,7 +2735,8 @@ security:govulncheck:
 # The fuzz step is a regression gate, not a campaign: it replays each
 # parser's seed corpus (the f.Add calls in its own source, #526) plus a
 # little fresh exploration, so a newly-introduced crash on attacker-shaped
-# input fails the merge request. Budgets are execution counts (`Nx`), not
+# input turns this job red, without blocking the merge request
+# (allow_failure, 2026-12-18). Budgets are execution counts (`Nx`), not
 # durations, so the gate does the same work on a busy runner as an idle
 # one (#523) -- do not "tidy" them back to `30s`. A crashing input is
 # written to internal/<pkg>/testdata/fuzz/, which the artifact below
@@ -2702,7 +2772,7 @@ security:zizmor:
   # Promoted to blocking on #1462 once it reached zero findings; that decision
   # stands under the 2026-12-18 rule rather than against it.
   tags: [light]
-  image: node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d
+  image: node:26-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
   needs:
     - {job: release_readiness, optional: true}
   <<: *dev_or_mr
@@ -2727,12 +2797,25 @@ security:zizmor:
 
 security:npm-audit:
   stage: security
-  allow_failure: true
+  # Blocking (owner, 2026-12-20). This job does not report advisories: the
+  # script below fails only on a high or critical advisory with no unexpired
+  # exemption. It audits the frontend's whole installed tree, which is build
+  # and test tooling throughout -- frontend/package.json declares no runtime
+  # dependencies -- so part of it (svelte, vite) compiles the bundle users are
+  # served and part of it (vitest, eslint) never reaches them. `--omit=dev` is
+  # deliberately not passed: with no runtime dependencies it would leave this
+  # job auditing nothing. So a high advisory in test-only tooling can redden
+  # the job too; the answer is an exemption in
+  # supply-chain/npm-audit-exemptions.json with a date, which the script
+  # already reads, not unblocking the job.
+  # The script also fails closed on a report it cannot read, which includes a
+  # registry error, because an audit that did not run cannot show there is no
+  # hole. That case is a retry, not a release decision.
   # #1537: uses no other job's output, so it starts at once.
   needs:
     - {job: release_readiness, optional: true}
   tags: [light]
-  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+  image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
   <<: [*dev_or_mr_code_frontend, *npm_cache]
   script:
     - cd frontend
@@ -2808,7 +2891,7 @@ security:licence-policy:
   needs:
     - {job: release_readiness, optional: true}
   tags: [light]
-  image: node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d
+  image: node:26-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
   <<: [*dev_or_mr_code, *git_safe]
   # #1304 item E6: same reasoning as test:build-checks above -- a job
   # cannot merge two `cache:`-defining anchors, so both entries are
@@ -2858,10 +2941,13 @@ security:gitleaks:
   # it has to keep covering.
   #
   # A fast check (ai/agent-infra#113): it is one of the few jobs that runs on
-  # the push to dev, with the 5 minute timeout from .dev-landing-check. Its
-  # own rules otherwise stay .dev_or_mr's, minus that anchor's dev-landing
-  # skip, which would switch it off on that push.
+  # the push to dev. Not with .dev-landing-check's 5 minute timeout: that
+  # counts the fetch of the whole history as well, and on a busy runner it
+  # failed scans that had finished clean (#1797). Its own rules otherwise stay
+  # .dev_or_mr's, minus that anchor's dev-landing skip, which would switch it
+  # off on that push.
   extends: .dev-landing-check
+  timeout: 15m
   rules:
     - !reference [.dev-landing-check, rules]
     - !reference [.catchup-check, job_rule]
@@ -2949,8 +3035,9 @@ security:trivy-fs:
     # reaches the built bundle), so without the flag trivy silently reports
     # "no supported files" for npm and this scan covers Go modules only.
     - trivy fs --exit-code 0 --severity CRITICAL,HIGH,MEDIUM,LOW --scanners vuln,license --include-dev-deps --format sarif --output trivy-fs.sarif .
-    # The real gate (#1079): fails the job on a fixed-available CRITICAL or
-    # HIGH vulnerability (--ignore-unfixed: no point blocking on a fix that
+    # The real check (#1079): fails the job on a fixed-available CRITICAL or
+    # HIGH vulnerability, which shows red but no longer blocks (allow_failure,
+    # 2026-12-18) (--ignore-unfixed: no point failing on a fix that
     # doesn't exist yet). Licences stay report-only above, not gated here.
     # Trivy's licence scanner reads the whole npm tree including build-only
     # native tooling -- sharp/libvips (LGPL-3.0-or-later) and lightningcss
@@ -3092,7 +3179,7 @@ sync:mirror-to-github:
     # trying GitHub -- without printing any of it.
     - tr -d '\r' < "$GITHUB_MIRROR_SSH_KEY" > ~/.ssh/mirror_key && chmod 600 ~/.ssh/mirror_key
     - '[ -n "$(tail -c1 ~/.ssh/mirror_key)" ] && echo >> ~/.ssh/mirror_key || true'
-    - 'head -1 ~/.ssh/mirror_key | grep -q "PRIVATE KEY" || { echo "GITHUB_MIRROR_SSH_KEY does not begin with a PRIVATE KEY header -- was the public half pasted?"; exit 1; }'
+    - 'head -1 ~/.ssh/mirror_key | grep "PRIVATE KEY" >/dev/null || { echo "GITHUB_MIRROR_SSH_KEY does not begin with a PRIVATE KEY header -- was the public half pasted?"; exit 1; }'
     - 'ssh-keygen -y -f ~/.ssh/mirror_key > /dev/null || { echo "GITHUB_MIRROR_SSH_KEY is not a readable private key ($(wc -l < ~/.ssh/mirror_key) lines) -- re-paste the whole file"; exit 1; }'
     # The ssh_keys entries are the only strings in the response that begin
     # `ssh-` or `ecdsa-`, so grep picks them out of the (minified) JSON.
@@ -3290,17 +3377,26 @@ publish:channel:
       fi
       # A preview push publishes only while its commit is still preview's
       # head: a newer push's pipeline owns :preview from then on, and an
-      # older one finishing late must not move it back. Read through
+      # older one finishing late must not move it back. Being overtaken is
+      # not a failure: publish:ghcr needs this job, and still has to copy
+      # preview-<short7>, which a GitHub workflow is waiting for (#1578).
+      # A head that cannot be read is one. Read through
       # CI_REPOSITORY_URL (the job token's own read access); the URL
       # carries that token, so it is never echoed. A v* tag names one
       # commit for good, so tags skip the check.
       if [ -z "${CI_COMMIT_TAG:-}" ]; then
+        # Not piped straight into awk: that would hide a failed ls-remote.
+        refs="$(git ls-remote "$CI_REPOSITORY_URL" "refs/heads/$CI_COMMIT_BRANCH")" || refs=""
         # ls-remote matches by suffix (zz/refs/heads/preview would match too),
         # so keep only the line for exactly this branch's ref.
-        head="$(git ls-remote "$CI_REPOSITORY_URL" "refs/heads/$CI_COMMIT_BRANCH" | awk -v r="refs/heads/$CI_COMMIT_BRANCH" '$2 == r { print $1 }')"
-        if [ "$head" != "$CI_COMMIT_SHA" ]; then
-          echo "publish:channel: $CI_COMMIT_BRANCH is now at ${head:-<unknown>}, not this pipeline's $CI_COMMIT_SHA -- a newer pipeline publishes :preview; publishing nothing" >&2
+        head="$(printf '%s\n' "$refs" | awk -v r="refs/heads/$CI_COMMIT_BRANCH" '$2 == r { print $1 }')"
+        if ! printf '%s\n' "$head" | grep -Ex '[0-9a-f]{40}' >/dev/null; then
+          echo "publish:channel: the head of $CI_COMMIT_BRANCH could not be read -- publishing nothing" >&2
           exit 1
+        fi
+        if [ "$head" != "$CI_COMMIT_SHA" ]; then
+          echo "publish:channel: $CI_COMMIT_BRANCH is now at $head, not this pipeline's $CI_COMMIT_SHA -- a newer pipeline publishes :preview; leaving it alone"
+          exit 0
         fi
       fi
       docker buildx imagetools create --prefer-index=false -t "$channel" "$CI_REGISTRY_IMAGE@$digest"
@@ -3317,8 +3413,8 @@ publish:channel:
 # signed evidence travels with the digest, verify at the destination.
 # scripts/publish-ghcr.sh copies the recorded digest by digest to
 # ghcr.io/tomlawesome/mikroview as preview-<short7> or vX.Y.Z, reads it
-# back, signs and attests the GHCR digest with the fenced key (as
-# sign:release-digest does here), and only then moves preview (while still
+# back, signs the GHCR digest and attests its provenance (which commit,
+# #1789) and SBOM with the fenced key, and only then moves preview (while still
 # the head) or latest (when highest). The GitHub workflows only verify that
 # and attest (docs/release-signing.md).
 #
@@ -3659,6 +3755,11 @@ chr-exercise:run:
   # pushes a branch and opens a merge request
   # (scripts/routeros-chr-open-mr.sh) -- never cut mid-write.
   interruptible: false
+  # #1798: GITLAB_MR_TOKEN is to be scoped to this environment, so no other job
+  # can see it. `action: access` because nothing is deployed.
+  environment:
+    name: chr-bot
+    action: access
   # This job gates nothing. It boots a CHR and records which of the
   # wizard's commands RouterOS still accepts (#894); a unit test failing
   # on this runner says nothing about that. Without `needs: []` it sits
@@ -3728,6 +3829,11 @@ chr-exercise:run:
         # was never even reached.
         result=fail
         summary="the CHR image download failed after 3 attempts (network reset before reaching RouterOS), not the exercise itself"
+      elif grep -q 'no committed sha256' chr-exercise.log; then
+        # Expected once for each new RouterOS release: chr_expected_sha()
+        # refuses an image nobody has recorded a checksum for (#1713).
+        result=fail
+        summary="no checksum is committed for this RouterOS version, so its CHR image was not downloaded -- see docs/routeros-chr-exercise.md, 'A new RouterOS version'"
       elif grep -q 'refused a command:' chr-exercise.log; then
         result=fail
         cmd="$(grep -A1 'refused a command:' chr-exercise.log | tail -n1 | sed 's/^ *//')"
@@ -3772,10 +3878,15 @@ chr-watch:run:
   stage: chr-exercise
   # Light lane (#949): reads one report and calls the API.
   tags: [light]
-  image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+  image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
   # #952: opens, comments on or closes a tracking issue via the GitLab API
   # -- never cut mid-write.
   interruptible: false
+  # #1798: GITLAB_MR_TOKEN is to be scoped to this environment, so no other job
+  # can see it. `action: access` because nothing is deployed.
+  environment:
+    name: chr-bot
+    action: access
   # This job only reads the report chr-exercise:run already wrote and talks
   # to the GitLab API -- nothing earlier in the pipeline can invalidate
   # that, and it must still run (and still be able to report a stale report)
@@ -3824,8 +3935,8 @@ renovate:run:
   environment:
     name: renovate-bot
     action: access
-  # The three Renovate jobs share these rules, so they select themselves
-  # together.
+  # The three Renovate jobs select themselves on the same conditions, so a
+  # change here belongs in renovate:notices-commit's rules too.
   rules: &renovate_rules
     - if: '$RENOVATE == "true" && $CI_PIPELINE_SOURCE == "schedule"'
     - if: '$RENOVATE == "true" && $CI_PIPELINE_SOURCE == "web"'
@@ -3855,7 +3966,9 @@ renovate:run:
 #
 #   renovate:run             holds the token; edits files only
 #   renovate:notices         no bot token, no environment, no cache: builds each
-#                            renovate/ npm branch and keeps its notices file
+#                            renovate/ npm branch and keeps its notices file.
+#                            Branch code runs as another user, with none of the
+#                            job's variables (scripts/ci/renovate-notices-build.sh)
 #   renovate:notices-commit  holds the token; runs only git and shell, in a
 #                            digest-pinned minimal image, and commits that one
 #                            file (scripts/ci/renovate-notices-commit.sh)
@@ -3869,7 +3982,7 @@ renovate:notices:
   tags: [light]
   # node plus Go in one image, as test:build-checks: generate-notices.mjs
   # runs `go list` and a vite build. Go comes from install-go.sh.
-  image: node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d
+  image: node:26-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
   needs:
     - {job: renovate:run, artifacts: false}
   rules: *renovate_rules
@@ -3879,44 +3992,22 @@ renovate:notices:
     GIT_DEPTH: 0
   script:
     - bash scripts/ci/install-go.sh /usr/local .go-toolchain-cache
-    - |
-      set -eu
-      export PATH="/usr/local/go/bin:$PATH"
-      # Read-only: the job's own checkout credentials fetch the branches;
-      # nothing here pushes, and the only output is notices/.
-      git fetch --quiet origin '+refs/heads/dev:refs/remotes/origin/dev'
-      git ls-remote origin 'refs/heads/renovate/*' |
-        awk 'index($2, "refs/heads/renovate/") == 1 { print substr($2, 12) }' >renovate-branches.txt
-      mkdir -p notices
-      failed=0
-      while IFS= read -r branch; do
-        [ -n "$branch" ] || continue
-        git fetch --quiet origin "+refs/heads/$branch:refs/remotes/origin/$branch"
-        tip="$(git rev-parse "refs/remotes/origin/$branch")"
-        # renovate/* is not protected, so a branch is built only when it is
-        # a dependency bump and nothing else (the guard script, from this
-        # trusted checkout, says why when it is not); then the only
-        # branch-controlled code is the dependencies themselves.
-        if ! reason="$(bash scripts/ci/renovate-branch-guard.sh refs/remotes/origin/dev "$tip")"; then
-          echo "$branch: not built: $reason"
-          continue
-        fi
-        echo "== $branch ($tip)"
-        work="$(mktemp -d)"
-        git worktree add --quiet --detach "$work" "$tip"
-        if (cd "$work" && npm --prefix frontend ci --ignore-scripts && node tools/licenses/generate-notices.mjs); then
-          key="$(printf '%s' "$branch" | sed 's|/|__|g')"
-          mkdir -p "notices/$key"
-          cp "$work/THIRD-PARTY-NOTICES.md" "notices/$key/THIRD-PARTY-NOTICES.md"
-          printf '%s\n' "$tip" >"notices/$key/TIP"
-        else
-          echo "$branch: notices could not be built"
-          failed=1
-        fi
-        git worktree remove --force "$work"
-      done <renovate-branches.txt
-      exit "$failed"
+    # The per-branch loop. It drops to the image's `node` user, with an emptied
+    # environment, before anything of a branch's runs (#1619). It writes the
+    # @glass registry settings itself, for the install alone: do not add
+    # .pack_registry here, which would leave the job token in a home directory.
+    # An exit of 2 means the drop does not hold on this runner.
+    - bash scripts/ci/renovate-notices-build.sh
+  # The script closes the checkout and the folders above it to other users, and
+  # opens them again itself. This is for a job that was cancelled or timed out:
+  # later jobs in the slot run as `node`. With nothing to put back it does
+  # nothing.
+  after_script:
+    - bash scripts/ci/renovate-notices-build.sh --restore
   artifacts:
+    # Kept when one branch's build failed (the job still ends red), so
+    # renovate:notices-commit can commit the branches that did build.
+    when: always
     paths:
       - notices/
     expire_in: 1 day
@@ -3937,7 +4028,17 @@ renovate:notices-commit:
   environment:
     name: renovate-bot
     action: access
-  rules: *renovate_rules
+  # The same selection as &renovate_rules, but run even when renovate:notices
+  # failed: one branch that cannot build ends that job red, and the branches
+  # that did build must still get their commit. With no artifact at all the
+  # script says so and does nothing.
+  rules:
+    - if: '$RENOVATE == "true" && $CI_PIPELINE_SOURCE == "schedule"'
+      when: always
+    - if: '$RENOVATE == "true" && $CI_PIPELINE_SOURCE == "web"'
+      when: always
+    - if: '$RENOVATE == "true" && $CI_PIPELINE_SOURCE == "api"'
+      when: always
   variables:
     # The same author as renovate:run, built from the host so no address
     # is written out a second time.

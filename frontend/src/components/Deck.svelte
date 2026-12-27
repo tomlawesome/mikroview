@@ -544,13 +544,13 @@
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-10);
     /* An ordinary, even inset now the rail has a column of its own
        (#1042). The right side used to carry --deck-rail-gutter instead
        -- one reserved strip standing in for the space the fixed rail
        took out of every scene (#721) -- which the column makes
        unnecessary here and everywhere else that copied it. */
-    padding: 0 14px 14px;
+    padding: 0 var(--space-14) var(--space-14);
     min-height: 0;
   }
 
@@ -580,9 +580,9 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    gap: var(--space-10);
     color: var(--fg-muted);
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .roll-rail {
@@ -614,7 +614,7 @@
     flex-direction: column;
     align-items: center;
     gap: clamp(10px, calc(10px + (100cqh - 658px) * 0.0784), 18px);
-    padding: 10px 4px 10px 8px;
+    padding: var(--space-10) var(--space-4) var(--space-10) var(--space-8);
     /* Its own stacking context, so the browser hit-tests the rail
        first and stops there. The pointer rests on the rail after every
        click on it, and the browser re-runs a hit test under the pointer
@@ -631,17 +631,17 @@
     writing-mode: sideways-lr;
     background: transparent;
     border: none;
-    padding: 2px;
+    padding: var(--space-2);
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--text-100);
     font-weight: 600;
     letter-spacing: clamp(0.12em, calc(0.12em + (100cqh - 658px) * 0.00588), 0.18em);
     text-transform: uppercase;
     color: var(--fg-dim);
     cursor: pointer;
     transition:
-      font-size 0.35s,
-      color 0.35s;
+      font-size var(--motion-350),
+      color var(--motion-350);
   }
 
   .roll-rail::-webkit-scrollbar {
@@ -668,7 +668,7 @@
 
   .rail-name.on {
     color: var(--fg);
-    font-size: 12.5px;
+    font-size: var(--text-125);
   }
 
   @media (prefers-reduced-motion: reduce) {

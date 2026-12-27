@@ -93,7 +93,7 @@ MV_ROUTEROS_SFTP_PORT=$((17200 + MV_SLOT))
 # mv_port_in_use PORT -- true if anything is listening on it locally.
 mv_port_in_use() {
   if command -v ss >/dev/null 2>&1; then
-    ss -ltnH "sport = :$1" 2>/dev/null | grep -q .
+    ss -ltnH "sport = :$1" 2>/dev/null | grep . >/dev/null
   else
     (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null && exec 3>&- && return 0
     return 1

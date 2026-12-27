@@ -198,7 +198,7 @@ check_true "$([ -s "$SCRATCH/testdata/upgrade/v0.6.0/manifest.json" ] && echo tr
 # on the docker command line, so the code itself is in no argv.
 check_true "$([ "$(cat "$CAPTURE.setup-code" 2>/dev/null)" = "abcd-efgh-jkmn-pqrs" ] && echo true || echo false)" \
   "the scripted session was handed the setup code from the container's log"
-check_true "$(awk -F'\t' '$1 == "run"' "$LOG" | grep -q "$(printf '\t')-e$(printf '\t')MV_SETUP_CODE$(printf '\t')" && echo true || echo false)" \
+check_true "$(awk -F'\t' '$1 == "run"' "$LOG" | grep "$(printf '\t')-e$(printf '\t')MV_SETUP_CODE$(printf '\t')" >/dev/null && echo true || echo false)" \
   "the scripted session's docker run passes MV_SETUP_CODE by name"
 check_true "$(grep -q 'abcd-efgh-jkmn-pqrs' "$LOG" && echo false || echo true)" \
   "the setup code appears in no docker command line"
@@ -230,7 +230,7 @@ if [ "$rc" -ne 0 ]; then
 fi
 check_true "$([ "$rc" -eq 0 ] && echo true || echo false)" "--check records against a local image reference (rc=$rc)"
 
-check_true "$(echo "$out" | grep -q 'PUT\|packages/generic' && echo false || echo true)" \
+check_true "$(echo "$out" | grep 'PUT\|packages/generic' >/dev/null && echo false || echo true)" \
   "--check never mentions an upload, even with MIKROVIEW_UPGRADE_FIXTURE_SKIP_UPLOAD unset"
 
 check_true "$([ -s "$SCRATCH/testdata/upgrade/v0.6.1-check/manifest.json" ] && echo true || echo false)" \

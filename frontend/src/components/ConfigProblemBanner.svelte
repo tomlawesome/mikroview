@@ -88,7 +88,7 @@
        the rest of the UI; a hardcoded hex would not. */
     background: var(--row-reject-bg);
     color: var(--reject);
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     font-size: 0.8rem;
     line-height: 1.45;
   }

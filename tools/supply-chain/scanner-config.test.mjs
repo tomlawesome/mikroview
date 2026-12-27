@@ -308,6 +308,16 @@ describe("#1462 step 3: the parsers catch what they should (fixtures)", () => {
     assert.deepEqual(jsonIgnoreProblems("k", { $reasons: { undici: "used by live-check" }, ignoreDependencies: ["undici"] }), []);
     assert.deepEqual(jsonIgnoreProblems("k", { ignoreDependencies: [] }), []);
   });
+  it("knip: an ignore entry with no // reason on the line above is flagged (#1534)", () => {
+    const bare = `{\n  "ignoreDependencies": [\n    "undici"\n  ]\n}\n`;
+    assert.equal(knipIgnoreProblems(bare).length, 1);
+    const reasoned = `{\n  "ignoreDependencies": [\n    // live-check only\n    "undici"\n  ]\n}\n`;
+    assert.deepEqual(knipIgnoreProblems(reasoned), []);
+    const blankReason = `{\n  "ignoreDependencies": [\n    //\n    "undici"\n  ]\n}\n`;
+    assert.equal(knipIgnoreProblems(blankReason).length, 1);
+    const second = `{\n  "ignoreDependencies": [\n    // live-check only\n    "undici",\n    "ws"\n  ]\n}\n`;
+    assert.equal(knipIgnoreProblems(second).length, 1);
+  });
   it("workflow: a checkout without persist-credentials: false is flagged", () => {
     const bare = `jobs:\n  a:\n    steps:\n      - uses: actions/checkout@v4\n      - run: x\n`;
     assert.equal(checkoutProblems("w.yml", bare).length, 1);

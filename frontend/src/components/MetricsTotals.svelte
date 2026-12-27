@@ -176,7 +176,7 @@
   @media (max-width: 1180px) {
     .ledger-strip {
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 22px;
+      gap: var(--space-22);
     }
   }
 
@@ -200,24 +200,24 @@
      headings (MetricsTable.svelte's h3), keeping the small-caps
      treatment but with less crushed letter-spacing. */
   .column h4 {
-    margin: 0 0 7px;
-    font-size: 11px;
+    margin: 0 0 var(--space-7);
+    font-size: var(--text-110);
     font-weight: 650;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-08);
     text-transform: uppercase;
     color: var(--fg-muted);
   }
 
   .empty {
     margin: 0;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
   }
 
   .row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     padding: 1.5px 0;
   }
 
@@ -228,7 +228,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-muted);
   }
 
@@ -237,7 +237,7 @@
     min-width: 0;
     height: 5px;
     background: var(--bg-hover);
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     overflow: hidden;
   }
 
@@ -252,7 +252,7 @@
   .count {
     flex: none;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: var(--fg);
@@ -264,12 +264,12 @@
      each measured against itself. */
   .split-track {
     display: flex;
-    gap: 2px;
+    gap: var(--space-2);
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-3);
     overflow: hidden;
     background: var(--bg-hover);
-    margin-bottom: 6px;
+    margin-bottom: var(--space-6);
   }
 
   .segment {

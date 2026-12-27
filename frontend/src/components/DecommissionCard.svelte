@@ -279,12 +279,12 @@
     bottom: 34px;
     z-index: 3;
     width: 312px;
-    padding: 9px 12px;
+    padding: var(--space-9) var(--space-12);
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-10);
     box-shadow: 0 10px 30px var(--shadow-card);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-muted);
   }
 
@@ -299,18 +299,18 @@
   .card .t {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .card .t .n {
     flex: 1;
-    font: 650 13.5px var(--font-sans);
+    font: 650 var(--text-135) var(--font-sans);
     color: var(--fg);
   }
 
   .card .t .n small {
-    margin-left: 6px;
-    font: 10.5px var(--font-mono);
+    margin-left: var(--space-6);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-dim);
   }
 
@@ -318,11 +318,11 @@
     align-self: flex-start;
     width: 20px;
     height: 20px;
-    border-radius: 50%;
-    border: 1px solid var(--hair-2);
+    border-radius: var(--radius-circle);
+    border: var(--stroke-1) solid var(--hair-2);
     background: transparent;
     color: var(--fg-dim);
-    font: 11px var(--font-sans);
+    font: var(--text-110) var(--font-sans);
     line-height: 1;
     cursor: pointer;
   }
@@ -333,7 +333,7 @@
   }
 
   .card .s {
-    margin-top: 3px;
+    margin-top: var(--space-3);
     color: var(--fg-muted);
   }
 
@@ -355,15 +355,15 @@
     display: inline-block;
     width: 22px;
     height: 3px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     vertical-align: middle;
-    margin-right: 6px;
+    margin-right: var(--space-6);
   }
 
   .card .sw.dot {
     width: 7px;
     height: 7px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
   }
 
   .card .sw.dk {
@@ -378,17 +378,17 @@
      with its column key, so the operator recognises the thing that
      survives force-remove rather than reading a paraphrase of it. */
   .card .wrow {
-    margin-top: 6px;
-    padding: 4px 8px;
-    border: 1px solid var(--hair-2);
-    border-radius: 6px;
+    margin-top: var(--space-6);
+    padding: var(--space-4) var(--space-8);
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-6);
     color: var(--fg-muted);
   }
 
   .card .wrow .k {
-    margin-right: 6px;
-    font-size: 9px;
-    letter-spacing: 0.1em;
+    margin-right: var(--space-6);
+    font-size: var(--text-90);
+    letter-spacing: var(--tracking-10);
     color: var(--fg-dim);
   }
 
@@ -402,11 +402,11 @@
   }
 
   .card .quote {
-    margin-top: 5px;
-    padding: 5px 8px;
-    border-left: 2px solid var(--hair-2);
+    margin-top: var(--space-5);
+    padding: var(--space-5) var(--space-8);
+    border-left: var(--stroke-2) solid var(--hair-2);
     color: var(--fg);
-    font: italic 11px var(--font-sans);
+    font: italic var(--text-110) var(--font-sans);
   }
 
   /* The force-remove warning is the one quote on the map drawn in the
@@ -417,11 +417,11 @@
 
   .card .acts {
     display: flex;
-    gap: 12px;
+    gap: var(--space-12);
     flex-wrap: wrap;
-    margin-top: 8px;
-    padding-top: 7px;
-    border-top: 1px solid var(--hair-2);
+    margin-top: var(--space-8);
+    padding-top: var(--space-7);
+    border-top: var(--stroke-1) solid var(--hair-2);
   }
 
   .card .acts button {
@@ -429,7 +429,7 @@
     padding: 0;
     background: none;
     color: var(--accent);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     cursor: pointer;
   }
 
@@ -446,25 +446,25 @@
   }
 
   .card .form {
-    margin-top: 7px;
+    margin-top: var(--space-7);
   }
 
   .card .form label {
     display: block;
-    margin-bottom: 3px;
-    font: 600 9px var(--font-mono);
-    letter-spacing: 0.1em;
+    margin-bottom: var(--space-3);
+    font: 600 var(--text-90) var(--font-mono);
+    letter-spacing: var(--tracking-10);
     color: var(--fg-dim);
   }
 
   .card .form input {
     width: 100%;
-    padding: 5px 8px;
+    padding: var(--space-5) var(--space-8);
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
     color: var(--fg);
-    font: 11px var(--font-sans);
+    font: var(--text-110) var(--font-sans);
     outline: none;
   }
 
@@ -474,18 +474,18 @@
 
   .card .form .btns {
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
     align-items: center;
-    margin-top: 7px;
+    margin-top: var(--space-7);
   }
 
   .card .form .go {
-    padding: 4px 12px;
-    border-radius: 999px;
-    border: 1px solid var(--border);
+    padding: var(--space-4) var(--space-12);
+    border-radius: var(--radius-pill);
+    border: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
     color: var(--fg);
-    font: 600 10.5px var(--font-mono);
+    font: 600 var(--text-105) var(--font-mono);
     cursor: pointer;
   }
 
@@ -508,7 +508,7 @@
     background: none;
     padding: 0;
     color: var(--fg-dim);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     cursor: pointer;
   }
 
@@ -518,8 +518,8 @@
   }
 
   .d-error {
-    margin: 5px 0 0;
-    font-size: 11.5px;
+    margin: var(--space-5) 0 0;
+    font-size: var(--text-115);
     color: var(--alarm);
   }
 </style>

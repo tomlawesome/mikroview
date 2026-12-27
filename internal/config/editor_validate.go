@@ -72,7 +72,7 @@ func ValidateText(text string) []TextProblem {
 		}
 	}
 
-	_, result, err := finishLoad(cfg, "", nil, nil)
+	_, result, err := finishLoad(cfg, "", nil, nil, true)
 	if err != nil && len(result.Fatal) == 0 {
 		// Not a Validate finding: the app folder refusing half a TLS
 		// pair, or a flag error. Still a refusal to start.

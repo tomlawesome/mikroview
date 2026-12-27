@@ -236,7 +236,7 @@ class AuthState {
   // lib/passkeys.svelte.ts's passkeysUsableAt) to catch a capable
   // browser sitting at the wrong address.
   passkeyCount = $state(0);
-  passkeyStatus = $state<"ready" | "unset" | "ip" | "insecure">("unset");
+  passkeyStatus = $state<"ready" | "unset" | "ip" | "insecure" | "host-refused">("unset");
   passkeyOrigin = $state<string | undefined>(undefined);
   // Set by login() below when the account holds at least one usable
   // factor of either kind -- which kinds are still owed for *this*
@@ -407,6 +407,24 @@ class AuthState {
     }
   }
 
+  // #1547: check() for a caller that knows the person is signed in and
+  // must not sign them out over one failed read. Throws what
+  // fetchAuthSession throws and leaves everything here as it was.
+  async reread() {
+    this.apply(await fetchAuthSession());
+  }
+
+  // #1547: a sign-in method was just turned on, and the read that would
+  // have said so failed. Lets go of the hold it satisfies; the server still
+  // refuses anything it is holding, and its 403 brings the door back.
+  factorAdded(kind: "totp" | "passkey") {
+    this.mustEnrolSecondFactor = false;
+    this.passwordFresh = false;
+    if (kind === "passkey") this.mustEnrolPasskey = false;
+    this.state = this.mustEnrolPasskey ? "must-enrol-passkey" : "authenticated";
+    if (this.state === "authenticated" && !serverModeState.setupOnly) void preferencesState.ensureLoaded();
+  }
+
   // #1362: no longer private -- api.ts's forced-auth-gate handler
   // (registered below) calls this straight off a fresh
   // GET /api/auth/session the moment a 403 comes back carrying that
@@ -483,13 +501,22 @@ class AuthState {
     }
   }
 
+  // Every sign-in route ends here once the server has accepted it (#1578):
+  // a sign-out not followed by a reload leaves sessionEnded up (#1610), and
+  // a new sign-in has to put it down or the polls stay stopped. A refused
+  // sign-in never gets here.
+  private async signedIn() {
+    this.sessionEnded = false;
+    await this.check();
+  }
+
   // register/login/logout are thin wrappers over lib/api.ts's calls,
   // updating local state on success -- register/login return an error
   // string on failure (for the form to display) rather than throwing.
   async register(username: string, password: string, setupCode: string): Promise<string | null> {
     const err = await register(username, password, setupCode);
     if (err) return err;
-    await this.check();
+    await this.signedIn();
     return null;
   }
 
@@ -513,7 +540,7 @@ class AuthState {
       this.state = "pending-factor";
       return null;
     }
-    await this.check();
+    await this.signedIn();
     return null;
   }
 
@@ -532,7 +559,7 @@ class AuthState {
       this.state = "pending-prove";
       return null;
     }
-    await this.check();
+    await this.signedIn();
     return null;
   }
 
@@ -567,7 +594,7 @@ class AuthState {
       return null;
     }
     if (err) return err;
-    await this.check();
+    await this.signedIn();
     return null;
   }
 
@@ -577,7 +604,7 @@ class AuthState {
   async submitEscape(code: string): Promise<string | null> {
     const err = await submitEscapeCode(code);
     if (err) return err;
-    await this.check();
+    await this.signedIn();
     return null;
   }
 
@@ -589,7 +616,7 @@ class AuthState {
   async loginWithPasskey(): Promise<string | null> {
     const err = await runPasskeyLogin();
     if (err) return this.pendingFactorFailed(err);
-    await this.check();
+    await this.signedIn();
     return null;
   }
 
@@ -621,7 +648,7 @@ class AuthState {
   async setNewPassword(newPassword: string): Promise<string | null> {
     const err = await setNewPasswordAfterReset(newPassword);
     if (err) return err;
-    await this.check();
+    await this.signedIn();
     return null;
   }
 

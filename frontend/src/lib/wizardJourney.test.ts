@@ -142,6 +142,20 @@ describe("the way in decides once the shell has loaded", () => {
     expect(wizardState.open).toBe(false);
   });
 
+  it("never launches the wizard for a non-admin, though no router is sending", () => {
+    // Same state as the first-admin launch above, but a viewer: the
+    // ledger is readable by every account, so only the role keeps it shut.
+    authState.role = "viewer";
+    wizardJourney.enter();
+    wizardState.status = status();
+    expect(wizardJourney.decide()).toBe("app");
+    expect(wizardState.open).toBe(false);
+    // and the slot was not spent on the way past
+    authState.role = "admin";
+    wizardState.maybeAutoLaunch(false);
+    expect(wizardState.open).toBe(true);
+  });
+
   it("under reduced motion launches without the journey and crossfades the door down", () => {
     // DESIGN.md: "both journeys are a short crossfade". The wizard
     // mounts under the held door, the door fades over it for

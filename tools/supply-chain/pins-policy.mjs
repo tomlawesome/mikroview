@@ -73,13 +73,11 @@ export function extractActionPins(fileTexts) {
       if (!match) continue;
       const [, name, commit, version] = match;
       if (!pins.has(name)) {
-        const entry = { commit, version, locations: new Set() };
-        // Every file's own pin, not just the first one seen: two files can pin
-        // the same action to different commits, and keeping only the first
-        // let a stale pin in a later file pass unchecked. Non-enumerable so
-        // the entry's public shape ({commit, version, locations}) is unchanged.
-        Object.defineProperty(entry, "pinsByFile", { value: [] });
-        pins.set(name, entry);
+        // pinsByFile holds every file's own pin, not just the first one seen:
+        // two files can pin the same action to different commits, and keeping
+        // only the first let a stale pin in a later file pass unchecked. An
+        // ordinary property, so a copy of the entry (a spread) keeps it.
+        pins.set(name, { commit, version, locations: new Set(), pinsByFile: [] });
       }
       pins.get(name).locations.add(file);
       const byFile = pins.get(name).pinsByFile;
@@ -229,7 +227,7 @@ export const INSTALL_GO_SCRIPT = "scripts/ci/install-go.sh";
  *    install-go.sh.
  * Each input is `{file, text}` or undefined (not present in this tree).
  */
-export function diffGoToolchainChecksum({ goMod, sums, liveCheckDockerfile, installScript, gitlabCi }) {
+export function diffGoToolchainChecksum({ goMod, sums, liveCheckDockerfile, installScript, gitlabCi, extraGitlabCi = [] }) {
   const problems = [];
   if (goMod === undefined) return problems;
   const version = (GO_MOD_TOOLCHAIN.exec(goMod.text) ?? GO_MOD_DIRECTIVE.exec(goMod.text))?.[1];
@@ -274,15 +272,31 @@ export function diffGoToolchainChecksum({ goMod, sums, liveCheckDockerfile, inst
       problems.push(`${installScript.file} does not check the tarball with sha256sum`);
     }
   }
-  if (gitlabCi !== undefined) {
-    gitlabCi.text.split("\n").forEach((line, index) => {
+  for (const ci of [gitlabCi, ...extraGitlabCi]) {
+    if (ci === undefined) continue;
+    ci.text.split("\n").forEach((line, index) => {
       if (/^\s*#/.test(line)) return;
       if (/go\.dev\/dl/.test(line)) {
-        problems.push(`${gitlabCi.file}:${index + 1} downloads a Go tarball inline; call ${INSTALL_GO_SCRIPT} instead`);
+        problems.push(`${ci.file}:${index + 1} downloads a Go tarball inline; call ${INSTALL_GO_SCRIPT} instead`);
       }
     });
   }
   return problems;
+}
+
+/**
+ * The files a GitLab CI file brings in with `include: - local: /path` (#1775:
+ * ci/chunks-jobs.yml holds jobs that used to be in .gitlab-ci.yml). Their
+ * `image:` lines and Go downloads count as the main file's own. One level, in
+ * order of appearance; project and remote includes are not files of this tree.
+ */
+export function localIncludes(text) {
+  const found = [];
+  for (const line of text.split("\n")) {
+    const match = /^\s*(?:-\s*)?local:\s*['"]?\/?([^'"\s#]+)/.exec(line);
+    if (match && !found.includes(match[1])) found.push(match[1]);
+  }
+  return found;
 }
 
 function readIfExists(path) {
@@ -312,11 +326,23 @@ export function collectRepositoryPins(root = repositoryRoot) {
   const liveCheckDockerfileText = readIfExists(join(root, "live-check.Dockerfile"));
   const gitlabCiText = readIfExists(join(root, ".gitlab-ci.yml"));
   const goModText = readIfExists(join(root, "go.mod"));
+  const extraGitlabCi = [];
+  for (const file of gitlabCiText === undefined ? [] : localIncludes(gitlabCiText)) {
+    const text = readIfExists(join(root, file));
+    // A listed include that is not there is GitLab's error to give; no pins to read.
+    if (text !== undefined) extraGitlabCi.push({ file, text });
+  }
 
   const imagePins = extractImagePins({
     dockerfile: dockerfileText === undefined ? undefined : { file: "Dockerfile", text: dockerfileText },
     gitlabCi: gitlabCiText === undefined ? undefined : { file: ".gitlab-ci.yml", text: gitlabCiText },
   });
+  for (const ci of extraGitlabCi) {
+    for (const [reference, locations] of extractImagePins({ gitlabCi: ci })) {
+      if (!imagePins.has(reference)) imagePins.set(reference, new Set());
+      for (const location of locations) imagePins.get(reference).add(location);
+    }
+  }
 
   // Every other *.Dockerfile at the repo root -- live-check.Dockerfile (the
   // gate image, #1004) and ci-tools-signing.Dockerfile (the signing jobs'
@@ -347,6 +373,9 @@ export function collectRepositoryPins(root = repositoryRoot) {
     gitlabCi: gitlabCiText === undefined ? undefined : { file: ".gitlab-ci.yml", text: gitlabCiText },
     workflows: fileTexts,
   });
+  for (const ci of extraGitlabCi) {
+    for (const [label, version] of extractGoVersionPins({ gitlabCi: ci })) goVersionPins.set(label, version);
+  }
 
   const present = (file, text) => (text === undefined ? undefined : { file, text });
   const goChecksumInputs = {
@@ -355,6 +384,7 @@ export function collectRepositoryPins(root = repositoryRoot) {
     liveCheckDockerfile: present("live-check.Dockerfile", liveCheckDockerfileText),
     installScript: present(INSTALL_GO_SCRIPT, readIfExists(join(root, INSTALL_GO_SCRIPT))),
     gitlabCi: present(".gitlab-ci.yml", gitlabCiText),
+    extraGitlabCi,
   };
 
   return {
@@ -420,9 +450,36 @@ export function diffPolicy(policy, { actionPins, imagePins }) {
   return problems;
 }
 
+/**
+ * The entries whose review is overdue: reviewBy before `today`
+ * ("YYYY-MM-DD"), missing, or not a date (#1547). Reported as a warning and
+ * never a failure, so that no build breaks because a day went by.
+ */
+export function overdueReviews(policy, today) {
+  const overdue = [];
+  for (const entry of [...policy.ciActions, ...policy.containerImages]) {
+    const by = entry.reviewBy;
+    if (!isDate(by)) overdue.push(`${entry.name}: reviewBy is not a date (${by ?? "missing"})`);
+    else if (by < today) overdue.push(`${entry.name}: review was due by ${by}`);
+  }
+  return overdue;
+}
+
+function isDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
+}
+
 function runCli() {
   const policyPath = process.argv[2] ?? "supply-chain/pins-policy.json";
   const policy = loadPolicy(policyPath);
+  const overdue = overdueReviews(policy, new Date().toISOString().slice(0, 10));
+  if (overdue.length > 0) {
+    process.stderr.write(
+      `WARNING: ${overdue.length} pin review(s) overdue:\n` + overdue.map((o) => `  - ${o}\n`).join(""),
+    );
+  }
   const { actionPins, imagePins, goVersionPins, goChecksumInputs } = collectRepositoryPins();
   const problems = [
     ...diffPolicy(policy, { actionPins, imagePins }),

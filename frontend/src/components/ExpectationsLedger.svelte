@@ -20,7 +20,8 @@
   import { fetchExpectations, forgetExpectation } from '../lib/api'
   import { detectorSettingsState } from '../lib/detectorSettings.svelte'
   import { formatDayMonth } from '../lib/format'
-  import type { Exclusion } from '../lib/types'
+  import type { Exclusion, FlagType } from '../lib/types'
+  import { isBuiltInFlagType, labelFor } from '../lib/metricsSeries'
 
   // canEdit is the station's own tier gate (#653), passed straight
   // through: a viewer reads the ledger -- an expectation is the reason
@@ -89,10 +90,11 @@
   // The detector's display name where the definitions list has one --
   // an expectation's type is the definition id (flagID's own first
   // half), so a row reads "Port scan" rather than "port_scan" as soon
-  // as the bench above it has loaded. Falls back to the id, which is
-  // still a true answer, rather than blanking the column.
+  // as the bench above it has loaded. A built-in type with no row keeps its
+  // key; any other reads labelFor's wording, so a custom detection's id
+  // never shows (#1799).
   function detectorName(type: string): string {
-    return detectorSettingsState.list.find((d) => d.name === type)?.label ?? type
+    return detectorSettingsState.list.find((d) => d.name === type)?.label ?? (isBuiltInFlagType(type) ? type : labelFor(type as FlagType))
   }
 
   // "any size" is not a formatting nicety: a detector that declares no
@@ -161,18 +163,18 @@
      reads as the station's next section rather than a panel dropped
      onto it. */
   .expectations {
-    margin-top: 12px;
-    padding-top: 8px;
-    border-top: 1px solid var(--border);
+    margin-top: var(--space-12);
+    padding-top: var(--space-8);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   h3 {
-    margin: 0 0 6px;
+    margin: 0 0 var(--space-6);
   }
 
   .empty {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
   }
 
@@ -182,17 +184,17 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .erow {
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .line {
     display: flex;
     align-items: baseline;
-    gap: 6px;
+    gap: var(--space-6);
     flex-wrap: wrap;
   }
 
@@ -203,7 +205,7 @@
 
   .target {
     font-family: var(--font-mono-system);
-    font-size: 10.5px;
+    font-size: var(--text-105);
     color: var(--fg-dim);
   }
 
@@ -217,10 +219,10 @@
      destructive control and is not dressed as one. */
   .forget {
     background: transparent;
-    border: 1px solid transparent;
-    border-radius: 5px;
-    padding: 0 6px;
-    font-size: 11.5px;
+    border: var(--stroke-1) solid transparent;
+    border-radius: var(--radius-5);
+    padding: 0 var(--space-6);
+    font-size: var(--text-115);
     color: var(--fg-muted);
   }
 

@@ -4,6 +4,7 @@
   import { subscribe as subscribeVisibility } from './lib/visibility'
   import { liveSocket } from './lib/ws'
   import { flagsState } from './lib/flags.svelte'
+  import { detectorSettingsState } from './lib/detectorSettings.svelte'
   import { watchlistState } from './lib/watchlist.svelte'
   import { authState, wireForcedAuthGate } from './lib/auth.svelte'
   import { buildQuery, ApiError } from './lib/api'
@@ -293,6 +294,18 @@
     }
   })
 
+  // #1799: the detection names every flag is read by, loaded once a session
+  // is authenticated whatever the role, without any card being opened, and
+  // forgotten on sign-out so the next person is never handed these.
+  $effect(() => {
+    if (authState.state !== 'authenticated') {
+      detectorSettingsState.forgetNames()
+      return
+    }
+    if (!serverModeState.loaded || serverModeState.setupOnly) return
+    void detectorSettingsState.loadNames()
+  })
+
   $effect(() => {
     // Reading authState.state here is what makes this effect re-run the
     // moment it flips to or from 'authenticated' (login, logout, or a
@@ -329,6 +342,9 @@
         .refresh()
         .then(() => {
           appState.refreshError = null
+          // #1799: a flag from a detection the register lacks asks for the
+          // definitions again, once per id; failures stay silent.
+          void detectorSettingsState.ensureNamesFor(flagsState.list.map((f) => f.type))
         })
         .catch((err) => handleApiError(err, 'flags'))
     }
@@ -605,16 +621,16 @@
     position: fixed;
     inset: auto 16px 16px auto;
     z-index: 100;
-    padding: 10px 14px;
+    padding: var(--space-10) var(--space-14);
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
     color: var(--fg);
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .chunk-failed p {
-    margin: 0 0 8px;
+    margin: 0 0 var(--space-8);
     color: var(--reject);
   }
 
@@ -627,11 +643,11 @@
     left: -9999px;
     top: 0;
     z-index: 100;
-    padding: 8px 12px;
+    padding: var(--space-8) var(--space-12);
     background: var(--bg-elevated);
     color: var(--fg);
-    border: 1px solid var(--accent);
-    border-radius: 4px;
+    border: var(--stroke-1) solid var(--accent);
+    border-radius: var(--radius-4);
   }
 
   .skip-link:focus {
@@ -664,8 +680,8 @@
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 10px 14px 14px;
+    gap: var(--space-10);
+    padding: var(--space-10) var(--space-14) var(--space-14);
     min-height: 0;
   }
 

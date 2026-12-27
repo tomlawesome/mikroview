@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // #1660: selecting and remembering a theme. The choice is the `uiTheme` key
-// of the preferences record; it shows as data-theme on <html> (none for the
-// default), and a local copy under mikroview.theme lets public/boot.js set
-// the attribute before first paint.
+// of the preferences record; it shows as data-theme on <html>, and a local
+// copy under mikroview.theme lets public/boot.js set the attribute before
+// first paint.
+//
+// #1780 step 6a: the attribute is always set, the default included. A missing
+// one still resolves to the default, which is the state before boot.js runs.
 
 import { DEFAULT_THEME, THEMES } from '../themes/index'
 import { themeLoader } from '../themes/loader.svelte'
@@ -18,7 +21,7 @@ const LOCAL_KEY = 'mikroview.theme'
 function showAtlas(): void {
   themeState.id = DEFAULT_THEME
   themeState.chosen = DEFAULT_THEME
-  document.documentElement.removeAttribute('data-theme')
+  document.documentElement.setAttribute('data-theme', DEFAULT_THEME)
   const color = THEMES.find((t) => t.id === DEFAULT_THEME)?.themeColor
   if (color) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color)
   packHooks.applied(DEFAULT_THEME)
@@ -31,6 +34,14 @@ function resolve(value: unknown): string {
 }
 
 const bootId = resolve(typeof document === 'undefined' ? undefined : document.documentElement.getAttribute('data-theme'))
+
+// #1782 (F2): boot.js writes any id-shaped stored value, with no registry to check it against, and only the preferences
+// answer wrote the attribute back. With no pack token falling back to :root, an id no theme has would leave the page
+// with no tokens until that answer came (or for good, if it failed): name the resolved theme on <html> now. The local
+// copy, themeState, the meta colour and the pack hooks are left alone.
+if (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') !== bootId) {
+  document.documentElement.setAttribute('data-theme', bootId)
+}
 
 /** #1686: `id` is the applied theme, for what shows only under one theme.
  * #1704: `chosen` is the wanted one; it differs from `id` while the chosen
@@ -45,9 +56,11 @@ function shown(): string {
 /** #1704: the switch, everything applying a theme does to the document. */
 function commit(id: string): void {
   themeState.id = id
-  const root = document.documentElement
-  if (id === DEFAULT_THEME) root.removeAttribute('data-theme')
-  else root.setAttribute('data-theme', id)
+  // #1780 step 6a: always set, the default included. The attribute is how a
+  // theme is selected, so the default is selected by naming it rather than by
+  // the absence of a name. A missing attribute still reads as the default
+  // (resolve below) -- it is missing only before boot.js has run.
+  document.documentElement.setAttribute('data-theme', id)
 
   const color = THEMES.find((t) => t.id === id)?.themeColor
   if (color) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color)
@@ -55,7 +68,7 @@ function commit(id: string): void {
   packHooks.applied(id)
 }
 
-/** Applies any stored value: unknown or default means no attribute.
+/** Applies any stored value; anything unknown is the default.
  * #1704: two-phase stage then switch. The choice and the local copy are
  * taken at once; the document switches (commit) at once for a theme with
  * no chunk or one already loaded, else when its chunk lands (#1663).

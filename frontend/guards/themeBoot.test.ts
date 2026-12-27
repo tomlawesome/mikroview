@@ -49,10 +49,21 @@ describe('public/boot.js', () => {
     expect(run(store(id)).attrs['data-theme']).toBe(id)
   })
 
-  it('sets nothing when nothing is stored', () => {
+  // #1780 6a: the attribute is always set. A stored id-shaped id is used;
+  // anything else (nothing stored, not id-shaped, storage unreadable) gives
+  // the default, `atlas`. It was "set nothing" before 6a.
+  it('sets atlas when nothing is stored', () => {
     const r = run(store(null))
-    expect(r.attrs['data-theme']).toBeUndefined()
-    expect(r.setCalls).toBe(0)
+    expect(r.attrs['data-theme']).toBe('atlas')
+    expect(r.setCalls).toBe(1)
+  })
+
+  it('still sets a stored id-shaped id, not atlas', () => {
+    expect(run(store('water')).attrs['data-theme']).toBe('water')
+  })
+
+  it('sets atlas for a stored atlas', () => {
+    expect(run(store('atlas')).attrs['data-theme']).toBe('atlas')
   })
 
   it.each([
@@ -63,20 +74,20 @@ describe('public/boot.js', () => {
     ['starts with a hyphen', '-water'],
     ['empty', ''],
     ['markup', '"><script>'],
-  ])('sets nothing for a stored value that is not id-shaped: %s', (_name, value) => {
+  ])('sets atlas for a stored value that is not id-shaped: %s', (_name, value) => {
     const r = run(store(value))
-    expect(r.attrs['data-theme']).toBeUndefined()
-    expect(r.setCalls).toBe(0)
+    expect(r.attrs['data-theme']).toBe('atlas')
+    expect(r.setCalls).toBe(1)
   })
 
-  it('does not throw out of the script when storage throws on access', () => {
+  it('does not throw out of the script when storage throws on access, and still sets atlas', () => {
     const throwing = {
       getItem() {
         throw new Error('denied')
       },
     }
     expect(() => run(throwing)).not.toThrow()
-    expect(run(throwing).attrs['data-theme']).toBeUndefined()
+    expect(run(throwing).attrs['data-theme']).toBe('atlas')
   })
 
   it('does not throw when reaching localStorage itself throws', () => {

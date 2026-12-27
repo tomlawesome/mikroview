@@ -29,6 +29,11 @@ func (fakeTempAcceptErr) Error() string   { return "fake temporary accept error"
 func (fakeTempAcceptErr) Timeout() bool   { return false }
 func (fakeTempAcceptErr) Temporary() bool { return true }
 
+// hangGuard bounds every wait here for something that happens at once when
+// the server works. It only stops a broken server hanging the test, so it is
+// far longer than a busy machine needs; a pass never waits for it.
+const hangGuard = 60 * time.Second
+
 // scriptedListener wraps a real listener. The next `failures` Accept calls
 // fail, alternating a plain error with a Temporary() one; after that every
 // call goes to the real listener.
@@ -73,8 +78,9 @@ type served struct {
 }
 
 // serveScripted is newHarness with the listener wrapped, and Serve's result
-// kept so a test can see whether and how it returned.
-func serveScripted(t *testing.T, failures int, forever bool) *served {
+// kept so a test can see whether and how it returned. Each opt adjusts the
+// server before it starts.
+func serveScripted(t *testing.T, failures int, forever bool, opts ...func(*Server)) *served {
 	t.Helper()
 	v, err := backupvault.Open(t.TempDir(), retentiontest.TestKey(t), nil)
 	if err != nil {
@@ -82,6 +88,9 @@ func serveScripted(t *testing.T, failures int, forever bool) *served {
 	}
 	tokens := testTokens(t)
 	srv := New(v, tokens, testHostKey(t))
+	for _, opt := range opts {
+		opt(srv)
+	}
 
 	real, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -110,25 +119,25 @@ func (s *served) stillServing(t *testing.T) {
 	}
 }
 
-func (s *served) waitReturn(t *testing.T, within time.Duration) (error, bool) {
+func (s *served) waitReturn(t *testing.T) (error, bool) {
 	t.Helper()
 	select {
 	case err := <-s.done:
 		return err, true
-	case <-time.After(within):
+	case <-time.After(hangGuard):
 		return nil, false
 	}
 }
 
-// dialWithin is dial with a deadline on the whole handshake, which the
+// dialGuarded is dial with hangGuard as a deadline on the whole handshake, which the
 // ssh client's own Timeout does not cover: a server that accepted nothing
 // would otherwise leave the test waiting for ever.
-func dialWithin(addr, device, password string, d time.Duration) (*ssh.Client, error) {
-	raw, err := net.DialTimeout("tcp", addr, d)
+func dialGuarded(addr, device, password string) (*ssh.Client, error) {
+	raw, err := net.DialTimeout("tcp", addr, hangGuard)
 	if err != nil {
 		return nil, err
 	}
-	raw.SetDeadline(time.Now().Add(d))
+	raw.SetDeadline(time.Now().Add(hangGuard))
 	cc, chans, reqs, err := ssh.NewClientConn(raw, addr, &ssh.ClientConfig{
 		User:            device,
 		Auth:            []ssh.AuthMethod{ssh.Password(password)},
@@ -144,7 +153,7 @@ func dialWithin(addr, device, password string, d time.Duration) (*ssh.Client, er
 
 func uploadBackup(t *testing.T, h *harness, device, token string) {
 	t.Helper()
-	conn, err := dialWithin(h.addr, device, token, 5*time.Second)
+	conn, err := dialGuarded(h.addr, device, token)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
@@ -185,7 +194,7 @@ func TestServeSurvivesAcceptErrorsAndServesTheNextClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	c.SetReadDeadline(time.Now().Add(2 * time.Second))
+	c.SetReadDeadline(time.Now().Add(hangGuard))
 	buf := make([]byte, 8)
 	if _, err := io.ReadFull(c, buf); err != nil || !strings.HasPrefix(string(buf), "SSH-") {
 		t.Fatalf("banner = %q, %v; want an SSH banner", buf, err)
@@ -196,7 +205,7 @@ func TestFailedAcceptsDoNotAffectConnectionsAlreadyOpen(t *testing.T) {
 	s := serveScripted(t, 0, false)
 	tok := s.h.mintIngestToken(t, "rb5009")
 
-	conn, err := dialWithin(s.addr, "rb5009", tok, 5*time.Second)
+	conn, err := dialGuarded(s.addr, "rb5009", tok)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
@@ -221,7 +230,7 @@ func TestFailedAcceptsDoNotAffectConnectionsAlreadyOpen(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer c.Close()
-		c.SetReadDeadline(time.Now().Add(3 * time.Second))
+		c.SetReadDeadline(time.Now().Add(hangGuard))
 		if _, err := io.ReadFull(c, make([]byte, 4)); err != nil {
 			t.Fatalf("new client %d got no banner: %v", i, err)
 		}
@@ -240,29 +249,35 @@ func TestFailedAcceptsDoNotAffectConnectionsAlreadyOpen(t *testing.T) {
 }
 
 func TestServeReturnsNilPromptlyWhenCancelledWhileWaitingToRetry(t *testing.T) {
-	s := serveScripted(t, 0, true) // every accept fails
+	// The waits before the full one-second one end at once; that one never
+	// ends, so only the cancellation can bring Serve back from it.
+	waiting := make(chan struct{})
+	var once sync.Once
+	s := serveScripted(t, 0, true, func(srv *Server) { // every accept fails
+		srv.retryAfter = func(d time.Duration) <-chan time.Time {
+			if d < time.Second {
+				ended := make(chan time.Time, 1)
+				ended <- time.Time{}
+				return ended
+			}
+			once.Do(func() { close(waiting) })
+			return nil
+		}
+	})
 
-	// The ninth failure is the first followed by the full one-second wait
-	// (5 ms doubling), so the cancellation below lands inside a wait longer
-	// than the time allowed for Serve to return.
-	deadline := time.Now().Add(15 * time.Second)
-	for s.ln.failed.Load() < 9 {
-		select {
-		case err := <-s.done:
-			t.Fatalf("Serve returned (%v) on an accept error instead of retrying", err)
-		default:
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the accept loop never retried")
-		}
-		time.Sleep(5 * time.Millisecond)
+	select {
+	case <-waiting:
+	case err := <-s.done:
+		t.Fatalf("Serve returned (%v) on an accept error instead of retrying", err)
+	case <-time.After(hangGuard):
+		t.Fatal("the accept loop never reached its one-second wait")
 	}
 	s.stillServing(t)
 
 	s.cancel()
-	err, ok := s.waitReturn(t, 500*time.Millisecond)
+	err, ok := s.waitReturn(t)
 	if !ok {
-		t.Fatal("Serve did not return within 500ms of the context being cancelled while waiting to retry")
+		t.Fatal("Serve sat out its wait to retry although the context was cancelled")
 	}
 	if err != nil {
 		t.Fatalf("Serve returned %v after cancellation, want nil", err)
@@ -276,7 +291,7 @@ func TestServeReturnsAnErrorWhenTheListenerIsClosedUnderIt(t *testing.T) {
 	// Closing the real listener makes Accept answer net.ErrClosed with the
 	// context still live.
 	s.ln.Close()
-	err, ok := s.waitReturn(t, 2*time.Second)
+	err, ok := s.waitReturn(t)
 	if !ok {
 		t.Fatal("Serve kept looping on a closed listener")
 	}
@@ -295,7 +310,7 @@ func TestServeCancelReturnsNilAndClosesOpenConnections(t *testing.T) {
 	defer conn.Close()
 
 	s.cancel()
-	err, ok := s.waitReturn(t, 2*time.Second)
+	err, ok := s.waitReturn(t)
 	if !ok || err != nil {
 		t.Fatalf("Serve after cancel = (%v, returned=%v), want nil", err, ok)
 	}
@@ -303,7 +318,7 @@ func TestServeCancelReturnsNilAndClosesOpenConnections(t *testing.T) {
 	go func() { waited <- conn.Wait() }()
 	select {
 	case <-waited:
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("cancelling the context left an open connection alive")
 	}
 }

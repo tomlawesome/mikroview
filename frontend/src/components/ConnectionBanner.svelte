@@ -30,10 +30,10 @@
 <style>
   .banner {
     position: relative;
-    padding: 8px 16px;
-    font-size: 13px;
+    padding: var(--space-8) var(--space-16);
+    font-size: var(--text-130);
     text-align: center;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
   }
 
   .banner-connecting {

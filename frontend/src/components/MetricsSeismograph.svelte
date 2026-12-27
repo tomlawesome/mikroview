@@ -53,6 +53,8 @@
   const MIN_HALF = 3
   const TOP = 34
   const BOTTOM = 26
+  // The extra foot a second line for the note needs (#1718).
+  const NOTE_LINE = 16
   // The record's left gutter, which the drum had been drawing empty
   // (#1192): "series name, now-value and declared scale sit in the left
   // gutter" -- that is this view's axis and its legend, and why the
@@ -143,8 +145,6 @@
   // above/below the midline for a minute at the hour's own scale. Now
   // grows with the measured height, so the trace fills the scene
   // instead of stopping at a fixed band.
-  const drumHalf = $derived((height - TOP - BOTTOM) / 2)
-  const midlineY = $derived(TOP + drumHalf)
 
   // One shared scale for both halves of every stroke: refused traffic is
   // always a subset of the minute's total, so the inner half has to read
@@ -171,15 +171,36 @@
   const firstCounted = $derived(counted.indexOf(true))
   const note = $derived(liveSince && firstCounted > 0 ? countingNote(liveSince) : null)
   const noteX = $derived(firstCounted > 0 ? xOf(firstCounted) : 0)
-  // Average advance of the foot labels' mono face at 9.5px -- enough to
-  // know which side of the first counted minute the note fits on.
-  const NOTE_CHAR_W = 5.7
   // Written into the blank paper, ending at the minute counting began,
   // whenever that stretch is wide enough to hold it clear of the oldest
   // minute's own label; otherwise it starts there and runs across the
   // counted paper's foot, which in that case is the wide side.
-  const noteFitsLeft = $derived(note !== null && noteX - plotX0 > note.length * NOTE_CHAR_W + 32)
-  const noteY = $derived(height - BOTTOM + 18)
+  // #1718: the note must clear "the brink", which is centred on the brink
+  // edge, and the oldest minute's label. Cautious advance for a mono
+  // face at 11px, the most a theme may lift this 9.5px step to, so a
+  // browser fits whatever this estimate fits. The note keeps
+  // its place when it has room; otherwise it shifts inwards (left), and
+  // only when that is not enough does it take its own line below.
+  const FOOT_CHAR_W = 6.8
+  const FOOT_GAP = 8
+  const noteW = $derived(note === null ? 0 : note.length * FOOT_CHAR_W)
+  const noteLimit = $derived(plotX1 - ('the brink'.length * FOOT_CHAR_W) / 2 - FOOT_GAP)
+  const oldestLabel = $derived(n === 0 ? '' : formatHM(hour.axis[0]))
+  const noteMinLeft = $derived(plotX0 + oldestLabel.length * FOOT_CHAR_W + FOOT_GAP)
+  const noteFitsLeft = $derived(note !== null && noteX - 6 - noteW >= noteMinLeft)
+  const noteNaturalStart = $derived(noteFitsLeft ? noteX - 6 - noteW : Math.max(noteX + 6, noteMinLeft))
+  const noteShifted = $derived(note !== null && noteNaturalStart + noteW > noteLimit)
+  const noteStacked = $derived(noteShifted && noteLimit - noteW < noteMinLeft)
+  const bottom = $derived(BOTTOM + (noteStacked ? NOTE_LINE : 0))
+  const footY = $derived(height - bottom + 18)
+  const noteY = $derived(noteStacked ? footY + NOTE_LINE : footY)
+  const noteDrawX = $derived(
+    noteStacked ? plotX0 : noteShifted ? noteLimit - noteW : noteFitsLeft ? noteX - 6 : noteNaturalStart,
+  )
+  const noteAnchorEnd = $derived(noteFitsLeft && !noteShifted)
+  // (declared after the foot: a stacked note takes a line off the drum)
+  const drumHalf = $derived((height - TOP - bottom) / 2)
+  const midlineY = $derived(TOP + drumHalf)
 
   function halfOf(value: number): number {
     return Math.max(MIN_HALF, (value / scale) * drumHalf)
@@ -198,7 +219,6 @@
   // the top with a full-height rule dropped under each one -- a ruled
   // grid the mockup draws nowhere, and the same fault the fall carried
   // until #700 ("round 30 draws no grid at all").
-  const oldestLabel = $derived(n === 0 ? '' : formatHM(hour.axis[0]))
 
   const cursorX = $derived(cursor >= 0 ? snapLine(xOf(cursor), dpr) : 0)
 
@@ -236,8 +256,8 @@
       onpointerdown={selectFromPointer}
     >
       <!-- the hour, written at its two ends and nowhere between -->
-      <text class="time" x={plotX0} y={height - BOTTOM + 18}>{oldestLabel}</text>
-      <text class="time" x={snapFill(plotX1, dpr)} y={height - BOTTOM + 18} text-anchor="middle">the brink</text>
+      <text class="time" x={plotX0} y={footY}>{oldestLabel}</text>
+      <text class="time" x={snapFill(plotX1, dpr)} y={footY} text-anchor="middle">the brink</text>
 
       <!-- The ratified gutter (#1192): name, now-value and declared
            scale, per series -- the register's own bracket words and the
@@ -278,20 +298,20 @@
       {#if note}
         <text
           class="time note"
-          x={noteFitsLeft ? snapFill(noteX - 6, dpr) : snapFill(noteX + 6, dpr)}
+          x={snapFill(noteDrawX, dpr)}
           y={noteY}
-          text-anchor={noteFitsLeft ? 'end' : 'start'}>{note}</text
+          text-anchor={noteAnchorEnd ? 'end' : 'start'}>{note}</text
         >
       {/if}
 
       <!-- amber is time: the brink edge the paper feeds from -->
-      <line class="brink-glow" x1={snapLine(plotX1, dpr)} x2={snapLine(plotX1, dpr)} y1={TOP - 6} y2={height - BOTTOM} />
-      <line class="brink-edge" x1={snapLine(plotX1, dpr)} x2={snapLine(plotX1, dpr)} y1={TOP - 6} y2={height - BOTTOM} />
+      <line class="brink-glow" x1={snapLine(plotX1, dpr)} x2={snapLine(plotX1, dpr)} y1={TOP - 6} y2={height - bottom} />
+      <line class="brink-edge" x1={snapLine(plotX1, dpr)} x2={snapLine(plotX1, dpr)} y1={TOP - 6} y2={height - bottom} />
 
       <!-- amber is time: and the cursor, which lifts the whole minute at once -->
       {#if cursor >= 0}
-        <rect class="cursor-band" x={cursorX - 4} y={TOP - 6} width="8" height={height - BOTTOM - TOP + 6} />
-        <line class="cursor" x1={cursorX} x2={cursorX} y1={TOP - 6} y2={height - BOTTOM} />
+        <rect class="cursor-band" x={cursorX - 4} y={TOP - 6} width="8" height={height - bottom - TOP + 6} />
+        <line class="cursor" x1={cursorX} x2={cursorX} y1={TOP - 6} y2={height - bottom} />
         <!-- above its own line, as the drawing puts it: the cursor's
              minute is the one amber word at the top of the paper, clear
              of the two dim end-labels along the foot. -->
@@ -325,7 +345,7 @@
     padding: 40px 0;
     text-align: center;
     color: var(--fg-dim);
-    font-size: 13px;
+    font-size: var(--text-130);
   }
 
   .midline {
@@ -351,7 +371,7 @@
   .time {
     fill: var(--fg-dim);
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-95);
   }
 
   .time.brink {
@@ -362,14 +382,14 @@
      now-value in its ink, the declared scale one step dimmer. */
   .g-name {
     fill: var(--fg-dim);
-    font-size: 9px;
+    font-size: var(--text-90);
     font-weight: 650;
-    letter-spacing: 0.16em;
+    letter-spacing: var(--tracking-16);
   }
 
   .g-now {
     font-family: var(--font-mono);
-    font-size: 14px;
+    font-size: var(--text-140);
     font-weight: 600;
   }
 
@@ -409,7 +429,7 @@
     stroke: var(--now);
     stroke-width: 3;
     opacity: 0.16;
-    animation: breathe 4s ease-in-out infinite;
+    animation: breathe 4s var(--ease-in-out) infinite;
   }
 
   @keyframes breathe {

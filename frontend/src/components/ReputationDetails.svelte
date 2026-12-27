@@ -124,22 +124,22 @@
 <style>
   .status {
     color: var(--fg-dim);
-    padding: 4px 0;
-    font-size: 13px;
+    padding: var(--space-4) 0;
+    font-size: var(--text-130);
   }
 
   .rows {
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    font-size: 13px;
+    gap: var(--space-5);
+    font-size: var(--text-130);
   }
 
   .row {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 10px;
+    gap: var(--space-10);
   }
 
   .label {

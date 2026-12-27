@@ -640,7 +640,18 @@ export async function dockOut(page) {
   // navigation, then, under a theme, for the dock to be set up, so an
   // unmounted dock is never taken for no dock at all.
   await page.waitForSelector('nav.roll-rail, nav.bottom-bar', { state: 'attached', timeout: 20000 })
-  if (await page.evaluate(() => document.documentElement.hasAttribute('data-theme'))) {
+  // A theme, meaning a theme that is not the default: since #1780 step 6a the
+  // attribute is always there, so its presence no longer tells the two apart.
+  // Atlas has no dock of its own, so waiting 2 s for a data-dock-state that
+  // never arrives would cost that on every call under the default. A null
+  // reads as the default too, so the one window where boot.js has not run yet
+  // costs no more than it did before 6a.
+  if (
+    await page.evaluate(() => {
+      const id = document.documentElement.getAttribute('data-theme')
+      return id !== null && id !== 'atlas'
+    })
+  ) {
     await page.waitForFunction(() => document.documentElement.hasAttribute('data-dock-state'), null, { timeout: 2000 }).catch(() => {})
   }
   const dock = await page.evaluate(() => {
@@ -1031,6 +1042,7 @@ function claimStepLocked(secret) {
     }
     if (Number.isFinite(spent) && counter <= spent) return null
     replaceFile(COUNTER_FILE, String(counter))
+    lastMintedCounter = counter
     return totpCode(secret, counter)
   })
 }
@@ -1127,13 +1139,18 @@ async function keepKnownBrowser() {
   })
 }
 
+// The time step the last code freshTotpCode handed back was minted for, so a
+// refusal can say which one (never the code or the secret).
+let lastMintedCounter = null
+
 export async function freshTotpCode(secret) {
   for (;;) {
     if (COUNTER_FILE) {
       const code = await claimStepLocked(secret)
       if (code !== null) return code
     } else {
-      return totpCode(secret, Math.floor(serverNowMs() / 1000 / 30))
+      lastMintedCounter = Math.floor(serverNowMs() / 1000 / 30)
+      return totpCode(secret, lastMintedCounter)
     }
     // +1s so the server's clock has certainly crossed the boundary too.
     await new Promise((r) => setTimeout(r, 30000 - (serverNowMs() % 30000) + 1000))
@@ -1255,8 +1272,8 @@ export async function completeSecondFactor(page) {
     .then(() => true)
     .catch(() => false)
   // Deliberately not retried. freshTotpCode already guarantees an unspent
-  // counter, so a refusal here is a real fault -- a drifted secret, a
-  // cleared factor -- and trying again would only spend the account's
+  // counter, so a refusal here needs looking at (the message below lists
+  // the causes), and trying again would only spend the account's
   // five-per-five-minutes allowance on it and turn one broken scenario
   // into every later one failing on a 429.
   if (!signedIn) {
@@ -1266,9 +1283,18 @@ export async function completeSecondFactor(page) {
           'the account remembers; re-run `eval "$(scripts/live-env.sh up)"`',
       )
     }
+    const offset = readClockOffsetMs()
     throw new Error(
-      'the second-factor step refused a fresh code from MV_TOTP_SECRET -- the exported secret and ' +
-        'the enrolled factor have drifted apart; re-run `eval "$(scripts/live-env.sh up)"`',
+      'the second-factor step refused a fresh, unspent code from MV_TOTP_SECRET. Possible causes: ' +
+        '(1) the exported secret and the enrolled factor have drifted apart, or the factor was cleared ' +
+        '-- re-run `eval "$(scripts/live-env.sh up)"`; ' +
+        '(2) the code went stale on the way: it was minted for a 30-second step that had passed ' +
+        'by the time the server checked it; ' +
+        "(3) the server's clock has moved from this harness's (a scenario or hook advanced it without " +
+        'the offset being recorded in $MV_DIR/test-clock-offset-ms). ' +
+        `The code was minted for counter ${lastMintedCounter}; this harness takes the server's clock to be ` +
+        `${new Date(serverNowMs()).toISOString()} (the local clock ${offset >= 0 ? 'plus' : 'minus'} ${Math.abs(offset)} ms), ` +
+        `which is counter ${Math.floor(serverNowMs() / 1000 / 30)} now.`,
     )
   }
   await keepKnownBrowser()
@@ -1434,6 +1460,9 @@ async function applyLeg(page) {
  * `cityView: true` turns the city view on for the account first. It is an
  * opt-in, off for a new account (#1623), and the reset below clears it, so
  * a scenario that drives a city stop has to ask for it.
+ *
+ * `hasTouch: true` gives the page a touch screen (#1813), for a scenario that
+ * drives real touch points through CDP's Input.dispatchTouchEvent.
  */
 export async function session({
   dismissSetup = true,
@@ -1444,6 +1473,7 @@ export async function session({
   mocksApi = false,
   routes = [],
   cityView = false,
+  hasTouch = false,
 } = {}) {
   browser = await launchBrowser()
   // ignoreHTTPSErrors, because the certificate under test is one
@@ -1475,6 +1505,8 @@ export async function session({
     ignoreHTTPSErrors: true,
     ...(viewport ? { viewport } : {}),
     ...(mocksApi ? { serviceWorkers: 'block' } : {}),
+    // A touch screen (#1813): the context reports touch points and sends pointer events of type touch.
+    ...(hasTouch ? { hasTouch: true } : {}),
   })
   const consoleErrors = []
   // completeSecondFactor's own comment ("Deliberately not retried") is
@@ -1513,8 +1545,8 @@ export async function session({
 
   for (const [pattern, handler] of routes) await page.route(pattern, handler)
 
-  // Here as well as in completeSecondFactor: an admin without a second
-  // factor (live-container.sh's) is judged at the password.
+  // Here as well as in completeSecondFactor: an account without a
+  // second factor is judged at the password.
   await carryKnownBrowser(page.context(), URL_BASE)
   await page.goto(URL_BASE, { waitUntil: 'networkidle' })
   await page.fill('input[autocomplete="username"]', USER)

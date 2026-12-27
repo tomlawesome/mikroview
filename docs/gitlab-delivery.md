@@ -58,7 +58,11 @@ image".
 - GitLab CI/CD variables: `GITHUB_MIRROR_SSH_KEY` (file, protected, Environment scope
   `github-mirror` -- set by the owner; only `sync:mirror-to-github` declares
   that environment, #1614),
-  `MIRROR_TO_GITHUB` (protected) and `GITLAB_MR_TOKEN`.
+  `MIRROR_TO_GITHUB` (protected) and `GITLAB_MR_TOKEN` (protected). Only
+  `chr-exercise:run` and `chr-watch:run` use the last one, and only they declare
+  the `chr-bot` environment, so the owner can set its Environment scope to
+  `chr-bot` (#1798). Set it once those declarations are on `dev`: before that,
+  both jobs would lose the token.
 
 ## Issues and merge requests
 
@@ -133,14 +137,53 @@ protected, masked and scoped to `renovate-bot`. `GITHUB_COM_TOKEN`, if it is
 set, should get the same scope: nothing in this repository reads it except
 Renovate itself, so `renovate:run` is its only user. What the scope cannot
 take from `renovate:notices` is every other variable a protected pipeline
-carries, `GITLAB_MR_TOKEN`, `MIRROR_TO_GITHUB` and `CI_REGISTRY_PASSWORD`
-among them. The defence there is provenance: `renovate/*` branches are not
-protected, so `renovate:notices` builds a branch only when its diff against
-the merge base touches nothing but `frontend/package.json`,
-`frontend/package-lock.json` and (Renovate's own earlier commit, as a regular
-file) `THIRD-PARTY-NOTICES.md`
-(`scripts/ci/renovate-branch-guard.sh`). The only branch-controlled code that
-then runs is the dependencies themselves, which is the accepted risk.
+carries: `GITLAB_MR_TOKEN` until it has a scope of its own (#1798), and the job token (`CI_JOB_TOKEN`, which
+`CI_REGISTRY_PASSWORD` repeats under another name). `MIRROR_TO_GITHUB` is
+there too, but it is a flag, not a secret.
+
+`renovate/*` branches are not protected, so anyone who can push can make one.
+Two fences stand between such a branch and those credentials (#1619):
+
+- **The guard** (`scripts/ci/renovate-branch-guard.sh`, with
+  `renovate-content-check.mjs`) runs before any npm command. The diff against
+  the merge base may touch only `frontend/package.json`,
+  `frontend/package-lock.json` and (Renovate's own earlier commit)
+  `THIRD-PARTY-NOTICES.md`, all ordinary files. In the manifest only version
+  ranges may change: no name added or removed, no URL, git, file or alias
+  spec. In the lockfile every package must have a sha512 hash and the
+  canonical `registry.npmjs.org` address of its own name and version; an
+  `@glass/` package must have no address at all.
+- **The build user** (`scripts/ci/renovate-notices-build.sh`). A hostile
+  release of a real package passes the guard, so nothing from a branch runs as
+  the job's own user. The install (scripts off) and the build run as the
+  image's `node` user, in a directory with no git metadata, with seven named
+  variables and no others. The install alone can read the job token, for the
+  `@glass/` registry; the build has no credential. Before the first branch a
+  probe checks that this holds on the runner, and the job exits 2 with nothing
+  built if it does not. `timeout` runs as root, out of the branch's reach, and
+  what one branch leaves behind is removed before the next.
+
+While it builds, the job closes the checkout, the folder of file variables
+beside it and `/cache` to other users, and the folders above the checkout to
+writing. Otherwise branch code could put a checkout of its own in place of the
+job's, or change a cache that later jobs unpack.
+The modes are written down first and put back at the end; `after_script` does
+it for a job that was cancelled or timed out (`--restore`). If a process of the
+build user cannot be ended, everything stays locked and the job says so. Later
+jobs in that slot that run as `node` then fail until someone runs the
+`--restore` command there, as root, with that process gone. The same holds if
+the container dies and `after_script` never runs; the next run of this job in
+that slot also puts it right.
+
+What remains: this is a user boundary inside one container, held by the kernel
+and not by GitLab, and the build user has open network access. The guard is
+also stricter than npm. It refuses a branch that renames a direct dependency
+or brings in an aliased or bundled package; the job log says why, and a person
+regenerates that branch's notices file.
+
+Go updates get no notices from this job: they change `go.mod`, which the guard
+refuses. Someone regenerates the file by hand on that branch, with
+`node tools/licenses/generate-notices.mjs`, and commits it.
 
 Base images are pinned by tag, not digest:
 [base-images-on-tags](decisions/base-images-on-tags.md).

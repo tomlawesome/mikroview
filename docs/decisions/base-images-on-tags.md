@@ -6,7 +6,7 @@ trigger as one line and links here for the reasoning.
 ## The decision
 
 A `FROM` line names a tag (`golang:1.27.1-alpine`,
-`gcr.io/distroless/static-debian12:nonroot`), never a `@sha256:` digest.
+`gcr.io/distroless/static-debian13:nonroot`), never a `@sha256:` digest.
 That is a decision, not an omission -- a digest is more reproducible and
 immune to a tag being repointed under you, which is a real supply-chain
 property to give up.

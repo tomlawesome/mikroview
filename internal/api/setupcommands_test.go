@@ -348,8 +348,24 @@ func TestHandleSetupCommandsPushRendersOnlyWithTokenAndKinds(t *testing.T) {
 		t.Errorf("schedule commands = %q, want the guarded script add that saves the push script", schedule)
 	}
 	// #1589: the first run is started in the background, not run at once.
-	if !strings.Contains(schedule, "Bearer tok-123") || !strings.Contains(schedule, "\n:execute script=") {
-		t.Errorf("schedule commands = %q, want the push script inside it and a first run started", schedule)
+	if !strings.Contains(schedule, "Bearer tok-123") {
+		t.Errorf("schedule commands = %q, want the push script inside it", schedule)
+	}
+	// The first run is the block's last line, after the scheduler entry:
+	// a run started before the script and its schedule are saved has
+	// nothing to run.
+	schedLines := strings.Split(schedule, "\n")
+	last := schedLines[len(schedLines)-1]
+	if !strings.HasPrefix(last, ":execute script=") {
+		t.Errorf("schedule commands end with %q, want the background first run as the last line", last)
+	}
+	if strings.Count(schedule, ":execute script=") != 1 {
+		t.Errorf("schedule commands start %d first runs, want exactly one: %q", strings.Count(schedule, ":execute script="), schedule)
+	}
+	schedAt := strings.Index(schedule, "/system scheduler add name=mv-push")
+	execAt := strings.LastIndex(schedule, ":execute script=")
+	if schedAt < 0 || schedAt > execAt {
+		t.Errorf("schedule commands = %q, want the scheduler entry before the first run", schedule)
 	}
 	if strings.Contains(schedule, "paste the script") {
 		t.Errorf("schedule commands still ask the operator to paste a script in: %q", schedule)

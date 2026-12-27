@@ -50,7 +50,7 @@ func dialWS(t *testing.T, a *app, c *client) *wsWatch {
 		t.Fatal("test setup: the client holds no session cookie")
 	}
 	hdr := http.Header{"Cookie": []string{strings.Join(cookies, "; ")}, "Origin": []string{a.base}}
-	dctx, dcancel := context.WithTimeout(context.Background(), 10*time.Second)
+	dctx, dcancel := context.WithTimeout(context.Background(), requestLimit) // only stops a hang
 	defer dcancel()
 	conn, _, err := websocket.Dial(dctx, "ws"+strings.TrimPrefix(a.base, "http")+"/api/ws", &websocket.DialOptions{HTTPHeader: hdr})
 	if err != nil {

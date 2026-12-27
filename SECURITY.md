@@ -304,7 +304,9 @@ See [docs/security-by-design.md](docs/security-by-design.md).
   a non-`localhost` `http` scheme both leave passkeys unavailable
   (`CFG-0101`, `CFG-0102`) rather than refusing to boot, and a path,
   query or fragment on the value is stripped with a warning rather than
-  breaking anything (`CFG-0103`). Each stored passkey records the
+  breaking anything (`CFG-0103`). A host that is not a full domain name,
+  such as the single word `nas`, also leaves passkeys unavailable; the
+  start-up log says so, without a CFG code. Each stored passkey records the
   relying-party ID it was registered under; if `publicUrl` later changes,
   a passkey registered under the old value is *stale* -- excluded from
   login, shown in the account menu with which address it was made for,
@@ -573,7 +575,7 @@ See [docs/security-by-design.md](docs/security-by-design.md).
 
   # 2. the owner's keyless countersignature (releases only)
   cosign verify ghcr.io/tomlawesome/mikroview@sha256:... \
-    --certificate-identity-regexp '^https://github.com/tomlawesome/mikroview/' \
+    --certificate-identity https://github.com/tomlawesome/mikroview/.github/workflows/countersign.yml@refs/heads/main \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
   # 3. GitLab's key-based signature and SBOM attestation, on the same
@@ -581,15 +583,23 @@ See [docs/security-by-design.md](docs/security-by-design.md).
   cosign verify --key cosign.pub ghcr.io/tomlawesome/mikroview@sha256:...
   cosign verify-attestation --key cosign.pub --type spdxjson \
     ghcr.io/tomlawesome/mikroview@sha256:...
+
+  # 4. the commit it was built from, signed with GitLab's key (images after
+  #    v0.9.0). Run in a checkout of this repository; needs python3.
+  #    For a preview, give the commit alone.
+  scripts/verify-image-commit.sh ghcr.io/tomlawesome/mikroview@sha256:... \
+    "$(git rev-parse 'vX.Y.Z^{commit}')" vX.Y.Z
   ```
 
   GitHub attests nothing unless that signature and the SBOM attestation
-  verify against `cosign.pub` on the GHCR digest first, and records the
+  verify against `cosign.pub` on the GHCR digest first, and the signed
+  provenance names the commit, and for a release the version, that GitHub is
+  attesting (step 4). It records the signature and SBOM
   verification in the run's uploaded evidence; the signature is also in
   the public Rekor log.
 
   **Preview images carry the provenance and SBOM attestations** (step 1)
-  and the key-based signature (step 3). The second custody is
+  and the key-based signature and commit (steps 3 and 4). The second custody is
   for releases: a preview is not something to trust, it is something to
   test.
 
@@ -598,11 +608,12 @@ See [docs/security-by-design.md](docs/security-by-design.md).
   release, checks that the binary reports the tag being released, all
   against that build; then it signs the digest, copies the image itself
   (manifest and layers, by digest, with `docker buildx imagetools create`)
-  to GHCR, and signs and attests the GHCR digest with the same key (#1563).
+  to GHCR, and signs and attests the GHCR digest with the same key (#1563),
+  including which commit it was built from (#1789).
   Each GHCR tag is read back and must resolve to the same digest. `latest`
   moves only on the highest release tag, to that release's digest. GitHub
-  builds and tags nothing: it verifies GitLab's key-based signature and
-  SBOM attestation against `cosign.pub` on the GHCR digest, and only then
+  builds and tags nothing: it verifies GitLab's key-based signature,
+  provenance and SBOM attestation against `cosign.pub` on the GHCR digest, and only then
   attests provenance and the SBOM (the one from GitLab's verified
   attestation) there; the provenance records the GitHub workflow that
   attested the digest, and the
@@ -1002,7 +1013,7 @@ damage a hostile or misbehaving LAN device can do:
   explicit ceiling — a scan using many spoofed or ephemeral source IPs
   can't grow that state without bound; the least-recently-active source
   is evicted first once the cap is reached.
-- The container image is built on `distroless/static-debian12:nonroot`:
+- The container image is built on `distroless/static-debian13:nonroot`:
   no shell, no package manager, and it runs as a non-root user.
 - Passwords are hashed with Argon2id (64 MiB memory, per-user random
   salt), never stored or logged in plaintext. Login failures are rate-
@@ -1080,16 +1091,20 @@ damage a hostile or misbehaving LAN device can do:
   besides router names/IPs, it may also hold your AbuseIPDB API key
   (`reputation.abuseIPDBKey`) if you've configured one; prefer the
   `MIKROVIEW_ABUSEIPDB_KEY` env var over the YAML field if the file
-  itself might be more widely readable than your environment. The same
-  applies to any credentials configured under `notify` -- SMTP's
-  `notify.smtp.password`, Pushover's `notify.pushover.token`, and any
-  auth header set under `notify.webhook.headers` (e.g. a bearer token
-  for ntfy/Home Assistant/n8n) -- `notify.smtp.password` and
-  `notify.pushover.token`/`.user` have env var equivalents (see
-  [docs/configuration.md](docs/configuration.md)) for the same reason;
-  `notify.webhook.headers` is YAML-only, so if it holds a real secret,
-  that's one more reason to keep `config.yaml` itself off a shared
-  filesystem.
+  itself might be more widely readable than your environment.
+- **Give the other secrets as files, not as values**: the SMTP password in
+  `notify.smtp.passwordFile`, the Pushover token in
+  `notify.pushover.tokenFile`, each secret webhook header in
+  `notify.webhook.headerFiles`, and the single sign-on client secret in
+  `oidc.clientSecretFile`. A value in `config.yaml` or an environment
+  variable is copied into backups, process listings and support bundles.
+  MikroView refuses to start if such a file is open to every account on the
+  machine, or if the same secret is also given as a value. It never logs a
+  file's content, or shows it in the config editor. A plain value still
+  works, with a warning in the log at every start. Kubernetes and Docker
+  Swarm mount secrets readable by everyone unless told otherwise; see
+  [Secrets in files](docs/configuration.md#secrets-in-files) for the
+  settings to use.
 - The same applies to `flags.storePath`'s default file under
   `/var/lib/mikroview` — it holds real IP addresses and short
   descriptions of what they triggered, so keep it off a shared

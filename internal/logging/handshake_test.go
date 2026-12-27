@@ -109,12 +109,16 @@ func TestKeyedLimiterCollapsesARetryLoop(t *testing.T) {
 }
 
 func TestKeyedLimiterReportsWhatItSuppressed(t *testing.T) {
-	l := newKeyedLimiter(time.Millisecond)
+	// Time moves only when told to (#1739): a real 1 ms window could end
+	// between the six calls on a busy runner and split the count.
+	clock := &fakeClock{t: time.Unix(1_000_000, 0)}
+	l := newKeyedLimiter(time.Minute)
+	l.now = clock.now
 	l.allow("peer|cause")
 	for i := 0; i < 5; i++ {
 		l.allow("peer|cause")
 	}
-	time.Sleep(2 * time.Millisecond)
+	clock.advance(2 * time.Minute)
 	n, ok := l.allow("peer|cause")
 	if !ok {
 		t.Fatal("suppressed past the window")

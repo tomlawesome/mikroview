@@ -306,25 +306,25 @@
   }
 
   .gtop {
-    margin: 0 0 4px;
-    font-size: 12.5px;
+    margin: 0 0 var(--space-4);
+    font-size: var(--text-125);
     color: var(--fg);
   }
 
   .gsrc {
-    padding: 2px 0 6px;
+    padding: var(--space-2) 0 var(--space-6);
   }
 
   .gsrc + .gsrc {
-    border-top: 1px solid var(--border);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   .ginuse {
-    margin-left: 4px;
-    padding: 0 5px;
-    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-    border-radius: 4px;
-    font-size: 10.5px;
+    margin-left: var(--space-4);
+    padding: 0 var(--space-5);
+    border: var(--stroke-1) solid color-mix(in srgb, var(--accent) 45%, transparent);
+    border-radius: var(--radius-4);
+    font-size: var(--text-105);
     color: var(--accent);
   }
 
@@ -332,9 +332,9 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 14px;
-    padding: 7px 0 2px;
-    font-size: 12px;
+    gap: var(--space-14);
+    padding: var(--space-7) 0 var(--space-2);
+    font-size: var(--text-120);
   }
 
   .orow > span:first-child {
@@ -352,8 +352,8 @@
   }
 
   .oghint {
-    margin: 2px 0 0;
-    font-size: 11.5px;
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-115);
     font-style: italic;
     color: var(--fg-dim);
   }
@@ -365,7 +365,7 @@
   }
 
   .gfoot {
-    margin-top: 8px;
+    margin-top: var(--space-8);
   }
 
   .olink {
@@ -397,12 +397,12 @@
   .gin {
     background: transparent;
     border: 0;
-    border-bottom: 1px dashed var(--border);
+    border-bottom: var(--stroke-1) dashed var(--border);
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg);
-    padding: 2px 0;
-    margin-right: 8px;
+    padding: var(--space-2) 0;
+    margin-right: var(--space-8);
     width: 18ch;
     outline: none;
   }

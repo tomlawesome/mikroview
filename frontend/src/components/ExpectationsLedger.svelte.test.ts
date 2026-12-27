@@ -17,7 +17,7 @@
 //   - a viewer gets the facts and no button -- hidden, never disabled,
 //     the grammar the bench above already set.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/svelte'
 
 vi.mock('../lib/api', async (importOriginal) => {
@@ -29,6 +29,7 @@ import ExpectationsLedger from './ExpectationsLedger.svelte'
 import { fetchExpectations, forgetExpectation } from '../lib/api'
 import { detectorSettingsState } from '../lib/detectorSettings.svelte'
 import { formatDayMonth } from '../lib/format'
+import { forgetCustomLabels, rememberCustomLabels } from '../lib/metricsSeries'
 import type { Exclusion } from '../lib/types'
 
 const settle = () => new Promise((r) => setTimeout(r, 0))
@@ -243,5 +244,41 @@ describe('Forget is arm-then-confirm (#1539 C1)', () => {
     expect(vi.mocked(forgetExpectation)).not.toHaveBeenCalled()
     expect(a.textContent?.trim()).toBe('forget')
     expect(b.textContent?.trim()).toMatch(/^confirm — /)
+  })
+})
+
+// #1799 review: for a definition the bench has no row for, the ledger reads
+// the same wording as labelFor -- never the raw id of a custom detection.
+describe('a custom detection that is missing or not loaded (#1799)', () => {
+  const ID = '1111111111111111aaaaaaaaaaaaaaaa'
+  const CUSTOM: Exclusion = { id: `${ID}|192.0.2.60`, type: ID as never, target: '192.0.2.60', size: 5, absorbed: 1, since: '2026-09-02T08:15:00Z' }
+
+  beforeEach(() => {
+    vi.mocked(fetchExpectations).mockResolvedValue([CUSTOM])
+  })
+  afterEach(() => forgetCustomLabels())
+
+  it('reads "Custom detection" until the definitions have loaded', async () => {
+    forgetCustomLabels()
+    render(ExpectationsLedger, { canEdit: true })
+    await settle()
+    expect(screen.getByText('Custom detection')).toBeTruthy()
+    expect(screen.queryByText(ID)).toBeNull()
+  })
+
+  it('reads "Deleted detection" once they have, and it is not there', async () => {
+    rememberCustomLabels({})
+    render(ExpectationsLedger, { canEdit: true })
+    await settle()
+    expect(screen.getByText('Deleted detection')).toBeTruthy()
+    expect(screen.queryByText(ID)).toBeNull()
+  })
+
+  it('reads its name when the bench list holds it (guard)', async () => {
+    rememberCustomLabels({ [ID]: 'Printer chatter' })
+    detectorSettingsState.list = [{ name: ID, label: 'Printer chatter', enabled: true, scope: {} }] as never
+    render(ExpectationsLedger, { canEdit: true })
+    await settle()
+    expect(screen.getByText('Printer chatter')).toBeTruthy()
   })
 })

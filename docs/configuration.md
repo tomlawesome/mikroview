@@ -25,9 +25,10 @@ chmod 600 the-file
 That is the rule for **every** file you mount in: `config.yaml`, the
 [Postgres DSN file](#postgres-optional),
 [`history.keyFile`](#on-disk-event-history-on-by-default),
-and your own [TLS `certFile`/`keyFile`](#tls). A file only MikroView
-reads (the DSN, the history key, a TLS private key) should stay `600`; a
-certificate is not a secret and `644` is fine.
+your own [TLS `certFile`/`keyFile`](#tls), and the
+[secret files](#secrets-in-files) below. A file only MikroView
+reads (the DSN, the history key, a TLS private key, a password) should
+stay `600`; a certificate is not a secret and `644` is fine.
 
 A whole *directory* you bind-mount — the data directory — is the same
 idea with `-R`: `sudo chown -R 1000:1000 ./data`, described in
@@ -38,6 +39,82 @@ section.
 image's `USER` line, which `docker inspect` will show you. If you start
 the container with `--user`, or your host remaps uids, chown to whatever
 uid it is actually running as instead.
+
+### Secrets in files
+
+Give MikroView these secrets as files, not as values. A value in
+`config.yaml` or in an environment variable is also in every backup,
+process listing and support bundle that copies them.
+
+| Secret | Setting | Environment variable |
+|---|---|---|
+| Mail server password | `notify.smtp.passwordFile` | `MIKROVIEW_NOTIFY_SMTP_PASSWORD_FILE` |
+| Pushover application token | `notify.pushover.tokenFile` | `MIKROVIEW_NOTIFY_PUSHOVER_TOKEN_FILE` |
+| Webhook headers, one file for each | `notify.webhook.headerFiles` | none, `config.yaml` only |
+| Single sign-on client secret | `oidc.clientSecretFile` | `MIKROVIEW_OIDC_CLIENT_SECRET_FILE` |
+
+Each setting holds the path of the file as the container sees it. To make
+one, in the folder that holds `docker-compose.yml`:
+
+```sh
+(umask 077; cat > mikroview/smtp-password)   # paste the secret, press Enter, then Ctrl-D
+sudo chown 1000:1000 mikroview/smtp-password
+```
+
+```yaml
+notify:
+  smtp:
+    host: "smtp.example.com"
+    passwordFile: /etc/mikroview/smtp-password
+```
+
+- **The file's content is the secret.** One line break at the end is
+  dropped; everything else counts, spaces included. A header's file holds
+  the whole value, such as `Bearer abc123`, on one line.
+- **The file must be private.** MikroView does not start if the file is
+  missing, empty, larger than 64 KiB, not a regular file, not readable by
+  MikroView, or open to every account on the machine
+  ([CFG-0111](#cfg-0111)). Mode `0600` and mode `0440` with the right group
+  both work, and so does a link to such a file.
+- **Give each secret once.** A value and a file for the same secret stop the
+  start ([CFG-0110](#cfg-0110)), wherever each one is set. An empty value
+  counts as not set. A path in the environment replaces one in
+  `config.yaml`.
+- **The secret is taken at start only.** Restart MikroView after you change one.
+- **A plain value still works**, and MikroView says so in the log at every
+  start ([CFG-0112](#cfg-0112)).
+
+**Kubernetes** mounts secrets with mode `0644` by default, which MikroView
+refuses. Set `defaultMode: 0440` on the volume and a matching `fsGroup` on
+the pod:
+
+```yaml
+spec:
+  securityContext:
+    fsGroup: 1000
+  volumes:
+    - name: mikroview-secrets
+      secret:
+        secretName: mikroview
+        defaultMode: 0440
+```
+
+**Docker Swarm** also mounts them readable by everyone. Set the mode, and the
+uid or gid MikroView runs as:
+
+```yaml
+services:
+  mikroview:
+    secrets:
+      - source: smtp-password
+        target: smtp-password   # appears as /run/secrets/smtp-password
+        uid: "1000"
+        gid: "1000"
+        mode: 0440
+```
+
+Docker Compose without Swarm mounts the file from the host as it is, so the
+owner and mode it has on the host are what counts.
 
 ## config.yaml
 
@@ -903,8 +980,10 @@ and hostnames.
 1000) — see
 [Files you mount into the container](#files-you-mount-into-the-container).
 If `config.yaml` isn't readable by that user, the container will fail to
-start with a permission error. `chmod 644 deploy/config.yaml` after
-editing it is the simplest fix here, since a config file is not a secret.
+start with a permission error. Don't loosen the mode: the file can hold
+secrets, though [they belong in files of their own](#secrets-in-files). Hand it
+over instead, as that section says: `sudo chown 1000:1000
+mikroview/config.yaml`.
 
 ### The header: which version a config was written for
 
@@ -913,15 +992,15 @@ does `deploy/config.example.yaml`:
 
 ```
 # MikroView configuration -- keep these four lines; MikroView reads them.
-# schema: 8            (which settings this file should have; goes up when keys change)
-# written-by: mikroview v0.9.0
+# schema: 9            (which settings this file should have; goes up when keys change)
+# written-by: mikroview v0.10.0
 # layout: 1            (the order and banners below)
 ```
 
 - **schema** is the set of settings the file was written for. It goes up
   by one in any release that adds, removes or renames a setting:
   v0.1.0 is 1, v0.2.0 is 2, v0.3.x is 3, v0.4.0 is 4, v0.5.x is 5, v0.6.0
-  is 6, v0.6.1 is 7 and v0.7.0 is 8.
+  is 6, v0.6.1 is 7, v0.7.0 to v0.9.0 are 8 and v0.10.0 is 9.
 - **written-by** is the MikroView release that wrote the file.
 - **layout** is the order the file is in: the header, the settings you
   must set, the optional features, then -- under a large banner --
@@ -955,7 +1034,7 @@ that file.
   has changed since MikroView started, the editor says so: the running
   instance is still on the version it read at start-up until it is
   restarted.
-- **Secrets are masked.** The eleven settings that hold a secret or the
+- **Secrets are masked.** The fifteen settings that hold a secret or the
   path to one are listed in one place in the code
   (`internal/config/editor_secrets.go`). The six that hold the secret
   itself -- `reputation.abuseIPDBKey`, `notify.smtp.password`,
@@ -968,10 +1047,14 @@ that file.
   it came from, even when you copy it into another text. MikroView keeps
   the values of the last 64 texts you used while you are signed in; a
   placeholder older than that is refused at download, by name. **Show
-  secrets** reveals them, within the unlock. The five that
-  hold a *path* to a secret file (`postgres.dsnFile`, `tls.keyFile`,
+  secrets** reveals them, within the unlock. The nine that
+  hold a *path* to a secret file (`notify.smtp.passwordFile`,
+  `notify.pushover.tokenFile`, every `notify.webhook.headerFiles` entry,
+  `oidc.clientSecretFile`, `postgres.dsnFile`, `tls.keyFile`,
   `history.keyFile`, `auth.recoveryPepperPath`,
   `auth.recoveryKeysPath`) are not masked: a path is not the secret.
+  MikroView never shows the content of those files here, not even with
+  **Show secrets**, and never writes it into a download or a snapshot.
 - **Sometimes the whole file is hidden.** When MikroView cannot tell for
   certain where the secrets are -- the file does not parse, or holds more
   than one document, for instance -- the editor shows a single
@@ -1320,8 +1403,8 @@ watchlist:
 #### CFG-0050
 
 `notify.webhook.url` is a plain `http://` URL and
-`notify.webhook.headers` is set, so whatever credential those headers
-carry -- and every flag's contents with it -- crosses the network in
+`notify.webhook.headers` or `notify.webhook.headerFiles` is set, so
+whatever credential those headers carry -- and every flag's contents with it -- crosses the network in
 cleartext. See [Notifications](#notifications-optional).
 
 MikroView sends anyway: the receiver may well be on a network you
@@ -1366,8 +1449,9 @@ oidc:
 
 #### CFG-0061
 
-`oidc.issuerUrl` is set but `oidc.clientId` and/or `oidc.clientSecret`
-are empty. Same outcome as CFG-0060: SSO off, local login unaffected.
+`oidc.issuerUrl` is set but `oidc.clientId` is empty, or there is no client
+secret: neither `oidc.clientSecretFile` nor `oidc.clientSecret` is set.
+Same outcome as CFG-0060: SSO off, local login unaffected.
 
 Remove `oidc.issuerUrl` if you meant to turn SSO off -- that is the
 deliberate way to say so, and it silences this.
@@ -1375,7 +1459,7 @@ deliberate way to say so, and it silences this.
 ```yaml
 oidc:
   clientId: "mikroview"
-  clientSecret: "<from your provider>"
+  clientSecretFile: /run/secrets/mikroview-oidc   # holds the secret from your provider
 ```
 
 #### CFG-0062
@@ -1627,6 +1711,58 @@ switch off every outside-facing detection. See
 networks:
   home:
     - 198.51.100.0/24  # each inside network as a CIDR prefix, never /0
+```
+
+#### CFG-0110
+
+The same secret is given twice: as a value and as a file, or two entries name
+the same webhook header. MikroView does not start, because it cannot tell which
+one you mean. It does not matter whether each is in `config.yaml` or the
+environment, and header names are compared without regard to capitals.
+
+Keep the file and remove the other.
+
+```yaml
+notify:
+  smtp:
+    passwordFile: /run/secrets/mikroview-smtp   # and no password:
+```
+
+#### CFG-0111
+
+A file named for a secret cannot be used, and MikroView does not start. The
+message gives the setting, the path and the reason: the file is missing, empty,
+larger than 64 KiB, not a regular file, not readable by MikroView, or open to
+every account on the machine. A webhook header's file must also hold one line
+only.
+
+If the reason is the mode, hand the file to MikroView's account and close it to
+others: `sudo chown 1000:1000 the-file && chmod 600 the-file`. On Kubernetes and
+Docker Swarm the mode is set where the secret is mounted; see
+[Secrets in files](#secrets-in-files).
+
+```yaml
+oidc:
+  clientSecretFile: /run/secrets/mikroview-oidc
+```
+
+#### CFG-0112
+
+A secret is given as a plain value. This is advice, not a problem: MikroView
+starts and uses it, and `-validate-config` prints it without failing. It is
+logged at every start, once for each secret. A plain webhook header is
+mentioned only when its name suggests a credential: `Authorization`,
+`Proxy-Authorization`, `Cookie`, or any name containing `token`, `secret`,
+`password`, `key` or `auth`, in any capitals.
+
+Put the secret in a file, name the file in the setting the message gives, and
+remove the plain value. See [Secrets in files](#secrets-in-files).
+
+```yaml
+notify:
+  webhook:
+    headerFiles:
+      Authorization: /run/secrets/mikroview-webhook
 ```
 
 ## Logging
@@ -3778,7 +3914,7 @@ flag *episode* is raised (a first-ever raise, or a revival after a human
 clears an already-cleared flag -- never a plain re-fire of an
 already-active one, so a noisy detector doesn't re-alert on every
 event). Each channel below is independently enabled by its own
-identifying field being set (`smtp.host`, `pushover.token`,
+identifying field being set (`smtp.host`, `pushover.tokenFile`,
 `webhook.url`) -- configure any combination of zero, one, two, or all
 three; every enabled channel shares one `batchWindow`.
 
@@ -3796,7 +3932,8 @@ notify:
     # username left empty means no AUTH is attempted, for an open local
     # relay (e.g. a Postfix instance on the same host/network).
     username: "alerts@example.com"
-    password: "changeme"
+    # The path of a file holding the password. See "Secrets in files".
+    passwordFile: /etc/mikroview/smtp-password
     # "" (plaintext, local relay only), "starttls" (upgrade after
     # connecting, typically port 587), or "implicit" (TLS from the
     # first byte, typically port 465).
@@ -3806,8 +3943,9 @@ notify:
   pushover:
     # From your Pushover application (https://pushover.net/apps) and
     # account/group, respectively -- no VAPID keys, no service worker,
-    # no per-browser subscription management, just this pair.
-    token: "your-application-token"
+    # no per-browser subscription management, just this pair. The token
+    # goes in a file.
+    tokenFile: /etc/mikroview/pushover-token
     user: "your-user-or-group-key"
   webhook:
     # Any HTTPS endpoint that accepts a JSON POST -- ntfy, Discord
@@ -3816,22 +3954,33 @@ notify:
     # bespoke receiver of your own. No bespoke per-service integration
     # here on purpose -- this is the "everything else" channel.
     url: "https://ntfy.example.com/mikroview-alerts"
-    # headers: arbitrary extra headers sent with every POST -- most
+    # headerFiles: arbitrary extra headers sent with every POST -- most
     # commonly auth, since ntfy/Home Assistant/n8n-style receivers each
     # expect it in a different header rather than agreeing on one
-    # convention. Optional; omit entirely for a receiver that needs no
-    # auth (e.g. an unauthenticated local ntfy topic).
-    headers:
-      Authorization: "Bearer changeme"
-      # X-Custom-Header: "some-other-receiver-specific-value"
+    # convention. Each names a file holding that header's value. Optional;
+    # omit entirely for a receiver that needs no auth (e.g. an
+    # unauthenticated local ntfy topic).
+    headerFiles:
+      Authorization: /etc/mikroview/webhook-authorization   # holds: Bearer <token>
+    # headers: the same, with the value written here. Only for a header
+    # that is not a secret.
+    # headers:
+    #   X-Custom-Header: "some-receiver-specific-value"
 ```
+
+**Put the secrets in files:** `notify.smtp.passwordFile`,
+`notify.pushover.tokenFile` and `notify.webhook.headerFiles`, as
+[Secrets in files](#secrets-in-files) explains. `password`, `token` and
+`headers` take the plain value instead. They still work, with a line in the
+log at every start for each one that looks like a secret
+([CFG-0112](#cfg-0112)).
 
 Left with an empty `smtp.host`/`pushover.token`/`webhook.url` (the
 default), that channel is simply never dispatched to -- no relay, app,
-or endpoint is assumed. `smtp.password`/`pushover.token`/`pushover.user`/
+or endpoint is assumed. `smtp.passwordFile`/`pushover.tokenFile`/`pushover.user`/
 `webhook.url` can also be set via env vars instead of the config file
-(see the table below), same secret-via-env precedent as
-`MIKROVIEW_ABUSEIPDB_KEY`; `webhook.headers` is YAML-only (a map doesn't
+(see the table below); `webhook.headerFiles` and `webhook.headers` are
+YAML-only (a map doesn't
 map cleanly onto one env var, same reasoning `flags.detectors` and the
 device/naming maps already give).
 
@@ -4046,7 +4195,9 @@ what follows is its behaviour, described here as MikroView uses it.
   domain name (see [Public URL](#public-url-publicurl-optional-for-passkeys)).
   `required` without such a `publicUrl` stops MikroView starting
   ([CFG-0023](#cfg-0023)); an unknown value does too
-  ([CFG-0022](#cfg-0022)). While the rule is `required`, an admin cannot
+  ([CFG-0022](#cfg-0022)). `required` with a host that is not a full
+  domain name, such as `https://nas`, stops it as well, with an error that
+  carries no CFG code. While the rule is `required`, an admin cannot
   remove their last working passkey. The env var is
   `MIKROVIEW_AUTH_ADMIN_PASSKEY`. **If you set `publicUrl` to a domain
   name and have not set this, an admin without a passkey meets the
@@ -4362,6 +4513,17 @@ directory. MikroView writes it `0600`, refuses to overwrite an existing
 file, and refuses to write into a world-readable directory unless you
 pass `-force`.
 
+With `-force`, the earlier backup is replaced only once the new one is
+complete, so a failure leaves the earlier one as it was. If the name
+you give is a link, the backup goes into the file the link points at
+and the link stays a link; if that file does not exist yet it is
+created, as long as its folder exists. A link made by a different user,
+other than root, is refused: check where it points, then give that
+file's name instead. Replacing a backup needs a temporary file in the
+same folder, so a single file mounted into a container on its own
+cannot be replaced: mount the folder that holds it, or choose another
+name.
+
 **Restoring never half-happens.** The file is fully parsed and checked
 before anything on disk is touched, and each store is written to a temp
 file and renamed into place. A corrupt or truncated backup leaves your
@@ -4399,7 +4561,11 @@ mikroview -migrate-data <destination-directory> [-force]
 
 **Stop MikroView first.** Then run the image with the old location
 mounted where it always is, the new one mounted at
-`/var/lib/mikroview-migrate`, and the config as usual:
+`/var/lib/mikroview-migrate`, and your whole `mikroview/` folder mounted
+read-only at `/etc/mikroview`, as Compose does. That folder holds
+`config.yaml` and the history key (`keys/history.key`), and the copy cannot
+open the sealed stores without the key. If your key is somewhere else
+(`history.keyFile`), mount that file too (never inside the data directory).
 
 ```sh
 # Named volume -> bind mount. /path/on/host/new-data must exist and be
@@ -4407,8 +4573,7 @@ mounted where it always is, the new one mounted at
 docker run --rm \
   -v mikroview-data:/var/lib/mikroview \
   -v /path/on/host/new-data:/var/lib/mikroview-migrate \
-  -v /path/to/config.yaml:/etc/mikroview/config.yaml:ro \
-  -e MIKROVIEW_CONFIG=/etc/mikroview/config.yaml \
+  -v /path/to/mikroview:/etc/mikroview:ro \
   ghcr.io/tomlawesome/mikroview:latest \
   -migrate-data /var/lib/mikroview-migrate
 
@@ -4417,8 +4582,7 @@ docker run --rm \
 docker run --rm \
   -v /path/on/host/data:/var/lib/mikroview \
   -v mikroview-data-new:/var/lib/mikroview-migrate \
-  -v /path/to/config.yaml:/etc/mikroview/config.yaml:ro \
-  -e MIKROVIEW_CONFIG=/etc/mikroview/config.yaml \
+  -v /path/to/mikroview:/etc/mikroview:ro \
   ghcr.io/tomlawesome/mikroview:latest \
   -migrate-data /var/lib/mikroview-migrate
 ```
@@ -4569,7 +4733,7 @@ and [Sign-ins from a new browser or country](#sign-ins-from-a-new-browser-or-cou
 
 If your deployment has SSO set up, you can switch your own account over
 to it: open the account menu at the bottom of the rail (click your
-username) and choose **Connect SSO**. You'll be sent to your identity provider
+username) and choose **Use single sign-on**. You'll be sent to your identity provider
 to sign in, and when you come back the account uses SSO from then on.
 
 **Unless you are the admin, this deletes your MikroView password and
@@ -4912,7 +5076,7 @@ providers are not supported -- see [Supported providers](#supported-providers).
 oidc:
   issuerUrl: "https://authentik.example.com/application/o/mikroview/"
   clientId: "mikroview"
-  clientSecret: "changeme"
+  clientSecretFile: /etc/mikroview/oidc-client-secret
   publicBaseUrl: "https://mikroview.example.com"
   scopes: ["openid", "profile", "email"] # this is the default if omitted
 
@@ -4935,12 +5099,12 @@ oidc:
   just your Authentik host). Empty (the default) means SSO is not
   configured at all -- no separate `enabled` flag, since there's no
   scenario where a fully-populated block should be silently inert.
-- **`clientId`/`clientSecret`** — from the provider's confidential
+- **`clientId`/`clientSecretFile`** — from the provider's confidential
   OAuth2/OIDC client registration (see the Authentik walkthrough
-  below). `clientSecret` can also be set via
-  `MIKROVIEW_OIDC_CLIENT_SECRET` instead of `config.yaml`, the same
-  secret-via-env precedent `notify.smtp.password`/`reputation.abuseIPDBKey`
-  already have.
+  below). `oidc.clientSecretFile` is the path of a file holding the client
+  secret; see [Secrets in files](#secrets-in-files). `clientSecret` takes
+  the plain value instead, and still works, with a line in the log at every
+  start ([CFG-0112](#cfg-0112)). Both can be set in the environment.
 - **`publicBaseUrl`** — MikroView's own externally-reachable origin,
   used to build the `redirect_uri` registered at the provider
   (`publicBaseUrl` + `/api/auth/oidc/callback`). Required whenever
@@ -5008,9 +5172,9 @@ What this means in practice:
   has to compare addresses — which is how it goes on holding no email
   for anyone. Only new accounts are checked: one created before this
   rule keeps its name and still signs in.
-- If your admin signs in through SSO only — which happens when a
-  deployment was bootstrapped entirely through your provider, the first
-  person to sign in becoming the admin — MikroView says so in its log
+- If your admin signs in through SSO only — which happens when the admin
+  role is handed to an account that signs in through your provider (SSO
+  never creates the first admin, as above) — MikroView says so in its log
   at every start. Nothing breaks while the provider is up; the warning
   is about the day it isn't.
 
@@ -5106,7 +5270,7 @@ the specifics would map out your allowlist for an outsider.
 oidc:
   issuerUrl: "https://authentik.example.com/application/o/mikroview/"
   clientId: "mikroview"
-  clientSecret: "changeme"
+  clientSecretFile: /etc/mikroview/oidc-client-secret
   publicBaseUrl: "https://mikroview.example.com"
   allowedGroups: ["mikroview-admins"]
 ```
@@ -5134,7 +5298,9 @@ at startup) rather than affecting local login in any way.
 1. **Applications → Providers → Create**, type **OAuth2/OpenID
    Provider**.
    - **Client type**: Confidential.
-   - **Redirect URIs**: strict match, `https://<publicBaseUrl>/api/auth/oidc/callback`.
+   - **Redirect URIs**: strict match, your `publicBaseUrl` followed by `/api/auth/oidc/callback` (for
+     `https://mikroview.example.com` that is
+     `https://mikroview.example.com/api/auth/oidc/callback`).
    - **Signing Key**: pick a certificate (Authentik ships a self-signed
      one out of the box) -- **do not leave this unset**. Authentik's
      `id_token_signing_alg_values_supported` in its discovery document
@@ -5398,12 +5564,15 @@ publicUrl: "https://mikroview.home.lan:8443"
 ```
 
 Left unset -- the default -- MikroView starts and runs exactly as it
-always has; passkeys are simply unavailable. Most problems here are a
+always has; passkeys are simply unavailable. They are also unavailable when
+the host is not a full domain name: `https://nas` does not work,
+`https://nas.home.lan` does. The log then says `passkeys off: host-refused`
+with the reason. Most problems here are a
 warning, not a startup refusal: a security monitor that will not boot
 has cost you all visibility, which is worse than one login method
 staying off. The one exception is an install where an account already
-holds a passkey: if `publicUrl` is unset, an IP address, or anything
-other than `https://` (aside from `http://localhost`), MikroView
+holds a passkey: if `publicUrl` is unset, an IP address, not a full domain
+name, or anything other than `https://` (aside from `http://localhost`), MikroView
 refuses to start rather than boot with that passkey silently unable to
 sign anyone in, since the account would otherwise lose its second
 factor without warning. It logs:
@@ -5414,6 +5583,10 @@ passkey -- set publicUrl in the configuration to the https address
 people reach MikroView on, or run `mikroview -clear-second-factor
 <username>` for each affected account to remove them
 ```
+
+When `publicUrl` is a single word such as `https://nas`, the line asks for
+"an https address with a full domain name, such as
+https://mikroview.example.com" instead.
 
 An install where nobody has registered a passkey yet still only gets
 the warning. See [CFG-0100](#cfg-0100) through [CFG-0104](#cfg-0104)
@@ -5511,7 +5684,8 @@ Override individual scalar settings without a mounted file:
 | `MIKROVIEW_PUBLIC_URL` | `publicUrl` (see [Public URL](#public-url-publicurl-optional-for-passkeys)) -- not `MV_PUBLIC_URL`, the name issue #1250 first proposed; every env var in this codebase is `MIKROVIEW_*` |
 | `MIKROVIEW_OIDC_ISSUER_URL` | `oidc.issuerUrl` (see [Single sign-on](#single-sign-on-oidcsso)) |
 | `MIKROVIEW_OIDC_CLIENT_ID` | `oidc.clientId` |
-| `MIKROVIEW_OIDC_CLIENT_SECRET` | `oidc.clientSecret` |
+| `MIKROVIEW_OIDC_CLIENT_SECRET_FILE` | `oidc.clientSecretFile` (see [Secrets in files](#secrets-in-files)) |
+| `MIKROVIEW_OIDC_CLIENT_SECRET` | `oidc.clientSecret` -- the plain value; use the file |
 | `MIKROVIEW_OIDC_PUBLIC_BASE_URL` | `oidc.publicBaseUrl` |
 | `MIKROVIEW_OIDC_SCOPES` | `oidc.scopes` (comma-separated) |
 | `MIKROVIEW_AUTH_SESSION_MAX_LIFETIME` | `auth.sessionMaxLifetime` |
@@ -5524,11 +5698,13 @@ Override individual scalar settings without a mounted file:
 | `MIKROVIEW_NOTIFY_SMTP_HOST` | `notify.smtp.host` |
 | `MIKROVIEW_NOTIFY_SMTP_PORT` | `notify.smtp.port` |
 | `MIKROVIEW_NOTIFY_SMTP_USERNAME` | `notify.smtp.username` |
-| `MIKROVIEW_NOTIFY_SMTP_PASSWORD` | `notify.smtp.password` |
+| `MIKROVIEW_NOTIFY_SMTP_PASSWORD_FILE` | `notify.smtp.passwordFile` (see [Secrets in files](#secrets-in-files)) |
+| `MIKROVIEW_NOTIFY_SMTP_PASSWORD` | `notify.smtp.password` -- the plain value; use the file |
 | `MIKROVIEW_NOTIFY_SMTP_TLS_MODE` | `notify.smtp.tlsMode` |
 | `MIKROVIEW_NOTIFY_SMTP_FROM` | `notify.smtp.from` |
 | `MIKROVIEW_NOTIFY_SMTP_TO` | `notify.smtp.to` (comma-separated) |
-| `MIKROVIEW_NOTIFY_PUSHOVER_TOKEN` | `notify.pushover.token` |
+| `MIKROVIEW_NOTIFY_PUSHOVER_TOKEN_FILE` | `notify.pushover.tokenFile` (see [Secrets in files](#secrets-in-files)) |
+| `MIKROVIEW_NOTIFY_PUSHOVER_TOKEN` | `notify.pushover.token` -- the plain value; use the file |
 | `MIKROVIEW_NOTIFY_PUSHOVER_USER` | `notify.pushover.user` |
 | `MIKROVIEW_DEVICE_MAC_STORE_PATH` | `deviceMac.storePath` (see [New-device detection](#new-device-detection-optional-on-by-default)) |
 | `MIKROVIEW_NOTIFY_WEBHOOK_URL` | `notify.webhook.url` |
@@ -5609,10 +5785,17 @@ command-line arguments are visible to every process on the box and to
 ```sh
 umask 077
 echo 'postgres://mikroview:PASSWORD@db.internal:5432/mikroview?sslmode=verify-full' \
-  > /etc/mikroview/postgres-dsn
+  > mikroview/postgres-dsn
 ```
 
-Then point MikroView at it:
+Run that on the host, in the folder that holds `docker-compose.yml`, so the
+file lands in your `mikroview/` folder. Compose mounts that folder read-only
+at `/etc/mikroview` inside the container, so the container sees the file as
+`/etc/mikroview/postgres-dsn`. If the file is not owned by uid 1000, hand it
+over as [Files you mount into the
+container](#files-you-mount-into-the-container) describes.
+
+Then point MikroView at it. The path below is the path inside the container:
 
 ```yaml
 postgres:
@@ -5644,8 +5827,8 @@ ERROR storage │ postgres: reading DSN file /etc/mikroview/postgres-dsn: permis
 Keep the tight mode and hand it to that user:
 
 ```sh
-sudo chown 1000:1000 postgres-dsn
-chmod 600 postgres-dsn
+sudo chown 1000:1000 mikroview/postgres-dsn
+sudo chmod 600 mikroview/postgres-dsn
 ```
 
 (Found by the containerised end-to-end harness in #273 — following these
@@ -5694,7 +5877,7 @@ storage │ migrated /var/lib/mikroview/users.json (362 bytes) into
           worked
 ```
 
-Three things worth knowing:
+Things worth knowing:
 
 - **This is a one-way door.** Once MikroView has started with Postgres
   configured, it records that, and removing `dsnFile` later will *not*

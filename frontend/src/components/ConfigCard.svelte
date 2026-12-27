@@ -142,8 +142,8 @@
   }
 
   .oghint {
-    margin: 2px 0 0;
-    font-size: 11.5px;
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-115);
     font-style: italic;
     color: var(--fg-dim);
     line-height: 1.5;
@@ -153,13 +153,13 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 14px;
-    padding: 7px 0;
-    font-size: 12px;
+    gap: var(--space-14);
+    padding: var(--space-7) 0;
+    font-size: var(--text-120);
   }
 
   .orow + .orow {
-    margin-top: 3px;
+    margin-top: var(--space-3);
   }
 
   .orow > span:first-child {

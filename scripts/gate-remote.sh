@@ -196,7 +196,7 @@ if mkdir ~/gate-lock 2>/dev/null; then
   exit 0
 fi
 existing=$(cat ~/gate-lock/owner 2>/dev/null || echo "(no owner file)")
-if [ -n "$(find ~/gate-lock -maxdepth 0 -mmin +15 2>/dev/null)" ] && ! docker ps --format "{{.Names}}" | grep -qx mv-gate-run; then
+if [ -n "$(find ~/gate-lock -maxdepth 0 -mmin +15 2>/dev/null)" ] && ! docker ps --format "{{.Names}}" | grep -x mv-gate-run >/dev/null; then
   echo "==> gate-lock is older than 15 minutes and no mv-gate-run container is running -- treating it as abandoned" >&2
   echo "==> previous owner: $existing" >&2
   rm -rf ~/gate-lock

@@ -167,3 +167,43 @@ describe('MetricsRegister episode-count annotations', () => {
     expect(svgHeight).toBeGreaterThan(rowBasedHeight)
   })
 })
+
+// #1717: the group heading starts at flagsX0 and has only the flag
+// columns' own width (plus the right margin) to run in, so a heading wider
+// than that was cut off at the drawing's edge ("FLAG EPISOD"). jsdom has no
+// text layout, so the heading's width is estimated, deliberately on the
+// wide side: bold capitals at 0.75em (wider than any common sans
+// face's average capital) plus the 0.16em letter-spacing the style adds
+// after every character. Sized at 11px, not this step's own 9px, because
+// a theme may lift its smallest words that far. A pass here means a
+// browser's heading fits too.
+describe('MetricsRegister FLAG EPISODES heading (#1717)', () => {
+  const GROUP_FONT_PX = 11
+  const GROUP_CAP_EM = 0.75
+  const GROUP_TRACKING_EM = 0.16
+  const headingWidth = (text: string) => text.length * GROUP_FONT_PX * (GROUP_CAP_EM + GROUP_TRACKING_EM)
+
+  const FLAG_TYPES = Object.keys(FLAG_TYPE_SHORT_LABELS)
+
+  function heading(flagColumns: number) {
+    const byType = Object.fromEntries(FLAG_TYPES.slice(0, flagColumns).map((t) => [t, 2]))
+    const hour = buildHour(
+      [{ time: minute(0), byAction: { accept: 400 } }],
+      flagColumns === 0 ? [] : [{ time: minute(0), byType }],
+    )
+    const { container } = render(MetricsRegister, { hour, cursor: -1, onselect: () => {} })
+    const text = Array.from(container.querySelectorAll('text.group')).find((t) => t.textContent === 'FLAG EPISODES')
+    return { text, svgWidth: Number(container.querySelector('svg')?.getAttribute('width')) }
+  }
+
+  it.each([1, 2, 3, 6])('ends inside the drawing with %i flag column(s), words intact', (cols) => {
+    const { text, svgWidth } = heading(cols)
+    expect(text).toBeTruthy()
+    const x0 = Number(text?.getAttribute('x'))
+    expect(x0 + headingWidth('FLAG EPISODES')).toBeLessThanOrEqual(svgWidth)
+  })
+
+  it('draws no heading at all when no flag column is drawn', () => {
+    expect(heading(0).text).toBeUndefined()
+  })
+})

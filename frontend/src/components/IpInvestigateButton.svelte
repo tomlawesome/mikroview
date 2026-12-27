@@ -35,14 +35,14 @@
     justify-content: center;
     padding: 0;
     font-family: var(--font-sans);
-    font-size: 10px;
+    font-size: var(--text-100);
     font-weight: 700;
     font-style: italic;
     line-height: 1;
     color: var(--accent);
     background: transparent;
-    border: 1px solid var(--accent);
-    border-radius: 50%;
+    border: var(--stroke-1) solid var(--accent);
+    border-radius: var(--radius-circle);
     cursor: pointer;
   }
 

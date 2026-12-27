@@ -16,6 +16,7 @@
   import FailureLine from './FailureLine.svelte'
   import { tick, untrack } from 'svelte'
   import { restoreFocus } from '../lib/focusTrap'
+  import { pinchDistance, pinchMiddle, pinchScale, type PinchPoint } from '../lib/pinch'
   import { appState } from '../lib/state.svelte'
   import { useMinuteClock } from '../lib/minuteClock.svelte'
   import { dossierState } from '../lib/dossier.svelte'
@@ -45,6 +46,7 @@
     SREF,
     STAGE_H,
     STAGE_W,
+    STOPS,
     STOP_HEIGHT,
     VK,
     ZK,
@@ -130,6 +132,7 @@
     initialS,
     initialCentre,
     onCameraChange,
+    onStopChange,
     onStandChange,
   }: {
     stop: Stop
@@ -141,6 +144,10 @@
     initialS?: number
     initialCentre?: Pt
     onCameraChange?: (s: number, centre: Pt) => void
+    /** A pinch took the scale nearer another stop (#1813): the slider
+     * follows it. The stop prop changing to this is then not a request to
+     * move the camera to that stop's own height. */
+    onStopChange?: (stop: Stop) => void
     /** Which building (if any) the city currently stands on, so a
      * crossing back to the 2D side can open the same host's reach there
      * (#869) -- null when nothing is stood on. */
@@ -486,10 +493,20 @@
   // The height the move in progress is heading for; equals S when none
   // runs. A pan during a zoom keeps this, not the half-way S (#1625).
   let targetS = STOP_HEIGHT.city
+  // Where the running move will end; read only while `anim` is set.
+  let targetCentre: Pt = [0, 0]
   let centre = $state<Pt>([0, 0])
   let started = false
   let lastStop: Stop | null = null
   let anim: number | null = null
+  // The same fact as `anim !== null`, for the markup: data-camera on the
+  // city element says whether a camera move is running (#1624). Written
+  // only here and never read by the logic, so no effect follows the frames.
+  let cameraMoving = $state(false)
+  function setAnim(id: number | null) {
+    anim = id
+    cameraMoving = id !== null
+  }
   let svgEl: SVGSVGElement | undefined = $state()
 
   /** The height a stop's camera moves to: the city stop opens wide
@@ -552,8 +569,9 @@
   function moveCamera(toS: number, to: Pt) {
     const target = clampCentre(to, ground.bounds)
     targetS = toS
+    targetCentre = target
     if (anim !== null) cancelAnimationFrame(anim)
-    anim = null
+    setAnim(null)
     if (reducedMotion() || typeof requestAnimationFrame !== 'function') {
       S = toS
       centre = target
@@ -567,9 +585,9 @@
       const c = lerpCam(from, dest, t)
       S = c.S
       centre = [c.ox, c.oy]
-      anim = t < 1 ? requestAnimationFrame(step) : null
+      setAnim(t < 1 ? requestAnimationFrame(step) : null)
     }
-    anim = requestAnimationFrame(step)
+    setAnim(requestAnimationFrame(step))
   }
 
   $effect(() => {
@@ -594,6 +612,10 @@
       // surfacing lands on the position it actually saved rather than
       // wherever the prop drifted to meanwhile.
       if (stand) return
+      if (pinchStop === s) {
+        pinchStop = null
+        return
+      }
       if (!started) {
         started = true
         S = initialS ?? (s === 'city' ? cityFitS(g.townBounds) : STOP_HEIGHT[s])
@@ -775,7 +797,9 @@
     // stood before the first click, not to whichever subject you last
     // passed through.
     const savedS = stand ? stand.savedS : targetS
-    const savedCentre = stand ? stand.savedCentre : centre
+    // Mid-move, that is where the camera is heading, not the frame it
+    // happens to be on (#1756).
+    const savedCentre = stand ? stand.savedCentre : anim !== null ? targetCentre : centre
     stand = { ...subject, savedS, savedCentre }
     // Standing clears the port filter, exactly as it does on the flat
     // map (#1018's own rule, kept here by #1055). Two answers layered on
@@ -802,6 +826,10 @@
     const { savedS, savedCentre } = stand
     stand = null
     composerOpen = false
+    // "Draft the rule" pinned its road; left pinned, no other road's card
+    // would open (#1534).
+    hoverRoad = null
+    pinnedRoad = null
     moveCamera(savedS, savedCentre)
   }
 
@@ -880,7 +908,7 @@
 
   /* ---------------- pan: drag, keys, minimap ---------------- */
 
-  let drag: { x: number; y: number; c: Pt; moved: boolean } | null = null
+  let drag: { id: number; x: number; y: number; c: Pt; moved: boolean } | null = null
   /** A drag ends with a click on whatever is under the pointer; that
    * click must not refocus and undo the pan. */
   let dragged = false
@@ -893,14 +921,123 @@
     return 1 / k
   }
 
+  // Two fingers zoom (#1813): the touch pointers being followed (at most
+  // two; a third is ignored) and the pinch they make. The pinch holds the
+  // scale and the ground point under the fingers' middle from when the
+  // second finger landed, so the camera is a function of where the
+  // fingers are now and a lift or a cancel leaves nothing to jump back to.
+  const touches = new Map<number, PinchPoint>()
+  let pinch: { a: number; b: number; d0: number; S0: number; at: Pt; captured: boolean } | null = null
+  /** A pinch happened in this gesture, so its clicks are not clicks. */
+  let pinched = false
+  /** The stop last reported to onStopChange for a pinch, so the stop
+   * effect does not take the camera back to that stop's own height. */
+  let pinchStop: Stop | null = null
+
+  /** The stop whose height the scale is nearest to. */
+  function nearestStop(s: number): Stop {
+    let best: Stop = 'city'
+    let bd = Infinity
+    for (const st of STOPS) {
+      const d = Math.abs(Math.log(s / stopS(st)))
+      if (d < bd) {
+        bd = d
+        best = st
+      }
+    }
+    return best
+  }
+
+  /** A client position as a stage offset from the stage's centre. */
+  function fromStageCentre(p: PinchPoint): Pt {
+    if (!svgEl) return [0, 0]
+    const r = svgEl.getBoundingClientRect()
+    const k = stageScale()
+    return [(p.x - (r.left + r.width / 2)) * k, (p.y - (r.top + r.height / 2)) * k]
+  }
+
+  function startPinch() {
+    const [a, b] = [...touches.keys()]
+    const pa = touches.get(a)!
+    const pb = touches.get(b)!
+    drag = null
+    pinched = true
+    // Stop where the camera is, rather than where it was going.
+    if (anim !== null) cancelAnimationFrame(anim)
+    setAnim(null)
+    targetS = S
+    targetCentre = centre
+    const m = fromStageCentre(pinchMiddle(pa, pb))
+    pinch = { a, b, d0: pinchDistance(pa, pb), S0: S, at: [centre[0] + m[0] / (IK * S), centre[1] + m[1] / (VK * S)], captured: false }
+  }
+
+  function movePinch(svg: Element) {
+    if (!pinch) return
+    const pa = touches.get(pinch.a)!
+    const pb = touches.get(pinch.b)!
+    const { scale, limited } = pinchScale(pinch.S0, pinch.d0, pinchDistance(pa, pb), cityFitS(ground.townBounds), STOP_HEIGHT.street)
+    // Pushing on at a limit does nothing, the middle's travel included.
+    if (limited && Math.abs(S - scale) < 1e-9) return
+    if (!pinch.captured) {
+      pinch.captured = true
+      // Late, as a drag does (see onPointerMove, #977).
+      for (const id of [pinch.a, pinch.b]) {
+        try {
+          svg.setPointerCapture(id)
+        } catch {
+          // the pointer is already gone; its own end event follows
+        }
+      }
+    }
+    const m = fromStageCentre(pinchMiddle(pa, pb))
+    S = targetS = scale
+    centre = targetCentre = clampCentre([pinch.at[0] - m[0] / (IK * scale), pinch.at[1] - m[1] / (VK * scale)], ground.bounds)
+    // The slider and the stop follow the scale, once the parent has said it listens.
+    if (onStopChange && !stand) {
+      const near = nearestStop(scale)
+      if (near !== (pinchStop ?? stop)) {
+        pinchStop = near
+        onStopChange(near)
+      }
+    }
+  }
+
   function onPointerDown(e: PointerEvent) {
     if (e.button !== 0) return
-    drag = { x: e.clientX, y: e.clientY, c: centre, moved: false }
+    if (e.pointerType === 'touch') {
+      // The first finger of a new gesture: one whose end never reached the
+      // map (what it touched was redrawn away) is not still down.
+      if (e.isPrimary) {
+        touches.clear()
+        pinch = null
+      }
+      if (touches.size >= 2) return
+      if (touches.size === 0) {
+        pinched = false
+        pinchStop = null
+      }
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    } else pinched = false
+    if (touches.size === 2) {
+      startPinch()
+      return
+    }
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, c: centre, moved: false }
     // Capture is taken lazily in onPointerMove, once a real drag is
     // under way -- not here. See the comment there for why (#977).
   }
   function onPointerMove(e: PointerEvent) {
-    if (!drag) return
+    if (e.pointerType === 'touch') {
+      const t = touches.get(e.pointerId)
+      if (!t) return
+      t.x = e.clientX
+      t.y = e.clientY
+      if (pinch) {
+        movePinch(e.currentTarget as Element)
+        return
+      }
+    }
+    if (!drag || drag.id !== e.pointerId) return
     const k = stageScale()
     const dx = (e.clientX - drag.x) * k
     const dy = (e.clientY - drag.y) * k
@@ -922,12 +1059,24 @@
     }
     if (!drag.moved) return
     if (anim !== null) cancelAnimationFrame(anim)
-    anim = null
+    setAnim(null)
     S = targetS
     centre = clampCentre([drag.c[0] - dx / (IK * S), drag.c[1] - dy / (VK * S)], ground.bounds)
   }
-  function onPointerUp() {
-    dragged = drag?.moved ?? false
+  /** A pointer is gone: lifted, cancelled, or its capture lost. */
+  function onPointerUp(e: PointerEvent) {
+    const id = e.pointerId
+    touches.delete(id)
+    if (pinch && (pinch.a === id || pinch.b === id)) {
+      pinch = null
+      dragged = true
+      // The finger that is left goes on panning from where it is.
+      const rest = touches.entries().next().value
+      if (rest) drag = { id: rest[0], x: rest[1].x, y: rest[1].y, c: centre, moved: false }
+      return
+    }
+    if (!drag || drag.id !== id) return
+    dragged = drag.moved || pinched
     drag = null
   }
   function onItemClick(f: Focus) {
@@ -2638,6 +2787,10 @@
    * explaining why (round 49's item 7, ratified as drawn). */
   let declareBoth = $state(true)
   let declareBusy = $state(false)
+  /** The last refused declare or undeclare on the open card, in the
+   * server's words (#1784). It belongs to that card as it stands: another
+   * boundary, a pin or a cancel clears it. */
+  let wallRefused = $state<{ action: 'declare' | 'undeclare'; said: string } | null>(null)
 
   const openWall = $derived(pinnedWall ?? hoverWall)
   const wallPinned = $derived(pinnedWall !== null)
@@ -2711,7 +2864,6 @@
     // Pinned, the card opens the declare form with whatever reason is
     // already on record, so an existing declaration is edited rather
     // than silently replaced by an empty one.
-    coverageState.error = null
     declareReason = wallCard?.declaration?.reason ?? ''
     declareBoth = true
   }
@@ -2725,11 +2877,30 @@
     return declareBoth ? dirs.map((x) => x.edgeKey) : dirs.slice(0, 1).map((x) => x.edgeKey)
   }
 
+  const wallCardKey = $derived(wallCard?.gate.key)
+  $effect(() => {
+    void wallCardKey
+    void wallPinned
+    wallRefused = null
+  })
+
+  /** The card may have moved to another boundary while this was saving;
+   * the refusal is not that one's. */
+  function noteRefusal(action: 'declare' | 'undeclare', key: string) {
+    if (wallCard?.gate.key === key) wallRefused = { action, said: coverageState.error ?? '' }
+  }
+
   async function submitDeclaration() {
-    if (!declareReason.trim() || declareBusy) return
+    const c = wallCard
+    if (!c || !declareReason.trim() || declareBusy) return
     declareBusy = true
+    wallRefused = null
     let ok = true
-    for (const key of declareKeys()) ok = (await coverageState.declare(key, declareReason.trim())) && ok
+    for (const key of declareKeys()) {
+      if (await coverageState.declare(key, declareReason.trim())) continue
+      ok = false
+      noteRefusal('declare', c.gate.key)
+    }
     declareBusy = false
     if (ok) pinnedWall = null
   }
@@ -2738,8 +2909,13 @@
     const c = wallCard
     if (!c || declareBusy) return
     declareBusy = true
+    wallRefused = null
     let ok = true
-    for (const dir of c.gate.directions) if (coverageState.byKey.has(dir.edgeKey)) ok = (await coverageState.undeclare(dir.edgeKey)) && ok
+    for (const dir of c.gate.directions) {
+      if (!coverageState.byKey.has(dir.edgeKey) || (await coverageState.undeclare(dir.edgeKey))) continue
+      ok = false
+      noteRefusal('undeclare', c.gate.key)
+    }
     declareBusy = false
     if (ok) pinnedWall = null
   }
@@ -3606,7 +3782,7 @@
   {/each}
 {/snippet}
 
-<div class="city" data-stop={effectiveStop} bind:this={cityEl}>
+<div class="city" data-stop={effectiveStop} data-camera={cameraMoving ? 'moving' : 'still'} bind:this={cityEl}>
   {#if !appState.initialLoadDone}<p class="first-load" role="status">Mapping the network…</p>{/if}
   <!-- The traced line's own crumb, plus its list (#1018 round 53, #1050
        round 56 A1) -- the same component Topography mounts, so the same
@@ -3624,6 +3800,11 @@
     onpointermove={onPointerMove}
     onpointerup={onPointerUp}
     onpointercancel={onPointerUp}
+    onlostpointercapture={(e) => {
+        // A child that held the touch implicitly lets go of it when the map
+        // captures it; that bubbles here and is not the pointer going.
+        if (e.target === e.currentTarget) onPointerUp(e)
+      }}
   >
     <CityDeviceDefs prefix={DEVICE_PREFIX} />
     <g transform={viewTransform}>
@@ -3917,7 +4098,7 @@
         {/each}
         {#each scene.portTallies as ch (ch.id)}
           <g transform="translate({ch.x} {ch.y})">
-            <rect x={R2(-ch.w / 2)} y="-9" width={ch.w} height="18" rx="9" fill="var(--city-label-fill)" fill-opacity="0.9" stroke="var(--hair)" />
+            <rect x={R2(-ch.w / 2)} y="-9" width={ch.w} height="18" rx="9" fill="var(--city-label-fill)" fill-opacity="0.9" stroke="var(--border)" />
             <text x="0" y="3.5" text-anchor="middle" class="chip-t">{ch.t}</text>
           </g>
         {/each}
@@ -4316,15 +4497,20 @@
             <input type="checkbox" bind:checked={declareBoth} />
             both directions
           </label>
-          {#if coverageState.error}
-            <FailureLine verb="load" thing="the coverage" said={coverageState.error} />
-          {/if}
           <div class="btns">
             <button type="button" class="go" disabled={declareBusy || !declareReason.trim()} onclick={submitDeclaration}>Declare</button>
             <button type="button" class="no" onclick={() => (pinnedWall = null)}>cancel</button>
             <span class="who">as {authState.username}</span>
           </div>
         </div>
+      {/if}
+
+      {#if wallRefused}
+        <FailureLine
+          verb={wallRefused.action}
+          thing={wallRefused.action === 'declare' ? 'this boundary quiet' : 'this boundary'}
+          said={wallRefused.said}
+        />
       {/if}
 
       <div class="acts">
@@ -4798,8 +4984,8 @@
     left: 0;
     z-index: 2;
     margin: 0;
-    padding: 8px 16px;
-    font-size: 12.5px;
+    padding: var(--space-8) var(--space-16);
+    font-size: var(--text-125);
     color: var(--fg-muted);
   }
 
@@ -4879,7 +5065,7 @@
      carries no style of its own -- what the mark looks like is the road
      ink and weight the building's paint already sets. */
   .halo {
-    animation: halo 1.6s ease-in-out infinite;
+    animation: halo 1.6s var(--ease-in-out) infinite;
   }
 
   @keyframes halo {
@@ -4903,12 +5089,12 @@
      does not animate; only the rim and the glow do, and neither ever
      moves the hue. */
   .mk-spike-rim {
-    animation: mk-spike-rim 2s ease-in-out infinite;
+    animation: mk-spike-rim 2s var(--ease-in-out) infinite;
   }
 
   .mk-spike-glow {
     filter: blur(3px);
-    animation: mk-spike-glow 2s ease-in-out infinite;
+    animation: mk-spike-glow 2s var(--ease-in-out) infinite;
   }
 
   @keyframes mk-spike-rim {
@@ -4936,16 +5122,16 @@
   }
 
   .p-name {
-    font: 600 12.5px var(--font-sans);
+    font: 600 var(--text-125) var(--font-sans);
     fill: var(--fg);
   }
 
   .p-name.small {
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
 
   .p-cidr {
-    font: 10px var(--font-mono);
+    font: var(--text-100) var(--font-mono);
     fill: var(--fg-dim);
   }
 
@@ -4989,12 +5175,12 @@
     right: 20px;
     bottom: 32px;
     width: 288px;
-    padding: 9px 12px;
+    padding: var(--space-9) var(--space-12);
     background: var(--city-popover-bg);
-    border: 1px solid var(--hair-2);
-    border-radius: 10px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-10);
     box-shadow: 0 10px 30px var(--shadow-card);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-muted);
     /* A card is as tall as what it has to say, up to the stage (#1138):
        a road with 80 off-baseline lines drew a card 6373px tall, which
@@ -5025,29 +5211,29 @@
   .bc-t {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .bc-t .n {
-    font: 650 13.5px var(--font-sans);
+    font: 650 var(--text-135) var(--font-sans);
     color: var(--fg);
     flex: 1;
   }
 
   .bc-t .n small {
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-dim);
-    margin-left: 6px;
+    margin-left: var(--space-6);
   }
 
   .bcard .pin {
     width: 20px;
     height: 20px;
-    border-radius: 50%;
-    border: 1px solid var(--hair-2);
+    border-radius: var(--radius-circle);
+    border: var(--stroke-1) solid var(--hair-2);
     background: transparent;
     color: var(--fg-dim);
-    font: 11px var(--font-sans);
+    font: var(--text-110) var(--font-sans);
     line-height: 1;
     cursor: pointer;
     align-self: flex-start;
@@ -5060,7 +5246,7 @@
   }
 
   .bcard .s {
-    margin-top: 3px;
+    margin-top: var(--space-3);
     color: var(--fg-dim);
   }
 
@@ -5095,7 +5281,7 @@
   }
 
   .bcard .s.totals {
-    margin-top: 6px;
+    margin-top: var(--space-6);
   }
 
   .bcard .s.totals b {
@@ -5109,9 +5295,9 @@
     display: inline-block;
     width: 22px;
     height: 3px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     vertical-align: middle;
-    margin-right: 6px;
+    margin-right: var(--space-6);
   }
 
   .bcard .sw.dark {
@@ -5152,24 +5338,24 @@
   .bcard table.off,
   .bcard table.ports {
     width: 100%;
-    margin-top: 6px;
+    margin-top: var(--space-6);
     border-collapse: collapse;
-    font: 10px/1.5 var(--font-mono);
+    font: var(--text-100)/1.5 var(--font-mono);
   }
 
   .bcard table.off th,
   .bcard table.ports th {
-    padding: 2px 4px 2px 0;
-    border-bottom: 1px solid var(--hair);
+    padding: var(--space-2) var(--space-4) var(--space-2) 0;
+    border-bottom: var(--stroke-1) solid var(--border);
     color: var(--fg-dim);
     font-weight: 600;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-04);
     text-align: left;
   }
 
   .bcard table.off td,
   .bcard table.ports td {
-    padding: 3px 4px 3px 0;
+    padding: var(--space-3) var(--space-4) var(--space-3) 0;
     color: var(--fg);
     vertical-align: top;
   }
@@ -5202,12 +5388,12 @@
   .bcard table.off tr.why td {
     padding-top: 0;
     color: var(--fg-dim);
-    font: 10px/1.4 var(--font-sans);
+    font: var(--text-100)/1.4 var(--font-sans);
   }
 
   .bcard table.off tr.actrow td,
   .bcard table.off tr.formrow td {
-    padding: 2px 0 8px;
+    padding: var(--space-2) 0 var(--space-8);
   }
 
   .bcard .linkact {
@@ -5215,7 +5401,7 @@
     border: 0;
     background: none;
     color: var(--accent);
-    font: 10px var(--font-sans);
+    font: var(--text-100) var(--font-sans);
     cursor: pointer;
   }
 
@@ -5228,9 +5414,9 @@
      it happens to sit under. Dim rather than accent: it is the
      deliberate one, never the one the eye lands on first. */
   .bcard .allof {
-    margin-top: 6px;
-    padding-top: 6px;
-    border-top: 1px solid var(--hair);
+    margin-top: var(--space-6);
+    padding-top: var(--space-6);
+    border-top: var(--stroke-1) solid var(--border);
   }
 
   .bcard .linkact.all {
@@ -5254,19 +5440,19 @@
   }
 
   .bcard .quote {
-    margin: 5px 0 0;
-    padding: 5px 8px;
-    border-left: 2px solid var(--hair-2);
+    margin: var(--space-5) 0 0;
+    padding: var(--space-5) var(--space-8);
+    border-left: var(--stroke-2) solid var(--hair-2);
     color: var(--fg);
-    font: italic 11px var(--font-sans);
+    font: italic var(--text-110) var(--font-sans);
   }
 
   .bcard .acts {
     display: flex;
-    gap: 12px;
-    margin-top: 8px;
-    padding-top: 7px;
-    border-top: 1px solid var(--hair);
+    gap: var(--space-12);
+    margin-top: var(--space-8);
+    padding-top: var(--space-7);
+    border-top: var(--stroke-1) solid var(--border);
     flex-wrap: wrap;
   }
 
@@ -5275,7 +5461,7 @@
     border: 0;
     padding: 0;
     color: var(--accent);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     cursor: pointer;
   }
 
@@ -5298,25 +5484,25 @@
      city painting its Declare button `var(--raised)`, a token this app
      never defines. Keep the two blocks in step. */
   .bcard .form {
-    margin-top: 7px;
+    margin-top: var(--space-7);
   }
 
   .bcard .form label {
     display: block;
-    margin-bottom: 3px;
-    font: 600 9px var(--font-mono);
-    letter-spacing: 0.1em;
+    margin-bottom: var(--space-3);
+    font: 600 var(--text-90) var(--font-mono);
+    letter-spacing: var(--tracking-10);
     color: var(--fg-dim);
   }
 
   .bcard .form input {
     width: 100%;
-    padding: 5px 8px;
+    padding: var(--space-5) var(--space-8);
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-6);
     color: var(--fg);
-    font: 11px var(--font-sans);
+    font: var(--text-110) var(--font-sans);
     outline: none;
   }
 
@@ -5327,9 +5513,9 @@
   .bcard .form label.both {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin-top: 7px;
-    letter-spacing: 0.04em;
+    gap: var(--space-6);
+    margin-top: var(--space-7);
+    letter-spacing: var(--tracking-04);
     color: var(--fg-muted);
   }
 
@@ -5340,18 +5526,18 @@
 
   .bcard .form .btns {
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
     align-items: center;
-    margin-top: 7px;
+    margin-top: var(--space-7);
   }
 
   .bcard .form .go {
-    padding: 4px 12px;
-    border-radius: 999px;
-    border: 1px solid var(--border);
+    padding: var(--space-4) var(--space-12);
+    border-radius: var(--radius-pill);
+    border: var(--stroke-1) solid var(--border);
     background: var(--bg-elevated);
     color: var(--fg);
-    font: 600 10.5px var(--font-mono);
+    font: 600 var(--text-105) var(--font-mono);
     cursor: pointer;
   }
 
@@ -5369,7 +5555,7 @@
     background: none;
     padding: 0;
     color: var(--fg-dim);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     cursor: pointer;
   }
 
@@ -5382,17 +5568,17 @@
   /* The plaque's dim second line. The coverage words that used to sit
      here went with round 49 (#1016): the wall is the statement. */
   .p-note {
-    font: 9.5px var(--font-mono);
+    font: var(--text-95) var(--font-mono);
     fill: var(--fg-dim);
   }
 
   .chip-t {
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     fill: var(--fg-muted);
   }
 
   .drop-t {
-    font: 600 9.5px var(--font-mono);
+    font: 600 var(--text-95) var(--font-mono);
     fill: var(--drop);
   }
 
@@ -5403,7 +5589,7 @@
      painted-over stroke, so a door standing over a road stays readable
      where the road runs under its words. */
   .door-t {
-    font: 600 9.5px var(--font-mono);
+    font: 600 var(--text-95) var(--font-mono);
     fill: var(--fg-dim);
   }
 
@@ -5417,7 +5603,7 @@
 
   /* Nothing seen: one line under the city, not an empty state. */
   .note-t {
-    font: 11px var(--font-mono);
+    font: var(--text-110) var(--font-mono);
     fill: var(--fg-dim);
   }
 
@@ -5448,7 +5634,7 @@
   }
 
   .ghost-t {
-    font: italic 9.5px var(--font-mono);
+    font: italic var(--text-95) var(--font-mono);
     fill: var(--fg-dim);
   }
 
@@ -5460,7 +5646,7 @@
 
   /* The router's own decision, beside wherever it was made. */
   .chip-verdict {
-    font: 700 10.5px var(--font-mono);
+    font: 700 var(--text-105) var(--font-mono);
     fill: var(--accept);
   }
 
@@ -5469,12 +5655,12 @@
   }
 
   .st-name {
-    font: 600 13px var(--font-sans);
+    font: 600 var(--text-130) var(--font-sans);
     fill: var(--fg);
   }
 
   .st-ip {
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     fill: var(--fg-muted);
   }
 
@@ -5505,14 +5691,14 @@
   }
 
   .boro-t {
-    font: 600 10px var(--font-mono);
+    font: 600 var(--text-100) var(--font-mono);
     fill: var(--fg-dim);
-    letter-spacing: 0.16em;
+    letter-spacing: var(--tracking-16);
   }
 
   .flow {
     stroke-dasharray: 7 11;
-    animation: flow 1.5s linear infinite;
+    animation: flow 1.5s var(--ease-linear) infinite;
   }
 
   /* Standing on a building (#868): a strand's own direction reverses
@@ -5532,7 +5718,7 @@
    * -- the owner's verdict on the mockup's dashed "current" lines was
    * that they made the river read as a road. */
   .ripple {
-    animation: ripple-drift 15s ease-in-out infinite alternate;
+    animation: ripple-drift 15s var(--ease-in-out) infinite alternate;
   }
 
   @keyframes ripple-drift {
@@ -5542,7 +5728,7 @@
   }
 
   .lamp {
-    animation: lamp 3.4s ease-in-out infinite;
+    animation: lamp 3.4s var(--ease-in-out) infinite;
   }
 
   @keyframes lamp {
@@ -5561,19 +5747,19 @@
     left: 20px;
     top: 58px;
     width: 282px;
-    padding: 8px 9px 7px;
+    padding: var(--space-8) var(--space-9) var(--space-7);
     background: var(--bg-veil);
-    border: 1px solid var(--hair-2);
+    border: var(--stroke-1) solid var(--hair-2);
     border-radius: 9px;
     backdrop-filter: blur(7px);
     box-sizing: border-box;
   }
 
   .mini h4 {
-    font: 600 9px var(--font-mono);
-    letter-spacing: 0.14em;
+    font: 600 var(--text-90) var(--font-mono);
+    letter-spacing: var(--tracking-14);
     color: var(--fg-dim);
-    margin: 0 0 5px;
+    margin: 0 0 var(--space-5);
   }
 
   .mini .look {
@@ -5587,7 +5773,7 @@
   }
 
   .mini .look:focus-visible {
-    outline: 1px solid var(--accent);
+    outline: var(--stroke-1) solid var(--accent);
     outline-offset: 2px;
   }
 
@@ -5596,9 +5782,9 @@
   }
 
   .mini .mk {
-    font: 9px var(--font-mono);
+    font: var(--text-90) var(--font-mono);
     color: var(--fg-dim);
-    margin-top: 5px;
+    margin-top: var(--space-5);
     display: flex;
     justify-content: space-between;
   }
@@ -5606,11 +5792,11 @@
   /* The metaphor key (#1159), under the minimap's own footer line and
      in the same dim mono the panel already uses. */
   .mini .key {
-    font: 9px var(--font-mono);
+    font: var(--text-90) var(--font-mono);
     color: var(--fg-dim);
-    margin-top: 4px;
-    padding-top: 4px;
-    border-top: 1px solid var(--hair-2);
+    margin-top: var(--space-4);
+    padding-top: var(--space-4);
+    border-top: var(--stroke-1) solid var(--hair-2);
   }
 
   /* District names on the minimap (#978): the app's own 8px legibility
@@ -5631,26 +5817,26 @@
     left: 50%;
     transform: translateX(-50%);
     display: flex;
-    gap: 11px;
+    gap: var(--space-11);
     align-items: center;
-    padding: 6px 14px;
+    padding: var(--space-6) var(--space-14);
     background: var(--bg-veil);
-    border: 1px solid var(--hair-2);
-    border-radius: 999px;
+    border: var(--stroke-1) solid var(--hair-2);
+    border-radius: var(--radius-pill);
     backdrop-filter: blur(7px);
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-dim);
     white-space: nowrap;
     cursor: pointer;
   }
 
   .crumb:focus-visible {
-    outline: 1px solid var(--accent);
+    outline: var(--stroke-1) solid var(--accent);
     outline-offset: 2px;
   }
 
   .crumb > b {
-    font: 650 12.5px var(--font-sans);
+    font: 650 var(--text-125) var(--font-sans);
     color: var(--fg);
   }
 
@@ -5679,42 +5865,42 @@
     left: 20px;
     bottom: 32px;
     width: 300px;
-    padding: 10px 13px 9px;
+    padding: var(--space-10) var(--space-13) var(--space-9);
     background: var(--alarm-card-bg);
-    border: 1px solid var(--alarm-card-border);
+    border: var(--stroke-1) solid var(--alarm-card-border);
     border-radius: 11px;
     box-shadow: 0 14px 34px var(--shadow-lift);
   }
 
   .composer .cm-h {
-    font: 600 11.5px var(--font-sans);
+    font: 600 var(--text-115) var(--font-sans);
     color: var(--fg);
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: var(--space-7);
   }
 
   .composer .cm-h .dot {
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     background: var(--alarm);
     flex: none;
   }
 
   .composer .cm-b {
-    font: 10.5px var(--font-mono);
+    font: var(--text-105) var(--font-mono);
     color: var(--fg-muted);
-    margin: 4px 0 7px;
+    margin: var(--space-4) 0 var(--space-7);
   }
 
   .composer .cm-code {
-    font: 10px/1.55 var(--font-mono);
+    font: var(--text-100)/1.55 var(--font-mono);
     color: var(--accept);
     background: var(--city-label-fill);
-    border: 1px solid var(--hair);
-    border-radius: 7px;
-    padding: 7px 9px;
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-7);
+    padding: var(--space-7) var(--space-9);
     /* Wraps within the composer's fixed 300px width, the same as the 2D
      * composer's own .cmd (Topography.svelte) -- a printed command line
      * routinely runs past 300px, and overflow-x:auto here (the previous
@@ -5725,10 +5911,10 @@
   }
 
   .composer .cm-f {
-    font: 9.5px var(--font-mono);
+    font: var(--text-95) var(--font-mono);
     color: var(--fg-dim);
-    margin-top: 7px;
-    letter-spacing: 0.06em;
+    margin-top: var(--space-7);
+    letter-spacing: var(--tracking-06);
   }
 
   @media (prefers-reduced-motion: reduce) {

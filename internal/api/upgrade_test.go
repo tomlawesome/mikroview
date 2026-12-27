@@ -5,6 +5,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -149,12 +150,12 @@ func TestUpgradeRouterCountReflectsLoggingLeftovers(t *testing.T) {
 	s.Setup.NoteUpgrade("v0.4.0", "v0.5.0", time.Now())
 	s.Devices.Ensure("core", time.Now())
 
-	body := `{"kind":"logging","page":1,"pages":1,"routerosVersion":"7.16.1","wizardVersion":8,
+	body := fmt.Sprintf(`{"kind":"logging","page":1,"pages":1,"routerosVersion":"7.16.1","wizardVersion":%d,
  "records":[
   {"type":"action","name":"memory","target":"remote","remote":"10.0.0.5","remotePort":"6514","srcAddress":"192.168.254.1","remoteProtocol":"tls","remoteLogFormat":"syslog"},
   {"type":"action","name":"mikroview","target":"remote","remote":"10.0.0.5","remotePort":"6514","srcAddress":"0.0.0.0","remoteProtocol":"tls","remoteLogFormat":"syslog","checkCertificate":"yes"},
   {"type":"rule","topics":"firewall,info","action":"mikroview","disabled":"no"}
- ]}`
+ ]}`, routeros.WizardVersion)
 	noteReportBody(t, s, "core", body)
 
 	ts := httptest.NewServer(s.Routes())
@@ -236,9 +237,9 @@ func TestUpgradeAcknowledgeWithNothingToAcknowledgeIsAConflict(t *testing.T) {
 // v0.6.0 audit finding (#1267): the comment above the "nothing to
 // acknowledge" branch called the 409 "not an error" and claimed the
 // caller gets "the same 'nothing to show' answer a GET would give" --
-// but the code right below writes http.Error with 409 Conflict, a
-// different status and a different body shape (a plain-text message,
-// not upgradeResponse's JSON) than the 200 a GET actually returns
+// but the code right below writes writeProblem with 409 Conflict, a
+// different status and a different body shape (an application/problem+json
+// document, not upgradeResponse's JSON) than the 200 a GET actually returns
 // (TestUpgradeAcknowledgeWithNothingToAcknowledgeIsAConflict pins the
 // real response). The 409 is the right call -- a genuine conflict, not
 // a caller mistake, and the frontend already treats any non-2xx here

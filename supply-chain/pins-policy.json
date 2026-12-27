@@ -13,7 +13,7 @@
     "Two kinds of pin live here, because that is what mikroview actually has:",
     "ciActions (GitHub Actions `uses:` lines, pinned to a 40-character commit",
     "SHA) and containerImages (the `FROM`/`image:` lines in the Dockerfile and",
-    ".gitlab-ci.yml, pinned to a tag plus an @sha256 digest since #1615; the",
+    ".gitlab-ci.yml and the file it includes, ci/chunks-jobs.yml, pinned to a tag plus an @sha256 digest since #1615; the",
     "Dockerfile and live-check.Dockerfile FROM lines stay on tags, per",
     "docs/decisions/base-images-on-tags.md, and the project's own live-check",
     "image has no fixed digest. This file records what is actually pinned).",
@@ -37,23 +37,12 @@
       "license": "MIT",
       "source": "https://github.com/actions/attest",
       "locations": [
+        ".github/workflows/live-check-image.yml",
         ".github/workflows/publish-from-gitlab.yml",
         ".github/workflows/release-on-tag.yml"
       ],
-      "reviewedOn": "2026-11-15",
-      "reviewBy": "2027-01-15"
-    },
-    {
-      "name": "actions/attest-build-provenance",
-      "commit": "4d101475d8b20a2381f78447822ac1eab6504dd8",
-      "version": "v4.2.2",
-      "license": "MIT",
-      "source": "https://github.com/actions/attest-build-provenance",
-      "locations": [
-        ".github/workflows/live-check-image.yml"
-      ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "actions/checkout",
@@ -63,6 +52,7 @@
       "source": "https://github.com/actions/checkout",
       "locations": [
         ".github/workflows/codeql.yml",
+        ".github/workflows/countersign.yml",
         ".github/workflows/live-check-image.yml",
         ".github/workflows/routeros-freshness.yml",
         ".github/workflows/pages.yml",
@@ -70,8 +60,8 @@
         ".github/workflows/publish-from-gitlab.yml",
         ".github/workflows/release-on-tag.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "actions/deploy-pages",
@@ -82,8 +72,8 @@
       "locations": [
         ".github/workflows/pages.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "actions/setup-go",
@@ -94,8 +84,8 @@
       "locations": [
         ".github/workflows/routeros-freshness.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "actions/download-artifact",
@@ -132,8 +122,8 @@
       "locations": [
         ".github/workflows/pages.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "docker/build-push-action",
@@ -144,8 +134,8 @@
       "locations": [
         ".github/workflows/live-check-image.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "docker/login-action",
@@ -159,8 +149,8 @@
         ".github/workflows/release-on-tag.yml",
         ".github/workflows/countersign.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "docker/metadata-action",
@@ -171,8 +161,8 @@
       "locations": [
         ".github/workflows/live-check-image.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "docker/setup-buildx-action",
@@ -185,32 +175,32 @@
         ".github/workflows/publish-from-gitlab.yml",
         ".github/workflows/release-on-tag.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "github/codeql-action/analyze",
-      "commit": "33d7b85da1a04171e211befe2c739303b9a4c066",
-      "version": "v4.39.3",
+      "commit": "536ab0cf61cdc964bbc218ac93b5274e7c297b2c",
+      "version": "v4.39.7",
       "license": "MIT",
       "source": "https://github.com/github/codeql-action",
       "locations": [
         ".github/workflows/codeql.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "github/codeql-action/init",
-      "commit": "33d7b85da1a04171e211befe2c739303b9a4c066",
-      "version": "v4.39.3",
+      "commit": "536ab0cf61cdc964bbc218ac93b5274e7c297b2c",
+      "version": "v4.39.7",
       "license": "MIT",
       "source": "https://github.com/github/codeql-action",
       "locations": [
         ".github/workflows/codeql.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "sigstore/cosign-installer",
@@ -224,8 +214,8 @@
         ".github/workflows/release-on-tag.yml",
         ".github/workflows/countersign.yml"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     }
   ],
   "containerImages": [
@@ -248,7 +238,8 @@
       "license": "BSD-3-Clause",
       "source": "https://github.com/docker-library/golang",
       "locations": [
-        ".gitlab-ci.yml"
+        ".gitlab-ci.yml",
+        "ci/chunks-jobs.yml"
       ],
       "reviewedOn": "2026-12-11",
       "reviewBy": "2027-02-11"
@@ -274,20 +265,20 @@
       "locations": [
         "Dockerfile"
       ],
-      "reviewedOn": "2026-09-10",
-      "reviewBy": "2026-11-10"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "Node.js (frontend build stage and the Alpine CI jobs, #1106, pinned by digest #1615)",
-      "reference": "node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f",
+      "reference": "node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33",
       "shipped": false,
       "license": "MIT",
       "source": "https://github.com/nodejs/docker-node",
       "locations": [
         ".gitlab-ci.yml"
       ],
-      "reviewedOn": "2026-12-02",
-      "reviewBy": "2027-02-02"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "Node.js (live-check base image and the Debian CI jobs, #1078, #1106)",
@@ -298,20 +289,20 @@
       "locations": [
         "live-check.Dockerfile"
       ],
-      "reviewedOn": "2026-09-10",
-      "reviewBy": "2026-11-10"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "Node.js (live-check base image and the Debian CI jobs, #1078, #1106, pinned by digest #1615)",
-      "reference": "node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d",
+      "reference": "node:26-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be",
       "shipped": false,
       "license": "MIT",
       "source": "https://github.com/nodejs/docker-node",
       "locations": [
         ".gitlab-ci.yml"
       ],
-      "reviewedOn": "2026-12-02",
-      "reviewBy": "2027-02-02"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "live-check gate image (this repository's own live-check.Dockerfile, built by gate:image into the project registry, #1004)",
@@ -435,15 +426,15 @@
     },
     {
       "name": "Distroless static runtime (production base image)",
-      "reference": "gcr.io/distroless/static-debian12:nonroot",
+      "reference": "gcr.io/distroless/static-debian13:nonroot",
       "shipped": true,
       "license": "Apache-2.0",
       "source": "https://github.com/GoogleContainerTools/distroless",
       "locations": [
         "Dockerfile"
       ],
-      "reviewedOn": "2026-09-05",
-      "reviewBy": "2026-11-05"
+      "reviewedOn": "2026-12-24",
+      "reviewBy": "2027-02-24"
     },
     {
       "name": "Docker-in-Docker daemon (CI service on the docker runner, #1457)",

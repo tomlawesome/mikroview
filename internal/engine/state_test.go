@@ -16,7 +16,8 @@ import (
 
 func flushForTest(t *testing.T, s *StateStore) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	// A hang guard only: 30 s costs nothing on a pass (#1739).
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := s.Flush(ctx); err != nil {
 		t.Fatalf("flushForTest: %v", err)
@@ -189,7 +190,7 @@ func TestStateStoreSetDoesNotBlockOnAStuckBackend(t *testing.T) {
 	}
 	defer func() {
 		b.Release()
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		s.Close(ctx)
 	}()
@@ -207,7 +208,7 @@ func TestStateStoreSetDoesNotBlockOnAStuckBackend(t *testing.T) {
 
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("Set/Snapshot blocked against a stalled backend -- the lock must never be held across a backend call")
 	}
 

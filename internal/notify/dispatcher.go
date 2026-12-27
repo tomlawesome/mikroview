@@ -74,6 +74,13 @@ func (d *Dispatcher) Run(ctx context.Context) {
 		case <-ticker.C:
 			batch = d.flush(batch)
 		case <-ctx.Done():
+			// Flags still queued go out with this last batch (#1786):
+			// select picks at random when both are ready. Only what is
+			// queued now is taken, so a steady stream of new flags
+			// cannot hold up the shutdown.
+			for n := len(d.pending); n > 0; n-- {
+				batch = append(batch, <-d.pending)
+			}
 			d.flush(batch)
 			return
 		}

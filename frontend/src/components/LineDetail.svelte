@@ -545,9 +545,9 @@
     max-height: 75vh;
     overflow-y: auto;
     background: var(--bg-elevated);
-    border-top: 1px solid var(--border);
-    border-radius: 16px 16px 0 0;
-    padding: 10px 18px calc(22px + env(safe-area-inset-bottom));
+    border-top: var(--stroke-1) solid var(--border);
+    border-radius: var(--radius-16) var(--radius-16) 0 0;
+    padding: var(--space-10) var(--space-18) calc(22px + env(safe-area-inset-bottom));
     box-shadow: 0 -20px 50px var(--shadow-popover);
     z-index: 31;
   }
@@ -555,41 +555,41 @@
   .handle {
     width: 36px;
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-2);
     background: var(--border);
-    margin: 0 auto 14px;
+    margin: 0 auto var(--space-14);
   }
 
   .header {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-10);
   }
 
   .time {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-dim);
   }
 
   .close {
     margin-left: auto;
     background: transparent;
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     color: var(--fg-muted);
-    border-radius: 5px;
+    border-radius: var(--radius-5);
     width: 28px;
     height: 28px;
-    font-size: 12px;
+    font-size: var(--text-120);
     /* 44px minimum touch target extends past the visible box via padding
        rather than growing the icon itself. */
-    padding: 8px;
+    padding: var(--space-8);
   }
 
   .title {
-    margin: 10px 0 14px;
+    margin: var(--space-10) 0 var(--space-14);
     font-family: var(--font-mono);
-    font-size: 15px;
+    font-size: var(--text-150);
     font-weight: 600;
     color: var(--fg);
     overflow-wrap: anywhere;
@@ -597,7 +597,7 @@
 
   .title .arrow {
     color: var(--fg-dim);
-    margin: 0 2px;
+    margin: 0 var(--space-2);
   }
 
   /* #438: the country flag in the summary title is now a click-to-filter
@@ -624,10 +624,10 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 12px;
-    padding: 9px 0;
-    border-bottom: 1px solid var(--border);
-    font-size: 13.5px;
+    gap: var(--space-12);
+    padding: var(--space-9) 0;
+    border-bottom: var(--stroke-1) solid var(--border);
+    font-size: var(--text-135);
     /* 44px minimum touch target for the tappable rows below. */
     min-height: 26px;
   }
@@ -647,7 +647,7 @@
   .v-group {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-6);
   }
 
   .v.accent {
@@ -667,27 +667,27 @@
     justify-content: center;
     padding: 0;
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: var(--text-130);
     font-weight: 700;
     font-style: italic;
     line-height: 1;
     color: var(--accent);
     background: transparent;
-    border: 1px solid var(--accent);
-    border-radius: 50%;
+    border: var(--stroke-1) solid var(--accent);
+    border-radius: var(--radius-circle);
   }
 
   .natsection {
-    padding: 10px 0 12px;
-    border-bottom: 1px solid var(--border);
-    font-size: 13px;
+    padding: var(--space-10) 0 var(--space-12);
+    border-bottom: var(--stroke-1) solid var(--border);
+    font-size: var(--text-130);
   }
 
   .natsection-header {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-bottom: 8px;
+    gap: var(--space-8);
+    margin-bottom: var(--space-8);
   }
 
   .natsection-title {
@@ -701,12 +701,12 @@
     flex: none;
     margin-left: auto;
     font-family: var(--font-mono);
-    font-size: 10px;
-    letter-spacing: 0.02em;
-    padding: 1px 6px;
-    border-radius: 4px;
+    font-size: var(--text-100);
+    letter-spacing: var(--tracking-02);
+    padding: var(--space-1) var(--space-6);
+    border-radius: var(--radius-4);
     color: var(--fg-muted);
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     white-space: nowrap;
   }
 
@@ -718,8 +718,8 @@
   button.v {
     background: none;
     border: none;
-    padding: 6px 0;
-    font-size: 13.5px;
+    padding: var(--space-6) 0;
+    font-size: var(--text-135);
   }
 
   button.v:hover,
@@ -732,15 +732,15 @@
   .line-detail {
     flex: none;
     width: 320px;
-    margin-left: 12px;
+    margin-left: var(--space-12);
     min-height: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
     border-radius: 18px;
-    animation: ld-fade 0.3s ease-out;
+    animation: ld-fade var(--motion-300) var(--ease-out);
   }
 
   .ld-in {
@@ -749,8 +749,8 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 12px 16px 16px;
+    gap: var(--space-14);
+    padding: var(--space-12) var(--space-16) var(--space-16);
     animation: ld-slide 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.15);
   }
 
@@ -776,13 +776,13 @@
   .ih {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-2);
     height: 26px;
   }
 
   .icap {
     flex: 1;
-    font-size: 11.5px;
+    font-size: var(--text-115);
     font-weight: 600;
     color: var(--fg-dim);
   }
@@ -792,7 +792,7 @@
     height: 26px;
     padding: 0;
     border: none;
-    border-radius: 7px;
+    border-radius: var(--radius-7);
     background: transparent;
     display: inline-flex;
     align-items: center;
@@ -822,7 +822,7 @@
   .iact b {
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: var(--space-9);
     font-size: 24px;
     line-height: 1.1;
     font-weight: 700;
@@ -834,7 +834,7 @@
     content: '';
     width: 10px;
     height: 10px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     background: var(--accent);
   }
 
@@ -844,9 +844,9 @@
 
   .iact .m {
     display: block;
-    margin-top: 5px;
+    margin-top: var(--space-5);
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     font-weight: 400;
     color: var(--fg-muted);
   }
@@ -854,9 +854,9 @@
   .iwhere {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: var(--space-7);
     margin-top: -4px;
-    font-size: 12.5px;
+    font-size: var(--text-125);
     font-weight: 500;
     color: var(--fg);
   }
@@ -869,7 +869,7 @@
   .ldot {
     width: 9px;
     height: 9px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     flex: none;
     background: var(--fg-dim);
   }
@@ -899,10 +899,10 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 12px 14px 12px 38px;
-    border-radius: 12px;
-    border: 1px solid var(--border);
+    gap: var(--space-10);
+    padding: var(--space-12) var(--space-14) var(--space-12) 38px;
+    border-radius: var(--radius-12);
+    border: var(--stroke-1) solid var(--border);
   }
 
   .route::before,
@@ -926,7 +926,7 @@
 
   .route.refused::after {
     background: none;
-    border-left: 2px dotted var(--fg-dim);
+    border-left: var(--stroke-2) dotted var(--fg-dim);
   }
 
   .rend {
@@ -934,25 +934,25 @@
     display: grid;
     grid-template-columns: 1fr auto;
     align-items: baseline;
-    row-gap: 1px;
+    row-gap: var(--space-1);
   }
 
   .rend b {
-    font-size: 14px;
+    font-size: var(--text-140);
     font-weight: 600;
     overflow-wrap: anywhere;
     color: var(--fg);
   }
 
   .rend small {
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
   }
 
   .rend .m {
     grid-column: 1 / -1;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--fg-muted);
   }
 
@@ -963,7 +963,7 @@
     top: 4px;
     width: 12px;
     height: 12px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     background: var(--lc);
   }
 
@@ -975,25 +975,25 @@
   .rmid {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     height: 20px;
-    font-size: 12px;
+    font-size: var(--text-120);
     font-weight: 500;
     color: var(--fg-muted);
   }
 
   .line-detail .rows {
     flex: none;
-    padding: 0 12px;
-    border-radius: 12px;
-    border: 1px solid var(--border);
+    padding: 0 var(--space-12);
+    border-radius: var(--radius-12);
+    border: var(--stroke-1) solid var(--border);
   }
 
   .line-detail .row {
     align-items: center;
     min-height: 31px;
     padding: 0;
-    font-size: 12.5px;
+    font-size: var(--text-125);
   }
 
   .line-detail .row:last-child {
@@ -1001,13 +1001,13 @@
   }
 
   .line-detail .k {
-    font-size: 12.5px;
+    font-size: var(--text-125);
     color: var(--fg-muted);
   }
 
   .line-detail button.v,
   .line-detail .v {
-    font-size: 12px;
+    font-size: var(--text-120);
   }
 
   .line-detail .v.nat {
@@ -1018,19 +1018,19 @@
   .iflags {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-6);
   }
 
   .iraw small,
   .iflags small {
-    font-size: 11.5px;
+    font-size: var(--text-115);
     font-weight: 600;
     color: var(--fg-dim);
   }
 
   .iraw code {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-115);
     line-height: 1.5;
     color: var(--fg-muted);
     overflow-wrap: anywhere;
@@ -1038,7 +1038,7 @@
 
   .iflags a {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-120);
     color: var(--alarm);
   }
 
@@ -1046,18 +1046,18 @@
     margin-top: auto;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .btn {
     height: 30px;
-    padding: 0 12px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
+    padding: 0 var(--space-12);
+    border-radius: var(--radius-8);
+    border: var(--stroke-1) solid var(--border);
     background: transparent;
     color: var(--fg);
     font: inherit;
-    font-size: 12.5px;
+    font-size: var(--text-125);
     cursor: pointer;
   }
 

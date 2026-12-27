@@ -37,6 +37,31 @@ printf 'mode: set\n%s/a.go:1.1,2.1 3 1\n' $m > "$work/s2.out"
 python3 "$merger" "$work/set.out" "$work/s1.out" "$work/s2.out"
 check_counted "$(tail -1 "$work/set.out")" "$m/a.go:1.1,2.1 3 1" "set mode stays 0 or 1"
 
+# #1775: the five Go chunks each write a profile for their own packages (two of
+# them, with the real program's counts as well), and coverage:go merges them.
+# The merge must hold the same packages, files and statement totals as one
+# `go test ./...` run, however many disjoint profiles it is given, in any order,
+# and a chunk with only a mode line (packages with no tests) changes nothing.
+whole="$work/whole.out"
+{ echo "mode: atomic"
+  for n in 1 2 3 4 5; do
+    printf '%s/p%d/a.go:1.1,2.1 %d %d\n%s/p%d/b.go:3.1,4.1 2 0\n' $m $n $n $((n % 2)) $m $n
+  done
+  printf '%s/p6/c.go:1.1,2.1 4 0\n' $m; } > "$whole"
+for n in 1 2 3 4 5; do
+  printf 'mode: atomic\n%s/p%d/a.go:1.1,2.1 %d %d\n%s/p%d/b.go:3.1,4.1 2 0\n' $m $n $n $((n % 2)) $m $n > "$work/chunk$n.out"
+done
+printf '%s/p6/c.go:1.1,2.1 4 0\n' $m >> "$work/chunk5.out"
+printf 'mode: atomic\n' > "$work/notests.out"
+python3 "$merger" "$work/chunks.out" "$work/chunk5.out" "$work/notests.out" "$work/chunk2.out" "$work/chunk1.out" "$work/chunk4.out" "$work/chunk3.out"
+summ() {  # packages, files, blocks, statements, covered statements
+  awk 'NR>1 { split($1, a, ":"); f[a[1]] = 1; d = a[1]; sub("/[^/]*$", "", d); p[d] = 1; b++; s += $2; if ($3 > 0) c += $2 }
+       END { print length(p), length(f), b, s, c+0 }' "$1"
+}
+check_counted "$(summ "$work/chunks.out")" "$(summ "$whole")" "disjoint chunk profiles: same packages, files and statements as one run"
+check_counted "$(sort "$work/chunks.out" | grep -v '^mode:')" "$(sort "$whole" | grep -v '^mode:')" "disjoint chunk profiles: every block of the one run, once"
+check_counted "$(head -1 "$work/chunks.out")" "mode: atomic" "disjoint chunk profiles: one mode line"
+
 expect_exit() {
   local want="$1" name="$2"; shift 2
   local got=0

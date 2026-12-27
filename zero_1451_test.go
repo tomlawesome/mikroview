@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // #1451: paths no other test reached.
@@ -58,6 +59,11 @@ func TestConfirmYesOnlyAcceptsAnExplicitYes(t *testing.T) {
 	}
 }
 
+// healthcheckHangGuard is what these tests give the healthcheck instead of
+// its real 3 s: they check the answer, not the speed, and a TLS handshake on
+// a busy machine can take longer than that.
+const healthcheckHangGuard = 60 * time.Second
+
 func healthcheckConfig(t *testing.T, yaml string) {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "config.yaml")
@@ -78,14 +84,14 @@ func TestRunHealthcheckReportsTheHealthEndpoint(t *testing.T) {
 	defer srv.Close()
 	healthcheckConfig(t, "tls:\n  enabled: false\nlisten:\n  http: \""+strings.TrimPrefix(srv.URL, "http://")+"\"\n")
 
-	if code := runHealthcheck(); code != 0 {
+	if code := runHealthcheck(healthcheckHangGuard); code != 0 {
 		t.Fatalf("healthy server: runHealthcheck() = %d, want 0", code)
 	}
 	if got, _ := path.Load().(string); got != "/api/healthz" {
 		t.Errorf("probed %q, want /api/healthz", got)
 	}
 	status.Store(http.StatusServiceUnavailable)
-	if code := runHealthcheck(); code != 1 {
+	if code := runHealthcheck(healthcheckHangGuard); code != 1 {
 		t.Errorf("503 from the server: runHealthcheck() = %d, want 1", code)
 	}
 }
@@ -96,7 +102,7 @@ func TestRunHealthcheckAcceptsItsOwnSelfSignedCertificate(t *testing.T) {
 	srv.StartTLS()
 	defer srv.Close()
 	healthcheckConfig(t, "tls:\n  enabled: true\nlisten:\n  http: \""+strings.TrimPrefix(srv.URL, "https://")+"\"\n")
-	if code := runHealthcheck(); code != 0 {
+	if code := runHealthcheck(healthcheckHangGuard); code != 0 {
 		t.Errorf("runHealthcheck() over self-signed TLS = %d, want 0", code)
 	}
 }
@@ -106,11 +112,11 @@ func TestRunHealthcheckFailsWhenNothingListensOrConfigIsBad(t *testing.T) {
 	addr := strings.TrimPrefix(srv.URL, "http://")
 	srv.Close() // the port is now closed
 	healthcheckConfig(t, "tls:\n  enabled: false\nlisten:\n  http: \""+addr+"\"\n")
-	if code := runHealthcheck(); code != 1 {
+	if code := runHealthcheck(healthcheckHangGuard); code != 1 {
 		t.Errorf("nothing listening: runHealthcheck() = %d, want 1", code)
 	}
 	t.Setenv("MIKROVIEW_CONFIG", filepath.Join(t.TempDir(), "absent.yaml"))
-	if code := runHealthcheck(); code != 1 {
+	if code := runHealthcheck(healthcheckHangGuard); code != 1 {
 		t.Errorf("unreadable config: runHealthcheck() = %d, want 1", code)
 	}
 }

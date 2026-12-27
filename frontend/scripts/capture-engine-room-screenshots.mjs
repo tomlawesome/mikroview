@@ -49,6 +49,7 @@ import path from 'path'
 import fs from 'fs'
 import crypto from 'crypto'
 import { completeSecondFactor } from './live-browser.mjs'
+import { captureBlanked } from './blank-secrets.mjs'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const URL_BASE = process.env.MV_URL
@@ -111,8 +112,9 @@ async function paddedClip(page, locator, margin = CLIP_MARGIN) {
   return { x, y, width: right - x, height: bottom - y }
 }
 
-const SHOTS = path.join(REPO, 'docs', 'screenshots')
-const BUILT = path.join(REPO, 'docs', 'design', 'screens', 'settings', 'round-2', 'built')
+// OUT_DIR=<dir> writes the images there instead.
+const SHOTS = process.env.OUT_DIR || path.join(REPO, 'docs', 'screenshots')
+const BUILT = process.env.OUT_DIR || path.join(REPO, 'docs', 'design', 'screens', 'settings', 'round-2', 'built')
 fs.mkdirSync(BUILT, { recursive: true })
 
 // A second account so the people door depicts what the documentation
@@ -236,12 +238,12 @@ async function signedInPage(scheme) {
 for (const scheme of ['light', 'dark']) {
   const { context, page } = await signedInPage(scheme)
 
-  await page.screenshot({ path: path.join(BUILT, `ac-s1-${scheme}.png`) })
+  await captureBlanked(page, { path: path.join(BUILT, `ac-s1-${scheme}.png`) })
   console.log(`captured built/ac-s1-${scheme}.png`)
 
   if (scheme === 'light') {
     const clip = await paddedClip(page, page.locator(PEOPLE))
-    await page.screenshot({ path: path.join(SHOTS, 'engine-room-people-door.png'), clip })
+    await captureBlanked(page, { path: path.join(SHOTS, 'engine-room-people-door.png'), clip })
     console.log('captured engine-room-people-door.png')
   }
 
@@ -252,7 +254,7 @@ for (const scheme of ['light', 'dark']) {
   await page.click('.olink:has-text("tune")')
   await page.waitForSelector('.bench .row')
   await page.waitForTimeout(400)
-  await page.screenshot({ path: path.join(BUILT, `ac-s2-${scheme}.png`) })
+  await captureBlanked(page, { path: path.join(BUILT, `ac-s2-${scheme}.png`) })
   console.log(`captured built/ac-s2-${scheme}.png`)
 
   await context.close()

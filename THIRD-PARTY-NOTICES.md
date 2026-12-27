@@ -1082,7 +1082,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### github.com/tomlawesome/gauntlet v0.4.8
+### github.com/tomlawesome/gauntlet v0.4.12
 
 <!-- LICENSE -->
 
@@ -1798,12 +1798,12 @@ bundler actually emitted into the shipped JavaScript and service worker.
 Build-time-only tooling (Vite, TypeScript, Playwright, Vitest) is
 deliberately absent -- none of it reaches the artefact.
 
-### @glass/engine 0.1.1 — SEE LICENSE IN LICENSE
+### @glass/engine 0.3.0 — SEE LICENSE IN LICENSE
 
 _This project's own package, under a proprietary licence: not open source, and
 not redistributable on open-source terms. Its licence travels with the package._
 
-### @glass/mikroview 0.1.1 — SEE LICENSE IN LICENSE
+### @glass/mikroview 0.3.0 — SEE LICENSE IN LICENSE
 
 _This project's own package, under a proprietary licence: not open source, and
 not redistributable on open-source terms. Its licence travels with the package._

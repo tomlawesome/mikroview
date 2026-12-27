@@ -36,23 +36,20 @@
 // were removed wholesale in #708, so a "light" capture would just be a
 // second copy of the same dark UI.
 //
-// Usage:
-//   eval "$(scripts/live-env.sh up)"   # MV_DEMO_DEVICES=1 MV_DEMO_BUILD=1, and
-//                                      # exports MV_SYSLOG_TLS_PORT -- feed's
-//                                      # --syslog-port default reads that, not
-//                                      # the old plaintext MV_SYSLOG_PORT (#1272)
-//   scripts/seed-demo.py push / entities / accounts, then feed &
-//     # `feed` now exits loudly (non-zero, "connection refused" x N on
-//     # stderr) if every router's connection keeps getting refused --
-//     # check it is still running before capturing, or the shots come
-//     # out of an empty instance and look plausible anyway
-//   cd frontend && node scripts/capture-release-screenshots.mjs   # while feed is still running
+// Usage, from the repo root, against a seeded demo:
+//   MV_BIND=127.0.0.1 scripts/demo-up.sh
+//   . <the "Capture env" file it names>   # MV_URL, MV_USER, MV_DIR and the rest
+//   # its feed must still be running (log in $MV_DIR/feed.log), or the shots
+//   # come out of an empty instance and look plausible anyway
+//   (cd frontend && node scripts/capture-release-screenshots.mjs)
+//   kill "$(cat "$MV_DIR/feed.pid")"
 //   scripts/live-env.sh down   (from the repo root)
 
 import { chromium } from 'playwright'
 import { fileURLToPath } from 'url'
 import path from 'path'
 import { api, completeSecondFactor, turnOnCityView } from './live-browser.mjs'
+import { captureBlanked } from './blank-secrets.mjs'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const URL_BASE = process.env.MV_URL
@@ -63,7 +60,8 @@ if (!URL_BASE || !USER || !PASS) {
   process.exit(2)
 }
 
-const outDir = path.join(REPO, 'docs', 'screenshots')
+// OUT_DIR=<dir> writes the images there instead.
+const outDir = process.env.OUT_DIR || path.join(REPO, 'docs', 'screenshots')
 
 async function signedInPage(browser, beforeLoad) {
   const context = await browser.newContext({
@@ -108,7 +106,7 @@ const browser = await chromium.launch()
   // The fall itself: its rule tables and window have answered
   // (Fall.svelte's data-ready) and the columns carry live marks.
   await page.waitForSelector('.fall[data-ready] g.band .mark', { timeout: 20000 })
-  await page.screenshot({ path: path.join(outDir, 'fall-dark.png') })
+  await captureBlanked(page, { path: path.join(outDir, 'fall-dark.png') })
   console.log('captured fall-dark.png')
   await context.close()
 }
@@ -121,7 +119,7 @@ const browser = await chromium.launch()
   await page.waitForSelector('#main-content', { timeout: 15000 })
   await page.click('.roll-rail button.rail-name:text-is("Topography")')
   await page.waitForTimeout(2000)
-  await page.screenshot({ path: path.join(outDir, 'topography-dark.png') })
+  await captureBlanked(page, { path: path.join(outDir, 'topography-dark.png') })
   console.log('captured topography-dark.png')
   const off = await api(page.request, 'PATCH', '/api/me/preferences', { version: 1, prefs: { cityView: false } })
   if (off.status !== 204) throw new Error(`turning the city view off answered ${off.status}`)
@@ -142,7 +140,7 @@ const browser = await chromium.launch()
   await waitForArrivalOver(page)
   await page.click('.roll-rail button.rail-name:text-is("Topography")')
   await page.waitForTimeout(2500)
-  await page.screenshot({ path: path.join(outDir, 'topography-map-dark.png') })
+  await captureBlanked(page, { path: path.join(outDir, 'topography-map-dark.png') })
   console.log('captured topography-map-dark.png')
   const back = await api(page.request, 'PATCH', '/api/me/preferences', { version: 1, prefs: { altitudeStop: 'city' } })
   if (back.status !== 204) throw new Error(`restoring the altitude stop answered ${back.status}`)
@@ -154,7 +152,7 @@ const browser = await chromium.launch()
   const { context, page } = await signedInPage(browser)
   await page.click('.roll-rail button.rail-name:text-is("Stream")')
   await page.waitForTimeout(2000)
-  await page.screenshot({ path: path.join(outDir, 'stream-dark.png') })
+  await captureBlanked(page, { path: path.join(outDir, 'stream-dark.png') })
   console.log('captured stream-dark.png')
   await context.close()
 }

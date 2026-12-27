@@ -24,29 +24,29 @@
 .door-hold .screen { flex: 1; }
 .screen.in .stack { will-change: transform; }
 /* the fields and welcome drop away first, in every direction (door.css) */
-.screen.in .stack > :not(.wm-box) { transition: opacity 320ms ease, transform 420ms cubic-bezier(.35, 0, .2, 1); opacity: 0; transform: translateY(18px); }
-.screen.in .fullfall { transition: opacity 450ms ease; opacity: 0; }
+.screen.in .stack > :not(.wm-box) { transition: opacity 320ms var(--ease-default), transform 420ms cubic-bezier(.35, 0, .2, 1); opacity: 0; transform: translateY(18px); }
+.screen.in .fullfall { transition: opacity 450ms var(--ease-default); opacity: 0; }
 .screen .wm-box.gone { visibility: hidden; }
 .door-hold .wm.gone { visibility: hidden; }
 /* the setup screen (#1573) gives way as the sign-in screen does */
-.door.in .stack > :not(.wm) { transition: opacity 320ms ease, transform 420ms cubic-bezier(.35, 0, .2, 1); opacity: 0; transform: translateY(18px); }
+.door.in .stack > :not(.wm) { transition: opacity 320ms var(--ease-default), transform 420ms cubic-bezier(.35, 0, .2, 1); opacity: 0; transform: translateY(18px); }
 
 /* the riding box: the letters live in the DOM above the rain; its border
    is drawn on the canvas, where it can wobble */
-.ride { position: fixed; left: 0; top: 0; z-index: 61; margin: 0; padding: 12px 30px; border-radius: 4px; background: var(--bg); transform-origin: 50% 50%; will-change: transform; pointer-events: none; }
-.ride .wm { display: block; font-size: 34px; font-weight: 800; letter-spacing: 0.04em; color: var(--fg); font-family: var(--font-sans); white-space: nowrap; line-height: 1.2; }
+.ride { position: fixed; left: 0; top: 0; z-index: 61; margin: 0; padding: var(--space-12) 30px; border-radius: var(--radius-4); background: var(--bg); transform-origin: 50% 50%; will-change: transform; pointer-events: none; }
+.ride .wm { display: block; font-size: 34px; font-weight: 800; letter-spacing: var(--tracking-04); color: var(--fg); font-family: var(--font-sans); white-space: nowrap; line-height: 1.2; }
 .ride .wm em { color: var(--accent); font-style: normal; }
 /* a lit letter glows in its ink; a dark one is the tube gone out. No
    transition, so a stutter is a stutter. */
 .ride .wm .l { transition: none; }
 .ride .wm .l.lit { color: var(--ink); text-shadow: 0 0 5px var(--ink), 0 0 14px var(--ink); }
 .ride .wm .l.dark { color: var(--wordmark-unlit); text-shadow: none; }
-.ride.landed { transition: opacity 300ms ease; opacity: 0; }
+.ride.landed { transition: opacity var(--motion-300) var(--ease-default); opacity: 0; }
 
 /* the wizard arrives in groups: bar, strip, steps one by one, the
    heading, the form row by row, the foot. Chips and strip fade; rows,
    blocks and the footer strike (round 14's verdict). */
-body.journey .wiz .chips, body.journey .wiz .right, body.journey .wiz .striprow { opacity: 0; transition: opacity 500ms ease; }
+body.journey .wiz .chips, body.journey .wiz .right, body.journey .wiz .striprow { opacity: 0; transition: opacity 500ms var(--ease-default); }
 body.journey.ak-bar .wiz .chips, body.journey.ak-bar .wiz .right { opacity: 1; }
 body.journey.ak-strip .wiz .striprow { opacity: 1; }
 body.journey .wiz .body > * { opacity: 0; transform: translateY(12px); }
@@ -60,7 +60,7 @@ body.journey .wiz .main { will-change: transform; }
    (an.css's .fallbody and .axis). The deck's roll rail is the side
    rail: it comes with the last beat, as `journey` comes off. */
 body.journey .fall .bar, body.journey .fall .attention, body.journey .fall .fall-foot,
-body.journey .fall .rig svg > :not(.band) { opacity: 0; transition: opacity 600ms ease; }
+body.journey .fall .rig svg > :not(.band) { opacity: 0; transition: opacity 600ms var(--ease-default); }
 body.journey.ak-fb .fall .bar, body.journey.ak-fb .fall .attention, body.journey.ak-fb .fall .fall-foot,
 body.journey.ak-fb .fall .rig svg > :not(.band) { opacity: 1; }
 body.journey .fall .rig g.band { opacity: 0; }
@@ -81,21 +81,21 @@ body.journey .deck-shell .roll-rail { opacity: 0; transition: none; }
 body.journey.way-in .fall > .bar { opacity: 1; }
 body.journey.way-in .fall > .bar > .wm, body.journey.way-in .scene-bar > .wm { opacity: 0; transition: opacity 400ms; }
 body.journey.way-in.ak-landed .fall > .bar > .wm, body.journey.way-in.ak-landed .scene-bar > .wm { opacity: 1; }
-body.journey.way-in .fall > .bar > :not(.wm), body.journey.way-in .scene-bar > :not(.wm) { opacity: 0; transition: opacity 500ms ease; }
+body.journey.way-in .fall > .bar > :not(.wm), body.journey.way-in .scene-bar > :not(.wm) { opacity: 0; transition: opacity 500ms var(--ease-default); }
 body.journey.way-in.ak-bar .fall > .bar > :not(.wm), body.journey.way-in.ak-bar .scene-bar > :not(.wm) { opacity: 1; }
-body.journey.way-in .fall .ovstrip { opacity: 0; transition: opacity 500ms ease; }
+body.journey.way-in .fall .ovstrip { opacity: 0; transition: opacity 500ms var(--ease-default); }
 body.journey.way-in.ak-strip .fall .ovstrip { opacity: 1; }
 /* Any other first screen (the owner's "13a", 2026-11-28; the one part
    the mock-up does not draw, kept plain): the screen's own body fades in
    over 300 ms where the fall's body would arrive. */
-body.journey.way-in .deck .card > .card-body, body.journey.way-in #main-content:not(.bare) > :not(.scene-bar) { opacity: 0; transition: opacity 300ms ease; }
+body.journey.way-in .deck .card > .card-body, body.journey.way-in #main-content:not(.bare) > :not(.scene-bar) { opacity: 0; transition: opacity var(--motion-300) var(--ease-default); }
 body.journey.way-in.ak-fb .deck .card > .card-body, body.journey.way-in.ak-fb #main-content:not(.bare) > :not(.scene-bar) { opacity: 1; }
 
 /* Reduced motion: both journeys are a short crossfade (DESIGN.md). The
    held door fades over the wizard that has mounted under it; the wizard
    page fades over the fall standing behind it. wizardJourney.svelte.ts
    puts the class on and takes it off after CROSSFADE_MS. */
-body.journey-fade .door-hold, body.journey-fade .page.wiz { transition: opacity 300ms ease; opacity: 0; }
+body.journey-fade .door-hold, body.journey-fade .page.wiz { transition: opacity var(--motion-300) var(--ease-default); opacity: 0; }
 
 /* every group strikes on like a tube: dark, a flash, a dip, then
    steady. The stagger is an animation-delay written through the CSSOM. */
@@ -104,7 +104,7 @@ body.am .wiz .rail li { transition: none; opacity: 0; }
 body.am .wiz .body > * { transition: none; }
 body.am .wiz .foot { transition: none; }
 body.am .wiz .rail, body.am .wiz .body, body.am .wiz .foot { transition: none; }
-body.am .strike { animation: journey-strike 420ms linear both; }
+body.am .strike { animation: journey-strike 420ms var(--ease-linear) both; }
 body.am .fall .rig g.band { transition: none; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -128,4 +128,4 @@ body.reload-dark .fall > .bar > .wm, body.reload-dark .scene-bar > .wm { visibil
 body.reload-dark .bottom-bar, body.reload-dark .skip-link { visibility: hidden; }
 /* Reduced motion: the whole shell fades up over 300 ms instead. */
 body.reload-fade .shell, body.reload-fade .bottom-bar { opacity: 0; }
-body.reload-fade.reload-in .shell, body.reload-fade.reload-in .bottom-bar { opacity: 1; transition: opacity 300ms ease; }
+body.reload-fade.reload-in .shell, body.reload-fade.reload-in .bottom-bar { opacity: 1; transition: opacity var(--motion-300) var(--ease-default); }

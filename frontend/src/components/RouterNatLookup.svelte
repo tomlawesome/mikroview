@@ -194,46 +194,46 @@
 <style>
   .status {
     color: var(--fg-dim);
-    padding: 4px 0;
+    padding: var(--space-4) 0;
   }
 
   /* The first thing in the body of the mode that needs it: what this
      lookup is and is not claiming, before any rule is shown. */
   .state-line {
     color: var(--fg);
-    margin-bottom: 6px;
+    margin-bottom: var(--space-6);
   }
 
   .evidence {
     color: var(--fg-dim);
-    font-size: 11.5px;
-    margin-bottom: 10px;
+    font-size: var(--text-115);
+    margin-bottom: var(--space-10);
   }
 
   /* Real headings, so a screen reader narrates the partition rather than
      presenting one undifferentiated list of rules. */
   .section {
-    font-size: 12px;
+    font-size: var(--text-120);
     font-weight: 600;
     color: var(--fg);
-    margin: 12px 0 6px;
+    margin: var(--space-12) 0 var(--space-6);
   }
 
   .entries {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-10);
   }
 
   .entry + .entry {
-    border-top: 1px solid var(--border);
-    padding-top: 8px;
+    border-top: var(--stroke-1) solid var(--border);
+    padding-top: var(--space-8);
   }
 
   .entry-header {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .ordinal {
@@ -264,18 +264,18 @@
 
   .badge {
     flex: none;
-    font-size: 10px;
+    font-size: var(--text-100);
     text-transform: uppercase;
-    letter-spacing: 0.02em;
-    padding: 1px 6px;
-    border-radius: 4px;
+    letter-spacing: var(--tracking-02);
+    padding: var(--space-1) var(--space-6);
+    border-radius: var(--radius-4);
     color: var(--fg-muted);
-    border: 1px solid var(--border);
+    border: var(--stroke-1) solid var(--border);
   }
 
   .comment {
     color: var(--fg);
-    margin-top: 3px;
+    margin-top: var(--space-3);
     overflow-wrap: anywhere;
   }
 
@@ -286,9 +286,9 @@
 
   .detail {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
     color: var(--fg-dim);
-    margin-top: 2px;
+    margin-top: var(--space-2);
     overflow-wrap: anywhere;
   }
 
@@ -297,19 +297,19 @@
   }
 
   .footnote {
-    margin-top: 10px;
-    padding-top: 8px;
-    border-top: 1px solid var(--border);
+    margin-top: var(--space-10);
+    padding-top: var(--space-8);
+    border-top: var(--stroke-1) solid var(--border);
     color: var(--fg-dim);
-    font-size: 11.5px;
+    font-size: var(--text-115);
   }
 
   .footnote code {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-110);
   }
 
   .footnote .floor {
-    margin: 6px 0 0;
+    margin: var(--space-6) 0 0;
   }
 </style>

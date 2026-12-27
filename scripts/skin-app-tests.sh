@@ -19,6 +19,9 @@
 # package side by side. A listed file that is missing, or a run whose file count differs from the list's, fails. The
 # copy is removed afterwards, pass or fail.
 #
+# MV_SKIN_REF=<full commit id> takes the source at that commit instead of the locked version's tag: scripts/pack-check.sh,
+# where an unreleased pack replaced the locked one (ai/glass#23).
+#
 # Credentials: in CI the job token (JOB-TOKEN header); locally the `gl` wrapper's own GitLab credential. Neither ever
 # reaches a file, a URL or this script's arguments. No read access to ai/glass, or no tag for the locked version,
 # fails loudly -- read access for mikroview's pipeline is a project setting, not something a job can arrange.
@@ -38,6 +41,14 @@ cd "$repo"
 
 version=$(node -e 'const p=require("./frontend/package.json");const v=p.optionalDependencies&&p.optionalDependencies["@glass/mikroview"];if(!v){console.error("frontend/package.json does not list @glass/mikroview");process.exit(1)}process.stdout.write(v)')
 tag="mikroview-v$version"
+if [ -n "${MV_SKIN_REF+set}" ]; then
+  # Set but empty is a caller that lost its commit; running the released tag for it would test the wrong pack.
+  [[ "$MV_SKIN_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "skin-app-tests: MV_SKIN_REF must be a full commit id" >&2; exit 1; }
+  tag=$MV_SKIN_REF
+  what="the packed commit $tag"
+else
+  what="the tag for the locked $SKIN $version"
+fi
 dest="$repo/frontend/src/themes/pack-source"
 work=$(mktemp -d "${TMPDIR:-/tmp}/skin-app-tests.XXXXXX")
 cleanup() {
@@ -56,8 +67,10 @@ FETCH_MAX_BYTES=$((50 * 1024 * 1024))
 # One read of ai/glass, by whichever credential this run has. $1 is the API path under the project.
 fetch() {
   if [ -n "${CI_JOB_TOKEN:-}" ]; then
-    curl -fsS --max-time "$FETCH_TIMEOUT" --max-filesize "$FETCH_MAX_BYTES" \
-      --header "JOB-TOKEN: $CI_JOB_TOKEN" "${CI_API_V4_URL:?CI_API_V4_URL is unset}/projects/$SKIN_PROJECT/$1"
+    # The token goes to curl on stdin as a config line, so it is never in argv or the process list.
+    printf 'header = "JOB-TOKEN: %s"\n' "$CI_JOB_TOKEN" |
+      curl -fsS --max-time "$FETCH_TIMEOUT" --max-filesize "$FETCH_MAX_BYTES" --config - \
+        "${CI_API_V4_URL:?CI_API_V4_URL is unset}/projects/$SKIN_PROJECT/$1"
   else
     timeout "$FETCH_TIMEOUT" gl api "projects/$SKIN_PROJECT/$1"
   fi
@@ -75,7 +88,7 @@ bounded() {
 
 no_access() {
   echo "skin-app-tests: cannot read the skin's repository (project $SKIN_PROJECT) at $tag ($1)." >&2
-  echo "  Either the tag for the locked $SKIN $version does not exist, or this run may not read that repository." >&2
+  echo "  Either $what does not exist, or this run may not read that repository." >&2
   echo "  Read access for mikroview's pipeline is a project setting (spec 1763 section 12 ruling 5a); no job can" >&2
   echo "  grant it to itself." >&2
   exit 1
@@ -88,6 +101,8 @@ bounded "$work/src.tgz" "the source archive"
 fetch "repository/files/$(printf '%s' "$SKIN_LIST" | sed 's#/#%2F#g')/raw?ref=$tag" > "$work/app-tests.txt" || no_access "tests/app-tests.txt"
 [ -s "$work/app-tests.txt" ] || no_access "tests/app-tests.txt came back empty"
 bounded "$work/app-tests.txt" "tests/app-tests.txt"
+# Both reads are done: the token is not needed again, and the tests below run code from the pack under test.
+unset CI_JOB_TOKEN
 
 mkdir -p "$work/src"
 tar -xzf "$work/src.tgz" -C "$work/src"
@@ -164,7 +179,16 @@ rc=0
 (
   cd frontend
   # dot rather than the per-test tree: 55 files of app screens print a great deal.
+  # --testTimeout for the same reason the app's own jobs pass it (#1778): the
+  # app's vitest.config.ts sets none, so without this the run takes vitest's
+  # default of 5,000 ms while `test:frontend` and `test:frontend:no-pack` both
+  # take 20,000. That gave the pack's tests a quarter of the time the app's own
+  # tests get on the same runner, and every flake recorded against this job has
+  # been an exact 5,000 ms timeout in a test that passed on retry, never a real
+  # assertion failure. The pack sets no limit of its own: this is the app's
+  # default reaching the pack's tests, which is why it is fixed here.
   MV_PACK_SOURCE="$dest" npx vitest run --config .skin-app-tests.config.ts \
+    --testTimeout=20000 \
     --reporter=dot --reporter=json --outputFile.json="$work/run.json" "${files[@]}"
 ) || rc=$?
 

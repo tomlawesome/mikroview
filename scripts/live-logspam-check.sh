@@ -91,7 +91,7 @@ fi
 # also ends "such rejections since start or last clear", so grepping for
 # that phrase alone passes even when the per-source cap below was never
 # reached at all.
-if grep "per-source connection limit" "$DIR/server.log" | grep -q "such rejections since start"; then
+if grep "per-source connection limit" "$DIR/server.log" | grep "such rejections since start" >/dev/null; then
   say ok "the written line carries the running count"
 else
   say FAIL "no running count in the per-source rejection line"

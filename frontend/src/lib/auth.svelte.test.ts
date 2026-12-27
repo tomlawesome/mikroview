@@ -127,6 +127,9 @@ beforeEach(() => {
   authState.signInTimedOut = false
   authState.justSignedOut = false
   authState.signedInSince = ''
+  // #1610's flag survives a test unless it is put back here, so a test that
+  // signs out would otherwise change what every later test starts from.
+  authState.sessionEnded = false
   authState.mustChangePassword = false
   authState.mustEnrolSecondFactor = false
   authState.hasTOTP = false
@@ -597,6 +600,42 @@ describe('AuthState.logout', () => {
     vi.mocked(logout).mockResolvedValue('network down')
     await authState.logout()
     expect(authState.sessionEnded).toBe(false)
+  })
+
+  // A sign-out that is not followed by a page reload leaves the flag up;
+  // a new sign-in has to put it down or the polls stay stopped for good.
+  it('a sign-in after a sign-out starts the polls again: password', async () => {
+    authState.sessionEnded = true
+    vi.mocked(login).mockResolvedValue(null)
+    vi.mocked(fetchAuthSession).mockResolvedValue(session({ authenticated: true, username: 'alex', role: 'user' }))
+    await authState.login('alex', 'hunter2')
+    expect(authState.state).toBe('authenticated')
+    expect(authState.sessionEnded).toBe(false)
+  })
+
+  it('a sign-in after a sign-out starts the polls again: second factor', async () => {
+    authState.sessionEnded = true
+    vi.mocked(submitLoginFactor).mockResolvedValue(null)
+    vi.mocked(fetchAuthSession).mockResolvedValue(session({ authenticated: true, username: 'alex', role: 'user' }))
+    await authState.submitFactor('123456')
+    expect(authState.state).toBe('authenticated')
+    expect(authState.sessionEnded).toBe(false)
+  })
+
+  it('a sign-in after a sign-out starts the polls again: passkey', async () => {
+    authState.sessionEnded = true
+    vi.mocked(loginWithPasskey).mockResolvedValue(null)
+    vi.mocked(fetchAuthSession).mockResolvedValue(session({ authenticated: true, username: 'alex', role: 'user' }))
+    await authState.loginWithPasskey()
+    expect(authState.state).toBe('authenticated')
+    expect(authState.sessionEnded).toBe(false)
+  })
+
+  it('a refused sign-in leaves the session ended', async () => {
+    authState.sessionEnded = true
+    vi.mocked(login).mockResolvedValue('invalid username or password')
+    await authState.login('alex', 'wrong')
+    expect(authState.sessionEnded).toBe(true)
   })
 
   // #1283: a debounced write still sitting inside its 500ms window must

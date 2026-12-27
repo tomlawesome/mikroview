@@ -661,6 +661,19 @@ func PushBlock(address, token, kind, dialect string) string {
 		if spec.where != "" {
 			cmd += " where " + spec.where
 		}
+		if strings.Contains(record, `get ($v->".id")`) {
+			lines = append(lines,
+				fmt.Sprintf(`:foreach i,v in=[%s] do={`, cmd),
+				`  :local mvId ($v->".id")`,
+				`  :onerror mvErr in={`,
+				fmt.Sprintf(`    :local rec %s`, record),
+				fmt.Sprintf(`    :set %s ($%s, {$rec})`, recs, recs),
+				`  } do={`,
+				fmt.Sprintf(`    :if ([:len [%s find where .id=$mvId]] > 0) do={ :error $mvErr }`, source),
+				`  }`,
+				`}`)
+			return
+		}
 		lines = append(lines,
 			fmt.Sprintf(`:foreach i,v in=[%s] do={`, cmd),
 			fmt.Sprintf(`  :local rec %s`, record),
@@ -723,6 +736,12 @@ const blocklistListPrefix = "mv-bl-"
 // (docs/routeros-setup.md, 4c-iii). It is "" for a list with no entries,
 // which is also what a router holding none of these lists sends for
 // every record.
+//
+// Reading that time can fail because a loader is changing the list under
+// the push (#1547). On an error the block looks again: if the list still
+// has entries it reads once more, unguarded, so a real failure fails
+// again and stops the script; if it has none, loadedAt stays "". That push
+// may carry the count from just before; the next corrects it.
 func addressListCountBlock(address, token string) string {
 	// Every list the catalogue can write, fixed rather than read off the
 	// router, so the block is the same text whichever lists a router has
@@ -747,7 +766,7 @@ func addressListCountBlock(address, token string) string {
 		lines = append(lines,
 			fmt.Sprintf(`  :local c%s [%s print count-only where list=$n]`, f.v, f.source),
 			fmt.Sprintf(`  :local t%s ""`, f.v),
-			fmt.Sprintf(`  :if ($c%s > 0) do={ :set t%s [%s get ([find where list=$n]->0) creation-time] }`, f.v, f.v, f.source),
+			fmt.Sprintf(`  :if ($c%[1]s > 0) do={ :onerror mvErr%[1]s in={ :set t%[1]s [%[2]s get ([find where list=$n]->0) creation-time] } do={ :if ([:len [%[2]s find where list=$n]] > 0) do={ :set t%[1]s [%[2]s get ([find where list=$n]->0) creation-time] } } }`, f.v, f.source),
 			fmt.Sprintf(`  :set %sRecs ($%sRecs, {{"list"=$n; "family"="%s"; "count"=$c%s; "loadedAt"=$t%s}})`, varName, varName, f.family, f.v, f.v),
 		)
 	}

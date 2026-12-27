@@ -40,7 +40,7 @@
        one: an upgrade having landed is not something wrong. */
     background: var(--bg-elevated);
     color: var(--accent);
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--stroke-1) solid var(--border);
     font-size: 0.8rem;
     line-height: 1.45;
   }
