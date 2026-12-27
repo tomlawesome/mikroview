@@ -137,3 +137,87 @@ describe('two unknown ids arriving together share one load (#1799)', () => {
     expect(vi.mocked(fetchDefinitions)).toHaveBeenCalledTimes(1)
   })
 })
+
+// Asking "once" means one load that succeeded: a failed load may be asked
+// again, and a failure arriving after a sign-out disturbs nothing asked since.
+function hold2(): { answer: Answer; fail: () => void } {
+  let answer!: Answer
+  let fail!: () => void
+  vi.mocked(fetchDefinitions).mockReturnValueOnce(
+    new Promise((resolve, reject) => {
+      answer = (definitions) => resolve({ definitions, coverageEvidence: { complete: true } } as never)
+      fail = () => reject(new Error('network down'))
+    }) as never,
+  )
+  return { answer, fail }
+}
+
+describe('an id is asked about once per successful load', () => {
+  it('a failed load is asked again, and the real name shows when that one succeeds', async () => {
+    vi.mocked(fetchDefinitions).mockRejectedValueOnce(new Error('network down'))
+    await expect(detectorSettingsState.ensureNamesFor([A])).resolves.toBeUndefined()
+    expect(vi.mocked(fetchDefinitions)).toHaveBeenCalledTimes(1)
+    expect(label(A)).toBe('Custom detection')
+
+    const answer = hold()
+    const p = detectorSettingsState.ensureNamesFor([A])
+    expect(vi.mocked(fetchDefinitions)).toHaveBeenCalledTimes(2)
+    answer([def(A, 'Real name')])
+    await p
+    expect(label(A)).toBe('Real name')
+  })
+
+  it('a load that succeeds with the id still unknown is not repeated', async () => {
+    const answer = hold()
+    const p = detectorSettingsState.ensureNamesFor([A])
+    answer([])
+    await p
+    expect(label(A)).toBe('Deleted detection')
+    await detectorSettingsState.ensureNamesFor([A])
+    await settle()
+    expect(vi.mocked(fetchDefinitions)).toHaveBeenCalledTimes(1)
+  })
+
+  it('two calls with the same id while one load is in flight make one request', async () => {
+    const answer = hold()
+    const p1 = detectorSettingsState.ensureNamesFor([A])
+    const p2 = detectorSettingsState.ensureNamesFor([A])
+    expect(vi.mocked(fetchDefinitions)).toHaveBeenCalledTimes(1)
+    answer([def(A, 'Named')])
+    await Promise.all([p1, p2])
+    expect(vi.mocked(fetchDefinitions)).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failure landing after a sign-out leaves an id asked since, in flight, unasked again', async () => {
+    const first = hold2()
+    const p1 = detectorSettingsState.ensureNamesFor([A])
+    detectorSettingsState.forgetNames()
+    rememberCustomLabels({}) // the next sign-in has loaded its names
+    const second = hold2()
+    const p2 = detectorSettingsState.ensureNamesFor([A])
+    expect(vi.mocked(fetchDefinitions)).toHaveBeenCalledTimes(2)
+    first.fail()
+    await p1
+    await detectorSettingsState.ensureNamesFor([A])
+    expect(vi.mocked(fetchDefinitions)).toHaveBeenCalledTimes(2)
+    second.answer([def(A, 'After sign-out')])
+    await p2
+    expect(label(A)).toBe('After sign-out')
+  })
+
+  it('a failure landing after a sign-out leaves an id asked since, succeeded, unasked again', async () => {
+    const first = hold2()
+    const p1 = detectorSettingsState.ensureNamesFor([A])
+    detectorSettingsState.forgetNames()
+    rememberCustomLabels({}) // the next sign-in has loaded its names
+    const second = hold2()
+    const p2 = detectorSettingsState.ensureNamesFor([A])
+    second.answer([])
+    await p2
+    first.fail()
+    await p1
+    await detectorSettingsState.ensureNamesFor([A])
+    await settle()
+    expect(vi.mocked(fetchDefinitions)).toHaveBeenCalledTimes(2)
+  })
+})

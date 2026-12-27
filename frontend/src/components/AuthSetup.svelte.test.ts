@@ -235,7 +235,7 @@ describe('AuthSetup', () => {
   })
 
   it("shows the server's refusal and keeps the typed code so a typo can be fixed", async () => {
-    const refusal = "that setup code didn't match -- the current one is in MikroView's log; restart MikroView for a new one"
+    const refusal = "invalid setup code -- the current one is in the server's log"
     vi.mocked(register).mockResolvedValue(refusal)
 
     render(AuthSetup)

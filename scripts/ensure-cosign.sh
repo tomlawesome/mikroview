@@ -20,7 +20,7 @@
 # was asked for, a checksum says which bytes arrived. Like those, this pin is
 # invisible to Renovate -- see #1321, which is about exactly that gap.
 #
-# v3.1.3 was the current release on 2026-09-22 and the checksum below was
+# v3.1.7 was the current release on 2026-12-24 and the checksum below was
 # verified against the downloaded artifact that day, not copied.
 #
 # Usage:
@@ -33,8 +33,8 @@
 # the repository root).
 set -Eeuo pipefail
 
-readonly COSIGN_VERSION="3.1.3"
-readonly COSIGN_SHA256="4629c757b7618056f8ddd7e2625ae9fdd94c0372a65049520bc7d9df9efc7f71"
+readonly COSIGN_VERSION="3.1.7"
+readonly COSIGN_SHA256="51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe"
 readonly COSIGN_URL="https://github.com/sigstore/cosign/releases/download/v${COSIGN_VERSION}/cosign-linux-amd64"
 
 repo_root="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"

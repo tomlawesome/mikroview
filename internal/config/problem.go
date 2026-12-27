@@ -30,11 +30,17 @@ const (
 	// never again, which is not good enough for a value the operator
 	// believes is in effect.
 	SeverityWarn
+	// SeverityAdvice: nothing is wrong and nothing was replaced, but there
+	// is a safer way to say it. Only found in Result.Advice.
+	SeverityAdvice
 )
 
 func (s Severity) String() string {
-	if s == SeverityFatal {
+	switch s {
+	case SeverityFatal:
 		return "fatal"
+	case SeverityAdvice:
+		return "advice"
 	}
 	return "warning"
 }
@@ -141,6 +147,10 @@ const CheckHint = `check a configuration without starting the server:
 type Result struct {
 	Fatal    []Problem `json:"fatal"`
 	Warnings []Problem `json:"warnings"`
+	// Advice is what works as written and could be safer: a secret given
+	// as a plain value (#1809). Not problems, so HasProblems, the editor
+	// and the admin UI leave them out.
+	Advice []Problem `json:"-"`
 	// ConfigPath is the config file that was actually read, empty when
 	// there was none. The caller cannot work this out from what it
 	// passed in any more: with nothing named, the file may still have

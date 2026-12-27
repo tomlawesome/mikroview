@@ -56,7 +56,7 @@ gh attestation verify oci://ghcr.io/tomlawesome/mikroview@sha256:... \
 
 # a release, once countersigned
 cosign verify ghcr.io/tomlawesome/mikroview@sha256:... \
-    --certificate-identity-regexp '^https://github.com/tomlawesome/mikroview/' \
+    --certificate-identity https://github.com/tomlawesome/mikroview/.github/workflows/countersign.yml@refs/heads/main \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
@@ -219,7 +219,9 @@ services:
       # named volume for data -- is the old way and still works: a path
       # set in config.yaml or the environment always wins over the
       # folder default. See docs/configuration.md.
-    environment:
+    # To set one of these, take the "# " off this line and off the line you
+    # want. Compose refuses `environment:` with nothing set under it.
+    # environment:
       # Not needed: MikroView finds ./mikroview/config.yaml on its own
       # and works fine without it too (defaults alone are a working
       # deployment). Naming it here explicitly would make that file

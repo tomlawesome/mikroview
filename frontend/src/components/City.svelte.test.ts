@@ -1478,6 +1478,111 @@ describe('the reach’s line card (round 49, #1016)', () => {
     }
   })
 
+  // #1534: after `draft the rule ▸` on a refused line, coming back up from
+  // the reach must leave no road pinned or held open. The refused line's
+  // road has no baseline entry, so a road left pinned draws nothing and
+  // yet keeps every other road's hover card from opening.
+  describe('after drafting from a refused line, surfacing leaves no road held open (#1534)', () => {
+    /** An off-baseline road other than the refused line's own, with the
+     * line that puts it off the baseline. Taken from the ground. */
+    function otherOffBaselineRoad() {
+      for (const r of ground.roads) {
+        if (r.lane || r.k !== 'a' || r.id === 'bridge-lan|vlan-srv') continue
+        const bar = r.id.indexOf('|')
+        if (bar < 0) continue
+        const a = ground.districts.find((d) => d.id === r.id.slice(0, bar))
+        const b = ground.districts.find((d) => d.id === r.id.slice(bar + 1))
+        if (a?.buildings.length && b?.buildings.length) return { r, src: a.buildings[0].ip, dst: b.buildings[0].ip }
+      }
+      throw new Error('the fixture has no second road between two drawn districts')
+    }
+
+    /** Draft from the refused line's card, let the pointer go, and return
+     * what a hover on the other road needs. Fake timers are the caller's. */
+    function draftThenLeave() {
+      const other = otherOffBaselineRoad()
+      baselineState.off = {
+        config: { days: 3, of: 14 },
+        generatedAt: 1,
+        count: 1,
+        lines: [{ key: 'line-1', srcIp: other.src, dstIp: other.dst, port: 5001, proto: 'tcp', count: 40, firstSeenToday: Date.now(), outcome: 'accept' }],
+      }
+      const r = openLine([
+        event({ srcIp: '10.10.0.10', dstIp: '10.20.0.10', inInterface: 'bridge-lan', outInterface: 'vlan-srv', dstPort: 22, protocol: 'tcp', action: 'drop', ruleLabel: 'default drop' }),
+      ])
+      const card = r.container.querySelector('.lcard') as HTMLElement
+      fireEvent.click(card.querySelector('[data-draft-rule]') as Element)
+      flushSync()
+      fireEvent.pointerLeave(r.container.querySelector('[data-road-hot="bridge-lan|vlan-srv"]') as Element)
+      fireEvent.pointerLeave(card)
+      vi.advanceTimersByTime(CARD_GRACE_MS + 100)
+      flushSync()
+      const container = r.container
+      expect(container.querySelector('.composer'), 'the draft did not open').not.toBeNull()
+      return { container, other, rerender: r.rerender }
+    }
+
+    /** The user hovers the other road; its card must open at once. */
+    function expectHoverCardOpens(container: Element, id: string) {
+      const hot = container.querySelector(`path.road-hot[data-road-hot="${id}"]`)
+      expect(hot, 'the other road has no hover target').not.toBeNull()
+      fireEvent.pointerEnter(hot as Element)
+      flushSync()
+      expect(container.querySelector('.bcard.rcard'), 'the hover card on the other road did not open').not.toBeNull()
+    }
+
+    afterEach(() => {
+      authState.role = ''
+      authState.username = ''
+    })
+
+    it('clicking the crumb back up, then hovering another off-baseline road, opens its card at once', () => {
+      vi.useFakeTimers()
+      try {
+        const { container, other } = draftThenLeave()
+        fireEvent.click(container.querySelector('.crumb') as Element)
+        flushSync()
+        expect(container.querySelector('.composer'), 'surfacing left the draft open').toBeNull()
+        expectHoverCardOpens(container, other.r.id)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('the subject vanishing from the ground, then hovering another off-baseline road, opens its card at once', async () => {
+      vi.useFakeTimers()
+      try {
+        const { container, other, rerender } = draftThenLeave()
+        // The standing host ages out: the same estate, without it.
+        const input = mockupEstate()
+        const lan = input.zones.find((z) => z.id === 'bridge-lan')!
+        lan.hosts = lan.hosts.filter((h) => h.ip !== '10.10.0.10')
+        const smaller = layoutGround(input)
+        expect(smaller.districts.find((d) => d.id === 'bridge-lan')?.buildings.some((b) => b.id === LAN1)).toBe(false)
+        await rerender({ stop: 'street', ground: smaller })
+        flushSync()
+        expect(container.querySelector('.composer'), 'the reach did not surface').toBeNull()
+        expectHoverCardOpens(container, other.r.id)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('Escape up from the reach leaves nothing held either', () => {
+      vi.useFakeTimers()
+      try {
+        const { container, other } = draftThenLeave()
+        escape() // the card
+        escape() // the draft
+        escape() // the reach
+        expect(container.querySelector('.crumb'), 'still standing').toBeNull()
+        expectHoverCardOpens(container, other.r.id)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+  })
+
   it('pins, like every other card, and lets go when the pin is clicked again', () => {
     const { container } = openLine([
       event({ srcIp: '10.10.0.10', dstIp: '10.20.0.10', inInterface: 'bridge-lan', outInterface: 'vlan-srv', dstPort: 445, protocol: 'tcp' }),

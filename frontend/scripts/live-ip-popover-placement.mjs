@@ -144,6 +144,8 @@ for (const delta of [40, -25]) {
 // back to the top and put the (i) back in view (#1611). A later read, even
 // one flush later, can see that.
 const outOfView = await trigger.evaluate((el) => {
+  // Off the page already: it has no list to scroll, and it is gone.
+  if (!el.isConnected) return true
   const body = el.closest('.grid-body')
   body.scrollTop = body.scrollHeight
   if (!el.isConnected) return true

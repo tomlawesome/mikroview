@@ -623,6 +623,17 @@ comment of its own
 block is pasted again, a push without it makes Log every rule refuse such
 a rule, and the setup wizard list it with a tick box you cannot use.
 
+A rule can go between the table being read and its own `get`s (you delete
+one while the push runs, or a dynamic one expires). The block above is the
+short form; the one the wizard renders (and the `raw-rule` block in
+[4c-iii](#4c-iii-blocklist-rules-and-counts)) wraps each
+row in `:onerror` and, if that fails, looks the row up by `.id`: gone, and
+it is skipped (the other rows keep their numbers, and the next push
+agrees); still there, and the error is raised again, so the script stops
+and MikroView is not sent a table that looks whole with a row missing
+(issue #1547). The `raw-rule`, `address-list` and `ip-service` blocks do
+the same.
+
 `routerosVersion` on the payload (not on a record — it describes the
 router, not a rule) is the router telling MikroView which RouterOS it is
 running, so MikroView can warn when a command it shows you was written
@@ -816,12 +827,22 @@ verified against real RouterOS 7.18.2 and 7.24.4 routers
 ```
 :local rawRecs [:toarray ""]
 :foreach i,v in=[/ip/firewall/raw print as-value] do={
-  :local rec {"family"="ip"; "ordinal"=$i; "comment"=($v->"comment"); "chain"=($v->"chain"); "action"=($v->"action"); "srcAddressList"=($v->"src-address-list"); "dstAddressList"=($v->"dst-address-list"); "logPrefix"=($v->"log-prefix"); "log"=($v->"log"); "disabled"=[/ip/firewall/raw get ($v->".id") disabled]; "packets"=[/ip/firewall/raw get ($v->".id") packets]; "bytes"=[/ip/firewall/raw get ($v->".id") bytes]}
-  :set rawRecs ($rawRecs, {$rec})
+  :local mvId ($v->".id")
+  :onerror mvErr in={
+    :local rec {"family"="ip"; "ordinal"=$i; "comment"=($v->"comment"); "chain"=($v->"chain"); "action"=($v->"action"); "srcAddressList"=($v->"src-address-list"); "dstAddressList"=($v->"dst-address-list"); "logPrefix"=($v->"log-prefix"); "log"=($v->"log"); "disabled"=[/ip/firewall/raw get ($v->".id") disabled]; "packets"=[/ip/firewall/raw get ($v->".id") packets]; "bytes"=[/ip/firewall/raw get ($v->".id") bytes]}
+    :set rawRecs ($rawRecs, {$rec})
+  } do={
+    :if ([:len [/ip/firewall/raw find where .id=$mvId]] > 0) do={ :error $mvErr }
+  }
 }
 :foreach i,v in=[/ipv6/firewall/raw print as-value] do={
-  :local rec {"family"="ipv6"; "ordinal"=$i; "comment"=($v->"comment"); "chain"=($v->"chain"); "action"=($v->"action"); "srcAddressList"=($v->"src-address-list"); "dstAddressList"=($v->"dst-address-list"); "logPrefix"=($v->"log-prefix"); "log"=($v->"log"); "disabled"=[/ipv6/firewall/raw get ($v->".id") disabled]; "packets"=[/ipv6/firewall/raw get ($v->".id") packets]; "bytes"=[/ipv6/firewall/raw get ($v->".id") bytes]}
-  :set rawRecs ($rawRecs, {$rec})
+  :local mvId ($v->".id")
+  :onerror mvErr in={
+    :local rec {"family"="ipv6"; "ordinal"=$i; "comment"=($v->"comment"); "chain"=($v->"chain"); "action"=($v->"action"); "srcAddressList"=($v->"src-address-list"); "dstAddressList"=($v->"dst-address-list"); "logPrefix"=($v->"log-prefix"); "log"=($v->"log"); "disabled"=[/ipv6/firewall/raw get ($v->".id") disabled]; "packets"=[/ipv6/firewall/raw get ($v->".id") packets]; "bytes"=[/ipv6/firewall/raw get ($v->".id") bytes]}
+    :set rawRecs ($rawRecs, {$rec})
+  } do={
+    :if ([:len [/ipv6/firewall/raw find where .id=$mvId]] > 0) do={ :error $mvErr }
+  }
 }
 :local rawPayload [:serialize to=json value={"kind"="raw-rule"; "page"=1; "pages"=1; "routerosVersion"=[/system/resource get version]; "wizardVersion"=8; "records"=$rawRecs}]
 /tool fetch url="https://<mikroview-host:port>/api/ingest/routeros" http-method=post http-data=$rawPayload http-header-field=("Content-Type: application/json,Authorization: Bearer <your ingest token>") check-certificate=yes output=none
@@ -844,11 +865,11 @@ verified against real RouterOS 7.18.2 and 7.24.4 routers
 :foreach n in={"mv-bl-spamhaus";"mv-bl-spamhaus6";"mv-bl-et";"mv-bl-cins";"mv-bl-blde";"mv-bl-greensnow";"mv-bl-dshield";"mv-bl-bindef"} do={
   :local c4 [/ip/firewall/address-list print count-only where list=$n]
   :local t4 ""
-  :if ($c4 > 0) do={ :set t4 [/ip/firewall/address-list get ([find where list=$n]->0) creation-time] }
+  :if ($c4 > 0) do={ :onerror mvErr4 in={ :set t4 [/ip/firewall/address-list get ([find where list=$n]->0) creation-time] } do={ :if ([:len [/ip/firewall/address-list find where list=$n]] > 0) do={ :set t4 [/ip/firewall/address-list get ([find where list=$n]->0) creation-time] } } }
   :set blcRecs ($blcRecs, {{"list"=$n; "family"="ip"; "count"=$c4; "loadedAt"=$t4}})
   :local c6 [/ipv6/firewall/address-list print count-only where list=$n]
   :local t6 ""
-  :if ($c6 > 0) do={ :set t6 [/ipv6/firewall/address-list get ([find where list=$n]->0) creation-time] }
+  :if ($c6 > 0) do={ :onerror mvErr6 in={ :set t6 [/ipv6/firewall/address-list get ([find where list=$n]->0) creation-time] } do={ :if ([:len [/ipv6/firewall/address-list find where list=$n]] > 0) do={ :set t6 [/ipv6/firewall/address-list get ([find where list=$n]->0) creation-time] } } }
   :set blcRecs ($blcRecs, {{"list"=$n; "family"="ipv6"; "count"=$c6; "loadedAt"=$t6}})
 }
 :local blcPayload [:serialize to=json value={"kind"="address-list-count"; "page"=1; "pages"=1; "routerosVersion"=[/system/resource get version]; "wizardVersion"=8; "records"=$blcRecs}]
@@ -862,6 +883,12 @@ verified against real RouterOS 7.18.2 and 7.24.4 routers
   `creation-time`, so this is when the list was loaded. The two locals
   per family carry their own names (`c4`/`c6`) because both sit in one
   `do={}` scope.
+
+  Reading that time can fail while a loader is swapping the list under
+  the push (issue #1547). The block then looks again: a list with no
+  entries left sends `loadedAt` empty; one that still has entries is
+  read once more, and a real failure stops the script. That push may
+  carry the count from just before the swap; the next one corrects it.
 
 Both blocks need only the `read,test` policy the rest of the push uses.
 

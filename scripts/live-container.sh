@@ -35,6 +35,9 @@ set -eu
 # MV_PASSWORDLIST_OFFLINE_URL: keeps the common-password list's fetch off
 # the network (#1202).
 . "$(cd "$(dirname "$0")" && pwd -P)/live-stores.sh"
+# mv_enrol_totp: the admin's second factor.
+# shellcheck source=lib/live-totp.sh
+. "$(cd "$(dirname "$0")" && pwd -P)/lib/live-totp.sh"
 
 MV_IMAGE="${MV_IMAGE:-mikroview:e2e}"
 MV_BACKEND="${MV_BACKEND:-file}"
@@ -152,6 +155,15 @@ up() {
   head -c 32 /dev/urandom | base64 > "$MV_DIR/history.key"
   chmod 644 "$MV_DIR/history.key"
 
+  # A declared router, on loopback only, as live-env.sh does it: with none
+  # the setup wizard opens over every screen. Docker's published ports make
+  # every feeder arrive from the network's own gateway address.
+  devices=""
+  if [ "$BIND" = "127.0.0.1" ]; then
+    gateway="$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' "$NET_NAME")" || return 1
+    devices="devices: [{id: live-router, name: Live Router, sourceIp: $gateway}]"
+  fi
+
   # adminPasskey is optional because the harness has no passkey to
   # register; the rule's default would hold the admin at must-enrol-passkey
   # wherever publicUrl is an https address.
@@ -178,6 +190,7 @@ audit: {storePath: /var/lib/mikroview/audit.json}
 setup: {storePath: /var/lib/mikroview/setup.json}
 watchlist:
   matchLogPath: /var/lib/mikroview/matchlog.jsonl
+$devices
 EOF
 
   PG_ENV=""
@@ -275,6 +288,17 @@ EOF
       --data-binary @- \
       "https://$BIND:$HTTP_PORT/api/auth/register" >/dev/null
 
+  # Without a second factor the server refuses this admin everything but
+  # enrolling one, so no scenario could start (#1547 T-F1).
+  # shellcheck disable=SC2086
+  totp_secret="$(mv_enrol_totp "https://$BIND:$HTTP_PORT" "$MV_DIR/admin.cookies" "$MV_PASS" \
+    "$MV_DIR/totp-last-counter" $CURL_TLS)" || {
+    log "could not give the admin a second factor"
+    docker logs "$APP_NAME" 2>&1 | tail -20 >&2
+    return 1
+  }
+
+  echo "export MV_TOTP_SECRET=$totp_secret"
   echo "export MV_URL=https://$BIND:$HTTP_PORT"
   echo "export MV_USER=$MV_USER"
   echo "export MV_PASS=$MV_PASS"
