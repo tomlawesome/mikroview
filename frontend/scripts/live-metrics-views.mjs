@@ -52,7 +52,7 @@ await waitForFlag(page, '203.0.113.44')
 // 'register', 'table', lowercase throughout.
 const VIEW_SWITCH = '.switch[aria-label="Metrics view"]'
 const VIEW_BUTTON = (name) => `${VIEW_SWITCH} button.sw:text-is("${name}")`
-// #1749: under Glass the seismograph is the theme's own layer (themes/glass/GlassSeismograph.svelte, round 76):
+// #1749: under Glass the seismograph is the theme's own layer (the pack's GlassSeismograph.svelte, round 76):
 // smoothed lines in one `.seis` pane, a scrub line for the cursor and a capsule reading its minute; its header holds
 // no figures. The drum-specific claims below branch on SEIS_LAYER; the shared ones
 // (real-pixel sizing, the cursor surviving a switch, the minute it reads) hold for both.
