@@ -77,7 +77,6 @@ paths = [
     '''^frontend/scripts/live-fleet-setup-standing\.mjs$''',
     '''^frontend/scripts/live-hosts-register\.mjs$''',
     '''^frontend/scripts/live-routeros-real\.mjs$''',
-    '''^frontend/scripts/live-setup-behind-way\.mjs$''',
     '''^frontend/scripts/live-setup-wizard-router-mint\.mjs$''',
     '''^frontend/scripts/live-suggestions-matches\.mjs$''',
     '''^frontend/scripts/live-topography-card-placement\.mjs$''',
