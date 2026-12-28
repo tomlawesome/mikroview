@@ -411,7 +411,6 @@ readiness_form() {  # readiness_form <VERSION bytes>: sets FORM, ok when it take
   new preview; printf '%s' "$1" | set_file VERSION; commit_push "version form"; run_rr
   if grep -q '^FAIL: tag-free: could not run: VERSION is not X.Y.Z' <<<"$OUT"; then FORM=refused; else FORM=ok; fi
 }
-AR=$'\xd9\xa1'  # ARABIC-INDIC DIGIT ONE
 while IFS='|' read -r label want text; do
   [ -n "$label" ] || continue
   bytes="$(printf '%b' "$text")"
