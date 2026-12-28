@@ -92,6 +92,8 @@ scenarios() {
       *live-browser.mjs) continue ;;
       # #1764: the helpers a pack's scenarios import (MV_LIVE_KIT), not a scenario.
       *live-kit.mjs) continue ;;
+      # #1837: the dock helpers live-browser.mjs re-exports, not a scenario.
+      *live-dock.mjs) continue ;;
       # Needs a real RouterOS CHR booted alongside the instance, which the
       # plain targets do not stand up. Run by `make live-routeros-container`.
       *live-routeros-real.mjs) continue ;;

@@ -83,7 +83,7 @@ from that release:
 release-readiness: Ready (11 of 13 checks passed, waived: <id>, <id>, unpublished: vX.Y.Z (<reason>))
 ```
 
-`<version>` below is `VERSION` at the source commit, trimmed; when it is not
+`<version>` below is `VERSION` at the source commit; when it is not a valid
 `X.Y.Z` (check 3 fails), checks that need it fail with
 `could not run: VERSION is not X.Y.Z`. `{...}` in a message is filled in at run
 time.
@@ -121,8 +121,10 @@ Both legs run all thirteen. Where a check reads differently per leg it says so.
 ### 3. `version`
 
 - Reads: `VERSION`; tags `v*` on the remote (`git ls-remote --tags`).
-- Passes: `VERSION` is one line `X.Y.Z` (digits only) and is higher, by
-  numeric comparison, than every `vX.Y.Z` tag.
+- Passes: `VERSION` is one line `X.Y.Z` (ASCII digits, no leading zeros, no
+  space or carriage return, no other line; the final newline is allowed),
+  judged on the raw file as `scripts/release-tag-check.sh` judges it, and is
+  higher, by numeric comparison, than every `vX.Y.Z` tag.
 - Fails: wrong shape, or not higher than the newest tag.
 - Message: `FAIL: version: VERSION is '{value}', not above the newest tag {tag} -- bump VERSION on the batch before the audit (docs/releasing.md step 2)`
 - Past failure: v0.4.0. The first `dev` -> `preview` cut (!602) went without

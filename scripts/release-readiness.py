@@ -37,15 +37,21 @@ class Ctx:
         self.sha12 = self.sha[:12]
         self.root = git("rev-parse", "--show-toplevel").strip()
         raw = self.show("VERSION")
+        # version_raw is the trimmed text, for messages; it is never what is judged.
         self.version_raw = raw.strip() if raw is not None else None
-        v = self.version_raw
-        self.version = v if v is not None and re.fullmatch(r"\d+\.\d+\.\d+", v) else None
+        # Accepted only as scripts/release-tag-check.sh accepts it, judged on the raw text
+        # (#1837): one line X.Y.Z, ASCII digits, no leading zeros, no stray space or CR, no
+        # other line; one final newline is allowed.
+        m = re.fullmatch(r"((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))\n?", raw or "")
+        self.version = m.group(1) if m else None
         self.unpublished = []  # "vX.Y.Z (reason)", for the Ready line; check 13 fills it
 
     def show(self, path, sha=None):
         r = subprocess.run(["git", "show", f"{sha or self.sha}:{path}"],
-                           capture_output=True, text=True, check=False, cwd=self.root)
-        return r.stdout if r.returncode == 0 else None
+                           capture_output=True, check=False, cwd=self.root)
+        # Bytes, decoded by hand: text mode would turn a carriage return into a newline, and
+        # VERSION is judged on its raw text (#1837).
+        return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
 
     def need_version(self):
         if self.version is None:

@@ -835,12 +835,13 @@
           class:active={appState.filters.ruleRegex}
           onclick={() => (appState.filters.ruleRegex = !appState.filters.ruleRegex)}
           title={appState.ruleMatchStatus === 'too-slow'
-            ? 'That pattern took too long to evaluate and was stopped, so the rule filter is inactive. Try a simpler one.'
+            ? 'Checking that pattern took too long and was stopped, so the rule filter is inactive. Try it again, or a simpler one.'
             : appState.ruleMatchStatus === 'invalid'
               ? 'That is not a valid regular expression, so the rule filter is inactive.'
               : 'Treat the rule search above as a regular expression (matches rule label or raw log line)'}
           class:refused={appState.ruleMatchStatus === 'too-slow' || appState.ruleMatchStatus === 'invalid'}
           aria-pressed={appState.filters.ruleRegex}
+          aria-busy={appState.ruleMatchStatus === 'evaluating'}
         >
           .*
         </button>
