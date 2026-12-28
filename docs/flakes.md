@@ -177,3 +177,7 @@ already observed.
 ## the theme package's dock check: "it is still out 1.2 s after the pointer leaves"
 
 - 2026-12-28 · 19bcc5d43 (batch-b into dev MR !1500) · pipeline 8829, `gate:scenarios 1/4` (job 106773) · the next line measured 1.4 s of page stalls in that wait, so the check looked after the dock had rightly gone. The check does not allow for stalls; its neighbour does. Job 106195 on the same commit passed it. The test belongs to the theme package. First sighting.
+
+## Topography.packHooks.svelte.test.ts: the first load of the theme package passes the test's 30 s limit
+
+- 2026-12-28 · 7c6ec18c6 (docs/v0110-docs-pass) · local full `npx vitest run` on a busy host · `its parts carry the three options` timed out at 30 s; 1 of 7,249 failed. The file passed alone straight after, 47 of 47 in 10 s. First sighting.
