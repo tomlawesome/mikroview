@@ -390,6 +390,57 @@ for bad in '1.2' 'v1.2.3' '1.2.3-rc1' '1.2.3 1.2.4'; do
   done
 done
 
+# #1837: the release button's own check (release-tag-check.sh) and this one must
+# refuse exactly the same VERSION files, so nobody promotes a version the button
+# will not take. For each file both scripts run on it, and the answer about the
+# version's form must be the same; where they differ on stray spaces or blank
+# lines, release-tag-check.sh's answer is the one expected.
+TAGCHECK="$HERE/release-tag-check.sh"
+tagcheck_form() {  # tagcheck_form <VERSION bytes>: ok when it takes the form, refused when it does not
+  local d="$TMP/tc$N" rd="$TMP/tcr$N"; N=$((N + 1))
+  rm -rf "$d" "$rd"
+  git init -q --bare "$rd"; git init -q "$d"
+  printf '%s' "$1" >"$d/VERSION"
+  git -C "$d" add VERSION; git -C "$d" commit -q -m v
+  git -C "$d" push -q "$rd" HEAD:refs/heads/main
+  if (cd "$d" && sh "$TAGCHECK" "$rd") >"$TMP/tc.out" 2>"$TMP/tc.err" </dev/null; then echo ok
+  elif [ "$(git -C "$d" ls-remote "$rd" >/dev/null 2>&1; echo $?)" = 0 ] && grep -q 'VERSION must be one line' "$TMP/tc.err"; then echo refused
+  else echo "other: $(cat "$TMP/tc.err")"; fi
+}
+readiness_form() {  # readiness_form <VERSION bytes>: sets FORM, ok when it takes the form, refused when it does not
+  new preview; printf '%s' "$1" | set_file VERSION; commit_push "version form"; run_rr
+  if grep -q '^FAIL: tag-free: could not run: VERSION is not X.Y.Z' <<<"$OUT"; then FORM=refused; else FORM=ok; fi
+}
+AR=$'\xd9\xa1'  # ARABIC-INDIC DIGIT ONE
+while IFS='|' read -r label want text; do
+  [ -n "$label" ] || continue
+  bytes="$(printf '%b' "$text")"
+  # $(...) drops trailing newlines: put them back from the escape text
+  case "$text" in *'\n\n') bytes="$bytes"$'\n\n';; *'\n') bytes="$bytes"$'\n';; esac
+  tc="$(tagcheck_form "$bytes")"; readiness_form "$bytes"; rr="$FORM"
+  chk "3 version form '$label': release-tag-check.sh answers $want" eq "$tc" "$want"
+  chk "3 version form '$label': release-readiness.py answers the same ($want)" eq "$rr" "$want"
+  chk "3 version form '$label': both scripts agree" eq "$rr" "$tc"
+done <<'CASES'
+plain|ok|1.2.3\n
+no final newline|ok|1.2.3
+zero parts|ok|0.0.0\n
+two-digit parts|ok|10.20.30\n
+leading zero in major|refused|01.2.3\n
+leading zero in minor|refused|0.011.0\n
+two numbers|refused|1.2\n
+pre-release|refused|1.2.3-rc1\n
+v in front|refused|v1.2.3\n
+Arabic-Indic digits|refused|\xd9\xa1.\xd9\xa2.\xd9\xa3\n
+second line with text|refused|1.2.3\nnotes\n
+empty|refused|
+trailing space|refused|1.2.3 \n
+leading space|refused| 1.2.3\n
+blank second line|refused|1.2.3\n\n
+blank first line|refused|\n1.2.3\n
+carriage return|refused|1.2.3\r\n
+CASES
+
 # ------------------------------------------------------------------ 4 tag-free
 new preview; add_tag v1.2.3; run_rr
 chk "4 tag-free: existing tag fails" eq "$(failline tag-free)" "FAIL: tag-free: tag v1.2.3 already exists -- this version is released; bump VERSION for a new release"
