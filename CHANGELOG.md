@@ -49,6 +49,8 @@ rewritten.
   image and checks that data, sign-in and settings survive.
 - **A release tag is made from a button in the pipeline** (#1564), which first
   checks the version and that the commit is the newest on `main`.
+- **RouterOS 7.25.3 is reviewed.** Routers on it are no longer shown as newer
+  than MikroView has checked.
 
 ### Fixed
 
@@ -71,6 +73,12 @@ rewritten.
   signed out.
 - **A custom detection's name is asked for again when the first try is lost**
   (#1784). Its flags could read "Custom detection" until a reload.
+- **A harmless rule pattern is no longer refused when the browser is slow**
+  (#1831). The half-second limit on a pattern also counted the time the
+  browser took to start the checker. That now has its own, longer limit.
+- **The upgrade guide says how to sign in after going back to an older copy**
+  (#1832). The first sign-in may be held; have a recovery key from the time of
+  the copy at hand.
 
 ## [0.10.0] - 2026-12-27
 
