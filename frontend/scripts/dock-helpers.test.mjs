@@ -73,6 +73,15 @@ console.log(JSON.stringify(${JSON.stringify(NAMES)}.map((n) => typeof a[n] === '
 })
 
 describe('tests/fidelity/screens.mjs', () => {
+  it('imports each helper it calls from live-dock.mjs', () => {
+    const src = readFileSync(screens, 'utf8')
+    const line = src.match(/^import \{([^}]*)\} from '\.\.\/\.\.\/scripts\/live-dock\.mjs'$/m)
+    const imported = (line?.[1] ?? '').split(',').map((n) => n.trim())
+    const called = NAMES.filter((n) => new RegExp(`\\b${n}\\(`).test(src))
+    expect(called.length).toBeGreaterThan(0)
+    expect(imported).toEqual(expect.arrayContaining(called))
+  })
+
   it('does not import live-browser.mjs, directly or through another module', () => {
     expect([...reachable(screens)]).not.toContain(browser)
   })

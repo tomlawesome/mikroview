@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url'
 import { firefox } from 'playwright'
 import pixelmatch from 'pixelmatch'
 import { PNG } from 'pngjs'
+import { clickPlace, dockAway, dockOut } from '../../scripts/live-dock.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const baselines = resolve(here, 'baselines')
