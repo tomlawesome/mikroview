@@ -50,7 +50,7 @@
   // (`.note`/`.prior`). You write in it while you look at the flag and
   // then call it; what you wrote is carried with the verdict you chose
   // and read back in full when the flag returns.
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { flagsState, extractSourceIp, buildCampaigns, targetParts } from '../lib/flags.svelte'
   import type { Campaign } from '../lib/flags.svelte'
   import { anyBaselineWarming } from '../lib/learningShelf'
@@ -958,15 +958,19 @@
     openCampaigns = openCampaigns.filter((id) => id !== c.id)
     if (viewportState.isNarrow) focusWanted = `cundo-${c.id}`
     await Promise.all(c.flags.filter((m) => !isDone(verdictKind(m))).map((m) => callVerdict(m, verdict)))
+    // A failed call leaves no undo to focus: do not take the focus later.
+    await tick()
+    focusWanted = null
   }
 
-  // The one element that should take focus as it appears (#1839).
+  // The one element that should take focus as it appears (#1839), unless the
+  // operator has moved on: the clicked button is gone, so nothing holds it.
   let focusWanted: string | null = null
   function claimFocus(node: HTMLElement) {
-    if (node.id === focusWanted) {
-      focusWanted = null
-      node.focus()
-    }
+    if (node.id !== focusWanted) return
+    focusWanted = null
+    const at = document.activeElement
+    if (!at || at === document.body || node.closest('tr')?.contains(at)) node.focus()
   }
 
   async function investigateCampaign(c: Campaign) {

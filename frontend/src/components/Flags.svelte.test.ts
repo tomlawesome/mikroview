@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/svelte'
-import { flushSync } from 'svelte'
+import { flushSync, tick } from 'svelte'
 
 // Flags.svelte itself makes no requests directly -- these stop the
 // store it pulls in (flagsState) from reaching for the network when it
@@ -2036,6 +2036,51 @@ describe('a campaign row\'s verdict buttons by width (#1839)', () => {
     expect(deleteFlagVerdict).toHaveBeenCalledTimes(2)
     expect(rules()).toHaveLength(0)
     expect(document.activeElement).toBe(campRow().querySelector('button.openc'))
+  })
+
+  it('a failed call says so, and undo does not take the focus when the flag is called later', async () => {
+    const called = (id: string) => testFlag({ id, cleared: true, verdict: 'checked', verdictBy: 'alex', verdictAt: '2026-01-01T13:56:00Z' })
+    vi.mocked(setFlagVerdict).mockImplementation(async (id: string) => {
+      if (id === 'c2') throw new Error('boom')
+      return called(id) as never
+    })
+    render(Flags)
+    flushSync()
+    await openCampaign()
+    await fireEvent.click(within(screen.getByRole('group', { name: GROUP })).getByRole('button', { name: /checked/ }))
+    await vi.waitFor(() => expect(screen.getByText(/Could not record the verdict/)).toBeTruthy())
+    await tick()
+    await tick()
+
+    // The operator is typing in a filter when the other flag is called.
+    const box = document.querySelector('thead input') as HTMLInputElement
+    box.focus()
+    flagsState.pin('c2')
+    const c2 = flagsState.list.find((f) => f.id === 'c2')!
+    c2.cleared = true
+    c2.verdict = 'checked'
+    flushSync()
+    expect(rules()[0].textContent).toContain('all 2')
+    expect(document.activeElement).toBe(box)
+  })
+
+  it('undo leaves the focus alone when the operator has moved on before the answer', async () => {
+    const answers: (() => void)[] = []
+    vi.mocked(setFlagVerdict).mockImplementation(
+      (id: string) =>
+        new Promise((resolve) => {
+          answers.push(() => resolve(testFlag({ id, cleared: true, verdict: 'checked', verdictBy: 'alex', verdictAt: '2026-01-01T13:56:00Z' }) as never))
+        }),
+    )
+    render(Flags)
+    flushSync()
+    await openCampaign()
+    await fireEvent.click(within(screen.getByRole('group', { name: GROUP })).getByRole('button', { name: /checked/ }))
+    const box = document.querySelector('thead input') as HTMLInputElement
+    box.focus()
+    for (const answer of answers) answer()
+    await vi.waitFor(() => expect(rules()[0]?.textContent).toContain('all 2'))
+    expect(document.activeElement).toBe(box)
   })
 
   it('from 1301px the buttons are in the row and no group is beneath (check 7)', async () => {
