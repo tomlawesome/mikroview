@@ -73,6 +73,10 @@ rewritten.
   signed out.
 - **A custom detection's name is asked for again when the first try is lost**
   (#1784). Its flags could read "Custom detection" until a reload.
+- **A firewall rule, address-list entry or service deleted while a router
+  reports is now left out** (#1833). It arrived once more with blank counters.
+  **To get this, paste the setup block on each router again**: until then a
+  router shows "setup behind", and everything else keeps working.
 - **A harmless rule pattern is no longer refused when the browser is slow**
   (#1831). The half-second limit on a pattern also counted the time the
   browser took to start the checker. That now has its own, longer limit.
