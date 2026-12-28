@@ -80,6 +80,8 @@ rewritten.
 - **Log every rule checks every line of an uploaded export for control
   characters** (#1824), not only setting values, and a refusal names the line.
   Exports as RouterOS writes them are unaffected.
+- **Two quick verdicts on one flag always end with the last one** (#1841). On a
+  slow connection the first could win, and the flag could come back.
 - **A campaign row on the Docket no longer makes the flags table wider than its
   pane** (#1839). Up to 1300 px its verdict buttons are in the line beneath it.
 - **The Docket's flags table fits a window under about 850 px wide** (#1719).
