@@ -287,10 +287,6 @@ func Parse(text string) (*Export, error) {
 
 		logical, lastLine := joinContinuation(lines, i)
 		toks := tokenize(logical)
-		if len(toks) == 0 {
-			i = lastLine + 1
-			continue
-		}
 
 		if err := scanForSecrets(toks, i+1); err != nil {
 			return nil, err
@@ -299,11 +295,16 @@ func Parse(text string) (*Export, error) {
 			return nil, err
 		}
 		// joinContinuation drops every CR at a physical line's end, so the
-		// words cannot show one beyond the CRLF's own.
+		// words cannot show one beyond the CRLF's own. Checked before the
+		// no-words case below: a lone "\" and a blank line join to nothing.
 		for _, l := range lines[i : lastLine+1] {
 			if lineHasControlChar(l) {
 				return nil, &ControlCharError{Line: i + 1}
 			}
+		}
+		if len(toks) == 0 {
+			i = lastLine + 1
+			continue
 		}
 
 		if strings.HasPrefix(toks[0], "/") {

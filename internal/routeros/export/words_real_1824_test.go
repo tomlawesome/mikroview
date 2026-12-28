@@ -50,6 +50,8 @@ func TestRealExportShapesRefused1824(t *testing.T) {
 		{"doubled CR on a blank line", "\r\r\n" + rule, 1},
 		{"doubled CR on a statement", "/ip firewall filter\r\r\nadd chain=forward\r\r\n", 1},
 		{"doubled CR on a continued line", "/ip firewall filter\nadd chain=forward \\\r\n    disabled=no \\\r\r\n    log=no\r\n", 2},
+		{"doubled CR after a lone continuation mark", "\\\n\r\r\n" + rule, 1},
+		{"doubled CR on a lone continuation mark", rule + "\\\r\r\n\r\n", 3},
 		{"UTF-8 text encoded twice, in a comment line", "# itâ\u0080\u0099s\n" + rule, 1},
 		{"Ctrl-Z end-of-file mark", rule + "\x1a", 3},
 		{"terminal colours", "/ip firewall filter\n\x1b[1madd\x1b[0m chain=forward\n", 2},
