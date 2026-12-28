@@ -4362,7 +4362,7 @@ Addresses on your own network have none, so there only the browser counts.
 
 **An account with nothing remembered is not held.** That is a new account,
 or one whose password an admin has just reset, or one that has just signed
-out everywhere.
+out everywhere. After `-restore` or `-forget-browsers`, it is every account.
 
 #### Getting past it
 

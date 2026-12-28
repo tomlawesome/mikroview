@@ -1325,16 +1325,16 @@ func runRestore(args []string) int {
 // the accounts file just restored to path remembers, and logs one line about
 // it. A failure is a warning only: the restore stands.
 func forgetRestoredBrowsers(logger *slog.Logger, path string, key *retention.Key) {
-	var done, total int
+	const held = "the restore stands, but the first sign-in to an account may be held as coming from a new browser: "
+	const advice = "Once that is put right, run `mikroview -forget-browsers`"
 	store, err := gauntlet.OpenStore(persist.NewEncryptedFileBackend(path, authStoreAccounts, key), quietStoreOptions())
 	if err != nil {
-		err = fmt.Errorf("the restored accounts could not be opened: %w", err)
-	} else {
-		done, total, err = forgetAllKnownBrowsers(store)
+		logger.Warn(fmt.Sprintf("%sthe restored accounts could not be opened: %v. %s", held, err, advice))
+		return
 	}
+	done, total, err := forgetAllKnownBrowsers(store)
 	if err != nil {
-		logger.Warn(fmt.Sprintf("the restore stands, but the first sign-in to an account may be held as coming from a new browser: "+
-			"%v (%d of %d account(s) done). Once that is put right, run `mikroview -forget-browsers`", err, done, total))
+		logger.Warn(fmt.Sprintf("%s%v (%d of %d account(s) done). %s", held, err, done, total, advice))
 		return
 	}
 	logger.Info(fmt.Sprintf("remembered browsers and countries forgotten for %d restored account(s): the next sign-in to each is not held", done))
