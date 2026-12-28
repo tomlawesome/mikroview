@@ -564,9 +564,11 @@
   }
 
   // A failed call must not unpin a row a later change (#1841) still shows
-  // as judged: the row only leaves the table once it is open again.
+  // as judged. Cleared with no verdict (someone else cleared it) is not
+  // judged here: that row leaves the table too.
   function unpinIfOpen(id: string) {
-    if (!flagsState.list.find((x) => x.id === id)?.cleared) flagsState.unpin(id)
+    const row = flagsState.list.find((x) => x.id === id)
+    if (!(row?.cleared && row.verdict)) flagsState.unpin(id)
   }
 
   async function callInvestigate(f: Flag) {

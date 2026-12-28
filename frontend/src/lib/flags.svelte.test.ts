@@ -918,9 +918,7 @@ describe('verdicts on one flag are sent in click order (#1841)', () => {
     expect(flagsState.list[0].verdict).toBeUndefined()
   })
 
-  // lib/auth.svelte.ts clearSessionState() empties flagsState by hand today
-  // (flagsState has no reset()); done the same way here. If a flagsState.reset()
-  // is added, this test should call it instead.
+  // lib/auth.svelte.ts clearSessionState() calls flagsState.reset().
   it('a change still waiting when the flag list is emptied at sign-out is never sent', async () => {
     flagsState.list = [flag('port_scan', T)]
     const id = flagsState.list[0].id
@@ -933,11 +931,7 @@ describe('verdicts on one flag are sent in click order (#1841)', () => {
     await flush()
     expect(setFlagVerdict).toHaveBeenCalledTimes(1)
 
-    flagsState.list = []
-    flagsState.timeSeries = []
-    flagsState.loaded = false
-    flagsState.baselinesWarming = undefined
-    flagsState.clearPins()
+    flagsState.reset()
 
     first.resolve(flag('port_scan', T, { id, verdict: 'investigate' }))
     await p1

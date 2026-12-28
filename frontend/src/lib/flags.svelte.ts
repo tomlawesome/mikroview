@@ -152,6 +152,8 @@ export function buildCampaigns(
 // The fields a verdict, an undo or a note edit changes (#1841).
 type FlagFields = Pick<Flag, 'cleared' | 'clearedAt' | 'verdict' | 'verdictBy' | 'verdictAt' | 'note'>
 
+const ALL_FIELDS: (keyof FlagFields)[] = ['cleared', 'clearedAt', 'verdict', 'verdictBy', 'verdictAt', 'note']
+
 function pickFields(f: Flag): FlagFields {
   return {
     cleared: f.cleared,
@@ -163,12 +165,20 @@ function pickFields(f: Flag): FlagFields {
   }
 }
 
+function only(f: FlagFields, keys: Set<keyof FlagFields>): Partial<FlagFields> {
+  const out: Partial<FlagFields> = {}
+  for (const k of keys) (out as Record<string, unknown>)[k] = f[k]
+  return out
+}
+
 // One flag's queue of unanswered changes (see FlagsState.lanes).
 interface Lane {
   // Settles when the newest request is answered; null before the first.
   tail: Promise<void> | null
   // Changes made and not yet answered.
   waiting: number
+  // The fields any change in the lane touched: all that is ever written back.
+  touched: Set<keyof FlagFields>
   // What the server last confirmed (the row's state before the first click
   // until an answer says otherwise).
   confirmed: FlagFields
@@ -247,8 +257,14 @@ class FlagsState {
   // earlier answer or failure just updates what the server last
   // confirmed, so it cannot overwrite a later click; the last failure
   // returns the row to that confirmed state, not to an earlier guess.
+  // Writes to the row cover only `fields` (those any change in the lane
+  // touched), so a late answer cannot undo what clearAll set meanwhile.
+  // After reset() (sign-out) the lane is gone: nothing more is sent, no
+  // answer writes, and the callers settle quietly instead of hanging or
+  // showing an error to whoever signs in next.
   private change(
     flag: Flag,
+    fields: (keyof FlagFields)[],
     apply: (flag: Flag) => void,
     send: () => Promise<Flag>,
     take: (updated: Flag) => Partial<FlagFields>,
@@ -256,30 +272,49 @@ class FlagsState {
     const id = flag.id
     let lane = this.lanes.get(id)
     if (!lane) {
-      lane = { tail: null, waiting: 0, confirmed: pickFields(flag), shown: pickFields(flag) }
+      lane = { tail: null, waiting: 0, touched: new Set(), confirmed: pickFields(flag), shown: pickFields(flag) }
       this.lanes.set(id, lane)
     }
     const mine = lane
     this.generation++
     apply(flag)
     mine.shown = pickFields(flag)
+    for (const k of fields) mine.touched.add(k)
     mine.waiting++
 
+    const alive = () => this.lanes.get(id) === mine
+    const settle = () => this.applyToCurrent(id, (current) => Object.assign(current, only(mine.confirmed, mine.touched)))
     const run = async () => {
+      if (!alive()) return
       try {
         const updated = await send()
+        if (!alive()) return
         mine.confirmed = { ...mine.confirmed, ...take(updated) }
-        if (mine.waiting === 1) this.applyToCurrent(id, (current) => Object.assign(current, mine.confirmed))
+        if (mine.waiting === 1) settle()
       } catch (err) {
-        if (mine.waiting === 1) this.applyToCurrent(id, (current) => Object.assign(current, mine.confirmed))
+        if (!alive()) return
+        if (mine.waiting === 1) settle()
         throw err
       } finally {
-        if (--mine.waiting === 0) this.lanes.delete(id)
+        if (--mine.waiting === 0 && alive()) this.lanes.delete(id)
       }
     }
     const result = mine.tail ? mine.tail.then(run) : run()
     mine.tail = result.catch(() => {})
     return result
+  }
+
+  // Sign-out (#1083): empties everything this account's session held.
+  // Dropping the lanes means a change still waiting is never sent and a
+  // late answer writes nothing (see change()).
+  reset() {
+    this.lanes.clear()
+    this.generation++
+    this.list = []
+    this.timeSeries = []
+    this.loaded = false
+    this.baselinesWarming = undefined
+    this.pinnedIds = []
   }
 
   pin(id: string) {
@@ -319,7 +354,7 @@ class FlagsState {
     // undo it for good once every answer is in.
     for (const [id, lane] of this.lanes) {
       const row = this.list.find((f) => f.id === id)
-      if (row) Object.assign(row, lane.shown)
+      if (row) Object.assign(row, only(lane.shown, lane.touched))
     }
     this.timeSeries = res.timeSeries
     this.baselinesWarming = res.baselinesWarming
@@ -428,6 +463,7 @@ class FlagsState {
 
     return this.change(
       flag,
+      ['verdict', 'verdictBy', 'verdictAt', 'note'],
       (f) => {
         f.verdict = 'investigate'
         f.verdictBy = judgedBy
@@ -467,7 +503,10 @@ class FlagsState {
   // and only on a properly-certificated deployment (a self-signed one
   // masked it). Posting at once has no equivalent gap: there is no
   // window in which the click has happened but the request has not been
-  // sent, so there is nothing left for a page teardown to lose.
+  // sent, so there is nothing left for a page teardown to lose. That holds
+  // for the first change to a flag only: since #1841 a second change made
+  // while the first is unanswered waits for it, and is lost if the page
+  // goes away before then.
   //
   // note (#1232) is what the operator wrote in the drawer before they
   // clicked -- write first, judge second -- so it is sent in this same
@@ -483,6 +522,7 @@ class FlagsState {
 
     return this.change(
       flag,
+      ALL_FIELDS,
       (f) => {
         const now = new Date().toISOString()
         f.cleared = true
@@ -516,6 +556,7 @@ class FlagsState {
 
     return this.change(
       flag,
+      ALL_FIELDS,
       (f) => {
         f.cleared = false
         f.clearedAt = undefined
@@ -546,6 +587,7 @@ class FlagsState {
 
     return this.change(
       flag,
+      ['note'],
       (f) => {
         f.note = note
       },

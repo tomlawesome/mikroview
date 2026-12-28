@@ -75,20 +75,12 @@ const JUST_SIGNED_OUT_KEY = "mikroview.justSignedOut";
 // next person who signs in on this tab -- these are module-level
 // singletons that survive a logout/login pair, not a fresh page load.
 //
-// flagsState (lib/flags.svelte.ts) has no reset() of its own -- another
-// agent owns that file for #1083's batch -- so its fields are cleared
-// here directly through its existing public API: clearPins() is already
-// exported for this, and `list`/`timeSeries`/`loaded`/`baselinesWarming`
-// are plain public $state fields with no setter to go through, so they
-// are set straight back to what FlagsState's own field initialisers use.
+// flagsState.reset() also drops its queued changes (#1841), so one still
+// waiting is never sent for the next person.
 function clearSessionState() {
   appState.reset();
   watchlistState.reset();
-  flagsState.list = [];
-  flagsState.timeSeries = [];
-  flagsState.loaded = false;
-  flagsState.baselinesWarming = undefined;
-  flagsState.clearPins();
+  flagsState.reset();
   // wizardState, logEveryRuleWorkState and the wizard's minted history
   // key were all missed when #1083 first went round (v0.6.0 pre-release
   // audit, Security stage). Each is module-lifetime and each carries
