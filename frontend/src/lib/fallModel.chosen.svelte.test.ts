@@ -3,9 +3,6 @@
 // #1825: with a line chosen, its port stays among its boundary's shown ports. Written from the issue's "What it must do"
 // (points 1-5) alone, on the real model with a stubbed API and fake timers.
 //
-// Expected until the fix lands: `chosen` is not yet in FallModelOptions, so these do not type-check; the model ignores
-// it at run time, so the tests for the new behaviour fail with the chosen port missing from the band's carriers.
-//
 // Seeding: one boundary, 27 ports. Port 443 (the chosen line's) has one event, older than the one event of each of the
 // 26 other ports, and comes last in the feed, so it ranks last at every refresh: 8 others always fill the places.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

@@ -3,7 +3,6 @@
 // #1825, the component's half: Fall.svelte hands the line a rig has chosen to its model, so the chosen line's port stays
 // among the band's carriers the rig is given. Seeded as the model's tests are: 27 ports on one boundary, the chosen
 // line's port older than 26 others. The rig is the probe rig, which keeps the props it is given.
-// Expected until the fix lands: the chosen port is missing from the band's carriers.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, waitFor } from '@testing-library/svelte'
 import { flushSync } from 'svelte'
