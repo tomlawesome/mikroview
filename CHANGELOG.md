@@ -77,6 +77,9 @@ rewritten.
   reports is now left out** (#1833). It arrived once more with blank counters.
   **To get this, paste the setup block on each router again**: until then a
   router shows "setup behind", and everything else keeps working.
+- **Log every rule checks every line of an uploaded export for control
+  characters** (#1824), not only setting values, and a refusal names the line.
+  Exports as RouterOS writes them are unaffected.
 - **The Docket's flags table fits a window under about 850 px wide** (#1719).
   Long flag names wrap; the table no longer runs off the side.
 - **A harmless rule pattern is no longer refused when the browser is slow**
