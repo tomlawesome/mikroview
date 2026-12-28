@@ -1134,7 +1134,110 @@ describe('Entities unregistered router (#804, moved from #802)', () => {
     const { container } = render(Entities)
     await settle()
 
-    expect(container.querySelector('.fcard.unreg')?.textContent).toContain('setup behind · paste the setup block again')
+    expect(container.querySelector('.fcard.unreg')?.textContent).toContain(
+      'setup behind · Re-enrol… gives the setup block to paste again',
+    )
+  })
+
+  // #1846 behaviour 8: the line names Re-enrol…, so every card that
+  // carries it has the button, declared or enrolled-only, for an admin
+  // (and for a router that has never reported as much as one behind).
+  describe('the setup line and Re-enrol… go together (#1846)', () => {
+    const declared = (id: string, standing: string) => ({
+      id,
+      name: id,
+      configured: true,
+      status: 'live',
+      lastSeen: new Date().toISOString(),
+      sourceIp: '10.0.0.1',
+      eventCount: 3,
+      setup: { standing, scriptVersion: 4, currentVersion: 5 },
+    })
+    const enrolledOnly = (id: string, standing: string) => ({
+      ...unregistered[0],
+      id,
+      name: id,
+      acceptedIp: '192.0.2.7',
+      enrolledAt: new Date().toISOString(),
+      registeredAt: new Date().toISOString(),
+      setup: { standing, scriptVersion: 4, currentVersion: 5 },
+    })
+    const LONG = (fact: string) => `${fact} · Re-enrol… gives the setup block to paste again`
+
+    it('as admin, a declared card with either line also has Re-enrol…', async () => {
+      appState.devices = [
+        declared('edge-b', 'behind'),
+        declared('edge-n', 'never reported'),
+        declared('edge-c', 'current'),
+      ] as unknown as (typeof appState)['devices']
+      const { container, getByLabelText } = render(Entities)
+      await settle()
+
+      const text = (id: string) => [...container.querySelectorAll('.fcard')].find((c) => c.textContent?.includes(id))?.textContent ?? ''
+      expect(text('edge-b')).toContain(LONG('setup behind'))
+      expect(text('edge-n')).toContain(LONG('setup never reported'))
+      expect(getByLabelText(/Re-enrol edge-b/)).toBeTruthy()
+      expect(getByLabelText(/Re-enrol edge-n/)).toBeTruthy()
+      // A current router says nothing about setup being behind.
+      expect(text('edge-c')).not.toContain('setup behind')
+      expect(text('edge-c')).not.toContain('setup never reported')
+      for (const id of ['edge-b', 'edge-n', 'edge-c']) expect(text(id)).not.toMatch(/open setup|Run setup/)
+    })
+
+    it('as admin, an enrolled-only card with either line also has Re-enrol…', async () => {
+      appState.devices = [
+        enrolledOnly('enrolled-b', 'behind'),
+        enrolledOnly('enrolled-n', 'never reported'),
+      ] as unknown as (typeof appState)['devices']
+      const { container, getByLabelText } = render(Entities)
+      await settle()
+
+      const cards = [...container.querySelectorAll('.fcard.unreg')]
+      const card = (id: string) => cards.find((c) => c.textContent?.includes(id))
+      expect(card('enrolled-b')?.textContent).toContain(LONG('setup behind'))
+      expect(card('enrolled-n')?.textContent).toContain(LONG('setup never reported'))
+      expect(card('enrolled-b')?.textContent).not.toMatch(/open setup|Run setup/)
+      expect(getByLabelText(/Re-enrol enrolled-b/)).toBeTruthy()
+      expect(getByLabelText(/Re-enrol enrolled-n/)).toBeTruthy()
+    })
+
+    // Behaviour 11: a push at the current version arrives as a new device
+    // list; the card's line goes with it, no reload.
+    it('the line is gone from the card, unreloaded, once the router reports the current version', async () => {
+      appState.devices = [declared('edge-b', 'behind'), enrolledOnly('enrolled-b', 'never reported')] as unknown as (typeof appState)['devices']
+      const { container } = render(Entities)
+      await settle()
+      expect(container.textContent).toContain('setup behind')
+      expect(container.textContent).toContain('setup never reported')
+
+      appState.devices = [declared('edge-b', 'current'), enrolledOnly('enrolled-b', 'current')] as unknown as (typeof appState)['devices']
+      await settle()
+      expect(container.textContent).not.toContain('setup behind')
+      expect(container.textContent).not.toContain('setup never reported')
+    })
+
+    it.each(['user', 'viewer'])('as %s, cards carry the bare fact and no Re-enrol…', async (role) => {
+      authState.role = role as typeof authState.role
+      appState.devices = [
+        declared('edge-b', 'behind'),
+        declared('edge-n', 'never reported'),
+        enrolledOnly('enrolled-b', 'behind'),
+      ] as unknown as (typeof appState)['devices']
+      const { container } = render(Entities)
+      await settle()
+
+      const text = container.textContent ?? ''
+      expect(text).toContain('setup behind')
+      expect(text).toContain('setup never reported')
+      expect(text).not.toContain('Re-enrol… gives')
+      expect(text).not.toMatch(/open setup|Run setup/)
+      for (const card of container.querySelectorAll('.fcard')) {
+        for (const b of card.querySelectorAll('button')) expect(b.textContent).not.toContain('Re-enrol')
+      }
+      const dim = [...container.querySelectorAll('.frow.dim')].map((r) => r.textContent?.trim())
+      expect(dim).toContain('setup behind')
+      expect(dim).toContain('setup never reported')
+    })
   })
 
   it('keeps the berth alongside it, collapsed, rather than giving way (#828)', async () => {

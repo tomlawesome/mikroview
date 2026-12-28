@@ -253,6 +253,53 @@ func TestTokenExpires(t *testing.T) {
 	_ = token
 }
 
+// TestMintingWithoutPastingChangesNothingForAnEnrolledRouter is #1846's
+// behaviour 10: Re-enrol… mints a block the admin may never paste, and
+// until the pasted line arrives the router carries on as before. The
+// accepted address stays, its lines stay allowed, and a mint for another
+// address opens nothing for that address either -- before the token
+// lapses and after it has.
+func TestMintingWithoutPastingChangesNothingForAnEnrolledRouter(t *testing.T) {
+	r := NewRegistry(nil)
+	now := time.Now()
+	if _, err := r.Create("hap-ax3", "hap-ax3", now); err != nil {
+		t.Fatal(err)
+	}
+	enrolAt(t, r, "hap-ax3", "10.10.0.1")
+
+	assertStands := func(when string) {
+		t.Helper()
+		if !r.Allowed("10.10.0.1") || !r.IsEnrolledAt("hap-ax3", "10.10.0.1") {
+			t.Errorf("%s: the router's enrolled address is no longer accepted", when)
+		}
+		if r.Allowed("10.10.0.2") {
+			t.Errorf("%s: the address a block was minted for became allowed without a paste", when)
+		}
+		var got string
+		for _, d := range r.List() {
+			if d.ID == "hap-ax3" {
+				got = d.AcceptedIP
+			}
+		}
+		if got != "10.10.0.1" {
+			t.Errorf("%s: AcceptedIP = %q, want it unchanged at 10.10.0.1", when, got)
+		}
+	}
+
+	// A mint bound to a different address, never pasted.
+	if _, _, err := r.MintEnrolment("hap-ax3", "10.10.0.2", now); err != nil {
+		t.Fatal(err)
+	}
+	assertStands("after a mint")
+
+	// The same mint, left until it has expired (minted long enough ago
+	// that the token is past its 15 minutes).
+	if _, _, err := r.MintEnrolment("hap-ax3", "10.10.0.2", now.Add(-16*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	assertStands("after the unused token expired")
+}
+
 // TestBurnEnrolmentRevokesAPendingToken is DELETE
 // /api/devices/{id}/enrolment's backing rule.
 func TestBurnEnrolmentRevokesAPendingToken(t *testing.T) {
