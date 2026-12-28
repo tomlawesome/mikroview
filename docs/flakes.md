@@ -169,3 +169,11 @@ already observed.
 ## tokenRefs.test.ts: "reads every var() against a declared name" passes vitest's 5 s limit on a loaded host
 
 - 2026-12-23 · chore/gauntlet-0.4.11 · local full `npx vitest run`, load average about 47 · timed out at 5 s; passed alone straight after. First sighting.
+
+## live-account-holds: a new account's first sign-in waits past 15 s for the next screen
+
+- 2026-12-28 · 19bcc5d43 (batch-b into dev MR !1500) · pipeline 8829, `gate:scenarios 1/4` (job 106195) · `page.waitForSelector: Timeout 15000ms exceeded` for `main.door`, in `enrolFactorAndSignIn`. It was the job's first scenario, and creating its two accounts had already taken 41 s. The retry on the same commit (job 106773) passed it. The cause is not proven. First sighting.
+
+## live-glass-dock.mjs: "it is still out 1.2 s after the pointer leaves"
+
+- 2026-12-28 · 19bcc5d43 (batch-b into dev MR !1500) · pipeline 8829, `gate:scenarios 1/4` (job 106773) · the next line measured 1.4 s of page stalls in that wait, so the check looked after the dock had rightly gone. The check does not allow for stalls; its neighbour does. Job 106195 on the same commit passed it. The test belongs to the theme package. First sighting.
