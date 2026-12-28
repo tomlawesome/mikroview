@@ -85,8 +85,10 @@ services:
       # next line: mikroview/keys/history.key on the host, which is
       # /etc/mikroview/keys/history.key inside the container. `install.sh`
       # makes one on a fresh install; this file does not run that script,
-      # so make it yourself BEFORE the first `docker compose up`, as
-      # docs/install.md's Compose section explains step by step. Keep a
+      # so make it yourself BEFORE the first `docker compose up`, and make
+      # mikroview/data yourself too, owned by uid 1000: Docker would make
+      # it owned by root and MikroView would refuse to start. Both are in
+      # docs/install.md's Compose section, step by step. Keep a
       # copy somewhere safe, apart from mikroview/data: without the key
       # the sealed accounts cannot be read.
       - ./mikroview:/etc/mikroview:ro
@@ -96,8 +98,9 @@ services:
       # mikroview-data named volume -- is the old way and still works: a
       # path set in config.yaml or the environment always wins over the
       # folder default. See docs/configuration.md.
-    # To set one of these, take the "# " off this line and off the line you
-    # want. Compose refuses `environment:` with nothing set under it.
+    # To set one of these, take the "# " off BOTH the `environment:` line
+    # below and the setting you want. A setting alone is read as one more
+    # volume above; `environment:` alone, with nothing under it, is refused.
     # environment:
       # Not needed: with the app folder mounted above, MikroView finds
       # ./mikroview/config.yaml on its own and works fine without it too
