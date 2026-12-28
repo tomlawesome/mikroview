@@ -25,24 +25,48 @@ function device(setup?: Device['setup']): Device {
 // the card says one thing about it -- the fuller upgrade notice is
 // #1240's.
 describe('setupEcho', () => {
-  it('names the remedy while a router is behind', () => {
-    expect(setupEcho(device({ standing: 'behind', scriptVersion: 4, currentVersion: 5 }))).toBe(
-      'setup behind · paste Trust the certificate again',
+  // #1846: the line names the button that gives the block, Re-enrol…,
+  // and only to someone who has it (absent rather than disabled).
+  it('names Re-enrol… as the way to the block while a router is behind, for someone who can fix it', () => {
+    expect(setupEcho(device({ standing: 'behind', scriptVersion: 4, currentVersion: 5 }), true)).toBe(
+      'setup behind · Re-enrol… gives the setup block to paste again',
     )
   })
 
-  it('says so when a router has never reported its setup', () => {
-    expect(setupEcho(device({ standing: 'never reported', scriptVersion: 0, currentVersion: 5 }))).toBe(
+  it('names Re-enrol… when a router has never reported its setup, for someone who can fix it', () => {
+    expect(setupEcho(device({ standing: 'never reported', scriptVersion: 0, currentVersion: 5 }), true)).toBe(
+      'setup never reported · Re-enrol… gives the setup block to paste again',
+    )
+  })
+
+  it('gives anyone else the bare fact, behind', () => {
+    expect(setupEcho(device({ standing: 'behind', scriptVersion: 4, currentVersion: 5 }), false)).toBe('setup behind')
+  })
+
+  it('gives anyone else the bare fact, never reported', () => {
+    expect(setupEcho(device({ standing: 'never reported', scriptVersion: 0, currentVersion: 5 }), false)).toBe(
       'setup never reported',
     )
   })
 
+  it('never sends anyone to "open setup" or "Run setup"', () => {
+    for (const standing of ['behind', 'never reported'] as const) {
+      for (const canFix of [true, false]) {
+        const line = setupEcho(device({ standing, scriptVersion: 4, currentVersion: 5 }), canFix) ?? ''
+        expect(line).not.toContain('open setup')
+        expect(line).not.toContain('Run setup')
+      }
+    }
+  })
+
   it('says nothing at all when the setup is current', () => {
-    expect(setupEcho(device({ standing: 'current', scriptVersion: 5, currentVersion: 5 }))).toBeNull()
+    expect(setupEcho(device({ standing: 'current', scriptVersion: 5, currentVersion: 5 }), true)).toBeNull()
+    expect(setupEcho(device({ standing: 'current', scriptVersion: 5, currentVersion: 5 }), false)).toBeNull()
   })
 
   it('says nothing when the server served no setup answer', () => {
-    expect(setupEcho(device())).toBeNull()
+    expect(setupEcho(device(), true)).toBeNull()
+    expect(setupEcho(device(), false)).toBeNull()
   })
 })
 

@@ -202,6 +202,23 @@ describe('Fleet deck identity (#657/#706)', () => {
     expect(arriving?.textContent).not.toContain('Declared as')
   })
 
+  // #1846: a viewer has no Re-enrol…, so the card says the fact alone and
+  // names no button they cannot press.
+  it('says the bare setup fact to a viewer, with no Re-enrol… and no "open setup"', () => {
+    setDevices([
+      device({ id: 'r1', name: 'alpha', setup: { standing: 'behind', scriptVersion: 4, currentVersion: 5 } }),
+      device({ id: 'r2', name: 'beta', setup: { standing: 'never reported', scriptVersion: 0, currentVersion: 5 } }),
+    ])
+    const { container } = render(Fleet)
+    flushSync()
+
+    const dim = [...container.querySelectorAll('.frow.dim')].map((r) => r.textContent?.trim())
+    expect(dim).toContain('setup behind')
+    expect(dim).toContain('setup never reported')
+    expect(container.textContent).not.toContain('Re-enrol')
+    expect(container.textContent).not.toMatch(/open setup|Run setup… gives|paste the setup block again/)
+  })
+
   it('carries no echo once the declared router is the one sending', () => {
     setDevices([device({ id: 'office', name: 'office', sourceIp: '192.168.88.1' })])
     const { container } = render(Fleet)

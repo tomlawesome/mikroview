@@ -568,6 +568,11 @@ export const TITLES: Record<StepKey, string> = {
   register: 'Register the router',
 }
 
+// SETUP_BLOCK is what a message calls the one block the wizard's Paste step
+// gives (wizardRun.blockText). It holds every part, so a router that is
+// behind needs the block and no single step by name.
+export const SETUP_BLOCK = 'the setup block'
+
 // STEP_TITLES is the seven in RECORD_NUMBERS' order, not the walking
 // order: it is indexed by a stored mark's step number, wherever that
 // mark is read back (silenceExplanation's empty-state sentence, most of

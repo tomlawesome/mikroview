@@ -316,14 +316,13 @@ func (s *Server) requestSessionID(r *http.Request) string {
 }
 
 // sessionUser resolves r's session cookie to an account by gate's own
-// rules -- live, its account still there, and issued after that
-// account's sessions were last ended (a password change, an admin reset,
-// an SSO link: gauntlet.User.SessionCutoff). For the few places that ask
-// again after gate let a request through: the handlers that must act on
-// the session's own account. (The WebSocket's per-ping re-check, #375,
-// asks Gate.StillSignedIn instead, which leaves the session's expiry
-// alone: #1448.) A session that fails the cutoff is revoked here, as gate
-// revokes it.
+// rules -- live, its account still there, and not ended by that account
+// since (a password change, an admin reset, an SSO link, or a password set
+// by another process: gauntlet.User.SessionEnded, #1843). For the few places
+// that ask again after gate let a request through: the handlers that must
+// act on the session's own account. (The WebSocket's per-ping re-check,
+// #375, asks Gate.StillSignedIn instead, which leaves the session's expiry
+// alone: #1448.) An ended session is revoked here, as gate revokes it.
 func (s *Server) sessionUser(r *http.Request, now time.Time) (*gauntlet.User, bool) {
 	id := s.requestSessionID(r)
 	if id == "" {
@@ -337,7 +336,7 @@ func (s *Server) sessionUser(r *http.Request, now time.Time) (*gauntlet.User, bo
 	if !ok {
 		return nil, false
 	}
-	if sess.IssuedAt.Before(user.SessionCutoff()) {
+	if user.SessionEnded(sess) {
 		s.Sessions.Revoke(sess.ID)
 		return nil, false
 	}

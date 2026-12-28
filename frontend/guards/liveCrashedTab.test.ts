@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,6 +13,10 @@ import { join } from 'node:path'
 
 const MODULE = join(import.meta.dirname, '..', 'scripts', 'live-browser.mjs')
 const CRASH_LINE = 'RESULT: FAIL (the browser tab crashed; this is not a failed check)'
+
+// Each test starts up to five Node processes, over a second each on a busy
+// host, so the usual 5 s is too short.
+vi.setConfig({ testTimeout: 60_000 })
 
 let dir: string
 beforeAll(() => {

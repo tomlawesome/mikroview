@@ -323,14 +323,19 @@ func noPrefixCodeReason(ex *export.Export, selected []int, prefixFor export.LogP
 // writeTuneLoggingRejection answers a *export.SecretFieldError with the
 // contract's 400 {"rejected":{"reason":...}} shape (application/json, the
 // one documented JSON refusal on this route; the frontend reads it as
-// text); any other error -- including a *export.ControlCharError --
-// falls back to a plain 400.
+// text); any other error is a plain 400. A *export.ControlCharError's names
+// the line only (#1824): its Key is text from the file, so it stays out.
 func writeTuneLoggingRejection(w http.ResponseWriter, err error) {
 	var secretErr *export.SecretFieldError
 	if errors.As(err, &secretErr) {
 		writeJSON(w, http.StatusBadRequest, map[string]tuneLoggingRejectReason{
 			"rejected": {Reason: secretErr.Error()},
 		})
+		return
+	}
+	var ctrlErr *export.ControlCharError
+	if errors.As(err, &ctrlErr) {
+		writeProblem(w, http.StatusBadRequest, fmt.Sprintf("invalid export: line %d has a control character", ctrlErr.Line))
 		return
 	}
 	writeProblem(w, http.StatusBadRequest, "invalid export")

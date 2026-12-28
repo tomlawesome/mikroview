@@ -76,7 +76,7 @@
   default, and each person can turn it on in Settings → account, which
   adds four more stops to the slider.
 - **UI**: Svelte, no component framework, dark professional theme,
-  ~239KB of JavaScript over the wire at start-up (~788KB before
+  ~255KB of JavaScript over the wire at start-up (~829KB before
   compression); the map, Settings and the blocklist builder load when
   first opened. CI gates the start-up total at 300KB gzipped, a round figure the owner set when
   the blocklist builder (#1360) outgrew the old 265KB gate (see

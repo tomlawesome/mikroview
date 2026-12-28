@@ -1965,6 +1965,7 @@ explains when to reach for them.
   -generate-recovery-keys   mint the recovery keys those commands ask for
   -transfer-admin <user>    move admin to another account
   -clear-second-factor <user>  clear a lost second factor (authenticator app, passkeys)
+  -forget-browsers          forget every account's remembered browsers, after going back to an older copy
   -backup                   write every store to one encrypted file
   -restore                  read a backup back onto disk
   -migrate-data             move the data directory between a bind mount and a volume
