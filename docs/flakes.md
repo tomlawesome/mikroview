@@ -174,6 +174,6 @@ already observed.
 
 - 2026-12-28 · 19bcc5d43 (batch-b into dev MR !1500) · pipeline 8829, `gate:scenarios 1/4` (job 106195) · `page.waitForSelector: Timeout 15000ms exceeded` for `main.door`, in `enrolFactorAndSignIn`. It was the job's first scenario, and creating its two accounts had already taken 41 s. The retry on the same commit (job 106773) passed it. The cause is not proven. First sighting.
 
-## live-glass-dock.mjs: "it is still out 1.2 s after the pointer leaves"
+## the theme package's dock check: "it is still out 1.2 s after the pointer leaves"
 
 - 2026-12-28 · 19bcc5d43 (batch-b into dev MR !1500) · pipeline 8829, `gate:scenarios 1/4` (job 106773) · the next line measured 1.4 s of page stalls in that wait, so the check looked after the dock had rightly gone. The check does not allow for stalls; its neighbour does. Job 106195 on the same commit passed it. The test belongs to the theme package. First sighting.
