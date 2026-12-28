@@ -8,7 +8,7 @@
 // the normal pass and under a theme leg alike: it asserts the outcome, not
 // the place.
 
-import { session, check, done, openAccountMenu, DESKTOP_VIEWPORT } from './live-browser.mjs'
+import { session, check, done, openAccountMenu, waitUntil, DESKTOP_VIEWPORT } from './live-browser.mjs'
 
 const WIDTHS = [701, 820, 1024]
 const PARTS = [
@@ -38,12 +38,23 @@ async function drawn(selector) {
 for (const width of WIDTHS) {
   await page.setViewportSize({ width, height: 900 })
   await page.waitForTimeout(500)
+  const inside = (b) => b.left >= 0 && b.top >= 0 && b.right <= width && b.bottom <= 900
   for (const part of PARTS) {
+    // pressing the watch mark moves the page to the watchlist, and the title row with the account button slides in with
+    // it: wait until the part is inside the window and has stopped, for 5 s at most, then judge it
+    let last = ''
+    await waitUntil(async () => {
+      const now = await drawn(part.selector)
+      const at = JSON.stringify(now)
+      const still = at === last
+      last = at
+      return still && now.length === 1 && inside(now[0])
+    }, 5000, 100)
     const found = await drawn(part.selector)
     check(found.length === 1, `${width} px: the ${part.name} is drawn once (got ${found.length})`)
     if (found.length !== 1) continue
     const b = found[0]
-    check(b.left >= 0 && b.top >= 0 && b.right <= width && b.bottom <= 900, `${width} px: the ${part.name} is whole inside the window (${JSON.stringify(b)})`)
+    check(inside(b), `${width} px: the ${part.name} is whole inside the window (${JSON.stringify(b)})`)
     if (!part.press) continue
     const target = page.locator(part.selector).filter({ visible: true }).first()
     await target.click({ timeout: 5000 }).catch((err) => check(false, `${width} px: the ${part.name} can be pressed -- ${err.message.split('\n')[0]}`))
