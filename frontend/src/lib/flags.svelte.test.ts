@@ -16,11 +16,18 @@ import type { Flag, FlagType, Verdict } from './types'
 // matches whatever .list already holds, so it stays a no-op.
 vi.mock('./api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./api')>()
-  return { ...actual, fetchFlags: vi.fn(), setFlagVerdict: vi.fn(), deleteFlagVerdict: vi.fn(), updateFlagNote: vi.fn() }
+  return {
+    ...actual,
+    fetchFlags: vi.fn(),
+    setFlagVerdict: vi.fn(),
+    deleteFlagVerdict: vi.fn(),
+    updateFlagNote: vi.fn(),
+    clearAllFlags: vi.fn(),
+  }
 })
 
 import type { FlagsResponse } from './api'
-import { deleteFlagVerdict, fetchFlags, setFlagVerdict, updateFlagNote } from './api'
+import { clearAllFlags, deleteFlagVerdict, fetchFlags, setFlagVerdict, updateFlagNote } from './api'
 import { buildCampaigns, extractSourceIp, flagsState, targetParts } from './flags.svelte'
 import { flag as flagFixture } from './testing/fixtures'
 
@@ -554,6 +561,384 @@ describe('refresh() racing an optimistic mutation (#1074)', () => {
     const current = flagsState.list.find((f) => f.id === original.id)
     expect(current?.cleared).toBe(false)
     expect(current?.verdict).toBeUndefined()
+  })
+})
+
+// #1841: changes to one flag wait their turn -- a request for a flag is
+// sent only once the one before it for that flag was answered -- while
+// the row still changes at once on the click, and different flags never
+// wait for each other. Every answer here is held back by a promise the
+// test settles itself; only the public functions and the mocked api
+// calls are used, so how the waiting is done is the builder's choice.
+describe('verdicts on one flag are sent in click order (#1841)', () => {
+  function deferred<T>() {
+    let resolve!: (v: T) => void
+    let reject!: (e: unknown) => void
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res
+      reject = rej
+    })
+    return { promise, resolve, reject }
+  }
+
+  // Lets already-settled promise chains run, without any timer.
+  async function flush() {
+    for (let i = 0; i < 50; i++) await Promise.resolve()
+  }
+
+  const T = '203.0.113.9'
+
+  beforeEach(() => {
+    vi.mocked(updateFlagNote).mockReset()
+    vi.mocked(clearAllFlags).mockReset()
+  })
+
+  it('does not send the second request until the first is answered, and ends on the second verdict', async () => {
+    flagsState.list = [flag('port_scan', T)]
+    const id = flagsState.list[0].id
+    const first = deferred<Flag>()
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(first.promise)
+    vi.mocked(setFlagVerdict).mockResolvedValueOnce(
+      flag('port_scan', T, { id, cleared: true, verdict: 'resolved', verdictBy: 'server' }),
+    )
+
+    const p1 = flagsState.judgeInvestigate(id, 'bob')
+    const p2 = flagsState.judgeAndClear(id, 'resolved')
+    await flush()
+
+    expect(setFlagVerdict).toHaveBeenCalledTimes(1)
+    expect(setFlagVerdict).toHaveBeenLastCalledWith(id, 'investigate', '')
+
+    first.resolve(flag('port_scan', T, { id, verdict: 'investigate', verdictBy: 'server' }))
+    await Promise.all([p1, p2])
+
+    expect(setFlagVerdict).toHaveBeenCalledTimes(2)
+    expect(setFlagVerdict).toHaveBeenLastCalledWith(id, 'resolved', '')
+    expect(flagsState.list[0].verdict).toBe('resolved')
+    expect(flagsState.list[0].cleared).toBe(true)
+  })
+
+  it('changes the row at once on the second click, before the first answer', async () => {
+    flagsState.list = [flag('port_scan', T)]
+    const id = flagsState.list[0].id
+    const first = deferred<Flag>()
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(first.promise)
+    vi.mocked(setFlagVerdict).mockResolvedValueOnce(flag('port_scan', T, { id, cleared: true, verdict: 'resolved' }))
+
+    const p1 = flagsState.judgeInvestigate(id, 'bob')
+    expect(flagsState.list[0].verdict).toBe('investigate')
+    const p2 = flagsState.judgeAndClear(id, 'resolved')
+    await flush()
+
+    expect(flagsState.list[0].cleared).toBe(true)
+    expect(setFlagVerdict).toHaveBeenCalledTimes(1)
+
+    first.resolve(flag('port_scan', T, { id, verdict: 'investigate' }))
+    await Promise.all([p1, p2])
+  })
+
+  it('still sends the second request when the first fails, reports the failure to the first caller, and ends on the second verdict', async () => {
+    flagsState.list = [flag('port_scan', T)]
+    const id = flagsState.list[0].id
+    const first = deferred<Flag>()
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(first.promise)
+    vi.mocked(setFlagVerdict).mockResolvedValueOnce(
+      flag('port_scan', T, { id, cleared: true, verdict: 'resolved', verdictBy: 'server' }),
+    )
+
+    const p1 = flagsState.judgeInvestigate(id, 'bob')
+    const outcome1 = p1.then(
+      () => 'ok',
+      (e: Error) => e.message,
+    )
+    const p2 = flagsState.judgeAndClear(id, 'resolved')
+    await flush()
+    expect(setFlagVerdict).toHaveBeenCalledTimes(1)
+
+    first.reject(new Error('first failed'))
+    await p2
+
+    expect(await outcome1).toBe('first failed')
+    expect(setFlagVerdict).toHaveBeenCalledTimes(2)
+    expect(setFlagVerdict).toHaveBeenLastCalledWith(id, 'resolved', '')
+    expect(flagsState.list[0].verdict).toBe('resolved')
+    expect(flagsState.list[0].cleared).toBe(true)
+  })
+
+  it('puts the row back to what the server last confirmed when the second request fails', async () => {
+    flagsState.list = [flag('port_scan', T)]
+    const id = flagsState.list[0].id
+    const first = deferred<Flag>()
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(first.promise)
+    vi.mocked(setFlagVerdict).mockRejectedValueOnce(new Error('second failed'))
+
+    const p1 = flagsState.judgeInvestigate(id, 'bob')
+    const p2 = flagsState.judgeAndClear(id, 'resolved')
+    const outcome2 = p2.then(
+      () => 'ok',
+      (e: Error) => e.message,
+    )
+    await flush()
+
+    first.resolve(flag('port_scan', T, { id, verdict: 'investigate', verdictBy: 'server-bob', verdictAt: 'server-t' }))
+    await p1
+
+    expect(await outcome2).toBe('second failed')
+    expect(flagsState.list[0].cleared).toBe(false)
+    expect(flagsState.list[0].verdict).toBe('investigate')
+    expect(flagsState.list[0].verdictBy).toBe('server-bob')
+    expect(flagsState.list[0].verdictAt).toBe('server-t')
+  })
+
+  it('"expected" then a quick undo ends with the flag open, no verdict, and the undo sent only after the first answer', async () => {
+    flagsState.list = [flag('port_scan', T)]
+    const id = flagsState.list[0].id
+    const first = deferred<Flag>()
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(first.promise)
+    vi.mocked(deleteFlagVerdict).mockResolvedValueOnce(flag('port_scan', T, { id, cleared: false }))
+
+    const p1 = flagsState.judgeAndClear(id, 'expected')
+    const p2 = flagsState.undoVerdict(id)
+    await flush()
+
+    // the row reopens at once, the undo request waits for the first answer
+    expect(flagsState.list[0].cleared).toBe(false)
+    expect(deleteFlagVerdict).not.toHaveBeenCalled()
+
+    first.resolve(flag('port_scan', T, { id, cleared: true, verdict: 'expected', verdictBy: 'server' }))
+    await Promise.all([p1, p2])
+
+    expect(deleteFlagVerdict).toHaveBeenCalledTimes(1)
+    expect(deleteFlagVerdict).toHaveBeenCalledWith(id)
+    expect(flagsState.list[0].cleared).toBe(false)
+    expect(flagsState.list[0].verdict).toBeUndefined()
+  })
+
+  it('sends verdicts on two different flags at once', async () => {
+    flagsState.list = [flag('port_scan', T), flag('port_scan', '203.0.113.10')]
+    const [a, b] = flagsState.list.map((f) => f.id)
+    const da = deferred<Flag>()
+    const db = deferred<Flag>()
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(da.promise)
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(db.promise)
+
+    const pa = flagsState.judgeInvestigate(a, 'bob')
+    const pb = flagsState.judgeAndClear(b, 'checked')
+    await flush()
+
+    expect(setFlagVerdict).toHaveBeenCalledTimes(2)
+    expect(setFlagVerdict).toHaveBeenCalledWith(a, 'investigate', '')
+    expect(setFlagVerdict).toHaveBeenCalledWith(b, 'checked', '')
+
+    da.resolve(flag('port_scan', T, { id: a, verdict: 'investigate' }))
+    db.resolve(flag('port_scan', '203.0.113.10', { id: b, cleared: true, verdict: 'checked' }))
+    await Promise.all([pa, pb])
+  })
+
+  it('sends a note edit made while a verdict is unanswered only after that answer', async () => {
+    flagsState.list = [flag('port_scan', T)]
+    const id = flagsState.list[0].id
+    const first = deferred<Flag>()
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(first.promise)
+    vi.mocked(updateFlagNote).mockResolvedValueOnce(flag('port_scan', T, { id, verdict: 'investigate', note: 'reworded' }))
+
+    const p1 = flagsState.judgeInvestigate(id, 'bob', 'first go')
+    const p2 = flagsState.editNote(id, 'reworded')
+    await flush()
+
+    expect(updateFlagNote).not.toHaveBeenCalled()
+
+    first.resolve(flag('port_scan', T, { id, verdict: 'investigate', note: 'first go' }))
+    await Promise.all([p1, p2])
+
+    expect(updateFlagNote).toHaveBeenCalledTimes(1)
+    expect(updateFlagNote).toHaveBeenCalledWith(id, 'reworded')
+    expect(flagsState.list[0].note).toBe('reworded')
+  })
+
+  it('does not let a refresh landing while the second change waits undo what the row shows once all is answered', async () => {
+    flagsState.list = [flag('port_scan', T)]
+    const id = flagsState.list[0].id
+    const first = deferred<Flag>()
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(first.promise)
+    vi.mocked(setFlagVerdict).mockResolvedValueOnce(
+      flag('port_scan', T, { id, cleared: true, verdict: 'resolved', verdictBy: 'server' }),
+    )
+
+    const p1 = flagsState.judgeInvestigate(id, 'bob')
+    const p2 = flagsState.judgeAndClear(id, 'resolved')
+    await flush()
+
+    // the server has not seen either click yet, so a poll shows the flag untouched
+    vi.mocked(fetchFlags).mockResolvedValue({
+      flags: [flag('port_scan', T, { id })],
+      timeSeries: [],
+      baselinesWarming: undefined,
+    })
+    await flagsState.refresh()
+
+    first.resolve(flag('port_scan', T, { id, verdict: 'investigate', verdictBy: 'server' }))
+    await Promise.all([p1, p2])
+
+    const current = flagsState.list.find((f) => f.id === id)
+    expect(current?.verdict).toBe('resolved')
+    expect(current?.cleared).toBe(true)
+  })
+
+  it('a refresh during the wait leaves the row showing the second verdict at once, before anything more is answered', async () => {
+    flagsState.list = [flag('port_scan', T)]
+    const id = flagsState.list[0].id
+    const first = deferred<Flag>()
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(first.promise)
+    vi.mocked(setFlagVerdict).mockResolvedValueOnce(flag('port_scan', T, { id, cleared: true, verdict: 'resolved' }))
+
+    const p1 = flagsState.judgeInvestigate(id, 'bob')
+    const p2 = flagsState.judgeAndClear(id, 'resolved')
+    await flush()
+
+    vi.mocked(fetchFlags).mockResolvedValue({
+      flags: [flag('port_scan', T, { id })],
+      timeSeries: [],
+      baselinesWarming: undefined,
+    })
+    await flagsState.refresh()
+
+    // Nothing has been answered since the click: the polled copy must not show.
+    const during = flagsState.list.find((f) => f.id === id)
+    expect(during?.verdict).toBe('resolved')
+    expect(during?.cleared).toBe(true)
+
+    first.resolve(flag('port_scan', T, { id, verdict: 'investigate' }))
+    await Promise.all([p1, p2])
+  })
+
+  it('clearAll that succeeds while an investigate is unanswered: the late answer does not reopen the row', async () => {
+    flagsState.list = [flag('port_scan', T)]
+    const id = flagsState.list[0].id
+    const first = deferred<Flag>()
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(first.promise)
+    vi.mocked(clearAllFlags).mockResolvedValue(1)
+
+    const p1 = flagsState.judgeInvestigate(id, 'bob')
+    await flush()
+    await flagsState.clearAll()
+    expect(flagsState.list[0].cleared).toBe(true)
+
+    first.resolve(flag('port_scan', T, { id, cleared: false, verdict: 'investigate' }))
+    await p1
+    await flush()
+
+    expect(flagsState.list[0].cleared).toBe(true)
+  })
+
+  it('clearAll that succeeds while a note edit is unanswered: the late answer does not reopen the row', async () => {
+    flagsState.list = [flag('port_scan', T, { verdict: 'investigate', verdictBy: 'alice', verdictAt: 't', note: 'a' })]
+    const id = flagsState.list[0].id
+    const first = deferred<Flag>()
+    vi.mocked(updateFlagNote).mockReturnValueOnce(first.promise)
+    vi.mocked(clearAllFlags).mockResolvedValue(1)
+
+    const p1 = flagsState.editNote(id, 'b')
+    await flush()
+    await flagsState.clearAll()
+    expect(flagsState.list[0].cleared).toBe(true)
+
+    first.resolve(flag('port_scan', T, { id, cleared: false, verdict: 'investigate', note: 'b' }))
+    await p1
+    await flush()
+
+    expect(flagsState.list[0].cleared).toBe(true)
+  })
+
+  it('three quick changes (investigate, resolved, undo) go out one at a time and the row ends open with no verdict', async () => {
+    flagsState.list = [flag('port_scan', T)]
+    const id = flagsState.list[0].id
+    const d1 = deferred<Flag>()
+    const d2 = deferred<Flag>()
+    const d3 = deferred<Flag>()
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(d1.promise).mockReturnValueOnce(d2.promise)
+    vi.mocked(deleteFlagVerdict).mockReturnValueOnce(d3.promise)
+
+    const p1 = flagsState.judgeInvestigate(id, 'bob')
+    const p2 = flagsState.judgeAndClear(id, 'resolved')
+    const p3 = flagsState.undoVerdict(id)
+    await flush()
+    expect(setFlagVerdict).toHaveBeenCalledTimes(1)
+    expect(deleteFlagVerdict).not.toHaveBeenCalled()
+
+    d1.resolve(flag('port_scan', T, { id, verdict: 'investigate' }))
+    await flush()
+    expect(setFlagVerdict).toHaveBeenCalledTimes(2)
+    expect(deleteFlagVerdict).not.toHaveBeenCalled()
+
+    d2.resolve(flag('port_scan', T, { id, cleared: true, verdict: 'resolved' }))
+    await flush()
+    expect(deleteFlagVerdict).toHaveBeenCalledTimes(1)
+
+    d3.resolve(flag('port_scan', T, { id, cleared: false }))
+    await Promise.all([p1, p2, p3])
+
+    expect(flagsState.list[0].cleared).toBe(false)
+    expect(flagsState.list[0].verdict).toBeUndefined()
+  })
+
+  it('the same three changes with the middle one failing: the undo is still sent and the row ends open with no verdict', async () => {
+    flagsState.list = [flag('port_scan', T)]
+    const id = flagsState.list[0].id
+    const d1 = deferred<Flag>()
+    const d2 = deferred<Flag>()
+    const d3 = deferred<Flag>()
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(d1.promise).mockReturnValueOnce(d2.promise)
+    vi.mocked(deleteFlagVerdict).mockReturnValueOnce(d3.promise)
+
+    const p1 = flagsState.judgeInvestigate(id, 'bob')
+    const p2 = flagsState.judgeAndClear(id, 'resolved')
+    const outcome2 = p2.then(
+      () => 'ok',
+      (e: Error) => e.message,
+    )
+    const p3 = flagsState.undoVerdict(id)
+    await flush()
+    expect(setFlagVerdict).toHaveBeenCalledTimes(1)
+
+    d1.resolve(flag('port_scan', T, { id, verdict: 'investigate' }))
+    await flush()
+    expect(setFlagVerdict).toHaveBeenCalledTimes(2)
+    expect(deleteFlagVerdict).not.toHaveBeenCalled()
+
+    d2.reject(new Error('middle failed'))
+    await flush()
+    expect(deleteFlagVerdict).toHaveBeenCalledTimes(1)
+
+    d3.resolve(flag('port_scan', T, { id, cleared: false }))
+    await Promise.all([p1, p3])
+
+    expect(await outcome2).toBe('middle failed')
+    expect(flagsState.list[0].cleared).toBe(false)
+    expect(flagsState.list[0].verdict).toBeUndefined()
+  })
+
+  // lib/auth.svelte.ts clearSessionState() calls flagsState.reset().
+  it('a change still waiting when the flag list is emptied at sign-out is never sent', async () => {
+    flagsState.list = [flag('port_scan', T)]
+    const id = flagsState.list[0].id
+    const first = deferred<Flag>()
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(first.promise)
+
+    const p1 = flagsState.judgeInvestigate(id, 'bob')
+    const p2 = flagsState.judgeAndClear(id, 'resolved')
+    p2.catch(() => {})
+    await flush()
+    expect(setFlagVerdict).toHaveBeenCalledTimes(1)
+
+    flagsState.reset()
+
+    first.resolve(flag('port_scan', T, { id, verdict: 'investigate' }))
+    await p1
+    await flush()
+
+    expect(setFlagVerdict).toHaveBeenCalledTimes(1)
+    expect(flagsState.list).toEqual([])
   })
 })
 

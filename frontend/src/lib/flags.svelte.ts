@@ -149,6 +149,43 @@ export function buildCampaigns(
   return { campaigns, singles }
 }
 
+// The fields a verdict, an undo or a note edit changes (#1841).
+type FlagFields = Pick<Flag, 'cleared' | 'clearedAt' | 'verdict' | 'verdictBy' | 'verdictAt' | 'note'>
+
+const ALL_FIELDS: (keyof FlagFields)[] = ['cleared', 'clearedAt', 'verdict', 'verdictBy', 'verdictAt', 'note']
+
+function pickFields(f: Flag): FlagFields {
+  return {
+    cleared: f.cleared,
+    clearedAt: f.clearedAt,
+    verdict: f.verdict,
+    verdictBy: f.verdictBy,
+    verdictAt: f.verdictAt,
+    note: f.note,
+  }
+}
+
+function only(f: FlagFields, keys: Set<keyof FlagFields>): Partial<FlagFields> {
+  const out: Partial<FlagFields> = {}
+  for (const k of keys) (out as Record<string, unknown>)[k] = f[k]
+  return out
+}
+
+// One flag's queue of unanswered changes (see FlagsState.lanes).
+interface Lane {
+  // Settles when the newest request is answered; null before the first.
+  tail: Promise<void> | null
+  // Changes made and not yet answered.
+  waiting: number
+  // The fields any change in the lane touched: all that is ever written back.
+  touched: Set<keyof FlagFields>
+  // What the server last confirmed (the row's state before the first click
+  // until an answer says otherwise).
+  confirmed: FlagFields
+  // What the row shows: every click so far, applied.
+  shown: FlagFields
+}
+
 // Behavioral flags (port scans, activity spikes, critical-port attempts,
 // global volume spikes -- see internal/detect) raised server-side and
 // reviewed/cleared by a human here. Kept as its own small module rather
@@ -206,6 +243,80 @@ class FlagsState {
   // newer refresh) landing in between makes it a no-op instead.
   private generation = 0
 
+  // One lane per flag id with a change unanswered (#1841): requests for a
+  // flag go out one at a time in click order, so neither the answers nor
+  // the server's "last one to arrive wins" can end on an earlier click.
+  // Different flags have different lanes and never wait for each other.
+  // A lane is deleted when it empties.
+  private lanes = new Map<string, Lane>()
+
+  // Changes the row at once with `apply`, then calls `send` once every
+  // earlier request for this flag has been answered (success or failure),
+  // or straight away if none is waiting. `take` picks what the answer
+  // confirms. Only the last change in the lane writes to the row: an
+  // earlier answer or failure just updates what the server last
+  // confirmed, so it cannot overwrite a later click; the last failure
+  // returns the row to that confirmed state, not to an earlier guess.
+  // Writes to the row cover only `fields` (those any change in the lane
+  // touched), so a late answer cannot undo what clearAll set meanwhile.
+  // After reset() (sign-out) the lane is gone: nothing more is sent, no
+  // answer writes, and the callers settle quietly instead of hanging or
+  // showing an error to whoever signs in next.
+  private change(
+    flag: Flag,
+    fields: (keyof FlagFields)[],
+    apply: (flag: Flag) => void,
+    send: () => Promise<Flag>,
+    take: (updated: Flag) => Partial<FlagFields>,
+  ): Promise<void> {
+    const id = flag.id
+    let lane = this.lanes.get(id)
+    if (!lane) {
+      lane = { tail: null, waiting: 0, touched: new Set(), confirmed: pickFields(flag), shown: pickFields(flag) }
+      this.lanes.set(id, lane)
+    }
+    const mine = lane
+    this.generation++
+    apply(flag)
+    mine.shown = pickFields(flag)
+    for (const k of fields) mine.touched.add(k)
+    mine.waiting++
+
+    const alive = () => this.lanes.get(id) === mine
+    const settle = () => this.applyToCurrent(id, (current) => Object.assign(current, only(mine.confirmed, mine.touched)))
+    const run = async () => {
+      if (!alive()) return
+      try {
+        const updated = await send()
+        if (!alive()) return
+        mine.confirmed = { ...mine.confirmed, ...take(updated) }
+        if (mine.waiting === 1) settle()
+      } catch (err) {
+        if (!alive()) return
+        if (mine.waiting === 1) settle()
+        throw err
+      } finally {
+        if (--mine.waiting === 0 && alive()) this.lanes.delete(id)
+      }
+    }
+    const result = mine.tail ? mine.tail.then(run) : run()
+    mine.tail = result.catch(() => {})
+    return result
+  }
+
+  // Sign-out (#1083): empties everything this account's session held.
+  // Dropping the lanes means a change still waiting is never sent and a
+  // late answer writes nothing (see change()).
+  reset() {
+    this.lanes.clear()
+    this.generation++
+    this.list = []
+    this.timeSeries = []
+    this.loaded = false
+    this.baselinesWarming = undefined
+    this.pinnedIds = []
+  }
+
   pin(id: string) {
     if (!this.pinnedIds.includes(id)) this.pinnedIds = [...this.pinnedIds, id]
   }
@@ -238,6 +349,13 @@ class FlagsState {
     // would revert it. Drop it; the next poll re-fetches current state.
     if (gen !== this.generation) return
     this.list = res.flags
+    // A change still waiting for its turn (#1841) is not in this snapshot
+    // yet: put what the row shows back on top, so the refresh does not
+    // undo it for good once every answer is in.
+    for (const [id, lane] of this.lanes) {
+      const row = this.list.find((f) => f.id === id)
+      if (row) Object.assign(row, only(lane.shown, lane.touched))
+    }
     this.timeSeries = res.timeSeries
     this.baselinesWarming = res.baselinesWarming
     this.loaded = true
@@ -343,30 +461,23 @@ class FlagsState {
     const flag = this.list.find((f) => f.id === id)
     if (!flag || flag.verdict) return
 
-    const prev = { verdict: flag.verdict, verdictBy: flag.verdictBy, verdictAt: flag.verdictAt, note: flag.note }
-    this.generation++
-    flag.verdict = 'investigate'
-    flag.verdictBy = judgedBy
-    flag.verdictAt = new Date().toISOString()
-    flag.note = note
-
-    try {
-      const updated = await setFlagVerdict(id, 'investigate', note)
-      this.applyToCurrent(id, (current) => {
-        current.verdict = updated.verdict
-        current.verdictBy = updated.verdictBy
-        current.verdictAt = updated.verdictAt
-        current.note = updated.note
-      })
-    } catch (err) {
-      this.applyToCurrent(id, (current) => {
-        current.verdict = prev.verdict
-        current.verdictBy = prev.verdictBy
-        current.verdictAt = prev.verdictAt
-        current.note = prev.note
-      })
-      throw err
-    }
+    return this.change(
+      flag,
+      ['verdict', 'verdictBy', 'verdictAt', 'note'],
+      (f) => {
+        f.verdict = 'investigate'
+        f.verdictBy = judgedBy
+        f.verdictAt = new Date().toISOString()
+        f.note = note
+      },
+      () => setFlagVerdict(id, 'investigate', note),
+      (updated) => ({
+        verdict: updated.verdict,
+        verdictBy: updated.verdictBy,
+        verdictAt: updated.verdictAt,
+        note: updated.note,
+      }),
+    )
   }
 
   // The three verdicts that clear (#640: expected, checked, resolved):
@@ -392,7 +503,10 @@ class FlagsState {
   // and only on a properly-certificated deployment (a self-signed one
   // masked it). Posting at once has no equivalent gap: there is no
   // window in which the click has happened but the request has not been
-  // sent, so there is nothing left for a page teardown to lose.
+  // sent, so there is nothing left for a page teardown to lose. That holds
+  // for the first change to a flag only: since #1841 a second change made
+  // while the first is unanswered waits for it, and is lost if the page
+  // goes away before then.
   //
   // note (#1232) is what the operator wrote in the drawer before they
   // clicked -- write first, judge second -- so it is sent in this same
@@ -406,40 +520,24 @@ class FlagsState {
     const flag = this.list.find((f) => f.id === id)
     if (!flag || flag.cleared) return
 
-    const prev = {
-      cleared: flag.cleared,
-      clearedAt: flag.clearedAt,
-      verdict: flag.verdict,
-      verdictBy: flag.verdictBy,
-      verdictAt: flag.verdictAt,
-      note: flag.note,
-    }
-    this.generation++
-    flag.cleared = true
-    flag.clearedAt = new Date().toISOString()
-    flag.note = note
-
-    try {
-      const updated = await setFlagVerdict(id, verdict, note)
-      this.applyToCurrent(id, (current) => {
-        current.verdict = updated.verdict
-        current.verdictBy = updated.verdictBy
-        current.verdictAt = updated.verdictAt
-        current.note = updated.note
-        current.cleared = updated.cleared
-        current.clearedAt = updated.clearedAt
-      })
-    } catch (err) {
-      this.applyToCurrent(id, (current) => {
-        current.cleared = prev.cleared
-        current.clearedAt = prev.clearedAt
-        current.verdict = prev.verdict
-        current.verdictBy = prev.verdictBy
-        current.verdictAt = prev.verdictAt
-        current.note = prev.note
-      })
-      throw err
-    }
+    return this.change(
+      flag,
+      ALL_FIELDS,
+      (f) => {
+        const now = new Date().toISOString()
+        f.cleared = true
+        f.clearedAt = now
+        // The verdict shows at once so a quick undo (which needs one)
+        // works (#1841). Who judged is not known here without guessing,
+        // so it is left empty until the server answers.
+        f.verdict = verdict
+        f.verdictBy = undefined
+        f.verdictAt = now
+        f.note = note
+      },
+      () => setFlagVerdict(id, verdict, note),
+      pickFields,
+    )
   }
 
   // Undoes a still-undoable verdict (issue #638) -- now a real
@@ -456,46 +554,22 @@ class FlagsState {
     const flag = this.list.find((f) => f.id === id)
     if (!flag || !flag.verdict) return
 
-    const prev = {
-      cleared: flag.cleared,
-      clearedAt: flag.clearedAt,
-      verdict: flag.verdict,
-      verdictBy: flag.verdictBy,
-      verdictAt: flag.verdictAt,
-      note: flag.note,
-    }
-    this.generation++
-    flag.cleared = false
-    flag.clearedAt = undefined
-    flag.verdict = undefined
-    flag.verdictBy = undefined
-    flag.verdictAt = undefined
-    // The note goes with the verdict it explained (#1232, the owner's
-    // ruling). Optimistic here like everything else, and put back with
-    // the rest if the request fails.
-    flag.note = undefined
-
-    try {
-      const updated = await deleteFlagVerdict(id)
-      this.applyToCurrent(id, (current) => {
-        current.cleared = updated.cleared
-        current.clearedAt = updated.clearedAt
-        current.verdict = updated.verdict
-        current.verdictBy = updated.verdictBy
-        current.verdictAt = updated.verdictAt
-        current.note = updated.note
-      })
-    } catch (err) {
-      this.applyToCurrent(id, (current) => {
-        current.cleared = prev.cleared
-        current.clearedAt = prev.clearedAt
-        current.verdict = prev.verdict
-        current.verdictBy = prev.verdictBy
-        current.verdictAt = prev.verdictAt
-        current.note = prev.note
-      })
-      throw err
-    }
+    return this.change(
+      flag,
+      ALL_FIELDS,
+      (f) => {
+        f.cleared = false
+        f.clearedAt = undefined
+        f.verdict = undefined
+        f.verdictBy = undefined
+        f.verdictAt = undefined
+        // The note goes with the verdict it explained (#1232, the
+        // owner's ruling).
+        f.note = undefined
+      },
+      () => deleteFlagVerdict(id),
+      pickFields,
+    )
   }
 
   // Edits the note on a flag that already carries a verdict (#1232's
@@ -511,21 +585,15 @@ class FlagsState {
     const flag = this.list.find((f) => f.id === id)
     if (!flag || !flag.verdict) return
 
-    const prev = flag.note
-    this.generation++
-    flag.note = note
-
-    try {
-      const updated = await updateFlagNote(id, note)
-      this.applyToCurrent(id, (current) => {
-        current.note = updated.note
-      })
-    } catch (err) {
-      this.applyToCurrent(id, (current) => {
-        current.note = prev
-      })
-      throw err
-    }
+    return this.change(
+      flag,
+      ['note'],
+      (f) => {
+        f.note = note
+      },
+      () => updateFlagNote(id, note),
+      (updated) => ({ note: updated.note }),
+    )
   }
 }
 
