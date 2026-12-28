@@ -823,8 +823,8 @@ MikroView's blocklist page writes address lists named `mv-bl-<list>`
 script the wizard renders today (version 9) does three things for them,
 verified against real RouterOS 7.18.2 and 7.24.4 routers
 (`docs/routeros-verification-logs/<version>-push-blocklist.log`; the
-line that leaves out a deleted row, #1833, is not yet verified on a
-router):
+line that leaves out a deleted row, #1833, was verified on virtual
+routers running 7.23.3 and 7.25.3):
 
 - **The `address-list` block leaves them out**, with
   `print as-value where !(list~"^mv-bl-")`. A blocklist can hold 15,000
