@@ -38,7 +38,8 @@ capacity. `MV_SHARDS=4 make live-check-remote` does it on the second host,
 and CI's `gate` stage runs the same slices as `gate:scenarios 1/4`..`4/4`
 plus `gate:scripts`, all blocking (they were `allow_failure` until
 2026-09-08). Slices
-are cut only between scenario *families* (the word after `live-`), so a
+are cut by expected time, and only between scenario *families* (the word
+after `live-`; for a theme pack's own, the first two words), so a
 scenario that needs what a sibling left behind must share its family;
 `MV_SHARD=2/4 scripts/run-scenarios.sh --list` shows a slice. Every run,
 sharded or not, now feeds 300 `live-baseline` events before the first

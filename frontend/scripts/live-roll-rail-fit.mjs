@@ -23,7 +23,7 @@
 //     neither the document nor the deck scrolls (#1423)
 //  6. gap and letter spacing shrink continuously (no jump) as the height falls
 
-import { leg, session, feedSyslog, check, responsive, done } from './live-browser.mjs'
+import { session, feedSyslog, check, responsive, done, navReady, dockSettled } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session({ landing: 'fall', mocksApi: true, viewport: { width: 1280, height: 1400 } })
 feedSyslog(40, 'roll-rail-fit')
@@ -45,6 +45,14 @@ await page.routeWebSocket('**/api/ws', (ws) => {
 // The page's WebSocket was opened before the route was installed in a few
 // engines; reload so every later connection goes through it.
 await page.reload()
+await navReady(page, { timeout: 15000 })
+
+// The case is the app's own rail. Where a theme supplies a dock, the dock stands in for the rail and the bottom
+// bar, and the rail is not drawn at all (the theme's own scenarios judge its dock).
+if (await dockSettled(page)) {
+  check((await page.locator('nav.roll-rail').count()) === 0, 'a theme that supplies a dock leaves no app rail to fit')
+  await done()
+}
 await page.waitForSelector('.roll-rail .rail-name', { timeout: 15000 })
 
 // Past the 0.35s name transition, then until the deck and the rail have
@@ -73,9 +81,7 @@ const settle = async () => {
 const measure = () =>
   page.evaluate(() => {
     const nav = document.querySelector('.roll-rail')
-    // #1747: Glass's rail is a fixed top-right dock (nav.top-dock), a 40px row at the window's top: it lies over the page, not
-    // inside .deck-shell (which starts below the banner), so what it must stay inside is the window.
-    const shell = nav.classList.contains('top-dock') ? { top: 0, bottom: innerHeight } : document.querySelector('.deck-shell').getBoundingClientRect()
+    const shell = document.querySelector('.deck-shell').getBoundingClientRect()
     const nb = nav.getBoundingClientRect()
     const cs = getComputedStyle(nav)
     const names = [...nav.querySelectorAll('.rail-name')].map((el) => {
@@ -88,7 +94,7 @@ const measure = () =>
         on: el.classList.contains('on'),
         fontSize: parseFloat(s.fontSize),
         // computed letter-spacing 0 reads "normal": that is 0em, not NaN
-        // a name set at no size (Glass's idle names, #1747) has no spacing to measure: 0
+        // a name set at no size has no spacing to measure: 0
         spacingEm: parseFloat(s.fontSize) ? (parseFloat(s.letterSpacing) || 0) / parseFloat(s.fontSize) : 0,
       }
     })
@@ -104,8 +110,7 @@ const measure = () =>
 
 // A name is fully in view when its box lies inside both the rail's own box
 // (a name scrolled out of the rail's overflow is clipped) and the deck
-// shell (a rail that overruns the shell is clipped by it); for the top dock,
-// the window (see measure).
+// shell (a rail that overruns the shell is clipped by it).
 const inView = (m, n) =>
   n.top >= Math.max(m.nav.top, m.shell.top) - 0.5 && n.bottom <= Math.min(m.nav.bottom, m.shell.bottom) + 0.5
 const clipped = (m) => m.names.filter((n) => !inView(m, n)).map((n) => n.text)
@@ -128,14 +133,8 @@ const rollTo = async (name) => {
 await page.setViewportSize({ width: 1280, height: 1400 })
 await settle()
 let m = await measure()
-// Glass draws the rail as a horizontal dock (src/themes/glass/floating.css): a
-// flat gap (none, since #1747 the places sit in one row with their own margins)
-// and no letter-spacing, whatever the height, so the Atlas II values (18px,
-// 0.18em) become Glass's own.
-// #1747, #1764: a theme with one scene at a time draws the rail as its fixed top dock
-const topDock = leg?.traits.scenes === 'one'
-const wantGap = topDock ? 0 : 18
-const wantSpacing = topDock ? 0 : 0.18
+const wantGap = 18
+const wantSpacing = 0.18
 check(m.gap === wantGap, `tall window: rail gaps are ${wantGap}px -- got ${m.gap}`)
 const idle = m.names.filter((n) => !n.on)
 check(
@@ -183,11 +182,7 @@ check(clipped(m).length === 0, `720+banner: every name fully in view -- clipped 
 check(m.nav.scrollH <= m.nav.clientH + 1, `720+banner: the rail does not need to scroll -- scrollHeight ${m.nav.scrollH}, clientHeight ${m.nav.clientH}`)
 
 // --- 6. Tightened, and continuously ----------------------------------------
-// Glass's dock does not tighten: its gap stays 0 at every height.
-check(
-  topDock ? m.gap === 0 : m.gap >= 10 && m.gap < 18,
-  `720+banner: gap is ${topDock ? 'the dock\'s fixed 0px' : 'tightened, between 10 and 18px'} -- got ${m.gap}`,
-)
+check(m.gap >= 10 && m.gap < 18, `720+banner: gap is tightened, between 10 and 18px -- got ${m.gap}`)
 let worstGapStep = 0
 let worstSpacingStep = 0
 for (let i = 1; i < samples.length; i++) {
@@ -211,11 +206,9 @@ const docBefore = await page.evaluate(() => document.scrollingElement.scrollTop)
 await rollTo('Log every rule')
 m = await measure()
 check(m.nav.top >= m.shell.top - 0.5 && m.nav.bottom <= m.shell.bottom + 0.5, `560+banner: the rail sits inside the deck shell -- rail [${m.nav.top.toFixed(1)}, ${m.nav.bottom.toFixed(1)}], shell [${m.shell.top.toFixed(1)}, ${m.shell.bottom.toFixed(1)}]`)
-// Glass's dock is one fixed-height row that never overflows, so there is
-// nothing for it to scroll: it must not need to.
 check(
-  topDock ? m.nav.scrollH <= m.nav.clientH + 1 : m.nav.scrollH > m.nav.clientH + 1,
-  `560+banner: the rail ${topDock ? 'has nothing to scroll (the top dock is one row)' : 'scrolls itself'} -- scrollHeight ${m.nav.scrollH}, clientHeight ${m.nav.clientH}`,
+  m.nav.scrollH > m.nav.clientH + 1,
+  `560+banner: the rail scrolls itself -- scrollHeight ${m.nav.scrollH}, clientHeight ${m.nav.clientH}`,
 )
 const cur = m.names.find((n) => n.on)
 check(!!cur && inView(m, cur), `560+banner: the current name (${cur?.text}) is fully in view -- name [${cur?.top.toFixed(1)}, ${cur?.bottom.toFixed(1)}], rail [${m.nav.top.toFixed(1)}, ${m.nav.bottom.toFixed(1)}]`)

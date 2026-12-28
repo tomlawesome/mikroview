@@ -43,7 +43,7 @@
 // non-WAN lanes' event counts and sends enough SMB connections to clear
 // the cap's cutoff, rather than a fixed handful that only happened to
 // be enough before -declared and -marks existed.
-import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut, clickPlace } from './live-browser.mjs'
 import { mkdirSync } from 'node:fs'
 
 const OUT = process.env.CITY_PORT_SHOTS || '/tmp/1055-shots'
@@ -185,7 +185,7 @@ await feedAndSettle(page, ...smbLines)
 
 await page.setViewportSize({ width: 1600, height: 900 })
 await dockOut(page)
-await page.click('.rail-name >> text=Topography')
+await clickPlace(page, 'Topography')
 await page.waitForSelector(`${CARD} .altitude input[type="range"]`, { timeout: 15000 })
 await page.locator(`${CARD} .altitude input[type="range"]`).fill('3') // the city stop (#869)
 await page.waitForSelector(`${CARD} .city`, { state: 'attached', timeout: 15000 })

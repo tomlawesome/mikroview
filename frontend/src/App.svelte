@@ -29,6 +29,7 @@
   import PortLookupPopover from './components/PortLookupPopover.svelte'
   import RouterLookupPopover from './components/RouterLookupPopover.svelte'
   import NameEditorPopover from './components/NameEditorPopover.svelte'
+  import ThemeDock from './themes/ThemeDock.svelte'
   import ThemeHost from './themes/ThemeHost.svelte'
   import { packHooks } from './themes/packs'
   // The device dossier card (#410), one instance for the whole app --
@@ -551,6 +552,7 @@
   {#if viewportState.isMobile}
     <BottomBar />
   {/if}
+  <ThemeDock />
   <div class="shell" class:with-bottom-bar={viewportState.isMobile}>
     <!-- ConnectionBanner's connecting/disconnected line tops the content
          column and pushes content rather than overlaying it, per the

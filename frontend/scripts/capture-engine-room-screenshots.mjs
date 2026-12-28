@@ -48,7 +48,7 @@ import { fileURLToPath } from 'url'
 import path from 'path'
 import fs from 'fs'
 import crypto from 'crypto'
-import { completeSecondFactor } from './live-browser.mjs'
+import { completeSecondFactor, dockOut, clickPlace } from './live-browser.mjs'
 import { captureBlanked } from './blank-secrets.mjs'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -157,7 +157,8 @@ async function signedInPage(scheme) {
   // engineroom card to actually centre -- .page-header h2 used to be the landing proof, but #700 unmounted
   // PageHeader from EngineRoom.svelte entirely, so that selector no longer exists anywhere on the page (#667 group
   // E).
-  await page.click('.roll-rail button.rail-name:text-is("Settings")')
+  await dockOut(page)
+  await clickPlace(page, 'Settings')
   await page.waitForFunction(
     () => {
       const deck = document.querySelector('.deck')

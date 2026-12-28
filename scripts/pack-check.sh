@@ -4,7 +4,8 @@
 # ai/mikroview#1794, ai/glass#23: tries a packed, unreleased Glass engine and skin in the app.
 #
 #   scripts/pack-check.sh quick <dir>       type check, the skin's app tests, build
-#   scripts/pack-check.sh scenarios <dir>   the skin's own browser scenarios (make live-check, MV_SCENARIOS=pack)
+#   scripts/pack-check.sh scenarios <dir>   the skin's own browser scenarios (make live-check, MV_SCENARIOS=pack);
+#                                           MV_SHARD=i/N runs one part of them, unset runs all
 #
 # <dir> holds engine.tgz, mikroview.tgz and manifest.json, as scripts/pack-override.mjs reads them. Both modes install
 # with the lock, put the packed files over the two locked packages, and end with `pack-override.mjs verify`, so a run
@@ -26,6 +27,17 @@ if [ -z "$dir" ] || [ ! -d "$dir" ] || [ ! -f "$dir/manifest.json" ]; then
   exit 2
 fi
 case "$dir" in /*) ;; *) dir="$PWD/$dir" ;; esac
+# Checked here, as run-scenarios.sh checks it, so a bad value fails before the install.
+shard="${MV_SHARD:-1/1}"
+if [ "$mode" = scenarios ]; then
+  case "$shard" in
+    [1-8]/[1-8]) ;;
+    *) echo "pack-check: MV_SHARD must be i/N with 1 <= i <= N <= 8, got '$shard'" >&2; exit 2 ;;
+  esac
+  if [ "${shard%/*}" -gt "${shard#*/}" ]; then
+    echo "pack-check: MV_SHARD index exceeds the shard count: '$shard'" >&2; exit 2
+  fi
+fi
 
 # A lookup through the public Go proxy publishes a version for good: GOPRIVATE comes before any command that runs go.
 export GOFLAGS="-mod=readonly"
@@ -87,11 +99,11 @@ if [ "$mode" = quick ]; then
   (cd frontend && npm run build)
 else
   echo "Skipped, as in every gate run (scripts/quarantine.txt):"
-  MV_SCENARIOS=pack MV_QUARANTINE=only scripts/run-scenarios.sh --list
+  MV_SHARD="" MV_SCENARIOS=pack MV_QUARANTINE=only scripts/run-scenarios.sh --list
   log="$scratch/make.log"
-  MV_SCENARIOS=pack MV_SHARD=1/1 make live-check 2>&1 | tee "$log"
+  MV_SCENARIOS=pack MV_SHARD="$shard" make live-check 2>&1 | tee "$log"
   # A run that drove nothing must not pass: the summary line has to be there and count at least one scenario.
-  ran="$(sed -n 's/^SCENARIOS shard 1\/1: \([0-9][0-9]*\) run, [0-9][0-9]* failed$/\1/p' "$log" | tail -n 1)"
+  ran="$(sed -n "s#^SCENARIOS shard $shard: \([0-9][0-9]*\) run, [0-9][0-9]* failed\$#\1#p" "$log" | tail -n 1)"
   if [ -z "$ran" ] || [ "$ran" -lt 1 ]; then
     echo "pack-check: the run drove no scenario" >&2
     exit 1

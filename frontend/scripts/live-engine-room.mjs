@@ -23,7 +23,7 @@
 //     list. GET /api/auth/users is admin-only (#657), so a viewer
 //     issuing it would be a page that loads and immediately 403s.
 
-import { session, feedSyslog, check, done, goTo, leg, eventsTotal, waitForEventsTotal, waitForStreamRows, removePerson, URL_BASE } from './live-browser.mjs'
+import { session, feedSyslog, check, done, goTo, leg, eventsTotal, waitForEventsTotal, waitForStreamRows, removePerson, URL_BASE, currentPlace } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -281,9 +281,7 @@ await page.waitForSelector('.bench .row')
 // .page-header h2 is gone with #700 (see above); the roll rail's own current-scene marker is what proves the page
 // underneath the unfolded bench is still Settings.
 check(
-  (await page
-    .$eval('.roll-rail button.rail-name[aria-current="page"]', (e) => e.textContent.trim())
-    .catch(() => null)) === 'Settings',
+  (await currentPlace(page)) === 'Settings',
   'the page is still Settings -- the bench unfolded in place, it did not navigate away',
 )
 check(

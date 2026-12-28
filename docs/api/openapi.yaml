@@ -3349,16 +3349,14 @@ paths:
           description: The stored image, re-encoded by the server.
           content:
             image/jpeg: {schema: {type: string, format: binary}}
+        '204':
+          description: No image, or the stored one is damaged and is not served. The answer has no body.
         '304':
           description: Not modified; the If-None-Match tag is the current one.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '404':
-          description: No image, or the stored one is damaged and is not served.
-          content:
-            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '503':
           description: The image cannot be read right now (Retry-After 5), or this server could not open its image store at start, which lasts until a restart (Retry-After 60).
           content:

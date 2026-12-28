@@ -66,7 +66,7 @@ import path from 'path'
 // on purpose, matching capture-engine-room-screenshots.mjs: this is a
 // one-off tool, not a scenario, and importing session()/check()/done()
 // would pull in a contract it doesn't use.
-import { feedRawFrom, completeSecondFactor } from './live-browser.mjs'
+import { feedRawFrom, completeSecondFactor, dockOut, clickPlace } from './live-browser.mjs'
 import { captureBlanked } from './blank-secrets.mjs'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -120,7 +120,8 @@ async function signedInPage() {
 // seed-demo.py's own devices. Push Yes and backup No: backup Yes can raise
 // the "drop box is closed" notice, which is not what these shots are about.
 async function openWizardOnTheRouter(page) {
-  await page.click('.roll-rail button.rail-name:text-is("Entities")')
+  await dockOut(page)
+  await clickPlace(page, 'Entities')
   await page.waitForFunction(
     () => {
       const deck = document.querySelector('.deck')
@@ -176,7 +177,8 @@ async function openWizardOnTheRouter(page) {
 // --- The berth: the path that adds every later router -------------------
 {
   const { context, page } = await signedInPage()
-  await page.click('.roll-rail button.rail-name:text-is("Entities")')
+  await dockOut(page)
+  await clickPlace(page, 'Entities')
   await page.waitForFunction(
     () => {
       const deck = document.querySelector('.deck')
@@ -351,7 +353,9 @@ async function openWizardOnTheRouter(page) {
     throw new Error(`GET /api/devices/refused never listed ${REFUSED_IP} -- nothing to capture`)
   }
 
-  await page.click('.roll-rail button.rail-name:text-is("Entities")')
+  await dockOut(page)
+
+  await clickPlace(page, 'Entities')
   await page.waitForFunction(
     () => {
       const deck = document.querySelector('.deck')

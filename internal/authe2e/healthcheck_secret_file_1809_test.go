@@ -11,7 +11,7 @@ import (
 
 // #1809: the health check asks the running server whether it is well. It has
 // no use for the secrets, so a secret file that went bad after the start must
-// not make a healthy server look ill. Everything else goes on refusing it.
+// not make a healthy server look ill. -validate-config goes on refusing it.
 func TestHealthcheckDoesNotOpenTheSecretFiles1809(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -64,12 +64,23 @@ func TestHealthcheckDoesNotOpenTheSecretFiles1809(t *testing.T) {
 			write(t)
 			each(t, c.do)
 			healthcheck(t, 0, env...)
-			for _, args := range [][]string{
-				{"-validate-config"}, {"-recover-admin-account"}, {"-backup", filepath.Join(t.TempDir(), "out")},
+			code, out := a.runOnce(t, env, "", "-validate-config")
+			if code == 0 || !strings.Contains(out, "notify.smtp.passwordFile") {
+				t.Errorf("-validate-config exits %d, want a refusal naming notify.smtp.passwordFile:\n%s", code, out)
+			}
+			// #1823: these use none of the secrets either. Here each stops
+			// later, for a reason of its own (no admin account; a folder
+			// others can read), and must say that instead.
+			for _, c := range []struct {
+				args []string
+				want string
+			}{
+				{[]string{"-recover-admin-account"}, "no admin account"},
+				{[]string{"-backup", filepath.Join(t.TempDir(), "out")}, "world-readable"},
 			} {
-				code, out := a.runOnce(t, env, "", args...)
-				if code == 0 || !strings.Contains(out, "notify.smtp.passwordFile") {
-					t.Errorf("%s exits %d, want a refusal naming notify.smtp.passwordFile:\n%s", args[0], code, out)
+				_, out := a.runOnce(t, env, "", c.args...)
+				if !strings.Contains(out, c.want) || strings.Contains(out, "CFG-0111") {
+					t.Errorf("%s does not get past the secret files to %q:\n%s", c.args[0], c.want, out)
 				}
 			}
 		})

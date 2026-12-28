@@ -506,7 +506,7 @@ func runBackup(args []string) int {
 		return 2
 	}
 
-	cfg, err := config.Load(os.Getenv("MIKROVIEW_CONFIG"), nil)
+	cfg, err := config.LoadWithoutSecretFiles(os.Getenv("MIKROVIEW_CONFIG"))
 	if err != nil {
 		logger.Error(fmt.Sprintf("config: %v", err))
 		return 1
@@ -864,7 +864,7 @@ func runRestore(args []string) int {
 		return 2
 	}
 
-	cfg, err := config.Load(os.Getenv("MIKROVIEW_CONFIG"), nil)
+	cfg, err := config.LoadWithoutSecretFiles(os.Getenv("MIKROVIEW_CONFIG"))
 	if err != nil {
 		logger.Error(fmt.Sprintf("config: %v", err))
 		return 1

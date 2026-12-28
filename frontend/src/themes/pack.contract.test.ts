@@ -33,7 +33,7 @@ describe('pack.ts exists and declares the contract types', () => {
     expect(existsSync(resolve(dir, 'pack.ts'))).toBe(true)
   })
 
-  it.each(['ThemePack', 'PackRuntime', 'MikroviewHost', 'DockController', 'TopographyOptions', 'HostRowDot', 'HostPlace'])(
+  it.each(['ThemePack', 'PackRuntime', 'MikroviewHost', 'DockItem', 'DockPartProps', 'TopographyOptions', 'HostRowDot', 'HostPlace'])(
     'exports the interface %s',
     (name) => {
       expect(packText()).toMatch(new RegExp(`export interface ${name}\\b`))
@@ -75,7 +75,7 @@ describe('the new ThemeParts members and layer ids', () => {
   const parts = () => body(types(), 'ThemeParts')
   it.each([
     ['settings', /\bsettings\?:\s*Component\b/],
-    ['dock', /\bdock\?:\s*DockController\b/],
+    ['dock', /\bdock\?:\s*Component<DockPartProps>/],
     ['surfaces', /\bsurfaces\?:\s*'separate'/],
     ['sceneHeading', /\bsceneHeading\?:\s*'row'/],
     ['topography', /\btopography\?:\s*TopographyOptions\b/],
@@ -83,8 +83,11 @@ describe('the new ThemeParts members and layer ids', () => {
     expect(parts()).toMatch(re)
   })
 
+  it('LayerId no longer has dock.tucked', () => {
+    expect(types()).not.toMatch(/['"]dock\.tucked['"]/)
+  })
+
   it.each([
-    'dock.tucked',
     'bar.mark',
     'device.rate',
     'topography.defs',
@@ -100,7 +103,7 @@ describe('the new ThemeParts members and layer ids', () => {
   })
 })
 
-describe('TopographyOptions and the dock controller', () => {
+describe('TopographyOptions and the dock part', () => {
   it('TopographyOptions: pane, hostRow, leader', () => {
     const b = body(packText(), 'TopographyOptions')
     expect(b).toMatch(/\bpane\?:/)
@@ -118,13 +121,27 @@ describe('TopographyOptions and the dock controller', () => {
     expect(place).toMatch(/\bmark\?:/)
   })
 
-  it('DockController: place, attach, fit, paneOpen (readonly), togglePane', () => {
-    const b = body(packText(), 'DockController')
-    expect(b).toMatch(/\bplace:/)
-    expect(b).toMatch(/\battach\(\s*nav:\s*HTMLElement,\s*blob:\s*HTMLElement\s*\):\s*\(\)\s*=>\s*void/)
-    expect(b).toMatch(/\bfit\(\s*\):\s*void/)
-    expect(b).toMatch(/\breadonly paneOpen:\s*boolean/)
-    expect(b).toMatch(/\btogglePane\(\s*\):\s*void/)
+  it('DockItem: id, label, and the optional spoken, count, current, expanded', () => {
+    const b = body(packText(), 'DockItem')
+    expect(b).toMatch(/\bid:\s*string\b/)
+    expect(b).toMatch(/\blabel:\s*string\b/)
+    expect(b).toMatch(/\bspoken\?:\s*string\b/)
+    expect(b).toMatch(/\bcount\?:\s*number\b/)
+    expect(b).toMatch(/\bcurrent\?:\s*boolean\b/)
+    expect(b).toMatch(/\bexpanded\?:\s*boolean\b/)
+  })
+
+  it('DockPartProps: label, items(narrow), icon, go(id), status (optional, #1810)', () => {
+    const b = body(packText(), 'DockPartProps')
+    expect(b).toMatch(/\blabel:\s*string\b/)
+    expect(b).toMatch(/\bitems\(\s*narrow:\s*boolean\s*\):\s*readonly DockItem\[\]/)
+    expect(b).toMatch(/\bicon:\s*Component<\{\s*id:\s*string\s*\}>/)
+    expect(b).toMatch(/\bgo\(\s*id:\s*string\s*\):\s*void/)
+    expect(b).toMatch(/\bstatus\?:\s*Component\b/)
+  })
+
+  it('there is no DockController interface any more', () => {
+    expect(packText()).not.toMatch(/export interface DockController\b/)
   })
 })
 

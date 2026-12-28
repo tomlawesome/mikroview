@@ -92,7 +92,8 @@ takes no issues or pull requests.
   Never write token values down.
 - `policy:promotion-hop` fails an MR into `preview` unless it comes from
   `dev`, and into `main` unless it comes from `preview`.
-- A release is a protected `v*` tag pushed to `gitlab`
+- A release is a protected `v*` tag, made by the owner pressing
+  `release:version` on `main`'s pipeline, never by hand
   ([release-versioning](docs/decisions/release-versioning.md)).
 - Mirror mechanics, CI variable names, credentials and the issue history:
   [docs/gitlab-delivery.md](docs/gitlab-delivery.md).

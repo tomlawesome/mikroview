@@ -116,10 +116,6 @@ Diagnosis (2026-12-24): the scenario's wait took a move that had not been drawn 
 
 - 2026-11-26 · 8240f1a6 (!1286, batch-a into dev) · CI pipeline 5594, `gate:scenarios 3/4` (job 67776) · the scenario crashed with `locator.waitFor: Timeout 30000ms exceeded` after its journey checks passed; the retry (job 67827) passed.
 
-## live-rule-regex.mjs: "a fresh pattern after a refusal evaluates normally" (#1831)
-
-- 2026-12-27 · 0600240cd (dev into preview MR !1489) · pipeline 8679, `gate:scenarios 3/4` (job 104173, a retry) · that one check failed; the first run of the job on the same commit (job 104134) passed it. Likely cause, reproduced in a browser: the 500 ms limit also covers the Worker's start, so a slow start refuses a harmless pattern. First sighting.
-
 ## live-sign-in-motion.mjs: the sign-in box is visible by 5.5 s after sign-out
 
 - 2026-12-27 · 0600240cd (dev into preview MR !1489) · pipeline 8679, `gate:scenarios 3/4` (job 104134) · `FAIL sign out: the sign-in screen box is visible by 5.5 s (5799 ms)`. The retry on the same commit (job 104173) had it at 4200 ms. First sighting.
