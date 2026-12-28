@@ -80,6 +80,8 @@ rewritten.
 - **Log every rule checks every line of an uploaded export for control
   characters** (#1824), not only setting values, and a refusal names the line.
   Exports as RouterOS writes them are unaffected.
+- **A campaign row on the Docket no longer makes the flags table wider than its
+  pane** (#1839). Up to 1300 px its verdict buttons are in the line beneath it.
 - **The Docket's flags table fits a window under about 850 px wide** (#1719).
   Long flag names wrap; the table no longer runs off the side.
 - **A harmless rule pattern is no longer refused when the browser is slow**
