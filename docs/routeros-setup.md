@@ -624,15 +624,21 @@ block is pasted again, a push without it makes Log every rule refuse such
 a rule, and the setup wizard list it with a tick box you cannot use.
 
 A rule can go between the table being read and its own `get`s (you delete
-one while the push runs, or a dynamic one expires). The block above is the
-short form; the one the wizard renders (and the `raw-rule` block in
-[4c-iii](#4c-iii-blocklist-rules-and-counts)) wraps each
-row in `:onerror` and, if that fails, looks the row up by `.id`: gone, and
-it is skipped (the other rows keep their numbers, and the next push
-agrees); still there, and the error is raised again, so the script stops
+one while the push runs, or a dynamic one expires). RouterOS 7.23.3 and
+7.25.3 answer a `get` on a row that has gone with nothing and no error
+(issue #1833). The block above is the short form; the one the wizard
+renders (and the `raw-rule` block in
+[4c-iii](#4c-iii-blocklist-rules-and-counts)) checks the type of every
+value it read with `get` -- a boolean for `disabled` and `dynamic`, a
+number for `packets` and `bytes`, so a counter of 0 still counts -- and
+leaves the row out if any answered nothing. The other rows keep their
+numbers, and the next push agrees. It also wraps each row in `:onerror`
+and, if a `get` does fail, looks the row up by `.id`: gone, and it is
+skipped; still there, and the error is raised again, so the script stops
 and MikroView is not sent a table that looks whole with a row missing
 (issue #1547). The `raw-rule`, `address-list` and `ip-service` blocks do
-the same.
+the same, each checking the values it reads: `disabled` and `dynamic`
+for filter rules, `dynamic` for address lists, `disabled` for services.
 
 `routerosVersion` on the payload (not on a record — it describes the
 router, not a rule) is the router telling MikroView which RouterOS it is
@@ -830,7 +836,7 @@ verified against real RouterOS 7.18.2 and 7.24.4 routers
   :local mvId ($v->".id")
   :onerror mvErr in={
     :local rec {"family"="ip"; "ordinal"=$i; "comment"=($v->"comment"); "chain"=($v->"chain"); "action"=($v->"action"); "srcAddressList"=($v->"src-address-list"); "dstAddressList"=($v->"dst-address-list"); "logPrefix"=($v->"log-prefix"); "log"=($v->"log"); "disabled"=[/ip/firewall/raw get ($v->".id") disabled]; "packets"=[/ip/firewall/raw get ($v->".id") packets]; "bytes"=[/ip/firewall/raw get ($v->".id") bytes]}
-    :set rawRecs ($rawRecs, {$rec})
+    :if (([:typeof ($rec->"disabled")] = "bool") && ([:typeof ($rec->"packets")] = "num") && ([:typeof ($rec->"bytes")] = "num")) do={ :set rawRecs ($rawRecs, {$rec}) }
   } do={
     :if ([:len [/ip/firewall/raw find where .id=$mvId]] > 0) do={ :error $mvErr }
   }
@@ -839,7 +845,7 @@ verified against real RouterOS 7.18.2 and 7.24.4 routers
   :local mvId ($v->".id")
   :onerror mvErr in={
     :local rec {"family"="ipv6"; "ordinal"=$i; "comment"=($v->"comment"); "chain"=($v->"chain"); "action"=($v->"action"); "srcAddressList"=($v->"src-address-list"); "dstAddressList"=($v->"dst-address-list"); "logPrefix"=($v->"log-prefix"); "log"=($v->"log"); "disabled"=[/ipv6/firewall/raw get ($v->".id") disabled]; "packets"=[/ipv6/firewall/raw get ($v->".id") packets]; "bytes"=[/ipv6/firewall/raw get ($v->".id") bytes]}
-    :set rawRecs ($rawRecs, {$rec})
+    :if (([:typeof ($rec->"disabled")] = "bool") && ([:typeof ($rec->"packets")] = "num") && ([:typeof ($rec->"bytes")] = "num")) do={ :set rawRecs ($rawRecs, {$rec}) }
   } do={
     :if ([:len [/ipv6/firewall/raw find where .id=$mvId]] > 0) do={ :error $mvErr }
   }
