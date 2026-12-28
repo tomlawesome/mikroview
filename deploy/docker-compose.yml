@@ -96,7 +96,9 @@ services:
       # mikroview-data named volume -- is the old way and still works: a
       # path set in config.yaml or the environment always wins over the
       # folder default. See docs/configuration.md.
-    environment:
+    # To set one of these, take the "# " off this line and off the line you
+    # want. Compose refuses `environment:` with nothing set under it.
+    # environment:
       # Not needed: with the app folder mounted above, MikroView finds
       # ./mikroview/config.yaml on its own and works fine without it too
       # (defaults alone are a working deployment) -- see

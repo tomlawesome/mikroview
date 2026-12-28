@@ -198,6 +198,11 @@ fill it in:
   a trailer in the message's last paragraph (`git commit -s` would add an
   email, which the private-details check refuses).
 
+One more line is read when it is there: `audit-waived-for: vX.Y.Z`. It is the
+owner's decision to release without the audit, and it makes the readiness check
+skip checks 7 and 8 (`docs/releases/readiness-checks.md`). Never add it without
+the owner's word.
+
 Other lines in the record are ignored.
 
 The shared release-record check reads the record. It is the `release-record`
@@ -232,7 +237,9 @@ These stay manual. The record names each one's evidence:
 - Milestone exit criteria (step 1): the release agent; moving an issue out of
   the milestone is the owner's decision. The job only sees open issues.
 - Whether the release surfaces say true things (step 2): the release agent.
-  The job only sees that they are not stale.
+  The job does not fail on a stale screenshot, a broken link or an uncut
+  changelog heading: it prints each as a `DRIFT:` line in its own log. Read
+  that log even when the job is green.
 - The audit itself (step 3): the auditing agents, on a session the owner
   opens. The job only sees its record and the closed review issue.
 - Approving the promotion merge requests into `preview` and `main` (steps 5

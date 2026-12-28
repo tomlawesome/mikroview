@@ -375,7 +375,7 @@ func (p *rosParser) command() *cmdN {
 func (p *rosParser) argument(verb string) arg {
 	start := p.pos
 	if k := p.match(reKey); k != "" && p.eat("=") {
-		if p.peek() == '{' && !(verb == ":foreach" && k == "in") && k != "value" {
+		if p.peek() == '{' && (verb != ":foreach" || k != "in") && k != "value" {
 			p.pos++
 			return arg{k, p.block(true)}
 		}

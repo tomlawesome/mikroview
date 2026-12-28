@@ -169,9 +169,7 @@ Both legs run all thirteen. Where a check reads differently per leg it says so.
   `deploy/docker-compose.yml`.
 - Message: `FAIL: release-surfaces: {n} surface check(s) failed: {each FAIL line, joined with '; '} -- fix each as it says, on the batch; make release-surfaces runs it alone`
 - Past failure: v0.6.0, pipeline 1349 on !1071: `policy:release-surfaces`
-  found `docs/screenshots/stream-dark.png` stale. That job already ran early;
-  what changes is that nothing else starts while it is red.
-  `policy:release-surfaces` stays as it is. That particular failure would not
+  found `docs/screenshots/stream-dark.png` stale. That failure would not
   stop a release now -- a stale screenshot is drift (owner, 2026-12-18: "why
   would screenshots block a release?") -- but it is still detected and still
   named, so the next release can clear it.
@@ -260,7 +258,8 @@ Both legs run all thirteen. Where a check reads differently per leg it says so.
 
 Most of the record's rules moved to the shared `release-record` job from
 ai/agent-infra (#261, #1815), which runs on the merge request into `preview`.
-This check keeps the two rules other checks depend on.
+This check keeps the two rules other checks depend on. Checks 7 and 8 also read
+the record, for an `audit-waived-for:` line; this check does not.
 
 - Reads: `docs/releases/v<version>.md` at the source commit.
 - Passes, both of:
@@ -318,7 +317,7 @@ release pipelines after them:
 | v0.4.0 | `VERSION` not bumped (fixed by !607) | 3 `version` |
 | v0.5.0 | !980: `perf:promotion` on a busy host (12 pipelines), scenario shards, `test:go` (`TestHandleFlagsList`), `security:gitleaks` (2 findings), `security:semgrep` | none: test and scanner results on the build itself |
 | v0.5.0 | !1021: `perf:promotion` | none |
-| v0.6.0 | !1071 pipeline 1349: stale screenshot | 6 `release-surfaces` (already caught early by `policy:release-surfaces`) |
+| v0.6.0 | !1071 pipeline 1349: stale screenshot | none now: `release-surfaces` prints it as `DRIFT:` and does not fail |
 | v0.6.0, v0.6.1 | tag pipelines 1364 and 1671: `record:upgrade-fixture` | none at promotion; `check:upgrade-fixture-recorder` on the `preview` merge request has covered it since 2026-09-27 |
 | v0.6.1 | !1096: `gate:scenarios:firefox 4/4` (a job since removed, 2026-12-18), `perf:promotion` timeout | none |
 | v0.7.0 | go1.27.3 with GO-2026-6859 on `main` (#1355) | 11 `go-toolchain` |

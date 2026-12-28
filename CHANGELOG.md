@@ -24,6 +24,58 @@ rewritten.
   from the whole map back to the opening view. A theme may set `openScaleMin` (beside `pane`) in its topography
   options: at phone width, if the whole map would be drawn smaller than that, the map opens at that scale, centred on
   the router.
+- **A theme can keep the status parts in the page's title row** (#1810). In
+  `statusInHeadQuery` it may name a media query under which the connection, the watch
+  mark and the account button are drawn there and not in the dock. Other themes
+  look and behave as before.
+- **A theme can draw the app's navigation itself** (#1802). A theme's dock is
+  now a component the app mounts once and feeds with its places, counts and
+  status; while one is supplied the app draws neither its rail nor its bottom
+  bar. **Theme authors:** this replaces the old dock object. `DockController`
+  and the `dock.tucked` layer are gone, and a theme that still gives the old
+  object gets the app's own rail and bottom bar.
+
+### Changed
+
+- **The Glass theme moves to its version 0.4.0** (#492, #1802). Words can be
+  read at every step of the Glass slider, over any background. Menus and
+  dialogs are solid, or frosted if you choose. On a phone, page titles wrap
+  instead of being cut off, and the Docket's flags are cards.
+- **Asking for your own background picture when none is saved answers 204, not
+  404** (#1715), at `GET /api/me/background`. The browser no longer logs an
+  error for it. A script that looks for the 404 has to look for the 204.
+- **The upgrade from each of the last three releases is tested before a
+  promotion** (#1580). CI updates a filled installation of each to the new
+  image and checks that data, sign-in and settings survive.
+- **A release tag is made from a button in the pipeline** (#1564), which first
+  checks the version and that the commit is the newest on `main`.
+
+### Fixed
+
+- **A removed theme no longer leaves the page without colours at start-up** (#1784). If the remembered theme is no longer installed, the page starts in the default theme's colours until the app loads.
+- **A chosen line no longer drops out of its band for a refresh** (#1825). On the Fall, when many newer ports crowded the band, the chosen line's port could be left out for one refresh; it now keeps a place.
+- **With a theme that shows one scene at a time and has no dock, or whose dock fails, the account button, connection word and watch mark are back** (#1828). They are drawn once, in the title row; a dock that throws is dropped and the app's own rail or bottom bar returns.
+- **The memory control's figures no longer print over each other** (#1814).
+  With a theme that shows them larger, such as Glass, the middle figure ran
+  into what the host can spare; it now steps aside by its size as drawn.
+- **Four small faults on Topography and the docket** (#1818). The unplanned card's first line stays inside the card, and "dropped" at the router has the same outline as the other words there. On a phone each docket filter box says what it filters. A theme can colour the land beyond the river itself, with `--city-far-bank`.
+- **The map no longer asks for all its tables with every batch of log lines**
+  (#1826). While a router was busy, the count of doors from the internet could
+  stay at "reading…" for as long as lines kept arriving.
+- **Backup, restore, `-migrate-data` and account recovery run without the
+  notification and sign-in secret files** (#1823). They refused to start when
+  one was missing or open to every account, though none of them uses those
+  secrets. MikroView itself still needs the files to start.
+- **Closing the single sign-on dialog stops its request** (#1784). The browser
+  could still be sent to the sign-in provider after you closed the dialog or
+  signed out.
+- **A custom detection's name is asked for again when the first try is lost**
+  (#1784). Its flags could read "Custom detection" until a reload.
+
+## [0.10.0] - 2026-12-27
+
+### Added
+
 - **Notification and sign-in secrets can be read from files** (#1809). Name a
   file in `notify.smtp.passwordFile`, `notify.pushover.tokenFile`,
   `notify.webhook.headerFiles` or `oidc.clientSecretFile`, instead of writing
@@ -37,18 +89,12 @@ rewritten.
   commit and, for a release, its version, and GitHub attests nothing until it
   matches. v0.9.0 and earlier images have none, so the check refuses them.
   [docs/install.md](docs/install.md) has the command.
+- **Pinch to zoom on the map** (#1813). On a touch screen, two fingers now zoom
+  the zones map and the city about the point between them. One finger still
+  pans.
 
 ### Changed
 
-- **A theme can keep the status parts in the page's title row** (#1810). Beside
-  its dock it may name a media query under which the connection, the watch
-  mark and the account button are drawn there and not in the dock. Other themes
-  look and behave as before.
-- **A theme can draw the app's navigation itself** (#1802). A theme's dock is
-  now a component the app mounts once and feeds with its places, counts and
-  status; while one is supplied the app draws neither its rail nor its bottom
-  bar. Other themes look and behave as before.
-- **A removed theme no longer leaves the page without colours at start-up** (#1784). If the remembered theme is no longer installed, the page starts in the default theme's colours until the app loads.
 - **The container image is now based on Debian 13** (#1819), on Google's
   `distroless/static-debian13:nonroot`. Google stopped updating the Debian 12
   one in September 2026. Nothing to do when you upgrade: the image still has
@@ -58,13 +104,10 @@ rewritten.
   3.1.6, cosign also accepted GitHub's automatic release attestation for the
   old command, so it could pass on a release that was not countersigned. Use
   the new command in SECURITY.md or docs/install.md, and cosign 3.1.6 or later.
-- **The Glass theme moves to its version 0.4.0** (#492, #1802). Words can be
-  read at every step of the Glass slider, over any background. Menus and
-  dialogs are solid, or frosted if you choose. On a phone or tablet every page
-  fits the screen, and the Docket's flags are cards. There are 36 backgrounds
-  to pick from, in four groups you open one at a time: Dark, Mid, Light and
-  Yours. Scrolling is smoother, and the picker shows its pictures again. The
-  built-in look is unchanged.
+- **The Glass theme moves to its version 0.3.0** (#492). There are 36
+  backgrounds to pick from, in four groups you open one at a time: Dark, Mid,
+  Light and Yours. Scrolling is smoother, and the picker shows its pictures
+  again. The built-in look is unchanged.
 - **Sign-in library moves to gauntlet v0.4.12** (#1657). Passkeys work when
   `publicUrl` is written with capitals or an explicit `:443`. A `publicUrl`
   whose host is a single word, such as `https://nas`, no longer stops the
@@ -81,12 +124,10 @@ rewritten.
 
 ### Fixed
 
-- **A chosen line no longer drops out of its band for a refresh** (#1825). On the Fall, when many newer ports crowded the band, the chosen line's port could be left out for one refresh; it now keeps a place.
-- **With a theme that shows one scene at a time and has no dock, or whose dock fails, the account button, connection word and watch mark are back** (#1828). They are drawn once, in the title row; a dock that throws is dropped and the app's own rail or bottom bar returns.
-- **The memory control's figures no longer print over each other** (#1814).
-  With a theme that shows them larger, such as Glass, the middle figure ran
-  into what the host can spare; it now steps aside by its size as drawn.
-- **Four small faults on Topography and the docket** (#1818). The unplanned card's first line stays inside the card, and "dropped" at the router has the same outline as the other words there. On a phone each docket filter box says what it filters. A theme can leave the land beyond the river clear.
+- **Docker Compose accepts the shipped `docker-compose.yml` again** (#1827).
+  It stopped with "environment must be a mapping", because that section held
+  only comments. If you set no variables in your own copy, put a `#` in front
+  of its `environment:` line, or take the new file.
 - **Setting up a required sign-in method no longer ends in a sign-out**
   (#1547). If the connection dropped just after the method was turned on,
   the person was sent back to the sign-in page. They now go on into the app.
@@ -99,7 +140,6 @@ rewritten.
 - **A blocklist file over 15,000 entries or 1 MiB is refused whole** (#1547).
   The router's loader now stops, leaves the list it has, and logs which limit
   it passed, rather than reading an oversized file to the end.
-
 - **A large background picture can be uploaded over a slow connection**
   (#1800). The server gave every request 15 seconds, which a full-size picture
   needs about 2.2 Mbit/s to meet. Uploading a background picture now gets 120
@@ -143,6 +183,35 @@ rewritten.
   answers** (#492). Saving, removing or reading your own picture now gives up
   after a minute at most, where the controls used to stay locked until you
   reloaded the page.
+- **A flag change could be answered as saved when it was not.** After
+  one failed save, later verdicts and notes on flags could queue behind it and be
+  lost at a restart. The change is now refused with an error, so you can try
+  again.
+- **Alerts still waiting when MikroView shuts down are sent** (#1786), instead
+  of being dropped.
+- **A new version no longer reloads the page over a secret shown once** (#1547).
+  With a new token, reset code or drop-list key on screen, you now see a line
+  saying a new version is ready, and reload when you have copied it.
+- **`-backup -force` onto a link replaces the file it points to** (#1578), not
+  the link. It follows a link only if it belongs to the account running the
+  command, or to root.
+- **Live updates start again after you sign out and back in** (#1578) without a
+  page reload.
+- **An older watchlist entry can be edited again** (#1578) when its text holds
+  something that is refused today.
+- **The setup wizard says when its token has expired** (#1578, #1606), and offers
+  a new one. The Undo box for tagged rules says when the rules could not be read,
+  with Try again, instead of staying blank (#1547).
+- **The rules tab leaves out the router's own fasttrack counter row** (#1606). It
+  is not a rule anyone can change.
+- **The config editor says when it ignores the file's listen settings** (#1547)
+  because it cannot read them.
+- **Words on the map and in Metrics no longer run into each other** (#1812,
+  #1717, #1718). The dark area's key keeps clear of the badges at the map's edge,
+  the "FLAG EPISODES" heading shows in full, and the two labels under the
+  seismograph no longer overlap just after a start.
+- **The map rests when it is not on show** (#1720). It kept animating behind
+  other pages.
 
 ## [0.9.0] - 2026-12-18
 
