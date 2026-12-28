@@ -8,7 +8,7 @@
 // already (#1284) and broke a "step 2" sentence just like this one. It is
 // the whole block: no single step brings a router up to date.
 
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { SETUP_BLOCK, TITLES } from './setupsteps'
 import { upgradeState, type Upgrade } from './upgrade.svelte'
@@ -45,6 +45,49 @@ describe('upgradeState.line', () => {
     expect(upgradeState.line).not.toMatch(/step \d/)
   })
 
+  // #1846 (behaviour 1, 2): the line names the button that gives the
+  // block, Re-enrol…, word for word; it never sends anyone to Run setup….
+  it('reads exactly as ruled when 2 of 3 routers are behind', () => {
+    upgradeState.upgrade = upgrade({
+      previous: 'v0.10.0',
+      routers: { behind: 2, total: 3, reported: 3, staleLogging: 0 },
+    })
+    expect(upgradeState.line).toBe(
+      'upgraded from v0.10.0 · 2 of 3 routers still on the old setup · Re-enrol… on each gives the setup block to paste again',
+    )
+  })
+
+  it('reads exactly as ruled when there is nothing to count', () => {
+    upgradeState.upgrade = upgrade({
+      previous: 'v0.10.0',
+      routers: { behind: 0, total: 0, reported: 0, staleLogging: 0 },
+    })
+    expect(upgradeState.line).toBe(
+      'upgraded from v0.10.0 · routers set up before it need the setup block pasted again · Re-enrol… on each gives it',
+    )
+  })
+
+  it('keeps the stale-logging tail unchanged after the new words', () => {
+    upgradeState.upgrade = upgrade({
+      previous: 'v0.10.0',
+      routers: { behind: 2, total: 3, reported: 3, staleLogging: 2 },
+    })
+    expect(upgradeState.line).toBe(
+      'upgraded from v0.10.0 · 2 of 3 routers still on the old setup · Re-enrol… on each gives the setup block to paste again · 2 routers have an old logging setup · show the fix on its card',
+    )
+  })
+
+  it('never says "open setup" or "Run setup", counted or not', () => {
+    for (const routers of [
+      { behind: 2, total: 3, reported: 3, staleLogging: 0 },
+      { behind: 0, total: 0, reported: 0, staleLogging: 0 },
+    ]) {
+      upgradeState.upgrade = upgrade({ routers })
+      expect(upgradeState.line).not.toContain('open setup')
+      expect(upgradeState.line).not.toContain('Run setup')
+    }
+  })
+
   // #1373: named beside the crossing, singular and plural.
   it('names a router with an old logging setup, singular', () => {
     upgradeState.upgrade = upgrade({ routers: { behind: 0, total: 1, reported: 1, staleLogging: 1 } })
@@ -59,5 +102,68 @@ describe('upgradeState.line', () => {
   it('says nothing about logging leftovers when there are none', () => {
     upgradeState.upgrade = upgrade({ routers: { behind: 0, total: 1, reported: 1, staleLogging: 0 } })
     expect(upgradeState.line).not.toContain('logging setup')
+  })
+})
+
+// #1846 decision 6: the top line re-reads itself. reload() fetches again
+// and keeps the old answer when the fetch fails, so a wrong-but-true line
+// is never replaced by nothing.
+describe('upgradeState.reload', () => {
+  const fetchMock = vi.fn()
+
+  beforeEach(() => {
+    fetchMock.mockReset()
+    vi.stubGlobal('fetch', fetchMock)
+    upgradeState.reset()
+    upgradeState.upgrade = upgrade({ routers: { behind: 2, total: 3, reported: 3, staleLogging: 0 } })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('fetches /api/upgrade again and takes the new answer', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => upgrade({ routers: { behind: 1, total: 3, reported: 3, staleLogging: 0 } }),
+    })
+    await upgradeState.reload()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/upgrade')
+    expect(upgradeState.upgrade?.routers.behind).toBe(1)
+    expect(upgradeState.line).toContain('1 of 3 routers still on the old setup')
+  })
+
+  it('reloads every time it is asked, not once per process', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => upgrade() })
+    await upgradeState.reload()
+    await upgradeState.reload()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the old line when the re-read is rejected', async () => {
+    const before = upgradeState.line
+    fetchMock.mockRejectedValue(new Error('network down'))
+    await upgradeState.reload()
+    expect(upgradeState.line).toBe(before)
+    expect(upgradeState.upgrade?.routers.behind).toBe(2)
+  })
+
+  it('keeps the old line when the server answers with an error', async () => {
+    const before = upgradeState.line
+    fetchMock.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) })
+    await upgradeState.reload()
+    expect(upgradeState.line).toBe(before)
+  })
+
+  it('keeps the old line while a slow re-read is still out, and when it then fails', async () => {
+    const before = upgradeState.line
+    let fail: (e: unknown) => void = () => {}
+    fetchMock.mockReturnValue(new Promise((_, rej) => (fail = rej)))
+    const pending = upgradeState.reload()
+    expect(upgradeState.line).toBe(before)
+    fail(new Error('timed out'))
+    await pending
+    expect(upgradeState.line).toBe(before)
   })
 })
