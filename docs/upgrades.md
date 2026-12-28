@@ -417,6 +417,29 @@ read that format, so they refuse to start with "unsupported sealed-document
 version 2" instead of the message about versions. The way back is the same:
 restore the `pg_dump` you took before upgrading.
 
+### Signing in after going back
+
+Your first sign-in may be **held**, even with the right password and code.
+Each sign-in gives your browser a new cookie, and the copy only knows the
+cookies from when it was made, so a browser that has signed in since then
+counts as new. What lets you in:
+
+- a passkey as the second step, if it was registered before the copy was
+  made: that is never held;
+- one admin only: the escape code MikroView writes to its log;
+- more than one admin: there may be no escape code, because each admin is
+  expected to let the other in, and both can be held at once. Run
+  `mikroview -clear-second-factor <username>` with a
+  [recovery key](configuration.md#recovery-keys). It also removes that
+  account's second step, so set it up again afterwards.
+
+The copy only knows the recovery keys you had when it was made. So **before
+you go back, have those keys at hand**: any made or replaced since then will
+not work. If you had none at that point, run
+`mikroview -generate-recovery-keys` once the old version is running.
+[Getting past a held sign-in](configuration.md#getting-past-it) has the
+details.
+
 ## How this is tested
 
 For every released version there is a recorded data directory — what
