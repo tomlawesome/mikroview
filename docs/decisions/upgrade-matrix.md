@@ -39,7 +39,7 @@ the proof for data, for every release, on every merge request.
 
 ### Which releases, and where the images come from
 
-The last three stable releases (today v0.9.0, v0.8.0, v0.7.1). Releases are
+The last three stable releases (today v0.10.0, v0.9.0, v0.8.0). Releases are
 days apart, so an operator who updates monthly skips some; the last one alone
 is not enough. Older releases are covered for data by the fixtures and not
 for install shape.
@@ -273,7 +273,7 @@ it as it is written in the log. So a release that renames one detector does not
 excuse the loss of another, nor of an operator's own, whose id nobody knows
 beforehand. The heading in `docs/upgrades.md` gives the reason.
 
-None of these is listed today: v0.7.1, v0.8.0, v0.9.0 and the candidate all
+None of these is listed today: v0.8.0, v0.9.0, v0.10.0 and the candidate all
 write and read snapshot version 1, and have the same detectors that keep state.
 
 **Documented operator steps.** When a release needs the operator to do
@@ -285,7 +285,7 @@ heading fails the cell. Steps apply for every release after the old one up
 to the candidate. Expected ERROR lines are listed the same way, each with
 its heading. So a candidate that needs a new setting is red until the step
 is written down for operators, which is the point. The list starts empty:
-nothing in 0.8.0, 0.9.0 or Unreleased has to be done before the start
+nothing in 0.9.0, 0.10.0 or Unreleased has to be done before the start
 (`CHANGELOG.md`: backups are advice, the rest is router-side or API).
 
 ### Rollback
