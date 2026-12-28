@@ -3,14 +3,14 @@
 // upgradeState.line's wording, direct: #1240's design ruling is read
 // out of these two branches in UpgradeNotice.svelte's own test, but
 // neither pins the fallback string against the rest of the file's rule
-// (2026-09-18 audit, stage 5 finding 26a) -- that the step is always
-// named from setupsteps.ts's own TITLES, never spelled out by number,
-// because the walking order is exactly the thing that moved once
-// already (#1284) and broke a "step 2" sentence just like this one.
+// (2026-09-18 audit, stage 5 finding 26a) -- that what to paste is named,
+// never spelled out as a step number, because the walking order moved once
+// already (#1284) and broke a "step 2" sentence just like this one. It is
+// the whole block: no single step brings a router up to date.
 
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { TITLES } from './setupsteps'
+import { SETUP_BLOCK, TITLES } from './setupsteps'
 import { upgradeState, type Upgrade } from './upgrade.svelte'
 
 function upgrade(over: Partial<Upgrade> = {}): Upgrade {
@@ -28,19 +28,20 @@ beforeEach(() => {
 })
 
 describe('upgradeState.line', () => {
-  it('names the certificate step from TITLES, not a step number, once routers are counted', () => {
+  it('names the setup block, not one step or a number, once routers are counted', () => {
     upgradeState.upgrade = upgrade({ routers: { behind: 2, total: 3, reported: 3, staleLogging: 0 } })
-    expect(upgradeState.line).toContain(TITLES.ca)
+    expect(upgradeState.line).toContain(SETUP_BLOCK)
+    expect(upgradeState.line).not.toContain(TITLES.ca)
     expect(upgradeState.line).not.toMatch(/step \d/)
   })
 
   // The fallback -- no routers declared to count yet -- is `ad6323fd`'s
   // bug a third time: this branch still names the step by number
-  // instead of reading TITLES.ca the way its sibling two lines above
-  // already does.
-  it('names the same step from TITLES when there is nothing yet to count', () => {
+  // instead of the block's name, as its sibling two lines above does.
+  it('names the same block when there is nothing yet to count', () => {
     upgradeState.upgrade = upgrade()
-    expect(upgradeState.line).toContain(TITLES.ca)
+    expect(upgradeState.line).toContain(SETUP_BLOCK)
+    expect(upgradeState.line).not.toContain(TITLES.ca)
     expect(upgradeState.line).not.toMatch(/step \d/)
   })
 

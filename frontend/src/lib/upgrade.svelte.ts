@@ -15,7 +15,7 @@
 
 import { acknowledgeUpgrade, fetchUpgrade } from './api'
 import { loadOnce } from './loadOnce.svelte'
-import { TITLES } from './setupsteps'
+import { SETUP_BLOCK } from './setupsteps'
 import type { Upgrade } from './api.gen'
 
 // The wire shape is generated from internal/api's upgradeResponse (#1530).
@@ -96,9 +96,9 @@ class UpgradeState {
     const r = u.routers
     let line: string
     if (r.total > 0 && r.behind > 0) {
-      line = `upgraded from ${u.previous} · ${r.behind} of ${r.total} routers still on the old setup · paste ${TITLES.ca} again on each`
+      line = `upgraded from ${u.previous} · ${r.behind} of ${r.total} routers still on the old setup · paste ${SETUP_BLOCK} again on each`
     } else {
-      line = `upgraded from ${u.previous} · paste ${TITLES.ca} again on each router`
+      line = `upgraded from ${u.previous} · paste ${SETUP_BLOCK} again on each router`
     }
     // #1373: named beside the crossing, not as a reason to show the
     // banner on its own -- a router's card carries the actual fix, this

@@ -234,7 +234,7 @@ if (token) {
     await card.waitFor({ timeout: 15000 })
     const cardText = (await card.textContent()) ?? ''
     check(
-      cardText.includes('setup behind · paste Trust the certificate again'),
+      cardText.includes('setup behind · paste the setup block again'),
       `a viewer's Fleet card for ${CURRENT_ID} names the step to paste again (got: ${cardText.replace(/\s+/g, ' ').trim()})`,
     )
     cardChecked = true

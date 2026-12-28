@@ -10,7 +10,7 @@
 // "fleet" (round 23's verdict) -- this module is the "internal
 // code/state" the record allows to keep the name.
 import { wholeDaysSince } from './format'
-import { prose, TITLES } from './setupsteps'
+import { prose, SETUP_BLOCK, TITLES } from './setupsteps'
 import type { ClientEvent, Device, LoggingLeftover, UnattributedSource } from './types'
 
 export const RECENT_WINDOW_MS = 5 * 60 * 1000
@@ -119,8 +119,8 @@ export function multihomedEcho(d: Device): string | null {
 // setup: the router reports what the wizard left on it, and mikroview
 // compares that against what the current wizard would leave. Behind
 // names the remedy, because the remedy is the same one every time --
-// paste the certificate step again, which updates what is already there
-// in place. Named rather than numbered, for the reason above.
+// paste the setup block again, which updates what is already there in
+// place.
 // Never reported is the router still running a script pasted before it
 // said anything at all.
 //
@@ -129,7 +129,7 @@ export function multihomedEcho(d: Device): string | null {
 export function setupEcho(d: Device): string | null {
   switch (d.setup?.standing) {
     case 'behind':
-      return `setup behind · paste ${TITLES.ca} again`
+      return `setup behind · paste ${SETUP_BLOCK} again`
     case 'never reported':
       return 'setup never reported'
     default:

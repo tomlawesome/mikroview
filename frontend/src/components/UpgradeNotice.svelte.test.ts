@@ -50,7 +50,7 @@ describe('the upgrade notice', () => {
 
     await waitFor(() => expect(container.querySelector('.banner')).toBeTruthy())
     expect(container.querySelector('.line')?.textContent).toBe(
-      'upgraded from v0.4.0 · paste Trust the certificate again on each router',
+      'upgraded from v0.4.0 · paste the setup block again on each router',
     )
     expect(getByText('open setup')).toBeTruthy()
     expect(getByText('done')).toBeTruthy()
@@ -62,7 +62,7 @@ describe('the upgrade notice', () => {
 
     await waitFor(() =>
       expect(container.querySelector('.line')?.textContent).toBe(
-        'upgraded from v0.4.0 · 2 of 3 routers still on the old setup · paste Trust the certificate again on each',
+        'upgraded from v0.4.0 · 2 of 3 routers still on the old setup · paste the setup block again on each',
       ),
     )
     // Every router has reported, so the count is the truth and the line

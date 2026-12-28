@@ -1134,7 +1134,7 @@ describe('Entities unregistered router (#804, moved from #802)', () => {
     const { container } = render(Entities)
     await settle()
 
-    expect(container.querySelector('.fcard.unreg')?.textContent).toContain('setup behind · paste Trust the certificate again')
+    expect(container.querySelector('.fcard.unreg')?.textContent).toContain('setup behind · paste the setup block again')
   })
 
   it('keeps the berth alongside it, collapsed, rather than giving way (#828)', async () => {

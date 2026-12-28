@@ -27,7 +27,7 @@ function device(setup?: Device['setup']): Device {
 describe('setupEcho', () => {
   it('names the remedy while a router is behind', () => {
     expect(setupEcho(device({ standing: 'behind', scriptVersion: 4, currentVersion: 5 }))).toBe(
-      'setup behind · paste Trust the certificate again',
+      'setup behind · paste the setup block again',
     )
   })
 

@@ -356,12 +356,12 @@ changes between versions, and the router does not update itself.
 A line appears at the top of the page, under any connection or
 configuration banner:
 
-> upgraded from v0.4.0 · paste step 1 of the setup again on each router
+> upgraded from v0.4.0 · paste the setup block again on each router
 
 Once your routers report their own setup, it counts them:
 
 > upgraded from v0.4.0 · 2 of 3 routers still on the old setup · paste
-> step 1 again on each
+> the setup block again on each
 
 It has two controls. **open setup** takes you to step 1 of the setup
 wizard, with the script for this version ready to copy. The wizard's
