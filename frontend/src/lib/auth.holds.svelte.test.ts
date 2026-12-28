@@ -113,7 +113,7 @@ describe('what the SSO callback puts in the address bar', () => {
   it.each([
     ['not_permitted', 'Your account signed in successfully but is not permitted to use this MikroView. Contact whoever administers it.'],
     ['link_identity_taken', "That SSO identity is already connected to a different account, so it can't be connected to this one. Nothing was changed."],
-    ['link_session_changed', 'You were signed in as someone else by the time SSO came back, so nothing was connected. Sign in again and retry.'],
+    ['link_session_changed', 'Your sign-in ended or changed before SSO came back. Sign in again and check whether SSO is connected before you retry.'],
     ['link_failed', 'Connecting SSO to your account failed. Nothing was changed.'],
     ['anything_else', 'SSO sign-in failed — try again, or sign in with your password below.'],
   ])('ssoError=%s keeps its error line and is no hold', (code, line) => {
