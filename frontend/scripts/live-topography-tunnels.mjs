@@ -147,6 +147,7 @@ function readMap() {
       d: p.getAttribute('d'),
     })),
     viewBox: svg?.getAttribute('viewBox') ?? null,
+    stage: svg ? { w: svg.getBoundingClientRect().width, h: svg.getBoundingClientRect().height } : null,
     fitChip: card?.querySelector('.fitchip')?.textContent?.replace(/\s+/g, ' ').trim() ?? null,
     laneCidrs: [...(card?.querySelectorAll('.zone .n-cidr') ?? [])].map((n) => n.textContent?.replace(/\s+/g, ' ').trim() ?? ''),
   }
@@ -208,16 +209,17 @@ for (const n of [2, 3, 5]) {
     `${at}: the frame grows only when the group needs it to (${m.viewBox}, fits nominal: ${fitsNominal})`,
   )
 
-  // 6. The fit chip: the zoom against the nominal frame, and the way back.
+  // 6. The fit chip: the map's real scale, screen px per map unit (#1808), and the way back.
   // `NN%`, the divider, `⤢ fit` -- the divider is a rule rather than a
   // character, so the text runs the two together.
   check(
     /^\d+%⤢fit$/.test((m.fitChip ?? '').replace(/\s+/g, '')),
     `${at}: the fit chip reads NN% | ⤢ fit (got ${JSON.stringify(m.fitChip)})`,
   )
+  const scale = Math.round(Math.min(m.stage.w / vw, m.stage.h / vh) * 100)
   check(
-    m.fitChip?.startsWith('100%') === fitsNominal,
-    `${at}: the chip reads 100 % exactly while the frame has not grown (got ${JSON.stringify(m.fitChip)})`,
+    m.fitChip?.startsWith(`${scale}%`),
+    `${at}: the chip reads the map's real scale, ${scale} % (got ${JSON.stringify(m.fitChip)})`,
   )
 }
 
