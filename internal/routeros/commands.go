@@ -257,7 +257,15 @@ func UndoCaTrustCommands(dialect string) string {
 //
 // Still 8 after #1627, which added `id` to the filter-rule record before
 // any release or dev build carried 8.
-const WizardVersion = 8
+//
+// Bumped to 9 by issue #1833: the filter-rule, raw-rule, address-list and
+// ip-service blocks now leave out a row deleted while they run, because
+// RouterOS 7.23.3 and 7.25.3 answer `get` on a gone row with nothing and
+// no error. A router on 8 still pushes correctly, but sends a deleted row
+// once more with blank counters, so like 5 and 8 this is a nudge to paste
+// again, not a correctness need. 8 had shipped by then, which is why this
+// is a bump and not another "still".
+const WizardVersion = 9
 
 // LoggingSetup is what the current wizard's SyslogCommands leaves on a
 // router, in the router's own vocabulary: the mikroview logging
@@ -491,6 +499,35 @@ type blockSpec struct {
 	// as one (#1360's raw rules).
 	families []familySource
 	record   string
+	// live, when the record goes back to the router with `get`, is the
+	// test that every one of those reads answered a value (#1833). A row
+	// deleted while the block runs answers `get` with nothing and no
+	// error, so a row whose reads include an answer of nothing is left
+	// out. Only properties a live row always has may appear in it. It
+	// reads $rec and judges by absence alone, so a counter of 0 still
+	// counts as an answer.
+	live string
+}
+
+// liveRead is the test that $rec's property prop, read with `get`,
+// answered a value. A gone row answers nothing, which `:typeof` names
+// "nothing" on RouterOS 7.23.3 and 7.25.3 and "nil" on 7.18.2 and 7.24.4
+// (docs/routeros-verification-logs/7.18.2-push-filter-counters.log,
+// 7.24.4-push-filter-counters.log:155,164). Only those two answers leave
+// a row out; any other type, whatever a release gives a live row, is kept,
+// so a release that types a live value differently cannot empty a table.
+func liveRead(prop string) string {
+	v := fmt.Sprintf(`[:typeof ($rec->"%s")]`, prop)
+	return fmt.Sprintf(`((%s != "nothing") && (%s != "nil"))`, v, v)
+}
+
+// liveReads joins liveRead tests for the properties a record reads with `get`.
+func liveReads(props ...string) string {
+	parts := make([]string, len(props))
+	for i, p := range props {
+		parts[i] = liveRead(p)
+	}
+	return strings.Join(parts, " && ")
 }
 
 // familySource is one address family's menu for a blockSpec that reads
@@ -543,6 +580,10 @@ var blockSpecs = map[string]blockSpec{
 			`"connectionState"=($v->"connection-state"); "inInterface"=($v->"in-interface"); "inInterfaceList"=($v->"in-interface-list"); "outInterface"=($v->"out-interface"); ` +
 			`"disabled"=[/ip/firewall/filter get ($v->".id") disabled]; "dynamic"=[/ip/firewall/filter get ($v->".id") dynamic]; ` +
 			`"packets"=[/ip/firewall/filter get ($v->".id") packets]; "bytes"=[/ip/firewall/filter get ($v->".id") bytes]}`,
+		// Every get is checked, as RouterOS's order of reading inside a
+		// record is not documented. A live rule always has all four, a
+		// counter of 0 included.
+		live: liveReads("disabled", "dynamic", "packets", "bytes"),
 	},
 	// The where is #1360's: the blocklist builder's lists (mv-bl-*) run
 	// to 15,000 entries, which would overflow /tool fetch's ~64 KiB POST
@@ -557,6 +598,8 @@ var blockSpecs = map[string]blockSpec{
 		source:  "/ip/firewall/address-list",
 		where:   `!(list~"^` + blocklistListPrefix + `")`,
 		record:  `{"list"=($v->"list"); "address"=($v->"address"); "comment"=($v->"comment"); "dynamic"=[/ip/firewall/address-list get ($v->".id") dynamic]}`,
+		// Its one get: a live entry always has dynamic.
+		live: liveReads("dynamic"),
 	},
 	// raw-rule is #1360's: the blocklist builder's drop rules sit in raw
 	// prerouting (owner, answer 11a), on both families, and their
@@ -582,6 +625,7 @@ var blockSpecs = map[string]blockSpec{
 			`"srcAddressList"=($v->"src-address-list"); "dstAddressList"=($v->"dst-address-list"); "logPrefix"=($v->"log-prefix"); ` +
 			`"log"=($v->"log"); "disabled"=[` + familyMenu + ` get ($v->".id") disabled]; ` +
 			`"packets"=[` + familyMenu + ` get ($v->".id") packets]; "bytes"=[` + familyMenu + ` get ($v->".id") bytes]}`,
+		live: liveReads("disabled", "packets", "bytes"),
 	},
 	"dhcp-lease": {
 		varName: "lease",
@@ -636,6 +680,8 @@ var blockSpecs = map[string]blockSpec{
 		varName: "svc",
 		source:  "/ip/service",
 		record:  `{"name"=($v->"name"); "disabled"=[/ip/service get ($v->".id") disabled]; "port"=($v->"port"); "address"=($v->"address"); "availableFrom"=($v->"available-from"); "certificate"=($v->"certificate"); "dynamic"=($v->"dynamic")}`,
+		// Its one get: a live service row always has disabled.
+		live: liveReads("disabled"),
 	},
 }
 
@@ -667,7 +713,7 @@ func PushBlock(address, token, kind, dialect string) string {
 				`  :local mvId ($v->".id")`,
 				`  :onerror mvErr in={`,
 				fmt.Sprintf(`    :local rec %s`, record),
-				fmt.Sprintf(`    :set %s ($%s, {$rec})`, recs, recs),
+				fmt.Sprintf(`    :if (%s) do={ :set %s ($%s, {$rec}) }`, spec.live, recs, recs),
 				`  } do={`,
 				fmt.Sprintf(`    :if ([:len [%s find where .id=$mvId]] > 0) do={ :error $mvErr }`, source),
 				`  }`,

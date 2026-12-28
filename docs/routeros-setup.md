@@ -624,15 +624,21 @@ block is pasted again, a push without it makes Log every rule refuse such
 a rule, and the setup wizard list it with a tick box you cannot use.
 
 A rule can go between the table being read and its own `get`s (you delete
-one while the push runs, or a dynamic one expires). The block above is the
-short form; the one the wizard renders (and the `raw-rule` block in
-[4c-iii](#4c-iii-blocklist-rules-and-counts)) wraps each
-row in `:onerror` and, if that fails, looks the row up by `.id`: gone, and
-it is skipped (the other rows keep their numbers, and the next push
-agrees); still there, and the error is raised again, so the script stops
+one while the push runs, or a dynamic one expires). RouterOS 7.23.3 and
+7.25.3 answer a `get` on a row that has gone with nothing and no error
+(issue #1833). The block above is the short form; the one the wizard
+renders (and the `raw-rule` block in
+[4c-iii](#4c-iii-blocklist-rules-and-counts)) checks every
+value it read with `get` and leaves the row out if any answered nothing
+(`:typeof` says `nothing` or `nil`); any other answer keeps the row, and a
+counter of 0 is an answer. The other rows keep their
+numbers, and the next push agrees. It also wraps each row in `:onerror`
+and, if a `get` does fail, looks the row up by `.id`: gone, and it is
+skipped; still there, and the error is raised again, so the script stops
 and MikroView is not sent a table that looks whole with a row missing
 (issue #1547). The `raw-rule`, `address-list` and `ip-service` blocks do
-the same.
+the same, each checking the values it reads: `disabled` and `dynamic`
+for filter rules, `dynamic` for address lists, `disabled` for services.
 
 `routerosVersion` on the payload (not on a record — it describes the
 router, not a rule) is the router telling MikroView which RouterOS it is
@@ -814,9 +820,11 @@ appear in a `read`-policy script's view at all, only public ones.
 
 MikroView's blocklist page writes address lists named `mv-bl-<list>`
 (`mv-bl-spamhaus6` for IPv6) and drop rules in raw prerouting. The push
-script the wizard renders today (version 8) does three things for them,
+script the wizard renders today (version 9) does three things for them,
 verified against real RouterOS 7.18.2 and 7.24.4 routers
-(`docs/routeros-verification-logs/<version>-push-blocklist.log`):
+(`docs/routeros-verification-logs/<version>-push-blocklist.log`; the
+line that leaves out a deleted row, #1833, is not yet verified on a
+router):
 
 - **The `address-list` block leaves them out**, with
   `print as-value where !(list~"^mv-bl-")`. A blocklist can hold 15,000
@@ -830,7 +838,7 @@ verified against real RouterOS 7.18.2 and 7.24.4 routers
   :local mvId ($v->".id")
   :onerror mvErr in={
     :local rec {"family"="ip"; "ordinal"=$i; "comment"=($v->"comment"); "chain"=($v->"chain"); "action"=($v->"action"); "srcAddressList"=($v->"src-address-list"); "dstAddressList"=($v->"dst-address-list"); "logPrefix"=($v->"log-prefix"); "log"=($v->"log"); "disabled"=[/ip/firewall/raw get ($v->".id") disabled]; "packets"=[/ip/firewall/raw get ($v->".id") packets]; "bytes"=[/ip/firewall/raw get ($v->".id") bytes]}
-    :set rawRecs ($rawRecs, {$rec})
+    :if ((([:typeof ($rec->"disabled")] != "nothing") && ([:typeof ($rec->"disabled")] != "nil")) && (([:typeof ($rec->"packets")] != "nothing") && ([:typeof ($rec->"packets")] != "nil")) && (([:typeof ($rec->"bytes")] != "nothing") && ([:typeof ($rec->"bytes")] != "nil"))) do={ :set rawRecs ($rawRecs, {$rec}) }
   } do={
     :if ([:len [/ip/firewall/raw find where .id=$mvId]] > 0) do={ :error $mvErr }
   }
@@ -839,12 +847,12 @@ verified against real RouterOS 7.18.2 and 7.24.4 routers
   :local mvId ($v->".id")
   :onerror mvErr in={
     :local rec {"family"="ipv6"; "ordinal"=$i; "comment"=($v->"comment"); "chain"=($v->"chain"); "action"=($v->"action"); "srcAddressList"=($v->"src-address-list"); "dstAddressList"=($v->"dst-address-list"); "logPrefix"=($v->"log-prefix"); "log"=($v->"log"); "disabled"=[/ipv6/firewall/raw get ($v->".id") disabled]; "packets"=[/ipv6/firewall/raw get ($v->".id") packets]; "bytes"=[/ipv6/firewall/raw get ($v->".id") bytes]}
-    :set rawRecs ($rawRecs, {$rec})
+    :if ((([:typeof ($rec->"disabled")] != "nothing") && ([:typeof ($rec->"disabled")] != "nil")) && (([:typeof ($rec->"packets")] != "nothing") && ([:typeof ($rec->"packets")] != "nil")) && (([:typeof ($rec->"bytes")] != "nothing") && ([:typeof ($rec->"bytes")] != "nil"))) do={ :set rawRecs ($rawRecs, {$rec}) }
   } do={
     :if ([:len [/ipv6/firewall/raw find where .id=$mvId]] > 0) do={ :error $mvErr }
   }
 }
-:local rawPayload [:serialize to=json value={"kind"="raw-rule"; "page"=1; "pages"=1; "routerosVersion"=[/system/resource get version]; "wizardVersion"=8; "records"=$rawRecs}]
+:local rawPayload [:serialize to=json value={"kind"="raw-rule"; "page"=1; "pages"=1; "routerosVersion"=[/system/resource get version]; "wizardVersion"=9; "records"=$rawRecs}]
 /tool fetch url="https://<mikroview-host:port>/api/ingest/routeros" http-method=post http-data=$rawPayload http-header-field=("Content-Type: application/json,Authorization: Bearer <your ingest token>") check-certificate=yes output=none
 ```
 
@@ -872,7 +880,7 @@ verified against real RouterOS 7.18.2 and 7.24.4 routers
   :if ($c6 > 0) do={ :onerror mvErr6 in={ :set t6 [/ipv6/firewall/address-list get ([find where list=$n]->0) creation-time] } do={ :if ([:len [/ipv6/firewall/address-list find where list=$n]] > 0) do={ :set t6 [/ipv6/firewall/address-list get ([find where list=$n]->0) creation-time] } } }
   :set blcRecs ($blcRecs, {{"list"=$n; "family"="ipv6"; "count"=$c6; "loadedAt"=$t6}})
 }
-:local blcPayload [:serialize to=json value={"kind"="address-list-count"; "page"=1; "pages"=1; "routerosVersion"=[/system/resource get version]; "wizardVersion"=8; "records"=$blcRecs}]
+:local blcPayload [:serialize to=json value={"kind"="address-list-count"; "page"=1; "pages"=1; "routerosVersion"=[/system/resource get version]; "wizardVersion"=9; "records"=$blcRecs}]
 /tool fetch url="https://<mikroview-host:port>/api/ingest/routeros" http-method=post http-data=$blcPayload http-header-field=("Content-Type: application/json,Authorization: Bearer <your ingest token>") check-certificate=yes output=none
 ```
 
