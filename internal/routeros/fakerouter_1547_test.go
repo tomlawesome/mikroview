@@ -756,7 +756,10 @@ func (r *fakeRouter) command(c *cmdN, s *scope) (out any, again bool) {
 			return int64(len(text(v))), false
 		}
 	case ":typeof":
-		return typeOf(val(0)), false
+		if t := typeOf(val(0)); t != "nothing" || nothingType == "" {
+			return t, false
+		}
+		return nothingType, false
 	case ":tostr":
 		return text(val(0)), false
 	case ":tonum":
@@ -1091,6 +1094,11 @@ func (r *fakeRouter) operator(n opN, s *scope) any {
 	}
 	panic("the fake router does not know the operator " + n.op)
 }
+
+// nothingType is what :typeof answers for an unset value: "nothing" on
+// RouterOS 7.23.3 and 7.25.3, "nil" on 7.18.2 and 7.24.4 (#1833). Tests
+// that need the other set it through eachNothing; empty means "nothing".
+var nothingType string
 
 func typeOf(v any) string {
 	switch v := v.(type) {
