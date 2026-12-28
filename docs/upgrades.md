@@ -436,8 +436,11 @@ restore the `pg_dump` you took before upgrading.
 
 ### Signing in after going back
 
-**From v0.11.0, there is one more step after putting a copy back by hand**
-(the files, or a `pg_dump`). With the copy in place, run this once:
+**Going back to v0.11.0 or later, there is one more step after putting a copy
+back by hand** (the files, or a `pg_dump`). Earlier versions do not have this
+command: for those, see
+"If you go back to a version without the command" below. With the copy in
+place, run this once:
 
 ```sh
 mikroview -forget-browsers
@@ -445,7 +448,8 @@ mikroview -forget-browsers
 
 It makes MikroView forget the browsers and countries every account has signed
 in from, so nobody's first sign-in is held. It asks for nothing, and leaves
-passwords, second steps, recovery keys and roles as they are. MikroView may be
+passwords, second steps, recovery keys and roles as they are. A second step
+that was started but not confirmed has to be started again. MikroView may be
 running or stopped. With Docker Compose, use
 `docker compose exec mikroview /mikroview -forget-browsers` if it is running,
 or `docker compose run --rm mikroview -forget-browsers` if it is stopped.

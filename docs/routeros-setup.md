@@ -637,8 +637,10 @@ and, if a `get` does fail, looks the row up by `.id`: gone, and it is
 skipped; still there, and the error is raised again, so the script stops
 and MikroView is not sent a table that looks whole with a row missing
 (issue #1547). The `raw-rule`, `address-list` and `ip-service` blocks do
-the same, each checking the values it reads: `disabled` and `dynamic`
-for filter rules, `dynamic` for address lists, `disabled` for services.
+the same. Each checks the values it reads with `get`: `disabled`,
+`dynamic`, `packets` and `bytes` for filter rules; `disabled`, `packets`
+and `bytes` for raw rules; `dynamic` for address lists; `disabled` for
+services.
 
 `routerosVersion` on the payload (not on a record — it describes the
 router, not a rule) is the router telling MikroView which RouterOS it is
@@ -1029,8 +1031,9 @@ has. With the report, each router's card in MikroView says one of:
 - `setup never reported · Re-enrol… gives the setup block to paste again` —
   the script predates this report entirely, so the router has never said.
 
-Only an admin sees the second half of each line, after the dot; anyone else
-sees just `setup behind` or `setup never reported`.
+Only an admin sees the second half of each line, after the dot, and only in
+Entities, where the button is. The Fleet panel, and anyone who is not an admin,
+gets just `setup behind` or `setup never reported`.
 
 Only four things count as a mismatch on the `mikroview` action itself:
 where the logs are sent (`remote`, `remote-port`), the format they are
