@@ -1210,6 +1210,58 @@ describe('CALL IT: the four verdicts on the row (#780, #640)', () => {
     expect(screen.getByRole('button', { name: /checked/ })).toBeTruthy()
   })
 
+  // #1841: lets settled promise chains run, with no timer.
+  async function settle() {
+    for (let i = 0; i < 50; i++) await Promise.resolve()
+    flushSync()
+  }
+
+  it('an undo whose answer says the flag is cleared with no verdict (cleared by someone else) takes the row out of the table (#1841)', async () => {
+    vi.mocked(setFlagVerdict).mockResolvedValue(
+      testFlag({ id: 's1', cleared: true, verdict: 'checked', verdictBy: 'alex', verdictAt: '2026-01-01T00:01:00Z' }) as never,
+    )
+    flagsState.list = [testFlag({ id: 's1' })]
+    render(Flags)
+    flushSync()
+
+    await fireEvent.click(screen.getByRole('button', { name: /checked/ }))
+    await settle()
+    expect(document.querySelector('tr.frow')).toBeTruthy()
+
+    vi.mocked(deleteFlagVerdict).mockResolvedValue(testFlag({ id: 's1', cleared: true }) as never)
+    await fireEvent.click(screen.getByRole('button', { name: 'undo' }))
+    await settle()
+
+    expect(deleteFlagVerdict).toHaveBeenCalledWith('s1')
+    expect(document.querySelector('tr.frow')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'undo' })).toBeNull()
+  })
+
+  it('a failed first call while a second change on the row is waiting leaves the row in the table (#1841)', async () => {
+    let rejectFirst!: (e: Error) => void
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(new Promise((_, rej) => (rejectFirst = rej)) as never)
+    vi.mocked(setFlagVerdict).mockResolvedValueOnce(
+      testFlag({ id: 's1', cleared: true, verdict: 'resolved', verdictBy: 'alex', verdictAt: '2026-01-01T00:02:00Z' }) as never,
+    )
+    flagsState.list = [testFlag({ id: 's1' })]
+    render(Flags)
+    flushSync()
+
+    await fireEvent.click(screen.getByRole('button', { name: /investigate/ }))
+    await settle()
+    await fireEvent.click(screen.getByRole('button', { name: /resolved/ }))
+    await settle()
+    expect(setFlagVerdict).toHaveBeenCalledTimes(1)
+
+    rejectFirst(new Error('first failed'))
+    await settle()
+
+    expect(setFlagVerdict).toHaveBeenCalledTimes(2)
+    const row = document.querySelector('tr.frow') as HTMLElement
+    expect(row).toBeTruthy()
+    expect(row.querySelector('.stamp.resolved')).toBeTruthy()
+  })
+
   it('calling expected records the expectation through the same verdict call, and clears the flag', async () => {
     vi.mocked(setFlagVerdict).mockResolvedValue(
       testFlag({ id: 's1', cleared: true, verdict: 'expected', verdictBy: 'alex', verdictAt: '2026-01-01T00:01:00Z' }) as never,
