@@ -2057,9 +2057,9 @@
     margin-right: var(--space-2);
   }
 
-  tr.camp td.ev {
-    white-space: nowrap;
-  }
+  /* #1839: the evidence wraps, as an ordinary flag's does; it was
+     nowrap in round 47's mock-up, which made the whole table as wide as
+     the longest list of types. */
 
   /* One word per type inside, in that type's ink (decorative: the label
      is the identity), then the span. */
