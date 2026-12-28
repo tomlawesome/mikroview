@@ -76,6 +76,9 @@ rewritten.
 - **A harmless rule pattern is no longer refused when the browser is slow**
   (#1831). The half-second limit on a pattern also counted the time the
   browser took to start the checker. That now has its own, longer limit.
+- **The Compose and from-source steps in the install guide work when followed
+  alone** (#1829). Each now makes the encryption key and a data folder that uid
+  1000 owns, and says to uncomment `environment:` together with a setting.
 - **The upgrade guide says how to sign in after going back to an older copy**
   (#1832). The first sign-in may be held; have a recovery key from the time of
   the copy at hand.
