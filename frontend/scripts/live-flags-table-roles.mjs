@@ -41,6 +41,31 @@ if (raised.ok) {
   check(before.table >= 1 && before.heads === dom.heads, `laid out as a table: ${dom.heads} headings in the tree (got ${before.heads})`)
   check(before.rows === dom.rows && before.cells === dom.cells, `and ${dom.rows} rows, ${dom.cells} cells (got ${before.rows}, ${before.cells})`)
 
+  // #1719: in a window between a phone and the desktop, the table is as wide as its pane and no wider: nothing
+  // pushes it sideways, and no cell's text runs past its cell. At 760 it was 767 wide in a 702 pane.
+  // 900 and 1280 are the widths that already fit; they pin that the narrow rule leaves them alone.
+  await table.locator('tr.frow button.openc').first().click() // close the drawer: the rows alone
+  await table.locator('tr.drawer').waitFor({ state: 'detached', timeout: 5000 })
+  for (const width of [700, 740, 760, 800, 860, 900, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.waitForTimeout(300)
+    const fit = await table.evaluate((t) => {
+      const pane = t.closest('.flags') ?? t.parentElement
+      const cut = [...t.querySelectorAll('th, td')]
+        .filter((c) => c.scrollWidth > c.clientWidth + 1)
+        .map((c) => `${c.className || c.tagName}: ${c.scrollWidth} in ${c.clientWidth}`)
+      return { table: Math.round(t.getBoundingClientRect().width), pane: pane.clientWidth, paneScroll: pane.scrollWidth, cut }
+    })
+    check(
+      fit.table <= fit.pane && fit.paneScroll <= fit.pane,
+      `at ${width}px the flags table fits its pane: table ${fit.table}, pane ${fit.pane}, pane scrolls to ${fit.paneScroll}`,
+    )
+    check(fit.cut.length === 0, `at ${width}px no cell's text is cut off -- got ${JSON.stringify(fit.cut)}`)
+  }
+  await page.setViewportSize(DESKTOP_VIEWPORT)
+  await table.locator('tr.frow button.openc').first().click()
+  await table.locator('tr.drawer').waitFor({ timeout: 5000 })
+
   // through the style object model: the page's content policy refuses a style tag
   await page.evaluate(() => {
     const sheet = new CSSStyleSheet()

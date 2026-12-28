@@ -2016,6 +2016,24 @@
     min-width: calc(54px + 36ch);
   }
 
+  /* #1719: the pin alone is 313px, and with the floors under COUNT and AGE
+     the table could not get under 767px, so in a pane narrower than that
+     (a window under about 850px) it ran off the side. Below 900px the pin
+     lets go and the label wraps, as the evidence already does; opening a
+     campaign may then shift WHERE and EVIDENCE a little, at those widths
+     only. At 900px and wider nothing here applies. */
+  @media (max-width: 899px) {
+    .ftable thead th:first-child,
+    .ftable tbody td.fmark {
+      width: auto;
+      min-width: 0;
+    }
+
+    .fmark {
+      white-space: normal;
+    }
+  }
+
   /* ============================================================
      Campaigns (#988, round 47), ported from docs/design/concepts/
      round-47/build.py's tr.camp/.tchip/.cspan/tr.mem/tr.crule onto
