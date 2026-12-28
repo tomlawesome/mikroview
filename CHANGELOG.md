@@ -92,6 +92,10 @@ rewritten.
 - **The Compose and from-source steps in the install guide work when followed
   alone** (#1829). Each now makes the encryption key and a data folder that uid
   1000 owns, and says to uncomment `environment:` together with a setting.
+- **A sign-in or change that is under way when an account is reset ends with the
+  reset** (#1843, gauntlet v0.4.13). Before, someone with the old password or a
+  stolen session, acting at that moment, could keep access or undo the reset.
+  Anyone part-way through signing in during the upgrade has to start again, once.
 - **The upgrade guide says how to sign in after going back to an older copy**
   (#1832). The first sign-in may be held; have a recovery key from the time of
   the copy at hand.

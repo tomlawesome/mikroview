@@ -334,7 +334,7 @@ class AuthState {
         "That SSO identity is already connected to a different account, so it can't be connected to this one. Nothing was changed.";
     } else if (code === "link_session_changed") {
       this.ssoError =
-        "You were signed in as someone else by the time SSO came back, so nothing was connected. Sign in again and retry.";
+        "Your sign-in ended or changed before SSO came back. Sign in again and check whether SSO is connected before you retry.";
     } else if (code === "link_failed") {
       this.ssoError = "Connecting SSO to your account failed. Nothing was changed.";
     } else {
