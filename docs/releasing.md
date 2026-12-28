@@ -65,8 +65,10 @@ Words this guide uses:
    Upgrading from earlier releases is not done by hand: the five
    `gate:upgrade:*` cells of step 5's pipeline did it
    ([upgrade-matrix](decisions/upgrade-matrix.md)). Copy their
-   `upgrade-cell PASS` lines to the promote issue, with what you saw. Only
-   the owner waives this step.
+   `upgrade-cell PASS` lines to the promote issue, with what you saw. A cell
+   that did not need to run again has no such line: its log names the earlier
+   job it stands on, and the line is near the end of that job's log. Only the
+   owner waives this step.
 8. Run the readiness check for `main` on `preview`, then promote `preview` to
    `main`. The merge request changes no file: `main` gets exactly the files
    tested on `preview`. Its reviewer checks the changelog section against the
@@ -98,7 +100,9 @@ Words this guide uses:
     promotion fails the readiness check. On the next open batch, pin the
     release: `scripts/upgrade-matrix-pin.sh vX.Y.Z <digest>`, with the digest
     the tag pipeline signed, prints the line for `pins:` in
-    `ci/upgrade-matrix.yml`. If its image was never published or signed, name
+    `ci/upgrade-matrix.yml`. It needs the tag fetched, cosign, python3,
+    Docker signed in to the GitLab registry, and `CI_REGISTRY_IMAGE` set to
+    `registry.tomlawson.io/ai/mikroview`. If its image was never published or signed, name
     it under `unpublished:` there, with the reason. Then, on a new
     `release/vX.Y.Z` branch, replace the record's `after-merge` lines with
     their evidence and sign it again, and close the promote issue and the
