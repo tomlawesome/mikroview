@@ -77,6 +77,8 @@ rewritten.
   reports is now left out** (#1833). It arrived once more with blank counters.
   **To get this, paste the setup block on each router again**: until then a
   router shows "setup behind", and everything else keeps working.
+- **The Docket's flags table fits a window under about 850 px wide** (#1719).
+  Long flag names wrap; the table no longer runs off the side.
 - **A harmless rule pattern is no longer refused when the browser is slow**
   (#1831). The half-second limit on a pattern also counted the time the
   browser took to start the checker. That now has its own, longer limit.
