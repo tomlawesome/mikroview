@@ -273,8 +273,8 @@ mikroview/
 
 ```sh
 mkdir -p mikroview/keys mikroview/data
-(umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key) &&
-  sudo chown 1000:1000 mikroview/keys/history.key mikroview/data
+(umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key)
+sudo chown 1000:1000 mikroview/keys/history.key mikroview/data
 ```
 
 No `sudo` on this host? Run this instead of the `sudo chown` line. A helper container does the same job:
@@ -288,7 +288,7 @@ Why each line:
 - `mkdir -p mikroview/keys mikroview/data` makes the `keys` folder inside the app folder, and the `data` folder MikroView writes to. The compose file mounts the whole `mikroview/` folder at `/etc/mikroview`, and MikroView looks for `keys/history.key` there with nothing else set. If you leave `data` out, Docker makes it for you, owned by root, and MikroView refuses to start (see [Persistent data](#persistent-data)).
 - `umask 077` makes the key file readable by its owner only, from the moment it exists. `set -C` refuses to write over a key that is already there: pasted twice, the second run stops with an error and your key is left alone. The brackets keep both settings to this one line.
 - `head -c 32 /dev/urandom | base64 > ...` writes 32 random bytes, as text, to the key file. The key stays on this machine; nothing prints it. MikroView needs at least 32 bytes.
-- `sudo chown 1000:1000 ...` hands the key file and the `data` folder to the account the container runs as (uid `1000`). If you skip it and they are yours but not uid 1000's, MikroView cannot read the key or write to `data`, and stops with `permission denied`. If your own account is uid 1000 (the first account on most Linux hosts) they already are, and `sudo` is harmless. The `&&` before it means it runs only if the key was just made.
+- `sudo chown 1000:1000 ...` hands the key file and the `data` folder to the account the container runs as (uid `1000`). If you skip it and they are yours but not uid 1000's, MikroView cannot read the key or write to `data`, and stops with `permission denied`. If your own account is uid 1000 (the first account on most Linux hosts) they already are, and `sudo` is harmless. It is safe to run again.
 
 **Keep a copy of the key somewhere safe, apart from `mikroview/data`** (a password manager, or an encrypted backup). Without the key the sealed accounts cannot be read, and a lost key cannot be recovered. Do not put it inside `mikroview/data`: a key kept beside the files it protects protects nothing.
 
@@ -335,18 +335,17 @@ advice.
 
 ```sh
 mkdir -p deploy/mikroview/keys deploy/mikroview/data
-cp deploy/config.example.yaml deploy/mikroview/config.yaml
+cp -n deploy/config.example.yaml deploy/mikroview/config.yaml
 # edit deploy/mikroview/config.yaml with your router(s)' names/IPs, then:
 chmod 644 deploy/mikroview/config.yaml
 
-cd deploy
 # the encryption key, and the data folder for uid 1000 (explained below)
-(umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key) &&
-  sudo chown 1000:1000 mikroview/keys/history.key mikroview/data
-docker compose up -d --build
+(umask 077; set -C; head -c 32 /dev/urandom | base64 > deploy/mikroview/keys/history.key)
+sudo chown 1000:1000 deploy/mikroview/keys/history.key deploy/mikroview/data
+docker compose -f deploy/docker-compose.yml up -d --build
 ```
 
-MikroView **refuses to start without the key** ([CFG-0083](configuration.md#cfg-0083)), and cannot write to a `data` folder uid `1000` does not own. The two lines above fix both. The reasons, the `sudo`-free form and keeping a copy of the key are in [the Compose steps](#prebuilt-image) and [the key](#the-key-make-it-once-before-the-first-start).
+MikroView **refuses to start without the key** ([CFG-0083](configuration.md#cfg-0083)), and cannot write to a `data` folder uid `1000` does not own. The key and `chown` lines above fix both, and are safe to run again: an existing key or `config.yaml` is never overwritten. The reasons, the `sudo`-free form (run it from `deploy/`) and keeping a copy of the key are in [the Compose steps](#prebuilt-image) and [the key](#the-key-make-it-once-before-the-first-start).
 
 Then follow [docs/routeros-setup.md](routeros-setup.md) to point
 your RouterOS device(s) at the container, and open
