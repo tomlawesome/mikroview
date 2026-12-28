@@ -951,8 +951,22 @@
   }
 
   async function callCampaign(c: Campaign, verdict: 'expected' | 'checked' | 'resolved') {
-    for (const m of c.flags) if (!isDone(verdictKind(m))) await callVerdict(m, verdict)
+    // #1839: the campaign closes at the click, and the members are called
+    // together, so the line beneath it shows the stamp at once. The
+    // buttons that were clicked go with the call; focus moves to undo as
+    // it appears (claimFocus).
     openCampaigns = openCampaigns.filter((id) => id !== c.id)
+    if (viewportState.isNarrow) focusWanted = `cundo-${c.id}`
+    await Promise.all(c.flags.filter((m) => !isDone(verdictKind(m))).map((m) => callVerdict(m, verdict)))
+  }
+
+  // The one element that should take focus as it appears (#1839).
+  let focusWanted: string | null = null
+  function claimFocus(node: HTMLElement) {
+    if (node.id === focusWanted) {
+      focusWanted = null
+      node.focus()
+    }
   }
 
   async function investigateCampaign(c: Campaign) {
@@ -960,7 +974,9 @@
   }
 
   async function undoCampaign(c: Campaign) {
-    for (const m of c.flags) if (isDone(verdictKind(m))) await undoCall(m)
+    // #1839: undo goes with the line beneath; focus goes back to the caret.
+    if (viewportState.isNarrow) document.getElementById(`copen-${c.id}`)?.focus()
+    await Promise.all(c.flags.filter((m) => isDone(verdictKind(m))).map((m) => undoCall(m)))
   }
 
   // What a flag's target actually *is* varies by detector -- most are a
@@ -1702,58 +1718,18 @@
            all. Opened, each member still carries its own trio, so one
            flag can be called differently -- and then the campaign's
            stamp no longer speaks for it. -->
-      {#if done}
-        <span class="vdone">
-          {#if kind}<span class="stamp {kind}">{kind}</span>{/if}
-          <span class="by">{kind ? `all ${c.flags.length}` : 'each called'}</span>
-          <button
-            class="olink"
-            onclick={(ev) => {
-              ev.stopPropagation()
-              undoCampaign(c)
-            }}>undo</button
-          >
-        </span>
-      {:else if canEdit}
-        <span class="vrow">
-          <button
-            class="v expected"
-            title="Normal for this host, at this size — clears every flag in the campaign"
-            onclick={(ev) => {
-              ev.stopPropagation()
-              callCampaign(c, 'expected')
-            }}><i>✓</i>expected</button
-          >
-          {#if kind === 'investigate'}
-            <button
-              class="v resolved"
-              title="Dealt with — clears every flag in the campaign; if the same circumstances recur they come back"
-              onclick={(ev) => {
-                ev.stopPropagation()
-                callCampaign(c, 'resolved')
-              }}><i>✦</i>resolved</button
-            >
-          {:else}
-            <button
-              class="v checked"
-              title="Looked at, fine this time — clears every flag in the campaign"
-              onclick={(ev) => {
-                ev.stopPropagation()
-                callCampaign(c, 'checked')
-              }}><i>~</i>checked</button
-            >
-            <button
-              class="v investigate"
-              title="Of concern — records the verdict on every flag in the campaign; they stay open while you look"
-              onclick={(ev) => {
-                ev.stopPropagation()
-                investigateCampaign(c)
-              }}><i>✱</i>investigate</button
-            >
-          {/if}
-        </span>
+      {#if !viewportState.isNarrow}
+        <!-- #1839: up to 1300px the call moves to the line beneath the
+             row (below), as an ordinary row's moves to its drawer (#1150);
+             only the caret stays here. -->
+        {#if done}
+          {@render campaignStamp(c, kind)}
+        {:else if canEdit}
+          {@render campaignChips(c, kind, false)}
+        {/if}
       {/if}
       <button
+        id="copen-{c.id}"
         class="openc"
         aria-expanded={open}
         aria-label="{open ? 'Close' : 'Open'} the campaign to its {c.flags.length} flags"
@@ -1766,18 +1742,92 @@
       </button>
     </td>
   </tr>
-  {#if open}
+  {#if open || (viewportState.isNarrow && done)}
     <!-- svelte-ignore a11y_no_redundant_roles (a theme that lays rows out as blocks makes browsers drop the table semantics) -->
     <tr role="row" class="crule" style="--ft: {family.ink}">
-      <td role="cell" colspan="6"
-        >{why.rule} — <b>one campaign</b>.{#if members.length < c.flags.length}
-          Showing the {members.length === 1 ? 'one' : spellCount(members.length)} that {members.length === 1
-            ? 'matches'
-            : 'match'} the filters.{/if}{#if why.outsider}
-          {why.outsider}{/if}</td
-      >
+      <td role="cell" colspan="6">
+        {#if open}{why.rule} — <b>one campaign</b>.{#if members.length < c.flags.length}
+            Showing the {members.length === 1 ? 'one' : spellCount(members.length)} that {members.length === 1
+              ? 'matches'
+              : 'match'} the filters.{/if}{#if why.outsider}
+            {why.outsider}{/if}{/if}
+        {#if viewportState.isNarrow}
+          <!-- #1839: the campaign's verdict, as an ordinary row's lives in
+               its drawer (#1150). A called campaign closes but keeps this
+               line, so the verdict stays in words. -->
+          {#if done}
+            {@render campaignStamp(c, kind)}
+          {:else if canEdit}
+            {@render campaignChips(c, kind, true)}
+          {/if}
+        {/if}
+      </td>
     </tr>
   {/if}
+{/snippet}
+
+<!-- A campaign's verdict trio: calls every flag inside it. On the row from
+     1301px; in the line beneath it up to 1300px, where it is one named
+     group (#1839). -->
+{#snippet campaignChips(c: Campaign, kind: Verdict | null, grouped: boolean)}
+  <span
+    class="vrow"
+    role={grouped ? 'group' : undefined}
+    aria-label={grouped ? `Call all ${c.flags.length} flags in this campaign` : undefined}
+  >
+    <button
+      class="v expected"
+      title="Normal for this host, at this size — clears every flag in the campaign"
+      onclick={(ev) => {
+        ev.stopPropagation()
+        callCampaign(c, 'expected')
+      }}><i>✓</i>expected</button
+    >
+    {#if kind === 'investigate'}
+      <button
+        class="v resolved"
+        title="Dealt with — clears every flag in the campaign; if the same circumstances recur they come back"
+        onclick={(ev) => {
+          ev.stopPropagation()
+          callCampaign(c, 'resolved')
+        }}><i>✦</i>resolved</button
+      >
+    {:else}
+      <button
+        class="v checked"
+        title="Looked at, fine this time — clears every flag in the campaign"
+        onclick={(ev) => {
+          ev.stopPropagation()
+          callCampaign(c, 'checked')
+        }}><i>~</i>checked</button
+      >
+      <button
+        class="v investigate"
+        title="Of concern — records the verdict on every flag in the campaign; they stay open while you look"
+        onclick={(ev) => {
+          ev.stopPropagation()
+          investigateCampaign(c)
+        }}><i>✱</i>investigate</button
+      >
+    {/if}
+  </span>
+{/snippet}
+
+<!-- The stamp that reads for the set (`all N`) and undo for all of them. -->
+{#snippet campaignStamp(c: Campaign, kind: Verdict | null)}
+  <span class="vdone">
+    {#if kind}<span class="stamp {kind}">{kind}</span>{/if}
+    <span class="by">{kind ? `all ${c.flags.length}` : 'each called'}</span>
+    <button
+      id="cundo-{c.id}"
+      use:claimFocus
+      class="olink"
+      onclick={(ev) => {
+        ev.stopPropagation()
+        undoCampaign(c)
+      }}>undo</button
+    >
+  </span>
 {/snippet}
 
 <style>
@@ -2128,6 +2178,18 @@
     color: var(--fg-dim);
     border-bottom: var(--stroke-1) solid var(--border);
     box-shadow: inset 3px 0 0 var(--ft);
+  }
+
+  /* #1839: the campaign's verdict, in the line beneath it up to 1300px;
+     the buttons wrap if they must. */
+  tr.crule .vrow {
+    flex-wrap: wrap;
+    margin: var(--space-6) 0 0 var(--space-12);
+  }
+
+  tr.crule .vdone {
+    white-space: normal;
+    flex-wrap: wrap;
   }
 
   tr.crule td b {
