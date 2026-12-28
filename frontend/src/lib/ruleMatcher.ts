@@ -26,6 +26,15 @@
 /** How long one batch gets before its Worker is terminated. */
 const RULE_MATCH_TIMEOUT_MS = 500
 
+/**
+ * How long a new Worker gets to load its script and say it is ready.
+ *
+ * Separate from the limit above (#1831): a browser slow to start the
+ * Worker used up the pattern's 500ms, so a harmless pattern was refused.
+ * No pattern runs before the Worker is ready, so this can be generous.
+ */
+export const RULE_WORKER_START_TIMEOUT_MS = 10_000
+
 /** What the matcher needs from an event. */
 export type MatchCandidate = { id: number; ruleLabel: string; raw: string }
 
@@ -77,6 +86,9 @@ function defaultFactory(): WorkerLike {
  */
 export class RuleMatcher {
   private worker: WorkerLike | null = null
+  // The worker's script has loaded, so the matching clocks may run.
+  private ready = false
+  private startTimer: ReturnType<typeof setTimeout> | undefined
   private seq = 0
   private readonly factory: WorkerFactory
   // In-flight requests, keyed by the id sent to the worker.
@@ -90,7 +102,10 @@ export class RuleMatcher {
   // exactly when a filter matters most: state.svelte.ts's flushIncoming
   // fires every 175ms without awaiting, so any round trip longer than
   // that overlaps. One handler dispatching by id has no such window.
-  private readonly pending = new Map<number, (outcome: MatchOutcome) => void>()
+  private readonly pending = new Map<
+    number,
+    { settle: (outcome: MatchOutcome) => void; startClock: () => void }
+  >()
 
   constructor(factory: WorkerFactory = defaultFactory) {
     this.factory = factory
@@ -100,10 +115,15 @@ export class RuleMatcher {
     if (!this.worker) {
       const worker = this.factory()
       worker.onmessage = (e: { data: unknown }) => {
-        const data = e.data as { id: number; ids?: number[]; invalid?: boolean }
-        const settle = this.pending.get(data.id)
-        // A late reply from a request that already timed out, or from a
-        // worker replaced since. Nothing to resolve.
+        // One already replaced: its requests are settled.
+        if (this.worker !== worker) return
+        // Any message at all proves that the script has loaded.
+        this.markReady()
+        const data = e.data as { ready?: true; id: number; ids?: number[]; invalid?: boolean }
+        if (data.ready) return
+        const settle = this.pending.get(data.id)?.settle
+        // A late reply to a request that already timed out. Nothing to
+        // resolve.
         if (!settle) return
         if (data.invalid) {
           settle({ status: 'invalid' })
@@ -112,13 +132,22 @@ export class RuleMatcher {
         settle({ status: 'ok', ids: data.ids ?? [] })
       }
       worker.onerror = () => {
+        if (this.worker !== worker) return
         // The worker itself failed, which tells us nothing about which
         // request caused it -- so every in-flight one is unanswerable.
         this.kill('invalid')
       }
       this.worker = worker
+      this.startTimer = setTimeout(() => this.kill(), RULE_WORKER_START_TIMEOUT_MS)
     }
     return this.worker
+  }
+
+  private markReady() {
+    if (this.ready) return
+    this.ready = true
+    clearTimeout(this.startTimer)
+    for (const request of this.pending.values()) request.startClock()
   }
 
   // kill terminates the worker and settles everything still waiting on
@@ -127,10 +156,12 @@ export class RuleMatcher {
   private kill(status: 'too-slow' | 'invalid' = 'too-slow') {
     this.worker?.terminate()
     this.worker = null
+    this.ready = false
+    clearTimeout(this.startTimer)
     const waiting = [...this.pending.values()]
     this.pending.clear()
     const outcome: MatchOutcome = status === 'invalid' ? { status: 'invalid' } : { status: 'too-slow' }
-    for (const settle of waiting) settle(outcome)
+    for (const request of waiting) request.settle(outcome)
   }
 
   run(
@@ -143,6 +174,7 @@ export class RuleMatcher {
 
     return new Promise<MatchOutcome>((resolve) => {
       let settled = false
+      let timer: ReturnType<typeof setTimeout> | undefined
       const finish = (outcome: MatchOutcome) => {
         if (settled) return
         settled = true
@@ -151,14 +183,17 @@ export class RuleMatcher {
         resolve(outcome)
       }
 
-      const timer = setTimeout(() => {
-        // Still spinning on the pattern, and it will never answer.
-        // Killing it is the guarantee.
-        finish({ status: 'too-slow' })
-        this.kill()
-      }, timeoutMs)
+      const startClock = () => {
+        timer = setTimeout(() => {
+          // Still spinning on the pattern, and it will never answer.
+          // Killing it is the guarantee.
+          finish({ status: 'too-slow' })
+          this.kill()
+        }, timeoutMs)
+      }
 
-      this.pending.set(id, finish)
+      this.pending.set(id, { settle: finish, startClock })
+      if (this.ready) startClock()
       worker.postMessage({ id, pattern, candidates })
     })
   }

@@ -24,7 +24,7 @@
 // what this leaves behind is what the next scenario would have set up
 // anyway.
 
-import { session, check, done, feedRaw, clickSvgText, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut, dockAway } from './live-browser.mjs'
+import { session, check, done, feedRaw, clickSvgText, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut, dockAway, clickPlace } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -61,7 +61,7 @@ check(
 )
 
 await dockOut(page)
-await page.click('.rail-name >> text=Topography')
+await clickPlace(page, 'Topography')
 // then off the dock, as a person goes on to what they click next
 await dockAway(page)
 // Everything below reads the 2D map's zone cards, so choose that stop
@@ -177,7 +177,7 @@ const storedStop = await page.evaluate(async () => {
 check(storedStop === 'zones', `the altitude stop is persisted before the reload -- got ${JSON.stringify(storedStop)}`)
 await page.reload()
 await dockOut(page)
-await page.click('.rail-name >> text=Topography')
+await clickPlace(page, 'Topography')
 await page.waitForSelector(`${topo} .zone`, { timeout: 10000 })
 await page.waitForSelector(`${topo} .deg-t`, { state: 'hidden', timeout: 10000 })
 

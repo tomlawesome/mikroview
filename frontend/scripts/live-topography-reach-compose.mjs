@@ -5,7 +5,7 @@
 // what was observed, pasted by the operator, never run by mikroview.
 // Runs after the other topography scenarios and feeds its own denial.
 
-import { session, check, done, feedRaw, eventsTotal, waitForEventsTotal, clickSvgText, waitForSettle, hoverShape, dockOut } from './live-browser.mjs'
+import { session, check, done, feedRaw, eventsTotal, waitForEventsTotal, clickSvgText, waitForSettle, hoverShape, dockOut, clickPlace } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -32,7 +32,7 @@ await waitForEventsTotal(page, beforeFeed + lines.length)
 // (zonesState/coverageState/etc, gated on appState.devices) fires fresh
 // on this first navigation -- no reload needed to see the feed above.
 await dockOut(page)
-await page.click('.rail-name >> text=Topography')
+await clickPlace(page, 'Topography')
 // #869: off the city default and onto zones before waiting on anything
 // the 2D map draws -- see the coverage scenario for the full note.
 await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 10000 })

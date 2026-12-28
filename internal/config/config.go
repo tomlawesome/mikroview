@@ -1569,10 +1569,12 @@ func Load(configPath string, args []string) (Config, error) {
 	return cfg, err
 }
 
-// LoadWithoutSecretFiles is Load for -healthcheck, which needs only the
-// server's address: the files holding secrets are not opened and their
-// fields stay empty, so replacing one does not make a running server look
-// ill (#1809). Every other fault is refused as usual.
+// LoadWithoutSecretFiles is Load for the commands that run once and use no
+// notification or sign-in secret: -healthcheck, backup, restore, moving the
+// data and account recovery. The files holding those secrets are not opened,
+// so a missing one stops none of them (#1809, #1823). Every other fault is
+// refused as usual. The secret fields stay empty: never give the result to
+// the notifiers or the sign-in provider, or write a config from it.
 func LoadWithoutSecretFiles(configPath string) (Config, error) {
 	cfg, _, err := load(configPath, nil, false)
 	return cfg, err

@@ -69,8 +69,11 @@ const CARD_BY_LABEL = {
  */
 async function rollTo(page, label, timeoutMs = 60000) {
   const scene = CARD_BY_LABEL[label]
+  const { dockOut, dockAway, clickPlace } = await import('./live-browser.mjs') // dynamic: see the note below the imports
+  await dockOut(page)
   const t0 = Date.now()
-  await page.click(`.roll-rail button.rail-name:text-is("${scene.rail}")`, { timeout: timeoutMs })
+  await clickPlace(page, scene.rail, { timeout: timeoutMs })
+  await dockAway(page, { wait: false })
   await page.waitForFunction(
     (c) => {
       const deck = document.querySelector('.deck')

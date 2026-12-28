@@ -99,14 +99,25 @@ and the bump is still part of the promotion diff. "Not a git tag pushed
 after the fact" above was about *deriving* the version from a tag; the
 tag now says when, the file still says what, and the two must agree.
 
+2026-12-24 (#1564): the tag is now made by a button, not by hand. On `main`'s
+push pipeline a person presses `release:version`, and `release:gitlab` then
+makes the tag and a GitLab release as that person, with no stored token.
+`scripts/release-tag-check.sh` runs in both jobs and refuses unless `VERSION`
+is a new version above the newest tag and the commit is `main`'s tip. The tag
+is lightweight: an annotated one would store the presser's name and address,
+and GitHub is sent a lightweight tag either way. The tag is still the trigger:
+its own pipeline does everything it did before, `release:check-version`
+included.
+
 The GHCR release digest is GitLab's own: GitHub verifies its key-based
 signature and SBOM attestation in the GitLab registry, copies the image only
 by digest (`docker buildx imagetools create`), and attests the copy;
 `countersign.yml` verifies at the same source before signing GHCR
 (docs/release-signing.md).
 
-Release steps, in order: promote `preview` → `main`; on GitLab,
-`git tag v<VERSION> <main sha>` and push it to `gitlab`; watch the tag
+Release steps, in order: promote `preview` → `main`; on `main`'s newest
+GitLab pipeline, press `release:version`, and `release:gitlab` makes the tag
+([releasing.md](../releasing.md), step 9); watch the tag
 pipeline (it builds, tests, signs and mirrors the tag), then the
 `release-on-tag` run on GitHub; countersign its digest with
 `countersign.yml`; back-merge `main` → `preview` → `dev`.

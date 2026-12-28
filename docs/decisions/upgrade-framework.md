@@ -102,7 +102,10 @@ browser; clears itself per router once routers report their setup.
 
 - *Boot a matrix of released images in the gate.* Right idea, wrong
   cost: minutes per image on every merge request, growing with each
-  release, and it proves the same thing a recording proves.
+  release, and it proves the same thing a recording proves. Amended
+  2026-12-24 by [upgrade-matrix](upgrade-matrix.md): five cells, at
+  promotion only, for what a recording cannot see (the install, not the
+  data).
 - *A support floor that moves forward.* Not needed once the proof is
   cheap, and "any version" is what the owner asked for.
 - *Repair on downgrade or interruption.* Nothing tests writing older

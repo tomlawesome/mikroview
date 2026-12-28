@@ -43,8 +43,8 @@ describe('app.css first block: the Atlas block (#1780 6a, #1782)', () => {
     expect(first.decls.map(([n]) => n)).toContain('--bg-veil')
   })
 
-  it('lists atlas, water and void as its selectors, and nothing else; :root is not one', () => {
-    expect(first.selectors).toEqual(['[data-theme="atlas"]', '[data-theme="water"]', '[data-void]'])
+  it('lists atlas, water and void as its selectors, and :root only at zero specificity (#1784)', () => {
+    expect(first.selectors).toEqual(['[data-theme="atlas"]', ':where(:root)', '[data-theme="water"]', '[data-void]'])
     expect(first.selectors).not.toContain(':root')
   })
 

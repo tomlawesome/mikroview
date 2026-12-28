@@ -26,9 +26,12 @@
 // -- jsdom's back()/forward() are documented no-ops, which is why
 // BottomBar.svelte.test.ts stubs them out rather than asserting on them.
 
-import { leg, session, feedSyslog, feedPortScan, check, waitForFlag, responsive, done, waitForStreamRows, dockOut } from './live-browser.mjs'
+import { session, feedSyslog, feedPortScan, check, waitForFlag, responsive, done, waitForStreamRows, dockOut, navReady, groupNames, groupButton, waitForPlace, currentPlace, groupBadge, hasDock } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
+
+// the bar is still in the page: the app's own, or the theme's dock that stands in for it
+const barStays = async (pg) => (await hasDock(pg)) || (await pg.isVisible('.bottom-bar'))
 feedSyslog(60, 'nav-bottom-bar')
 await waitForStreamRows(page, 30)
 
@@ -37,16 +40,16 @@ await waitForStreamRows(page, 30)
 // unlike railPref's density default, which live-nav-badge.mjs's comment
 // explains is worked out once at module load.
 await page.setViewportSize({ width: 390, height: 844 })
-await page.waitForSelector('.bottom-bar', { timeout: 5000 })
+await navReady(page, { timeout: 5000 })
 
 // --- The rail is gone; the bar is the whole of navigation -----------------
 check((await page.$$('.rail')).length === 0, 'the pointer-width rail does not render at a small viewport')
 check((await page.$$('.handle')).length === 0, 'the docked handle does not render either -- the bar replaces both')
 
-const groupNames = await page.$$eval('.bottom-bar .group-btn .label', (els) => els.map((e) => e.textContent.trim()))
+const names = await groupNames(page)
 check(
-  JSON.stringify(groupNames) === JSON.stringify(['Live', 'Investigate', 'Detect', 'Expect', 'Admin', ...(leg?.traits.dock?.place ? [leg.traits.dock.place] : [])]),
-  `bottom bar carries the five groups in the ratified order (then the pack's own place under a pack leg) -- got ${JSON.stringify(groupNames)}`,
+  JSON.stringify(names) === JSON.stringify(['Live', 'Investigate', 'Detect', 'Expect', 'Admin']),
+  `bottom bar carries the five groups in the ratified order -- got ${JSON.stringify(names)}`,
 )
 
 // --- Dock and density are pointer-width-only, per the record --------------
@@ -66,13 +69,8 @@ for (const [group, landsOn] of [
   ['Detect', '.flags-page'],
 ]) {
   await dockOut(page)
-  await page.locator('.bottom-bar').getByRole('button', { name: new RegExp(`^${group}( —|$)`) }).click()
-  await page.waitForFunction(
-    (want) =>
-      document.querySelector('.bottom-bar .group-btn[aria-current="page"] .label')?.textContent.trim() === want,
-    group,
-    { timeout: 5000 },
-  )
+  await groupButton(page, group).click()
+  await waitForPlace(page, group)
   check(
     (await page.$$('[role="dialog"]')).length === 0,
     `${group} holds one page, so tapping it navigates directly -- no sheet raised`,
@@ -88,7 +86,7 @@ for (const [group, landsOn] of [
 
 // --- Multi-page group: raises the half-sheet -------------------------------
 await dockOut(page)
-await page.locator('.bottom-bar').getByRole('button', { name: /^Investigate( —|$)/ }).click()
+await groupButton(page, 'Investigate').click()
 await page.waitForSelector('[role="dialog"]', { timeout: 5000 })
 const sheetItems = await page.$$eval('.sheet .sheet-item .label', (els) => els.map((e) => e.textContent.trim()))
 check(
@@ -118,33 +116,31 @@ await page.keyboard.press('Escape')
 await page.waitForFunction(() => document.querySelector('[role="dialog"]') === null, null, { timeout: 5000 })
 // safe: waitForFunction above throws on timeout
 check(true, 'Esc closes the half-sheet')
-check(await page.isVisible('.bottom-bar'), 'closing via Esc leaves the bar itself in place')
+check(await barStays(page), 'closing via Esc leaves the bar itself in place')
 
 // --- The browser Back button also closes it -----------------------------
 await dockOut(page)
-await page.locator('.bottom-bar').getByRole('button', { name: /^Investigate( —|$)/ }).click()
+await groupButton(page, 'Investigate').click()
 await page.waitForSelector('[role="dialog"]', { timeout: 5000 })
 await page.goBack()
 await page.waitForFunction(() => document.querySelector('[role="dialog"]') === null, null, { timeout: 5000 })
 // safe: waitForFunction above throws on timeout
 check(true, 'the browser back button also closes the half-sheet')
-check(await page.isVisible('.bottom-bar'), 'closing via back leaves the app in place, not a real navigation away')
+check(await barStays(page), 'closing via back leaves the app in place, not a real navigation away')
 
 // --- Selecting a page in the sheet navigates and closes it -----------------
 // Investigate, not Detect: Detect stopped being a multi-page group when
 // #490 moved Detectors into the engine room, so it no longer raises a
 // sheet to select anything from.
 await dockOut(page)
-await page.locator('.bottom-bar').getByRole('button', { name: /^Investigate( —|$)/ }).click()
+await groupButton(page, 'Investigate').click()
 await page.waitForSelector('[role="dialog"]', { timeout: 5000 })
 await page.click('.sheet .sheet-item .label:text-is("Metrics")')
 await page.waitForFunction(() => document.querySelector('[role="dialog"]') === null, null, { timeout: 5000 })
 // .metrics is the metrics page's root (Metrics.svelte). It was
 // .dashboard until #488 replaced that page wholesale.
 await page.waitForSelector('.metrics', { timeout: 5000 })
-const currentGroup = await page
-  .$eval('.bottom-bar .group-btn.current .label', (e) => e.textContent.trim())
-  .catch(() => null)
+const currentGroup = await currentPlace(page)
 check(
   currentGroup === 'Investigate',
   `selecting Metrics moves the bar's current-group marker to Investigate -- got ${currentGroup}`,
@@ -157,16 +153,11 @@ const raised = await waitForFlag(page, SCANNER, { timeoutMs: 30000 })
 check(raised.ok, `${raised.message} (a miss here is usually #450's known race, not this badge)`)
 
 if (raised.ok) {
-  await page.waitForFunction(
-    () => (document.querySelector('.bottom-bar .group-btn .count')?.textContent ?? '').trim().length > 0,
-    null,
-    { timeout: 15000 },
-  )
-  const badgeText = await page.$eval('.bottom-bar .group-btn .count', (e) => e.textContent.trim())
-  const spoken = await page.getAttribute('.bottom-bar .group-btn:has(.count)', 'aria-label')
+  const { text: badgeText, spoken } = await groupBadge(page)
   check(Number(badgeText) > 0, `the bar shows the open-flag count -- got "${badgeText}"`)
   check(
-    spoken === `Detect — ${badgeText} open`,
+    // a theme's dock says it as the cards do; the app's own bar sets it off with a dash
+    spoken === ((await hasDock(page)) ? `Detect, ${badgeText} open` : `Detect — ${badgeText} open`),
     `the badge is spoken in words on the group button, per the record -- got ${JSON.stringify(spoken)}`,
   )
 }

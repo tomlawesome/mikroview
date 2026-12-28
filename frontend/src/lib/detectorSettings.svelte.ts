@@ -63,11 +63,11 @@ class DetectorSettingsState {
 
   // loadNames is the load App makes at sign-in and for an unknown id: the
   // same list as refresh, but a failure is silent and leaves the wording at
-  // "Custom detection". Answers whether the request succeeded.
+  // "Custom detection". Answers whether this load's list was put in place:
+  // not when it failed, nor when a newer one overtook it.
   async loadNames(): Promise<boolean> {
     try {
-      await this.refresh()
-      return true
+      return await this.refresh()
     } catch {
       // nothing to show: the register keeps reading "Custom detection"
       return false
@@ -98,10 +98,11 @@ class DetectorSettingsState {
     forgetCustomLabels()
   }
 
-  async refresh() {
+  // refresh answers false when a newer load, or a sign-out, overtook it.
+  async refresh(): Promise<boolean> {
     const gen = ++this.generation
     const { definitions } = await fetchDefinitions()
-    if (gen !== this.generation) return
+    if (gen !== this.generation) return false
     this.list = definitions
       .filter((d) => d.intent === 'detection' && d.available)
       .map((d) => ({
@@ -130,6 +131,7 @@ class DetectorSettingsState {
     )
     // The same list gives a custom detection's flags their name (#1799).
     rememberCustomLabels(Object.fromEntries(definitions.map((d) => [d.id, d.name])))
+    return true
   }
 
   // refreshSchema is separate from refresh, and failure is survivable: the

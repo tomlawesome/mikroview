@@ -53,14 +53,14 @@ ok: <id>: <what passed>
 FAIL: <id>: <what is wrong> -- <what to do>
 WAIVED: <id>: <why it was set aside>
 ...
-release-readiness: Ready (10 of 12 checks passed, waived: <id>, <id>)
+release-readiness: Ready (11 of 13 checks passed, waived: <id>, <id>)
 ```
 
 or, when any check failed, the failures again in one block so the list is
 complete at the end of the log:
 
 ```
-release-readiness: 2 of 12 checks failed:
+release-readiness: 2 of 13 checks failed:
   FAIL: <id>: ...
   FAIL: <id>: ...
 ```
@@ -74,6 +74,15 @@ named version, so it did not run. It is left out of the passed count and
 named in the closing line, so nobody reads a waived release as a clean one.
 Only checks 7 and 8 can be waived; see check 7 for how.
 
+A release the upgrade matrix passes over because its image was never published
+(check 13) is named there too, after the waivers, with its reason. The check
+passed and is counted as passed; what is said is that nobody tested updating
+from that release:
+
+```
+release-readiness: Ready (11 of 13 checks passed, waived: <id>, <id>, unpublished: vX.Y.Z (<reason>))
+```
+
 `<version>` below is `VERSION` at the source commit, trimmed; when it is not
 `X.Y.Z` (check 3 fails), checks that need it fail with
 `could not run: VERSION is not X.Y.Z`. `{...}` in a message is filled in at run
@@ -81,7 +90,7 @@ time.
 
 ## The checks
 
-Both legs run all twelve. Where a check reads differently per leg it says so.
+Both legs run all thirteen. Where a check reads differently per leg it says so.
 
 ### 1. `source-tip`
 
@@ -265,6 +274,37 @@ the record, for an `audit-waived-for:` line; this check does not.
   reads the version, the guide blob, the step lines or the sign-off.
 - Past failure: none. On the `main` leg it reads the same record from
   `preview`, as the promotion into `main` changes no file.
+
+### 13. `upgrade-pins`
+
+The upgrade matrix (#1580, [upgrade-matrix](../decisions/upgrade-matrix.md))
+updates for real from the last few releases, by pinned image. A release with
+no pin would turn its cell red late in the pipeline; this says so first, with
+the command.
+
+- Reads: `window:` and the lines under `pins:` and `unpublished:` in
+  `ci/upgrade-matrix.yml` at the source commit; the remote's `vX.Y.Z` tags.
+  Pre-release tags are ignored. Only when a tag is listed under
+  `unpublished:`, the project's image registry by API as well:
+  `registry/repositories`, for the id of the project's own repository (the
+  one with an empty name), then `registry/repositories/{id}/tags/{tag}` for
+  each listed tag, those older than the window included.
+- Passes: each of the newest `window` tags has a pin line in the form that
+  file prescribes. A tag under `unpublished:` (its image was never published
+  or signed) does not count, provided the registry answers 404 for it: the
+  next older one takes its place. The message gives the reason, and so does
+  the closing "Ready" line.
+- Fails: one has none, or the file is missing; a line under `unpublished:`
+  has no reason or another form; a tag is listed in both places; the image of
+  a tag under `unpublished:` is in the registry.
+- Cannot run, which fails: no `window:` line; or a tag is listed under
+  `unpublished:` and there is no token, the project's own repository is not in
+  the list, or the registry gives any answer but the tag or a 404 for the tag.
+- Message: `FAIL: upgrade-pins: no pinned image for {tags}, which the upgrade matrix updates from -- print the line with scripts/upgrade-matrix-pin.sh <tag> <digest> and add it under pins: in ci/upgrade-matrix.yml (docs/decisions/upgrade-matrix.md)`
+- Message: `FAIL: upgrade-pins: ci/upgrade-matrix.yml: '{line}' under unpublished: gives no reason -- the form is - {version: vX.Y.Z, reason: "why its image was never published or signed"}`
+- Message: `FAIL: upgrade-pins: ci/upgrade-matrix.yml lists {tags} both under pins: and under unpublished: -- remove one of the two`
+- Message: `FAIL: upgrade-pins: ci/upgrade-matrix.yml lists {tags} under unpublished:, but the image is in the project's registry, so its upgrade would go untested -- remove it there; print the line with scripts/upgrade-matrix-pin.sh <tag> <digest> and add it under pins: in ci/upgrade-matrix.yml (docs/decisions/upgrade-matrix.md)`
+- Past failure: none; new with the matrix.
 
 ## Which past failures it covers
 

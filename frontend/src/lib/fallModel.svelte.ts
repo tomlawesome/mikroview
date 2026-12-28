@@ -315,6 +315,9 @@ export interface FallModelOptions {
   // How many bands the rig drawing the fall can show at once (#1697 step
   // 12b): the fall.rig layer says, the model pages by it.
   capacity: () => number
+  // #1825: the line a rig has chosen. Its port keeps a place among its
+  // boundary's shown ports while the line is in the window.
+  chosen?: () => ClientEvent | null
 }
 
 export function createFallModel(opts: FallModelOptions) {
@@ -430,6 +433,10 @@ export function createFallModel(opts: FallModelOptions) {
     // once per pass, not per event.
     const matcher = boundaryMatcher(boundaries)
 
+    const chosenId = opts.chosen?.()?.id
+    let chosenPorts: PortMap | null = null
+    let chosenPort = 0
+
     for (const e of windowEvents) {
       const t = new Date(e.time).getTime()
       if (Number.isNaN(t)) continue
@@ -457,6 +464,10 @@ export function createFallModel(opts: FallModelOptions) {
       if (idx >= bucketCount) idx = bucketCount - 1
 
       const port = portOf(e)
+      if (chosenId !== undefined && e.id === chosenId) {
+        chosenPorts = ports
+        chosenPort = port
+      }
       let list = ports.get(port)
       if (!list) {
         list = mkBuckets()
@@ -500,6 +511,11 @@ export function createFallModel(opts: FallModelOptions) {
       }
       all.sort((a, b) => a.mostRecentActive - b.mostRecentActive || b.total - a.total)
       const shown = all.slice(0, MAX_CARRIERS)
+      // #1825: a chosen port ranked lower takes the last place
+      if (ports === chosenPorts && !shown.some((c) => c.port === chosenPort)) {
+        const mine = all.find((c) => c.port === chosenPort)
+        if (mine) shown[MAX_CARRIERS - 1] = mine
+      }
       const xs = assignX(shown)
       const withX: Carrier[] = shown.map((c, i) => {
         let nearest = Infinity

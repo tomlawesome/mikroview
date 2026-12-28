@@ -23,7 +23,7 @@
 // it is asserted as the browser draws it: points sampled along the
 // highlighted path, none of which may fall inside the card.
 
-import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, hoverShape, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, hoverShape, REQUESTED_WITH, dockOut, clickPlace } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session({ cityView: true })
 
@@ -269,7 +269,7 @@ function assertClear(surface, m) {
 /* ---------------- the 2D map ---------------- */
 
 await dockOut(page)
-await page.click('.rail-name >> text=Topography')
+await clickPlace(page, 'Topography')
 await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
 
 const FLAT_CARD = '.card[data-card="topography"] .card[role="dialog"]'

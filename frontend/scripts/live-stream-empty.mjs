@@ -14,17 +14,7 @@
 // The script feeds what it asserts: 520 lines of three actions from 198.51.100.x sources.
 
 import { mkdirSync } from "node:fs";
-import {
-  session,
-  check,
-  done,
-  api,
-  feedRaw,
-  goTo,
-  waitForStreamRows,
-  unfoldStreamFilter,
-  leg,
-} from "./live-browser.mjs";
+import { session, check, done, api, feedRaw, goTo, waitForStreamRows, unfoldStreamFilter, leg, navReady } from "./live-browser.mjs";
 
 const OUT = process.env.STREAM_EMPTY_SHOTS || "/tmp/stream-empty-shots";
 mkdirSync(OUT, { recursive: true });
@@ -57,7 +47,7 @@ async function applyTheme(theme) {
   await page.reload({ waitUntil: "domcontentloaded" });
   // under a pack's leg, until the pack's theme has gone
   await page.waitForFunction((id) => document.documentElement.getAttribute("data-theme") !== id, leg?.id ?? "", { timeout: 15000 });
-  await page.waitForSelector("nav.roll-rail, nav.bottom-bar", { timeout: 20000 });
+  await navReady(page);
   await goTo(page, "Stream");
   await waitForStreamRows(page, 500, { timeoutMs: 30000 });
   await page.waitForTimeout(1500);
