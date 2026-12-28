@@ -557,6 +557,227 @@ describe('refresh() racing an optimistic mutation (#1074)', () => {
   })
 })
 
+// #1841: changes to one flag wait their turn -- a request for a flag is
+// sent only once the one before it for that flag was answered -- while
+// the row still changes at once on the click, and different flags never
+// wait for each other. Every answer here is held back by a promise the
+// test settles itself; only the public functions and the mocked api
+// calls are used, so how the waiting is done is the builder's choice.
+describe('verdicts on one flag are sent in click order (#1841)', () => {
+  function deferred<T>() {
+    let resolve!: (v: T) => void
+    let reject!: (e: unknown) => void
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res
+      reject = rej
+    })
+    return { promise, resolve, reject }
+  }
+
+  // Lets already-settled promise chains run, without any timer.
+  async function flush() {
+    for (let i = 0; i < 50; i++) await Promise.resolve()
+  }
+
+  const T = '203.0.113.9'
+
+  beforeEach(() => {
+    vi.mocked(updateFlagNote).mockReset()
+  })
+
+  it('does not send the second request until the first is answered, and ends on the second verdict', async () => {
+    flagsState.list = [flag('port_scan', T)]
+    const id = flagsState.list[0].id
+    const first = deferred<Flag>()
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(first.promise)
+    vi.mocked(setFlagVerdict).mockResolvedValueOnce(
+      flag('port_scan', T, { id, cleared: true, verdict: 'resolved', verdictBy: 'server' }),
+    )
+
+    const p1 = flagsState.judgeInvestigate(id, 'bob')
+    const p2 = flagsState.judgeAndClear(id, 'resolved')
+    await flush()
+
+    expect(setFlagVerdict).toHaveBeenCalledTimes(1)
+    expect(setFlagVerdict).toHaveBeenLastCalledWith(id, 'investigate', '')
+
+    first.resolve(flag('port_scan', T, { id, verdict: 'investigate', verdictBy: 'server' }))
+    await Promise.all([p1, p2])
+
+    expect(setFlagVerdict).toHaveBeenCalledTimes(2)
+    expect(setFlagVerdict).toHaveBeenLastCalledWith(id, 'resolved', '')
+    expect(flagsState.list[0].verdict).toBe('resolved')
+    expect(flagsState.list[0].cleared).toBe(true)
+  })
+
+  it('changes the row at once on the second click, before the first answer', async () => {
+    flagsState.list = [flag('port_scan', T)]
+    const id = flagsState.list[0].id
+    const first = deferred<Flag>()
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(first.promise)
+    vi.mocked(setFlagVerdict).mockResolvedValueOnce(flag('port_scan', T, { id, cleared: true, verdict: 'resolved' }))
+
+    const p1 = flagsState.judgeInvestigate(id, 'bob')
+    expect(flagsState.list[0].verdict).toBe('investigate')
+    const p2 = flagsState.judgeAndClear(id, 'resolved')
+    await flush()
+
+    expect(flagsState.list[0].cleared).toBe(true)
+    expect(setFlagVerdict).toHaveBeenCalledTimes(1)
+
+    first.resolve(flag('port_scan', T, { id, verdict: 'investigate' }))
+    await Promise.all([p1, p2])
+  })
+
+  it('still sends the second request when the first fails, reports the failure to the first caller, and ends on the second verdict', async () => {
+    flagsState.list = [flag('port_scan', T)]
+    const id = flagsState.list[0].id
+    const first = deferred<Flag>()
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(first.promise)
+    vi.mocked(setFlagVerdict).mockResolvedValueOnce(
+      flag('port_scan', T, { id, cleared: true, verdict: 'resolved', verdictBy: 'server' }),
+    )
+
+    const p1 = flagsState.judgeInvestigate(id, 'bob')
+    const outcome1 = p1.then(
+      () => 'ok',
+      (e: Error) => e.message,
+    )
+    const p2 = flagsState.judgeAndClear(id, 'resolved')
+    await flush()
+    expect(setFlagVerdict).toHaveBeenCalledTimes(1)
+
+    first.reject(new Error('first failed'))
+    await p2
+
+    expect(await outcome1).toBe('first failed')
+    expect(setFlagVerdict).toHaveBeenCalledTimes(2)
+    expect(setFlagVerdict).toHaveBeenLastCalledWith(id, 'resolved', '')
+    expect(flagsState.list[0].verdict).toBe('resolved')
+    expect(flagsState.list[0].cleared).toBe(true)
+  })
+
+  it('puts the row back to what the server last confirmed when the second request fails', async () => {
+    flagsState.list = [flag('port_scan', T)]
+    const id = flagsState.list[0].id
+    const first = deferred<Flag>()
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(first.promise)
+    vi.mocked(setFlagVerdict).mockRejectedValueOnce(new Error('second failed'))
+
+    const p1 = flagsState.judgeInvestigate(id, 'bob')
+    const p2 = flagsState.judgeAndClear(id, 'resolved')
+    const outcome2 = p2.then(
+      () => 'ok',
+      (e: Error) => e.message,
+    )
+    await flush()
+
+    first.resolve(flag('port_scan', T, { id, verdict: 'investigate', verdictBy: 'server-bob', verdictAt: 'server-t' }))
+    await p1
+
+    expect(await outcome2).toBe('second failed')
+    expect(flagsState.list[0].cleared).toBe(false)
+    expect(flagsState.list[0].verdict).toBe('investigate')
+    expect(flagsState.list[0].verdictBy).toBe('server-bob')
+    expect(flagsState.list[0].verdictAt).toBe('server-t')
+  })
+
+  it('"expected" then a quick undo ends with the flag open, no verdict, and the undo sent only after the first answer', async () => {
+    flagsState.list = [flag('port_scan', T)]
+    const id = flagsState.list[0].id
+    const first = deferred<Flag>()
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(first.promise)
+    vi.mocked(deleteFlagVerdict).mockResolvedValueOnce(flag('port_scan', T, { id, cleared: false }))
+
+    const p1 = flagsState.judgeAndClear(id, 'expected')
+    const p2 = flagsState.undoVerdict(id)
+    await flush()
+
+    // the row reopens at once, the undo request waits for the first answer
+    expect(flagsState.list[0].cleared).toBe(false)
+    expect(deleteFlagVerdict).not.toHaveBeenCalled()
+
+    first.resolve(flag('port_scan', T, { id, cleared: true, verdict: 'expected', verdictBy: 'server' }))
+    await Promise.all([p1, p2])
+
+    expect(deleteFlagVerdict).toHaveBeenCalledTimes(1)
+    expect(deleteFlagVerdict).toHaveBeenCalledWith(id)
+    expect(flagsState.list[0].cleared).toBe(false)
+    expect(flagsState.list[0].verdict).toBeUndefined()
+  })
+
+  it('sends verdicts on two different flags at once', async () => {
+    flagsState.list = [flag('port_scan', T), flag('port_scan', '203.0.113.10')]
+    const [a, b] = flagsState.list.map((f) => f.id)
+    const da = deferred<Flag>()
+    const db = deferred<Flag>()
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(da.promise)
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(db.promise)
+
+    const pa = flagsState.judgeInvestigate(a, 'bob')
+    const pb = flagsState.judgeAndClear(b, 'checked')
+    await flush()
+
+    expect(setFlagVerdict).toHaveBeenCalledTimes(2)
+    expect(setFlagVerdict).toHaveBeenCalledWith(a, 'investigate', '')
+    expect(setFlagVerdict).toHaveBeenCalledWith(b, 'checked', '')
+
+    da.resolve(flag('port_scan', T, { id: a, verdict: 'investigate' }))
+    db.resolve(flag('port_scan', '203.0.113.10', { id: b, cleared: true, verdict: 'checked' }))
+    await Promise.all([pa, pb])
+  })
+
+  it('sends a note edit made while a verdict is unanswered only after that answer', async () => {
+    flagsState.list = [flag('port_scan', T)]
+    const id = flagsState.list[0].id
+    const first = deferred<Flag>()
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(first.promise)
+    vi.mocked(updateFlagNote).mockResolvedValueOnce(flag('port_scan', T, { id, verdict: 'investigate', note: 'reworded' }))
+
+    const p1 = flagsState.judgeInvestigate(id, 'bob', 'first go')
+    const p2 = flagsState.editNote(id, 'reworded')
+    await flush()
+
+    expect(updateFlagNote).not.toHaveBeenCalled()
+
+    first.resolve(flag('port_scan', T, { id, verdict: 'investigate', note: 'first go' }))
+    await Promise.all([p1, p2])
+
+    expect(updateFlagNote).toHaveBeenCalledTimes(1)
+    expect(updateFlagNote).toHaveBeenCalledWith(id, 'reworded')
+    expect(flagsState.list[0].note).toBe('reworded')
+  })
+
+  it('does not let a refresh landing while the second change waits undo what the row shows once all is answered', async () => {
+    flagsState.list = [flag('port_scan', T)]
+    const id = flagsState.list[0].id
+    const first = deferred<Flag>()
+    vi.mocked(setFlagVerdict).mockReturnValueOnce(first.promise)
+    vi.mocked(setFlagVerdict).mockResolvedValueOnce(
+      flag('port_scan', T, { id, cleared: true, verdict: 'resolved', verdictBy: 'server' }),
+    )
+
+    const p1 = flagsState.judgeInvestigate(id, 'bob')
+    const p2 = flagsState.judgeAndClear(id, 'resolved')
+    await flush()
+
+    // the server has not seen either click yet, so a poll shows the flag untouched
+    vi.mocked(fetchFlags).mockResolvedValue({
+      flags: [flag('port_scan', T, { id })],
+      timeSeries: [],
+      baselinesWarming: undefined,
+    })
+    await flagsState.refresh()
+
+    first.resolve(flag('port_scan', T, { id, verdict: 'investigate', verdictBy: 'server' }))
+    await Promise.all([p1, p2])
+
+    const current = flagsState.list.find((f) => f.id === id)
+    expect(current?.verdict).toBe('resolved')
+    expect(current?.cleared).toBe(true)
+  })
+})
+
 // #642: the open-flags count is the settled ledger's count. A
 // provisional flag -- raised while its baseline was still warming -- is
 // visible on the learning shelf but never counted as an open flag, so
