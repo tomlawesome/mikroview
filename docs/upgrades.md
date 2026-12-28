@@ -419,7 +419,7 @@ restore the `pg_dump` you took before upgrading.
 
 ### Signing in after going back
 
-**From v0.12.0, there is one more step after putting a copy back by hand**
+**From v0.11.0, there is one more step after putting a copy back by hand**
 (the files, or a `pg_dump`). With the copy in place, run this once:
 
 ```sh

@@ -96,9 +96,13 @@ rewritten.
   reset** (#1843, gauntlet v0.4.13). Before, someone with the old password or a
   stolen session, acting at that moment, could keep access or undo the reset.
   Anyone part-way through signing in during the upgrade has to start again, once.
-- **The upgrade guide says how to sign in after going back to an older copy**
-  (#1832). The first sign-in may be held; have a recovery key from the time of
-  the copy at hand.
+- **Going back to an older copy of the data no longer locks people out**
+  (#1832). `mikroview -restore` makes MikroView forget the browsers and
+  countries it remembers, so nobody's first sign-in is held. After putting a
+  copy back by hand, run the new `mikroview -forget-browsers` once. It works
+  only if the version you go back **to** has it. For an older one, the upgrade
+  guide says how to sign in; have a recovery key from the time of the copy at
+  hand.
 
 ## [0.10.0] - 2026-12-27
 
