@@ -1929,6 +1929,140 @@ describe('the docket below 1300px (#1150)', () => {
   })
 })
 
+// #1839: a campaign's verdict buttons, by width. Up to 1300px they leave the
+// row for the line that opens beneath it (the #1150 pattern); from 1301px they
+// stay in the row. Checks 2, 3, 4, 5, 7 and 8 of the decision on the issue.
+describe('a campaign row\'s verdict buttons by width (#1839)', () => {
+  const GROUP = 'Call all 2 flags in this campaign'
+  const now = Date.parse('2026-01-01T13:55:00Z')
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(fetchFlagEpisode).mockResolvedValue({
+      events: [],
+      hasMore: false,
+      cursorEvicted: false,
+      windowStart: '2026-01-01T00:00:00Z',
+      serverTime: '2026-01-01T00:00:00Z',
+    })
+    authState.state = 'authenticated'
+    authState.role = 'admin'
+    authState.username = 'alex'
+    appState.now = now
+    viewportState.isNarrow = true
+    flagsState.clearPins()
+    flagsState.list = [
+      testFlag({ id: 'c1', type: 'port_scan', target: '10.0.20.14', detail: 'twenty ports', count: 20, firstSeen: '2026-01-01T13:28:00Z', lastSeen: '2026-01-01T13:30:00Z' }),
+      testFlag({ id: 'c2', type: 'repeated_drops', target: '10.0.20.14 -> port 445', detail: 'six drops', count: 6, firstSeen: '2026-01-01T13:40:00Z', lastSeen: '2026-01-01T13:52:00Z' }),
+    ]
+  })
+
+  afterEach(() => {
+    viewportState.isNarrow = false
+  })
+
+  const campRow = () => document.querySelector('tr.frow.camp') as HTMLElement
+  const rules = () => Array.from(document.querySelectorAll('tr.crule')) as HTMLElement[]
+  async function settle() {
+    await Promise.resolve()
+    await Promise.resolve()
+    flushSync()
+  }
+  async function openCampaign() {
+    await fireEvent.click(campRow())
+    flushSync()
+  }
+
+  it('up to 1300px the row holds a caret and no buttons or stamp (check 2)', () => {
+    render(Flags)
+    flushSync()
+    const cell = campRow().querySelector('td.vc') as HTMLElement
+    expect(cell.querySelectorAll('button')).toHaveLength(1)
+    expect(cell.querySelector('button.openc')).toBeTruthy()
+    expect(cell.querySelector('.vrow, .stamp')).toBeNull()
+  })
+
+  it('closed and not called there is no line beneath; opened there is one, with one group of three buttons (check 3)', async () => {
+    render(Flags)
+    flushSync()
+    expect(rules()).toHaveLength(0)
+    expect(screen.queryByRole('group', { name: GROUP })).toBeNull()
+
+    await openCampaign()
+    expect(rules()).toHaveLength(1)
+    const groups = screen.getAllByRole('group', { name: GROUP })
+    expect(groups).toHaveLength(1)
+    expect(rules()[0].contains(groups[0])).toBe(true)
+    expect(within(groups[0]).getAllByRole('button').map((b) => b.textContent?.replace(/\W/g, ''))).toEqual(['expected', 'checked', 'investigate'])
+  })
+
+  it('the buttons come after the caret and before the first flag, "expected" first (check 4, document order)', async () => {
+    render(Flags)
+    flushSync()
+    await openCampaign()
+    const caret = campRow().querySelector('button.openc') as HTMLElement
+    const group = screen.getByRole('group', { name: GROUP })
+    const buttons = within(group).getAllByRole('button')
+    const firstMember = document.querySelector('tr.frow.mem button, tr.frow.mem a') as HTMLElement
+    const before = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(before(caret, buttons[0])).toBe(true)
+    expect(buttons[0].textContent).toMatch(/expected/)
+    expect(before(buttons[2], firstMember)).toBe(true)
+  })
+
+  it('"checked" calls both flags and closes it; the line shows the stamp, "all 2" and undo, focus on undo; undo restores, focus on the caret (check 5)', async () => {
+    vi.mocked(setFlagVerdict).mockImplementation(
+      async (id: string) => testFlag({ id, cleared: true, verdict: 'checked', verdictBy: 'alex', verdictAt: '2026-01-01T13:56:00Z' }) as never,
+    )
+    vi.mocked(deleteFlagVerdict).mockImplementation(async (id: string) => testFlag({ id, cleared: false }) as never)
+    render(Flags)
+    flushSync()
+    await openCampaign()
+    await fireEvent.click(within(screen.getByRole('group', { name: GROUP })).getByRole('button', { name: /checked/ }))
+    await settle()
+
+    expect(setFlagVerdict).toHaveBeenCalledTimes(2)
+    expect(document.querySelectorAll('tr.frow.mem')).toHaveLength(0)
+    expect(rules()).toHaveLength(1)
+    expect(screen.queryByRole('group', { name: GROUP })).toBeNull()
+    const line = rules()[0]
+    expect(line.querySelector('.stamp')?.textContent).toMatch(/checked/)
+    expect(line.textContent).toContain('all 2')
+    const undo = within(line).getByRole('button', { name: 'undo' })
+    expect(document.activeElement).toBe(undo)
+
+    await fireEvent.click(undo)
+    await settle()
+    expect(deleteFlagVerdict).toHaveBeenCalledTimes(2)
+    expect(rules()).toHaveLength(0)
+    expect(document.activeElement).toBe(campRow().querySelector('button.openc'))
+  })
+
+  it('from 1301px the buttons are in the row and no group is beneath (check 7)', async () => {
+    viewportState.isNarrow = false
+    render(Flags)
+    flushSync()
+    const cell = campRow().querySelector('td.vc') as HTMLElement
+    expect(cell.querySelectorAll('.vrow button')).toHaveLength(3)
+    await openCampaign()
+    expect(screen.queryByRole('group', { name: GROUP })).toBeNull()
+  })
+
+  it('a viewer sees no buttons at either width (check 8)', async () => {
+    authState.role = 'viewer'
+    for (const narrow of [true, false]) {
+      viewportState.isNarrow = narrow
+      const { unmount } = render(Flags)
+      flushSync()
+      await openCampaign()
+      expect(document.querySelectorAll('.vrow')).toHaveLength(0)
+      expect(screen.queryByRole('group', { name: GROUP })).toBeNull()
+      expect(within(campRow()).queryByRole('button', { name: /expected|checked|investigate/ })).toBeNull()
+      unmount()
+    }
+  })
+})
+
 // "block…" (#1225, #461): the drawer's own handoff into Settings' drop
 // list group. Admin-only, unlike every other drawer action here, and
 // gated the same way canWatchSource already is -- only a flag whose
