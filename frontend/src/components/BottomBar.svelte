@@ -41,7 +41,7 @@
   import { trapFocus } from '../lib/focusTrap'
   import RailIcon from './RailIcon.svelte'
   import { navSheet } from '../lib/navSheet.svelte'
-  import { themeDockPart } from '../themes/dockPart'
+  import { themeDockPart } from '../themes/dockPart.svelte'
   import { onDestroy } from 'svelte'
 
   const isAdmin = $derived(authState.state === 'authenticated' && authState.role === 'admin')

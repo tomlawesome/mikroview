@@ -58,10 +58,13 @@ rewritten.
   3.1.6, cosign also accepted GitHub's automatic release attestation for the
   old command, so it could pass on a release that was not countersigned. Use
   the new command in SECURITY.md or docs/install.md, and cosign 3.1.6 or later.
-- **The Glass theme moves to its version 0.3.0** (#492). There are 36
-  backgrounds to pick from, in four groups you open one at a time: Dark, Mid,
-  Light and Yours. Scrolling is smoother, and the picker shows its pictures
-  again. The built-in look is unchanged.
+- **The Glass theme moves to its version 0.4.0** (#492, #1802). Words can be
+  read at every step of the Glass slider, over any background. Menus and
+  dialogs are solid, or frosted if you choose. On a phone or tablet every page
+  fits the screen, and the Docket's flags are cards. There are 36 backgrounds
+  to pick from, in four groups you open one at a time: Dark, Mid, Light and
+  Yours. Scrolling is smoother, and the picker shows its pictures again. The
+  built-in look is unchanged.
 - **Sign-in library moves to gauntlet v0.4.12** (#1657). Passkeys work when
   `publicUrl` is written with capitals or an explicit `:443`. A `publicUrl`
   whose host is a single word, such as `https://nas`, no longer stops the
@@ -78,6 +81,8 @@ rewritten.
 
 ### Fixed
 
+- **A chosen line no longer drops out of its band for a refresh** (#1825). On the Fall, when many newer ports crowded the band, the chosen line's port could be left out for one refresh; it now keeps a place.
+- **With a theme that shows one scene at a time and has no dock, or whose dock fails, the account button, connection word and watch mark are back** (#1828). They are drawn once, in the title row; a dock that throws is dropped and the app's own rail or bottom bar returns.
 - **The memory control's figures no longer print over each other** (#1814).
   With a theme that shows them larger, such as Glass, the middle figure ran
   into what the host can spare; it now steps aside by its size as drawn.
