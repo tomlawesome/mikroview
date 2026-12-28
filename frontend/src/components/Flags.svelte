@@ -558,9 +558,15 @@
       await flagsState.judgeAndClear(f.id, verdict, note)
       delete noteDrafts[f.id]
     } catch (err) {
-      flagsState.unpin(f.id)
+      unpinIfOpen(f.id)
       reportFailure('Could not record the verdict', err)
     }
+  }
+
+  // A failed call must not unpin a row a later change (#1841) still shows
+  // as judged: the row only leaves the table once it is open again.
+  function unpinIfOpen(id: string) {
+    if (!flagsState.list.find((x) => x.id === id)?.cleared) flagsState.unpin(id)
   }
 
   async function callInvestigate(f: Flag) {
@@ -578,7 +584,8 @@
     error = null
     try {
       await flagsState.undoVerdict(f.id)
-      flagsState.unpin(f.id)
+      // Not if a verdict clicked after this undo is still under way.
+      unpinIfOpen(f.id)
       // Undoing the verdict discards its note (the owner's ruling), so
       // the box empties with it rather than holding words the server
       // has just dropped.
