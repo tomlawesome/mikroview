@@ -19,6 +19,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/tomlawesome/gauntlet"
+
 	"github.com/tomlawesome/mikroview/internal/backup"
 	"github.com/tomlawesome/mikroview/internal/config"
 	"github.com/tomlawesome/mikroview/internal/logging"
@@ -1293,15 +1295,49 @@ func runRestore(args []string) int {
 	// vault bundle or retained-corpus writes above leaves the marker in
 	// place and the next boot refuses to start on a silently incomplete
 	// restore, the same way an in-loop failure does via rollback.
-	if err := os.Remove(restoreMarker); err != nil && !os.IsNotExist(err) {
+	markerErr := os.Remove(restoreMarker)
+
+	// The restored accounts do not know the browser cookies issued since
+	// the backup was made, so every admin could be held at once (#1832).
+	// Done after the marker is gone and outside rollback: the data
+	// directory is complete by now, and each account is saved atomically,
+	// so a crash or failure here leaves a good restore in which some
+	// accounts may still be held, which -forget-browsers puts right. Before
+	// the marker's removal, a crash here would block start-up for nothing.
+	// Done even if the marker could not be removed, because the operator is
+	// then told to delete it by hand and start.
+	if _, ok := decoded[authStoreAccounts]; ok {
+		forgetRestoredBrowsers(logger, known[authStoreAccounts], ourKey)
+	}
+
+	if markerErr != nil && !os.IsNotExist(markerErr) {
 		logger.Error(fmt.Sprintf("restore finished but the marker at %s could not be removed: %v -- "+
-			"startup will refuse to run until it is deleted by hand", restoreMarker, err))
+			"startup will refuse to run until it is deleted by hand", restoreMarker, markerErr))
 		return 1
 	}
 
 	logger.Info(fmt.Sprintf("restored %d store(s) from %s (created %s by %s)",
 		len(env.Stores), src, env.Created.Format("2006-01-02 15:04 MST"), env.AppVersion))
 	return 0
+}
+
+// forgetRestoredBrowsers forgets the browsers and countries every account in
+// the accounts file just restored to path remembers, and logs one line about
+// it. A failure is a warning only: the restore stands.
+func forgetRestoredBrowsers(logger *slog.Logger, path string, key *retention.Key) {
+	var done, total int
+	store, err := gauntlet.OpenStore(persist.NewEncryptedFileBackend(path, authStoreAccounts, key), quietStoreOptions())
+	if err != nil {
+		err = fmt.Errorf("the restored accounts could not be opened: %w", err)
+	} else {
+		done, total, err = forgetAllKnownBrowsers(store)
+	}
+	if err != nil {
+		logger.Warn(fmt.Sprintf("the restore stands, but the first sign-in to an account may be held as coming from a new browser: "+
+			"%v (%d of %d account(s) done). Once that is put right, run `mikroview -forget-browsers`", err, done, total))
+		return
+	}
+	logger.Info(fmt.Sprintf("remembered browsers and countries forgotten for %d restored account(s): the next sign-in to each is not held", done))
 }
 
 // firstNonFlag picks the path argument out of args, so `-backup x -force`

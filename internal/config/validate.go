@@ -694,7 +694,7 @@ func PasskeysPossible(publicURL string) bool {
 
 // KeyRequired is the refusal every start-up path gives when no key is
 // mounted (#1202, rulings 2 and 12): the server, setup-only mode, and
-// the four command-line tools that open the account stores. One function
+// the five command-line tools that open the account stores. One function
 // so the code and the words cannot drift between them -- an operator who
 // meets it from a recovery command must read what the server says.
 //

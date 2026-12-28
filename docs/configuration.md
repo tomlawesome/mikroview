@@ -737,11 +737,11 @@ MikroView will not start until it is moved aside, for example with
 `mv /var/lib/mikroview/matchlog.jsonl /var/lib/mikroview/matchlog.jsonl.pre-0.7`.
 
 **A key is required.** From v0.7.0 MikroView does not start without a
-usable key. That covers the server, setup-only mode and the four
+usable key. That covers the server, setup-only mode and the five
 command-line tools that open the account stores
-(`-recover-admin-account`, `-transfer-admin`, `-clear-second-factor` and
-`-generate-recovery-keys`), and nothing is written before it stops. It
-stops with [CFG-0083](#cfg-0083), which says how to make one. Before
+(`-recover-admin-account`, `-transfer-admin`, `-clear-second-factor`,
+`-forget-browsers` and `-generate-recovery-keys`), and nothing is written
+before it stops. It stops with [CFG-0083](#cfg-0083), which says how to make one. Before
 v0.7.0 a missing key meant most stores stayed in memory and were lost on
 restart; that keyless mode is gone, and so is the choice between "no
 key" and "key".
@@ -1544,8 +1544,8 @@ read). From v0.7.0 MikroView keeps its accounts, API tokens, recovery
 keys and sign-in history sealed under this key and has no unencrypted
 mode for them, so it does not start — not the server, not setup-only
 mode, and not `-recover-admin-account`, `-transfer-admin`,
-`-clear-second-factor` or `-generate-recovery-keys`. Nothing is written
-before it stops.
+`-clear-second-factor`, `-forget-browsers` or `-generate-recovery-keys`.
+Nothing is written before it stops.
 
 **If the message says the key `is set to … but could not be used`, a key file already exists. Do not make a new one in its place: everything sealed under the old key — accounts, API tokens, recovery keys and retained history — would be lost for good.** Make the existing file readable by the account MikroView runs as instead (uid 1000 in the container: `sudo chown 1000:1000 mikroview/keys/history.key && chmod 600 mikroview/keys/history.key` on the host, as in [the install guide](install.md#the-key-make-it-once-before-the-first-start)), or point `history.keyFile` or `MIKROVIEW_HISTORY_KEY_FILE` at the right file. A file holding fewer than 32 bytes never sealed anything: delete it, then make a key. Only when no key exists yet, make one once and keep a copy somewhere safe (the command refuses to replace a file that is already there):
 
@@ -4414,6 +4414,11 @@ machine MikroView runs on and a [recovery key](#recovery-keys):
   account's second step. Use this one for an admin who signs in through SSO
   only.
 
+A third, `mikroview -forget-browsers`, does it for every account at once and
+changes nothing else. It needs access to the machine but no recovery key:
+everyone still signs in with their password and second step. It is for
+[going back to an older copy of the data](upgrades.md#signing-in-after-going-back).
+
 ### Choosing a password: what is refused, and the password-list fetch
 
 A new password (at sign-up, on a change, or after a reset) is refused if
@@ -4540,6 +4545,12 @@ file, where the alternative to "unchanged" is "locked out".
 `-restore` refuses to overwrite stores that already exist unless you pass
 `-force`. Copy the data directory somewhere safe first if you want a way
 back to what's on it now — `-restore` does not do that for you.
+
+If the backup holds accounts, `-restore` also makes MikroView forget the
+browsers and countries they remember, so that nobody is
+[held as a new browser](#sign-ins-from-a-new-browser-or-country) at their
+first sign-in afterwards. That first sign-in is not checked for a new browser
+or country.
 
 **Peak memory tracks the backup you actually have, not a worst case you
 don't.** A restore holds the decompressed envelope in memory before
@@ -5992,7 +6003,8 @@ flags.
 
 `-version`, `-healthcheck`, `-validate-config`,
 `-recover-admin-account`, `-generate-recovery-keys`,
-`-transfer-admin <username>`, `-backup`, `-restore` and `-migrate-data`
+`-transfer-admin <username>`, `-clear-second-factor <username>`,
+`-forget-browsers`, `-backup`, `-restore` and `-migrate-data`
 are standalone modes -- each does its one job and exits, rather than
 starting the server. `mikroview -h` lists them too. See
 [Authentication](#authentication) for the account ones.

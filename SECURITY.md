@@ -148,7 +148,11 @@ See [docs/security-by-design.md](docs/security-by-design.md).
   escape code from the log lets them through (#1446). Where none of those
   can be had, `-recover-admin-account` or `-clear-second-factor` (host
   access plus a recovery key) makes the account forget its browsers, so
-  its next sign-in is not held. See
+  its next sign-in is not held. `-restore`, and `-forget-browsers` after
+  an older copy is put back by hand, do that for every account (#1832).
+  They need host access and no recovery key, because the password and
+  second factor are still checked; each account's next sign-in is not
+  checked for a new browser or country. See
   [docs/configuration.md](docs/configuration.md#authentication) for each.
 - **First-run registration happens in the web UI, and needs a setup
   code from the server's log** (#1415). A server that starts with no

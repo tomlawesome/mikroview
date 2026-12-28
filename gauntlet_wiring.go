@@ -274,7 +274,7 @@ func runTokenSweep(ctx context.Context, g *gate.Gate, log *slog.Logger) {
 	}
 }
 
-// cliRequireKey is requireKey for the four commands that open the
+// cliRequireKey is requireKey for the five commands that open the
 // account stores: the same refusal as start-up, before anything is
 // opened or prompted for. It also refuses a data directory a newer
 // build wrote (persist.CheckFileSchema, #1202 review R25), as start-up
@@ -297,7 +297,7 @@ func cliRequireKey(log *slog.Logger, cmd string) bool {
 	return true
 }
 
-// openStorageForCLI is openStorage for the four commands that open the
+// openStorageForCLI is openStorage for the five commands that open the
 // account stores. On Postgres it also writes the sealed tokens row if
 // there is none, as the first start does (#1202, ruling 20): a command
 // may be the first thing v0.7 runs on the database, and once it has put
