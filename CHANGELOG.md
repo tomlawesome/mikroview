@@ -54,6 +54,11 @@ rewritten.
 
 ### Fixed
 
+- **"Setup behind" now leads to a setup block** (#1846). After an upgrade the line at the top and a router's own
+  "setup behind" line sent you to Run setup…, which has no block for a router that is already enrolled. They now name
+  **Re-enrol…**, which gives the block to paste. The top line's button is **re-enrol…** when one router is behind, and
+  **show routers** otherwise. The top line also updates itself as routers catch up, with no reload. Someone who is not an
+  admin sees only "setup behind".
 - **A removed theme no longer leaves the page without colours at start-up** (#1784). If the remembered theme is no longer installed, the page starts in the default theme's colours until the app loads.
 - **A chosen line no longer drops out of its band for a refresh** (#1825). On the Fall, when many newer ports crowded the band, the chosen line's port could be left out for one refresh; it now keeps a place.
 - **With a theme that shows one scene at a time and has no dock, or whose dock fails, the account button, connection word and watch mark are back** (#1828). They are drawn once, in the title row; a dock that throws is dropped and the app's own rail or bottom bar returns.
@@ -75,7 +80,7 @@ rewritten.
   (#1784). Its flags could read "Custom detection" until a reload.
 - **A firewall rule, address-list entry or service deleted while a router
   reports is now left out** (#1833). It arrived once more with blank counters.
-  **To get this, paste the setup block on each router again**: until then a
+  **To get this, paste the setup block on each router again (Re-enrol… on the router gives it)**: until then a
   router shows "setup behind", and everything else keeps working.
 - **Log every rule checks every line of an uploaded export for control
   characters** (#1824), not only setting values, and a refusal names the line.

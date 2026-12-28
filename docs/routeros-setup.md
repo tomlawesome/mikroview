@@ -1023,11 +1023,14 @@ has. With the report, each router's card in MikroView says one of:
 
 - nothing at all — what the router has is what the current wizard would
   write;
-- `setup behind · paste the setup block again` — an older wizard wrote this
-  script, or the action or its rules no longer match what the wizard
-  writes;
-- `setup never reported` — the script predates this report entirely, so
-  the router has never said.
+- `setup behind · Re-enrol… gives the setup block to paste again` — an older
+  wizard wrote this script, or the action or its rules no longer match what
+  the wizard writes;
+- `setup never reported · Re-enrol… gives the setup block to paste again` —
+  the script predates this report entirely, so the router has never said.
+
+Only an admin sees the second half of each line, after the dot; anyone else
+sees just `setup behind` or `setup never reported`.
 
 Only four things count as a mismatch on the `mikroview` action itself:
 where the logs are sent (`remote`, `remote-port`), the format they are
@@ -1035,8 +1038,10 @@ sent in (`remote-log-format`), and the rules' `topics`. Anything else
 you have changed on that action is yours, and MikroView leaves it
 alone.
 
-The fix in every case is the same: **your account menu ▸ Run setup…**,
-and paste the blocks again. The logging block updates what is already
+The fix in every case is the same: **Re-enrol…** on the router's card in
+Entities, then paste the setup block it gives. (Not **Run setup…**: for a
+router that is already enrolled it opens "Where setup stands", which has no
+block.) The logging block updates what is already
 there rather than adding a second copy of it, so re-pasting a router
 that is already correct changes nothing.
 

@@ -26,10 +26,15 @@ class UpgradeState {
   // Through lib/api.ts (#1520), so a session expiry or forced-auth gate
   // on these routes is not dropped; what it throws is caught here. A
   // failure is silent and final until reset() (cacheFailure).
+  // Counts the reads started, so an answer that arrives after a newer
+  // read was started is dropped rather than overwriting it (#1846).
+  private latest = 0
   private once = loadOnce(
     async () => {
+      const mine = ++this.latest
       try {
-        this.upgrade = await fetchUpgrade()
+        const u = await fetchUpgrade()
+        if (mine === this.latest) this.upgrade = u
       } catch {
         // A failed fetch must never break the page: the boot log still
         // says what this build upgraded from.
@@ -40,6 +45,20 @@ class UpgradeState {
 
   ensureLoaded() {
     return this.once.ensureLoaded()
+  }
+
+  // reload reads the answer again (#1846), for when a router's standing
+  // has changed under an open page. A failure keeps the old answer: a
+  // line that is out of date is better than none. A late answer older
+  // than a newer read is dropped.
+  async reload() {
+    const mine = ++this.latest
+    try {
+      const u = await fetchUpgrade()
+      if (mine === this.latest) this.upgrade = u
+    } catch {
+      // Keep what is on screen.
+    }
   }
 
   reset() {
@@ -96,9 +115,9 @@ class UpgradeState {
     const r = u.routers
     let line: string
     if (r.total > 0 && r.behind > 0) {
-      line = `upgraded from ${u.previous} · ${r.behind} of ${r.total} routers still on the old setup · paste ${SETUP_BLOCK} again on each`
+      line = `upgraded from ${u.previous} · ${r.behind} of ${r.total} routers still on the old setup · Re-enrol… on each gives ${SETUP_BLOCK} to paste again`
     } else {
-      line = `upgraded from ${u.previous} · paste ${SETUP_BLOCK} again on each router`
+      line = `upgraded from ${u.previous} · routers set up before it need ${SETUP_BLOCK} pasted again · Re-enrol… on each gives it`
     }
     // #1373: named beside the crossing, not as a reason to show the
     // banner on its own -- a router's card carries the actual fix, this

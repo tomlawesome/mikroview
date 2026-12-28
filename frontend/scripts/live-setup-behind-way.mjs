@@ -51,7 +51,10 @@ const { page, consoleErrors } = await session({
         if (route.request().method() !== 'GET') return route.continue()
         const res = await route.fetch()
         const body = await res.json()
-        body.devices = mine(body.devices)
+        // Until one of this check's routers exists, leave the list as the
+        // server has it: an empty list auto-launches the setup wizard
+        // over the page and blocks the sign-in's first click.
+        if (mine(body.devices).length > 0) body.devices = mine(body.devices)
         await route.fulfill({ response: res, body: JSON.stringify(body) })
       },
     ],
@@ -249,6 +252,7 @@ if (!oneToken || !twoToken) {
   check((await currentOne()) === 200, `${ONE.id} reports the current wizard version`)
   check((await waitForStanding(ONE.id, 'current'))?.standing === 'current', `${ONE.id} stands "current"`)
   await page.waitForFunction((id) => ![...document.querySelectorAll('.fcard')].find((c) => c.textContent.includes(id))?.textContent.includes('setup behind'), ONE.id, { timeout: 20000 })
+  // safe: waitForFunction above throws on timeout unless the line is gone
   check(true, 'the card line is gone without a reload')
   await banner.waitFor({ state: 'detached', timeout: 20000 })
   check((await banner.count()) === 0, 'and so is the top line, once no router is left behind')

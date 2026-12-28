@@ -356,18 +356,30 @@ changes between versions, and the router does not update itself.
 A line appears at the top of the page, under any connection or
 configuration banner:
 
-> upgraded from v0.4.0 · paste the setup block again on each router
+> upgraded from v0.4.0 · routers set up before it need the setup block pasted
+> again · Re-enrol… on each gives it
 
 Once your routers report their own setup, it counts them:
 
-> upgraded from v0.4.0 · 2 of 3 routers still on the old setup · paste
-> the setup block again on each
+> upgraded from v0.4.0 · 2 of 3 routers still on the old setup · Re-enrol… on
+> each gives the setup block to paste again
 
-It has two controls. **open setup** takes you to step 1 of the setup
-wizard, with the script for this version ready to copy. The wizard's
-logging block is safe to paste again at any time: it updates what is
-already there in place, so pasting it on a router that is already set up
-changes nothing it should not.
+It has two controls. With one router behind, the first is **re-enrol…** and
+opens setup for that router; otherwise it is **show routers**, which opens
+Entities, where each router that is behind says so and has **Re-enrol…**.
+Re-enrol… asks for your password every time; first it asks for the address, or
+the push and backup choices, if MikroView has no record of them. The block it
+gives carries a one-time line good for 15 minutes. Until you paste it nothing
+changes and the router keeps sending; a block you do not use simply expires.
+After the paste, the card's line goes within a few minutes and the top line
+follows. The wizard's logging block is safe to paste again at any time: it
+updates what is already there in place, so pasting it on a router that is
+already set up changes nothing it should not.
+
+Re-enrol… with push or backup makes a new ingest key named `setup-<router>`
+and leaves the earlier one valid. Once the router is sending again, revoke
+the older key of that name under Settings, **keys**; the rows say when each
+was minted, so the older one is the one minted earlier.
 
 **done** says you have dealt with it, and the line goes for good. It is
 recorded on the server, not in your browser, so one admin pressing it
@@ -385,7 +397,12 @@ at all: the count is the real answer, and the remedy is the paste, not a
 dismissal. `done` stays available whenever some router has never
 reported — a router still running a script pasted before this reporting
 existed — because then MikroView genuinely cannot tell, and your word is
-the only thing that can settle it.
+the only thing that can settle it. A router with push off, or a relay
+declared in config.yaml, never reports, so `done` is what settles it.
+
+An account that signs in only through an identity provider cannot mint the
+block: Re-enrol… refuses it on purpose. Use an admin account that has a
+password.
 
 The line never appears on a first install (there is no version to have
 upgraded from), and never for a downgrade — an older build refuses to
