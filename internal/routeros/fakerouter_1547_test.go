@@ -24,8 +24,11 @@ import (
 //   - a list refuses an address it already holds, "already have such entry"
 //     (7.24.4-blocklist.log, section 5: the repeated 198.51.100.0/24 is
 //     counted as skipped);
-//   - `get` on an id that has gone stops the script, "no such item" (the
-//     wording 7.24.4 uses, 7.24.4-push-blocklist.log);
+//   - `get` of a property on an id that has gone answers nothing and raises
+//     no error (seen on RouterOS 7.23.3 and 7.25.3, #1833). The "no such
+//     item" error is kept for a `get` whose id is empty, as a `get [find
+//     ...]` that found nothing is (docs/routeros-verification-logs/
+//     7.23.3-find.log, lines 309-321), and for remove and set on a gone id;
 //   - remove and set over a [find ...] change one entry at a time.
 //
 // TestFakeRouterMatchesTheRecordedHostileRun holds it to a recorded run.
@@ -38,6 +41,7 @@ type fakeRouter struct {
 	posts  []string          // bodies sent with http-method=post
 	log    []string          // "<level> <message>"
 	reads  int               // /file read calls
+	finds  map[string]int    // find calls, by menu
 
 	// afterWrite, when set, runs after every single-entry change.
 	afterWrite func()
@@ -905,6 +909,10 @@ func (r *fakeRouter) menuCommand(c *cmdN, s *scope) any {
 		}
 	case c.verb == "unset":
 	case c.verb == "find":
+		if r.finds == nil {
+			r.finds = map[string]int{}
+		}
+		r.finds[menu]++
 		out := rosArr{}
 		for _, it := range matching() {
 			out = append(out, entry{"", rosID(it.id)})
@@ -939,7 +947,8 @@ func (r *fakeRouter) menuCommand(c *cmdN, s *scope) any {
 		}
 		it := r.item(menu, of[0])
 		if it == nil {
-			fail("no such item")
+			// A row that has gone: the router answers with nothing (#1833).
+			return nil
 		}
 		return it.props[text(pos[1])]
 	default:
@@ -1086,7 +1095,7 @@ func (r *fakeRouter) operator(n opN, s *scope) any {
 func typeOf(v any) string {
 	switch v := v.(type) {
 	case nil:
-		return "nil"
+		return "nothing"
 	case bool:
 		return "bool"
 	case int64:
