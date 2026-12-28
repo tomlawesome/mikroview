@@ -455,10 +455,12 @@ without one, so the wizard is never reached keyless.
 
   ```
   mkdir -p mikroview/keys
+  chmod 755 mikroview mikroview/keys
   (umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key)
   ```
 
-  The second line makes the file readable by you alone from the start
+  The `chmod` lets MikroView's account open the two folders. The last
+  line makes the file readable by you alone from the start
   (`umask 077`) and refuses to replace a key that is already there
   (`set -C`).
 
@@ -467,7 +469,7 @@ without one, so the wizard is never reached keyless.
   output, and never replaces one that is already there — see
   [docs/install.md](install.md). Installing with
   Compose, or with install.md's bare `docker run` line, skips that step;
-  run the two lines above yourself into `mikroview/keys/` first, or
+  run the lines above yourself into `mikroview/keys/` first, or
   MikroView will refuse to start.
 
   Mounted files have to be readable by the user MikroView runs as, or it
@@ -1551,6 +1553,7 @@ Nothing is written before it stops.
 
 ```sh
 mkdir -p mikroview/keys
+chmod 755 mikroview mikroview/keys
 (umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key)
 ```
 

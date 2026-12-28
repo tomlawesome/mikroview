@@ -273,6 +273,7 @@ mikroview/
 
 ```sh
 mkdir -p mikroview/keys mikroview/data
+chmod 755 mikroview mikroview/keys
 (umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key)
 sudo chown 1000:1000 mikroview/keys/history.key mikroview/data
 ```
@@ -286,6 +287,7 @@ docker run --rm -v "$PWD/mikroview:/m" alpine chown 1000:1000 /m/keys/history.ke
 Why each line:
 
 - `mkdir -p mikroview/keys mikroview/data` makes the `keys` folder inside the app folder, and the `data` folder MikroView writes to. The compose file mounts the whole `mikroview/` folder at `/etc/mikroview`, and MikroView looks for `keys/history.key` there with nothing else set. If you leave `data` out, Docker makes it for you, owned by root, and MikroView refuses to start (see [Persistent data](#persistent-data)).
+- `chmod 755 mikroview mikroview/keys` lets uid `1000` open the two folders to reach the key. Most hosts make them that way already; one with a stricter default does not, and MikroView would stop with `permission denied`. The key itself stays private.
 - `umask 077` makes the key file readable by its owner only, from the moment it exists. `set -C` refuses to write over a key that is already there: pasted twice, the second run stops with an error and your key is left alone. The brackets keep both settings to this one line.
 - `head -c 32 /dev/urandom | base64 > ...` writes 32 random bytes, as text, to the key file. The key stays on this machine; nothing prints it. MikroView needs at least 32 bytes.
 - `sudo chown 1000:1000 ...` hands the key file and the `data` folder to the account the container runs as (uid `1000`). If you skip it and they are yours but not uid 1000's, MikroView cannot read the key or write to `data`, and stops with `permission denied`. If your own account is uid 1000 (the first account on most Linux hosts) they already are, and `sudo` is harmless. It is safe to run again.
@@ -335,6 +337,7 @@ advice.
 
 ```sh
 mkdir -p deploy/mikroview/keys deploy/mikroview/data
+chmod 755 deploy/mikroview deploy/mikroview/keys
 cp -n deploy/config.example.yaml deploy/mikroview/config.yaml
 # edit deploy/mikroview/config.yaml with your router(s)' names/IPs, then:
 chmod 644 deploy/mikroview/config.yaml
