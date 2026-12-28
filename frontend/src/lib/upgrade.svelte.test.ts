@@ -166,4 +166,49 @@ describe('upgradeState.reload', () => {
     await pending
     expect(upgradeState.line).toBe(before)
   })
+
+  // Answers that cross on the way back.
+  const answer = (behind: number, over: Partial<Upgrade> = {}) => ({
+    ok: true,
+    json: async () => upgrade({ routers: { behind, total: 3, reported: 3, staleLogging: 0 }, ...over }),
+  })
+  function held() {
+    const sent: { answer: (v: unknown) => void; fail: (e: unknown) => void }[] = []
+    fetchMock.mockImplementation(() => new Promise((res, rej) => sent.push({ answer: res, fail: rej })))
+    return sent
+  }
+
+  it('drops an older read that answers after a newer one', async () => {
+    const sent = held()
+    const older = upgradeState.reload()
+    const newer = upgradeState.reload()
+    sent[1].answer(answer(1))
+    await newer
+    sent[0].answer(answer(3))
+    await older
+    expect(upgradeState.upgrade?.routers.behind).toBe(1)
+  })
+
+  it('keeps the older answer when the newer read fails', async () => {
+    const sent = held()
+    const older = upgradeState.reload()
+    const newer = upgradeState.reload()
+    sent[0].answer(answer(1))
+    await older
+    sent[1].fail(new Error('network down'))
+    await newer
+    expect(upgradeState.upgrade?.routers.behind).toBe(1)
+  })
+
+  it('a read that was out when done was pressed does not bring the line back', async () => {
+    const sent = held()
+    const read = upgradeState.reload()
+    const done = upgradeState.acknowledge()
+    sent[1].answer(answer(2, { acknowledged: true }))
+    await done
+    expect(upgradeState.show).toBe(false)
+    sent[0].answer(answer(2))
+    await read
+    expect(upgradeState.show).toBe(false)
+  })
 })

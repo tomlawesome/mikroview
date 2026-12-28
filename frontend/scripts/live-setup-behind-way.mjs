@@ -183,8 +183,12 @@ if (!oneToken || !twoToken) {
     await page.locator('.wiz .body pre').first().waitFor({ state: 'visible', timeout: 15000 })
     const block = (await page.locator('.wiz .body pre').allTextContents()).join('\n')
     check(block.includes(`mikroview-enrol ${token}`), 'a block is on screen and carries the enrol line for the token just minted')
-    const last = block.split('\n').filter((l) => l.includes('mikroview-enrol')).pop() ?? ''
-    check(last.trim().endsWith(`${token}"`), `the enrol line ends with that token (${last.trim().slice(0, 40)}…)`)
+    // The block is wrapped whole in { }; the enrol line is the last one inside.
+    const lines = block.split('\n').map((l) => l.trim()).filter(Boolean)
+    check(
+      lines.at(-1) === '}' && lines.at(-2) === `/log info "mikroview-enrol ${token}"`,
+      `the enrol line is the block's last command (${lines.at(-2)?.slice(0, 26)}… then ${lines.at(-1)})`,
+    )
     return token
   }
 
@@ -251,8 +255,8 @@ if (!oneToken || !twoToken) {
   // is read again from a reload.
   check((await currentOne()) === 200, `${ONE.id} reports the current wizard version`)
   check((await waitForStanding(ONE.id, 'current'))?.standing === 'current', `${ONE.id} stands "current"`)
-  await page.waitForFunction((id) => ![...document.querySelectorAll('.fcard')].find((c) => c.textContent.includes(id))?.textContent.includes('setup behind'), ONE.id, { timeout: 20000 })
-  // safe: waitForFunction above throws on timeout unless the line is gone
+  await page.waitForFunction((id) => [...document.querySelectorAll('.fcard')].find((c) => c.textContent.includes(id))?.textContent.includes('setup behind') === false, ONE.id, { timeout: 20000 })
+  // safe: waitForFunction above throws on timeout unless the card is there and the line gone
   check(true, 'the card line is gone without a reload')
   await banner.waitFor({ state: 'detached', timeout: 20000 })
   check((await banner.count()) === 0, 'and so is the top line, once no router is left behind')

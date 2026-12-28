@@ -26,15 +26,22 @@ class UpgradeState {
   // Through lib/api.ts (#1520), so a session expiry or forced-auth gate
   // on these routes is not dropped; what it throws is caught here. A
   // failure is silent and final until reset() (cacheFailure).
-  // Counts the reads started, so an answer that arrives after a newer
-  // read was started is dropped rather than overwriting it (#1846).
-  private latest = 0
+  // Reads are numbered as they start, and `applied` is the newest one on
+  // screen: an answer older than that is dropped (#1846). A newer read
+  // that fails drops nothing.
+  private started = 0
+  private applied = 0
+  private async read() {
+    const mine = ++this.started
+    const u = await fetchUpgrade()
+    if (mine < this.applied) return
+    this.applied = mine
+    this.upgrade = u
+  }
   private once = loadOnce(
     async () => {
-      const mine = ++this.latest
       try {
-        const u = await fetchUpgrade()
-        if (mine === this.latest) this.upgrade = u
+        await this.read()
       } catch {
         // A failed fetch must never break the page: the boot log still
         // says what this build upgraded from.
@@ -49,13 +56,10 @@ class UpgradeState {
 
   // reload reads the answer again (#1846), for when a router's standing
   // has changed under an open page. A failure keeps the old answer: a
-  // line that is out of date is better than none. A late answer older
-  // than a newer read is dropped.
+  // line that is out of date is better than none.
   async reload() {
-    const mine = ++this.latest
     try {
-      const u = await fetchUpgrade()
-      if (mine === this.latest) this.upgrade = u
+      await this.read()
     } catch {
       // Keep what is on screen.
     }
@@ -69,10 +73,13 @@ class UpgradeState {
   // acknowledge is the notice's `done`. It replaces the local answer
   // with the server's own rather than setting a flag here: what hides
   // the line is what the server now holds, which is also what the next
-  // session and the next reload will read.
+  // session and the next reload will read. Reads still out when it
+  // answers may predate it, so they are dropped.
   async acknowledge() {
     try {
-      this.upgrade = await acknowledgeUpgrade()
+      const u = await acknowledgeUpgrade()
+      this.applied = ++this.started
+      this.upgrade = u
     } catch {
       // Same as above -- the line stays up, which is the safe failure:
       // it is still true.
