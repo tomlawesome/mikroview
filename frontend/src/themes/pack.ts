@@ -2,11 +2,10 @@
 //
 // #1764 (ai/glass ADR-0008 step M3, chunk 1): the theme-pack contract, .agents/specs/1763-theme-pack-contract.md.
 // Patterns: plug-in with host-provided extension points, dependency inversion (a pack imports nothing of the app; it
-// gets a MikroviewHost), observer (PackRuntime), strategy (HostRowDot -> HostPlace, DockController). A pack's own
+// gets a MikroviewHost), observer (PackRuntime), strategy (HostRowDot -> HostPlace). A pack's own
 // copies of these types are structurally equal (themes/packDrift.ts holds them so). Types only: no code.
 
 import type { Component, Snippet } from 'svelte'
-import type { IconName } from '../components/RailIcon.svelte'
 import type { View } from '../lib/state.svelte'
 import type { ThemeParts } from './parts'
 
@@ -69,23 +68,37 @@ export interface MikroviewHost {
   addresses: { background: string }
 }
 
-/** The dock (strategy): the theme's controller of the app's rail or bottom bar. */
-export interface DockController {
-  /** The extra last place; `pane` is an id the overlay mounts. */
-  place: { name: string; pane: string; icon: IconName }
-  /** Makes `nav` the dock; returns how to let go. */
-  attach(nav: HTMLElement, blob: HTMLElement): () => void
-  /** After the current place or the layout changes. */
-  fit(): void
-  /** Reactive. */
-  readonly paneOpen: boolean
-  togglePane(): void
+/** One place in the dock (@glass/engine's DockItem). */
+export interface DockItem {
+  id: string
+  label: string
+  spoken?: string
+  count?: number
+  current?: boolean
+  expanded?: boolean
+}
+
+/** What the app hands a theme's dock part: its places at each width, their icons, and its status parts (#14). */
+export interface DockPartProps {
+  /** the navigation's name for screen readers */
+  label: string
+  /** the cards above 700 px, the groups at 700 px and under; reads the app's state, which the dock follows */
+  items(narrow: boolean): readonly DockItem[]
+  /** draws a place's icon by its id, in currentColor */
+  icon: Component<{ id: string }>
+  /** the place was pressed */
+  go(id: string): void
+  /** the live word, the watch count and the account, at the wide dock's right end; absent while the theme's `statusInHeadQuery` matches */
+  status?: Component
 }
 
 /** Topography's options for a theme (section 3). */
 export interface TopographyOptions {
   /** One pane behind the router; px. `clipRadius`: the zones clip's corner radius (absent: square). */
   pane?: { zonesInset: { top: number; right: number; bottom: number; left: number }; zonesGap: number; clipRadius?: number }
+  /** Phone width only: the smallest opening scale, in screen px per map unit. If the whole map would be smaller, the map opens
+   * at this scale, centred across on the router. Absent, zero, negative or not finite: no option. */
+  openScaleMin?: number
   /** Strategy; absent: the app's row of dots. */
   hostRow?(dots: HostRowDot[], box: { x0: number; x1: number; more: number }): HostPlace[]
   /** The host's card has no leader line. */

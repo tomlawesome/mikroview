@@ -669,13 +669,13 @@ func TestAccountBackgroundIsPerAccountAndNeverAnotherAccounts(t *testing.T) {
 	acctMustPut(t, g.c, adminImg, "image/jpeg")
 	adminGet := acctGet(t, g.c)
 
-	// Bob has none: 404, never the admin's.
+	// Bob has none: 204 with no body, never the admin's.
 	r := acctGet(t, g.bc)
-	if r.Status != 404 {
-		t.Fatalf("bob GET with none of his own = %d, want 404", r.Status)
+	if r.Status != 204 {
+		t.Fatalf("bob GET with none of his own = %d, want 204", r.Status)
 	}
 	if bytes.Contains(r.Body, adminGet.Body[:64]) {
-		t.Error("bob's 404 carries the admin's image")
+		t.Error("bob's 204 carries the admin's image")
 	}
 	// No way to name another account's image: no id parameter, no id path.
 	adminID := g.userID(t, "mv-admin")
@@ -781,11 +781,19 @@ func TestAccountBackgroundServingHeaders(t *testing.T) {
 	if got := other.H.Get("Content-Security-Policy"); got != "default-src 'self'" {
 		t.Errorf("CSP on preferences = %q, want default-src 'self'", got)
 	}
-	// Errors from the route are JSON problems, not images.
-	if r404 := acctGet(t, g.bc); r404.Status != 404 {
-		t.Errorf("no image: GET = %d, want 404", r404.Status)
-	} else if ct := r404.H.Get("Content-Type"); strings.HasPrefix(ct, "image/") {
-		t.Errorf("404 carries Content-Type %q", ct)
+	// No image is a 204 with no body, no Content-Type and no ETag (#1715).
+	if r204 := acctGet(t, g.bc); r204.Status != 204 {
+		t.Errorf("no image: GET = %d, want 204", r204.Status)
+	} else {
+		if ct := r204.H.Get("Content-Type"); ct != "" {
+			t.Errorf("204 carries Content-Type %q", ct)
+		}
+		if et := r204.H.Get("ETag"); et != "" {
+			t.Errorf("204 carries ETag %q", et)
+		}
+		if len(r204.Body) != 0 {
+			t.Errorf("204 carries a body of %d bytes", len(r204.Body))
+		}
 	}
 }
 
@@ -841,11 +849,11 @@ func TestAccountBackgroundETagAnd304(t *testing.T) {
 
 // ---- replace, delete --------------------------------------------------------
 
-func TestAccountBackgroundPutReplacesWholeAndDeleteThenGetIs404(t *testing.T) {
+func TestAccountBackgroundPutReplacesWholeAndDeleteThenGetIs204(t *testing.T) {
 	t.Parallel()
 	g := newAcctWorld(t, Opts{})
-	if r := acctGet(t, g.c); r.Status != 404 {
-		t.Fatalf("GET before any upload = %d, want 404", r.Status)
+	if r := acctGet(t, g.c); r.Status != 204 {
+		t.Fatalf("GET before any upload = %d, want 204", r.Status)
 	}
 	// DELETE with none: an answer, not a fault.
 	if r := acctDel(t, g.c); r.Status != 204 && r.Status != 404 {
@@ -868,8 +876,8 @@ func TestAccountBackgroundPutReplacesWholeAndDeleteThenGetIs404(t *testing.T) {
 	if r := acctDel(t, g.c); !is2xx(r) {
 		t.Fatalf("DELETE = %s", r)
 	}
-	if r := acctGet(t, g.c); r.Status != 404 {
-		t.Errorf("GET after DELETE = %d, want 404", r.Status)
+	if r := acctGet(t, g.c); r.Status != 204 {
+		t.Errorf("GET after DELETE = %d, want 204", r.Status)
 	}
 	if r := acctDel(t, g.c); r.Status != 204 && r.Status != 404 {
 		t.Errorf("second DELETE = %d, want 204 or 404", r.Status)
@@ -926,7 +934,7 @@ func TestAccountBackgroundConcurrentUploadsAllCompleteAndLeaveOneImage(t *testin
 	}
 	for name, c := range map[string]*client{"admin": g.c, "bob": g.bc} {
 		r := acctGet(t, c)
-		if r.Status == 404 {
+		if r.Status == 204 {
 			continue // every one of this account's uploads was turned away
 		}
 		if _, err := jpeg.Decode(bytes.NewReader(r.Body)); r.Status != 200 || err != nil {
@@ -956,8 +964,8 @@ func TestAccountBackgroundGoesWithItsAccount(t *testing.T) {
 	again := g.w.enrolled(t, g.bob.name, "viewer")
 	c2, r := g.w.signIn(t, again, again.recovery(t))
 	wantStatus(t, "second bob signs in", r, 200)
-	if r := acctGet(t, c2); r.Status != 404 {
-		t.Errorf("a new account of the same name sees an image = %d, want 404", r.Status)
+	if r := acctGet(t, c2); r.Status != 204 {
+		t.Errorf("a new account of the same name sees an image = %d, want 204", r.Status)
 	}
 	// The admin's own stays, through a restart (and so through the start-up sweep).
 	a := g.w.a.restart(t, nil)
@@ -1007,8 +1015,8 @@ func acctSurvivesRestart(t *testing.T, o Opts) {
 	b := a.restart(t, nil)
 	t.Cleanup(b.stop)
 	g.w.rebind(t, b)
-	if r := acctGet(t, g.w.c); r.Status != 404 {
-		t.Errorf("a deleted image after a restart: GET = %d, want 404", r.Status)
+	if r := acctGet(t, g.w.c); r.Status != 204 {
+		t.Errorf("a deleted image after a restart: GET = %d, want 204", r.Status)
 	}
 }
 
@@ -1058,5 +1066,31 @@ func TestAccountBackgroundIsInTheBackupAndComesBackOnRestore(t *testing.T) {
 	got := acctGet(t, c)
 	if got.Status != 200 || !bytes.Equal(got.Body, want.Body) {
 		t.Errorf("the restored install's image: status %d, same bytes %v", got.Status, bytes.Equal(got.Body, want.Body))
+	}
+}
+
+// #1715: a stale If-None-Match with no picture stored is 204, not 304; the
+// answer is uncacheable so a picture stored later in another browser shows
+// on reload.
+func TestAccountBackgroundStaleTagWithNoPictureIs204AndUncacheable(t *testing.T) {
+	t.Parallel()
+	g := newAcctWorld(t, Opts{})
+	acctMustPut(t, g.c, acctJPEG(t, 64, 64, 1, 90), "image/jpeg")
+	tag := acctGet(t, g.c).H.Get("ETag")
+	if tag == "" {
+		t.Fatal("no ETag")
+	}
+	if r := acctDel(t, g.c); !is2xx(r) {
+		t.Fatalf("DELETE = %s", r)
+	}
+	r := acctReq(t, g.c, http.MethodGet, nil, acctOpt{hdr: map[string]string{"If-None-Match": tag}})
+	if r.Status != 204 {
+		t.Fatalf("stale If-None-Match with no picture = %d, want 204", r.Status)
+	}
+	if got := r.H.Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control on the 204 = %q, want no-store", got)
+	}
+	if r.H.Get("ETag") != "" || r.H.Get("Content-Type") != "" {
+		t.Errorf("the 204 carries ETag %q / Content-Type %q", r.H.Get("ETag"), r.H.Get("Content-Type"))
 	}
 }

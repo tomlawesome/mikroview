@@ -8,7 +8,7 @@
 // Read as the reader sees it: the 2D map's viewBox, and in the city the screen distance between two fixed places
 // (a pinch there also moves the stop, so the slider is read too).
 
-import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut, clickPlace } from './live-browser.mjs'
 
 // MV_PINCH_SHOTS=<dir> saves, at a phone size, a screenshot of each map with the fingers still down.
 const SHOTS = process.env.MV_PINCH_SHOTS
@@ -44,7 +44,7 @@ await feedAndSettle(
 )
 
 await dockOut(page)
-await page.click('.rail-name >> text=Topography')
+await clickPlace(page, 'Topography')
 const slider = page.locator('.card[data-card="topography"] .altitude input[type="range"]')
 await slider.waitFor({ timeout: 15000 })
 // Signed in and docked at desktop width (the sign-in screens assume it); a phone-sized look is for the screenshots.

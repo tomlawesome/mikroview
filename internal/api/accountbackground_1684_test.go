@@ -107,8 +107,8 @@ func wantProblem(t *testing.T, what string, resp *http.Response, status int) {
 	}
 }
 
-// 21. GET on a corrupt record is 404 (as if there were no image).
-func TestGetOfACorruptRecordIs404AndLeavesTheRecord(t *testing.T) {
+// 21. GET on a corrupt record is 204 (as if there were no image, #1715).
+func TestBackgroundGetOfACorruptRecordIs204AndLeavesTheRecord(t *testing.T) {
 	f := newAcctFixture(t)
 	garbage := []byte(`{"v":1,"jpeg":"this is not base64 or a picture"}`)
 	if err := f.spy.Collection.Put(context.Background(), f.id, garbage); err != nil {
@@ -122,8 +122,8 @@ func TestGetOfACorruptRecordIs404AndLeavesTheRecord(t *testing.T) {
 	f.s.AccountBackgrounds = gs
 
 	for i := 0; i < 2; i++ {
-		resp, _ := f.do(t, f.admin, http.MethodGet, nil, nil)
-		wantProblem(t, "GET of a corrupt record", resp, http.StatusNotFound)
+		resp, body := f.do(t, f.admin, http.MethodGet, nil, nil)
+		wantNoPicture(t, "GET of a corrupt record", resp, body)
 	}
 	got, err := f.spy.Collection.Load(context.Background(), f.id, acctimage.MaxRecordBytes*2)
 	if err != nil || !bytes.Equal(got, garbage) {
@@ -551,5 +551,81 @@ func TestAPutRacingTheAdminsAccountDeleteLeavesNoRecord(t *testing.T) {
 	}
 	if _, err := f.gs.Get(context.Background(), u.ID); !errors.Is(err, persist.ErrNotFound) {
 		t.Errorf("Get for the deleted account = %v, want ErrNotFound", err)
+	}
+}
+
+// wantNoPicture checks the #1715 answer for "no picture": 204, an empty
+// body, no Content-Type, no ETag, and still uncacheable.
+func wantNoPicture(t *testing.T, what string, resp *http.Response, body []byte) {
+	t.Helper()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Errorf("%s: status = %d, want 204", what, resp.StatusCode)
+		return
+	}
+	if len(body) != 0 {
+		t.Errorf("%s: body = %q, want empty", what, body)
+	}
+	if ct := resp.Header.Get("Content-Type"); ct != "" {
+		t.Errorf("%s: Content-Type = %q, want none", what, ct)
+	}
+	if et := resp.Header.Get("ETag"); et != "" {
+		t.Errorf("%s: ETag = %q, want none", what, et)
+	}
+	if cc := resp.Header.Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("%s: Cache-Control = %q, want no-store", what, cc)
+	}
+}
+
+// #1715: no picture stored is 204, not a 404 problem the browser logs.
+func TestBackgroundGetWithNoPictureIs204(t *testing.T) {
+	f := newAcctFixture(t)
+	resp, body := f.do(t, f.admin, http.MethodGet, nil, nil)
+	wantNoPicture(t, "GET with none stored", resp, body)
+}
+
+// #1715: after DELETE, GET is 204; a stale If-None-Match with none stored
+// is 204, not 304.
+func TestBackgroundGetAfterDeleteAndAStaleTagWithNoPictureAre204(t *testing.T) {
+	f := newAcctFixture(t)
+	if resp, _ := f.do(t, f.admin, http.MethodPut, acctJPEG(t, 12), nil); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("PUT = %d", resp.StatusCode)
+	}
+	resp, _ := f.do(t, f.admin, http.MethodGet, nil, nil)
+	tag := resp.Header.Get("ETag")
+	if resp.StatusCode != 200 || tag == "" {
+		t.Fatalf("GET = %d, tag %q", resp.StatusCode, tag)
+	}
+	if resp, _ := f.do(t, f.admin, http.MethodDelete, nil, nil); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("DELETE = %d", resp.StatusCode)
+	}
+	resp, body := f.do(t, f.admin, http.MethodGet, nil, nil)
+	wantNoPicture(t, "GET after DELETE", resp, body)
+	resp, body = f.do(t, f.admin, http.MethodGet, nil, map[string]string{"If-None-Match": tag})
+	wantNoPicture(t, "stale If-None-Match after DELETE", resp, body)
+	resp, body = f.do(t, f.admin, http.MethodGet, nil, map[string]string{"If-None-Match": `"never-seen"`})
+	wantNoPicture(t, "unknown If-None-Match with none stored", resp, body)
+}
+
+// #1715: a picture stored later shows on reload: the 204 is never cached,
+// and a picture stored after a 204 is then served with 200.
+func TestBackgroundPictureStoredAfterA204IsServed(t *testing.T) {
+	f := newAcctFixture(t)
+	resp, body := f.do(t, f.admin, http.MethodGet, nil, nil)
+	wantNoPicture(t, "first GET", resp, body)
+	if resp, _ := f.do(t, f.admin, http.MethodPut, acctJPEG(t, 13), nil); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("PUT = %d", resp.StatusCode)
+	}
+	resp, body = f.do(t, f.admin, http.MethodGet, nil, nil)
+	if resp.StatusCode != 200 || !isJPEGBytes(body) {
+		t.Errorf("GET after the later PUT = %d", resp.StatusCode)
+	}
+}
+
+// #1715: no session is still 401, never 204.
+func TestBackgroundGetWithoutASessionIs401NotNoPicture(t *testing.T) {
+	f := newAcctFixture(t)
+	resp, _ := f.do(t, &http.Client{}, http.MethodGet, nil, nil)
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("GET without a session = %d, want 401", resp.StatusCode)
 	}
 }

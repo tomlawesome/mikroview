@@ -11,7 +11,7 @@
 // units. Long host names, deliberately too: the reproduction on #699 saw
 // hosts render as bare IPs, which understated how far the row overran.
 
-import { leg, session, check, done, feedRaw, feedPortScan, waitForFlag, tokenMint, api, push, URL_BASE, waitForSettle, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { leg, session, check, done, feedRaw, feedPortScan, waitForFlag, tokenMint, api, push, URL_BASE, waitForSettle, REQUESTED_WITH, dockOut, clickPlace } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -214,7 +214,7 @@ for (const width of WIDTHS) {
   if (width === WIDTHS[0]) {
     await page.reload()
     await dockOut(page)
-    await page.click('.rail-name >> text=Topography')
+    await clickPlace(page, 'Topography')
   }
   // #869: off the city default and onto zones before waiting on anything
   // the 2D map draws -- see the coverage scenario for the full note.
@@ -386,20 +386,30 @@ if (leg?.traits.layers?.includes('topography.boundary')) {
   check((await push(token, ruleTable(['bridge-guest'], [['bridge-lab', 'bridge-guest'], ['bridge-iot', 'bridge-guest'], ['bridge-lan', 'bridge-guest']]))) === 200, 'a rule table with unexercised rules into the dark lane is pushed')
   await page.reload()
   await dockOut(page)
-  await page.click('.rail-name >> text=Topography')
+  await clickPlace(page, 'Topography')
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 800 : 900 })
     await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
     await page.locator('.card[data-card="topography"] .altitude input[type="range"]').fill('1')
     await page.waitForSelector('.card[data-card="topography"] .camera', { timeout: 15000 })
     await waitForSettle(page, '.card[data-card="topography"] .camera')
+    // The other stops' words stay in the page, faded out as whole groups: wait for that fade to end.
+    await page.waitForFunction(() => {
+      const op = (sel) => Number(getComputedStyle(document.querySelector(`.card[data-card="topography"] .camera ${sel}`)).opacity)
+      return op('.svc') === 1 && op('.ground-flat') === 0 && op('.cli') === 0
+    }, null, { timeout: 5000 })
     const k = await page.evaluate(() => {
       const card = document.querySelector('.card[data-card="topography"]')
       const box = (el) => {
         const r = el.getBoundingClientRect()
         return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, w: r.width, h: r.height }
       }
-      const shown = (el) => Number(getComputedStyle(el).opacity) > 0.05 && el.getBoundingClientRect().width > 0
+      // A faded group hides its words without changing their own opacity, so every group above a word counts too.
+      const shown = (el) => {
+        if (el.getBoundingClientRect().width === 0) return false
+        for (let e = el; e && e !== card; e = e.parentElement) if (Number(getComputedStyle(e).opacity) <= 0.05) return false
+        return true
+      }
       const keyEls = [...card.querySelectorAll('.stage svg .dark-key-slip, .stage svg .dark-key-t, .stage svg .dark-key-m')].filter(shown)
       const keySet = new Set(keyEls)
       const words = [...card.querySelectorAll('.stage svg text, .stage svg .edge-plate')]

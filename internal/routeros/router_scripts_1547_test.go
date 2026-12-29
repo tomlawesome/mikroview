@@ -385,44 +385,46 @@ func rawArrived(p ingest.Payload) (out []string) {
 // that row alone: the others arrive under the ordinals they had, as one
 // whole page, and so do the tables after it.
 func TestPushSkipsARowThatGoesWhileItRuns(t *testing.T) {
-	for _, c := range getTables {
-		t.Run(c.name, func(t *testing.T) {
-			for nth := 1; !t.Failed(); nth++ {
-				r := newFakeRouter()
-				var ids []string
-				for i := range 3 {
-					ids = append(ids, r.add(c.menu, c.row(i)))
-				}
-				r.add("ip/arp", map[string]any{"address": "192.0.2.77", "mac-address": "00:00:5E:00:53:01"})
-				gets, gone := 0, false
-				r.beforeGet = func(menu, id, _ string) error {
-					if menu == c.menu && id == ids[1] && !gone {
-						if gets++; gets == nth {
-							gone = true
-							r.remove(menu, id)
+	eachNothing(t, func(t *testing.T) {
+		for _, c := range getTables {
+			t.Run(c.name, func(t *testing.T) {
+				for nth := 1; !t.Failed(); nth++ {
+					r := newFakeRouter()
+					var ids []string
+					for i := range 3 {
+						ids = append(ids, r.add(c.menu, c.row(i)))
+					}
+					r.add("ip/arp", map[string]any{"address": "192.0.2.77", "mac-address": "00:00:5E:00:53:01"})
+					gets, gone := 0, false
+					r.beforeGet = func(menu, id, _ string) error {
+						if menu == c.menu && id == ids[1] && !gone {
+							if gets++; gets == nth {
+								gone = true
+								r.remove(menu, id)
+							}
 						}
+						return nil
 					}
-					return nil
-				}
-				got, err := push(t, r, c.kind, "arp")
-				if !gone {
-					if nth == 1 {
-						t.Fatal("the block never read the row back: this test removed nothing")
+					got, err := push(t, r, c.kind, "arp")
+					if !gone {
+						if nth == 1 {
+							t.Fatal("the block never read the row back: this test removed nothing")
+						}
+						return
 					}
-					return
+					if err != nil {
+						t.Errorf("row 1 gone at its get %d: the script stopped: %v", nth, err)
+					}
+					if rows := c.arrived(got[ingest.Kind(c.kind)]); !slices.Equal(rows, c.want) {
+						t.Errorf("row 1 gone at its get %d: arrived %q, want %q", nth, rows, c.want)
+					}
+					if len(got[ingest.KindARP].ARP) != 1 {
+						t.Errorf("row 1 gone at its get %d: the table after it did not arrive", nth)
+					}
 				}
-				if err != nil {
-					t.Errorf("row 1 gone at its get %d: the script stopped: %v", nth, err)
-				}
-				if rows := c.arrived(got[ingest.Kind(c.kind)]); !slices.Equal(rows, c.want) {
-					t.Errorf("row 1 gone at its get %d: arrived %q, want %q", nth, rows, c.want)
-				}
-				if len(got[ingest.KindARP].ARP) != 1 {
-					t.Errorf("row 1 gone at its get %d: the table after it did not arrive", nth)
-				}
-			}
-		})
-	}
+			})
+		}
+	})
 }
 
 // Skipping is for a row that has gone. A get that fails on a row still

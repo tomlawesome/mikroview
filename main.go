@@ -675,6 +675,11 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "-clear-second-factor" {
 		os.Exit(runClearSecondFactor(os.Args[2:]))
 	}
+	// -forget-browsers: run after putting an older copy of the data back
+	// by hand, so that nobody's first sign-in is held for it (#1832).
+	if len(os.Args) > 1 && os.Args[1] == "-forget-browsers" {
+		os.Exit(runForgetBrowsers(os.Args[2:]))
+	}
 
 	configLog := logging.New("config")
 	cfg, configResult, err := config.LoadWithProblems(os.Getenv("MIKROVIEW_CONFIG"), os.Args[1:])
@@ -2753,7 +2758,7 @@ func runValidateConfig(args []string) int {
 // a database dump yields digests nothing can test, and this host yields a
 // pepper with no digests to apply it to.
 func openRecoveryStoreForCLI() (*recoverykeys.RecoveryStore, func(), error) {
-	cfg, err := config.Load(os.Getenv("MIKROVIEW_CONFIG"), nil)
+	cfg, err := config.LoadWithoutSecretFiles(os.Getenv("MIKROVIEW_CONFIG"))
 	if err != nil {
 		return nil, nil, fmt.Errorf("config: %w", err)
 	}
@@ -3320,7 +3325,7 @@ func runHealthcheck(timeout time.Duration) int {
 // authorisation to escalate). CLI is the only route, so it has to work
 // in every deployment shape.
 func openAuthStoreForCLI(cmd string) (*gauntlet.Store, func(), error) {
-	cfg, err := config.Load(os.Getenv("MIKROVIEW_CONFIG"), nil)
+	cfg, err := config.LoadWithoutSecretFiles(os.Getenv("MIKROVIEW_CONFIG"))
 	if err != nil {
 		return nil, nil, fmt.Errorf("config: %w", err)
 	}
@@ -3541,6 +3546,66 @@ func forgetKnownBrowsers(store *gauntlet.Store, user *gauntlet.User) error {
 	}
 	fmt.Printf("Remembered browsers for %q forgotten: the next sign-in from any browser is not held.\n", user.Username)
 	return nil
+}
+
+// forgetAllKnownBrowsers is forgetKnownBrowsers for every account in store,
+// without a line for each (#1832). done is how many of total were covered,
+// whether or not they remembered anything. Each account is saved on its own,
+// so an error leaves whole accounts done and whole accounts not, and running
+// it again finishes the job.
+func forgetAllKnownBrowsers(store *gauntlet.Store) (done, total int, err error) {
+	users := store.List()
+	for _, u := range users {
+		// An account a running server deleted meanwhile has nothing left
+		// to forget.
+		if err := store.ClearKnownBrowsers(u.ID); err != nil && !errors.Is(err, gauntlet.ErrUserNotFound) {
+			return done, len(users), fmt.Errorf("forgetting the remembered browsers failed: %w", err)
+		}
+		done++
+	}
+	return done, len(users), nil
+}
+
+// runForgetBrowsers backs `-forget-browsers`, for an older copy of the data
+// put back by hand: the files, or a pg_dump (#1832). Such a copy does not
+// know the browser cookies issued after it was made, so every admin's next
+// sign-in could be held, with nobody able to let another in. -restore does
+// the same by itself; MikroView cannot tell when a copy was put back by hand.
+//
+// Host access is the only gate. A recovery key is not asked for, because the
+// command lets nobody in: passwords and second factors are still checked.
+// What is lost is the new-browser check on each account's next sign-in.
+//
+// Unlike its neighbours it may run as the container's main process
+// (refuseIfContainerMainProcess): it prints a count and no secret, so the
+// container log may hold its output, and `docker compose run` is how it is
+// run before the restored server has started.
+func runForgetBrowsers(args []string) int {
+	logger := logging.New("forget-browsers")
+	// Any argument at all: someone who names an account expects only that
+	// account to be covered.
+	if len(args) > 0 {
+		logger.Error("usage: mikroview -forget-browsers (it takes no arguments and covers every account)")
+		return 2
+	}
+	if !cliRequireKey(logger, "-forget-browsers") {
+		return 1
+	}
+	store, closeAuth, err := openAuthStoreForCLI("-forget-browsers")
+	if err != nil {
+		logger.Error(err.Error())
+		return 1
+	}
+	defer closeAuth()
+
+	done, total, err := forgetAllKnownBrowsers(store)
+	if err != nil {
+		logger.Error(fmt.Sprintf("%v -- %d of %d account(s) were done; run this command again to finish", err, done, total))
+		return 1
+	}
+	fmt.Printf("Remembered browsers and countries forgotten for %d account(s): the next sign-in to each is not held.\n", done)
+	logger.Info(fmt.Sprintf("remembered browsers and countries forgotten for %d account(s)", done))
+	return 0
 }
 
 // readPasswordTwice prompts for a password without echoing it to the

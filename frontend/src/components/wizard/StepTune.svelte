@@ -139,7 +139,7 @@
     <p class="hint">
       Rules that cannot be ticked have no comment of their own, or have a comment shared with another rule.
       This router is still running an older setup block, so its push does not send each rule's id.
-      Paste the setup block again on the router (Run setup…), wait for its next push (about 20 minutes), then open this
+      Paste the setup block again on the router (Re-enrol… on its card in Entities gives it), wait for its next push (about 20 minutes), then open this
       step again. Or give the rule a comment no other rule has.
     </p>
   {/if}

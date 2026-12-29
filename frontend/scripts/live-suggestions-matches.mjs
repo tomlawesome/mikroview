@@ -51,21 +51,7 @@
 //    count elements and read text rather than asking whether a box is
 //    visible wherever the element may legitimately be zero-height.
 
-import {
-  session,
-  feedRaw,
-  check,
-  done,
-  enrolDevice,
-  goTo,
-  launchBrowser,
-  pushFrom,
-  enrolFactorAndSignIn,
-  tokenMint,
-  adminPassword,
-  api,
-  URL_BASE,
-} from './live-browser.mjs'
+import { session, feedRaw, check, done, enrolDevice, goTo, launchBrowser, pushFrom, enrolFactorAndSignIn, tokenMint, adminPassword, api, URL_BASE, placeNames } from './live-browser.mjs'
 
 const { page } = await session()
 
@@ -605,9 +591,7 @@ await viewerPage.click('button[type="submit"]')
 // #1335: a fresh account holds no second factor at all, so the forced-
 // enrolment door sits between the password step and the app itself.
 await enrolFactorAndSignIn(viewerPage, VIEWER_PASS)
-await viewerPage.waitForSelector('.roll-rail .rail-name', { timeout: 15000 })
-
-const viewerLabels = await viewerPage.$$eval('.roll-rail .rail-name', (els) => els.map((e) => e.textContent.trim()))
+const viewerLabels = await placeNames(viewerPage)
 check(
   !viewerLabels.includes('Watchlist'),
   `Watchlist -- and the suggestions and matches inside it -- is absent from a viewer's roll rail, not disabled -- the rail shows ${JSON.stringify(viewerLabels)}`,

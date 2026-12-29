@@ -219,8 +219,9 @@ services:
       # named volume for data -- is the old way and still works: a path
       # set in config.yaml or the environment always wins over the
       # folder default. See docs/configuration.md.
-    # To set one of these, take the "# " off this line and off the line you
-    # want. Compose refuses `environment:` with nothing set under it.
+    # To set one of these, take the "# " off BOTH the `environment:` line
+    # below and the setting you want. A setting alone is read as one more
+    # volume above; `environment:` alone, with nothing under it, is refused.
     # environment:
       # Not needed: MikroView finds ./mikroview/config.yaml on its own
       # and works fine without it too (defaults alone are a working
@@ -263,25 +264,33 @@ mikroview/
   config.yaml                   optional -- defaults run without it
   keys/history.key              required -- MikroView does not start without it (make it first, below)
   certs/tls.crt, certs/tls.key  optional -- your own certificate instead of the self-signed one
-  data/                         MikroView's store; created for you
+  data/                         MikroView's store; you make it, owned by uid 1000 (next)
 ```
 
-[The one-line install](#the-one-line-install) runs on defaults with named volumes and no folder of your own, and `install.sh` makes the key for you, so there is nothing to set up for a first try there. **The Compose form is no different about the config**: neither this example nor `deploy/docker-compose.yml` sets `MIKROVIEW_CONFIG`, so the app folder's own `config.yaml` is what decides, and a folder with no `config.yaml` starts on defaults just as the `docker run` above does. What it cannot start without is the key (next). Copy `deploy/config.example.yaml` in as `config.yaml` when you want to change something -- you do not need it to start. This follows the same shape as [`deploy/docker-compose.yml`](../deploy/docker-compose.yml) -- same ports, hardening and app-folder mount, local `build:` swapped for the prebuilt `image:` -- but leaves out the RouterOS-backup port and the less commonly moved store-path variables; see that file itself for the complete, fully-commented version.
+[The one-line install](#the-one-line-install) runs on defaults with named volumes and no folder of your own, and `install.sh` makes the key for you, so there is nothing to set up for a first try there. **The Compose form is no different about the config**: neither this example nor `deploy/docker-compose.yml` sets `MIKROVIEW_CONFIG`, so the app folder's own `config.yaml` is what decides, and a folder with no `config.yaml` starts on defaults just as the `docker run` above does. What it cannot start without is the key, and a `data/` folder that uid `1000` owns (next). Copy `deploy/config.example.yaml` in as `config.yaml` when you want to change something -- you do not need it to start. This follows the same shape as [`deploy/docker-compose.yml`](../deploy/docker-compose.yml) -- same ports, hardening and app-folder mount, local `build:` swapped for the prebuilt `image:` -- but leaves out the RouterOS-backup port and the less commonly moved store-path variables; see that file itself for the complete, fully-commented version.
 
-**Compose does not run `install.sh`, so nothing mints `keys/history.key` for you here -- and MikroView refuses to start without it** ([CFG-0083](configuration.md#cfg-0083)). It seals the accounts, API tokens, recovery keys and sign-in history under this key (and the on-disk event history, which is on by default). Make it once, before your first `up`, from the folder that holds the compose file:
+**Compose does not run `install.sh`, so nothing mints `keys/history.key` for you here -- and MikroView refuses to start without it** ([CFG-0083](configuration.md#cfg-0083)). It seals the accounts, API tokens, recovery keys and sign-in history under this key (and the on-disk event history, which is on by default). Make it once, before your first `up`, from the folder that holds the compose file. Make the `data` folder in the same step:
 
 ```sh
-mkdir -p mikroview/keys
-(umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key) &&
-  sudo chown 1000:1000 mikroview/keys/history.key
+mkdir -p mikroview/keys mikroview/data
+chmod 755 mikroview mikroview/keys
+(umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key)
+sudo chown 1000:1000 mikroview/keys/history.key mikroview/data
+```
+
+No `sudo` on this host? Run this instead of the `sudo chown` line. A helper container does the same job:
+
+```sh
+docker run --rm -v "$PWD/mikroview:/m" alpine chown 1000:1000 /m/keys/history.key /m/data
 ```
 
 Why each line:
 
-- `mkdir -p mikroview/keys` makes the `keys` folder inside the app folder. The compose file mounts the whole `mikroview/` folder at `/etc/mikroview`, and MikroView looks for `keys/history.key` there with nothing else set.
+- `mkdir -p mikroview/keys mikroview/data` makes the `keys` folder inside the app folder, and the `data` folder MikroView writes to. The compose file mounts the whole `mikroview/` folder at `/etc/mikroview`, and MikroView looks for `keys/history.key` there with nothing else set. If you leave `data` out, Docker makes it for you, owned by root, and MikroView refuses to start (see [Persistent data](#persistent-data)).
+- `chmod 755 mikroview mikroview/keys` lets uid `1000` open the two folders to reach the key. Most hosts make them that way already; one with a stricter default does not, and MikroView would stop with `permission denied`. The key itself stays private.
 - `umask 077` makes the key file readable by its owner only, from the moment it exists. `set -C` refuses to write over a key that is already there: pasted twice, the second run stops with an error and your key is left alone. The brackets keep both settings to this one line.
 - `head -c 32 /dev/urandom | base64 > ...` writes 32 random bytes, as text, to the key file. The key stays on this machine; nothing prints it. MikroView needs at least 32 bytes.
-- `sudo chown 1000:1000 ...` hands the file to the account the container runs as (uid `1000`). If you skip it and the file is yours but not uid 1000's, MikroView cannot read it and stops with `permission denied`. If your own account is uid 1000 (the first account on most Linux hosts) it already is, and `sudo` is harmless. The `&&` before it means it runs only if the key was just made.
+- `sudo chown 1000:1000 ...` hands the key file and the `data` folder to the account the container runs as (uid `1000`). If you skip it and they are yours but not uid 1000's, MikroView cannot read the key or write to `data`, and stops with `permission denied`. If your own account is uid 1000 (the first account on most Linux hosts) they already are, and `sudo` is harmless. It is safe to run again.
 
 **Keep a copy of the key somewhere safe, apart from `mikroview/data`** (a password manager, or an encrypted backup). Without the key the sealed accounts cannot be read, and a lost key cannot be recovered. Do not put it inside `mikroview/data`: a key kept beside the files it protects protects nothing.
 
@@ -327,14 +336,19 @@ advice.
 ## From source
 
 ```sh
-mkdir -p deploy/mikroview
-cp deploy/config.example.yaml deploy/mikroview/config.yaml
+mkdir -p deploy/mikroview/keys deploy/mikroview/data
+chmod 755 deploy/mikroview deploy/mikroview/keys
+cp -n deploy/config.example.yaml deploy/mikroview/config.yaml
 # edit deploy/mikroview/config.yaml with your router(s)' names/IPs, then:
 chmod 644 deploy/mikroview/config.yaml
 
-cd deploy
-docker compose up -d --build
+# the encryption key, and the data folder for uid 1000 (explained below)
+(umask 077; set -C; head -c 32 /dev/urandom | base64 > deploy/mikroview/keys/history.key)
+sudo chown 1000:1000 deploy/mikroview/keys/history.key deploy/mikroview/data
+docker compose -f deploy/docker-compose.yml up -d --build
 ```
+
+MikroView **refuses to start without the key** ([CFG-0083](configuration.md#cfg-0083)), and cannot write to a `data` folder uid `1000` does not own. The key and `chown` lines above fix both, and are safe to run again: an existing key or `config.yaml` is never overwritten. The reasons, the `sudo`-free form (run it from `deploy/`) and keeping a copy of the key are in [the Compose steps](#prebuilt-image) and [the key](#the-key-make-it-once-before-the-first-start).
 
 Then follow [docs/routeros-setup.md](routeros-setup.md) to point
 your RouterOS device(s) at the container, and open

@@ -75,7 +75,9 @@ notify:
   missing, empty, larger than 64 KiB, not a regular file, not readable by
   MikroView, or open to every account on the machine
   ([CFG-0111](#cfg-0111)). Mode `0600` and mode `0440` with the right group
-  both work, and so does a link to such a file.
+  both work, and so does a link to such a file. Commands that run once and
+  need none of these secrets do not open the files: `-healthcheck`, `-backup`,
+  `-restore`, `-migrate-data` and the account recovery commands.
 - **Give each secret once.** A value and a file for the same secret stop the
   start ([CFG-0110](#cfg-0110)), wherever each one is set. An empty value
   counts as not set. A path in the environment replaces one in
@@ -453,19 +455,23 @@ without one, so the wizard is never reached keyless.
 
   ```
   mkdir -p mikroview/keys
+  chmod 755 mikroview mikroview/keys
   (umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key)
   ```
 
-  The second line makes the file readable by you alone from the start
+  The `chmod` lets MikroView's account open the two folders. The last
+  line makes the file readable by you alone from the start
   (`umask 077`) and refuses to replace a key that is already there
-  (`set -C`).
+  (`set -C`). In a container MikroView runs as uid 1000: if yours is another
+  (`id -u` says), also run
+  `sudo chown 1000:1000 mikroview/keys/history.key`.
 
   `install.sh` makes a key for you on a fresh install, in a throwaway
   helper container so the key never touches its own command line or
   output, and never replaces one that is already there — see
   [docs/install.md](install.md). Installing with
   Compose, or with install.md's bare `docker run` line, skips that step;
-  run the two lines above yourself into `mikroview/keys/` first, or
+  run the lines above yourself into `mikroview/keys/` first, or
   MikroView will refuse to start.
 
   Mounted files have to be readable by the user MikroView runs as, or it
@@ -735,11 +741,11 @@ MikroView will not start until it is moved aside, for example with
 `mv /var/lib/mikroview/matchlog.jsonl /var/lib/mikroview/matchlog.jsonl.pre-0.7`.
 
 **A key is required.** From v0.7.0 MikroView does not start without a
-usable key. That covers the server, setup-only mode and the four
+usable key. That covers the server, setup-only mode and the five
 command-line tools that open the account stores
-(`-recover-admin-account`, `-transfer-admin`, `-clear-second-factor` and
-`-generate-recovery-keys`), and nothing is written before it stops. It
-stops with [CFG-0083](#cfg-0083), which says how to make one. Before
+(`-recover-admin-account`, `-transfer-admin`, `-clear-second-factor`,
+`-forget-browsers` and `-generate-recovery-keys`), and nothing is written
+before it stops. It stops with [CFG-0083](#cfg-0083), which says how to make one. Before
 v0.7.0 a missing key meant most stores stayed in memory and were lost on
 restart; that keyless mode is gone, and so is the choice between "no
 key" and "key".
@@ -1542,15 +1548,19 @@ read). From v0.7.0 MikroView keeps its accounts, API tokens, recovery
 keys and sign-in history sealed under this key and has no unencrypted
 mode for them, so it does not start — not the server, not setup-only
 mode, and not `-recover-admin-account`, `-transfer-admin`,
-`-clear-second-factor` or `-generate-recovery-keys`. Nothing is written
-before it stops.
+`-clear-second-factor`, `-forget-browsers` or `-generate-recovery-keys`.
+Nothing is written before it stops.
 
 **If the message says the key `is set to … but could not be used`, a key file already exists. Do not make a new one in its place: everything sealed under the old key — accounts, API tokens, recovery keys and retained history — would be lost for good.** Make the existing file readable by the account MikroView runs as instead (uid 1000 in the container: `sudo chown 1000:1000 mikroview/keys/history.key && chmod 600 mikroview/keys/history.key` on the host, as in [the install guide](install.md#the-key-make-it-once-before-the-first-start)), or point `history.keyFile` or `MIKROVIEW_HISTORY_KEY_FILE` at the right file. A file holding fewer than 32 bytes never sealed anything: delete it, then make a key. Only when no key exists yet, make one once and keep a copy somewhere safe (the command refuses to replace a file that is already there):
 
 ```sh
 mkdir -p mikroview/keys
+chmod 755 mikroview mikroview/keys
 (umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key)
 ```
+
+In a container, if your own uid is not 1000 (`id -u` says), also run
+`sudo chown 1000:1000 mikroview/keys/history.key`, or MikroView cannot read it.
 
 MikroView finds it there (the app folder's `keys/history.key`, read from
 `/etc/mikroview` in the container), or point `history.keyFile` — or
@@ -1734,7 +1744,8 @@ A file named for a secret cannot be used, and MikroView does not start. The
 message gives the setting, the path and the reason: the file is missing, empty,
 larger than 64 KiB, not a regular file, not readable by MikroView, or open to
 every account on the machine. A webhook header's file must also hold one line
-only.
+only. `-backup`, `-restore`, `-migrate-data`, `-healthcheck` and the account
+recovery commands do not open these files, so they still run.
 
 If the reason is the mode, hand the file to MikroView's account and close it to
 others: `sudo chown 1000:1000 the-file && chmod 600 the-file`. On Kubernetes and
@@ -4359,7 +4370,7 @@ Addresses on your own network have none, so there only the browser counts.
 
 **An account with nothing remembered is not held.** That is a new account,
 or one whose password an admin has just reset, or one that has just signed
-out everywhere.
+out everywhere. After `-restore` or `-forget-browsers`, it is every account.
 
 #### Getting past it
 
@@ -4410,6 +4421,14 @@ machine MikroView runs on and a [recovery key](#recovery-keys):
 - `mikroview -clear-second-factor <username>`, which also removes the
   account's second step. Use this one for an admin who signs in through SSO
   only.
+
+A third, `mikroview -forget-browsers`, does it for every account at once.
+Three things under way end with it, on any account: a second step that was started
+but not confirmed, an admin's **allow next sign-in**, and the hold on a sign-in
+that was stopped earlier. Nothing else changes.
+It needs access to the machine but no recovery key:
+everyone still signs in with their password and second step. It is for
+[going back to an older copy of the data](upgrades.md#signing-in-after-going-back).
 
 ### Choosing a password: what is refused, and the password-list fetch
 
@@ -4463,6 +4482,10 @@ is still caught. In plain terms:
 mikroview -backup /secure/place/mikroview-backup.json.gz
 mikroview -restore /secure/place/mikroview-backup.json.gz
 ```
+
+Neither command needs the [files holding notification and sign-in
+secrets](#secrets-in-files), so you can restore on a new machine before you
+put them back. MikroView itself does not start without them.
 
 One gzipped file holding every store: accounts, API tokens, recovery-key
 digests, flags, rule usage, detector settings, entities, the MAC
@@ -4533,6 +4556,12 @@ file, where the alternative to "unchanged" is "locked out".
 `-restore` refuses to overwrite stores that already exist unless you pass
 `-force`. Copy the data directory somewhere safe first if you want a way
 back to what's on it now — `-restore` does not do that for you.
+
+If the backup holds accounts, `-restore` also makes MikroView forget the
+browsers and countries they remember, so that nobody is
+[held as a new browser](#sign-ins-from-a-new-browser-or-country) at their
+first sign-in afterwards. That first sign-in is not checked for a new browser
+or country.
 
 **Peak memory tracks the backup you actually have, not a worst case you
 don't.** A restore holds the decompressed envelope in memory before
@@ -5985,7 +6014,8 @@ flags.
 
 `-version`, `-healthcheck`, `-validate-config`,
 `-recover-admin-account`, `-generate-recovery-keys`,
-`-transfer-admin <username>`, `-backup`, `-restore` and `-migrate-data`
+`-transfer-admin <username>`, `-clear-second-factor <username>`,
+`-forget-browsers`, `-backup`, `-restore` and `-migrate-data`
 are standalone modes -- each does its one job and exits, rather than
 starting the server. `mikroview -h` lists them too. See
 [Authentication](#authentication) for the account ones.
@@ -6088,7 +6118,7 @@ route keeps as-is, such as the preferences document, accept any keys.
 | `POST /api/auth/logout-all` | open to any signed-in user, not admin-gated: ends every session the caller holds everywhere, then re-establishes this one -- the settings page's "sign out everywhere" |
 | `DELETE /api/auth/sessions/{ref}` | open to any signed-in user, not admin-gated: end one of the caller's own sessions, named by its `ref`. Answers `{ended, signedOut}`; `signedOut` is true when it was the session making the request |
 | `GET /api/third-party-notices` | open to any signed-in user: the licence/copyright texts of everything statically linked into this binary -- session-gated rather than public so an unauthenticated caller can't use it as a precise dependency-and-version inventory, though the same file already ships in the public repo and image |
-| `GET /api/me/background` | open to any signed-in user, not admin-gated: the caller's own background image (#1684), always their own (no id). 200 `image/jpeg` with `Cache-Control: private, no-cache`, an `ETag` and `Cross-Origin-Resource-Policy: same-origin`; 304 to a matching `If-None-Match`; 404 when there is none -- see [Your own background image](#your-own-background-image-1684) |
+| `GET /api/me/background` | open to any signed-in user, not admin-gated: the caller's own background image (#1684), always their own (no id). 200 `image/jpeg` with `Cache-Control: private, no-cache`, an `ETag` and `Cross-Origin-Resource-Policy: same-origin`; 304 to a matching `If-None-Match`; 204 with no body when there is none -- see [Your own background image](#your-own-background-image-1684) |
 | `PUT /api/me/background` | open to any signed-in user, not admin-gated, CSRF header required: replaces the caller's image whole with the request body, re-encoded by the server. 204 on success. 413 for a body over 4 MiB (declared or sent), 415 for bytes that are not JPEG or PNG whatever `Content-Type` says, 422 for a width or height outside 16 to 2560, an image that does not decode, an image that takes over 3 seconds to read, or one that is too large to store once re-encoded, 429 when the account already has an upload running, 503 when the server is busy with other images or its image store is not open (`Retry-After` says when to retry); a refused upload leaves the stored image as it was |
 | `DELETE /api/me/background` | open to any signed-in user, not admin-gated, CSRF header required: removes the caller's image. 204 whether or not there was one |
 | `GET /api/me/preferences` | open to any signed-in user, not admin-gated: the caller's own preferences record (#1283), as `{"version": 1, "prefs": {...}}`. A user with no stored record yet gets `{"version": 1, "prefs": {}}`, not a 404 -- see [Preferences](#preferences-settings-live-on-the-server-per-user-1283) |

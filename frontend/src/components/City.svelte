@@ -5607,6 +5607,7 @@
     fill: var(--fg-dim);
   }
 
+  .drop-t,
   .door-t,
   .note-t,
   .ghost-t {

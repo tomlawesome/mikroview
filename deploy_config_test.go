@@ -173,8 +173,10 @@ func TestDocsComposeExamplesHaveNoEmptyKey(t *testing.T) {
 }
 
 // composeUncomment takes the # off the commented `environment:` line and off
-// the first commented `- NAME=value` line below it.
-func composeUncomment(t *testing.T, where, text string) (string, string) {
+// the commented `- NAME=value` lines below it: only the one numbered only
+// (counting from 0), or every one when only is -1. It returns the new text,
+// the settings it switched on, and how many settings there are in all.
+func composeUncomment(t *testing.T, where, text string, only int) (string, []string, int) {
 	t.Helper()
 	lines := strings.Split(text, "\n")
 	env := regexp.MustCompile(`^(\s*)# ?(environment:)\s*$`)
@@ -182,19 +184,32 @@ func composeUncomment(t *testing.T, where, text string) (string, string) {
 	for i, l := range lines {
 		if m := env.FindStringSubmatch(l); m != nil {
 			lines[i] = m[1] + m[2]
+			var wanted []string
+			total := 0
 			for j := i + 1; j < len(lines); j++ {
 				if m := item.FindStringSubmatch(lines[j]); m != nil {
-					lines[j] = m[1] + m[2]
-					return strings.Join(lines, "\n"), m[3]
+					if only < 0 || only == total {
+						lines[j] = m[1] + m[2]
+						wanted = append(wanted, m[3])
+					}
+					total++
 				}
 			}
-			t.Fatalf("%s: no commented '- NAME=value' line below the environment line", where)
+			if total == 0 {
+				t.Fatalf("%s: no commented '- NAME=value' line below the environment line", where)
+			}
+			return strings.Join(lines, "\n"), wanted, total
 		}
 	}
 	t.Fatalf("%s: no commented-out 'environment:' line, so a reader cannot switch settings on by uncommenting", where)
-	return "", ""
+	return "", nil, 0
 }
 
+// TestComposeSettingsUncommentCleanly switches on each commented setting by
+// itself, then all of them together, in the shipped file and in the guide's
+// example. Each must land in the service's environment list and nowhere else:
+// a setting indented wrongly, or left under `volumes:`, is read by Compose as
+// a volume (#1829).
 func TestComposeSettingsUncommentCleanly(t *testing.T) {
 	texts := map[string]string{}
 	for _, f := range []string{"deploy/docker-compose.yml", "docs/install.md"} {
@@ -213,24 +228,40 @@ func TestComposeSettingsUncommentCleanly(t *testing.T) {
 		}
 	}
 	for f, text := range texts {
-		t.Run(f, func(t *testing.T) {
-			changed, want := composeUncomment(t, f, text)
-			var doc struct {
-				Services map[string]struct {
-					Environment []string `yaml:"environment"`
-				} `yaml:"services"`
+		_, _, total := composeUncomment(t, f, text, -1)
+		for only := -1; only < total; only++ {
+			name := f + "/all"
+			if only >= 0 {
+				name = f + "/setting-" + strconv.Itoa(only)
 			}
-			if err := yaml.Unmarshal([]byte(changed), &doc); err != nil {
-				t.Fatalf("%s no longer parses once uncommented: %v", f, err)
-			}
-			for _, s := range doc.Services {
-				for _, e := range s.Environment {
-					if e == want {
-						return
+			t.Run(name, func(t *testing.T) {
+				changed, want, _ := composeUncomment(t, f, text, only)
+				var doc struct {
+					Services map[string]struct {
+						Environment []string `yaml:"environment"`
+						Volumes     []string `yaml:"volumes"`
+					} `yaml:"services"`
+				}
+				if err := yaml.Unmarshal([]byte(changed), &doc); err != nil {
+					t.Fatalf("%s no longer parses once %v is uncommented: %v", f, want, err)
+				}
+				for _, w := range want {
+					found := false
+					for _, s := range doc.Services {
+						for _, e := range s.Environment {
+							found = found || e == w
+						}
+						for _, v := range s.Volumes {
+							if v == w {
+								t.Errorf("%s: %q was read as a volume, not an environment setting", f, w)
+							}
+						}
+					}
+					if !found {
+						t.Errorf("%s: after uncommenting, no service's environment list holds %q", f, w)
 					}
 				}
-			}
-			t.Errorf("%s: after uncommenting, no service's environment list holds %q", f, want)
-		})
+			})
+		}
 	}
 }

@@ -42,16 +42,19 @@ check(
   `no duplicate keys in the event buffer (${consoleErrors.filter((e) => e.includes('each_key_duplicate')).length} seen)`,
 )
 
+// The typed pattern has been judged. The pause covers the 250ms debounce,
+// before which nothing is being evaluated yet; the toggle is aria-busy from
+// then until the answer, which can take seconds when the browser is slow to
+// start the Worker (#1831).
+const evaluated = async () => {
+  await page.waitForTimeout(600)
+  await page.locator('button.regex-toggle[aria-busy="false"]').waitFor({ timeout: 15000 })
+}
+
 // Regex mode on, with a pattern that is cheap against what is buffered.
 await page.click('button.regex-toggle')
 await page.fill('input.rule', '(a+)+$')
-// No DOM signal distinguishes "still evaluating" from a settled, healthy
-// "idle" -- appState.ruleMatchStatus (state.svelte.ts) only shows up in
-// the DOM via the .refused class, which too-slow/invalid set and idle and
-// evaluating both leave alone. This is a negative assertion with no
-// observable end-state to wait for instead, so the pause covers the
-// 250ms debounce plus evaluation margin.
-await page.waitForTimeout(1500)
+await evaluated()
 
 const refusedEarly = (await page.getAttribute('button.regex-toggle', 'class')).includes('refused')
 check(!refusedEarly, 'a pattern that evaluates fine is not refused')
@@ -85,10 +88,7 @@ check(
 // And the recovery path all the way through: a fresh, cheap pattern after
 // a refusal must evaluate normally rather than inheriting the dead state.
 await page.fill('input.rule', 'live-test')
-// Same gap as the first refusal-free pattern above: evaluating and idle
-// are DOM-indistinguishable, so this negative assertion still needs a
-// real pause rather than a wait it cannot express.
-await page.waitForTimeout(1200)
+await evaluated()
 const clsAfterRetype = await page.getAttribute('button.regex-toggle', 'class')
 check(
   !clsAfterRetype.includes('refused'),

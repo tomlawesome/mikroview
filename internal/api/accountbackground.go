@@ -275,13 +275,14 @@ func (s *Server) handleAccountBackgroundGet(w http.ResponseWriter, r *http.Reque
 	case err == nil:
 	case errors.Is(err, persist.ErrNotFound), errors.Is(err, persist.ErrCorrupt):
 		// A damaged record is answered as no image (the store logged it
-		// once and left it where it is).
-		writeProblem(w, http.StatusNotFound, "no background image")
+		// once and left it where it is). 204 and not 404: having none is
+		// normal, and a browser logs every 404 as an error (#1715).
+		w.WriteHeader(http.StatusNoContent)
 		return
 	case r.Context().Err() != nil:
 		return
 	default:
-		// Not 404: that would tell the browser the image is gone when it
+		// Not 204: that would tell the browser the image is gone when it
 		// is not.
 		apiLog.Warn("background image for account " + user.ID + " could not be read: " + err.Error())
 		w.Header().Set("Retry-After", "5")

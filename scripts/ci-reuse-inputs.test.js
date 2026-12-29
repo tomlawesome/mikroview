@@ -15,7 +15,7 @@ const {
   candidateJobs,
 } = require('./ci-reuse-inputs');
 
-test('candidateJobs names the jobs #1066, #1242 and #1350 cover (Chromium shards only)', () => {
+test('candidateJobs names the jobs #1066, #1242, #1350 and #1580 cover (Chromium shards only)', () => {
   assert.deepEqual(
     [...candidateJobs()].sort(),
     [
@@ -27,6 +27,11 @@ test('candidateJobs names the jobs #1066, #1242 and #1350 cover (Chromium shards
       'test:container',
       'test:install-line',
       'test:postgres',
+      'gate:upgrade:latest-install',
+      'gate:upgrade:latest-1-install',
+      'gate:upgrade:latest-2-install',
+      'gate:upgrade:latest-compose',
+      'gate:upgrade:latest-postgres',
     ].sort(),
   );
 });

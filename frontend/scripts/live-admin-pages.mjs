@@ -30,7 +30,7 @@
 // The room's own read-only grammar is live-engine-room.mjs's job. This
 // scenario stops at the menu and the group's page-level facts.
 
-import { session, check, done, goTo, openAccountMenu, launchBrowser, enrolFactorAndSignIn, removePerson, URL_BASE, dockOut } from './live-browser.mjs'
+import { session, check, done, goTo, openAccountMenu, launchBrowser, enrolFactorAndSignIn, removePerson, URL_BASE, dockOut, navReady, groupButton, placeNames, currentPlace } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session({ mocksApi: true })
 
@@ -64,7 +64,7 @@ async function openAndCheck(label) {
  * (navGroups.ts) and this helper runs for both roles. */
 async function checkFleetFromBottomBar(target, expectedCard) {
   await target.setViewportSize({ width: 390, height: 844 })
-  await target.waitForSelector('.bottom-bar', { timeout: 5000 })
+  await navReady(target, { timeout: 5000 })
   // A group of one navigates straight there and raises no sheet
   // (BottomBar.svelte:153-158's activateGroup), and says so on the button:
   // aria-haspopup is set only when the group has more than one item (:194).
@@ -74,10 +74,10 @@ async function checkFleetFromBottomBar(target, expectedCard) {
   // the dialog made this helper correct for an admin and wrong for a viewer,
   // which is what gate run five caught. Read the button, then take whichever
   // path the app is actually offering.
-  const adminGroup = target.locator('.bottom-bar .group-btn', { has: target.locator('.label:text-is("Admin")') })
+  const adminGroup = groupButton(target, 'Admin')
   const opensSheet = (await adminGroup.getAttribute('aria-haspopup')) === 'dialog'
   await dockOut(target)
-  await target.locator('.bottom-bar').getByRole('button', { name: /^Admin( —|$)/ }).click()
+  await adminGroup.click()
   let sheetItems
   if (opensSheet) {
     await target.waitForSelector('[role="dialog"]', { timeout: 5000 })
@@ -93,7 +93,7 @@ async function checkFleetFromBottomBar(target, expectedCard) {
     timeout: 5000,
   })
   await dockOut(target)
-  await target.locator('.bottom-bar').getByRole('button', { name: /^Detect( —|$)/ }).click()
+  await groupButton(target, 'Detect').click()
   await target.waitForSelector('.flags-page', { timeout: 5000 })
   await target.setViewportSize({ width: 1280, height: 720 })
   return sheetItems
@@ -207,7 +207,7 @@ await viewerPage.waitForSelector('.account .menu', { state: 'detached', timeout:
 // noise to someone who cannot", deckCards.ts:25-27). Nothing else lets a viewer in either: navigation is
 // `appState.view` mutation from the UI only, there are no URL routes, so a viewer has no route to Settings at
 // all. Asserted as absence, per #783.
-const viewerRail = await viewerPage.$$eval('.roll-rail button.rail-name', (els) => els.map((e) => e.textContent.trim()))
+const viewerRail = await placeNames(viewerPage)
 // #1134 put Log every rule on the deck behind the same `edit` gate, so
 // it is absent from a viewer's rail for the same reason.
 for (const absent of ['Settings', 'Entities', 'Log every rule']) {
@@ -256,9 +256,7 @@ const wizard = page.locator('.page.wiz')
 await wizard.waitFor({ state: 'visible', timeout: 5000 })
 // safe: waitFor above throws on timeout
 check(true, 'Run setup… opens the full-screen wizard, not the retired modal')
-const stillCurrent = await page
-  .$eval('.roll-rail button.rail-name[aria-current="page"]', (e) => e.textContent.trim())
-  .catch(() => null)
+const stillCurrent = await currentPlace(page)
 check(
   stillCurrent === 'Entities',
   `the page underneath is still the one the operator was on -- an action does not navigate (got ${JSON.stringify(stillCurrent)})`,

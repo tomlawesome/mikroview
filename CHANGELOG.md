@@ -16,6 +16,102 @@ rewritten.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-29
+
+### Added
+
+- **The map's zoom figure shows the real size, and the fit button goes back to where the map opened** (#1808). The
+  figure beside the fit button is now the map's true scale (screen pixels per map unit) in every theme and at every
+  width, so a phone shows about 28% for the whole map, not 100%. The button takes any other view to the whole map, and
+  from the whole map back to the opening view. A theme may set `openScaleMin` (beside `pane`) in its topography
+  options: at phone width, if the whole map would be drawn smaller than that, the map opens at that scale, centred on
+  the router.
+- **A theme can keep the status parts in the page's title row** (#1810). In
+  `statusInHeadQuery` it may name a media query under which the connection, the watch
+  mark and the account button are drawn there and not in the dock. Other themes
+  look and behave as before.
+- **A theme can draw the app's navigation itself** (#1802). A theme's dock is
+  now a component the app mounts once and feeds with its places, counts and
+  status; while one is supplied the app draws neither its rail nor its bottom
+  bar. **Theme authors:** this replaces the old dock object. `DockController`
+  and the `dock.tucked` layer are gone, and a theme that still gives the old
+  object gets the app's own rail and bottom bar.
+
+### Changed
+
+- **The Glass theme moves to its version 0.5.0** (#492, #1802). Words can be
+  read at every step of the Glass slider, over any background. Menus and
+  dialogs are solid, or frosted if you choose. On a phone, page titles wrap
+  instead of being cut off, the Docket's flags are cards, and the map opens at
+  a size its words can be read at.
+- **Asking for your own background picture when none is saved answers 204, not
+  404** (#1715), at `GET /api/me/background`. The browser no longer logs an
+  error for it. A script that looks for the 404 has to look for the 204.
+- **The upgrade from each of the last three releases is tested before a
+  promotion** (#1580). CI updates a filled installation of each to the new
+  image and checks that data, sign-in and settings survive.
+- **A release tag is made from a button in the pipeline** (#1564), which first
+  checks the version and that the commit is the newest on `main`.
+- **RouterOS 7.25.3 is reviewed.** Routers on it are no longer shown as newer
+  than MikroView has checked.
+
+### Fixed
+
+- **"Setup behind" now leads to a setup block** (#1846). After an upgrade the line at the top and a router's own
+  "setup behind" line sent you to Run setup…, which has no block for a router that is already enrolled. They now name
+  **Re-enrol…**, which gives the block to paste. The top line's button is **re-enrol…** when one router is behind, and
+  **show routers** otherwise. The top line also updates itself as routers catch up, with no reload. Someone who is not an
+  admin sees only "setup behind".
+- **A removed theme no longer leaves the page without colours at start-up** (#1784). If the remembered theme is no longer installed, the page starts in the default theme's colours until the app loads.
+- **A chosen line no longer drops out of its band for a refresh** (#1825). On the Fall, when many newer ports crowded the band, the chosen line's port could be left out for one refresh; it now keeps a place.
+- **With a theme that shows one scene at a time and has no dock, or whose dock fails, the account button, connection word and watch mark are back** (#1828). They are drawn once, in the title row; a dock that throws is dropped and the app's own rail or bottom bar returns.
+- **The memory control's figures no longer print over each other** (#1814).
+  With a theme that shows them larger, such as Glass, the middle figure ran
+  into what the host can spare; it now steps aside by its size as drawn.
+- **Four small faults on Topography and the docket** (#1818). The unplanned card's first line stays inside the card, and "dropped" at the router has the same outline as the other words there. On a phone each docket filter box says what it filters. A theme can colour the land beyond the river itself, with `--city-far-bank`.
+- **The map no longer asks for all its tables with every batch of log lines**
+  (#1826). While a router was busy, the count of doors from the internet could
+  stay at "reading…" for as long as lines kept arriving.
+- **Backup, restore, `-migrate-data` and account recovery run without the
+  notification and sign-in secret files** (#1823). They refused to start when
+  one was missing or open to every account, though none of them uses those
+  secrets. MikroView itself still needs the files to start.
+- **Closing the single sign-on dialog stops its request** (#1784). The browser
+  could still be sent to the sign-in provider after you closed the dialog or
+  signed out.
+- **A custom detection's name is asked for again when the first try is lost**
+  (#1784). Its flags could read "Custom detection" until a reload.
+- **A firewall rule, address-list entry or service deleted while a router
+  reports is now left out** (#1833). It arrived once more with blank counters.
+  **To get this, paste the setup block on each router again (Re-enrol… on the router gives it)**: until then a
+  router shows "setup behind", and everything else keeps working.
+- **Log every rule checks every line of an uploaded export for control
+  characters** (#1824), not only setting values, and a refusal names the line.
+  Exports as RouterOS writes them are unaffected.
+- **Two quick verdicts on one flag always end with the last one** (#1841). On a
+  slow connection the first could win, and the flag could come back.
+- **A campaign row on the Docket no longer makes the flags table wider than its
+  pane** (#1839). Up to 1300 px its verdict buttons are in the line beneath it.
+- **The Docket's flags table fits a window under about 850 px wide** (#1719).
+  Long flag names wrap; the table no longer runs off the side.
+- **A harmless rule pattern is no longer refused when the browser is slow**
+  (#1831). The half-second limit on a pattern also counted the time the
+  browser took to start the checker. That now has its own, longer limit.
+- **The Compose and from-source steps in the install guide work when followed
+  alone** (#1829). Each now makes the encryption key and a data folder that uid
+  1000 owns, and says to uncomment `environment:` together with a setting.
+- **A sign-in or change that is under way when an account is reset ends with the
+  reset** (#1843, gauntlet v0.4.13). Before, someone with the old password or a
+  stolen session, acting at that moment, could keep access or undo the reset.
+  Anyone part-way through signing in during the upgrade has to start again, once.
+- **Going back to an older copy of the data no longer locks people out**
+  (#1832). `mikroview -restore` makes MikroView forget the browsers and
+  countries it remembers, so nobody's first sign-in is held. After putting a
+  copy back by hand, run the new `mikroview -forget-browsers` once. It works
+  only if the version you go back **to** has it. For an older one, the upgrade
+  guide says how to sign in; have a recovery key from the time of the copy at
+  hand.
+
 ## [0.10.0] - 2026-12-27
 
 ### Added

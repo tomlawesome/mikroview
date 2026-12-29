@@ -54,6 +54,7 @@
 # CI artefacts of the publish jobs (#1472): build:image's saved image,
 # security:trivy-image's SBOM, publish:image's evidence. Never committed.
 /image.tar
+/upgrade-cells/
 /image.spdx.json
 /.mv-supply-chain/
 
