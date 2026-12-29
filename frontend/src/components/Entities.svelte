@@ -876,10 +876,10 @@
                      third; see fleet.ts's multihomedEcho comment). -->
                 <div class="frow dim">{multihomedEcho(d)}</div>
               {/if}
-              {#if setupEcho(d)}
+              {#if setupEcho(d, isAdmin)}
                 <!-- The same #1241 line Fleet.svelte carries: what this
                      router reports of the wizard's own logging setup. -->
-                <div class="frow dim">{setupEcho(d)}</div>
+                <div class="frow dim">{setupEcho(d, isAdmin)}</div>
               {/if}
               <!-- #1373: another action, or a built-in, still sending
                    logs here from a setup the wizard has moved past. -->
@@ -914,12 +914,12 @@
                   ? 'enrolled by the wizard; not declared in config.yaml'
                   : 'its lines are kept; it has no name until it is enrolled or declared in config.yaml'}
               </div>
-              {#if setupEcho(d)}
+              {#if setupEcho(d, isAdmin)}
                 <!-- #1241's line belongs here too: a router discovered by
                      its own push and never declared is the common case,
                      and Fleet.svelte shows this on every card. Leaving it
                      off here hid the one card most likely to need it. -->
-                <div class="frow dim">{setupEcho(d)}</div>
+                <div class="frow dim">{setupEcho(d, isAdmin)}</div>
               {/if}
               <!-- #1373: same as the registered cards above. -->
               <LoggingLeftovers leftovers={loggingLeftovers(d)} canFix={isAdmin} />

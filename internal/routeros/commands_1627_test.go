@@ -24,12 +24,12 @@ func TestPushBlockFilterRuleSendsTheRuleID1627(t *testing.T) {
 	}
 }
 
-// TestWizardVersionStaysEight1627: v0.7.0 and v0.7.1 carry 6 and dev carries
-// 7, so every router set up from either is already shown "setup behind" by 8
-// (#1627 part 1.5). Passes today.
-func TestWizardVersionStaysEight1627(t *testing.T) {
-	if WizardVersion != 8 {
-		t.Errorf("WizardVersion = %d, want 8", WizardVersion)
+// TestWizardVersionIsNine1833: 8 shipped in three releases, so the change
+// that leaves a deleted row out of the push (#1833) carries 9, which shows
+// every router set up from an 8 as "setup behind".
+func TestWizardVersionIsNine1833(t *testing.T) {
+	if WizardVersion != 9 {
+		t.Errorf("WizardVersion = %d, want 9", WizardVersion)
 	}
 }
 

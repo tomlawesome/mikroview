@@ -24,7 +24,7 @@ import (
 // Refusal texts, as the specification words them.
 const (
 	whyR1_1627 = "it has no rule list from this router yet (one arrives with each push, about every 20 minutes, and none is kept across a MikroView restart). Wait for the next push, then render again"
-	whyR2_1627 = "this router is still running an older setup block, whose push does not send each rule's id. Paste the setup block again on the router (Run setup…), wait for its next push (about 20 minutes), then render again"
+	whyR2_1627 = "this router is still running an older setup block, whose push does not send each rule's id. Paste the setup block again on the router (Re-enrol… on its card in Entities gives it), wait for its next push (about 20 minutes), then render again"
 	whyR3_1627 = "the router's last push and this export do not show the same rule at this place in the list. Export again, wait for the router's next push (about 20 minutes), then render again"
 )
 

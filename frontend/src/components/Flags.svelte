@@ -50,7 +50,7 @@
   // (`.note`/`.prior`). You write in it while you look at the flag and
   // then call it; what you wrote is carried with the verdict you chose
   // and read back in full when the flag returns.
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { flagsState, extractSourceIp, buildCampaigns, targetParts } from '../lib/flags.svelte'
   import type { Campaign } from '../lib/flags.svelte'
   import { anyBaselineWarming } from '../lib/learningShelf'
@@ -558,9 +558,17 @@
       await flagsState.judgeAndClear(f.id, verdict, note)
       delete noteDrafts[f.id]
     } catch (err) {
-      flagsState.unpin(f.id)
+      unpinIfOpen(f.id)
       reportFailure('Could not record the verdict', err)
     }
+  }
+
+  // A failed call must not unpin a row a later change (#1841) still shows
+  // as judged. Cleared with no verdict (someone else cleared it) is not
+  // judged here: that row leaves the table too.
+  function unpinIfOpen(id: string) {
+    const row = flagsState.list.find((x) => x.id === id)
+    if (!(row?.cleared && row.verdict)) flagsState.unpin(id)
   }
 
   async function callInvestigate(f: Flag) {
@@ -578,7 +586,8 @@
     error = null
     try {
       await flagsState.undoVerdict(f.id)
-      flagsState.unpin(f.id)
+      // Not if a verdict clicked after this undo is still under way.
+      unpinIfOpen(f.id)
       // Undoing the verdict discards its note (the owner's ruling), so
       // the box empties with it rather than holding words the server
       // has just dropped.
@@ -951,8 +960,26 @@
   }
 
   async function callCampaign(c: Campaign, verdict: 'expected' | 'checked' | 'resolved') {
-    for (const m of c.flags) if (!isDone(verdictKind(m))) await callVerdict(m, verdict)
+    // #1839: the campaign closes at the click, and the members are called
+    // together, so the line beneath it shows the stamp at once. The
+    // buttons that were clicked go with the call; focus moves to undo as
+    // it appears (claimFocus).
     openCampaigns = openCampaigns.filter((id) => id !== c.id)
+    if (viewportState.isNarrow) focusWanted = `cundo-${c.id}`
+    await Promise.all(c.flags.filter((m) => !isDone(verdictKind(m))).map((m) => callVerdict(m, verdict)))
+    // A failed call leaves no undo to focus: do not take the focus later.
+    await tick()
+    focusWanted = null
+  }
+
+  // The one element that should take focus as it appears (#1839), unless the
+  // operator has moved on: the clicked button is gone, so nothing holds it.
+  let focusWanted: string | null = null
+  function claimFocus(node: HTMLElement) {
+    if (node.id !== focusWanted) return
+    focusWanted = null
+    const at = document.activeElement
+    if (!at || at === document.body || node.closest('tr')?.contains(at)) node.focus()
   }
 
   async function investigateCampaign(c: Campaign) {
@@ -960,7 +987,9 @@
   }
 
   async function undoCampaign(c: Campaign) {
-    for (const m of c.flags) if (isDone(verdictKind(m))) await undoCall(m)
+    // #1839: undo goes with the line beneath; focus goes back to the caret.
+    if (viewportState.isNarrow) document.getElementById(`copen-${c.id}`)?.focus()
+    await Promise.all(c.flags.filter((m) => isDone(verdictKind(m))).map((m) => undoCall(m)))
   }
 
   // What a flag's target actually *is* varies by detector -- most are a
@@ -1702,58 +1731,18 @@
            all. Opened, each member still carries its own trio, so one
            flag can be called differently -- and then the campaign's
            stamp no longer speaks for it. -->
-      {#if done}
-        <span class="vdone">
-          {#if kind}<span class="stamp {kind}">{kind}</span>{/if}
-          <span class="by">{kind ? `all ${c.flags.length}` : 'each called'}</span>
-          <button
-            class="olink"
-            onclick={(ev) => {
-              ev.stopPropagation()
-              undoCampaign(c)
-            }}>undo</button
-          >
-        </span>
-      {:else if canEdit}
-        <span class="vrow">
-          <button
-            class="v expected"
-            title="Normal for this host, at this size — clears every flag in the campaign"
-            onclick={(ev) => {
-              ev.stopPropagation()
-              callCampaign(c, 'expected')
-            }}><i>✓</i>expected</button
-          >
-          {#if kind === 'investigate'}
-            <button
-              class="v resolved"
-              title="Dealt with — clears every flag in the campaign; if the same circumstances recur they come back"
-              onclick={(ev) => {
-                ev.stopPropagation()
-                callCampaign(c, 'resolved')
-              }}><i>✦</i>resolved</button
-            >
-          {:else}
-            <button
-              class="v checked"
-              title="Looked at, fine this time — clears every flag in the campaign"
-              onclick={(ev) => {
-                ev.stopPropagation()
-                callCampaign(c, 'checked')
-              }}><i>~</i>checked</button
-            >
-            <button
-              class="v investigate"
-              title="Of concern — records the verdict on every flag in the campaign; they stay open while you look"
-              onclick={(ev) => {
-                ev.stopPropagation()
-                investigateCampaign(c)
-              }}><i>✱</i>investigate</button
-            >
-          {/if}
-        </span>
+      {#if !viewportState.isNarrow}
+        <!-- #1839: up to 1300px the call moves to the line beneath the
+             row (below), as an ordinary row's moves to its drawer (#1150);
+             only the caret stays here. -->
+        {#if done}
+          {@render campaignStamp(c, kind)}
+        {:else if canEdit}
+          {@render campaignChips(c, kind, false)}
+        {/if}
       {/if}
       <button
+        id="copen-{c.id}"
         class="openc"
         aria-expanded={open}
         aria-label="{open ? 'Close' : 'Open'} the campaign to its {c.flags.length} flags"
@@ -1766,18 +1755,92 @@
       </button>
     </td>
   </tr>
-  {#if open}
+  {#if open || (viewportState.isNarrow && done)}
     <!-- svelte-ignore a11y_no_redundant_roles (a theme that lays rows out as blocks makes browsers drop the table semantics) -->
     <tr role="row" class="crule" style="--ft: {family.ink}">
-      <td role="cell" colspan="6"
-        >{why.rule} — <b>one campaign</b>.{#if members.length < c.flags.length}
-          Showing the {members.length === 1 ? 'one' : spellCount(members.length)} that {members.length === 1
-            ? 'matches'
-            : 'match'} the filters.{/if}{#if why.outsider}
-          {why.outsider}{/if}</td
-      >
+      <td role="cell" colspan="6">
+        {#if open}{why.rule} — <b>one campaign</b>.{#if members.length < c.flags.length}
+            Showing the {members.length === 1 ? 'one' : spellCount(members.length)} that {members.length === 1
+              ? 'matches'
+              : 'match'} the filters.{/if}{#if why.outsider}
+            {why.outsider}{/if}{/if}
+        {#if viewportState.isNarrow}
+          <!-- #1839: the campaign's verdict, as an ordinary row's lives in
+               its drawer (#1150). A called campaign closes but keeps this
+               line, so the verdict stays in words. -->
+          {#if done}
+            {@render campaignStamp(c, kind)}
+          {:else if canEdit}
+            {@render campaignChips(c, kind, true)}
+          {/if}
+        {/if}
+      </td>
     </tr>
   {/if}
+{/snippet}
+
+<!-- A campaign's verdict trio: calls every flag inside it. On the row from
+     1301px; in the line beneath it up to 1300px, where it is one named
+     group (#1839). -->
+{#snippet campaignChips(c: Campaign, kind: Verdict | null, grouped: boolean)}
+  <span
+    class="vrow"
+    role={grouped ? 'group' : undefined}
+    aria-label={grouped ? `Call all ${c.flags.length} flags in this campaign` : undefined}
+  >
+    <button
+      class="v expected"
+      title="Normal for this host, at this size — clears every flag in the campaign"
+      onclick={(ev) => {
+        ev.stopPropagation()
+        callCampaign(c, 'expected')
+      }}><i>✓</i>expected</button
+    >
+    {#if kind === 'investigate'}
+      <button
+        class="v resolved"
+        title="Dealt with — clears every flag in the campaign; if the same circumstances recur they come back"
+        onclick={(ev) => {
+          ev.stopPropagation()
+          callCampaign(c, 'resolved')
+        }}><i>✦</i>resolved</button
+      >
+    {:else}
+      <button
+        class="v checked"
+        title="Looked at, fine this time — clears every flag in the campaign"
+        onclick={(ev) => {
+          ev.stopPropagation()
+          callCampaign(c, 'checked')
+        }}><i>~</i>checked</button
+      >
+      <button
+        class="v investigate"
+        title="Of concern — records the verdict on every flag in the campaign; they stay open while you look"
+        onclick={(ev) => {
+          ev.stopPropagation()
+          investigateCampaign(c)
+        }}><i>✱</i>investigate</button
+      >
+    {/if}
+  </span>
+{/snippet}
+
+<!-- The stamp that reads for the set (`all N`) and undo for all of them. -->
+{#snippet campaignStamp(c: Campaign, kind: Verdict | null)}
+  <span class="vdone">
+    {#if kind}<span class="stamp {kind}">{kind}</span>{/if}
+    <span class="by">{kind ? `all ${c.flags.length}` : 'each called'}</span>
+    <button
+      id="cundo-{c.id}"
+      use:claimFocus
+      class="olink"
+      onclick={(ev) => {
+        ev.stopPropagation()
+        undoCampaign(c)
+      }}>undo</button
+    >
+  </span>
 {/snippet}
 
 <style>
@@ -2016,6 +2079,24 @@
     min-width: calc(54px + 36ch);
   }
 
+  /* #1719: the pin alone is 313px, and with the floors under COUNT and AGE
+     the table could not get under 767px, so in a pane narrower than that
+     (a window under about 850px) it ran off the side. Below 900px the pin
+     lets go and the label wraps, as the evidence already does; opening a
+     campaign may then shift WHERE and EVIDENCE a little, at those widths
+     only. At 900px and wider nothing here applies. */
+  @media (max-width: 899px) {
+    .ftable thead th:first-child,
+    .ftable tbody td.fmark {
+      width: auto;
+      min-width: 0;
+    }
+
+    .fmark {
+      white-space: normal;
+    }
+  }
+
   /* ============================================================
      Campaigns (#988, round 47), ported from docs/design/concepts/
      round-47/build.py's tr.camp/.tchip/.cspan/tr.mem/tr.crule onto
@@ -2039,9 +2120,9 @@
     margin-right: var(--space-2);
   }
 
-  tr.camp td.ev {
-    white-space: nowrap;
-  }
+  /* #1839: the evidence wraps, as an ordinary flag's does; it was
+     nowrap in round 47's mock-up, which made the whole table as wide as
+     the longest list of types. */
 
   /* One word per type inside, in that type's ink (decorative: the label
      is the identity), then the span. */
@@ -2110,6 +2191,18 @@
     color: var(--fg-dim);
     border-bottom: var(--stroke-1) solid var(--border);
     box-shadow: inset 3px 0 0 var(--ft);
+  }
+
+  /* #1839: the campaign's verdict, in the line beneath it up to 1300px;
+     the buttons wrap if they must. */
+  tr.crule .vrow {
+    flex-wrap: wrap;
+    margin: var(--space-6) 0 0 var(--space-12);
+  }
+
+  tr.crule .vdone {
+    white-space: normal;
+    flex-wrap: wrap;
   }
 
   tr.crule td b {

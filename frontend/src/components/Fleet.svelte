@@ -173,11 +173,11 @@
                      and where the fix is. -->
                 <div class="frow dim">{multihomedEcho(d)}</div>
               {/if}
-              {#if setupEcho(d)}
+              {#if setupEcho(d, false)}
                 <!-- The router's own report of the setup the wizard left
                      on it (#1241): this line and no more -- the fuller
                      upgrade notice is #1240's. -->
-                <div class="frow dim">{setupEcho(d)}</div>
+                <div class="frow dim">{setupEcho(d, false)}</div>
               {/if}
               <!-- #1373: what else is still sending logs here from a
                    setup this instance's wizard has moved past. The fix

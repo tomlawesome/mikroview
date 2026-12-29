@@ -39,8 +39,8 @@ const (
 	StandingCurrent Standing = "current"
 	// StandingBehind means either an older wizard version, or the
 	// current one with drift in a field that counts -- both mean the
-	// same thing to an operator (paste step 1 again), so they read the
-	// same.
+	// same thing to an operator (Re-enrol… on the router gives the
+	// setup block to paste again), so they read the same.
 	StandingBehind Standing = "behind"
 	// StandingNeverReported means this device has never sent the page:
 	// a router still running a script pasted before the page existed.

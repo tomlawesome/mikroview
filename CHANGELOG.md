@@ -37,10 +37,11 @@ rewritten.
 
 ### Changed
 
-- **The Glass theme moves to its version 0.4.0** (#492, #1802). Words can be
+- **The Glass theme moves to its version 0.5.0** (#492, #1802). Words can be
   read at every step of the Glass slider, over any background. Menus and
   dialogs are solid, or frosted if you choose. On a phone, page titles wrap
-  instead of being cut off, and the Docket's flags are cards.
+  instead of being cut off, the Docket's flags are cards, and the map opens at
+  a size its words can be read at.
 - **Asking for your own background picture when none is saved answers 204, not
   404** (#1715), at `GET /api/me/background`. The browser no longer logs an
   error for it. A script that looks for the 404 has to look for the 204.
@@ -49,9 +50,16 @@ rewritten.
   image and checks that data, sign-in and settings survive.
 - **A release tag is made from a button in the pipeline** (#1564), which first
   checks the version and that the commit is the newest on `main`.
+- **RouterOS 7.25.3 is reviewed.** Routers on it are no longer shown as newer
+  than MikroView has checked.
 
 ### Fixed
 
+- **"Setup behind" now leads to a setup block** (#1846). After an upgrade the line at the top and a router's own
+  "setup behind" line sent you to Run setup…, which has no block for a router that is already enrolled. They now name
+  **Re-enrol…**, which gives the block to paste. The top line's button is **re-enrol…** when one router is behind, and
+  **show routers** otherwise. The top line also updates itself as routers catch up, with no reload. Someone who is not an
+  admin sees only "setup behind".
 - **A removed theme no longer leaves the page without colours at start-up** (#1784). If the remembered theme is no longer installed, the page starts in the default theme's colours until the app loads.
 - **A chosen line no longer drops out of its band for a refresh** (#1825). On the Fall, when many newer ports crowded the band, the chosen line's port could be left out for one refresh; it now keeps a place.
 - **With a theme that shows one scene at a time and has no dock, or whose dock fails, the account button, connection word and watch mark are back** (#1828). They are drawn once, in the title row; a dock that throws is dropped and the app's own rail or bottom bar returns.
@@ -71,6 +79,36 @@ rewritten.
   signed out.
 - **A custom detection's name is asked for again when the first try is lost**
   (#1784). Its flags could read "Custom detection" until a reload.
+- **A firewall rule, address-list entry or service deleted while a router
+  reports is now left out** (#1833). It arrived once more with blank counters.
+  **To get this, paste the setup block on each router again (Re-enrol… on the router gives it)**: until then a
+  router shows "setup behind", and everything else keeps working.
+- **Log every rule checks every line of an uploaded export for control
+  characters** (#1824), not only setting values, and a refusal names the line.
+  Exports as RouterOS writes them are unaffected.
+- **Two quick verdicts on one flag always end with the last one** (#1841). On a
+  slow connection the first could win, and the flag could come back.
+- **A campaign row on the Docket no longer makes the flags table wider than its
+  pane** (#1839). Up to 1300 px its verdict buttons are in the line beneath it.
+- **The Docket's flags table fits a window under about 850 px wide** (#1719).
+  Long flag names wrap; the table no longer runs off the side.
+- **A harmless rule pattern is no longer refused when the browser is slow**
+  (#1831). The half-second limit on a pattern also counted the time the
+  browser took to start the checker. That now has its own, longer limit.
+- **The Compose and from-source steps in the install guide work when followed
+  alone** (#1829). Each now makes the encryption key and a data folder that uid
+  1000 owns, and says to uncomment `environment:` together with a setting.
+- **A sign-in or change that is under way when an account is reset ends with the
+  reset** (#1843, gauntlet v0.4.13). Before, someone with the old password or a
+  stolen session, acting at that moment, could keep access or undo the reset.
+  Anyone part-way through signing in during the upgrade has to start again, once.
+- **Going back to an older copy of the data no longer locks people out**
+  (#1832). `mikroview -restore` makes MikroView forget the browsers and
+  countries it remembers, so nobody's first sign-in is held. After putting a
+  copy back by hand, run the new `mikroview -forget-browsers` once. It works
+  only if the version you go back **to** has it. For an older one, the upgrade
+  guide says how to sign in; have a recovery key from the time of the copy at
+  hand.
 
 ## [0.10.0] - 2026-12-27
 
