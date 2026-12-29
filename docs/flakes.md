@@ -26,6 +26,10 @@ above still applies to them.
 
 - 2026-12-18 · 6325992d5 (feat/1765-m5-land) · pipeline 7766, `gate:scenarios 2/4` (job 92542) · the drawn background was judged to have changed when it should not have. The same job passed this scenario earlier the same day (pipeline 7763) and passed it again on the retry of this very job on the same commit (job 92548), so it is load, not the code. First sighting. The file is not named here: it names the pack, which the #1765 guard refuses in a tracked file.
 
+## The theme leg's dock scenario: "a touch elsewhere puts it away at once"
+
+- 2026-12-29 · 11cf8a308 (dev into preview MR !1509) · pipeline 8930, `gate:scenarios:pack 1/4` (job 107985) · it took 638 ms against a limit of 600. Three local runs on the same commit took 14 to 16 ms. First sighting. The file is not named here, for the reason given above.
+
 ## The theme leg's ribbons scenario: frames run while the page sits still
 
 - 2026-12-18 · 6325992d5 (feat/1765-m5-land) · pipeline 7766, `gate:scenarios 2/4` (job 92542) · `shade 10: over 10 s at rest no animation-frame callback runs -- 2 ran`: two animation frames during ten seconds of rest, where the check allows none. Passed in pipeline 7763 and again on the retry of the same job on the same commit (job 92548). Two stray frames in ten seconds on a busy host is what a shared runner looks like; a check that permits exactly zero cannot tell that from a theme that never settles. First sighting.
@@ -113,6 +117,7 @@ above still applies to them.
 ## live-sign-in-motion.mjs: the sign-in box is visible by 5.5 s after sign-out
 
 - 2026-12-27 · 0600240cd (dev into preview MR !1489) · pipeline 8679, `gate:scenarios 3/4` (job 104134) · `FAIL sign out: the sign-in screen box is visible by 5.5 s (5799 ms)`. The retry on the same commit (job 104173) had it at 4200 ms. First sighting.
+- 2026-12-29 · cac02b1f0 (batch-a into dev MR !1507) · pipeline 8925, `gate:scenarios 4/4` (job 107902) · the same check, not back at 5500 ms. The rerun on the same commit (job 107905) had it at 4182 ms. Second sighting.
 
 ## live-sign-in-motion.mjs: the 300 ms sign-out canvas check
 
