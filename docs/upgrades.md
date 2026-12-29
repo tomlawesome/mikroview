@@ -454,7 +454,9 @@ running or stopped. With Docker Compose, use
 `docker compose exec mikroview /mikroview -forget-browsers` if it is running,
 or `docker compose run --rm mikroview -forget-browsers` if it is stopped.
 
-- `mikroview -restore` does this itself, so there is nothing more to run.
+- `mikroview -restore` does this itself. There is nothing more to run, unless it
+  was stopped before its last line, `restored … store(s) from …`: then run
+  `mikroview -forget-browsers` once as well.
 - It works only if the version you are going back **to** has the command. What
   matters is not the version you are leaving. For an older version, see below.
 - Each account's first sign-in afterwards is not checked for a new browser or
