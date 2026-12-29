@@ -4301,7 +4301,10 @@
 
   /** The opening view (#1808): at phone width, if the whole map would be drawn smaller than the theme's `openScaleMin`
    * (screen px per map unit), a box at that scale centred across on the router, else the whole map. One place, used
-   * by the first open and the fit button; it follows the stage's size until the map is moved. */
+   * by the first open and the fit button; it follows the stage's size, and at zones the plan, until the map is moved.
+   *
+   * At zones the plan has its own camera, so the router stands where the plan puts it, not at the waist: it opens in
+   * the middle of the pane, or of the stage under a theme with none, clear of the slider (#1847). */
   const mapOpening = $derived.by((): Box => {
     const min = topoOptions?.openScaleMin
     const s = stageSize()
@@ -4309,7 +4312,14 @@
     if (Math.min(s.w / mapFrame.w, s.h / mapFrame.h) >= min) return mapFrame
     const w = s.w / min
     const h = s.h / min
-    return { x: WAIST.x - w / 2, y: mapFrame.y + (mapFrame.h - h) / 2, w, h }
+    // The plan's first node is the main router, known to MikroView or not (layoutGround).
+    const main = ground.nodes[0]
+    if (altitude !== ZONES || !main) return { x: WAIST.x - w / 2, y: mapFrame.y + (mapFrame.h - h) / 2, w, h }
+    // The pane's middle against the stage's, in screen px: zonesPane is in the fitted frame's units, `k` to a pixel.
+    const p = zonesPane
+    const dx = p ? (p.x + p.w / 2 - mapFrame.x - mapFrame.w / 2) / p.k : 0
+    const dy = p ? (p.y + p.h / 2 - mapFrame.y - mapFrame.h / 2) / p.k : 0
+    return { x: FX(flatCam, main.u) - dx / min - w / 2, y: FY(flatCam, main.v) - dy / min - h / 2, w, h }
   })
   const openingIsWhole = $derived(boxesEqual(mapOpening, mapFrame))
   const mapBox = $derived(mapView ?? (mapWhole ? mapFrame : mapOpening))

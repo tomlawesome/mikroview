@@ -37,10 +37,11 @@ rewritten.
 
 ### Changed
 
-- **The Glass theme moves to its version 0.4.0** (#492, #1802). Words can be
+- **The Glass theme moves to its version 0.5.0** (#492, #1802). Words can be
   read at every step of the Glass slider, over any background. Menus and
   dialogs are solid, or frosted if you choose. On a phone, page titles wrap
-  instead of being cut off, and the Docket's flags are cards.
+  instead of being cut off, the Docket's flags are cards, and the map opens at
+  a size its words can be read at.
 - **Asking for your own background picture when none is saved answers 204, not
   404** (#1715), at `GET /api/me/background`. The browser no longer logs an
   error for it. A script that looks for the 404 has to look for the 204.

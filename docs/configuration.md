@@ -462,7 +462,9 @@ without one, so the wizard is never reached keyless.
   The `chmod` lets MikroView's account open the two folders. The last
   line makes the file readable by you alone from the start
   (`umask 077`) and refuses to replace a key that is already there
-  (`set -C`).
+  (`set -C`). In a container MikroView runs as uid 1000: if yours is another
+  (`id -u` says), also run
+  `sudo chown 1000:1000 mikroview/keys/history.key`.
 
   `install.sh` makes a key for you on a fresh install, in a throwaway
   helper container so the key never touches its own command line or
@@ -1556,6 +1558,9 @@ mkdir -p mikroview/keys
 chmod 755 mikroview mikroview/keys
 (umask 077; set -C; head -c 32 /dev/urandom | base64 > mikroview/keys/history.key)
 ```
+
+In a container, if your own uid is not 1000 (`id -u` says), also run
+`sudo chown 1000:1000 mikroview/keys/history.key`, or MikroView cannot read it.
 
 MikroView finds it there (the app folder's `keys/history.key`, read from
 `/etc/mikroview` in the container), or point `history.keyFile` — or
@@ -4417,8 +4422,11 @@ machine MikroView runs on and a [recovery key](#recovery-keys):
   account's second step. Use this one for an admin who signs in through SSO
   only.
 
-A third, `mikroview -forget-browsers`, does it for every account at once and
-changes nothing else. It needs access to the machine but no recovery key:
+A third, `mikroview -forget-browsers`, does it for every account at once.
+Three things under way end with it, on any account: a second step that was started
+but not confirmed, an admin's **allow next sign-in**, and the hold on a sign-in
+that was stopped earlier. Nothing else changes.
+It needs access to the machine but no recovery key:
 everyone still signs in with their password and second step. It is for
 [going back to an older copy of the data](upgrades.md#signing-in-after-going-back).
 
