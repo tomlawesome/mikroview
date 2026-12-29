@@ -393,13 +393,23 @@ if (leg?.traits.layers?.includes('topography.boundary')) {
     await page.locator('.card[data-card="topography"] .altitude input[type="range"]').fill('1')
     await page.waitForSelector('.card[data-card="topography"] .camera', { timeout: 15000 })
     await waitForSettle(page, '.card[data-card="topography"] .camera')
+    // The other stops' words stay in the page, faded out as whole groups: wait for that fade to end.
+    await page.waitForFunction(() => {
+      const op = (sel) => Number(getComputedStyle(document.querySelector(`.card[data-card="topography"] .camera ${sel}`)).opacity)
+      return op('.svc') === 1 && op('.ground-flat') === 0 && op('.cli') === 0
+    }, null, { timeout: 5000 })
     const k = await page.evaluate(() => {
       const card = document.querySelector('.card[data-card="topography"]')
       const box = (el) => {
         const r = el.getBoundingClientRect()
         return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, w: r.width, h: r.height }
       }
-      const shown = (el) => Number(getComputedStyle(el).opacity) > 0.05 && el.getBoundingClientRect().width > 0
+      // A faded group hides its words without changing their own opacity, so every group above a word counts too.
+      const shown = (el) => {
+        if (el.getBoundingClientRect().width === 0) return false
+        for (let e = el; e && e !== card; e = e.parentElement) if (Number(getComputedStyle(e).opacity) <= 0.05) return false
+        return true
+      }
       const keyEls = [...card.querySelectorAll('.stage svg .dark-key-slip, .stage svg .dark-key-t, .stage svg .dark-key-m')].filter(shown)
       const keySet = new Set(keyEls)
       const words = [...card.querySelectorAll('.stage svg text, .stage svg .edge-plate')]
