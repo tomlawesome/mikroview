@@ -1803,7 +1803,7 @@ deliberately absent -- none of it reaches the artefact.
 _This project's own package, under a proprietary licence: not open source, and
 not redistributable on open-source terms. Its licence travels with the package._
 
-### @glass/mikroview 0.4.0 — SEE LICENSE IN LICENSE
+### @glass/mikroview 0.5.0 — SEE LICENSE IN LICENSE
 
 _This project's own package, under a proprietary licence: not open source, and
 not redistributable on open-source terms. Its licence travels with the package._
