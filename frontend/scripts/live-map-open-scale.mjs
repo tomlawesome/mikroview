@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // #1808: the map's zoom figure is the real scale, and the fit button shows the whole map. A phone-sized page
-// (390 x 844) with the default theme. Read as the reader sees it: the figure's text against the scale the
+// (390 x 844), with the default theme or the one the gate runs with. Read as the reader sees it: the figure's text against the scale the
 // browser draws the map at (the svg's screen matrix), and, after the fit button, the whole frame against the
 // stage's rectangle.
 
@@ -77,15 +77,18 @@ check(
 const mx = (opened.rect.left + opened.rect.right) / 2
 const my = (opened.rect.top + opened.rect.bottom) / 2
 await page.mouse.move(mx, my)
-// Out, then in: a theme may open the map near its largest scale, where there is no room left to zoom in.
+// Out, then in past the opening view: a theme may open the map near its largest scale, with little room left above it.
 await page.mouse.wheel(0, 400)
 await sleep(200)
 const out = await read()
 check(out.scale < opened.scale / 1.2, `the wheel zooms out (${opened.scale.toFixed(3)} -> ${out.scale.toFixed(3)})`)
-await page.mouse.wheel(0, -300)
+await page.mouse.wheel(0, -800)
 await sleep(200)
 const zoomed = await read()
-check(zoomed.scale > out.scale * 1.2, `the wheel zooms in (${out.scale.toFixed(3)} -> ${zoomed.scale.toFixed(3)})`)
+check(
+  zoomed.scale > out.scale * 1.2 && zoomed.scale > opened.scale,
+  `the wheel zooms in, closer than the opening view (${out.scale.toFixed(3)} -> ${zoomed.scale.toFixed(3)}, opened at ${opened.scale.toFixed(3)})`,
+)
 check(
   zoomed.figure === `${Math.round(zoomed.scale * 100)}%`,
   `the figure equals the real scale after zooming (${zoomed.figure} against ${(zoomed.scale * 100).toFixed(1)}%)`,
