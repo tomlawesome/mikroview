@@ -52,6 +52,8 @@ if (raised.ok) {
     const fit = await table.evaluate((t) => {
       const pane = t.closest('.flags') ?? t.parentElement
       const cut = [...t.querySelectorAll('th, td')]
+        // a heading kept only for screen readers is clipped away whole on purpose: none of it is there to be cut
+        .filter((c) => getComputedStyle(c).clipPath !== 'inset(50%)')
         .filter((c) => c.scrollWidth > c.clientWidth + 1)
         .map((c) => `${c.className || c.tagName}: ${c.scrollWidth} in ${c.clientWidth}`)
       return { table: Math.round(t.getBoundingClientRect().width), pane: pane.clientWidth, paneScroll: pane.scrollWidth, cut }
