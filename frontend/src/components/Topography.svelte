@@ -4301,7 +4301,7 @@
 
   /** The opening view (#1808): at phone width, if the whole map would be drawn smaller than the theme's `openScaleMin`
    * (screen px per map unit), a box at that scale centred across on the router, else the whole map. One place, used
-   * by the first open and the fit button; it follows the stage's size until the map is moved.
+   * by the first open and the fit button; it follows the stage's size, and at zones the plan, until the map is moved.
    *
    * At zones the plan has its own camera, so the router stands where the plan puts it, not at the waist: it opens in
    * the middle of the pane, or of the stage under a theme with none, clear of the slider (#1847). */

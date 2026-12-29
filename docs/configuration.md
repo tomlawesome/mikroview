@@ -4423,8 +4423,9 @@ machine MikroView runs on and a [recovery key](#recovery-keys):
   only.
 
 A third, `mikroview -forget-browsers`, does it for every account at once.
-Two things under way end with it, on any account: a second step that was started
-but not confirmed, and an admin's **allow next sign-in**. Nothing else changes.
+Three things under way end with it, on any account: a second step that was started
+but not confirmed, an admin's **allow next sign-in**, and the hold on a sign-in
+that was stopped earlier. Nothing else changes.
 It needs access to the machine but no recovery key:
 everyone still signs in with their password and second step. It is for
 [going back to an older copy of the data](upgrades.md#signing-in-after-going-back).
