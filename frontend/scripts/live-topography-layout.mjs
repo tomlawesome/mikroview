@@ -386,7 +386,7 @@ if (leg?.traits.layers?.includes('topography.boundary')) {
   check((await push(token, ruleTable(['bridge-guest'], [['bridge-lab', 'bridge-guest'], ['bridge-iot', 'bridge-guest'], ['bridge-lan', 'bridge-guest']]))) === 200, 'a rule table with unexercised rules into the dark lane is pushed')
   await page.reload()
   await dockOut(page)
-  await page.click('.rail-name >> text=Topography')
+  await clickPlace(page, 'Topography')
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 800 : 900 })
     await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })

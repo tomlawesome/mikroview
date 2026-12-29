@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // #1808: the map's zoom figure is the real scale, and the fit button shows the whole map. A phone-sized page
-// (390 x 844) with the default theme. Read as the reader sees it: the figure's text against the scale the
+// (390 x 844), with the default theme or the one the gate runs with. Read as the reader sees it: the figure's text against the scale the
 // browser draws the map at (the svg's screen matrix), and, after the fit button, the whole frame against the
 // stage's rectangle.
 
-import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut, clickPlace } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session({ cityView: true, viewport: { width: 1600, height: 900 } })
 
@@ -38,7 +38,7 @@ await feedAndSettle(
 )
 
 await dockOut(page)
-await page.click('.rail-name >> text=Topography')
+await clickPlace(page, 'Topography')
 const slider = page.locator('.card[data-card="topography"] .altitude input[type="range"]')
 await slider.waitFor({ timeout: 15000 })
 // Signed in and docked at desktop width (the sign-in screens assume it); then a phone.
@@ -77,10 +77,18 @@ check(
 const mx = (opened.rect.left + opened.rect.right) / 2
 const my = (opened.rect.top + opened.rect.bottom) / 2
 await page.mouse.move(mx, my)
-await page.mouse.wheel(0, -400)
+// Out, then in past the opening view: a theme may open the map near its largest scale, with little room left above it.
+await page.mouse.wheel(0, 400)
+await sleep(200)
+const out = await read()
+check(out.scale < opened.scale / 1.2, `the wheel zooms out (${opened.scale.toFixed(3)} -> ${out.scale.toFixed(3)})`)
+await page.mouse.wheel(0, -800)
 await sleep(200)
 const zoomed = await read()
-check(zoomed.scale > opened.scale * 1.2, `the wheel zooms in (${opened.scale.toFixed(3)} -> ${zoomed.scale.toFixed(3)})`)
+check(
+  zoomed.scale > out.scale * 1.2 && zoomed.scale > opened.scale,
+  `the wheel zooms in, closer than the opening view (${out.scale.toFixed(3)} -> ${zoomed.scale.toFixed(3)}, opened at ${opened.scale.toFixed(3)})`,
+)
 check(
   zoomed.figure === `${Math.round(zoomed.scale * 100)}%`,
   `the figure equals the real scale after zooming (${zoomed.figure} against ${(zoomed.scale * 100).toFixed(1)}%)`,
