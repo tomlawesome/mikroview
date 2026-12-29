@@ -5,7 +5,7 @@
 // browser draws the map at (the svg's screen matrix), and, after the fit button, the whole frame against the
 // stage's rectangle.
 
-import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut, clickPlace } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session({ cityView: true, viewport: { width: 1600, height: 900 } })
 
@@ -38,7 +38,7 @@ await feedAndSettle(
 )
 
 await dockOut(page)
-await page.click('.rail-name >> text=Topography')
+await clickPlace(page, 'Topography')
 const slider = page.locator('.card[data-card="topography"] .altitude input[type="range"]')
 await slider.waitFor({ timeout: 15000 })
 // Signed in and docked at desktop width (the sign-in screens assume it); then a phone.
@@ -77,10 +77,15 @@ check(
 const mx = (opened.rect.left + opened.rect.right) / 2
 const my = (opened.rect.top + opened.rect.bottom) / 2
 await page.mouse.move(mx, my)
-await page.mouse.wheel(0, -400)
+// Out, then in: a theme may open the map near its largest scale, where there is no room left to zoom in.
+await page.mouse.wheel(0, 400)
+await sleep(200)
+const out = await read()
+check(out.scale < opened.scale / 1.2, `the wheel zooms out (${opened.scale.toFixed(3)} -> ${out.scale.toFixed(3)})`)
+await page.mouse.wheel(0, -300)
 await sleep(200)
 const zoomed = await read()
-check(zoomed.scale > opened.scale * 1.2, `the wheel zooms in (${opened.scale.toFixed(3)} -> ${zoomed.scale.toFixed(3)})`)
+check(zoomed.scale > out.scale * 1.2, `the wheel zooms in (${out.scale.toFixed(3)} -> ${zoomed.scale.toFixed(3)})`)
 check(
   zoomed.figure === `${Math.round(zoomed.scale * 100)}%`,
   `the figure equals the real scale after zooming (${zoomed.figure} against ${(zoomed.scale * 100).toFixed(1)}%)`,
