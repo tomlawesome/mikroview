@@ -186,3 +186,7 @@ already observed.
 ## Topography.packHooks.svelte.test.ts: the first load of the theme package passes the test's 30 s limit
 
 - 2026-12-28 · 7c6ec18c6 (docs/v0110-docs-pass) · local full `npx vitest run` on a busy host · `its parts carry the three options` timed out at 30 s; 1 of 7,249 failed. The file passed alone straight after, 47 of 47 in 10 s. First sighting.
+
+## the theme's stream check: "the mouse is over the row" misses once
+
+- 2026-12-29 · 4934114d3 (dev into preview MR !1509) · pipeline 8937, `gate:scenarios:pack 3/4` (job 108246) · one hover was read as not over its row. The same job passed in pipeline 8930, three local runs passed, and the retry on the same commit (job 108252) passed. The cause is not proven. First sighting.
