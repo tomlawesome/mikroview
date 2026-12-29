@@ -26,7 +26,7 @@
 // order, and a lane an earlier scenario also pushed rules for would
 // make this scenario's reading depend on run order.
 
-import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut, clickPlace } from './live-browser.mjs'
 
 // The lane declared quiet, and a control lane that logs -- so a district
 // that never says "nothing logs here" proves the surface is actually
@@ -100,7 +100,7 @@ async function toTopography() {
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.reload()
   await dockOut(page)
-  await page.click('.rail-name >> text=Topography')
+  await clickPlace(page, 'Topography')
   await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
 }
 

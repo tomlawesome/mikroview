@@ -28,7 +28,7 @@
 // and is not disturbed) and leaves nothing behind but its syslog batch
 // and a viewer account it deletes again.
 
-import { leg, session, feedSyslog, check, responsive, done, launchBrowser, enrolFactorAndSignIn, adminPassword, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { session, feedSyslog, check, responsive, done, launchBrowser, enrolFactorAndSignIn, adminPassword, URL_BASE, REQUESTED_WITH, dockOut, hasDock, placeNames, allPlaces, currentPlaces, waitForPlace, clickPlace, navReady } from './live-browser.mjs'
 
 // landing: 'fall' -- stay on the real landing page so the landing
 // assertion below actually observes it, rather than session()'s own
@@ -38,7 +38,7 @@ const { page, consoleErrors } = await session({ landing: 'fall' })
 feedSyslog(120, 'roll-rail')
 
 // --- The deck's names, in the ratified order ------------------------------
-const names = await page.$$eval('.roll-rail .rail-name', (els) => els.map((e) => e.textContent.trim()))
+const names = await placeNames(page)
 check(
   JSON.stringify(names) ===
     JSON.stringify([
@@ -52,17 +52,14 @@ check(
       // #1134 gave Log every rule a card of its own, pushed last in
       // deckCards.ts, so the rail carries eight now.
       'Log every rule',
-      // Glass draws a ninth place of its own after the deck's eight: the
-      // `.dock-place` "Glass" button (#1692; src/themes/glass).
-      ...(leg?.traits.dock?.place ? [leg.traits.dock.place] : []),
     ]),
-  `an admin's roll rail carries the eight cards in deck order (and the pack's own place under a pack leg) -- got ${JSON.stringify(names)}`,
+  `an admin's roll rail carries the eight cards in deck order -- got ${JSON.stringify(names)}`,
 )
 
 // Absent, never disabled -- a disabled name would satisfy a presence
 // check while breaking the grammar.
-const disabled = await page.$$eval('.roll-rail .rail-name', (els) =>
-  els.filter((e) => e.disabled).map((e) => e.textContent.trim()),
+const disabled = await allPlaces(page).evaluateAll((els) =>
+  els.filter((e) => e.disabled).map((e) => (e.getAttribute('data-tip') ?? e.textContent).trim()),
 )
 check(disabled.length === 0, `no rail name is disabled -- got ${JSON.stringify(disabled)}`)
 
@@ -73,23 +70,23 @@ check(
 )
 
 // --- The fall is the landing, and the active state is single --------------
-const current = async () =>
-  (await page.$$eval('.roll-rail .rail-name[aria-current="page"]', (els) => els.map((e) => e.textContent.trim())))[0]
+const current = async () => (await currentPlaces(page))[0]
 
 check((await current()) === 'The fall', `The fall is the landing (#616) -- got ${await current()}`)
-check(
-  (await page.$$eval('.roll-rail .rail-name.on', (els) => els.length)) === 1,
-  'exactly one rail name is active at a time',
-)
+check((await currentPlaces(page)).length === 1, 'exactly one rail name is active at a time')
+// the app's own rail marks it with a class as well; a theme's dock has its own
+const ownRail = !(await hasDock(page))
+if (ownRail) {
+  check(
+    (await page.$$eval('.roll-rail .rail-name.on', (els) => els.length)) === 1,
+    'exactly one rail name wears the .on class at a time',
+  )
+}
 
 // --- Clicking a name rolls its card to centre and moves the state ---------
 await dockOut(page)
-await page.click('.roll-rail .rail-name:text-is("Stream")')
-await page.waitForFunction(
-  () => document.querySelector('.roll-rail .rail-name[aria-current="page"]')?.textContent.trim() === 'Stream',
-  null,
-  { timeout: 5000 },
-)
+await clickPlace(page, 'Stream')
+await waitForPlace(page, 'Stream')
 check((await current()) === 'Stream', 'clicking Stream moves aria-current to it')
 // The card itself must have rolled to centre -- the state moving while
 // the deck stays put is exactly the regression a snap-scroll rebuild
@@ -111,29 +108,24 @@ await page.waitForFunction(() => document.querySelectorAll('.grid .row').length 
 check(true, 'with the live table rendering real events')
 
 await dockOut(page)
-await page.click('.roll-rail .rail-name:text-is("Metrics")')
-await page.waitForFunction(
-  () => document.querySelector('.roll-rail .rail-name[aria-current="page"]')?.textContent.trim() === 'Metrics',
-  null,
-  { timeout: 5000 },
-)
+await clickPlace(page, 'Metrics')
+await waitForPlace(page, 'Metrics')
 check((await current()) === 'Metrics', 'clicking Metrics moves aria-current to it')
-check(
-  (await page.$$eval('.roll-rail .rail-name.on', (els) => els.length)) === 1,
-  'still exactly one active name after switching',
-)
-check(
-  await page.$eval('.roll-rail .rail-name.on', (el) => el.getAttribute('aria-current') === 'page'),
-  'the .on class and aria-current="page" agree on which name is active',
-)
+check((await currentPlaces(page)).length === 1, 'still exactly one active name after switching')
+if (ownRail) {
+  check(
+    (await page.$$eval('.roll-rail .rail-name.on', (els) => els.length)) === 1,
+    'still exactly one .on name after switching',
+  )
+  check(
+    await page.$eval('.roll-rail .rail-name.on', (el) => el.getAttribute('aria-current') === 'page'),
+    'the .on class and aria-current="page" agree on which name is active',
+  )
+}
 
 await dockOut(page)
-await page.click('.roll-rail .rail-name:text-is("Stream")')
-await page.waitForFunction(
-  () => document.querySelector('.roll-rail .rail-name[aria-current="page"]')?.textContent.trim() === 'Stream',
-  null,
-  { timeout: 5000 },
-)
+await clickPlace(page, 'Stream')
+await waitForPlace(page, 'Stream')
 check((await current()) === 'Stream', 'and back to Stream')
 
 // --- The skip-link is real, and first -------------------------------------
@@ -152,7 +144,7 @@ const skipCtx = await skipBrowser.newContext({ ignoreHTTPSErrors: true })
 await skipCtx.addCookies(await page.context().cookies())
 const freshPage = await skipCtx.newPage()
 await freshPage.goto(process.env.MV_URL, { waitUntil: 'networkidle' })
-await freshPage.waitForSelector('.roll-rail .rail-name', { timeout: 10000 })
+await navReady(freshPage, { timeout: 10000 })
 await freshPage.keyboard.press('Tab')
 const focused = await freshPage.evaluate(() => {
   const el = document.activeElement
@@ -192,9 +184,7 @@ await viewerPage.click('button[type="submit"]')
 // #1335: a fresh account holds no second factor at all, so the forced-
 // enrolment door sits between the password step and the app itself.
 await enrolFactorAndSignIn(viewerPage, VIEWER_PASS)
-await viewerPage.waitForSelector('.roll-rail .rail-name', { timeout: 15000 })
-
-const viewerNames = await viewerPage.$$eval('.roll-rail .rail-name', (els) => els.map((e) => e.textContent.trim()))
+const viewerNames = await placeNames(viewerPage)
 check(
   JSON.stringify(viewerNames) ===
     JSON.stringify(['The fall', 'Topography', 'Metrics', 'Stream', 'The docket', 'Fleet']),

@@ -139,8 +139,8 @@ func TestAccountBackgroundEachAccountIsItsOwnSealedFile(t *testing.T) {
 	g.w.rebind(t, restarted)
 	bc, r := g.w.signIn(t, g.bob, g.bob.recovery(t))
 	wantStatus(t, "bob signs in", r, 200)
-	if r := acctGet(t, bc); r.Status != 404 {
-		t.Errorf("admin's record under bob's name: bob's GET = %d, want 404 (damaged: it is bound to its own key)", r.Status)
+	if r := acctGet(t, bc); r.Status != 204 {
+		t.Errorf("admin's record under bob's name: bob's GET = %d, want 204 (damaged: it is bound to its own key)", r.Status)
 	}
 	if r := acctGet(t, g.w.c); r.Status != 200 || !bytes.Equal(r.Body, a.Body) {
 		t.Errorf("admin's own image after that: %d", r.Status)
@@ -248,8 +248,8 @@ func TestAccountBackgroundEachAccountIsItsOwnStoreBlobRowOnPostgres(t *testing.T
 
 // ---- a damaged record --------------------------------------------------------------
 
-// Corrupt record: 404, logged once, left on disk, server still starts.
-func TestAccountBackgroundACorruptRecordIs404LoggedOnceAndLeftOnDisk(t *testing.T) {
+// Corrupt record: 204, logged once, left on disk, server still starts.
+func TestAccountBackgroundACorruptRecordIs204LoggedOnceAndLeftOnDisk(t *testing.T) {
 	t.Parallel()
 	g := newAcctWorld(t, Opts{})
 	adminID := g.userID(t, "mv-admin")
@@ -272,8 +272,8 @@ func TestAccountBackgroundACorruptRecordIs404LoggedOnceAndLeftOnDisk(t *testing.
 
 	for i := 0; i < 3; i++ {
 		r := acctGet(t, g.w.c)
-		if r.Status != 404 {
-			t.Errorf("GET of a corrupt record (try %d) = %d, want 404", i, r.Status)
+		if r.Status != 204 {
+			t.Errorf("GET of a corrupt record (try %d) = %d, want 204", i, r.Status)
 		}
 	}
 	if r := acctGet(t, bc); r.Status != 200 || !bytes.Equal(r.Body, bobBefore.Body) {
@@ -571,7 +571,7 @@ func TestAccountBackgroundAdmissionTwoThenBusyAndOneUploadPerAccount(t *testing.
 		t.Errorf("after the held uploads ended, the admin's upload = %s", r)
 	}
 	// And an upload that was never admitted left nothing behind.
-	if r := acctGet(t, g.bc); r.Status != 404 {
+	if r := acctGet(t, g.bc); r.Status != 204 {
 		t.Errorf("bob's held, abandoned upload left an image: GET = %d", r.Status)
 	}
 }
@@ -780,8 +780,8 @@ func TestAccountBackgroundBackupSkipsADamagedImageWithAWarning(t *testing.T) {
 	}
 	bc, r := w.signIn(t, g.bob, g.bob.recovery(t))
 	wantStatus(t, "bob signs in", r, 200)
-	if got := acctGet(t, bc); got.Status != 404 {
-		t.Errorf("bob's skipped image after the restore: GET = %d, want 404", got.Status)
+	if got := acctGet(t, bc); got.Status != 204 {
+		t.Errorf("bob's skipped image after the restore: GET = %d, want 204", got.Status)
 	}
 }
 

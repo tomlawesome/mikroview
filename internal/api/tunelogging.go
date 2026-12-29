@@ -323,14 +323,19 @@ func noPrefixCodeReason(ex *export.Export, selected []int, prefixFor export.LogP
 // writeTuneLoggingRejection answers a *export.SecretFieldError with the
 // contract's 400 {"rejected":{"reason":...}} shape (application/json, the
 // one documented JSON refusal on this route; the frontend reads it as
-// text); any other error -- including a *export.ControlCharError --
-// falls back to a plain 400.
+// text); any other error is a plain 400. A *export.ControlCharError's names
+// the line only (#1824): its Key is text from the file, so it stays out.
 func writeTuneLoggingRejection(w http.ResponseWriter, err error) {
 	var secretErr *export.SecretFieldError
 	if errors.As(err, &secretErr) {
 		writeJSON(w, http.StatusBadRequest, map[string]tuneLoggingRejectReason{
 			"rejected": {Reason: secretErr.Error()},
 		})
+		return
+	}
+	var ctrlErr *export.ControlCharError
+	if errors.As(err, &ctrlErr) {
+		writeProblem(w, http.StatusBadRequest, fmt.Sprintf("invalid export: line %d has a control character", ctrlErr.Line))
 		return
 	}
 	writeProblem(w, http.StatusBadRequest, "invalid export")
@@ -496,7 +501,7 @@ func matcherFor(r export.Rule, m matchIndex) (matcher, why string) {
 	case !m.havePushed:
 		return "", "it has no rule list from this router yet (one arrives with each push, about every 20 minutes, and none is kept across a MikroView restart). Wait for the next push, then render again"
 	case !m.idsKnown:
-		return "", "this router is still running an older setup block, whose push does not send each rule's id. Paste the setup block again on the router (Run setup…), wait for its next push (about 20 minutes), then render again"
+		return "", "this router is still running an older setup block, whose push does not send each rule's id. Paste the setup block again on the router (Re-enrol… on its card in Entities gives it), wait for its next push (about 20 minutes), then render again"
 	case !m.sameCount || r.Index < 0 || r.Index >= len(m.rows) || !sameRule(r, m.rows[r.Index]):
 		return "", "the router's last push and this export do not show the same rule at this place in the list. Export again, wait for the router's next push (about 20 minutes), then render again"
 	}

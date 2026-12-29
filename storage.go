@@ -94,7 +94,7 @@ func openStorage(ctx context.Context, cfg config.Config) (*storage, error) {
 	// storage-touching CLI command goes through (run(), -backup/-restore,
 	// -recover-admin-account and friends).
 	//
-	// The server, setup-only mode and the four commands that open the
+	// The server, setup-only mode and the five commands that open the
 	// account stores refuse to go on without a key before they get here
 	// (requireKey, #1202 ruling 2), so the no-key branch below is reached
 	// only by the commands that never touch those stores through it:
@@ -453,7 +453,7 @@ func (s *storage) recordPostgresAdoption() error {
 
 // requireKey is the no-key refusal (#1202, rulings 2 and 12), made
 // before anything touches the data directory: the server, setup-only
-// mode and the four commands that open the account stores all call it
+// mode and the five commands that open the account stores all call it
 // first, and all say the same thing (config.KeyRequired, CFG-0083). ok is
 // false when it refused; it has logged why on log.
 func requireKey(log *slog.Logger, cfg config.Config, what string) bool {

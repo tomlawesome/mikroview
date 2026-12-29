@@ -92,6 +92,8 @@ scenarios() {
       *live-browser.mjs) continue ;;
       # #1764: the helpers a pack's scenarios import (MV_LIVE_KIT), not a scenario.
       *live-kit.mjs) continue ;;
+      # #1837: the dock helpers live-browser.mjs re-exports, not a scenario.
+      *live-dock.mjs) continue ;;
       # Needs a real RouterOS CHR booted alongside the instance, which the
       # plain targets do not stand up. Run by `make live-routeros-container`.
       *live-routeros-real.mjs) continue ;;
@@ -219,9 +221,15 @@ fi
 # `live-before-*` pair, which asserts nothing has been pushed yet, keeps
 # sorting first in the first slice, where nothing ahead of it pushes.
 #
-# The cut points are chosen by count, so the slices differ by at most one
-# family. Time per scenario is printed below (`-- <scenario> Ns`) so the
-# balance can be read off a run rather than guessed at.
+# An installed pack's family is the first two words (`glass-fall`,
+# `glass-stream`): every scenario of a pack shares the first, so by that word
+# alone a pack could never be cut (ai/glass#23, #1840).
+#
+# The cut points are chosen by expected time: a pack's scenario counts as
+# PACK_WEIGHT of the app's. In pipeline 8763 it took 150 s on average against
+# 37 s, and by count alone 34 of them landed in one slice and ran out of its
+# 50 minutes (#1840). Time per scenario is printed below (`-- <scenario> Ns`),
+# so the balance can be read off a run rather than guessed at.
 #
 # Validated here, at top level, not inside plan(): plan() runs in a command
 # substitution below, where an exit would only empty the list and let the
@@ -235,24 +243,32 @@ if [ -n "${MV_SHARD:-}" ]; then
     echo "run-scenarios: MV_SHARD index exceeds the shard count: '$MV_SHARD'" >&2; exit 2
   fi
 fi
+PACK_WEIGHT=4
 plan() {
   if [ -z "${MV_SHARD:-}" ]; then
     scenarios
     return
   fi
-  scenarios | awk -v i="${MV_SHARD%/*}" -v n="${MV_SHARD#*/}" '
+  scenarios | awk -v i="${MV_SHARD%/*}" -v n="${MV_SHARD#*/}" -v heavy="$PACK_WEIGHT" '
     {
+      pack = $0 !~ /^frontend\/scripts\//
       family = $0
       sub(/^.*\/live-/, "", family)
-      sub(/[-.].*$/, "", family)
+      sub(/\.mjs$/, "", family)
+      words = split(family, word, /[-.]/)
+      family = word[1]
+      if (pack) family = "pack " family (words > 1 ? "-" word[2] : "")
       fam[NR] = family; file[NR] = $0
+      weight[NR] = pack ? heavy : 1
+      total += weight[NR]
     }
     END {
       k = 1
       for (r = 1; r <= NR; r++) {
         # Move to the next slice at a family boundary once this one holds
-        # its share: slice k ends when k*NR/n scenarios have been dealt.
-        if (k < n && r - 1 >= k * NR / n && fam[r] != fam[r - 1]) k++
+        # its share: slice k ends when k/n of the whole weight has been dealt.
+        if (k < n && dealt >= k * total / n && fam[r] != fam[r - 1]) k++
+        dealt += weight[r]
         if (k == i) print file[r]
       }
     }'

@@ -33,7 +33,7 @@
 //     live-city-stops and live-city-walls all declare with this same
 //     range and name, and no sixth lane is ever created.
 
-import { session, check, done, feedRaw, waitForFlag, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { session, check, done, feedRaw, waitForFlag, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut, clickPlace } from './live-browser.mjs'
 
 // The lane is shared with this file's neighbours on purpose (see the
 // header); the address is not -- it is used by no other scenario, so
@@ -95,7 +95,7 @@ check(raised.ok, raised.message)
 async function toStreetStop() {
   await page.setViewportSize({ width: 1600, height: 900 })
   await dockOut(page)
-  await page.click('.rail-name >> text=Topography')
+  await clickPlace(page, 'Topography')
   await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
   await page.locator('.card[data-card="topography"] .altitude input[type="range"]').fill('6') // street
 }

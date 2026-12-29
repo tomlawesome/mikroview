@@ -16,7 +16,7 @@
 openapi: 3.1.0
 info:
   title: MikroView API
-  version: 0.10.0
+  version: 0.11.0
   summary: HTTP API of the MikroView firewall-log interrogation helper.
   description: |-
     The web interface and the server ship in one binary, so the API carries no
@@ -572,7 +572,10 @@ paths:
         `login_failed`, `link_session_changed`, `link_identity_taken`,
         `link_failed`, `refused` (every credential right, and the unusual sign-in
         policy refused it, or held it for a code past the account's confirmation-
-        code budget, #55, #84). A sign-in held for a confirmation code (#55) instead
+        code budget, #55, #84). `link_session_changed` also means that the session
+        which asked for the link was ended before the answer: no session is given,
+        and no link is made unless the end came just after it was saved. A sign-in
+        held for a confirmation code (#55) instead
         redirects to the application's sign-in page (`/` in MikroView) with `?confirm=1` and sets the confirm
         cookie, no session cookie; the frontend asks for the code and posts it to
         `POST /api/auth/login/confirm`. One held for a passkey (#65) redirects with
@@ -3349,16 +3352,14 @@ paths:
           description: The stored image, re-encoded by the server.
           content:
             image/jpeg: {schema: {type: string, format: binary}}
+        '204':
+          description: No image, or the stored one is damaged and is not served. The answer has no body.
         '304':
           description: Not modified; the If-None-Match tag is the current one.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '404':
-          description: No image, or the stored one is damaged and is not served.
-          content:
-            application/problem+json: {schema: {$ref: '#/components/schemas/ProblemDetails'}}
         '503':
           description: The image cannot be read right now (Retry-After 5), or this server could not open its image store at start, which lasts until a restart (Retry-After 60).
           content:

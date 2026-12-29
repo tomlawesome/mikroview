@@ -23,7 +23,7 @@
 // pair the city-wide wall escalates, the same wording and the same code
 // path either way.
 
-import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut, clickPlace } from './live-browser.mjs'
 
 // The one host that sends the unplanned, no-rule-label traffic below --
 // its own IP, not shared with any of the accepted-traffic hosts, so
@@ -51,7 +51,7 @@ async function toDistrictStop() {
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.reload()
   await dockOut(page)
-  await page.click('.rail-name >> text=Topography')
+  await clickPlace(page, 'Topography')
   await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
   const slider = page.locator('.card[data-card="topography"] .altitude input[type="range"]')
   await slider.fill('5') // the district stop; the seven-stop axis is clients 0 .. street 6 (#869)

@@ -10,15 +10,15 @@ import type { Component } from 'svelte'
 import type { BandView, FlagMark, SpanId } from '../lib/fallModel.svelte'
 import type { MetricsHour, MinuteReading } from '../lib/metricsSeries'
 import type { ClientEvent } from '../lib/types'
-import type { DockController, HostPlace, HostRowDot, TopographyOptions } from './pack'
+import type { DockPartProps, HostPlace, HostRowDot, TopographyOptions } from './pack'
 
 /**
  * The scene layers a theme may replace. The fall's ground is the first; its rig (#1697 step 12b) the second; its head
  * (#1727: the bar, the overview strip and the range) the third. Metrics' seismograph (#1749) the fourth.
- * #1764 (contract section 3): the top dock's mark, the scene bar's mark, a router card's rate and Topography's eight.
+ * #1764 (contract section 3): the scene bar's mark, a router card's rate and Topography's eight.
  */
 // (one line: fallRig.layer.svelte.test.ts reads the declaration's line)
-export type LayerId = 'fall.ground' | 'fall.rig' | 'fall.head' | 'metrics.seismograph' | 'dock.tucked' | 'bar.mark' | 'device.rate' | 'topography.defs' | 'topography.rib' | 'topography.boundary' | 'topography.lane' | 'topography.door' | 'topography.card' | 'topography.router' | 'topography.host'
+export type LayerId = 'fall.ground' | 'fall.rig' | 'fall.head' | 'metrics.seismograph' | 'bar.mark' | 'device.rate' | 'topography.defs' | 'topography.rib' | 'topography.boundary' | 'topography.lane' | 'topography.door' | 'topography.card' | 'topography.router' | 'topography.host'
 
 /** What the fall's rig may do: each opens Stream filtered, as the app's own rig does, or chooses a line. */
 export interface FallRigActions {
@@ -125,7 +125,6 @@ export interface LayerProps {
   'fall.head': FallHeadProps
   'metrics.seismograph': MetricsSeismographProps
   // #1764 (contract section 3): drawn by chunks 2 to 4; declared here so they do not collide in this file
-  'dock.tucked': Record<string, never>
   'bar.mark': Record<string, never>
   /** Events a second; null when the router is not live. */
   'device.rate': { rate: number | null }
@@ -160,12 +159,10 @@ export interface ThemeParts {
    * scene still falls back to the sheet on a phone or where the table would be left under 560 px.
    */
   lineDetail?: 'aside'
-  /**
-   * #1700 (round 83 B): the dock shrinks to a blob when it is not in use, and ends with the theme's own place: a
-   * button named `place.name` that opens the theme's pane, the element with id `place.pane` (mounted by `overlay`).
-   * #1764: a controller (contract section 3), which the deck and the bottom bar drive. Absent: the dock stays as it is.
-   */
-  dock?: DockController
+  /** ai/mikroview#1802: the theme's own dock, drawn by ThemeDock.svelte in place of the rail and the bottom bar. */
+  dock?: Component<DockPartProps>
+  /** #1810: with a dock, a media query under which the status parts ride in the title row and the dock is not handed them. */
+  statusInHeadQuery?: string
   /**
    * #1747 (round 86): 'one' shows one scene at a time: the deck mounts only the current card, in `[data-scene]`, with
    * no rolling between cards, and the dock is the way between scenes; the scene's own bar gives way to its title row,

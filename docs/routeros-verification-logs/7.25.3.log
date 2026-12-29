@@ -1,0 +1,55 @@
+# RouterOS 7.25.3 on CHR, exercised 2026-12-27 (UTC)
+
+== :do { /tool fetch url="https://203.0.113.10:8443/ca.crt" check-certificate=no dst-path=mikroview-ca.crt } on-error={ :error "MikroView setup stopped: this router could not fetch the MikroView certificate from https://203.0.113.10:8443/ca.crt. Check the router can reach 203.0.113.10:8443, then paste the block again." }
+== :do { /tool fetch url="https://203.0.113.10:8443/ca.crt" check-certificate=no dst-path=mikroview-ca.crt } on-error={ :error "MikroView setup stopped: this router could not fetch the MikroView certificate from https://203.0.113.10:8443/ca.crt. Check the router can reach 203.0.113.10:8443, then paste the block again." }
+:do { /tool fetch url="https://203.0.113.10:8443/ca.crt" check-certificate=no dst-path=mikroview-ca.crt } on-error={ :error "MikroView setup stopped: this router could not fetch the Mikr
+oView certificate from https://203.0.113.10:8443/ca.crt. Check the router can reach 203.0.113.10:8443, then paste the block again." }
+  status: connecting
+  status: connecting
+-- [written to "console-dump.txt"]  status: connecting
+-- [written to "console-dump.txt"]  status: connecting
+  status: connecting
+-- [written to "console-dump.txt"]  status: connecting
+-- [written to "console-dump.txt"]  status: connecting
+-- [written to "console-dump.txt"]  status: connecting
+  status: connecting
+-- [written to "console-dump.txt"]  status: connecting
+-- [written to "console-dump.txt"]      status: failed
+  downloaded: 0KiB  
+MikroView setup stopped: this router could not fetch the MikroView certificate from https://203.0.113.10:8443/ca.crt. Check the router can reach 203.0.113.10:8443, then paste the block again.
+[admin@CHR] >
+== /certificate import file-name=mikroview-ca.crt passphrase=""
+== /certificate import file-name=mikroview-ca.crt passphrase=""
+/certificate import file-name=mikroview-ca.crt passphrase=""
+input does not match any value of file-name
+[admin@CHR] >
+== :if ([:len [/system logging action find name=mikroview]] = 0) do={ /system logging action add name=mikroview target=remote remote=203.0.113.10 remote-port=6514 src-address=0.0.0.0 remote-protocol=tls remote-log-format=syslog check-certificate=yes } else={ /system logging action set [find name=mikroview] target=remote remote=203.0.113.10 remote-port=6514 src-address=0.0.0.0 remote-protocol=tls remote-log-format=syslog check-certificate=yes }
+== :if ([:len [/system logging action find name=mikroview]] = 0) do={ /system logging action add name=mikroview target=remote remote=203.0.113.10 remote-port=6514 src-address=0.0.0.0 remote-protocol=tls remote-log-format=syslog check-certificate=yes } else={ /system logging action set [find name=mikroview] target=remote remote=203.0.113.10 remote-port=6514 src-address=0.0.0.0 remote-protocol=tls remote-log-format=syslog check-certificate=yes }
+:if ([:len [/system logging action find name=mikroview]] = 0) do={ /system logging action add name=mikroview target=remote remote=203.0.113.10 remote-port=6514 src-address=0.0.0.0 remote
+-protocol=tls remote-log-format=syslog check-certificate=yes } else={ /system logging action set [find name=mikroview] target=remote remote=203.0.113.10 remote-port=6514 src-address=0.0.0.0 remote-pro
+tocol=tls remote-log-format=syslog check-certificate=yes }
+[admin@CHR] >
+== :if ([:len [/system logging find action=mikroview]] = 0) do={ /system logging add topics=firewall,info action=mikroview }
+== :if ([:len [/system logging find action=mikroview]] = 0) do={ /system logging add topics=firewall,info action=mikroview }
+:if ([:len [/system logging find action=mikroview]] = 0) do={ /system logging add topics=firewall,info action=mikroview }
+[admin@CHR] >
+== /ip firewall filter set [find where !dynamic action=drop] log=yes log-prefix="D|drop|"
+== /ip firewall filter set [find where !dynamic action=drop] log=yes log-prefix="D|drop|"
+/ip firewall filter set [find where !dynamic action=drop] log=yes log-prefix="D|drop|"
+[admin@CHR] >
+== /ip firewall filter set [find where !dynamic action=reject] log=yes log-prefix="R|reject|"
+== /ip firewall filter set [find where !dynamic action=reject] log=yes log-prefix="R|reject|"
+/ip firewall filter set [find where !dynamic action=reject] log=yes log-prefix="R|reject|"
+[admin@CHR] >
+== /ip firewall filter set [find where !dynamic and action=accept and !(connection-state~"established") and !(connection-state~"related")] log=yes log-prefix="A|accept|"
+== /ip firewall filter set [find where !dynamic and action=accept and !(connection-state~"established") and !(connection-state~"related")] log=yes log-prefix="A|accept|"
+/ip firewall filter set [find where !dynamic and action=accept and !(connection-state~"established") and !(connection-state~"related")] log=yes log-prefix="A|accept|"
+[admin@CHR] >
+== /ip firewall filter set [find where !dynamic and action=accept and connection-state~"established"] log=no log-prefix=""
+== /ip firewall filter set [find where !dynamic and action=accept and connection-state~"established"] log=no log-prefix=""
+/ip firewall filter set [find where !dynamic and action=accept and connection-state~"established"] log=no log-prefix=""
+[admin@CHR] >
+== /ip firewall filter set [find where !dynamic and action=accept and connection-state~"related"] log=no log-prefix=""
+== /ip firewall filter set [find where !dynamic and action=accept and connection-state~"related"] log=no log-prefix=""
+/ip firewall filter set [find where !dynamic and action=accept and connection-state~"related"] log=no log-prefix=""
+[admin@CHR] >

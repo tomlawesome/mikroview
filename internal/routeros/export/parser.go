@@ -218,22 +218,27 @@ func (e *SecretFieldError) Error() string {
 	return fmt.Sprintf("export: line %d sets %q, which /export hide-sensitive is documented to omit -- re-export with hide-sensitive", e.Line, e.Key)
 }
 
-// ControlCharError reports that Parse found a control character inside
-// an attribute value. RouterOS writes those escaped (`\n`, `\0A`), which
-// is accepted, so a raw one means the text is not an export as the
-// router wrote it. Key and Line (the source's 1-based line number) name
-// where.
+// ControlCharError reports that Parse found a raw control character.
+// RouterOS writes those escaped (`\n`, `\0A`), which is accepted, so a raw
+// one means the text is not an export as the router wrote it. Line is the
+// 1-based number of the statement's first physical line. Key is the name of
+// the key=value word it is in, on either side of the "=", as written (so it
+// can hold the character itself: print it with %q); it is empty anywhere
+// else.
 type ControlCharError struct {
 	Key  string
 	Line int
 }
 
 func (e *ControlCharError) Error() string {
-	return fmt.Sprintf("export: line %d has a control character in %q's value", e.Line, e.Key)
+	if e.Key == "" {
+		return fmt.Sprintf("export: line %d has a control character", e.Line)
+	}
+	return fmt.Sprintf("export: line %d has a control character in the %q setting", e.Line, e.Key)
 }
 
-// isControlRune reports whether r is a control character no attribute
-// value may carry: the C0 set (0x00-0x1F) and DEL (0x7F), C1 (0x80-0x9F,
+// isControlRune reports whether r is a control character no word of an
+// export may carry: the C0 set (0x00-0x1F) and DEL (0x7F), C1 (0x80-0x9F,
 // e.g. NEL) -- a terminal can act on all of these the same way it acts
 // on CR/LF -- and the Unicode line and paragraph separators U+2028 and
 // U+2029, which split a line without being either.
@@ -247,7 +252,9 @@ var versionPattern = regexp.MustCompile(`by RouterOS (\S+)`)
 
 // Parse reads text as a RouterOS `/export hide-sensitive` and returns
 // the decoded Export, or a *SecretFieldError if a key on the documented
-// list carries a value (see secretKeys).
+// list carries a value (see secretKeys), or a *ControlCharError if any
+// line holds a raw control character (see scanForControlChars and
+// lineHasControlChar).
 //
 // Every line is kept verbatim in the returned Export.Lines; only
 // /ip firewall filter's add lines (in either the space-separated
@@ -264,11 +271,11 @@ func Parse(text string) (*Export, error) {
 	for i := 0; i < len(lines); {
 		trimmed := strings.TrimSpace(strings.TrimRight(lines[i], "\r"))
 
-		if trimmed == "" {
-			i++
-			continue
-		}
-		if strings.HasPrefix(trimmed, "#") {
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			// Checked untrimmed: TrimSpace drops some control characters.
+			if lineHasControlChar(lines[i]) {
+				return nil, &ControlCharError{Line: i + 1}
+			}
 			if e.Version == "" {
 				if m := versionPattern.FindStringSubmatch(trimmed); m != nil {
 					e.Version = m[1]
@@ -280,16 +287,24 @@ func Parse(text string) (*Export, error) {
 
 		logical, lastLine := joinContinuation(lines, i)
 		toks := tokenize(logical)
-		if len(toks) == 0 {
-			i = lastLine + 1
-			continue
-		}
 
 		if err := scanForSecrets(toks, i+1); err != nil {
 			return nil, err
 		}
 		if err := scanForControlChars(toks, i+1); err != nil {
 			return nil, err
+		}
+		// joinContinuation drops every CR at a physical line's end, so the
+		// words cannot show one beyond the CRLF's own. Checked before the
+		// no-words case below: a lone "\" and a blank line join to nothing.
+		for _, l := range lines[i : lastLine+1] {
+			if lineHasControlChar(l) {
+				return nil, &ControlCharError{Line: i + 1}
+			}
+		}
+		if len(toks) == 0 {
+			i = lastLine + 1
+			continue
 		}
 
 		if strings.HasPrefix(toks[0], "/") {
@@ -362,26 +377,32 @@ func scanForSecrets(toks []string, line int) error {
 	return nil
 }
 
-// scanForControlChars checks every key=value token's value, as written,
-// for a raw control character (isControlRune), refusing the whole parse
-// on the first hit. An escaped one is data: a script's source="..." is
-// full of \r\n (#1628).
-// This is the one place every attribute value passes through in
-// Parse's main loop, so it covers every section's add lines, not only
-// /ip firewall filter's.
+// scanForControlChars checks every word, as written, for a raw control
+// character (isControlRune), refusing the whole parse on the first hit:
+// verbs, section headers, bare and quoted words, and both sides of a
+// key=value word, in every section (#1824). A tab between words is not in
+// one, so it passes; a tab inside quotes does not. An escaped character is
+// data: a script's source="..." is full of \r\n (#1628).
 func scanForControlChars(toks []string, line int) error {
 	for _, t := range toks {
-		key, raw, ok := strings.Cut(t, "=")
-		if !ok {
+		if !strings.ContainsFunc(t, isControlRune) {
 			continue
 		}
-		for _, r := range raw {
-			if isControlRune(r) {
-				return &ControlCharError{Key: key, Line: line}
-			}
+		key, _, ok := strings.Cut(t, "=")
+		if !ok || strings.Contains(key, `"`) {
+			key = "" // a bare word, or a quoted one with "=" in its text
 		}
+		return &ControlCharError{Key: key, Line: line}
 	}
 	return nil
+}
+
+// lineHasControlChar reports whether a physical line holds a raw control
+// character other than a tab or the one CR a CRLF line end leaves.
+func lineHasControlChar(line string) bool {
+	return strings.ContainsFunc(strings.TrimSuffix(line, "\r"), func(r rune) bool {
+		return r != '\t' && isControlRune(r)
+	})
 }
 
 // parseRule decodes one add line's words (with "add" itself already

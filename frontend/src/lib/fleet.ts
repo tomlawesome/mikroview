@@ -10,7 +10,7 @@
 // "fleet" (round 23's verdict) -- this module is the "internal
 // code/state" the record allows to keep the name.
 import { wholeDaysSince } from './format'
-import { prose, TITLES } from './setupsteps'
+import { prose, SETUP_BLOCK, TITLES } from './setupsteps'
 import type { ClientEvent, Device, LoggingLeftover, UnattributedSource } from './types'
 
 export const RECENT_WINDOW_MS = 5 * 60 * 1000
@@ -115,23 +115,25 @@ export function multihomedEcho(d: Device): string | null {
   )
 }
 
-// setupEcho (#1241) is the one line a router card carries about its own
+// setupEcho (#1241, words #1846) is the one line a router card carries about its own
 // setup: the router reports what the wizard left on it, and mikroview
 // compares that against what the current wizard would leave. Behind
-// names the remedy, because the remedy is the same one every time --
-// paste the certificate step again, which updates what is already there
-// in place. Named rather than numbered, for the reason above.
+// names the remedy for an admin (canFix), because the remedy is the same
+// one every time -- Re-enrol… on this card gives the setup block to paste
+// again (#1846), which updates what is already there in place. Anyone
+// else has no Re-enrol…, so they get the bare fact.
 // Never reported is the router still running a script pasted before it
 // said anything at all.
 //
 // Deliberately this line and no more: the fuller upgrade notice is
 // #1240's, and a card is not the place to explain an upgrade.
-export function setupEcho(d: Device): string | null {
+export function setupEcho(d: Device, canFix: boolean): string | null {
+  const fix = canFix ? ` · Re-enrol… gives ${SETUP_BLOCK} to paste again` : ''
   switch (d.setup?.standing) {
     case 'behind':
-      return `setup behind · paste ${TITLES.ca} again`
+      return `setup behind${fix}`
     case 'never reported':
-      return 'setup never reported'
+      return `setup never reported${fix}`
     default:
       return null
   }

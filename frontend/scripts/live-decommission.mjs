@@ -19,7 +19,7 @@
 // six-quiet-hours path and its undo are covered by the Go tests, which
 // can move the clock.
 
-import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { session, check, done, feedAndSettle, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut, clickPlace } from './live-browser.mjs'
 
 // The retired segment, kept off every other scenario's ranges so the
 // offer this one asserts on is the offer this one caused -- and so the
@@ -135,7 +135,7 @@ async function toMap() {
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.reload()
   await dockOut(page)
-  await page.click('.rail-name >> text=Topography')
+  await clickPlace(page, 'Topography')
   await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 15000 })
   await new Promise((r) => setTimeout(r, 900))
 }

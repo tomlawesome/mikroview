@@ -20,3 +20,7 @@ self.onmessage = (e: MessageEvent) => {
     self.postMessage({ id, invalid: true })
   }
 }
+
+// The matcher starts a pattern's time limit at this message, not when the
+// Worker is created (#1831). Last, so that the handler is in place.
+self.postMessage({ ready: true })

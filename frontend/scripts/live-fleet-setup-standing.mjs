@@ -234,8 +234,8 @@ if (token) {
     await card.waitFor({ timeout: 15000 })
     const cardText = (await card.textContent()) ?? ''
     check(
-      cardText.includes('setup behind · paste Trust the certificate again'),
-      `a viewer's Fleet card for ${CURRENT_ID} names the step to paste again (got: ${cardText.replace(/\s+/g, ' ').trim()})`,
+      cardText.replace(/\s+/g, ' ').includes('setup behind') && !cardText.includes('Re-enrol') && !cardText.includes('paste the setup block'),
+      `a viewer's Fleet card for ${CURRENT_ID} says the bare fact, with no Re-enrol… they cannot press (got: ${cardText.replace(/\s+/g, ' ').trim()})`,
     )
     cardChecked = true
   } catch (e) {

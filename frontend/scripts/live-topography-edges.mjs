@@ -18,7 +18,7 @@
 // and lanes fan at the waist card instead of running up the corridor
 // side by side.
 
-import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut } from './live-browser.mjs'
+import { session, check, done, feedSyslog as syslog, tokenMint, push, URL_BASE, REQUESTED_WITH, dockOut, clickPlace } from './live-browser.mjs'
 
 const { page, consoleErrors } = await session()
 
@@ -184,7 +184,7 @@ async function waitForCameraSettle(timeoutMs = 2000) {
 async function open2D({ reload = false } = {}) {
   if (reload) await page.reload()
   await dockOut(page)
-  await page.click('.rail-name >> text=Topography')
+  await clickPlace(page, 'Topography')
   // #869: off the city default and onto zones before waiting on anything
   // the 2D map draws -- see the coverage scenario for the full note.
   await page.waitForSelector('.card[data-card="topography"] .altitude input[type="range"]', { timeout: 10000 })

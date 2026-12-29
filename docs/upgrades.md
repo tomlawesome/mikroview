@@ -356,18 +356,30 @@ changes between versions, and the router does not update itself.
 A line appears at the top of the page, under any connection or
 configuration banner:
 
-> upgraded from v0.4.0 · paste step 1 of the setup again on each router
+> upgraded from v0.4.0 · routers set up before it need the setup block pasted
+> again · Re-enrol… on each gives it
 
 Once your routers report their own setup, it counts them:
 
-> upgraded from v0.4.0 · 2 of 3 routers still on the old setup · paste
-> step 1 again on each
+> upgraded from v0.4.0 · 2 of 3 routers still on the old setup · Re-enrol… on
+> each gives the setup block to paste again
 
-It has two controls. **open setup** takes you to step 1 of the setup
-wizard, with the script for this version ready to copy. The wizard's
-logging block is safe to paste again at any time: it updates what is
-already there in place, so pasting it on a router that is already set up
-changes nothing it should not.
+It has two controls. With one router behind, the first is **re-enrol…** and
+opens setup for that router; otherwise it is **show routers**, which opens
+Entities, where each router that is behind says so and has **Re-enrol…**.
+Re-enrol… asks for your password every time; first it asks for the address, or
+the push and backup choices, if MikroView has no record of them. The block it
+gives carries a one-time line good for 15 minutes. Until you paste it nothing
+changes and the router keeps sending; a block you do not use simply expires.
+After the paste, the card's line goes within a few minutes and the top line
+follows. The wizard's logging block is safe to paste again at any time: it
+updates what is already there in place, so pasting it on a router that is
+already set up changes nothing it should not.
+
+Re-enrol… with push or backup makes a new ingest key named `setup-<router>`
+and leaves the earlier one valid. Once the router is sending again, revoke
+the older key of that name under Settings, **keys**; the rows say when each
+was minted, so the older one is the one minted earlier.
 
 **done** says you have dealt with it, and the line goes for good. It is
 recorded on the server, not in your browser, so one admin pressing it
@@ -385,7 +397,12 @@ at all: the count is the real answer, and the remedy is the paste, not a
 dismissal. `done` stays available whenever some router has never
 reported — a router still running a script pasted before this reporting
 existed — because then MikroView genuinely cannot tell, and your word is
-the only thing that can settle it.
+the only thing that can settle it. A router with push off, or a relay
+declared in config.yaml, never reports, so `done` is what settles it.
+
+An account that signs in only through an identity provider cannot mint the
+block: Re-enrol… refuses it on purpose. Use an admin account that has a
+password.
 
 The line never appears on a first install (there is no version to have
 upgraded from), and never for a downgrade — an older build refuses to
@@ -417,6 +434,57 @@ read that format, so they refuse to start with "unsupported sealed-document
 version 2" instead of the message about versions. The way back is the same:
 restore the `pg_dump` you took before upgrading.
 
+### Signing in after going back
+
+**Going back to v0.11.0 or later, there is one more step after putting a copy
+back by hand** (the files, or a `pg_dump`). Earlier versions do not have this
+command: for those, see
+"If you go back to a version without the command" below. With the copy in
+place, run this once:
+
+```sh
+mikroview -forget-browsers
+```
+
+It makes MikroView forget the browsers and countries every account has signed
+in from, so nobody's first sign-in is held. It asks for nothing, and leaves
+passwords, second steps, recovery keys and roles as they are. A second step
+that was started but not confirmed has to be started again. MikroView may be
+running or stopped. With Docker Compose, use
+`docker compose exec mikroview /mikroview -forget-browsers` if it is running,
+or `docker compose run --rm mikroview -forget-browsers` if it is stopped.
+
+- `mikroview -restore` does this itself. There is nothing more to run, unless it
+  was stopped before its last line, `restored … store(s) from …`: then run
+  `mikroview -forget-browsers` once as well.
+- It works only if the version you are going back **to** has the command. What
+  matters is not the version you are leaving. For an older version, see below.
+- Each account's first sign-in afterwards is not checked for a new browser or
+  country. The password and second step are still asked for.
+
+**If you go back to a version without the command**, read on.
+
+Your first sign-in may be **held**, even with the right password and code.
+Each sign-in gives your browser a new cookie, and the copy only knows the
+cookies from when it was made, so a browser that has signed in since then
+counts as new. What lets you in:
+
+- a passkey as the second step, if it was registered before the copy was
+  made: that is never held;
+- one admin only: the escape code MikroView writes to its log;
+- more than one admin: there may be no escape code, because each admin is
+  expected to let the other in, and both can be held at once. Run
+  `mikroview -clear-second-factor <username>` with a
+  [recovery key](configuration.md#recovery-keys). It also removes that
+  account's second step, so set it up again afterwards.
+
+The copy only knows the recovery keys you had when it was made. So **before
+you go back, have those keys at hand**: any made or replaced since then will
+not work. If you had none at that point, run
+`mikroview -generate-recovery-keys` once the old version is running.
+[Getting past a held sign-in](configuration.md#getting-past-it) has the
+details.
+
 ## How this is tested
 
 For every released version there is a recorded data directory — what
@@ -445,5 +513,16 @@ recording and the tests read it from there until someone commits it.
 That keeps the next change tested against the release that just
 shipped, with nothing to remember.
 
-The gate never boots an old image; that happens once, when the
-recording is made.
+Recordings prove that old data opens. They do not prove that an old
+*installation* updates, so before a release the **upgrade matrix** does
+that for real: on the merge request that promotes `dev` to `preview`, CI
+installs an older release the way its own documentation said to, signs
+in, adds a viewer, a token, a router and some traffic, then runs the
+documented update to the new build on the same storage. It does this
+from each of the last three releases with `install.sh`, and from the
+newest one with the Compose file and on Postgres. Afterwards both
+accounts must sign in, everything must read back, the certificate and
+the key must be the same, a new line from the router must arrive, and
+the log must have no error that this page does not announce. Any cell
+that fails, or cannot run, blocks the release. Going back is not tested:
+there is no downgrade (see "Going back" above).
