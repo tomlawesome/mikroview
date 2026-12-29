@@ -16,6 +16,8 @@ rewritten.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-29
+
 ### Added
 
 - **The map's zoom figure shows the real size, and the fit button goes back to where the map opened** (#1808). The
